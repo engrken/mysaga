@@ -290,3 +290,35 @@ test("Edit Components saves update the active class and optionally the teacher d
   assert.match(profileRoute, /displayed weights do not need to total 100%/);
   assert.doesNotMatch(profileRoute, /percentages must total 100%/);
 });
+
+
+test("grading setup copy lists every semester in the target academic year", () => {
+  const portal = fs.readFileSync(path.join(__dirname, "../src/components/Portal.tsx"), "utf8");
+  const subjectRoute = fs.readFileSync(path.join(__dirname, "../src/app/api/teacher/subjects/[subjectId]/route.ts"), "utf8");
+  assert.match(portal, /api\/teacher\/subjects\?academicYear=\$\{encodeURIComponent\(detail\.academicYear\)\}/);
+  assert.match(portal, /gradingSourceSubjects\.filter\(s=>s\.id!==detail\.id&&s\.academicYear===detail\.academicYear\)/);
+  assert.match(portal, /\{s\.academicYear\} · \{s\.term\}/);
+  assert.match(subjectRoute, /source\.academicYear !== subject\.academicYear/);
+});
+
+test("Final Grades workspace displays the same selected components used by grading-sheet exports", () => {
+  const portal = fs.readFileSync(path.join(__dirname, "../src/components/Portal.tsx"), "utf8");
+  const finalStart = portal.indexOf('classSection === "final" && <section id="class-section-final"');
+  const finalEnd = portal.indexOf("</section>}", finalStart);
+  const finalWorkspace = portal.slice(finalStart, finalEnd);
+  assert.ok(finalStart >= 0 && finalEnd > finalStart);
+  assert.match(finalWorkspace, /activeGradeSheetComponents\.map/);
+  assert.match(finalWorkspace, /gradeSheetComponentContribution\(detail, en, component\)/);
+  assert.match(finalWorkspace, />TG</);
+  assert.match(finalWorkspace, />FG</);
+  assert.match(finalWorkspace, />REMARKS</);
+  assert.doesNotMatch(finalWorkspace, /gradeSheetPrimaryDomains|gradeDomainHeading/);
+  assert.match(finalWorkspace, /same selected components are used by the existing Generic and ISO grading-sheet exports/);
+});
+
+test("grading component validation accepts long nested category paths", () => {
+  const subjectRoute = fs.readFileSync(path.join(__dirname, "../src/app/api/teacher/subjects/[subjectId]/route.ts"), "utf8");
+  const profileRoute = fs.readFileSync(path.join(__dirname, "../src/app/api/profile/route.ts"), "utf8");
+  assert.match(subjectRoute, /name: z\.string\(\)\.trim\(\)\.min\(1\)\.max\(4000\)/);
+  assert.match(profileRoute, /defaultGradeSheetComponents: z\.array\(z\.object\(\{ name: z\.string\(\)\.trim\(\)\.min\(1\)\.max\(4000\)/);
+});

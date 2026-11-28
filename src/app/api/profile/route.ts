@@ -24,7 +24,7 @@ const schema = z.object({
     affiliationLine1: z.string().trim().max(240),
     affiliationLine2: z.string().trim().max(240)
   }).optional(),
-  defaultGradeSheetComponents: z.array(z.object({ name: z.string().trim().min(1).max(40), percentage: z.number().min(0).max(100) })).min(1).max(30).optional()
+  defaultGradeSheetComponents: z.array(z.object({ name: z.string().trim().min(1).max(4000), percentage: z.number().min(0).max(100) })).min(1).max(30).optional()
 });
 
 export async function PATCH(request: Request) {
