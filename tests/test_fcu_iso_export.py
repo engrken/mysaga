@@ -38,7 +38,12 @@ class FcuIsoExportTests(unittest.TestCase):
                 "effectivity": "October 1, 2025",
                 "issuingOffice": "REGISTRAR'S OFFICE",
                 "revisionNo": "1",
+                "pageNo": "1",
                 "eomsTitle": "EDUCATIONAL ORGANIZATION MANAGEMENT SYSTEM\nISO 21001:2025",
+                "accreditationAffiliations": [
+                    "Member: Association of Christian Schools, Colleges and Universities-Accrediting Council, Inc. (ACSCU-ACI)",
+                    "Member: Association of Christian Schools, Colleges in Asia (ACUCA)"
+                ],
                 "affiliationLine1": "Member: Association of Christian Schools, Colleges and Universities-Accrediting Council, Inc. (ACSCU-ACI)",
                 "affiliationLine2": "Member: Association of Christian Schools, Colleges in Asia (ACUCA)",
                 "submittedBy": "Dr. Teacher Example",
@@ -115,8 +120,8 @@ class FcuIsoExportTests(unittest.TestCase):
         self.assertEqual(sheet.row_dimensions[3].height, 24)
         self.assertEqual(sheet.row_dimensions[4].height, 22)
 
-        self.assertEqual(sheet["A5"].value, self.payload["header"]["affiliationLine1"])
-        self.assertEqual(sheet["A6"].value, self.payload["header"]["affiliationLine2"])
+        self.assertEqual(sheet["A5"].value, self.payload["header"]["accreditationAffiliations"][0])
+        self.assertEqual(sheet["A6"].value, self.payload["header"]["accreditationAffiliations"][1])
         self.assertEqual(sheet["A5"].font.sz, 8)
         self.assertEqual(sheet["A6"].font.sz, 8)
         self.assertEqual(sheet["A5"].alignment.horizontal, "center")
