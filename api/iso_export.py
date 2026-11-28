@@ -151,8 +151,6 @@ def build_iso_workbook(payload: dict) -> bytes:
         "notedByName", "notedByPosition",
     )
     clean_header = {key: _safe_text(header.get(key, "")) for key in header_fields}
-    clean_header["organizationName"] = clean_header["organizationName"] or "FILAMER CHRISTIAN UNIVERSITY, INC."
-    clean_header["pageNo"] = clean_header["pageNo"] or "1"
     affiliations = header.get("accreditationAffiliations")
     if isinstance(affiliations, list):
         clean_affiliations = [_safe_text(value).strip() for value in affiliations if _safe_text(value).strip()][:8]
