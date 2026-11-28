@@ -363,5 +363,5 @@ test("configured component summaries use the same raw EQ and display weight used
   const breakdown = calculateGradeBreakdown(categories);
   const component = calculateGradeComponentSummary(categories, { name: "Lecture / Midterm", percentage: 50 }, breakdown);
   assert.deepEqual(component, { rawEquivalentPercent: 70, parentWeightedScore: 35 });
-  assert.equal(breakdown.totalPercent, 35);
+  assert.equal(breakdown.totalPercent, 21); // 70% × 50% within Lecture × 60% Lecture course weight
 });
