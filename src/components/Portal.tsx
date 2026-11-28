@@ -567,12 +567,8 @@ function downloadGradeSheetXlsx(
   components: GradeSheetComponent[] = [{ name: "EXAM", percentage: 50 }, { name: "ACT", percentage: 40 }, { name: "ARP", percentage: 10 }],
   assessmentOrder?: Assessment[]
 ) {
-  type ExportCell = { value: unknown; style: number; formula?: string };
-  type ScoreColumn =
-    | { kind: "assessment"; category: Category; item: Assessment }
-    | { kind: "equivalent"; category: Category }
-    | { kind: "domain-total"; category: Category }
-    | { kind: "domain-weighted"; category: Category };
+  type ExportCell = { value: unknown; style: number };
+  type ScoreColumn = { kind: "assessment"; category: Category; item: Assessment } | { kind: "equivalent"; category: Category };
   type ExportCategoryNode = {
     category: Category; depth: number; items: Assessment[];
     children: ExportCategoryNode[]; startColumn: number; columnCount: number;
@@ -603,20 +599,12 @@ function downloadGradeSheetXlsx(
     .filter((node): node is ExportCategoryNode => !!node);
 
   const scoreColumns: ScoreColumn[] = [];
-  const domainWeightedColumnByRoot = new Map<string, number>();
   let nextColumn = 3;
   const assignColumns = (node: ExportCategoryNode) => {
     node.startColumn = nextColumn;
     for (const item of node.items) { scoreColumns.push({ kind: "assessment", category: node.category, item }); nextColumn++; }
     if (node.items.length) { scoreColumns.push({ kind: "equivalent", category: node.category }); nextColumn++; }
     node.children.forEach(assignColumns);
-    if (node.depth === 0) {
-      scoreColumns.push({ kind: "domain-total", category: node.category });
-      nextColumn++;
-      domainWeightedColumnByRoot.set(node.category.id, nextColumn);
-      scoreColumns.push({ kind: "domain-weighted", category: node.category });
-      nextColumn++;
-    }
     node.columnCount = nextColumn - node.startColumn;
   };
   rootNodes.forEach(assignColumns);
@@ -628,9 +616,9 @@ function downloadGradeSheetXlsx(
   const last = excelColumn(columnCount - 1);
   const rows: ExportCell[][] = [];
   const mergedRanges: string[] = [];
-  const addRow = (values: Array<{ col: number; value: unknown; style?: number; formula?: string }>) => {
+  const addRow = (values: Array<{ col: number; value: unknown; style?: number }>) => {
     const row = Array.from({ length: columnCount }, () => ({ value: "", style: 0 } as ExportCell));
-    for (const value of values) row[value.col] = { value: value.value, style: value.style ?? 0, formula: value.formula };
+    for (const value of values) row[value.col] = { value: value.value, style: value.style ?? 0 };
     rows.push(row);
   };
   const addMergedValue = (
@@ -769,23 +757,17 @@ function downloadGradeSheetXlsx(
     if (column.kind === "assessment") {
       headerRows[2].push({ col: columnIndex, value: assessmentTitle(column.item), style: 5 });
       headerRows[3].push({ col: columnIndex, value: "MAX: " + column.item.maxScore, style: 15 });
-    } else if (column.kind === "equivalent") {
+    } else {
       headerRows[2].push({ col: columnIndex, value: "EQUIVALENT", style: 5 });
       headerRows[3].push({ col: columnIndex, value: "(%)", style: 15 });
-    } else if (column.kind === "domain-total") {
-      headerRows[2].push({ col: columnIndex, value: /lecture/i.test(column.category.name) ? "Total" : "TOTAL", style: 5 });
-      headerRows[3].push({ col: columnIndex, value: "RAW EQUIVALENT (%)", style: 15 });
-    } else {
-      headerRows[2].push({ col: columnIndex, value: "WEIGHTED", style: 5 });
-      headerRows[3].push({ col: columnIndex, value: column.category.weight.toFixed(2) + "% OF COURSE", style: 15 });
     }
   });
   headerRows.forEach(values => addRow(values));
 
   const gradeBands = detail.gradeBands.slice().sort((a, b) => b.minPercent - a.minPercent);
   for (const [index, enrollment] of detail.enrollments.entries()) {
+    const specialRemark = ["INC", "NP", "DROPPED"].includes(enrollment.remarks || "");
     const band = gradeBands.find(item => enrollment.finalPercent !== null && enrollment.finalPercent >= item.minPercent);
-    const specialRemark = !isPassedGradeRemark(enrollment.remarks, band?.remarks);
     const attendancePercent = gradeSheetAttendancePercent(detail, enrollment);
     const groupedAssessments = new Map<string, Assessment[]>();
     for (const assessment of detail.assessments) {
@@ -801,50 +783,25 @@ function downloadGradeSheetXlsx(
       })
     })));
     const contributionByCategory = new Map(breakdown.items.map(item => [item.categoryId, item]));
-    const domainSummaryByCategory = new Map(breakdown.domains.map(item => [item.categoryId, item]));
-    const currentRow = rows.length + 1;
-    const equivalentColumnsByRoot = new Map<string, number[]>();
-    for (const root of rootNodes) {
-      const descendants = categoryDescendantIds(root.category.id, detail.categories);
-      equivalentColumnsByRoot.set(root.category.id, scoreColumns.flatMap((column, columnIndex) =>
-        column.kind === "equivalent" && descendants.has(column.category.id) &&
-          column.category.id !== root.category.id &&
-          contributionByCategory.get(column.category.id)?.earnedWithinRoot != null
-          ? [3 + columnIndex] : []
-      ));
-    }
-    const values: Array<{ col: number; value: unknown; style?: number; formula?: string }> = [
+    const values: Array<{ col: number; value: unknown; style?: number }> = [
       { col: 0, value: index + 1, style: 7 },
       { col: 1, value: enrollment.studentName, style: 6 },
-      { col: 2, value: specialRemark || attendancePercent === null ? "" : attendancePercent.toFixed(2) + "%", style: 7 }
+      { col: 2, value: attendancePercent === null ? "—" : attendancePercent.toFixed(2) + "%", style: 7 }
     ];
     scoreColumns.forEach((column, columnIndex) => {
       if (column.kind === "assessment") {
         const score = enrollment.scores.find(item => item.assessmentId === column.item.id);
-        const value = specialRemark ? "" : score?.remark ? score.remark : score?.points == null ? "" : score.points + " / " + column.item.maxScore;
-        values.push({ col: 3 + columnIndex, value, style: 7 });
-      } else if (column.kind === "equivalent") {
-        const contribution = contributionByCategory.get(column.category.id);
-        const value = specialRemark ? "" : contribution?.earnedWithinRoot == null ? "—" : contribution.earnedWithinRoot;
+        const value = score?.remark ? score.remark : score?.points == null ? "" : score.points + " / " + column.item.maxScore;
         values.push({ col: 3 + columnIndex, value, style: 7 });
       } else {
-        const domain = domainSummaryByCategory.get(column.category.id);
-        const score = column.kind === "domain-total" ? domain?.rawEquivalentPercent : domain?.parentWeightedScore;
-        const value = specialRemark ? "" : score == null ? "—" : score;
-        const rawFormulaColumns = column.kind === "domain-total" ? equivalentColumnsByRoot.get(column.category.id) ?? [] : [];
-        const formula = !specialRemark && rawFormulaColumns.length
-          ? "SUM(" + rawFormulaColumns.map(col => excelColumn(col) + currentRow).join(",") + ")"
-          : undefined;
-        values.push({ col: 3 + columnIndex, value, style: 7, formula });
+        const contribution = contributionByCategory.get(column.category.id);
+        const value = specialRemark || contribution?.earnedWithinRoot == null ? "—" : contribution.earnedWithinRoot.toFixed(2) + "%";
+        values.push({ col: 3 + columnIndex, value, style: 7 });
       }
     });
-    const weightedDomainColumns = [...domainWeightedColumnByRoot.values()];
-    const totalFormula = !specialRemark && enrollment.finalPercent !== null && weightedDomainColumns.length
-      ? "SUM(" + weightedDomainColumns.map(col => excelColumn(col) + currentRow).join(",") + ")"
-      : undefined;
     values.push(
-      { col: totalColumn, value: specialRemark || enrollment.finalPercent === null ? "" : enrollment.finalPercent, style: 7, formula: totalFormula },
-      { col: finalColumn, value: specialRemark ? gradeRemarkIndicator(enrollment.remarks, band?.remarks) : enrollment.finalGradeOverride || band?.finalGrade || "—", style: 7 },
+      { col: totalColumn, value: enrollment.finalPercent === null ? "—" : enrollment.finalPercent.toFixed(2) + "%", style: 7 },
+      { col: finalColumn, value: specialRemark ? enrollment.remarks : enrollment.finalGradeOverride || band?.finalGrade || "—", style: 7 },
       { col: remarksColumn, value: specialRemark ? enrollment.remarks : band?.remarks || "Not yet graded", style: 7 }
     );
     addRow(values);
@@ -881,7 +838,6 @@ function downloadGradeSheetXlsx(
     const rowNumber = rowIndex + 1;
     const xmlCells = sortWorksheetRowCells(values.map((cell, colIndex) => {
       const reference = excelColumn(colIndex) + rowNumber;
-      if (cell.formula && typeof cell.value === "number" && Number.isFinite(cell.value)) return '<c r="' + reference + '" s="' + cell.style + '"><f>' + xmlEscape(cell.formula) + '</f><v>' + cell.value + '</v></c>';
       if (typeof cell.value === "number" && Number.isFinite(cell.value)) return '<c r="' + reference + '" s="' + cell.style + '"><v>' + cell.value + '</v></c>';
       return '<c r="' + reference + '" s="' + cell.style + '" t="inlineStr"><is><t xml:space="preserve">' + xmlEscape(cell.value) + '</t></is></c>';
     }).join(""));
@@ -897,11 +853,7 @@ function downloadGradeSheetXlsx(
 
   const textByColumn = Array.from({ length: columnCount }, () => [] as string[]);
   for (const row of rows) row.forEach((cell, index) => textByColumn[index].push(String(cell.value ?? "")));
-  scoreColumns.forEach((column, index) => textByColumn[3 + index].push(
-    column.kind === "assessment" ? assessmentTitle(column.item)
-      : column.kind === "equivalent" ? "EQUIVALENT (%)"
-      : column.kind === "domain-total" ? "RAW EQUIVALENT (%)" : "WEIGHTED COURSE CONTRIBUTION (%)"
-  ));
+  scoreColumns.forEach((column, index) => textByColumn[3 + index].push(column.kind === "assessment" ? assessmentTitle(column.item) : "EQUIVALENT (%)"));
   const addGroupLabelWidths = (node: ExportCategoryNode) => {
     for (let column = node.startColumn; column < node.startColumn + node.columnCount; column++) textByColumn[column].push(node.category.name);
     node.children.forEach(addGroupLabelWidths);
@@ -914,7 +866,7 @@ function downloadGradeSheetXlsx(
     else if (index === 1) width = Math.max(24, Math.min(44, Math.ceil(maxLength * 0.9) + 2));
     else if (index === 2) width = Math.max(14, Math.min(18, Math.ceil(maxLength * 0.85) + 2));
     else if (index >= totalColumn) width = index === finalColumn ? 13 : index === remarksColumn ? 20 : 16;
-    else if (scoreColumns[index - 3]?.kind !== "assessment") width = Math.max(14, Math.min(22, Math.ceil(maxLength * 0.85) + 2));
+    else if (scoreColumns[index - 3]?.kind === "equivalent") width = Math.max(14, Math.min(20, Math.ceil(maxLength * 0.85) + 2));
     else width = Math.max(14, Math.min(32, Math.ceil(maxLength * 0.82) + 2));
     return '<col min="' + (index + 1) + '" max="' + (index + 1) + '" width="' + width + '" customWidth="1"/>';
   }).join("") + "</cols>";
@@ -930,7 +882,6 @@ function downloadGradeSheetXlsx(
     '<pageSetup paperSize="256" orientation="landscape" fitToWidth="1" fitToHeight="0"/></worksheet>';
   const styles = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
     '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
-    '<numFmts count="1"><numFmt numFmtId="164" formatCode="0.00&quot;%&quot;"/></numFmts>' +
     '<fonts count="8"><font><sz val="9"/><name val="Arial"/></font><font><b/><sz val="14"/><name val="Arial"/></font><font><sz val="8.5"/><name val="Arial"/><color rgb="FF5B6573"/></font><font><b/><sz val="11"/><name val="Arial"/></font><font><b/><sz val="9"/><name val="Arial"/></font><font><b/><sz val="12"/><name val="Arial"/></font><font><i/><sz val="9"/><name val="Arial"/></font><font><b/><sz val="10"/><name val="Arial"/></font></fonts>' +
     '<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFEAF0F8"/><bgColor indexed="64"/></patternFill></fill></fills>' +
     '<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style="thin"><color rgb="FFD4DCE7"/></left><right style="thin"><color rgb="FFD4DCE7"/></right><top style="thin"><color rgb="FFD4DCE7"/></top><bottom style="thin"><color rgb="FFD4DCE7"/></bottom><diagonal/></border></borders>' +
@@ -943,7 +894,7 @@ function downloadGradeSheetXlsx(
     '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment horizontal="left" vertical="center" wrapText="1"/></xf>' +
     '<xf numFmtId="0" fontId="4" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>' +
     '<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" wrapText="1"/></xf>' +
-    '<xf numFmtId="164" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>' +
+    '<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>' +
     '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>' +
     '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>' +
     '<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>' +
@@ -971,138 +922,109 @@ function downloadGradeSheetXlsx(
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-async function downloadFcuGradeXlsx(
-  filename: string, sheetName: string, detail: Detail, categories: Category[],
-  teacherName: string, teacherPosition: string, notedByName: string, notedByPosition: string,
-  components: GradeSheetComponent[], headerPng: Uint8Array
-) {
-  // Final Grades is a top-level domain summary. Configurable components apply
-  // only to the detailed Record Scores export.
-  const rootDomains = categories.filter(category => !category.parentId)
-    .slice().sort((a, b) => a.sortOrder - b.sortOrder);
-  const totalCol = 2 + rootDomains.length * 2;
-  const finalCol = totalCol + 1;
-  const remarksCol = totalCol + 2;
-  const columnCount = remarksCol + 1;
-  const last = excelColumn(columnCount - 1);
-  type ExportCell = { value: unknown; style: number };
-  const rows: ExportCell[][] = [];
-  const mergeRanges: string[] = ["A1:" + last + "9"];
-  const addRow = (values: Array<{ col: number; value: unknown; style?: number }> = []) => {
-    const row = Array.from({ length: columnCount }, () => ({ value: "", style: 0 } as ExportCell));
-    for (const item of values) row[item.col] = { value: item.value, style: item.style ?? 0 };
-    rows.push(row);
+async function downloadFcuGradeXlsx(filename: string, sheetName: string, detail: Detail, categories: Category[], teacherName: string, teacherPosition: string, notedByName: string, notedByPosition: string, components: GradeSheetComponent[], headerPng: Uint8Array) {
+  const componentCategoryPath = (category: Category) => {
+    const names = [category.name];
+    let parent = categories.find(item => item.id === category.parentId);
+    const seen = new Set<string>([category.id]);
+    while (parent && !seen.has(parent.id)) { names.unshift(parent.name); seen.add(parent.id); parent = categories.find(item => item.id === parent!.parentId); }
+    return names.join(" / ");
   };
-  const addFullRow = (value: unknown, style: number) => {
-    addRow([{ col: 0, value, style }]);
-    mergeRanges.push("A" + rows.length + ":" + last + rows.length);
+  const logoPng = headerPng;
+
+  const componentColumns = components.map((component, index) => ({
+    component,
+    category: categories.find(category => componentCategoryPath(category).trim().toLocaleLowerCase() === component.name.trim().toLocaleLowerCase()),
+    col: index + 2
+  }));
+  const totalCol = 2 + componentColumns.length;
+  const columnCount = totalCol + 3;
+  const last = excelColumn(columnCount - 1);
+  const cells: Array<Array<{ value: unknown; style: number }>> = [];
+  const row = (values: Array<{ col: number; value: unknown; style?: number }>) => {
+    const result = Array.from({ length: columnCount }, () => ({ value: "", style: 0 } as { value: unknown; style: number }));
+    for (const item of values) result[item.col] = { value: item.value, style: item.style ?? 1 };
+    cells.push(result);
   };
 
-  for (let index = 0; index < 10; index++) addRow();
-  addFullRow({ runs: [
+  for (let i = 0; i < 9; i++) row([]);
+  row([]);
+  row([{ col: 0, value: { runs: [
     { text: "Course No.  " },
     { text: "  " + detail.code + "     ", underline: true },
     { text: "    Descriptive Title  " },
     { text: "   " + detail.title + "                                      ", underline: true }
-  ] }, 2);
-  addFullRow("________________________________________________________________________________________________________________", 2);
-  addFullRow({ runs: [
+  ] }, style: 2 }]);
+  row([{ col: 0, value: "____________________________________________________________________________________________", style: 2 }]);
+  row([{ col: 0, value: { runs: [
     { text: "Class I.D.  " },
     { text: "  " + (detail.classId || "—") + "    ", underline: true },
     { text: "          Semester  " },
     { text: "  " + detail.term + "    ", underline: true },
     { text: "          Academic Year  " },
     { text: "  " + detail.academicYear + "   ", underline: true }
-  ] }, 2);
-  addFullRow("--------------------------------------------------------------------------------------------------------------------------------", 6);
-
-  const headerRow = rows.length + 1;
-  const headerValues: Array<{ col: number; value: unknown; style?: number }> = [
-    { col: 0, value: "NO.", style: 4 },
+  ] }, style: 2 }]);
+  row([{ col: 0, value: "-----------------------------------------------------------------------------------------------------------------------------------------------", style: 6 }]);
+  row([
+    { col: 0, value: "", style: 4 },
     { col: 1, value: "NAME OF STUDENTS", style: 4 },
-    { col: totalCol, value: "TG", style: 4 },
-    { col: finalCol, value: "FG", style: 4 },
-    { col: remarksCol, value: "REMARKS", style: 4 }
-  ];
-  rootDomains.forEach((domain, index) => {
-    const startColumn = 2 + index * 2;
-    headerValues.push(
-      { col: startColumn, value: gradeDomainHeading(domain) + " " + gradeDomainWeight(domain), style: 4 },
-      { col: startColumn + 1, value: "", style: 4 }
-    );
-    mergeRanges.push(excelColumn(startColumn) + headerRow + ":" + excelColumn(startColumn + 1) + headerRow);
-  });
-  addRow(headerValues);
-  const subHeaderRow = rows.length + 1;
-  const subHeaderValues: Array<{ col: number; value: unknown; style?: number }> = [];
-  rootDomains.forEach((domain, index) => {
-    const startColumn = 2 + index * 2;
-    subHeaderValues.push(
-      { col: startColumn, value: "EQ", style: 5 },
-      { col: startColumn + 1, value: gradeDomainWeight(domain), style: 5 }
-    );
-  });
-  addRow(subHeaderValues);
-  for (const column of [0, 1, totalCol, finalCol, remarksCol]) {
-    const letter = excelColumn(column);
-    mergeRanges.push(letter + headerRow + ":" + letter + subHeaderRow);
-  }
+    ...componentColumns.map(item => ({
+      col: item.col,
+      value: item.component.name.toLocaleUpperCase() + ". " + (Number(item.component.percentage.toFixed(2))).toString() + "%",
+      style: 4
+    })),
+    { col: totalCol, value: "TOTAL GRADE", style: 4 },
+    { col: totalCol + 1, value: "FINAL GRADE", style: 4 },
+    { col: totalCol + 2, value: "REMARKS", style: 4 }
+  ]);
+  row([{ col: 0, value: "-----------------------------------------------------------------------------------------------------------------------------------------------", style: 6 }]);
 
   for (const [index, enrollment] of detail.enrollments.entries()) {
-    const summaries = rootDomains.map(domain => gradeSheetRootDomainSummary(detail, enrollment, domain));
-    const domainValues = summaries.flatMap(summary => [
-      summary?.rawEquivalentPercent ?? null,
-      summary?.parentWeightedScore ?? null
+    const band = detail.gradeBands.slice().sort((a, b) => b.minPercent - a.minPercent).find(item => enrollment.finalPercent !== null && enrollment.finalPercent >= item.minPercent);
+    const special = ["INC", "NP", "DROPPED"].includes(enrollment.remarks || "");
+    const componentValues = componentColumns.map(item => {
+      const rawPercent = item.category
+        ? item.category.name.toLocaleLowerCase().includes("attendance")
+          ? gradeSheetAttendancePercent(detail, enrollment, item.category.id)
+          : weightedCategoryPercent(enrollment, item.category, categories, detail.assessments)
+        : null;
+      const contribution = rawPercent === null ? null : rawPercent * item.component.percentage / 100;
+      return {
+        col: item.col,
+        value: special || contribution === null ? "" : Number(contribution.toFixed(2)),
+        style: 5
+      };
+    });
+    const gradeString = special ? "" : enrollment.finalGradeOverride || band?.finalGrade || "";
+    row([
+      { col: 0, value: String(index + 1) + ".", style: 6 },
+      { col: 1, value: enrollment.studentName.toLocaleUpperCase(), style: 7 },
+      ...componentValues,
+      { col: totalCol, value: special || enrollment.finalPercent === null ? "" : Number(enrollment.finalPercent.toFixed(2)), style: 5 },
+      { col: totalCol + 1, value: gradeString, style: 6 },
+      { col: totalCol + 2, value: enrollment.remarks || band?.remarks || "", style: 6 }
     ]);
-    const weightedShares = domainValues.filter((_, position) => position % 2 === 1)
-      .filter((value): value is number => typeof value === "number" && Number.isFinite(value));
-    const total = weightedShares.length
-      ? Number(weightedShares.reduce((sum, value) => sum + value, 0).toFixed(2))
-      : null;
-    const band = detail.gradeBands.slice().sort((a, b) => b.minPercent - a.minPercent)
-      .find(item => total !== null && total >= item.minPercent);
-    const status = gradeRemarkIndicator(enrollment.remarks, band?.remarks);
-    const dropped = status === "DROPPED" || status === "DRP";
-    const values: Array<{ col: number; value: unknown; style?: number }> = [
-      { col: 0, value: index + 1, style: 12 },
-      { col: 1, value: enrollment.studentName.toLocaleUpperCase(), style: 7 }
-    ];
-    domainValues.forEach((value, valueIndex) => values.push({
-      col: 2 + valueIndex,
-      value: value == null ? "" : Number(value.toFixed(2)),
-      style: typeof value === "number" ? 6 : 8
-    }));
-    values.push(
-      { col: totalCol, value: dropped || total === null ? "" : total, style: 6 },
-      { col: finalCol, value: dropped ? "" : enrollment.finalGradeOverride || band?.finalGrade || "", style: 8 },
-      { col: remarksCol, value: status === "—" ? "" : status, style: 8 }
-    );
-    addRow(values);
   }
 
-  addRow();
-  const signatureRow = rows.length + 1;
+  row([]);
+  const signatureRow = cells.length + 1;
   const signatureNameRow = signatureRow + 4;
   const signaturePositionRow = signatureRow + 5;
-  const split = Math.max(1, Math.floor(columnCount / 2));
-  const leftEnd = excelColumn(split - 1);
-  const rightStart = excelColumn(split);
-  addRow([{ col: 0, value: "Submitted by:", style: 9 }, { col: split, value: "Noted:", style: 9 }]);
-  addRow(); addRow(); addRow();
-  addRow([
-    { col: 0, value: teacherName.trim().toLocaleUpperCase(), style: 10 },
-    { col: split, value: notedByName.trim().toLocaleUpperCase(), style: 10 }
+  const split = Math.max(1, Math.floor((columnCount - 1) / 2));
+  row([{ col: 0, value: "Submitted by:", style: 2 }, { col: split + 1, value: "Noted:", style: 2 }]);
+  row([]);
+  row([]);
+  row([]);
+  row([
+    { col: 0, value: teacherName.toLocaleUpperCase(), style: 8 },
+    { col: split + 1, value: notedByName.toLocaleUpperCase(), style: 8 }
   ]);
-  addRow([
-    { col: 0, value: teacherPosition.trim(), style: 11 },
-    { col: split, value: notedByPosition.trim(), style: 11 }
+  row([
+    { col: 0, value: teacherPosition.trim(), style: 9 },
+    { col: split + 1, value: notedByPosition.trim(), style: 9 }
   ]);
-  for (const rowNumber of [signatureRow, signatureNameRow, signaturePositionRow, signatureRow + 1, signatureRow + 2, signatureRow + 3]) {
-    mergeRanges.push("A" + rowNumber + ":" + leftEnd + rowNumber);
-    mergeRanges.push(rightStart + rowNumber + ":" + last + rowNumber);
-  }
 
-  const xmlRows = rows.map((values, rowIndex) => {
+  const xmlRows = cells.map((values, rowIndex) => {
     const rowNumber = rowIndex + 1;
     const xmlCells = sortWorksheetRowCells(values.map((cell, colIndex) => {
       const reference = excelColumn(colIndex) + rowNumber;
@@ -1117,54 +1039,60 @@ async function downloadFcuGradeXlsx(
       }
       return '<c r="' + reference + '" s="' + cell.style + '" t="inlineStr"><is><t xml:space="preserve">' + xmlEscape(cell.value) + '</t></is></c>';
     }).join(""));
-    const height = rowNumber === headerRow ? ' ht="26" customHeight="1"'
-      : rowNumber === subHeaderRow ? ' ht="20" customHeight="1"'
-      : rowNumber >= subHeaderRow + 1 && rowNumber < signatureRow ? ' ht="21" customHeight="1"'
-      : rowNumber === signatureNameRow ? ' ht="25" customHeight="1"'
-      : rowNumber === signaturePositionRow ? ' ht="22" customHeight="1"'
+    const height = rowIndex < 9 ? ' ht="15.5" customHeight="1"'
+      : rowIndex === 14 ? ' ht="32" customHeight="1"'
+      : rowIndex >= 16 && rowIndex < 16 + detail.enrollments.length ? ' ht="20" customHeight="1"'
+      : rowIndex + 1 === signatureNameRow || rowIndex + 1 === signaturePositionRow ? ' ht="20" customHeight="1"'
       : ' ht="18" customHeight="1"';
     return '<row r="' + rowNumber + '"' + height + '>' + xmlCells + '</row>';
   }).join("");
 
+  const signatureRanges = [
+    "A" + signatureRow + ":" + excelColumn(split) + signatureRow,
+    excelColumn(split + 1) + signatureRow + ":" + last + signatureRow,
+    "A" + signatureNameRow + ":" + excelColumn(split) + signatureNameRow,
+    excelColumn(split + 1) + signatureNameRow + ":" + last + signatureNameRow,
+    "A" + signaturePositionRow + ":" + excelColumn(split) + signaturePositionRow,
+    excelColumn(split + 1) + signaturePositionRow + ":" + last + signaturePositionRow
+  ];
+  const merges = ["A1:" + last + "9", "A11:" + last + "11", "A12:" + last + "12", "A13:" + last + "13", "A14:" + last + "14", ...signatureRanges];
+  const mergeXml = merges.map(range => '<mergeCell ref="' + range + '"/>').join("");
   const widths = '<cols>' +
-    '<col min="1" max="1" width="7" customWidth="1"/>' +
+    '<col min="1" max="1" width="6" customWidth="1"/>' +
     '<col min="2" max="2" width="32" customWidth="1"/>' +
-    (rootDomains.length ? '<col min="3" max="' + (2 + rootDomains.length * 2) + '" width="12" customWidth="1"/>' : '') +
-    '<col min="' + (totalCol + 1) + '" max="' + (totalCol + 1) + '" width="12" customWidth="1"/>' +
-    '<col min="' + (finalCol + 1) + '" max="' + (finalCol + 1) + '" width="10" customWidth="1"/>' +
-    '<col min="' + (remarksCol + 1) + '" max="' + (remarksCol + 1) + '" width="15" customWidth="1"/>' +
+    (componentColumns.length ? '<col min="3" max="' + totalCol + '" width="13" customWidth="1"/>' : '') +
+    '<col min="' + (totalCol + 1) + '" max="' + (totalCol + 1) + '" width="14" customWidth="1"/>' +
+    '<col min="' + (totalCol + 2) + '" max="' + (totalCol + 2) + '" width="11" customWidth="1"/>' +
+    '<col min="' + (totalCol + 3) + '" max="' + (totalCol + 3) + '" width="18" customWidth="1"/>' +
     '</cols>';
-  const safeSheetName = sheetName.replace(/[\\/?*\\[\\]:]/g, " ").slice(0, 31) || "Final Grades";
   const worksheet = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
     '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
-    '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView showGridLines="0" zoomScale="90" workbookViewId="0"><pane ySplit="' + subHeaderRow + '" topLeftCell="A' + (subHeaderRow + 1) + '" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="A' + (subHeaderRow + 1) + '" sqref="A' + (subHeaderRow + 1) + '"/></sheetView></sheetViews>' +
+    '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView showGridLines="0" zoomScale="90" workbookViewId="0"><pane ySplit="16" topLeftCell="A17" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="A17" sqref="A17"/></sheetView></sheetViews>' +
     '<sheetFormatPr defaultRowHeight="18"/>' + widths + '<sheetData>' + xmlRows + '</sheetData>' +
-    '<mergeCells count="' + mergeRanges.length + '">' + mergeRanges.map(range => '<mergeCell ref="' + range + '"/>').join("") + '</mergeCells>' +
-    '<printOptions horizontalCentered="1"/><pageMargins left="0.25" right="0.25" top="0.35" bottom="0.35" header="0.15" footer="0.15"/>' +
-    '<pageSetup paperSize="14" orientation="landscape" fitToWidth="1" fitToHeight="0"/>' +
+    '<mergeCells count="' + merges.length + '">' + mergeXml + '</mergeCells>' +
+    '<printOptions horizontalCentered="1"/><pageMargins left="0.275" right="0.20" top="0.39" bottom="0.24" header="0.20" footer="0.20"/>' +
+    '<pageSetup paperSize="14" orientation="portrait" fitToWidth="1" fitToHeight="0"/>' +
     '<drawing r:id="rId1"/></worksheet>';
   const styles = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
     '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
-    '<numFmts count="1"><numFmt numFmtId="164" formatCode="0.00"/></numFmts>' +
-    '<fonts count="6"><font><sz val="9"/><name val="Arial"/></font><font><b/><sz val="9"/><name val="Arial"/></font><font><sz val="9"/><name val="Arial"/></font><font><b/><sz val="14"/><name val="Arial"/></font><font><b/><sz val="9"/><name val="Arial"/></font><font><b/><sz val="10"/><name val="Arial"/></font></fonts>' +
+    '<numFmts count="1"><numFmt numFmtId="164" formatCode="0.00&quot;%&quot;"/></numFmts>' +
+    '<fonts count="5"><font><sz val="9"/><name val="Arial"/></font><font><b/><sz val="9"/><name val="Arial"/></font><font><sz val="8.5"/><name val="Arial"/><color rgb="FF5B6573"/></font><font><b/><sz val="14"/><name val="Arial"/></font><font><b/><sz val="9"/><name val="Arial"/></font></fonts>' +
     '<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFEAF0F8"/><bgColor indexed="64"/></patternFill></fill></fills>' +
-    '<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style="thin"><color rgb="FFD4DCE7"/></left><right style="thin"><color rgb="FFD4DCE7"/></right><top style="thin"><color rgb="FFD4DCE7"/></top><bottom style="thin"><color rgb="FFD4DCE7"/></bottom><diagonal/></border></borders>' +
+    '<borders count="3"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style="dotted"/><right style="dotted"/><top/><bottom style="dotted"/><diagonal/></border><border><left/><right/><top style="dashed"/><bottom style="dashed"/><diagonal/></border></borders>' +
     '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
-    '<cellXfs count="13">' +
+    '<cellXfs count="10">' +
     '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>' +
     '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>' +
     '<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/>' +
     '<xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1"/>' +
-    '<xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>' +
-    '<xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>' +
+    '<xf numFmtId="0" fontId="4" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>' +
     '<xf numFmtId="164" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>' +
-    '<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" wrapText="1"/></xf>' +
     '<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>' +
-    '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>' +
-    '<xf numFmtId="0" fontId="5" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>' +
-    '<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>' +
-    '<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>' +
+    '<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" wrapText="1"/></xf>' +
+    '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>' +
+    '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>' +
     '</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
+  const safeSheetName = sheetName.replace(/[\\/?*\[\]:]/g, " ").slice(0, 31) || "FCU Grades";
   const files = [
     { name: "[Content_Types].xml", content: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Override PartName="/xl/drawings/drawing1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>' },
     { name: "_rels/.rels", content: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>' },
@@ -1173,16 +1101,16 @@ async function downloadFcuGradeXlsx(
     { name: "xl/worksheets/sheet1.xml", content: worksheet },
     { name: "xl/styles.xml", content: styles },
     { name: "xl/worksheets/_rels/sheet1.xml.rels", content: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing1.xml"/></Relationships>' },
-    { name: "xl/drawings/drawing1.xml", content: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><xdr:oneCellAnchor><xdr:from><xdr:col>0</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>0</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:ext cx="7040000" cy="1755000"/><xdr:pic><xdr:nvPicPr><xdr:cNvPr id="1" name="Official grading sheet header"/><xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr><xdr:blipFill><a:blip r:embed="rId1"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill><xdr:spPr><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/></xdr:oneCellAnchor></xdr:wsDr>' },
+    { name: "xl/drawings/drawing1.xml", content: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><xdr:oneCellAnchor><xdr:from><xdr:col>0</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>0</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:ext cx="7040000" cy="1755000"/><xdr:pic><xdr:nvPicPr><xdr:cNvPr id="1" name="Official FCU grading header"/><xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr><xdr:blipFill><a:blip r:embed="rId1"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill><xdr:spPr><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/></xdr:oneCellAnchor></xdr:wsDr>' },
     { name: "xl/drawings/_rels/drawing1.xml.rels", content: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/image1.png"/></Relationships>' },
-    { name: "xl/media/image1.png", content: headerPng }
+    { name: "xl/media/image1.png", content: logoPng }
   ];
   const url = URL.createObjectURL(new Blob([zipStored(files) as BlobPart], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
   const link = document.createElement("a");
   link.href = url;
   link.download = filename;
   link.click();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 function categoryPercent(enrollment: Enrollment, category: Category, assessments: Assessment[], categories: Category[]) {
@@ -2378,7 +2306,7 @@ export default function Portal({ user, initialPage = "overview", initialClassId 
       const response = await fetch("/api/teacher/subjects/" + encodeURIComponent(detail.id) + "/iso-export", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ logoPngBase64 })
+        body: JSON.stringify({ componentNames: activeGradeSheetComponents.map(item => item.name), logoPngBase64 })
       });
       if (!response.ok) {
         const message = await response.text();
@@ -3358,7 +3286,7 @@ export default function Portal({ user, initialPage = "overview", initialClassId 
         </>}
       </section>}
       </div></main>
-          {(printMode === "grades" || printMode === "iso-grades") && <style media="print">{`@page { size: 13in 8.5in; margin: .35in; }
+          {(printMode === "grades" || printMode === "iso-grades") && <style media="print">{`@page { size: 8.5in 13in; margin: .35in; }
         @media print {
           .generic-print-sheet { display:block!important; width:100%!important; color:#000!important; background:#fff!important; font-family:Arial,Helvetica,sans-serif!important; }
           .generic-print-sheet { font-size:9pt; }
@@ -3473,40 +3401,11 @@ export default function Portal({ user, initialPage = "overview", initialClassId 
           </div>
         </div>
         <table className="print-grade-table generic-print-grade-table">
-          <thead>
-            <tr>
-              <th rowSpan={2}>NO.</th><th rowSpan={2}>NAME OF STUDENTS</th>
-              {gradeSheetPrimaryDomains.map(domain => <th key={domain.id} colSpan={2}>{gradeDomainHeading(domain)} {gradeDomainWeight(domain)}</th>)}
-              <th rowSpan={2}>TG</th><th rowSpan={2}>FG</th><th rowSpan={2}>REMARKS</th>
-            </tr>
-            <tr>{gradeSheetPrimaryDomains.map(domain => <Fragment key={domain.id}><th>EQ</th><th>{gradeDomainWeight(domain)}</th></Fragment>)}</tr>
-          </thead>
-          <tbody>{detail.enrollments.map((enrollment, index) => {
-            const breakdown = gradeSheetEnrollmentBreakdown(detail, enrollment);
-            const domainById = new Map(breakdown.domains.map(item => [item.categoryId, item]));
-            const domainShares = gradeSheetPrimaryDomains
-                      .map(domain => domainById.get(domain.id)?.parentWeightedScore)
-                      .filter((value): value is number => typeof value === "number" && Number.isFinite(value));
-                    const total = domainShares.length
-                      ? Number(domainShares.reduce((sum, value) => sum + value, 0).toFixed(2))
-                      : null;
-            const band = detail.gradeBands.slice().sort((a, b) => b.minPercent - a.minPercent)
-              .find(item => total !== null && total >= item.minPercent);
-            const status = resolvedGradeRemark(enrollment.remarks, band?.remarks);
-            const dropped = isDroppedRemark(status);
-            return <tr key={enrollment.id}>
-              <td>{index + 1}</td><td>{enrollment.studentName.toLocaleUpperCase()}</td>
-              {gradeSheetPrimaryDomains.map(domain => {
-                const summary = domainById.get(domain.id);
-                return <Fragment key={domain.id}>
-                  <td>{summary?.rawEquivalentPercent == null ? "" : summary.rawEquivalentPercent.toFixed(2)}</td>
-                  <td>{summary?.parentWeightedScore == null ? "" : summary.parentWeightedScore.toFixed(2)}</td>
-                </Fragment>;
-              })}
-              <td>{dropped || total === null ? "" : total.toFixed(2)}</td>
-              <td>{dropped ? "" : enrollment.finalGradeOverride || band?.finalGrade || ""}</td>
-              <td>{status || ""}</td>
-            </tr>;
+          <thead><tr><th aria-label="Sequence number"></th><th>NAME OF STUDENTS</th>{activeGradeSheetComponents.map((component,index)=><th key={index}>{component.name.toLocaleUpperCase()}<small>{component.percentage.toFixed(2)}%</small></th>)}<th>TOTAL GRADE</th><th>FINAL GRADE</th><th>REMARKS</th></tr></thead>
+          <tbody>{detail.enrollments.map((enrollment,index)=>{
+            const band = detail.gradeBands.slice().sort((a,b)=>b.minPercent-a.minPercent).find(item=>enrollment.finalPercent!==null&&enrollment.finalPercent>=item.minPercent);
+            const special = ["INC","NP","DROPPED"].includes(enrollment.remarks || "");
+            return <tr key={enrollment.id}><td>{index+1}.</td><td>{enrollment.studentName.toLocaleUpperCase()}</td>{activeGradeSheetComponents.map((component,componentIndex)=>{const contribution=gradeSheetComponentContribution(detail,enrollment,component);return <td key={componentIndex}>{contribution===null?"":contribution.toFixed(2)}</td>;})}<td>{special||enrollment.finalPercent===null?"":enrollment.finalPercent.toFixed(2)+"%"}</td><td>{special?"":enrollment.finalGradeOverride||band?.finalGrade||""}</td><td>{enrollment.remarks||band?.remarks||""}</td></tr>;
           })}</tbody>
         </table>
         <div className="print-signatures">
