@@ -266,6 +266,9 @@ export async function PATCH(request: Request, context: Context) {
     if (subject.assessments.length > 0) return NextResponse.json({ error: "Copy the grading setup before adding assessments; this class already has assessments." }, { status: 409 });
     const source = await ownedSubject(parsed.data.copyGradingFromSubjectId, teacher.id, teacher.schoolId);
     if (!source) return NextResponse.json({ error: "Source class not found." }, { status: 404 });
+    if (source.academicYear !== subject.academicYear) {
+      return NextResponse.json({ error: "Copy grading setups only from classes in the same academic year." }, { status: 403 });
+    }
     await prisma.$transaction(async tx => {
       await tx.gradeCategory.deleteMany({ where: { subjectId } });
       await tx.gradeBand.deleteMany({ where: { subjectId } });
