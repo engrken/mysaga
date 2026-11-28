@@ -1,4 +1,4 @@
-"""FCU-EOMS-RO-006-F Excel exporter.
+"""Profile-driven ISO grading workbook exporter.
 
 This is a Vercel Python Function at /api/iso_export. The Next.js route
 authenticates the teacher, queries the official class records, calculates
@@ -128,7 +128,7 @@ def _add_logo(ws: Worksheet, logo_png_base64: str) -> None:
 
 
 def build_iso_workbook(payload: dict) -> bytes:
-    """Build an editable FCU ISO grading workbook and return its XLSX bytes."""
+    """Build an editable ISO grading workbook from authenticated profile metadata."""
     if not isinstance(payload, dict):
         raise ValueError("Invalid workbook request.")
 
@@ -214,7 +214,7 @@ def build_iso_workbook(payload: dict) -> bytes:
             cell.font = Font(name="Arial", size=9, color="FF000000")
             cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
 
-    # FCU-EOMS-RO-006-F institutional header:
+    # Profile-driven institutional document header:
     # A = seal; B = document-control box; C:(N-2) = centered title;
     # (N-1):N = the effectivity / office / page metadata grid.
     _merge_with_border(worksheet, "A1:A4", THIN_BORDER)
