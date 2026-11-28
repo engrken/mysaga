@@ -109,8 +109,8 @@ function readHeaderConfig(teacher: any) {
   ])) as Record<(typeof stringKeys)[number], string>;
 
   const savedAffiliations = Array.isArray(saved.accreditationAffiliations)
-    ? saved.accreditationAffiliations.filter((value): value is string => typeof value === "string" && value.trim()).map(value => value.trim()).slice(0, 8)
-    : [saved.affiliationLine1, saved.affiliationLine2].filter((value): value is string => typeof value === "string" && value.trim()).map(value => value.trim());
+    ? saved.accreditationAffiliations.filter((value): value is string => typeof value === "string" && value.trim().length > 0).map(value => value.trim()).slice(0, 8)
+    : [saved.affiliationLine1, saved.affiliationLine2].filter((value): value is string => typeof value === "string" && value.trim().length > 0).map(value => value.trim());
   const accreditationAffiliations = savedAffiliations.length
     ? savedAffiliations
     : [...FCU_DEFAULTS.accreditationAffiliations];
