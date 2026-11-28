@@ -3286,7 +3286,7 @@ export default function Portal({ user, initialPage = "overview", initialClassId 
         </>}
       </section>}
       </div></main>
-          {(printMode === "grades" || printMode === "iso-grades") && <style media="print">{`@page { size: 13in 8.5in; margin: .35in; }
+          {(printMode === "grades" || printMode === "iso-grades") && <style media="print">{`@page { size: 8.5in 13in; margin: .35in; }
         @media print {
           .generic-print-sheet { display:block!important; width:100%!important; color:#000!important; background:#fff!important; font-family:Arial,Helvetica,sans-serif!important; }
           .generic-print-sheet { font-size:9pt; }
