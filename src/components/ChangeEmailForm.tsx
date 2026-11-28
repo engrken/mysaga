@@ -1,4 +1,5 @@
 "use client";
+import FeedbackDialog from "./FeedbackDialog";
 
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
@@ -65,7 +66,7 @@ export default function ChangeEmailForm({ schoolId, emailDeliveryEnabled }: { sc
       <h3>Change sign-in email</h3>
       <p className="muted">Enter your current password and verify a code from each email address. After confirmation, sign in with your new email and current password.</p>
       <button type="button" className="btn btn-sm btn-outline-secondary mb-3" disabled={busy} onClick={checkEmailConnection}>Check email connection</button>
-      {connectionStatus && <p className="small" role="status">{connectionStatus}</p>}
+      <FeedbackDialog open={Boolean(error || connectionStatus)} variant={error ? "error" : "info"} title={error ? "Email change could not be completed" : "Email delivery status"} message={error || connectionStatus} onClose={() => { setError(""); setConnectionStatus(""); }} />
       {emailDeliveryEnabled ? (
         <form className="profile-form" onSubmit={submit}>
           <fieldset disabled={busy}>
@@ -86,7 +87,7 @@ export default function ChangeEmailForm({ schoolId, emailDeliveryEnabled }: { sc
               </>
             )}
 
-            {error && <div className="alert alert-danger mt-3 mb-0" role="alert">{error}</div>}
+            
             <button type="submit" className="btn btn-outline-primary mt-3">
               {busy ? "Please wait…" : challengeId ? "Verify codes and change email" : "Send verification codes"}
             </button>
