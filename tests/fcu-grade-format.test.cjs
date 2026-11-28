@@ -247,7 +247,7 @@ test("ISO Excel export uses the authenticated Python openpyxl generator", () => 
   assert.doesNotMatch(source.slice(source.indexOf("async function renderIsoExcelSealPng"), source.indexOf("async function exportIsoGradesExcel")), /departmentLogoPath/);
   assert.match(source, /ctx\.drawImage\(schoolLogo, sourceX, sourceY, cropSize, cropSize, 4, 4, 152, 152\)/);
   assert.doesNotMatch(source.slice(source.indexOf("async function renderIsoExcelSealPng"), source.indexOf("async function exportIsoGradesExcel")), /fillText\(/);
-  assert.match(source, /componentNames: gradeSheetComponents\.map/);
+  assert.match(source, /componentNames: activeGradeSheetComponents\.map/);
   assert.match(source, /\/iso-export/);
   assert.match(source, /window\.btoa\(binary\)/);
   assert.match(source, /response\.blob\(\)/);
@@ -381,10 +381,16 @@ test("Attendance component calculates its own session percentage and weighted co
   const context = {
     Set, Number, Math,
     categoryPath: category => category.name,
-    calculateGradeBreakdown: () => ({ items: [
-      { categoryId: "sessions", earnedCourse: 10 },
-      { categoryId: "other-attendance", earnedCourse: 10 }
-    ] }),
+    calculateGradeBreakdown: () => ({
+      items: [
+        { categoryId: "sessions", earnedCourse: 10 },
+        { categoryId: "other-attendance", earnedCourse: 10 }
+      ],
+      domains: [
+        { categoryId: "attendance", rawEquivalentPercent: 50, parentWeightedScore: 10 },
+        { categoryId: "other-attendance", rawEquivalentPercent: 100, parentWeightedScore: 10 }
+      ]
+    }),
     calculateCategoryPercent: ({ assessments }) => {
       const counted = assessments.filter(item => item.scores[0]?.remark !== "EXCUSED" && (item.scores[0]?.remark || item.scores[0]?.points != null));
       if (!counted.length) return null;
@@ -763,16 +769,17 @@ test("category ordering is hierarchical, persistent, and exposed from Assessment
 });
 
 test("PDF component values are weighted by the configured course allocation", () => {
-  const start = source.indexOf("function gradeSheetComponentContribution(");
+  const start = source.indexOf("function gradeSheetComponentSummary(");
   const end = source.indexOf("\nfunction downloadGradeSheetXlsx(", start);
-  assert.ok(start > 0 && end > start, "weighted component helper is present");
+  assert.ok(start > 0 && end > start, "component summary and contribution helpers are present");
   const compiledContribution = ts.transpileModule(source.slice(start, end), {
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None }
   }).outputText;
-  const context = { categoryPath: () => "", gradeSheetComponentPercent: () => 90 };
+  const context = { categoryPath: category => category.name, gradeSheetComponentPercent: () => 90 };
   vm.runInNewContext(compiledContribution + "\nthis.contribution = gradeSheetComponentContribution;", context);
-  assert.equal(context.contribution({ categories: [] }, {}, { name: "Quiz", percentage: 70 }), 63);
-  assert.equal(context.contribution({ categories: [] }, {}, { name: "Exam", percentage: 40 }), 36);
+  const detail = { categories: [{ id: "quiz", parentId: "lecture", name: "Quiz" }, { id: "exam", parentId: "lecture", name: "Exam" }] };
+  assert.equal(context.contribution(detail, {}, { name: "Quiz", percentage: 70 }), 63);
+  assert.equal(context.contribution(detail, {}, { name: "Exam", percentage: 40 }), 36);
   assert.match(source, /gradeSheetComponentContribution\(detail,enrollment,component\)/);
   const printHeader = source.slice(source.indexOf('<article className="print-grade-sheet'), source.indexOf('<div className="generic-print-course-details">'));
   assert.match(source, /<thead><tr><th aria-label="Sequence number"><\/th><th>NAME OF STUDENTS<\/th>/);
