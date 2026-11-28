@@ -815,7 +815,7 @@ function downloadGradeSheetXlsx(
   const gradeBands = detail.gradeBands.slice().sort((a, b) => b.minPercent - a.minPercent);
   for (const [index, enrollment] of detail.enrollments.entries()) {
     const band = gradeBands.find(item => enrollment.finalPercent !== null && enrollment.finalPercent >= item.minPercent);
-    const specialRemark = !isPassedGradeRemark(enrollment.remarks, band?.remarks);
+    const recordRemark = gradeRemarkIndicator(enrollment.remarks, band?.remarks);
     const attendancePercent = gradeSheetAttendancePercent(detail, enrollment);
     const groupedAssessments = new Map<string, Assessment[]>();
     for (const assessment of detail.assessments) {
@@ -846,36 +846,36 @@ function downloadGradeSheetXlsx(
     const values: Array<{ col: number; value: unknown; style?: number; formula?: string }> = [
       { col: 0, value: index + 1, style: 7 },
       { col: 1, value: enrollment.studentName, style: 6 },
-      { col: 2, value: specialRemark || attendancePercent === null ? "" : attendancePercent.toFixed(2) + "%", style: 7 }
+      { col: 2, value: attendancePercent === null ? "" : attendancePercent.toFixed(2) + "%", style: 7 }
     ];
     scoreColumns.forEach((column, columnIndex) => {
       if (column.kind === "assessment") {
         const score = enrollment.scores.find(item => item.assessmentId === column.item.id);
-        const value = specialRemark ? "" : score?.remark ? score.remark : score?.points == null ? "" : score.points + " / " + column.item.maxScore;
+        const value = score?.remark ? score.remark : score?.points == null ? "" : score.points + " / " + column.item.maxScore;
         values.push({ col: 3 + columnIndex, value, style: 7 });
       } else if (column.kind === "equivalent") {
         const contribution = contributionByCategory.get(column.category.id);
-        const value = specialRemark ? "" : contribution?.earnedWithinRoot == null ? "—" : contribution.earnedWithinRoot;
+        const value = contribution?.earnedWithinRoot == null ? "—" : contribution.earnedWithinRoot;
         values.push({ col: 3 + columnIndex, value, style: 7 });
       } else {
         const domain = domainSummaryByCategory.get(column.category.id);
         const score = column.kind === "domain-total" ? domain?.rawEquivalentPercent : domain?.parentWeightedScore;
-        const value = specialRemark ? "" : score == null ? "—" : score;
+        const value = score == null ? "—" : score;
         const rawFormulaColumns = column.kind === "domain-total" ? equivalentColumnsByRoot.get(column.category.id) ?? [] : [];
-        const formula = !specialRemark && rawFormulaColumns.length
+        const formula = rawFormulaColumns.length
           ? "SUM(" + rawFormulaColumns.map(col => excelColumn(col) + currentRow).join(",") + ")"
           : undefined;
         values.push({ col: 3 + columnIndex, value, style: 7, formula });
       }
     });
     const weightedDomainColumns = [...domainWeightedColumnByRoot.values()];
-    const totalFormula = !specialRemark && enrollment.finalPercent !== null && weightedDomainColumns.length
+    const totalFormula = enrollment.finalPercent !== null && weightedDomainColumns.length
       ? "SUM(" + weightedDomainColumns.map(col => excelColumn(col) + currentRow).join(",") + ")"
       : undefined;
     values.push(
-      { col: totalColumn, value: specialRemark || enrollment.finalPercent === null ? "" : enrollment.finalPercent, style: 7, formula: totalFormula },
-      { col: finalColumn, value: specialRemark ? gradeRemarkIndicator(enrollment.remarks, band?.remarks) : enrollment.finalGradeOverride || band?.finalGrade || "—", style: 7 },
-      { col: remarksColumn, value: specialRemark ? enrollment.remarks : band?.remarks || "Not yet graded", style: 7 }
+      { col: totalColumn, value: enrollment.finalPercent === null ? "" : enrollment.finalPercent, style: 7, formula: totalFormula },
+      { col: finalColumn, value: enrollment.finalGradeOverride || band?.finalGrade || "—", style: 7 },
+      { col: remarksColumn, value: recordRemark === "—" ? "Not yet graded" : recordRemark, style: 7 }
     );
     addRow(values);
   }
