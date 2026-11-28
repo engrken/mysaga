@@ -42,6 +42,20 @@ async function generate(categories, enrollments, components) {
       const parts = String(name).split("/");
       return (parts.length > 1 ? parts[parts.length - 1] : String(name)).trim().toUpperCase();
     },
+    gradeSheetComponentHeaderLabel: (detail, component) => {
+      const category = detail.categories.find(item => {
+        const names = [item.name];
+        let parent = detail.categories.find(candidate => candidate.id === item.parentId);
+        while (parent) {
+          names.unshift(parent.name);
+          parent = detail.categories.find(candidate => candidate.id === parent.parentId);
+        }
+        return names.join(" / ").trim().toLowerCase() === component.name.trim().toLowerCase();
+      });
+      if (category && !category.parentId && /lecture|lect/i.test(category.name)) return "LECT.";
+      if (category && !category.parentId && /laboratory|lab/i.test(category.name)) return "LAB.";
+      return String(component.name).split("/").pop().trim().toUpperCase();
+    },
     gradeDomainHeading: category => /laboratory|lab/i.test(category.name) ? "LAB." : /lecture|lect/i.test(category.name) ? "LECT." : String(category.name).toUpperCase(),
     gradeDomainWeight: category => Number(category.weight.toFixed(2)).toString() + "%",
     weightedCategoryPercent: (enrollment, category) => enrollment.equivalents[category.id] ?? null,
@@ -216,8 +230,8 @@ test("Generic Excel emits the merged Lecture/Lab summary with numeric cells", as
   assert.match(sheet, /<mergeCell ref="C15:D15"\/>/);
   assert.match(sheet, /<mergeCell ref="E15:F15"\/>/);
   for (const range of ["A15:A16","B15:B16","G15:G16","H15:H16","I15:I16"]) assert.ok(sheet.includes('<mergeCell ref="'+range+'"/>'));
-  assert.match(sheet, /<c r="C15"[^>]*>.*?LECTURE/s);
-  assert.match(sheet, /<c r="E15"[^>]*>.*?LABORATORY/s);
+  assert.match(sheet, /<c r="C15"[^>]*>.*?LECT\./s);
+  assert.match(sheet, /<c r="E15"[^>]*>.*?LAB\./s);
   assert.match(sheet, /<c r="C16"[^>]*>.*?EQ/s);
   assert.match(sheet, /<c r="D16"[^>]*>.*?60\.00%/s);
   assert.match(sheet, /<c r="G15"[^>]*>.*?TG/s);
@@ -343,7 +357,7 @@ test("Generic Excel emits the merged Lecture/Lab summary with numeric cells", as
   assert.match(source, /<th rowSpan=\{2\}>NO\.<\/th>/);
   assert.match(source, /<th key=\{component\.name\} colSpan=\{2\}>/);
   assert.match(source, /<th rowSpan=\{2\}>REMARKS<\/th>/);
-  assert.match(source, /@page \{ size: 13in 8\.5in;/);
+  assert.match(source, /@page \{ size: 8\.5in 13in portrait; margin: \.4in;/);
 });test("ISO signature names preserve saved profile titles without adding a forced prefix", () => {
   const route = fs.readFileSync("src/app/api/teacher/subjects/[subjectId]/iso-export/route.ts", "utf8");
   const start = route.indexOf("function normalizeSignatureName(");
@@ -438,9 +452,9 @@ test("Generic summary exports Attendance as a top-level weighted domain", async 
   }], [{ name: "Attendance", percentage: 20 }]);
   const sheet = files["xl/worksheets/sheet1.xml"];
   assert.match(sheet, /<mergeCell ref="C15:D15"\/>/);
-  assert.match(sheet, /<c r="C15"[^>]*>.*?ATTENDANCE 20%/s);
+  assert.match(sheet, /<c r="C15"[^>]*>.*?ATTENDANCE/s);
   assert.match(sheet, /<c r="C16"[^>]*>.*?EQ/s);
-  assert.match(sheet, /<c r="D16"[^>]*>.*?20%/s);
+  assert.match(sheet, /<c r="D16"[^>]*>.*?20\.00%/s);
   assert.match(sheet, /<c r="C17"[^>]*><v>75<\/v>/);
   assert.match(sheet, /<c r="D17"[^>]*><v>15<\/v>/);
 });test("Generic summary supports a variable number of top-level domains", async () => {
@@ -458,12 +472,12 @@ test("Generic summary exports Attendance as a top-level weighted domain", async 
   for (const range of ["C15:D15","E15:F15","G15:H15","I15:J15"]) {
     assert.ok(sheet.includes('<mergeCell ref="' + range + '"/>'));
   }
-  assert.match(sheet, /<c r="C15"[^>]*>.*?QUIZZES 30%/s);
-  assert.match(sheet, /<c r="E15"[^>]*>.*?LAB\. 50%/s);
-  assert.match(sheet, /<c r="G15"[^>]*>.*?PROJECT 20%/s);
-  assert.match(sheet, /<c r="I15"[^>]*>.*?ORAL 0%/s);
+  assert.match(sheet, /<c r="C15"[^>]*>.*?QUIZZES/s);
+  assert.match(sheet, /<c r="E15"[^>]*>.*?LAB\./s);
+  assert.match(sheet, /<c r="G15"[^>]*>.*?PROJECT/s);
+  assert.match(sheet, /<c r="I15"[^>]*>.*?ORAL/s);
   assert.match(sheet, /<c r="C16"[^>]*>.*?EQ/s);
-  assert.match(sheet, /<c r="D16"[^>]*>.*?30%/s);
+  assert.match(sheet, /<c r="D16"[^>]*>.*?30\.00%/s);
   assert.match(sheet, /<c r="K15"[^>]*>.*?TG/s);
   assert.match(sheet, /<c r="L15"[^>]*>.*?FG/s);
   assert.match(sheet, /<c r="M15"[^>]*>.*?REMARKS/s);
@@ -709,13 +723,13 @@ test("Final Grades print summary uses root-domain weighted contributions", () =>
   vm.runInNewContext(compiledContribution + "\nthis.contribution = gradeSheetComponentContribution;", context);
   assert.equal(context.contribution({ categories: [{ id: "quiz", parentId: "lecture", name: "Quiz" }] }, {}, { name: "Quiz", percentage: 70 }), 63);
   assert.equal(context.contribution({ categories: [{ id: "exam", parentId: "lecture", name: "Exam" }] }, {}, { name: "Exam", percentage: 40 }), 36);
-  assert.match(source, /gradeSheetRootDomainSummary\(detail, enrollment, domain\)/);
+  assert.match(source, /gradeSheetRootDomainSummary\(detail, enrollment, category\)/);
   const printStart = source.indexOf('<table className="print-grade-table generic-print-grade-table">');
   const printEnd = source.indexOf("</table>", printStart);
   const printTable = source.slice(printStart, printEnd);
   assert.ok(printTable.includes("gradeSheetEnrollmentBreakdown(detail, enrollment)"));
-  assert.ok(printTable.includes("gradeSheetPrimaryDomains.map"));
-  assert.ok(printTable.includes("domainShares.reduce"));
+  assert.ok(printTable.includes("activeGradeSheetComponents.map"));
+  assert.ok(printTable.includes("breakdown.totalPercent"));
   assert.ok(!printTable.includes("gradeSheetAdditionalComponents.map"));
   assert.ok(printTable.includes("total.toFixed(2)"));
 });test("assessment item order is saved and applied consistently in Assessment Items and Record Scores", () => {
