@@ -764,6 +764,13 @@ test("ISO header configuration is isolated per school and FCU receives its suppl
   vm.runInNewContext(compiled + "\nthis.readIsoHeaderConfig = readIsoHeaderConfig;", context);
   const fcu = context.readIsoHeaderConfig("Filamer Christian University, Inc.", "filamer", null);
   assert.equal(fcu.formNo, "FCU-EOMS-RO-006-F");
+  assert.equal(fcu.formName, "GRADING SHEETS");
+  const legacyFcu = context.readIsoHeaderConfig("Filamer Christian University, Inc.", "filamer", JSON.stringify({
+    formName: "COLLEGIATE GRADING SHEET",
+    formNo: "FCU-EOMS-RO-006-F",
+    organizationAddress: "Roxas Avenue, Roxas City, Capiz, Philippines"
+  }));
+  assert.equal(legacyFcu.formName, "GRADING SHEETS", "legacy saved preset migrates to the FCU default");
   assert.equal(fcu.organizationAddress, "Roxas Avenue, Roxas City, Capiz, Philippines");
   assert.equal(fcu.issuingOffice, "REGISTRAR’S OFFICE");
   assert.equal(fcu.isoStandard, "ISO 21001:2025");

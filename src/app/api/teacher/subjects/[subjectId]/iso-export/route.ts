@@ -98,7 +98,7 @@ function readHeaderConfig(teacher: any) {
   const config = {
     organizationName: textField("organizationName", fallback.organizationName),
     organizationAddress: textField("organizationAddress", fallback.organizationAddress),
-    formName: textField("formName", fallback.formName),
+    formName: (() => { const savedFormName = textField("formName", fallback.formName); return isFcu && savedFormName.toLocaleUpperCase() === "COLLEGIATE GRADING SHEET" ? FCU_DEFAULTS.formName : savedFormName; })(),
     formNo: textField("formNo", fallback.formNo),
     effectivity: textField("effectivity", fallback.effectivity),
     issuingOffice: textField("issuingOffice", fallback.issuingOffice),

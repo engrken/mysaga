@@ -93,7 +93,7 @@ function readIsoHeaderConfig(schoolName: string, schoolSlug: string, stored: str
     return {
       organizationName: typeof parsed.organizationName === "string" && parsed.organizationName.trim() ? parsed.organizationName : defaults.organizationName,
       organizationAddress: typeof parsed.organizationAddress === "string" && parsed.organizationAddress.trim() ? parsed.organizationAddress : defaults.organizationAddress,
-      formName: typeof parsed.formName === "string" ? parsed.formName : defaults.formName,
+      formName: (() => { const savedFormName = typeof parsed.formName === "string" ? parsed.formName : defaults.formName; return defaults.formName === "GRADING SHEETS" && savedFormName.trim().toLocaleUpperCase() === "COLLEGIATE GRADING SHEET" ? defaults.formName : savedFormName; })(),
       formNo: typeof parsed.formNo === "string" ? parsed.formNo : defaults.formNo,
       effectivity: typeof parsed.effectivity === "string" ? parsed.effectivity : defaults.effectivity,
       issuingOffice: typeof parsed.issuingOffice === "string" ? parsed.issuingOffice : defaults.issuingOffice,
