@@ -74,6 +74,10 @@ async function generate(categories, enrollments, components) {
       };
     },
     gradeSheetComponentSummary: (detail, enrollment, component) => {
+      const category = detail.categories.find(item =>
+        categoryPath(item, detail.categories).trim().toLocaleLowerCase() === component.name.trim().toLocaleLowerCase()
+      );
+      if (category && !category.parentId) return gradeSheetRootDomainSummary(detail, enrollment, category);
       const fallbackKey = component.name === "Lecture" ? "lecture" : component.name === "Laboratory" ? "lab" : component.name;
       const rawEquivalentPercent = enrollment.equivalents[component.name] ?? enrollment.equivalents[fallbackKey] ?? null;
       return {
@@ -247,8 +251,8 @@ test("Generic Excel emits the merged Lecture/Lab summary with numeric cells", as
   assert.match(sheet, /<c r="H17"[^>]*>.*?2\.00/s);
   assert.match(sheet, /<c r="I18"[^>]*>.*?INC/s);
   assert.match(files["xl/styles.xml"], /formatCode="0\.00"/);
-  assert.match(sheet, /<col min="1" max="1" width="5"/);
-  assert.match(sheet, /<col min="2" max="2" width="28"/);
+  assert.match(sheet, /<col min="1" max="1" width="7"/);
+  assert.match(sheet, /<col min="2" max="2" width="32"/);
   assert.doesNotMatch(sheet, /2023-0001|2023-0002/);
 });test("Saved subcomponents create dynamic component columns in the Final Grades summary", async () => {
   const categories = [
@@ -934,9 +938,9 @@ test("printable Collegiate sheet shows each root-domain weighted contribution", 
   const printStart = source.indexOf('<table className="print-grade-table generic-print-grade-table">');
   const printEnd = source.indexOf("</table>", printStart);
   const printTable = source.slice(printStart, printEnd);
-  assert.ok(printTable.includes("gradeSheetPrimaryDomains.map"));
+  assert.ok(printTable.includes("activeGradeSheetComponents.map(component => gradeSheetComponentSummary(detail, enrollment, component))"));
   assert.ok(printTable.includes("gradeSheetEnrollmentBreakdown(detail, enrollment)"));
   assert.ok(!printTable.includes("gradeSheetAdditionalComponents.map"));
-  assert.ok(printTable.includes("domainShares.reduce"));
+  assert.ok(printTable.includes("summary.parentWeightedScore.toFixed(2)"));
   assert.ok(printTable.includes("total.toFixed(2)"));
 });
