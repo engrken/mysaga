@@ -144,8 +144,19 @@ export function convertRawPercent(rawPercent: number, conversionBase = 50) {
 
 const roundPercent = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
 const RECORDED_SCORE_REMARKS = new Set(["PRESENT", "LATE", "ABSENT", "DID_NOT_SUBMIT"]);
+
+/** Accept compact Record Scores menu codes and their persisted enum names. */
+export function normalizeScoreRemark(remark: string | null | undefined): string {
+  const value = String(remark ?? "").trim().toLocaleUpperCase();
+  if (value === "EX") return "EXCUSED";
+  if (value === "AB") return "ABSENT";
+  if (value === "DNS") return "DID_NOT_SUBMIT";
+  if (value === "—" || value === "BLANK" || value === "PENDING") return "";
+  return value;
+}
+
 const scoreRemark = (assessment: GradeCalculationCategory["assessments"][number]) =>
-  String(assessment.scores[0]?.remark ?? "").trim().toLocaleUpperCase();
+  normalizeScoreRemark(assessment.scores[0]?.remark);
 const isExcused = (assessment: GradeCalculationCategory["assessments"][number]) =>
   scoreRemark(assessment) === "EXCUSED";
 const isRecorded = (assessment: GradeCalculationCategory["assessments"][number]) => {
