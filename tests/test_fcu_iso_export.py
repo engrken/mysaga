@@ -176,11 +176,11 @@ class FcuIsoExportTests(unittest.TestCase):
             "issuingOffice": "ACADEMIC RECORDS OFFICE",
             "revisionNo": "4",
             "pageNo": "3",
-            "eomsTitle": "ACADEMIC MANAGEMENT SYSTEM\\nISO 21001:2025",
+            "eomsTitle": "ACADEMIC MANAGEMENT SYSTEM\nISO 21001:2025",
             "accreditationAffiliations": ["Accredited by Sample Council", "Member of Regional Consortium"]
         })
         sheet = load_workbook(BytesIO(build_iso_workbook(payload))).active
-        self.assertEqual(str(sheet["C1"].value), "ANOTHER UNIVERSITY, INC.\\nMain Avenue, Cebu City")
+        self.assertEqual(str(sheet["C1"].value), "ANOTHER UNIVERSITY, INC.\nMain Avenue, Cebu City")
         self.assertEqual(sheet["B1"].value.__str__().splitlines()[1], "INSTITUTIONAL RECORD SHEET")
         self.assertEqual(sheet["B1"].value.__str__().splitlines()[3], "AC-REG-001")
         self.assertEqual(sheet["C2"].value, "INSTITUTIONAL RECORD SHEET")
