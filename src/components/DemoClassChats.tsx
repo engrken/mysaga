@@ -1,4 +1,5 @@
 "use client";
+import FeedbackDialog from "./FeedbackDialog";
 
 import { useEffect, useState, type Dispatch, type FormEvent, type SetStateAction } from "react";
 import { isSameAcademicPeriod } from "@/lib/academic-period";
@@ -283,7 +284,7 @@ export function DemoGoogleChatControls({
       </ul>
     </div>}
 
-    {notice && <p className="small text-success mt-3 mb-0" role="status">{notice}</p>}
+    <FeedbackDialog open={Boolean(notice)} variant="success" title="Demo action completed" message={notice} onClose={() => setNotice("")} />
     <p className="small text-body-secondary mt-3 mb-0">Simulation only: these buttons never access Google APIs, invite real people, or change SAGA records.</p>
     <button type="button" className="btn btn-link btn-sm px-0 mt-1" onClick={() => { reset(); setAnnouncement(""); setNotice("Chat sample data restored."); }}>Reset chat simulation</button>
   </section>;
