@@ -1057,7 +1057,7 @@ async function downloadFcuGradeXlsx(
   addRow(headerValues);
   const subHeaderRow = rows.length + 1;
   const subHeaderValues: Array<{ col: number; value: unknown; style?: number }> = [];
-  rootDomains.forEach((domain, index) => {
+  displayComponents.forEach((component, index) => {
     const startColumn = 2 + index * 2;
     subHeaderValues.push(
       { col: startColumn, value: "EQ", style: 5 },
