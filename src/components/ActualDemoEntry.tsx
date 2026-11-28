@@ -1,4 +1,5 @@
 "use client";
+import FeedbackDialog from "./FeedbackDialog";
 
 import Link from "next/link";
 import { useState } from "react";
@@ -75,7 +76,7 @@ export default function ActualDemoEntry() {
         <h1>Explore the actual SAGA Portal</h1>
         <p>These options open the same Teacher and Student pages used by registered users—not a recreated dashboard. Choose a role and look around the real system.</p>
       </div>
-      {error && <div className={styles.notice} role="alert">{error}</div>}
+      <FeedbackDialog open={Boolean(error)} variant="error" title="Demo portal unavailable" message={error} onClose={() => setError("")} />
       <div className={styles.actualRoleGrid}>
         {roles.map(item => <article className={styles.roleCard} key={item.key}>
           <span className={styles.roleIcon} aria-hidden="true">{item.icon}</span>
