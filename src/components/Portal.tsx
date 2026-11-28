@@ -1088,7 +1088,7 @@ async function downloadFcuGradeXlsx(
     ];
     domainValues.forEach((value, valueIndex) => values.push({
       col: 2 + valueIndex,
-      value: dropped || value == null ? "" : Number(value.toFixed(2)),
+      value: value == null ? "" : Number(value.toFixed(2)),
       style: typeof value === "number" ? 6 : 8
     }));
     values.push(
