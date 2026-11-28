@@ -22,14 +22,20 @@ const requestSchema = z.object({
 });
 
 const FCU_DEFAULTS = {
+  organizationName: "FILAMER CHRISTIAN UNIVERSITY, INC.",
   organizationAddress: "Roxas Avenue, Roxas City, Capiz, Philippines",
   formName: "COLLEGIATE GRADING SHEET",
   formNo: "FCU-EOMS-RO-006-F",
   effectivity: "October 1, 2025",
   issuingOffice: "REGISTRAR’S OFFICE",
   revisionNo: "1",
+  pageNo: "1",
   eomsTitle: "EDUCATIONAL ORGANIZATION MANAGEMENT SYSTEM",
   isoStandard: "ISO 21001:2025",
+  accreditationAffiliations: [
+    "Member: Association of Christian Schools, Colleges and Universities-Accrediting Council, Inc. (ACSCU-ACI)",
+    "Member: Association of Christian Schools, Colleges in Asia (ACUCA)"
+  ],
   affiliationLine1: "Member: Association of Christian Schools, Colleges and Universities-Accrediting Council, Inc. (ACSCU-ACI)",
   affiliationLine2: "Member: Association of Christian Schools, Colleges in Asia (ACUCA)"
 };
@@ -77,13 +83,7 @@ function readHeaderConfig(teacher: any) {
   if (!String(teacher.fullName ?? "").trim() || !teacherPosition || !notedByName || !notedByPosition) {
     return { error: "Complete all signatory details in your Profile Information before exporting." } as const;
   }
-  const isFcu = /filamer christian university/i.test(teacher.school.name) ||
-    teacher.school.slug.toLocaleLowerCase() === "fcu";
-  const defaults = isFcu ? FCU_DEFAULTS : {
-    organizationAddress: "", formName: "", formNo: "", effectivity: "",
-    issuingOffice: "", revisionNo: "", eomsTitle: "", isoStandard: "",
-    affiliationLine1: "", affiliationLine2: ""
-  };
+
   let saved: Record<string, unknown> = {};
   try {
     const value = JSON.parse(teacher.school.isoHeaderConfig || "{}");
@@ -91,27 +91,49 @@ function readHeaderConfig(teacher: any) {
   } catch {
     saved = {};
   }
-  const config = Object.fromEntries(
-    Object.keys(defaults).map(key => [
-      key,
-      typeof saved[key] === "string" ? saved[key] : defaults[key as keyof typeof defaults]
-    ])
-  ) as typeof defaults;
-  if (Object.values(config).some(value => !value.trim())) {
+
+  const defaults = {
+    ...FCU_DEFAULTS,
+    organizationName: String(teacher.school.name ?? FCU_DEFAULTS.organizationName).trim().toLocaleUpperCase(),
+    organizationAddress: String(teacher.school.address ?? "").trim() || FCU_DEFAULTS.organizationAddress
+  };
+  const stringKeys = [
+    "organizationName", "organizationAddress", "formName", "formNo", "effectivity",
+    "issuingOffice", "revisionNo", "pageNo", "eomsTitle", "isoStandard"
+  ] as const;
+  const config = Object.fromEntries(stringKeys.map(key => [
+    key,
+    typeof saved[key] === "string" && String(saved[key]).trim()
+      ? String(saved[key]).trim()
+      : defaults[key]
+  ])) as Record<(typeof stringKeys)[number], string>;
+
+  const savedAffiliations = Array.isArray(saved.accreditationAffiliations)
+    ? saved.accreditationAffiliations.filter((value): value is string => typeof value === "string" && value.trim()).map(value => value.trim()).slice(0, 8)
+    : [saved.affiliationLine1, saved.affiliationLine2].filter((value): value is string => typeof value === "string" && value.trim()).map(value => value.trim());
+  const accreditationAffiliations = savedAffiliations.length
+    ? savedAffiliations
+    : [...FCU_DEFAULTS.accreditationAffiliations];
+
+  if (stringKeys.some(key => !config[key].trim())) {
     return { error: "Complete all ISO document-control fields in Profile information before exporting." } as const;
   }
+
   return {
     header: {
-      organizationName: teacher.school.name.toLocaleUpperCase(),
-      organizationAddress: teacher.school.address?.trim() || config.organizationAddress,
+      organizationName: config.organizationName.toLocaleUpperCase(),
+      organizationAddress: config.organizationAddress,
       formName: config.formName,
       formNo: config.formNo,
       effectivity: config.effectivity,
       issuingOffice: config.issuingOffice.replace(/[‘’]/g, "'"),
       revisionNo: config.revisionNo,
+      pageNo: config.pageNo,
       eomsTitle: config.eomsTitle + "\n" + config.isoStandard,
-      affiliationLine1: config.affiliationLine1,
-      affiliationLine2: config.affiliationLine2,
+      isoStandard: config.isoStandard,
+      accreditationAffiliations,
+      affiliationLine1: accreditationAffiliations[0] ?? "",
+      affiliationLine2: accreditationAffiliations[1] ?? "",
       submittedBy: normalizeSignatureName(teacher.fullName),
       teacherPosition,
       notedByName,
@@ -208,10 +230,11 @@ export async function POST(request: Request, context: Context) {
     const band = gradeBands.find(item => total !== null && total >= item.minPercent);
     const remark = normalizeRemark(enrollment.remarks?.trim() ? enrollment.remarks : band?.remarks);
     const dropped = remark === "DROPPED";
+    const visibleDomainValues = dropped ? domainValues.map(() => "") : domainValues;
     return [
       index + 1,
       enrollment.studentName || "",
-      ...domainValues,
+      ...visibleDomainValues,
       dropped || total === null ? "" : total,
       dropped ? "" : enrollment.finalGradeOverride ?? band?.finalGrade ?? "",
       remark
