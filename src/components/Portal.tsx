@@ -1175,12 +1175,12 @@ async function downloadFcuGradeXlsx(
   }).join("");
 
   const widths = '<cols>' +
-    '<col min="1" max="1" width="7" customWidth="1"/>' +
-    '<col min="2" max="2" width="32" customWidth="1"/>' +
-    (rootDomains.length ? '<col min="3" max="' + (2 + rootDomains.length * 2) + '" width="12" customWidth="1"/>' : '') +
-    '<col min="' + (totalCol + 1) + '" max="' + (totalCol + 1) + '" width="12" customWidth="1"/>' +
-    '<col min="' + (finalCol + 1) + '" max="' + (finalCol + 1) + '" width="10" customWidth="1"/>' +
-    '<col min="' + (remarksCol + 1) + '" max="' + (remarksCol + 1) + '" width="15" customWidth="1"/>' +
+    '<col min="1" max="1" width="4.5" customWidth="1"/>' +
+    '<col min="2" max="2" width="24" customWidth="1"/>' +
+    '<col min="3" max="' + (totalCol) + '" width="8.5" customWidth="1"/>' +
+    '<col min="' + (totalCol + 1) + '" max="' + (totalCol + 1) + '" width="7" customWidth="1"/>' +
+    '<col min="' + (finalCol + 1) + '" max="' + (finalCol + 1) + '" width="6" customWidth="1"/>' +
+    '<col min="' + (remarksCol + 1) + '" max="' + (remarksCol + 1) + '" width="10" customWidth="1"/>' +
     '</cols>';
   const safeSheetName = sheetName.replace(/[\\/?*\\[\\]:]/g, " ").slice(0, 31) || "Final Grades";
   const worksheet = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
@@ -1188,8 +1188,8 @@ async function downloadFcuGradeXlsx(
     '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView showGridLines="0" zoomScale="90" workbookViewId="0"><pane ySplit="' + subHeaderRow + '" topLeftCell="A' + (subHeaderRow + 1) + '" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="A' + (subHeaderRow + 1) + '" sqref="A' + (subHeaderRow + 1) + '"/></sheetView></sheetViews>' +
     '<sheetFormatPr defaultRowHeight="18"/>' + widths + '<sheetData>' + xmlRows + '</sheetData>' +
     '<mergeCells count="' + mergeRanges.length + '">' + mergeRanges.map(range => '<mergeCell ref="' + range + '"/>').join("") + '</mergeCells>' +
-    '<printOptions horizontalCentered="1"/><pageMargins left="0.25" right="0.25" top="0.35" bottom="0.35" header="0.15" footer="0.15"/>' +
-    '<pageSetup paperSize="14" orientation="landscape" fitToWidth="1" fitToHeight="0"/>' +
+    '<printOptions horizontalCentered="1"/><pageMargins left="0.4" right="0.4" top="0.4" bottom="0.4" header="0.15" footer="0.15"/>' +
+    '<pageSetup paperSize="14" orientation="portrait" fitToWidth="1" fitToHeight="2"/>' +
     '<drawing r:id="rId1"/></worksheet>';
   const styles = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
     '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
