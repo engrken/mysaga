@@ -550,6 +550,10 @@ function gradeDomainHeading(category: Category) {
 function gradeDomainWeight(category: Category) {
   return Number(category.weight.toFixed(2)).toString() + "%";
 }
+function gradeSheetComponentHeaderLabel(detail: Detail, component: GradeSheetComponent) {
+  const category = detail.categories.find(item => categoryPath(item, detail.categories).trim().toLocaleLowerCase() === component.name.trim().toLocaleLowerCase());
+  return category && !category.parentId ? gradeDomainHeading(category) : getCleanComponentName(component.name);
+}
 function gradeSheetRootWeightedContribution(detail: Detail, enrollment: Enrollment, root: Category) {
   return gradeSheetRootDomainSummary(detail, enrollment, root)?.parentWeightedScore ?? null;
 }
@@ -1049,7 +1053,7 @@ async function downloadFcuGradeXlsx(
   displayComponents.forEach((component, index) => {
     const startColumn = 2 + index * 2;
     headerValues.push(
-      { col: startColumn, value: getCleanComponentName(component.name), style: 4 },
+      { col: startColumn, value: gradeSheetComponentHeaderLabel(detail, component), style: 4 },
       { col: startColumn + 1, value: "", style: 4 }
     );
     mergeRanges.push(excelColumn(startColumn) + headerRow + ":" + excelColumn(startColumn + 1) + headerRow);
@@ -3162,7 +3166,7 @@ export default function Portal({ user, initialPage = "overview", initialClassId 
                   <tr>
                     <th rowSpan={2} scope="col" className="px-2 py-2 text-center text-xs font-semibold text-gray-700 border-b border-gray-200">NO.</th>
                     <th rowSpan={2} scope="col" className="px-3 py-2 text-left text-xs font-semibold text-gray-700 border-b border-gray-200">NAME OF STUDENTS</th>
-                    {activeGradeSheetComponents.map(component => <th key={component.name} colSpan={2} scope="colgroup" className="px-1.5 py-2 text-center text-xs font-semibold text-gray-700 border-b border-gray-200"><div className="w-[95px] mx-auto whitespace-normal break-words leading-tight uppercase">{getCleanComponentName(component.name)}</div></th>)}
+                    {activeGradeSheetComponents.map(component => <th key={component.name} colSpan={2} scope="colgroup" className="px-1.5 py-2 text-center text-xs font-semibold text-gray-700 border-b border-gray-200"><div className="w-[95px] mx-auto whitespace-normal break-words leading-tight uppercase">{gradeSheetComponentHeaderLabel(detail, component)}</div></th>)}
                     <th rowSpan={2} scope="col" className="px-2 py-2 text-center text-xs font-semibold text-gray-700 border-b border-gray-200">TG</th>
                     <th rowSpan={2} scope="col" className="px-2 py-2 text-center text-xs font-semibold text-gray-700 border-b border-gray-200">FG</th>
                     <th rowSpan={2} scope="col" className="px-2 py-2 text-center text-xs font-semibold text-gray-700 border-b border-gray-200">REMARKS</th>
@@ -3398,8 +3402,9 @@ export default function Portal({ user, initialPage = "overview", initialClassId 
           .generic-print-grade-table thead { display:table-header-group; }
           .generic-print-grade-table th,.generic-print-grade-table td { border:1px solid #333!important; padding:5px 4px!important; vertical-align:middle; }
           .generic-print-grade-table th { background:#fff!important; font-size:7.5pt; text-align:center; overflow-wrap:anywhere; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
-          .generic-print-grade-table th:nth-child(1),.generic-print-grade-table td:nth-child(1) { width:6%; text-align:center; }
-          .generic-print-grade-table th:nth-child(2),.generic-print-grade-table td:nth-child(2) { width:32%; text-align:left; }
+          .generic-print-grade-table th:nth-child(1),.generic-print-grade-table td:nth-child(1) { width:5%; min-width:0!important; text-align:center; }
+          .generic-print-grade-table th:nth-child(2),.generic-print-grade-table td:nth-child(2) { width:25%; min-width:0!important; text-align:left; }
+          .generic-print-grade-table th,.generic-print-grade-table td { min-width:0!important; padding:2px 2px!important; }
           .generic-print-grade-table td:not(:nth-child(2)) { text-align:center; }
           .generic-print-grade-table tbody tr { break-inside:avoid; page-break-inside:avoid; }
           .generic-print-grade-table small { display:block; font-weight:400; font-size:6.5pt; }

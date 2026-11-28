@@ -179,7 +179,7 @@ export async function POST(request: Request, context: Context) {
   const activeComponents = components.length ? components : rootDomains.map(domain => ({ name: categoryPath(domain, subject.categories), percentage: Number(domain.weight) }));
   const headers = ["NO.", "NAME OF STUDENTS", ...activeComponents.flatMap(component => ["EQ", Number(component.percentage).toFixed(2) + "%"]), "TG", "FG", "REMARKS"];
   const headerGroups = activeComponents.map((component,index) => ({
-    startColumn: 3 + index * 2, endColumn: 4 + index * 2, title: cleanComponentName(component.name)
+    startColumn: 3 + index * 2, endColumn: 4 + index * 2, title: (() => { const category = subject.categories.find(item => categoryPath(item, subject.categories).trim().toLocaleLowerCase() === component.name.trim().toLocaleLowerCase()); return category && !category.parentId ? domainHeaderName(component.name) : cleanComponentName(component.name); })()
   }));
   const rowSpanColumns = [1, 2, 3 + activeComponents.length * 2, 4 + activeComponents.length * 2, 5 + activeComponents.length * 2];
   const numericColumns = activeComponents.flatMap((_,index) => [3 + index * 2, 4 + index * 2]).concat([3 + activeComponents.length * 2]);
