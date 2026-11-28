@@ -88,12 +88,12 @@ function emptyIsoHeaderConfig(): IsoHeaderConfig {
     accreditationAffiliations: [], affiliationLine1: "", affiliationLine2: ""
   };
 }
-function readIsoHeaderConfig(schoolName: string, schoolSlug: string, stored: string | null): IsoHeaderConfig {
+function readIsoHeaderConfig(schoolName: string, schoolSlug: string, stored: string | null, schoolAddress?: string | null): IsoHeaderConfig {
   const isFcu = /filamer christian university/i.test(schoolName) || schoolSlug.toLocaleLowerCase() === "fcu";
   const defaults: IsoHeaderConfig = {
     ...FCU_ISO_HEADER_DEFAULTS,
     organizationName: schoolName.trim().toLocaleUpperCase() || FCU_ISO_HEADER_DEFAULTS.organizationName,
-    organizationAddress: isFcu ? FCU_ISO_HEADER_DEFAULTS.organizationAddress : "",
+    organizationAddress: schoolAddress?.trim() || FCU_ISO_HEADER_DEFAULTS.organizationAddress,
     accreditationAffiliations: isFcu ? [...FCU_ISO_HEADER_DEFAULTS.accreditationAffiliations] : [],
     affiliationLine1: isFcu ? FCU_ISO_HEADER_DEFAULTS.affiliationLine1 : "",
     affiliationLine2: isFcu ? FCU_ISO_HEADER_DEFAULTS.affiliationLine2 : ""
@@ -1403,10 +1403,10 @@ export default function Portal({ user, initialPage = "overview", initialClassId 
   } const [academicYear, setAcademicYear] = useState("2026-2027"); const [calendarSystem, setCalendarSystem] = useState<"SEMESTER" | "TRIMESTER">("SEMESTER"); const [activeTerm, setActiveTerm] = useState("1st Semester"); const [academicPeriodReady, setAcademicPeriodReady] = useState(false); const academicYears = [...Array.from({length: 10}, (_, index) => 2016 + index), ...Array.from({length: 10}, (_, index) => 2026 + index)].map(start => `${start}-${start + 1}`).sort((a,b) => b.localeCompare(a)); const [classDirectoryQuery, setClassDirectoryQuery] = useState(""); const [rosterEdit, setRosterEdit] = useState<{ id: string; studentName: string; studentNumber: string } | null>(null); const [printMode, setPrintMode] = useState<"roster" | "grades" | "iso-grades" | null>(null); const [notedByName, setNotedByName] = useState(user.notedByName || ""); const [teacherPosition, setTeacherPosition] = useState(user.positionTitle || ""); const [notedByPosition, setNotedByPosition] = useState(user.notedByPosition || ""); const [gradeExcelExporting, setGradeExcelExporting] = useState<"generic" | "iso" | null>(null);
   const [schoolAddress, setSchoolAddress] = useState(user.school.address || "");
   const [departmentName, setDepartmentName] = useState(user.school.departmentName || "");
-  const [isoHeaderConfig, setIsoHeaderConfig] = useState<IsoHeaderConfig>(() => readIsoHeaderConfig(user.school.name, user.school.slug, user.school.isoHeaderConfig));
+  const [isoHeaderConfig, setIsoHeaderConfig] = useState<IsoHeaderConfig>(() => readIsoHeaderConfig(user.school.name, user.school.slug, user.school.isoHeaderConfig, user.school.address));
   useEffect(() => { setSchoolAddress(user.school.address || ""); }, [user.school.address]);
   useEffect(() => { setDepartmentName(user.school.departmentName || ""); }, [user.school.departmentName]);
-  useEffect(() => { setIsoHeaderConfig(readIsoHeaderConfig(user.school.name, user.school.slug, user.school.isoHeaderConfig)); }, [user.school.name, user.school.slug, user.school.isoHeaderConfig]);
+  useEffect(() => { setIsoHeaderConfig(readIsoHeaderConfig(user.school.name, user.school.slug, user.school.isoHeaderConfig, user.school.address)); }, [user.school.name, user.school.slug, user.school.isoHeaderConfig, user.school.address]);
   const [defaultGradeSheetComponentsOverride, setDefaultGradeSheetComponentsOverride] = useState<GradeSheetComponent[] | null>(null);
   const componentSelectionByClassRef = useRef(new Map<string, GradeSheetComponent[]>());
   const [componentSaving, setComponentSaving] = useState<"class" | "default" | null>(null);
@@ -3438,7 +3438,7 @@ export default function Portal({ user, initialPage = "overview", initialClassId 
         @media print {
           .generic-print-sheet { display:block!important; width:100%!important; color:#000!important; background:#fff!important; font-family:Arial,Helvetica,sans-serif!important; }
           .generic-print-sheet { font-size:8pt; }
-          .generic-print-sheet>header,.generic-print-course-details,.generic-print-grade-table,.iso-print-header-layout { break-inside:avoid; page-break-inside:avoid; }
+          .generic-print-sheet>header,.generic-print-course-details,.iso-print-header-layout { break-inside:avoid; page-break-inside:avoid; }
           .generic-print-grade-table th,.generic-print-grade-table td { padding:2.5px 2px!important; }
           .generic-print-grade-table th:first-child,.generic-print-grade-table td:first-child { width:5%; text-align:center; }
           .generic-print-grade-table th:nth-child(2),.generic-print-grade-table td:nth-child(2) { width:29%; text-align:left; }
