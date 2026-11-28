@@ -753,15 +753,27 @@ test("ISO header configuration is isolated per school and FCU receives its suppl
   assert.equal(fcu.issuingOffice, "REGISTRAR’S OFFICE");
   assert.equal(fcu.isoStandard, "ISO 21001:2025");
   const otherSchool = context.readIsoHeaderConfig("Another College", "another-college", null);
-  assert.equal(otherSchool.formName, "");
-  assert.equal(otherSchool.formNo, "");
+  assert.equal(otherSchool.organizationName, "ANOTHER COLLEGE");
+  assert.equal(otherSchool.organizationAddress, "Roxas Avenue, Roxas City, Capiz, Philippines");
+  assert.equal(otherSchool.formName, "COLLEGIATE GRADING SHEET");
+  assert.equal(otherSchool.formNo, "FCU-EOMS-RO-006-F");
+  assert.equal(otherSchool.pageNo, "1");
+  assert.equal(otherSchool.accreditationAffiliations.length, 2);
   const savedOtherSchool = context.readIsoHeaderConfig("Another College", "another-college", JSON.stringify({
     ...otherSchool,
+    organizationName: "ANOTHER UNIVERSITY, INC.",
+    organizationAddress: "Main Avenue, Cebu City",
     formName: "INSTITUTIONAL RECORD SHEET",
-    formNo: "AC-REG-001"
+    formNo: "AC-REG-001",
+    pageNo: "3",
+    accreditationAffiliations: ["Accredited by Sample Council", "Member of Regional Consortium"]
   }));
+  assert.equal(savedOtherSchool.organizationName, "ANOTHER UNIVERSITY, INC.");
+  assert.equal(savedOtherSchool.organizationAddress, "Main Avenue, Cebu City");
   assert.equal(savedOtherSchool.formName, "INSTITUTIONAL RECORD SHEET");
   assert.equal(savedOtherSchool.formNo, "AC-REG-001");
+  assert.equal(savedOtherSchool.pageNo, "3");
+  assert.deepEqual(Array.from(savedOtherSchool.accreditationAffiliations), ["Accredited by Sample Council", "Member of Regional Consortium"]);
 });
 
  
