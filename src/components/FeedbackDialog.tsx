@@ -34,9 +34,9 @@ export default function FeedbackDialog({
   dismissLabel = "Got it"
 }: FeedbackDialogProps) {
   const [mounted, setMounted] = useState(false);
-  const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const closeButtonRef = useRef<HTMLButtonElement | null>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
-  const dialogRef = useRef<HTMLElement>(null);
+  const dialogRef = useRef<HTMLElement | null>(null);
   const onCloseRef = useRef(onClose);
   const titleId = useId();
   const messageId = useId();
