@@ -1,4 +1,5 @@
 "use client";
+import FeedbackDialog from "./FeedbackDialog";
 
 import { useEffect, useState } from "react";
 import { DemoClassChatsHub } from "./DemoClassChats";
@@ -75,7 +76,7 @@ function LiveClassChatsHub({ role, academicYear, term, periodReady }: { role: "T
     </div>
 
     {(loading || !periodReady) && <div className="inline-empty" role="status"><span className="spinner-border spinner-border-sm me-2" aria-hidden="true"/>Loading your active-period class Spaces…</div>}
-    {error && <div className="alert alert-warning" role="alert">{error}</div>}
+    <FeedbackDialog open={Boolean(error)} variant="error" title="Class Chats could not load" message={error} onClose={() => setError("")} />
 
     {!loading && periodReady && !error && classes.length === 0 && <div className="empty-state">
       <div className="empty-icon">▣</div>
