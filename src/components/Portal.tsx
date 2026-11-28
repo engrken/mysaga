@@ -81,31 +81,40 @@ const FCU_ISO_HEADER_DEFAULTS: IsoHeaderConfig = {
 function emptyIsoHeaderConfig(): IsoHeaderConfig {
   return { organizationName: "", organizationAddress: "", formName: "", formNo: "", effectivity: "", issuingOffice: "", revisionNo: "", pageNo: "1", eomsTitle: "", isoStandard: "", accreditationAffiliations: [], affiliationLine1: "", affiliationLine2: "" };
 }
-function readIsoHeaderConfig(schoolName: string, schoolSlug: string, stored: string | null): IsoHeaderConfig {
-  const defaults = /filamer christian university/i.test(schoolName) || schoolSlug.toLocaleLowerCase() === "fcu" ? FCU_ISO_HEADER_DEFAULTS : emptyIsoHeaderConfig();
-  if (!stored) return { ...defaults, accreditationAffiliations: [...defaults.accreditationAffiliations] };
+function readIsoHeaderConfig(schoolName: string, schoolSlug: string, stored: string | null, schoolAddress?: string | null): IsoHeaderConfig {
+  const isFcu = /filamer christian university/i.test(schoolName) || schoolSlug.toLocaleLowerCase() === "fcu";
+  const defaults = isFcu ? FCU_ISO_HEADER_DEFAULTS : emptyIsoHeaderConfig();
+  const profileDefaults: IsoHeaderConfig = {
+    ...defaults,
+    organizationName: schoolName.trim().toLocaleUpperCase() || defaults.organizationName,
+    organizationAddress: schoolAddress?.trim() || defaults.organizationAddress,
+    accreditationAffiliations: [...defaults.accreditationAffiliations]
+  };
+  if (!stored) return { ...profileDefaults, accreditationAffiliations: [...profileDefaults.accreditationAffiliations] };
   try {
     const parsed = JSON.parse(stored) as Partial<IsoHeaderConfig>;
     const affiliations = Array.isArray(parsed.accreditationAffiliations)
-      ? parsed.accreditationAffiliations.filter((value): value is string => typeof value === "string").map(value => value.trim()).filter(Boolean)
-      : [parsed.affiliationLine1, parsed.affiliationLine2].filter((value): value is string => typeof value === "string" && !!value.trim()).map(value => value.trim());
-    const resolvedAffiliations = affiliations.length ? affiliations : [...defaults.accreditationAffiliations];
+      ? parsed.accreditationAffiliations.filter((value): value is string => typeof value === "string" && value.trim().length > 0).map(value => value.trim()).slice(0, 8)
+      : [parsed.affiliationLine1, parsed.affiliationLine2].filter((value): value is string => typeof value === "string" && value.trim().length > 0).map(value => value.trim());
+    const resolvedAffiliations = affiliations.length ? affiliations : [...profileDefaults.accreditationAffiliations];
+    const savedFormName = typeof parsed.formName === "string" ? parsed.formName : profileDefaults.formName;
     return {
-      organizationName: typeof parsed.organizationName === "string" && parsed.organizationName.trim() ? parsed.organizationName : defaults.organizationName,
-      organizationAddress: typeof parsed.organizationAddress === "string" && parsed.organizationAddress.trim() ? parsed.organizationAddress : defaults.organizationAddress,
-      formName: (() => { const savedFormName = typeof parsed.formName === "string" ? parsed.formName : defaults.formName; return defaults.formName === "GRADING SHEETS" && savedFormName.trim().toLocaleUpperCase() === "COLLEGIATE GRADING SHEET" ? defaults.formName : savedFormName; })(),
-      formNo: typeof parsed.formNo === "string" ? parsed.formNo : defaults.formNo,
-      effectivity: typeof parsed.effectivity === "string" ? parsed.effectivity : defaults.effectivity,
-      issuingOffice: typeof parsed.issuingOffice === "string" ? parsed.issuingOffice : defaults.issuingOffice,
-      revisionNo: typeof parsed.revisionNo === "string" ? parsed.revisionNo : defaults.revisionNo,
-      pageNo: typeof parsed.pageNo === "string" ? parsed.pageNo : defaults.pageNo,
-      eomsTitle: typeof parsed.eomsTitle === "string" ? parsed.eomsTitle : defaults.eomsTitle,
-      isoStandard: typeof parsed.isoStandard === "string" ? parsed.isoStandard : defaults.isoStandard,
+      ...profileDefaults,
+      organizationName: typeof parsed.organizationName === "string" && parsed.organizationName.trim() ? parsed.organizationName.trim() : profileDefaults.organizationName,
+      organizationAddress: typeof parsed.organizationAddress === "string" && parsed.organizationAddress.trim() ? parsed.organizationAddress.trim() : profileDefaults.organizationAddress,
+      formName: isFcu && savedFormName.trim().toLocaleUpperCase() === "COLLEGIATE GRADING SHEET" ? FCU_DEFAULTS.formName : savedFormName,
+      formNo: typeof parsed.formNo === "string" ? parsed.formNo : profileDefaults.formNo,
+      effectivity: typeof parsed.effectivity === "string" ? parsed.effectivity : profileDefaults.effectivity,
+      issuingOffice: typeof parsed.issuingOffice === "string" ? parsed.issuingOffice : profileDefaults.issuingOffice,
+      revisionNo: typeof parsed.revisionNo === "string" ? parsed.revisionNo : profileDefaults.revisionNo,
+      pageNo: typeof parsed.pageNo === "string" && parsed.pageNo.trim() ? parsed.pageNo : profileDefaults.pageNo,
+      eomsTitle: typeof parsed.eomsTitle === "string" ? parsed.eomsTitle : profileDefaults.eomsTitle,
+      isoStandard: typeof parsed.isoStandard === "string" ? parsed.isoStandard : profileDefaults.isoStandard,
       accreditationAffiliations: resolvedAffiliations,
       affiliationLine1: resolvedAffiliations[0] || "",
       affiliationLine2: resolvedAffiliations[1] || ""
     };
-  } catch { return { ...defaults, accreditationAffiliations: [...defaults.accreditationAffiliations] }; }
+  } catch { return { ...profileDefaults, accreditationAffiliations: [...profileDefaults.accreditationAffiliations] }; }
 }
 type Detail = Subject & { categories: Category[]; gradeBands: GradeBand[]; assessments: Assessment[]; enrollments: Enrollment[] };
 type Grade = { id: string; classId?: string | null; schedule?: string | null; droppingWarning?: AbsenceStreak | null; attendanceSummary?: StudentAttendanceSummary; attendanceWarning?: StudentAttendanceWarning | null; itemCount?: number; recordedCount?: number; code: string; title: string; term: string; academicYear: string; teacher: string; status: "DRAFT" | "SUBMITTED" | "VERIFIED"; submittedAt: string | null; verifiedAt: string | null; percent: number | null; finalGrade: string | null; remarks: string; gradeBands: Array<{ minPercent: number; finalGrade: string; remarks: string }>; categories: Array<{ id: string; name: string; weight: number; conversionBase: number; assessments: Array<{id:string;title:string;points:number|null;remark:string|null;maxScore:number;weight:number|null;lateAsAbsent?:boolean;dueDate?:string|null}> }> };
@@ -1384,10 +1393,10 @@ export default function Portal({ user, initialPage = "overview", initialClassId 
   } const [academicYear, setAcademicYear] = useState("2026-2027"); const [calendarSystem, setCalendarSystem] = useState<"SEMESTER" | "TRIMESTER">("SEMESTER"); const [activeTerm, setActiveTerm] = useState("1st Semester"); const [academicPeriodReady, setAcademicPeriodReady] = useState(false); const academicYears = [...Array.from({length: 10}, (_, index) => 2016 + index), ...Array.from({length: 10}, (_, index) => 2026 + index)].map(start => `${start}-${start + 1}`).sort((a,b) => b.localeCompare(a)); const [classDirectoryQuery, setClassDirectoryQuery] = useState(""); const [rosterEdit, setRosterEdit] = useState<{ id: string; studentName: string; studentNumber: string } | null>(null); const [printMode, setPrintMode] = useState<"roster" | "grades" | "iso-grades" | null>(null); const [notedByName, setNotedByName] = useState(user.notedByName || ""); const [teacherPosition, setTeacherPosition] = useState(user.positionTitle || ""); const [notedByPosition, setNotedByPosition] = useState(user.notedByPosition || ""); const [gradeExcelExporting, setGradeExcelExporting] = useState<"generic" | "iso" | null>(null);
   const [schoolAddress, setSchoolAddress] = useState(user.school.address || "");
   const [departmentName, setDepartmentName] = useState(user.school.departmentName || "");
-  const [isoHeaderConfig, setIsoHeaderConfig] = useState<IsoHeaderConfig>(() => readIsoHeaderConfig(user.school.name, user.school.slug, user.school.isoHeaderConfig));
+  const [isoHeaderConfig, setIsoHeaderConfig] = useState<IsoHeaderConfig>(() => readIsoHeaderConfig(user.school.name, user.school.slug, user.school.isoHeaderConfig, user.school.address));
   useEffect(() => { setSchoolAddress(user.school.address || ""); }, [user.school.address]);
   useEffect(() => { setDepartmentName(user.school.departmentName || ""); }, [user.school.departmentName]);
-  useEffect(() => { setIsoHeaderConfig(readIsoHeaderConfig(user.school.name, user.school.slug, user.school.isoHeaderConfig)); }, [user.school.name, user.school.slug, user.school.isoHeaderConfig]);
+  useEffect(() => { setIsoHeaderConfig(readIsoHeaderConfig(user.school.name, user.school.slug, user.school.isoHeaderConfig, user.school.address)); }, [user.school.name, user.school.slug, user.school.isoHeaderConfig]);
   const [defaultGradeSheetComponentsOverride, setDefaultGradeSheetComponentsOverride] = useState<GradeSheetComponent[] | null>(null);
   const componentSelectionByClassRef = useRef(new Map<string, GradeSheetComponent[]>());
   const [componentSaving, setComponentSaving] = useState<"class" | "default" | null>(null);
@@ -1748,6 +1757,25 @@ export default function Portal({ user, initialPage = "overview", initialClassId 
     if (detail.gradeStatus !== "VERIFIED" && !todaySession) void addAttendanceSession(scheduledToday);
   }, [attendanceQuickOpenId, detail, overviewData?.today]);
   useEffect(() => { setCopyFromId(""); }, [activeId]);
+  useEffect(() => {
+    if (!teacher || tab !== "classes" || classSection !== "setup" || !activeId || !detail?.academicYear) {
+      setCopySourceSubjects([]);
+      return;
+    }
+    const controller = new AbortController();
+    api(`/api/teacher/subjects?academicYear=${encodeURIComponent(detail.academicYear)}&allTerms=true`, {
+      signal: controller.signal,
+      cache: "no-store"
+    }).then(data => {
+      if (!controller.signal.aborted) setCopySourceSubjects((data.subjects || []) as Subject[]);
+    }).catch(error => {
+      if (error?.name !== "AbortError" && !controller.signal.aborted) {
+        setCopySourceSubjects([]);
+        setErr(error instanceof Error ? error.message : "Could not load classes for grading-setup copying.");
+      }
+    });
+    return () => controller.abort();
+  }, [teacher, tab, classSection, activeId, detail?.academicYear]);
   useEffect(() => {
     if (!teacher || loading || tab !== "classes" || !activeId) return;
     if (subjects.some(subject => subject.id === activeId)) return;
