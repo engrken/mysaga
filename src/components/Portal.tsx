@@ -2341,7 +2341,7 @@ export default function Portal({ user, initialPage = "overview", initialClassId 
     const schoolLogo = await loadGradeHeaderLogo(schoolLogoPath);
     const canvas = document.createElement("canvas");
     canvas.width = 1600;
-    canvas.height = 400;
+    canvas.height = Math.max(400, 336 + isoHeaderConfig.accreditationAffiliations.length * 24);
     const ctx = canvas.getContext("2d");
     if (!ctx) throw new Error("Could not prepare the ISO grading-sheet header.");
     ctx.fillStyle = "#fff";
@@ -2392,7 +2392,7 @@ export default function Portal({ user, initialPage = "overview", initialClassId 
     ctx.font = "bold 18px Arial";
     ctx.fillText(isoHeaderConfig.pageNo || "1", x[4] - 35, rowY[3] + 39, 55);
     ctx.font = "bold 15px Arial";
-    isoHeaderConfig.accreditationAffiliations.slice(0, 2).forEach((affiliation, index) => ctx.fillText(affiliation, 800, 333 + index * 38, 1560));
+    isoHeaderConfig.accreditationAffiliations.forEach((affiliation, index) => ctx.fillText(affiliation, 800, 333 + index * 24, 1560));
     return gradeHeaderCanvasBytes(canvas);
   }
   async function renderIsoExcelSealPng(): Promise<Uint8Array> {
