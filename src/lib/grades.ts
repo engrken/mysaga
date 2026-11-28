@@ -112,6 +112,7 @@ export const SAMPLE_GRADE_BANDS = [
 
 export type GradeCalculationCategory = {
   id: string;
+  name?: string;
   parentId?: string | null;
   weight: number;
   conversionBase?: number;
@@ -283,6 +284,102 @@ export function calculateGradeBreakdown(categories: GradeCalculationCategory[]) 
 
 export function calculateFinal(categories: GradeCalculationCategory[]) {
   return calculateGradeBreakdown(categories).totalPercent;
+}
+
+export type GradeSheetComponentInput = { name: string; percentage: number };
+
+/**
+ * Calculate the same read-only component EQ/share pair used by the teacher's
+ * Final Grades sheet. Root components show their course-weighted domain share;
+ * nested components show their raw EQ multiplied by the configured component
+ * percentage. Component display weights never alter the final course grade.
+ */
+export function calculateGradeComponentSummary(
+  categories: GradeCalculationCategory[],
+  component: GradeSheetComponentInput,
+  breakdown = calculateGradeBreakdown(categories)
+) {
+  const byId = new Map(categories.map(category => [category.id, category]));
+  const pathFor = (category: GradeCalculationCategory) => {
+    const names = [category.name ?? ""];
+    const visited = new Set([category.id]);
+    let parent = category.parentId ? byId.get(category.parentId) : undefined;
+    while (parent && !visited.has(parent.id)) {
+      names.unshift(parent.name ?? "");
+      visited.add(parent.id);
+      parent = parent.parentId ? byId.get(parent.parentId) : undefined;
+    }
+    return names.join(" / ");
+  };
+  const target = categories.find(category =>
+    pathFor(category).trim().toLocaleLowerCase() === component.name.trim().toLocaleLowerCase()
+  );
+  if (!target) return { rawEquivalentPercent: null, parentWeightedScore: null };
+  if (!target.parentId) {
+    const domain = breakdown.domains.find(item => item.categoryId === target.id);
+    return {
+      rawEquivalentPercent: domain?.rawEquivalentPercent ?? null,
+      parentWeightedScore: domain?.parentWeightedScore ?? null
+    };
+  }
+
+  const descendants = new Set([target.id]);
+  let expanded = true;
+  while (expanded) {
+    expanded = false;
+    for (const category of categories) {
+      if (category.parentId && descendants.has(category.parentId) && !descendants.has(category.id)) {
+        descendants.add(category.id);
+        expanded = true;
+      }
+    }
+  }
+  const leaves = categories.filter(category =>
+    descendants.has(category.id) && !categories.some(child => child.parentId === category.id)
+  );
+  const targetIsAttendance = (target.name ?? "").toLocaleLowerCase().includes("attendance");
+  const assessments = leaves.flatMap(category => category.assessments);
+  let rawEquivalentPercent: number | null = null;
+
+  if (targetIsAttendance) {
+    const sessions = assessments.filter(item => item.title?.toLocaleLowerCase().startsWith("attendance ·"));
+    rawEquivalentPercent = sessions.length
+      ? calculateCategoryPercent({ conversionBase: 100, assessments: sessions })
+      : null;
+  } else {
+    let weighted = 0;
+    let totalWeight = 0;
+    let root = target;
+    const visited = new Set([target.id]);
+    while (root.parentId && !visited.has(root.parentId)) {
+      visited.add(root.parentId);
+      const parent = byId.get(root.parentId);
+      if (!parent) break;
+      root = parent;
+    }
+    for (const category of leaves) {
+      const items = category.assessments.filter(item =>
+        !item.title?.toLocaleLowerCase().startsWith("attendance ·")
+      );
+      const percent = calculateCategoryPercent({
+        conversionBase: root.conversionBase ?? 50,
+        assessments: items
+      });
+      const weight = category.id === root.id ? root.weight : root.weight * category.weight / 100;
+      if (percent !== null && weight > 0) {
+        weighted += percent * weight;
+        totalWeight += weight;
+      }
+    }
+    rawEquivalentPercent = totalWeight > 0 ? roundPercent(weighted / totalWeight) : null;
+  }
+
+  return {
+    rawEquivalentPercent,
+    parentWeightedScore: rawEquivalentPercent === null
+      ? null
+      : roundPercent(rawEquivalentPercent * component.percentage / 100)
+  };
 }
 
 export function defaultEquivalent(percent: number | null) {
