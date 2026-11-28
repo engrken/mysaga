@@ -232,7 +232,7 @@ class FcuIsoExportTests(unittest.TestCase):
         self.assertEqual(sheet.column_dimensions["A"].width, 6)
         self.assertEqual(sheet.column_dimensions["B"].width, 26)
         self.assertEqual(sheet.column_dimensions["C"].width, 9)
-        self.assertEqual(sheet.column_dimensions["G"].width, 9)
+        self.assertEqual(sheet.column_dimensions["G"].width, 8)
         # The rightmost two columns also host the ISO document-control metadata.
         self.assertEqual(sheet.column_dimensions["H"].width, 16)
         self.assertEqual(sheet.column_dimensions["I"].width, 18)
