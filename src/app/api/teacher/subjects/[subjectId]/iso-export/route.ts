@@ -105,7 +105,7 @@ function readHeaderConfig(teacher: any) {
   return {
     header: {
       organizationName: teacher.school.name.toLocaleUpperCase(),
-      organizationAddress: config.organizationAddress || teacher.school.address?.trim() || FCU_DEFAULTS.organizationAddress,
+      organizationAddress: typeof saved.organizationAddress === "string" && saved.organizationAddress.trim() ? saved.organizationAddress : teacher.school.address?.trim() || FCU_DEFAULTS.organizationAddress,
       formName: config.formName,
       formNo: config.formNo,
       effectivity: config.effectivity,
