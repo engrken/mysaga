@@ -43,7 +43,7 @@ async function generate(categories, enrollments, components) {
       return (parts.length > 1 ? parts[parts.length - 1] : String(name)).trim().toUpperCase();
     },
     gradeDomainHeading: category => /laboratory|lab/i.test(category.name) ? "LAB." : /lecture|lect/i.test(category.name) ? "LECT." : String(category.name).toUpperCase(),
-    gradeDomainWeight: category => Number(category.weight.toFixed(2)).toString() + "%",
+    gradeDomainWeight: category => category.weight.toFixed(2) + "%",
     weightedCategoryPercent: (enrollment, category) => enrollment.equivalents[category.id] ?? null,
     gradeSheetAttendancePercent: (detail, enrollment, categoryId) => enrollment.attendancePercent?.[categoryId] ?? null,
     gradeSheetRootDomainSummary: (detail, enrollment, category) => {
