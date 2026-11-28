@@ -88,8 +88,7 @@ function emptyIsoHeaderConfig(): IsoHeaderConfig {
     accreditationAffiliations: [], affiliationLine1: "", affiliationLine2: ""
   };
 }
-function readIsoHeaderConfig(schoolName: string, schoolSlug: string, stored: string | null, schoolAddress?: string | null): IsoHeaderConfig {
-  const isFcu = /filamer christian university/i.test(schoolName) || schoolSlug.toLocaleLowerCase() === "fcu";
+function readIsoHeaderConfig(schoolName: string, _schoolSlug: string, stored: string | null, schoolAddress?: string | null): IsoHeaderConfig {
   const defaults: IsoHeaderConfig = {
     ...FCU_ISO_HEADER_DEFAULTS,
     organizationName: schoolName.trim().toLocaleUpperCase() || FCU_ISO_HEADER_DEFAULTS.organizationName,
