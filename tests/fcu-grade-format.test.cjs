@@ -212,10 +212,10 @@ test("Generic Excel emits the merged Lecture/Lab summary with numeric cells", as
   assert.match(sheet, /<mergeCell ref="C15:D15"\/>/);
   assert.match(sheet, /<mergeCell ref="E15:F15"\/>/);
   for (const range of ["A15:A16","B15:B16","G15:G16","H15:H16","I15:I16"]) assert.ok(sheet.includes('<mergeCell ref="'+range+'"/>'));
-  assert.match(sheet, /<c r="C15"[^>]*>.*?LECT\. 60%/s);
-  assert.match(sheet, /<c r="E15"[^>]*>.*?LAB\. 40%/s);
+  assert.match(sheet, /<c r="C15"[^>]*>.*?LECT\. 60\.00%/s);
+  assert.match(sheet, /<c r="E15"[^>]*>.*?LAB\. 40\.00%/s);
   assert.match(sheet, /<c r="C16"[^>]*>.*?EQ/s);
-  assert.match(sheet, /<c r="D16"[^>]*>.*?60%/s);
+  assert.match(sheet, /<c r="D16"[^>]*>.*?60\.00%/s);
   assert.match(sheet, /<c r="G15"[^>]*>.*?TG/s);
   assert.match(sheet, /<c r="H15"[^>]*>.*?FG/s);
   assert.match(sheet, /<c r="I15"[^>]*>.*?REMARKS/s);
@@ -437,9 +437,9 @@ test("Generic summary exports Attendance as a top-level weighted domain", async 
   }], [{ name: "Attendance", percentage: 20 }]);
   const sheet = files["xl/worksheets/sheet1.xml"];
   assert.match(sheet, /<mergeCell ref="C15:D15"\/>/);
-  assert.match(sheet, /<c r="C15"[^>]*>.*?ATTENDANCE 20%/s);
+  assert.match(sheet, /<c r="C15"[^>]*>.*?ATTENDANCE 20.00%/s);
   assert.match(sheet, /<c r="C16"[^>]*>.*?EQ/s);
-  assert.match(sheet, /<c r="D16"[^>]*>.*?20%/s);
+  assert.match(sheet, /<c r="D16"[^>]*>.*?20\.00%/s);
   assert.match(sheet, /<c r="C17"[^>]*><v>75<\/v>/);
   assert.match(sheet, /<c r="D17"[^>]*><v>15<\/v>/);
 });test("Generic summary supports a variable number of top-level domains", async () => {
@@ -457,12 +457,12 @@ test("Generic summary exports Attendance as a top-level weighted domain", async 
   for (const range of ["C15:D15","E15:F15","G15:H15","I15:J15"]) {
     assert.ok(sheet.includes('<mergeCell ref="' + range + '"/>'));
   }
-  assert.match(sheet, /<c r="C15"[^>]*>.*?QUIZZES 30%/s);
-  assert.match(sheet, /<c r="E15"[^>]*>.*?LAB\. 50%/s);
-  assert.match(sheet, /<c r="G15"[^>]*>.*?PROJECT 20%/s);
-  assert.match(sheet, /<c r="I15"[^>]*>.*?ORAL 0%/s);
+  assert.match(sheet, /<c r="C15"[^>]*>.*?QUIZZES 30.00%/s);
+  assert.match(sheet, /<c r="E15"[^>]*>.*?LAB\. 50\.00%/s);
+  assert.match(sheet, /<c r="G15"[^>]*>.*?PROJECT 20.00%/s);
+  assert.match(sheet, /<c r="I15"[^>]*>.*?ORAL 0.00%/s);
   assert.match(sheet, /<c r="C16"[^>]*>.*?EQ/s);
-  assert.match(sheet, /<c r="D16"[^>]*>.*?30%/s);
+  assert.match(sheet, /<c r="D16"[^>]*>.*?30\.00%/s);
   assert.match(sheet, /<c r="K15"[^>]*>.*?TG/s);
   assert.match(sheet, /<c r="L15"[^>]*>.*?FG/s);
   assert.match(sheet, /<c r="M15"[^>]*>.*?REMARKS/s);
