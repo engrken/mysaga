@@ -3245,9 +3245,7 @@ export default function Portal({ user, initialPage = "overview", initialClassId 
                 }}>
                   <summary><span>View itemized scores</span><small>{total} assessment{total === 1 ? "" : "s"} · {Math.max(0, total - recorded)} unrecorded</small></summary>
                   {studentGradeLoading[g.id] ? <div className="student-detail-feedback" role="status"><span className="spinner-border spinner-border-sm" aria-hidden="true"/> Loading your assessment records…</div> :
-                    studentGradeErrors[g.id] ? <div className="student-detail-feedback student-detail-error" role="alert">{studentGradeErrors[g.id]}
-                      <button type="button" className="btn btn-link btn-sm" onClick={() => void ensureStudentGradeDetail(g.id)}>Retry</button></div> :
-                    details ? <div className="student-details-content">
+                                        details ? <div className="student-details-content">
                       <div className={`grade-notice ${g.status === "VERIFIED" ? "final" : "provisional"}`}>
                         {g.status === "VERIFIED" ? "Your teacher marked this record verified to the Registrar. Check your school's official student portal for final and official grades." :
                           g.status === "SUBMITTED" ? "Your teacher submitted this record in SAGA. It remains provisional until verified." :
@@ -3297,10 +3295,7 @@ export default function Portal({ user, initialPage = "overview", initialClassId 
             </button>)}
           </div>
           {simulatingGradeId && grades.some(grade => grade.id === simulatingGradeId) ?
-            studentGradeErrors[simulatingGradeId] ? <div className="student-detail-feedback student-detail-error" role="alert">
-              {studentGradeErrors[simulatingGradeId]} <button type="button" className="btn btn-outline-primary btn-sm" onClick={() => void ensureStudentGradeDetail(simulatingGradeId)}>Retry loading</button>
-            </div> :
-            studentGradeDetails[simulatingGradeId] ?
+                        studentGradeDetails[simulatingGradeId] ?
               <GradeWhatIfSimulator key={simulatingGradeId} grade={studentGradeDetails[simulatingGradeId]} inline onClose={() => setSimulatingGradeId(null)} /> :
               <div className="student-grade-loading" role="status"><span className="spinner-border spinner-border-sm" aria-hidden="true"/> Loading assessment data for the simulator…</div> :
             <div className="student-simulator-placeholder"><b>Select any class above to begin.</b><span>You'll be able to try scores and compare projected results against your teacher's records.</span></div>}
