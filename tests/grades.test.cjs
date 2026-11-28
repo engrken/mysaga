@@ -16,7 +16,7 @@ function loadCalculator(name, imports = {}) {
 }
 const attendance = loadCalculator("attendance");
 const calculatorExports = loadCalculator("grades", { "./attendance": attendance });
-const { calculateCategoryPercent, calculateGradeBreakdown, calculateFinal, convertRawPercent, expectedChildAllocation, remainingChildAllocation, firstOverallocatedCategoryGroup, normalizeRemark, gradeRemarkExportCode, isClassRemark, isDroppedRemark, CLASS_REMARK_OPTIONS } = calculatorExports;
+const { calculateCategoryPercent, calculateGradeBreakdown, calculateFinal, convertRawPercent, expectedChildAllocation, remainingChildAllocation, firstOverallocatedCategoryGroup, normalizeRemark, normalizeScoreRemark, gradeRemarkExportCode, isClassRemark, isDroppedRemark, CLASS_REMARK_OPTIONS } = calculatorExports;
 const scored = (points, maxScore = 100, title = "Exam", remark = null, weight = null) =>
   ({ title, maxScore, weight, scores: [{ points, remark }] });
 const pending = (maxScore = 100, title = "Exam", weight = null) =>
@@ -171,6 +171,25 @@ test("blank score is pending; recorded zero is not a pending score", () => {
   assert.equal(second.items[0].percent, 75);
   assert.equal(second.items[0].earnedCourse, 18.75);
   assert.equal(second.items[0].pendingItems, 0);
+});
+
+test("compact DNS AB EX and blank score codes normalize before calculation", () => {
+  assert.equal(normalizeScoreRemark("DNS"), "DID_NOT_SUBMIT");
+  assert.equal(normalizeScoreRemark("AB"), "ABSENT");
+  assert.equal(normalizeScoreRemark("EX"), "EXCUSED");
+  assert.equal(normalizeScoreRemark("—"), "");
+  const scores = [
+    scored(80, 100, "Quiz A"),
+    scored(null, 100, "Quiz B", "AB"),
+    scored(null, 100, "Quiz C", "DNS"),
+    scored(null, 100, "Quiz D", "EX"),
+    scored(null, 100, "Quiz E", "—")
+  ];
+  const result = calculateGradeBreakdown([cat("quizzes", null, 100, scores, 100)]);
+  assert.equal(result.items[0].percent, 26.67);
+  assert.equal(result.items[0].recordedItems, 3);
+  assert.equal(result.items[0].pendingItems, 1);
+  assert.equal(result.items[0].excusedItems, 1);
 });
 
 test("quick-select status semantics keep DNS and AB in the denominator while EX is omitted", () => {
