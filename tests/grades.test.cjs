@@ -44,8 +44,10 @@ test("class remarks use one unique canonical dictionary and normalize legacy val
   assert.equal(normalizeRemark("NO PERMIT"), "NP");
   assert.equal(gradeRemarkExportCode("NO EXAMINATION PERMIT"), "NP");
   assert.equal(gradeRemarkExportCode("INCOMPLETE"), "INC");
-  assert.equal(gradeRemarkExportCode("DROPPED"), "DRP");
-  assert.equal(gradeRemarkExportCode("DRP"), "DRP");
+  assert.equal(gradeRemarkExportCode("DROPPED"), "DROPPED");
+  assert.equal(gradeRemarkExportCode("DRP"), "DROPPED");
+  assert.equal(gradeRemarkExportCode("FAILED"), "FAILED");
+  assert.equal(gradeRemarkExportCode("FAIL"), "FAILED");
   assert.equal(normalizeRemark("DRP"), "DROPPED");
   assert.equal(normalizeRemark("PASS"), "PASSED");
   assert.equal(normalizeRemark("Failed"), "FAILED");
