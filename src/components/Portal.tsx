@@ -94,9 +94,9 @@ function readIsoHeaderConfig(schoolName: string, schoolSlug: string, stored: str
     ...FCU_ISO_HEADER_DEFAULTS,
     organizationName: schoolName.trim().toLocaleUpperCase() || FCU_ISO_HEADER_DEFAULTS.organizationName,
     organizationAddress: schoolAddress?.trim() || FCU_ISO_HEADER_DEFAULTS.organizationAddress,
-    accreditationAffiliations: isFcu ? [...FCU_ISO_HEADER_DEFAULTS.accreditationAffiliations] : [],
-    affiliationLine1: isFcu ? FCU_ISO_HEADER_DEFAULTS.affiliationLine1 : "",
-    affiliationLine2: isFcu ? FCU_ISO_HEADER_DEFAULTS.affiliationLine2 : ""
+    accreditationAffiliations: [...FCU_ISO_HEADER_DEFAULTS.accreditationAffiliations],
+    affiliationLine1: FCU_ISO_HEADER_DEFAULTS.affiliationLine1,
+    affiliationLine2: FCU_ISO_HEADER_DEFAULTS.affiliationLine2
   };
   if (!stored) return defaults;
   try {
@@ -107,15 +107,15 @@ function readIsoHeaderConfig(schoolName: string, schoolSlug: string, stored: str
     return {
       ...defaults,
       organizationName: typeof parsed.organizationName === "string" && parsed.organizationName.trim() ? parsed.organizationName.trim() : defaults.organizationName,
-      organizationAddress: typeof parsed.organizationAddress === "string" ? parsed.organizationAddress : defaults.organizationAddress,
-      formName: typeof parsed.formName === "string" ? parsed.formName : defaults.formName,
-      formNo: typeof parsed.formNo === "string" ? parsed.formNo : defaults.formNo,
-      effectivity: typeof parsed.effectivity === "string" ? parsed.effectivity : defaults.effectivity,
-      issuingOffice: typeof parsed.issuingOffice === "string" ? parsed.issuingOffice : defaults.issuingOffice,
-      revisionNo: typeof parsed.revisionNo === "string" ? parsed.revisionNo : defaults.revisionNo,
+      organizationAddress: typeof parsed.organizationAddress === "string" && parsed.organizationAddress.trim() ? parsed.organizationAddress : defaults.organizationAddress,
+      formName: typeof parsed.formName === "string" && parsed.formName.trim() ? parsed.formName : defaults.formName,
+      formNo: typeof parsed.formNo === "string" && parsed.formNo.trim() ? parsed.formNo : defaults.formNo,
+      effectivity: typeof parsed.effectivity === "string" && parsed.effectivity.trim() ? parsed.effectivity : defaults.effectivity,
+      issuingOffice: typeof parsed.issuingOffice === "string" && parsed.issuingOffice.trim() ? parsed.issuingOffice : defaults.issuingOffice,
+      revisionNo: typeof parsed.revisionNo === "string" && parsed.revisionNo.trim() ? parsed.revisionNo : defaults.revisionNo,
       pageNo: typeof parsed.pageNo === "string" && parsed.pageNo.trim() ? parsed.pageNo : defaults.pageNo,
-      eomsTitle: typeof parsed.eomsTitle === "string" ? parsed.eomsTitle : defaults.eomsTitle,
-      isoStandard: typeof parsed.isoStandard === "string" ? parsed.isoStandard : defaults.isoStandard,
+      eomsTitle: typeof parsed.eomsTitle === "string" && parsed.eomsTitle.trim() ? parsed.eomsTitle : defaults.eomsTitle,
+      isoStandard: typeof parsed.isoStandard === "string" && parsed.isoStandard.trim() ? parsed.isoStandard : defaults.isoStandard,
       accreditationAffiliations: affiliations.length ? affiliations : defaults.accreditationAffiliations,
       affiliationLine1: affiliations[0] ?? defaults.affiliationLine1,
       affiliationLine2: affiliations[1] ?? defaults.affiliationLine2
@@ -563,7 +563,7 @@ function gradeDomainHeading(category: Category) {
   return getCleanComponentName(category.name);
 }
 function gradeDomainWeight(category: Category) {
-  return Number(category.weight.toFixed(2)).toString() + "%";
+  return category.weight.toFixed(2) + "%";
 }
 function gradeSheetRootWeightedContribution(detail: Detail, enrollment: Enrollment, root: Category) {
   return gradeSheetRootDomainSummary(detail, enrollment, root)?.parentWeightedScore ?? null;
@@ -2241,8 +2241,8 @@ export default function Portal({ user, initialPage = "overview", initialClassId 
     return false;
   }
   function ensureIsoHeaderConfigured() {
-    const requiredFields: Array<keyof IsoHeaderConfig> = ["organizationAddress", "formName", "formNo", "effectivity", "issuingOffice", "revisionNo", "eomsTitle", "isoStandard", "affiliationLine1", "affiliationLine2"];
-    const missingFields = requiredFields.filter(field => !isoHeaderConfig[field].trim());
+    const requiredFields: Array<keyof IsoHeaderConfig> = ["organizationName", "organizationAddress", "formName", "formNo", "effectivity", "issuingOffice", "revisionNo", "pageNo", "eomsTitle", "isoStandard"];
+    const missingFields = requiredFields.filter(field => !String(isoHeaderConfig[field] ?? "").trim());
     if (!missingFields.length) return true;
     setErr("ISO grading-sheet export is unavailable until the ISO document header is completed. Please fill in all ISO document details in Profile information and save your changes. You will then be able to export as PDF or Excel.");
     setNotice("");
