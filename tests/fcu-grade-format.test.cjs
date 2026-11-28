@@ -208,7 +208,7 @@ test("Generic Excel emits the merged Lecture/Lab summary with numeric cells", as
   ], []);
   const sheet = files["xl/worksheets/sheet1.xml"];
   assert.match(sheet, /<mergeCell ref="A1:I9"\/>/);
-  assert.match(sheet, /<pageSetup paperSize="14" orientation="landscape" fitToWidth="1"/);
+  assert.match(sheet, /<pageSetup paperSize="14" orientation="portrait" fitToWidth="1" fitToHeight="2"/);
   assert.match(sheet, /<mergeCell ref="C15:D15"\/>/);
   assert.match(sheet, /<mergeCell ref="E15:F15"\/>/);
   for (const range of ["A15:A16","B15:B16","G15:G16","H15:H16","I15:I16"]) assert.ok(sheet.includes('<mergeCell ref="'+range+'"/>'));
@@ -229,8 +229,8 @@ test("Generic Excel emits the merged Lecture/Lab summary with numeric cells", as
   assert.match(sheet, /<c r="H17"[^>]*>.*?2\.00/s);
   assert.match(sheet, /<c r="I18"[^>]*>.*?INC/s);
   assert.match(files["xl/styles.xml"], /formatCode="0\.00"/);
-  assert.match(sheet, /<col min="1" max="1" width="7"/);
-  assert.match(sheet, /<col min="2" max="2" width="32"/);
+  assert.match(sheet, /<col min="1" max="1" width="6"/);
+  assert.match(sheet, /<col min="2" max="2" width="26"/);
   assert.doesNotMatch(sheet, /2023-0001|2023-0002/);
 });test("Saved subcomponents do not add columns to the Final Grades summary", async () => {
   const categories = [
@@ -287,7 +287,9 @@ test("Generic Excel emits the merged Lecture/Lab summary with numeric cells", as
   assert.match(finalSection, /summary\?\.rawEquivalentPercent/);
   assert.match(finalSection, /summary\?\.parentWeightedScore/);
   assert.match(finalSection, /font-mono tabular-nums align-middle/);
-  assert.doesNotMatch(finalSection, /activeGradeSheetComponents\.map\(component/);
+  assert.match(finalSection, /activeGradeSheetComponents\.map\(component/);
+  assert.match(finalSection, /gradeSheetComponentSummary\(detail, en, component\)/);
+  assert.match(finalSection, /component\.percentage\.toFixed\(2\)/);
   assert.doesNotMatch(finalSection, /gradeSheetAdditionalComponents/);
   assert.match(finalSection, /title="NP means No Examination Permit \(No Permit\)\."/);
 
@@ -299,9 +301,9 @@ test("Generic Excel emits the merged Lecture/Lab summary with numeric cells", as
   assert.match(printHeader, /<th rowSpan=\{2\}>TG<\/th>/);
   assert.match(printHeader, /<th rowSpan=\{2\}>FG<\/th>/);
   assert.match(printHeader, /<th rowSpan=\{2\}>REMARKS<\/th>/);
-  assert.match(source, /@page \{ size: 13in 8\.5in;/);
+  assert.match(source, /@page \{ size: 8\.5in 13in portrait; margin: \.4in;/);
   assert.match(source, /Edit Record Scores Columns/);
-});test("Generic Excel masks only dropped TG/FG and keeps other status grades visible", async () => {
+});test("Generic Excel masks all dropped numeric breakdowns and keeps other status grades visible", async () => {
   const categories = [{ id: "lecture", name: "Lecture", weight: 100 }];
   const incomplete = student("Incomplete Student", { lecture: 79 }, 79, "INCOMPLETE");
   incomplete.finalGradeOverride = "2.50";
@@ -315,8 +317,8 @@ test("Generic Excel emits the merged Lecture/Lab summary with numeric cells", as
     student("Passed Student", { lecture: 91 }, 91, "PASSED")
   ], []);
   const sheet = files["xl/worksheets/sheet1.xml"];
-  assert.match(sheet, /<c r="C17"[^>]*><v>83<\/v>/);
-  assert.match(sheet, /<c r="D17"[^>]*><v>83<\/v>/);
+  assert.match(sheet, /<c r="C17"[^>]*><is><t xml:space="preserve"><\/t><\/is><\/c>/);
+  assert.match(sheet, /<c r="D17"[^>]*><is><t xml:space="preserve"><\/t><\/is><\/c>/);
   assert.match(sheet, /<c r="E17"[^>]*><is><t xml:space="preserve"><\/t><\/is><\/c>/);
   assert.match(sheet, /<c r="F17"[^>]*><is><t xml:space="preserve"><\/t><\/is><\/c>/);
   assert.match(sheet, /<c r="G17"[^>]*>.*?DROPPED/s);
@@ -331,7 +333,7 @@ test("Generic Excel emits the merged Lecture/Lab summary with numeric cells", as
   assert.match(sheet, /<c r="E21"[^>]*><v>91<\/v>/);
   assert.match(sheet, /<c r="G21"[^>]*>.*?PASSED/s);
   assert.doesNotMatch(sheet, /NO PRIVILEGE/);
-});test("Generic PDF uses the same compact summary headers and landscape printing", () => {
+});test("Generic PDF uses the same compact summary headers and portrait Long Bond printing", () => {
   assert.match(source, /<strong>Save \/ Print Generic PDF<\/strong>/);
   assert.match(source, /"Download Generic Excel Sheet"/);
   assert.match(source, /Generating Excel file…/);
@@ -340,7 +342,7 @@ test("Generic Excel emits the merged Lecture/Lab summary with numeric cells", as
   assert.match(source, /<th rowSpan=\{2\}>NO\.<\/th>/);
   assert.match(source, /<th key=\{domain\.id\} colSpan=\{2\}>/);
   assert.match(source, /<th rowSpan=\{2\}>REMARKS<\/th>/);
-  assert.match(source, /@page \{ size: 13in 8\.5in;/);
+  assert.match(source, /@page \{ size: 8\.5in 13in portrait; margin: \.4in;/);
 });test("ISO signature names preserve saved profile titles without adding a forced prefix", () => {
   const route = fs.readFileSync("src/app/api/teacher/subjects/[subjectId]/iso-export/route.ts", "utf8");
   const start = route.indexOf("function normalizeSignatureName(");
@@ -472,7 +474,7 @@ test("Generic summary exports Attendance as a top-level weighted domain", async 
   const compiledGeneric = ts.transpileModule(source.slice(start, end), {
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None }
   }).outputText;
-  assert.match(source, /@page \{ size: 13in 8\.5in;/, "Final Grades PDF is landscape");
+  assert.match(source, /@page \{ size: 8\.5in 13in portrait; margin: \.4in;/, "Final Grades PDF is portrait Long Bond");
   assert.match(source, /printFinalGradesPdf\("generic"\)/);
   assert.match(source, /printFinalGradesPdf\("iso"\)/);
   assert.ok(compiledGeneric.includes("gradeSheetEnrollmentBreakdown"), "shared domain helper remains available");
