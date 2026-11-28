@@ -3056,15 +3056,15 @@ body.saga-app-body:has(.portal-layout)>.saga-site-footer{padding-left:0!importan
 .saga-feedback-secondary:hover{background:#f5f7fa}
 .saga-feedback-footnote{margin:16px 0 0;padding-top:12px;border-top:1px solid #edf0f5;color:#98a2b1;font-size:.66rem;line-height:1.45;text-align:center}
 .saga-feedback-window button:focus-visible{outline:3px solid rgba(36,88,211,.32);outline-offset:3px}
-.portal-layout[data-bs-theme="dark"] .saga-feedback-window{border-color:#34445c;background:#172438;color:#e7edf7}
-.portal-layout[data-bs-theme="dark"] .saga-feedback-title{color:#f0f4fb}
-.portal-layout[data-bs-theme="dark"] .saga-feedback-message{color:#c1cddd}
-.portal-layout[data-bs-theme="dark"] .saga-feedback-brand{color:#d4dff0}
-.portal-layout[data-bs-theme="dark"] .saga-feedback-close{background:#26364d;color:#b7c3d5}
-.portal-layout[data-bs-theme="dark"] .saga-feedback-close:hover{background:#33455f;color:#fff}
-.portal-layout[data-bs-theme="dark"] .saga-feedback-footnote{border-top-color:#34445a;color:#9aabc2}
-.portal-layout[data-bs-theme="dark"] .saga-feedback-secondary{border-color:#40516a;background:#202f45;color:#e1e9f5}
-.portal-layout[data-bs-theme="dark"] .saga-feedback-secondary:hover{background:#2b3c54}
+body:has(.portal-layout[data-bs-theme="dark"]) .saga-feedback-window{border-color:#34445c;background:#172438;color:#e7edf7}
+body:has(.portal-layout[data-bs-theme="dark"]) .saga-feedback-title{color:#f0f4fb}
+body:has(.portal-layout[data-bs-theme="dark"]) .saga-feedback-message{color:#c1cddd}
+body:has(.portal-layout[data-bs-theme="dark"]) .saga-feedback-brand{color:#d4dff0}
+body:has(.portal-layout[data-bs-theme="dark"]) .saga-feedback-close{background:#26364d;color:#b7c3d5}
+body:has(.portal-layout[data-bs-theme="dark"]) .saga-feedback-close:hover{background:#33455f;color:#fff}
+body:has(.portal-layout[data-bs-theme="dark"]) .saga-feedback-footnote{border-top-color:#34445a;color:#9aabc2}
+body:has(.portal-layout[data-bs-theme="dark"]) .saga-feedback-secondary{border-color:#40516a;background:#202f45;color:#e1e9f5}
+body:has(.portal-layout[data-bs-theme="dark"]) .saga-feedback-secondary:hover{background:#2b3c54}
 @keyframes saga-feedback-fade-in{from{opacity:0}to{opacity:1}}
 @keyframes saga-feedback-window-in{from{opacity:0;transform:translateY(10px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}
 @media(max-width:560px){.saga-feedback-overlay{padding:14px}.saga-feedback-window{padding:25px 21px 19px;border-radius:16px;max-height:92vh}.saga-feedback-topline{border-radius:16px 16px 0 0}.saga-feedback-heading{margin-bottom:17px}.saga-feedback-icon{width:44px;height:44px;border-radius:13px}.saga-feedback-title{font-size:1.22rem}.saga-feedback-message{font-size:.85rem}.saga-feedback-actions{margin-top:21px}.saga-feedback-primary,.saga-feedback-secondary{flex:1}.saga-feedback-footnote{font-size:.62rem}}
