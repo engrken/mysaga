@@ -1,4 +1,5 @@
 "use client";
+import FeedbackDialog from "./FeedbackDialog";
 
 import { useEffect, useId, useRef, useState } from "react";
 
@@ -118,7 +119,7 @@ export default function AccountMenu({
         </div>
       </div>
       <div className="account-menu-footer">
-        {logoutError && <p className="account-menu-error" role="alert">{logoutError}</p>}
+        <FeedbackDialog open={Boolean(logoutError)} variant="error" title="Sign out could not be completed" message={logoutError} onClose={() => setLogoutError("")} />
         <button type="button" className="account-menu-item account-menu-logout" onClick={() => void signOut()} disabled={signingOut}>
           <span className="account-menu-item-icon" aria-hidden="true">↪</span><span>{signingOut ? "Signing out…" : "Log out"}</span>
         </button>
