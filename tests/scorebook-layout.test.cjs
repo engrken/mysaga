@@ -89,15 +89,18 @@ test("Show all layout keeps a floating horizontal scrollbar synchronized with th
 });
 
 
-test("Record Scores reserves root-domain total and weighted columns before the course total", () => {
+test("Record Scores Excel export preserves detailed assessment and component columns", () => {
   const portal = fs.readFileSync(path.join(__dirname, "../src/components/Portal.tsx"), "utf8");
-  assert.match(portal, /\{ kind: "domain-total" as const, category: group\.parent \}/);
-  assert.match(portal, /\{ kind: "domain-weighted" as const, category: group\.parent \}/);
-  assert.match(portal, /buildScorebookHeaderLayout\(/);
-  assert.match(portal, /domain\?\.rawEquivalentPercent/);
-  assert.match(portal, /domain\?\.parentWeightedScore/);
-  assert.match(portal, /<f>.*?<\/f><v>/);
-  assert.match(portal, /SUM\(.*map\(col => excelColumn\(col\) \+ currentRow\)/s);
+  const exportStart = portal.indexOf("function downloadGradeSheetXlsx(");
+  const exportEnd = portal.indexOf("\\nasync function downloadFcuGradeXlsx", exportStart);
+  const exporter = portal.slice(exportStart, exportEnd);
+  assert.ok(exportStart >= 0 && exportEnd > exportStart);
+  assert.match(exporter, /type ScoreColumn = .*kind: "assessment"/);
+  assert.match(exporter, /kind: "equivalent"/);
+  assert.match(exporter, /const academicAssessments =/);
+  assert.match(exporter, /const assessmentTitle =/);
+  assert.match(exporter, /for \(const item of node\.items\)/);
+  assert.doesNotMatch(exporter, /domain-total|domain-weighted/);
 });
 
 
