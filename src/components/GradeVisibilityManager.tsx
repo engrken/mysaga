@@ -51,8 +51,7 @@ export default function GradeVisibilityManager({ subjects, initialQuery = "", on
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.preventDefault();
-        if (feedback) { setFeedback(null); return; }
-        if (pending) { setPending(null); return; }
+        if (document.querySelector(".saga-feedback-overlay")) return;
         if (!savingRef.current) onClose();
       } else if (event.key === "Tab" && dialogRef.current) {
         const focusable = [...dialogRef.current.querySelectorAll<HTMLElement>("button:not(:disabled),input:not(:disabled),select:not(:disabled)")];
