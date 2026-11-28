@@ -295,3 +295,30 @@ test("Edit Components saves update the active class and optionally the teacher d
   assert.match(profileRoute, /displayed weights do not need to total 100%/);
   assert.doesNotMatch(profileRoute, /percentages must total 100%/);
 });
+
+
+test("cross-semester grading setup sources stay inside the selected academic year and teacher school", () => {
+  const subjectsRoute = fs.readFileSync(
+    path.join(__dirname, "../src/app/api/teacher/subjects/route.ts"),
+    "utf8"
+  );
+  const subjectRoute = fs.readFileSync(
+    path.join(__dirname, "../src/app/api/teacher/subjects/[subjectId]/route.ts"),
+    "utf8"
+  );
+  const portal = fs.readFileSync(
+    path.join(__dirname, "../src/components/Portal.tsx"),
+    "utf8"
+  );
+
+  assert.match(subjectsRoute, /const allTerms = params\.get\("allTerms"\) === "true"/);
+  assert.match(subjectsRoute, /if \(allTerms && !\/\^\\d\{4\}-\\d\{4\}\$\/.test\(academicYear \|\| ""\)\)/);
+  assert.match(subjectsRoute, /teacherId: teacher\.id,[\s\S]*schoolId: teacher\.schoolId,[\s\S]*academicYear/);
+  assert.match(subjectsRoute, /\.\.\.\(!allTerms && term \?/);
+  assert.match(subjectsRoute, /Cache-Control": "no-store"/);
+  assert.match(subjectRoute, /source\.academicYear !== subject\.academicYear/);
+
+  assert.match(portal, /&allTerms=true/);
+  assert.match(portal, /signal: controller\.signal,[\s\S]*cache: "no-store"/);
+  assert.match(portal, /copySourceSubjects\.filter\(s=>s\.id!==detail\.id && s\.academicYear===detail\.academicYear\)/);
+});
