@@ -158,9 +158,14 @@ const isRecorded = (assessment: GradeCalculationCategory["assessments"][number])
 const isAttendanceItem = (title?: string) => !!title && title.toLocaleLowerCase().startsWith("attendance ·");
 
 /**
- * A blank score is pending (not a zero). ABSENT/DID_NOT_SUBMIT are recorded
- * zeros, while EXCUSED is omitted from the denominator. Category percentages
- * are based on recorded assessments until the class record is complete.
+ * Score-state rules used by the Record Scores workspace:
+ * - A blank score (— / null) is pending: it is not a zero and contributes no
+ *   denominator points until a score or special code is recorded.
+ * - AB (ABSENT) and DNS (DID_NOT_SUBMIT) are recorded zeroes; their maximum
+ *   points remain in the denominator.
+ * - EX (EXCUSED) is omitted from both earned points and the denominator.
+ * Category percentages are based on recorded assessments until the class
+ * record is complete.
  *
  * Attendance must use an actual present/absent ratio, not the academic
  * grade-transmutation base used for quizzes and examinations.
