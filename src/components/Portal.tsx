@@ -81,13 +81,6 @@ const FCU_ISO_HEADER_DEFAULTS: IsoHeaderConfig = {
   affiliationLine1: "Member: Association of Christian Schools, Colleges and Universities-Accrediting Council, Inc. (ACSCU-ACI)",
   affiliationLine2: "Member: Association of Christian Schools, Colleges in Asia (ACUCA)"
 };
-function emptyIsoHeaderConfig(): IsoHeaderConfig {
-  return {
-    organizationName: "", organizationAddress: "", formName: "", formNo: "", effectivity: "",
-    issuingOffice: "", revisionNo: "", pageNo: "", eomsTitle: "", isoStandard: "",
-    accreditationAffiliations: [], affiliationLine1: "", affiliationLine2: ""
-  };
-}
 function readIsoHeaderConfig(schoolName: string, _schoolSlug: string, stored: string | null, schoolAddress?: string | null): IsoHeaderConfig {
   const defaults: IsoHeaderConfig = {
     ...FCU_ISO_HEADER_DEFAULTS,
