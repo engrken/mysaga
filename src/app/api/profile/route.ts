@@ -13,16 +13,19 @@ const schema = z.object({
   notedByName: z.string().trim().min(1).max(120).optional(),
   notedByPosition: z.string().trim().min(1).max(120).optional(),
   isoHeaderConfig: z.object({
+    organizationName: z.string().trim().max(180).optional(),
     organizationAddress: z.string().trim().max(300),
     formName: z.string().trim().max(120),
     formNo: z.string().trim().max(80),
     effectivity: z.string().trim().max(80),
     issuingOffice: z.string().trim().max(120),
     revisionNo: z.string().trim().max(40),
+    pageNo: z.string().trim().max(20).optional(),
     eomsTitle: z.string().trim().max(160),
     isoStandard: z.string().trim().max(80),
-    affiliationLine1: z.string().trim().max(240),
-    affiliationLine2: z.string().trim().max(240)
+    accreditationAffiliations: z.array(z.string().trim().min(1).max(240)).max(8).optional(),
+    affiliationLine1: z.string().trim().max(240).optional(),
+    affiliationLine2: z.string().trim().max(240).optional()
   }).optional(),
   defaultGradeSheetComponents: z.array(z.object({ name: z.string().trim().min(1).max(40), percentage: z.number().min(0).max(100) })).min(1).max(30).optional()
 });
