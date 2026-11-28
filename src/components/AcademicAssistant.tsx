@@ -1,4 +1,5 @@
 "use client";
+import FeedbackDialog from "./FeedbackDialog";
 
 import { useState, type FormEvent } from "react";
 
@@ -151,7 +152,7 @@ export default function AcademicAssistant({
           {loading ? "Sending…" : "Send"}
         </button>
       </form>
-      {error && <p role="alert" style={{ margin: "10px 0 0", color: "#b42318", fontSize: 13 }}>{error}</p>}
+      <FeedbackDialog open={Boolean(error)} variant="error" title="COGNIX could not complete that request" message={error} onClose={() => setError("")} />
 
       <aside role="note" style={{ marginTop: 18, padding: 14, border: "1px solid #d6e6d9", borderRadius: 10, background: "#f3f9f4", color: "#385b43", fontSize: 11, lineHeight: 1.7 }}>
         <strong>Privacy and permissions:</strong> SAGA verifies your teacher and school access for this class on every message. Workspace answers are produced inside SAGA from class metadata and aggregate counts; individual student records and marks are not loaded into chat. For general SAGA help, COGNIX receives only a fixed help-topic code—not your typed question, class details, or academic records. This assistant is read-only and does not save changes. Conversation text stays in this page session and is not saved by the assistant.
