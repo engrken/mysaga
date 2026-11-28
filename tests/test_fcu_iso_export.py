@@ -164,6 +164,32 @@ class FcuIsoExportTests(unittest.TestCase):
         self.assertGreater(sheet._images[0].anchor._from.colOff, 0)
         self.assertGreater(sheet._images[0].anchor._from.rowOff, 0)
 
+    def test_profile_driven_header_values(self):
+        payload = dict(self.payload)
+        payload["header"] = dict(self.payload["header"])
+        payload["header"].update({
+            "organizationName": "ANOTHER UNIVERSITY, INC.",
+            "organizationAddress": "Main Avenue, Cebu City",
+            "formName": "INSTITUTIONAL RECORD SHEET",
+            "formNo": "AC-REG-001",
+            "effectivity": "January 15, 2026",
+            "issuingOffice": "ACADEMIC RECORDS OFFICE",
+            "revisionNo": "4",
+            "pageNo": "3",
+            "eomsTitle": "ACADEMIC MANAGEMENT SYSTEM\\nISO 21001:2025",
+            "accreditationAffiliations": ["Accredited by Sample Council", "Member of Regional Consortium"]
+        })
+        sheet = load_workbook(BytesIO(build_iso_workbook(payload))).active
+        self.assertEqual(str(sheet["C1"].value), "ANOTHER UNIVERSITY, INC.\\nMain Avenue, Cebu City")
+        self.assertEqual(sheet["B1"].value.__str__().splitlines()[1], "INSTITUTIONAL RECORD SHEET")
+        self.assertEqual(sheet["B1"].value.__str__().splitlines()[3], "AC-REG-001")
+        self.assertEqual(sheet["C2"].value, "INSTITUTIONAL RECORD SHEET")
+        self.assertEqual(sheet["I2"].value, "January 15, 2026")
+        self.assertEqual(sheet["I3"].value, "ACADEMIC RECORDS OFFICE")
+        self.assertEqual(sheet["I4"].value, "3")
+        self.assertEqual(sheet["A5"].value, "Accredited by Sample Council")
+        self.assertEqual(sheet["A6"].value, "Member of Regional Consortium")
+
     def test_dynamic_class_metadata_and_two_tier_domain_summary(self):
         sheet = load_workbook(BytesIO(build_iso_workbook(self.payload))).active
         merged = {str(item) for item in sheet.merged_cells.ranges}
