@@ -13,14 +13,17 @@ const schema = z.object({
   notedByName: z.string().trim().min(1).max(120).optional(),
   notedByPosition: z.string().trim().min(1).max(120).optional(),
   isoHeaderConfig: z.object({
+    organizationName: z.string().trim().max(160),
     organizationAddress: z.string().trim().max(300),
     formName: z.string().trim().max(120),
     formNo: z.string().trim().max(80),
     effectivity: z.string().trim().max(80),
     issuingOffice: z.string().trim().max(120),
     revisionNo: z.string().trim().max(40),
+    pageNo: z.string().trim().max(20),
     eomsTitle: z.string().trim().max(160),
     isoStandard: z.string().trim().max(80),
+    accreditationAffiliations: z.array(z.string().trim().max(240)).max(12),
     affiliationLine1: z.string().trim().max(240),
     affiliationLine2: z.string().trim().max(240)
   }).optional(),
