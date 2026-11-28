@@ -148,8 +148,11 @@ class FcuIsoExportTests(unittest.TestCase):
         self.assertEqual(sheet.page_setup.fitToHeight, 0)
         self.assertTrue(sheet.sheet_properties.pageSetUpPr.fitToPage)
         self.assertEqual(len(sheet._images), 1)
-        self.assertEqual(sheet._images[0].width, 80)
-        self.assertEqual(sheet._images[0].height, 80)
+        # The source seal is 160×160 px; the drawing anchor displays it at 80×80 px.
+        self.assertEqual(sheet._images[0].width, 160)
+        self.assertEqual(sheet._images[0].height, 160)
+        self.assertEqual(sheet._images[0].anchor.ext.cx, 80 * 9525)
+        self.assertEqual(sheet._images[0].anchor.ext.cy, 80 * 9525)
         self.assertEqual(sheet._images[0].anchor._from.col, 0)
         self.assertEqual(sheet._images[0].anchor._from.row, 0)
         self.assertGreater(sheet._images[0].anchor._from.colOff, 0)
