@@ -60,7 +60,7 @@ class FcuIsoExportTests(unittest.TestCase):
                 "teacherName": "A different teacher from shared metadata",
                 "notedByName": "A different shared school signatory",
             },
-            "headers": ["NO.", "NAME OF STUDENTS", "EQ", "60%", "EQ", "40%", "TG", "FG", "REMARKS"],
+            "headers": ["NO.", "NAME OF STUDENTS", "EQ", "60.00%", "EQ", "40.00%", "TG", "FG", "REMARKS"],
             "rows": [[1, "Sample Student", 71.39, 42.83, 89.5, 35.8, 78.63, "2.75", "PASSED"]],
             "headerGroups": [
                 {"startColumn": 3, "endColumn": 4, "title": "LECT."},
@@ -163,7 +163,7 @@ class FcuIsoExportTests(unittest.TestCase):
         expected = {
             "A11": "NO.", "B11": "NAME OF STUDENTS", "C11": "LECT.",
             "E11": "LAB.", "G11": "TG", "H11": "FG", "I11": "REMARKS",
-            "C12": "EQ", "D12": "60%", "E12": "EQ", "F12": "40%",
+            "C12": "EQ", "D12": "60.00%", "E12": "EQ", "F12": "40.00%",
         }
         for cell, value in expected.items():
             self.assertEqual(sheet[cell].value, value)

@@ -2347,7 +2347,7 @@ export default function Portal({ user, initialPage = "overview", initialClassId 
     ctx.font = "17px Arial";
     ctx.fillText("Page No.", (x[3] + x[4] - 70) / 2, rowY[3] + 39, x[4] - x[3] - 86);
     ctx.font = "bold 18px Arial";
-    ctx.fillText("1", x[4] - 35, rowY[3] + 39, 55);
+    ctx.fillText(isoHeaderConfig.pageNo || "1", x[4] - 35, rowY[3] + 39, 55);
     ctx.font = "bold 17px Arial";
     ctx.fillText(isoHeaderConfig.accreditationAffiliations[0] || "", 800, 333, 1560);
     ctx.fillText(isoHeaderConfig.accreditationAffiliations.slice(1).join(" · "), 800, 371, 1560);
