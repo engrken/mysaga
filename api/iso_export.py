@@ -287,8 +287,8 @@ def build_iso_workbook(payload: dict) -> bytes:
         worksheet[coordinate].border = NO_BORDER
         worksheet[coordinate].font = Font(name="Arial", size=8, color="FF000000")
         worksheet[coordinate].alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
-    worksheet.row_dimensions[5].height = 20
-    worksheet.row_dimensions[6].height = 24
+    worksheet.row_dimensions[5].height = 18
+    worksheet.row_dimensions[6].height = max(18, 13 * max(1, len(affiliations) - 1))
     worksheet.row_dimensions[7].height = 22
 
     _add_logo(worksheet, _safe_text(payload.get("logoPngBase64", "")))
