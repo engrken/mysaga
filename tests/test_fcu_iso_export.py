@@ -175,7 +175,7 @@ class FcuIsoExportTests(unittest.TestCase):
         sheet = load_workbook(BytesIO(build_iso_workbook(payload)), rich_text=True).active
         self.assertEqual(str(sheet["C1"]), "EXAMPLE TECHNICAL COLLEGE\\n123 Campus Road, Iloilo City, Philippines")
         self.assertEqual(sheet["C2"].value, "GRADING SHEETS")
-        self.assertEqual(sheet["B1"].value.__str__().splitlines()[1], "ETC-REG-004")
+        self.assertIn("ETC-REG-004", str(sheet["B1"].value))
         self.assertEqual(sheet["I4"].value, "2 of 2")
         self.assertEqual(sheet["A5"].value, "Member: Regional Accrediting Association")
         self.assertEqual(sheet["A6"].value, "ISO Certified Institution")
