@@ -94,8 +94,8 @@ function readIsoHeaderConfig(schoolName: string, _schoolSlug: string, stored: st
   try {
     const parsed = JSON.parse(stored) as Partial<IsoHeaderConfig>;
     const affiliations = Array.isArray(parsed.accreditationAffiliations) && parsed.accreditationAffiliations.length
-      ? parsed.accreditationAffiliations.filter(value => typeof value === "string" && value.trim()).map(value => value.trim()).slice(0, 8)
-      : [parsed.affiliationLine1, parsed.affiliationLine2].filter((value): value is string => typeof value === "string" && value.trim());
+      ? parsed.accreditationAffiliations.filter((value): value is string => typeof value === "string" && value.trim().length > 0).map(value => value.trim()).slice(0, 8)
+      : [parsed.affiliationLine1, parsed.affiliationLine2].filter((value): value is string => typeof value === "string" && value.trim().length > 0);
     return {
       ...defaults,
       organizationName: typeof parsed.organizationName === "string" && parsed.organizationName.trim() ? parsed.organizationName.trim() : defaults.organizationName,
