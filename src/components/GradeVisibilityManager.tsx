@@ -1,4 +1,5 @@
 "use client";
+import FeedbackDialog from "./FeedbackDialog";
 
 import { useEffect, useMemo, useRef, useState } from "react";
 
@@ -50,6 +51,7 @@ export default function GradeVisibilityManager({ subjects, initialQuery = "", on
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.preventDefault();
+        if (document.querySelector(".saga-feedback-overlay")) return;
         if (!savingRef.current) onClose();
       } else if (event.key === "Tab" && dialogRef.current) {
         const focusable = [...dialogRef.current.querySelectorAll<HTMLElement>("button:not(:disabled),input:not(:disabled),select:not(:disabled)")];
@@ -153,7 +155,7 @@ export default function GradeVisibilityManager({ subjects, initialQuery = "", on
           <div><strong>{pending.visible ? "Show" : "Hide"} grades for {pending.ids.length} class{pending.ids.length === 1 ? "" : "es"}?</strong><p>{pending.visible ? "Students can see these records, including draft grades that may be incomplete or change. They are not official grades." : "Students will no longer be able to see these class grades in SAGA."}</p></div>
           <div className="grade-visibility-confirm-actions"><button className="btn btn-outline-secondary btn-sm" type="button" disabled={saving} onClick={() => setPending(null)}>Cancel</button><button className="btn btn-primary btn-sm" type="button" disabled={saving} onClick={() => void saveVisibility(pending.ids, pending.visible)}>Confirm {pending.visible ? "show" : "hide"}</button></div>
         </div>}
-        {feedback && <div className={`grade-visibility-feedback ${feedback.kind}`} role={feedback.kind === "error" ? "alert" : "status"}>{feedback.message}</div>}
+        <FeedbackDialog open={Boolean(feedback)} variant={feedback?.kind || "success"} title={feedback?.kind === "error" ? "Grade visibility could not be updated" : "Grade visibility updated"} message={feedback?.message || ""} onClose={() => setFeedback(null)} />
 
         <div className="grade-visibility-scroll" aria-label="Class grade visibility list">
           {filtered.length ? filtered.map(subject => <label className="grade-visibility-row" key={subject.id}>

@@ -1,4 +1,5 @@
 "use client";
+import FeedbackDialog from "./FeedbackDialog";
 
 import { FormEvent, useEffect, useState } from "react";
 
@@ -60,8 +61,7 @@ export default function StudentClassEnrollment({ onJoined, academicYear, term }:
           </div>
           <small>Make sure you are registered and verified at the same school as your instructor.</small>
         </form>
-        {error && <div className="alert alert-danger py-2 mt-3 mb-0" role="alert">{error}</div>}
-        {message && <div className="alert alert-success py-2 mt-3 mb-0" role="status">{message}</div>}
+        <FeedbackDialog open={Boolean(error || message)} variant={error ? "error" : "success"} title={error ? "Class enrollment needs attention" : "Class enrollment updated"} message={error || message} onClose={() => { setError(""); setMessage(""); }} />
       </div>
       <div className="student-enrolled-classes">
         <div className="student-enrolled-classes-heading"><div><h3>My enrolled classes</h3><small>Your connected class records for this academic period.</small></div><span>{classes.length} linked</span></div>

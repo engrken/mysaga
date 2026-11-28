@@ -1,4 +1,5 @@
 "use client";
+import FeedbackDialog from "./FeedbackDialog";
 
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import Link from "next/link";
@@ -509,8 +510,7 @@ export default function TenantManagement({ managerName, managerEmail, managerSch
       Invoices and payments are manual records; no customer is charged automatically. Email reminders go out 7 and 1 day before, on the due date, and 1 and 7 days after.
     </div>
 
-    {error && <div className="alert alert-danger" role="alert">{error}<button type="button" className="btn-close float-end" aria-label="Dismiss error" onClick={() => setError("")}/></div>}
-    {notice && <div className="alert alert-success" role="status">{notice}<button type="button" className="btn-close float-end" aria-label="Dismiss notice" onClick={() => setNotice("")}/></div>}
+    <FeedbackDialog open={Boolean(error || notice || activityError)} variant={error || activityError ? "error" : "success"} title={error ? "School workspace action failed" : activityError ? "Activity history could not be loaded" : "School workspace updated"} message={error || activityError || notice} onClose={() => { if (error) setError(""); else if (activityError) setActivityError(""); else setNotice(""); }} actionLabel={activityError ? "Retry loading activity" : undefined} onAction={activityError ? () => setActivityRevision(value => value + 1) : undefined} />
     {invitationUrl && <div className="surface tenant-invitation-created" role="status">
       <div><b>Secure invitation link</b><small>Share this link only with the invited administrator or teacher.</small></div>
       <div className="input-group"><input className="form-control" aria-label="Invitation link" readOnly value={invitationUrl}/>
@@ -656,7 +656,7 @@ export default function TenantManagement({ managerName, managerEmail, managerSch
               <div className="tenant-panel-header"><div><h3>Activity and accountability</h3><small>Audit events from this school and its tenant settings</small></div>
                 <button type="button" className="btn btn-outline-primary btn-sm" onClick={() => { setActivityOpen(open => !open); setActivityPage(1); }}>{activityOpen ? "Hide activity" : "View activity"}</button></div>
               {activityOpen && <>
-                {activityLoading ? <p role="status" className="small text-secondary mt-3 mb-0">Loading activity…</p> : activityError ? <div className="alert alert-danger mt-3">{activityError}<button className="btn btn-link btn-sm" onClick={() => setActivityRevision(value => value + 1)}>Retry</button></div> :
+                {activityLoading ? <p role="status" className="small text-secondary mt-3 mb-0">Loading activity…</p> : activityError ? null :
                   activity.length ? <div className="tenant-activity-list">{activity.map(event => <article key={event.id}>
                     <b>{event.action}</b><small>{event.actor.fullName} · {event.entity} · {new Date(event.createdAt).toLocaleString("en-PH", { timeZone: "Asia/Manila" })}</small>
                   </article>)}</div> : <p className="small text-secondary mt-3">No activity records available.</p>}

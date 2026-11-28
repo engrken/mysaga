@@ -1,4 +1,5 @@
 "use client";
+import FeedbackDialog from "./FeedbackDialog";
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -203,9 +204,9 @@ export default function TenantRoster({ school, schools, roster, managerName, man
           <div className="col-4 col-md-auto"><button type="submit" className="btn btn-primary w-100" disabled={saving}>Filter</button></div>
         </form>
 
-        {notice && <div className="alert alert-success" role="status">{notice}</div>}
+        <FeedbackDialog open={Boolean(listError || saveError || notice)} variant={listError || saveError ? "error" : "success"} title={listError ? "Roster could not be loaded" : saveError ? "Roster record could not be saved" : "Roster updated"} message={listError || saveError || notice} dismissLabel={listError ? "Retry loading roster" : "Got it"} onClose={() => { if (listError) setRevision(value => value + 1); else { setSaveError(""); setNotice(""); } }} />
         {loading ? <p className="mb-0 py-3 text-secondary" role="status">Loading {roster}…</p>
-          : listError ? <div className="alert alert-danger mb-0" role="alert">{listError} <button type="button" className="btn btn-link p-0" onClick={() => setRevision(value => value + 1)}>Retry</button></div>
+          : listError ? null
           : entries.length === 0 ? <p className="mb-0 py-3 text-secondary">No {roster} match these filters.</p>
           : <div className="table-responsive">
             <table className="table align-middle mb-0">
@@ -254,7 +255,7 @@ export default function TenantRoster({ school, schools, roster, managerName, man
                         <p className="form-text">{entry.accountId
                           ? "Account changes sign the user out. Mark an address verified only after confirming it belongs to the account holder."
                           : entry.status === "CLASS_ONLY" ? "Saving creates the missing directory record. Existing class enrollments and grades are preserved; a directory email does not verify a portal account." : "Directory email is used for registration and Quick Check until the student creates a portal account."}</p>
-                        {saveError && <div className="alert alert-danger py-2" role="alert">{saveError}</div>}
+                        
                         <div className="d-flex flex-wrap gap-2">
                           <button type="submit" className="btn btn-primary btn-sm">{saving ? "Saving…" : "Save changes"}</button>
                           <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => setEditing(null)}>Cancel</button>

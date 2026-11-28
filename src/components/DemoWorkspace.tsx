@@ -1,4 +1,5 @@
 "use client";
+import FeedbackDialog from "./FeedbackDialog";
 
 import Link from "next/link";
 import { useState, type ReactNode, type CSSProperties } from "react";
@@ -159,7 +160,7 @@ export default function DemoWorkspace() {
         [studentId]: { ...previous[activeClass][studentId], [assessmentId]: parsed }
       }
     }));
-    setNotice("Score updated in this browser only.");
+
   };
   const setAttendanceMark = (studentId: string, mark: Attendance) => {
     setAttendance(previous => ({
@@ -223,7 +224,7 @@ export default function DemoWorkspace() {
             <div><span className={styles.kicker}>{role === "teacher" ? "TEACHER PORTAL" : isStudent ? "STUDENT PORTAL" : "TENANT MANAGEMENT PREVIEW"}</span><h1>{pageTitle}</h1><p>{role === "teacher" ? "Manage two sample ECE classes." : isStudent ? "Explore sample academic progress and grades." : "Review fictional school activity without administrative privileges."}</p></div>
             {isStudent && tab === "overview" && <button type="button" className={styles.switchButton} onClick={() => setStudentCustomizerRequested(true)}>Customize layout</button>}<button type="button" className={styles.switchButton} onClick={() => setRole(null)}>Change experience</button>
           </div>
-          {notice && <div className={styles.notice} role="status">{notice}</div>}
+          <FeedbackDialog open={Boolean(notice)} variant="success" title="Demo action completed" message={notice} onClose={() => setNotice("")} />
           {role === "teacher" && <div className={styles.classSelect}><label htmlFor="demo-class">Current class</label><select id="demo-class" value={activeClass} onChange={event => { setActiveClass(event.target.value); setNotice(""); }}>{classes.map(course => <option key={course.id} value={course.id}>{course.code} — {course.title}</option>)}</select><span>{selectedCourse.schedule}</span></div>}
 
           {role === "teacher" && tab === "overview" && <>

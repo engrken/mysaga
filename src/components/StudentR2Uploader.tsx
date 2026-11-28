@@ -1,4 +1,5 @@
 "use client";
+import FeedbackDialog from "./FeedbackDialog";
 
 import { FormEvent, useMemo, useState } from "react";
 
@@ -210,8 +211,7 @@ export function StudentR2Uploader({ assignmentId, disabled = false, onSubmitted 
       <small className="text-secondary">{statusText}</small>
       <small className="text-secondary">File contents go directly from your browser to R2. Only attachment details are sent to SAGA.</small>
     </div>}
-    {success && <p className="alert alert-success mb-0" role="status">{statusText}</p>}
-    {error && <p className="alert alert-danger mb-0" role="alert">{error}</p>}
+    <FeedbackDialog open={Boolean(success || error)} variant={error ? "error" : "success"} title={error ? "Submission could not be completed" : "Assignment submitted"} message={error || statusText} onClose={() => { setError(""); setSuccess(false); }} />
     <button className="btn btn-primary" type="submit" disabled={disabled || busy}>
       {stage === "preparing" ? "Preparing uploads…" : stage === "uploading" ? "Uploading attachments…"
         : stage === "saving" ? "Saving submission…" : "Submit assignment"}

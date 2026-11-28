@@ -1,4 +1,5 @@
 "use client";
+import FeedbackDialog from "./FeedbackDialog";
 
 import { FormEvent, useEffect, useState } from "react";
 
@@ -121,6 +122,6 @@ export default function ClassRosterEnrollmentTools({
           <button type="button" className="btn btn-outline-danger btn-sm" disabled={!invite.active || loadingInvite || workingInvite} onClick={() => void revokeCode()}>Disable code</button></div>
       </div>
     </div>
-    {(error || success) && <div className="col-12 pt-0">{error && <div className="alert alert-danger py-2 mb-0" role="alert">{error}</div>}{success && <div className="alert alert-success py-2 mb-0" role="status">{success}</div>}</div>}
+    <FeedbackDialog open={Boolean(error || success)} variant={error ? "error" : "success"} title={error ? "Roster update needs attention" : "Roster updated"} message={error || success} onClose={() => { setError(""); setSuccess(""); }} />
   </div>;
 }

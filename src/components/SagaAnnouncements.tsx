@@ -1,4 +1,5 @@
 "use client";
+import FeedbackDialog from "./FeedbackDialog";
 
 import { FormEvent, useEffect, useMemo, useState } from "react";
 
@@ -132,8 +133,7 @@ export function TeacherClassAnnouncements({ subjectId, readOnly = false }: { sub
       <div><span className="eyebrow">CLASS BULLETIN BOARD</span><h2>Announcements</h2><p className="muted">Post formal notices and reminders for students enrolled in this class. Published notices appear in each student&apos;s compiled Announcements feed.</p></div>
       <button className="btn btn-primary" type="button" onClick={startNew}>＋ New announcement</button>
     </div>
-    {notice && <div className="alert alert-success" role="status">{notice}</div>}
-    {error && <div className="alert alert-danger" role="alert">{error}</div>}
+    <FeedbackDialog open={Boolean(error || notice)} variant={error ? "error" : "success"} title={error ? "Announcement could not be saved" : "Announcement updated"} message={error || notice} onClose={() => { setError(""); setNotice(""); }} />
     {showComposer && <form className="surface p-3 mb-3" onSubmit={save}>
       <div className="d-flex justify-content-between align-items-center gap-2 mb-3"><h3 className="h5 mb-0">{editingId ? "Edit announcement" : "New announcement"}</h3><button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => { setShowComposer(false); setEditingId(null); setForm(emptyForm()); }}>Close</button></div>
       <label className="form-label" htmlFor="class-announcement-title">Title</label>
@@ -216,7 +216,7 @@ export function StudentAnnouncements({ readOnly = false }: { readOnly?: boolean 
     <div className="section-heading"><div><span className="eyebrow">YOUR CLASS BULLETIN BOARD</span><h2>Announcements</h2><p className="muted">Formal notices from teachers of your enrolled classes and subjects, gathered in one place.</p></div>
       <div className="d-flex flex-wrap gap-2 align-items-center"><span className="badge text-bg-primary">{unreadCount} unread</span><button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => void refresh()} disabled={loading}>Refresh</button></div>
     </div>
-    {error && <div className="alert alert-danger" role="alert">{error}</div>}
+    <FeedbackDialog open={Boolean(error)} variant="error" title="Announcements could not be loaded" message={error} onClose={() => setError("")} />
     <div className="surface p-3 mb-3"><label className="form-label" htmlFor="student-announcement-filter">Filter by class or subject</label><select id="student-announcement-filter" className="form-select" value={filter} onChange={event => setFilter(event.target.value)}><option value="ALL">All enrolled classes</option>{courses.map(course => <option key={course.id} value={course.id}>{course.code} — {course.title}</option>)}</select></div>
     {loading ? <div className="inline-empty" role="status">Loading your announcements…</div>
       : visibleItems.length === 0 ? <div className="empty-state"><div className="empty-icon">▤</div><h3>No announcements to show</h3><p>When your teachers publish notices for your enrolled classes, they will appear here.</p></div>

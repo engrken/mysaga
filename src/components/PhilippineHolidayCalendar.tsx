@@ -1,4 +1,5 @@
 "use client";
+import FeedbackDialog from "./FeedbackDialog";
 
 import { useEffect, useMemo, useState } from "react";
 
@@ -10,6 +11,7 @@ export function PhilippineHolidayCalendar({ selectedDate, onSelect }: { selected
   const [holidays, setHolidays] = useState<Holiday[]>([]);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState(false);
+  const [reload, setReload] = useState(0);
 
   useEffect(() => {
     if (!selectedDate) return;
@@ -30,7 +32,7 @@ export function PhilippineHolidayCalendar({ selectedDate, onSelect }: { selected
       .catch(error => { if (error.name !== "AbortError") { setHolidays([]); setLoadError(true); } })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, [month.year]);
+  }, [month.year, reload]);
 
   const firstWeekday = new Date(month.year, month.month, 1).getDay();
   const daysInMonth = new Date(month.year, month.month + 1, 0).getDate();
@@ -65,7 +67,8 @@ export function PhilippineHolidayCalendar({ selectedDate, onSelect }: { selected
     </div>
     <div className="ph-calendar-legend"><span className="ph-holiday-dot" aria-hidden="true" /> Philippine holiday or observance</div>
     <div className="ph-calendar-holiday-note" aria-live="polite">
-      {loading ? "Loading Philippine holidays…" : loadError ? "Holiday dates are temporarily unavailable." : selectedHoliday ? <><b>{selectedHoliday.localName || selectedHoliday.name}</b><span>{selectedHoliday.types?.join(", ") || "Philippine holiday or observance"}</span></> : "Select a date to see whether it is a holiday or observance."}
+      {loading ? "Loading Philippine holidays…" : selectedHoliday ? <><b>{selectedHoliday.localName || selectedHoliday.name}</b><span>{selectedHoliday.types?.join(", ") || "Philippine holiday or observance"}</span></> : "Select a date to see whether it is a holiday or observance."}
     </div>
+    <FeedbackDialog open={loadError} variant="error" title="Holiday information unavailable" message="SAGA could not retrieve the holiday dates for this year. Please retry the calendar data." dismissLabel="Retry holiday data" onClose={() => { setLoadError(false); setReload(value => value + 1); }} />
   </section>;
 }

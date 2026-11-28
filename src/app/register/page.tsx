@@ -1,4 +1,5 @@
 "use client";
+import FeedbackDialog from "@/components/FeedbackDialog";
 import Link from "next/link";
 import { FormEvent, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -153,7 +154,7 @@ export default function RegisterPage() {
         <div className="form-check mb-2"><input className="form-check-input" type="checkbox" id="termsOfService" name="termsOfService" required/><label className="form-check-label small" htmlFor="termsOfService">I agree to the <Link href={termsHref} target="_blank" rel="noreferrer">Terms of Service</Link>.</label></div>
         <div className="form-check mb-3"><input className="form-check-input" type="checkbox" id="privacyNotice" name="privacyNotice" required/><label className="form-check-label small" htmlFor="privacyNotice">I have read the <Link href={privacyHref} target="_blank" rel="noreferrer">Privacy Notice</Link>.</label></div>
         {challengeId && <div className="mt-3"><label className="form-label" htmlFor="verificationCode">Email verification code</label><input className="form-control" id="verificationCode" name="code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required/><p className="form-text">Enter the six-digit code sent to your email. It expires in 10 minutes.</p><button type="button" className="btn btn-link px-0" onClick={() => { setChallengeId(""); setError(""); }}>Request another code</button></div>}
-        {(error || invitationError) && <div className="alert alert-danger py-2" role="alert">{error || invitationError}</div>}
+        <FeedbackDialog open={Boolean(error || invitationError)} variant="error" title="Registration needs attention" message={error || invitationError} onClose={() => { setError(""); setInvitationError(""); }} />
         <button className="btn btn-primary w-100 mt-2" disabled={!canSubmit}>{busy ? "Please wait…" : challengeId ? "Verify and create account" : "Send verification code"}</button>
       </form>
       <p className="auth-bottom">Already registered? <Link href={`/login?schoolId=${encodeURIComponent(schoolId)}`}>Sign in</Link></p><p className="privacy-note">Student registration requires an existing class directory entry with a matching Student ID and email address.</p>

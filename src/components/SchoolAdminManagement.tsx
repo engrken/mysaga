@@ -1,4 +1,5 @@
 "use client";
+import FeedbackDialog from "./FeedbackDialog";
 
 import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
@@ -166,8 +167,7 @@ export default function SchoolAdminManagement({ managerName, managerEmail, manag
         onLogout={logout} onTenantDashboard={() => router.push("/manage")}/>
     </header>
 
-    {error && <div className="alert alert-danger" role="alert">{error}<button type="button" className="btn-close float-end" aria-label="Dismiss error" onClick={() => setError("")}/></div>}
-    {notice && <div className="alert alert-success" role="status">{notice}<button type="button" className="btn-close float-end" aria-label="Dismiss notice" onClick={() => setNotice("")}/></div>}
+    <FeedbackDialog open={Boolean(error || notice)} variant={error ? "error" : "success"} title={error ? "School settings need attention" : "School settings saved"} message={error || notice} onClose={() => { setError(""); setNotice(""); }} />
     {loading || !form ? <div className="surface p-5 text-center" role="status">Loading your school workspace…</div> : <>
       <section className="school-admin-shortcuts surface mb-3" aria-label="School rosters">
         <div><h2 className="h5 mb-1">{settings?.name}</h2><p className="small text-secondary mb-0">Workspace address: <code>/{settings?.slug}</code></p></div>

@@ -1,4 +1,5 @@
 "use client";
+import FeedbackDialog from "./FeedbackDialog";
 import { useEffect, useState } from "react";
 
 type SchoolOption = { id: string; name: string; shortName: string };
@@ -17,6 +18,7 @@ export default function SchoolSelect({
   const [schools, setSchools] = useState<SchoolOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
+  const [reload, setReload] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -41,14 +43,13 @@ export default function SchoolSelect({
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [audience]);
+  }, [audience, reload]);
 
   return <>
     <select
       id={id}
       className="form-select form-select-lg mb-2"
       aria-label="School"
-      aria-describedby={loadError ? `${id}-load-error` : undefined}
       name="schoolId"
       value={value}
       onChange={event => onChange(event.target.value)}
@@ -59,8 +60,6 @@ export default function SchoolSelect({
       {schools.map(school => <option value={school.id} key={school.id}>{school.name} ({school.shortName})</option>)}
       {allowNotListed && <option value={NEW_SCHOOL_OPTION}>Not listed — register a new school</option>}
     </select>
-    {loadError && <div id={`${id}-load-error`} className="form-text text-danger mb-2" role="status">
-      Could not load the current school list. Please refresh and try again.
-    </div>}
+    <FeedbackDialog open={loadError} variant="error" title="School list unavailable" message="SAGA could not load the current school list. Check your connection and try again." dismissLabel="Retry school list" onClose={() => { setLoadError(false); setReload(value => value + 1); }} />
   </>;
 }
