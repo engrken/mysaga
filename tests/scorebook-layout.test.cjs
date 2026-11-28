@@ -92,7 +92,7 @@ test("Show all layout keeps a floating horizontal scrollbar synchronized with th
 test("Record Scores Excel export preserves detailed assessment and component columns", () => {
   const portal = fs.readFileSync(path.join(__dirname, "../src/components/Portal.tsx"), "utf8");
   const exportStart = portal.indexOf("function downloadGradeSheetXlsx(");
-  const exportEnd = portal.indexOf("\\nasync function downloadFcuGradeXlsx", exportStart);
+  const exportEnd = portal.indexOf("async function downloadFcuGradeXlsx", exportStart);
   const exporter = portal.slice(exportStart, exportEnd);
   assert.ok(exportStart >= 0 && exportEnd > exportStart);
   assert.match(exporter, /type ScoreColumn = .*kind: "assessment"/);
