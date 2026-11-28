@@ -233,6 +233,14 @@ test("Record Scores never masks score cells for class remarks; only DROPPED is m
   assert.match(recordSection, /showWeightBreakdown && <tr className="score-sheet-breakdown-row"/);
   assert.match(portal, /const isFinalGradesTab = classSection === "final"/);
 
+  const recordExportStart = portal.indexOf("function downloadGradeSheetXlsx(");
+  const recordExportEnd = portal.indexOf("\nasync function downloadFcuGradeXlsx", recordExportStart);
+  const recordExport = portal.slice(recordExportStart, recordExportEnd);
+  assert.ok(recordExportStart >= 0 && recordExportEnd > recordExportStart);
+  assert.doesNotMatch(recordExport, /specialRemark|isPassedGradeRemark/);
+  assert.match(recordExport, /attendancePercent === null \? ""/);
+  assert.match(recordExport, /recordRemark === "—" \? "Not yet graded" : recordRemark/);
+
   const finalStart = portal.indexOf('{classSection === "final" && <section id="class-section-final"');
   const finalEnd = portal.indexOf(String.fromCharCode(10) + "        </>}", finalStart);
   const finalSection = portal.slice(finalStart, finalEnd);
