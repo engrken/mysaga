@@ -123,7 +123,7 @@ class FcuIsoExportTests(unittest.TestCase):
         self.assertEqual(sheet["A6"].font.sz, 8)
         self.assertEqual(sheet["A5"].alignment.horizontal, "center")
         self.assertTrue(sheet["A5"].border.left is None or sheet["A5"].border.left.style is None)
-        self.assertIsNone(sheet["A6"].border.bottom.style)
+        self.assertTrue(sheet["A6"].border.bottom is None or sheet["A6"].border.bottom.style is None)
         self.assertIsNone(sheet["A1"].value, "the seal is the only A1:A4 content")
 
         # Validate the merged-cell perimeter: merged interiors carry only
