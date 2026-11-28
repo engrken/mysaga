@@ -140,11 +140,15 @@ class FcuIsoExportTests(unittest.TestCase):
                 self.assertEqual(cell.border.bottom.style, "thin")
 
         self.assertTrue(sheet.sheet_view.showGridLines)
-        self.assertEqual(sheet.page_setup.orientation, "landscape")
+        self.assertEqual(sheet.page_setup.orientation, "portrait")
         self.assertEqual(sheet.page_setup.paperSize, 14)
         self.assertEqual(sheet.page_setup.fitToWidth, 1)
-        self.assertEqual(sheet.page_setup.fitToHeight, 0)
+        self.assertEqual(sheet.page_setup.fitToHeight, 2)
         self.assertTrue(sheet.sheet_properties.pageSetUpPr.fitToPage)
+        self.assertEqual(sheet.page_margins.left, 0.4)
+        self.assertEqual(sheet.page_margins.right, 0.4)
+        self.assertEqual(sheet.page_margins.top, 0.4)
+        self.assertEqual(sheet.page_margins.bottom, 0.4)
         self.assertEqual(len(sheet._images), 1)
         # openpyxl reports the source PNG size as image.width/height.
         # The drawing anchor extent is the actual displayed size in Excel.
@@ -154,6 +158,28 @@ class FcuIsoExportTests(unittest.TestCase):
         self.assertEqual(sheet._images[0].anchor._from.row, 0)
         self.assertGreater(sheet._images[0].anchor._from.colOff, 0)
         self.assertGreater(sheet._images[0].anchor._from.rowOff, 0)
+
+    def test_profile_driven_page_number_and_affiliation_array(self):
+        payload = {
+            **self.payload,
+            "header": {
+                **self.payload["header"],
+                "organizationName": "EXAMPLE TECHNICAL COLLEGE",
+                "organizationAddress": "123 Campus Road, Iloilo City, Philippines",
+                "formName": "GRADING SHEETS",
+                "formNo": "ETC-REG-004",
+                "pageNo": "2 of 2",
+                "accreditationAffiliations": ["Member: Regional Accrediting Association", "ISO Certified Institution"],
+            },
+        }
+        sheet = load_workbook(BytesIO(build_iso_workbook(payload)), rich_text=True).active
+        self.assertEqual(str(sheet["C1"]), "EXAMPLE TECHNICAL COLLEGE\\n123 Campus Road, Iloilo City, Philippines")
+        self.assertEqual(sheet["C2"].value, "GRADING SHEETS")
+        self.assertEqual(sheet["B1"].value.__str__().splitlines()[1], "ETC-REG-004")
+        self.assertEqual(sheet["I4"].value, "2 of 2")
+        self.assertEqual(sheet["A5"].value, "Member: Regional Accrediting Association")
+        self.assertEqual(sheet["A6"].value, "ISO Certified Institution")
+        self.assertEqual(sheet.page_setup.orientation, "portrait")
 
     def test_dynamic_class_metadata_and_two_tier_domain_summary(self):
         sheet = load_workbook(BytesIO(build_iso_workbook(self.payload))).active
