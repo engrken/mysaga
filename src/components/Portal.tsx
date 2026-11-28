@@ -1416,7 +1416,7 @@ export default function Portal({ user, initialPage = "overview", initialClassId 
   const [isoHeaderConfig, setIsoHeaderConfig] = useState<IsoHeaderConfig>(() => readIsoHeaderConfig(user.school.name, user.school.slug, user.school.isoHeaderConfig, user.school.address));
   useEffect(() => { setSchoolAddress(user.school.address || ""); }, [user.school.address]);
   useEffect(() => { setDepartmentName(user.school.departmentName || ""); }, [user.school.departmentName]);
-  useEffect(() => { setIsoHeaderConfig(readIsoHeaderConfig(user.school.name, user.school.slug, user.school.isoHeaderConfig)); }, [user.school.name, user.school.slug, user.school.isoHeaderConfig]);
+  useEffect(() => { setIsoHeaderConfig(readIsoHeaderConfig(user.school.name, user.school.slug, user.school.isoHeaderConfig, user.school.address)); }, [user.school.name, user.school.slug, user.school.isoHeaderConfig]);
   const [defaultGradeSheetComponentsOverride, setDefaultGradeSheetComponentsOverride] = useState<GradeSheetComponent[] | null>(null);
   const componentSelectionByClassRef = useRef(new Map<string, GradeSheetComponent[]>());
   const [componentSaving, setComponentSaving] = useState<"class" | "default" | null>(null);
