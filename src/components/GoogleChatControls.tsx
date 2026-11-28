@@ -1,4 +1,5 @@
 "use client";
+import FeedbackDialog from "./FeedbackDialog";
 
 import { useEffect, useState } from "react";
 
@@ -104,7 +105,6 @@ export default function GoogleChatControls({ subjectId }: { subjectId: string })
       <textarea id={`chat-announcement-${subjectId}`} className="form-control mb-2" rows={3} maxLength={4000} value={announcement} onChange={event => setAnnouncement(event.target.value)} placeholder="Write an announcement for this class…" />
       <button className="btn btn-outline-primary btn-sm" onClick={() => void sendAnnouncement()} disabled={busy || !announcement.trim()}>Send announcement</button>
     </div>}
-    {message && <p className="text-success small mt-2" role="status">{message}</p>}
-    {error && <p className="text-danger small mt-2" role="alert">{error}</p>}
+    <FeedbackDialog open={Boolean(error || message)} variant={error ? "error" : "success"} title={error ? "Google Chat action failed" : "Google Chat updated"} message={error || message} onClose={() => { setError(""); setMessage(""); }} />
   </section>;
 }
