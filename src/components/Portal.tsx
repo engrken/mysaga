@@ -102,7 +102,7 @@ function readIsoHeaderConfig(schoolName: string, schoolSlug: string, stored: str
       ...profileDefaults,
       organizationName: typeof parsed.organizationName === "string" && parsed.organizationName.trim() ? parsed.organizationName.trim() : profileDefaults.organizationName,
       organizationAddress: typeof parsed.organizationAddress === "string" && parsed.organizationAddress.trim() ? parsed.organizationAddress.trim() : profileDefaults.organizationAddress,
-      formName: isFcu && savedFormName.trim().toLocaleUpperCase() === "COLLEGIATE GRADING SHEET" ? FCU_DEFAULTS.formName : savedFormName,
+      formName: isFcu && savedFormName.trim().toLocaleUpperCase() === "COLLEGIATE GRADING SHEET" ? FCU_ISO_HEADER_DEFAULTS.formName : savedFormName,
       formNo: typeof parsed.formNo === "string" ? parsed.formNo : profileDefaults.formNo,
       effectivity: typeof parsed.effectivity === "string" ? parsed.effectivity : profileDefaults.effectivity,
       issuingOffice: typeof parsed.issuingOffice === "string" ? parsed.issuingOffice : profileDefaults.issuingOffice,
