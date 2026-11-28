@@ -74,16 +74,28 @@ async function generate(categories, enrollments, components) {
       };
     },
     gradeSheetComponentSummary: (detail, enrollment, component) => {
-      const category = detail.categories.find(item =>
-        categoryPath(item, detail.categories).trim().toLocaleLowerCase() === component.name.trim().toLocaleLowerCase()
-      );
-      if (category && !category.parentId) return gradeSheetRootDomainSummary(detail, enrollment, category);
+      const category = detail.categories.find(item => {
+        const names = [item.name];
+        let parent = detail.categories.find(candidate => candidate.id === item.parentId);
+        const visited = new Set([item.id]);
+        while (parent && !visited.has(parent.id)) {
+          names.unshift(parent.name);
+          visited.add(parent.id);
+          parent = detail.categories.find(candidate => candidate.id === parent.parentId);
+        }
+        return names.join(" / ").trim().toLocaleLowerCase() === component.name.trim().toLocaleLowerCase();
+      });
       const fallbackKey = component.name === "Lecture" ? "lecture" : component.name === "Laboratory" ? "lab" : component.name;
-      const rawEquivalentPercent = enrollment.equivalents[component.name] ?? enrollment.equivalents[fallbackKey] ?? null;
+      const rawEquivalentPercent = category && !category.parentId && /attendance/i.test(category.name)
+        ? enrollment.attendancePercent?.[category.id] ?? null
+        : enrollment.equivalents?.[component.name] ?? enrollment.equivalents?.[fallbackKey]
+          ?? (category && !category.parentId ? enrollment.equivalents?.[category.id] : null) ?? null;
+      const weight = category && !category.parentId ? category.weight : component.percentage;
       return {
         rawEquivalentPercent,
-        parentWeightedScore: rawEquivalentPercent === null ? null
-          : Math.round(rawEquivalentPercent * component.percentage) / 100
+        parentWeightedScore: rawEquivalentPercent === null
+          ? null
+          : Math.round(rawEquivalentPercent * weight) / 100
       };
     }
   ,
