@@ -79,12 +79,12 @@ const FCU_ISO_HEADER_DEFAULTS: IsoHeaderConfig = {
   ],
   pageNo: "1"
 };
-function emptyIsoHeaderConfig(): IsoHeaderConfig {
-  return { ...FCU_ISO_HEADER_DEFAULTS, accreditationAffiliations: [...FCU_ISO_HEADER_DEFAULTS.accreditationAffiliations] };
+function emptyIsoHeaderConfig(schoolAddress?: string | null): IsoHeaderConfig {
+  return { ...FCU_ISO_HEADER_DEFAULTS, organizationAddress: schoolAddress?.trim() || FCU_ISO_HEADER_DEFAULTS.organizationAddress, accreditationAffiliations: [...FCU_ISO_HEADER_DEFAULTS.accreditationAffiliations] };
 }
 function readIsoHeaderConfig(_schoolName: string, _schoolSlug: string, stored: string | null, schoolAddress?: string | null): IsoHeaderConfig {
   const defaults = FCU_ISO_HEADER_DEFAULTS;
-  if (!stored) return emptyIsoHeaderConfig();
+  if (!stored) return emptyIsoHeaderConfig(schoolAddress);
   try {
     const parsed = JSON.parse(stored) as Partial<IsoHeaderConfig>;
     const affiliations = Array.isArray(parsed.accreditationAffiliations)
@@ -104,7 +104,7 @@ function readIsoHeaderConfig(_schoolName: string, _schoolSlug: string, stored: s
       affiliationLine1: affiliations[0] || defaults.affiliationLine1,
       affiliationLine2: affiliations[1] || ""
     };
-  } catch { return emptyIsoHeaderConfig(); }
+  } catch { return emptyIsoHeaderConfig(schoolAddress); }
 }
 type Detail = Subject & { categories: Category[]; gradeBands: GradeBand[]; assessments: Assessment[]; enrollments: Enrollment[] };
 type Grade = { id: string; classId?: string | null; schedule?: string | null; droppingWarning?: AbsenceStreak | null; attendanceSummary?: StudentAttendanceSummary; attendanceWarning?: StudentAttendanceWarning | null; itemCount?: number; recordedCount?: number; code: string; title: string; term: string; academicYear: string; teacher: string; status: "DRAFT" | "SUBMITTED" | "VERIFIED"; submittedAt: string | null; verifiedAt: string | null; percent: number | null; finalGrade: string | null; remarks: string; gradeBands: Array<{ minPercent: number; finalGrade: string; remarks: string }>; categories: Array<{ id: string; name: string; weight: number; conversionBase: number; assessments: Array<{id:string;title:string;points:number|null;remark:string|null;maxScore:number;weight:number|null;lateAsAbsent?:boolean;dueDate?:string|null}> }> };
