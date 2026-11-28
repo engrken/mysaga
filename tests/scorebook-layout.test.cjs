@@ -316,6 +316,27 @@ test("Final Grades workspace displays the same selected components used by gradi
   assert.match(finalWorkspace, /same selected components are used by the existing Generic and ISO grading-sheet exports/);
 });
 
+test("Final Grades headers use leaf labels, separated weights, and readable fixed summary columns", () => {
+  const portal = fs.readFileSync(path.join(__dirname, "../src/components/Portal.tsx"), "utf8");
+  const styles = fs.readFileSync(path.join(__dirname, "../src/app/globals.css"), "utf8");
+  const finalStart = portal.indexOf('classSection === "final" && <section id="class-section-final"');
+  const finalEnd = portal.indexOf("</section>}", finalStart);
+  const finalWorkspace = portal.slice(finalStart, finalEnd);
+
+  assert.match(portal, /function gradeSheetComponentHeaderLabel\\(name: string\\)/);
+  assert.match(finalWorkspace, /gradeSheetComponentHeaderLabel\\(component\\.name\\)/);
+  assert.match(finalWorkspace, /grade-sheet-component-weight/);
+  assert.match(finalWorkspace, /width: "104px"/);
+  assert.match(finalWorkspace, /width: "96px"/);
+  assert.match(finalWorkspace, /width: "196px"/);
+  assert.match(finalWorkspace, /grade-sheet-student-cell/);
+  assert.match(finalWorkspace, /grade-sheet-remarks-select/);
+  assert.match(styles, /\\.final-grades-page \\.grade-submission-table th,\\s*\\.final-grades-page \\.grade-submission-table td\\s*\\{[^}]*vertical-align:\\s*middle/s);
+  assert.match(styles, /\\.final-grades-page \\.grade-sheet-component-weight[^\\{]*\\{[^}]*margin-left/s);
+  assert.match(styles, /\\.final-grades-page \\.grade-sheet-remarks-select[^\\{]*\\{[^}]*padding-right/s);
+  assert.match(styles, /\\.portal-layout\\[data-bs-theme="dark"\\] \\.final-grades-page/s);
+});
+
 test("grading component validation accepts long nested category paths", () => {
   const subjectRoute = fs.readFileSync(path.join(__dirname, "../src/app/api/teacher/subjects/[subjectId]/route.ts"), "utf8");
   const profileRoute = fs.readFileSync(path.join(__dirname, "../src/app/api/profile/route.ts"), "utf8");
