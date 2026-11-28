@@ -1,4 +1,5 @@
 "use client";
+import FeedbackDialog from "@/components/FeedbackDialog";
 import Link from "next/link";
 import { FormEvent, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -80,7 +81,7 @@ export default function LoginPage() {
         <h2>Sign in to your account</h2>
         <p className="muted mb-4">Teachers and students can sign in with email. Students may also use their registered Student ID.</p>
         <form onSubmit={submit}>
-          {emailChanged && <div className="alert alert-success" role="status">Your email was updated. Sign in with your new email address.</div>}
+          <FeedbackDialog open={Boolean(error || emailChanged)} variant={error ? "error" : "success"} title={error ? "Sign-in needs attention" : "Email address updated"} message={error || "Your email was updated. Sign in with your new email address."} onClose={() => { setError(""); setEmailChanged(false); }} />
           <label className="form-label" htmlFor="schoolId">School</label>
           <SchoolSelect id="schoolId" value={schoolId} onChange={next => { setSchoolId(next); setChallengeId(""); setError(""); }}/>
           <div className="form-label">Sign in using</div>
@@ -114,7 +115,7 @@ export default function LoginPage() {
             <p className="form-text">Enter the six-digit code sent to the email linked to your account. It expires in 10 minutes.</p>
             <button type="button" className="btn btn-link px-0" onClick={() => { setChallengeId(""); setError(""); }}>Request another code</button>
           </div>}
-          {error && <div className="alert alert-danger mt-3 py-2" role="alert">{error}</div>}
+          
           <button className="btn btn-primary btn-lg w-100 mt-4" disabled={busy || !schoolId || !validIdentity}>
             {busy ? "Signing in…" : challengeId ? "Verify and sign in" : "Sign in"}
           </button>
