@@ -204,7 +204,7 @@ export default function TenantRoster({ school, schools, roster, managerName, man
           <div className="col-4 col-md-auto"><button type="submit" className="btn btn-primary w-100" disabled={saving}>Filter</button></div>
         </form>
 
-        <FeedbackDialog open={Boolean(listError || saveError || notice)} variant={listError || saveError ? "error" : "success"} title={listError ? "Roster could not be loaded" : saveError ? "Roster record could not be saved" : "Roster updated"} message={listError || saveError || notice} onClose={() => { setListError(""); setSaveError(""); setNotice(""); }} actionLabel={listError ? "Retry loading roster" : undefined} onAction={listError ? () => setRevision(value => value + 1) : undefined} />
+        <FeedbackDialog open={Boolean(listError || saveError || notice)} variant={listError || saveError ? "error" : "success"} title={listError ? "Roster could not be loaded" : saveError ? "Roster record could not be saved" : "Roster updated"} message={listError || saveError || notice} dismissLabel={listError ? "Retry loading roster" : "Got it"} onClose={() => { if (listError) setRevision(value => value + 1); else { setSaveError(""); setNotice(""); } }} />
         {loading ? <p className="mb-0 py-3 text-secondary" role="status">Loading {roster}…</p>
           : listError ? null
           : entries.length === 0 ? <p className="mb-0 py-3 text-secondary">No {roster} match these filters.</p>
