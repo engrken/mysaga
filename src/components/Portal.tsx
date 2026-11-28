@@ -49,39 +49,78 @@ type Enrollment = { id: string; studentName: string; studentNumber: string | nul
 type GradeBand = { id: string; minPercent: number; finalGrade: string; remarks: string };
 type GradeSheetComponent = { name: string; percentage: number };
 type IsoHeaderConfig = {
+  organizationName: string;
   organizationAddress: string;
   formName: string;
   formNo: string;
   effectivity: string;
   issuingOffice: string;
   revisionNo: string;
+  pageNo: string;
   eomsTitle: string;
   isoStandard: string;
+  accreditationAffiliations: string[];
   affiliationLine1: string;
   affiliationLine2: string;
 };
 const FCU_ISO_HEADER_DEFAULTS: IsoHeaderConfig = {
+  organizationName: "FILAMER CHRISTIAN UNIVERSITY, INC.",
   organizationAddress: "Roxas Avenue, Roxas City, Capiz, Philippines",
   formName: "COLLEGIATE GRADING SHEET",
   formNo: "FCU-EOMS-RO-006-F",
   effectivity: "October 1, 2025",
   issuingOffice: "REGISTRAR’S OFFICE",
   revisionNo: "1",
+  pageNo: "1",
   eomsTitle: "EDUCATIONAL ORGANIZATION MANAGEMENT SYSTEM",
   isoStandard: "ISO 21001:2025",
+  accreditationAffiliations: [
+    "Member: Association of Christian Schools, Colleges and Universities-Accrediting Council, Inc. (ACSCU-ACI)",
+    "Member: Association of Christian Schools, Colleges in Asia (ACUCA)"
+  ],
   affiliationLine1: "Member: Association of Christian Schools, Colleges and Universities-Accrediting Council, Inc. (ACSCU-ACI)",
   affiliationLine2: "Member: Association of Christian Schools, Colleges in Asia (ACUCA)"
 };
 function emptyIsoHeaderConfig(): IsoHeaderConfig {
-  return { organizationAddress: "", formName: "", formNo: "", effectivity: "", issuingOffice: "", revisionNo: "", eomsTitle: "", isoStandard: "", affiliationLine1: "", affiliationLine2: "" };
+  return {
+    organizationName: "", organizationAddress: "", formName: "", formNo: "", effectivity: "",
+    issuingOffice: "", revisionNo: "", pageNo: "", eomsTitle: "", isoStandard: "",
+    accreditationAffiliations: [], affiliationLine1: "", affiliationLine2: ""
+  };
 }
 function readIsoHeaderConfig(schoolName: string, schoolSlug: string, stored: string | null): IsoHeaderConfig {
-  const defaults = /filamer christian university/i.test(schoolName) || schoolSlug.toLocaleLowerCase() === "fcu" ? FCU_ISO_HEADER_DEFAULTS : emptyIsoHeaderConfig();
-  if (!stored) return { ...defaults };
+  const isFcu = /filamer christian university/i.test(schoolName) || schoolSlug.toLocaleLowerCase() === "fcu";
+  const defaults: IsoHeaderConfig = {
+    ...FCU_ISO_HEADER_DEFAULTS,
+    organizationName: schoolName.trim().toLocaleUpperCase() || FCU_ISO_HEADER_DEFAULTS.organizationName,
+    organizationAddress: isFcu ? FCU_ISO_HEADER_DEFAULTS.organizationAddress : "",
+    accreditationAffiliations: isFcu ? [...FCU_ISO_HEADER_DEFAULTS.accreditationAffiliations] : [],
+    affiliationLine1: isFcu ? FCU_ISO_HEADER_DEFAULTS.affiliationLine1 : "",
+    affiliationLine2: isFcu ? FCU_ISO_HEADER_DEFAULTS.affiliationLine2 : ""
+  };
+  if (!stored) return defaults;
   try {
     const parsed = JSON.parse(stored) as Partial<IsoHeaderConfig>;
-    return Object.fromEntries(Object.keys(defaults).map(key => [key, typeof parsed[key as keyof IsoHeaderConfig] === "string" ? parsed[key as keyof IsoHeaderConfig] : defaults[key as keyof IsoHeaderConfig]])) as IsoHeaderConfig;
-  } catch { return { ...defaults }; }
+    const affiliations = Array.isArray(parsed.accreditationAffiliations) && parsed.accreditationAffiliations.length
+      ? parsed.accreditationAffiliations.filter(value => typeof value === "string" && value.trim()).map(value => value.trim()).slice(0, 8)
+      : [parsed.affiliationLine1, parsed.affiliationLine2].filter((value): value is string => typeof value === "string" && value.trim());
+    return {
+      ...defaults,
+      organizationName: typeof parsed.organizationName === "string" && parsed.organizationName.trim() ? parsed.organizationName.trim() : defaults.organizationName,
+      organizationAddress: typeof parsed.organizationAddress === "string" ? parsed.organizationAddress : defaults.organizationAddress,
+      formName: typeof parsed.formName === "string" ? parsed.formName : defaults.formName,
+      formNo: typeof parsed.formNo === "string" ? parsed.formNo : defaults.formNo,
+      effectivity: typeof parsed.effectivity === "string" ? parsed.effectivity : defaults.effectivity,
+      issuingOffice: typeof parsed.issuingOffice === "string" ? parsed.issuingOffice : defaults.issuingOffice,
+      revisionNo: typeof parsed.revisionNo === "string" ? parsed.revisionNo : defaults.revisionNo,
+      pageNo: typeof parsed.pageNo === "string" && parsed.pageNo.trim() ? parsed.pageNo : defaults.pageNo,
+      eomsTitle: typeof parsed.eomsTitle === "string" ? parsed.eomsTitle : defaults.eomsTitle,
+      isoStandard: typeof parsed.isoStandard === "string" ? parsed.isoStandard : defaults.isoStandard,
+      accreditationAffiliations: affiliations.length ? affiliations : defaults.accreditationAffiliations,
+      affiliationLine1: affiliations[0] ?? defaults.affiliationLine1,
+      affiliationLine2: affiliations[1] ?? defaults.affiliationLine2
+    };
+  } catch { return defaults; }
 }
 type Detail = Subject & { categories: Category[]; gradeBands: GradeBand[]; assessments: Assessment[]; enrollments: Enrollment[] };
 type Grade = { id: string; classId?: string | null; schedule?: string | null; droppingWarning?: AbsenceStreak | null; attendanceSummary?: StudentAttendanceSummary; attendanceWarning?: StudentAttendanceWarning | null; itemCount?: number; recordedCount?: number; code: string; title: string; term: string; academicYear: string; teacher: string; status: "DRAFT" | "SUBMITTED" | "VERIFIED"; submittedAt: string | null; verifiedAt: string | null; percent: number | null; finalGrade: string | null; remarks: string; gradeBands: Array<{ minPercent: number; finalGrade: string; remarks: string }>; categories: Array<{ id: string; name: string; weight: number; conversionBase: number; assessments: Array<{id:string;title:string;points:number|null;remark:string|null;maxScore:number;weight:number|null;lateAsAbsent?:boolean;dueDate?:string|null}> }> };
@@ -372,7 +411,7 @@ function downloadXlsx(filename: string, sheetName: string, headers: string[], ro
   const worksheet = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
     '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
     '<sheetViews><sheetView showGridLines="0" workbookViewId="0"/></sheetViews><sheetFormatPr defaultRowHeight="18"/><sheetData>' + worksheetRows + '</sheetData>' +
-    mergeXml + '<pageMargins left="0.25" right="0.25" top="0.35" bottom="0.35" header="0.15" footer="0.15"/>' + imageDrawing + '</worksheet>';
+    mergeXml + '<pageMargins left="0.4" right="0.4" top="0.4" bottom="0.4" header="0.15" footer="0.15"/>' + imageDrawing + '</worksheet>';
   const files: Array<{ name: string; content: string | Uint8Array }> = [
     { name: "[Content_Types].xml", content: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>' + (headerPng ? '<Default Extension="png" ContentType="image/png"/><Override PartName="/xl/drawings/drawing1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>' : '') + '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>' },
     { name: "_rels/.rels", content: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>' },
@@ -1068,7 +1107,7 @@ async function downloadFcuGradeXlsx(
     ];
     domainValues.forEach((value, valueIndex) => values.push({
       col: 2 + valueIndex,
-      value: value == null ? "" : Number(value.toFixed(2)),
+      value: dropped || value == null ? "" : Number(value.toFixed(2)),
       style: typeof value === "number" ? 6 : 8
     }));
     values.push(
@@ -1126,12 +1165,12 @@ async function downloadFcuGradeXlsx(
   }).join("");
 
   const widths = '<cols>' +
-    '<col min="1" max="1" width="7" customWidth="1"/>' +
-    '<col min="2" max="2" width="32" customWidth="1"/>' +
-    (rootDomains.length ? '<col min="3" max="' + (2 + rootDomains.length * 2) + '" width="12" customWidth="1"/>' : '') +
-    '<col min="' + (totalCol + 1) + '" max="' + (totalCol + 1) + '" width="12" customWidth="1"/>' +
-    '<col min="' + (finalCol + 1) + '" max="' + (finalCol + 1) + '" width="10" customWidth="1"/>' +
-    '<col min="' + (remarksCol + 1) + '" max="' + (remarksCol + 1) + '" width="15" customWidth="1"/>' +
+    '<col min="1" max="1" width="6" customWidth="1"/>' +
+    '<col min="2" max="2" width="26" customWidth="1"/>' +
+    (rootDomains.length ? '<col min="3" max="' + (2 + rootDomains.length * 2) + '" width="9" customWidth="1"/>' : '') +
+    '<col min="' + (totalCol + 1) + '" max="' + (totalCol + 1) + '" width="8" customWidth="1"/>' +
+    '<col min="' + (finalCol + 1) + '" max="' + (finalCol + 1) + '" width="8" customWidth="1"/>' +
+    '<col min="' + (remarksCol + 1) + '" max="' + (remarksCol + 1) + '" width="12" customWidth="1"/>' +
     '</cols>';
   const safeSheetName = sheetName.replace(/[\\/?*\\[\\]:]/g, " ").slice(0, 31) || "Final Grades";
   const worksheet = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
@@ -1140,7 +1179,7 @@ async function downloadFcuGradeXlsx(
     '<sheetFormatPr defaultRowHeight="18"/>' + widths + '<sheetData>' + xmlRows + '</sheetData>' +
     '<mergeCells count="' + mergeRanges.length + '">' + mergeRanges.map(range => '<mergeCell ref="' + range + '"/>').join("") + '</mergeCells>' +
     '<printOptions horizontalCentered="1"/><pageMargins left="0.25" right="0.25" top="0.35" bottom="0.35" header="0.15" footer="0.15"/>' +
-    '<pageSetup paperSize="14" orientation="landscape" fitToWidth="1" fitToHeight="0"/>' +
+    '<pageSetup paperSize="14" orientation="portrait" fitToWidth="1" fitToHeight="2"/>' +
     '<drawing r:id="rId1"/></worksheet>';
   const styles = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
     '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
@@ -1305,7 +1344,7 @@ export default function Portal({ user, initialPage = "overview", initialClassId 
 }) {
   const router = useRouter(); const teacher = user.role === "TEACHER"; const onboardingStorageKey = "saga-onboarding-complete:" + user.id;
   const [tab, setTab] = useState(initialPage); const [classSection, setClassSection] = useState<ClassSection>(initialClassSection);
-  const isFinalGradesTab = classSection === "final"; const [subjects, setSubjects] = useState<Subject[]>([]); const [activeId, setActiveId] = useState(initialClassId); const [detail, setDetail] = useState<Detail | null>(null); const [grades, setGrades] = useState<Grade[]>([]); const [busy, setBusy] = useState(false); const [loading, setLoading] = useState(true); const [loadingDetail, setLoadingDetail] = useState(false); const [notice, setNotice] = useState(""); const [err, setErr] = useState("");
+  const isFinalGradesTab = classSection === "final"; const [subjects, setSubjects] = useState<Subject[]>([]); const [copySourceSubjects, setCopySourceSubjects] = useState<Subject[]>([]); const [activeId, setActiveId> = useState(initialClassId); const [detail, setDetail] = useState<Detail | null>(null); const [grades, setGrades] = useState<Grade[]>([]); const [busy, setBusy] = useState(false); const [loading, setLoading] = useState(true); const [loadingDetail, setLoadingDetail] = useState(false); const [notice, setNotice] = useState(""); const [err, setErr] = useState("");
   const [createOpen, setCreateOpen] = useState(false); const [editOpen, setEditOpen] = useState(false); const [editDetails, setEditDetails] = useState({ classId: "", code: "", title: "", term: "1st Semester", academicYear: "", courseYear: "", courseProgram: "", yearLevel: "", section: "A" }); const [editScheduleRows, setEditScheduleRows] = useState<ScheduleRow[]>([]); const [rosterOpen, setRosterOpen] = useState(false); const [assessmentOpen, setAssessmentOpen] = useState(false); const [attendanceOpen, setAttendanceOpen] = useState(false); const [attendanceDate, setAttendanceDate] = useState(todayDateInput); const [attendanceType, setAttendanceType] = useState<"FACE_TO_FACE" | "ONLINE">("FACE_TO_FACE"); const [attendanceReason, setAttendanceReason] = useState(""); const [assessmentCategoryOverrides, setAssessmentCategoryOverrides] = useState<Record<string, boolean>>({});
   const [scheduleRows, setScheduleRows] = useState<ScheduleRow[]>([]); const [copyFromId, setCopyFromId] = useState(""); const [rosterText, setRosterText] = useState(""); const [rosterFileName, setRosterFileName] = useState(""); const [categoryName, setCategoryName] = useState(""); const [categoryParent, setCategoryParent] = useState(""); const [categoryWeight, setCategoryWeight] = useState("50"); const [categoryOpen, setCategoryOpen] = useState(false);
   const [lectureCourseWeight, setLectureCourseWeight] = useState("60"); const [laboratoryCourseWeight, setLaboratoryCourseWeight] = useState("40");
@@ -1729,6 +1768,25 @@ export default function Portal({ user, initialPage = "overview", initialClassId 
   }, [attendanceQuickOpenId, detail, overviewData?.today]);
   useEffect(() => { setCopyFromId(""); }, [activeId]);
   useEffect(() => {
+    if (!teacher || tab !== "classes" || classSection !== "setup" || !activeId) {
+      setCopySourceSubjects([]);
+      return;
+    }
+    const controller = new AbortController();
+    api(`/api/teacher/subjects?academicYear=${encodeURIComponent(academicYear)}&allTerms=true`, {
+      signal: controller.signal,
+      cache: "no-store"
+    }).then(data => {
+      if (!controller.signal.aborted) setCopySourceSubjects((data.subjects || []) as Subject[]);
+    }).catch(error => {
+      if (error?.name !== "AbortError" && !controller.signal.aborted) {
+        setCopySourceSubjects([]);
+        setErr(error instanceof Error ? error.message : "Could not load classes for grading-setup copying.");
+      }
+    });
+    return () => controller.abort();
+  }, [teacher, tab, classSection, activeId, academicYear]);
+  useEffect(() => {
     if (!teacher || loading || tab !== "classes" || !activeId) return;
     if (subjects.some(subject => subject.id === activeId)) return;
     // A period change returns to the active-period directory instead of
@@ -2050,7 +2108,7 @@ export default function Portal({ user, initialPage = "overview", initialClassId 
     }
     return true;
   }
-  function saveScore(enrollmentId: string, assessmentId: string, value: string, remark: string | null = null) {
+  function saveScore(enrollmentId: string, assessmentId: string, value: string, remark: string | null = null, immediate = false) {
     if (!detail || detail.gradeStatus === "VERIFIED") return;
     const item = detail.assessments.find(item => item.id === assessmentId);
     if (!item || item.title.toLocaleLowerCase().startsWith("attendance ·")) return;
@@ -2068,7 +2126,11 @@ export default function Portal({ user, initialPage = "overview", initialClassId 
     workbookFailedRef.current = false;
     setWorkbookSaveState("queued");
     if (workbookTimerRef.current) clearTimeout(workbookTimerRef.current);
-    workbookTimerRef.current = setTimeout(() => { void flushWorkbookScores(); }, 300);
+    if (immediate) {
+      void flushWorkbookScores();
+    } else {
+      workbookTimerRef.current = setTimeout(() => { void flushWorkbookScores(); }, 300);
+    }
   }
   async function emailVerifiedGrades() {
     if (!detail || detail.gradeStatus !== "VERIFIED" || !window.confirm("Send each student's final grade summary to the email address on their student record? Emails will be sent individually.")) return;
@@ -2301,7 +2363,7 @@ export default function Portal({ user, initialPage = "overview", initialClassId 
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.font = "bold 30px Arial";
-    ctx.fillText(user.school.name.toLocaleUpperCase(), (x[1] + x[4]) / 2, 27, 1280);
+    ctx.fillText(isoHeaderConfig.organizationName.toLocaleUpperCase(), (x[1] + x[4]) / 2, 27, 1280);
     ctx.font = "bold 22px Arial";
     ctx.fillText(isoHeaderConfig.organizationAddress, (x[1] + x[4]) / 2, 55, 1280);
     const control = (label: string, value: string, left: number, right: number, y: number, valueSize = 18) => {
@@ -2329,10 +2391,11 @@ export default function Portal({ user, initialPage = "overview", initialClassId 
     ctx.font = "17px Arial";
     ctx.fillText("Page No.", (x[3] + x[4] - 70) / 2, rowY[3] + 39, x[4] - x[3] - 86);
     ctx.font = "bold 18px Arial";
-    ctx.fillText("1", x[4] - 35, rowY[3] + 39, 55);
+    ctx.fillText(isoHeaderConfig.pageNo, x[4] - 35, rowY[3] + 39, 55);
     ctx.font = "bold 17px Arial";
-    ctx.fillText(isoHeaderConfig.affiliationLine1, 800, 333, 1560);
-    ctx.fillText(isoHeaderConfig.affiliationLine2, 800, 371, 1560);
+    isoHeaderConfig.accreditationAffiliations.slice(0, 4).forEach((line, index) => {
+      ctx.fillText(line, 800, 333 + index * 18, 1560);
+    });
     return gradeHeaderCanvasBytes(canvas);
   }
   async function renderIsoExcelSealPng(): Promise<Uint8Array> {
@@ -2823,16 +2886,17 @@ export default function Portal({ user, initialPage = "overview", initialClassId 
           <h3 className="mt-4">ISO document header</h3>
           <p className="muted small">These ISO document-control details are shared by this school only. FCU is prefilled with its supplied form details; other schools can enter their own header information here.</p>
           <div className="row g-3">
+            <div className="col-md-6"><label className="form-label" htmlFor="isoOrganizationName">Institution name</label><input className="form-control" id="isoOrganizationName" value={isoHeaderConfig.organizationName} onChange={event => setIsoHeaderConfig(current => ({...current, organizationName:event.target.value}))} maxLength={180}/></div>
             <div className="col-md-6"><label className="form-label" htmlFor="isoOrganizationAddress">Organization address</label><input className="form-control" id="isoOrganizationAddress" value={isoHeaderConfig.organizationAddress} onChange={event => setIsoHeaderConfig(current => ({...current, organizationAddress:event.target.value}))} maxLength={300}/></div>
             <div className="col-md-6"><label className="form-label" htmlFor="isoFormName">Form name</label><input className="form-control" id="isoFormName" value={isoHeaderConfig.formName} onChange={event => setIsoHeaderConfig(current => ({...current, formName:event.target.value}))} maxLength={120}/></div>
             <div className="col-md-6"><label className="form-label" htmlFor="isoFormNo">Form number</label><input className="form-control" id="isoFormNo" value={isoHeaderConfig.formNo} onChange={event => setIsoHeaderConfig(current => ({...current, formNo:event.target.value}))} maxLength={80}/></div>
             <div className="col-md-6"><label className="form-label" htmlFor="isoEffectivity">Effectivity date</label><input className="form-control" id="isoEffectivity" value={isoHeaderConfig.effectivity} onChange={event => setIsoHeaderConfig(current => ({...current, effectivity:event.target.value}))} maxLength={80}/></div>
             <div className="col-md-6"><label className="form-label" htmlFor="isoIssuingOffice">Issuing office</label><input className="form-control" id="isoIssuingOffice" value={isoHeaderConfig.issuingOffice} onChange={event => setIsoHeaderConfig(current => ({...current, issuingOffice:event.target.value}))} maxLength={120}/></div>
             <div className="col-md-6"><label className="form-label" htmlFor="isoRevisionNo">Revision number</label><input className="form-control" id="isoRevisionNo" value={isoHeaderConfig.revisionNo} onChange={event => setIsoHeaderConfig(current => ({...current, revisionNo:event.target.value}))} maxLength={40}/></div>
+            <div className="col-md-6"><label className="form-label" htmlFor="isoPageNo">Page number label</label><input className="form-control" id="isoPageNo" value={isoHeaderConfig.pageNo} onChange={event => setIsoHeaderConfig(current => ({...current, pageNo:event.target.value}))} maxLength={20}/></div>
             <div className="col-md-6"><label className="form-label" htmlFor="isoEomsTitle">Management system title</label><input className="form-control" id="isoEomsTitle" value={isoHeaderConfig.eomsTitle} onChange={event => setIsoHeaderConfig(current => ({...current, eomsTitle:event.target.value}))} maxLength={160}/></div>
             <div className="col-md-6"><label className="form-label" htmlFor="isoStandard">ISO standard</label><input className="form-control" id="isoStandard" value={isoHeaderConfig.isoStandard} onChange={event => setIsoHeaderConfig(current => ({...current, isoStandard:event.target.value}))} maxLength={80}/></div>
-            <div className="col-12"><label className="form-label" htmlFor="isoAffiliation1">Affiliation line 1</label><input className="form-control" id="isoAffiliation1" value={isoHeaderConfig.affiliationLine1} onChange={event => setIsoHeaderConfig(current => ({...current, affiliationLine1:event.target.value}))} maxLength={240}/></div>
-            <div className="col-12"><label className="form-label" htmlFor="isoAffiliation2">Affiliation line 2</label><input className="form-control" id="isoAffiliation2" value={isoHeaderConfig.affiliationLine2} onChange={event => setIsoHeaderConfig(current => ({...current, affiliationLine2:event.target.value}))} maxLength={240}/></div>
+            <div className="col-12"><label className="form-label" htmlFor="isoAffiliations">Accreditation affiliations</label><textarea className="form-control" id="isoAffiliations" rows={3} value={isoHeaderConfig.accreditationAffiliations.join("\n")} onChange={event => setIsoHeaderConfig(current => { const affiliations = event.target.value.split(/\r?\n/).map(value => value.trim()).filter(Boolean).slice(0, 8); return {...current, accreditationAffiliations: affiliations, affiliationLine1: affiliations[0] || "", affiliationLine2: affiliations[1] || ""}; })} maxLength={1800}/><small className="text-muted">Enter one affiliation per line (up to 8 lines).</small></div>
           </div>
         </>}{!teacher && <>{user.courseProgram && <><label className="form-label mt-3">Course / Program</label><input className="form-control" readOnly value={user.courseProgram}/></>}{user.yearLevel && <><label className="form-label mt-3">Year level</label><input className="form-control" readOnly value={user.yearLevel}/></>}</>}<button className="btn btn-primary mt-4" disabled={busy}>Save profile</button></form><ChangeEmailForm schoolId={user.school.id} emailDeliveryEnabled={user.emailDeliveryEnabled}/><div className="account-security-section"><h3>Change password</h3><p className="muted">Use at least 12 characters. A verification code will be sent to your current sign-in email. Changing your password signs out existing sessions.</p><form className="profile-form" onSubmit={changePassword}><label className="form-label">Current password</label><input className="form-control" type="password" autoComplete="current-password" value={passwordCurrent} onChange={e=>setPasswordCurrent(e.target.value)} required maxLength={100}/><label className="form-label mt-3">New password</label><input className="form-control" type="password" autoComplete="new-password" value={passwordNew} onChange={e=>setPasswordNew(e.target.value)} required minLength={12} maxLength={100}/><label className="form-label mt-3">Confirm new password</label><input className="form-control" type="password" autoComplete="new-password" value={passwordConfirm} onChange={e=>setPasswordConfirm(e.target.value)} required minLength={12} maxLength={100}/>{passwordOtpSent && <><label className="form-label mt-3">Six-digit code</label><input className="form-control" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" value={passwordOtp} onChange={e=>setPasswordOtp(e.target.value.replace(/\D/g, "").slice(0,6))} required/></>}<button type={passwordOtpSent ? "submit" : "button"} className="btn btn-primary mt-3" disabled={busy} onClick={!passwordOtpSent ? ()=>void requestPasswordOtp() : undefined}>{passwordOtpSent ? "Verify code and update password" : "Send verification code"}</button></form></div></section> : teacher ? <>{tab === "overview" && <><section className="overview-hero" aria-label="Teacher dashboard">
   <div className="overview-hero-main">
@@ -2974,7 +3038,7 @@ export default function Portal({ user, initialPage = "overview", initialClassId 
             <section id="class-section-setup" className="surface grading-card">
               <div className="section-heading grading-setup-heading">
                 <div><span className="eyebrow">GRADING PATH</span><h2>Build your grading categories</h2><p className="muted">Choose whether the subject is Lecture only or combines Lecture and Laboratory. Every group’s assessments are weighted within that group.</p></div>
-                <div className="grading-actions"><select className="form-select form-select-sm" aria-label="Copy grading setup from class" aria-describedby="copy-setup-help" value={copyFromId} onChange={e=>setCopyFromId(e.target.value)} disabled={detail.assessments.length>0}><option value="">Choose a class to copy grading setup from…</option>{subjects.filter(s=>s.id!==detail.id).map(s=><option key={s.id} value={s.id}>{s.classId ? `${s.classId} · ` : ""}{s.code} — {s.title}</option>)}</select><button className="btn btn-outline-primary btn-sm" onClick={copyGrading} disabled={busy||!copyFromId||detail.assessments.length>0}>Copy setup</button><button className="btn btn-primary btn-sm" onClick={()=>{setCategoryParent("");setCategoryWeight(String(remainingWeight(null)));setCategoryOpen(true);}}>＋ Parent category</button><button className="btn btn-success btn-sm" onClick={saveWeights} disabled={busy}>Save grading path</button><small className="copy-setup-help" id="copy-setup-help">Choose another class from the list, then click Copy setup. This replaces the current categories and grade scale; assessment items and scores are not copied.{detail.assessments.length>0 ? " Copy setup is disabled because this class already has assessment items. Use a grading template to safely remap recognized items while preserving scores." : " Copying is available before assessment items are added."}</small></div>
+                <div className="grading-actions"><select className="form-select form-select-sm" aria-label="Copy grading setup from class" aria-describedby="copy-setup-help" value={copyFromId} onChange={e=>setCopyFromId(e.target.value)} disabled={detail.assessments.length>0}><option value="">Choose a class to copy grading setup from…</option>{copySourceSubjects.filter(s=>s.id!==detail.id && s.academicYear===detail.academicYear).map(s=><option key={s.id} value={s.id}>{s.code} - {s.title} ({s.term} {s.academicYear})</option>)}</select><button className="btn btn-outline-primary btn-sm" onClick={copyGrading} disabled={busy||!copyFromId||detail.assessments.length>0}>Copy setup</button><button className="btn btn-primary btn-sm" onClick={()=>{setCategoryParent("");setCategoryWeight(String(remainingWeight(null)));setCategoryOpen(true);}}>＋ Parent category</button><button className="btn btn-success btn-sm" onClick={saveWeights} disabled={busy}>Save grading path</button><small className="copy-setup-help" id="copy-setup-help">Choose another class from the list, then click Copy setup. This replaces the current categories and grade scale; assessment items and scores are not copied.{detail.assessments.length>0 ? " Copy setup is disabled because this class already has assessment items. Use a grading template to safely remap recognized items while preserving scores." : " Copying is available before assessment items are added."}</small></div>
               </div>
               <div className="grading-template-picker"><label className="grading-type-select"><b>Class grading setup</b><select className="form-select" value={gradingSetupType} onChange={e=>setGradingSetupType(e.target.value as "SINGLE" | "COMBINED")}><option value="SINGLE">Lecture or Laboratory</option><option value="COMBINED">Lecture and Laboratory</option></select><small>Choose one structure for this class.</small></label>{gradingSetupType==="SINGLE"?<div className="grading-split-inputs single-group-select"><label>100% group<select className="form-select form-select-sm" value={singleGroupType} onChange={e=>setSingleGroupType(e.target.value as "LECTURE" | "LABORATORY")}><option value="LECTURE">Lecture</option><option value="LABORATORY">Laboratory</option></select></label><button type="button" className="btn btn-outline-primary btn-sm" onClick={()=>applyGradingTemplate(singleGroupType==="LECTURE"?"LECTURE_ONLY":"LABORATORY_ONLY")} disabled={busy||detail.gradeStatus!=="DRAFT"}>Apply 100% setup</button></div>:<div className="grading-split-inputs"><label>Lecture<input className="form-control form-control-sm" type="number" min="1" max="99" step="0.5" value={lectureCourseWeight} onChange={e=>setLectureCourseWeight(e.target.value)} aria-label="Lecture course weight percentage"/>%</label><label>Laboratory<input className="form-control form-control-sm" type="number" min="1" max="99" step="0.5" value={laboratoryCourseWeight} onChange={e=>setLaboratoryCourseWeight(e.target.value)} aria-label="Laboratory course weight percentage"/>%</label><span className={Math.abs(Number(lectureCourseWeight)+Number(laboratoryCourseWeight)-100)>0.01?"invalid":"valid"}>Total: {(Number(lectureCourseWeight)+Number(laboratoryCourseWeight)).toFixed(2)}%</span><button type="button" className="btn btn-outline-success btn-sm" onClick={()=>applyGradingTemplate("LECTURE_LAB")} disabled={busy||detail.gradeStatus!=="DRAFT"||Math.abs(Number(lectureCourseWeight)+Number(laboratoryCourseWeight)-100)>0.01}>Apply setup</button></div>}</div>
               <div className="grading-howto"><b>Example:</b> Lecture only uses Lecture 100%, with Major Examinations 50%, Self-Evaluation Exercises 25%, Quizzes/Assignments 15%, and Attendance/Class Participation 10%. Major Examinations 50% divides into Prelim 10%, Midterm 15%, and Finals 25% (these allocations total the parent’s 50%). For classes with a Laboratory, set the Lecture and Laboratory shares to a total of 100% (for example, 60% + 40%); each group’s assessments are then divided within its own 100%.</div>
@@ -3099,7 +3163,7 @@ export default function Portal({ user, initialPage = "overview", initialClassId 
               const attendance = attendanceStatsByEnrollment.get(enrollment.id)!;
               const courseWeights = recordContributionsByEnrollment.get(enrollment.id)!;
               return <Fragment key={enrollment.id}><tr><td className="score-sheet-student"><div><b>{index+1}. {enrollment.studentName}</b></div></td><td className="score-sheet-attendance-summary" title={`Present ${attendance.present} · Absent ${attendance.absent} · Excused ${attendance.excused}`}>{attendance.percent===null?<PendingGradeDash />:`${attendance.percent.toFixed(2)}%`}</td>{scorebookDisplayColumns.map(column=>{
-                if (column.kind === "assessment") { const item=column.item; const score=scoresByEnrollment.get(enrollment.id)?.get(item.id); return <td className="score-sheet-score" key={item.id}><div className="score-sheet-entry"><input key={`${item.id}-${enrollment.id}-${score?.points??""}`} className="score-sheet-input" aria-label={`${enrollment.studentName} — ${item.title} score`} type="number" min="0" max={item.maxScore} step="0.01" defaultValue={score?.points??""} disabled={detail.gradeStatus==="VERIFIED"} onBlur={event=>{if(String(score?.points??"")!==event.target.value)saveScore(enrollment.id,item.id,event.target.value,score?.remark??null)}}/><select className="score-sheet-status" aria-label={`${enrollment.studentName} — ${item.title} status`} title={`${enrollment.studentName}: ${item.title} status`} value={scoreQuickCode(score?.remark)} onChange={event=>saveScore(enrollment.id,item.id,"",scoreRemarkFromQuickCode(event.target.value))} disabled={busy||detail.gradeStatus==="VERIFIED"}><option value="">—</option><option value="EX">EX</option><option value="AB">AB</option><option value="DNS">DNS</option></select></div></td>; }
+                if (column.kind === "assessment") { const item=column.item; const score=scoresByEnrollment.get(enrollment.id)?.get(item.id); return <td className="score-sheet-score" key={item.id}><div className="score-sheet-entry"><input key={`${item.id}-${enrollment.id}-${score?.points??""}`} className="score-sheet-input" aria-label={`${enrollment.studentName} — ${item.title} score`} type="number" min="0" max={item.maxScore} step="0.01" defaultValue={score?.points??""} disabled={detail.gradeStatus==="VERIFIED"} onBlur={event=>{if(String(score?.points??"")!==event.target.value)saveScore(enrollment.id,item.id,event.target.value,score?.remark??null)}}/><select className="score-sheet-status" aria-label={`${enrollment.studentName} — ${item.title} status`} title={`${enrollment.studentName}: ${item.title} status`} value={scoreQuickCode(score?.remark)} onChange={event=>saveScore(enrollment.id,item.id,"",scoreRemarkFromQuickCode(event.target.value),true)} disabled={busy||detail.gradeStatus==="VERIFIED"}><option value="">—</option><option value="EX">EX</option><option value="AB">AB</option><option value="DNS">DNS</option></select></div></td>; }
                 if (column.kind === "equivalent") { const contribution=courseWeights.items.get(column.category.id); return <td className="score-sheet-category-equivalent" key={`${column.category.id}-equivalent`} title={contribution?.earnedWithinRoot == null ? "No weighted equivalent available" : `${contribution.percent?.toFixed(2)}% raw equivalent × ${contribution.withinRootWeight.toFixed(2)}% within ${rootCategory(column.category, detail.categories).name} = ${contribution.earnedWithinRoot.toFixed(2)}%`}>{contribution?.earnedWithinRoot == null ? <PendingGradeDash /> : `${contribution.earnedWithinRoot.toFixed(2)}%`}</td>; }
                 const domain=courseWeights.domains.get(column.category.id);
                 const value=column.kind === "domain-total" ? domain?.rawEquivalentPercent : domain?.parentWeightedScore;
@@ -3124,7 +3188,7 @@ export default function Portal({ user, initialPage = "overview", initialClassId 
                 <header><div><b>{index+1}. {enrollment.studentName}</b></div><strong>{enrollment.finalPercent===null?"—":`${enrollment.finalPercent.toFixed(2)}%`}</strong></header>
                 <div className="mobile-score-summary"><span>Attendance <b>{attendance.percent===null?"—":`${attendance.percent.toFixed(1)}%`}</b></span><span>Final grade <b>{enrollment.finalGradeOverride||band?.finalGrade||"—"}</b></span></div>
                 {showWeightBreakdown && <GradeContributionPanel categories={detail.categories} assessments={detail.assessments} scores={enrollment.scores} />}
-                {scorebookGroups.map(group=><section className="mobile-score-category" key={group.parent.id}><h4>{group.parent.name}</h4>{group.subcategories.map(category=><div className="mobile-score-subcategory" key={category.id}><b>{category.id===group.parent.id?"":categoryPath(category,detail.categories).split(" / ").slice(1).join(" / ")}</b>{group.items.filter(item=>item.categoryId===category.id).map(item=>{const score=scoresByEnrollment.get(enrollment.id)?.get(item.id);return <div className="mobile-score-assessment" key={item.id}><div><b>{item.title}</b><small>Maximum score: {item.maxScore}</small></div><div className="mobile-score-fields"><label>Score<input className="form-control form-control-sm" aria-label={`${enrollment.studentName} — ${item.title} score`} type="number" min="0" max={item.maxScore} step="0.01" defaultValue={score?.points??""} disabled={detail.gradeStatus==="VERIFIED"} onBlur={event=>{if(String(score?.points??"")!==event.target.value)saveScore(enrollment.id,item.id,event.target.value,score?.remark??null)}}/></label><label>Status<select className="form-select form-select-sm" aria-label={`${enrollment.studentName} — ${item.title} status`} value={scoreQuickCode(score?.remark)} onChange={event=>saveScore(enrollment.id,item.id,"",scoreRemarkFromQuickCode(event.target.value))} disabled={busy||detail.gradeStatus==="VERIFIED"}><option value="">—</option><option value="EX">Excused (EX)</option><option value="AB">Absent (AB)</option><option value="DNS">Did not submit (DNS)</option></select></label></div></div>})}</div>)}</section>)}
+                {scorebookGroups.map(group=><section className="mobile-score-category" key={group.parent.id}><h4>{group.parent.name}</h4>{group.subcategories.map(category=><div className="mobile-score-subcategory" key={category.id}><b>{category.id===group.parent.id?"":categoryPath(category,detail.categories).split(" / ").slice(1).join(" / ")}</b>{group.items.filter(item=>item.categoryId===category.id).map(item=>{const score=scoresByEnrollment.get(enrollment.id)?.get(item.id);return <div className="mobile-score-assessment" key={item.id}><div><b>{item.title}</b><small>Maximum score: {item.maxScore}</small></div><div className="mobile-score-fields"><label>Score<input className="form-control form-control-sm" aria-label={`${enrollment.studentName} — ${item.title} score`} type="number" min="0" max={item.maxScore} step="0.01" defaultValue={score?.points??""} disabled={detail.gradeStatus==="VERIFIED"} onBlur={event=>{if(String(score?.points??"")!==event.target.value)saveScore(enrollment.id,item.id,event.target.value,score?.remark??null)}}/></label><label>Status<select className="form-select form-select-sm" aria-label={`${enrollment.studentName} — ${item.title} status`} value={scoreQuickCode(score?.remark)} onChange={event=>saveScore(enrollment.id,item.id,"",scoreRemarkFromQuickCode(event.target.value),true)} disabled={busy||detail.gradeStatus==="VERIFIED"}><option value="">—</option><option value="EX">Excused (EX)</option><option value="AB">Absent (AB)</option><option value="DNS">Did not submit (DNS)</option></select></label></div></div>})}</div>)}</section>)}
                 <label className="mobile-score-remark">Class remark<select className="form-select form-select-sm" aria-label={`${enrollment.studentName} class remark`} value={selection} onChange={event=>saveRemark(enrollment.id,event.target.value==="__AUTO__"?"":event.target.value)} disabled={busy||detail.gradeStatus==="VERIFIED"}><option value="__AUTO__">{resolvedGradeRemark(enrollment.remarks,band?.remarks) || "Not yet graded"}</option>{CLASS_REMARK_OPTIONS.map(option=> <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>
               </article>;
             })}</div>}
@@ -3137,26 +3201,35 @@ export default function Portal({ user, initialPage = "overview", initialClassId 
                 <colgroup>
                   <col className="w-[56px]" /><col className="w-[210px]" />
                   {gradeSheetPrimaryDomains.map(domain => <Fragment key={domain.id}><col className="w-[96px]" /><col className="w-[96px]" /></Fragment>)}
+                  {activeGradeSheetComponents.map(component => <Fragment key={component.name}><col className="w-[96px]" /><col className="w-[96px]" /></Fragment>)}
                   <col className="w-[88px]" /><col className="w-[82px]" /><col className="w-[150px]" />
                 </colgroup>
                 <thead>
                   <tr>
-                    <th rowSpan={2} scope="col" className="px-2 py-2 text-center text-xs font-semibold text-gray-700 border-b border-gray-200">NO.</th>
-                    <th rowSpan={2} scope="col" className="px-3 py-2 text-left text-xs font-semibold text-gray-700 border-b border-gray-200">NAME OF STUDENTS</th>
-                    {gradeSheetPrimaryDomains.map(domain => <th key={domain.id} colSpan={2} scope="colgroup" className="px-2 py-2 text-center text-xs font-semibold text-gray-700 border-b border-gray-200">{gradeDomainHeading(domain)} {gradeDomainWeight(domain)}</th>)}
-                    <th rowSpan={2} scope="col" className="px-2 py-2 text-center text-xs font-semibold text-gray-700 border-b border-gray-200">TG</th>
-                    <th rowSpan={2} scope="col" className="px-2 py-2 text-center text-xs font-semibold text-gray-700 border-b border-gray-200">FG</th>
-                    <th rowSpan={2} scope="col" className="px-2 py-2 text-center text-xs font-semibold text-gray-700 border-b border-gray-200">REMARKS</th>
+                    <th rowSpan={2} scope="col" className="px-1.5 py-2 text-center text-xs font-semibold text-gray-700 border-b border-gray-200"><div className="w-[95px] mx-auto whitespace-normal break-words leading-tight uppercase">NO.</div></th>
+                    <th rowSpan={2} scope="col" className="px-1.5 py-2 text-left text-xs font-semibold text-gray-700 border-b border-gray-200"><div className="w-[95px] mx-auto whitespace-normal break-words leading-tight uppercase">NAME OF STUDENTS</div></th>
+                    {gradeSheetPrimaryDomains.map(domain => <th key={domain.id} colSpan={2} scope="colgroup" className="px-1.5 py-2 text-center text-xs font-semibold text-gray-700 border-b border-gray-200"><div className="w-[95px] mx-auto whitespace-normal break-words leading-tight uppercase">{gradeDomainHeading(domain)} {gradeDomainWeight(domain)}</div></th>)}
+                    {activeGradeSheetComponents.map(component => <th key={component.name} colSpan={2} scope="colgroup" className="px-1.5 py-2 text-center text-xs font-semibold text-gray-700 border-b border-gray-200"><div className="w-[95px] mx-auto whitespace-normal break-words leading-tight uppercase">{getCleanComponentName(component.name)} {component.percentage.toFixed(2)}%</div></th>)}
+                    <th rowSpan={2} scope="col" className="px-1.5 py-2 text-center text-xs font-semibold text-gray-700 border-b border-gray-200"><div className="w-[95px] mx-auto whitespace-normal break-words leading-tight uppercase">TG</div></th>
+                    <th rowSpan={2} scope="col" className="px-1.5 py-2 text-center text-xs font-semibold text-gray-700 border-b border-gray-200"><div className="w-[95px] mx-auto whitespace-normal break-words leading-tight uppercase">FG</div></th>
+                    <th rowSpan={2} scope="col" className="px-1.5 py-2 text-center text-xs font-semibold text-gray-700 border-b border-gray-200"><div className="w-[95px] mx-auto whitespace-normal break-words leading-tight uppercase">REMARKS</div></th>
                   </tr>
-                  <tr>{gradeSheetPrimaryDomains.map(domain => <Fragment key={domain.id}>
-                    <th scope="col" className="px-2 py-2 text-center text-[10px] font-medium text-gray-600 border-b border-gray-200">EQ</th>
-                    <th scope="col" className="px-2 py-2 text-center text-[10px] font-medium text-gray-600 border-b border-gray-200">{gradeDomainWeight(domain)}</th>
-                  </Fragment>)}</tr>
+                  <tr>
+                    {gradeSheetPrimaryDomains.map(domain => <Fragment key={domain.id}>
+                      <th scope="col" className="px-1.5 py-2 text-center text-[10px] font-medium text-gray-600 border-b border-gray-200"><div className="w-[95px] mx-auto whitespace-normal break-words leading-tight uppercase">EQ</div></th>
+                      <th scope="col" className="px-1.5 py-2 text-center text-[10px] font-medium text-gray-600 border-b border-gray-200"><div className="w-[95px] mx-auto whitespace-normal break-words leading-tight uppercase">{gradeDomainWeight(domain)}</div></th>
+                    </Fragment>)}
+                    {activeGradeSheetComponents.map(component => <Fragment key={component.name}>
+                      <th scope="col" className="px-1.5 py-2 text-center text-[10px] font-medium text-gray-600 border-b border-gray-200"><div className="w-[95px] mx-auto whitespace-normal break-words leading-tight uppercase">EQ</div></th>
+                      <th scope="col" className="px-1.5 py-2 text-center text-[10px] font-medium text-gray-600 border-b border-gray-200"><div className="w-[95px] mx-auto whitespace-normal break-words leading-tight uppercase">{component.percentage.toFixed(2)}%</div></th>
+                    </Fragment>)}
+                  </tr>
                 </thead>
                 <tbody>
                   {filteredEnrollments.map((en, studentIndex) => {
                     const breakdown = gradeSheetEnrollmentBreakdown(detail, en);
                     const domainById = new Map(breakdown.domains.map(item => [item.categoryId, item]));
+                    const componentSummaries = activeGradeSheetComponents.map(component => gradeSheetComponentSummary(detail, en, component));
                     const domainShares = gradeSheetPrimaryDomains
                       .map(domain => domainById.get(domain.id)?.parentWeightedScore)
                       .filter((value): value is number => typeof value === "number" && Number.isFinite(value));
@@ -3168,20 +3241,24 @@ export default function Portal({ user, initialPage = "overview", initialClassId 
                     const currentRemark = resolvedGradeRemark(en.remarks, band?.remarks);
                     const isDroppedStatus = isDroppedRemark(currentRemark);
                     const selection = gradeRemarkSelectionValue(en.remarks);
-                    const numericCellClass = "px-2 py-2 text-center text-xs font-mono tabular-nums align-middle border-b border-gray-100";
+                    const numericCellClass = "px-1.5 py-2 text-center text-xs font-mono tabular-nums align-middle border-b border-gray-100";
                     return <tr key={en.id}>
                       <td className={numericCellClass}>{studentIndex + 1}</td>
-                      <td className="px-3 py-2 text-left text-xs align-middle border-b border-gray-100">{en.studentName.toLocaleUpperCase()}</td>
+                      <td className="px-1.5 py-2 text-left text-xs align-middle border-b border-gray-100">{en.studentName.toLocaleUpperCase()}</td>
                       {gradeSheetPrimaryDomains.map(domain => {
                         const summary = domainById.get(domain.id);
                         return <Fragment key={domain.id}>
-                          <td className={numericCellClass}>{summary?.rawEquivalentPercent == null ? <PendingGradeDash /> : summary.rawEquivalentPercent.toFixed(2)}</td>
-                          <td className={numericCellClass}>{summary?.parentWeightedScore == null ? <PendingGradeDash /> : summary.parentWeightedScore.toFixed(2)}</td>
+                          <td className={numericCellClass}>{isDroppedStatus ? "" : summary?.rawEquivalentPercent == null ? <PendingGradeDash /> : summary.rawEquivalentPercent.toFixed(2)}</td>
+                          <td className={numericCellClass}>{isDroppedStatus ? "" : summary?.parentWeightedScore == null ? <PendingGradeDash /> : summary.parentWeightedScore.toFixed(2)}</td>
                         </Fragment>;
                       })}
+                      {componentSummaries.map((summary, index) => <Fragment key={activeGradeSheetComponents[index].name}>
+                        <td className={numericCellClass}>{isDroppedStatus ? "" : summary.rawEquivalentPercent == null ? <PendingGradeDash /> : summary.rawEquivalentPercent.toFixed(2)}</td>
+                        <td className={numericCellClass}>{isDroppedStatus ? "" : summary.parentWeightedScore == null ? <PendingGradeDash /> : summary.parentWeightedScore.toFixed(2)}</td>
+                      </Fragment>)}
                       <td className={numericCellClass}>{isDroppedStatus ? "" : total == null ? <PendingGradeDash /> : total.toFixed(2)}</td>
                       <td className={numericCellClass}>{isDroppedStatus ? "" : en.finalGradeOverride || band?.finalGrade || <PendingGradeDash />}</td>
-                      <td className="px-2 py-2 text-center text-xs align-middle border-b border-gray-100">
+                      <td className="px-1.5 py-2 text-center text-xs align-middle border-b border-gray-100">
                         <select className="score-sheet-remark-select w-full min-w-[116px] max-w-[140px] text-[10px] text-center" aria-label={en.studentName + " final status"} title="NP means No Examination Permit (No Permit)." value={selection} onChange={event => saveRemark(en.id, event.target.value === "__AUTO__" ? "" : event.target.value)} disabled={busy || detail.gradeStatus === "VERIFIED"}>
                           <option value="__AUTO__">{currentRemark || "Not yet graded"}</option>
                           {CLASS_REMARK_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
@@ -3357,10 +3434,15 @@ export default function Portal({ user, initialPage = "overview", initialClassId 
         </>}
       </section>}
       </div></main>
-          {(printMode === "grades" || printMode === "iso-grades") && <style media="print">{`@page { size: 13in 8.5in; margin: .35in; }
+          {(printMode === "grades" || printMode === "iso-grades") && <style media="print">{`@page { size: 8.5in 13in portrait; margin: .4in; }
         @media print {
           .generic-print-sheet { display:block!important; width:100%!important; color:#000!important; background:#fff!important; font-family:Arial,Helvetica,sans-serif!important; }
-          .generic-print-sheet { font-size:9pt; }
+          .generic-print-sheet { font-size:8pt; }
+          .generic-print-sheet>header,.generic-print-course-details,.generic-print-grade-table,.iso-print-header-layout { break-inside:avoid; page-break-inside:avoid; }
+          .generic-print-grade-table th,.generic-print-grade-table td { padding:2.5px 2px!important; }
+          .generic-print-grade-table th:first-child,.generic-print-grade-table td:first-child { width:5%; text-align:center; }
+          .generic-print-grade-table th:nth-child(2),.generic-print-grade-table td:nth-child(2) { width:29%; text-align:left; }
+          .generic-print-grade-table { font-size:6.2pt; line-height:1.05; }
           .generic-print-sheet>header { display:flex; flex-direction:column; align-items:stretch; gap:2px; width:100%; max-width:100%; box-sizing:border-box; text-align:center; border:0; padding:0 4px 8px; margin:0 auto 8px; }
           .generic-print-header-layout { display:grid; grid-template-columns:58px minmax(0,max-content) 58px; grid-template-rows:auto auto auto 1.2em auto auto; align-items:center; justify-content:center; column-gap:10px; row-gap:2px; width:fit-content; max-width:100%; margin:0 auto; text-align:center; }
           .generic-print-logo-slot { display:flex; align-items:center; justify-content:center; align-self:stretch; min-width:58px; width:58px; }
@@ -3425,7 +3507,7 @@ export default function Portal({ user, initialPage = "overview", initialClassId 
               <tbody>
                 <tr>
                   <td rowSpan={4} className="iso-print-seal-cell">{schoolLogoPath ? <img src={"/api/media?pathname=" + encodeURIComponent(schoolLogoPath)} alt="Official school seal"/> : <span className="iso-print-seal-placeholder" aria-hidden="true"/>}</td>
-                  <td colSpan={3} className="iso-print-organization-cell"><strong className="iso-print-organization-name">{user.school.name}</strong><span className="iso-print-organization-address">{isoHeaderConfig.organizationAddress}</span></td>
+                  <td colSpan={3} className="iso-print-organization-cell"><strong className="iso-print-organization-name">{isoHeaderConfig.organizationName}</strong><span className="iso-print-organization-address">{isoHeaderConfig.organizationAddress}</span></td>
                 </tr>
                 <tr>
                   <td className="iso-print-control-cell"><span className="iso-print-control-label">Form Name:</span></td>
@@ -3440,11 +3522,11 @@ export default function Portal({ user, initialPage = "overview", initialClassId 
                 <tr>
                   <td className="iso-print-control-cell"><strong className="iso-print-control-value">Revision No. {isoHeaderConfig.revisionNo}</strong></td>
                   <td></td>
-                  <td className="iso-print-control-cell"><div className="iso-print-page-cell"><span>Page No.</span><b>1</b></div></td>
+                  <td className="iso-print-control-cell"><div className="iso-print-page-cell"><span>Page No.</span><b>{isoHeaderConfig.pageNo}</b></div></td>
                 </tr>
               </tbody>
             </table>
-            <div className="iso-print-affiliations"><span>{isoHeaderConfig.affiliationLine1}</span><span>{isoHeaderConfig.affiliationLine2}</span></div>
+            <div className="iso-print-affiliations">{isoHeaderConfig.accreditationAffiliations.map((affiliation, index) => <span key={index}>{affiliation}</span>)}</div>
           </div> : <div className="generic-print-header-layout">
             <div className="generic-print-logo-slot generic-print-school-logo">
               {schoolLogoPath ? <img src={"/api/media?pathname=" + encodeURIComponent(schoolLogoPath)} alt="Primary institutional seal — Filamer Christian University, Inc."/> : <span className="generic-print-logo-placeholder generic-print-school-placeholder" aria-hidden="true"/>}
@@ -3498,8 +3580,8 @@ export default function Portal({ user, initialPage = "overview", initialClassId 
               {gradeSheetPrimaryDomains.map(domain => {
                 const summary = domainById.get(domain.id);
                 return <Fragment key={domain.id}>
-                  <td>{summary?.rawEquivalentPercent == null ? "" : summary.rawEquivalentPercent.toFixed(2)}</td>
-                  <td>{summary?.parentWeightedScore == null ? "" : summary.parentWeightedScore.toFixed(2)}</td>
+                  <td>{dropped || summary?.rawEquivalentPercent == null ? "" : summary.rawEquivalentPercent.toFixed(2)}</td>
+                  <td>{dropped || summary?.parentWeightedScore == null ? "" : summary.parentWeightedScore.toFixed(2)}</td>
                 </Fragment>;
               })}
               <td>{dropped || total === null ? "" : total.toFixed(2)}</td>
