@@ -26,10 +26,8 @@ export function normalizeRemark(remark: string | null | undefined): string {
 
 /** Return the compact status representation used in exported grade sheets. */
 export function gradeRemarkExportCode(remark: string | null | undefined): string {
-  const value = normalizeRemark(remark);
-  if (value === "DROPPED") return "DRP";
-  if (value === "FAILED") return "FAIL";
-  return value;
+  // Keep exported remarks aligned with the canonical class-remark dictionary.
+  return normalizeRemark(remark);
 }
 
 export function isClassRemark(remark: string | null | undefined): boolean {
