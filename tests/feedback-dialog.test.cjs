@@ -52,7 +52,12 @@ test("primary SAGA workflows use the shared feedback dialog for errors or action
     "src/components/StudentClassEnrollment.tsx",
     "src/components/ClassRosterEnrollmentTools.tsx",
     "src/components/TenantRoster.tsx",
-    "src/components/TenantManagement.tsx"
+    "src/components/TenantManagement.tsx",
+    "src/components/SchoolSelect.tsx",
+    "src/components/PhilippineHolidayCalendar.tsx",
+    "src/components/DemoClassChats.tsx",
+    "src/components/DemoWorkspace.tsx",
+    "src/components/GradeVisibilityManager.tsx"
   ];
 
   for (const path of paths) {
