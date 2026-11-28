@@ -1768,12 +1768,12 @@ export default function Portal({ user, initialPage = "overview", initialClassId 
   }, [attendanceQuickOpenId, detail, overviewData?.today]);
   useEffect(() => { setCopyFromId(""); }, [activeId]);
   useEffect(() => {
-    if (!teacher || tab !== "classes" || classSection !== "setup" || !activeId) {
+    if (!teacher || tab !== "classes" || classSection !== "setup" || !activeId || !detail?.academicYear) {
       setCopySourceSubjects([]);
       return;
     }
     const controller = new AbortController();
-    api(`/api/teacher/subjects?academicYear=${encodeURIComponent(academicYear)}&allTerms=true`, {
+    api(`/api/teacher/subjects?academicYear=${encodeURIComponent(detail.academicYear)}&allTerms=true`, {
       signal: controller.signal,
       cache: "no-store"
     }).then(data => {
@@ -1785,7 +1785,7 @@ export default function Portal({ user, initialPage = "overview", initialClassId 
       }
     });
     return () => controller.abort();
-  }, [teacher, tab, classSection, activeId, academicYear]);
+  }, [teacher, tab, classSection, activeId, detail?.academicYear]);
   useEffect(() => {
     if (!teacher || loading || tab !== "classes" || !activeId) return;
     if (subjects.some(subject => subject.id === activeId)) return;
@@ -3209,7 +3209,7 @@ export default function Portal({ user, initialPage = "overview", initialClassId 
                     <th rowSpan={2} scope="col" className="px-1.5 py-2 text-center text-xs font-semibold text-gray-700 border-b border-gray-200"><div className="w-[95px] mx-auto whitespace-normal break-words leading-tight uppercase">NO.</div></th>
                     <th rowSpan={2} scope="col" className="px-1.5 py-2 text-left text-xs font-semibold text-gray-700 border-b border-gray-200"><div className="w-[95px] mx-auto whitespace-normal break-words leading-tight uppercase">NAME OF STUDENTS</div></th>
                     {gradeSheetPrimaryDomains.map(domain => <th key={domain.id} colSpan={2} scope="colgroup" className="px-1.5 py-2 text-center text-xs font-semibold text-gray-700 border-b border-gray-200"><div className="w-[95px] mx-auto whitespace-normal break-words leading-tight uppercase">{gradeDomainHeading(domain)} {gradeDomainWeight(domain)}</div></th>)}
-                    {activeGradeSheetComponents.map(component => <th key={component.name} colSpan={2} scope="colgroup" className="px-1.5 py-2 text-center text-xs font-semibold text-gray-700 border-b border-gray-200"><div className="w-[95px] mx-auto whitespace-normal break-words leading-tight uppercase">{getCleanComponentName(component.name)} {component.percentage.toFixed(2)}%</div></th>)}
+                    {activeGradeSheetComponents.map(component => <th key={component.name} colSpan={2} scope="colgroup" className="px-1.5 py-2 text-center text-xs font-semibold text-gray-700 border-b border-gray-200"><div className="w-[95px] mx-auto whitespace-normal break-words leading-tight uppercase">{getCleanComponentName(component.name)}</div></th>)}
                     <th rowSpan={2} scope="col" className="px-1.5 py-2 text-center text-xs font-semibold text-gray-700 border-b border-gray-200"><div className="w-[95px] mx-auto whitespace-normal break-words leading-tight uppercase">TG</div></th>
                     <th rowSpan={2} scope="col" className="px-1.5 py-2 text-center text-xs font-semibold text-gray-700 border-b border-gray-200"><div className="w-[95px] mx-auto whitespace-normal break-words leading-tight uppercase">FG</div></th>
                     <th rowSpan={2} scope="col" className="px-1.5 py-2 text-center text-xs font-semibold text-gray-700 border-b border-gray-200"><div className="w-[95px] mx-auto whitespace-normal break-words leading-tight uppercase">REMARKS</div></th>
