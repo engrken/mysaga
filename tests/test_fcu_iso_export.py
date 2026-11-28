@@ -33,12 +33,15 @@ class FcuIsoExportTests(unittest.TestCase):
             "header": {
                 "organizationName": "FILAMER CHRISTIAN UNIVERSITY, INC.",
                 "organizationAddress": "Roxas City, Capiz",
-                "formName": "COLLEGIATE GRADING SHEET",
+                "formName": "GRADING SHEETS",
                 "formNo": "FCU-EOMS-RO-006-F",
                 "effectivity": "October 1, 2025",
                 "issuingOffice": "REGISTRAR'S OFFICE",
                 "revisionNo": "1",
-                "eomsTitle": "EDUCATIONAL ORGANIZATION MANAGEMENT SYSTEM\nISO 21001:2025",
+                "pageNo": "1",
+                "eomsTitle": "EDUCATIONAL ORGANIZATION MANAGEMENT SYSTEM",
+                "isoStandard": "ISO 21001:2025",
+                "accreditationAffiliations": ["Member: Association of Christian Schools, Colleges and Universities-Accrediting Council, Inc. (ACSCU-ACI)", "Member: Association of Christian Schools, Colleges in Asia (ACUCA)"],
                 "affiliationLine1": "Member: Association of Christian Schools, Colleges and Universities-Accrediting Council, Inc. (ACSCU-ACI)",
                 "affiliationLine2": "Member: Association of Christian Schools, Colleges in Asia (ACUCA)",
                 "submittedBy": "Dr. Teacher Example",
@@ -60,8 +63,8 @@ class FcuIsoExportTests(unittest.TestCase):
             "headers": ["NO.", "NAME OF STUDENTS", "EQ", "60%", "EQ", "40%", "TG", "FG", "REMARKS"],
             "rows": [[1, "Sample Student", 71.39, 42.83, 89.5, 35.8, 78.63, "2.75", "PASSED"]],
             "headerGroups": [
-                {"startColumn": 3, "endColumn": 4, "title": "LECT. 60%"},
-                {"startColumn": 5, "endColumn": 6, "title": "LAB. 40%"},
+                {"startColumn": 3, "endColumn": 4, "title": "LECT."},
+                {"startColumn": 5, "endColumn": 6, "title": "LAB."},
             ],
             "rowSpanColumns": [1, 2, 7, 8, 9],
             "numericColumns": [3, 4, 5, 6, 7],
@@ -76,19 +79,19 @@ class FcuIsoExportTests(unittest.TestCase):
         merged = {str(item) for item in sheet.merged_cells.ranges}
         self.assertIn("A1:A4", merged)
         self.assertIn("B1:B4", merged)
-        self.assertIn("C1:G1", merged)
-        self.assertIn("C2:G2", merged)
-        self.assertIn("C3:G3", merged)
-        self.assertIn("C4:G4", merged)
+        self.assertIn("C1:I1", merged)
+        self.assertIn("C2:I2", merged)
+        self.assertIn("C3:I3", merged)
+        self.assertIn("C4:I4", merged)
         self.assertIn("A5:I5", merged)
         self.assertIn("A6:I6", merged)
 
         control_text = str(sheet["B1"].value)
-        self.assertIn("FORM NAME:", control_text)
-        self.assertIn("COLLEGIATE GRADING SHEET", control_text)
         self.assertIn("FORM NO.:", control_text)
         self.assertIn("FCU-EOMS-RO-006-F", control_text)
-        self.assertIn("REVISION NO.: 1", control_text)
+        self.assertIn("REVISION: 1", control_text)
+        self.assertIn("EFFECTIVITY: October 1, 2025", control_text)
+        self.assertIn("PAGE NO.: 1", control_text)
 
         identity = sheet["C1"].value
         self.assertEqual(str(identity), "FILAMER CHRISTIAN UNIVERSITY, INC.\nRoxas City, Capiz")
@@ -96,29 +99,20 @@ class FcuIsoExportTests(unittest.TestCase):
         self.assertTrue(identity[0].font.b)
         self.assertEqual(identity[1].font.sz, 8.5)
         self.assertTrue(identity[1].font.i)
-        self.assertEqual(sheet["C2"].value, "COLLEGIATE GRADING SHEET")
+        self.assertEqual(sheet["C2"].value, "GRADING SHEETS")
         self.assertEqual(sheet["C2"].font.sz, 11)
         self.assertTrue(sheet["C2"].font.bold)
         self.assertEqual(sheet["C3"].value, "EDUCATIONAL ORGANIZATION MANAGEMENT SYSTEM")
         self.assertEqual(sheet["C4"].value, "ISO 21001:2025")
-        self.assertEqual(sheet["H2"].value, "Effectivity:")
-        self.assertEqual(sheet["I2"].value, "October 1, 2025")
-        self.assertEqual(sheet["H3"].value, "Issuing Office:")
-        self.assertEqual(sheet["I3"].value, "REGISTRAR'S OFFICE")
-        self.assertEqual(sheet["H4"].value, "Page No.")
-        self.assertEqual(sheet["I4"].value, "1")
-        for coordinate in ("H2", "I2", "H3", "I3", "H4", "I4"):
-            self.assertFalse(sheet[coordinate].alignment.wrap_text)
-            self.assertTrue(sheet[coordinate].alignment.shrink_to_fit)
-        self.assertEqual(sheet.row_dimensions[1].height, 32)
-        self.assertEqual(sheet.row_dimensions[2].height, 24)
-        self.assertEqual(sheet.row_dimensions[3].height, 24)
+        self.assertEqual(sheet.row_dimensions[1].height, 30)
+        self.assertEqual(sheet.row_dimensions[2].height, 22)
+        self.assertEqual(sheet.row_dimensions[3].height, 22)
         self.assertEqual(sheet.row_dimensions[4].height, 22)
 
         self.assertEqual(sheet["A5"].value, self.payload["header"]["affiliationLine1"])
         self.assertEqual(sheet["A6"].value, self.payload["header"]["affiliationLine2"])
-        self.assertEqual(sheet["A5"].font.sz, 8)
-        self.assertEqual(sheet["A6"].font.sz, 8)
+        self.assertEqual(sheet["A5"].font.sz, 7)
+        self.assertEqual(sheet["A6"].font.sz, 7)
         self.assertEqual(sheet["A5"].alignment.horizontal, "center")
         self.assertIsNone(sheet["A5"].border.left)
         self.assertIsNone(sheet["A6"].border.bottom)
@@ -130,20 +124,20 @@ class FcuIsoExportTests(unittest.TestCase):
             self.assertEqual(sheet.cell(1, column).border.top.style, "thin")
             self.assertEqual(sheet.cell(4, column).border.bottom.style, "thin")
         for row in range(1, 5):
-            for column in (1, 2, 3, 8):
+            for column in (1, 2, 3):
                 self.assertEqual(sheet.cell(row, column).border.left.style, "thin")
-            for column in (1, 2, 7, 9):
+            for column in (1, 2, 9):
                 self.assertEqual(sheet.cell(row, column).border.right.style, "thin")
-            for column in (8, 9):
-                cell = sheet.cell(row, column)
-                self.assertEqual(cell.border.top.style, "thin")
-                self.assertEqual(cell.border.bottom.style, "thin")
 
         self.assertTrue(sheet.sheet_view.showGridLines)
-        self.assertEqual(sheet.page_setup.orientation, "landscape")
+        self.assertEqual(sheet.page_setup.orientation, "portrait")
         self.assertEqual(sheet.page_setup.paperSize, 14)
         self.assertEqual(sheet.page_setup.fitToWidth, 1)
-        self.assertEqual(sheet.page_setup.fitToHeight, 0)
+        self.assertEqual(sheet.page_setup.fitToHeight, 2)
+        self.assertEqual(sheet.page_margins.left, 0.4)
+        self.assertEqual(sheet.page_margins.right, 0.4)
+        self.assertEqual(sheet.page_margins.top, 0.4)
+        self.assertEqual(sheet.page_margins.bottom, 0.4)
         self.assertTrue(sheet.sheet_properties.pageSetUpPr.fitToPage)
         self.assertEqual(len(sheet._images), 1)
         # openpyxl reports the source PNG size as image.width/height.
@@ -167,8 +161,8 @@ class FcuIsoExportTests(unittest.TestCase):
         self.assertEqual(sheet["D8"].value, "First Semester")
         self.assertEqual(sheet["F8"].value, "2026-2027")
         expected = {
-            "A11": "NO.", "B11": "NAME OF STUDENTS", "C11": "LECT. 60%",
-            "E11": "LAB. 40%", "G11": "TG", "H11": "FG", "I11": "REMARKS",
+            "A11": "NO.", "B11": "NAME OF STUDENTS", "C11": "LECT.",
+            "E11": "LAB.", "G11": "TG", "H11": "FG", "I11": "REMARKS",
             "C12": "EQ", "D12": "60%", "E12": "EQ", "F12": "40%",
         }
         for cell, value in expected.items():
@@ -194,13 +188,12 @@ class FcuIsoExportTests(unittest.TestCase):
         self.assertIn("E15:I15", merged)
         self.assertIn("A19:D19", merged)
         self.assertIn("E19:I19", merged)
-        self.assertEqual(sheet.column_dimensions["A"].width, 7)
-        self.assertEqual(sheet.column_dimensions["B"].width, 32)
-        self.assertEqual(sheet.column_dimensions["C"].width, 12)
-        self.assertEqual(sheet.column_dimensions["G"].width, 12)
-        # The rightmost two columns also host the ISO document-control metadata.
-        self.assertEqual(sheet.column_dimensions["H"].width, 18)
-        self.assertEqual(sheet.column_dimensions["I"].width, 22)
+        self.assertEqual(sheet.column_dimensions["A"].width, 5)
+        self.assertEqual(sheet.column_dimensions["B"].width, 28)
+        self.assertEqual(sheet.column_dimensions["C"].width, 8)
+        self.assertEqual(sheet.column_dimensions["G"].width, 8)
+        self.assertEqual(sheet.column_dimensions["H"].width, 7)
+        self.assertEqual(sheet.column_dimensions["I"].width, 11)
         self.assertEqual(sheet.freeze_panes, "A13")
         self.assertEqual(sheet.print_title_rows, "$11:$12")
     def test_header_and_accreditation_spans_follow_a_wide_active_table(self):
@@ -211,11 +204,11 @@ class FcuIsoExportTests(unittest.TestCase):
         sheet = load_workbook(BytesIO(build_iso_workbook(payload))).active
         merged = {str(item) for item in sheet.merged_cells.ranges}
 
-        # N = 15: the centre block ends at M; the metadata grid occupies N:O.
+        # N = 15: the institutional header spans the active sheet width.
         self.assertIn("A1:A4", merged)
         self.assertIn("B1:B4", merged)
         for row_number in range(1, 5):
-            self.assertIn(f"C{row_number}:M{row_number}", merged)
+            self.assertIn(f"C{row_number}:O{row_number}", merged)
         self.assertIn("A5:O5", merged)
         self.assertIn("A6:O6", merged)
         for row_number in range(15, 21):
@@ -225,16 +218,9 @@ class FcuIsoExportTests(unittest.TestCase):
         self.assertEqual(sheet["H15"].value, "Noted:")
         self.assertEqual(sheet["A19"].value, "DR. TEACHER EXAMPLE")
         self.assertEqual(sheet["H19"].value, "PROF. DEAN EXAMPLE")
-        self.assertEqual(sheet["N2"].value, "Effectivity:")
-        self.assertEqual(sheet["O2"].value, "October 1, 2025")
-        self.assertEqual(sheet["N3"].value, "Issuing Office:")
-        self.assertEqual(sheet["O3"].value, "REGISTRAR'S OFFICE")
-        self.assertEqual(sheet["N4"].value, "Page No.")
-        self.assertEqual(sheet["O4"].value, "1")
-        self.assertEqual(sheet.column_dimensions["N"].width, 18)
-        self.assertEqual(sheet.column_dimensions["O"].width, 22)
+        self.assertIn("PAGE NO.: 1", str(sheet["B1"].value))
 
-    def test_minimum_width_header_uses_columns_f_and_g_for_metadata(self):
+    def test_minimum_width_header_keeps_document_control_separate_from_grade_columns(self):
         payload = dict(self.payload)
         payload["headers"] = list(self.payload["headers"][:7])
         payload["rows"] = [list(row[:7]) for row in self.payload["rows"]]
@@ -244,13 +230,12 @@ class FcuIsoExportTests(unittest.TestCase):
 
         sheet = load_workbook(BytesIO(build_iso_workbook(payload))).active
         merged = {str(item) for item in sheet.merged_cells.ranges}
-        self.assertIn("C1:E1", merged)
-        self.assertIn("C4:E4", merged)
+        self.assertIn("C1:G1", merged)
+        self.assertIn("C4:G4", merged)
         self.assertIn("A5:G5", merged)
         self.assertIn("A6:G6", merged)
-        self.assertEqual(sheet["F3"].value, "Issuing Office:")
-        self.assertEqual(sheet["G3"].value, "REGISTRAR'S OFFICE")
-        self.assertFalse(sheet["G3"].alignment.wrap_text)
+        self.assertIn("PAGE NO.: 1", str(sheet["B1"].value))
+        self.assertEqual(sheet.page_setup.orientation, "portrait")
 
     def test_component_headers_use_eq_and_percentage_only_and_remarks_use_short_codes(self):
         payload = dict(self.payload)

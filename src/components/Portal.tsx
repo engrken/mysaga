@@ -1000,7 +1000,8 @@ async function downloadFcuGradeXlsx(
   components: GradeSheetComponent[], headerPng: Uint8Array
 ) {
   // Final Grades and its exports share the same saved component selection.
-  const displayComponents = components.filter(component => categories.some(category => categoryPath(category, categories).trim().toLocaleLowerCase() === component.name.trim().toLocaleLowerCase()));
+  const configuredDisplayComponents = components.filter(component => categories.some(category => categoryPath(category, categories).trim().toLocaleLowerCase() === component.name.trim().toLocaleLowerCase()));
+  const displayComponents = configuredDisplayComponents.length ? configuredDisplayComponents : categories.filter(category => !category.parentId).sort((a,b) => a.sortOrder-b.sortOrder).map(category => ({ name: categoryPath(category, categories), percentage: Number(category.weight) }));
   const totalCol = 2 + displayComponents.length * 2;
   const finalCol = totalCol + 1;
   const remarksCol = totalCol + 2;

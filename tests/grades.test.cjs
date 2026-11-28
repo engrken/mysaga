@@ -16,7 +16,7 @@ function loadCalculator(name, imports = {}) {
 }
 const attendance = loadCalculator("attendance");
 const calculatorExports = loadCalculator("grades", { "./attendance": attendance });
-const { calculateCategoryPercent, calculateGradeBreakdown, calculateFinal, convertRawPercent, expectedChildAllocation, remainingChildAllocation, firstOverallocatedCategoryGroup, normalizeRemark, gradeRemarkExportCode, isClassRemark, isDroppedRemark, CLASS_REMARK_OPTIONS } = calculatorExports;
+const { calculateCategoryPercent, calculateGradeBreakdown, calculateFinal, calculateGradeComponentSummary, convertRawPercent, expectedChildAllocation, remainingChildAllocation, firstOverallocatedCategoryGroup, normalizeRemark, gradeRemarkExportCode, isClassRemark, isDroppedRemark, CLASS_REMARK_OPTIONS } = calculatorExports;
 const scored = (points, maxScore = 100, title = "Exam", remark = null, weight = null) =>
   ({ title, maxScore, weight, scores: [{ points, remark }] });
 const pending = (maxScore = 100, title = "Exam", weight = null) =>
@@ -352,4 +352,16 @@ test("primary domains with direct assessments retain raw percent before course w
     [[71.39, 42.83], [89.5, 35.8]]
   );
   assert.equal(result.totalPercent, 78.63);
+});
+
+
+test("configured component summaries use the same raw EQ and display weight used by Final Grades", () => {
+  const categories = [
+    { ...cat("lecture", null, 60, [], 100), name: "Lecture" },
+    { ...cat("midterm", "lecture", 50, [scored(70)], 100), name: "Midterm" }
+  ];
+  const breakdown = calculateGradeBreakdown(categories);
+  const component = calculateGradeComponentSummary(categories, { name: "Lecture / Midterm", percentage: 50 }, breakdown);
+  assert.deepEqual(component, { rawEquivalentPercent: 70, parentWeightedScore: 35 });
+  assert.equal(breakdown.totalPercent, 35);
 });
