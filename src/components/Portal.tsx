@@ -82,7 +82,7 @@ const FCU_ISO_HEADER_DEFAULTS: IsoHeaderConfig = {
 function emptyIsoHeaderConfig(): IsoHeaderConfig {
   return { ...FCU_ISO_HEADER_DEFAULTS, accreditationAffiliations: [...FCU_ISO_HEADER_DEFAULTS.accreditationAffiliations] };
 }
-function readIsoHeaderConfig(_schoolName: string, _schoolSlug: string, stored: string | null): IsoHeaderConfig {
+function readIsoHeaderConfig(_schoolName: string, _schoolSlug: string, stored: string | null, schoolAddress?: string | null): IsoHeaderConfig {
   const defaults = FCU_ISO_HEADER_DEFAULTS;
   if (!stored) return emptyIsoHeaderConfig();
   try {
@@ -91,7 +91,7 @@ function readIsoHeaderConfig(_schoolName: string, _schoolSlug: string, stored: s
       ? parsed.accreditationAffiliations.filter((value): value is string => typeof value === "string").map(value => value.trim()).filter(Boolean).slice(0, 10)
       : [parsed.affiliationLine1, parsed.affiliationLine2].filter((value): value is string => typeof value === "string" && Boolean(value.trim()));
     return {
-      organizationAddress: typeof parsed.organizationAddress === "string" && parsed.organizationAddress.trim() ? parsed.organizationAddress : defaults.organizationAddress,
+      organizationAddress: typeof parsed.organizationAddress === "string" && parsed.organizationAddress.trim() ? parsed.organizationAddress : schoolAddress?.trim() || defaults.organizationAddress,
       formName: typeof parsed.formName === "string" && parsed.formName.trim() ? parsed.formName : defaults.formName,
       formNo: typeof parsed.formNo === "string" && parsed.formNo.trim() ? parsed.formNo : defaults.formNo,
       effectivity: typeof parsed.effectivity === "string" && parsed.effectivity.trim() ? parsed.effectivity : defaults.effectivity,
@@ -1413,7 +1413,7 @@ export default function Portal({ user, initialPage = "overview", initialClassId 
   } const [academicYear, setAcademicYear] = useState("2026-2027"); const [calendarSystem, setCalendarSystem] = useState<"SEMESTER" | "TRIMESTER">("SEMESTER"); const [activeTerm, setActiveTerm] = useState("1st Semester"); const [academicPeriodReady, setAcademicPeriodReady] = useState(false); const academicYears = [...Array.from({length: 10}, (_, index) => 2016 + index), ...Array.from({length: 10}, (_, index) => 2026 + index)].map(start => `${start}-${start + 1}`).sort((a,b) => b.localeCompare(a)); const [classDirectoryQuery, setClassDirectoryQuery] = useState(""); const [rosterEdit, setRosterEdit] = useState<{ id: string; studentName: string; studentNumber: string } | null>(null); const [printMode, setPrintMode] = useState<"roster" | "grades" | "iso-grades" | null>(null); const [notedByName, setNotedByName] = useState(user.notedByName || ""); const [teacherPosition, setTeacherPosition] = useState(user.positionTitle || ""); const [notedByPosition, setNotedByPosition] = useState(user.notedByPosition || ""); const [gradeExcelExporting, setGradeExcelExporting] = useState<"generic" | "iso" | null>(null);
   const [schoolAddress, setSchoolAddress] = useState(user.school.address || "");
   const [departmentName, setDepartmentName] = useState(user.school.departmentName || "");
-  const [isoHeaderConfig, setIsoHeaderConfig] = useState<IsoHeaderConfig>(() => readIsoHeaderConfig(user.school.name, user.school.slug, user.school.isoHeaderConfig));
+  const [isoHeaderConfig, setIsoHeaderConfig] = useState<IsoHeaderConfig>(() => readIsoHeaderConfig(user.school.name, user.school.slug, user.school.isoHeaderConfig, user.school.address));
   useEffect(() => { setSchoolAddress(user.school.address || ""); }, [user.school.address]);
   useEffect(() => { setDepartmentName(user.school.departmentName || ""); }, [user.school.departmentName]);
   useEffect(() => { setIsoHeaderConfig(readIsoHeaderConfig(user.school.name, user.school.slug, user.school.isoHeaderConfig)); }, [user.school.name, user.school.slug, user.school.isoHeaderConfig]);
