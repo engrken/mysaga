@@ -22,7 +22,7 @@ test("feedback dialog renders in a separate accessible window above the applicat
 
 test("portal notifications are rendered once globally and are not auto-dismissed", () => {
   const portal = source("src/components/Portal.tsx");
-  assert.match(portal, /<FeedbackDialog open=\{Boolean\(err \|\| notice\)\}/);
+  assert.match(portal, /<FeedbackDialog open=\{Boolean\(err \|\| gradeHistoryError \|\| activeStudentGradeError \|\| notice\)\}/);
   assert.doesNotMatch(portal, /portal-toast-stack/);
   assert.doesNotMatch(portal, /setNotice\("+"\); setErr\("+"\); \}, err \? 20000 : 5500/);
   assert.match(portal, /Review affected section/);
