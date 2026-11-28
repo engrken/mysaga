@@ -140,10 +140,14 @@ class FcuIsoExportTests(unittest.TestCase):
                 self.assertEqual(cell.border.bottom.style, "thin")
 
         self.assertTrue(sheet.sheet_view.showGridLines)
-        self.assertEqual(sheet.page_setup.orientation, "landscape")
+        self.assertEqual(sheet.page_setup.orientation, "portrait")
         self.assertEqual(sheet.page_setup.paperSize, 14)
         self.assertEqual(sheet.page_setup.fitToWidth, 1)
-        self.assertEqual(sheet.page_setup.fitToHeight, 0)
+        self.assertEqual(sheet.page_setup.fitToHeight, 2)
+        self.assertAlmostEqual(sheet.page_margins.left, 0.4)
+        self.assertAlmostEqual(sheet.page_margins.right, 0.4)
+        self.assertAlmostEqual(sheet.page_margins.top, 0.4)
+        self.assertAlmostEqual(sheet.page_margins.bottom, 0.4)
         self.assertTrue(sheet.sheet_properties.pageSetUpPr.fitToPage)
         self.assertEqual(len(sheet._images), 1)
         # openpyxl reports the source PNG size as image.width/height.
@@ -194,13 +198,13 @@ class FcuIsoExportTests(unittest.TestCase):
         self.assertIn("E15:I15", merged)
         self.assertIn("A19:D19", merged)
         self.assertIn("E19:I19", merged)
-        self.assertEqual(sheet.column_dimensions["A"].width, 7)
-        self.assertEqual(sheet.column_dimensions["B"].width, 32)
-        self.assertEqual(sheet.column_dimensions["C"].width, 12)
-        self.assertEqual(sheet.column_dimensions["G"].width, 12)
+        self.assertEqual(sheet.column_dimensions["A"].width, 6)
+        self.assertEqual(sheet.column_dimensions["B"].width, 26)
+        self.assertEqual(sheet.column_dimensions["C"].width, 9)
+        self.assertEqual(sheet.column_dimensions["G"].width, 9)
         # The rightmost two columns also host the ISO document-control metadata.
-        self.assertEqual(sheet.column_dimensions["H"].width, 18)
-        self.assertEqual(sheet.column_dimensions["I"].width, 22)
+        self.assertEqual(sheet.column_dimensions["H"].width, 16)
+        self.assertEqual(sheet.column_dimensions["I"].width, 18)
         self.assertEqual(sheet.freeze_panes, "A13")
         self.assertEqual(sheet.print_title_rows, "$11:$12")
     def test_header_and_accreditation_spans_follow_a_wide_active_table(self):
@@ -231,8 +235,8 @@ class FcuIsoExportTests(unittest.TestCase):
         self.assertEqual(sheet["O3"].value, "REGISTRAR'S OFFICE")
         self.assertEqual(sheet["N4"].value, "Page No.")
         self.assertEqual(sheet["O4"].value, "1")
-        self.assertEqual(sheet.column_dimensions["N"].width, 18)
-        self.assertEqual(sheet.column_dimensions["O"].width, 22)
+        self.assertEqual(sheet.column_dimensions["N"].width, 16)
+        self.assertEqual(sheet.column_dimensions["O"].width, 18)
 
     def test_minimum_width_header_uses_columns_f_and_g_for_metadata(self):
         payload = dict(self.payload)
