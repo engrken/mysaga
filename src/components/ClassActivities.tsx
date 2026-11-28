@@ -1,4 +1,5 @@
 "use client";
+import FeedbackDialog from "./FeedbackDialog";
 
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { StudentR2Uploader } from "@/components/StudentR2Uploader";
@@ -262,8 +263,7 @@ export function TeacherActivities({ subjectId, categories, locked, readOnly, ini
     </div>
     {featureReadOnly && <p className="alert alert-info" role="status">Beta preview · read-only in production. Teachers can review published activities and student submissions; changes are disabled until the feature is enabled.</p>}
     {explorationOnly && !featureReadOnly && <p className="alert alert-info" role="status">Exploration mode · you can create, edit, and preview drafts and manage the question bank. Publishing, submissions, grading, and changes to opened activities are disabled.</p>}
-    {failure && <p className="alert alert-danger" role="alert">{failure}</p>}
-    {message && <p className="alert alert-success" role="status">{message}</p>}
+    <FeedbackDialog open={Boolean(failure || message)} variant={failure ? "error" : "success"} title={failure ? "Activity action could not be completed" : "Activity updated"} message={failure || message} onClose={() => { setFailure(""); setMessage(""); }} />
     {locked && <p className="small text-secondary">Recall the class record to draft before opening activities or recording grades.</p>}
     {choosing && !featureReadOnly && <section aria-label="Choose an activity type" className="border rounded p-3 mb-3">
       <h3 className="h6">Choose an activity type</h3>
@@ -673,7 +673,7 @@ export function StudentActivities({ readOnly, subjectId, academicYear, term }: {
       {classes.map(item => <a className="btn btn-sm btn-outline-primary text-start" key={item.id} href={`/student/classes/${encodeURIComponent(item.id)}/activities`}>{item.code} · {item.title}</a>)}
     </nav>}
     {selected && <p className="small text-secondary">{selected.code} · {selected.teacher.fullName} · {selected.term} {selected.academicYear}</p>}
-    {failure && <p className="alert alert-danger" role="alert">{failure}</p>}
+    <FeedbackDialog open={Boolean(failure)} variant="error" title="Activities could not be loaded" message={failure} onClose={() => setFailure("")} />
     {loading ? <p role="status">Loading activities…</p> : !activities.length && <p className="text-secondary mb-0">No activities have opened for these classes.</p>}
     {!loading && Array.from(groups, ([topic, items]) => <section key={topic} className="mb-3">
       {subjectId && <h3 className="h6 text-break">{topic}</h3>}
