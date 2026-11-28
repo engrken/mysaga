@@ -26,6 +26,10 @@ test("portal notifications are rendered once globally and are not auto-dismissed
   assert.doesNotMatch(portal, /portal-toast-stack/);
   assert.doesNotMatch(portal, /setNotice\("+"\); setErr\("+"\); \}, err \? 20000 : 5500/);
   assert.match(portal, /Review affected section/);
+  assert.match(portal, /gradeHistoryError \|\| activeStudentGradeError/);
+  assert.match(portal, /Retry grade history/);
+  assert.match(portal, /Retry loading details/);
+  assert.doesNotMatch(portal, /student-detail-error" role="alert/);
 });
 
 test("primary SAGA workflows use the shared feedback dialog for errors or action results", () => {
