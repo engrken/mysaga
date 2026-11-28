@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { calculateGradeBreakdown, normalizeRemark } from "@/lib/grades";
+import { calculateGradeBreakdown, calculateGradeComponentSummary, normalizeRemark, isDroppedRemark } from "@/lib/grades";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -22,16 +22,17 @@ const requestSchema = z.object({
 });
 
 const FCU_DEFAULTS = {
+  organizationName: "FILAMER CHRISTIAN UNIVERSITY, INC.",
   organizationAddress: "Roxas Avenue, Roxas City, Capiz, Philippines",
-  formName: "COLLEGIATE GRADING SHEET",
+  formName: "GRADING SHEETS",
   formNo: "FCU-EOMS-RO-006-F",
   effectivity: "October 1, 2025",
   issuingOffice: "REGISTRAR’S OFFICE",
   revisionNo: "1",
+  pageNo: "1",
   eomsTitle: "EDUCATIONAL ORGANIZATION MANAGEMENT SYSTEM",
   isoStandard: "ISO 21001:2025",
-  affiliationLine1: "Member: Association of Christian Schools, Colleges and Universities-Accrediting Council, Inc. (ACSCU-ACI)",
-  affiliationLine2: "Member: Association of Christian Schools, Colleges in Asia (ACUCA)"
+  accreditationAffiliations: ["Member: Association of Christian Schools, Colleges and Universities-Accrediting Council, Inc. (ACSCU-ACI)", "Member: Association of Christian Schools, Colleges in Asia (ACUCA)"]
 };
 
 function cleanComponentName(name: string) {
@@ -77,49 +78,61 @@ function readHeaderConfig(teacher: any) {
   if (!String(teacher.fullName ?? "").trim() || !teacherPosition || !notedByName || !notedByPosition) {
     return { error: "Complete all signatory details in your Profile Information before exporting." } as const;
   }
-  const isFcu = /filamer christian university/i.test(teacher.school.name) ||
-    teacher.school.slug.toLocaleLowerCase() === "fcu";
-  const defaults = isFcu ? FCU_DEFAULTS : {
-    organizationAddress: "", formName: "", formNo: "", effectivity: "",
-    issuingOffice: "", revisionNo: "", eomsTitle: "", isoStandard: "",
-    affiliationLine1: "", affiliationLine2: ""
-  };
+  const isFcu = /filamer christian university/i.test(teacher.school.name) || teacher.school.slug.toLocaleLowerCase() === "fcu";
   let saved: Record<string, unknown> = {};
   try {
     const value = JSON.parse(teacher.school.isoHeaderConfig || "{}");
     if (value && typeof value === "object" && !Array.isArray(value)) saved = value;
-  } catch {
-    saved = {};
-  }
-  const config = Object.fromEntries(
-    Object.keys(defaults).map(key => [
-      key,
-      typeof saved[key] === "string" ? saved[key] : defaults[key as keyof typeof defaults]
-    ])
-  ) as typeof defaults;
-  if (Object.values(config).some(value => !value.trim())) {
+  } catch { saved = {}; }
+  const fallback = isFcu ? FCU_DEFAULTS : {
+    organizationName: teacher.school.name,
+    organizationAddress: teacher.school.address?.trim() || "",
+    formName: "", formNo: "", effectivity: "", issuingOffice: "", revisionNo: "",
+    pageNo: "1", eomsTitle: "", isoStandard: "", accreditationAffiliations: [] as string[]
+  };
+  const textField = (key: string, defaultValue: string) =>
+    typeof saved[key] === "string" && String(saved[key]).trim() ? String(saved[key]).trim() : defaultValue;
+  const savedAffiliations = Array.isArray(saved.accreditationAffiliations)
+    ? saved.accreditationAffiliations.filter((value): value is string => typeof value === "string").map(value => value.trim()).filter(Boolean)
+    : [saved.affiliationLine1, saved.affiliationLine2].filter((value): value is string => typeof value === "string" && !!value.trim()).map(value => value.trim());
+  const config = {
+    organizationName: textField("organizationName", fallback.organizationName),
+    organizationAddress: textField("organizationAddress", fallback.organizationAddress),
+    formName: textField("formName", fallback.formName),
+    formNo: textField("formNo", fallback.formNo),
+    effectivity: textField("effectivity", fallback.effectivity),
+    issuingOffice: textField("issuingOffice", fallback.issuingOffice),
+    revisionNo: textField("revisionNo", fallback.revisionNo),
+    pageNo: textField("pageNo", fallback.pageNo),
+    eomsTitle: textField("eomsTitle", fallback.eomsTitle),
+    isoStandard: textField("isoStandard", fallback.isoStandard),
+    accreditationAffiliations: savedAffiliations.length ? savedAffiliations : fallback.accreditationAffiliations
+  };
+  const requiredFields = [config.organizationName, config.organizationAddress, config.formName, config.formNo,
+    config.effectivity, config.issuingOffice, config.revisionNo, config.pageNo, config.eomsTitle, config.isoStandard];
+  if (requiredFields.some(value => !value.trim())) {
     return { error: "Complete all ISO document-control fields in Profile information before exporting." } as const;
   }
-  return {
-    header: {
-      organizationName: teacher.school.name.toLocaleUpperCase(),
-      organizationAddress: teacher.school.address?.trim() || config.organizationAddress,
-      formName: config.formName,
-      formNo: config.formNo,
-      effectivity: config.effectivity,
-      issuingOffice: config.issuingOffice.replace(/[‘’]/g, "'"),
-      revisionNo: config.revisionNo,
-      eomsTitle: config.eomsTitle + "\n" + config.isoStandard,
-      affiliationLine1: config.affiliationLine1,
-      affiliationLine2: config.affiliationLine2,
-      submittedBy: normalizeSignatureName(teacher.fullName),
-      teacherPosition,
-      notedByName,
-      notedByPosition
-    }
-  } as const;
+  return { header: {
+    organizationName: config.organizationName.toLocaleUpperCase(),
+    organizationAddress: config.organizationAddress,
+    formName: config.formName,
+    formNo: config.formNo,
+    effectivity: config.effectivity,
+    issuingOffice: config.issuingOffice.replace(/[‘’]/g, "'"),
+    revisionNo: config.revisionNo,
+    pageNo: config.pageNo,
+    eomsTitle: config.eomsTitle,
+    isoStandard: config.isoStandard,
+    accreditationAffiliations: config.accreditationAffiliations,
+    affiliationLine1: config.accreditationAffiliations[0] || "",
+    affiliationLine2: config.accreditationAffiliations.slice(1).join(" · "),
+    submittedBy: normalizeSignatureName(teacher.fullName),
+    teacherPosition,
+    notedByName,
+    notedByPosition
+  }} as const;
 }
-
 export async function POST(request: Request, context: Context) {
   const teacher = await requireRole("TEACHER");
   if (!teacher) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -154,24 +167,22 @@ export async function POST(request: Request, context: Context) {
     return NextResponse.json({ error: configuredHeader.error }, { status: 409 });
   }
 
-  const rootDomains = subject.categories.filter(category => !category.parentId)
-    .slice().sort((a, b) => a.sortOrder - b.sortOrder);
-  const headers = [
-    "NO.",
-    "NAME OF STUDENTS",
-    ...rootDomains.flatMap(domain => ["EQ", domainWeightLabel(domain.weight)]),
-    "TG",
-    "FG",
-    "REMARKS"
-  ];
-  const headerGroups = rootDomains.map((domain, index) => ({
-    startColumn: 3 + index * 2,
-    endColumn: 4 + index * 2,
-    title: domainHeaderName(domain.name) + " " + domainWeightLabel(domain.weight)
+  const rootDomains = subject.categories.filter(category => !category.parentId).slice().sort((a,b)=>a.sortOrder-b.sortOrder);
+  const savedClassComponents = (() => { try { const value = JSON.parse(subject.gradeSheetComponents || "[]"); return Array.isArray(value) ? value : []; } catch { return []; } })();
+  const savedTeacherComponents = (() => { try { const value = JSON.parse(teacher.defaultGradeSheetComponents || "[]"); return Array.isArray(value) ? value : []; } catch { return []; } })();
+  const componentSource = savedClassComponents.length ? savedClassComponents : savedTeacherComponents;
+  const components = componentSource.map((value: any) => {
+    const name = String(value?.name ?? "").trim();
+    const category = subject.categories.find(item => categoryPath(item, subject.categories).trim().toLocaleLowerCase() === name.toLocaleLowerCase());
+    return category ? { name: categoryPath(category, subject.categories), percentage: Number(category.weight) } : null;
+  }).filter((value: {name:string;percentage:number}|null): value is {name:string;percentage:number} => !!value);
+  const activeComponents = components.length ? components : rootDomains.map(domain => ({ name: categoryPath(domain, subject.categories), percentage: Number(domain.weight) }));
+  const headers = ["NO.", "NAME OF STUDENTS", ...activeComponents.flatMap(component => ["EQ", Number(component.percentage).toFixed(2) + "%"]), "TG", "FG", "REMARKS"];
+  const headerGroups = activeComponents.map((component,index) => ({
+    startColumn: 3 + index * 2, endColumn: 4 + index * 2, title: cleanComponentName(component.name)
   }));
-  const rowSpanColumns = [1, 2, 3 + rootDomains.length * 2, 4 + rootDomains.length * 2, 5 + rootDomains.length * 2];
-  const numericColumns = rootDomains.flatMap((_, index) => [3 + index * 2, 4 + index * 2])
-    .concat([3 + rootDomains.length * 2]);
+  const rowSpanColumns = [1, 2, 3 + activeComponents.length * 2, 4 + activeComponents.length * 2, 5 + activeComponents.length * 2];
+  const numericColumns = activeComponents.flatMap((_,index) => [3 + index * 2, 4 + index * 2]).concat([3 + activeComponents.length * 2]);
 
   const groupedAssessments = new Map<string, typeof subject.assessments>();
   for (const assessment of subject.assessments) {
@@ -179,43 +190,28 @@ export async function POST(request: Request, context: Context) {
     items.push(assessment);
     groupedAssessments.set(assessment.categoryId, items);
   }
-  const gradeBands = subject.gradeBands.slice().sort((a, b) => b.minPercent - a.minPercent);
-  const rows: unknown[][] = subject.enrollments.map((enrollment, index) => {
-    const breakdown = calculateGradeBreakdown(subject.categories.map(category => ({
-      id: category.id,
-      parentId: category.parentId,
-      weight: category.weight,
+  const gradeBands = subject.gradeBands.slice().sort((a,b)=>b.minPercent-a.minPercent);
+  const rows: unknown[][] = subject.enrollments.map((enrollment,index) => {
+    const calculationCategories = subject.categories.map(category => ({
+      id: category.id, name: category.name, parentId: category.parentId, weight: category.weight,
       conversionBase: category.conversionBase,
       assessments: (groupedAssessments.get(category.id) ?? []).map(assessment => {
         const score = enrollment.scores.find(value => value.assessmentId === assessment.id);
-        return {
-          title: assessment.title,
-          dueDate: assessment.dueDate,
-          maxScore: assessment.maxScore,
-          weight: assessment.weight,
-          scores: score ? [score] : []
-        };
+        return { title: assessment.title, dueDate: assessment.dueDate, maxScore: assessment.maxScore,
+          weight: assessment.weight, scores: score ? [score] : [] };
       })
-    })));
-    const domainById = new Map(breakdown.domains.map(item => [item.categoryId, item]));
-    const domainValues = rootDomains.flatMap(domain => {
-      const summary = domainById.get(domain.id);
-      return [summary?.rawEquivalentPercent ?? "", summary?.parentWeightedScore ?? ""];
+    }));
+    const breakdown = calculateGradeBreakdown(calculationCategories);
+    const componentValues = activeComponents.flatMap(component => {
+      const summary = calculateGradeComponentSummary(calculationCategories, component, breakdown);
+      return [summary.rawEquivalentPercent ?? "", summary.parentWeightedScore ?? ""];
     });
-    const shares = domainValues.filter((_, columnIndex) => columnIndex % 2 === 1)
-      .filter((value): value is number => typeof value === "number" && Number.isFinite(value));
-    const total = shares.length ? Number(shares.reduce((sum, value) => sum + value, 0).toFixed(2)) : null;
+    const total = breakdown.totalPercent;
     const band = gradeBands.find(item => total !== null && total >= item.minPercent);
     const remark = normalizeRemark(enrollment.remarks?.trim() ? enrollment.remarks : band?.remarks);
-    const dropped = remark === "DROPPED";
-    return [
-      index + 1,
-      enrollment.studentName || "",
-      ...domainValues,
-      dropped || total === null ? "" : total,
-      dropped ? "" : enrollment.finalGradeOverride ?? band?.finalGrade ?? "",
-      remark
-    ];
+    const dropped = isDroppedRemark(remark);
+    return [index + 1, enrollment.studentName || "", ...componentValues.map(value => dropped ? "" : value),
+      dropped || total === null ? "" : total, dropped ? "" : enrollment.finalGradeOverride ?? band?.finalGrade ?? "", remark];
   });
 
   const logoBytes = Buffer.from(parsed.data.logoPngBase64, "base64");
