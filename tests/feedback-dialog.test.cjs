@@ -61,6 +61,6 @@ test("feedback dialog styling supports mobile, dark mode, and reduced motion", (
   assert.match(css, /\.saga-feedback-overlay\{position:fixed!important/);
   assert.match(css, /z-index:30000!important/);
   assert.match(css, /@media\(max-width:560px\)\{\.saga-feedback-overlay/);
-  assert.match(css, /data-bs-theme="dark"\] \.saga-feedback-window/);
+  assert.match(css, /body:has\(\.portal-layout\[data-bs-theme="dark"\]\) \.saga-feedback-window/);
   assert.match(css, /prefers-reduced-motion:reduce/);
 });
