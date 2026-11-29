@@ -217,15 +217,23 @@ function QuestionEditor({
 
 export function QuizBuilderWorkspace({
   title,
+  initialQuestions,
+  initialSettings,
   onClose,
   onSave
 }: {
   title: string;
+  initialQuestions?: QuizQuestion[];
+  initialSettings?: QuizSettings;
   onClose: () => void;
   onSave: (input: { questions: QuizQuestion[]; settings: QuizSettings; publish: boolean }) => Promise<void>;
 }) {
-  const [questions, setQuestions] = useState<QuizQuestion[]>([createEmptyQuestion("SINGLE_CHOICE", 1)]);
-  const [settings, setSettings] = useState<QuizSettings>({ ...DEFAULT_QUIZ_SETTINGS });
+  const [questions, setQuestions] = useState<QuizQuestion[]>(() =>
+    initialQuestions?.length ? initialQuestions : [createEmptyQuestion("SINGLE_CHOICE", 1)]);
+  const [settings, setSettings] = useState<QuizSettings>(() => ({
+    ...DEFAULT_QUIZ_SETTINGS,
+    ...(initialSettings ?? {})
+  }));
   const [nextType, setNextType] = useState<QuizQuestionType>("SINGLE_CHOICE");
   const [preview, setPreview] = useState(false);
   const [saving, setSaving] = useState(false);
