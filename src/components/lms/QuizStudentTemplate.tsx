@@ -15,6 +15,14 @@ import {
 } from "@/lib/lms-workspace";
 import styles from "./lms-workspace.module.css";
 
+function createAttemptRandom(seedValue: number) {
+  let seed = seedValue >>> 0 || 1;
+  return () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+}
+
 function formatClock(totalSeconds: number) {
   const safe = Math.max(0, totalSeconds);
   const minutes = Math.floor(safe / 60);
@@ -107,7 +115,12 @@ export function SingleChoiceQuestion({
             }}
           >
             <span className="lms-question-option-indicator" aria-hidden="true">{active ? "✓" : ""}</span>
-            {option.imageUrl && <img src={option.imageUrl} alt="" width={72} height={54} style={{ objectFit: "cover", borderRadius: 8 }} />}
+            {option.imageUrl && (
+              <>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={option.imageUrl} alt="" width={72} height={54} style={{ objectFit: "cover", borderRadius: 8 }} />
+              </>
+            )}
             <span>{option.label}</span>
           </button>
         );
@@ -244,6 +257,7 @@ function QuestionInput({
           onChange([...points, { x: 50, y: 50 }]);
         }
       }} style={{ position: "relative", maxWidth: 700, cursor: "crosshair" }}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src={question.imageUrl} alt="Image marking question" style={{ display: "block", width: "100%", borderRadius: 10 }} />
       {points.map((point, index) => <span key={index} aria-label={"Marker " + (index + 1)}
         style={{ position: "absolute", left: point.x + "%", top: point.y + "%", transform: "translate(-50%, -50%)", width: 18, height: 18, borderRadius: "50%", border: "3px solid white", background: "#3955D5", boxShadow: "0 1px 5px #0f172a" }} />)}
@@ -351,11 +365,12 @@ export function QuizStudentTemplate({
 }) {
   const [attemptNumber, setAttemptNumber] = useState(1);
   const preparedQuestions = useMemo(() => {
+    const random = createAttemptRandom(attemptNumber);
     let current = settings.questionPoolSize && settings.questionPoolSize < questions.length
-      ? drawQuestionPool(questions, settings.questionPoolSize)
+      ? drawQuestionPool(questions, settings.questionPoolSize, random)
       : [...questions];
-    if (settings.randomizeQuestions && !settings.questionPoolSize) current = shuffleArray(current);
-    return settings.shuffleChoices ? current.map(question => shuffleQuizChoices(question)) : current;
+    if (settings.randomizeQuestions && !settings.questionPoolSize) current = shuffleArray(current, random);
+    return settings.shuffleChoices ? current.map(question => shuffleQuizChoices(question, random)) : current;
   }, [questions, settings.questionPoolSize, settings.randomizeQuestions, settings.shuffleChoices, attemptNumber]);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [answers, setAnswers] = useState<QuizAnswerMap>({});
@@ -363,7 +378,7 @@ export function QuizStudentTemplate({
   const [hideTimer, setHideTimer] = useState(settings.hideTimer);
   const [remainingSeconds, setRemainingSeconds] = useState(settings.timeLimitSeconds ?? 0);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
-  const startedAt = useRef(Date.now());
+  const startedAt = useRef<number | null>(null);
   const submitRef = useRef<() => void>(() => undefined);
   const retry = useCallback(() => {
     setAttemptNumber(current => current + 1);
@@ -377,14 +392,18 @@ export function QuizStudentTemplate({
 
   const submit = useCallback(() => {
     setResult(scoreQuiz(preparedQuestions, answers, settings.passPercent, settings.partialCredit, settings.defaultNegativeMarking));
-    setElapsedSeconds(Math.max(0, Math.round((Date.now() - startedAt.current) / 1000)));
+    setElapsedSeconds(Math.max(0, Math.round((Date.now() - (startedAt.current ?? Date.now())) / 1000)));
   }, [preparedQuestions, answers, settings.passPercent, settings.partialCredit, settings.defaultNegativeMarking]);
-  submitRef.current = submit;
 
   useEffect(() => {
+    submitRef.current = submit;
+  }, [submit]);
+
+  useEffect(() => {
+    if (startedAt.current === null) startedAt.current = Date.now();
     if (result) return;
     const interval = window.setInterval(() => {
-      setElapsedSeconds(Math.max(0, Math.round((Date.now() - startedAt.current) / 1000)));
+      setElapsedSeconds(Math.max(0, Math.round((Date.now() - (startedAt.current ?? Date.now())) / 1000)));
       if (settings.timeLimitSeconds !== null) {
         setRemainingSeconds(current => {
           if (current <= 1) {
@@ -424,7 +443,12 @@ export function QuizStudentTemplate({
           </div>
           <span className="badge text-bg-light border text-dark text-nowrap">{question.points.toFixed(1)} pts</span>
         </div>
-        {question.media?.kind === "IMAGE" && <img src={question.media.url} alt={question.media.alt ?? "Question illustration"} style={{ width: "100%", maxWidth: 700, maxHeight: 430, objectFit: "contain", borderRadius: 12, marginBottom: 16 }} />}
+        {question.media?.kind === "IMAGE" && (
+          <>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={question.media.url} alt={question.media.alt ?? "Question illustration"} style={{ width: "100%", maxWidth: 700, maxHeight: 430, objectFit: "contain", borderRadius: 12, marginBottom: 16 }} />
+          </>
+        )}
         {question.media?.kind === "AUDIO" && <audio controls src={question.media.url} className="w-100 mb-3">Your browser does not support audio.</audio>}
         {question.media?.kind === "VIDEO" && <video controls src={question.media.url} className="w-100 mb-3" style={{ maxHeight: 430, borderRadius: 12 }}>Your browser does not support video.</video>}
         <QuestionInput question={question} value={answer} onChange={value => updateAnswer(question.id, value)} />
