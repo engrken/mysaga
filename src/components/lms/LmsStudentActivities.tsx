@@ -194,7 +194,7 @@ function lessonsWithAccess(modules: LessonModule[]): LessonModule[] {
       const prerequisiteCompleted = !!prerequisite && !!(prerequisite as ListedLesson).progress?.isCompleted;
       return {
         ...lesson,
-        isLocked: lesson.isLocked && (!lesson.prerequisiteLessonId || !prerequisiteCompleted)
+        isLocked: lesson.isLocked && !lesson.isPreview && (!lesson.prerequisiteLessonId || !prerequisiteCompleted)
       };
     })
   }));
