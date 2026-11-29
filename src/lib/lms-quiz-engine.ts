@@ -202,23 +202,27 @@ function isBlankAnswer(answer: LmsStudentAnswer | undefined): boolean {
 }
 
 function validateAnswer(question: LmsQuestionRecord, answer: unknown): LmsStudentAnswer {
-  const config = validateQuizQuestion(question);
+  const config = recordConfig(question.configJson);
+  validateQuizQuestion(question);
   const invalid = () => { throw new LmsQuizEngineError("The submitted answer is invalid for question " + question.id + "."); };
   switch (question.questionType as LmsQuestionType) {
     case "SINGLE_CHOICE":
     case "TRUE_FALSE":
     case "IMAGE_CHOICE": {
-      if (typeof answer !== "string" || !config.options.some(option => option.id === answer)) invalid();
+      const choiceConfig = parseConfig(choiceConfigSchema, config);
+      if (typeof answer !== "string" || !choiceConfig.options.some(option => option.id === answer)) invalid();
       return answer as string;
     }
     case "MULTIPLE_CHOICE": {
-      if (!Array.isArray(answer) || answer.length > config.options.length ||
-          answer.some(value => typeof value !== "string" || !config.options.some(option => option.id === value)) ||
+      const choiceConfig = parseConfig(choiceConfigSchema, config);
+      if (!Array.isArray(answer) || answer.length > choiceConfig.options.length ||
+          answer.some(value => typeof value !== "string" || !choiceConfig.options.some(option => option.id === value)) ||
           new Set(answer).size !== answer.length) invalid();
       return answer as string[];
     }
     case "FILL_BLANK": {
-      if (!Array.isArray(answer) || answer.length !== config.correctAnswers.length ||
+      const fillConfig = parseConfig(fillConfigSchema, config);
+      if (!Array.isArray(answer) || answer.length !== fillConfig.correctAnswers.length ||
           answer.some(value => typeof value !== "string" || value.length > 1000)) invalid();
       return answer as string[];
     }
@@ -228,22 +232,25 @@ function validateAnswer(question: LmsQuestionRecord, answer: unknown): LmsStuden
       return answer as string;
     }
     case "MATCHING": {
+      const matchingConfig = parseConfig(matchingConfigSchema, config);
       if (!answer || typeof answer !== "object" || Array.isArray(answer)) invalid();
       const pairs = answer as Record<string, unknown>;
-      const leftIds = config.leftItems.map(item => item.id);
-      const rightIds = config.rightItems.map(item => item.id);
+      const leftIds = matchingConfig.leftItems.map(item => item.id);
+      const rightIds = matchingConfig.rightItems.map(item => item.id);
       if (Object.keys(pairs).some(id => !leftIds.includes(id)) ||
           Object.values(pairs).some(value => value !== "" && (typeof value !== "string" || !rightIds.includes(value)))) invalid();
       return Object.fromEntries(Object.entries(pairs).filter(([, value]) => value !== "")) as Record<string, string>;
     }
     case "ORDERING": {
-      const itemIds = config.items.map(item => item.id);
+      const orderingConfig = parseConfig(orderingConfigSchema, config);
+      const itemIds = orderingConfig.items.map(item => item.id);
       if (!Array.isArray(answer) || answer.length !== itemIds.length ||
           answer.some(id => typeof id !== "string" || !itemIds.includes(id)) ||
           new Set(answer).size !== itemIds.length) invalid();
       return answer as string[];
     }
     case "IMAGE_MARKING": {
+      parseConfig(imageMarkingConfigSchema, config);
       if (!Array.isArray(answer) || answer.length > 100 ||
           answer.some(point => !point || typeof point !== "object" ||
             !Number.isFinite((point as { x: number }).x) || !Number.isFinite((point as { y: number }).y) ||
@@ -252,7 +259,8 @@ function validateAnswer(question: LmsQuestionRecord, answer: unknown): LmsStuden
       return answer as { x: number; y: number }[];
     }
     case "RANGE_SLIDER": {
-      if (typeof answer !== "number" || !Number.isFinite(answer) || answer < config.min || answer > config.max) invalid();
+      const rangeConfig = parseConfig(rangeConfigSchema, config);
+      if (typeof answer !== "number" || !Number.isFinite(answer) || answer < rangeConfig.min || answer > rangeConfig.max) invalid();
       return answer as number;
     }
   }
@@ -267,7 +275,8 @@ export function gradeLmsQuestion(
   rawAnswer: unknown,
   negativeMarkingFactor: number
 ): LmsQuestionGrade {
-  const config = validateQuizQuestion(question);
+  const config = recordConfig(question.configJson);
+  validateQuizQuestion(question);
   const skipped = rawAnswer === undefined || isBlankAnswer(rawAnswer as LmsStudentAnswer);
   if (skipped) {
     return {
@@ -290,13 +299,15 @@ export function gradeLmsQuestion(
     case "SINGLE_CHOICE":
     case "TRUE_FALSE":
     case "IMAGE_CHOICE": {
-      correct = config.correctOptionIds.includes(answer as string);
+      const choiceConfig = parseConfig(choiceConfigSchema, config);
+      correct = choiceConfig.correctOptionIds.includes(answer as string);
       earned = correct ? question.points : -deduction;
       break;
     }
     case "MULTIPLE_CHOICE": {
+      const choiceConfig = parseConfig(choiceConfigSchema, config);
       const selected = new Set(answer as string[]);
-      const expected = new Set(config.correctOptionIds);
+      const expected = new Set(choiceConfig.correctOptionIds);
       const matched = [...selected].filter(id => expected.has(id)).length;
       const wrong = [...selected].filter(id => !expected.has(id)).length;
       correct = matched === expected.size && wrong === 0;
@@ -304,50 +315,55 @@ export function gradeLmsQuestion(
       break;
     }
     case "FILL_BLANK": {
+      const fillConfig = parseConfig(fillConfigSchema, config);
       const values = answer as string[];
-      const matches = config.correctAnswers.filter((expected, index) =>
-        normalizeText(values[index] ?? "", !!config.caseSensitive) === normalizeText(expected, !!config.caseSensitive)).length;
-      const wrong = values.filter((value, index) => value.trim() && normalizeText(value, !!config.caseSensitive) !==
-        normalizeText(config.correctAnswers[index] ?? "", !!config.caseSensitive)).length;
-      correct = matches === config.correctAnswers.length;
-      earned = (matches / config.correctAnswers.length) * question.points - wrong * deduction;
+      const matches = fillConfig.correctAnswers.filter((expected, index) =>
+        normalizeText(values[index] ?? "", !!fillConfig.caseSensitive) === normalizeText(expected, !!fillConfig.caseSensitive)).length;
+      const wrong = values.filter((value, index) => value.trim() && normalizeText(value, !!fillConfig.caseSensitive) !==
+        normalizeText(fillConfig.correctAnswers[index] ?? "", !!fillConfig.caseSensitive)).length;
+      correct = matches === fillConfig.correctAnswers.length;
+      earned = (matches / fillConfig.correctAnswers.length) * question.points - wrong * deduction;
       break;
     }
     case "MATCHING": {
+      const matchingConfig = parseConfig(matchingConfigSchema, config);
       const pairs = answer as Record<string, string>;
-      const entries = Object.entries(config.correctPairs);
+      const entries = Object.entries(matchingConfig.correctPairs);
       const matches = entries.filter(([leftId, rightId]) => pairs[leftId] === rightId).length;
       const wrong = Object.entries(pairs).filter(([leftId, rightId]) =>
-        rightId && config.correctPairs[leftId] !== rightId).length;
+        rightId && matchingConfig.correctPairs[leftId] !== rightId).length;
       correct = matches === entries.length;
       earned = (entries.length ? matches / entries.length : 0) * question.points - wrong * deduction;
       break;
     }
     case "ORDERING": {
+      const orderingConfig = parseConfig(orderingConfigSchema, config);
       const values = answer as string[];
-      const matches = config.correctOrder.filter((id, index) => values[index] === id).length;
+      const matches = orderingConfig.correctOrder.filter((id, index) => values[index] === id).length;
       const wrong = values.length - matches;
-      correct = matches === config.correctOrder.length;
-      earned = (matches / config.correctOrder.length) * question.points - wrong * deduction;
+      correct = matches === orderingConfig.correctOrder.length;
+      earned = (matches / orderingConfig.correctOrder.length) * question.points - wrong * deduction;
       break;
     }
     case "IMAGE_MARKING": {
+      const imageConfig = parseConfig(imageMarkingConfigSchema, config);
       const points = answer as { x: number; y: number }[];
       const remaining = [...points];
-      const tolerance = config.tolerancePercent ?? 5;
-      const matches = config.markers.filter(marker => {
+      const tolerance = imageConfig.tolerancePercent ?? 5;
+      const matches = imageConfig.markers.filter(marker => {
         const index = remaining.findIndex(point => Math.hypot(point.x - marker.x, point.y - marker.y) <= tolerance);
         if (index < 0) return false;
         remaining.splice(index, 1);
         return true;
       }).length;
       const wrong = remaining.length;
-      correct = matches === config.markers.length && wrong === 0;
-      earned = (config.markers.length ? matches / config.markers.length : 0) * question.points - wrong * deduction;
+      correct = matches === imageConfig.markers.length && wrong === 0;
+      earned = (imageConfig.markers.length ? matches / imageConfig.markers.length : 0) * question.points - wrong * deduction;
       break;
     }
     case "RANGE_SLIDER": {
-      correct = Math.abs((answer as number) - config.correctValue) <= config.tolerance;
+      const rangeConfig = parseConfig(rangeConfigSchema, config);
+      correct = Math.abs((answer as number) - rangeConfig.correctValue) <= rangeConfig.tolerance;
       earned = correct ? question.points : -deduction;
       break;
     }
