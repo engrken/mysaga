@@ -3,7 +3,7 @@ import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { activitiesExplorationOnly, assertActivitiesWritable } from "@/lib/activity-feature-flags";
-import { gradeLmsQuiz, isQuizTimeLimitExpired, LmsQuizEngineError, validateQuizSettings, type LmsQuestionRecord } from "@/lib/lms-quiz-engine";
+import { createLmsQuizRuntimeSettings, gradeLmsQuiz, isQuizTimeLimitExpired, LmsQuizEngineError, resolveLmsQuizRuntimeSettings, type LmsQuestionRecord } from "@/lib/lms-quiz-engine";
 import { findPublishedStudentQuiz } from "@/lib/lms-quiz-access";
 
 export const dynamic = "force-dynamic";
@@ -40,7 +40,6 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   if (!access) return error("Quiz not found or not available to this student.", 404);
 
   try {
-    validateQuizSettings(access.quiz);
     const submitted = await prisma.$transaction(async tx => {
       await tx.$queryRawUnsafe<Array<{ id: string }>>(
         'SELECT "id" FROM "LmsQuizAttempt" WHERE "id" = $1 AND "quizId" = $2 AND "studentId" = $3 FOR UPDATE',
@@ -60,6 +59,8 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
         return { failure: "This quiz attempt has already been submitted.", status: 409 as const };
       }
 
+      const currentSettings = createLmsQuizRuntimeSettings(access.quiz);
+      const runtimeSettings = resolveLmsQuizRuntimeSettings(attempt.settingsSnapshot, currentSettings);
       const snapshot = questionSnapshot(attempt.questionSnapshot, access.quiz.questions);
       const order = questionOrder(attempt.questionOrder, snapshot);
       const questionMap = new Map(snapshot.map(question => [question.id, question]));
@@ -78,11 +79,11 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       const grade = gradeLmsQuiz(
         questions,
         answers,
-        access.quiz.passThresholdPercent,
-        access.quiz.negativeMarkingFactor
+        runtimeSettings.passThresholdPercent,
+        runtimeSettings.negativeMarkingFactor
       );
       const now = new Date();
-      const isLate = isQuizTimeLimitExpired(attempt.startedAt, access.quiz.timeLimitMinutes, now);
+      const isLate = isQuizTimeLimitExpired(attempt.startedAt, runtimeSettings.timeLimitMinutes, now);
 
       for (const result of grade.questionGrades) {
         const existing = attempt.responses.find(response => response.questionId === result.questionId);
