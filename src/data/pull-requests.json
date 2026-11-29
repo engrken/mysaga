@@ -1,0 +1,898 @@
+[
+  {
+    "number": 1,
+    "title": "Prepare faculty grade portal production database",
+    "date": "2026-11-08",
+    "url": "https://github.com/engrken/mysaga/pull/1",
+    "summary": "Add the initial PostgreSQL schema migration for the portal. Use the Vercel Neon integration's pooled URL for application runtime and direct URL for Prisma migrations, with local DATABASEURL/DIRECTURL compatibility."
+  },
+  {
+    "number": 2,
+    "title": "Add Neon-backed student registration profiles",
+    "date": "2026-11-08",
+    "url": "https://github.com/engrken/mysaga/pull/2",
+    "summary": "Adds the Neon student directory import schema, validates student registration against listed student number and email, hydrates profile fields from the directory, and automatically links matching class roster entries. Expands the privacy notice with the student profile fields processed."
+  },
+  {
+    "number": 3,
+    "title": "Add reusable grading setups and student remarks",
+    "date": "2026-11-08",
+    "url": "https://github.com/engrken/mysaga/pull/3",
+    "summary": "Updates ME 2 to the supplied assessment weights and grade-scale labels, adds a teacher action to copy a complete grading setup from another class before assessments exist, and adds per-student INC, NP, and DROPPED remarks that display in published student results. Adds the remarks field to Neon and updates the student grade query."
+  },
+  {
+    "number": 4,
+    "title": "Fix student grade route production build",
+    "date": "2026-11-08",
+    "url": "https://github.com/engrken/mysaga/pull/4",
+    "summary": "Correct the nested Prisma include syntax in the student grades endpoint. This unblocks the grading setup and remarks release."
+  },
+  {
+    "number": 5,
+    "title": "Build hierarchical electronic class record",
+    "date": "2026-11-08",
+    "url": "https://github.com/engrken/mysaga/pull/5",
+    "summary": "Add nested grading components, optional weighted assessment items, and separate class views for grading setup, assessment configuration, and score recording. Introduce the additive Neon migration and configure the existing ECE 18 class for the stated Lecture 60% / Laboratory 40% scheme with Midterm and Final items. The calculation follows the supplied grade sheet's fixed weighting and 70/30 score conversion where configured."
+  },
+  {
+    "number": 6,
+    "title": "Fix class workspace build syntax",
+    "date": "2026-11-08",
+    "url": "https://github.com/engrken/mysaga/pull/6",
+    "summary": "Close the teacher workspace fragment correctly in Portal.tsx so the new grading setup, assessment items, and score entry views compile."
+  },
+  {
+    "number": 7,
+    "title": "Fix student grades Prisma query",
+    "date": "2026-11-08",
+    "url": "https://github.com/engrken/mysaga/pull/7",
+    "summary": "Correct malformed nested Prisma include syntax in the student grades endpoint so the production build can compile."
+  },
+  {
+    "number": 8,
+    "title": "Add quick grade check and registrar verification",
+    "date": "2026-11-08",
+    "url": "https://github.com/engrken/mysaga/pull/8",
+    "summary": "Adds a public student grade quick check using student ID and email, automatic student enrollment linking on account registration, hierarchical grading validation, final grade export/print and submission states, and a registrar review portal. Students see submitted itemized scores as provisional until registrar verification. Includes production migration for grade submission status and registrar role."
+  },
+  {
+    "number": 9,
+    "title": "Simplify grading setup and add class scorebook",
+    "date": "2026-11-08",
+    "url": "https://github.com/engrken/mysaga/pull/9",
+    "summary": "Replaces the raw category grid with a guided parent-to-child grading path, adds a reactive class scorebook with per-item statuses and recalculated percentages, limits Quick Check to weighted category percentages and final results, adds class analytics and light/dark Bootstrap theme controls, and prepares individual Gmail SMTP grade emails after registrar verification. Adds the per-score remark migration."
+  },
+  {
+    "number": 10,
+    "title": "Add dated attendance to class workbook",
+    "date": "2026-11-08",
+    "url": "https://github.com/engrken/mysaga/pull/10",
+    "summary": "Adds an attendance summary with present/absent/excused counts, dated attendance session items, and assessment dates in scorebook headings. Attendance sessions are created as one-point assessment columns under an Attendance category and their status contributes to the configured weighted grades. Assessment dates can now be edited and saved."
+  },
+  {
+    "number": 11,
+    "title": "Add password recovery and sign-in placeholders",
+    "date": "2026-11-08",
+    "url": "https://github.com/engrken/mysaga/pull/11",
+    "summary": "Adds sign-in input examples and a forgot/reset password flow. Recovery emails use single-use 30-minute random tokens stored as SHA-256 hashes, with rate limiting, generic responses to prevent account enumeration, and session invalidation after password changes. Requires the existing Gmail SMTP production secrets to send reset email. Adds a small Neon migration for reset tokens and password change timestamp."
+  },
+  {
+    "number": 12,
+    "title": "Simplify weighted category setup",
+    "date": "2026-11-08",
+    "url": "https://github.com/engrken/mysaga/pull/12",
+    "summary": "Removes the minimum-credit floor from score calculations and setup UI. New subjects now start with an empty grading tree. Renames setup around course groups, explains parent-relative percentages with the requested Lecture 60% / Laboratory 40% example, and shows effective course contribution for each nested category."
+  },
+  {
+    "number": 13,
+    "title": "Record attendance by class day and enforce schedule",
+    "date": "2026-11-08",
+    "url": "https://github.com/engrken/mysaga/pull/13",
+    "summary": "Record attendance as Present, Absent, or Excused per class date instead of numeric points. Restrict attendance days to configured class weekdays; require a reason for make-up or other off-schedule sessions. Prevent duplicate attendance days and validate attendance category/date edits server-side. Show attendance-specific controls in the workbook without score/weight fields."
+  },
+  {
+    "number": 14,
+    "title": "Add grade recall actions and attendance summary counts",
+    "date": "2026-11-08",
+    "url": "https://github.com/engrken/mysaga/pull/14",
+    "summary": "Let teachers recall a submitted class back to draft before registrar verification; recalled grades become hidden from students. Let registrars recall either submitted or verified records back to draft for correction and resubmission. Keep verification restricted to submitted records and disable the action unless the class status is SUBMITTED. Show attendance per student using Present / (Present + Absent), with separate Present, Absent, and Excused counts. Excused sessions do not reduce the attendance percentage."
+  },
+  {
+    "number": 15,
+    "title": "Add roster controls, attendance risk, filters, and grade sheet printing",
+    "date": "2026-11-08",
+    "url": "https://github.com/engrken/mysaga/pull/15",
+    "summary": "Flag students with more than 20% absences, excluding excused sessions. Filter class lists by school year and term. Add roster editing, removal, and account unlinking with verified-grade locks and audit records. Add waiting indicators during portal and class loads."
+  },
+  {
+    "number": 16,
+    "title": "Add school isolation and school-aware grading exports",
+    "date": "2026-11-08",
+    "url": "https://github.com/engrken/mysaga/pull/16",
+    "summary": "Add School tenant records and scope accounts, class records, registration, quick check, student grades, teacher access, and registrar verification by school. Add a school selector to registration, sign-in, quick check, password recovery, and landing flows; apply school branding/privacy metadata. Keep the institution-specific Filamer print sheet restricted to the FCU school and provide a generic school grading sheet for other tenants. Expand grade export to include itemized scores, assessment dates/max scores, attendance counts, weighted category contributions, final grade, and remarks."
+  },
+  {
+    "number": 17,
+    "title": "Launch SAGA Portal marketing landing page",
+    "date": "2026-11-08",
+    "url": "https://github.com/engrken/mysaga/pull/17",
+    "summary": "Brand the public experience as SAGA Portal: School Assessment, Grading & Analytics. Add a responsive marketing landing page introducing teacher gradebook, grading setup, attendance, student access, and school-level privacy boundaries. Preserve school selection and routes to sign-in, registration, privacy notice, and student Quick Check. Update page metadata to the SAGA brand."
+  },
+  {
+    "number": 18,
+    "title": "Add teacher-led school onboarding and SAGA plans",
+    "date": "2026-11-08",
+    "url": "https://github.com/engrken/mysaga/pull/18",
+    "summary": "Teacher registration now enters a school name and creates or joins that school's tenant; registration remains invitation-code protected. Student registration lists only active schools with at least one registered teacher. Remove registrar from public registration while retaining registrar review for existing/provisioned accounts. Add Freemium, Premium, and Pro/Enterprise plans with educational per-school limits and pricing on the SAGA landing page."
+  },
+  {
+    "number": 19,
+    "title": "Add SAGA tenant management and remove registrar workflow",
+    "date": "2026-11-08",
+    "url": "https://github.com/engrken/mysaga/pull/19",
+    "summary": "Add a tenant manager workspace for school activation, plan assignment, expiry, and manually recorded payment history. Restrict tenant management to the configured manager email (same identity as the CLEAR global super admin). Remove registrar registration, workspace, APIs, and the registrar database role. Make teacher grade publication final and recallable; remove FCU auto-selection while retaining the FCU-only print sheet."
+  },
+  {
+    "number": 20,
+    "title": "Improve grading allocations, attendance, and grade verification",
+    "date": "2026-11-08",
+    "url": "https://github.com/engrken/mysaga/pull/20",
+    "summary": "Store child category weights as allocated course percentages that sum to the parent weight; convert existing nested categories in a data-preserving migration. Nest subcategory creation in its selected parent and show parent paths in scorebooks, exports, and student views. Add a separate attendance workspace and Trimester term option. Allow teachers to add and remove class grade-equivalent bands."
+  },
+  {
+    "number": 21,
+    "title": "Add configurable parent grading equivalents",
+    "date": "2026-11-08",
+    "url": "https://github.com/engrken/mysaga/pull/21",
+    "summary": "Apply the configured conversion base to raw category percentages using the spreadsheet formula: raw% × base% + (100% − base). Add a parent-level equivalent base control; child categories inherit the parent's base. Default existing and new grading categories to 50, while allowing teachers to use a different base such as 70. Preserve conversion settings when saving or copying grading paths and apply the same computation to quick check and verified-grade emails."
+  },
+  {
+    "number": 22,
+    "title": "Fix scorebook conversion helper calls",
+    "date": "2026-11-08",
+    "url": "https://github.com/engrken/mysaga/pull/22",
+    "summary": "Fix the two scorebook percentage displays to pass the category tree into the updated conversion helper."
+  },
+  {
+    "number": 23,
+    "title": "Show score, equivalent, and weight per assessment",
+    "date": "2026-11-08",
+    "url": "https://github.com/engrken/mysaga/pull/23",
+    "summary": "Expand each assessment in the teacher scorebook into Score, Equiv, and Weight % columns. Calculate each score equivalent with the parent category's configurable grade base. Show the item's weighted contribution to the course total, respecting assessment weights or maximum-score shares and excluding excused items. Widen the scorebook table for the new columns."
+  },
+  {
+    "number": 24,
+    "title": "Fix scorebook assessment cell JSX",
+    "date": "2026-11-08",
+    "url": "https://github.com/engrken/mysaga/pull/24",
+    "summary": "Correct the closing delimiters in the scorebook's assessment-cell rendering so the production build can compile."
+  },
+  {
+    "number": 25,
+    "title": "Add private profile images and class management",
+    "date": "2026-11-08",
+    "url": "https://github.com/engrken/mysaga/pull/25",
+    "summary": "Adds private Vercel Blob uploads for school logos and user profile photos, adds unique school-scoped Class IDs, and lets teachers edit or delete draft class details. School logos appear on the print grading sheet. Production build completes locally."
+  },
+  {
+    "number": 26,
+    "title": "Improve attendance type and attendance grid",
+    "date": "2026-11-12",
+    "url": "https://github.com/engrken/mysaga/pull/26",
+    "summary": "Require Face-to-Face or Online when adding an attendance day and save that mode on its record. Initialize every student's new attendance record as Present. Put the most recent attendance date beside the summary and keep student names and summaries fixed while session columns scroll horizontally. Add a nullable database column so existing attendance records remain compatible."
+  },
+  {
+    "number": 27,
+    "title": "Add SAGA logo and favicon",
+    "date": "2026-11-12",
+    "url": "https://github.com/engrken/mysaga/pull/27",
+    "summary": "Add a project-specific SVG logo and favicon based on the approved concept. Wire the favicon into the app metadata or static HTML pages. Show the logo mark in the main app header. Reviewed the repository paths and branding integrations."
+  },
+  {
+    "number": 28,
+    "title": "Verify email ownership before account and grade access",
+    "date": "2026-11-12",
+    "url": "https://github.com/engrken/mysaga/pull/28",
+    "summary": "Applies the audited security fixes and preserves the production deployment workflow. Review the dependency and regression checks attached to this pull request."
+  },
+  {
+    "number": 34,
+    "title": "Use a separate SAGA schema administrator and log sign-in throttling",
+    "date": "2026-11-12",
+    "url": "https://github.com/engrken/mysaga/pull/34",
+    "summary": "Apply production security controls with a redacted secret scan. Application runtime credentials are scoped separately from schema administration."
+  },
+  {
+    "number": 35,
+    "title": "Match FCU official grading-sheet layout in print and Excel exports",
+    "date": "2026-11-13",
+    "url": "https://github.com/engrken/mysaga/pull/35",
+    "summary": "FCU-only grading sheet (school.slug === 'fcu'); no changes to non-FCU templates, grading computations, authentication, or database. Official FCU-EOMS-RO-006-F header with logo area, ISO/Registrar information, affiliations, course metadata, blue column headers and signature fields. Align Excel and print table with separate student number and student name, configurable component columns, TG, FG and Remarks. Respect manual final-grade overrides and preserve blank weighted cells for INC/DROPPED. Export as local XLSX and print to 8.5 x 13 inch layout (Excel Legal portrait fallback). No Google Sheets API integration."
+  },
+  {
+    "number": 36,
+    "title": "Use FCU revised ISO grading sheet template for print and Excel",
+    "date": "2026-11-13",
+    "url": "https://github.com/engrken/mysaga/pull/36",
+    "summary": "Use the official FCU-EOMS-RO-006-F Graduate School / Collegiate grading header artwork extracted from the user-provided workbook, optimized to a monochrome PNG for reliable print embedding; no external image formula. Reformat FCU Excel export to mirror the approved workbook: header at rows 1–9, course data at rows 11 and 13, headings at row 15 and student data beginning row 17, merged A:D for numbered student names, category columns, TG/FG/Remarks. Reformat FCU print HTML to use the same header graphic and compact, dashed/dotted black-and-white grade list rather than the prior blue table; preserve Legal/Folio 8.5x13 portrait. Preserve the con"
+  },
+  {
+    "number": 37,
+    "title": "Correct FCU export to match the actual ISO grading worksheet",
+    "date": "2026-11-13",
+    "url": "https://github.com/engrken/mysaga/pull/37",
+    "summary": "Preserve the embedded FCU-EOMS-RO-006-F header and Folio 8.5×13 portrait print settings. Restore template-style underlined rich-text course metadata in rows 11 and 13. Keep numbered students in merged A:D; categories occupy E onward, weighted values, TG/FG/REMARKS; merge category slots as needed so there are no empty component gaps. Use dotted grading separators and colon-delimited grade presentation, plus signatures below the roster. Handle INC without leaked weighted grades."
+  },
+  {
+    "number": 38,
+    "title": "feat: verified roster enrollment and expiring class invite codes",
+    "date": "2026-11-13",
+    "url": "https://github.com/engrken/mysaga/pull/38",
+    "summary": "Teacher can search registered, email-verified students within the same school by name, ID or email, then add or link them without losing existing scores. Teacher can issue, rotate, and revoke a one-time-displayed 12-character invitation code (7-day expiry); the server stores only a hash. Student Portal lets verified students join a class with that code and view all linked classes, including those whose grades are not published. Both methods respect role/tenant checks, class DRAFT state, school plan roster limits, audit events, duplicate-ID protection and rate limits."
+  },
+  {
+    "number": 39,
+    "title": "chore(release): update SAGA footer to v0.4.0-beta.1 for roster invitations",
+    "date": "2026-11-13",
+    "url": "https://github.com/engrken/mysaga/pull/39",
+    "summary": "Synchronize package.json, package-lock.json, and src/data/releases.json at v0.4.0-beta.1. Add five release history notes explaining student search, invites, grade preservation, and access safeguards. Existing SiteFooter automatically reads package version, so its displayed version updates without code changes. Require Vercel preview build and test:release; then merge to production and inspect production deployment/build and version."
+  },
+  {
+    "number": 40,
+    "title": "feat: launch isolated public SAGA interactive demo",
+    "date": "2026-11-14",
+    "url": "https://github.com/engrken/mysaga/pull/40",
+    "summary": "Add public /demo interactive sandbox for existing Teacher, Student, and Platform Administrator experiences. Teacher: editable fictional workbook-style scorebook, attendance, grade publication/status preview. Student: sample academic records and private what-if simulator. Administrator: read-only fictional tenant overview."
+  },
+  {
+    "number": 41,
+    "title": "fix: use actual SAGA teacher and student portals in demo",
+    "date": "2026-11-14",
+    "url": "https://github.com/engrken/mysaga/pull/41",
+    "summary": "/demo now starts a 45-minute session as one of two strictly bounded fictional accounts in the dedicated saga-demo school. Visitors land on real SAGA Teacher or Student /overview, /classes, grade and student-simulator interfaces. All non-read API requests from signed demo sessions are denied at the server proxy; original role/school ownership checks remain intact. Only synthetic teacher/student IDs are permitted; tenant-manager privileges are impossible for demo users, and the demo school is hidden from normal school selection."
+  },
+  {
+    "number": 42,
+    "title": "Add teacher-only schedule feed for Engineering HQ",
+    "date": "2026-11-16",
+    "url": "https://github.com/engrken/mysaga/pull/42",
+    "summary": "Adds an authenticated, read-only link for a teacher’s own selected academic year and term. The feed exposes subject names, class IDs and schedule slots only. The link expires after 30 days and is invalidated by account identity or password changes. No schema changes."
+  },
+  {
+    "number": 43,
+    "title": "Fix SAGA schedule connection form rejecting same-origin requests",
+    "date": "2026-11-16",
+    "url": "https://github.com/engrken/mysaga/pull/43",
+    "summary": "Preserve the Origin header on same-origin form submissions and recognize the canonical SAGA production origin behind Vercel. Missing and unrelated origins still fail. The teacher session and class ownership checks remain enforced."
+  },
+  {
+    "number": 44,
+    "title": "Compare HQ workbook scores and add confirmed missing entries",
+    "date": "2026-11-16",
+    "url": "https://github.com/engrken/mysaga/pull/44",
+    "summary": "Adds opt-in score access for the teacher’s selected term. HQ compares by exact ID or unambiguous normalized name. SAGA signs each reviewed preview for ten minutes. The apply operation checks class ownership and assessment maximum, and atomically fills cells whose score and remark are still blank. No migrations."
+  },
+  {
+    "number": 45,
+    "title": "Show high-risk attendance in teacher overview",
+    "date": "2026-11-17",
+    "url": "https://github.com/engrken/mysaga/pull/45",
+    "summary": "Adds a teacher-scoped attendance risk panel for students with at least 20% absences in any subject. Each entry shows the student, subject and class, absence rate, and a shortcut to the attendance record. The calculation uses recorded attendance through today and excludes excused and unmarked days. Verified with npm run build and focused dashboard API checks for the 20% threshold, students flagged across subjects, historical date ranges, legacy attendance marks, and authentication."
+  },
+  {
+    "number": 46,
+    "title": "Warn students about high-risk attendance",
+    "date": "2026-11-17",
+    "url": "https://github.com/engrken/mysaga/pull/46",
+    "summary": "Show an attendance warning on the Student Overview at 20% or more absences in a visible class. Use the student's own attendance records through today, with the existing attendance-mark rules. List the affected subject, class, term, absence rate and counts."
+  },
+  {
+    "number": 47,
+    "title": "Show danger of dropping after three consecutive absences",
+    "date": "2026-11-17",
+    "url": "https://github.com/engrken/mysaga/pull/47",
+    "summary": "Show the warning on Teacher Overview and Student Overview once a student has three consecutive class days marked absent. The latest qualifying streak remains visible for follow-up and shows its dates. Present, excused, and unmarked meetings break a streak. The separate 20% attendance warning continues to apply."
+  },
+  {
+    "number": 48,
+    "title": "Add Late attendance and convert every three late marks into one absence",
+    "date": "2026-11-17",
+    "url": "https://github.com/engrken/mysaga/pull/48",
+    "summary": "Record Late alongside Present, Absent, and Excused. Apply every group of three late marks to adjusted absence rates and show the raw counts separately. Late marks break an actual consecutive absence streak. Preserve the existing attendance grade calculation for prior records and account for tardiness in grading and simulation."
+  },
+  {
+    "number": 49,
+    "title": "Mark every third consecutive late as absent",
+    "date": "2026-11-17",
+    "url": "https://github.com/engrken/mysaga/pull/49",
+    "summary": "Apply the third consecutive Late to that class day as Absent, with its reason visible to teachers and students. Keep original attendance marks for corrections. Use the effective absence in attendance alerts and grades. Any class meeting without a Late mark breaks the sequence."
+  },
+  {
+    "number": 50,
+    "title": "Show absence dates in teacher attendance alerts",
+    "date": "2026-11-17",
+    "url": "https://github.com/engrken/mysaga/pull/50",
+    "summary": "List dated absences in class Monitoring alerts and Teacher Overview, identifying conversions from consecutive late marks. Include early warnings on Teacher Overview from 10% so records such as four absences out of 23 counted days appear in both views. The build and a focused check covering this exact example passed."
+  },
+  {
+    "number": 51,
+    "title": "List exact dates in danger of dropping warning",
+    "date": "2026-11-17",
+    "url": "https://github.com/engrken/mysaga/pull/51",
+    "summary": "Show each missed class meeting in the qualifying absence streak on Teacher Overview and Student Overview. Keep the latest qualifying streak visible after attendance resumes. Add a regression test covering four weekly meetings followed by a break in the streak."
+  },
+  {
+    "number": 52,
+    "title": "Clear dropping warning when the absence streak ends",
+    "date": "2026-11-17",
+    "url": "https://github.com/engrken/mysaga/pull/52",
+    "summary": "Teacher and student dashboards now show Danger of dropping only for the current qualifying streak. A recorded return clears the warning. Pending roll calls do not clear an existing warning. Prior absences remain in attendance totals. Tests cover the reset, a new qualifying streak, and repeated sets of three lates."
+  },
+  {
+    "number": 53,
+    "title": "Limit Teacher Overview attendance alerts to high risk and failing",
+    "date": "2026-11-17",
+    "url": "https://github.com/engrken/mysaga/pull/53",
+    "summary": "Teacher Overview shows high risk at 20% and Danger of failing above 20%. Early warnings and Danger of dropping are available under Class Attendance monitoring. Student warnings continue to use their own criteria. Bump the footer and release notes to v0.6.0-beta.1 for the attendance updates."
+  },
+  {
+    "number": 54,
+    "title": "Keep Teacher Overview attendance alerts in sync",
+    "date": "2026-11-17",
+    "url": "https://github.com/engrken/mysaga/pull/54",
+    "summary": "Use the same attendance cutoff and calculation in Class Attendance and Teacher Overview. Refresh Overview after attendance saves and avoid cached or superseded responses. The overview still filters out rates below 20%. Update the footer and release notes to v0.6.0-beta.2."
+  },
+  {
+    "number": 55,
+    "title": "Limit student ID display to authorized rosters",
+    "date": "2026-11-17",
+    "url": "https://github.com/engrken/mysaga/pull/55",
+    "summary": "Hide student IDs from SAGA screens outside authorized rosters. Remove the numbers from overview, quick-check, and teacher search responses and use an enrollment ID for scorebook navigation. Preserve sign-in, enrollment, and authorized grade import/export workflows. Bump the footer and release notes to v0.6.0-beta.3."
+  },
+  {
+    "number": 56,
+    "title": "Validate assessment setup before gradebook integration",
+    "date": "2026-11-17",
+    "url": "https://github.com/engrken/mysaga/pull/56",
+    "summary": "Reject mixed explicit and blank item weights on assessment creation or weighting changes, duplicate assessment/category IDs, invalid assessment dates, and malformed requests. Add endpoint regression checks to the build. Bump the release to v0.6.0-beta.4. This is a prerequisite fix for the existing gradebook and requires no database migration."
+  },
+  {
+    "number": 57,
+    "title": "Reflect saved tenant tier changes in the dashboard",
+    "date": "2026-11-17",
+    "url": "https://github.com/engrken/mysaga/pull/57",
+    "summary": "Return committed plan settings from the tenant update endpoint. Use that response to show the confirmed plan and limits immediately, sync the editor after refresh, and reset tier filters that hide a changed tenant. Bump the footer and release notes to v0.6.0-beta.5."
+  },
+  {
+    "number": 58,
+    "title": "Add SAGA Phase 1 classroom activities",
+    "date": "2026-11-17",
+    "url": "https://github.com/engrken/mysaga/pull/58",
+    "summary": "Adds teacher question banks, auto-graded quizzes, assignment submissions, and linked class record scores. Includes student activity views, a teacher submission feed, and footer version v0.7.0-beta.1. The additive Prisma migration was rehearsed on an isolated Neon branch and must be applied to production before merging."
+  },
+  {
+    "number": 59,
+    "title": "Support teacher-posted activities and optional quiz bank",
+    "date": "2026-11-17",
+    "url": "https://github.com/engrken/mysaga/pull/59",
+    "summary": "Adds Drive material links and scheduled release times for activities, quiz-only question authoring with optional bank reuse, and the teacher development note. Includes the additive activity materials migration and a footer version update."
+  },
+  {
+    "number": 60,
+    "title": "Add activity chooser and topic-based question reuse",
+    "date": "2026-11-17",
+    "url": "https://github.com/engrken/mysaga/pull/60",
+    "summary": "Adds Assignment, Quiz and Resource in the activity chooser, topic-tagged question banks, and enrolled-student class activity pages grouped by topic. Includes the activity topics migration and footer version bump."
+  },
+  {
+    "number": 61,
+    "title": "Add per-user academic period selection",
+    "date": "2026-11-20",
+    "url": "https://github.com/engrken/mysaga/pull/61",
+    "summary": "Add Academic Year, calendar system, and term selectors to Teacher and Student Overview pages. Persist each user's selection in browser storage, scoped by account, with a 2026–2027 default and historical/future academic-year choices. Filter teacher classes, teacher overview analytics, student grades, enrolled classes, and student activities by the selected period. Default new teacher classes to the selected academic year and term."
+  },
+  {
+    "number": 62,
+    "title": "Lock new subjects to active academic period",
+    "date": "2026-11-20",
+    "url": "https://github.com/engrken/mysaga/pull/62",
+    "summary": "Disable the Term selector in the new subject form while keeping the active term visible. Explicitly submit the active term and academic year from the active academic-period state. Keep academic year displayed read-only as before."
+  },
+  {
+    "number": 63,
+    "title": "Grey out locked academic year field",
+    "date": "2026-11-20",
+    "url": "https://github.com/engrken/mysaga/pull/63",
+    "summary": "Apply the disabled/greyed visual state to Academic year in the Create a subject form, matching the locked Term field. Keep the active academic year visible; the submit handler supplies the active value explicitly."
+  },
+  {
+    "number": 64,
+    "title": "Hide top navigation while dialogs are open",
+    "date": "2026-11-20",
+    "url": "https://github.com/engrken/mysaga/pull/64",
+    "summary": "Hide the topbar whenever a modal backdrop is present inside the portal layout. Restore the topbar automatically when the dialog closes."
+  },
+  {
+    "number": 65,
+    "title": "Keep top navigation behind modal overlays",
+    "date": "2026-11-20",
+    "url": "https://github.com/engrken/mysaga/pull/65",
+    "summary": "Keep the top navigation visible when dialogs open. Raise the modal backdrop above the top navigation so both the backdrop and dialog cover it. Remove the previous rule that hid the topbar."
+  },
+  {
+    "number": 66,
+    "title": "Fix Smart Student Search academic period filters",
+    "date": "2026-11-20",
+    "url": "https://github.com/engrken/mysaga/pull/66",
+    "summary": "Make Smart Student Search search across all academic periods when both period filters are set to All. Apply the shared School Year and Term filters only when the teacher explicitly selects a specific period. Remove the forced active academic year/term query parameters that caused lookup results to conflict with the visible filters. Clarify the search guidance."
+  },
+  {
+    "number": 67,
+    "title": "Decouple Smart Student Search period filters",
+    "date": "2026-11-20",
+    "url": "https://github.com/engrken/mysaga/pull/67",
+    "summary": "Give Smart Student Search its own School Year and Term filter state, independent from the Classes workspace filters. Default lookup to All School Years and All Terms, so it searches the teacher's student records across periods. Keep optional lookup filters available when the teacher intentionally selects a specific period. Prevent opening a class or changing the active class workspace filters from silently changing Quick Look Up."
+  },
+  {
+    "number": 68,
+    "title": "Polish FCU grading sheet Excel and PDF exports",
+    "date": "2026-11-20",
+    "url": "https://github.com/engrken/mysaga/pull/68",
+    "summary": "Refine the FCU Excel worksheet view with hidden gridlines, a focused zoom level, and a selected first-student cell while preserving the official FCU workbook layout and Folio print setup. Improve FCU print/PDF pagination by repeating the grade-table header on subsequent pages, keeping student rows and the signature block together, and enforcing clean monochrome print output while retaining the official header image and Folio page size. Clarify export actions in the grade submission toolbar. Extend FCU grade-format regression tests for the workbook view and print behavior."
+  },
+  {
+    "number": 69,
+    "title": "Use fixed assessment headers in FCU grading exports",
+    "date": "2026-11-20",
+    "url": "https://github.com/engrken/mysaga/pull/69",
+    "summary": "Always show three FCU assessment headings: Major Exam, Attendance, and Assessment. Keep the existing FCU component area and merge layout aligned to those three headings. Populate component values only from matching configured categories; preserve the existing weighted grading and final-grade calculations. Update export-format tests for the fixed header layout."
+  },
+  {
+    "number": 70,
+    "title": "Fix FCU assessment header layout test expectations",
+    "date": "2026-11-20",
+    "url": "https://github.com/engrken/mysaga/pull/70",
+    "summary": "Correct the FCU export test to match the intended three-column allocation within E:H: Major Exam in E, Attendance in F, and Assessment merged across G:H. This resolves the production build test failure after PR #69."
+  },
+  {
+    "number": 71,
+    "title": "Correct FCU fixed-header assertions for multi-category exports",
+    "date": "2026-11-20",
+    "url": "https://github.com/engrken/mysaga/pull/71",
+    "summary": "Fix the remaining multi-category export test to assert the actual fixed FCU layout: Major Exam in E, Attendance in F, Assessment in G:H. The prior test correction updated the two-category fixture but left this fixture with outdated column expectations."
+  },
+  {
+    "number": 72,
+    "title": "Unify grading sheet exports across Excel and print",
+    "date": "2026-11-20",
+    "url": "https://github.com/engrken/mysaga/pull/72",
+    "summary": "Replace the school-specific grading sheet export path with one generic school-branded template for every school. Populate course metadata, roster, individual assessment scores, computed total/final grades, and remarks from the selected class record. Add a teacher-entered Dean name for the Noted signature block without persisting it to class or student records. Use a landscape, print-friendly layout for Print / Save PDF and a formatted Excel workbook with matching fields."
+  },
+  {
+    "number": 73,
+    "title": "Compact grading sheet attendance into one percentage column",
+    "date": "2026-11-20",
+    "url": "https://github.com/engrken/mysaga/pull/73",
+    "summary": "Remove individual Attendance · date assessment columns from the generic grading sheet. Add one Attendance (%) column calculated from recorded attendance marks, using the existing attendance grading rules (including excused records and consecutive-late conversion). Keep academic assessment scores itemized and preserve total/final grade and remarks. Set print/PDF page size to long bond paper, 13 × 8.5 inches in landscape; configure Excel output for a user-defined landscape paper size and fit-to-width."
+  },
+  {
+    "number": 74,
+    "title": "Improve grading sheet transparency and metadata",
+    "date": "2026-11-20",
+    "url": "https://github.com/engrken/mysaga/pull/74",
+    "summary": "Add course/year, schedule, and teacher details to grading-sheet exports. Show each assessment's configured item weight (or accurately identify points-based/unset weighting) and effective course weight in the column headings. Add a concise print note explaining the displayed scores, category weights, and attendance summary. Preserve SAGA's existing grade calculation and attendance aggregation logic."
+  },
+  {
+    "number": 75,
+    "title": "Fix grading sheet export for unset assessment weights",
+    "date": "2026-11-20",
+    "url": "https://github.com/engrken/mysaga/pull/75",
+    "summary": "Treat both null and undefined assessment item weights as unset when labeling grading-sheet columns. Apply the same nullish handling to explicit-weight detection in Excel and print/PDF exports. Prevents .toFixed() from being called on an undefined weight while preserving points-based and partially configured weight labels. Root cause confirmed from the failed Vercel build: tests/fcu-grade-format.test.cjs failed in downloadGradeSheetXlsx with Cannot read properties of undefined (reading 'toFixed')."
+  },
+  {
+    "number": 76,
+    "title": "Fix grading sheet export test helper setup",
+    "date": "2026-11-20",
+    "url": "https://github.com/engrken/mysaga/pull/76",
+    "summary": "Inject the same effective category-weight helper into the generic exporter test VM. Give the test categories realistic course weights (30/50/20) so the exported weight labels are exercised with valid class data. No production grading or database behavior is changed."
+  },
+  {
+    "number": 77,
+    "title": "Add shared school letterhead settings to teacher profile",
+    "date": "2026-11-20",
+    "url": "https://github.com/engrken/mysaga/pull/77",
+    "summary": "Add school-level address and dean name fields with a Prisma migration. Expose the saved school address and dean name in teacher Account Settings/Profile; keep the existing school logo upload as the shared school/department logo. Pull the saved address, dean name, and logo into grading-sheet print/PDF output. Normalize Excel metadata into separate labeled rows and format the class schedule as readable day/time text."
+  },
+  {
+    "number": 78,
+    "title": "Add separate institution and department logos with portrait grading sheet components",
+    "date": "2026-11-20",
+    "url": "https://github.com/engrken/mysaga/pull/78",
+    "summary": "Separate school/institution and college/department logos with independent school-level storage. Add editable grading sheet component labels and percentages, with teacher defaults and class-specific overrides. Validate 1–8 components and 100% total. These settings are presentation-only and do not affect computed grades. Change generic print/PDF output to portrait long-bond layout with dual-logo header, document-control block, class details, component columns, TG/FG/Remarks, and signatures."
+  },
+  {
+    "number": 79,
+    "title": "Add department name to grading sheet letterhead",
+    "date": "2026-11-21",
+    "url": "https://github.com/engrken/mysaga/pull/79",
+    "summary": "Add a shared College / Department Name field to the teacher profile letterhead settings and persist it on the school record. Include the department name between the school address and grading-sheet title, with both logos balanced beside the centered institution details. Expand the print grading-sheet columns to TOTAL GRADE and FINAL GRADE, and align simulator labels with that terminology. Apply pending Prisma migrations as part of production builds so the new additive school field is present before the app starts."
+  },
+  {
+    "number": 80,
+    "title": "Fix dynamic grading sheet components and Excel layout",
+    "date": "2026-11-21",
+    "url": "https://github.com/engrken/mysaga/pull/80",
+    "summary": "Populate grading sheet components from the selected class's top-level Grading Setup categories that actually have academic Assessment items. Allow teachers to add/remove any number of eligible categories (up to 30), with weights sourced from Grading Setup and treated as display-only. Keep individual academic assessment columns in Excel and add selected category-summary columns; retain a single calculated Attendance (%) column. Rename GRADE SUBMISSION final-grade table headings to TOTAL GRADE and FINAL GRADE."
+  },
+  {
+    "number": 81,
+    "title": "Use configured components for final grades and add Record Scores Excel export",
+    "date": "2026-11-21",
+    "url": "https://github.com/engrken/mysaga/pull/81",
+    "summary": "Replace the fixed FCU Excel component columns with dynamic columns sourced from the selected class's Grading Setup and saved grading-sheet components (e.g. EXAM 50%, ACT 40%, ARP 10%). Format the Final Grades & Submit workbook with student number/name, configured component contributions, TOTAL GRADE, FINAL GRADE, and REMARKS, retaining the official FCU header image. Move the detailed item-by-item Excel workbook to Record Scores and export assessments in the same parent/subcategory order shown in the scorebook; keep CSV export available. Add persistent up/down ordering controls for parent categories and subcategories on the Assessment Items sc"
+  },
+  {
+    "number": 82,
+    "title": "Fix final-grade numbering, weighted PDF components and assessment order",
+    "date": "2026-11-21",
+    "url": "https://github.com/engrken/mysaga/pull/82",
+    "summary": "Remove the NO. heading from the FCU Final Grades Excel sheet and use 1., 2., 3. in the first column instead of student IDs. Bring both school and department logos together beside the school name/address/department header in the PDF print output. Make PDF component values match the FCU Excel calculation: category percentage multiplied by its course-level allocation (e.g. Lecture 70% contributes 63.00 when the category result is 90%). Component labels continue to display the configured course weights. Add a persistent Assessment.sortOrder field with a migration that backfills existing item positions by their existing creation order."
+  },
+  {
+    "number": 83,
+    "title": "Restore Record Scores Excel regression expectations",
+    "date": "2026-11-21",
+    "url": "https://github.com/engrken/mysaga/pull/83",
+    "summary": "Correct the generic Record Scores workbook test expectations to keep its numeric sequence and student-name placement unchanged. Retain the separate Final Grades workbook assertions for blank first-column heading and 1., 2. sequence numbering."
+  },
+  {
+    "number": 84,
+    "title": "Select assessment order in assessment creation query",
+    "date": "2026-11-21",
+    "url": "https://github.com/engrken/mysaga/pull/84",
+    "summary": "Fixes the TypeScript build error caused by using the persisted assessment sort order without selecting that field in the lightweight assessment-creation query. No behavior or grade calculation changes beyond completing the ordering implementation."
+  },
+  {
+    "number": 85,
+    "title": "Refine PDF numbering, centered letterhead and Final Grades Excel widths",
+    "date": "2026-11-21",
+    "url": "https://github.com/engrken/mysaga/pull/85",
+    "summary": "Remove the literal NO. header from the Final Grades PDF and replace any student ID display in the first column with sequential 1., 2., 3. numbering. Center the complete print letterhead using a balanced three-column layout: school logo | school name/address/department | department logo. Empty logo slots remain reserved so the school heading stays centered even when one logo is not configured. Refine Final Grades Excel widths: narrow sequence column, wider student-name and remarks columns, slightly wider component and total columns, and a clear final-grade column. Extend the Excel export test to check the new column widths."
+  },
+  {
+    "number": 86,
+    "title": "Simplify FCU PDF grading-sheet layout",
+    "date": "2026-11-21",
+    "url": "https://github.com/engrken/mysaga/pull/86",
+    "summary": "Remove the component labels/percentages calculation note below the grading table. Keep the school logo and department/college logo centered vertically in matching left/right slots around the centered school name, address, and department heading. Remove the Form Name / Effectivity / Form No. / Issuing Office / Revision / Page No. block. Remove the Institutional membership / accreditation line."
+  },
+  {
+    "number": 87,
+    "title": "Fix PDF course detail layout test selector",
+    "date": "2026-11-21",
+    "url": "https://github.com/engrken/mysaga/pull/87",
+    "summary": "Corrects the regression test to assert the actual `.generic-print-course-details-row > div` styling selector. Test-only change; no application code or grading behavior changes."
+  },
+  {
+    "number": 88,
+    "title": "Make Attendance a grading-sheet component and remove duplicate Generic PDF button",
+    "date": "2026-11-21",
+    "url": "https://github.com/engrken/mysaga/pull/88",
+    "summary": "Allow the Attendance category to be selected in Edit Components, including before the first attendance session exists. Calculate Attendance component percentages from only the attendance sessions in the selected category branch, and apply its configured component weight in generic PDF/Excel and ISO Excel exports. Keep Attendance out of the automatic default component list and prevent attendance-only branches from making their non-attendance ancestors appear selectable. Remove the redundant standalone Generic PDF button; keep PDF and Excel options in the Generic export dropdown."
+  },
+  {
+    "number": 89,
+    "title": "Add Google Chat class integration",
+    "date": "2026-11-22",
+    "url": "https://github.com/engrken/mysaga/pull/89",
+    "summary": "Add teacher Google OAuth connection with encrypted token storage and refresh. Create or link one external-access Google Chat Space per SAGA subject; existing Spaces are linkable only when the teacher is the sole member. Sync verified SAGA student emails on enrollment/registration, provide bounded manual retries, and remove tracked memberships on roster removal or class deletion. Add teacher controls for Space selection, membership sync, reconnect, and class announcements."
+  },
+  {
+    "number": 90,
+    "title": "Add Class Chats hub",
+    "date": "2026-11-22",
+    "url": "https://github.com/engrken/mysaga/pull/90",
+    "summary": "Add a Class Chats hub to the SAGA sidebar for teachers and students. Show only teacher-owned Spaces or Spaces linked to a student's enrolled classes. Display teacher roster/membership sync summaries and student membership status. Open the canonical Google Chat Space URL in a new tab."
+  },
+  {
+    "number": 91,
+    "title": "Release SAGA v0.11.0-beta.1",
+    "date": "2026-11-22",
+    "url": "https://github.com/engrken/mysaga/pull/91",
+    "summary": "Bump SAGA Portal from 0.10.0-beta.1 to 0.11.0-beta.1 as a feature release. Keep package.json, package-lock.json, and the release history in sync. Add release notes for the Google Chat class-space integration and the new role-scoped Class Chats hub. The existing release test verifies package, lockfile, manifest, footer, and public release history consistency."
+  },
+  {
+    "number": 92,
+    "title": "Add local Google Chat and Class Chats simulation to public demo",
+    "date": "2026-11-22",
+    "url": "https://github.com/engrken/mysaga/pull/92",
+    "summary": "Route the public read-only demo's Class Chats hub to a fictional, browser-local simulator. Replace live Google Chat controls with demo-only controls in the public demo teacher roster. Simulate sample Google account linking, Space creation/linking, roster synchronization, invitation acceptance, conversations, and announcements. Keep production behavior unchanged for non-demo users; the live ClassChatsHub and GoogleChatControls remain in place."
+  },
+  {
+    "number": 93,
+    "title": "Allow tenant managers to edit class-only student records",
+    "date": "2026-11-23",
+    "url": "https://github.com/engrken/mysaga/pull/93",
+    "summary": "Make class-only student roster rows editable in Tenant Management. Allow managers to add the missing student-directory record with name, email, course/program, and year level. Allow student name/program/year edits for directory and portal-account roster entries. Preserve student numbers and existing class enrollments/grades; do not create or verify a portal account when adding a directory email."
+  },
+  {
+    "number": 95,
+    "title": "Require personal teacher-profile signatories with rollout-safe schema migration",
+    "date": "2026-11-24",
+    "url": "https://github.com/engrken/mysaga/pull/95",
+    "summary": "Store all grading-sheet signatory details per teacher profile: teacher name, Submitted by position/title, Noted by name, and Noted by position/title. Backfill each existing teacher from the current school-level Noted by / legacy Dean values. Keep the old School signatory columns during this deployment so the currently serving production version can continue querying School.deanName while Vercel builds and promotes this release. Remove the now-unused legacy columns in a separate cleanup migration after this version is live. Keep only the fixed export labels Submitted by: and Noted:, with signing space above centered names and titles and no sig"
+  },
+  {
+    "number": 96,
+    "title": "Add SAGA health endpoint and remove temporary COGNIX test control",
+    "date": "2026-11-25",
+    "url": "https://github.com/engrken/mysaga/pull/96",
+    "summary": "Add a public, read-only /api/health endpoint for platform monitoring. Verify the configured PostgreSQL connection with a minimal SELECT 1 query. Return a small JSON readiness contract and a generic 503 response on failure; never expose DB details. Remove the temporary COGNIX connection-test control and its handler/state from the SAGA teacher overview now that the authenticated integration has been confirmed."
+  },
+  {
+    "number": 97,
+    "title": "Show latest release update and version in the footer",
+    "date": "2026-11-25",
+    "url": "https://github.com/engrken/mysaga/pull/97",
+    "summary": "Add the latest release note and its version to the global SAGA footer. Record the responsive top-navigation change as v0.13.0-beta.1. Keep package.json, package-lock.json, and the release manifest aligned. Extend the release/footer regression test to verify the latest update is surfaced."
+  },
+  {
+    "number": 98,
+    "title": "Add floating horizontal scrollbar to full scorebook view",
+    "date": "2026-11-25",
+    "url": "https://github.com/engrken/mysaga/pull/98",
+    "summary": "Add a floating horizontal scrollbar for Record Scores when Layout is set to Show all (scroll). Keep the floating scrollbar synchronized with the workbook's native horizontal scrolling in both directions. Position the floating bar at the workbook's visible horizontal bounds and show it only while the full workbook is in view and has horizontal overflow. Preserve Auto-fit and the mobile score-entry layout; hide the floating bar on mobile and when printing."
+  },
+  {
+    "number": 99,
+    "title": "Fix floating scorebook scrollbar clipping",
+    "date": "2026-11-25",
+    "url": "https://github.com/engrken/mysaga/pull/99",
+    "summary": "Render the floating horizontal scrollbar through a React portal into document.body, so the page/workbook overflow-x: clip containers cannot clip it. Keep dark-mode styling on the portaled element itself. Re-sync its horizontal position after the floating element mounts or reappears. Extend the scorebook layout regression test to cover portal placement and unscoped styling."
+  },
+  {
+    "number": 100,
+    "title": "Match floating scorebook scrollbar to workbook scroll range",
+    "date": "2026-11-25",
+    "url": "https://github.com/engrken/mysaga/pull/100",
+    "summary": "Synchronize scroll position proportionally using each element's own scrollWidth - clientWidth range. Measure the proxy spacer from its actual viewport width plus the workbook's overflow distance so its thumb length matches the real scrollbar. Run the measurement in useLayoutEffect after the portaled scrollbar mounts and when dimensions change. Match the proxy scrollbar's neutral grey styling to the original workbook scrollbar."
+  },
+  {
+    "number": 102,
+    "title": "Remove the latest-release footer teaser",
+    "date": "2026-11-26",
+    "url": "https://github.com/engrken/mysaga/pull/102",
+    "summary": "Remove the rotating “Latest update” teaser from the shared site footer so future release manifest changes do not add it back. Keep the compact version/build link, Privacy Notice, and full release history page. Carry forward the responsive, dark-mode class-directory CSS on top of current main, preserving the earlier directory design repair. Add regression coverage for footer behavior and class-directory styling."
+  },
+  {
+    "number": 103,
+    "title": "Move account menu below Help & guides",
+    "date": "2026-11-26",
+    "url": "https://github.com/engrken/mysaga/pull/103",
+    "summary": "Removed the “Private by default / Academic records are protected” badge from the portal header. Moved the account/profile dropdown into the primary navigation on its own row directly below Help & guides. Updated responsive styling and regression coverage to prevent the account control from overlapping navigation links. Vercel production deployment READY and mysaga.vercel.app alias confirmed."
+  },
+  {
+    "number": 104,
+    "title": "Restore profile menu position and relocate privacy badge",
+    "date": "2026-11-26",
+    "url": "https://github.com/engrken/mysaga/pull/104",
+    "summary": "Restore the Profile/account dropdown to its original position at the right side of the top navigation. Move the “Private by default · Academic records are protected” badge into the opened Profile dropdown. Keep the navigation compact on desktop and mobile, with regression coverage for the intended placement. Change the new Class ID field example to the numeric-style 012345 rather than a student-ID-style example; no numeric-only validation was added."
+  },
+  {
+    "number": 106,
+    "title": "Add structured student program, year level, and section fields",
+    "date": "2026-11-26",
+    "url": "https://github.com/engrken/mysaga/pull/106",
+    "summary": "Add optional section metadata to student directory and student account records, plus structured course/program, year level, and section fields on classes. Update the Student Roster editor to manage Course/Program, Year Level, and Section, with editable suggestions and Section A as the default for new class-only entries. Update class creation and editing to capture Course/Program, Year Level, and Section separately rather than relying on a combined free-text field. Add a backward-compatible database migration and release notes/version bump to 0.14.0-beta.1."
+  },
+  {
+    "number": 107,
+    "title": "Make Class ID optional when creating or editing classes",
+    "date": "2026-11-26",
+    "url": "https://github.com/engrken/mysaga/pull/107",
+    "summary": "Remove the required constraint from Class ID in both class creation and class editing. Normalize blank Class IDs to null in the API so the nullable database field is used correctly. Keep school-wide duplicate validation whenever a Class ID is supplied. Bump the release version to 0.14.0-beta.2 and add a release note."
+  },
+  {
+    "number": 108,
+    "title": "Add program, year level, and section filters to tenant student roster",
+    "date": "2026-11-26",
+    "url": "https://github.com/engrken/mysaga/pull/108",
+    "summary": "Add tenant Student Roster dropdown filters for Course/Program, Year Level, and Section. Populate filter options from the school's student accounts and directory records across all pages. Apply filters in the roster API before pagination, including the existing display convention that blank sections are treated as Section A. Keep Teacher Roster behavior unchanged."
+  },
+  {
+    "number": 109,
+    "title": "Implement Class Workspace Activities beta",
+    "date": "2026-11-27",
+    "url": "https://github.com/engrken/mysaga/pull/109",
+    "summary": "Assignments: teacher drafting/publishing, offline grading, student text/file/link submissions, private Blob uploads and authorized downloads. Quizzes and Question Bank: reusable multiple-choice, true/false, essay and short-answer questions; timed attempts; configurable grading/release; automatic and manual grading; performance statistics. Lessons: rich-text pages, sequential navigation and validated branching. Production write controls remain disabled; teacher and student authoring/submission stay read-only in production."
+  },
+  {
+    "number": 110,
+    "title": "Enable read-only student and draft-only Activities exploration",
+    "date": "2026-11-27",
+    "url": "https://github.com/engrken/mysaga/pull/110",
+    "summary": "Allow creating and editing DRAFT activities. Allow saving and organizing the reusable Question Bank. Add a Preview lesson action for lesson drafts. Keep Publish visibly disabled."
+  },
+  {
+    "number": 111,
+    "title": "Move assignment submissions to Cloudflare R2",
+    "date": "2026-11-27",
+    "url": "https://github.com/engrken/mysaga/pull/111",
+    "summary": "Replace new assignment file uploads through Vercel Blob / Google Drive with browser-to-Cloudflare-R2 presigned PUT uploads. Add a server-only R2 S3 client, a 15-minute upload URL endpoint, and a metadata-only submission upsert API. Add StorageProvider and R2 object metadata fields to ActivitySubmission while retaining the existing unique activity/enrollment constraint. Add the student three-step uploader and responsive teacher submission file table."
+  },
+  {
+    "number": 112,
+    "title": "Support unlimited SAGA attachments with a 5 MB R2 limit",
+    "date": "2026-11-27",
+    "url": "https://github.com/engrken/mysaga/pull/112",
+    "summary": "Set the R2 upload ceiling to 5 MiB per file, with no application-level attachment count limit. Allow any browser file type; use application/octet-stream when the browser does not provide a MIME type. Add normalized ActivitySubmissionFile rows for multiple attachments per assignment submission. Keep large files out of R2: for selected files above 5 MiB, direct students to upload to Google Drive and paste a validated HTTPS Drive/Docs share link."
+  },
+  {
+    "number": 115,
+    "title": "Improve privacy notice and add Google site verification",
+    "date": "2026-11-27",
+    "url": "https://github.com/engrken/mysaga/pull/115",
+    "summary": "Add the supplied Google Search Console verification token through Next.js metadata. Expand the public privacy notice with data categories, purposes, school/operator responsibilities, provider disclosures, Google Chat permissions, R2 and Google Drive submission handling, retention, cookies, security, student information, and Philippine privacy rights. Display the SAGA Portal operator privacy contact from SAGAPRIVACYCONTACTEMAIL. Document the required environment variable in .env.example and README."
+  },
+  {
+    "number": 117,
+    "title": "Add standalone SAGA class announcements bulletin board",
+    "date": "2026-11-27",
+    "url": "https://github.com/engrken/mysaga/pull/117",
+    "summary": "Add a standalone SAGA Announcements bulletin board, independent of Google Chat. Add an Announcements tab in each teacher class workspace. Allow teachers to create, edit, save drafts, publish, schedule, pin, expire, archive, and delete class announcements. Add a student-wide compiled Announcements page aggregating published notices from every enrolled subject."
+  },
+  {
+    "number": 120,
+    "title": "Revamp Student Portal with spatial glassmorphism and demo parity",
+    "date": "2026-11-28",
+    "url": "https://github.com/engrken/mysaga/pull/120",
+    "summary": "Adds a student-only spatial glass dashboard with three accurate KPIs, class insights, attendance/performance rings, and active course schedules. Adds student-specific theme, wallpaper, accent, module visibility, and quick-panel preferences with safe HTTPS custom-image validation and a one-click reset. Adds a draggable/minimizable quick panel with checklist and customizer views, plus mobile bottom-drawer behavior. Adds Snapped Grid and Freeform modes; in Freeform, the KPI, Class Insights, and Active Courses modules each have a drag handle, keyboard arrow-key positioning, viewport constraints, and saved coordinates."
+  },
+  {
+    "number": 124,
+    "title": "Add raw and weighted primary-domain grade summaries",
+    "date": "2026-11-28",
+    "url": "https://github.com/engrken/mysaga/pull/124",
+    "summary": "Extend the grade calculation breakdown with per-primary-domain raw equivalent percentages and weighted course contributions. Add Total (Lecture) / TOTAL (other primary domains) and weighted columns to the Record Scores UI and custom OOXML workbook. Add Excel formulas for domain raw totals and the overall course percentage. Show primary-domain pairs and selected saved components in the GRADE SUBMISSION table, printable PDF, and generic Excel export."
+  },
+  {
+    "number": 125,
+    "title": "Hide numeric grade values for non-passing students",
+    "date": "2026-11-28",
+    "url": "https://github.com/engrken/mysaga/pull/125",
+    "summary": "Add a shared normalized grade-remark rule. Only an effective PASSED status permits numeric grade rendering. Treat DRP / DROP as DROPPED, and INCOMPLETE as INC. Hide assessment score inputs, attendance percentage, category equivalents, weighted contributions, TG, and decimal grade equivalents for non-passing rows in the desktop and mobile Record Scores workspace. Keep the final status dropdown visible and show a static status indicator (for example, DRP) in the final-grade position."
+  },
+  {
+    "number": 126,
+    "title": "Fix Record Scores header alignment and column spans",
+    "date": "2026-11-28",
+    "url": "https://github.com/engrken/mysaga/pull/126",
+    "summary": "Build the Record Scores multi-tier header matrix from the exact displayed leaf-column sequence. Include each primary domain's raw-equivalent and weighted summary columns in its parent header span. Render domain summary headers as explicit subheaders after category groups, outside the assessment-item heading tier. Keep TOTAL GRADE, FINAL GRADE, and CLASS REMARK row spans aligned to the full header depth."
+  },
+  {
+    "number": 127,
+    "title": "Fix Record Scores status masking scope",
+    "date": "2026-11-28",
+    "url": "https://github.com/engrken/mysaga/pull/127",
+    "summary": "Keep all raw assessment inputs, attendance percentages, category equivalents, domain totals, course totals, and grade values visible in the Record Scores workspace for every student, independent of calculated grade or class remark. Restore full score entry and contribution details in the mobile Record Scores layout. Limit grade-breakdown masking in Final Grades & Submit to explicitly dropped records only, including normalized DRP/DROP values. Add a regression test covering the Record Scores and Final Grades visibility boundary."
+  },
+  {
+    "number": 128,
+    "title": "Compact wrapping for Final Grades table headers",
+    "date": "2026-11-28",
+    "url": "https://github.com/engrken/mysaga/pull/128",
+    "summary": "Apply the requested wrapping, max-width, center alignment, vertical alignment, and compact padding to every header cell in the Final Grades & Submit table. Render component descriptor and configured-weight subtexts as compact 10px block text with snug line height. Scope the styling to the Final Grades table in src/components/Portal.tsx. Confirmed all 7 <th> elements in the target header receive the requested class list."
+  },
+  {
+    "number": 129,
+    "title": "Fix scorebook masking, pending handling, and live score-code updates",
+    "date": "2026-11-28",
+    "url": "https://github.com/engrken/mysaga/pull/129",
+    "summary": "Keep score inputs, attendance values, raw equivalents, domain totals, and calculated grades rendered regardless of a student's calculated remark. Render unavailable calculated values with a centered gray pending dash. Keep the detailed Grade Contribution panel independent of student pass/fail/drop remarks. Replace the inherited Bootstrap table styling with a fixed-layout, horizontally scrollable table."
+  },
+  {
+    "number": 130,
+    "title": "Normalize class remarks and repair grading component saves",
+    "date": "2026-11-28",
+    "url": "https://github.com/engrken/mysaga/pull/130",
+    "summary": "Add one shared, unique class-remark dictionary: PASSED, FAILED, INCOMPLETE (stored as INC), NO EXAMINATION PERMIT (stored as NP), and DROPPED (DRP). Clarify that NP means No Examination Permit (No Permit); the stored value remains NP. Normalize legacy values such as INCOMPLETE, PASS, FAIL, and DRP before saving or comparing remarks. Use the same options in desktop Record Scores, mobile Record Scores, Final Grades, and audited grade corrections."
+  },
+  {
+    "number": 131,
+    "title": "Simplify Final Grades headers and class remark labels",
+    "date": "2026-11-28",
+    "url": "https://github.com/engrken/mysaga/pull/131",
+    "summary": "Strip redundant parent-category prefixes from Final Grades component header titles using a shared clean-name helper. Display the clean component name in both paired headers; show Raw Equivalent below the raw column and the percentage plus Configured Weight below the weighted column. Use the concise canonical dropdown labels PASSED, FAILED, INC, NP, and DROPPED. Keep stored remark values and legacy normalization unchanged. The Final Grades remark selector retains its tooltip explaining that NP means No Examination Permit (No Permit)."
+  },
+  {
+    "number": 132,
+    "title": "Align Final Grades workspace and exports",
+    "date": "2026-11-28",
+    "url": "https://github.com/engrken/mysaga/pull/132",
+    "summary": "Shorten on-screen and printed Final Grades column subtext to EQ for raw-equivalent columns and percentage-only labels for weighted columns. Simplify Generic XLSX multi-column headers to clean component names with matching EQ / configured percentage subtext. Simplify ISO XLSX component headers to clean names with EQ, while preserving the existing institutional header, affiliations, page metadata, and signature blocks. Normalize exported class remarks to compact codes: NP, INC, DRP (and FAIL for failed remarks). Legacy NO EXAMINATION PERMIT (including NO PERMIT) and INCOMPLETE values are handled. NO PRIVILEGE is not treated as a SAGA remark or "
+  },
+  {
+    "number": 135,
+    "title": "Add session-aware AdSense placement to authenticated workspaces",
+    "date": "2026-11-28",
+    "url": "https://github.com/engrken/mysaga/pull/135",
+    "summary": "Load the AdSense client globally with publisher ID ca-pub-7416698538862641. Add a dismissible, in-flow ad placement to authenticated teacher and student Portal views, shown once per authenticated login session. Use a unique JWT session ID as the browser sessionStorage key scope. Exclude demo accounts."
+  },
+  {
+    "number": 136,
+    "title": "Add Google AdSense account verification meta tag",
+    "date": "2026-11-28",
+    "url": "https://github.com/engrken/mysaga/pull/136",
+    "summary": "Add the Google AdSense account verification meta tag to the root Next.js metadata. Ensure the tag is emitted site-wide through the App Router root layout while preserving the existing Google Search Console verification and AdSense loader."
+  },
+  {
+    "number": 138,
+    "title": "Revert Generic and ISO exports to the last working format",
+    "date": "2026-11-28",
+    "url": "https://github.com/engrken/mysaga/pull/138",
+    "summary": "Generic Record Scores XLSX returns to the detailed grouped assessment/component workbook (assessment values and category equivalents), without the new root-domain summary columns. Generic Final Grades XLSX and printable Generic/ISO grade sheets return to the saved component-based layout. Generic print/PDF and ISO print/PDF use the original portrait Long Bond page size (8.5 × 13 inches). ISO Excel returns to its prior assessment-level columns and persisted score records, using the authenticated Python openpyxl workbook generator and portrait Long Bond layout."
+  },
+  {
+    "number": 139,
+    "title": "Show selected grading components in Final Grades workspace",
+    "date": "2026-11-28",
+    "url": "https://github.com/engrken/mysaga/pull/139",
+    "summary": "Load grading-setup copy sources across all semesters within the current class's academic year, label each source by academic year and term, and enforce the same-year restriction on the server. Render the teacher's selected Edit Record Scores Columns in the Final Grades workspace, in the order NO. · NAME OF STUDENTS · selected components · TG · FG · REMARKS. Preserve the existing TG, FG, and remark behavior while using the same component contribution helper already used by the grading-sheet outputs. Accept long nested grading category paths in class component and teacher-default validation (up to 4,000 characters), preventing valid paths from "
+  },
+  {
+    "number": 140,
+    "title": "Show SAGA errors and notifications in global popup windows",
+    "date": "2026-11-28",
+    "url": "https://github.com/engrken/mysaga/pull/140",
+    "summary": "Introduce a reusable, accessible SAGA feedback dialog rendered directly to the document body, visually separate from workspace content. Replace inline or workspace-bound action errors and success notifications across Portal, authentication, student/teacher workflows, announcements, activities, Google Chat, school administration, and tenant management. Keep messages visible until acknowledged, provide retry/navigation actions where appropriate, and support mobile, dark theme, keyboard focus handling, and reduced-motion preferences. Remove duplicate Portal toast rendering and the auto-dismiss timer for error/success messages."
+  },
+  {
+    "number": 141,
+    "title": "Fix Final Grades header spacing and table layout",
+    "date": "2026-11-28",
+    "url": "https://github.com/engrken/mysaga/pull/141",
+    "summary": "Display only the specific child component name in Final Grades headers while preserving the full category path used by grading setup and matching. Separate category labels and weight percentages with consistent spacing. Widen the component, TG, FG, and REMARKS columns; add responsive horizontal overflow sizing. Vertically center table cells, allow student names to wrap cleanly, and add right padding to the remarks dropdown arrow."
+  },
+  {
+    "number": 142,
+    "title": "Add mobile off-canvas portal navigation",
+    "date": "2026-11-29",
+    "url": "https://github.com/engrken/mysaga/pull/142",
+    "summary": "Move the existing primary portal navigation into a fixed off-canvas drawer below 768px. Add an accessible mobile menu toggle and dismissible backdrop without changing the desktop navigation row. Close the drawer on pathname changes, Escape, backdrop clicks, and navigation selection; lock body scrolling while open. Add reduced-motion handling and dark-theme drawer styling."
+  },
+  {
+    "number": 143,
+    "title": "Fix mobile navigation production build test",
+    "date": "2026-11-29",
+    "url": "https://github.com/engrken/mysaga/pull/143",
+    "summary": "Preserve the exact primary navigation opening markup expected by the existing account identity regression test. Keep the mobile drawer state in a data-mobile-open attribute and update the mobile CSS selector accordingly. Preserve drawer open/close behavior and the desktop navigation layout. Confirmed the failing production log points to the exact <nav> markup assertion in tests/account-identity.test.cjs."
+  },
+  {
+    "number": 144,
+    "title": "Fix mobile navigation identity test selector",
+    "date": "2026-11-29",
+    "url": "https://github.com/engrken/mysaga/pull/144",
+    "summary": "Preserve the exact primary navigation opening tag expected by tests/account-identity.test.cjs. Move the mobile drawer state attribute to a dedicated wrapper referenced by the menu toggle's aria-controls. Update the mobile-open CSS selector to target the wrapper while keeping the nav drawer styles intact. Confirmed the production build log failure is tests/account-identity.test.cjs:44 asserting the exact <nav ... aria-label=\"Primary navigation\"> markup."
+  },
+  {
+    "number": 145,
+    "title": "Fix mobile navigation JSX production build error",
+    "date": "2026-11-29",
+    "url": "https://github.com/engrken/mysaga/pull/145",
+    "summary": "Move the mobile navigation click-capture handler onto the navigation wrapper, where it belongs. Restore valid JSX while preserving the exact primary <nav> opening tag required by the account identity test. Vercel build logs pinpointed src/components/Portal.tsx:2776:2348 with Unexpected token caused by the handler being emitted after the <nav> opening tag. Production build should be re-run after merge."
+  },
+  {
+    "number": 146,
+    "title": "Release v0.16.0-beta.1 — mobile navigation",
+    "date": "2026-11-29",
+    "url": "https://github.com/engrken/mysaga/pull/146",
+    "summary": "Responsive mobile off-canvas navigation drawer with menu toggle, close overlay, and tap navigation. Improved accessibility and dismissal behavior for mobile navigation. Preserved desktop top navigation and My Classes interaction. Corrected invalid JSX in the navigation component that blocked Vercel production builds."
+  },
+  {
+    "number": 147,
+    "title": "Link release notes to implementation PRs",
+    "date": "2026-11-29",
+    "url": "https://github.com/engrken/mysaga/pull/147",
+    "summary": "Add GitHub PR references to the v0.16.0-beta.1 release notes. Trace the mobile off-canvas navigation feature to PR #142, compatibility refinements to #143–#144, and the JSX production-build fix to #145."
+  }
+]
