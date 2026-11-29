@@ -569,3 +569,37 @@ export function validateQuizSettings(input: {
     throw new LmsQuizEngineError("Quiz question-pool size is invalid.", 500);
   }
 }
+
+
+const lmsQuizRuntimeSettingsSchema = z.object({
+  timeLimitMinutes: z.number().int().min(1).max(600).nullable(),
+  hideTimer: z.boolean(),
+  displayMode: z.enum(["SINGLE", "FULL"]),
+  preventBacktracking: z.boolean(),
+  randomizeQuestions: z.boolean(),
+  shuffleChoices: z.boolean(),
+  questionPoolSize: z.number().int().min(1).max(500).nullable(),
+  feedbackMode: z.enum(["DEFAULT", "INSTANT", "RETRY"]),
+  passThresholdPercent: z.number().min(0).max(100),
+  maxAttempts: z.number().int().min(1).max(20),
+  negativeMarkingFactor: z.number().min(0).max(1)
+});
+
+export type LmsQuizRuntimeSettings = z.infer<typeof lmsQuizRuntimeSettingsSchema>;
+
+export function createLmsQuizRuntimeSettings(input: LmsQuizRuntimeSettings): LmsQuizRuntimeSettings {
+  validateQuizSettings(input);
+  const parsed = lmsQuizRuntimeSettingsSchema.safeParse(input);
+  if (!parsed.success) throw new LmsQuizEngineError("Quiz delivery settings are invalid.", 500);
+  return parsed.data;
+}
+
+export function resolveLmsQuizRuntimeSettings(
+  snapshot: unknown,
+  fallback: LmsQuizRuntimeSettings
+): LmsQuizRuntimeSettings {
+  if (snapshot === null || snapshot === undefined) return createLmsQuizRuntimeSettings(fallback);
+  const parsed = lmsQuizRuntimeSettingsSchema.safeParse(snapshot);
+  if (!parsed.success) throw new LmsQuizEngineError("The stored quiz settings snapshot is invalid.", 500);
+  return createLmsQuizRuntimeSettings(parsed.data);
+}
