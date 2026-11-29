@@ -43,9 +43,9 @@ test("multiple choice applies fractional points and deducts for extra incorrect 
 });
 
 test("fill blanks and matching award partial points and apply wrong-response deductions", () => {
-  const fill = question("fill", "FILL_BLANK", 4, {
+  const fill = { ...question("fill", "FILL_BLANK", 4, {
     correctAnswers: ["alpha", "beta"]
-  });
+  }), prompt: "Fill {dash} and {dash}" };
   assert.equal(gradeLmsQuestion(fill, ["ALPHA", "wrong"], 0.125).pointsEarned, 1.5);
 
   const matching = question("matching", "MATCHING", 4, {
