@@ -3148,7 +3148,7 @@ body:has(.portal-layout[data-bs-theme="dark"]) .saga-feedback-secondary:hover{ba
    navigation into a fixed off-canvas drawer below the mobile breakpoint. */
 .portal-mobile-menu-toggle,
 .portal-mobile-menu-overlay{display:none}
-@media(max-width:767px), (pointer:coarse){
+@media(max-width:767px){
   .portal-top-nav{z-index:90!important}
   .portal-top-nav-inner{
     display:grid!important;
