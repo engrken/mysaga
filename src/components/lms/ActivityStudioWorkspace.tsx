@@ -1,0 +1,228 @@
+"use client";
+
+import { useState } from "react";
+import { ActivityRichEditor } from "@/components/ActivityRichEditor";
+import FeedbackDialog from "@/components/FeedbackDialog";
+import styles from "./lms-workspace.module.css";
+
+export type ActivityStudioDraft = {
+  title: string;
+  topic: string;
+  instructions: string;
+  materialUrl: string;
+  opens: string;
+  due: string;
+  practice: boolean;
+  categoryId: string;
+  itemWeight: string;
+  maxScore: string;
+};
+
+export type ActivityStudioProps = {
+  draft: ActivityStudioDraft;
+  categories: { id: string; label: string }[];
+  isEditing: boolean;
+  disabled?: boolean;
+  publishDisabled?: boolean;
+  onChange: (patch: Partial<ActivityStudioDraft>) => void;
+  onClose: () => void;
+  onSave: (draft: ActivityStudioDraft, publish: boolean) => Promise<void>;
+};
+
+type Props = ActivityStudioProps & { kind: "ASSIGNMENT" | "RESOURCE" };
+
+const plainText = (html: string) => html
+  .replace(/<script[\s\S]*?<\/script>/gi, " ")
+  .replace(/<style[\s\S]*?<\/style>/gi, " ")
+  .replace(/<[^>]+>/g, " ")
+  .replace(/&nbsp;|&amp;|&lt;|&gt;|&quot;|&#39;/gi, " ")
+  .replace(/\s+/g, " ")
+  .trim();
+
+const toManilaDate = (value: string) => value ? new Date(`${value}:00+08:00`) : null;
+
+export function ActivityStudioWorkspace({
+  kind, draft, categories, isEditing, disabled = false, publishDisabled = false, onChange, onClose, onSave
+}: Props) {
+  const [preview, setPreview] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [dialog, setDialog] = useState<{ variant: "success" | "error"; title: string; message: string } | null>(null);
+  const isAssignment = kind === "ASSIGNMENT";
+  const label = isAssignment ? "ASSIGNMENT" : "RESOURCE";
+  const contentText = plainText(draft.instructions);
+
+  async function save(publish: boolean) {
+    if (saving || disabled) return;
+    if (publish && publishDisabled) {
+      setDialog({ variant: "error", title: "Publishing is disabled",
+        message: "This Class Learning release allows draft editing but does not allow publishing yet." });
+      return;
+    }
+    if (!draft.title.trim()) {
+      setDialog({ variant: "error", title: `${isAssignment ? "Assignment" : "Resource"} could not be saved`,
+        message: `Enter a ${isAssignment ? "assignment" : "resource"} title before saving.` });
+      return;
+    }
+    if (isAssignment) {
+      const points = Number(draft.maxScore);
+      if (!Number.isFinite(points) || points <= 0 || points > 100000) {
+        setDialog({ variant: "error", title: "Assignment could not be saved",
+          message: "Enter a maximum score greater than zero and no more than 100,000 points." });
+        return;
+      }
+      if (draft.itemWeight.trim()) {
+        const weight = Number(draft.itemWeight);
+        if (!Number.isFinite(weight) || weight <= 0 || weight > 100) {
+          setDialog({ variant: "error", title: "Assignment could not be saved",
+            message: "The optional item weight must be greater than zero and no more than 100%." });
+          return;
+        }
+      }
+      if (publish && !draft.practice && !draft.categoryId) {
+        setDialog({ variant: "error", title: "Assignment could not be published",
+          message: "Choose the assessment category that will receive this assignment's score, or mark it as practice only." });
+        return;
+      }
+    } else if (publish && !contentText && !draft.materialUrl.trim()) {
+      setDialog({ variant: "error", title: "Resource could not be published",
+        message: "Add resource content or a Google Drive link before publishing." });
+      return;
+    }
+
+    const opensAt = toManilaDate(draft.opens);
+    const dueAt = toManilaDate(isAssignment ? draft.due : "");
+    if ((opensAt && !Number.isFinite(opensAt.getTime())) || (dueAt && !Number.isFinite(dueAt.getTime()))) {
+      setDialog({ variant: "error", title: `${isAssignment ? "Assignment" : "Resource"} could not be saved`,
+        message: "Check the opening date and deadline." });
+      return;
+    }
+    if (opensAt && dueAt && opensAt.getTime() >= dueAt.getTime()) {
+      setDialog({ variant: "error", title: "Assignment dates are invalid",
+        message: "The assignment deadline must be later than its opening date." });
+      return;
+    }
+
+    setSaving(true);
+    setDialog(null);
+    try {
+      await onSave(draft, publish);
+      setDialog({
+        variant: "success",
+        title: publish ? `${isAssignment ? "Assignment" : "Resource"} published` : `${isAssignment ? "Assignment" : "Resource"} draft saved`,
+        message: publish
+          ? "The learning item has been published and is visible according to its availability settings."
+          : "The draft is saved. You can return to this Studio to continue editing."
+      });
+    } catch (cause) {
+      setDialog({ variant: "error", title: `${isAssignment ? "Assignment" : "Resource"} could not be saved`,
+        message: cause instanceof Error ? cause.message : "Check the learning item and try again." });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  if (preview) {
+    return (
+      <div className={`${styles.workspace} ${styles.studioFullscreen}`}>
+        <div className="lms-studio-shell">
+          <div className="lms-studio-header">
+            <div><p className="lms-eyebrow mb-1">STUDENT PREVIEW</p><h2 className="h5 mb-0">{draft.title || "Untitled"}</h2></div>
+            <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => setPreview(false)}>← Back to editor</button>
+          </div>
+          <article className="lms-studio-card d-grid gap-3">
+            <div><span className="badge text-bg-secondary">{isAssignment ? "Assignment" : "Resource"}</span>
+              {isAssignment && <span className="small text-secondary ms-2">{draft.maxScore} points{draft.practice ? " · Practice" : ""}</span>}</div>
+            {contentText ? <p className="mb-0" style={{ whiteSpace: "pre-wrap" }}>{contentText}</p>
+              : <p className="small text-secondary mb-0">No written instructions have been added.</p>}
+            {draft.materialUrl.trim() && <a href={draft.materialUrl} target="_blank" rel="noreferrer">Open learning material ↗</a>}
+            {isAssignment && draft.due && <p className="small text-secondary mb-0">Deadline: {draft.due} (Manila time)</p>}
+          </article>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className={`${styles.workspace} ${styles.studioFullscreen}`}>
+      <div className="lms-studio-shell">
+        <div className="lms-studio-header">
+          <div className="flex-grow-1 min-width-0">
+            <p className="lms-eyebrow mb-1">{isEditing ? `EDIT ${label}` : `CREATE ${label}`}</p>
+            <input type="text" className={styles.studioTitleInput} value={draft.title} maxLength={120}
+              aria-label={`${isAssignment ? "Assignment" : "Resource"} title`}
+              placeholder={`Enter ${isAssignment ? "assignment" : "resource"} title...`}
+              onChange={event => onChange({ title: event.target.value })} />
+            <small className="text-secondary d-block">{isAssignment ? "Collect and assess student submissions." : "Share a reading, reference, or downloadable course material."}</small>
+          </div>
+          <div className="d-flex flex-wrap gap-2">
+            <button type="button" className="btn btn-outline-secondary btn-sm" onClick={onClose} disabled={saving}>Close editor</button>
+            <button type="button" className="btn btn-outline-primary btn-sm" onClick={() => setPreview(true)} disabled={saving}>Preview student view →</button>
+            <button type="button" className="btn btn-outline-primary btn-sm" onClick={() => void save(false)} disabled={saving || disabled}>Save draft</button>
+            <button type="button" className="btn btn-primary btn-sm" onClick={() => void save(true)} disabled={saving || disabled || publishDisabled}>
+              {saving ? "Saving…" : isAssignment ? "Publish assignment" : "Publish resource"}
+            </button>
+          </div>
+        </div>
+
+        <div className="lms-studio-grid">
+          <section className="lms-studio-card d-grid gap-3">
+            <div><p className="lms-eyebrow mb-1">CONTENT CANVAS</p><h2 className="h6 mb-0">{isAssignment ? "Assignment instructions" : "Resource description"}</h2></div>
+            <ActivityRichEditor value={draft.instructions} onChange={instructions => onChange({ instructions })} disabled={saving || disabled} />
+            <label className="form-label small fw-semibold mb-0">Learning material link (optional)
+              <input type="url" className="form-control" maxLength={2048} value={draft.materialUrl}
+                placeholder="https://drive.google.com/..." onChange={event => onChange({ materialUrl: event.target.value })} disabled={saving || disabled} />
+              <small className="text-secondary">Use a Google Drive or Google Docs link and give enrolled students permission to view it.</small>
+            </label>
+          </section>
+          <aside className="lms-studio-card d-grid gap-3">
+            <div><p className="lms-eyebrow mb-1">LEARNING DETAILS</p><h2 className="h6 mb-0">Publishing and access</h2></div>
+            <label className="form-label small fw-semibold">Topic or module
+              <input className="form-control" maxLength={100} value={draft.topic}
+                onChange={event => onChange({ topic: event.target.value })} disabled={saving || disabled} />
+            </label>
+            <label className="form-label small fw-semibold">Opens (Manila time)
+              <input type="datetime-local" className="form-control" value={draft.opens}
+                onChange={event => onChange({ opens: event.target.value })} disabled={saving || disabled} />
+              <small className="text-secondary">Leave blank for immediate access once published.</small>
+            </label>
+            {isAssignment && <>
+              <label className="form-label small fw-semibold">Deadline (Manila time)
+                <input type="datetime-local" className="form-control" value={draft.due}
+                  onChange={event => onChange({ due: event.target.value })} disabled={saving || disabled} />
+              </label>
+              <hr className="my-0" />
+              <div><p className="lms-eyebrow mb-1">GRADING</p><h3 className="h6 mb-0">Score configuration</h3></div>
+              <label className="form-check">
+                <input type="checkbox" className="form-check-input" checked={draft.practice}
+                  onChange={event => onChange({ practice: event.target.checked, ...(event.target.checked ? { categoryId: "", itemWeight: "" } : {}) })}
+                  disabled={saving || disabled} />
+                <span className="form-check-label fw-semibold">Practice only</span>
+                <small className="d-block text-secondary">Practice assignments do not affect the official class grade.</small>
+              </label>
+              {!draft.practice && <>
+                <label className="form-label small fw-semibold">Record scores in
+                  <select className="form-select" value={draft.categoryId}
+                    onChange={event => onChange({ categoryId: event.target.value })} disabled={saving || disabled}>
+                    <option value="">Choose assessment category</option>
+                    {categories.map(category => <option key={category.id} value={category.id}>{category.label}</option>)}
+                  </select>
+                </label>
+                {!categories.length && <p className="small text-secondary mb-0">Create an assessment category in Grading setup before publishing a graded assignment.</p>}
+                <label className="form-label small fw-semibold">Item weight (%) (optional)
+                  <input type="number" className="form-control" min="0.01" max="100" step="0.01"
+                    value={draft.itemWeight} onChange={event => onChange({ itemWeight: event.target.value })} disabled={saving || disabled} />
+                </label>
+              </>}
+              <label className="form-label small fw-semibold">Maximum points
+                <input type="number" className="form-control" min="0.01" max="100000" step="0.01"
+                  value={draft.maxScore} onChange={event => onChange({ maxScore: event.target.value })} disabled={saving || disabled} />
+              </label>
+            </>}
+          </aside>
+        </div>
+      </div>
+      <FeedbackDialog open={Boolean(dialog)} variant={dialog?.variant ?? "error"}
+        title={dialog?.title ?? ""} message={dialog?.message ?? ""} onClose={() => setDialog(null)} />
+    </div>
+  );
+}
