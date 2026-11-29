@@ -3231,7 +3231,7 @@ body:has(.portal-layout[data-bs-theme="dark"]) .saga-feedback-secondary:hover{ba
     transition:transform .3s ease,visibility .3s ease;
     -webkit-overflow-scrolling:touch;
   }
-  .portal-top-links.is-open{
+  .portal-top-links[data-mobile-open="true"]{
     transform:translateX(0);
     visibility:visible;
     pointer-events:auto;
