@@ -119,6 +119,7 @@ CREATE TABLE "LmsQuizAttempt" (
   "isLate" BOOLEAN NOT NULL DEFAULT false,
   "questionOrder" JSONB,
   "questionSnapshot" JSONB,
+  "settingsSnapshot" JSONB,
   "choiceOrders" JSONB,
   "lastQuestionIndex" INTEGER NOT NULL DEFAULT 0,
   "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
