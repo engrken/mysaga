@@ -55,7 +55,7 @@ const explanationSchema = z.string().max(5000).optional();
 const optionSchema = z.object({
   id: idSchema,
   label: labelSchema,
-  imageUrl: z.string().url().max(2048).optional()
+  imageUrl: z.string().url().max(2048).refine(value => /^https?:\\/\\//i.test(value)).optional()
 });
 const choiceConfigSchema = z.object({
   options: z.array(optionSchema).min(2).max(100),
@@ -88,7 +88,7 @@ const orderingConfigSchema = z.object({
   explanation: explanationSchema
 });
 const imageMarkingConfigSchema = z.object({
-  imageUrl: z.string().url().max(2048),
+  imageUrl: z.string().url().max(2048).refine(value => /^https?:\\/\\//i.test(value)),
   markers: z.array(z.object({
     id: idSchema,
     x: z.number().min(0).max(100),
@@ -177,7 +177,8 @@ export function validateQuizQuestion(question: LmsQuestionRecord) {
       const result = parseConfig(matchingConfigSchema, config);
       const leftIds = result.leftItems.map(item => item.id);
       const rightIds = result.rightItems.map(item => item.id);
-      if (new Set(leftIds).size !== leftIds.length || new Set(rightIds).size !== rightIds.length ||
+      if (Object.keys(result.correctPairs).length === 0 ||
+          new Set(leftIds).size !== leftIds.length || new Set(rightIds).size !== rightIds.length ||
           Object.keys(result.correctPairs).some(id => !leftIds.includes(id)) ||
           Object.values(result.correctPairs).some(id => !rightIds.includes(id))) {
         throw new LmsQuizEngineError("A matching question has invalid pair references.", 500);
@@ -481,17 +482,24 @@ const answerKeyFields = new Set([
   "correctPairs", "correctOrder", "markers", "correctValue", "solution", "isCorrect"
 ]);
 
+function stripAnswerKeyFields(value: unknown, includeExplanation: boolean): unknown {
+  if (Array.isArray(value)) return value.map(item => stripAnswerKeyFields(item, includeExplanation));
+  if (!value || typeof value !== "object") return value;
+  const clean: Record<string, unknown> = {};
+  for (const [key, child] of Object.entries(value)) {
+    if (answerKeyFields.has(key) || /^(answer|correct|solution)/i.test(key)) continue;
+    if (!includeExplanation && key === "explanation") continue;
+    clean[key] = stripAnswerKeyFields(child, includeExplanation);
+  }
+  return clean;
+}
+
 export function buildStudentQuestionPayload(
   question: LmsQuestionRecord,
   choiceOrder: string[] | undefined,
   includeExplanation: boolean
 ) {
-  const config = { ...recordConfig(question.configJson) };
-  for (const key of answerKeyFields) delete config[key];
-  for (const key of Object.keys(config)) {
-    if (/^(answer|correct|solution)/i.test(key)) delete config[key];
-  }
-  if (!includeExplanation) delete config.explanation;
+  const config = stripAnswerKeyFields(recordConfig(question.configJson), includeExplanation) as Config;
   if (Array.isArray(config.options) && choiceOrder) {
     const options = config.options as Array<{ id: string }>;
     const byId = new Map(options.map(option => [option.id, option]));
