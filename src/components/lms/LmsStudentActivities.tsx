@@ -8,6 +8,7 @@ import type {
   QuizAnswerMap,
   QuizQuestion,
   QuizQuestionType,
+  QuizMedia,
   QuizSettings
 } from "@/lib/lms-workspace";
 import { QuizStudentTemplate } from "@/components/lms/QuizStudentTemplate";
@@ -114,7 +115,7 @@ function mapQuestion(source: AttemptQuestion): QuizQuestion {
     prompt: source.prompt,
     points: source.points,
     ...(typeof config.explanation === "string" ? { explanation: config.explanation } : {}),
-    ...(config.media && typeof config.media === "object" ? { media: config.media } : {}),
+    ...(config.media && typeof config.media === "object" ? { media: config.media as QuizMedia } : {}),
     ...(typeof config.negativeMarking === "number" ? { negativeMarking: config.negativeMarking } : {})
   };
   switch (source.questionType) {
@@ -429,7 +430,7 @@ export function LmsStudentActivities({
           startedAt: activeQuiz.attempt.startedAt,
           remainingSeconds: activeQuiz.attempt.remainingSeconds,
           resumeIndex: activeQuiz.attempt.settings.preventBacktracking ? activeQuiz.attempt.lastQuestionIndex : 0,
-          initialAnswers: activeQuiz.attempt.responses as QuizAnswerMap,
+          initialAnswers: activeQuiz.attempt.responses as unknown as QuizAnswerMap,
           onSaveAnswer: saveAnswer,
           onSubmit: submitQuiz
         }}
