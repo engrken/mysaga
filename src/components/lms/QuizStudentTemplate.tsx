@@ -250,7 +250,7 @@ function QuestionInput({
 }
 
 function InstantFeedback({ question, answer }: { question: QuizQuestion; answer: QuizAnswer }) {
-  const result = scoreQuiz([question], { [question.id]: answer }, 0, true).breakdown[0];
+  const result = scoreQuiz([question], { [question.id]: answer }, 0, true, question.negativeMarking ?? 0).breakdown[0];
   if (result.correct === null) return <p className="small text-info mb-0">Your response has been recorded for teacher review.</p>;
   return (
     <div className={"alert " + (result.correct ? "alert-success" : "alert-danger") + " mt-3 mb-0"} role="status">
@@ -348,7 +348,7 @@ export function QuizStudentTemplate({
   const submitRef = useRef<() => void>(() => undefined);
 
   const submit = useCallback(() => {
-    setResult(scoreQuiz(preparedQuestions, answers, settings.passPercent, settings.partialCredit));
+    setResult(scoreQuiz(preparedQuestions, answers, settings.passPercent, settings.partialCredit, settings.defaultNegativeMarking));
     setElapsedSeconds(Math.max(0, Math.round((Date.now() - startedAt.current) / 1000)));
   }, [preparedQuestions, answers, settings.passPercent, settings.partialCredit]);
   submitRef.current = submit;
