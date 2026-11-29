@@ -7,7 +7,7 @@ const source = fs.readFileSync(path.join(__dirname, "../src/lib/class-navigation
 const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
 const syntheticModule = { exports: {} };
 new Function("exports", "module", compiled)(syntheticModule.exports, syntheticModule);
-const { courseCodeSlug, classRouteKey, classWorkspaceHref, parseClassWorkspaceQuery, resolveClassSelection, resolveClassRoute } = syntheticModule.exports;
+const { CLASS_SECTIONS, courseCodeSlug, classRouteKey, classWorkspaceHref, parseClassWorkspaceQuery, resolveClassSelection, resolveClassRoute } = syntheticModule.exports;
 const subjects = [{ id: "class-a", code: "ECE 18", academicYear: "2026-2027", term: "1st Semester" }, { id: "class-b", code: "ECE 6", academicYear: "2025-2026", term: "2nd Semester" }];
 
 test("overview and sidebar links open a human-readable course URL", () => {
@@ -89,4 +89,55 @@ test("announcements is a supported deep-link section in the class workspace", ()
   const url = classWorkspaceHref("fcu", "class-a", "announcements", undefined, subjects);
   assert.equal(url, "/fcu/classes/ece-18?section=announcements");
   assert.equal(parseClassWorkspaceQuery({ section: "announcements" }).section, "announcements");
+});
+
+test("legacy and updated section query values normalize to the same workspace destinations", () => {
+  const aliases = {
+    roster: "roster", "class-roll": "roster",
+    activities: "activities", learning: "activities",
+    setup: "setup", "grading-setup": "setup",
+    items: "items", "assessment-items": "items",
+    attendance: "attendance",
+    record: "record", "record-scores": "record", "class-record": "record",
+    final: "final", "final-grades": "final",
+    analytics: "analytics",
+    announcements: "announcements"
+  };
+  for (const [queryValue, expectedSection] of Object.entries(aliases)) {
+    assert.equal(
+      parseClassWorkspaceQuery({ section: queryValue }).section,
+      expectedSection,
+      `section=${queryValue} should resolve to ${expectedSection}`
+    );
+  }
+  assert.equal(parseClassWorkspaceQuery({ section: "unknown-section" }).section, "setup");
+});
+
+test("CLASS_SECTIONS follows the nine-tab Class Workspace navigation order", () => {
+  assert.deepEqual(CLASS_SECTIONS, [
+    "roster", "activities", "setup", "items", "attendance",
+    "record", "final", "analytics", "announcements"
+  ]);
+});
+
+test("Class Workspace renders exactly nine tabs with the required labels and section keys", () => {
+  const portal = fs.readFileSync(path.join(__dirname, "../src/components/Portal.tsx"), "utf8");
+  const nav = portal.match(/<nav className="class-section-tabs"[^>]*>[\\s\\S]*?<\\/nav>/)?.[0];
+  assert.ok(nav, "Class Workspace navigation should be present");
+  const labels = [...nav.matchAll(/<button\\b[^>]*>([\\s\\S]*?)<\\/button>/g)]
+    .map(([, label]) => label.replace(/<[^>]*>/g, "").replaceAll("&amp;", "&").trim());
+  assert.deepEqual(labels, [
+    "Class Roll", "Learning Management", "Grading Setup", "Assessment Items",
+    "Attendance", "Class Record", "Final Grades", "Class Analytics", "Announcements"
+  ]);
+  const keys = [...nav.matchAll(/classSection === "([^"]+)"/g)].map(([, key]) => key);
+  assert.deepEqual(keys, [
+    "roster", "activities", "setup", "items", "attendance",
+    "record", "final", "analytics", "announcements"
+  ]);
+  for (const key of keys) assert.ok(portal.includes(`classSection === "${key}" &&`), `Missing section renderer for ${key}`);
+  const styles = fs.readFileSync(path.join(__dirname, "../src/app/globals.css"), "utf8");
+  assert.match(styles, /\\.class-section-tabs\\{[^}]*flex-wrap:nowrap;[^}]*overflow-x:auto/);
+  assert.match(styles, /\\.class-section-tabs button\\{[^}]*white-space:nowrap/);
+  assert.ok(styles.includes('.portal-layout[data-bs-theme="dark"] .class-section-tabs button.active{background:#263754;color:#9bb9ff}'));
 });
