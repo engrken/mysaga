@@ -239,7 +239,20 @@ export async function GET(request: Request, context: { params: Promise<{ classId
       }
     }
   });
-  return reply({ gradeStatus: subject.gradeStatus, modules });
+  const serializableModules = modules.map(module => ({
+    ...module,
+    activities: module.activities.map(activity => ({
+      ...activity,
+      lesson: activity.lesson ? {
+        ...activity.lesson,
+        attachments: activity.lesson.attachments.map(file => ({
+          ...file,
+          fileSize: Number(file.fileSize)
+        }))
+      } : null
+    }))
+  }));
+  return reply({ gradeStatus: subject.gradeStatus, modules: serializableModules });
 }
 
 export async function POST(request: Request, context: { params: Promise<{ classId: string }> }) {
