@@ -453,7 +453,7 @@ export function QuizStudentTemplate({
       setServerDialog(cause instanceof Error ? cause.message : "Your answer could not be saved.");
       throw cause;
     }
-  }, [serverAttempt]);
+  }, [serverAttempt, preparedQuestions]);
 
   const submit = useCallback(async () => {
     setElapsedSeconds(Math.max(0, Math.round((Date.now() - (startedAt.current ?? Date.now())) / 1000)));
@@ -499,7 +499,7 @@ export function QuizStudentTemplate({
       setServerSaving(false);
     }
   }, [serverAttempt, serverSaving, serverSubmission, preparedQuestions, answers, settings.passPercent,
-    settings.partialCredit, settings.defaultNegativeMarking, remainingSeconds, saveServerAnswer]);
+    settings.partialCredit, settings.defaultNegativeMarking, settings.timeLimitSeconds, remainingSeconds, saveServerAnswer]);
 
   useEffect(() => {
     submitRef.current = () => { void submit(); };
