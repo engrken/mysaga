@@ -1,5 +1,13 @@
 [
   {
+    "version": "0.18.0-beta.2",
+    "date": "2026-11-29",
+    "kind": "fix",
+    "changes": [
+      "Clarified the class grade-submission lock in the Activities workspace with a persistent explanation and a direct route to Recall grades; simplified activity filters and kept title/topic search collapsed until a class has more than eight activities."
+    ]
+  },
+  {
     "version": "0.18.0-beta.1",
     "date": "2026-11-29",
     "kind": "feature",
