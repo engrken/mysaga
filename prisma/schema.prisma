@@ -338,6 +338,7 @@ model Assessment {
   category               GradeCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
   scores                 Score[]
   activity               ClassActivity?
+  lmsActivity             LmsActivity?
 
   @@index([subjectId, categoryId, sortOrder])
 }
@@ -630,11 +631,17 @@ model LmsActivity {
   type        LmsActivityType
   title       String         @db.VarChar(160)
   orderIndex  Int            @default(0)
-  isPublished Boolean       @default(false)
+  isPublished Boolean        @default(false)
   practice    Boolean        @default(false)
+  categoryId  String?
+  itemWeight  Float?
+  availableAt DateTime?
+  dueAt       DateTime?
+  assessmentId String?       @unique
   createdAt   DateTime       @default(now())
   updatedAt   DateTime       @updatedAt
   module      LmsModule      @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+  assessment  Assessment?    @relation(fields: [assessmentId], references: [id], onDelete: SetNull)
   lesson      LmsLesson?
   quiz        LmsQuiz?
 
@@ -666,14 +673,16 @@ model LmsLesson {
 }
 
 model LmsLessonAttachment {
-  id        String    @id @default(cuid())
-  lessonId  String
-  fileName  String    @db.VarChar(255)
-  fileKey   String    @unique @db.VarChar(1024)
-  fileType  String    @db.VarChar(120)
-  fileSize  BigInt
-  createdAt DateTime  @default(now())
-  lesson    LmsLesson @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  id              String         @id @default(cuid())
+  lessonId        String
+  fileName        String         @db.VarChar(255)
+  fileKey         String?        @unique @db.VarChar(1024)
+  fileUrl         String?        @db.VarChar(2048)
+  storageProvider StorageProvider @default(CLOUDFLARE_R2)
+  fileType        String         @db.VarChar(120)
+  fileSize        BigInt
+  createdAt       DateTime       @default(now())
+  lesson          LmsLesson      @relation(fields: [lessonId], references: [id], onDelete: Cascade)
 
   @@index([lessonId, createdAt])
 }
