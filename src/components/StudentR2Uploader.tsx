@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useMemo, useRef, useState } from "react";
+import FeedbackDialog from "./FeedbackDialog";
 import { validDriveLink } from "@/lib/drive-link";
 
 type UploadStage = "idle" | "preparing" | "uploading" | "saving" | "success";
@@ -258,8 +259,10 @@ export function StudentR2Uploader({ assignmentId, disabled = false, onSubmitted 
       <small className="text-secondary">{statusText}</small>
       <small className="text-secondary">Small file contents go directly from your browser to private R2. SAGA stores the file record and applies access checks when downloading.</small>
     </div>}
-    {success && <p className="alert alert-success mb-0" role="status">{statusText}</p>}
-    {error && <p className="alert alert-danger mb-0" role="alert">{error}</p>}
+    <FeedbackDialog open={Boolean(success || error)} variant={error ? "error" : "success"}
+      title={error ? "Submission could not be completed" : "Assignment submitted"}
+      message={error || statusText}
+      onClose={() => { setError(""); setSuccess(false); }}/>
     <button className="btn btn-primary" type="submit" disabled={disabled || busy}>
       {stage === "preparing" ? "Preparing uploads…" : stage === "uploading" ? "Uploading attachments…"
         : stage === "saving" ? "Saving submission…" : "Submit assignment"}
