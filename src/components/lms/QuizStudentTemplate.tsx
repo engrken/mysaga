@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { MouseEvent } from "react";
+import type { CSSProperties, MouseEvent } from "react";
 import {
   drawQuestionPool,
   scoreQuiz,
@@ -236,7 +236,6 @@ function QuestionInput({
     {question.imageUrl ? <div onClick={addPin} role="button" tabIndex={0}
       aria-label="Click on the image to place a marker" onKeyDown={event => {
         if (event.key === "Enter" || event.key === " ") {
-          const rect = event.currentTarget.getBoundingClientRect();
           onChange([...points, { x: 50, y: 50 }]);
         }
       }} style={{ position: "relative", maxWidth: 700, cursor: "crosshair" }}>
@@ -283,7 +282,7 @@ export function QuizSummary({
         </span>
         <h2 className="h4 mt-2 mb-1" id="lms-quiz-results-title">Your quiz results</h2>
         <p className="text-secondary mb-3">Passing score: {score.passed ? "achieved" : "not yet achieved"}</p>
-        <div className="lms-result-gauge" style={{ "--score-angle": (score.percentage * 3.6) + "deg" } as React.CSSProperties}>
+        <div className="lms-result-gauge" style={{ "--score-angle": (score.percentage * 3.6) + "deg" } as CSSProperties}>
           <strong>{score.percentage}%</strong>
         </div>
         <p className="h5 mt-3 mb-0">{score.earnedPoints} / {score.maximumPoints} points</p>
