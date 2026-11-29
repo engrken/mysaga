@@ -65,6 +65,7 @@ function studentAttemptPayload(
   const questionMap = new Map(questions.map(question => [question.id, question]));
   const responseMap = new Map(attempt.responses.map(response => [response.questionId, response.studentAnswerJson]));
   const orderedQuestions = order.map(id => questionMap.get(id)).filter((question): question is LmsQuestionRecord => !!question);
+  orderedQuestions.forEach(validateQuizQuestion);
   const deadline = quiz.timeLimitMinutes === null
     ? null : attempt.startedAt.getTime() + quiz.timeLimitMinutes * 60_000;
   return {
@@ -135,6 +136,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   try {
     validateQuizSettings(quiz);
     if (quiz.questions.length === 0) return error("This quiz does not have any questions yet.", 409);
+    quiz.questions.forEach(validateQuizQuestion);
     if (!activity.practice && subject.gradeStatus !== "DRAFT") {
       return error("The class grade record is submitted or verified. Ask the teacher to recall grades before starting a graded quiz.", 409);
     }
