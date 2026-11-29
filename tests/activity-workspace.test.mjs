@@ -38,7 +38,7 @@ test("Learning chooser and teacher workspace retain the requested labels and act
   assert.match(chooser, /Choose a learning type to open its editor/);
   assert.match(chooser, /aria-labelledby="lms-add-learning-title"/);
   assert.match(chooser, /id="lms-add-learning-title"/);
-  for (const title of ["Quiz", "Assignment", "Lesson", "Resource"]) assert.ok(chooser.includes(`title: "${title}"`));
+  for (const title of ["Create Quiz", "Assignment", "Create Lesson", "Resource"]) assert.ok(chooser.includes(`title: "${title}"`));
   for (const symbol of ["Q", "A", "L", "R"]) assert.ok(chooser.includes(`symbol: "${symbol}"`));
   assert.match(workspace, />Class learning<\/h2>/);
   assert.match(workspace, /value="ALL">All learning/);
@@ -56,7 +56,7 @@ test("Learning chooser and teacher workspace retain the requested labels and act
 });
 
 test("persisted LMS API scopes total-score validation and question rules to quizzes", () => {
-  assert.match(lmsApi, /input\.type === "QUIZ" \?\s*input\.quiz!\.questions\.map/);
+  assert.match(lmsApi, /input\.type === "QUIZ"\s*\?\s*input\.quiz!\.questions\.map/);
   assert.match(lmsApi, /if \(input\.type === "QUIZ"\)\s*\{\s*preparedQuestions\.forEach\(validateQuizQuestion\)/);
   assert.match(lmsApi, /validateActivityTotalPoints\(input\.type, preparedQuestions\)/);
   assert.match(lmsApi, /validateLessonDraft\(\s*input\.title/);
