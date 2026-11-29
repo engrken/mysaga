@@ -186,11 +186,16 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
             status: "SUBMITTED"
           },
           orderBy: { attemptNumber: "asc" },
-          select: { scoreRaw: true }
+          select: { scorePercent: true }
         });
-        const gradebookRawTotal = aggregateLmsQuizScore(
-          completedAttempts.map(row => row.scoreRaw ?? 0),
+        const gradebookPercent = aggregateLmsQuizScore(
+          completedAttempts.map(row => row.scorePercent ?? 0),
           access.quiz.gradingMethod
+        );
+        const assessmentMaxScore = access.activity.assessment?.maxScore ?? grade.scoreMax;
+        const gradebookRawTotal = normalizeAssessmentRawPoints(
+          gradebookPercent * assessmentMaxScore / 100,
+          assessmentMaxScore
         );
         await tx.score.upsert({
           where: { enrollmentId_assessmentId: {
@@ -200,9 +205,9 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
           create: {
             enrollmentId: access.enrollment.id,
             assessmentId: currentActivity.assessmentId,
-            points: normalizeAssessmentRawPoints(gradebookRawTotal, grade.scoreMax)
+            points: gradebookRawTotal
           },
-          update: { points: normalizeAssessmentRawPoints(gradebookRawTotal, grade.scoreMax), remark: null }
+          update: { points: gradebookRawTotal, remark: null }
         });
       }
       return { attempt: updated, manualQuestionCount: grade.manualQuestionCount };
