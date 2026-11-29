@@ -430,6 +430,7 @@ export function LmsStudentActivities({
           startedAt: activeQuiz.attempt.startedAt,
           remainingSeconds: activeQuiz.attempt.remainingSeconds,
           resumeIndex: activeQuiz.attempt.settings.preventBacktracking ? activeQuiz.attempt.lastQuestionIndex : 0,
+          preventBacktracking: activeQuiz.attempt.settings.preventBacktracking,
           initialAnswers: activeQuiz.attempt.responses as unknown as QuizAnswerMap,
           onSaveAnswer: saveAnswer,
           onSubmit: submitQuiz
