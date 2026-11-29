@@ -45,9 +45,14 @@ test("Learning chooser and teacher workspace retain the requested labels and act
   assert.match(workspace, />Add learning<\/button>/);
   assert.match(workspace, />Edit draft<\/button>/);
   assert.match(workspace, />Publish activity<\/button>/);
-  assert.match(workspace, /styles\.studioFullscreen/);
+  assert.match(workspace, /const studioActive = formOpen/);
+  assert.match(workspace, /if \(studioActive\)/);
   assert.match(quizWorkspace, /styles\.studioFullscreen/);
   assert.match(lessonWorkspace, /styles\.studioFullscreen/);
+  const studioCss = read("../src/components/lms/lms-workspace.module.css");
+  assert.match(studioCss, /\.studioFullscreen\s*\{/);
+  assert.match(studioCss, /position: fixed/);
+  assert.match(studioCss, /z-index: 1090/);
 });
 
 test("persisted LMS API scopes total-score validation and question rules to quizzes", () => {
