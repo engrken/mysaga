@@ -225,7 +225,8 @@ export function QuizBuilderWorkspace({
   initialPreview = false,
   previewOnly = false,
   onClose,
-  onSave
+  onSave,
+  onTitleChange
 }: {
   title: string;
   initialQuestions?: QuizQuestion[];
@@ -234,8 +235,10 @@ export function QuizBuilderWorkspace({
   initialPreview?: boolean;
   previewOnly?: boolean;
   onClose: () => void;
-  onSave: (input: { questions: QuizQuestion[]; settings: QuizSettings; publish: boolean }) => Promise<void>;
+  onTitleChange?: (title: string) => void;
+  onSave: (input: { title: string; questions: QuizQuestion[]; settings: QuizSettings; publish: boolean }) => Promise<void>;
 }) {
+  const [quizTitle, setQuizTitle] = useState(title);
   const [questions, setQuestions] = useState<QuizQuestion[]>(() =>
     initialQuestions?.length ? initialQuestions : [createEmptyQuestion("SINGLE_CHOICE", 1)]);
   const [settings, setSettings] = useState<QuizSettings>(() => ({
@@ -251,6 +254,14 @@ export function QuizBuilderWorkspace({
 
   async function save(publish: boolean) {
     if (saving) return;
+    if (!quizTitle.trim()) {
+      setDialog({
+        variant: "error",
+        title: "Quiz could not be saved",
+        message: "Enter a quiz title before saving."
+      });
+      return;
+    }
     const scoreValidation = validateActivityTotalPoints("QUIZ", questions);
     if (!scoreValidation.valid) {
       setDialog({
@@ -271,7 +282,7 @@ export function QuizBuilderWorkspace({
     setSaving(true);
     setDialog(null);
     try {
-      await onSave({ questions, settings, publish });
+      await onSave({ title: quizTitle.trim(), questions, settings, publish });
       setDialog({
         variant: "success",
         title: publish ? "Quiz published" : "Quiz draft saved",
@@ -293,25 +304,41 @@ export function QuizBuilderWorkspace({
   if (preview) {
     return <div className={`${styles.workspace} ${styles.studioFullscreen}`}>
       <div className="d-flex justify-content-between align-items-center gap-2 mb-3">
-        <div><p className="lms-eyebrow mb-1">STUDENT PREVIEW</p><h3 className="h5 mb-0">{title}</h3></div>
+        <div><p className="lms-eyebrow mb-1">STUDENT PREVIEW</p><h3 className="h5 mb-0">{quizTitle}</h3></div>
         <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => previewOnly ? onClose() : setPreview(false)}>
           {previewOnly ? "Close preview" : "← Back to builder"}
         </button>
       </div>
-      <QuizStudentTemplate title={title} questions={questions} settings={settings} onExit={() => previewOnly ? onClose() : setPreview(false)} />
+      <QuizStudentTemplate title={quizTitle} questions={questions} settings={settings} onExit={() => previewOnly ? onClose() : setPreview(false)} />
     </div>;
   }
 
   return (
     <div className={`${styles.workspace} ${styles.studioFullscreen}`}>
       <div className="lms-studio-shell">
-        <div className="lms-studio-header">
-          <div>
+        <div className="lms-studio-header lms-quiz-studio-header">
+          <div className="lms-quiz-header-main">
             <p className="lms-eyebrow mb-1">{isEditing ? "EDIT QUIZ" : "CREATE QUIZ"}</p>
-            <h3 className="h5 mb-0">{title || "Untitled quiz"}</h3>
-            <small className="text-secondary">{questions.length} question(s) · {questionPoints.toFixed(1)} total points</small>
+            <input
+              type="text"
+              aria-label="Quiz title"
+              value={quizTitle}
+              onChange={event => {
+                setQuizTitle(event.target.value);
+                onTitleChange?.(event.target.value);
+              }}
+              placeholder="Enter quiz title..."
+              maxLength={120}
+              required
+              className="lms-quiz-title-input"
+            />
+            <div className="d-flex flex-wrap align-items-center gap-2 mt-2">
+              <span className="badge text-bg-secondary">{questions.length} question(s)</span>
+              <span className="badge text-bg-primary">{questionPoints.toFixed(1)} total points</span>
+              <small className="text-secondary">Title is shown to enrolled students.</small>
+            </div>
           </div>
-          <div className="d-flex gap-2 flex-wrap">
+          <div className="lms-quiz-header-actions d-flex gap-2 flex-wrap">
             <button type="button" className="btn btn-outline-secondary btn-sm" onClick={onClose} disabled={saving}>Close editor</button>
             <button type="button" className="btn btn-outline-primary btn-sm" onClick={() => setPreview(true)}
               disabled={!questions.length || questions.some(question => !question.prompt.trim())}>Preview student view →</button>
