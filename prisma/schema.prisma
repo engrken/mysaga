@@ -728,7 +728,7 @@ model LmsQuizQuestion {
   createdAt    DateTime            @default(now())
   updatedAt    DateTime            @updatedAt
   quiz         LmsQuiz             @relation(fields: [quizId], references: [id], onDelete: Cascade)
-  responses    LmsQuizResponse[]
+  responses    LmsQuizResponse[] @relation("LmsQuizResponseSourceQuestion")
 
   @@index([quizId, orderIndex])
 }
@@ -769,6 +769,7 @@ model LmsQuizResponse {
   id                 String            @id @default(cuid())
   attemptId          String
   questionId         String
+  sourceQuestionId   String?
   studentAnswerJson  Json?
   isCorrect          Boolean?
   pointsEarned       Float?
@@ -776,10 +777,11 @@ model LmsQuizResponse {
   answeredAt         DateTime          @default(now())
   updatedAt          DateTime          @updatedAt
   attempt            LmsQuizAttempt    @relation(fields: [attemptId], references: [id], onDelete: Cascade)
-  question           LmsQuizQuestion   @relation(fields: [questionId], references: [id], onDelete: Restrict)
+  sourceQuestion     LmsQuizQuestion? @relation("LmsQuizResponseSourceQuestion", fields: [sourceQuestionId], references: [id], onDelete: SetNull)
 
   @@unique([attemptId, questionId])
   @@index([questionId])
+  @@index([sourceQuestionId])
 }
 
 enum GoogleChatSyncStatus {
