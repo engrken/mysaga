@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { activityHeaders } from "@/lib/class-activities";
 import { assertActivitiesWritable } from "@/lib/activity-feature-flags";
 import {
+  aggregateLmsQuizScore,
   gradeLmsQuestion,
   LmsQuizEngineError,
   resolveLmsQuizRuntimeSettings,
@@ -149,6 +150,20 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       });
 
       if (!attempt.quiz.activity.practice && attempt.quiz.activity.assessmentId && attempt.enrollmentId) {
+        const completedAttempts = await tx.lmsQuizAttempt.findMany({
+          where: {
+            quizId: attempt.quizId,
+            studentId: attempt.studentId,
+            enrollmentId: attempt.enrollmentId,
+            status: "SUBMITTED"
+          },
+          orderBy: { attemptNumber: "asc" },
+          select: { scoreRaw: true }
+        });
+        const gradebookRawTotal = aggregateLmsQuizScore(
+          completedAttempts.map(row => row.scoreRaw ?? 0),
+          attempt.quiz.gradingMethod
+        );
         await tx.score.upsert({
           where: { enrollmentId_assessmentId: {
             enrollmentId: attempt.enrollmentId,
@@ -157,9 +172,9 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
           create: {
             enrollmentId: attempt.enrollmentId,
             assessmentId: attempt.quiz.activity.assessmentId,
-            points: raw
+            points: gradebookRawTotal
           },
-          update: { points: raw, remark: null }
+          update: { points: gradebookRawTotal, remark: null }
         });
       }
       await tx.auditEvent.create({
