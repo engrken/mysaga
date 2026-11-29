@@ -117,7 +117,7 @@ type LmsPersistedActivity = {
       fileUrl: string | null;
       storageProvider: StorageProvider;
       fileType: string;
-      fileSize: bigint | number;
+      fileSize: number;
     }>;
   }) | null;
 };
@@ -302,6 +302,16 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
     const interval = setInterval(() => setClockNow(Date.now()), 30_000);
     return () => { clearTimeout(firstTick); clearInterval(interval); };
   }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    request(`/api/lms/classes/${encodeURIComponent(subjectId)}/activities`, undefined, controller.signal)
+      .then(data => setLmsModules(data.modules ?? []))
+      .catch(error => {
+        if (!controller.signal.aborted) setFailure(error.message);
+      });
+    return () => controller.abort();
+  }, [subjectId, revision]);
 
   useEffect(() => {
     const controller = new AbortController();
