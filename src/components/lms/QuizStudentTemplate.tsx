@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { CSSProperties, MouseEvent } from "react";
+import type { MouseEvent } from "react";
 import {
   drawQuestionPool,
   scoreQuiz,
@@ -287,9 +287,14 @@ export function QuizSummary({
         <h2 className="h4 mt-2 mb-1" id="lms-quiz-results-title">Your quiz results</h2>
         <p className="text-secondary mb-2">Passing score: {score.passed ? "achieved" : "not yet achieved"}</p>
         {attemptsLabel && <p className="small text-secondary mb-3">{attemptsLabel}</p>}
-        <div className="lms-result-gauge" style={{ "--score-angle": (score.percentage * 3.6) + "deg" } as CSSProperties}>
-          <strong>{score.percentage}%</strong>
-        </div>
+        <svg className="lms-result-gauge-svg" viewBox="0 0 120 120" role="img" aria-label={"Quiz score " + score.percentage + " percent"}>
+          <circle cx="60" cy="60" r="52" fill="none" stroke="#e2e8f0" strokeWidth="10" />
+          <circle cx="60" cy="60" r="52" fill="none" stroke="#3955d5" strokeWidth="10"
+            strokeLinecap="round" strokeDasharray={2 * Math.PI * 52}
+            strokeDashoffset={2 * Math.PI * 52 * (1 - score.percentage / 100)}
+            transform="rotate(-90 60 60)" />
+          <text x="60" y="66" textAnchor="middle" fontSize="20" fontWeight="750" fill="#1e293b">{score.percentage}%</text>
+        </svg>
         <p className="h5 mt-3 mb-0">{score.earnedPoints} / {score.maximumPoints} points</p>
         {score.manualGradeCount > 0 && <p className="small text-info mt-2">{score.manualGradeCount} response(s) still need teacher grading.</p>}
       </div>
