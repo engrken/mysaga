@@ -849,7 +849,7 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
         </button>
       </div>
     </form>}
-    {formOpen && !featureReadOnly && <form className="border rounded p-3 mb-3 d-grid gap-3" onSubmit={saveDraft}>
+    {formOpen && (!featureReadOnly || lmsPreviewOnly) && <form className="border rounded p-3 mb-3 d-grid gap-3" onSubmit={saveDraft}>
       <h3 className="h6 mb-0">{draft.kind === "QUIZ"
         ? (editingLms ? "Edit Quiz" : editing ? "Edit legacy Quiz" : "Create Quiz")
         : draft.kind === "LESSON"

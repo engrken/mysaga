@@ -280,7 +280,7 @@ export function QuizBuilderWorkspace({
           {previewOnly ? "Close preview" : "← Back to builder"}
         </button>
       </div>
-      <QuizStudentTemplate title={title} questions={questions} settings={settings} onExit={() => setPreview(false)} />
+      <QuizStudentTemplate title={title} questions={questions} settings={settings} onExit={() => previewOnly ? onClose() : setPreview(false)} />
     </div>;
   }
 
