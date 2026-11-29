@@ -35,6 +35,38 @@ export const STUDENT_PORTAL_ACCENTS: Record<StudentAccent, { label: string; colo
   rose: { label: "Rose", color: "#e16f91" }
 };
 
+/**
+ * One-tap combinations of the existing theme, wallpaper and accent options.
+ * Applying a look never touches module visibility, layout mode or window positions.
+ */
+export type StudentLookId = "calm-focus" | "sunrise-study" | "warm-cafe" | "fresh-mint" | "night-owl";
+export type StudentLook = {
+  id: StudentLookId;
+  label: string;
+  theme: StudentGlassTheme;
+  wallpaper: Exclude<StudentWallpaper, "custom">;
+  accent: StudentAccent;
+};
+
+export const STUDENT_PORTAL_LOOKS: readonly StudentLook[] = [
+  { id: "calm-focus", label: "Calm Focus", theme: "light-glass", wallpaper: "silk", accent: "ocean" },
+  { id: "sunrise-study", label: "Sunrise Study", theme: "light-glass", wallpaper: "sunlit", accent: "amber" },
+  { id: "warm-cafe", label: "Warm Café", theme: "light-glass", wallpaper: "cafe", accent: "rose" },
+  { id: "fresh-mint", label: "Fresh Mint", theme: "light-glass", wallpaper: "mesh", accent: "emerald" },
+  { id: "night-owl", label: "Night Owl", theme: "dark-glass", wallpaper: "mesh", accent: "violet" }
+];
+
+export function findActiveStudentLook(preferences: Pick<StudentPortalPreferences, "theme" | "wallpaper" | "accent">): StudentLook | null {
+  return STUDENT_PORTAL_LOOKS.find(look =>
+    look.theme === preferences.theme && look.wallpaper === preferences.wallpaper && look.accent === preferences.accent
+  ) ?? null;
+}
+
+/** Wallpapers are painted by Light Glass and Midnight Glass; Classic is intentionally a flat surface. */
+export function studentThemeSupportsWallpaper(theme: StudentGlassTheme) {
+  return theme !== "classic";
+}
+
 export type StudentAttendanceSummary = {
   absent: number;
   present: number;
@@ -94,10 +126,14 @@ export function mergeStudentPortalPreferences(value: unknown): StudentPortalPref
       y: coordinate((raw as Partial<StudentModulePosition>).y, 0)
     };
   };
+  const customBackgroundUrl = typeof input.customBackgroundUrl === "string" ? safeStudentBackgroundUrl(input.customBackgroundUrl) : "";
+  const savedWallpaper = isOneOf(input.wallpaper, ["sunlit", "cafe", "silk", "mesh", "none", "custom"]) ? input.wallpaper : STUDENT_PORTAL_DEFAULTS.wallpaper;
+  // A "custom" wallpaper without a usable HTTPS image would render as an empty backdrop, so fall back to the default.
+  const wallpaper: StudentWallpaper = savedWallpaper === "custom" && !customBackgroundUrl ? STUDENT_PORTAL_DEFAULTS.wallpaper : savedWallpaper;
   return {
     theme: isOneOf(input.theme, ["light-glass", "dark-glass", "classic"]) ? input.theme : STUDENT_PORTAL_DEFAULTS.theme,
-    wallpaper: isOneOf(input.wallpaper, ["sunlit", "cafe", "silk", "mesh", "none", "custom"]) ? input.wallpaper : STUDENT_PORTAL_DEFAULTS.wallpaper,
-    customBackgroundUrl: typeof input.customBackgroundUrl === "string" ? safeStudentBackgroundUrl(input.customBackgroundUrl) : "",
+    wallpaper,
+    customBackgroundUrl,
     accent: isOneOf(input.accent, ["ocean", "emerald", "violet", "amber", "rose"]) ? input.accent : STUDENT_PORTAL_DEFAULTS.accent,
     layout: isOneOf(input.layout, ["snapped", "freeform"]) ? input.layout : STUDENT_PORTAL_DEFAULTS.layout,
     modules: {

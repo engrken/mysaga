@@ -1,0 +1,35 @@
+/*
+ * Student wallpaper tokens.
+ *
+ * Light Glass wallpapers already exist in globals.css (portal) and DemoWorkspace.module.css (demo);
+ * the --saga-wp-*-light values below mirror them so the customizer preview and tiles match exactly.
+ *
+ * Midnight Glass previously had NO rules for the four preset wallpapers, so choosing one in that theme
+ * changed nothing. The rules at the bottom of this file add them. They only target preset wallpapers
+ * (never "custom"), and carry a higher specificity than the existing Midnight base rule.
+ */
+:root {
+  --saga-wp-sunlit-light: radial-gradient(ellipse at 10% 7%, rgba(255, 220, 158, .48), transparent 43%), linear-gradient(135deg, #f7f0e5, #eef4f8 55%, #e6eff5);
+  --saga-wp-cafe-light: radial-gradient(ellipse at 15% 9%, rgba(175, 127, 94, .24), transparent 42%), radial-gradient(ellipse at 86% 13%, rgba(218, 185, 137, .24), transparent 40%), linear-gradient(135deg, #eae4df, #f4f0eb 50%, #e6edf0);
+  --saga-wp-silk-light: linear-gradient(132deg, #fbfcff, #e9edf6 48%, #f8f9fc);
+  --saga-wp-mesh-light: radial-gradient(at 12% 18%, rgba(111, 168, 255, .28), transparent 42%), radial-gradient(at 80% 14%, rgba(197, 155, 255, .24), transparent 40%), radial-gradient(at 75% 85%, rgba(112, 218, 202, .16), transparent 38%), linear-gradient(135deg, #edf3fc, #f7f8fd);
+  --saga-wp-none-light: linear-gradient(135deg, #f1f5fb, #f7f9fc);
+
+  --saga-wp-sunlit-dark: radial-gradient(ellipse at 12% 8%, rgba(255, 176, 92, .30), transparent 40%), radial-gradient(ellipse at 88% 22%, rgba(54, 114, 180, .30), transparent 38%), linear-gradient(135deg, #0d1726 0%, #162338 54%, #0e1a2b 100%);
+  --saga-wp-cafe-dark: radial-gradient(ellipse at 14% 10%, rgba(196, 134, 92, .30), transparent 40%), radial-gradient(ellipse at 88% 16%, rgba(214, 176, 120, .16), transparent 38%), linear-gradient(135deg, #171420 0%, #1f1b26 50%, #12192a 100%);
+  --saga-wp-silk-dark: linear-gradient(132deg, #0c1422 0%, #1a2638 48%, #0d1624 100%);
+  --saga-wp-mesh-dark: radial-gradient(at 12% 18%, rgba(75, 130, 230, .42), transparent 42%), radial-gradient(at 80% 14%, rgba(150, 105, 230, .32), transparent 40%), radial-gradient(at 75% 85%, rgba(60, 185, 170, .20), transparent 38%), linear-gradient(135deg, #0b1626, #101c31);
+  --saga-wp-none-dark: linear-gradient(135deg, #0b1728 0%, #14243a 52%, #0e1a2c 100%);
+}
+
+/* Real student portal */
+.portal-layout[data-saga-role="student"][data-student-glass-theme="dark-glass"][data-student-wallpaper="sunlit"] .main-area { background: var(--saga-wp-sunlit-dark); }
+.portal-layout[data-saga-role="student"][data-student-glass-theme="dark-glass"][data-student-wallpaper="cafe"] .main-area { background: var(--saga-wp-cafe-dark); }
+.portal-layout[data-saga-role="student"][data-student-glass-theme="dark-glass"][data-student-wallpaper="silk"] .main-area { background: var(--saga-wp-silk-dark); }
+.portal-layout[data-saga-role="student"][data-student-glass-theme="dark-glass"][data-student-wallpaper="mesh"] .main-area { background: var(--saga-wp-mesh-dark); }
+
+/* Practice demo shell (a <main> carrying the same data attributes) */
+main[data-student-glass-theme="dark-glass"][data-student-wallpaper="sunlit"]:not(.portal-layout) { background: var(--saga-wp-sunlit-dark); }
+main[data-student-glass-theme="dark-glass"][data-student-wallpaper="cafe"]:not(.portal-layout) { background: var(--saga-wp-cafe-dark); }
+main[data-student-glass-theme="dark-glass"][data-student-wallpaper="silk"]:not(.portal-layout) { background: var(--saga-wp-silk-dark); }
+main[data-student-glass-theme="dark-glass"][data-student-wallpaper="mesh"]:not(.portal-layout) { background: var(--saga-wp-mesh-dark); }
