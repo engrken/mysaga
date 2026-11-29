@@ -38,6 +38,7 @@ function answers(value: unknown): Record<string, unknown> {
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
   const teacher = await requireRole("TEACHER");
   if (!teacher) return error("Unauthorized.", 401);
+  if (teacher.isDemo) return error("Demo teacher accounts cannot grade quiz attempts.", 423);
   if (!assertActivitiesWritable("teacher") || activitiesExplorationOnly || !assertActivitiesActionAllowed("grade")) {
     return error("LMS grading is disabled while Activities are read-only or in exploration mode.", 423);
   }
