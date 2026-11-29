@@ -157,7 +157,16 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       });
 
       if (!attempt.quiz.activity.practice && attempt.quiz.activity.assessmentId && attempt.enrollmentId) {
-        const completedAttempts = await tx.lmsQuizAttempt.findMany({
+        const pendingManualAttempts = await tx.lmsQuizAttempt.count({
+          where: {
+            quizId: attempt.quizId,
+            studentId: attempt.studentId,
+            enrollmentId: attempt.enrollmentId,
+            status: "NEEDS_MANUAL_GRADING"
+          }
+        });
+        if (pendingManualAttempts === 0) {
+          const completedAttempts = await tx.lmsQuizAttempt.findMany({
           where: {
             quizId: attempt.quizId,
             studentId: attempt.studentId,
@@ -172,18 +181,19 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
           aggregateLmsQuizGradebookPoints(completedAttempts, attempt.quiz.gradingMethod, assessmentMaxScore),
           assessmentMaxScore
         );
-        await tx.score.upsert({
-          where: { enrollmentId_assessmentId: {
-            enrollmentId: attempt.enrollmentId,
-            assessmentId: attempt.quiz.activity.assessmentId
-          } },
-          create: {
-            enrollmentId: attempt.enrollmentId,
-            assessmentId: attempt.quiz.activity.assessmentId,
-            points: gradebookRawTotal
-          },
-          update: { points: gradebookRawTotal, remark: null }
-        });
+          await tx.score.upsert({
+            where: { enrollmentId_assessmentId: {
+              enrollmentId: attempt.enrollmentId,
+              assessmentId: attempt.quiz.activity.assessmentId
+            } },
+            create: {
+              enrollmentId: attempt.enrollmentId,
+              assessmentId: attempt.quiz.activity.assessmentId,
+              points: gradebookRawTotal
+            },
+            update: { points: gradebookRawTotal, remark: null }
+          });
+        }
       }
       await tx.auditEvent.create({
         data: {
