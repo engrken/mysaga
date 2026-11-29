@@ -35,7 +35,11 @@ const inputSchema = z.discriminatedUnion("action", [
     releaseAnswers: z.boolean().optional(),
     lessonPages: z.array(z.unknown()).max(50).optional()
   }),
-  z.object({ action: z.enum(["open", "close"]), subjectId: id, activityId: id }),
+  z.object({ action: z.literal("open"), subjectId: id, activityId: id,
+    publishAt: z.iso.datetime({ offset: true }).nullable().optional() }),
+  z.object({ action: z.literal("reschedule"), subjectId: id, activityId: id,
+    publishAt: z.iso.datetime({ offset: true }).nullable() }),
+  z.object({ action: z.literal("close"), subjectId: id, activityId: id }),
   z.object({ action: z.literal("grade"), subjectId: id, activityId: id, submissionId: id,
     points: z.number().min(0).max(100000), feedback: z.string().trim().max(4000) }),
   z.object({ action: z.literal("offline-grade"), subjectId: id, activityId: id, enrollmentId: id,
@@ -49,7 +53,7 @@ const reply = (body: unknown, status = 200) => NextResponse.json(body, { status,
 const error = (message: string, status = 400) => reply({ error: message }, status);
 const activityFields = {
   id: true, title: true, kind: true, instructions: true, topic: true, categoryId: true, assessmentId: true,
-  status: true, questions: true, materialUrl: true, availableAt: true, practice: true, maxScore: true, itemWeight: true, dueAt: true,
+  status: true, questions: true, materialUrl: true, publishAt: true, availableAt: true, practice: true, maxScore: true, itemWeight: true, dueAt: true,
   timeLimitMinutes: true, attemptsAllowed: true, gradingMethod: true, releaseGrade: true, releaseAnswers: true, lessonPages: true,
   _count: { select: { submissions: true } }
 } as const;
@@ -141,7 +145,7 @@ export async function POST(request: Request) {
   const parsed = inputSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return error("Check the activity settings and try again.");
   const input = parsed.data;
-  if (input.action === "open" && !assertActivitiesPublishEnabled()) {
+  if ((input.action === "open" || input.action === "reschedule") && !assertActivitiesPublishEnabled()) {
     return error("Publishing is disabled during exploration mode.", 423);
   }
   if (!assertActivitiesActionAllowed(input.action)) {
@@ -172,8 +176,25 @@ export async function POST(request: Request) {
 
     if (input.action === "close") {
       if (activity?.status !== "OPEN") return error("Open the activity before closing it.", 409);
-      await tx.classActivity.update({ where: { id: activity.id }, data: activity.kind === "RESOURCE" ? { status: "DRAFT", openedAt: null } : { status: "CLOSED" } });
+      if (activity.publishAt && activity.publishAt > new Date()) return error("Change or publish the scheduled activity before closing it.", 409);
+      await tx.classActivity.update({ where: { id: activity.id }, data: activity.kind === "RESOURCE" ? { status: "DRAFT", openedAt: null, publishAt: null } : { status: "CLOSED" } });
       return reply({ ok: true });
+    }
+    if (input.action === "reschedule" && activity) {
+      const now = new Date();
+      if (activity.status !== "OPEN" || !activity.publishAt || activity.publishAt <= now) {
+        return error("Only an activity awaiting scheduled publication can be rescheduled.", 409);
+      }
+      const submissions = await tx.activitySubmission.count({ where: { activityId: activity.id } });
+      const attempts = await tx.quizAttempt.count({ where: { activityId: activity.id } });
+      if (submissions || attempts) return error("This scheduled activity already has student work and can no longer be rescheduled.", 409);
+      const publishAt = input.publishAt ? new Date(input.publishAt) : null;
+      if (publishAt && publishAt <= now) return error("Choose a future publication time or publish now.");
+      if (activity.dueAt && activity.dueAt <= (publishAt ?? now)) return error("Publication must be scheduled before the activity deadline.");
+      await tx.classActivity.update({ where: { id: activity.id }, data: { publishAt } });
+      await tx.auditEvent.create({ data: { actorId: teacher.id, entity: "activity", entityId: activity.id,
+        action: publishAt ? "rescheduled class activity publication" : "published scheduled class activity immediately" } });
+      return reply({ ok: true, publishAt });
     }
     if (input.action === "open" && activity?.status === "OPEN") return reply({ ok: true, assessmentId: activity.assessmentId });
     if (locked[0].gradeStatus !== "DRAFT") return error("Recall the class record to draft before making this change.", 409);
@@ -224,7 +245,10 @@ export async function POST(request: Request) {
     }
     if (input.action === "open" && activity) {
       if (activity.status !== "DRAFT") return error("This activity is already closed.", 409);
-      if (activity.dueAt && activity.dueAt <= new Date()) return error("Choose a deadline in the future.");
+      const now = new Date();
+      const publishAt = input.publishAt ? new Date(input.publishAt) : null;
+      if (publishAt && publishAt <= now) return error("Choose a future publication time or publish now.");
+      if (activity.dueAt && activity.dueAt <= (publishAt ?? now)) return error("Publication must be scheduled before the activity deadline.");
       if (activity.kind === "QUIZ" && !quizSnapshotSchema.parse(activity.questions).length) {
         return error("Add at least one question before opening the quiz.");
       }
@@ -252,9 +276,10 @@ export async function POST(request: Request) {
         assessmentId = assessment.id;
       }
       await tx.classActivity.update({ where: { id: activity.id },
-        data: { status: "OPEN", openedAt: new Date(), assessmentId } });
-      await tx.auditEvent.create({ data: { actorId: teacher.id, entity: "activity", entityId: activity.id, action: "opened class activity" } });
-      return reply({ ok: true, assessmentId });
+        data: { status: "OPEN", openedAt: now, publishAt, assessmentId } });
+      await tx.auditEvent.create({ data: { actorId: teacher.id, entity: "activity", entityId: activity.id,
+        action: publishAt ? "scheduled class activity publication" : "published class activity" } });
+      return reply({ ok: true, assessmentId, publishAt });
     }
     if (input.action === "offline-grade" && activity) {
       if (activity.kind !== "ASSIGNMENT" || activity.status === "DRAFT") return error("This assignment cannot receive an offline grade.");
