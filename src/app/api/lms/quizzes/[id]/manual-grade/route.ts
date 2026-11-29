@@ -3,7 +3,7 @@ import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { activityHeaders } from "@/lib/class-activities";
-import { assertActivitiesWritable } from "@/lib/activity-feature-flags";
+import { activitiesExplorationOnly, assertActivitiesActionAllowed, assertActivitiesWritable } from "@/lib/activity-feature-flags";
 import {
   aggregateLmsQuizScore,
   gradeLmsQuestion,
@@ -37,7 +37,9 @@ function answers(value: unknown): Record<string, unknown> {
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
   const teacher = await requireRole("TEACHER");
   if (!teacher) return error("Unauthorized.", 401);
-  if (!assertActivitiesWritable("teacher")) return error("LMS grading is disabled while Activities are read-only.", 423);
+  if (!assertActivitiesWritable("teacher") || activitiesExplorationOnly || !assertActivitiesActionAllowed("grade")) {
+    return error("LMS grading is disabled while Activities are read-only or in exploration mode.", 423);
+  }
 
   const parsed = inputSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return error("Enter a valid score for each written-answer question.");
