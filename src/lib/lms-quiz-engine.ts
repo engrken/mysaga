@@ -674,3 +674,28 @@ export function aggregateLmsQuizScore(
   else value = Math.max(...scores);
   return Math.round((value + Number.EPSILON) * 100) / 100;
 }
+
+
+export function aggregateLmsQuizGradebookPoints(
+  attempts: Array<{ scoreRaw: number | null; scoreMax: number | null }>,
+  method: "HIGHEST" | "AVERAGE" | "FIRST" | "LAST" | string,
+  assessmentMaxScore: number
+) {
+  if (!Number.isFinite(assessmentMaxScore) || assessmentMaxScore <= 0) {
+    throw new LmsQuizEngineError("The linked gradebook assessment maximum is invalid.", 500);
+  }
+  const normalized = attempts.map(attempt => {
+    if (attempt.scoreRaw === null || attempt.scoreMax === null ||
+        !Number.isFinite(attempt.scoreRaw) || !Number.isFinite(attempt.scoreMax) || attempt.scoreMax <= 0) {
+      throw new LmsQuizEngineError("A completed quiz attempt has invalid raw score data.", 500);
+    }
+    return attempt.scoreRaw / attempt.scoreMax * assessmentMaxScore;
+  });
+  if (!normalized.length) return 0;
+  let value: number;
+  if (method === "FIRST") value = normalized[0];
+  else if (method === "LAST") value = normalized[normalized.length - 1];
+  else if (method === "AVERAGE") value = normalized.reduce((sum, score) => sum + score, 0) / normalized.length;
+  else value = Math.max(...normalized);
+  return Math.round((value + Number.EPSILON) * 100) / 100;
+}
