@@ -195,7 +195,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       return { attempt: updated, feedback: input.feedback };
     });
 
-    if ("failure" in result) return error(result.failure, result.status);
+    if ("failure" in result && result.failure) return error(result.failure, result.status ?? 400);
     return json({ ok: true, attempt: result.attempt, message: "Written responses graded and the official class score updated." });
   } catch (cause) {
     if (cause instanceof LmsQuizEngineError) return error(cause.message, cause.statusCode);
