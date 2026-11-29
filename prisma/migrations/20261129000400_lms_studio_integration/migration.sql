@@ -18,3 +18,5 @@ ALTER TABLE "LmsLessonAttachment"
   ADD COLUMN "storageProvider" "StorageProvider" NOT NULL DEFAULT 'CLOUDFLARE_R2';
 
 ALTER TABLE "LmsLesson" ADD COLUMN "videoPosterUrl" VARCHAR(2048);
+
+ALTER TABLE "LmsQuiz" ADD COLUMN "gradingMethod" TEXT NOT NULL DEFAULT 'HIGHEST';
