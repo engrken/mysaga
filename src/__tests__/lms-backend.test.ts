@@ -103,6 +103,10 @@ test("empty responses are skipped and do not receive a negative-marking penalty"
   const result = gradeLmsQuestion(q, "", 1);
   assert.equal(result.skipped, true);
   assert.equal(result.pointsEarned, 0);
+  const blanks = question("blank-skip", "FILL_BLANK", 3, { correctAnswers: ["one", "two"] });
+  const emptyBlanks = gradeLmsQuestion({ ...blanks, prompt: "Value {dash} and {dash}" }, ["", ""], 1);
+  assert.equal(emptyBlanks.skipped, true);
+  assert.equal(emptyBlanks.pointsEarned, 0);
 });
 
 test("student payload omits answer keys and only includes explanation for instant feedback mode", () => {
