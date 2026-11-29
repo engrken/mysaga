@@ -26,6 +26,7 @@ const error = (message: string, status = 400) => reply({ error: message }, statu
 export async function POST(request: Request, context: { params: Promise<{ classId: string }> }) {
   const teacher = await requireRole("TEACHER");
   if (!teacher) return error("Unauthorized.", 401);
+  if (teacher.isDemo) return error("Demo teacher accounts cannot upload lesson files.", 423);
   if (!assertActivitiesWritable("teacher")) {
     return error("LMS lesson uploads are disabled while Activities are in read-only mode.", 423);
   }
