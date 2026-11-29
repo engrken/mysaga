@@ -266,6 +266,7 @@ export async function GET(_request: Request, context: { params: Promise<{ classI
 export async function POST(request: Request, context: { params: Promise<{ classId: string }> }) {
   const teacher = await requireRole("TEACHER");
   if (!teacher) return error("Unauthorized.", 401);
+  if (teacher.isDemo) return error("Demo teacher accounts are read-only.", 423);
   if (!assertActivitiesWritable("teacher")) {
     return error("LMS editing is disabled while Activities are in read-only mode.", 423);
   }
