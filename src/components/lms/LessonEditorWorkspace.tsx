@@ -213,11 +213,13 @@ export function LessonAttachmentUploader({
 export function LessonEditorWorkspace({
   classId,
   title,
+  initialLesson,
   onClose,
   onSave
 }: {
   classId: string;
   title: string;
+  initialLesson?: LessonDocument;
   onClose: () => void;
   onSave: (lesson: LessonDocument, publish: boolean) => Promise<void>;
 }) {
@@ -225,7 +227,7 @@ export function LessonEditorWorkspace({
   const [preview, setPreview] = useState(false);
   const [saving, setSaving] = useState(false);
   const [dialog, setDialog] = useState<{ variant: "success" | "error"; title: string; message: string } | null>(null);
-  const [lesson, setLesson] = useState<LessonDocument>(() => ({
+  const [lesson, setLesson] = useState<LessonDocument>(() => initialLesson ?? ({
     ...createEmptyLesson(),
     title: title || "New lesson",
     slug: (title || "new-lesson").toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")
