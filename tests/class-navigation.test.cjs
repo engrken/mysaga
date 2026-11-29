@@ -122,9 +122,9 @@ test("CLASS_SECTIONS follows the nine-tab Class Workspace navigation order", () 
 
 test("Class Workspace renders exactly nine tabs with the required labels and section keys", () => {
   const portal = fs.readFileSync(path.join(__dirname, "../src/components/Portal.tsx"), "utf8");
-  const nav = portal.match(/<nav className="class-section-tabs"[^>]*>[\\s\\S]*?<\\/nav>/)?.[0];
+  const nav = portal.match(/<nav className="class-section-tabs"[^>]*>[\s\S]*?<\/nav>/)?.[0];
   assert.ok(nav, "Class Workspace navigation should be present");
-  const labels = [...nav.matchAll(/<button\\b[^>]*>([\\s\\S]*?)<\\/button>/g)]
+  const labels = [...nav.matchAll(/<button\b[^>]*>([\s\S]*?)<\/button>/g)]
     .map(([, label]) => label.replace(/<[^>]*>/g, "").replaceAll("&amp;", "&").trim());
   assert.deepEqual(labels, [
     "Class Roll", "Learning Management", "Grading Setup", "Assessment Items",
@@ -137,7 +137,7 @@ test("Class Workspace renders exactly nine tabs with the required labels and sec
   ]);
   for (const key of keys) assert.ok(portal.includes(`classSection === "${key}" &&`), `Missing section renderer for ${key}`);
   const styles = fs.readFileSync(path.join(__dirname, "../src/app/globals.css"), "utf8");
-  assert.match(styles, /\\.class-section-tabs\\{[^}]*flex-wrap:nowrap;[^}]*overflow-x:auto/);
-  assert.match(styles, /\\.class-section-tabs button\\{[^}]*white-space:nowrap/);
+  assert.match(styles, /\.class-section-tabs\{[^}]*flex-wrap:nowrap;[^}]*overflow-x:auto/);
+  assert.match(styles, /\.class-section-tabs button\{[^}]*white-space:nowrap/);
   assert.ok(styles.includes('.portal-layout[data-bs-theme="dark"] .class-section-tabs button.active{background:#263754;color:#9bb9ff}'));
 });
