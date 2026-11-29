@@ -2940,10 +2940,11 @@ export default function Portal({ user, initialPage = "overview", initialClassId 
             key={detail.id + (recentActivity?.subjectId === detail.id ? recentActivity.activityId : "")}
             subjectId={detail.id}
             categories={leafCategories(detail.categories).map(category => ({ id: category.id, label: categoryPath(category, detail.categories) }))}
-            locked={detail.gradeStatus !== "DRAFT"}
+            gradeStatus={detail.gradeStatus}
             readOnly={user.isDemo}
             initialActivityId={recentActivity?.subjectId === detail.id ? recentActivity.activityId : undefined}
             onRecordChange={() => loadDetail(detail.id)}
+            onOpenFinalGrades={() => openClassSection("final")}
           />}
           {classSection === "announcements" && <TeacherClassAnnouncements key={detail.id} subjectId={detail.id} readOnly={user.isDemo} />}
           {classSection === "setup" && <>
