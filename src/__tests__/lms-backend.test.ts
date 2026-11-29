@@ -45,6 +45,16 @@ test("multiple choice applies fractional points and deducts for extra incorrect 
   assert.equal(result.pointsEarned, 1.5);
 });
 
+test("per-question negative marking overrides the quiz-wide factor", () => {
+  const q = question("override", "SINGLE_CHOICE", 4, {
+    options: [{ id: "a", label: "A" }, { id: "b", label: "B" }],
+    correctOptionIds: ["b"],
+    negativeMarking: 1.25
+  });
+  assert.equal(gradeLmsQuestion(q, "a", 0.5).pointsEarned, -1.25);
+  assert.equal(gradeLmsQuestion(q, "b", 0.5).pointsEarned, 4);
+});
+
 test("partial-credit setting can switch multi-part items to all-or-nothing scoring", () => {
   const q = question("partial-toggle", "MULTIPLE_CHOICE", 4, {
     options: ["a", "b", "c"].map(id => ({ id, label: id.toUpperCase() })),
