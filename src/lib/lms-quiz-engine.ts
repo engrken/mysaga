@@ -311,7 +311,8 @@ function round(value: number) {
 export function gradeLmsQuestion(
   question: LmsQuestionRecord,
   rawAnswer: unknown,
-  negativeMarkingFactor: number
+  negativeMarkingFactor: number,
+  partialCredit = true
 ): LmsQuestionGrade {
   const config = recordConfig(question.configJson);
   validateQuizQuestion(question);
@@ -349,7 +350,9 @@ export function gradeLmsQuestion(
       const matched = [...selected].filter(id => expected.has(id)).length;
       const wrong = [...selected].filter(id => !expected.has(id)).length;
       correct = matched === expected.size && wrong === 0;
-      earned = (expected.size ? matched / expected.size : 0) * question.points - wrong * deduction;
+      earned = partialCredit
+        ? (expected.size ? matched / expected.size : 0) * question.points - wrong * deduction
+        : correct ? question.points : -deduction;
       break;
     }
     case "FILL_BLANK": {
@@ -360,7 +363,9 @@ export function gradeLmsQuestion(
       const wrong = values.filter((value, index) => value.trim() && normalizeText(value, !!fillConfig.caseSensitive) !==
         normalizeText(fillConfig.correctAnswers[index] ?? "", !!fillConfig.caseSensitive)).length;
       correct = matches === fillConfig.correctAnswers.length;
-      earned = (matches / fillConfig.correctAnswers.length) * question.points - wrong * deduction;
+      earned = partialCredit
+        ? (matches / fillConfig.correctAnswers.length) * question.points - wrong * deduction
+        : correct ? question.points : -deduction;
       break;
     }
     case "MATCHING": {
@@ -371,7 +376,9 @@ export function gradeLmsQuestion(
       const wrong = Object.entries(pairs).filter(([leftId, rightId]) =>
         rightId && matchingConfig.correctPairs[leftId] !== rightId).length;
       correct = matches === entries.length;
-      earned = (entries.length ? matches / entries.length : 0) * question.points - wrong * deduction;
+      earned = partialCredit
+        ? (entries.length ? matches / entries.length : 0) * question.points - wrong * deduction
+        : correct ? question.points : -deduction;
       break;
     }
     case "ORDERING": {
@@ -380,7 +387,9 @@ export function gradeLmsQuestion(
       const matches = orderingConfig.correctOrder.filter((id, index) => values[index] === id).length;
       const wrong = values.length - matches;
       correct = matches === orderingConfig.correctOrder.length;
-      earned = (matches / orderingConfig.correctOrder.length) * question.points - wrong * deduction;
+      earned = partialCredit
+        ? (matches / orderingConfig.correctOrder.length) * question.points - wrong * deduction
+        : correct ? question.points : -deduction;
       break;
     }
     case "IMAGE_MARKING": {
@@ -396,7 +405,9 @@ export function gradeLmsQuestion(
       }).length;
       const wrong = remaining.length;
       correct = matches === imageConfig.markers.length && wrong === 0;
-      earned = (imageConfig.markers.length ? matches / imageConfig.markers.length : 0) * question.points - wrong * deduction;
+      earned = partialCredit
+        ? (imageConfig.markers.length ? matches / imageConfig.markers.length : 0) * question.points - wrong * deduction
+        : correct ? question.points : -deduction;
       break;
     }
     case "RANGE_SLIDER": {
@@ -426,10 +437,11 @@ export function gradeLmsQuiz(
   questions: LmsQuestionRecord[],
   answers: Record<string, unknown>,
   passThresholdPercent: number,
-  negativeMarkingFactor: number
+  negativeMarkingFactor: number,
+  partialCredit = true
 ): LmsQuizGrade {
   const questionGrades = questions.map(question =>
-    gradeLmsQuestion(question, answers[question.id], negativeMarkingFactor));
+    gradeLmsQuestion(question, answers[question.id], negativeMarkingFactor, partialCredit));
   const scoreMax = round(questions.reduce((sum, question) => sum + question.points, 0));
   const needsManualGrading = questionGrades.some(result => result.needsManualGrading);
   const scoreRaw = round(questionGrades.reduce((sum, result) => sum + (result.pointsEarned ?? 0), 0));
@@ -581,6 +593,7 @@ const lmsQuizRuntimeSettingsSchema = z.object({
   questionPoolSize: z.number().int().min(1).max(500).nullable(),
   feedbackMode: z.enum(["DEFAULT", "INSTANT", "RETRY"]),
   passThresholdPercent: z.number().min(0).max(100),
+  partialCredit: z.boolean(),
   maxAttempts: z.number().int().min(1).max(20),
   negativeMarkingFactor: z.number().min(0).max(1)
 });
