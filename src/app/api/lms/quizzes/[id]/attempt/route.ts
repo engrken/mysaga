@@ -4,7 +4,7 @@ import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { activitiesExplorationOnly, assertActivitiesWritable } from "@/lib/activity-feature-flags";
 import { LmsQuizEngineError, buildStudentQuestionPayload, makeAttemptChoiceOrders, makeAttemptQuestionOrder,
-  gradeLmsQuestion, validateQuizQuestion, validateQuizSettings, type LmsQuestionRecord } from "@/lib/lms-quiz-engine";
+  assertQuizAttemptAvailable, gradeLmsQuestion, isQuizTimeLimitExpired, validateQuizQuestion, validateQuizSettings, type LmsQuestionRecord } from "@/lib/lms-quiz-engine";
 import { findPublishedStudentQuiz } from "@/lib/lms-quiz-access";
 
 export const dynamic = "force-dynamic";
@@ -151,7 +151,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
         });
         if (existing) return { attempt: existing, created: false };
         const used = await tx.lmsQuizAttempt.count({ where: { quizId: quiz.id, studentId: student.id } });
-        if (used >= quiz.maxAttempts) return { failure: "You have used all allowed attempts." as const };
+        assertQuizAttemptAvailable(used, quiz.maxAttempts);
         const questions = await tx.lmsQuizQuestion.findMany({
           where: { quizId: quiz.id },
           orderBy: [{ orderIndex: "asc" }, { id: "asc" }]
@@ -207,8 +207,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
           }
         });
         if (!attempt) return { failure: "This quiz attempt is no longer active." as const, status: 409 as const };
-        if (quiz.timeLimitMinutes !== null &&
-            Date.now() > attempt.startedAt.getTime() + quiz.timeLimitMinutes * 60_000) {
+        if (isQuizTimeLimitExpired(attempt.startedAt, quiz.timeLimitMinutes)) {
           return { failure: "The quiz time limit has expired. Submit the answers already saved to finish this attempt." as const, status: 409 as const };
         }
 
