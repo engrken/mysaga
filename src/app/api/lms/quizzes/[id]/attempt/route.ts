@@ -239,6 +239,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
           questionPoolSize: quiz.questionPoolSize,
           feedbackMode: quiz.feedbackMode,
           passThresholdPercent: quiz.passThresholdPercent,
+          partialCredit: quiz.partialCredit,
           maxAttempts: quiz.maxAttempts,
           negativeMarkingFactor: quiz.negativeMarkingFactor
         });
@@ -254,7 +255,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
         if (runtimeSettings.preventBacktracking && questionIndex < attempt.lastQuestionIndex) {
           return { failure: "Backtracking is disabled for this quiz.", status: 409 as const };
         }
-        const grade = gradeLmsQuestion(question, input.answer, runtimeSettings.negativeMarkingFactor);
+        const grade = gradeLmsQuestion(question, input.answer, runtimeSettings.negativeMarkingFactor, runtimeSettings.partialCredit);
         const config = validateQuizQuestion(question) as { explanation?: string };
         const reveal = runtimeSettings.feedbackMode === "INSTANT";
         await tx.lmsQuizResponse.upsert({
