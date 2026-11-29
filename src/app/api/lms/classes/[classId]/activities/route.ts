@@ -471,7 +471,7 @@ export async function POST(request: Request, context: { params: Promise<{ classI
       return { activityId: savedActivity.id, quizId, isPublished: input.publish, moduleId: module.id };
     });
 
-    if ("failure" in result) return error(result.failure, result.status ?? 400);
+    if ("failure" in result && result.failure) return error(result.failure, result.status ?? 400);
     return reply(result, input.publish ? 201 : 200);
   } catch (cause) {
     if (cause instanceof LmsQuizEngineError) return error(cause.message, cause.statusCode);
