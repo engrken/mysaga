@@ -59,16 +59,16 @@ export function LegacyActivityEditorWorkspace({
       await action();
       setDialog({
         variant: "success",
-        title: publish ? `${kindLabel} published` : `${kindLabel} draft saved`,
+        title: publish ? `${label} published` : `${label} draft saved`,
         message: publish
-          ? `Your ${kindLabel.toLowerCase()} was published and is available according to its availability settings.`
-          : `Your ${kindLabel.toLowerCase()} draft was saved. You can return to it to continue editing.`
+          ? `Your ${label.toLowerCase()} was published and is available according to its availability settings.`
+          : `Your ${label.toLowerCase()} draft was saved. You can return to it to continue editing.`
       });
     } catch (cause) {
       setDialog({
         variant: "error",
-        title: `${kindLabel} could not be saved`,
-        message: cause instanceof Error ? cause.message : `Check the ${kindLabel.toLowerCase()} and try again.`
+        title: `${label} could not be saved`,
+        message: cause instanceof Error ? cause.message : `Check the ${label.toLowerCase()} and try again.`
       });
     } finally {
       setActionBusy(false);
