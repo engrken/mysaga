@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.21.0-beta.2",
+    "date": "2026-11-29",
+    "kind": "fix",
+    "changes": [
+      "Standardized Preview, Edit draft, Publish activity, and Remove controls across Class learning items, with draft removal guarded against existing student work.",
+      "Added full-screen Assignment and Resource Studio builders, editable Quiz titles, and additional bottom clearance in full-screen editors."
+    ],
+    "deploymentBuildId": null
+  },
+  {
     "version": "0.21.0-beta.1",
     "date": "2026-11-29",
     "kind": "feature",
