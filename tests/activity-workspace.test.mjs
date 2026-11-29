@@ -10,6 +10,10 @@ const lmsApi = read("../src/app/api/lms/classes/[classId]/activities/route.ts");
 const quizWorkspace = read("../src/components/lms/QuizBuilderWorkspace.tsx");
 const lessonWorkspace = read("../src/components/lms/LessonEditorWorkspace.tsx");
 const chooser = read("../src/components/lms/AddActivityModal.tsx");
+const activityListItem = read("../src/components/lms/ActivityListItem.tsx");
+const assignmentWorkspace = read("../src/components/lms/AssignmentEditorWorkspace.tsx");
+const resourceWorkspace = read("../src/components/lms/ResourceEditorWorkspace.tsx");
+const activityStudio = read("../src/components/lms/ActivityStudioWorkspace.tsx");
 
 test("teacher Activities explains the grade-submission lock and offers a route to Recall grades", () => {
   assert.match(workspace, /const locked = gradeStatus !== "DRAFT"/);
@@ -43,16 +47,36 @@ test("Learning chooser and teacher workspace retain the requested labels and act
   assert.match(workspace, />Class learning<\/h2>/);
   assert.match(workspace, /value="ALL">All learning/);
   assert.match(workspace, />Add learning<\/button>/);
-  assert.match(workspace, />Edit draft<\/button>/);
-  assert.match(workspace, />Publish activity<\/button>/);
+  assert.match(workspace, /import \{ ActivityListItem \}/);
+  for (const action of ["Preview", "Edit draft", "Publish activity", "Remove"]) {
+    assert.ok(activityListItem.includes(`>${action}</button>`), `Missing ${action} action from the shared learning card.`);
+  }
   assert.match(workspace, /const studioActive = formOpen/);
+  assert.match(workspace, /draft\.kind === "ASSIGNMENT" && assignmentStudioOpen/);
+  assert.match(workspace, /draft\.kind === "RESOURCE" && resourceStudioOpen/);
   assert.match(workspace, /if \(studioActive\)/);
-  assert.match(quizWorkspace, /styles\.studioFullscreen/);
-  assert.match(lessonWorkspace, /styles\.studioFullscreen/);
+  assert.match(workspace, /<AssignmentEditorWorkspace/);
+  assert.match(workspace, /<ResourceEditorWorkspace/);
+  assert.match(assignmentWorkspace, /kind="ASSIGNMENT"/);
+  assert.match(resourceWorkspace, /kind="RESOURCE"/);
+  assert.match(activityStudio, /styles\.studioFullscreen/);
+  assert.match(activityStudio, /Close editor/);
+  assert.match(activityStudio, /Preview student view/);
+  assert.match(activityStudio, /Save draft/);
+  assert.match(activityStudio, /Publish resource/);
+  assert.match(quizWorkspace, /value=\{title\}/);
+  assert.match(quizWorkspace, /onChange=\{event => onTitleChange\(event\.target\.value\)\}/);
+  assert.match(quizWorkspace, /if \(!title\.trim\(\)\)/);
+  assert.match(workspace, /onTitleChange=\{title => setDraft/);
+  assert.match(teacherApi, /export async function DELETE/);
+  assert.match(teacherApi, /Only draft learning items can be removed/);
+  assert.match(teacherApi, /_count: \{ select: \{ submissions: true, quizAttempts: true \} \}/);
   const studioCss = read("../src/components/lms/lms-workspace.module.css");
   assert.match(studioCss, /\.studioFullscreen\s*\{/);
   assert.match(studioCss, /position: fixed/);
   assert.match(studioCss, /z-index: 1090/);
+  assert.match(studioCss, /padding-bottom: 6rem/);
+  assert.match(studioCss, /min-height: calc\(100vh - 140px\)/);
 });
 
 test("persisted LMS API scopes total-score validation and question rules to quizzes", () => {
