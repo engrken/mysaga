@@ -362,6 +362,7 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
     setFailure("");
     setEditing(activity?.id ?? null);
     setLmsActivityId(null);
+    setEditingLms(null);
     const questions = activity?.questions ?? [];
     const bankIds = questions.filter(item => !item.id.startsWith("inline-")).map(item => item.id);
     setUseBank(bankIds.length > 0);
@@ -381,6 +382,32 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
       lessonPages: activity.lessonPages?.length ? activity.lessonPages : baseDraft.lessonPages
     } : { ...baseDraft, kind });
     setFormOpen(true);
+  }
+
+  function editLmsDraft(activity: LmsPersistedActivity, moduleTitle: string) {
+    if (activity.isPublished) return;
+    setChoosing(false);
+    setFormOpen(true);
+    setEditing(null);
+    setEditingLms(activity);
+    setLmsActivityId(activity.id);
+    setQuizStudioOpen(activity.type === "QUIZ");
+    setLessonStudioOpen(activity.type === "LESSON");
+    setUseBank(false);
+    setFailure("");
+    setDraft({
+      ...baseDraft,
+      kind: activity.type,
+      title: activity.title,
+      topic: moduleTitle,
+      instructions: "",
+      practice: activity.practice,
+      categoryId: activity.categoryId ?? "",
+      itemWeight: activity.itemWeight?.toString() ?? "",
+      opens: dateInput(activity.availableAt),
+      due: dateInput(activity.dueAt),
+      gradingMethod: activity.quiz?.gradingMethod ?? "HIGHEST"
+    });
   }
 
   function openPublicationDialog(activity: Activity) {
@@ -559,7 +586,10 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
         </button>
       </div>}
       {draft.kind === "QUIZ" && quizStudioOpen && <QuizBuilderWorkspace
+        key={editingLms?.id ?? "new-quiz"}
         title={draft.title || "Untitled quiz"}
+        initialQuestions={editingLms?.quiz?.questions.map(persistedQuizQuestion)}
+        initialSettings={editingLms?.quiz ? persistedQuizSettings(editingLms.quiz) : DEFAULT_QUIZ_SETTINGS}
         onClose={() => setQuizStudioOpen(false)}
         onSave={async ({ questions, settings, publish }) => {
           if (!draft.title.trim()) throw new Error("Enter a quiz title before saving.");
@@ -586,8 +616,10 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
         </button>
       </div>}
       {draft.kind === "LESSON" && lessonStudioOpen && <LessonEditorWorkspace
+        key={editingLms?.id ?? "new-lesson"}
         classId={subjectId}
         title={draft.title || "New lesson"}
+        initialLesson={editingLms ? persistedLessonDocument(editingLms) : undefined}
         onClose={() => setLessonStudioOpen(false)}
         onSave={async (lesson, publish) => {
           await persistLmsStudio({
