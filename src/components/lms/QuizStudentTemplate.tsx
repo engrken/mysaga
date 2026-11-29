@@ -266,13 +266,17 @@ export function QuizSummary({
   answers,
   score,
   elapsedSeconds,
-  onClose
+  onClose,
+  onRetry,
+  attemptsLabel
 }: {
   questions: QuizQuestion[];
   answers: QuizAnswerMap;
   score: QuizScore;
   elapsedSeconds: number;
   onClose?: () => void;
+  onRetry?: () => void;
+  attemptsLabel?: string;
 }) {
   return (
     <section className="lms-question-card" aria-labelledby="lms-quiz-results-title">
@@ -364,7 +368,7 @@ export function QuizStudentTemplate({
   const submit = useCallback(() => {
     setResult(scoreQuiz(preparedQuestions, answers, settings.passPercent, settings.partialCredit, settings.defaultNegativeMarking));
     setElapsedSeconds(Math.max(0, Math.round((Date.now() - startedAt.current) / 1000)));
-  }, [preparedQuestions, answers, settings.passPercent, settings.partialCredit]);
+  }, [preparedQuestions, answers, settings.passPercent, settings.partialCredit, settings.defaultNegativeMarking]);
   submitRef.current = submit;
 
   useEffect(() => {
