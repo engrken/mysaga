@@ -525,7 +525,7 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
     setBusy(true);
     try {
       const response = await fetch(`/api/lms/classes/${encodeURIComponent(subjectId)}/activities`, {
-        method: "POST",
+        method: lmsActivityId ? "PUT" : "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           ...payload,
