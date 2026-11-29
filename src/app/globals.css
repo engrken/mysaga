@@ -3144,6 +3144,8 @@ body:has(.portal-layout[data-bs-theme="dark"]) .saga-feedback-secondary:hover{ba
 @media(prefers-reduced-motion:reduce){.saga-feedback-overlay,.saga-feedback-window{animation:none}.saga-feedback-primary,.saga-feedback-secondary{transition:none}}
 
 
+.portal-mobile-navigation{display:contents}
+
 /* Mobile portal navigation: keep the desktop row intact and move the existing
    navigation into a fixed off-canvas drawer below the mobile breakpoint. */
 .portal-mobile-menu-toggle,
@@ -3231,7 +3233,7 @@ body:has(.portal-layout[data-bs-theme="dark"]) .saga-feedback-secondary:hover{ba
     transition:transform .3s ease,visibility .3s ease;
     -webkit-overflow-scrolling:touch;
   }
-  .portal-top-links[data-mobile-open="true"]{
+  .portal-mobile-navigation[data-mobile-open="true"] .portal-top-links{
     transform:translateX(0);
     visibility:visible;
     pointer-events:auto;
