@@ -3,9 +3,6 @@ on:
   push:
     branches:
       - feature/lms-backend-persistence-20261129
-  pull_request:
-    branches:
-      - feature/lms-quiz-lesson-studio-20261129
   workflow_dispatch:
 
 permissions:
