@@ -214,7 +214,8 @@ function normalizeText(value: string, caseSensitive = false) {
 function isBlankAnswer(answer: LmsStudentAnswer | undefined): boolean {
   if (answer === undefined || answer === "") return true;
   if (typeof answer === "string") return answer.trim().length === 0;
-  if (Array.isArray(answer)) return answer.length === 0;
+  if (Array.isArray(answer)) return answer.length === 0 ||
+    answer.every(value => typeof value === "string" && value.trim().length === 0);
   if (typeof answer === "object" && answer !== null) {
     return !Object.values(answer).some(value => String(value).trim().length > 0);
   }
