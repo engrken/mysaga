@@ -1,0 +1,265 @@
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { requireRole } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
+import { activitiesExplorationOnly, assertActivitiesWritable } from "@/lib/activity-feature-flags";
+import { LmsQuizEngineError, buildStudentQuestionPayload, makeAttemptChoiceOrders, makeAttemptQuestionOrder,
+  gradeLmsQuestion, validateQuizQuestion, validateQuizSettings, type LmsQuestionRecord } from "@/lib/lms-quiz-engine";
+import { findPublishedStudentQuiz } from "@/lib/lms-quiz-access";
+
+export const dynamic = "force-dynamic";
+const headers = { "Cache-Control": "private, no-store" };
+const json = (body: unknown, status = 200) => NextResponse.json(body, { status, headers });
+const error = (message: string, status = 400) => json({ error: message }, status);
+const idSchema = z.string().trim().min(1).max(128);
+const postSchema = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("start") }),
+  z.object({
+    action: z.literal("save-answer"),
+    attemptId: idSchema,
+    questionId: idSchema,
+    answer: z.unknown()
+  })
+]);
+
+type Snapshot = LmsQuestionRecord[];
+
+function parseSnapshot(value: unknown, fallback: LmsQuestionRecord[]): Snapshot {
+  if (!Array.isArray(value)) return fallback;
+  return value as Snapshot;
+}
+
+function parseQuestionOrder(value: unknown, fallback: LmsQuestionRecord[]) {
+  if (Array.isArray(value) && value.every(id => typeof id === "string")) return value as string[];
+  return fallback.map(question => question.id);
+}
+
+function parseChoiceOrders(value: unknown): Record<string, string[]> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+  const result: Record<string, string[]> = {};
+  for (const [questionId, order] of Object.entries(value)) {
+    if (Array.isArray(order) && order.every(id => typeof id === "string")) result[questionId] = order as string[];
+  }
+  return result;
+}
+
+function jsonValue(value: unknown) {
+  return JSON.parse(JSON.stringify(value));
+}
+
+function studentAttemptPayload(
+  attempt: {
+    id: string; attemptNumber: number; startedAt: Date; questionOrder: unknown;
+    questionSnapshot: unknown; choiceOrders: unknown; lastQuestionIndex: number;
+    responses: { questionId: string; studentAnswerJson: unknown }[];
+  },
+  quiz: {
+    timeLimitMinutes: number | null; hideTimer: boolean; displayMode: string;
+    preventBacktracking: boolean; feedbackMode: string;
+  },
+  currentQuestions: LmsQuestionRecord[]
+) {
+  const questions = parseSnapshot(attempt.questionSnapshot, currentQuestions);
+  const order = parseQuestionOrder(attempt.questionOrder, questions);
+  const choices = parseChoiceOrders(attempt.choiceOrders);
+  const questionMap = new Map(questions.map(question => [question.id, question]));
+  const responseMap = new Map(attempt.responses.map(response => [response.questionId, response.studentAnswerJson]));
+  const orderedQuestions = order.map(id => questionMap.get(id)).filter((question): question is LmsQuestionRecord => !!question);
+  const deadline = quiz.timeLimitMinutes === null
+    ? null : attempt.startedAt.getTime() + quiz.timeLimitMinutes * 60_000;
+  return {
+    id: attempt.id,
+    attemptNumber: attempt.attemptNumber,
+    startedAt: attempt.startedAt,
+    lastQuestionIndex: attempt.lastQuestionIndex,
+    timeLimitMinutes: quiz.timeLimitMinutes,
+    remainingSeconds: deadline === null ? null : Math.max(0, Math.ceil((deadline - Date.now()) / 1000)),
+    settings: {
+      hideTimer: quiz.hideTimer,
+      displayMode: quiz.displayMode,
+      preventBacktracking: quiz.preventBacktracking,
+      feedbackMode: quiz.feedbackMode
+    },
+    responses: Object.fromEntries(responseMap),
+    questions: orderedQuestions.map(question =>
+      buildStudentQuestionPayload(question, choices[question.id], quiz.feedbackMode === "INSTANT"))
+  };
+}
+
+export async function GET(_request: Request, context: { params: Promise<{ id: string }> }) {
+  const student = await requireRole("STUDENT");
+  if (!student) return error("Unauthorized.", 401);
+  const { id } = await context.params;
+  const access = await findPublishedStudentQuiz(id, student);
+  if (!access) return error("Quiz not found or not available to this student.", 404);
+
+  try {
+    validateQuizSettings(access.quiz);
+    const [attempt, attemptsUsed] = await Promise.all([
+      prisma.lmsQuizAttempt.findFirst({
+        where: { quizId: access.quiz.id, studentId: student.id, enrollmentId: access.enrollment.id, status: "IN_PROGRESS" },
+        include: { responses: { select: { questionId: true, studentAnswerJson: true } } },
+        orderBy: { attemptNumber: "desc" }
+      }),
+      prisma.lmsQuizAttempt.count({ where: { quizId: access.quiz.id, studentId: student.id } })
+    ]);
+    return json({
+      attempt: attempt
+        ? studentAttemptPayload(attempt, access.quiz, access.quiz.questions)
+        : null,
+      attemptsUsed,
+      maxAttempts: access.quiz.maxAttempts,
+      canStart: !!attempt || attemptsUsed < access.quiz.maxAttempts
+    });
+  } catch (cause) {
+    if (cause instanceof LmsQuizEngineError) return error(cause.message, cause.statusCode);
+    return error("Could not load this quiz attempt.", 500);
+  }
+}
+
+export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
+  const student = await requireRole("STUDENT");
+  if (!student) return error("Unauthorized.", 401);
+  if (student.isDemo) return error("Demo student accounts cannot create quiz attempts.", 423);
+  if (activitiesExplorationOnly || !assertActivitiesWritable("student")) {
+    return error("Quiz attempts are disabled while Activities are in exploration mode.", 423);
+  }
+
+  const parsed = postSchema.safeParse(await request.json().catch(() => null));
+  if (!parsed.success) return error("Check the quiz attempt request and try again.");
+  const { id } = await context.params;
+  const access = await findPublishedStudentQuiz(id, student);
+  if (!access) return error("Quiz not found or not available to this student.", 404);
+
+  const { quiz, activity, subject, enrollment } = access;
+  try {
+    validateQuizSettings(quiz);
+    if (quiz.questions.length === 0) return error("This quiz does not have any questions yet.", 409);
+    if (!activity.practice && subject.gradeStatus !== "DRAFT") {
+      return error("The class grade record is submitted or verified. Ask the teacher to recall grades before starting a graded quiz.", 409);
+    }
+
+    if (parsed.data.action === "start") {
+      const started = await prisma.$transaction(async tx => {
+        await tx.$queryRawUnsafe<Array<{ id: string }>>(
+          'SELECT "id" FROM "LmsQuiz" WHERE "id" = $1 FOR UPDATE', quiz.id
+        );
+        const existing = await tx.lmsQuizAttempt.findFirst({
+          where: { quizId: quiz.id, studentId: student.id, enrollmentId: enrollment.id, status: "IN_PROGRESS" },
+          include: { responses: { select: { questionId: true, studentAnswerJson: true } } },
+          orderBy: { attemptNumber: "desc" }
+        });
+        if (existing) return { attempt: existing, created: false };
+        const used = await tx.lmsQuizAttempt.count({ where: { quizId: quiz.id, studentId: student.id } });
+        if (used >= quiz.maxAttempts) return { failure: "You have used all allowed attempts." as const };
+        const questions = await tx.lmsQuizQuestion.findMany({
+          where: { quizId: quiz.id },
+          orderBy: [{ orderIndex: "asc" }, { id: "asc" }]
+        });
+        if (!questions.length) return { failure: "This quiz does not have any questions yet." as const };
+        const questionOrder = makeAttemptQuestionOrder(questions, {
+          randomize: quiz.randomizeQuestions,
+          questionPoolSize: quiz.questionPoolSize
+        });
+        const choiceOrders = makeAttemptChoiceOrders(questions, questionOrder, quiz.shuffleChoices);
+        const byId = new Map(questions.map(question => [question.id, question]));
+        const snapshot = questionOrder.map(questionId => byId.get(questionId)).filter(Boolean)
+          .map(question => ({
+            id: question!.id,
+            questionType: question!.questionType,
+            prompt: question!.prompt,
+            points: question!.points,
+            orderIndex: question!.orderIndex,
+            configJson: question!.configJson
+          }));
+        const attempt = await tx.lmsQuizAttempt.create({
+          data: {
+            quizId: quiz.id,
+            studentId: student.id,
+            enrollmentId: enrollment.id,
+            attemptNumber: used + 1,
+            questionOrder: jsonValue(questionOrder),
+            questionSnapshot: jsonValue(snapshot),
+            choiceOrders: jsonValue(choiceOrders)
+          },
+          include: { responses: { select: { questionId: true, studentAnswerJson: true } } }
+        });
+        return { attempt, created: true };
+      });
+      if ("failure" in started) return error(started.failure, 409);
+      return json({
+        attempt: studentAttemptPayload(started.attempt, quiz, quiz.questions),
+        created: started.created
+      }, started.created ? 201 : 200);
+    }
+
+    if (parsed.data.action === "save-answer") {
+      const input = parsed.data;
+      const saved = await prisma.$transaction(async tx => {
+        await tx.$queryRawUnsafe<Array<{ id: string }>>(
+          'SELECT "id" FROM "LmsQuizAttempt" WHERE "id" = $1 AND "quizId" = $2 AND "studentId" = $3 FOR UPDATE',
+          input.attemptId, quiz.id, student.id
+        );
+        const attempt = await tx.lmsQuizAttempt.findFirst({
+          where: {
+            id: input.attemptId, quizId: quiz.id, studentId: student.id,
+            enrollmentId: enrollment.id, status: "IN_PROGRESS"
+          }
+        });
+        if (!attempt) return { failure: "This quiz attempt is no longer active." as const, status: 409 as const };
+        if (quiz.timeLimitMinutes !== null &&
+            Date.now() > attempt.startedAt.getTime() + quiz.timeLimitMinutes * 60_000) {
+          return { failure: "The quiz time limit has expired. Submit the answers already saved to finish this attempt." as const, status: 409 as const };
+        }
+
+        const snapshot = parseSnapshot(attempt.questionSnapshot, quiz.questions);
+        const question = snapshot.find(item => item.id === input.questionId);
+        const order = parseQuestionOrder(attempt.questionOrder, snapshot);
+        const questionIndex = order.indexOf(input.questionId);
+        if (!question || questionIndex < 0) return { failure: "That question is not part of this attempt." as const, status: 404 as const };
+        if (quiz.preventBacktracking && questionIndex < attempt.lastQuestionIndex) {
+          return { failure: "Backtracking is disabled for this quiz.", status: 409 as const };
+        }
+        const grade = gradeLmsQuestion(question, input.answer, quiz.negativeMarkingFactor);
+        const config = validateQuizQuestion(question) as { explanation?: string };
+        const reveal = quiz.feedbackMode === "INSTANT";
+        await tx.lmsQuizResponse.upsert({
+          where: { attemptId_questionId: { attemptId: attempt.id, questionId: question.id } },
+          create: {
+            attemptId: attempt.id,
+            questionId: question.id,
+            studentAnswerJson: jsonValue(input.answer),
+            isCorrect: reveal ? grade.isCorrect : null,
+            pointsEarned: reveal ? grade.pointsEarned : null
+          },
+          update: {
+            studentAnswerJson: jsonValue(input.answer),
+            isCorrect: reveal ? grade.isCorrect : null,
+            pointsEarned: reveal ? grade.pointsEarned : null,
+            answeredAt: new Date()
+          }
+        });
+        await tx.lmsQuizAttempt.update({
+          where: { id: attempt.id },
+          data: { lastQuestionIndex: Math.max(attempt.lastQuestionIndex, questionIndex) }
+        });
+        return {
+          ok: true,
+          instantFeedback: reveal ? {
+            correct: grade.isCorrect,
+            pointsEarned: grade.pointsEarned,
+            needsManualGrading: grade.needsManualGrading,
+            explanation: config.explanation ?? ""
+          } : undefined
+        };
+      });
+      if ("failure" in saved) return error(saved.failure, saved.status);
+      return json(saved);
+    }
+
+    return error("Unsupported quiz attempt action.");
+  } catch (cause) {
+    if (cause instanceof LmsQuizEngineError) return error(cause.message, cause.statusCode);
+    return error("Could not start or update this quiz attempt.", 500);
+  }
+}
