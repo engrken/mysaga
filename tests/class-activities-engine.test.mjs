@@ -81,3 +81,14 @@ test("Drive share URLs must point to individual files, not folders or My Drive",
   assert.equal(validDriveLink("https://drive.google.com/drive/my-drive"), false);
   assert.equal(validDriveLink("https://drive.google.com.evil.example/file/d/abc"), false);
 });
+
+
+test("scheduled activities stay hidden until their publication time", async () => {
+  const { isPublicationDue } = await import("../src/lib/class-activities.ts");
+  const now = new Date("2026-11-29T08:00:00.000Z");
+  assert.equal(isPublicationDue(null, now), true);
+  assert.equal(isPublicationDue(undefined, now), true);
+  assert.equal(isPublicationDue("2026-11-29T07:59:59.000Z", now), true);
+  assert.equal(isPublicationDue(now, now), true);
+  assert.equal(isPublicationDue("2026-11-29T08:00:01.000Z", now), false);
+});

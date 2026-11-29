@@ -1,5 +1,13 @@
 [
   {
+    "version": "0.18.0-beta.1",
+    "date": "2026-11-29",
+    "kind": "feature",
+    "changes": [
+      "Added teacher-controlled Activity publication: publish immediately, schedule a future Manila-time release, or change a pending schedule. Scheduled Activities and their assignment upload/download endpoints remain hidden from students until publication, with the student feed refreshing at the scheduled time."
+    ]
+  },
+  {
     "version": "0.17.0-beta.1",
     "date": "2026-11-29",
     "kind": "feature",

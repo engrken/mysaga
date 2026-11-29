@@ -473,6 +473,7 @@ model ClassActivity {
   questions    Json
   topic        String?
   materialUrl  String?
+  publishAt    DateTime?
   availableAt DateTime?
   dueAt        DateTime?
   timeLimitMinutes Int?
@@ -489,6 +490,7 @@ model ClassActivity {
   quizAttempts QuizAttempt[]
 
   @@index([subjectId, status, createdAt])
+  @@index([subjectId, status, publishAt])
 }
 
 model ActivitySubmission {

@@ -36,7 +36,7 @@ type QuizStats = { title: string; attempts: number; gradedAttempts: number; stud
 type Activity = {
   id: string; title: string; kind: "QUIZ" | "ASSIGNMENT" | "RESOURCE" | "LESSON"; topic?: string | null;
   instructions: string; maxScore: number; status: "DRAFT" | "OPEN" | "CLOSED"; practice: boolean;
-  dueAt: string | null; availableAt?: string | null; materialUrl?: string | null; categoryId?: string | null;
+  dueAt: string | null; publishAt?: string | null; availableAt?: string | null; materialUrl?: string | null; categoryId?: string | null;
   itemWeight?: number | null; questions?: Question[]; lessonPages?: LessonPage[];
   timeLimitMinutes?: number | null; attemptsAllowed?: number; gradingMethod?: string; releaseGrade?: boolean;
   releaseAnswers?: boolean; attempts?: { id: string; attemptNumber: number; startedAt: string;
@@ -92,6 +92,9 @@ export function TeacherActivities({ subjectId, categories, locked, readOnly, ini
   const [editing, setEditing] = useState<string | null>(null);
   const [useBank, setUseBank] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
+  const [publishTarget, setPublishTarget] = useState<string | null>(null);
+  const [publishMode, setPublishMode] = useState<"NOW" | "SCHEDULE">("NOW");
+  const [publishAtInput, setPublishAtInput] = useState("");
   const [active, setActive] = useState(initialActivityId || "");
   const [rows, setRows] = useState<TeacherSubmission[]>([]);
   const [roster, setRoster] = useState<RosterStudent[]>([]);
@@ -109,6 +112,8 @@ export function TeacherActivities({ subjectId, categories, locked, readOnly, ini
   const query = `${teacherPath}?subjectId=${encodeURIComponent(subjectId)}`;
   const bankQuery = bankTopic === "all" ? query : `${query}&topic=${encodeURIComponent(bankTopic === "untagged" ? "" : bankTopic.slice(6))}`;
   const selected = activities.find(activity => activity.id === active);
+  const publicationTarget = activities.find(activity => activity.id === publishTarget);
+  const isRescheduling = !!publicationTarget?.publishAt && Date.parse(publicationTarget.publishAt) > clockNow;
   const searchTerm = activitySearch.trim().toLocaleLowerCase();
   const visibleActivities = activities.filter(activity => {
     const matchesText = !searchTerm || `${activity.title} ${activity.topic ?? ""}`.toLocaleLowerCase().includes(searchTerm);
@@ -193,6 +198,42 @@ export function TeacherActivities({ subjectId, categories, locked, readOnly, ini
       lessonPages: activity.lessonPages?.length ? activity.lessonPages : baseDraft.lessonPages
     } : { ...baseDraft, kind });
     setFormOpen(true);
+  }
+
+  function openPublicationDialog(activity: Activity) {
+    setPublishTarget(activity.id);
+    const scheduled = !!activity.publishAt && Date.parse(activity.publishAt) > Date.now();
+    setPublishMode(scheduled ? "SCHEDULE" : "NOW");
+    setPublishAtInput(scheduled ? dateInput(activity.publishAt) : "");
+    setFailure("");
+  }
+
+  async function confirmPublication() {
+    if (!publicationTarget) return;
+    let publishAt: string | null = null;
+    if (publishMode === "SCHEDULE") {
+      if (!publishAtInput) {
+        setFailure("Choose the date and time when this Activity should be published.");
+        return;
+      }
+      const scheduledAt = new Date(`${publishAtInput}:00+08:00`);
+      if (!Number.isFinite(scheduledAt.getTime()) || scheduledAt.getTime() <= Date.now()) {
+        setFailure("Choose a publication time in the future, or select Publish now.");
+        return;
+      }
+      if (publicationTarget.dueAt && scheduledAt.getTime() >= Date.parse(publicationTarget.dueAt)) {
+        setFailure("The publication time must be before the activity deadline.");
+        return;
+      }
+      publishAt = scheduledAt.toISOString();
+    }
+    const action = isRescheduling ? "reschedule" : "open";
+    const done = publishAt
+      ? `Activity scheduled for ${formatDate(publishAt)} Manila time.`
+      : isRescheduling ? "Scheduled Activity will now be published immediately." : "Activity published. Students can now access it when its opening time is reached.";
+    if (await save({ action, subjectId, activityId: publicationTarget.id, publishAt }, done, true)) {
+      setPublishTarget(null);
+    }
   }
 
   async function saveDraft(event: FormEvent<HTMLFormElement>) {
@@ -397,6 +438,40 @@ export function TeacherActivities({ subjectId, categories, locked, readOnly, ini
       </fieldset>}
       <div className="d-flex flex-wrap gap-2"><button className="btn btn-primary" disabled={disabled}>Save draft</button><button type="button" className="btn btn-outline-secondary" onClick={() => setFormOpen(false)}>Cancel</button></div>
     </form>}
+    {publishTarget && publicationTarget && <div className="modal d-block" role="dialog" aria-modal="true" aria-labelledby="activity-publication-heading"
+      onKeyDown={event => { if (event.key === "Escape") setPublishTarget(null); }} style={{ background: "rgba(0,0,0,.48)" }}>
+      <div className="modal-dialog modal-dialog-centered"><div className="modal-content">
+        <div className="modal-header">
+          <div><h3 id="activity-publication-heading" className="modal-title fs-5">{isRescheduling ? "Change publication schedule" : "Publish activity"}</h3>
+            <p className="small text-secondary mb-0">{publicationTarget.title}</p></div>
+          <button type="button" className="btn-close" aria-label="Close" onClick={() => setPublishTarget(null)}/>
+        </div>
+        <div className="modal-body d-grid gap-3">
+          <fieldset className="d-grid gap-2"><legend className="h6 mb-1">When should students see this activity?</legend>
+            <label className="border rounded p-3 d-flex gap-2 align-items-start">
+              <input className="form-check-input mt-1" type="radio" name="activity-publish-mode" value="NOW" checked={publishMode === "NOW"} onChange={() => setPublishMode("NOW")}/>
+              <span><strong>Publish now</strong><small className="d-block text-secondary">Make the activity visible to enrolled students immediately.</small></span>
+            </label>
+            <label className="border rounded p-3 d-flex gap-2 align-items-start">
+              <input className="form-check-input mt-1" type="radio" name="activity-publish-mode" value="SCHEDULE" checked={publishMode === "SCHEDULE"} onChange={() => setPublishMode("SCHEDULE")}/>
+              <span><strong>Schedule publication</strong><small className="d-block text-secondary">Keep it hidden from students until the selected date and time.</small></span>
+            </label>
+          </fieldset>
+          {publishMode === "SCHEDULE" && <label>Publish on (Manila time)
+            <input type="datetime-local" className="form-control" value={publishAtInput} min={dateInput(new Date().toISOString())}
+              onChange={event => setPublishAtInput(event.target.value)} required/>
+            <small className="text-secondary">The selected time must be in the future and before the activity deadline.</small>
+          </label>}
+          <p className="small text-secondary mb-0">This controls when the activity appears in the student portal. The separate “Opens” setting still controls when students can start the quiz or submit work.</p>
+        </div>
+        <div className="modal-footer">
+          <button type="button" className="btn btn-outline-secondary" disabled={busy} onClick={() => setPublishTarget(null)}>Cancel</button>
+          <button type="button" className="btn btn-primary" disabled={disabled || explorationOnly || !activitiesPublishEnabled || (publishMode === "SCHEDULE" && !publishAtInput)} onClick={() => void confirmPublication()}>
+            {publishMode === "NOW" ? "Publish now" : isRescheduling ? "Update schedule" : "Schedule publication"}
+          </button>
+        </div>
+      </div></div>
+    </div>}
     {formOpen && draft.kind === "QUIZ" && useBank && <details className="border rounded p-3 mb-3">
       <summary>Question bank · {bank.length} recent questions</summary>
       <p className="small text-secondary mt-2 mb-2">Multiple choice and true/false. Each correct answer earns one point.</p>
@@ -445,18 +520,19 @@ export function TeacherActivities({ subjectId, categories, locked, readOnly, ini
     <ul className="list-group mb-3">
       {visibleActivities.map(activity => <li key={activity.id} className="list-group-item d-flex flex-wrap gap-2 justify-content-between align-items-center">
         <div className="text-break"><b>{activity.title}</b><div className="small text-secondary">
-          {activityLabels[activity.kind]} · {activity.topic ? `${activity.topic} · ` : ""}{activity.status === "OPEN" && activity.dueAt && Date.parse(activity.dueAt) <= clockNow ? "Deadline passed" : activity.status.toLowerCase()} · {activity.kind === "RESOURCE" ? "Read only" : activity.practice ? "Practice" : `${activity.maxScore} points`}{activity.availableAt && Date.parse(activity.availableAt) > clockNow ? ` · Opens ${formatDate(activity.availableAt)}` : ""}{activity.dueAt ? ` · Due ${formatDate(activity.dueAt)}` : ""}
+          {activityLabels[activity.kind]} · {activity.topic ? `${activity.topic} · ` : ""}{activity.publishAt && Date.parse(activity.publishAt) > clockNow ? `Scheduled · Publishes ${formatDate(activity.publishAt)} Manila time` : activity.status === "OPEN" && activity.dueAt && Date.parse(activity.dueAt) <= clockNow ? "Deadline passed" : activity.status.toLowerCase()} · {activity.kind === "RESOURCE" ? "Read only" : activity.practice ? "Practice" : `${activity.maxScore} points`}{activity.availableAt && Date.parse(activity.availableAt) > clockNow ? ` · Opens ${formatDate(activity.availableAt)}` : ""}{activity.dueAt ? ` · Due ${formatDate(activity.dueAt)}` : ""}
         </div></div>
         <div className="d-flex flex-wrap gap-2">
           {activity.status === "DRAFT" ? <>
             <button className="btn btn-sm btn-outline-secondary" type="button" disabled={disabled} onClick={() => edit(activity)}>Edit draft</button>
             {activity.kind === "LESSON" && <button className="btn btn-sm btn-outline-primary" type="button" disabled={busy} onClick={() => selectSubmissionActivity(activity.id)}>Preview lesson</button>}
-            <button className="btn btn-sm btn-primary" type="button" disabled={disabled || explorationOnly || !activitiesPublishEnabled} title={explorationOnly ? "Publishing is disabled in exploration mode." : undefined} onClick={() =>
-              void save({ action: "open", subjectId, activityId: activity.id }, "Activity published.", true)}>{explorationOnly || !activitiesPublishEnabled ? "Publishing disabled" : "Publish activity"}</button>
+            <button className="btn btn-sm btn-primary" type="button" disabled={disabled || explorationOnly || !activitiesPublishEnabled} title={explorationOnly ? "Publishing is disabled in exploration mode." : undefined} onClick={() => openPublicationDialog(activity)}>{explorationOnly || !activitiesPublishEnabled ? "Publishing disabled" : "Publish activity"}</button>
           </> : <>
             {activity.kind !== "RESOURCE" && <button className="btn btn-sm btn-outline-primary" type="button" disabled={busy} onClick={() => selectSubmissionActivity(activity.id)}>{activity.kind === "LESSON" ? "Preview lesson" : activity.kind === "QUIZ" ? "Results & attempts" : "Submissions (" + (activity._count?.submissions ?? 0) + ")"}</button>}
-            {activity.status === "OPEN" && <button type="button" className="btn btn-sm btn-outline-secondary" disabled={actionDisabled} onClick={() =>
-              void save({ action: "close", subjectId, activityId: activity.id }, activity.kind === "RESOURCE" ? "Resource unpublished." : "Submissions closed.")}>{activity.kind === "RESOURCE" ? "Unpublish" : "Close submissions"}</button>}
+            {activity.status === "OPEN" && activity.publishAt && Date.parse(activity.publishAt) > clockNow
+              ? <button type="button" className="btn btn-sm btn-outline-primary" disabled={actionDisabled} onClick={() => openPublicationDialog(activity)}>Change schedule</button>
+              : activity.status === "OPEN" && <button type="button" className="btn btn-sm btn-outline-secondary" disabled={actionDisabled} onClick={() =>
+                void save({ action: "close", subjectId, activityId: activity.id }, activity.kind === "RESOURCE" ? "Resource unpublished." : "Submissions closed.")}>{activity.kind === "RESOURCE" ? "Unpublish" : "Close submissions"}</button>}
           </>}
         </div>
       </li>)}
@@ -585,6 +661,7 @@ export function StudentActivities({ readOnly, subjectId, academicYear, term }: {
   const [classes, setClasses] = useState<ClassInfo[]>([]);
   const classId = subjectId ?? "";
   const [activities, setActivities] = useState<Activity[]>([]);
+  const [nextPublishAt, setNextPublishAt] = useState<string | null>(null);
   const [active, setActive] = useState<Activity | null>(null);
   const [loadedKey, setLoadedKey] = useState("");
   const [clockNow, setClockNow] = useState(0);
@@ -615,6 +692,7 @@ export function StudentActivities({ readOnly, subjectId, academicYear, term }: {
     request(studentPath + query, undefined, controller.signal).then(data => {
       setClasses(data.classes);
       setActivities(data.activities);
+      setNextPublishAt(data.nextPublishAt ?? null);
       setLoadedKey(requestKey);
     }).catch(error => {
       if (!controller.signal.aborted) {
@@ -624,6 +702,36 @@ export function StudentActivities({ readOnly, subjectId, academicYear, term }: {
     });
     return () => controller.abort();
   }, [requestKey, query]);
+
+  useEffect(() => {
+    if (!nextPublishAt) return;
+    const publishTime = Date.parse(nextPublishAt);
+    if (!Number.isFinite(publishTime)) return;
+
+    let timer: ReturnType<typeof setTimeout>;
+    let controller: AbortController | null = null;
+    const refreshWhenPublished = () => {
+      const remaining = publishTime - Date.now();
+      if (remaining > 500) {
+        timer = setTimeout(refreshWhenPublished, Math.min(remaining + 1000, 2_147_000_000));
+        return;
+      }
+      controller = new AbortController();
+      request(studentPath + query, undefined, controller.signal).then(data => {
+        setClasses(data.classes);
+        setActivities(data.activities);
+        setNextPublishAt(data.nextPublishAt ?? null);
+      }).catch(error => {
+        if (!controller?.signal.aborted) setFailure(error.message);
+      });
+    };
+
+    timer = setTimeout(refreshWhenPublished, Math.min(Math.max(0, publishTime - Date.now() + 1000), 2_147_000_000));
+    return () => {
+      clearTimeout(timer);
+      controller?.abort();
+    };
+  }, [nextPublishAt, query]);
 
   const featureReadOnly = !!readOnly || activitiesStudentReadOnly;
 

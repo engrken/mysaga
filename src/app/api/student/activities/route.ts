@@ -5,7 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { activitiesExplorationOnly, assertActivitiesWritable } from "@/lib/activity-feature-flags";
 import {
   activityEnrollmentIdentity, activityHeaders, gradeQuizAnswers, QuizAnswer,
-  quizSnapshotSchema, sanitizeLessonHtml
+  quizSnapshotSchema, sanitizeLessonHtml, isPublicationDue
 } from "@/lib/class-activities";
 
 
@@ -51,17 +51,22 @@ export async function GET(request: Request) {
   }
   if (classId && !enrollmentByClass.has(classId)) return error("Class not found.", 404);
   const enrollmentIds = [...enrollmentByClass.values()].map(row => row.id);
+  const subjectIds = classId ? [classId] : [...enrollmentByClass.keys()];
   const now = new Date();
-  const rows = await prisma.classActivity.findMany({
-    where: {
-      subjectId: { in: classId ? [classId] : [...enrollmentByClass.keys()] },
-      status: { in: ["OPEN", "CLOSED"] },
-      ...(activityId ? { OR: [{ availableAt: null }, { availableAt: { lte: now } }] } : {}),
-      ...(activityId ? { id: activityId } : {})
-    },
-    orderBy: [{ openedAt: "desc" }, { id: "desc" }], take: classId ? 50 : 20,
-    select: {
-      id: true, title: true, kind: true, topic: true, availableAt: true, subjectId: true, status: true,
+  const [rows, nextScheduled] = await Promise.all([
+    prisma.classActivity.findMany({
+      where: {
+        subjectId: { in: subjectIds },
+        status: { in: ["OPEN", "CLOSED"] },
+        AND: [
+          { OR: [{ publishAt: null }, { publishAt: { lte: now } }] },
+          ...(activityId ? [{ OR: [{ availableAt: null }, { availableAt: { lte: now } }] }] : [])
+        ],
+        ...(activityId ? { id: activityId } : {})
+      },
+      orderBy: [{ openedAt: "desc" }, { id: "desc" }], take: classId ? 50 : 20,
+      select: {
+      id: true, title: true, kind: true, topic: true, publishAt: true, availableAt: true, subjectId: true, status: true,
       maxScore: true, practice: true, dueAt: true, timeLimitMinutes: true, attemptsAllowed: true,
       releaseGrade: true, releaseAnswers: true,
       ...(activityId ? { questions: true, instructions: true, materialUrl: true, lessonPages: true } : {}),
@@ -74,8 +79,13 @@ export async function GET(request: Request) {
       quizAttempts: { where: { enrollmentId: { in: enrollmentIds } },
         orderBy: { attemptNumber: "desc" }, select: { id: true, attemptNumber: true, startedAt: true,
           submittedAt: true, points: true, feedback: true, gradedAt: true } }
-    }
-  });
+      }
+    }),
+    subjectIds.length ? prisma.classActivity.findFirst({
+      where: { subjectId: { in: subjectIds }, status: "OPEN", publishAt: { gt: now } },
+      orderBy: { publishAt: "asc" }, select: { publishAt: true }
+    }) : Promise.resolve(null)
+  ]);
   if (activityId && !rows.length) return error("Activity not found.", 404);
   const activities = rows.map(({ submissions, quizAttempts, questions, lessonPages, ...row }) => {
     const enrollment = enrollmentByClass.get(row.subjectId)!;
@@ -115,7 +125,11 @@ export async function GET(request: Request) {
       } : null
     };
   });
-  return reply({ activities, classes: [...enrollmentByClass.values()].map(({ subject }) => subject) });
+  return reply({
+    activities,
+    classes: [...enrollmentByClass.values()].map(({ subject }) => subject),
+    nextPublishAt: nextScheduled?.publishAt ?? null
+  });
 }
 
 export async function POST(request: Request) {
@@ -126,11 +140,13 @@ export async function POST(request: Request) {
   if (!parsed.success) return error("Check your submission and try again.");
   const input = parsed.data;
   if (!input.action) return error("Assignment submissions now use the R2 submission endpoint.", 410);
+  const now = new Date();
   const target = await prisma.classActivity.findFirst({ where: {
     id: input.activityId, status: { not: "DRAFT" }, kind: "QUIZ",
+    AND: [{ OR: [{ publishAt: null }, { publishAt: { lte: now } }] }],
     subject: { schoolId: student.schoolId, enrollments: { some: { OR: activityEnrollmentIdentity(student) } } }
-  }, select: { id: true, subjectId: true } });
-  if (!target) return error("Activity not found.", 404);
+  }, select: { id: true, subjectId: true, publishAt: true } });
+  if (!target || !isPublicationDue(target.publishAt, now)) return error("Activity not found or not yet published.", 404);
   const enrollmentRows = await prisma.enrollment.findMany({
     where: { subjectId: target.subjectId, OR: activityEnrollmentIdentity(student) },
     orderBy: { id: "asc" }, select: { id: true, studentUserId: true }
@@ -143,9 +159,10 @@ export async function POST(request: Request) {
       const lock = await tx.$queryRaw<Array<{ gradeStatus: string }>>`
         SELECT "gradeStatus" FROM "Subject" WHERE id = ${target.subjectId} AND "schoolId" = ${student.schoolId} FOR UPDATE`;
       const activity = await tx.classActivity.findFirst({ where: {
-        id: target.id, subjectId: target.subjectId, kind: "QUIZ", status: "OPEN"
-      }, select: { id: true, availableAt: true, dueAt: true, attemptsAllowed: true, practice: true } });
-      if (!lock.length || !activity) return { error: "Quiz is not available.", status: 404 as const };
+        id: target.id, subjectId: target.subjectId, kind: "QUIZ", status: "OPEN",
+        AND: [{ OR: [{ publishAt: null }, { publishAt: { lte: new Date() } }] }]
+      }, select: { id: true, publishAt: true, availableAt: true, dueAt: true, attemptsAllowed: true, practice: true } });
+      if (!lock.length || !activity || !isPublicationDue(activity.publishAt)) return { error: "Quiz is not available.", status: 404 as const };
       const now = new Date();
       if (activity.availableAt && activity.availableAt > now) return { error: "Quiz has not opened yet.", status: 409 as const };
       if (activity.dueAt && activity.dueAt <= now) return { error: "The quiz deadline has passed.", status: 409 as const };
@@ -166,12 +183,12 @@ export async function POST(request: Request) {
       startedAt: started.attempt.startedAt }, 201);
   }
   const activity = await prisma.classActivity.findFirst({
-    where: { id: target.id, subjectId: target.subjectId, status: "OPEN" },
-    select: { id: true, kind: true, dueAt: true, availableAt: true, timeLimitMinutes: true,
+    where: { id: target.id, subjectId: target.subjectId, status: "OPEN",
+      AND: [{ OR: [{ publishAt: null }, { publishAt: { lte: now } }] }] },
+    select: { id: true, kind: true, publishAt: true, dueAt: true, availableAt: true, timeLimitMinutes: true,
       questions: true, assessmentId: true, practice: true, gradingMethod: true, maxScore: true }
   });
-  if (!activity) return error("Activity is no longer accepting work.", 409);
-  const now = new Date();
+  if (!activity || !isPublicationDue(activity.publishAt, now)) return error("Activity is no longer accepting work.", 409);
   if (activity.availableAt && activity.availableAt > now) return error("This activity has not opened yet.", 409);
   if (activity.dueAt && activity.dueAt <= now) return error("The deadline has passed.", 409);
 

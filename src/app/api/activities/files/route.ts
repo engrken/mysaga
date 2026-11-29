@@ -34,7 +34,8 @@ export async function GET(request: Request) {
   } else {
     const submission = await prisma.activitySubmission.findFirst({
       where: { activityId, enrollment: { OR: activityEnrollmentIdentity(user) },
-        activity: { subject: { schoolId: user.schoolId } } },
+        activity: { subject: { schoolId: user.schoolId },
+          AND: [{ OR: [{ publishAt: null }, { publishAt: { lte: new Date() } }] }] } },
       select: { files: true }
     });
     if (submission && Array.isArray(submission.files)) {
