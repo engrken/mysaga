@@ -16,11 +16,11 @@ type InlineQuestion = { type: QuestionType; prompt: string; choices: string; ans
 type Question = { id: string; type: QuestionType; prompt: string; options: string[]; answer?: number; answerText?: string; points: number };
 type BankQuestionItem = Pick<Question, "id" | "prompt" | "type" | "points"> & { topic: string | null };
 type StorageProvider = "GOOGLE_DRIVE" | "CLOUDFLARE_R2";
-type SubmissionAttachment = { id: string; storageProvider: StorageProvider; fileKey: string | null;
-  fileUrl: string; fileName: string; fileSize: number; mimeType: string; createdAt: string };
-type Submission = { text: string | null; driveUrl: string | null; files?: Attachment[];
+type SubmissionAttachment = { id: string; storageProvider: StorageProvider;
+  fileUrl: string | null; fileName: string; fileSize: number; mimeType: string; createdAt: string };
+type Submission = { id: string; text: string | null; driveUrl: string | null; files?: Attachment[];
   attachments?: SubmissionAttachment[];
-  storageProvider?: StorageProvider | null; fileKey?: string | null; fileUrl?: string | null;
+  storageProvider?: StorageProvider | null; fileUrl?: string | null;
   fileName?: string | null; fileSize?: number | null; mimeType?: string | null; offline?: boolean;
   points: number | null; feedback: string | null; submittedAt: string; graded?: boolean; gradedAt?: string | null;
   answers?: Record<string, string | number> };
@@ -84,6 +84,9 @@ export function TeacherActivities({ subjectId, categories, locked, readOnly, ini
   const [bank, setBank] = useState<BankQuestionItem[]>([]);
   const [topics, setTopics] = useState<string[]>([]);
   const [bankTopic, setBankTopic] = useState("all");
+  const [bankSearch, setBankSearch] = useState("");
+  const [activitySearch, setActivitySearch] = useState("");
+  const [activityStatus, setActivityStatus] = useState("ALL");
   const [choosing, setChoosing] = useState(false);
   const [draft, setDraft] = useState(baseDraft);
   const [editing, setEditing] = useState<string | null>(null);
@@ -106,6 +109,14 @@ export function TeacherActivities({ subjectId, categories, locked, readOnly, ini
   const query = `${teacherPath}?subjectId=${encodeURIComponent(subjectId)}`;
   const bankQuery = bankTopic === "all" ? query : `${query}&topic=${encodeURIComponent(bankTopic === "untagged" ? "" : bankTopic.slice(6))}`;
   const selected = activities.find(activity => activity.id === active);
+  const searchTerm = activitySearch.trim().toLocaleLowerCase();
+  const visibleActivities = activities.filter(activity => {
+    const matchesText = !searchTerm || `${activity.title} ${activity.topic ?? ""}`.toLocaleLowerCase().includes(searchTerm);
+    const matchesStatus = activityStatus === "ALL" || activity.status === activityStatus;
+    return matchesText && matchesStatus;
+  });
+  const bankTerm = bankSearch.trim().toLocaleLowerCase();
+  const filteredBank = bank.filter(item => !bankTerm || `${item.prompt} ${item.topic ?? ""} ${item.type}`.toLocaleLowerCase().includes(bankTerm));
   const featureReadOnly = !!readOnly || activitiesReadOnly;
   const explorationOnly = activitiesExplorationOnly;
   const disabled = busy || locked || featureReadOnly;
@@ -277,7 +288,11 @@ export function TeacherActivities({ subjectId, categories, locked, readOnly, ini
       <fieldset className="d-grid gap-2"><legend className="h6">General</legend>
       <label>Title<input className="form-control" value={draft.title} onChange={event => setDraft({ ...draft, title: event.target.value })} maxLength={120} required/></label>
       <label>Topic or lesson<input className="form-control" maxLength={100} value={draft.topic} onChange={event => setDraft({ ...draft, topic: event.target.value })}/></label>
-      <label>Instructions<textarea className="form-control" rows={3} maxLength={8000} value={draft.instructions} onChange={event => setDraft({ ...draft, instructions: event.target.value })}/></label>
+      <div className="d-grid gap-2">
+        <label className="form-label mb-0">Instructions and learning guidance</label>
+        <ActivityRichEditor value={draft.instructions} onChange={instructions => setDraft(current => ({ ...current, instructions }))} disabled={disabled}/>
+        <small className="text-secondary">{draft.instructions.replace(/<[^>]*>/g, "").replace(/&(?:nbsp|amp|lt|gt|quot|#39);/gi, "x").length.toLocaleString()} / 8,000 characters</small>
+      </div>
       {draft.kind !== "QUIZ" && <label>Activity material (optional Google Drive link)
         <input type="url" className="form-control" maxLength={2048} value={draft.materialUrl} onChange={event => setDraft({ ...draft, materialUrl: event.target.value })}/>
         <small>Give enrolled students permission to view the file in Drive.</small>
@@ -345,9 +360,11 @@ export function TeacherActivities({ subjectId, categories, locked, readOnly, ini
           <option value="all">All topics</option><option value="untagged">Uncategorized</option>
           {topics.map(topic => <option key={topic} value={`topic:${topic}`}>{topic}</option>)}
         </select></label>
+        <input type="search" className="form-control form-control-sm mb-2" aria-label="Search question bank" placeholder="Search questions or topics" value={bankSearch} onChange={event => setBankSearch(event.target.value)}/>
         {!bank.length && <p className="small text-secondary">Add reusable questions in the question bank below.</p>}
+        {bank.length > 0 && !filteredBank.length && <p className="small text-secondary">No questions match this search.</p>}
         <div className="overflow-auto border rounded p-2 d-grid gap-2" style={{ maxHeight: 260 }}>
-          {bank.map(item => <label className="text-break" key={item.id}>
+          {filteredBank.map(item => <label className="text-break" key={item.id}>
             <input className="form-check-input me-2" type="checkbox" checked={draft.questionIds.includes(item.id)}
               disabled={draft.questionIds.length + draft.inline.length >= 50 && !draft.questionIds.includes(item.id)}
               onChange={event => setDraft({ ...draft, questionIds: event.target.checked
@@ -413,9 +430,20 @@ export function TeacherActivities({ subjectId, categories, locked, readOnly, ini
         </div>
       </details>}
     </details>}
-    {loading ? <p role="status">Loading activities…</p> : !activities.length && <p className="text-secondary">No activities in this class yet.</p>}
+    <div className="row g-2 align-items-end mb-3" aria-label="Filter class activities">
+      <div className="col-12 col-md-8"><label className="form-label" htmlFor="activity-search">Search activities</label>
+        <input id="activity-search" type="search" className="form-control" placeholder="Search by title or topic" value={activitySearch} onChange={event => setActivitySearch(event.target.value)}/>
+      </div>
+      <div className="col-12 col-md-4"><label className="form-label" htmlFor="activity-status">Status</label>
+        <select id="activity-status" className="form-select" value={activityStatus} onChange={event => setActivityStatus(event.target.value)}>
+          <option value="ALL">All statuses</option><option value="DRAFT">Draft</option><option value="OPEN">Open</option><option value="CLOSED">Closed</option>
+        </select></div>
+      <div className="col-12"><small className="text-secondary">{visibleActivities.length} of {activities.length} activities shown</small></div>
+    </div>
+    {loading ? <p role="status">Loading activities…</p> : !activities.length ? <p className="text-secondary">No activities in this class yet.</p>
+      : !visibleActivities.length ? <p className="text-secondary">No activities match the current search and status filters.</p> : null}
     <ul className="list-group mb-3">
-      {activities.map(activity => <li key={activity.id} className="list-group-item d-flex flex-wrap gap-2 justify-content-between align-items-center">
+      {visibleActivities.map(activity => <li key={activity.id} className="list-group-item d-flex flex-wrap gap-2 justify-content-between align-items-center">
         <div className="text-break"><b>{activity.title}</b><div className="small text-secondary">
           {activityLabels[activity.kind]} · {activity.topic ? `${activity.topic} · ` : ""}{activity.status === "OPEN" && activity.dueAt && Date.parse(activity.dueAt) <= clockNow ? "Deadline passed" : activity.status.toLowerCase()} · {activity.kind === "RESOURCE" ? "Read only" : activity.practice ? "Practice" : `${activity.maxScore} points`}{activity.availableAt && Date.parse(activity.availableAt) > clockNow ? ` · Opens ${formatDate(activity.availableAt)}` : ""}{activity.dueAt ? ` · Due ${formatDate(activity.dueAt)}` : ""}
         </div></div>
@@ -701,7 +729,7 @@ export function StudentActivities({ readOnly, subjectId, academicYear, term }: {
       </div>
       <p className="small text-secondary">{active.subject?.code} · {activityLabels[active.kind]}{active.kind !== "RESOURCE" && active.kind !== "LESSON" ? " · " + active.maxScore + " points" + (active.practice ? " · Practice" : "") : ""}</p>
       {active.dueAt && <p className="small text-secondary">Deadline: {formatDate(active.dueAt)} Manila time</p>}
-      {active.instructions && <p style={{ whiteSpace: "pre-wrap" }}>{active.instructions}</p>}
+      {active.instructions && <div className="lesson-content" dangerouslySetInnerHTML={{ __html: active.instructions }} />}
       {active.materialUrl && <p><a href={active.materialUrl} target="_blank" rel="noreferrer">Open activity material in Google Drive</a></p>}
       {featureReadOnly && <p className="alert alert-info" role="status">Beta preview · this activity is read-only. Submitting work and changing answers are disabled.</p>}
       {active.kind === "LESSON" && active.lessonPages?.length ? (() => {
@@ -748,11 +776,14 @@ export function StudentActivities({ readOnly, subjectId, academicYear, term }: {
         <p><b>My submission</b> · {formatDate(active.submission.submittedAt)} Manila time {active.submission.offline ? "· Recorded as offline work" : ""}</p>
         {active.submission.text && <p style={{ whiteSpace: "pre-wrap" }}>{active.submission.text}</p>}
         {active.submission.attachments?.map(file => <p key={file.id} className="text-break">
-          <a href={file.fileUrl} target="_blank" rel="noreferrer">
-            {file.storageProvider === "GOOGLE_DRIVE" ? "Open Google Drive" : "Download"} · {file.fileName}
+          <a href={file.storageProvider === "CLOUDFLARE_R2" ? "/api/submissions/download?attachmentId=" + encodeURIComponent(file.id) : file.fileUrl || "#"} target="_blank" rel="noreferrer">
+            {file.storageProvider === "GOOGLE_DRIVE" ? "Open Google Drive" : "Download securely"} · {file.fileName}
           </a> <small className="text-secondary">({(file.fileSize / (1024 * 1024)).toFixed(2)} MB)</small>
         </p>)}
-        {active.submission.fileUrl && <p><a href={active.submission.fileUrl} target="_blank" rel="noreferrer">View / download {active.submission.fileName || "submitted file"}</a>{active.submission.fileSize ? <small className="text-secondary"> · {Math.ceil(active.submission.fileSize / 1024)} KB</small> : null}</p>}
+        {active.submission.fileName && (active.submission.fileUrl || active.submission.storageProvider === "CLOUDFLARE_R2") && <p>
+          <a href={active.submission.storageProvider === "CLOUDFLARE_R2" ? "/api/submissions/download?submissionId=" + encodeURIComponent(active.submission.id) : active.submission.fileUrl!} target="_blank" rel="noreferrer">Download securely · {active.submission.fileName}</a>
+          {active.submission.fileSize ? <small className="text-secondary"> · {Math.ceil(active.submission.fileSize / 1024)} KB</small> : null}
+        </p>}
         {active.submission.driveUrl && <p><a href={active.submission.driveUrl} target="_blank" rel="noreferrer">Open legacy Google Drive submission</a></p>}
         {active.submission.files?.map(file => <p key={file.pathname}><a href={"/api/activities/files?activityId=" + encodeURIComponent(active.id) + "&pathname=" + encodeURIComponent(file.pathname)}>{file.filename}</a> <small className="text-secondary">({Math.ceil(file.size / 1024)} KB)</small></p>)}
         {active.submission.points !== null ? <p>Score · <strong>{active.submission.points} / {active.maxScore}</strong></p> : <p>{active.submission.graded ? "Your grade has not been released." : "Waiting for grading."}</p>}
