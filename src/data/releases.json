@@ -4,10 +4,10 @@
     "date": "2026-11-29",
     "kind": "feature",
     "changes": [
-      "Introduced a responsive mobile off-canvas navigation drawer with a menu toggle, close overlay, and tap-to-open navigation for smaller screens.",
-      "Improved mobile navigation behavior and accessibility with expanded-state semantics, a clear close interaction, and automatic dismissal after selecting a destination.",
-      "Preserved the existing desktop top-navigation experience and My Classes expand/collapse interaction.",
-      "Fixed a JSX syntax error in the navigation component that blocked the optimized Vercel production build; restored the primary navigation markup required by the account identity regression test."
+      "Introduced a responsive mobile off-canvas navigation drawer with a menu toggle, close overlay, and tap-to-open navigation for smaller screens (implementation: PR #142).",
+      "Improved mobile navigation behavior and accessibility with expanded-state semantics, a clear close interaction, and automatic dismissal after selecting a destination (implementation and compatibility refinements: PRs #142–#144).",
+      "Preserved the existing desktop top-navigation experience and My Classes expand/collapse interaction (PR #142).",
+      "Fixed the account-identity navigation markup compatibility issue and corrected the JSX syntax error that blocked the optimized Vercel production build (PRs #143–#145)."
     ]
   },
   {
