@@ -951,34 +951,23 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
       <div className="d-grid gap-3">
         {lmsModules.map(module => <section key={module.id}>
           <strong className="d-block mb-2">{module.title}</strong>
-          <div className="list-group">
+          <ul className="list-group list-unstyled">
             {module.activities.map(activity => {
               const pending = activity.quiz?.attempts.filter(attempt => attempt.status === "NEEDS_MANUAL_GRADING") ?? [];
-              return <div key={activity.id} className="list-group-item">
-                <div className="d-flex flex-wrap justify-content-between align-items-center gap-2">
-                  <div className="min-width-0">
-                    <strong className="d-block">{activity.title}</strong>
-                    <small className="text-secondary">
-                      {activity.type === "QUIZ" ? "Quiz" : "Lesson"} · {activity.isPublished ? "Published" : "Draft"}
-                      {activity.quiz ? " · " + activity.quiz.questions.length + " question(s)" : ""}
-                    </small>
-                  </div>
-                  <div className={lmsWorkspaceStyles.activityActions} aria-label={`${activity.type === "QUIZ" ? "Quiz" : "Lesson"} actions`}>
-                    <button type="button" className="btn btn-secondary btn-sm px-3 py-1"
-                      disabled={busy} onClick={() => previewLmsActivity(activity, module.title)}>Preview</button>
-                    <button type="button" className="btn btn-secondary btn-sm px-3 py-1"
-                      disabled={disabled || activity.isPublished || busy}
-                      onClick={() => editLmsDraft(activity, module.title)}>Edit draft</button>
-                    <button type="button" className="btn btn-primary btn-sm px-3 py-1"
-                      disabled={disabled || activity.isPublished || explorationOnly || !activitiesPublishEnabled || busy}
-                      title={activity.isPublished ? "This learning item is already published." : undefined}
-                      onClick={() => void publishLmsDraft(activity, module.title)}>Publish activity</button>
-                    <button type="button" className={`btn btn-sm ${lmsWorkspaceStyles.activityRemove}`}
-                      disabled={disabled || activity.isPublished || busy}
-                      title={activity.isPublished ? "Published learning items cannot be removed here." : "Remove this draft"}
-                      onClick={() => void removeLmsDraft(activity)}>Remove</button>
-                  </div>
-                </div>
+              return <ActivityListItem
+                key={activity.id}
+                title={activity.title}
+                description={`${activity.type === "QUIZ" ? "Quiz" : "Lesson"}${activity.quiz ? " · " + activity.quiz.questions.length + " question(s)" : ""}`}
+                statusLabel={activity.isPublished ? "Published" : "Draft"}
+                isDraft={!activity.isPublished}
+                disabled={disabled || busy}
+                publishDisabled={explorationOnly || !activitiesPublishEnabled}
+                previewDisabled={busy}
+                onPreview={() => previewLmsActivity(activity, module.title)}
+                onEdit={() => editLmsDraft(activity, module.title)}
+                onPublish={() => void publishLmsDraft(activity, module.title)}
+                onRemove={() => void removeLmsDraft(activity)}
+              >
                 {pending.length > 0 && <div className="d-grid gap-1 mt-2">
                   {pending.map(attempt => <div key={attempt.id} className="d-flex flex-wrap justify-content-between align-items-center gap-2 small">
                     <span>{attempt.student.fullName} · Attempt {attempt.attemptNumber} · Awaiting written-answer review</span>
@@ -986,9 +975,9 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
                       disabled={disabled} onClick={() => openManualGrading(activity, attempt)}>Grade written answers</button>
                   </div>)}
                 </div>}
-              </div>;
+              </ActivityListItem>;
             })}
-          </div>
+          </ul>
         </section>)}
       </div>
     </section>}
