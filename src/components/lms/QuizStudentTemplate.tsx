@@ -377,6 +377,7 @@ type ServerAttemptConfig = {
   startedAt: string;
   remainingSeconds: number | null;
   resumeIndex: number;
+  preventBacktracking: boolean;
   initialAnswers: QuizAnswerMap;
   onSaveAnswer: (questionId: string, answer: QuizAnswer) => Promise<{ instantFeedback?: ServerFeedback }>;
   onSubmit: () => Promise<ServerSubmission>;
@@ -425,6 +426,7 @@ export function QuizStudentTemplate({
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const startedAt = useRef<number | null>(serverAttempt ? Date.parse(serverAttempt.startedAt) : null);
   const submitRef = useRef<() => void>(() => undefined);
+  const highestSavedIndex = useRef(serverAttempt?.resumeIndex ?? 0);
   const retry = useCallback(() => {
     setAttemptNumber(current => current + 1);
     setAnswers({});
@@ -439,6 +441,8 @@ export function QuizStudentTemplate({
     if (!serverAttempt) return;
     try {
       const response = await serverAttempt.onSaveAnswer(questionId, answer);
+      const questionIndex = preparedQuestions.findIndex(question => question.id === questionId);
+      if (questionIndex >= 0) highestSavedIndex.current = Math.max(highestSavedIndex.current, questionIndex);
       if (response.instantFeedback) {
         setServerFeedback(previous => ({ ...previous, [questionId]: response.instantFeedback! }));
       }
@@ -458,8 +462,11 @@ export function QuizStudentTemplate({
     setServerSaving(true);
     setServerDialog(null);
     try {
-      // Persist in the attempt's server-selected order so backtracking rules remain enforceable.
-      for (const question of preparedQuestions) {
+      // A no-backtracking attempt may resume after its earlier answers have been saved.
+      // Continue from the server checkpoint instead of attempting to rewrite earlier indexes.
+      const firstIndex = serverAttempt.preventBacktracking ? highestSavedIndex.current : 0;
+      for (let index = firstIndex; index < preparedQuestions.length; index += 1) {
+        const question = preparedQuestions[index];
         await saveServerAnswer(question.id, answers[question.id] ?? emptyServerAnswer(question));
       }
       const submitted = await serverAttempt.onSubmit();
