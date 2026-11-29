@@ -221,8 +221,8 @@ function normalizeText(value: string, caseSensitive = false) {
   return caseSensitive ? trimmed : trimmed.toLocaleLowerCase();
 }
 
-function isBlankAnswer(answer: LmsStudentAnswer | undefined): boolean {
-  if (answer === undefined || answer === "") return true;
+function isBlankAnswer(answer: LmsStudentAnswer | null | undefined): boolean {
+  if (answer === undefined || answer === null || answer === "") return true;
   if (typeof answer === "string") return answer.trim().length === 0;
   if (Array.isArray(answer)) return answer.length === 0 ||
     answer.every(value => typeof value === "string" && value.trim().length === 0);
