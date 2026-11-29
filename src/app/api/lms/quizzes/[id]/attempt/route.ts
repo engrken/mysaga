@@ -4,7 +4,7 @@ import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { activitiesExplorationOnly, assertActivitiesWritable } from "@/lib/activity-feature-flags";
 import { LmsQuizEngineError, buildStudentQuestionPayload, makeAttemptChoiceOrders, makeAttemptQuestionOrder,
-  assertQuizAttemptAvailable, createLmsQuizRuntimeSettings, gradeLmsQuestion, isQuizTimeLimitExpired,
+  assertQuizAttemptAvailable, canAnswerQuestionAtIndex, createLmsQuizRuntimeSettings, gradeLmsQuestion, isQuizTimeLimitExpired,
   resolveLmsQuizRuntimeSettings, validateQuizQuestion, type LmsQuestionRecord, type LmsQuizRuntimeSettings } from "@/lib/lms-quiz-engine";
 import { findPublishedStudentQuiz } from "@/lib/lms-quiz-access";
 
@@ -252,8 +252,8 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
         const order = parseQuestionOrder(attempt.questionOrder, snapshot);
         const questionIndex = order.indexOf(input.questionId);
         if (!question || questionIndex < 0) return { failure: "That question is not part of this attempt." as const, status: 404 as const };
-        if (runtimeSettings.preventBacktracking && questionIndex < attempt.lastQuestionIndex) {
-          return { failure: "Backtracking is disabled for this quiz.", status: 409 as const };
+        if (!canAnswerQuestionAtIndex(questionIndex, attempt.lastQuestionIndex, runtimeSettings.preventBacktracking)) {
+          return { failure: "This quiz requires sequential answering and does not allow backtracking.", status: 409 as const };
         }
         const grade = gradeLmsQuestion(question, input.answer, runtimeSettings.negativeMarkingFactor, runtimeSettings.partialCredit);
         const config = validateQuizQuestion(question) as { explanation?: string };
