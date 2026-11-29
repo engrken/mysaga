@@ -1276,7 +1276,7 @@ export function StudentActivities({ readOnly, subjectId, academicYear, term }: {
       {classes.map(item => <a className="btn btn-sm btn-outline-primary text-start" key={item.id} href={`/student/classes/${encodeURIComponent(item.id)}/activities`}>{item.code} · {item.title}</a>)}
     </nav>}
     {selected && <p className="small text-secondary">{selected.code} · {selected.teacher.fullName} · {selected.term} {selected.academicYear}</p>}
-    <LmsStudentActivities subjectId={subjectId} academicYear={academicYear} term={term} readOnly={featureReadOnly} />
+    <LmsStudentActivities subjectId={subjectId} academicYear={academicYear} term={term} readOnly={!!readOnly || activitiesStudentReadOnly} />
     <FeedbackDialog open={Boolean(failure)} variant="error" title="Activities could not be loaded" message={failure} onClose={() => setFailure("")} />
     {loading ? <p role="status">Loading activities…</p> : !activities.length && <p className="text-secondary mb-0">No activities have opened for these classes.</p>}
     {!loading && Array.from(groups, ([topic, items]) => <section key={topic} className="mb-3">
