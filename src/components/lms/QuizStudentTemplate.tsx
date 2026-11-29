@@ -625,7 +625,7 @@ export function QuizStudentTemplate({
           : current && questionCard(current, currentIndex)}
         <div className="lms-bottom-bar">
           {settings.displayMode === "SINGLE" && settings.allowBacktracking && currentIndex > 0
-            ? <button type="button" className="btn btn-outline-secondary" onClick={() => setCurrentIndex(index => Math.max(0, index - 1))}>Previous</button>
+            ? <button type="button" className="btn btn-outline-secondary" onClick={() => void goToPrevious()} disabled={serverSaving}>Previous</button>
             : <span />}
           <span className="small text-secondary">{answeredCount}/{preparedQuestions.length} answered</span>
           {settings.displayMode === "SINGLE" && currentIndex < preparedQuestions.length - 1
