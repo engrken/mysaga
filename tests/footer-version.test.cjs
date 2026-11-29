@@ -57,3 +57,13 @@ test("public release history follows the shared version manifest", () => {
   assert.match(page, /packageJson\.version/);
   assert.match(page, /VERCEL_GIT_COMMIT_SHA/);
 });
+
+test("public release page shows executive notes and build IDs without PR implementation logs", () => {
+  const page = read("src/app/updates/page.tsx");
+  const releases = JSON.parse(read("src/data/releases.json"));
+  assert.doesNotMatch(page, /pullRequests|IMPLEMENTATION RECORD|Change-by-change history/);
+  assert.match(page, /entry\.deploymentBuildId/);
+  assert.match(page, /Deployment build/);
+  assert.ok(releases.every(entry => Object.hasOwn(entry, "deploymentBuildId")));
+  assert.equal(JSON.parse(read("package.json")).version, "0.21.0-beta.1");
+});
