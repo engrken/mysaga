@@ -7,6 +7,7 @@ import { activityTopicSchema, activityHeaders, questionSchema, quizSnapshotSchem
 import { validDriveLink } from "@/lib/drive-link";
 import { assertActivitiesActionAllowed, assertActivitiesPublishEnabled, assertActivitiesWritable } from "@/lib/activity-feature-flags";
 import { buildQuizStatistics } from "@/lib/activity-statistics";
+import { validateActivityTotalPoints, validateLessonDraft } from "@/lib/lms-workspace";
 
 const id = z.string().trim().min(1).max(128);
 const inputSchema = z.discriminatedUnion("action", [
@@ -21,7 +22,7 @@ const inputSchema = z.discriminatedUnion("action", [
       "Instructions cannot exceed 8,000 text characters."
     ),
     practice: z.boolean(), categoryId: id.nullable(), dueAt: z.iso.datetime({ offset: true }).nullable(),
-    maxScore: z.number().positive().max(100000),
+    maxScore: z.number().min(0).max(100000),
     itemWeight: z.number().positive().max(100).nullable(),
     questionIds: z.array(id).max(50),
     inlineQuestions: z.array(questionSchema).max(50).default([]),
@@ -205,6 +206,13 @@ export async function POST(request: Request) {
       const lessonPages = input.kind === "LESSON"
         ? lessonPagesSchema.parse(input.lessonPages).map(page => ({ ...page, content: sanitizeLessonHtml(page.content) }))
         : null;
+      if (input.kind === "LESSON") {
+        const lessonError = validateLessonDraft(input.title, lessonPages?.map(page => page.content).join(" ") ?? "");
+        if (lessonError) return error(lessonError);
+      }
+      if (input.kind === "ASSIGNMENT" && input.maxScore <= 0) {
+        return error("Assignments must have positive maximum points.");
+      }
       if (!practice && input.categoryId && !await tx.gradeCategory.findFirst({
         where: { id: input.categoryId, subjectId: input.subjectId, children: { none: {} } }, select: { id: true }
       })) return error("Choose an assessment category from this class.");
@@ -223,6 +231,8 @@ export async function POST(request: Request) {
           .map(question => ({ ...question }))),
         ...input.inlineQuestions.map(question => ({ ...question, id: `inline-${randomUUID()}` }))
       ] : [];
+      const scoreValidation = validateActivityTotalPoints(input.kind, snapshot);
+      if (!scoreValidation.valid) return error("The quiz must have a positive total score.");
       const data = {
         subjectId: input.subjectId, kind: input.kind, title: input.title, instructions: sanitizeLessonHtml(input.instructions),
         practice, categoryId: practice ? null : input.categoryId, topic: input.topic || null,
@@ -249,14 +259,20 @@ export async function POST(request: Request) {
       const publishAt = input.publishAt ? new Date(input.publishAt) : null;
       if (publishAt && publishAt <= now) return error("Choose a future publication time or publish now.");
       if (activity.dueAt && activity.dueAt <= (publishAt ?? now)) return error("Publication must be scheduled before the activity deadline.");
-      if (activity.kind === "QUIZ" && !quizSnapshotSchema.parse(activity.questions).length) {
-        return error("Add at least one question before opening the quiz.");
+      if (activity.kind === "QUIZ") {
+        const questions = quizSnapshotSchema.parse(activity.questions);
+        if (!validateActivityTotalPoints("QUIZ", questions).valid) {
+          return error("The quiz must have a positive total score.");
+        }
       }
       if (activity.kind === "RESOURCE" && !activity.materialUrl && !activity.instructions) {
         return error("Add resource content or a Google Drive link before publishing.");
       }
-      if (activity.kind === "LESSON" && !lessonPagesSchema.safeParse(activity.lessonPages).success) {
-        return error("Add at least one valid lesson page before publishing.");
+      if (activity.kind === "LESSON") {
+        const pages = lessonPagesSchema.safeParse(activity.lessonPages);
+        if (!pages.success) return error("Add at least one valid lesson page before publishing.");
+        const lessonError = validateLessonDraft(activity.title, pages.data.map(page => page.content).join(" "));
+        if (lessonError) return error(lessonError);
       }
       let assessmentId: string | null = null;
       if (!activity.practice) {

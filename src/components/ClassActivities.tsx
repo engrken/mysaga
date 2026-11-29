@@ -163,7 +163,7 @@ async function request(url: string, body?: unknown, signal?: AbortSignal) {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body)
   } : {}) });
   const data = await response.json().catch(() => null);
-  if (!response.ok || !data) throw new Error(data?.error || "Could not load or save the activity. Try again.");
+  if (!response.ok || !data) throw new Error(data?.error || "Could not load or save this learning item. Try again.");
   return data;
 }
 
@@ -298,10 +298,10 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
   const gradeStatusLabel = gradeStatus === "VERIFIED" ? "verified"
     : gradeStatus === "SUBMITTED" ? "submitted" : gradeStatus.toLowerCase().replace(/_/g, " ");
   const lockNotice = readOnly
-    ? "This demo teacher account is view-only. Sign in with a regular teacher account to create or manage class activities."
+    ? "This demo teacher account is view-only. Sign in with a regular teacher account to create or manage class learning."
     : activitiesReadOnly
-      ? "Activity editing is currently disabled by the Production read-only setting. The workspace can be reviewed, but teachers cannot make changes."
-      : `This class's grade record is ${gradeStatusLabel}. SAGA disables Activity creation, editing, publication, and grade changes after grades are submitted or verified, so new assessments cannot alter an official grade record. Open Final grades & submit and choose Recall grades to return this class to Draft. The Add activity button will become available again after the class is back in Draft.`;
+      ? "Learning-item editing is currently disabled by the Production read-only setting. The workspace can be reviewed, but teachers cannot make changes."
+      : `This class's grade record is ${gradeStatusLabel}. SAGA disables learning creation, editing, publication, and grade changes after grades are submitted or verified, so new assessments cannot alter an official grade record. Open Final grades & submit and choose Recall grades to return this class to Draft. The Add learning button will become available again after the class is back in Draft.`;
   const actionDisabled = disabled || explorationOnly;
 
   useEffect(() => {
@@ -357,7 +357,7 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
       }
       return true;
     } catch (error) {
-      setFailure(error instanceof Error ? error.message : "Could not save the activity.");
+      setFailure(error instanceof Error ? error.message : "Could not save this learning item.");
       return false;
     } finally { setBusy(false); }
   }
@@ -440,7 +440,7 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
     let publishAt: string | null = null;
     if (publishMode === "SCHEDULE") {
       if (!publishAtInput) {
-        setFailure("Choose the date and time when this Activity should be published.");
+        setFailure("Choose the date and time when this learning item should be published.");
         return;
       }
       const scheduledAt = new Date(`${publishAtInput}:00+08:00`);
@@ -449,15 +449,15 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
         return;
       }
       if (publicationTarget.dueAt && scheduledAt.getTime() >= Date.parse(publicationTarget.dueAt)) {
-        setFailure("The publication time must be before the activity deadline.");
+        setFailure("The publication time must be before the learning-item deadline.");
         return;
       }
       publishAt = scheduledAt.toISOString();
     }
     const action = isRescheduling ? "reschedule" : "open";
     const done = publishAt
-      ? `Activity scheduled for ${formatDate(publishAt)} Manila time.`
-      : isRescheduling ? "Scheduled Activity will now be published immediately." : "Activity published. Students can now access it when its opening time is reached.";
+      ? `Learning item scheduled for ${formatDate(publishAt)} Manila time.`
+      : isRescheduling ? "Scheduled learning item will now be published immediately." : "Learning item published. Students can now access it when its opening time is reached.";
     if (await save({ action, subjectId, activityId: publicationTarget.id, publishAt }, done, true)) {
       setPublishTarget(null);
     }
@@ -547,13 +547,13 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
       });
       const data = await response.json().catch(() => null);
       if (!response.ok || !data?.activityId) {
-        throw new Error(data?.error || "The LMS activity could not be saved.");
+        throw new Error(data?.error || "The LMS learning item could not be saved.");
       }
       setLmsActivityId(data.activityId);
       setRevision(current => current + 1);
       if (publish) {
         try { await onRecordChange(); }
-        catch { setFailure("The LMS activity was saved, but the gradebook view needs to be refreshed."); }
+        catch { setFailure("The LMS learning item was saved, but the gradebook view needs to be refreshed."); }
       }
     } finally {
       setBusy(false);
@@ -618,14 +618,14 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
       });
       const data = await response.json().catch(() => null);
       if (!response.ok || !data?.activityId) {
-        throw new Error(data?.error || "The activity could not be published.");
+        throw new Error(data?.error || "The learning item could not be published.");
       }
       setRevision(current => current + 1);
-      setMessage("Activity published. Enrolled students can access it according to its availability settings.");
+      setMessage("Learning item published. Enrolled students can access it according to its availability settings.");
       try { await onRecordChange(); }
-      catch { setFailure("The activity was published, but refresh Record Scores to see its gradebook entry."); }
+      catch { setFailure("The learning item was published, but refresh Record Scores to see its gradebook entry."); }
     } catch (cause) {
-      setFailure(cause instanceof Error ? cause.message : "The activity could not be published.");
+      setFailure(cause instanceof Error ? cause.message : "The learning item could not be published.");
     } finally {
       setBusy(false);
     }
@@ -660,7 +660,7 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
   async function saveDraft(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if ((draft.kind === "QUIZ" && (quizStudioOpen || !editing)) || (draft.kind === "LESSON" && (!editing || lessonStudioOpen))) {
-      setFailure("Use Save draft or Publish inside the Create Quiz or Create Lesson editor to persist this activity.");
+      setFailure("Use Save draft or Publish inside the Create Quiz or Create Lesson editor to persist this learning item.");
       return;
     }
     const inlineQuestions = draft.kind === "QUIZ" ? draft.inline.map(question => ({
@@ -733,29 +733,107 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
     finally { setBusy(false); }
   }
 
-  return <section className="surface mb-3" aria-labelledby="class-activities-heading">
+  function closeStudio() {
+    setQuizStudioOpen(false);
+    setLessonStudioOpen(false);
+    setFormOpen(false);
+    setLmsPreviewOnly(false);
+    setEditingLms(null);
+    setLmsActivityId(null);
+    setEditing(null);
+  }
+
+  const studioActive = formOpen && (!featureReadOnly || lmsPreviewOnly) &&
+    ((draft.kind === "QUIZ" && quizStudioOpen) || (draft.kind === "LESSON" && lessonStudioOpen));
+
+  if (studioActive) {
+    return <>
+      <FeedbackDialog open={Boolean(failure || message)} variant={failure ? "error" : "success"}
+        title={failure ? "Learning action could not be completed" : "Learning updated"}
+        message={failure || message} onClose={() => { setFailure(""); setMessage(""); }} />
+      {draft.kind === "QUIZ" && <QuizBuilderWorkspace
+        key={editingLms?.id ?? "new-quiz"}
+        title={draft.title || "Untitled quiz"}
+        initialQuestions={editingLms?.quiz?.questions.map(persistedQuizQuestion)}
+        initialSettings={editingLms?.quiz ? persistedQuizSettings(editingLms.quiz) : DEFAULT_QUIZ_SETTINGS}
+        isEditing={Boolean(editingLms)}
+        initialPreview={lmsPreviewOnly}
+        previewOnly={lmsPreviewOnly}
+        onClose={closeStudio}
+        onSave={async ({ questions, settings, publish }) => {
+          if (!draft.title.trim()) throw new Error("Enter a quiz title before saving.");
+          await persistLmsStudio({
+            type: "QUIZ",
+            title: draft.title,
+            moduleTitle: draft.topic || "Course materials",
+            orderIndex: 0,
+            publish,
+            practice: draft.practice,
+            categoryId: draft.practice ? null : draft.categoryId || null,
+            itemWeight: draft.practice || !draft.itemWeight ? null : Number(draft.itemWeight),
+            availableAt: draft.opens ? new Date(`${draft.opens}:00+08:00`).toISOString() : null,
+            dueAt: draft.due ? new Date(`${draft.due}:00+08:00`).toISOString() : null,
+            gradingMethod: draft.gradingMethod,
+            quiz: { questions, settings }
+          }, publish);
+        }}
+      />}
+      {draft.kind === "LESSON" && <LessonEditorWorkspace
+        key={editingLms?.id ?? "new-lesson"}
+        classId={subjectId}
+        title={draft.title || "New lesson"}
+        initialLesson={editingLms ? persistedLessonDocument(editingLms) : undefined}
+        isEditing={Boolean(editingLms)}
+        initialPreview={lmsPreviewOnly}
+        previewOnly={lmsPreviewOnly}
+        onClose={closeStudio}
+        onSave={async (lesson, publish) => {
+          await persistLmsStudio({
+            type: "LESSON",
+            title: lesson.title,
+            moduleId: lesson.moduleId,
+            moduleTitle: draft.topic || "Course materials",
+            orderIndex: lesson.orderIndex,
+            publish,
+            availableAt: draft.opens ? new Date(`${draft.opens}:00+08:00`).toISOString() : null,
+            lesson: {
+              body: lesson.body,
+              media: lesson.media,
+              attachments: lesson.attachments,
+              isPreview: lesson.isPreview,
+              isLocked: lesson.isLocked,
+              prerequisiteLessonId: lesson.prerequisiteLessonId,
+              completionTrigger: lesson.completionTrigger
+            }
+          }, publish);
+        }}
+      />}
+    </>;
+  }
+
+  return <section className="surface mb-3" aria-labelledby="class-learning-heading">
     <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
       <div>
-        <h2 id="class-activities-heading" className="mb-0">Class activities</h2>
+        <h2 id="class-learning-heading" className="mb-0">Class learning</h2>
         <p className="small text-secondary mb-0">Create learning materials, assignments, quizzes, and lessons for this class.</p>
       </div>
       <div className="d-flex flex-wrap gap-2 align-items-center">
         {(locked || featureReadOnly) && <button type="button" className="btn btn-outline-secondary btn-sm"
-          onClick={() => setLockNoticeOpen(true)} aria-haspopup="dialog">Why is Add activity disabled?</button>}
+          onClick={() => setLockNoticeOpen(true)} aria-haspopup="dialog">Why is adding learning disabled?</button>}
         <button className="btn btn-primary btn-sm" disabled={disabled} type="button"
           title={locked || featureReadOnly ? lockNotice : undefined}
-          onClick={() => { setFormOpen(false); setChoosing(current => !current); }}>Add activity</button>
+          onClick={() => { setFormOpen(false); setChoosing(current => !current); }}>Add learning</button>
       </div>
     </div>
     {locked && <div className="alert alert-warning d-flex flex-wrap justify-content-between align-items-center gap-2" role="status">
-      <div><strong>Activity authoring is locked.</strong> This class&apos;s grade record is {gradeStatusLabel}. To protect submitted grades, new activities and edits are unavailable until the class returns to Draft.</div>
+      <div><strong>Learning authoring is locked.</strong> This class&apos;s grade record is {gradeStatusLabel}. To protect submitted grades, new learning items and edits are unavailable until the class returns to Draft.</div>
       <button type="button" className="btn btn-sm btn-outline-dark" onClick={() => setLockNoticeOpen(true)}>How do I unlock it?</button>
     </div>}
-    {readOnly && <p className="alert alert-info" role="status">Demo account · read-only. Use a regular teacher account to create or manage activities.</p>}
-    {!readOnly && activitiesReadOnly && <p className="alert alert-info" role="status">Activities are in read-only mode for this Production environment.</p>}
-    {explorationOnly && !featureReadOnly && <p className="alert alert-info" role="status">Exploration mode · you can create, edit, and preview drafts and manage the question bank. Publishing, submissions, grading, and changes to opened activities are disabled.</p>}
-    <FeedbackDialog open={Boolean(failure || message)} variant={failure ? "error" : "success"} title={failure ? "Activity action could not be completed" : "Activity updated"} message={failure || message} onClose={() => { setFailure(""); setMessage(""); }} />
-    <FeedbackDialog open={lockNoticeOpen} variant="info" title={locked ? "This class's activities are locked" : "Activity editing is unavailable"}
+    {readOnly && <p className="alert alert-info" role="status">Demo account · read-only. Use a regular teacher account to create or manage learning items.</p>}
+    {!readOnly && activitiesReadOnly && <p className="alert alert-info" role="status">Learning items are in read-only mode for this Production environment.</p>}
+    {explorationOnly && !featureReadOnly && <p className="alert alert-info" role="status">Exploration mode · you can create, edit, and preview drafts and manage the question bank. Publishing, submissions, grading, and changes to opened learning items are disabled.</p>}
+    <FeedbackDialog open={Boolean(failure || message)} variant={failure ? "error" : "success"} title={failure ? "Learning action could not be completed" : "Learning updated"} message={failure || message} onClose={() => { setFailure(""); setMessage(""); }} />
+    <FeedbackDialog open={lockNoticeOpen} variant="info" title={locked ? "This class's learning items are locked" : "Learning-item editing is unavailable"}
       message={lockNotice} onClose={() => setLockNoticeOpen(false)}
       actionLabel={locked && onOpenFinalGrades ? "Open Final grades & submit" : undefined}
       onAction={locked ? onOpenFinalGrades : undefined} dismissLabel="Close" />
@@ -789,11 +867,11 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
                       onClick={() => editLmsDraft(activity, module.title)}>Edit draft</button>
                     <button type="button" className="btn btn-primary btn-sm px-3 py-1"
                       disabled={disabled || activity.isPublished || explorationOnly || !activitiesPublishEnabled || busy}
-                      title={activity.isPublished ? "This activity is already published." : undefined}
+                      title={activity.isPublished ? "This learning item is already published." : undefined}
                       onClick={() => void publishLmsDraft(activity, module.title)}>Publish activity</button>
                     <button type="button" className={`btn btn-sm ${lmsWorkspaceStyles.activityRemove}`}
                       disabled={disabled || activity.isPublished || busy}
-                      title={activity.isPublished ? "Published activities cannot be removed here." : "Remove this draft"}
+                      title={activity.isPublished ? "Published learning items cannot be removed here." : "Remove this draft"}
                       onClick={() => void removeLmsDraft(activity)}>Remove</button>
                   </div>
                 </div>
@@ -943,7 +1021,7 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
         <ActivityRichEditor value={draft.instructions} onChange={instructions => setDraft(current => ({ ...current, instructions }))} disabled={disabled}/>
         <small className="text-secondary">{draft.instructions.replace(/<[^>]*>/g, "").replace(/&(?:nbsp|amp|lt|gt|quot|#39);/gi, "x").length.toLocaleString()} / 8,000 characters</small>
       </div>
-      {draft.kind !== "QUIZ" && <label>Activity material (optional Google Drive link)
+      {draft.kind !== "QUIZ" && <label>Learning material (optional Google Drive link)
         <input type="url" className="form-control" maxLength={2048} value={draft.materialUrl} onChange={event => setDraft({ ...draft, materialUrl: event.target.value })}/>
         <small>Give enrolled students permission to view the file in Drive.</small>
       </label>}
@@ -960,7 +1038,7 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
           <option value="">Choose before opening</option>
           {categories.map(category => <option key={category.id} value={category.id}>{category.label}</option>)}
         </select></label>
-        {!categories.length && <p className="small text-secondary mb-0">Create an assessment category in Grading setup before opening a graded activity.</p>}
+        {!categories.length && <p className="small text-secondary mb-0">Create an assessment category in Grading setup before opening a graded learning item.</p>}
         <label>Item weight (%)<input className="form-control" type="number" min="0.01" max="100" step="0.01" value={draft.itemWeight} onChange={event => setDraft({ ...draft, itemWeight: event.target.value })}/>
           <small>Leave blank if the category uses points without item weights.</small></label>
       </>}
@@ -1005,10 +1083,10 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
           <button type="button" className="btn-close" aria-label="Close" onClick={() => setPublishTarget(null)}/>
         </div>
         <div className="modal-body d-grid gap-3">
-          <fieldset className="d-grid gap-2"><legend className="h6 mb-1">When should students see this activity?</legend>
+          <fieldset className="d-grid gap-2"><legend className="h6 mb-1">When should students see this learning item?</legend>
             <label className="border rounded p-3 d-flex gap-2 align-items-start">
               <input className="form-check-input mt-1" type="radio" name="activity-publish-mode" value="NOW" checked={publishMode === "NOW"} onChange={() => setPublishMode("NOW")}/>
-              <span><strong>Publish now</strong><small className="d-block text-secondary">Make the activity visible to enrolled students immediately.</small></span>
+              <span><strong>Publish now</strong><small className="d-block text-secondary">Make the learning item visible to enrolled students immediately.</small></span>
             </label>
             <label className="border rounded p-3 d-flex gap-2 align-items-start">
               <input className="form-check-input mt-1" type="radio" name="activity-publish-mode" value="SCHEDULE" checked={publishMode === "SCHEDULE"} onChange={() => setPublishMode("SCHEDULE")}/>
@@ -1020,7 +1098,7 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
               onChange={event => setPublishAtInput(event.target.value)} required/>
             <small className="text-secondary">The selected time must be in the future and before the activity deadline.</small>
           </label>}
-          <p className="small text-secondary mb-0">This controls when the activity appears in the student portal. The separate “Opens” setting still controls when students can start the quiz or submit work.</p>
+          <p className="small text-secondary mb-0">This controls when the learning item appears in the student portal. The separate “Opens” setting still controls when students can start the quiz or submit work.</p>
         </div>
         <div className="modal-footer">
           <button type="button" className="btn btn-outline-secondary" disabled={busy} onClick={() => setPublishTarget(null)}>Cancel</button>
@@ -1063,22 +1141,22 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
         </div>
       </details>}
     </details>}
-    {activities.length > 0 && <div className="d-flex flex-wrap align-items-end justify-content-between gap-2 mb-3" aria-label="Filter class activities">
+    {activities.length > 0 && <div className="d-flex flex-wrap align-items-end justify-content-between gap-2 mb-3" aria-label="Filter class learning">
       <label className="small mb-0">Show
         <select id="activity-status" className="form-select form-select-sm mt-1" value={activityStatus} onChange={event => setActivityStatus(event.target.value)}>
-          <option value="ALL">All activities</option><option value="DRAFT">Draft</option><option value="SCHEDULED">Scheduled</option><option value="PUBLISHED">Published</option><option value="CLOSED">Closed</option>
+          <option value="ALL">All learning</option><option value="DRAFT">Draft</option><option value="SCHEDULED">Scheduled</option><option value="PUBLISHED">Published</option><option value="CLOSED">Closed</option>
         </select>
       </label>
-      <small className="text-secondary">{visibleActivities.length} of {activities.length} activities</small>
+      <small className="text-secondary">{visibleActivities.length} of {activities.length} learning items</small>
       {activities.length > 8 && <details className="ms-auto">
-        <summary className="btn btn-sm btn-outline-secondary">Find an activity</summary>
+        <summary className="btn btn-sm btn-outline-secondary">Find learning</summary>
         <label className="small d-block mt-2" htmlFor="activity-search">Search by title or topic
           <input id="activity-search" type="search" className="form-control form-control-sm mt-1" placeholder="Enter a title or topic" value={activitySearch} onChange={event => setActivitySearch(event.target.value)}/>
         </label>
       </details>}
     </div>}
-    {loading ? <p role="status">Loading activities…</p> : !activities.length ? <p className="text-secondary">No activities in this class yet.</p>
-      : !visibleActivities.length ? <p className="text-secondary">No activities match the selected filters.</p> : null}
+    {loading ? <p role="status">Loading learning items…</p> : !activities.length ? <p className="text-secondary">No learning items in this class yet.</p>
+      : !visibleActivities.length ? <p className="text-secondary">No learning items match the selected filters.</p> : null}
     <ul className="list-group mb-3">
       {visibleActivities.map(activity => <li key={activity.id} className="list-group-item d-flex flex-wrap gap-2 justify-content-between align-items-center">
         <div className="text-break"><b>{activity.title}</b><div className="small text-secondary">
@@ -1365,7 +1443,7 @@ export function StudentActivities({ readOnly, subjectId, academicYear, term }: {
 
   return <section className="surface mb-3 student-activities-panel" aria-labelledby="student-activities-heading">
     <div className="d-flex flex-wrap justify-content-between gap-2 align-items-center mb-2">
-      <h2 id="student-activities-heading" className="mb-0">{subjectId ? "Class activities" : "Activities and submissions"}</h2>
+      <h2 id="student-activities-heading" className="mb-0">{subjectId ? "Class learning" : "Learning and submissions"}</h2>
     </div>
     {!subjectId && classes.length > 0 && <nav aria-label="Activities by class" className="d-flex flex-wrap gap-2 mb-3">
       {classes.map(item => <a className="btn btn-sm btn-outline-primary text-start" key={item.id} href={`/student/classes/${encodeURIComponent(item.id)}/activities`}>{item.code} · {item.title}</a>)}
@@ -1373,7 +1451,7 @@ export function StudentActivities({ readOnly, subjectId, academicYear, term }: {
     {selected && <p className="small text-secondary">{selected.code} · {selected.teacher.fullName} · {selected.term} {selected.academicYear}</p>}
     <LmsStudentActivities subjectId={subjectId} academicYear={academicYear} term={term} readOnly={!!readOnly || activitiesStudentReadOnly} />
     <FeedbackDialog open={Boolean(failure)} variant="error" title="Activities could not be loaded" message={failure} onClose={() => setFailure("")} />
-    {loading ? <p role="status">Loading activities…</p> : !activities.length && <p className="text-secondary mb-0">No activities have opened for these classes.</p>}
+    {loading ? <p role="status">Loading learning items…</p> : !activities.length && <p className="text-secondary mb-0">No activities have opened for these classes.</p>}
     {!loading && Array.from(groups, ([topic, items]) => <section key={topic} className="mb-3">
       {subjectId && <h3 className="h6 text-break">{topic}</h3>}
       <ul className="list-group list-group-flush">
@@ -1401,8 +1479,8 @@ export function StudentActivities({ readOnly, subjectId, academicYear, term }: {
       <p className="small text-secondary">{active.subject?.code} · {activityLabels[active.kind]}{active.kind !== "RESOURCE" && active.kind !== "LESSON" ? " · " + active.maxScore + " points" + (active.practice ? " · Practice" : "") : ""}</p>
       {active.dueAt && <p className="small text-secondary">Deadline: {formatDate(active.dueAt)} Manila time</p>}
       {active.instructions && <div className="lesson-content" dangerouslySetInnerHTML={{ __html: active.instructions }} />}
-      {active.materialUrl && <p><a href={active.materialUrl} target="_blank" rel="noreferrer">Open activity material in Google Drive</a></p>}
-      {featureReadOnly && <p className="alert alert-info" role="status">Beta preview · this activity is read-only. Submitting work and changing answers are disabled.</p>}
+      {active.materialUrl && <p><a href={active.materialUrl} target="_blank" rel="noreferrer">Open learning material in Google Drive</a></p>}
+      {featureReadOnly && <p className="alert alert-info" role="status">Beta preview · this learning item is read-only. Submitting work and changing answers are disabled.</p>}
       {active.kind === "LESSON" && active.lessonPages?.length ? (() => {
         const page = active.lessonPages.find(item => item.id === lessonPageId) ?? active.lessonPages[0];
         const pageIndex = active.lessonPages.findIndex(item => item.id === page.id);

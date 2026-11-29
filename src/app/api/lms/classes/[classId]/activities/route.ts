@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { activityHeaders, sanitizeLessonHtml } from "@/lib/class-activities";
 import { assertActivitiesActionAllowed, assertActivitiesPublishEnabled, assertActivitiesWritable } from "@/lib/activity-feature-flags";
 import { validDriveLink } from "@/lib/drive-link";
+import { validateActivityTotalPoints, validateLessonDraft } from "@/lib/lms-workspace";
 import { getR2BucketName, getR2Client } from "@/lib/r2";
 import {
   createLmsQuizRuntimeSettings,
@@ -290,13 +291,35 @@ export async function POST(request: Request, context: { params: Promise<{ classI
     if (!subject) return error("Class not found.", 404);
     if (subject.gradeStatus !== "DRAFT") return error("Recall the class record to Draft before changing LMS activities.", 409);
 
+    if (input.type === "LESSON" && input.lesson) {
+      const lessonAttachments = input.lesson.attachments.map((file, index) => ({
+        id: `attachment-${index + 1}`,
+        name: file.name,
+        url: file.url ?? "",
+        fileType: file.fileType,
+        sizeBytes: file.sizeBytes,
+        extension: file.name.split(".").pop()?.toLowerCase() ?? "",
+        fileKey: file.fileKey ?? null,
+        storageProvider: file.storageProvider
+      }));
+      const lessonError = validateLessonDraft(
+        input.title,
+        input.lesson.body,
+        lessonAttachments,
+        Boolean(input.lesson.media?.sourceUrl.trim())
+      );
+      if (lessonError) return error(lessonError);
+    }
+
     const verifiedAttachments = input.type === "LESSON"
       ? await verifyLessonAttachments(classId, teacher.id, input.lesson!.attachments)
       : [];
 
-    const preparedQuestions = input.quiz?.questions.map((question, index) =>
-      normalizeQuestion(question, index, input.quiz!.settings.defaultNegativeMarking)) ?? [];
-    const quizSettings = input.quiz ? createLmsQuizRuntimeSettings({
+    const preparedQuestions = input.type === "QUIZ"
+      ? input.quiz!.questions.map((question, index) =>
+        normalizeQuestion(question, index, input.quiz!.settings.defaultNegativeMarking))
+      : [];
+    const quizSettings = input.type === "QUIZ" && input.quiz ? createLmsQuizRuntimeSettings({
       timeLimitMinutes: input.quiz.settings.timeLimitSeconds === null ? null : input.quiz.settings.timeLimitSeconds / 60,
       hideTimer: input.quiz.settings.hideTimer,
       displayMode: input.quiz.settings.displayMode === "FULL_PAGE" ? "FULL" : "SINGLE",
@@ -311,13 +334,16 @@ export async function POST(request: Request, context: { params: Promise<{ classI
       negativeMarkingFactor: 0
     }) : null;
 
-    preparedQuestions.forEach(validateQuizQuestion);
-    if (input.quiz && input.quiz.settings.questionPoolSize !== null &&
-        input.quiz.settings.questionPoolSize > preparedQuestions.length) {
-      return error("The question-pool size cannot exceed the number of questions.");
+    if (input.type === "QUIZ") {
+      preparedQuestions.forEach(validateQuizQuestion);
+      if (input.quiz!.settings.questionPoolSize !== null &&
+          input.quiz!.settings.questionPoolSize > preparedQuestions.length) {
+        return error("The question-pool size cannot exceed the number of questions.");
+      }
     }
-    const maxScore = preparedQuestions.reduce((sum, question) => sum + question.points, 0);
-    if (!Number.isFinite(maxScore) || maxScore <= 0) return error("The quiz must have a positive total score.");
+    const scoreValidation = validateActivityTotalPoints(input.type, preparedQuestions);
+    if (!scoreValidation.valid) return error("The quiz must have a positive total score.");
+    const maxScore = scoreValidation.totalPoints ?? 0;
 
     const prerequisiteId = input.lesson?.prerequisiteLessonId ?? null;
     if (prerequisiteId) {

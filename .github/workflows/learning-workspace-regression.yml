@@ -1,0 +1,49 @@
+name: Learning workspace regression
+on:
+  pull_request:
+    branches:
+      - feature/lms-e2e-integration-20261129
+      - main
+    paths:
+      - ".github/workflows/learning-workspace-regression.yml"
+      - "src/components/ClassActivities.tsx"
+      - "src/components/Portal.tsx"
+      - "src/components/lms/**"
+      - "src/lib/lms-workspace.ts"
+      - "src/app/api/lms/classes/**"
+      - "src/app/api/teacher/activities/route.ts"
+      - "src/app/updates/page.tsx"
+      - "src/data/releases.json"
+      - "src/app/globals.css"
+      - "tests/**"
+      - "package.json"
+      - "package-lock.json"
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/saga_ci
+      DIRECT_URL: postgresql://postgres:postgres@127.0.0.1:5432/saga_ci
+      AUTH_SECRET: ci-only-secret-value-with-at-least-32-characters
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "24"
+          cache: npm
+      - name: Install dependencies and generate Prisma client
+        run: npm ci
+      - name: Validate Prisma schema
+        run: npx prisma validate
+      - name: Run LMS and learning-workspace regression tests
+        run: npm run test:activities
+      - name: Run release manifest and version tests
+        run: npm run test:release
+      - name: Type-check the application
+        run: npx tsc --noEmit
+      - name: Lint LMS and changed page components
+        run: npm run lint && npx eslint --max-warnings=0 src/app/updates/page.tsx

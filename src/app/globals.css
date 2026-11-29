@@ -165,6 +165,7 @@
 .sidebar .sidebar-class-list{max-height:none!important;overflow:visible!important;scrollbar-width:none!important}
 .sidebar .sidebar-class-list::-webkit-scrollbar{display:none!important}
 @media(max-width:760px){
+  .saga-updates-release-meta{justify-items:start;text-align:left}
   .sidebar.sidebar-classes-expanded{position:relative;height:auto;min-height:0;max-height:none;flex-wrap:wrap;overflow:visible;align-items:flex-start}
   .sidebar.sidebar-classes-expanded .sidebar-nav-group{flex:1 0 100%;width:100%;order:10}
   .sidebar.sidebar-classes-expanded .sidebar-class-list{position:static;top:auto;left:auto;width:100%;max-height:none!important;overflow:visible!important;margin:4px 0 8px;padding:8px;border:1px solid #e3e8f0;border-radius:10px;background:#fff;box-shadow:none}
@@ -1480,7 +1481,8 @@ body.saga-app-body:has(.portal-layout.sidebar-collapsed)>.saga-site-footer{paddi
   padding-bottom:14px;border-bottom:1px solid #edf0f5}
 .saga-updates-release-kind{color:#3b74c7;font-size:.66rem;font-weight:850;text-transform:uppercase;letter-spacing:.07em}
 .saga-updates-release-header h2{color:#1c365e;font-size:1.15rem;font-weight:800;margin:5px 0 0}
-.saga-updates-release-header time{font-size:.73rem;color:#7788a0}
+.saga-updates-release-meta{display:grid;justify-items:end;gap:4px;text-align:right}
+.saga-updates-release-meta time,.saga-updates-release-meta span{font-size:.72rem;color:#7788a0}
 .saga-updates-release ul{padding:17px 0 0 21px;margin:0;display:grid;gap:10px;color:#495e78;font-size:.81rem;line-height:1.6}
 .saga-updates-tip{margin:18px 4px 0;color:#657892;font-size:.73rem;line-height:1.6}
 @media(max-width:1100px) and (min-width:761px){

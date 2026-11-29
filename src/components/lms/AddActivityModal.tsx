@@ -30,14 +30,14 @@ export function AddActivityModal({
     <div className="lms-modal-backdrop" role="presentation" onMouseDown={event => {
       if (event.target === event.currentTarget) onClose();
     }}>
-      <section className="lms-modal-panel" role="dialog" aria-modal="true" aria-labelledby="lms-add-activity-title">
+      <section className="lms-modal-panel" role="dialog" aria-modal="true" aria-labelledby="lms-add-learning-title">
         <header className="d-flex align-items-start justify-content-between gap-3 mb-3">
           <div>
-            <p className="lms-eyebrow mb-1">ACTIVITY WORKSPACE</p>
-            <h2 className="h5 mb-1" id="lms-add-activity-title">What would you like to create?</h2>
-            <p className="small text-secondary mb-0">Choose an activity type to open its editor.</p>
+            <p className="lms-eyebrow mb-1">LEARNING WORKSPACE</p>
+            <h2 className="h5 mb-1" id="lms-add-learning-title">What would you like to create?</h2>
+            <p className="small text-secondary mb-0">Choose a learning type to open its editor.</p>
           </div>
-          <button type="button" className="btn btn-sm btn-outline-secondary" onClick={onClose} aria-label="Close activity selector">Close</button>
+          <button type="button" className="btn btn-sm btn-outline-secondary" onClick={onClose} aria-label="Close learning selector">Close</button>
         </header>
         <div className="lms-activity-choice-grid">
           {choices.map(choice => (
