@@ -135,7 +135,7 @@ export async function GET(request: Request) {
           sourceType: activity.lesson.videoType,
           sourceUrl: activity.lesson.videoUrl,
           durationSeconds: activity.lesson.videoDuration,
-          posterUrl: ""
+          posterUrl: activity.lesson.videoPosterUrl ?? ""
         } : null,
         attachments: activity.lesson.attachments.map(file => ({
           id: file.id,
