@@ -219,7 +219,6 @@ export function LmsStudentActivities({
   const [dialog, setDialog] = useState<Feedback | null>(null);
 
   const refresh = useCallback(async () => {
-    setLoading(true);
     try {
       const params = new URLSearchParams();
       if (subjectId) params.set("subjectId", subjectId);
