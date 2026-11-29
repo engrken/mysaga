@@ -172,7 +172,7 @@
     "title": "Add private profile images and class management",
     "date": "2026-11-08",
     "url": "https://github.com/engrken/mysaga/pull/25",
-    "summary": "Adds private Vercel Blob uploads for school logos and user profile photos, adds unique school-scoped Class IDs, and lets teachers edit or delete draft class details. School logos appear on the print grading sheet. Production build completes locally."
+    "summary": "Add private Vercel Blob media endpoints for school logos and profile photos, introduce unique school-scoped Class IDs, and let teachers edit or delete draft classes. Persist the new class identifier through the Prisma schema and migration, expose it in class creation/editing, and render school logos in the FCU print grading sheet."
   },
   {
     "number": 26,
@@ -193,7 +193,7 @@
     "title": "Verify email ownership before account and grade access",
     "date": "2026-11-12",
     "url": "https://github.com/engrken/mysaga/pull/28",
-    "summary": "Applies the audited security fixes and preserves the production deployment workflow. Review the dependency and regression checks attached to this pull request."
+    "summary": "Require email ownership verification before account registration completes and before protected grade-access flows proceed. Add hashed, expiring verification tokens, resend/rate-limit handling, verification-aware login, registration, and Quick Check behavior, plus regression tests. Add weekly Dependabot updates and a dependency-security GitHub Actions workflow that audits production dependencies and runs the email-verification tests."
   },
   {
     "number": 34,
