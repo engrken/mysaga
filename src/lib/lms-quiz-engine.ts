@@ -223,7 +223,12 @@ export function validateQuizQuestion(question: LmsQuestionRecord) {
       return result;
     }
     case "RANGE_SLIDER":
-      return parseConfig(rangeConfigSchema, config);
+      const result = parseConfig(rangeConfigSchema, config);
+      if (Math.abs((result.correctValue - result.min) / result.step -
+          Math.round((result.correctValue - result.min) / result.step)) > 1e-8) {
+        throw new LmsQuizEngineError("The range slider correct value does not align with its step size.", 500);
+      }
+      return result;
   }
 }
 
