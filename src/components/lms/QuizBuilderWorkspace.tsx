@@ -269,7 +269,7 @@ export function QuizBuilderWorkspace({
                 {QUIZ_QUESTION_TYPES.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}
               </select>
               <button type="button" className="btn btn-outline-primary" disabled={questions.length >= 50}
-                onClick={() => setQuestions(current => [...current, createEmptyQuestion(nextType, current.length + 1)])}>
+                onClick={() => setQuestions(current => [...current, { ...createEmptyQuestion(nextType, current.length + 1), id: "question-" + crypto.randomUUID() }])}>
                 + Add question
               </button>
             </div>
