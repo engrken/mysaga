@@ -62,11 +62,26 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
         'SELECT "id" FROM "Subject" WHERE "id" = $1 AND "schoolId" = $2 FOR UPDATE',
         access.subject.id, student.schoolId
       );
-      const lockedSubject = await tx.subject.findFirst({
-        where: { id: access.subject.id, schoolId: student.schoolId },
-        select: { gradeStatus: true }
-      });
-      if (!lockedSubject || (!access.activity.practice && lockedSubject.gradeStatus !== "DRAFT")) {
+      const [lockedSubject, currentActivity] = await Promise.all([
+        tx.subject.findFirst({
+          where: { id: access.subject.id, schoolId: student.schoolId },
+          select: { gradeStatus: true }
+        }),
+        tx.lmsActivity.findFirst({
+          where: { id: access.activity.id, type: "QUIZ", isPublished: true },
+          select: { id: true, practice: true, moduleId: true }
+        })
+      ]);
+      const currentModule = currentActivity
+        ? await tx.lmsModule.findFirst({
+            where: { id: currentActivity.moduleId, classId: access.subject.id, isPublished: true },
+            select: { id: true }
+          })
+        : null;
+      if (!lockedSubject || !currentActivity || !currentModule) {
+        return { failure: "Quiz is no longer published or available.", status: 409 as const };
+      }
+      if (!currentActivity.practice && lockedSubject.gradeStatus !== "DRAFT") {
         return { failure: "The class grade record is closed. Ask the teacher to recall grades before submitting this graded quiz.", status: 409 as const };
       }
 
