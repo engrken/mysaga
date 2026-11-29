@@ -32,11 +32,13 @@ export async function GET(request: Request) {
     return json("File not found.", 404);
   }
 
+  const now = new Date();
   const whereActivity = {
     subject: {
       schoolId: user.schoolId,
       ...(user.role === "TEACHER" ? { teacherId: user.id } : {})
-    }
+    },
+    ...(user.role === "STUDENT" ? { AND: [{ OR: [{ publishAt: null }, { publishAt: { lte: now } }] }] } : {})
   };
   const whereEnrollment = user.role === "STUDENT"
     ? { enrollment: { OR: [

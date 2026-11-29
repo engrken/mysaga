@@ -6,7 +6,7 @@ import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { activitiesExplorationOnly, assertActivitiesWritable } from "@/lib/activity-feature-flags";
-import { activityEnrollmentIdentity, activityHeaders } from "@/lib/class-activities";
+import { activityEnrollmentIdentity, activityHeaders, isPublicationDue } from "@/lib/class-activities";
 import { getR2BucketName, getR2Client, sanitizeR2FileName } from "@/lib/r2";
 
 export const runtime = "nodejs";
@@ -36,23 +36,24 @@ export async function POST(request: Request) {
   const mimeType = input.fileType || "application/octet-stream";
   const safeName = sanitizeR2FileName(input.fileName);
 
+  const now = new Date();
   const activity = await prisma.classActivity.findFirst({
     where: {
       id: input.assignmentId,
       kind: "ASSIGNMENT",
       status: "OPEN",
+      AND: [{ OR: [{ publishAt: null }, { publishAt: { lte: now } }] }],
       subject: {
         schoolId: student.schoolId,
         enrollments: { some: { OR: activityEnrollmentIdentity(student) } }
       }
     },
     select: {
-      id: true, subjectId: true, dueAt: true, availableAt: true, practice: true,
+      id: true, subjectId: true, publishAt: true, dueAt: true, availableAt: true, practice: true,
       subject: { select: { gradeStatus: true } }
     }
   });
-  if (!activity) return error("Assignment not found or no longer accepting work.", 404);
-  const now = new Date();
+  if (!activity || !isPublicationDue(activity.publishAt, now)) return error("Assignment not found or not yet published.", 404);
   if ((activity.availableAt && activity.availableAt > now) || (activity.dueAt && activity.dueAt <= now)) {
     return error("This assignment is not currently accepting uploads.", 409);
   }
