@@ -1,5 +1,5 @@
 export type StudentGlassTheme = "light-glass" | "dark-glass" | "classic";
-export type StudentWallpaper = "sunlit" | "cafe" | "silk" | "mesh" | "none" | "custom";
+export type StudentWallpaper = "sunlit" | "cafe" | "silk" | "mesh" | "violet" | "none" | "custom";
 export type StudentAccent = "ocean" | "emerald" | "violet" | "amber" | "rose";
 export type StudentLayoutMode = "snapped" | "freeform";
 export type StudentModuleKey = "metrics" | "insights" | "courses";
@@ -39,7 +39,7 @@ export const STUDENT_PORTAL_ACCENTS: Record<StudentAccent, { label: string; colo
  * One-tap combinations of the existing theme, wallpaper and accent options.
  * Applying a look never touches module visibility, layout mode or window positions.
  */
-export type StudentLookId = "calm-focus" | "sunrise-study" | "warm-cafe" | "fresh-mint" | "night-owl";
+export type StudentLookId = "calm-focus" | "sunrise-study" | "warm-cafe" | "fresh-mint" | "night-owl" | "violet-dusk" | "lavender-mist";
 export type StudentLook = {
   id: StudentLookId;
   label: string;
@@ -53,7 +53,9 @@ export const STUDENT_PORTAL_LOOKS: readonly StudentLook[] = [
   { id: "sunrise-study", label: "Sunrise Study", theme: "light-glass", wallpaper: "sunlit", accent: "amber" },
   { id: "warm-cafe", label: "Warm Café", theme: "light-glass", wallpaper: "cafe", accent: "rose" },
   { id: "fresh-mint", label: "Fresh Mint", theme: "light-glass", wallpaper: "mesh", accent: "emerald" },
-  { id: "night-owl", label: "Night Owl", theme: "dark-glass", wallpaper: "mesh", accent: "violet" }
+  { id: "night-owl", label: "Night Owl", theme: "dark-glass", wallpaper: "mesh", accent: "violet" },
+  { id: "violet-dusk", label: "Violet Dusk", theme: "dark-glass", wallpaper: "violet", accent: "violet" },
+  { id: "lavender-mist", label: "Lavender Mist", theme: "light-glass", wallpaper: "violet", accent: "violet" }
 ];
 
 export function findActiveStudentLook(preferences: Pick<StudentPortalPreferences, "theme" | "wallpaper" | "accent">): StudentLook | null {
@@ -127,7 +129,7 @@ export function mergeStudentPortalPreferences(value: unknown): StudentPortalPref
     };
   };
   const customBackgroundUrl = typeof input.customBackgroundUrl === "string" ? safeStudentBackgroundUrl(input.customBackgroundUrl) : "";
-  const savedWallpaper = isOneOf(input.wallpaper, ["sunlit", "cafe", "silk", "mesh", "none", "custom"]) ? input.wallpaper : STUDENT_PORTAL_DEFAULTS.wallpaper;
+  const savedWallpaper = isOneOf(input.wallpaper, ["sunlit", "cafe", "silk", "mesh", "violet", "none", "custom"]) ? input.wallpaper : STUDENT_PORTAL_DEFAULTS.wallpaper;
   // A "custom" wallpaper without a usable HTTPS image would render as an empty backdrop, so fall back to the default.
   const wallpaper: StudentWallpaper = savedWallpaper === "custom" && !customBackgroundUrl ? STUDENT_PORTAL_DEFAULTS.wallpaper : savedWallpaper;
   return {

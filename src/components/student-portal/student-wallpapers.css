@@ -13,12 +13,14 @@
   --saga-wp-cafe-light: radial-gradient(ellipse at 15% 9%, rgba(175, 127, 94, .24), transparent 42%), radial-gradient(ellipse at 86% 13%, rgba(218, 185, 137, .24), transparent 40%), linear-gradient(135deg, #eae4df, #f4f0eb 50%, #e6edf0);
   --saga-wp-silk-light: linear-gradient(132deg, #fbfcff, #e9edf6 48%, #f8f9fc);
   --saga-wp-mesh-light: radial-gradient(at 12% 18%, rgba(111, 168, 255, .28), transparent 42%), radial-gradient(at 80% 14%, rgba(197, 155, 255, .24), transparent 40%), radial-gradient(at 75% 85%, rgba(112, 218, 202, .16), transparent 38%), linear-gradient(135deg, #edf3fc, #f7f8fd);
+  --saga-wp-violet-light: radial-gradient(ellipse at 12% 8%, rgba(176, 139, 255, .42), transparent 42%), radial-gradient(ellipse at 88% 16%, rgba(222, 158, 255, .30), transparent 40%), radial-gradient(at 70% 90%, rgba(128, 160, 255, .22), transparent 38%), linear-gradient(135deg, #f1eefc, #f8f6fe);
   --saga-wp-none-light: linear-gradient(135deg, #f1f5fb, #f7f9fc);
 
   --saga-wp-sunlit-dark: radial-gradient(ellipse at 12% 8%, rgba(255, 176, 92, .30), transparent 40%), radial-gradient(ellipse at 88% 22%, rgba(54, 114, 180, .30), transparent 38%), linear-gradient(135deg, #0d1726 0%, #162338 54%, #0e1a2b 100%);
   --saga-wp-cafe-dark: radial-gradient(ellipse at 14% 10%, rgba(196, 134, 92, .30), transparent 40%), radial-gradient(ellipse at 88% 16%, rgba(214, 176, 120, .16), transparent 38%), linear-gradient(135deg, #171420 0%, #1f1b26 50%, #12192a 100%);
   --saga-wp-silk-dark: linear-gradient(132deg, #0c1422 0%, #1a2638 48%, #0d1624 100%);
   --saga-wp-mesh-dark: radial-gradient(at 12% 18%, rgba(75, 130, 230, .42), transparent 42%), radial-gradient(at 80% 14%, rgba(150, 105, 230, .32), transparent 40%), radial-gradient(at 75% 85%, rgba(60, 185, 170, .20), transparent 38%), linear-gradient(135deg, #0b1626, #101c31);
+  --saga-wp-violet-dark: radial-gradient(ellipse at 12% 8%, rgba(138, 107, 232, .50), transparent 42%), radial-gradient(ellipse at 88% 18%, rgba(196, 98, 214, .28), transparent 38%), radial-gradient(at 70% 92%, rgba(70, 110, 220, .22), transparent 40%), linear-gradient(135deg, #140f2a 0%, #1d1740 52%, #120e26 100%);
   --saga-wp-none-dark: linear-gradient(135deg, #0b1728 0%, #14243a 52%, #0e1a2c 100%);
 }
 
@@ -33,3 +35,26 @@ main[data-student-glass-theme="dark-glass"][data-student-wallpaper="sunlit"]:not
 main[data-student-glass-theme="dark-glass"][data-student-wallpaper="cafe"]:not(.portal-layout) { background: var(--saga-wp-cafe-dark); }
 main[data-student-glass-theme="dark-glass"][data-student-wallpaper="silk"]:not(.portal-layout) { background: var(--saga-wp-silk-dark); }
 main[data-student-glass-theme="dark-glass"][data-student-wallpaper="mesh"]:not(.portal-layout) { background: var(--saga-wp-mesh-dark); }
+
+/* Violet Haze exists in both themes (it is new, so Light Glass needs rules too) */
+.portal-layout[data-saga-role="student"][data-student-glass-theme="light-glass"][data-student-wallpaper="violet"] .main-area { background: var(--saga-wp-violet-light); }
+.portal-layout[data-saga-role="student"][data-student-glass-theme="dark-glass"][data-student-wallpaper="violet"] .main-area { background: var(--saga-wp-violet-dark); }
+main[data-student-glass-theme="light-glass"][data-student-wallpaper="violet"]:not(.portal-layout) { background: var(--saga-wp-violet-light); }
+main[data-student-glass-theme="dark-glass"][data-student-wallpaper="violet"]:not(.portal-layout) { background: var(--saga-wp-violet-dark); }
+
+/*
+ * Accent colour across every student page.
+ * Before this, --student-accent was only read by a few Overview rules. useStudentAccentBridge sets
+ * [data-student-accent] and --student-accent on the student layout for any accent other than the default
+ * Ocean Blue, so the existing blue look is untouched until a student picks a different accent.
+ */
+.portal-layout[data-saga-role="student"][data-student-accent] .side-link.selected { background: color-mix(in srgb, var(--student-accent) 14%, transparent); color: var(--student-accent); }
+.portal-layout[data-saga-role="student"][data-student-accent] .btn-primary { background-color: var(--student-accent); border-color: var(--student-accent); color: #fff; }
+.portal-layout[data-saga-role="student"][data-student-accent] .btn-primary:hover,
+.portal-layout[data-saga-role="student"][data-student-accent] .btn-primary:focus-visible { background-color: color-mix(in srgb, var(--student-accent) 86%, #000); border-color: color-mix(in srgb, var(--student-accent) 86%, #000); }
+.portal-layout[data-saga-role="student"][data-student-accent] .grade-progress .progress-bar { background: var(--student-accent); }
+.portal-layout[data-saga-role="student"][data-student-accent] .grade-course-icon,
+.portal-layout[data-saga-role="student"][data-student-accent] .avatar { background: color-mix(in srgb, var(--student-accent) 16%, #fff); color: var(--student-accent); }
+.portal-layout[data-saga-role="student"][data-student-accent] .form-control:focus,
+.portal-layout[data-saga-role="student"][data-student-accent] .form-select:focus { border-color: var(--student-accent); box-shadow: 0 0 0 .2rem color-mix(in srgb, var(--student-accent) 22%, transparent); }
+.portal-layout[data-saga-role="student"][data-student-accent] .student-floating-window-head { border-bottom-color: color-mix(in srgb, var(--student-accent) 28%, transparent); }
