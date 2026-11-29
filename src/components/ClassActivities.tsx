@@ -20,7 +20,7 @@ type SubmissionAttachment = { id: string; storageProvider: StorageProvider;
   fileUrl: string | null; fileName: string; fileSize: number; mimeType: string; createdAt: string };
 type Submission = { id: string; text: string | null; driveUrl: string | null; files?: Attachment[];
   attachments?: SubmissionAttachment[];
-  storageProvider?: StorageProvider | null; fileKey?: string | null; fileUrl?: string | null;
+  storageProvider?: StorageProvider | null; fileUrl?: string | null;
   fileName?: string | null; fileSize?: number | null; mimeType?: string | null; offline?: boolean;
   points: number | null; feedback: string | null; submittedAt: string; graded?: boolean; gradedAt?: string | null;
   answers?: Record<string, string | number> };
