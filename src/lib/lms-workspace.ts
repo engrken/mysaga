@@ -197,12 +197,12 @@ export function validateLessonDraft(
 ): string | null {
   if (!title.trim()) return "Enter a lesson title before saving.";
   const plainText = body
-    .replace(/<script[\\s\\S]*?<\\/script>/gi, " ")
-    .replace(/<style[\\s\\S]*?<\\/style>/gi, " ")
+    .replace(/<script[\s\S]*?<\/script>/gi, " ")
+    .replace(/<style[\s\S]*?<\/style>/gi, " ")
     .replace(/<[^>]+>/g, " ")
     .replace(/&nbsp;|&(?:amp|lt|gt|quot|#39);/gi, " ")
     .trim();
-  const hasMediaContent = hasMedia || /<(img|video|audio|table|hr)\\b/i.test(body);
+  const hasMediaContent = hasMedia || /<(img|video|audio|table|hr)\b/i.test(body);
   if (!plainText && !hasMediaContent) return "Add lesson content or media before saving or publishing.";
   const invalidAttachment = attachments.some(file => {
     const name = file.name.trim();
@@ -211,7 +211,7 @@ export function validateLessonDraft(
     if (!name || !fileType || !sizeValid) return true;
     const fileKey = file.fileKey?.trim() ?? "";
     const url = file.url.trim();
-    if (fileKey) return fileKey.includes("..") || fileKey.includes("\\\\") || !file.storageProvider;
+    if (fileKey) return fileKey.includes("..") || fileKey.includes("\\") || !file.storageProvider;
     if (!url) return true;
     try {
       return new URL(url).protocol !== "https:";
