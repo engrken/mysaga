@@ -212,7 +212,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
         });
         return { attempt, created: true };
       });
-      if ("failure" in started) return error(started.failure, 409);
+      if ("failure" in started && started.failure) return error(started.failure, 409);
       return json({
         attempt: studentAttemptPayload(started.attempt, quiz, quiz.questions),
         created: started.created
@@ -325,7 +325,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
           } : undefined
         };
       });
-      if ("failure" in saved) return error(saved.failure, saved.status);
+      if ("failure" in saved && saved.failure) return error(saved.failure, saved.status ?? 409);
       return json(saved);
     }
 
