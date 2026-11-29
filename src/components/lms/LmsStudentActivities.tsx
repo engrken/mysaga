@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type {
   LessonDocument,
   LessonModule,
@@ -93,8 +93,9 @@ type QuizOpenState = {
 };
 type Feedback = { variant: "error" | "info"; title: string; message: string };
 
-async function fetchJson<T>(url: string, body?: unknown): Promise<T> {
+async function fetchJson<T>(url: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   const response = await fetch(url, {
+    signal,
     cache: "no-store",
     ...(body === undefined ? {} : {
       method: "POST",
@@ -213,33 +214,35 @@ export function LmsStudentActivities({
 }) {
   const [modules, setModules] = useState<ListedModule[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshKey, setRefreshKey] = useState(0);
   const [busy, setBusy] = useState(false);
   const [activeQuiz, setActiveQuiz] = useState<QuizOpenState | null>(null);
   const [activeLesson, setActiveLesson] = useState<{ lesson: LessonDocument; modules: LessonModule[]; completedIds: string[] } | null>(null);
   const [dialog, setDialog] = useState<Feedback | null>(null);
 
-  const refresh = useCallback(async () => {
-    try {
-      const params = new URLSearchParams();
-      if (subjectId) params.set("subjectId", subjectId);
-      if (academicYear) params.set("academicYear", academicYear);
-      if (term) params.set("term", term);
-      const data = await fetchJson<{ modules: ListedModule[] }>(
-        "/api/student/lms/activities" + (params.size ? "?" + params.toString() : "")
-      );
-      setModules(data.modules ?? []);
-    } catch (cause) {
-      setDialog({
-        variant: "error",
-        title: "LMS content could not be loaded",
-        message: cause instanceof Error ? cause.message : "Try reloading the Activities workspace."
+  useEffect(() => {
+    const controller = new AbortController();
+    const params = new URLSearchParams();
+    if (subjectId) params.set("subjectId", subjectId);
+    if (academicYear) params.set("academicYear", academicYear);
+    if (term) params.set("term", term);
+    const url = "/api/student/lms/activities" + (params.size ? "?" + params.toString() : "");
+    void fetchJson<{ modules: ListedModule[] }>(url, undefined, controller.signal)
+      .then(data => setModules(data.modules ?? []))
+      .catch(cause => {
+        if (!controller.signal.aborted) {
+          setDialog({
+            variant: "error",
+            title: "LMS content could not be loaded",
+            message: cause instanceof Error ? cause.message : "Try reloading the Activities workspace."
+          });
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
       });
-    } finally {
-      setLoading(false);
-    }
-  }, [subjectId, academicYear, term]);
-
-  useEffect(() => { void refresh(); }, [refresh]);
+    return () => controller.abort();
+  }, [subjectId, academicYear, term, refreshKey]);
 
   const visibleModules = useMemo(
     () => subjectId ? modules.filter(module => module.classId === subjectId) : modules,
@@ -422,7 +425,7 @@ export function LmsStudentActivities({
         breadcrumb="Class activities > Course > Quiz"
         questions={activeQuiz.questions}
         settings={activeQuiz.settings}
-        onExit={() => { setActiveQuiz(null); void refresh(); }}
+        onExit={() => { setActiveQuiz(null); setRefreshKey(current => current + 1); }}
         serverAttempt={{
           attemptId: activeQuiz.attempt.id,
           attemptNumber: activeQuiz.attempt.attemptNumber,
@@ -442,7 +445,7 @@ export function LmsStudentActivities({
         modules={activeLesson.modules}
         initialCompletedLessonIds={activeLesson.completedIds}
         onProgress={saveLessonProgress}
-        onExit={() => { setActiveLesson(null); void refresh(); }}
+        onExit={() => { setActiveLesson(null); setRefreshKey(current => current + 1); }}
       />
     </div>}
     <FeedbackDialog open={Boolean(dialog)} variant={dialog?.variant ?? "error"}
