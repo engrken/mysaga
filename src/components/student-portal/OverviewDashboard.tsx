@@ -7,6 +7,7 @@ import DraggableGlassWindow from "./DraggableGlassWindow";
 import DraggableGlassModule from "./DraggableGlassModule";
 import PortalCustomizer from "./PortalCustomizer";
 import ClassInsightsPanel, { scheduleLabel } from "./ClassInsightsPanel";
+import { useStudentAccentBridge } from "./useStudentAccentBridge";
 
 type ChecklistItem = { title: string; detail: string; state: "done" | "pending" | "attention" };
 
@@ -37,6 +38,7 @@ export default function OverviewDashboard({
   const [panelTab, setPanelTab] = useState<"checklist" | "customizer">("checklist");
   const [panelFront, setPanelFront] = useState(false);
   const [isCompactOrTouchViewport, setIsCompactOrTouchViewport] = useState(false);
+  useStudentAccentBridge(preferences.accent);
   useEffect(() => {
     const query = window.matchMedia("(max-width: 767px), (pointer: coarse)");
     const syncViewport = () => {
@@ -138,6 +140,11 @@ export default function OverviewDashboard({
       </a>)}</div> : <div className="student-glass-empty">No course records are visible yet. Your teachers&apos; shared classes will appear here.</div>}
         </section>
     </DraggableGlassModule>}
+
+    {!preferences.modules.metrics && !preferences.modules.insights && !preferences.modules.courses && <section className="student-glass-empty" role="status">
+      <b>Your overview is empty.</b>{" "}
+      <button type="button" className="student-customizer-text-button" onClick={() => onPreferencesChange({ ...preferences, modules: { metrics: true, insights: true, courses: true } })}>Show all modules</button>
+    </section>}
 
     <div id="student-appearance-window-host" className="student-appearance-window-host">
     <DraggableGlassWindow

@@ -4,6 +4,7 @@ import { useState, type CSSProperties } from "react";
 import type { StudentPortalPreferences } from "./types";
 import DraggableGlassWindow from "./DraggableGlassWindow";
 import PortalCustomizer from "./PortalCustomizer";
+import { useStudentAccentBridge } from "./useStudentAccentBridge";
 
 export default function StudentAppearanceWindow({
   preferences,
@@ -22,6 +23,7 @@ export default function StudentAppearanceWindow({
 }) {
   const [minimized, setMinimized] = useState(true);
   const [front, setFront] = useState(false);
+  useStudentAccentBridge(preferences.accent);
   const pagePreferences: StudentPortalPreferences = { ...preferences, layout: "snapped" };
   const updatePagePreferences = (next: StudentPortalPreferences) =>
     onChange({ ...next, layout: preferences.layout });
