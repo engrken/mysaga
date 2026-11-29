@@ -3,7 +3,7 @@ import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { activitiesExplorationOnly, assertActivitiesWritable } from "@/lib/activity-feature-flags";
-import { createLmsQuizRuntimeSettings, gradeLmsQuiz, isQuizTimeLimitExpired, LmsQuizEngineError, resolveLmsQuizRuntimeSettings, type LmsQuestionRecord } from "@/lib/lms-quiz-engine";
+import { gradeLmsQuiz, isQuizTimeLimitExpired, LmsQuizEngineError, resolveLmsQuizRuntimeSettings, type LmsQuestionRecord } from "@/lib/lms-quiz-engine";
 import { findPublishedStudentQuiz } from "@/lib/lms-quiz-access";
 
 export const dynamic = "force-dynamic";
@@ -59,8 +59,19 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
         return { failure: "This quiz attempt has already been submitted.", status: 409 as const };
       }
 
-      const currentSettings = createLmsQuizRuntimeSettings(access.quiz);
-      const runtimeSettings = resolveLmsQuizRuntimeSettings(attempt.settingsSnapshot, currentSettings);
+      const runtimeSettings = resolveLmsQuizRuntimeSettings(attempt.settingsSnapshot, {
+        timeLimitMinutes: access.quiz.timeLimitMinutes,
+        hideTimer: access.quiz.hideTimer,
+        displayMode: access.quiz.displayMode,
+        preventBacktracking: access.quiz.preventBacktracking,
+        randomizeQuestions: access.quiz.randomizeQuestions,
+        shuffleChoices: access.quiz.shuffleChoices,
+        questionPoolSize: access.quiz.questionPoolSize,
+        feedbackMode: access.quiz.feedbackMode,
+        passThresholdPercent: access.quiz.passThresholdPercent,
+        maxAttempts: access.quiz.maxAttempts,
+        negativeMarkingFactor: access.quiz.negativeMarkingFactor
+      });
       const snapshot = questionSnapshot(attempt.questionSnapshot, access.quiz.questions);
       const order = questionOrder(attempt.questionOrder, snapshot);
       const questionMap = new Map(snapshot.map(question => [question.id, question]));
