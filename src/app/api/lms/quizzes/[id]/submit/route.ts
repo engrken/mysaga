@@ -3,7 +3,7 @@ import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { activitiesExplorationOnly, assertActivitiesWritable } from "@/lib/activity-feature-flags";
-import { gradeLmsQuiz, LmsQuizEngineError, type LmsQuestionRecord } from "@/lib/lms-quiz-engine";
+import { gradeLmsQuiz, isQuizTimeLimitExpired, LmsQuizEngineError, type LmsQuestionRecord } from "@/lib/lms-quiz-engine";
 import { findPublishedStudentQuiz } from "@/lib/lms-quiz-access";
 
 export const dynamic = "force-dynamic";
@@ -81,8 +81,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
         access.quiz.negativeMarkingFactor
       );
       const now = new Date();
-      const isLate = access.quiz.timeLimitMinutes !== null &&
-        now.getTime() > attempt.startedAt.getTime() + access.quiz.timeLimitMinutes * 60_000;
+      const isLate = isQuizTimeLimitExpired(attempt.startedAt, access.quiz.timeLimitMinutes, now);
 
       for (const result of grade.questionGrades) {
         const existing = attempt.responses.find(response => response.questionId === result.questionId);
