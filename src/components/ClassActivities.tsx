@@ -87,6 +87,7 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
   const [choosing, setChoosing] = useState(false);
   const [quizStudioOpen, setQuizStudioOpen] = useState(false);
   const [lessonStudioOpen, setLessonStudioOpen] = useState(false);
+  const [lmsActivityId, setLmsActivityId] = useState<string | null>(null);
   const [draft, setDraft] = useState(baseDraft);
   const [editing, setEditing] = useState<string | null>(null);
   const [useBank, setUseBank] = useState(false);
@@ -193,6 +194,7 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
     setLessonStudioOpen(false);
     setFailure("");
     setEditing(activity?.id ?? null);
+    setLmsActivityId(null);
     const questions = activity?.questions ?? [];
     const bankIds = questions.filter(item => !item.id.startsWith("inline-")).map(item => item.id);
     setUseBank(bankIds.length > 0);
@@ -250,8 +252,39 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
     }
   }
 
+  async function persistLmsStudio(payload: Record<string, unknown>, publish: boolean) {
+    setBusy(true);
+    try {
+      const response = await fetch(`/api/lms/classes/${encodeURIComponent(subjectId)}/activities`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...payload,
+          ...(lmsActivityId ? { activityId: lmsActivityId } : {})
+        }),
+        cache: "no-store"
+      });
+      const data = await response.json().catch(() => null);
+      if (!response.ok || !data?.activityId) {
+        throw new Error(data?.error || "The LMS activity could not be saved.");
+      }
+      setLmsActivityId(data.activityId);
+      setRevision(current => current + 1);
+      if (publish) {
+        try { await onRecordChange(); }
+        catch { setFailure("The LMS activity was saved, but the gradebook view needs to be refreshed."); }
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function saveDraft(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if ((draft.kind === "QUIZ" && quizStudioOpen) || (draft.kind === "LESSON" && lessonStudioOpen)) {
+      setFailure("Use Save draft or Publish inside the open LMS Studio to persist this activity.");
+      return;
+    }
     const inlineQuestions = draft.kind === "QUIZ" ? draft.inline.map(question => ({
       type: question.type, prompt: question.prompt,
       options: question.type === "TRUE_FALSE" ? ["True", "False"]
@@ -358,7 +391,26 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
           {quizStudioOpen ? "Close Quiz Studio" : "Open Quiz Studio preview"}
         </button>
       </div>}
-      {draft.kind === "QUIZ" && quizStudioOpen && <QuizBuilderWorkspace title={draft.title || "Quiz preview"} onClose={() => setQuizStudioOpen(false)} />}
+      {draft.kind === "QUIZ" && quizStudioOpen && <QuizBuilderWorkspace
+        title={draft.title || "Untitled quiz"}
+        onClose={() => setQuizStudioOpen(false)}
+        onSave={async ({ questions, settings, publish }) => {
+          if (!draft.title.trim()) throw new Error("Enter a quiz title before saving.");
+          await persistLmsStudio({
+            type: "QUIZ",
+            title: draft.title,
+            moduleTitle: draft.topic || "Course materials",
+            orderIndex: 0,
+            publish,
+            practice: draft.practice,
+            categoryId: draft.practice ? null : draft.categoryId || null,
+            itemWeight: draft.practice || !draft.itemWeight ? null : Number(draft.itemWeight),
+            availableAt: draft.opens ? new Date(`${draft.opens}:00+08:00`).toISOString() : null,
+            dueAt: draft.due ? new Date(`${draft.due}:00+08:00`).toISOString() : null,
+            quiz: { questions, settings }
+          }, publish);
+        }}
+      />}
       {draft.kind === "LESSON" && <div className="lms-builder-preview d-flex flex-wrap justify-content-between align-items-center gap-2">
         <div><strong className="d-block">Lesson Studio</strong><small className="text-secondary">Explore the rich lesson creator and distraction-free student reader.</small></div>
         <button type="button" className="btn btn-sm btn-outline-primary" onClick={() => setLessonStudioOpen(value => !value)}>
@@ -366,17 +418,28 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
         </button>
       </div>}
       {draft.kind === "LESSON" && lessonStudioOpen && <LessonEditorWorkspace
+        classId={subjectId}
         title={draft.title || "New lesson"}
         onClose={() => setLessonStudioOpen(false)}
-        onApply={lesson => {
-          setDraft(current => ({
-            ...current,
+        onSave={async (lesson, publish) => {
+          await persistLmsStudio({
+            type: "LESSON",
             title: lesson.title,
-            lessonPages: current.lessonPages.map((page, index) => index === 0
-              ? { ...page, title: lesson.title, content: lesson.body }
-              : page)
-          }));
-          setLessonStudioOpen(false);
+            moduleId: lesson.moduleId,
+            moduleTitle: draft.topic || "Course materials",
+            orderIndex: lesson.orderIndex,
+            publish,
+            availableAt: draft.opens ? new Date(`${draft.opens}:00+08:00`).toISOString() : null,
+            lesson: {
+              body: lesson.body,
+              media: lesson.media,
+              attachments: lesson.attachments,
+              isPreview: lesson.isPreview,
+              isLocked: lesson.isLocked,
+              prerequisiteLessonId: lesson.prerequisiteLessonId,
+              completionTrigger: lesson.completionTrigger
+            }
+          }, publish);
         }}
       />}
       <fieldset className="d-grid gap-2"><legend className="h6">General</legend>
