@@ -359,6 +359,12 @@ export async function POST(request: Request, context: { params: Promise<{ classI
         courseModule = await tx.lmsModule.findFirst({ where: { id: activity.moduleId, classId }, select: { id: true, isPublished: true } });
       }
       if (!courseModule) {
+        courseModule = await tx.lmsModule.findFirst({
+          where: { classId, title: input.moduleTitle },
+          select: { id: true, isPublished: true }
+        });
+      }
+      if (!courseModule) {
         courseModule = await tx.lmsModule.create({
           data: { classId, title: input.moduleTitle, description: input.moduleDescription ?? null, isPublished: input.publish },
           select: { id: true, isPublished: true }
