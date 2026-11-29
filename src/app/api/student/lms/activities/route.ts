@@ -36,7 +36,7 @@ export async function GET(request: Request) {
       studentUserId: true,
       subject: {
         select: {
-          id: true, code: true, title: true, term: true, academicYear: true,
+          id: true, code: true, title: true, term: true, academicYear: true, isPublished: true,
           teacher: { select: { fullName: true } }
         }
       }
