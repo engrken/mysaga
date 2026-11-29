@@ -15,7 +15,7 @@ export async function findPublishedStudentQuiz(quizId: string, student: LmsStude
         include: {
           module: {
             include: {
-              class: { select: { id: true, schoolId: true, gradeStatus: true } }
+              subject: { select: { id: true, schoolId: true, gradeStatus: true } }
             }
           }
         }
@@ -27,7 +27,7 @@ export async function findPublishedStudentQuiz(quizId: string, student: LmsStude
 
   const activity = quiz.activity;
   const module = activity.module;
-  const subject = module.class;
+  const subject = module.subject;
   if (activity.type !== "QUIZ" || !activity.isPublished || !module.isPublished ||
       subject.schoolId !== student.schoolId) return null;
 
