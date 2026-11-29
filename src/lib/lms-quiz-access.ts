@@ -26,9 +26,9 @@ export async function findPublishedStudentQuiz(quizId: string, student: LmsStude
   if (!quiz) return null;
 
   const activity = quiz.activity;
-  const module = activity.module;
-  const subject = module.subject;
-  if (activity.type !== "QUIZ" || !activity.isPublished || !module.isPublished ||
+  const lmsModule = activity.module;
+  const subject = lmsModule.subject;
+  if (activity.type !== "QUIZ" || !activity.isPublished || !lmsModule.isPublished ||
       subject.schoolId !== student.schoolId) return null;
 
   const enrollments = await prisma.enrollment.findMany({
@@ -42,5 +42,5 @@ export async function findPublishedStudentQuiz(quizId: string, student: LmsStude
   const enrollment = enrollments.find(row => row.studentUserId === student.id) ?? enrollments[0] ?? null;
   if (!enrollment) return null;
 
-  return { quiz, activity, module, subject, enrollment };
+  return { quiz, activity, module: lmsModule, subject, enrollment };
 }
