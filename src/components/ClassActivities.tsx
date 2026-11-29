@@ -439,7 +439,7 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
 
   function openPublicationDialog(activity: Activity) {
     setPublishTarget(activity.id);
-    const scheduled = !!activity.publishAt && Date.parse(activity.publishAt) > Date.now();
+    const scheduled = !!activity.publishAt && Date.parse(activity.publishAt) > clockNow;
     setPublishMode(scheduled ? "SCHEDULE" : "NOW");
     setPublishAtInput(scheduled ? dateInput(activity.publishAt) : "");
     setFailure("");
@@ -764,14 +764,6 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
       setStats(data as QuizStats);
     } catch (error) { setFailure(error instanceof Error ? error.message : "Could not load quiz statistics."); }
     finally { setBusy(false); }
-  }
-
-  function selectSubmissionActivity(activityId: string) {
-    setRows([]);
-    setNextCursor(null);
-    setSubmissionLoading(true);
-    setStats(null);
-    setActive(activityId);
   }
 
   async function loadMore() {
