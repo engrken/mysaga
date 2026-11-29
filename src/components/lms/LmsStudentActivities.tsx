@@ -433,7 +433,17 @@ export function LmsStudentActivities({
           attemptNumber: activeQuiz.attempt.attemptNumber,
           startedAt: activeQuiz.attempt.startedAt,
           remainingSeconds: activeQuiz.attempt.remainingSeconds,
-          resumeIndex: activeQuiz.attempt.settings.preventBacktracking ? activeQuiz.attempt.lastQuestionIndex : 0,
+          resumeIndex: activeQuiz.attempt.settings.preventBacktracking
+            ? Math.min(
+                activeQuiz.attempt.lastQuestionIndex +
+                  (activeQuiz.attempt.questions[activeQuiz.attempt.lastQuestionIndex]?.id &&
+                   Object.prototype.hasOwnProperty.call(
+                     activeQuiz.attempt.responses,
+                     activeQuiz.attempt.questions[activeQuiz.attempt.lastQuestionIndex].id
+                   ) ? 1 : 0),
+                Math.max(0, activeQuiz.attempt.questions.length - 1)
+              )
+            : 0,
           preventBacktracking: activeQuiz.attempt.settings.preventBacktracking,
           initialAnswers: activeQuiz.attempt.responses as unknown as QuizAnswerMap,
           onSaveAnswer: saveAnswer,
