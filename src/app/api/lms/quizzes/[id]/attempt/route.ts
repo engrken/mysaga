@@ -135,7 +135,6 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     if (quiz.questions.length === 0) return error("This quiz does not have any questions yet.", 409);
     quiz.questions.forEach(validateQuizQuestion);
     if (parsed.data.action === "start") {
-      const runtimeSettings = createLmsQuizRuntimeSettings(quiz);
       const started = await prisma.$transaction(async tx => {
         await tx.$queryRawUnsafe<Array<{ id: string }>>(
           'SELECT "id" FROM "LmsQuiz" WHERE "id" = $1 FOR UPDATE', quiz.id
@@ -144,6 +143,11 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
           'SELECT "id" FROM "Subject" WHERE "id" = $1 AND "schoolId" = $2 FOR UPDATE',
           subject.id, student.schoolId
         );
+        const currentQuiz = await tx.lmsQuiz.findUnique({ where: { id: quiz.id } });
+        if (!currentQuiz || currentQuiz.activityId !== activity.id) {
+          return { failure: "Quiz is no longer available." as const };
+        }
+        const runtimeSettings = createLmsQuizRuntimeSettings(currentQuiz);
         const [currentSubject, currentActivity, currentModule] = await Promise.all([
           tx.subject.findFirst({
             where: { id: subject.id, schoolId: student.schoolId },
@@ -229,6 +233,17 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
           }
         });
         if (!attempt) return { failure: "This quiz attempt is no longer active." as const, status: 409 as const };
+        await tx.$queryRawUnsafe<Array<{ id: string }>>(
+          'SELECT "id" FROM "Subject" WHERE "id" = $1 AND "schoolId" = $2 FOR UPDATE',
+          subject.id, student.schoolId
+        );
+        const lockedSubject = await tx.subject.findFirst({
+          where: { id: subject.id, schoolId: student.schoolId },
+          select: { gradeStatus: true }
+        });
+        if (!lockedSubject || (!activity.practice && lockedSubject.gradeStatus !== "DRAFT")) {
+          return { failure: "The class grade record is closed. Ask the teacher to recall grades before continuing this graded quiz.", status: 409 as const };
+        }
         const runtimeSettings = resolveLmsQuizRuntimeSettings(attempt.settingsSnapshot, {
           timeLimitMinutes: quiz.timeLimitMinutes,
           hideTimer: quiz.hideTimer,
