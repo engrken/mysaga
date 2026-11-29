@@ -16,3 +16,5 @@ ALTER TABLE "LmsLessonAttachment"
   ALTER COLUMN "fileKey" DROP NOT NULL,
   ADD COLUMN "fileUrl" VARCHAR(2048),
   ADD COLUMN "storageProvider" "StorageProvider" NOT NULL DEFAULT 'CLOUDFLARE_R2';
+
+ALTER TABLE "LmsLesson" ADD COLUMN "videoPosterUrl" VARCHAR(2048);
