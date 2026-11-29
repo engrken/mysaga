@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  aggregateLmsQuizScore,
   assertQuizAttemptAvailable,
   buildStudentQuestionPayload,
   canAnswerQuestionAtIndex,
@@ -229,4 +230,15 @@ test("attempt runtime settings remain immutable when quiz settings change", () =
   assert.equal(restored.feedbackMode, "INSTANT");
   assert.equal(restored.partialCredit, false);
   assert.equal(restored.negativeMarkingFactor, 0.25);
+});
+
+
+test("quiz attempt aggregation follows SAGA First, Last, Average, and Highest policies", () => {
+  const scores = [7.5, 9, 8.25];
+  assert.equal(aggregateLmsQuizScore(scores, "FIRST"), 7.5);
+  assert.equal(aggregateLmsQuizScore(scores, "LAST"), 8.25);
+  assert.equal(aggregateLmsQuizScore(scores, "AVERAGE"), 8.25);
+  assert.equal(aggregateLmsQuizScore(scores, "HIGHEST"), 9);
+  assert.equal(aggregateLmsQuizScore([], "HIGHEST"), 0);
+  assert.equal(aggregateLmsQuizScore([1.005, 2.005], "AVERAGE"), 1.51);
 });
