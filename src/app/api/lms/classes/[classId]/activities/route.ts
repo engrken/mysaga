@@ -4,7 +4,7 @@ import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { activityHeaders, sanitizeLessonHtml } from "@/lib/class-activities";
-import { assertActivitiesActionAllowed, assertActivitiesWritable } from "@/lib/activity-feature-flags";
+import { assertActivitiesActionAllowed, assertActivitiesPublishEnabled, assertActivitiesWritable } from "@/lib/activity-feature-flags";
 import { validDriveLink } from "@/lib/drive-link";
 import { getR2BucketName, getR2Client } from "@/lib/r2";
 import {
@@ -245,13 +245,19 @@ export async function GET(request: Request, context: { params: Promise<{ classId
 export async function POST(request: Request, context: { params: Promise<{ classId: string }> }) {
   const teacher = await requireRole("TEACHER");
   if (!teacher) return error("Unauthorized.", 401);
-  if (!assertActivitiesWritable("teacher") || !assertActivitiesActionAllowed("draft")) {
-    return error("LMS editing is disabled while Activities are in read-only or exploration mode.", 423);
+  if (!assertActivitiesWritable("teacher")) {
+    return error("LMS editing is disabled while Activities are in read-only mode.", 423);
   }
 
   const parsed = inputSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return error("Check the LMS activity settings and try again.");
   const input = parsed.data;
+  if (!assertActivitiesActionAllowed(input.publish ? "publish" : "draft")) {
+    return error("Publishing is disabled while Activities are in exploration mode. Save this item as a draft instead.", 423);
+  }
+  if (input.publish && !assertActivitiesPublishEnabled()) {
+    return error("LMS publishing is disabled by the Production release setting. You can still save a draft.", 423);
+  }
   const { classId } = await context.params;
 
   try {
