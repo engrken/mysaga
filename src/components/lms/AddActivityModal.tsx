@@ -1,6 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
+import styles from "./lms-workspace.module.css";
 
 export type ActivityKind = "QUIZ" | "ASSIGNMENT" | "LESSON" | "RESOURCE";
 
@@ -25,6 +26,7 @@ export function AddActivityModal({
   if (!open) return null;
 
   return (
+    <div className={styles.workspace}>
     <div className="lms-modal-backdrop" role="presentation" onMouseDown={event => {
       if (event.target === event.currentTarget) onClose();
     }}>
@@ -59,6 +61,7 @@ export function AddActivityModal({
           <button type="button" className="btn btn-outline-secondary btn-sm" onClick={onClose}>Cancel</button>
         </footer>
       </section>
+    </div>
     </div>
   );
 }
