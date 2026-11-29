@@ -36,6 +36,12 @@ export const quizSnapshotSchema = z.array(z.object({
 export type QuizQuestion = z.infer<typeof quizSnapshotSchema>[number];
 export type QuizAnswer = string | number;
 
+export function isPublicationDue(publishAt: Date | string | null | undefined, now = new Date()): boolean {
+  if (publishAt === null || publishAt === undefined) return true;
+  const timestamp = publishAt instanceof Date ? publishAt.getTime() : Date.parse(publishAt);
+  return Number.isFinite(timestamp) && timestamp <= now.getTime();
+}
+
 export function gradeQuiz(questions: QuizQuestion[], answers: Record<string, number>) {
   if (Object.keys(answers).length !== questions.length ||
       questions.some(question => !Number.isInteger(answers[question.id]) ||
