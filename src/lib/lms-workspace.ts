@@ -177,6 +177,52 @@ export type LessonModule = {
   lessons: LessonDocument[];
 };
 
+/** Enforce the total-score rule only for quiz records. */
+export function validateActivityTotalPoints(
+  activityType: string,
+  questions: readonly { points: number }[]
+): { valid: boolean; totalPoints: number | null } {
+  if (activityType !== "QUIZ") return { valid: true, totalPoints: null };
+  const totalPoints = questions.reduce((total, question) =>
+    total + (Number.isFinite(question.points) ? question.points : 0), 0);
+  return { valid: Number.isFinite(totalPoints) && totalPoints > 0, totalPoints };
+}
+
+/** Validate lesson content and attachment metadata independently of quiz scoring. */
+export function validateLessonDraft(
+  title: string,
+  body: string,
+  attachments: readonly LessonAttachment[] = [],
+  hasMedia = false
+): string | null {
+  if (!title.trim()) return "Enter a lesson title before saving.";
+  const plainText = body
+    .replace(/<script[\\s\\S]*?<\\/script>/gi, " ")
+    .replace(/<style[\\s\\S]*?<\\/style>/gi, " ")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;|&(?:amp|lt|gt|quot|#39);/gi, " ")
+    .trim();
+  const hasMediaContent = hasMedia || /<(img|video|audio|table|hr)\\b/i.test(body);
+  if (!plainText && !hasMediaContent) return "Add lesson content or media before saving or publishing.";
+  const invalidAttachment = attachments.some(file => {
+    const name = file.name.trim();
+    const fileType = file.fileType.trim();
+    const sizeValid = Number.isFinite(file.sizeBytes) && file.sizeBytes > 0;
+    if (!name || !fileType || !sizeValid) return true;
+    const fileKey = file.fileKey?.trim() ?? "";
+    const url = file.url.trim();
+    if (fileKey) return fileKey.includes("..") || fileKey.includes("\\\\") || !file.storageProvider;
+    if (!url) return true;
+    try {
+      return new URL(url).protocol !== "https:";
+    } catch {
+      return true;
+    }
+  });
+  if (invalidAttachment) return "Check the selected lesson attachment details before saving.";
+  return null;
+}
+
 export const DEFAULT_QUIZ_SETTINGS: QuizSettings = {
   timeLimitSeconds: null,
   hideTimer: false,
