@@ -136,6 +136,8 @@ model User {
   googleChatSpaces        GoogleChatSpace[] @relation("GoogleChatSpaceTeacher")
   authoredAnnouncements   Announcement[] @relation("AnnouncementAuthor")
   announcementReads       AnnouncementRead[] @relation("StudentAnnouncementReads")
+  lmsQuizAttempts         LmsQuizAttempt[] @relation("LmsQuizStudent")
+  lmsLessonProgress       LmsLessonProgress[] @relation("LmsLessonProgressStudent")
 
   @@unique([schoolId, email])
   @@unique([schoolId, studentNumber])
@@ -239,7 +241,9 @@ model Subject {
   categories   GradeCategory[]
   gradeBands   GradeBand[]
   assessments  Assessment[]
+  lmsActivities LmsActivity[]
   activities   ClassActivity[]
+  lmsModules    LmsModule[] @relation("SubjectLmsModules")
   googleChatSpace GoogleChatSpace?
   googleChatMemberships GoogleChatMembershipSync[]
   announcements         Announcement[]
@@ -277,6 +281,7 @@ model Enrollment {
   gradeChangeHistory GradeChangeHistory[]
   activitySubmissions ActivitySubmission[]
   quizAttempts        QuizAttempt[]
+  lmsQuizAttempts      LmsQuizAttempt[]
   googleChatMembership GoogleChatMembershipSync?
 
   @@unique([subjectId, studentNumber])
@@ -557,6 +562,223 @@ model QuizAttempt {
   @@index([enrollmentId])
 }
 
+
+
+
+enum LmsActivityType {
+  QUIZ
+  LESSON
+  ASSIGNMENT
+  RESOURCE
+}
+
+enum LmsLessonCompletionTrigger {
+  MANUAL
+  SCROLL_90
+  VIDEO_COMPLETE
+}
+
+enum LmsQuizDisplayMode {
+  SINGLE
+  FULL
+}
+
+enum LmsQuizFeedbackMode {
+  DEFAULT
+  INSTANT
+  RETRY
+}
+
+enum LmsQuizQuestionType {
+  SINGLE_CHOICE
+  MULTIPLE_CHOICE
+  TRUE_FALSE
+  FILL_BLANK
+  SHORT_ANSWER
+  ESSAY
+  MATCHING
+  ORDERING
+  IMAGE_CHOICE
+  IMAGE_MARKING
+  RANGE_SLIDER
+}
+
+enum LmsQuizAttemptStatus {
+  IN_PROGRESS
+  SUBMITTED
+  NEEDS_MANUAL_GRADING
+}
+
+model LmsModule {
+  id          String        @id @default(cuid())
+  classId     String
+  title       String        @db.VarChar(160)
+  description String?       @db.Text
+  orderIndex  Int           @default(0)
+  isPublished Boolean       @default(false)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  class       Subject       @relation("SubjectLmsModules", fields: [classId], references: [id], onDelete: Cascade)
+  activities  LmsActivity[]
+
+  @@index([classId, orderIndex])
+  @@index([classId, isPublished, orderIndex])
+}
+
+model LmsActivity {
+  id          String         @id @default(cuid())
+  moduleId    String
+  type        LmsActivityType
+  title       String         @db.VarChar(160)
+  orderIndex  Int            @default(0)
+  isPublished Boolean       @default(false)
+  practice    Boolean        @default(false)
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+  module      LmsModule      @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+  lesson      LmsLesson?
+  quiz        LmsQuiz?
+
+  @@index([moduleId, orderIndex])
+  @@index([moduleId, isPublished, orderIndex])
+  @@index([type, isPublished])
+}
+
+model LmsLesson {
+  id                 String                       @id @default(cuid())
+  activityId         String                       @unique
+  content            String                       @default("") @db.Text
+  videoType          String?                      @db.VarChar(32)
+  videoUrl           String?                      @db.VarChar(2048)
+  videoDuration      Int?
+  isPreview          Boolean                      @default(false)
+  isLocked           Boolean                      @default(false)
+  completionTrigger LmsLessonCompletionTrigger   @default(MANUAL)
+  prerequisiteId     String?
+  createdAt          DateTime                     @default(now())
+  updatedAt          DateTime                     @updatedAt
+  activity           LmsActivity                  @relation(fields: [activityId], references: [id], onDelete: Cascade)
+  prerequisite       LmsLesson?                   @relation("LmsLessonPrerequisite", fields: [prerequisiteId], references: [id], onDelete: SetNull)
+  dependentLessons   LmsLesson[]                  @relation("LmsLessonPrerequisite")
+  attachments        LmsLessonAttachment[]
+  progress           LmsLessonProgress[]
+
+  @@index([prerequisiteId])
+}
+
+model LmsLessonAttachment {
+  id        String    @id @default(cuid())
+  lessonId  String
+  fileName  String    @db.VarChar(255)
+  fileKey   String    @unique @db.VarChar(1024)
+  fileType  String    @db.VarChar(120)
+  fileSize  BigInt
+  createdAt DateTime  @default(now())
+  lesson    LmsLesson @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+
+  @@index([lessonId, createdAt])
+}
+
+model LmsLessonProgress {
+  id                 String    @id @default(cuid())
+  studentId          String
+  lessonId           String
+  isCompleted        Boolean   @default(false)
+  completedAt        DateTime?
+  lastScrollPosition Float     @default(0)
+  updatedAt          DateTime  @updatedAt
+  student            User      @relation("LmsLessonProgressStudent", fields: [studentId], references: [id], onDelete: Cascade)
+  lesson             LmsLesson @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+
+  @@unique([studentId, lessonId])
+  @@index([lessonId, isCompleted])
+}
+
+model LmsQuiz {
+  id                    String              @id @default(cuid())
+  activityId            String              @unique
+  timeLimitMinutes      Int?
+  hideTimer             Boolean             @default(false)
+  displayMode           LmsQuizDisplayMode  @default(SINGLE)
+  preventBacktracking   Boolean             @default(false)
+  randomizeQuestions    Boolean             @default(false)
+  shuffleChoices        Boolean             @default(false)
+  questionPoolSize      Int?
+  feedbackMode          LmsQuizFeedbackMode @default(DEFAULT)
+  passThresholdPercent  Float               @default(80)
+  maxAttempts           Int                 @default(1)
+  negativeMarkingFactor Float               @default(0)
+  createdAt             DateTime            @default(now())
+  updatedAt             DateTime            @updatedAt
+  activity              LmsActivity         @relation(fields: [activityId], references: [id], onDelete: Cascade)
+  questions             LmsQuizQuestion[]
+  attempts              LmsQuizAttempt[]
+
+  @@index([feedbackMode])
+}
+
+model LmsQuizQuestion {
+  id           String              @id @default(cuid())
+  quizId       String
+  questionType LmsQuizQuestionType
+  prompt       String              @db.Text
+  points       Float               @default(1)
+  orderIndex   Int                 @default(0)
+  configJson   Json
+  createdAt    DateTime            @default(now())
+  updatedAt    DateTime            @updatedAt
+  quiz         LmsQuiz             @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  responses    LmsQuizResponse[]
+
+  @@index([quizId, orderIndex])
+}
+
+model LmsQuizAttempt {
+  id                String                @id @default(cuid())
+  quizId            String
+  studentId         String
+  enrollmentId      String?
+  attemptNumber     Int
+  startedAt         DateTime              @default(now())
+  submittedAt       DateTime?
+  scoreRaw          Float?
+  scoreMax          Float?
+  scorePercent      Float?
+  isPassed          Boolean?
+  status            LmsQuizAttemptStatus  @default(IN_PROGRESS)
+  isLate            Boolean               @default(false)
+  questionOrder     Json?
+  choiceOrders      Json?
+  lastQuestionIndex Int                   @default(0)
+  createdAt         DateTime              @default(now())
+  updatedAt         DateTime              @updatedAt
+  quiz              LmsQuiz               @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  student           User                  @relation("LmsQuizStudent", fields: [studentId], references: [id], onDelete: Cascade)
+  enrollment        Enrollment?           @relation(fields: [enrollmentId], references: [id], onDelete: SetNull)
+  responses         LmsQuizResponse[]
+
+  @@unique([quizId, studentId, attemptNumber])
+  @@index([quizId, studentId, status])
+  @@index([studentId, submittedAt])
+  @@index([enrollmentId])
+}
+
+model LmsQuizResponse {
+  id                 String            @id @default(cuid())
+  attemptId          String
+  questionId         String
+  studentAnswerJson  Json?
+  isCorrect          Boolean?
+  pointsEarned       Float?
+  instructorFeedback String?           @db.Text
+  answeredAt         DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
+  attempt            LmsQuizAttempt    @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  question           LmsQuizQuestion   @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@unique([attemptId, questionId])
+  @@index([questionId])
+}
 
 enum GoogleChatSyncStatus {
   PENDING
