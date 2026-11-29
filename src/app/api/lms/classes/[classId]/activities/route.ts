@@ -413,6 +413,7 @@ export async function POST(request: Request, context: { params: Promise<{ classI
           videoType: lesson.media?.sourceType ?? null,
           videoUrl: lesson.media?.sourceUrl || null,
           videoDuration: lesson.media?.durationSeconds ?? null,
+          videoPosterUrl: lesson.media?.posterUrl || null,
           isPreview: lesson.isPreview,
           isLocked: lesson.isLocked,
           completionTrigger: lesson.completionTrigger,
