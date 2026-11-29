@@ -657,6 +657,7 @@ model LmsLesson {
   videoType          String?                      @db.VarChar(32)
   videoUrl           String?                      @db.VarChar(2048)
   videoDuration      Int?
+  videoPosterUrl     String?                      @db.VarChar(2048)
   isPreview          Boolean                      @default(false)
   isLocked           Boolean                      @default(false)
   completionTrigger LmsLessonCompletionTrigger   @default(MANUAL)
