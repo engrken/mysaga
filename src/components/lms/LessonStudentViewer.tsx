@@ -37,15 +37,17 @@ export function LessonTOCSidebar({
   modules,
   activeLessonId,
   completedLessonIds,
-  onSelect
+  onSelect,
+  className = ""
 }: {
   modules: LessonModule[];
   activeLessonId: string;
   completedLessonIds: string[];
   onSelect: (lesson: LessonDocument) => void;
+  className?: string;
 }) {
   return (
-    <aside className="lms-reader-toc" aria-label="Course table of contents">
+    <aside className={"lms-reader-toc " + className} aria-label="Course table of contents">
       <p className="lms-eyebrow mb-1">COURSE CONTENT</p>
       <h2 className="h6 mb-3">Lessons</h2>
       <div className="d-grid gap-3">
@@ -85,16 +87,7 @@ export function LessonStudentViewer({
   const [scrollComplete, setScrollComplete] = useState(false);
   const [videoComplete, setVideoComplete] = useState(false);
   const [focusMode, setFocusMode] = useState(true);
-  const [isDesktop, setIsDesktop] = useState(false);
   const readerContentRef = useRef<HTMLElement | null>(null);
-
-  useEffect(() => {
-    const query = window.matchMedia("(min-width: 768px)");
-    const updateViewport = () => setIsDesktop(query.matches);
-    updateViewport();
-    query.addEventListener("change", updateViewport);
-    return () => query.removeEventListener("change", updateViewport);
-  }, []);
 
   const modules = useMemo(() => suppliedModules?.length ? suppliedModules : [{
     id: lesson.moduleId ?? "current-module",
@@ -120,11 +113,14 @@ export function LessonStudentViewer({
 
   useEffect(() => {
     if (lesson.completionTrigger !== "SCROLL_90") return;
-    const element = readerContentRef.current;
-    if (element && element.scrollHeight <= element.clientHeight) {
-      setScrollComplete(true);
-      setCompletedLessonIds(current => current.includes(lesson.id) ? current : [...current, lesson.id]);
-    }
+    const timeout = window.setTimeout(() => {
+      const element = readerContentRef.current;
+      if (element && element.scrollHeight <= element.clientHeight) {
+        setScrollComplete(true);
+        setCompletedLessonIds(current => current.includes(lesson.id) ? current : [...current, lesson.id]);
+      }
+    }, 0);
+    return () => window.clearTimeout(timeout);
   }, [lesson.id, lesson.body, lesson.completionTrigger]);
 
   const selectLesson = (next: LessonDocument) => {
@@ -170,12 +166,13 @@ export function LessonStudentViewer({
       </header>
       <div className="container py-4">
         <div className="lms-reader-layout">
-          {(tocOpen || isDesktop) && <LessonTOCSidebar
+          <LessonTOCSidebar
             modules={modules}
             activeLessonId={lesson.id}
             completedLessonIds={completedLessonIds}
             onSelect={selectLesson}
-          />}
+            className={tocOpen ? "lms-toc-mobile-open" : ""}
+          />
           <main>
             {lesson.media?.sourceUrl && <section className="lms-studio-card mb-4">
               <p className="lms-eyebrow mb-2">LESSON VIDEO</p>
