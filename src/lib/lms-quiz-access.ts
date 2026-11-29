@@ -1,0 +1,46 @@
+import { prisma } from "@/lib/prisma";
+import { activityEnrollmentIdentity } from "@/lib/class-activities";
+
+export type LmsStudentIdentity = {
+  id: string;
+  schoolId: string;
+  studentNumber: string | null;
+};
+
+export async function findPublishedStudentQuiz(quizId: string, student: LmsStudentIdentity) {
+  const quiz = await prisma.lmsQuiz.findUnique({
+    where: { id: quizId },
+    include: {
+      activity: {
+        include: {
+          module: {
+            include: {
+              class: { select: { id: true, schoolId: true, gradeStatus: true } }
+            }
+          }
+        }
+      },
+      questions: { orderBy: [{ orderIndex: "asc" }, { id: "asc" }] }
+    }
+  });
+  if (!quiz) return null;
+
+  const activity = quiz.activity;
+  const module = activity.module;
+  const subject = module.class;
+  if (activity.type !== "QUIZ" || !activity.isPublished || !module.isPublished ||
+      subject.schoolId !== student.schoolId) return null;
+
+  const enrollments = await prisma.enrollment.findMany({
+    where: {
+      subjectId: subject.id,
+      OR: activityEnrollmentIdentity(student)
+    },
+    orderBy: { id: "asc" },
+    select: { id: true, studentUserId: true }
+  });
+  const enrollment = enrollments.find(row => row.studentUserId === student.id) ?? enrollments[0] ?? null;
+  if (!enrollment) return null;
+
+  return { quiz, activity, module, subject, enrollment };
+}
