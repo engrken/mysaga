@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.20.0-beta.1",
+    "date": "2026-11-29",
+    "kind": "feature",
+    "changes": [
+      "Added persistent LMS modules, activities, lessons, lesson attachments and progress, configurable quizzes, eleven typed question formats, quiz attempts and responses through an additive Prisma migration.",
+      "Added server-authoritative quiz attempt creation/resume, per-question answer persistence, instant feedback, time-limit enforcement, attempt caps, randomized question/choice snapshots, backtracking restrictions, objective grading, fractional credit, negative marking, and pending manual grading for written responses."
+    ]
+  },
+  {
     "version": "0.19.0-beta.1",
     "date": "2026-11-29",
     "kind": "feature",
