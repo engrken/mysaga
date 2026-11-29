@@ -64,7 +64,7 @@ function isHttpUrl(value: string) {
 const optionSchema = z.object({
   id: idSchema,
   label: labelSchema,
-  imageUrl: z.string().url().max(2048).refine(value => /^https?:\\/\\//i.test(value)).optional()
+  imageUrl: z.string().url().max(2048).refine(isHttpUrl).optional()
 });
 const choiceConfigSchema = z.object({
   options: z.array(optionSchema).min(2).max(100),
@@ -97,7 +97,7 @@ const orderingConfigSchema = z.object({
   explanation: explanationSchema
 });
 const imageMarkingConfigSchema = z.object({
-  imageUrl: z.string().url().max(2048).refine(value => /^https?:\\/\\//i.test(value)),
+  imageUrl: z.string().url().max(2048).refine(isHttpUrl),
   markers: z.array(z.object({
     id: idSchema,
     x: z.number().min(0).max(100),
