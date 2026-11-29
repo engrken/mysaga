@@ -138,7 +138,9 @@ export function validateQuizQuestion(question: LmsQuestionRecord) {
     case "IMAGE_CHOICE": {
       const result = parseConfig(choiceConfigSchema, config);
       const ids = result.options.map(option => option.id);
-      if (new Set(ids).size !== ids.length || result.correctOptionIds.some(id => !ids.includes(id))) {
+      if (new Set(ids).size !== ids.length ||
+          new Set(result.correctOptionIds).size !== result.correctOptionIds.length ||
+          result.correctOptionIds.some(id => !ids.includes(id))) {
         throw new LmsQuizEngineError("A quiz question has invalid choice IDs.", 500);
       }
       if (question.questionType === "SINGLE_CHOICE" || question.questionType === "TRUE_FALSE" || question.questionType === "IMAGE_CHOICE") {
@@ -153,12 +155,24 @@ export function validateQuizQuestion(question: LmsQuestionRecord) {
       )) throw new LmsQuizEngineError("True/False questions must contain True and False choices.", 500);
       return result;
     }
-    case "FILL_BLANK":
-      return parseConfig(fillConfigSchema, config);
+    case "FILL_BLANK": {
+      const result = parseConfig(fillConfigSchema, config);
+      const blankCount = (question.prompt.match(/\{dash\}/g) ?? []).length;
+      if (!blankCount || blankCount !== result.correctAnswers.length ||
+          result.correctAnswers.some(answer => !answer.trim())) {
+        throw new LmsQuizEngineError("Fill-in-the-blanks configuration does not match its prompt.", 500);
+      }
+      return result;
+    }
     case "SHORT_ANSWER":
       return parseConfig(shortAnswerConfigSchema, config);
-    case "ESSAY":
-      return parseConfig(essayConfigSchema, config);
+    case "ESSAY": {
+      const result = parseConfig(essayConfigSchema, config);
+      if ((result.minCharacters ?? 0) > (result.maxCharacters ?? 20000)) {
+        throw new LmsQuizEngineError("Essay character limits are invalid.", 500);
+      }
+      return result;
+    }
     case "MATCHING": {
       const result = parseConfig(matchingConfigSchema, config);
       const leftIds = result.leftItems.map(item => item.id);
@@ -179,8 +193,14 @@ export function validateQuizQuestion(question: LmsQuestionRecord) {
       }
       return result;
     }
-    case "IMAGE_MARKING":
-      return parseConfig(imageMarkingConfigSchema, config);
+    case "IMAGE_MARKING": {
+      const result = parseConfig(imageMarkingConfigSchema, config);
+      const markerIds = result.markers.map(marker => marker.id);
+      if (new Set(markerIds).size !== markerIds.length) {
+        throw new LmsQuizEngineError("Image marking target IDs must be unique.", 500);
+      }
+      return result;
+    }
     case "RANGE_SLIDER":
       return parseConfig(rangeConfigSchema, config);
   }
@@ -232,7 +252,8 @@ function validateAnswer(question: LmsQuestionRecord, answer: unknown): LmsStuden
     }
     case "ESSAY": {
       const essayConfig = parseConfig(essayConfigSchema, config);
-      if (typeof answer !== "string" || answer.length > (essayConfig.maxCharacters ?? 20000)) invalid();
+      if (typeof answer !== "string" || answer.length > (essayConfig.maxCharacters ?? 20000) ||
+          answer.length < (essayConfig.minCharacters ?? 0)) invalid();
       return answer as string;
     }
     case "MATCHING": {
@@ -264,7 +285,8 @@ function validateAnswer(question: LmsQuestionRecord, answer: unknown): LmsStuden
     }
     case "RANGE_SLIDER": {
       const rangeConfig = parseConfig(rangeConfigSchema, config);
-      if (typeof answer !== "number" || !Number.isFinite(answer) || answer < rangeConfig.min || answer > rangeConfig.max) invalid();
+      if (typeof answer !== "number" || !Number.isFinite(answer) || answer < rangeConfig.min || answer > rangeConfig.max ||
+          Math.abs((answer - rangeConfig.min) / rangeConfig.step - Math.round((answer - rangeConfig.min) / rangeConfig.step)) > 1e-8) invalid();
       return answer as number;
     }
   }
