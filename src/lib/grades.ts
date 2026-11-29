@@ -143,6 +143,18 @@ export function convertRawPercent(rawPercent: number, conversionBase = 50) {
 }
 
 const roundPercent = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
+
+/** Normalize raw earned points before persisting an LMS assessment into the
+ * official SAGA Score table. The assessment maximum is a hard upper bound;
+ * negative-marking penalties remain intact and are rounded consistently with
+ * the gradebook's category contributions.
+ */
+export function normalizeAssessmentRawPoints(points: number, maxScore: number) {
+  if (!Number.isFinite(points) || !Number.isFinite(maxScore) || maxScore <= 0) {
+    throw new RangeError("Assessment points and maximum score must be finite, with a positive maximum.");
+  }
+  return roundPercent(Math.min(points, maxScore));
+}
 const RECORDED_SCORE_REMARKS = new Set(["PRESENT", "LATE", "ABSENT", "DID_NOT_SUBMIT"]);
 const scoreRemark = (assessment: GradeCalculationCategory["assessments"][number]) =>
   String(assessment.scores[0]?.remark ?? "").trim().toLocaleUpperCase();
