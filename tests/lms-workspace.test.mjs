@@ -4,7 +4,9 @@ import {
   createEmptyQuestion,
   drawQuestionPool,
   estimateReadMinutes,
-  scoreQuiz
+  scoreQuiz,
+  validateActivityTotalPoints,
+  validateLessonDraft
 } from "../src/lib/lms-workspace.ts";
 
 test("question factory gives True/False questions a valid default answer", () => {
@@ -94,4 +96,39 @@ test("lesson reading-time estimator ignores markup and rounds up", () => {
   const body = "<h1>Lesson</h1><p>" + Array.from({ length: 221 }, () => "word").join(" ") + "</p>";
   assert.equal(estimateReadMinutes(body), 2);
   assert.equal(estimateReadMinutes("<p></p>"), 1);
+});
+
+test("quiz total-score validation applies only to quizzes", () => {
+  assert.deepEqual(validateActivityTotalPoints("QUIZ", [{ points: 2 }, { points: 3 }]), {
+    valid: true, totalPoints: 5
+  });
+  assert.deepEqual(validateActivityTotalPoints("QUIZ", [{ points: 0 }, { points: 0 }]), {
+    valid: false, totalPoints: 0
+  });
+  assert.deepEqual(validateActivityTotalPoints("LESSON", []), {
+    valid: true, totalPoints: null
+  });
+  assert.deepEqual(validateActivityTotalPoints("LESSON", [{ points: 0 }]), {
+    valid: true, totalPoints: null
+  });
+});
+
+test("lesson validation checks lesson content and attachment metadata without quiz score rules", () => {
+  assert.equal(validateLessonDraft("Lesson 1", "<p>Read this lesson.</p>"), null);
+  assert.equal(validateLessonDraft(" ", "<p>Lesson body</p>"), "Enter a lesson title before saving.");
+  assert.equal(validateLessonDraft("Lesson 1", "<p></p>"), "Add lesson content or media before saving or publishing.");
+  assert.equal(validateLessonDraft("Lesson 1", "<p></p>", [], true), null);
+  assert.equal(validateLessonDraft("Lesson 1", "<script>bad()</script><p></p>"), "Add lesson content or media before saving or publishing.");
+  assert.equal(validateLessonDraft("Lesson 1", "<p>Body</p>", [{
+    id: "drive-file", name: "notes.pdf", url: "https://drive.google.com/file/d/example",
+    fileType: "application/pdf", sizeBytes: 10, extension: "pdf"
+  }]), null);
+  assert.equal(validateLessonDraft("Lesson 1", "<p>Body</p>", [{
+    id: "bad-file", name: "notes.pdf", url: "javascript:alert(1)",
+    fileType: "application/pdf", sizeBytes: 10, extension: "pdf"
+  }]), "Check the selected lesson attachment details before saving.");
+  assert.equal(validateLessonDraft("Lesson 1", "<p>Body</p>", [{
+    id: "r2-file", name: "notes.pdf", url: "", fileKey: "lms-lessons/class/teacher-file",
+    storageProvider: "CLOUDFLARE_R2", fileType: "application/pdf", sizeBytes: 10, extension: "pdf"
+  }]), null);
 });
