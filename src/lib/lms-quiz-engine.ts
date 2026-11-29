@@ -52,6 +52,15 @@ export class LmsQuizEngineError extends Error {
 const idSchema = z.string().min(1).max(128);
 const labelSchema = z.string().max(2000);
 const explanationSchema = z.string().max(5000).optional();
+function isHttpUrl(value: string) {
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" || url.protocol === "http:";
+  } catch {
+    return false;
+  }
+}
+
 const optionSchema = z.object({
   id: idSchema,
   label: labelSchema,
