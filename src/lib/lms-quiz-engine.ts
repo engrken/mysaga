@@ -415,7 +415,6 @@ export function gradeLmsQuestion(
         remaining.splice(index, 1);
         return true;
       }).length;
-      const wrong = remaining.length;
       correct = matches === imageConfig.markers.length;
       const missedTargets = imageConfig.markers.length - matches;
       earned = partialCredit
