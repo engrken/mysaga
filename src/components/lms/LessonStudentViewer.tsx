@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import type { UIEvent } from "react";
 import type { LessonDocument, LessonModule } from "@/lib/lms-workspace";
 import styles from "./lms-workspace.module.css";
 
@@ -75,6 +76,15 @@ export function LessonStudentViewer({
   const [scrollComplete, setScrollComplete] = useState(false);
   const [videoComplete, setVideoComplete] = useState(false);
   const [focusMode, setFocusMode] = useState(true);
+  const [isDesktop, setIsDesktop] = useState(false);
+
+  useEffect(() => {
+    const query = window.matchMedia("(min-width: 768px)");
+    const updateViewport = () => setIsDesktop(query.matches);
+    updateViewport();
+    query.addEventListener("change", updateViewport);
+    return () => query.removeEventListener("change", updateViewport);
+  }, []);
 
   const modules = useMemo(() => suppliedModules?.length ? suppliedModules : [{
     id: lesson.moduleId ?? "current-module",
@@ -105,7 +115,7 @@ export function LessonStudentViewer({
     setVideoComplete(false);
   };
 
-  const handleScroll = (event: React.UIEvent<HTMLElement>) => {
+  const handleScroll = (event: UIEvent<HTMLElement>) => {
     if (lesson.completionTrigger !== "SCROLL_90") return;
     const target = event.currentTarget;
     const depth = target.scrollHeight > target.clientHeight
@@ -141,7 +151,7 @@ export function LessonStudentViewer({
       </header>
       <div className="container py-4">
         <div className="lms-reader-layout">
-          {(tocOpen || window.matchMedia?.("(min-width: 768px)").matches) && <LessonTOCSidebar
+          {(tocOpen || isDesktop) && <LessonTOCSidebar
             modules={modules}
             activeLessonId={lesson.id}
             completedLessonIds={completedLessonIds}
@@ -185,7 +195,7 @@ export function LessonStudentViewer({
                     <strong className="d-block text-truncate">{file.name}</strong>
                     <small className="text-secondary">{file.extension.toUpperCase()} · {Math.max(1, Math.round(file.sizeBytes / 1024))} KB</small>
                   </div>
-                  <a className="btn btn-sm btn-outline-primary" href={file.url || undefined} aria-disabled={!file.url} download>Download</a>
+                  {file.url ? <a className="btn btn-sm btn-outline-primary" href={file.url} download>Download</a> : <span className="small text-secondary">Upload pending</span>}
                 </div>)}
               </div>
             </section>}
