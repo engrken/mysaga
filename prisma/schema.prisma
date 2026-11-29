@@ -241,7 +241,6 @@ model Subject {
   categories   GradeCategory[]
   gradeBands   GradeBand[]
   assessments  Assessment[]
-  lmsActivities LmsActivity[]
   activities   ClassActivity[]
   lmsModules    LmsModule[] @relation("SubjectLmsModules")
   googleChatSpace GoogleChatSpace?
@@ -618,7 +617,7 @@ model LmsModule {
   isPublished Boolean       @default(false)
   createdAt   DateTime      @default(now())
   updatedAt   DateTime      @updatedAt
-  class       Subject       @relation("SubjectLmsModules", fields: [classId], references: [id], onDelete: Cascade)
+  subject     Subject       @relation("SubjectLmsModules", fields: [classId], references: [id], onDelete: Cascade)
   activities  LmsActivity[]
 
   @@index([classId, orderIndex])
