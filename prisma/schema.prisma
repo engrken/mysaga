@@ -748,6 +748,7 @@ model LmsQuizAttempt {
   isLate            Boolean               @default(false)
   questionOrder     Json?
   questionSnapshot  Json?
+  settingsSnapshot  Json?
   choiceOrders      Json?
   lastQuestionIndex Int                   @default(0)
   createdAt         DateTime              @default(now())
