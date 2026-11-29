@@ -64,7 +64,8 @@ function displayCorrectAnswer(question: QuizQuestion) {
     (question.rightItems.find(item => item.id === rightId)?.label ?? rightId)).join("; ");
   if (question.type === "ORDERING") return question.correctOrder.map(id => question.items.find(item => item.id === id)?.label ?? id).join(" → ");
   if (question.type === "IMAGE_MARKING") return question.markers.length + " target marker(s)";
-  return String(question.correctValue) + " (±" + question.tolerance + ")";
+  if (question.type === "RANGE_SLIDER") return String(question.correctValue) + " (±" + question.tolerance + ")";
+  return "No configured answer";
 }
 
 export function QuizTimer({ seconds, hidden }: { seconds: number; hidden?: boolean }) {
@@ -84,8 +85,8 @@ export function SingleChoiceQuestion({
   onChange: (answer: QuizAnswer) => void;
 }) {
   const multiple = question.type === "MULTIPLE_CHOICE";
-  const selected = multiple
-    ? (Array.isArray(value) ? value : [])
+  const selected: string[] = multiple && Array.isArray(value)
+    ? value.filter((item): item is string => typeof item === "string")
     : typeof value === "string" ? [value] : [];
   return (
     <div className="d-grid gap-2" role={multiple ? "group" : "radiogroup"} aria-label={question.prompt}>
@@ -225,7 +226,11 @@ function QuestionInput({
       <div className="d-flex justify-content-between small text-secondary"><span>{question.min}</span><strong>{selected}</strong><span>{question.max}</span></div>
     </div>;
   }
-  const points = Array.isArray(value) ? value as { x: number; y: number }[] : [];
+  if (question.type !== "IMAGE_MARKING") return null;
+  const points = Array.isArray(value)
+    ? value.filter((point): point is { x: number; y: number } =>
+        !!point && typeof point === "object" && "x" in point && "y" in point)
+    : [];
   const addPin = (event: MouseEvent<HTMLDivElement>) => {
     const rect = event.currentTarget.getBoundingClientRect();
     const x = Math.round(((event.clientX - rect.left) / rect.width) * 1000) / 10;
