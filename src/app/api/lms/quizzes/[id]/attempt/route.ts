@@ -146,6 +146,30 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
         await tx.$queryRawUnsafe<Array<{ id: string }>>(
           'SELECT "id" FROM "LmsQuiz" WHERE "id" = $1 FOR UPDATE', quiz.id
         );
+        await tx.$queryRawUnsafe<Array<{ id: string }>>(
+          'SELECT "id" FROM "Subject" WHERE "id" = $1 AND "schoolId" = $2 FOR UPDATE',
+          subject.id, student.schoolId
+        );
+        const [currentSubject, currentActivity, currentModule] = await Promise.all([
+          tx.subject.findFirst({
+            where: { id: subject.id, schoolId: student.schoolId },
+            select: { gradeStatus: true }
+          }),
+          tx.lmsActivity.findFirst({
+            where: { id: activity.id, type: "QUIZ", isPublished: true },
+            select: { id: true, practice: true, moduleId: true }
+          }),
+          tx.lmsModule.findFirst({
+            where: { id: activity.module.id, classId: subject.id, isPublished: true },
+            select: { id: true }
+          })
+        ]);
+        if (!currentSubject || !currentActivity || !currentModule) {
+          return { failure: "Quiz is no longer published or available." as const };
+        }
+        if (!currentActivity.practice && currentSubject.gradeStatus !== "DRAFT") {
+          return { failure: "The class grade record has been submitted or verified. New graded quiz attempts are locked." as const };
+        }
         const existing = await tx.lmsQuizAttempt.findFirst({
           where: { quizId: quiz.id, studentId: student.id, enrollmentId: enrollment.id, status: "IN_PROGRESS" },
           include: { responses: { select: { questionId: true, studentAnswerJson: true } } },
