@@ -660,3 +660,17 @@ export function resolveLmsQuizRuntimeSettings(
   if (!parsed.success) throw new LmsQuizEngineError("The stored quiz settings snapshot is invalid.", 500);
   return createLmsQuizRuntimeSettings(parsed.data);
 }
+
+
+export function aggregateLmsQuizScore(
+  scores: number[],
+  method: "HIGHEST" | "AVERAGE" | "FIRST" | "LAST" | string
+) {
+  if (!scores.length) return 0;
+  let value: number;
+  if (method === "FIRST") value = scores[0];
+  else if (method === "LAST") value = scores[scores.length - 1];
+  else if (method === "AVERAGE") value = scores.reduce((sum, score) => sum + score, 0) / scores.length;
+  else value = Math.max(...scores);
+  return Math.round((value + Number.EPSILON) * 100) / 100;
+}
