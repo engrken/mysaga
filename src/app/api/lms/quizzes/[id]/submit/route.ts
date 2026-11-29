@@ -176,13 +176,19 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       return { attempt: updated, manualQuestionCount: grade.manualQuestionCount };
     });
 
-    if ("failure" in submitted && submitted.failure) return error(submitted.failure, submitted.status ?? 409);
+    if (!("attempt" in submitted)) {
+      return error(
+        "failure" in submitted && submitted.failure ? submitted.failure : "Could not submit this quiz attempt.",
+        "status" in submitted && submitted.status ? submitted.status : 409
+      );
+    }
+    const submittedAttempt = submitted.attempt;
     return json({
       ok: true,
-      attempt: submitted.attempt,
+      attempt: submittedAttempt,
       manualQuestionCount: submitted.manualQuestionCount,
-      resultPending: submitted.attempt.status === "NEEDS_MANUAL_GRADING",
-      message: submitted.attempt.status === "NEEDS_MANUAL_GRADING"
+      resultPending: submittedAttempt.status === "NEEDS_MANUAL_GRADING",
+      message: submittedAttempt.status === "NEEDS_MANUAL_GRADING"
         ? "Your objective answers have been scored. Your final result is pending instructor review."
         : "Your quiz has been submitted and scored."
     }, 200);
