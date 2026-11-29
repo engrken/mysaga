@@ -408,6 +408,7 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
             itemWeight: draft.practice || !draft.itemWeight ? null : Number(draft.itemWeight),
             availableAt: draft.opens ? new Date(`${draft.opens}:00+08:00`).toISOString() : null,
             dueAt: draft.due ? new Date(`${draft.due}:00+08:00`).toISOString() : null,
+            gradingMethod: draft.gradingMethod,
             quiz: { questions, settings }
           }, publish);
         }}
