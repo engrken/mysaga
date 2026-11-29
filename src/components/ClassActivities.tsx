@@ -130,6 +130,13 @@ type LmsPersistedModule = {
   activities: LmsPersistedActivity[];
 };
 
+type LmsManualGradingTarget = {
+  quizId: string;
+  activityTitle: string;
+  attempt: LmsPersistedAttempt;
+  questions: LmsPersistedQuestion[];
+};
+
 type Activity = {
   id: string; title: string; kind: "QUIZ" | "ASSIGNMENT" | "RESOURCE" | "LESSON"; topic?: string | null;
   instructions: string; maxScore: number; status: "DRAFT" | "OPEN" | "CLOSED"; practice: boolean;
@@ -245,6 +252,9 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
   const [lmsActivityId, setLmsActivityId] = useState<string | null>(null);
   const [lmsModules, setLmsModules] = useState<LmsPersistedModule[]>([]);
   const [editingLms, setEditingLms] = useState<LmsPersistedActivity | null>(null);
+  const [manualGrading, setManualGrading] = useState<LmsManualGradingTarget | null>(null);
+  const [manualScores, setManualScores] = useState<Record<string, string>>({});
+  const [manualFeedback, setManualFeedback] = useState<Record<string, string>>({});
   const [draft, setDraft] = useState(baseDraft);
   const [editing, setEditing] = useState<string | null>(null);
   const [useBank, setUseBank] = useState(false);
@@ -443,6 +453,71 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
       : isRescheduling ? "Scheduled Activity will now be published immediately." : "Activity published. Students can now access it when its opening time is reached.";
     if (await save({ action, subjectId, activityId: publicationTarget.id, publishAt }, done, true)) {
       setPublishTarget(null);
+    }
+  }
+
+  function openManualGrading(activity: LmsPersistedActivity, attempt: LmsPersistedAttempt) {
+    if (!activity.quiz) return;
+    const answerByQuestion = new Map(attempt.responses.map(response => [response.questionId, response.studentAnswerJson]));
+    const questions = activity.quiz.questions.filter(question => {
+      if (question.questionType !== "SHORT_ANSWER" && question.questionType !== "ESSAY") return false;
+      const answer = answerByQuestion.get(question.id);
+      return typeof answer === "string" ? answer.trim().length > 0 : answer !== undefined && answer !== null;
+    });
+    if (!questions.length) {
+      setFailure("This attempt has no written answers requiring manual grading.");
+      return;
+    }
+    setManualGrading({ quizId: activity.quiz.id, activityTitle: activity.title, attempt, questions });
+    setManualScores(Object.fromEntries(questions.map(question => [question.id, ""])));
+    setManualFeedback({});
+  }
+
+  function responseText(value: unknown) {
+    if (typeof value === "string") return value;
+    if (value === null || value === undefined) return "No response";
+    try { return JSON.stringify(value); }
+    catch { return String(value); }
+  }
+
+  async function submitManualGrading(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!manualGrading || busy) return;
+    const scores: Record<string, number> = {};
+    for (const question of manualGrading.questions) {
+      const raw = manualScores[question.id] ?? "";
+      if (!raw.trim() || !Number.isFinite(Number(raw))) {
+        setFailure("Enter a numeric score for every written response.");
+        return;
+      }
+      const score = Number(raw);
+      if (score < 0 || score > question.points) {
+        setFailure("Each written-answer score must be between zero and the question's maximum points.");
+        return;
+      }
+      scores[question.id] = score;
+    }
+    setBusy(true);
+    setFailure("");
+    setMessage("");
+    try {
+      const result = await request(
+        `/api/lms/quizzes/${encodeURIComponent(manualGrading.quizId)}/manual-grade`,
+        {
+          attemptId: manualGrading.attempt.id,
+          manualScores: scores,
+          questionFeedback: manualFeedback
+        }
+      );
+      setManualGrading(null);
+      setManualScores({});
+      setManualFeedback({});
+      setRevision(current => current + 1);
+      setMessage(result.message || "Written responses graded and the official class score updated.");
+    } catch (cause) {
+      setFailure(cause instanceof Error ? cause.message : "The written responses could not be graded.");
+    } finally {
+      setBusy(false);
     }
   }
 
