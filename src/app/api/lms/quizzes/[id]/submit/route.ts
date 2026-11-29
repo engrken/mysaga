@@ -69,7 +69,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
         }),
         tx.lmsActivity.findFirst({
           where: { id: access.activity.id, type: "QUIZ", isPublished: true },
-          select: { id: true, practice: true, moduleId: true }
+          select: { id: true, practice: true, moduleId: true, assessmentId: true }
         })
       ]);
       const currentModule = currentActivity
@@ -173,6 +173,23 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
           status: true
         }
       });
+
+      // The LMS engine owns the authoritative raw points. Write those raw points
+      // into the linked SAGA assessment only after all objective items are final.
+      if (!grade.needsManualGrading && !currentActivity.practice && currentActivity.assessmentId) {
+        await tx.score.upsert({
+          where: { enrollmentId_assessmentId: {
+            enrollmentId: access.enrollment.id,
+            assessmentId: currentActivity.assessmentId
+          } },
+          create: {
+            enrollmentId: access.enrollment.id,
+            assessmentId: currentActivity.assessmentId,
+            points: grade.scoreRaw
+          },
+          update: { points: grade.scoreRaw, remark: null }
+        });
+      }
       return { attempt: updated, manualQuestionCount: grade.manualQuestionCount };
     });
 
