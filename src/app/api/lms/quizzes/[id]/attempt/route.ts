@@ -19,7 +19,7 @@ const postSchema = z.discriminatedUnion("action", [
     action: z.literal("save-answer"),
     attemptId: idSchema,
     questionId: idSchema,
-    answer: z.unknown()
+    answer: z.unknown().refine(value => value !== undefined, "An answer value is required.")
   })
 ]);
 
@@ -255,7 +255,13 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
         if (!canAnswerQuestionAtIndex(questionIndex, attempt.lastQuestionIndex, runtimeSettings.preventBacktracking)) {
           return { failure: "This quiz requires sequential answering and does not allow backtracking.", status: 409 as const };
         }
-        const grade = gradeLmsQuestion(question, input.answer, runtimeSettings.negativeMarkingFactor, runtimeSettings.partialCredit);
+        const [grade, sourceQuestion] = [
+          gradeLmsQuestion(question, input.answer, runtimeSettings.negativeMarkingFactor, runtimeSettings.partialCredit),
+          await tx.lmsQuizQuestion.findFirst({
+            where: { id: question.id, quizId: quiz.id },
+            select: { id: true }
+          })
+        ];
         const config = validateQuizQuestion(question) as { explanation?: string };
         const reveal = runtimeSettings.feedbackMode === "INSTANT";
         await tx.lmsQuizResponse.upsert({
@@ -263,7 +269,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
           create: {
             attemptId: attempt.id,
             questionId: question.id,
-            sourceQuestionId: question.id,
+            sourceQuestionId: sourceQuestion?.id ?? null,
             studentAnswerJson: jsonValue(input.answer),
             isCorrect: reveal ? grade.isCorrect : null,
             pointsEarned: reveal ? grade.pointsEarned : null
