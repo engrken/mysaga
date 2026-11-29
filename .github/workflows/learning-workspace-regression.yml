@@ -23,7 +23,7 @@ permissions:
 jobs:
   validate:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     env:
       DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/saga_ci
       DIRECT_URL: postgresql://postgres:postgres@127.0.0.1:5432/saga_ci
@@ -41,9 +41,13 @@ jobs:
         run: npx prisma validate
       - name: Run LMS and learning-workspace regression tests
         run: npm run test:activities
+      - name: Run Class Workspace navigation regression tests
+        run: npm run test
       - name: Run release manifest and version tests
         run: npm run test:release
       - name: Type-check the application
-        run: npx tsc --noEmit
+        run: npm run type-check
       - name: Lint LMS and changed page components
         run: npm run lint && npx eslint --max-warnings=0 src/app/updates/page.tsx
+      - name: Compile the Next.js production application
+        run: npx next build
