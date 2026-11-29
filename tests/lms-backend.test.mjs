@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { createEmptyQuestion } from "../src/lib/lms-workspace.ts";
 import {
   aggregateLmsQuizGradebookPoints,
   aggregateLmsQuizScore,
@@ -273,4 +274,16 @@ test("question-pool attempt scores normalize against the fixed SAGA assessment m
   assert.equal(aggregateLmsQuizGradebookPoints(attempts, "HIGHEST", 20), 12);
   assert.equal(aggregateLmsQuizGradebookPoints([], "HIGHEST", 20), 0);
   assert.throws(() => aggregateLmsQuizGradebookPoints(attempts, "HIGHEST", 0));
+});
+
+
+test("new Quiz Studio questions receive unique IDs across separate quiz drafts", () => {
+  const first = createEmptyQuestion("SINGLE_CHOICE", 1);
+  const second = createEmptyQuestion("SINGLE_CHOICE", 1);
+  const third = createEmptyQuestion("ESSAY", 1);
+  assert.ok(first.id.startsWith("question-"));
+  assert.ok(second.id.startsWith("question-"));
+  assert.notEqual(first.id, second.id);
+  assert.notEqual(first.id, third.id);
+  assert.notEqual(second.id, third.id);
 });
