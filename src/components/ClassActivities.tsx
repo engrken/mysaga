@@ -352,17 +352,17 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
   async function save(body: object, done: string, refreshRecord = false) {
     setBusy(true); setFailure(""); setMessage("");
     try {
-      await request(teacherPath, body);
+      const result = await request(teacherPath, body);
       setMessage(done);
       setRevision(current => current + 1);
       if (refreshRecord) {
         try { await onRecordChange(); }
         catch { setFailure("Saved. Reload Record Scores to see the update."); }
       }
-      return true;
+      return result;
     } catch (error) {
       setFailure(error instanceof Error ? error.message : "Could not save this learning item.");
-      return false;
+      return null;
     } finally { setBusy(false); }
   }
 
@@ -664,8 +664,60 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
     }
   }
 
+  async function persistLegacyDraft(): Promise<Activity> {
+    if (!draft.title.trim()) throw new Error(`Enter a ${activityLabels[draft.kind].toLowerCase()} title before saving.`);
+    if (draft.kind === "ASSIGNMENT" && (!Number.isFinite(Number(draft.maxScore)) || Number(draft.maxScore) <= 0)) {
+      throw new Error("Enter a maximum score greater than zero.");
+    }
+    if (draft.opens && draft.due && new Date(`${draft.opens}:00+08:00`) >= new Date(`${draft.due}:00+08:00`)) {
+      throw new Error("The deadline must be after the opening date.");
+    }
+    const inlineQuestions = draft.kind === "QUIZ" ? draft.inline.map(question => ({
+      type: question.type, prompt: question.prompt,
+      options: question.type === "TRUE_FALSE" ? ["True", "False"]
+        : question.type === "MULTIPLE_CHOICE" ? question.choices.split(/\r?\n/).map(choice => choice.trim()).filter(Boolean) : [],
+      answer: ["MULTIPLE_CHOICE", "TRUE_FALSE"].includes(question.type) ? Number(question.answer) - 1 : 0,
+      answerText: question.type === "SHORT_ANSWER" ? question.answerText.trim() : undefined,
+      points: Number(question.points || 1)
+    })) : [];
+    const result = await save({
+      action: "draft", subjectId, activityId: editing ?? undefined, kind: draft.kind,
+      title: draft.title.trim(), instructions: draft.instructions, topic: draft.topic, practice: draft.practice,
+      categoryId: draft.practice ? null : draft.categoryId || null,
+      dueAt: draft.due && ["ASSIGNMENT", "QUIZ"].includes(draft.kind)
+        ? new Date(`${draft.due}:00+08:00`).toISOString() : null,
+      maxScore: draft.kind === "QUIZ" ? 1 : Number(draft.maxScore),
+      itemWeight: draft.practice || !draft.itemWeight ? null : Number(draft.itemWeight),
+      materialUrl: draft.kind !== "QUIZ" ? draft.materialUrl.trim() || null : null,
+      availableAt: draft.opens ? new Date(`${draft.opens}:00+08:00`).toISOString() : null,
+      questionIds: draft.kind === "QUIZ" && useBank ? draft.questionIds : [],
+      inlineQuestions, timeLimitMinutes: draft.kind === "QUIZ" && draft.timeLimitMinutes ? Number(draft.timeLimitMinutes) : null,
+      attemptsAllowed: Number(draft.attemptsAllowed), gradingMethod: draft.gradingMethod,
+      releaseGrade: draft.releaseGrade, releaseAnswers: draft.releaseAnswers,
+      lessonPages: draft.kind === "LESSON" ? draft.lessonPages : undefined
+    }, "Draft saved.");
+    if (!result?.activity) throw new Error("The activity draft could not be saved.");
+    return result.activity as Activity;
+  }
+
+  async function publishLegacyDraft() {
+    if (busy) return;
+    const saved = await persistLegacyDraft();
+    const published = await save({
+      action: "open", subjectId, activityId: saved.id, publishAt: null
+    }, "Learning item published.", true);
+    if (!published) throw new Error("The draft was saved, but it could not be published.");
+    setLegacyStudioOpen(false);
+    setFormOpen(false);
+  }
+
   async function saveDraft(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (draft.kind === "ASSIGNMENT" || draft.kind === "RESOURCE") {
+      const saved = await persistLegacyDraft();
+      if (saved) setFormOpen(false);
+      return;
+    }
     if ((draft.kind === "QUIZ" && (quizStudioOpen || !editing)) || (draft.kind === "LESSON" && (!editing || lessonStudioOpen))) {
       setFailure("Use Save draft or Publish inside the Create Quiz or Create Lesson editor to persist this learning item.");
       return;
