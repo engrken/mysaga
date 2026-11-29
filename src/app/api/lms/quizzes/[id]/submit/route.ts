@@ -3,7 +3,7 @@ import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { activitiesExplorationOnly, assertActivitiesWritable } from "@/lib/activity-feature-flags";
-import { gradeLmsQuiz, isQuizTimeLimitExpired, LmsQuizEngineError, type LmsQuestionRecord } from "@/lib/lms-quiz-engine";
+import { gradeLmsQuiz, isQuizTimeLimitExpired, LmsQuizEngineError, validateQuizSettings, type LmsQuestionRecord } from "@/lib/lms-quiz-engine";
 import { findPublishedStudentQuiz } from "@/lib/lms-quiz-access";
 
 export const dynamic = "force-dynamic";
@@ -40,6 +40,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   if (!access) return error("Quiz not found or not available to this student.", 404);
 
   try {
+    validateQuizSettings(access.quiz);
     const submitted = await prisma.$transaction(async tx => {
       await tx.$queryRawUnsafe<Array<{ id: string }>>(
         'SELECT "id" FROM "LmsQuizAttempt" WHERE "id" = $1 AND "quizId" = $2 AND "studentId" = $3 FOR UPDATE',
