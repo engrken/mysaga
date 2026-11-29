@@ -219,6 +219,7 @@ function QuestionEditor({
 
 export function QuizBuilderWorkspace({
   title,
+  onTitleChange,
   initialQuestions,
   initialSettings,
   isEditing = false,
@@ -228,6 +229,7 @@ export function QuizBuilderWorkspace({
   onSave
 }: {
   title: string;
+  onTitleChange: (title: string) => void;
   initialQuestions?: QuizQuestion[];
   initialSettings?: QuizSettings;
   isEditing?: boolean;
@@ -251,6 +253,10 @@ export function QuizBuilderWorkspace({
 
   async function save(publish: boolean) {
     if (saving) return;
+    if (!title.trim()) {
+      setDialog({ variant: "error", title: "Quiz could not be saved", message: "Enter a quiz title before saving." });
+      return;
+    }
     const scoreValidation = validateActivityTotalPoints("QUIZ", questions);
     if (!scoreValidation.valid) {
       setDialog({
@@ -306,10 +312,12 @@ export function QuizBuilderWorkspace({
     <div className={`${styles.workspace} ${styles.studioFullscreen}`}>
       <div className="lms-studio-shell">
         <div className="lms-studio-header">
-          <div>
-            <p className="lms-eyebrow mb-1">{isEditing ? "EDIT QUIZ" : "CREATE QUIZ"}</p>
-            <h3 className="h5 mb-0">{title || "Untitled quiz"}</h3>
-            <small className="text-secondary">{questions.length} question(s) · {questionPoints.toFixed(1)} total points</small>
+          <div className={styles.quizHeaderMain}>
+            <p className="lms-eyebrow mb-0">{isEditing ? "EDIT QUIZ" : "CREATE QUIZ"}</p>
+            <input type="text" value={title} maxLength={120} aria-label="Quiz title"
+              onChange={event => onTitleChange(event.target.value)}
+              placeholder="Enter quiz title..." className={styles.quizTitleInput} />
+            <span className={styles.quizSummary}>{questions.length} question(s) · {questionPoints.toFixed(1)} total points</span>
           </div>
           <div className="d-flex gap-2 flex-wrap">
             <button type="button" className="btn btn-outline-secondary btn-sm" onClick={onClose} disabled={saving}>Close editor</button>

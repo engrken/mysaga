@@ -8,8 +8,11 @@ import { ActivityRichEditor } from "@/components/ActivityRichEditor";
 import { AddActivityModal } from "@/components/lms/AddActivityModal";
 import { QuizBuilderWorkspace } from "@/components/lms/QuizBuilderWorkspace";
 import { LessonEditorWorkspace } from "@/components/lms/LessonEditorWorkspace";
+import { AssignmentEditorWorkspace } from "@/components/lms/AssignmentEditorWorkspace";
+import { ResourceEditorWorkspace } from "@/components/lms/ResourceEditorWorkspace";
+import { ActivityListItem } from "@/components/lms/ActivityListItem";
+import type { ActivityStudioDraft } from "@/components/lms/ActivityStudioWorkspace";
 import { LmsStudentActivities } from "@/components/lms/LmsStudentActivities";
-import lmsWorkspaceStyles from "@/components/lms/lms-workspace.module.css";
 import {
   DEFAULT_QUIZ_SETTINGS,
   estimateReadMinutes,
@@ -248,6 +251,9 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
   const [choosing, setChoosing] = useState(false);
   const [quizStudioOpen, setQuizStudioOpen] = useState(false);
   const [lessonStudioOpen, setLessonStudioOpen] = useState(false);
+  const [assignmentStudioOpen, setAssignmentStudioOpen] = useState(false);
+  const [resourceStudioOpen, setResourceStudioOpen] = useState(false);
+  const [legacyPreview, setLegacyPreview] = useState<Activity | null>(null);
   const [lmsActivityId, setLmsActivityId] = useState<string | null>(null);
   const [lmsModules, setLmsModules] = useState<LmsPersistedModule[]>([]);
   const [editingLms, setEditingLms] = useState<LmsPersistedActivity | null>(null);
@@ -366,6 +372,8 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
     setChoosing(false);
     setQuizStudioOpen(!activity && kind === "QUIZ");
     setLessonStudioOpen(!activity && kind === "LESSON");
+    setAssignmentStudioOpen((activity?.kind ?? kind) === "ASSIGNMENT");
+    setResourceStudioOpen((activity?.kind ?? kind) === "RESOURCE");
     setLmsPreviewOnly(false);
     setFailure("");
     setEditing(activity?.id ?? null);
@@ -402,6 +410,8 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
     setLmsPreviewOnly(previewOnly);
     setQuizStudioOpen(activity.type === "QUIZ");
     setLessonStudioOpen(activity.type === "LESSON");
+    setAssignmentStudioOpen(false);
+    setResourceStudioOpen(false);
     setUseBank(false);
     setFailure("");
     setDraft({
@@ -429,7 +439,7 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
 
   function openPublicationDialog(activity: Activity) {
     setPublishTarget(activity.id);
-    const scheduled = !!activity.publishAt && Date.parse(activity.publishAt) > Date.now();
+    const scheduled = !!activity.publishAt && Date.parse(activity.publishAt) > clockNow;
     setPublishMode(scheduled ? "SCHEDULE" : "NOW");
     setPublishAtInput(scheduled ? dateInput(activity.publishAt) : "");
     setFailure("");
@@ -554,6 +564,48 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
       if (publish) {
         try { await onRecordChange(); }
         catch { setFailure("The LMS learning item was saved, but the gradebook view needs to be refreshed."); }
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function persistLegacyStudioActivity(value: ActivityStudioDraft, publish: boolean) {
+    setBusy(true);
+    setFailure("");
+    setMessage("");
+    try {
+      const saved = await request(teacherPath, {
+        action: "draft",
+        subjectId,
+        activityId: editing ?? undefined,
+        kind: draft.kind,
+        title: value.title.trim(),
+        instructions: value.instructions,
+        topic: value.topic,
+        practice: draft.kind === "RESOURCE" || value.practice,
+        categoryId: draft.kind === "RESOURCE" || value.practice ? null : value.categoryId || null,
+        dueAt: draft.kind === "ASSIGNMENT" && value.due ? new Date(`${value.due}:00+08:00`).toISOString() : null,
+        maxScore: draft.kind === "ASSIGNMENT" ? Number(value.maxScore) : 0,
+        itemWeight: draft.kind === "ASSIGNMENT" && !value.practice && value.itemWeight
+          ? Number(value.itemWeight) : null,
+        materialUrl: value.materialUrl.trim() || null,
+        availableAt: value.opens ? new Date(`${value.opens}:00+08:00`).toISOString() : null,
+        questionIds: [],
+        inlineQuestions: [],
+        attemptsAllowed: 1,
+        gradingMethod: "HIGHEST",
+        releaseGrade: true,
+        releaseAnswers: false
+      });
+      const activityId = saved.activity?.id as string | undefined;
+      if (!activityId) throw new Error("The learning-item draft was saved without an activity ID.");
+      setEditing(activityId);
+      if (publish) await request(teacherPath, { action: "open", subjectId, activityId });
+      setRevision(current => current + 1);
+      if (publish) {
+        try { await onRecordChange(); }
+        catch { setFailure("The learning item was published, but refresh Record Scores to see its gradebook entry."); }
       }
     } finally {
       setBusy(false);
@@ -714,14 +766,6 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
     finally { setBusy(false); }
   }
 
-  function selectSubmissionActivity(activityId: string) {
-    setRows([]);
-    setNextCursor(null);
-    setSubmissionLoading(true);
-    setStats(null);
-    setActive(activityId);
-  }
-
   async function loadMore() {
     setBusy(true);
     setFailure("");
@@ -733,9 +777,36 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
     finally { setBusy(false); }
   }
 
+  async function removeLegacyDraft(activity: Activity) {
+    if (activity.status !== "DRAFT" || busy) return;
+    if (!window.confirm(`Remove the draft “${activity.title}”? This cannot be undone.`)) return;
+    setBusy(true);
+    setFailure("");
+    setMessage("");
+    try {
+      const response = await fetch(teacherPath, {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ subjectId, activityId: activity.id }),
+        cache: "no-store"
+      });
+      const data = await response.json().catch(() => null);
+      if (!response.ok || !data?.ok) throw new Error(data?.error || "The draft could not be removed.");
+      setRevision(current => current + 1);
+      setMessage("Draft removed from this class.");
+    } catch (cause) {
+      setFailure(cause instanceof Error ? cause.message : "The draft could not be removed.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   function closeStudio() {
     setQuizStudioOpen(false);
     setLessonStudioOpen(false);
+    setAssignmentStudioOpen(false);
+    setResourceStudioOpen(false);
+    setLegacyPreview(null);
     setFormOpen(false);
     setLmsPreviewOnly(false);
     setEditingLms(null);
@@ -744,7 +815,8 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
   }
 
   const studioActive = formOpen && (!featureReadOnly || lmsPreviewOnly) &&
-    ((draft.kind === "QUIZ" && quizStudioOpen) || (draft.kind === "LESSON" && lessonStudioOpen));
+    ((draft.kind === "QUIZ" && quizStudioOpen) || (draft.kind === "LESSON" && lessonStudioOpen) ||
+      (draft.kind === "ASSIGNMENT" && assignmentStudioOpen) || (draft.kind === "RESOURCE" && resourceStudioOpen));
 
   if (studioActive) {
     return <>
@@ -753,7 +825,8 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
         message={failure || message} onClose={() => { setFailure(""); setMessage(""); }} />
       {draft.kind === "QUIZ" && <QuizBuilderWorkspace
         key={editingLms?.id ?? "new-quiz"}
-        title={draft.title || "Untitled quiz"}
+        title={draft.title}
+        onTitleChange={title => setDraft(current => ({ ...current, title }))}
         initialQuestions={editingLms?.quiz?.questions.map(persistedQuizQuestion)}
         initialSettings={editingLms?.quiz ? persistedQuizSettings(editingLms.quiz) : DEFAULT_QUIZ_SETTINGS}
         isEditing={Boolean(editingLms)}
@@ -808,6 +881,28 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
           }, publish);
         }}
       />}
+      {draft.kind === "ASSIGNMENT" && assignmentStudioOpen && <AssignmentEditorWorkspace
+        key="assignment-studio"
+        draft={draft}
+        categories={categories}
+        isEditing={Boolean(editing)}
+        disabled={disabled || busy}
+        publishDisabled={explorationOnly || !activitiesPublishEnabled}
+        onChange={patch => setDraft(current => ({ ...current, ...patch }))}
+        onClose={closeStudio}
+        onSave={persistLegacyStudioActivity}
+      />}
+      {draft.kind === "RESOURCE" && resourceStudioOpen && <ResourceEditorWorkspace
+        key="resource-studio"
+        draft={draft}
+        categories={categories}
+        isEditing={Boolean(editing)}
+        disabled={disabled || busy}
+        publishDisabled={explorationOnly || !activitiesPublishEnabled}
+        onChange={patch => setDraft(current => ({ ...current, ...patch }))}
+        onClose={closeStudio}
+        onSave={persistLegacyStudioActivity}
+      />}
     </>;
   }
 
@@ -847,34 +942,23 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
       <div className="d-grid gap-3">
         {lmsModules.map(module => <section key={module.id}>
           <strong className="d-block mb-2">{module.title}</strong>
-          <div className="list-group">
+          <ul className="list-group list-unstyled">
             {module.activities.map(activity => {
               const pending = activity.quiz?.attempts.filter(attempt => attempt.status === "NEEDS_MANUAL_GRADING") ?? [];
-              return <div key={activity.id} className="list-group-item">
-                <div className="d-flex flex-wrap justify-content-between align-items-center gap-2">
-                  <div className="min-width-0">
-                    <strong className="d-block">{activity.title}</strong>
-                    <small className="text-secondary">
-                      {activity.type === "QUIZ" ? "Quiz" : "Lesson"} · {activity.isPublished ? "Published" : "Draft"}
-                      {activity.quiz ? " · " + activity.quiz.questions.length + " question(s)" : ""}
-                    </small>
-                  </div>
-                  <div className={lmsWorkspaceStyles.activityActions} aria-label={`${activity.type === "QUIZ" ? "Quiz" : "Lesson"} actions`}>
-                    <button type="button" className="btn btn-secondary btn-sm px-3 py-1"
-                      disabled={busy} onClick={() => previewLmsActivity(activity, module.title)}>Preview</button>
-                    <button type="button" className="btn btn-secondary btn-sm px-3 py-1"
-                      disabled={disabled || activity.isPublished || busy}
-                      onClick={() => editLmsDraft(activity, module.title)}>Edit draft</button>
-                    <button type="button" className="btn btn-primary btn-sm px-3 py-1"
-                      disabled={disabled || activity.isPublished || explorationOnly || !activitiesPublishEnabled || busy}
-                      title={activity.isPublished ? "This learning item is already published." : undefined}
-                      onClick={() => void publishLmsDraft(activity, module.title)}>Publish activity</button>
-                    <button type="button" className={`btn btn-sm ${lmsWorkspaceStyles.activityRemove}`}
-                      disabled={disabled || activity.isPublished || busy}
-                      title={activity.isPublished ? "Published learning items cannot be removed here." : "Remove this draft"}
-                      onClick={() => void removeLmsDraft(activity)}>Remove</button>
-                  </div>
-                </div>
+              return <ActivityListItem
+                key={activity.id}
+                title={activity.title}
+                description={`${activity.type === "QUIZ" ? "Quiz" : "Lesson"}${activity.quiz ? " · " + activity.quiz.questions.length + " question(s)" : ""}`}
+                statusLabel={activity.isPublished ? "Published" : "Draft"}
+                isDraft={!activity.isPublished}
+                disabled={disabled || busy}
+                publishDisabled={explorationOnly || !activitiesPublishEnabled}
+                previewDisabled={busy}
+                onPreview={() => previewLmsActivity(activity, module.title)}
+                onEdit={() => editLmsDraft(activity, module.title)}
+                onPublish={() => void publishLmsDraft(activity, module.title)}
+                onRemove={() => void removeLmsDraft(activity)}
+              >
                 {pending.length > 0 && <div className="d-grid gap-1 mt-2">
                   {pending.map(attempt => <div key={attempt.id} className="d-flex flex-wrap justify-content-between align-items-center gap-2 small">
                     <span>{attempt.student.fullName} · Attempt {attempt.attemptNumber} · Awaiting written-answer review</span>
@@ -882,9 +966,9 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
                       disabled={disabled} onClick={() => openManualGrading(activity, attempt)}>Grade written answers</button>
                   </div>)}
                 </div>}
-              </div>;
+              </ActivityListItem>;
             })}
-          </div>
+          </ul>
         </section>)}
       </div>
     </section>}
@@ -936,7 +1020,8 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
       </div>}
       {draft.kind === "QUIZ" && quizStudioOpen && <QuizBuilderWorkspace
         key={editingLms?.id ?? "new-quiz"}
-        title={draft.title || "Untitled quiz"}
+        title={draft.title}
+        onTitleChange={title => setDraft(current => ({ ...current, title }))}
         initialQuestions={editingLms?.quiz?.questions.map(persistedQuizQuestion)}
         initialSettings={editingLms?.quiz ? persistedQuizSettings(editingLms.quiz) : DEFAULT_QUIZ_SETTINGS}
         isEditing={Boolean(editingLms)}
@@ -1074,6 +1159,42 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
         <button type="button" className="btn btn-outline-secondary" onClick={() => setFormOpen(false)}>Cancel</button>
       </div>
     </form>}
+    {legacyPreview && <div className="modal d-block" role="dialog" aria-modal="true"
+      aria-labelledby="legacy-learning-preview-title" style={{ background: "rgba(0,0,0,.48)" }}>
+      <div className="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <div className="modal-content">
+          <div className="modal-header">
+            <div><p className="small text-secondary mb-1">{activityLabels[legacyPreview.kind]} · Student preview</p>
+              <h3 id="legacy-learning-preview-title" className="modal-title fs-5">{legacyPreview.title}</h3></div>
+            <button type="button" className="btn-close" aria-label="Close preview" onClick={() => setLegacyPreview(null)}/>
+          </div>
+          <div className="modal-body d-grid gap-3">
+            {legacyPreview.instructions && <p className="mb-0" style={{ whiteSpace: "pre-wrap" }}>
+              {legacyPreview.instructions.replace(/<[^>]*>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim()}
+            </p>}
+            {legacyPreview.materialUrl && <p className="mb-0"><a href={legacyPreview.materialUrl} target="_blank" rel="noreferrer">Open learning material ↗</a></p>}
+            {legacyPreview.kind === "ASSIGNMENT" && <p className="small text-secondary mb-0">
+              {legacyPreview.maxScore} points{legacyPreview.practice ? " · Practice only" : ""}
+              {legacyPreview.dueAt ? ` · Due ${formatDate(legacyPreview.dueAt)} Manila time` : ""}
+            </p>}
+            {legacyPreview.kind === "QUIZ" && legacyPreview.questions?.map((question, index) => <section key={question.id} className="border rounded p-3">
+              <strong>{index + 1}. {question.prompt}</strong>
+              <div className="small text-secondary mt-1">{question.points} point(s)</div>
+              {question.options.map((option, optionIndex) => <div key={optionIndex} className="small py-1">{String.fromCharCode(65 + optionIndex)}. {option}</div>)}
+            </section>)}
+            {legacyPreview.kind === "LESSON" && legacyPreview.lessonPages?.map((page, index) => <section key={page.id} className="border rounded p-3">
+              <h4 className="h6">Page {index + 1}: {page.title}</h4>
+              <p className="mb-0" style={{ whiteSpace: "pre-wrap" }}>{page.content.replace(/<[^>]*>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim()}</p>
+            </section>)}
+            {!legacyPreview.instructions && !legacyPreview.materialUrl && !legacyPreview.questions?.length && !legacyPreview.lessonPages?.length &&
+              <p className="text-secondary mb-0">No student-facing content has been added yet.</p>}
+          </div>
+          <div className="modal-footer">
+            <button type="button" className="btn btn-secondary" onClick={() => setLegacyPreview(null)}>Close preview</button>
+          </div>
+        </div>
+      </div>
+    </div>}
     {publishTarget && publicationTarget && <div className="modal d-block" role="dialog" aria-modal="true" aria-labelledby="activity-publication-heading"
       onKeyDown={event => { if (event.key === "Escape") setPublishTarget(null); }} style={{ background: "rgba(0,0,0,.48)" }}>
       <div className="modal-dialog modal-dialog-centered"><div className="modal-content">
@@ -1158,24 +1279,41 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
     {loading ? <p role="status">Loading learning items…</p> : !activities.length ? <p className="text-secondary">No learning items in this class yet.</p>
       : !visibleActivities.length ? <p className="text-secondary">No learning items match the selected filters.</p> : null}
     <ul className="list-group mb-3">
-      {visibleActivities.map(activity => <li key={activity.id} className="list-group-item d-flex flex-wrap gap-2 justify-content-between align-items-center">
-        <div className="text-break"><b>{activity.title}</b><div className="small text-secondary">
-          {activityLabels[activity.kind]} · {activity.topic ? `${activity.topic} · ` : ""}{isScheduled(activity) ? `Scheduled · Publishes ${formatDate(activity.publishAt!)} Manila time` : activity.status === "OPEN" && activity.dueAt && Date.parse(activity.dueAt) <= clockNow ? "Deadline passed" : activity.status === "OPEN" ? "Published" : activity.status === "CLOSED" ? "Closed" : "Draft"} · {activity.kind === "RESOURCE" ? "Read only" : activity.practice ? "Practice" : `${activity.maxScore} points`}{activity.availableAt && Date.parse(activity.availableAt) > clockNow ? ` · Opens ${formatDate(activity.availableAt)}` : ""}{activity.dueAt ? ` · Due ${formatDate(activity.dueAt)}` : ""}
-        </div></div>
-        <div className="d-flex flex-wrap gap-2">
-          {activity.status === "DRAFT" ? <>
-            <button className="btn btn-sm btn-outline-secondary" type="button" disabled={disabled} onClick={() => edit(activity)}>Edit draft</button>
-            {activity.kind === "LESSON" && <button className="btn btn-sm btn-outline-primary" type="button" disabled={busy} onClick={() => selectSubmissionActivity(activity.id)}>Preview lesson</button>}
-            <button className="btn btn-sm btn-primary" type="button" disabled={disabled || explorationOnly || !activitiesPublishEnabled} title={explorationOnly ? "Publishing is disabled in exploration mode." : undefined} onClick={() => openPublicationDialog(activity)}>{explorationOnly || !activitiesPublishEnabled ? "Publishing disabled" : "Publish activity"}</button>
-          </> : <>
-            {activity.kind !== "RESOURCE" && <button className="btn btn-sm btn-outline-primary" type="button" disabled={busy} onClick={() => selectSubmissionActivity(activity.id)}>{activity.kind === "LESSON" ? "Preview lesson" : activity.kind === "QUIZ" ? "Results & attempts" : "Submissions (" + (activity._count?.submissions ?? 0) + ")"}</button>}
-            {activity.status === "OPEN" && activity.publishAt && Date.parse(activity.publishAt) > clockNow
-              ? <button type="button" className="btn btn-sm btn-outline-primary" disabled={actionDisabled} onClick={() => openPublicationDialog(activity)}>Change schedule</button>
-              : activity.status === "OPEN" && <button type="button" className="btn btn-sm btn-outline-secondary" disabled={actionDisabled} onClick={() =>
-                void save({ action: "close", subjectId, activityId: activity.id }, activity.kind === "RESOURCE" ? "Resource unpublished." : "Submissions closed.")}>{activity.kind === "RESOURCE" ? "Unpublish" : "Close submissions"}</button>}
-          </>}
-        </div>
-      </li>)}
+      {visibleActivities.map(activity => {
+        const statusLabel = isScheduled(activity)
+          ? `Scheduled · Publishes ${formatDate(activity.publishAt!)} Manila time`
+          : activity.status === "OPEN" && activity.dueAt && Date.parse(activity.dueAt) <= clockNow
+            ? "Deadline passed"
+            : activity.status === "OPEN" ? "Published" : activity.status === "CLOSED" ? "Closed" : "Draft";
+        const description = `${activityLabels[activity.kind]} · ${activity.topic ? activity.topic + " · " : ""}${activity.kind === "RESOURCE"
+          ? "Read only" : activity.practice ? "Practice" : `${activity.maxScore} points`}${activity.availableAt && Date.parse(activity.availableAt) > clockNow
+          ? ` · Opens ${formatDate(activity.availableAt)}` : ""}${activity.dueAt ? ` · Due ${formatDate(activity.dueAt)}` : ""}`;
+        const extraActions = activity.status === "OPEN"
+          ? activity.publishAt && Date.parse(activity.publishAt) > clockNow
+            ? <button type="button" className="btn btn-sm btn-outline-primary" disabled={actionDisabled}
+                onClick={() => openPublicationDialog(activity)}>Change schedule</button>
+            : <button type="button" className="btn btn-sm btn-outline-secondary" disabled={actionDisabled}
+                onClick={() => void save({ action: "close", subjectId, activityId: activity.id },
+                  activity.kind === "RESOURCE" ? "Resource unpublished." : "Submissions closed.")}>
+                {activity.kind === "RESOURCE" ? "Unpublish" : "Close submissions"}
+              </button>
+          : null;
+        return <ActivityListItem
+          key={activity.id}
+          title={activity.title}
+          description={description}
+          statusLabel={statusLabel}
+          isDraft={activity.status === "DRAFT"}
+          disabled={disabled || busy}
+          publishDisabled={explorationOnly || !activitiesPublishEnabled}
+          previewDisabled={busy}
+          onPreview={() => setLegacyPreview(activity)}
+          onEdit={() => edit(activity)}
+          onPublish={() => openPublicationDialog(activity)}
+          onRemove={() => void removeLegacyDraft(activity)}
+          extraActions={extraActions}
+        />;
+      })}
     </ul>
     {active && <section className="border rounded p-3">
       <div className="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
