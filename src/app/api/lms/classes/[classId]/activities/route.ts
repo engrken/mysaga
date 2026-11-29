@@ -202,6 +202,45 @@ async function verifyLessonAttachments(classId: string, teacherId: string, attac
   return verified;
 }
 
+export async function GET(request: Request, context: { params: Promise<{ classId: string }> }) {
+  const teacher = await requireRole("TEACHER");
+  if (!teacher) return error("Unauthorized.", 401);
+  const { classId } = await context.params;
+  const subject = await prisma.subject.findFirst({
+    where: { id: classId, teacherId: teacher.id, schoolId: teacher.schoolId },
+    select: { id: true, gradeStatus: true }
+  });
+  if (!subject) return error("Class not found.", 404);
+
+  const modules = await prisma.lmsModule.findMany({
+    where: { classId },
+    orderBy: [{ orderIndex: "asc" }, { createdAt: "asc" }],
+    include: {
+      activities: {
+        orderBy: [{ orderIndex: "asc" }, { createdAt: "asc" }],
+        include: {
+          quiz: {
+            include: {
+              questions: { orderBy: [{ orderIndex: "asc" }, { id: "asc" }] },
+              attempts: {
+                orderBy: [{ startedAt: "desc" }],
+                take: 200,
+                include: {
+                  student: { select: { id: true, fullName: true, studentNumber: true } },
+                  enrollment: { select: { id: true, studentName: true, studentNumber: true } },
+                  responses: { orderBy: [{ answeredAt: "asc" }] }
+                }
+              }
+            }
+          },
+          lesson: { include: { attachments: { orderBy: [{ createdAt: "asc" }] } } }
+        }
+      }
+    }
+  });
+  return reply({ gradeStatus: subject.gradeStatus, modules });
+}
+
 export async function POST(request: Request, context: { params: Promise<{ classId: string }> }) {
   const teacher = await requireRole("TEACHER");
   if (!teacher) return error("Unauthorized.", 401);
