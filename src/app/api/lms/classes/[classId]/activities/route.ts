@@ -341,7 +341,7 @@ export async function POST(request: Request, context: { params: Promise<{ classI
         return { failure: "Recall the class record to Draft before changing LMS activities.", status: 409 as const };
       }
 
-      let activity = input.activityId
+      const activity = input.activityId
         ? await tx.lmsActivity.findFirst({
             where: { id: input.activityId, module: { classId } },
             include: { quiz: { include: { attempts: { select: { id: true }, take: 1 } } } }
@@ -351,20 +351,20 @@ export async function POST(request: Request, context: { params: Promise<{ classI
       if (activity?.isPublished) return { failure: "Published LMS activities are locked. Create a new draft to avoid changing active student work.", status: 409 as const };
       if (activity?.quiz?.attempts.length) return { failure: "This quiz already has attempts and can no longer be edited.", status: 409 as const };
 
-      let module = input.moduleId
+      let courseModule = input.moduleId
         ? await tx.lmsModule.findFirst({ where: { id: input.moduleId, classId }, select: { id: true, isPublished: true } })
         : null;
-      if (input.moduleId && !module) return { failure: "Course module not found in this class.", status: 404 as const };
-      if (!module && activity) {
-        module = await tx.lmsModule.findFirst({ where: { id: activity.moduleId, classId }, select: { id: true, isPublished: true } });
+      if (input.moduleId && !courseModule) return { failure: "Course module not found in this class.", status: 404 as const };
+      if (!courseModule && activity) {
+        courseModule = await tx.lmsModule.findFirst({ where: { id: activity.moduleId, classId }, select: { id: true, isPublished: true } });
       }
-      if (!module) {
-        module = await tx.lmsModule.create({
+      if (!courseModule) {
+        courseModule = await tx.lmsModule.create({
           data: { classId, title: input.moduleTitle, description: input.moduleDescription ?? null, isPublished: input.publish },
           select: { id: true, isPublished: true }
         });
-      } else if (input.publish && !module.isPublished) {
-        await tx.lmsModule.update({ where: { id: module.id }, data: { isPublished: true } });
+      } else if (input.publish && !courseModule.isPublished) {
+        await tx.lmsModule.update({ where: { id: courseModule.id }, data: { isPublished: true } });
       }
 
       let assessmentId: string | null = null;
@@ -394,7 +394,7 @@ export async function POST(request: Request, context: { params: Promise<{ classI
       }
 
       const activityData = {
-        moduleId: module.id,
+        moduleId: courseModule.id,
         type: input.type,
         title: input.title,
         orderIndex: input.orderIndex,
@@ -469,7 +469,7 @@ export async function POST(request: Request, context: { params: Promise<{ classI
           action: input.publish ? "published LMS lesson or quiz" : "saved LMS lesson or quiz draft"
         }
       });
-      return { activityId: savedActivity.id, quizId, isPublished: input.publish, moduleId: module.id };
+      return { activityId: savedActivity.id, quizId, isPublished: input.publish, moduleId: courseModule.id };
     });
 
     if ("failure" in result && result.failure) return error(result.failure, result.status ?? 400);
