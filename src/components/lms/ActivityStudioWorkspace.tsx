@@ -23,6 +23,7 @@ export type ActivityStudioProps = {
   categories: { id: string; label: string }[];
   isEditing: boolean;
   disabled?: boolean;
+  publishDisabled?: boolean;
   onChange: (patch: Partial<ActivityStudioDraft>) => void;
   onClose: () => void;
   onSave: (draft: ActivityStudioDraft, publish: boolean) => Promise<void>;
@@ -41,7 +42,7 @@ const plainText = (html: string) => html
 const toManilaDate = (value: string) => value ? new Date(`${value}:00+08:00`) : null;
 
 export function ActivityStudioWorkspace({
-  kind, draft, categories, isEditing, disabled = false, onChange, onClose, onSave
+  kind, draft, categories, isEditing, disabled = false, publishDisabled = false, onChange, onClose, onSave
 }: Props) {
   const [preview, setPreview] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -52,6 +53,11 @@ export function ActivityStudioWorkspace({
 
   async function save(publish: boolean) {
     if (saving || disabled) return;
+    if (publish && publishDisabled) {
+      setDialog({ variant: "error", title: "Publishing is disabled",
+        message: "This Class Learning release allows draft editing but does not allow publishing yet." });
+      return;
+    }
     if (!draft.title.trim()) {
       setDialog({ variant: "error", title: `${isAssignment ? "Assignment" : "Resource"} could not be saved`,
         message: `Enter a ${isAssignment ? "assignment" : "resource"} title before saving.` });
@@ -152,7 +158,7 @@ export function ActivityStudioWorkspace({
             <button type="button" className="btn btn-outline-secondary btn-sm" onClick={onClose} disabled={saving}>Close editor</button>
             <button type="button" className="btn btn-outline-primary btn-sm" onClick={() => setPreview(true)} disabled={saving}>Preview student view →</button>
             <button type="button" className="btn btn-outline-primary btn-sm" onClick={() => void save(false)} disabled={saving || disabled}>Save draft</button>
-            <button type="button" className="btn btn-primary btn-sm" onClick={() => void save(true)} disabled={saving || disabled}>
+            <button type="button" className="btn btn-primary btn-sm" onClick={() => void save(true)} disabled={saving || disabled || publishDisabled}>
               {saving ? "Saving…" : isAssignment ? "Publish assignment" : "Publish resource"}
             </button>
           </div>
