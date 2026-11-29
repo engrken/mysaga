@@ -856,6 +856,7 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
         categories={categories}
         isEditing={Boolean(editing)}
         disabled={disabled}
+        publishDisabled={disabled || explorationOnly || !activitiesPublishEnabled}
         saving={busy}
         onChange={patch => setDraft(current => ({ ...current, ...patch }))}
         onClose={closeStudio}
@@ -870,6 +871,7 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
         categories={categories}
         isEditing={Boolean(editing)}
         disabled={disabled}
+        publishDisabled={disabled || explorationOnly || !activitiesPublishEnabled}
         saving={busy}
         onChange={patch => setDraft(current => ({ ...current, ...patch }))}
         onClose={closeStudio}
