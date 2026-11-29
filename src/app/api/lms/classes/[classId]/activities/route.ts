@@ -472,3 +472,12 @@ export async function POST(request: Request, context: { params: Promise<{ classI
     return error("The LMS activity could not be saved. Review the lesson attachment and quiz configuration, then try again.", 500);
   }
 }
+
+
+export async function PUT(request: Request, context: { params: Promise<{ classId: string }> }) {
+  const payload = await request.clone().json().catch(() => null) as { activityId?: unknown } | null;
+  if (!payload || typeof payload.activityId !== "string" || !payload.activityId.trim()) {
+    return error("An activity ID is required to update an existing LMS draft.");
+  }
+  return POST(request, context);
+}
