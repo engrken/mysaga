@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.22.0-beta.1",
+    "date": "2026-11-29",
+    "kind": "feature",
+    "changes": [
+      "Reordered the Class Workspace navigation into a nine-tab workflow covering Class Roll, Learning Management, Grading Setup, Assessment Items, Attendance, Class Record, Final Grades, Class Analytics, and Announcements.",
+      "Added backward-compatible section-query aliases and a horizontally scrollable, theme-aware tab bar for smaller screens."
+    ],
+    "deploymentBuildId": null
+  },
+  {
     "version": "0.21.0-beta.1",
     "date": "2026-11-29",
     "kind": "feature",
