@@ -279,7 +279,7 @@ export function scoreQuiz(questions: QuizQuestion[], answers: QuizAnswerMap, pas
     maximumPoints += maximum;
     let earned: number | null = 0;
     let correct: boolean | null = false;
-    let skipped = answer === undefined || answer === "" ||
+    const skipped = answer === undefined || answer === "" ||
       (Array.isArray(answer) && answer.length === 0) ||
       (!!answer && typeof answer === "object" && !Array.isArray(answer) &&
         !Object.values(answer).some(value => String(value).trim()));

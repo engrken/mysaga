@@ -47,12 +47,6 @@ type Activity = {
   attemptsRemaining?: number; submission?: Submission | null; subject?: ClassInfo; _count?: { submissions: number };
 };
 const activityLabels = { ASSIGNMENT: "Assignment", QUIZ: "Quiz", RESOURCE: "Resource", LESSON: "Lesson" };
-const activityDescriptions = {
-  ASSIGNMENT: "Collect written work and direct-to-cloud file uploads; grade online and offline work.",
-  QUIZ: "Build quizzes from reusable multiple-choice, true/false, short-answer, and essay questions.",
-  RESOURCE: "Share instructions, readings, or a Google Drive file.",
-  LESSON: "Create rich-content pages with sequential navigation and branching choices."
-};
 const teacherPath = "/api/teacher/activities";
 const studentPath = "/api/student/activities";
 const formatDate = (value: string) => new Intl.DateTimeFormat("en-PH", {

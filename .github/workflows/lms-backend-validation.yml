@@ -1,0 +1,82 @@
+name: LMS backend validation
+on:
+  push:
+    branches:
+      - feature/lms-backend-persistence-20261129
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: saga_lms_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d saga_lms_ci"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/saga_lms_ci
+      DIRECT_URL: postgresql://postgres:postgres@127.0.0.1:5432/saga_lms_ci
+      AUTH_SECRET: ci-only-secret-value-with-at-least-32-characters
+      NEXT_TELEMETRY_DISABLED: "1"
+      NEXT_PUBLIC_SAGA_ACTIVITIES_BETA_READ_ONLY: "false"
+      SAGA_ACTIVITIES_TEACHER_WRITE: "true"
+      SAGA_ACTIVITIES_STUDENT_WRITE: "true"
+      SAGA_ACTIVITIES_PUBLISH_ENABLED: "true"
+    steps:
+      - name: Check out source and base history
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+      - name: Set up Node.js 24
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "24"
+          cache: npm
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+      - name: Validate Prisma schema
+        run: npx prisma validate
+      - name: Generate Prisma client from the LMS schema
+        run: npx prisma generate
+      - name: Prepare the pre-LMS schema baseline
+        run: |
+          git fetch origin feature/lms-quiz-lesson-studio-20261129
+          git show origin/feature/lms-quiz-lesson-studio-20261129:prisma/schema.prisma > prisma/schema.base.prisma
+      - name: Create the pre-LMS database schema
+        run: npx prisma db push --schema prisma/schema.base.prisma
+      - name: Apply the new LMS migration SQL
+        run: |
+          node --input-type=module <<'NODE'
+          import { readFile } from "node:fs/promises";
+          import pg from "pg";
+          const client = new pg.Client({ connectionString: process.env.DATABASE_URL });
+          try {
+            await client.connect();
+            const sql = await readFile("prisma/migrations/20261129000300_lms_quiz_lesson_persistence/migration.sql", "utf8");
+            await client.query(sql);
+            console.log("LMS migration applied successfully to the pre-LMS schema.");
+          } finally {
+            await client.end();
+          }
+          NODE
+      - name: Regenerate Prisma client from the final schema
+        run: npx prisma generate --schema prisma/schema.prisma
+      - name: Run LMS backend unit tests
+        run: node --experimental-strip-types --test tests/lms-backend.test.mjs
+      - name: Run TypeScript checks
+        run: npx tsc --noEmit
+      - name: Run full project test, lint, and production build
+        run: npm run build
