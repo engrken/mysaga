@@ -336,7 +336,7 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
       </div>
     </div>
     {locked && <div className="alert alert-warning d-flex flex-wrap justify-content-between align-items-center gap-2" role="status">
-      <div><strong>Activity authoring is locked.</strong> This class's grade record is {gradeStatusLabel}. To protect submitted grades, new activities and edits are unavailable until the class returns to Draft.</div>
+      <div><strong>Activity authoring is locked.</strong> This class&apos;s grade record is {gradeStatusLabel}. To protect submitted grades, new activities and edits are unavailable until the class returns to Draft.</div>
       <button type="button" className="btn btn-sm btn-outline-dark" onClick={() => setLockNoticeOpen(true)}>How do I unlock it?</button>
     </div>}
     {readOnly && <p className="alert alert-info" role="status">Demo account · read-only. Use a regular teacher account to create or manage activities.</p>}
