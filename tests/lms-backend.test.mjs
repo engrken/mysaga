@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   aggregateLmsQuizGradebookPoints,
+  aggregateLmsQuizGradebookPoints,
   aggregateLmsQuizScore,
   assertQuizAttemptAvailable,
   buildStudentQuestionPayload,
@@ -259,4 +260,18 @@ test("quiz attempt aggregation follows SAGA First, Last, Average, and Highest po
   assert.equal(aggregateLmsQuizScore(scores, "HIGHEST"), 9);
   assert.equal(aggregateLmsQuizScore([], "HIGHEST"), 0);
   assert.equal(aggregateLmsQuizScore([1.005, 2.005], "AVERAGE"), 1.51);
+});
+
+
+test("question-pool attempt scores normalize against the fixed SAGA assessment maximum", () => {
+  const attempts = [
+    { scoreRaw: 5, scoreMax: 10 },
+    { scoreRaw: 6, scoreMax: 10 }
+  ];
+  assert.equal(aggregateLmsQuizGradebookPoints(attempts, "FIRST", 20), 10);
+  assert.equal(aggregateLmsQuizGradebookPoints(attempts, "LAST", 20), 12);
+  assert.equal(aggregateLmsQuizGradebookPoints(attempts, "AVERAGE", 20), 11);
+  assert.equal(aggregateLmsQuizGradebookPoints(attempts, "HIGHEST", 20), 12);
+  assert.equal(aggregateLmsQuizGradebookPoints([], "HIGHEST", 20), 0);
+  assert.throws(() => aggregateLmsQuizGradebookPoints(attempts, "HIGHEST", 0));
 });
