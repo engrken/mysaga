@@ -1,0 +1,450 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { MouseEvent } from "react";
+import {
+  drawQuestionPool,
+  scoreQuiz,
+  shuffleQuizChoices,
+  shuffleArray,
+  type QuizAnswer,
+  type QuizAnswerMap,
+  type QuizQuestion,
+  type QuizScore,
+  type QuizSettings
+} from "@/lib/lms-workspace";
+import styles from "./lms-workspace.module.css";
+
+function formatClock(totalSeconds: number) {
+  const safe = Math.max(0, totalSeconds);
+  const minutes = Math.floor(safe / 60);
+  const seconds = safe % 60;
+  return String(minutes).padStart(2, "0") + ":" + String(seconds).padStart(2, "0");
+}
+
+function isEmptyAnswer(answer: QuizAnswer | undefined) {
+  if (answer === undefined || answer === "") return true;
+  if (Array.isArray(answer)) return answer.length === 0;
+  if (typeof answer === "object") return Object.keys(answer).length === 0;
+  return false;
+}
+
+function displayAnswer(question: QuizQuestion, answer: QuizAnswer | undefined) {
+  if (answer === undefined || isEmptyAnswer(answer)) return "No answer";
+  if (question.type === "SINGLE_CHOICE" || question.type === "TRUE_FALSE" || question.type === "IMAGE_CHOICE") {
+    return question.options.find(option => option.id === answer)?.label ?? String(answer);
+  }
+  if (question.type === "MULTIPLE_CHOICE") {
+    const ids = Array.isArray(answer) ? answer : [String(answer)];
+    return ids.map(id => question.options.find(option => option.id === id)?.label ?? id).join(", ");
+  }
+  if (question.type === "MATCHING") {
+    const pairs = answer as Record<string, string>;
+    return question.leftItems.map(item => item.label + " → " +
+      (question.rightItems.find(candidate => candidate.id === pairs[item.id])?.label ?? "—")).join("; ");
+  }
+  if (question.type === "ORDERING") {
+    const ids = Array.isArray(answer) ? answer : [];
+    return ids.map(id => question.items.find(item => item.id === id)?.label ?? id).join(" → ");
+  }
+  if (question.type === "IMAGE_MARKING") return Array.isArray(answer) ? answer.length + " marker(s) placed" : "No markers";
+  if (Array.isArray(answer)) return answer.join(", ");
+  return String(answer);
+}
+
+function displayCorrectAnswer(question: QuizQuestion) {
+  if (question.type === "SINGLE_CHOICE" || question.type === "TRUE_FALSE" || question.type === "IMAGE_CHOICE" || question.type === "MULTIPLE_CHOICE") {
+    return question.options.filter(option => question.correctOptionIds.includes(option.id)).map(option => option.label).join(", ");
+  }
+  if (question.type === "FILL_BLANK") return question.correctAnswers.join(" · ");
+  if (question.type === "SHORT_ANSWER") return question.acceptedAnswers.join(" / ");
+  if (question.type === "ESSAY") return "Requires teacher review";
+  if (question.type === "MATCHING") return Object.entries(question.correctPairs).map(([leftId, rightId]) =>
+    (question.leftItems.find(item => item.id === leftId)?.label ?? leftId) + " → " +
+    (question.rightItems.find(item => item.id === rightId)?.label ?? rightId)).join("; ");
+  if (question.type === "ORDERING") return question.correctOrder.map(id => question.items.find(item => item.id === id)?.label ?? id).join(" → ");
+  if (question.type === "IMAGE_MARKING") return question.markers.length + " target marker(s)";
+  return String(question.correctValue) + " (±" + question.tolerance + ")";
+}
+
+export function QuizTimer({ seconds, hidden }: { seconds: number; hidden?: boolean }) {
+  if (hidden) return <span className="small text-secondary">Timer hidden</span>;
+  return <span className="lms-timer" data-low={seconds < 60 ? "true" : "false"} role="timer" aria-live="off">
+    <span aria-hidden="true">◷</span>{formatClock(seconds)}
+  </span>;
+}
+
+export function SingleChoiceQuestion({
+  question,
+  value,
+  onChange
+}: {
+  question: Extract<QuizQuestion, { options: unknown }>;
+  value: QuizAnswer | undefined;
+  onChange: (answer: QuizAnswer) => void;
+}) {
+  const multiple = question.type === "MULTIPLE_CHOICE";
+  const selected = multiple
+    ? (Array.isArray(value) ? value : [])
+    : typeof value === "string" ? [value] : [];
+  return (
+    <div className="d-grid gap-2" role={multiple ? "group" : "radiogroup"} aria-label={question.prompt}>
+      {question.options.map(option => {
+        const active = selected.includes(option.id);
+        return (
+          <button
+            type="button"
+            key={option.id}
+            className="lms-question-option"
+            aria-pressed={active}
+            onClick={() => {
+              if (multiple) {
+                onChange(active ? selected.filter(id => id !== option.id) : [...selected, option.id]);
+              } else {
+                onChange(option.id);
+              }
+            }}
+          >
+            <span className="lms-question-option-indicator" aria-hidden="true">{active ? "✓" : ""}</span>
+            {option.imageUrl && <img src={option.imageUrl} alt="" width={72} height={54} style={{ objectFit: "cover", borderRadius: 8 }} />}
+            <span>{option.label}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+export function MatchingQuestion({
+  question,
+  value,
+  onChange
+}: {
+  question: Extract<QuizQuestion, { type: "MATCHING" }>;
+  value: QuizAnswer | undefined;
+  onChange: (answer: QuizAnswer) => void;
+}) {
+  const pairs = value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, string> : {};
+  return (
+    <div className="d-grid gap-2">
+      {question.leftItems.map(item => (
+        <label className="row g-2 align-items-center" key={item.id}>
+          <span className="col-5 fw-semibold">{item.label}</span>
+          <span className="col-1 text-center text-secondary">↔</span>
+          <span className="col-6">
+            <select className="form-select" aria-label={"Match for " + item.label}
+              value={pairs[item.id] ?? ""}
+              onChange={event => onChange({ ...pairs, [item.id]: event.target.value })}>
+              <option value="">Choose a match…</option>
+              {question.rightItems.map(right => <option key={right.id} value={right.id}>{right.label}</option>)}
+            </select>
+          </span>
+        </label>
+      ))}
+    </div>
+  );
+}
+
+export function OrderingQuestion({
+  question,
+  value,
+  onChange
+}: {
+  question: Extract<QuizQuestion, { type: "ORDERING" }>;
+  value: QuizAnswer | undefined;
+  onChange: (answer: QuizAnswer) => void;
+}) {
+  const order = Array.isArray(value) && value.length ? value as string[] : question.items.map(item => item.id);
+  const move = (index: number, offset: number) => {
+    const next = [...order];
+    const target = index + offset;
+    if (target < 0 || target >= next.length) return;
+    [next[index], next[target]] = [next[target], next[index]];
+    onChange(next);
+  };
+  return (
+    <ol className="list-group list-group-numbered d-grid gap-2">
+      {order.map((id, index) => {
+        const item = question.items.find(candidate => candidate.id === id);
+        return <li className="list-group-item d-flex align-items-center justify-content-between gap-2 rounded" key={id}>
+          <span>{item?.label ?? id}</span>
+          <span className="d-flex gap-1">
+            <button type="button" className="btn btn-sm btn-outline-secondary" aria-label={"Move " + (item?.label ?? "item") + " up"}
+              disabled={index === 0} onClick={() => move(index, -1)}>↑</button>
+            <button type="button" className="btn btn-sm btn-outline-secondary" aria-label={"Move " + (item?.label ?? "item") + " down"}
+              disabled={index === order.length - 1} onClick={() => move(index, 1)}>↓</button>
+          </span>
+        </li>;
+      })}
+    </ol>
+  );
+}
+
+function QuestionInput({
+  question,
+  value,
+  onChange
+}: {
+  question: QuizQuestion;
+  value: QuizAnswer | undefined;
+  onChange: (answer: QuizAnswer) => void;
+}) {
+  if (question.type === "SINGLE_CHOICE" || question.type === "MULTIPLE_CHOICE" || question.type === "TRUE_FALSE" || question.type === "IMAGE_CHOICE") {
+    return <SingleChoiceQuestion question={question} value={value} onChange={onChange} />;
+  }
+  if (question.type === "MATCHING") return <MatchingQuestion question={question} value={value} onChange={onChange} />;
+  if (question.type === "ORDERING") return <OrderingQuestion question={question} value={value} onChange={onChange} />;
+  if (question.type === "FILL_BLANK") {
+    const values = Array.isArray(value) ? value as string[] : [];
+    const parts = question.prompt.split("{dash}");
+    return <div className="d-flex flex-wrap align-items-center gap-2">
+      {parts.map((part, index) => <span key={index} className="d-flex align-items-center gap-2">
+        <span>{part}</span>
+        {index < parts.length - 1 && <input className="form-control" style={{ width: "min(200px, 42vw)" }}
+          aria-label={"Blank " + (index + 1)} value={values[index] ?? ""}
+          onChange={event => onChange(parts.slice(1).map((_, position) => position === index ? event.target.value : values[position] ?? ""))} />}
+      </span>)}
+    </div>;
+  }
+  if (question.type === "SHORT_ANSWER" || question.type === "ESSAY") {
+    const text = typeof value === "string" ? value : "";
+    const max = question.type === "ESSAY" ? question.maxCharacters ?? 5000 : 1200;
+    return <div className="d-grid gap-1">
+      <textarea className="form-control" rows={question.type === "ESSAY" ? 7 : 3}
+        maxLength={max} value={text} onChange={event => onChange(event.target.value)}
+        aria-label={question.type === "ESSAY" ? "Essay response" : "Short answer"} />
+      <small className="text-secondary text-end">{text.length.toLocaleString()} / {max.toLocaleString()} characters
+        {question.type === "ESSAY" ? " · Teacher review required" : ""}</small>
+    </div>;
+  }
+  if (question.type === "RANGE_SLIDER") {
+    const selected = typeof value === "number" ? value : question.min;
+    return <div className="d-grid gap-2">
+      <input type="range" className="form-range" min={question.min} max={question.max} step={question.step}
+        value={selected} onChange={event => onChange(Number(event.target.value))} aria-label="Select a value" />
+      <div className="d-flex justify-content-between small text-secondary"><span>{question.min}</span><strong>{selected}</strong><span>{question.max}</span></div>
+    </div>;
+  }
+  const points = Array.isArray(value) ? value as { x: number; y: number }[] : [];
+  const addPin = (event: MouseEvent<HTMLDivElement>) => {
+    const rect = event.currentTarget.getBoundingClientRect();
+    const x = Math.round(((event.clientX - rect.left) / rect.width) * 1000) / 10;
+    const y = Math.round(((event.clientY - rect.top) / rect.height) * 1000) / 10;
+    onChange([...points, { x, y }]);
+  };
+  return <div className="d-grid gap-2">
+    {question.imageUrl ? <div onClick={addPin} role="button" tabIndex={0}
+      aria-label="Click on the image to place a marker" onKeyDown={event => {
+        if (event.key === "Enter" || event.key === " ") {
+          const rect = event.currentTarget.getBoundingClientRect();
+          onChange([...points, { x: 50, y: 50 }]);
+        }
+      }} style={{ position: "relative", maxWidth: 700, cursor: "crosshair" }}>
+      <img src={question.imageUrl} alt="Image marking question" style={{ display: "block", width: "100%", borderRadius: 10 }} />
+      {points.map((point, index) => <span key={index} aria-label={"Marker " + (index + 1)}
+        style={{ position: "absolute", left: point.x + "%", top: point.y + "%", transform: "translate(-50%, -50%)", width: 18, height: 18, borderRadius: "50%", border: "3px solid white", background: "#3955D5", boxShadow: "0 1px 5px #0f172a" }} />)}
+    </div> : <p className="small text-secondary mb-0">The teacher has not added an image yet.</p>}
+    <small className="text-secondary">{points.length} marker(s) placed · Select the image to add markers.</small>
+    <button type="button" className="btn btn-sm btn-outline-secondary align-self-start" disabled={!points.length}
+      onClick={() => onChange(points.slice(0, -1))}>Undo last marker</button>
+  </div>;
+}
+
+function InstantFeedback({ question, answer }: { question: QuizQuestion; answer: QuizAnswer }) {
+  const result = scoreQuiz([question], { [question.id]: answer }, 0, true).breakdown[0];
+  if (result.correct === null) return <p className="small text-info mb-0">Your response has been recorded for teacher review.</p>;
+  return (
+    <div className={"alert " + (result.correct ? "alert-success" : "alert-danger") + " mt-3 mb-0"} role="status">
+      <strong>{result.correct ? "Correct" : "Not quite"}</strong>
+      <span className="ms-2">{result.earned} / {result.maximum} points</span>
+      {question.explanation && <p className="small mb-0 mt-2">{question.explanation}</p>}
+    </div>
+  );
+}
+
+export function QuizSummary({
+  questions,
+  answers,
+  score,
+  elapsedSeconds,
+  onClose
+}: {
+  questions: QuizQuestion[];
+  answers: QuizAnswerMap;
+  score: QuizScore;
+  elapsedSeconds: number;
+  onClose?: () => void;
+}) {
+  return (
+    <section className="lms-question-card" aria-labelledby="lms-quiz-results-title">
+      <div className="text-center mb-4">
+        <span className={"badge rounded-pill " + (score.passed ? "text-bg-success" : "text-bg-danger")}>
+          {score.passed ? "Passed" : "Not passed"}
+        </span>
+        <h2 className="h4 mt-2 mb-1" id="lms-quiz-results-title">Your quiz results</h2>
+        <p className="text-secondary mb-3">Passing score: {score.passed ? "achieved" : "not yet achieved"}</p>
+        <div className="lms-result-gauge" style={{ "--score-angle": (score.percentage * 3.6) + "deg" } as React.CSSProperties}>
+          <strong>{score.percentage}%</strong>
+        </div>
+        <p className="h5 mt-3 mb-0">{score.earnedPoints} / {score.maximumPoints} points</p>
+        {score.manualGradeCount > 0 && <p className="small text-info mt-2">{score.manualGradeCount} response(s) still need teacher grading.</p>}
+      </div>
+      <div className="row g-2 text-center mb-4">
+        <div className="col-6 col-md"><div className="lms-studio-card h-100"><strong>{formatClock(elapsedSeconds)}</strong><small className="d-block text-secondary">Time spent</small></div></div>
+        <div className="col-6 col-md"><div className="lms-studio-card h-100"><strong>{score.earnedPoints}</strong><small className="d-block text-secondary">Points earned</small></div></div>
+        <div className="col-4 col-md"><div className="lms-studio-card h-100"><strong>{score.correctCount}</strong><small className="d-block text-secondary">Correct</small></div></div>
+        <div className="col-4 col-md"><div className="lms-studio-card h-100"><strong>{score.incorrectCount}</strong><small className="d-block text-secondary">Incorrect</small></div></div>
+        <div className="col-4 col-md"><div className="lms-studio-card h-100"><strong>{score.skippedCount}</strong><small className="d-block text-secondary">Skipped</small></div></div>
+      </div>
+      <h3 className="h6 mb-3">Question review</h3>
+      <div className="d-grid gap-2">
+        {questions.map((question, index) => {
+          const item = score.breakdown.find(result => result.questionId === question.id);
+          const answer = answers[question.id];
+          return <details className="lms-studio-card" key={question.id}>
+            <summary className="d-flex align-items-center justify-content-between gap-2">
+              <span><strong>Question {index + 1}.</strong> {question.prompt.replace(/\{dash\}/g, "_____").slice(0, 100)}</span>
+              <span className="small text-secondary">{item?.earned === null ? "Pending" : (item?.earned ?? 0) + " / " + question.points}</span>
+            </summary>
+            <div className="small mt-3 d-grid gap-2">
+              <p className="mb-0"><strong>Your answer:</strong> {displayAnswer(question, answer)}</p>
+              <p className="mb-0"><strong>Correct answer:</strong> {displayCorrectAnswer(question)}</p>
+              {question.explanation && <div className="alert alert-info mb-0"><strong>Explanation</strong><p className="mb-0">{question.explanation}</p></div>}
+            </div>
+          </details>;
+        })}
+      </div>
+      {onClose && <div className="text-end mt-4"><button type="button" className="btn btn-primary" onClick={onClose}>Close results</button></div>}
+    </section>
+  );
+}
+
+export function QuizStudentTemplate({
+  title,
+  breadcrumb = "Course > Module > Quiz",
+  questions,
+  settings,
+  onExit
+}: {
+  title: string;
+  breadcrumb?: string;
+  questions: QuizQuestion[];
+  settings: QuizSettings;
+  onExit?: () => void;
+}) {
+  const preparedQuestions = useMemo(() => {
+    let current = settings.questionPoolSize && settings.questionPoolSize < questions.length
+      ? drawQuestionPool(questions, settings.questionPoolSize)
+      : [...questions];
+    if (settings.randomizeQuestions && !settings.questionPoolSize) current = shuffleArray(current);
+    return settings.shuffleChoices ? current.map(question => shuffleQuizChoices(question)) : current;
+  }, [questions, settings.questionPoolSize, settings.randomizeQuestions, settings.shuffleChoices]);
+  const [currentIndex, setCurrentIndex] = useState(0);
+  const [answers, setAnswers] = useState<QuizAnswerMap>({});
+  const [result, setResult] = useState<QuizScore | null>(null);
+  const [hideTimer, setHideTimer] = useState(settings.hideTimer);
+  const [remainingSeconds, setRemainingSeconds] = useState(settings.timeLimitSeconds ?? 0);
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
+  const startedAt = useRef(Date.now());
+  const submitRef = useRef<() => void>(() => undefined);
+
+  const submit = useCallback(() => {
+    setResult(scoreQuiz(preparedQuestions, answers, settings.passPercent, settings.partialCredit));
+    setElapsedSeconds(Math.max(0, Math.round((Date.now() - startedAt.current) / 1000)));
+  }, [preparedQuestions, answers, settings.passPercent, settings.partialCredit]);
+  submitRef.current = submit;
+
+  useEffect(() => {
+    if (result) return;
+    const interval = window.setInterval(() => {
+      setElapsedSeconds(Math.max(0, Math.round((Date.now() - startedAt.current) / 1000)));
+      if (settings.timeLimitSeconds !== null) {
+        setRemainingSeconds(current => {
+          if (current <= 1) {
+            window.setTimeout(() => submitRef.current(), 0);
+            return 0;
+          }
+          return current - 1;
+        });
+      }
+    }, 1000);
+    return () => window.clearInterval(interval);
+  }, [result, settings.timeLimitSeconds]);
+
+  const current = preparedQuestions[currentIndex];
+  const updateAnswer = (id: string, answer: QuizAnswer) => setAnswers(previous => ({ ...previous, [id]: answer }));
+  const progress = preparedQuestions.length ? ((currentIndex + 1) / preparedQuestions.length) * 100 : 0;
+  const answeredCount = preparedQuestions.filter(question => !isEmptyAnswer(answers[question.id])).length;
+
+  if (result) {
+    return <div className={styles.workspace}>
+      <QuizSummary questions={preparedQuestions} answers={answers} score={result} elapsedSeconds={elapsedSeconds} onClose={onExit} />
+    </div>;
+  }
+
+  if (!preparedQuestions.length) return <div className={styles.workspace}><div className="alert alert-warning">This quiz does not have any questions yet.</div></div>;
+
+  const questionCard = (question: QuizQuestion, index: number) => {
+    const answer = answers[question.id];
+    return (
+      <article className="lms-question-card" key={question.id} aria-labelledby={"lms-question-" + question.id}>
+        <div className="d-flex justify-content-between align-items-start gap-3 mb-3">
+          <div>
+            <p className="lms-eyebrow mb-1">QUESTION {index + 1}</p>
+            <h2 className="h5 mb-0" id={"lms-question-" + question.id}>{question.prompt.replace(/\{dash\}/g, "_____")}</h2>
+          </div>
+          <span className="badge text-bg-light border text-dark text-nowrap">{question.points.toFixed(1)} pts</span>
+        </div>
+        {question.media?.kind === "IMAGE" && <img src={question.media.url} alt={question.media.alt ?? "Question illustration"} style={{ width: "100%", maxWidth: 700, maxHeight: 430, objectFit: "contain", borderRadius: 12, marginBottom: 16 }} />}
+        {question.media?.kind === "AUDIO" && <audio controls src={question.media.url} className="w-100 mb-3">Your browser does not support audio.</audio>}
+        {question.media?.kind === "VIDEO" && <video controls src={question.media.url} className="w-100 mb-3" style={{ maxHeight: 430, borderRadius: 12 }}>Your browser does not support video.</video>}
+        <QuestionInput question={question} value={answer} onChange={value => updateAnswer(question.id, value)} />
+        {settings.feedbackMode === "INSTANT_REVEAL" && !isEmptyAnswer(answer) && <InstantFeedback question={question} answer={answer!} />}
+      </article>
+    );
+  };
+
+  return (
+    <div className={styles.workspace}>
+      <div className="lms-quiz-topbar">
+        <div className="min-width-0">
+          <p className="small text-secondary mb-0">{breadcrumb}</p>
+          <strong className="d-block text-truncate">{title}</strong>
+        </div>
+        <div className="lms-quiz-topbar-progress">
+          <div className="d-flex justify-content-between small mb-1">
+            <span>Question {currentIndex + 1} of {preparedQuestions.length}</span>
+            <span>{answeredCount} answered</span>
+          </div>
+          <div className="lms-progress-track" role="progressbar" aria-valuenow={Math.round(progress)} aria-valuemin={0} aria-valuemax={100} aria-label="Quiz progress">
+            <div className="lms-progress-fill" style={{ width: progress + "%" }} />
+          </div>
+        </div>
+        <div className="d-flex align-items-center gap-2 justify-content-end">
+          {settings.timeLimitSeconds !== null && <QuizTimer seconds={remainingSeconds} hidden={hideTimer} />}
+          {settings.timeLimitSeconds !== null && <button type="button" className="btn btn-sm btn-link text-decoration-none px-1"
+            aria-pressed={hideTimer} onClick={() => setHideTimer(value => !value)}>{hideTimer ? "Show timer" : "Hide timer"}</button>}
+          {onExit && <button type="button" className="btn btn-sm btn-outline-secondary" onClick={onExit}>Close</button>}
+        </div>
+      </div>
+      <main className="container py-2">
+        <div className="d-flex justify-content-between align-items-center gap-2 flex-wrap pt-3">
+          <span className="small text-secondary">Choose the best answer for each question.</span>
+          <span className="small text-secondary">{answeredCount} of {preparedQuestions.length} completed</span>
+        </div>
+        {settings.displayMode === "FULL_PAGE"
+          ? <div>{preparedQuestions.map((question, index) => questionCard(question, index))}</div>
+          : current && questionCard(current, currentIndex)}
+        <div className="lms-bottom-bar">
+          {settings.displayMode === "SINGLE" && settings.allowBacktracking && currentIndex > 0
+            ? <button type="button" className="btn btn-outline-secondary" onClick={() => setCurrentIndex(index => Math.max(0, index - 1))}>Previous</button>
+            : <span />}
+          <span className="small text-secondary">{answeredCount}/{preparedQuestions.length} answered</span>
+          {settings.displayMode === "SINGLE" && currentIndex < preparedQuestions.length - 1
+            ? <button type="button" className="btn btn-primary" onClick={() => setCurrentIndex(index => Math.min(preparedQuestions.length - 1, index + 1))}>Next question →</button>
+            : <button type="button" className="btn btn-primary" onClick={submit}>Submit quiz</button>}
+        </div>
+      </main>
+    </div>
+  );
+}
