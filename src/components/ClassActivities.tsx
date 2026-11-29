@@ -891,21 +891,23 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
         }}
       />}
       {draft.kind === "ASSIGNMENT" && assignmentStudioOpen && <AssignmentEditorWorkspace
-        key={editing ?? "new-assignment"}
+        key="assignment-studio"
         draft={draft}
         categories={categories}
         isEditing={Boolean(editing)}
         disabled={disabled || busy}
+        publishDisabled={explorationOnly || !activitiesPublishEnabled}
         onChange={patch => setDraft(current => ({ ...current, ...patch }))}
         onClose={closeStudio}
         onSave={persistLegacyStudioActivity}
       />}
       {draft.kind === "RESOURCE" && resourceStudioOpen && <ResourceEditorWorkspace
-        key={editing ?? "new-resource"}
+        key="resource-studio"
         draft={draft}
         categories={categories}
         isEditing={Boolean(editing)}
         disabled={disabled || busy}
+        publishDisabled={explorationOnly || !activitiesPublishEnabled}
         onChange={patch => setDraft(current => ({ ...current, ...patch }))}
         onClose={closeStudio}
         onSave={persistLegacyStudioActivity}
