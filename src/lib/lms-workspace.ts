@@ -207,7 +207,8 @@ export const QUIZ_QUESTION_TYPES: { value: QuizQuestionType; label: string; grou
 ];
 
 export function createEmptyQuestion(type: QuizQuestionType = "SINGLE_CHOICE", index = 1): QuizQuestion {
-  const base = { id: "question-" + index, prompt: "", points: 1, negativeMarking: undefined, explanation: "" };
+  const uniqueId = globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${index}-${Math.random().toString(36).slice(2)}`;
+  const base = { id: "question-" + uniqueId, prompt: "", points: 1, negativeMarking: undefined, explanation: "" };
   if (type === "SINGLE_CHOICE" || type === "MULTIPLE_CHOICE" || type === "TRUE_FALSE" || type === "IMAGE_CHOICE") {
     return {
       ...base,
