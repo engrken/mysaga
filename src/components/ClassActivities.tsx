@@ -8,6 +8,7 @@ import { ActivityRichEditor } from "@/components/ActivityRichEditor";
 import { AddActivityModal } from "@/components/lms/AddActivityModal";
 import { QuizBuilderWorkspace } from "@/components/lms/QuizBuilderWorkspace";
 import { LessonEditorWorkspace } from "@/components/lms/LessonEditorWorkspace";
+import { LmsStudentActivities } from "@/components/lms/LmsStudentActivities";
 import { activitiesExplorationOnly, activitiesPublishEnabled, activitiesReadOnly, activitiesStudentReadOnly } from "@/lib/activity-feature-flags.client";
 
 type ClassInfo = { id: string; code: string; title: string; term: string; academicYear: string; gradeStatus: string; teacher: { fullName: string } };
@@ -929,6 +930,7 @@ export function StudentActivities({ readOnly, subjectId, academicYear, term }: {
       {classes.map(item => <a className="btn btn-sm btn-outline-primary text-start" key={item.id} href={`/student/classes/${encodeURIComponent(item.id)}/activities`}>{item.code} · {item.title}</a>)}
     </nav>}
     {selected && <p className="small text-secondary">{selected.code} · {selected.teacher.fullName} · {selected.term} {selected.academicYear}</p>}
+    <LmsStudentActivities subjectId={subjectId} academicYear={academicYear} term={term} readOnly={featureReadOnly} />
     <FeedbackDialog open={Boolean(failure)} variant="error" title="Activities could not be loaded" message={failure} onClose={() => setFailure("")} />
     {loading ? <p role="status">Loading activities…</p> : !activities.length && <p className="text-secondary mb-0">No activities have opened for these classes.</p>}
     {!loading && Array.from(groups, ([topic, items]) => <section key={topic} className="mb-3">
