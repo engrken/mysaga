@@ -228,7 +228,11 @@ export function LmsStudentActivities({
     if (term) params.set("term", term);
     const url = "/api/student/lms/activities" + (params.size ? "?" + params.toString() : "");
     void fetchJson<{ modules: ListedModule[] }>(url, undefined, controller.signal)
-      .then(data => setModules(data.modules ?? []))
+      .then(data => {
+        if (controller.signal.aborted) return;
+        setModules(data.modules ?? []);
+        setLoading(false);
+      })
       .catch(cause => {
         if (!controller.signal.aborted) {
           setDialog({
@@ -236,10 +240,8 @@ export function LmsStudentActivities({
             title: "LMS content could not be loaded",
             message: cause instanceof Error ? cause.message : "Try reloading the Activities workspace."
           });
+          setLoading(false);
         }
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
   }, [subjectId, academicYear, term, refreshKey]);
