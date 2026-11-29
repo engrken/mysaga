@@ -1,9 +1,10 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
+import { normalizeAssessmentRawPoints } from "@/lib/grades";
 import { prisma } from "@/lib/prisma";
 import { activitiesExplorationOnly, assertActivitiesWritable } from "@/lib/activity-feature-flags";
-import { gradeLmsQuiz, isQuizTimeLimitExpired, LmsQuizEngineError, resolveLmsQuizRuntimeSettings, type LmsQuestionRecord } from "@/lib/lms-quiz-engine";
+import { aggregateLmsQuizGradebookPoints, gradeLmsQuiz, isQuizTimeLimitExpired, LmsQuizEngineError, resolveLmsQuizRuntimeSettings, type LmsQuestionRecord } from "@/lib/lms-quiz-engine";
 import { findPublishedStudentQuiz } from "@/lib/lms-quiz-access";
 
 export const dynamic = "force-dynamic";
@@ -69,7 +70,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
         }),
         tx.lmsActivity.findFirst({
           where: { id: access.activity.id, type: "QUIZ", isPublished: true },
-          select: { id: true, practice: true, moduleId: true }
+          select: { id: true, practice: true, moduleId: true, assessmentId: true }
         })
       ]);
       const currentModule = currentActivity
@@ -173,6 +174,48 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
           status: true
         }
       });
+
+      // The LMS engine owns the authoritative raw points. Write those raw points
+      // into the linked SAGA assessment only after all objective items are final.
+      if (!grade.needsManualGrading && !currentActivity.practice && currentActivity.assessmentId) {
+        const pendingManualAttempts = await tx.lmsQuizAttempt.count({
+          where: {
+            quizId: access.quiz.id,
+            studentId: student.id,
+            enrollmentId: access.enrollment.id,
+            status: "NEEDS_MANUAL_GRADING"
+          }
+        });
+        if (pendingManualAttempts === 0) {
+          const completedAttempts = await tx.lmsQuizAttempt.findMany({
+          where: {
+            quizId: access.quiz.id,
+            studentId: student.id,
+            enrollmentId: access.enrollment.id,
+            status: "SUBMITTED"
+          },
+          orderBy: { attemptNumber: "asc" },
+          select: { scoreRaw: true, scoreMax: true }
+        });
+        const assessmentMaxScore = access.activity.assessment?.maxScore ?? grade.scoreMax;
+        const gradebookRawTotal = normalizeAssessmentRawPoints(
+          aggregateLmsQuizGradebookPoints(completedAttempts, access.quiz.gradingMethod, assessmentMaxScore),
+          assessmentMaxScore
+        );
+          await tx.score.upsert({
+            where: { enrollmentId_assessmentId: {
+              enrollmentId: access.enrollment.id,
+              assessmentId: currentActivity.assessmentId
+            } },
+            create: {
+              enrollmentId: access.enrollment.id,
+              assessmentId: currentActivity.assessmentId,
+              points: gradebookRawTotal
+            },
+            update: { points: gradebookRawTotal, remark: null }
+          });
+        }
+      }
       return { attempt: updated, manualQuestionCount: grade.manualQuestionCount };
     });
 

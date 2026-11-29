@@ -6,9 +6,9 @@ import styles from "./lms-workspace.module.css";
 export type ActivityKind = "QUIZ" | "ASSIGNMENT" | "LESSON" | "RESOURCE";
 
 const choices: { kind: ActivityKind; title: string; description: string; symbol: string }[] = [
-  { kind: "QUIZ", title: "Quiz", description: "Assess learning with question types, a timer, scoring, and feedback.", symbol: "Q" },
+  { kind: "QUIZ", title: "Create Quiz", description: "Assess learning with question types, a timer, scoring, and feedback.", symbol: "Q" },
   { kind: "ASSIGNMENT", title: "Assignment", description: "Collect student work, documents, media, and written responses.", symbol: "A" },
-  { kind: "LESSON", title: "Lesson", description: "Build a guided reading lesson with video, files, and completion rules.", symbol: "L" },
+  { kind: "LESSON", title: "Create Lesson", description: "Build a guided reading lesson with video, files, and completion rules.", symbol: "L" },
   { kind: "RESOURCE", title: "Resource", description: "Share a reference, reading, link, or downloadable material.", symbol: "R" }
 ];
 

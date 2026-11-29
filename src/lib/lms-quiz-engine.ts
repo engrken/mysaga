@@ -63,6 +63,11 @@ function isHttpUrl(value: string) {
     return false;
   }
 }
+const mediaSchema = z.object({
+  kind: z.enum(["IMAGE", "AUDIO", "VIDEO"]),
+  url: z.string().url().max(2048).refine(isHttpUrl),
+  alt: z.string().max(500).optional()
+});
 
 const optionSchema = z.object({
   id: idSchema,
@@ -72,32 +77,38 @@ const optionSchema = z.object({
 const choiceConfigSchema = z.object({
   options: z.array(optionSchema).min(2).max(100),
   correctOptionIds: z.array(idSchema).min(1).max(100),
-  explanation: explanationSchema
+  explanation: explanationSchema,
+  media: mediaSchema.optional()
 });
 const fillConfigSchema = z.object({
   correctAnswers: z.array(z.string().max(1000)).min(1).max(30),
   caseSensitive: z.boolean().optional(),
-  explanation: explanationSchema
+  explanation: explanationSchema,
+  media: mediaSchema.optional()
 });
 const shortAnswerConfigSchema = z.object({
   acceptedAnswers: z.array(z.string().max(1000)).max(100).optional(),
-  explanation: explanationSchema
+  explanation: explanationSchema,
+  media: mediaSchema.optional()
 });
 const essayConfigSchema = z.object({
   minCharacters: z.number().int().min(0).max(20000).optional(),
   maxCharacters: z.number().int().min(1).max(20000).optional(),
-  explanation: explanationSchema
+  explanation: explanationSchema,
+  media: mediaSchema.optional()
 });
 const matchingConfigSchema = z.object({
   leftItems: z.array(z.object({ id: idSchema, label: labelSchema })).min(1).max(100),
   rightItems: z.array(z.object({ id: idSchema, label: labelSchema })).min(1).max(100),
   correctPairs: z.record(z.string(), idSchema),
-  explanation: explanationSchema
+  explanation: explanationSchema,
+  media: mediaSchema.optional()
 });
 const orderingConfigSchema = z.object({
   items: z.array(z.object({ id: idSchema, label: labelSchema })).min(2).max(100),
   correctOrder: z.array(idSchema).min(2).max(100),
-  explanation: explanationSchema
+  explanation: explanationSchema,
+  media: mediaSchema.optional()
 });
 const imageMarkingConfigSchema = z.object({
   imageUrl: z.string().url().max(2048).refine(isHttpUrl),
@@ -108,7 +119,8 @@ const imageMarkingConfigSchema = z.object({
     label: z.string().max(200).optional()
   })).min(1).max(100),
   tolerancePercent: z.number().min(0).max(50).optional(),
-  explanation: explanationSchema
+  explanation: explanationSchema,
+  media: mediaSchema.optional()
 });
 const rangeConfigSchema = z.object({
   min: z.number().finite(),
@@ -116,7 +128,8 @@ const rangeConfigSchema = z.object({
   step: z.number().positive(),
   correctValue: z.number().finite(),
   tolerance: z.number().min(0),
-  explanation: explanationSchema
+  explanation: explanationSchema,
+  media: mediaSchema.optional()
 }).refine(config => config.max > config.min && config.correctValue >= config.min &&
   config.correctValue <= config.max, "Range slider boundaries are invalid.");
 
@@ -646,4 +659,43 @@ export function resolveLmsQuizRuntimeSettings(
   const parsed = lmsQuizRuntimeSettingsSchema.safeParse(snapshot);
   if (!parsed.success) throw new LmsQuizEngineError("The stored quiz settings snapshot is invalid.", 500);
   return createLmsQuizRuntimeSettings(parsed.data);
+}
+
+
+export function aggregateLmsQuizScore(
+  scores: number[],
+  method: "HIGHEST" | "AVERAGE" | "FIRST" | "LAST" | string
+) {
+  if (!scores.length) return 0;
+  let value: number;
+  if (method === "FIRST") value = scores[0];
+  else if (method === "LAST") value = scores[scores.length - 1];
+  else if (method === "AVERAGE") value = scores.reduce((sum, score) => sum + score, 0) / scores.length;
+  else value = Math.max(...scores);
+  return Math.round((value + Number.EPSILON) * 100) / 100;
+}
+
+
+export function aggregateLmsQuizGradebookPoints(
+  attempts: Array<{ scoreRaw: number | null; scoreMax: number | null }>,
+  method: "HIGHEST" | "AVERAGE" | "FIRST" | "LAST" | string,
+  assessmentMaxScore: number
+) {
+  if (!Number.isFinite(assessmentMaxScore) || assessmentMaxScore <= 0) {
+    throw new LmsQuizEngineError("The linked gradebook assessment maximum is invalid.", 500);
+  }
+  const normalized = attempts.map(attempt => {
+    if (attempt.scoreRaw === null || attempt.scoreMax === null ||
+        !Number.isFinite(attempt.scoreRaw) || !Number.isFinite(attempt.scoreMax) || attempt.scoreMax <= 0) {
+      throw new LmsQuizEngineError("A completed quiz attempt has invalid raw score data.", 500);
+    }
+    return attempt.scoreRaw / attempt.scoreMax * assessmentMaxScore;
+  });
+  if (!normalized.length) return 0;
+  let value: number;
+  if (method === "FIRST") value = normalized[0];
+  else if (method === "LAST") value = normalized[normalized.length - 1];
+  else if (method === "AVERAGE") value = normalized.reduce((sum, score) => sum + score, 0) / normalized.length;
+  else value = Math.max(...normalized);
+  return Math.round((value + Number.EPSILON) * 100) / 100;
 }

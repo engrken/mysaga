@@ -14,6 +14,7 @@ import {
   type QuizSettings
 } from "@/lib/lms-workspace";
 import styles from "./lms-workspace.module.css";
+import FeedbackDialog from "@/components/FeedbackDialog";
 
 function createAttemptRandom(seedValue: number) {
   let seed = seedValue >>> 0 || 1;
@@ -350,36 +351,84 @@ export function QuizSummary({
   );
 }
 
+type ServerFeedback = {
+  correct: boolean | null;
+  pointsEarned: number | null;
+  needsManualGrading: boolean;
+  explanation?: string;
+};
+type ServerSubmission = {
+  ok: boolean;
+  message: string;
+  resultPending: boolean;
+  manualQuestionCount: number;
+  attempt: {
+    scoreRaw: number | null;
+    scoreMax: number | null;
+    scorePercent: number | null;
+    isPassed: boolean | null;
+    isLate: boolean;
+    status: string;
+  };
+};
+type ServerAttemptConfig = {
+  attemptId: string;
+  attemptNumber: number;
+  startedAt: string;
+  remainingSeconds: number | null;
+  resumeIndex: number;
+  preventBacktracking: boolean;
+  initialAnswers: QuizAnswerMap;
+  onSaveAnswer: (questionId: string, answer: QuizAnswer) => Promise<{ instantFeedback?: ServerFeedback }>;
+  onSubmit: () => Promise<ServerSubmission>;
+};
+
+function emptyServerAnswer(question: QuizQuestion): QuizAnswer {
+  if (question.type === "MULTIPLE_CHOICE" || question.type === "ORDERING" || question.type === "IMAGE_MARKING") return [];
+  if (question.type === "MATCHING") return {};
+  return "";
+}
+
 export function QuizStudentTemplate({
   title,
   breadcrumb = "Course > Module > Quiz",
   questions,
   settings,
-  onExit
+  onExit,
+  serverAttempt
 }: {
   title: string;
   breadcrumb?: string;
   questions: QuizQuestion[];
   settings: QuizSettings;
   onExit?: () => void;
+  serverAttempt?: ServerAttemptConfig;
 }) {
-  const [attemptNumber, setAttemptNumber] = useState(1);
+  const [attemptNumber, setAttemptNumber] = useState(serverAttempt?.attemptNumber ?? 1);
   const preparedQuestions = useMemo(() => {
+    if (serverAttempt) return questions;
     const random = createAttemptRandom(attemptNumber);
     let current = settings.questionPoolSize && settings.questionPoolSize < questions.length
       ? drawQuestionPool(questions, settings.questionPoolSize, random)
       : [...questions];
     if (settings.randomizeQuestions && !settings.questionPoolSize) current = shuffleArray(current, random);
     return settings.shuffleChoices ? current.map(question => shuffleQuizChoices(question, random)) : current;
-  }, [questions, settings.questionPoolSize, settings.randomizeQuestions, settings.shuffleChoices, attemptNumber]);
-  const [currentIndex, setCurrentIndex] = useState(0);
-  const [answers, setAnswers] = useState<QuizAnswerMap>({});
+  }, [serverAttempt, questions, settings.questionPoolSize, settings.randomizeQuestions, settings.shuffleChoices, attemptNumber]);
+  const [currentIndex, setCurrentIndex] = useState(serverAttempt?.resumeIndex ?? 0);
+  const [answers, setAnswers] = useState<QuizAnswerMap>(serverAttempt?.initialAnswers ?? {});
   const [result, setResult] = useState<QuizScore | null>(null);
+  const [serverSubmission, setServerSubmission] = useState<ServerSubmission | null>(null);
+  const [serverFeedback, setServerFeedback] = useState<Record<string, ServerFeedback>>({});
+  const [serverSaving, setServerSaving] = useState(false);
+  const [serverDialog, setServerDialog] = useState<string | null>(null);
   const [hideTimer, setHideTimer] = useState(settings.hideTimer);
-  const [remainingSeconds, setRemainingSeconds] = useState(settings.timeLimitSeconds ?? 0);
+  const [remainingSeconds, setRemainingSeconds] = useState(serverAttempt?.remainingSeconds ?? settings.timeLimitSeconds ?? 0);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
-  const startedAt = useRef<number | null>(null);
+  const startedAt = useRef<number | null>(serverAttempt ? Date.parse(serverAttempt.startedAt) : null);
   const submitRef = useRef<() => void>(() => undefined);
+  const highestSavedIndex = useRef(serverAttempt?.resumeIndex ?? 0);
+  const answerSaveTimers = useRef(new Map<string, number>());
+  const timeExpired = useRef(false);
   const retry = useCallback(() => {
     setAttemptNumber(current => current + 1);
     setAnswers({});
@@ -387,26 +436,89 @@ export function QuizStudentTemplate({
     setResult(null);
     setElapsedSeconds(0);
     setRemainingSeconds(settings.timeLimitSeconds ?? 0);
+    timeExpired.current = false;
     startedAt.current = Date.now();
   }, [settings.timeLimitSeconds]);
 
-  const submit = useCallback(() => {
-    setResult(scoreQuiz(preparedQuestions, answers, settings.passPercent, settings.partialCredit, settings.defaultNegativeMarking));
+  const saveServerAnswer = useCallback(async (questionId: string, answer: QuizAnswer) => {
+    if (!serverAttempt) return;
+    try {
+      const response = await serverAttempt.onSaveAnswer(questionId, answer);
+      const questionIndex = preparedQuestions.findIndex(question => question.id === questionId);
+      if (questionIndex >= 0) highestSavedIndex.current = Math.max(highestSavedIndex.current, questionIndex);
+      if (response.instantFeedback) {
+        setServerFeedback(previous => ({ ...previous, [questionId]: response.instantFeedback! }));
+      }
+    } catch (cause) {
+      setServerDialog(cause instanceof Error ? cause.message : "Your answer could not be saved.");
+      throw cause;
+    }
+  }, [serverAttempt, preparedQuestions]);
+
+  const submit = useCallback(async () => {
     setElapsedSeconds(Math.max(0, Math.round((Date.now() - (startedAt.current ?? Date.now())) / 1000)));
-  }, [preparedQuestions, answers, settings.passPercent, settings.partialCredit, settings.defaultNegativeMarking]);
+    if (!serverAttempt) {
+      setResult(scoreQuiz(preparedQuestions, answers, settings.passPercent, settings.partialCredit, settings.defaultNegativeMarking));
+      return;
+    }
+    if (serverSaving || serverSubmission) return;
+    setServerSaving(true);
+    setServerDialog(null);
+    try {
+      // Once the timer reaches zero, the server rejects further answer writes.
+      // Submit the attempt ID directly; the server grades saved answers and treats
+      // unanswered questions as blank.
+      const timedOut = timeExpired.current || (settings.timeLimitSeconds !== null && remainingSeconds <= 0);
+      answerSaveTimers.current.forEach(timer => window.clearTimeout(timer));
+      answerSaveTimers.current.clear();
+      if (!timedOut) {
+        // A no-backtracking attempt may resume after earlier answers have been saved.
+        // Continue from the server checkpoint rather than rewriting earlier indexes.
+        const firstIndex = serverAttempt.preventBacktracking ? highestSavedIndex.current : 0;
+        for (let index = firstIndex; index < preparedQuestions.length; index += 1) {
+          const question = preparedQuestions[index];
+          try {
+            await saveServerAnswer(question.id, answers[question.id] ?? emptyServerAnswer(question));
+          } catch (cause) {
+            const message = cause instanceof Error ? cause.message : "";
+            if (/time limit has expired/i.test(message)) {
+              // The server deadline may be reached before the client timer's next tick.
+              // Keep the answers already saved and let the submit endpoint finalize the attempt.
+              timeExpired.current = true;
+              break;
+            }
+            throw cause;
+          }
+        }
+      }
+      const submitted = await serverAttempt.onSubmit();
+      setServerSubmission(submitted);
+    } catch {
+      // saveServerAnswer has already surfaced the error in the dialog.
+    } finally {
+      setServerSaving(false);
+    }
+  }, [serverAttempt, serverSaving, serverSubmission, preparedQuestions, answers, settings.passPercent,
+    settings.partialCredit, settings.defaultNegativeMarking, settings.timeLimitSeconds, remainingSeconds, saveServerAnswer]);
 
   useEffect(() => {
-    submitRef.current = submit;
+    submitRef.current = () => { void submit(); };
   }, [submit]);
+
+  useEffect(() => () => {
+    answerSaveTimers.current.forEach(timer => window.clearTimeout(timer));
+    answerSaveTimers.current.clear();
+  }, []);
 
   useEffect(() => {
     if (startedAt.current === null) startedAt.current = Date.now();
-    if (result) return;
+    if (result || serverSubmission) return;
     const interval = window.setInterval(() => {
       setElapsedSeconds(Math.max(0, Math.round((Date.now() - (startedAt.current ?? Date.now())) / 1000)));
       if (settings.timeLimitSeconds !== null) {
         setRemainingSeconds(current => {
           if (current <= 1) {
+            timeExpired.current = true;
             window.setTimeout(() => submitRef.current(), 0);
             return 0;
           }
@@ -415,12 +527,69 @@ export function QuizStudentTemplate({
       }
     }, 1000);
     return () => window.clearInterval(interval);
-  }, [result, settings.timeLimitSeconds]);
+  }, [result, serverSubmission, settings.timeLimitSeconds]);
 
   const current = preparedQuestions[currentIndex];
-  const updateAnswer = (id: string, answer: QuizAnswer) => setAnswers(previous => ({ ...previous, [id]: answer }));
+  const clearPendingAnswerSave = (questionId?: string) => {
+    if (questionId) {
+      const timer = answerSaveTimers.current.get(questionId);
+      if (timer !== undefined) window.clearTimeout(timer);
+      answerSaveTimers.current.delete(questionId);
+      return;
+    }
+    answerSaveTimers.current.forEach(timer => window.clearTimeout(timer));
+    answerSaveTimers.current.clear();
+  };
+
+  const updateAnswer = (id: string, answer: QuizAnswer) => {
+    setAnswers(previous => ({ ...previous, [id]: answer }));
+    if (!serverAttempt) return;
+    clearPendingAnswerSave(id);
+    const timer = window.setTimeout(() => {
+      answerSaveTimers.current.delete(id);
+      void saveServerAnswer(id, answer).catch(() => undefined);
+    }, 450);
+    answerSaveTimers.current.set(id, timer);
+  };
+  const goToPrevious = async () => {
+    if (serverAttempt && current) {
+      clearPendingAnswerSave(current.id);
+      try { await saveServerAnswer(current.id, answers[current.id] ?? emptyServerAnswer(current)); }
+      catch { return; }
+    }
+    setCurrentIndex(index => Math.max(0, index - 1));
+  };
+  const goToNext = async () => {
+    if (serverAttempt && current) {
+      clearPendingAnswerSave(current.id);
+      try { await saveServerAnswer(current.id, answers[current.id] ?? emptyServerAnswer(current)); }
+      catch { return; }
+    }
+    setCurrentIndex(index => Math.min(preparedQuestions.length - 1, index + 1));
+  };
   const progress = preparedQuestions.length ? ((currentIndex + 1) / preparedQuestions.length) * 100 : 0;
   const answeredCount = preparedQuestions.filter(question => !isEmptyAnswer(answers[question.id])).length;
+
+  if (serverSubmission) {
+    return <div className={styles.workspace}>
+      <section className="lms-studio-card d-grid gap-3">
+        <p className="lms-eyebrow mb-0">QUIZ SUBMISSION</p>
+        <h2 className="h4 mb-0">{serverSubmission.resultPending ? "Submitted · Awaiting instructor review" : "Quiz submitted"}</h2>
+        <p className="mb-0">{serverSubmission.message}</p>
+        {!serverSubmission.resultPending && serverSubmission.attempt.scoreRaw !== null &&
+          <div className="d-flex flex-wrap align-items-end gap-3">
+            <strong className="display-6">{serverSubmission.attempt.scoreRaw.toFixed(2)} / {(serverSubmission.attempt.scoreMax ?? 0).toFixed(2)}</strong>
+            <span className={serverSubmission.attempt.isPassed ? "text-success fw-semibold" : "text-secondary"}>
+              {serverSubmission.attempt.isPassed ? "Passed" : "Below pass mark"}
+            </span>
+          </div>}
+        {serverSubmission.attempt.isLate && <p className="small text-warning mb-0">This attempt was submitted after the server-calculated time limit.</p>}
+        <div className="d-flex justify-content-end">
+          {onExit && <button type="button" className="btn btn-primary" onClick={onExit}>Return to activities</button>}
+        </div>
+      </section>
+    </div>;
+  }
 
   if (result) {
     return <div className={styles.workspace}>
@@ -452,7 +621,12 @@ export function QuizStudentTemplate({
         {question.media?.kind === "AUDIO" && <audio controls src={question.media.url} className="w-100 mb-3">Your browser does not support audio.</audio>}
         {question.media?.kind === "VIDEO" && <video controls src={question.media.url} className="w-100 mb-3" style={{ maxHeight: 430, borderRadius: 12 }}>Your browser does not support video.</video>}
         <QuestionInput question={question} value={answer} onChange={value => updateAnswer(question.id, value)} />
-        {settings.feedbackMode === "INSTANT_REVEAL" && !isEmptyAnswer(answer) && <InstantFeedback question={question} answer={answer!} />}
+        {serverAttempt && serverFeedback[question.id] && <div className={`alert ${serverFeedback[question.id].correct === null ? "alert-info" : serverFeedback[question.id].correct ? "alert-success" : "alert-danger"} mt-3 mb-0`} role="status">
+          <strong>{serverFeedback[question.id].needsManualGrading ? "Recorded for teacher review" : serverFeedback[question.id].correct ? "Correct" : "Not quite"}</strong>
+          {serverFeedback[question.id].pointsEarned !== null && <span className="ms-2">{serverFeedback[question.id].pointsEarned} points earned</span>}
+          {serverFeedback[question.id].explanation && <p className="small mb-0 mt-2">{serverFeedback[question.id].explanation}</p>}
+        </div>}
+        {!serverAttempt && settings.feedbackMode === "INSTANT_REVEAL" && !isEmptyAnswer(answer) && <InstantFeedback question={question} answer={answer!} />}
       </article>
     );
   };
@@ -490,14 +664,18 @@ export function QuizStudentTemplate({
           : current && questionCard(current, currentIndex)}
         <div className="lms-bottom-bar">
           {settings.displayMode === "SINGLE" && settings.allowBacktracking && currentIndex > 0
-            ? <button type="button" className="btn btn-outline-secondary" onClick={() => setCurrentIndex(index => Math.max(0, index - 1))}>Previous</button>
+            ? <button type="button" className="btn btn-outline-secondary" onClick={() => void goToPrevious()} disabled={serverSaving}>Previous</button>
             : <span />}
           <span className="small text-secondary">{answeredCount}/{preparedQuestions.length} answered</span>
           {settings.displayMode === "SINGLE" && currentIndex < preparedQuestions.length - 1
-            ? <button type="button" className="btn btn-primary" onClick={() => setCurrentIndex(index => Math.min(preparedQuestions.length - 1, index + 1))}>Next question →</button>
-            : <button type="button" className="btn btn-primary" onClick={submit}>Submit quiz</button>}
+            ? <button type="button" className="btn btn-primary" onClick={() => void goToNext()} disabled={serverSaving}>Next question →</button>
+            : <button type="button" className="btn btn-primary" onClick={() => void submit()} disabled={serverSaving}>
+              {serverSaving ? "Saving and submitting…" : "Submit quiz"}
+            </button>}
         </div>
       </main>
+      <FeedbackDialog open={Boolean(serverDialog)} variant="error" title="Quiz answer could not be saved"
+        message={serverDialog ?? ""} onClose={() => setServerDialog(null)} />
     </div>
   );
 }

@@ -12,6 +12,7 @@ import {
   type LessonVideoSource
 } from "@/lib/lms-workspace";
 import { ActivityRichEditor } from "@/components/ActivityRichEditor";
+import FeedbackDialog from "@/components/FeedbackDialog";
 import { LessonStudentViewer } from "./LessonStudentViewer";
 import { WorkspacePreviewNotice } from "./AddActivityModal";
 import styles from "./lms-workspace.module.css";
@@ -108,71 +109,169 @@ export function LessonMediaEmbedder({
 }
 
 export function LessonAttachmentUploader({
+  classId,
   attachments,
   onChange
 }: {
+  classId: string;
   attachments: LessonAttachment[];
   onChange: (files: LessonAttachment[]) => void;
 }) {
-  const addFiles = (event: ChangeEvent<HTMLInputElement>) => {
-    const files = Array.from(event.target.files ?? []);
-    const next = files.map((file, index) => {
-      const extension = file.name.split(".").pop()?.toLowerCase() ?? "";
-      return {
-        id: "attachment-" + Date.now() + "-" + index,
-        name: file.name,
-        url: "",
-        fileType: file.type || "application/octet-stream",
-        sizeBytes: file.size,
-        extension
-      };
-    });
-    onChange([...attachments, ...next]);
-    event.target.value = "";
+  const [uploading, setUploading] = useState(false);
+  const [dialog, setDialog] = useState<string | null>(null);
+
+  const addFiles = async (event: ChangeEvent<HTMLInputElement>) => {
+    const selected = Array.from(event.currentTarget.files ?? []);
+    event.currentTarget.value = "";
+    if (!selected.length || uploading) return;
+    setUploading(true);
+    const next: LessonAttachment[] = [];
+    try {
+      for (const file of selected) {
+        const extension = file.name.split(".").pop()?.toLowerCase() ?? "";
+        const fileType = file.type || "application/octet-stream";
+        const base: LessonAttachment = {
+          id: crypto.randomUUID(),
+          name: file.name,
+          url: "",
+          fileType,
+          sizeBytes: file.size,
+          extension
+        };
+        if (file.size > 5 * 1024 * 1024) {
+          next.push({ ...base, storageProvider: "GOOGLE_DRIVE" });
+          continue;
+        }
+        const response = await fetch("/api/lms/classes/" + encodeURIComponent(classId) + "/lesson-upload-url", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ fileName: file.name, fileType, fileSize: file.size }),
+          cache: "no-store"
+        });
+        const data = await response.json().catch(() => null) as {
+          uploadUrl?: string; uploadHeaders?: Record<string, string>; fileKey?: string;
+          fileName?: string; fileSize?: number; mimeType?: string; error?: string
+        } | null;
+        if (!response.ok || !data?.uploadUrl || !data.fileKey || !data.uploadHeaders) {
+          throw new Error(data?.error || "Could not prepare the private lesson-file upload.");
+        }
+        const uploaded = await fetch(data.uploadUrl, {
+          method: "PUT",
+          headers: data.uploadHeaders,
+          body: file
+        });
+        if (!uploaded.ok) throw new Error("Private storage could not receive " + file.name + ".");
+        next.push({
+          ...base,
+          name: data.fileName ?? base.name,
+          fileKey: data.fileKey,
+          storageProvider: "CLOUDFLARE_R2"
+        });
+      }
+      onChange([...attachments, ...next]);
+    } catch (cause) {
+      setDialog(cause instanceof Error ? cause.message : "One or more lesson files could not be uploaded.");
+      if (next.length) onChange([...attachments, ...next]);
+    } finally {
+      setUploading(false);
+    }
   };
+
   return (
     <section className="lms-studio-card d-grid gap-3">
-      <div><p className="lms-eyebrow mb-1">SUPPLEMENTARY MATERIAL</p><h4 className="h6 mb-0">Attachments and downloads</h4></div>
+      <div><p className="lms-eyebrow mb-1">SUPPLEMENTARY MATERIAL</p><h4 className="h6 mb-0">Attachments and downloads</h4>
+        <small className="text-secondary">Files up to 5 MB upload directly to private R2 storage. Larger files use a Google Drive share link.</small></div>
       <label className="border rounded p-4 text-center bg-light">
-        <span className="d-block fw-semibold mb-1">Select files to add</span>
+        <span className="d-block fw-semibold mb-1">{uploading ? "Uploading to private storage…" : "Select files to add"}</span>
         <span className="d-block small text-secondary mb-2">PDF, Office documents, images, ZIP, and other course files</span>
-        <input className="form-control" type="file" multiple onChange={addFiles} />
+        <input className="form-control" type="file" multiple onChange={event => void addFiles(event)} disabled={uploading} />
       </label>
+      {uploading && <p className="small text-secondary mb-0" role="status">Uploading directly to private R2. Keep this window open until the upload finishes.</p>}
       <div className="d-grid gap-2">
         {attachments.map(file => <div className="lms-attachment-row" key={file.id}>
           <div className="min-width-0">
             <strong className="d-block text-truncate">{file.name}</strong>
-            <small className="text-secondary">{file.extension.toUpperCase() || "FILE"} · {Math.max(1, Math.round(file.sizeBytes / 1024))} KB</small>
-            <input className="form-control form-control-sm mt-2" type="url" placeholder="Public or signed download URL (when uploaded)"
-              value={file.url} aria-label={"Download URL for " + file.name}
-              onChange={event => onChange(attachments.map(item => item.id === file.id ? { ...item, url: event.target.value } : item))} />
+            <small className="text-secondary">{file.extension.toUpperCase() || "FILE"} · {Math.max(1, Math.round(file.sizeBytes / 1024))} KB
+              {file.fileKey ? " · Private R2 upload complete" : file.storageProvider === "GOOGLE_DRIVE" ? " · Google Drive link required" : ""}</small>
+            {!file.fileKey && <input className="form-control form-control-sm mt-2" type="url"
+              placeholder="Google Drive file share link"
+              value={file.url} aria-label={"Google Drive file share link for " + file.name}
+              onChange={event => onChange(attachments.map(item => item.id === file.id
+                ? { ...item, url: event.target.value, storageProvider: "GOOGLE_DRIVE" } : item))} />}
           </div>
-          <button type="button" className="btn btn-sm btn-outline-danger" onClick={() => onChange(attachments.filter(item => item.id !== file.id))}>Remove</button>
+          <button type="button" className="btn btn-sm btn-outline-danger"
+            disabled={uploading} onClick={() => onChange(attachments.filter(item => item.id !== file.id))}>Remove</button>
         </div>)}
       </div>
       {!attachments.length && <p className="small text-secondary mb-0">No supplementary files selected yet.</p>}
+      <FeedbackDialog open={Boolean(dialog)} variant="error" title="Lesson attachment upload failed"
+        message={dialog ?? ""} onClose={() => setDialog(null)} />
     </section>
   );
 }
 
 export function LessonEditorWorkspace({
+  classId,
   title,
+  initialLesson,
+  isEditing = false,
+  initialPreview = false,
+  previewOnly = false,
   onClose,
-  onApply
+  onSave
 }: {
+  classId: string;
   title: string;
+  initialLesson?: LessonDocument;
+  isEditing?: boolean;
+  initialPreview?: boolean;
+  previewOnly?: boolean;
   onClose: () => void;
-  onApply?: (lesson: LessonDocument) => void;
+  onSave: (lesson: LessonDocument, publish: boolean) => Promise<void>;
 }) {
   const [tab, setTab] = useState<EditorTab>("CONTENT");
-  const [preview, setPreview] = useState(false);
-  const [lesson, setLesson] = useState<LessonDocument>(() => ({
+  const [preview, setPreview] = useState(initialPreview);
+  const [saving, setSaving] = useState(false);
+  const [dialog, setDialog] = useState<{ variant: "success" | "error"; title: string; message: string } | null>(null);
+  const [lesson, setLesson] = useState<LessonDocument>(() => initialLesson ?? ({
     ...createEmptyLesson(),
     title: title || "New lesson",
     slug: (title || "new-lesson").toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")
   }));
   const readMinutes = useMemo(() => estimateReadMinutes(lesson.body), [lesson.body]);
   const update = (patch: Partial<LessonDocument>) => setLesson(current => ({ ...current, ...patch }));
+
+  async function save(publish: boolean) {
+    if (saving) return;
+    if (lesson.attachments.some(file => !file.fileKey && !file.url.trim())) {
+      setDialog({
+        variant: "error",
+        title: "Lesson attachment needs a Drive link",
+        message: "Complete the Google Drive share link for each file larger than 5 MB before saving the lesson."
+      });
+      return;
+    }
+    setSaving(true);
+    setDialog(null);
+    try {
+      await onSave({ ...lesson, estimatedReadMinutes: readMinutes }, publish);
+      setDialog({
+        variant: "success",
+        title: publish ? "Lesson published" : "Lesson draft saved",
+        message: publish
+          ? "The lesson content, media settings, attachments, access rules, and completion settings are saved."
+          : "The lesson draft and its settings are saved. You can return to the course workspace to continue editing."
+      });
+    } catch (cause) {
+      setDialog({
+        variant: "error",
+        title: "Lesson could not be saved",
+        message: cause instanceof Error ? cause.message : "Check the lesson and try again."
+      });
+    } finally {
+      setSaving(false);
+    }
+  }
   const tabs: { value: EditorTab; label: string }[] = [
     { value: "CONTENT", label: "General content" },
     { value: "MEDIA", label: "Media & video" },
@@ -183,7 +282,9 @@ export function LessonEditorWorkspace({
   if (preview) return <div className={styles.workspace}>
     <div className="d-flex justify-content-between align-items-center gap-2 mb-3">
       <div><p className="lms-eyebrow mb-1">STUDENT VIEW PREVIEW</p><h3 className="h5 mb-0">{lesson.title}</h3></div>
-      <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => setPreview(false)}>← Back to editor</button>
+      <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => previewOnly ? onClose() : setPreview(false)}>
+        {previewOnly ? "Close preview" : "← Back to editor"}
+      </button>
     </div>
     <LessonStudentViewer lesson={{ ...lesson, estimatedReadMinutes: readMinutes }} onExit={() => setPreview(false)} />
   </div>;
@@ -193,21 +294,22 @@ export function LessonEditorWorkspace({
       <div className="lms-studio-shell">
         <div className="lms-studio-header">
           <div className="flex-grow-1">
-            <p className="lms-eyebrow mb-1">LESSON STUDIO · CREATOR</p>
+            <p className="lms-eyebrow mb-1">{isEditing ? "EDIT LESSON" : "CREATE LESSON"}</p>
             <div className="d-flex flex-wrap align-items-center gap-2">
-              <h3 className="h5 mb-0">Lesson editor</h3>
+              <h3 className="h5 mb-0">{lesson.title || (isEditing ? "Edit Lesson" : "Create Lesson")}</h3>
               <span className="badge text-bg-secondary">Draft</span>
             </div>
             <small className="text-secondary">Student reading estimate: {readMinutes} minute(s)</small>
           </div>
           <div className="d-flex flex-wrap gap-2">
-            <button type="button" className="btn btn-outline-secondary btn-sm" onClick={onClose}>Close studio</button>
-            <button type="button" className="btn btn-outline-primary btn-sm" onClick={() => setPreview(true)}>Preview student view →</button>
-            {onApply && <button type="button" className="btn btn-primary btn-sm" onClick={() => onApply({ ...lesson, estimatedReadMinutes: readMinutes })}>Apply lesson content</button>}
+            <button type="button" className="btn btn-outline-secondary btn-sm" onClick={onClose} disabled={saving}>Close editor</button>
+            <button type="button" className="btn btn-outline-primary btn-sm" onClick={() => setPreview(true)} disabled={saving}>Preview student view →</button>
+            <button type="button" className="btn btn-outline-primary btn-sm" onClick={() => void save(false)} disabled={saving || !lesson.title.trim()}>{saving ? "Saving…" : "Save draft"}</button>
+            <button type="button" className="btn btn-primary btn-sm" onClick={() => void save(true)} disabled={saving || !lesson.title.trim()}>{saving ? "Saving…" : "Publish lesson"}</button>
           </div>
         </div>
         <WorkspacePreviewNotice>
-          The lesson creator and reader are interactive previews. In this phase, the lesson body can be applied to SAGA’s existing lesson-page draft, but video metadata, attachments, course modules, access rules, and completion settings remain local to this studio and are not yet persisted to the API.
+          Lesson content, supported video metadata, private R2 or Google Drive attachments, visibility, prerequisite and completion settings are saved to the LMS database. The student reader also records lesson progress.
         </WorkspacePreviewNotice>
         <label className="form-label fw-semibold">Lesson title
           <input className="form-control form-control-lg" value={lesson.title} maxLength={120}
@@ -238,7 +340,7 @@ export function LessonEditorWorkspace({
           </aside>
         </div>}
         {tab === "MEDIA" && <LessonMediaEmbedder media={lesson.media} onChange={media => update({ media })} />}
-        {tab === "ATTACHMENTS" && <LessonAttachmentUploader attachments={lesson.attachments} onChange={attachments => update({ attachments })} />}
+        {tab === "ATTACHMENTS" && <LessonAttachmentUploader classId={classId} attachments={lesson.attachments} onChange={attachments => update({ attachments })} />}
         {tab === "ACCESS" && <div className="lms-studio-grid">
           <section className="lms-studio-card d-grid gap-3">
             <div><p className="lms-eyebrow mb-1">VISIBILITY</p><h4 className="h6 mb-0">Access controls</h4></div>
@@ -272,6 +374,9 @@ export function LessonEditorWorkspace({
           </section>
         </div>}
       </div>
+      <FeedbackDialog open={Boolean(dialog)} variant={dialog?.variant ?? "error"}
+        title={dialog?.title ?? ""} message={dialog?.message ?? ""}
+        onClose={() => setDialog(null)} />
     </div>
   );
 }

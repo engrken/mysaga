@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { UIEvent } from "react";
 import type { LessonDocument, LessonModule } from "@/lib/lms-workspace";
 import styles from "./lms-workspace.module.css";
 
 function safeAttachmentUrl(value: string) {
+  if (value.startsWith("/api/lms/lesson-attachments/")) return value;
   try {
     const url = new URL(value);
     return url.protocol === "https:" || url.protocol === "http:" ? url.toString() : "";
@@ -75,14 +76,18 @@ export function LessonTOCSidebar({
 export function LessonStudentViewer({
   lesson: initialLesson,
   modules: suppliedModules,
+  initialCompletedLessonIds = [],
+  onProgress,
   onExit
 }: {
   lesson: LessonDocument;
   modules?: LessonModule[];
+  initialCompletedLessonIds?: string[];
+  onProgress?: (lessonId: string, progress: { lastScrollPosition: number; completed: boolean; videoCompleted: boolean }) => Promise<void>;
   onExit?: () => void;
 }) {
   const [lesson, setLesson] = useState(initialLesson);
-  const [completedLessonIds, setCompletedLessonIds] = useState<string[]>([]);
+  const [completedLessonIds, setCompletedLessonIds] = useState<string[]>(initialCompletedLessonIds);
   const [tocOpen, setTocOpen] = useState(false);
   const [scrollComplete, setScrollComplete] = useState(false);
   const [videoComplete, setVideoComplete] = useState(false);
@@ -105,10 +110,22 @@ export function LessonStudentViewer({
   const mp4Video = lesson.media?.sourceType === "MP4_URL" && !!lesson.media.sourceUrl;
   const embedUrl = videoEmbedUrl(lesson);
 
+  const lastSavedScroll = useRef(0);
+  const persistProgress = useCallback((lessonId: string, lastScrollPosition: number, completed: boolean, videoCompleted = false) => {
+    if (!onProgress) return;
+    const position = Math.max(0, Math.min(1, lastScrollPosition));
+    const previousBucket = Math.floor(lastSavedScroll.current * 10);
+    const nextBucket = Math.floor(position * 10);
+    if (!completed && !videoCompleted && nextBucket <= previousBucket) return;
+    lastSavedScroll.current = Math.max(lastSavedScroll.current, position);
+    void onProgress(lessonId, { lastScrollPosition: position, completed, videoCompleted }).catch(() => undefined);
+  }, [onProgress]);
+
   const markComplete = () => {
     if (lesson.completionTrigger === "SCROLL_90" && !scrollComplete) return;
     if (lesson.completionTrigger === "VIDEO_COMPLETE" && !videoComplete) return;
     setCompletedLessonIds(current => current.includes(lesson.id) ? current : [...current, lesson.id]);
+    persistProgress(lesson.id, lesson.completionTrigger === "SCROLL_90" ? 1 : 0, true, videoComplete);
   };
 
   useEffect(() => {
@@ -118,13 +135,15 @@ export function LessonStudentViewer({
       if (element && element.scrollHeight <= element.clientHeight) {
         setScrollComplete(true);
         setCompletedLessonIds(current => current.includes(lesson.id) ? current : [...current, lesson.id]);
+        persistProgress(lesson.id, 1, true);
       }
     }, 0);
     return () => window.clearTimeout(timeout);
-  }, [lesson.id, lesson.body, lesson.completionTrigger]);
+  }, [lesson.id, lesson.body, lesson.completionTrigger, persistProgress]);
 
   const selectLesson = (next: LessonDocument) => {
     setLesson(next);
+    lastSavedScroll.current = 0;
     setTocOpen(false);
     setScrollComplete(false);
     setVideoComplete(false);
@@ -139,6 +158,9 @@ export function LessonStudentViewer({
     if (depth >= .9) {
       setScrollComplete(true);
       setCompletedLessonIds(current => current.includes(lesson.id) ? current : [...current, lesson.id]);
+      persistProgress(lesson.id, depth, true);
+    } else {
+      persistProgress(lesson.id, depth, false);
     }
   };
 
@@ -182,6 +204,7 @@ export function LessonStudentViewer({
                       setVideoComplete(true);
                       if (lesson.completionTrigger === "VIDEO_COMPLETE") {
                         setCompletedLessonIds(current => current.includes(lesson.id) ? current : [...current, lesson.id]);
+                        persistProgress(lesson.id, 0, true, true);
                       }
                     }}>
                     <source src={lesson.media.sourceUrl} />

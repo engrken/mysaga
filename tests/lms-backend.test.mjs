@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { createEmptyQuestion } from "../src/lib/lms-workspace.ts";
 import {
+  aggregateLmsQuizGradebookPoints,
+  aggregateLmsQuizScore,
   assertQuizAttemptAvailable,
   buildStudentQuestionPayload,
   canAnswerQuestionAtIndex,
@@ -229,4 +232,58 @@ test("attempt runtime settings remain immutable when quiz settings change", () =
   assert.equal(restored.feedbackMode, "INSTANT");
   assert.equal(restored.partialCredit, false);
   assert.equal(restored.negativeMarkingFactor, 0.25);
+});
+
+
+test("gradebook raw points normalize variable quiz pools while preserving negative marking", () => {
+  const attempts = [
+    { scoreRaw: 8, scoreMax: 10 },
+    { scoreRaw: 12, scoreMax: 20 },
+    { scoreRaw: -2, scoreMax: 10 }
+  ];
+  assert.equal(aggregateLmsQuizGradebookPoints(attempts, "FIRST", 20), 16);
+  assert.equal(aggregateLmsQuizGradebookPoints(attempts, "LAST", 20), -4);
+  assert.equal(aggregateLmsQuizGradebookPoints(attempts, "HIGHEST", 20), 16);
+  assert.equal(aggregateLmsQuizGradebookPoints(attempts, "AVERAGE", 20), 8);
+  assert.equal(aggregateLmsQuizGradebookPoints([], "HIGHEST", 20), 0);
+  assert.throws(() => aggregateLmsQuizGradebookPoints(
+    [{ scoreRaw: null, scoreMax: null }], "HIGHEST", 20
+  ));
+  assert.throws(() => aggregateLmsQuizGradebookPoints([], "HIGHEST", 0));
+});
+
+test("quiz attempt aggregation follows SAGA First, Last, Average, and Highest policies", () => {
+  const scores = [7.5, 9, 8.25];
+  assert.equal(aggregateLmsQuizScore(scores, "FIRST"), 7.5);
+  assert.equal(aggregateLmsQuizScore(scores, "LAST"), 8.25);
+  assert.equal(aggregateLmsQuizScore(scores, "AVERAGE"), 8.25);
+  assert.equal(aggregateLmsQuizScore(scores, "HIGHEST"), 9);
+  assert.equal(aggregateLmsQuizScore([], "HIGHEST"), 0);
+  assert.equal(aggregateLmsQuizScore([1.005, 2.005], "AVERAGE"), 1.51);
+});
+
+
+test("question-pool attempt scores normalize against the fixed SAGA assessment maximum", () => {
+  const attempts = [
+    { scoreRaw: 5, scoreMax: 10 },
+    { scoreRaw: 6, scoreMax: 10 }
+  ];
+  assert.equal(aggregateLmsQuizGradebookPoints(attempts, "FIRST", 20), 10);
+  assert.equal(aggregateLmsQuizGradebookPoints(attempts, "LAST", 20), 12);
+  assert.equal(aggregateLmsQuizGradebookPoints(attempts, "AVERAGE", 20), 11);
+  assert.equal(aggregateLmsQuizGradebookPoints(attempts, "HIGHEST", 20), 12);
+  assert.equal(aggregateLmsQuizGradebookPoints([], "HIGHEST", 20), 0);
+  assert.throws(() => aggregateLmsQuizGradebookPoints(attempts, "HIGHEST", 0));
+});
+
+
+test("new Quiz Studio questions receive unique IDs across separate quiz drafts", () => {
+  const first = createEmptyQuestion("SINGLE_CHOICE", 1);
+  const second = createEmptyQuestion("SINGLE_CHOICE", 1);
+  const third = createEmptyQuestion("ESSAY", 1);
+  assert.ok(first.id.startsWith("question-"));
+  assert.ok(second.id.startsWith("question-"));
+  assert.notEqual(first.id, second.id);
+  assert.notEqual(first.id, third.id);
+  assert.notEqual(second.id, third.id);
 });

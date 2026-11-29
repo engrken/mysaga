@@ -1,5 +1,13 @@
 [
   {
+    "version": "0.21.0-beta.1",
+    "date": "2026-11-29",
+    "kind": "feature",
+    "changes": [
+      "Connected Quiz Studio and Lesson Studio to persisted class LMS modules and APIs; added private R2 and Google Drive lesson attachments, student lesson and server-graded quiz workflows, saved attempts and progress, instructor review for written answers, and SAGA gradebook raw-score synchronization using configurable attempt policies."
+    ]
+  },
+  {
     "version": "0.20.0-beta.1",
     "date": "2026-11-29",
     "kind": "feature",

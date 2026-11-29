@@ -17,7 +17,8 @@ export async function findPublishedStudentQuiz(quizId: string, student: LmsStude
             include: {
               subject: { select: { id: true, schoolId: true, gradeStatus: true } }
             }
-          }
+          },
+          assessment: { select: { id: true, maxScore: true } }
         }
       },
       questions: { orderBy: [{ orderIndex: "asc" }, { id: "asc" }] }
@@ -28,8 +29,11 @@ export async function findPublishedStudentQuiz(quizId: string, student: LmsStude
   const activity = quiz.activity;
   const lmsModule = activity.module;
   const subject = lmsModule.subject;
+  const now = new Date();
   if (activity.type !== "QUIZ" || !activity.isPublished || !lmsModule.isPublished ||
-      subject.schoolId !== student.schoolId) return null;
+      subject.schoolId !== student.schoolId ||
+      (activity.availableAt && activity.availableAt > now) ||
+      (activity.dueAt && activity.dueAt <= now)) return null;
 
   const enrollments = await prisma.enrollment.findMany({
     where: {

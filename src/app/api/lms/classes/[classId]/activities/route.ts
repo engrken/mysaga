@@ -1,0 +1,566 @@
+import { DeleteObjectCommand, HeadObjectCommand } from "@aws-sdk/client-s3";
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { requireRole } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
+import { activityHeaders, sanitizeLessonHtml } from "@/lib/class-activities";
+import { assertActivitiesActionAllowed, assertActivitiesPublishEnabled, assertActivitiesWritable } from "@/lib/activity-feature-flags";
+import { validDriveLink } from "@/lib/drive-link";
+import { getR2BucketName, getR2Client } from "@/lib/r2";
+import {
+  createLmsQuizRuntimeSettings,
+  validateQuizQuestion,
+  LmsQuizEngineError,
+  type LmsQuestionRecord
+} from "@/lib/lms-quiz-engine";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+const id = z.string().trim().min(1).max(128);
+const nullableDate = z.iso.datetime({ offset: true }).nullable();
+const attachmentSchema = z.object({
+  name: z.string().trim().min(1).max(255),
+  url: z.string().trim().max(2048).optional().default(""),
+  fileKey: z.string().trim().min(1).max(1024).nullable().optional(),
+  storageProvider: z.enum(["CLOUDFLARE_R2", "GOOGLE_DRIVE"]).optional(),
+  fileType: z.string().trim().min(1).max(120),
+  sizeBytes: z.number().int().positive().max(Number.MAX_SAFE_INTEGER)
+});
+const lessonSchema = z.object({
+  body: z.string().max(500000),
+  media: z.object({
+    sourceType: z.enum(["YOUTUBE", "VIMEO", "MP4_URL", "EMBED_CODE"]),
+    sourceUrl: z.string().trim().max(2048),
+    durationSeconds: z.number().int().min(0).max(36000).nullable(),
+    posterUrl: z.string().trim().max(2048)
+  }).nullable(),
+  attachments: z.array(attachmentSchema).max(40),
+  isPreview: z.boolean(),
+  isLocked: z.boolean(),
+  prerequisiteLessonId: id.nullable(),
+  completionTrigger: z.enum(["MANUAL", "SCROLL_90", "VIDEO_COMPLETE"])
+});
+const quizSettingsSchema = z.object({
+  timeLimitSeconds: z.number().int().min(60).max(36000).nullable(),
+  hideTimer: z.boolean(),
+  displayMode: z.enum(["SINGLE", "FULL_PAGE"]),
+  allowBacktracking: z.boolean(),
+  questionPoolSize: z.number().int().min(1).max(50).nullable(),
+  randomizeQuestions: z.boolean(),
+  shuffleChoices: z.boolean(),
+  feedbackMode: z.enum(["AFTER_SUBMIT", "INSTANT_REVEAL"]),
+  maxAttempts: z.number().int().min(1).max(20),
+  passPercent: z.number().min(0).max(100),
+  partialCredit: z.boolean(),
+  defaultNegativeMarking: z.number().min(0).max(1000)
+});
+const questionSchema = z.object({
+  id,
+  type: z.enum([
+    "SINGLE_CHOICE", "MULTIPLE_CHOICE", "TRUE_FALSE", "FILL_BLANK", "SHORT_ANSWER",
+    "ESSAY", "MATCHING", "ORDERING", "IMAGE_CHOICE", "IMAGE_MARKING", "RANGE_SLIDER"
+  ]),
+  prompt: z.string().trim().min(1).max(12000),
+  points: z.number().positive().max(100000),
+  negativeMarking: z.number().min(0).max(1000).optional(),
+  options: z.array(z.object({ id, label: z.string().max(2000), imageUrl: z.string().url().max(2048).optional() })).optional(),
+  correctOptionIds: z.array(id).optional(),
+  correctAnswers: z.array(z.string().max(1000)).optional(),
+  caseSensitive: z.boolean().optional(),
+  acceptedAnswers: z.array(z.string().max(1000)).optional(),
+  minCharacters: z.number().int().min(0).max(20000).optional(),
+  maxCharacters: z.number().int().min(1).max(20000).optional(),
+  leftItems: z.array(z.object({ id, label: z.string().max(2000) })).optional(),
+  rightItems: z.array(z.object({ id, label: z.string().max(2000) })).optional(),
+  correctPairs: z.record(z.string(), id).optional(),
+  items: z.array(z.object({ id, label: z.string().max(2000) })).optional(),
+  correctOrder: z.array(id).optional(),
+  imageUrl: z.string().url().max(2048).optional(),
+  markers: z.array(z.object({ id, x: z.number().min(0).max(100), y: z.number().min(0).max(100), label: z.string().max(200).optional() })).optional(),
+  tolerancePercent: z.number().min(0).max(50).optional(),
+  min: z.number().finite().optional(),
+  max: z.number().finite().optional(),
+  step: z.number().positive().optional(),
+  correctValue: z.number().finite().optional(),
+  tolerance: z.number().min(0).optional(),
+  explanation: z.string().max(5000).optional(),
+  media: z.object({ kind: z.enum(["IMAGE", "AUDIO", "VIDEO"]), url: z.string().url().max(2048), alt: z.string().max(500).optional() }).optional()
+});
+const inputSchema = z.object({
+  activityId: id.optional(),
+  moduleId: id.nullable().optional(),
+  moduleTitle: z.string().trim().min(1).max(160).default("Course materials"),
+  moduleDescription: z.string().max(4000).nullable().optional(),
+  type: z.enum(["QUIZ", "LESSON"]),
+  title: z.string().trim().min(1).max(160),
+  orderIndex: z.number().int().min(0).max(10000).default(0),
+  publish: z.boolean().default(false),
+  practice: z.boolean().default(false),
+  categoryId: id.nullable().optional(),
+  itemWeight: z.number().positive().max(100).nullable().optional(),
+  availableAt: nullableDate.optional(),
+  dueAt: nullableDate.optional(),
+  gradingMethod: z.enum(["HIGHEST", "AVERAGE", "FIRST", "LAST"]).default("HIGHEST"),
+  quiz: z.object({
+    settings: quizSettingsSchema,
+    questions: z.array(questionSchema).min(1).max(50)
+  }).optional(),
+  lesson: lessonSchema.optional()
+}).superRefine((input, context) => {
+  if (input.type === "QUIZ" && !input.quiz) {
+    context.addIssue({ code: "custom", path: ["quiz"], message: "Quiz settings and questions are required." });
+  }
+  if (input.type === "LESSON" && !input.lesson) {
+    context.addIssue({ code: "custom", path: ["lesson"], message: "Lesson content is required." });
+  }
+  if (input.type === "LESSON" && (input.categoryId || input.itemWeight !== undefined)) {
+    context.addIssue({ code: "custom", path: ["categoryId"], message: "Lessons do not create gradebook assessments." });
+  }
+  if (input.availableAt && input.dueAt && new Date(input.availableAt) >= new Date(input.dueAt)) {
+    context.addIssue({ code: "custom", path: ["dueAt"], message: "The deadline must be after the opening date." });
+  }
+  if (input.type === "LESSON" && input.dueAt) {
+    context.addIssue({ code: "custom", path: ["dueAt"], message: "Lesson activities do not have submission deadlines." });
+  }
+  if (input.type === "LESSON" && input.lesson?.completionTrigger === "VIDEO_COMPLETE" &&
+      input.lesson.media?.sourceType !== "MP4_URL") {
+    context.addIssue({
+      code: "custom",
+      path: ["lesson", "media"],
+      message: "Video-complete tracking currently requires an MP4 URL. For embedded YouTube or Vimeo videos, use the manual or 90% scroll completion trigger."
+    });
+  }
+});
+
+const reply = (body: unknown, status = 200) =>
+  NextResponse.json(body, { status, headers: activityHeaders });
+const error = (message: string, status = 400) => reply({ error: message }, status);
+
+function jsonValue(value: unknown) {
+  return JSON.parse(JSON.stringify(value));
+}
+
+function normalizeQuestion(question: z.infer<typeof questionSchema>, index: number, defaultNegativeMarking: number): LmsQuestionRecord {
+  const {
+    id: questionId, type, prompt, points, negativeMarking,
+    explanation, media, ...config
+  } = question;
+  const configJson = {
+    ...config,
+    ...(negativeMarking !== undefined || defaultNegativeMarking > 0
+      ? { negativeMarking: negativeMarking ?? defaultNegativeMarking } : {}),
+    ...(explanation ? { explanation } : {}),
+    ...(media ? { media } : {})
+  };
+  return {
+    id: questionId,
+    questionType: type,
+    prompt,
+    points,
+    orderIndex: index,
+    configJson: jsonValue(configJson)
+  };
+}
+
+async function verifyLessonAttachments(classId: string, teacherId: string, attachments: z.infer<typeof attachmentSchema>[]) {
+  const verified: Array<{
+    fileName: string;
+    fileKey: string | null;
+    fileUrl: string | null;
+    storageProvider: "CLOUDFLARE_R2" | "GOOGLE_DRIVE";
+    fileType: string;
+    fileSize: bigint;
+  }> = [];
+
+  for (const attachment of attachments) {
+    if (attachment.url && validDriveLink(attachment.url)) {
+      if (attachment.fileKey) throw new Error("A lesson attachment cannot contain both a Drive link and an R2 file key.");
+      verified.push({
+        fileName: attachment.name,
+        fileKey: null,
+        fileUrl: attachment.url,
+        storageProvider: "GOOGLE_DRIVE",
+        fileType: attachment.fileType,
+        fileSize: BigInt(attachment.sizeBytes)
+      });
+      continue;
+    }
+    if (!attachment.fileKey || attachment.url) {
+      throw new Error("Upload each lesson attachment to private storage or provide a valid Google Drive file link.");
+    }
+    const prefix = "lms-lessons/" + classId + "/" + teacherId + "-";
+    if (attachment.fileKey.includes("..") || attachment.fileKey.includes("\\") || !attachment.fileKey.startsWith(prefix)) {
+      throw new Error("A lesson attachment does not belong to this teacher and class.");
+    }
+    const object = await getR2Client().send(new HeadObjectCommand({
+      Bucket: getR2BucketName(), Key: attachment.fileKey
+    }));
+    if (object.ContentLength !== attachment.sizeBytes || object.ContentType !== attachment.fileType) {
+      throw new Error("A lesson attachment could not be verified. Upload the file again.");
+    }
+    verified.push({
+      fileName: attachment.name,
+      fileKey: attachment.fileKey,
+      fileUrl: null,
+      storageProvider: "CLOUDFLARE_R2",
+      fileType: attachment.fileType,
+      fileSize: BigInt(attachment.sizeBytes)
+    });
+  }
+  return verified;
+}
+
+export async function GET(_request: Request, context: { params: Promise<{ classId: string }> }) {
+  const teacher = await requireRole("TEACHER");
+  if (!teacher) return error("Unauthorized.", 401);
+  const { classId } = await context.params;
+  const subject = await prisma.subject.findFirst({
+    where: { id: classId, teacherId: teacher.id, schoolId: teacher.schoolId },
+    select: { id: true, gradeStatus: true }
+  });
+  if (!subject) return error("Class not found.", 404);
+
+  const modules = await prisma.lmsModule.findMany({
+    where: { classId },
+    orderBy: [{ orderIndex: "asc" }, { createdAt: "asc" }],
+    include: {
+      activities: {
+        orderBy: [{ orderIndex: "asc" }, { createdAt: "asc" }],
+        include: {
+          quiz: {
+            include: {
+              questions: { orderBy: [{ orderIndex: "asc" }, { id: "asc" }] },
+              attempts: {
+                orderBy: [{ startedAt: "desc" }],
+                take: 200,
+                include: {
+                  student: { select: { id: true, fullName: true, studentNumber: true } },
+                  enrollment: { select: { id: true, studentName: true, studentNumber: true } },
+                  responses: { orderBy: [{ answeredAt: "asc" }] }
+                }
+              }
+            }
+          },
+          lesson: { include: { attachments: { orderBy: [{ createdAt: "asc" }] } } }
+        }
+      }
+    }
+  });
+  const serializableModules = modules.map(module => ({
+    ...module,
+    activities: module.activities.map(activity => ({
+      ...activity,
+      lesson: activity.lesson ? {
+        ...activity.lesson,
+        attachments: activity.lesson.attachments.map(file => ({
+          ...file,
+          fileSize: Number(file.fileSize)
+        }))
+      } : null
+    }))
+  }));
+  return reply({ gradeStatus: subject.gradeStatus, modules: serializableModules });
+}
+
+export async function POST(request: Request, context: { params: Promise<{ classId: string }> }) {
+  const teacher = await requireRole("TEACHER");
+  if (!teacher) return error("Unauthorized.", 401);
+  if (teacher.isDemo) return error("Demo teacher accounts are read-only.", 423);
+  if (!assertActivitiesWritable("teacher")) {
+    return error("LMS editing is disabled while Activities are in read-only mode.", 423);
+  }
+
+  const parsed = inputSchema.safeParse(await request.json().catch(() => null));
+  if (!parsed.success) return error("Check the LMS activity settings and try again.");
+  const input = parsed.data;
+  if (!assertActivitiesActionAllowed(input.publish ? "publish" : "draft")) {
+    return error("Publishing is disabled while Activities are in exploration mode. Save this item as a draft instead.", 423);
+  }
+  if (input.publish && !assertActivitiesPublishEnabled()) {
+    return error("LMS publishing is disabled by the Production release setting. You can still save a draft.", 423);
+  }
+  const { classId } = await context.params;
+
+  try {
+    const subject = await prisma.subject.findFirst({
+      where: { id: classId, teacherId: teacher.id, schoolId: teacher.schoolId },
+      select: { id: true, gradeStatus: true }
+    });
+    if (!subject) return error("Class not found.", 404);
+    if (subject.gradeStatus !== "DRAFT") return error("Recall the class record to Draft before changing LMS activities.", 409);
+
+    const verifiedAttachments = input.type === "LESSON"
+      ? await verifyLessonAttachments(classId, teacher.id, input.lesson!.attachments)
+      : [];
+
+    const preparedQuestions = input.quiz?.questions.map((question, index) =>
+      normalizeQuestion(question, index, input.quiz!.settings.defaultNegativeMarking)) ?? [];
+    const quizSettings = input.quiz ? createLmsQuizRuntimeSettings({
+      timeLimitMinutes: input.quiz.settings.timeLimitSeconds === null ? null : input.quiz.settings.timeLimitSeconds / 60,
+      hideTimer: input.quiz.settings.hideTimer,
+      displayMode: input.quiz.settings.displayMode === "FULL_PAGE" ? "FULL" : "SINGLE",
+      preventBacktracking: input.quiz.settings.displayMode !== "FULL_PAGE" && !input.quiz.settings.allowBacktracking,
+      randomizeQuestions: input.quiz.settings.randomizeQuestions,
+      shuffleChoices: input.quiz.settings.shuffleChoices,
+      questionPoolSize: input.quiz.settings.questionPoolSize,
+      feedbackMode: input.quiz.settings.feedbackMode === "INSTANT_REVEAL" ? "INSTANT" : "DEFAULT",
+      passThresholdPercent: input.quiz.settings.passPercent,
+      partialCredit: input.quiz.settings.partialCredit,
+      maxAttempts: input.quiz.settings.maxAttempts,
+      negativeMarkingFactor: 0
+    }) : null;
+
+    preparedQuestions.forEach(validateQuizQuestion);
+    if (input.quiz && input.quiz.settings.questionPoolSize !== null &&
+        input.quiz.settings.questionPoolSize > preparedQuestions.length) {
+      return error("The question-pool size cannot exceed the number of questions.");
+    }
+    const maxScore = preparedQuestions.reduce((sum, question) => sum + question.points, 0);
+    if (!Number.isFinite(maxScore) || maxScore <= 0) return error("The quiz must have a positive total score.");
+
+    const prerequisiteId = input.lesson?.prerequisiteLessonId ?? null;
+    if (prerequisiteId) {
+      const prerequisite = await prisma.lmsLesson.findFirst({
+        where: {
+          id: prerequisiteId,
+          activity: { module: { classId } }
+        },
+        select: { id: true }
+      });
+      if (!prerequisite) return error("Choose a prerequisite lesson from this class.", 400);
+    }
+
+    const result = await prisma.$transaction(async tx => {
+      const locked = await tx.$queryRaw<Array<{ gradeStatus: string }>>`
+        SELECT "gradeStatus" FROM "Subject"
+        WHERE id = ${classId} AND "teacherId" = ${teacher.id} AND "schoolId" = ${teacher.schoolId}
+        FOR UPDATE`;
+      if (!locked.length) return { success: false as const, failure: "Class not found.", status: 404 };
+      if (locked[0].gradeStatus !== "DRAFT") {
+        return { failure: "Recall the class record to Draft before changing LMS activities.", status: 409 as const };
+      }
+
+      const activity = input.activityId
+        ? await tx.lmsActivity.findFirst({
+            where: { id: input.activityId, module: { classId } },
+            include: { quiz: { include: { attempts: { select: { id: true }, take: 1 } } } }
+          })
+        : null;
+      if (input.activityId && !activity) return { success: false as const, failure: "LMS activity not found.", status: 404 };
+      if (activity?.isPublished) return { failure: "Published LMS activities are locked. Create a new draft to avoid changing active student work.", status: 409 as const };
+      if (activity?.quiz?.attempts.length) return { failure: "This quiz already has attempts and can no longer be edited.", status: 409 as const };
+
+      let courseModule = input.moduleId
+        ? await tx.lmsModule.findFirst({ where: { id: input.moduleId, classId }, select: { id: true, isPublished: true } })
+        : null;
+      if (input.moduleId && !courseModule) return { failure: "Course module not found in this class.", status: 404 as const };
+      if (!courseModule && activity) {
+        courseModule = await tx.lmsModule.findFirst({ where: { id: activity.moduleId, classId }, select: { id: true, isPublished: true } });
+      }
+      if (!courseModule) {
+        courseModule = await tx.lmsModule.findFirst({
+          where: { classId, title: input.moduleTitle },
+          select: { id: true, isPublished: true }
+        });
+      }
+      if (!courseModule) {
+        courseModule = await tx.lmsModule.create({
+          data: { classId, title: input.moduleTitle, description: input.moduleDescription ?? null, isPublished: input.publish },
+          select: { id: true, isPublished: true }
+        });
+      } else if (input.publish && !courseModule.isPublished) {
+        await tx.lmsModule.update({ where: { id: courseModule.id }, data: { isPublished: true } });
+      }
+
+      let assessmentId: string | null = null;
+      const practice = input.type === "LESSON" || input.practice;
+      if (input.publish && input.type === "QUIZ" && !practice) {
+        if (!input.categoryId) return { failure: "Choose an assessment category before publishing a graded quiz.", status: 400 as const };
+        const category = await tx.gradeCategory.findFirst({
+          where: { id: input.categoryId, subjectId: classId, children: { none: {} } },
+          select: { id: true, assessments: { select: { weight: true } } }
+        });
+        if (!category) return { failure: "Choose a valid leaf assessment category from this class.", status: 400 as const };
+        if (category.assessments.some(item => (item.weight === null) !== ((input.itemWeight ?? null) === null))) {
+          return { failure: "Match this quiz's item weighting to the existing assessments in the selected category.", status: 400 as const };
+        }
+        const assessment = await tx.assessment.create({
+          data: {
+            subjectId: classId,
+            categoryId: category.id,
+            title: input.title,
+            maxScore,
+            weight: input.itemWeight ?? null,
+            dueDate: input.dueAt ? new Date(input.dueAt) : null
+          },
+          select: { id: true }
+        });
+        assessmentId = assessment.id;
+      }
+
+      const activityData = {
+        moduleId: courseModule.id,
+        type: input.type,
+        title: input.title,
+        orderIndex: input.orderIndex,
+        isPublished: input.publish,
+        practice,
+        categoryId: input.type === "QUIZ" && !practice ? input.categoryId ?? null : null,
+        itemWeight: input.type === "QUIZ" && !practice ? input.itemWeight ?? null : null,
+        availableAt: input.availableAt ? new Date(input.availableAt) : null,
+        dueAt: input.type === "QUIZ" && input.dueAt ? new Date(input.dueAt) : null,
+        assessmentId
+      };
+      const savedActivity = activity
+        ? await tx.lmsActivity.update({ where: { id: activity.id }, data: activityData, select: { id: true } })
+        : await tx.lmsActivity.create({ data: activityData, select: { id: true } });
+
+      let quizId: string | null = null;
+      if (input.type === "QUIZ" && quizSettings) {
+        const existingQuiz = await tx.lmsQuiz.findUnique({ where: { activityId: savedActivity.id }, select: { id: true } });
+        const quizData = {
+          ...quizSettings,
+          maxAttempts: quizSettings.maxAttempts,
+          gradingMethod: input.gradingMethod
+        };
+        const savedQuiz = existingQuiz
+          ? await tx.lmsQuiz.update({ where: { id: existingQuiz.id }, data: quizData, select: { id: true } })
+          : await tx.lmsQuiz.create({ data: { activityId: savedActivity.id, ...quizData }, select: { id: true } });
+        quizId = savedQuiz.id;
+        await tx.lmsQuizQuestion.deleteMany({ where: { quizId: savedQuiz.id } });
+        await tx.lmsQuizQuestion.createMany({
+          data: preparedQuestions.map(question => ({
+            id: question.id,
+            quizId: savedQuiz.id,
+            questionType: question.questionType as never,
+            prompt: question.prompt,
+            points: question.points,
+            orderIndex: question.orderIndex,
+            configJson: question.configJson as never
+          }))
+        });
+      }
+
+      if (input.type === "LESSON" && input.lesson) {
+        const lesson = input.lesson;
+        const lessonData = {
+          content: sanitizeLessonHtml(lesson.body),
+          videoType: lesson.media?.sourceType ?? null,
+          videoUrl: lesson.media?.sourceUrl || null,
+          videoDuration: lesson.media?.durationSeconds ?? null,
+          videoPosterUrl: lesson.media?.posterUrl || null,
+          isPreview: lesson.isPreview,
+          isLocked: lesson.isLocked,
+          completionTrigger: lesson.completionTrigger,
+          prerequisiteId
+        };
+        const existingLesson = await tx.lmsLesson.findUnique({ where: { activityId: savedActivity.id }, select: { id: true } });
+        const savedLesson = existingLesson
+          ? await tx.lmsLesson.update({ where: { id: existingLesson.id }, data: lessonData, select: { id: true } })
+          : await tx.lmsLesson.create({ data: { activityId: savedActivity.id, ...lessonData }, select: { id: true } });
+        await tx.lmsLessonAttachment.deleteMany({ where: { lessonId: savedLesson.id } });
+        if (verifiedAttachments.length) {
+          await tx.lmsLessonAttachment.createMany({
+            data: verifiedAttachments.map(file => ({ lessonId: savedLesson.id, ...file }))
+          });
+        }
+      }
+
+      await tx.auditEvent.create({
+        data: {
+          actorId: teacher.id,
+          entity: "lms-activity",
+          entityId: savedActivity.id,
+          action: input.publish ? "published LMS lesson or quiz" : "saved LMS lesson or quiz draft"
+        }
+      });
+      return { activityId: savedActivity.id, quizId, isPublished: input.publish, moduleId: courseModule.id };
+    });
+
+    if ("failure" in result && result.failure) return error(result.failure, result.status ?? 400);
+    return reply(result, input.publish ? 201 : 200);
+  } catch (cause) {
+    if (cause instanceof LmsQuizEngineError) return error(cause.message, cause.statusCode);
+    const message = cause instanceof Error ? cause.message : "";
+    console.error("LMS activity persistence failed:", message);
+    return error("The LMS activity could not be saved. Review the lesson attachment and quiz configuration, then try again.", 500);
+  }
+}
+
+
+export async function PUT(request: Request, context: { params: Promise<{ classId: string }> }) {
+  const payload = await request.clone().json().catch(() => null) as { activityId?: unknown } | null;
+  if (!payload || typeof payload.activityId !== "string" || !payload.activityId.trim()) {
+    return error("An activity ID is required to update an existing LMS draft.");
+  }
+  return POST(request, context);
+}
+
+export async function DELETE(request: Request, context: { params: Promise<{ classId: string }> }) {
+  const teacher = await requireRole("TEACHER");
+  if (!teacher) return error("Unauthorized.", 401);
+  if (teacher.isDemo) return error("Demo teacher accounts are read-only.", 423);
+  if (!assertActivitiesWritable("teacher")) {
+    return error("LMS editing is disabled while Activities are in read-only mode.", 423);
+  }
+  if (!assertActivitiesActionAllowed("draft")) {
+    return error("Removing LMS drafts is disabled in the current Activities mode.", 423);
+  }
+
+  const parsed = z.object({ activityId: id }).safeParse(await request.json().catch(() => null));
+  if (!parsed.success) return error("Choose a valid LMS draft to remove.");
+  const { classId } = await context.params;
+  const activityId = parsed.data.activityId;
+
+  try {
+    const result = await prisma.$transaction(async tx => {
+      const locked = await tx.$queryRaw<Array<{ gradeStatus: string }>>`
+        SELECT "gradeStatus" FROM "Subject"
+        WHERE id = ${classId} AND "teacherId" = ${teacher.id} AND "schoolId" = ${teacher.schoolId}
+        FOR UPDATE`;
+      if (!locked.length) return { failure: "Class not found.", status: 404 as const };
+      if (locked[0].gradeStatus !== "DRAFT") {
+        return { success: false as const, failure: "Recall the class record to Draft before removing LMS activities.", status: 409 };
+      }
+
+      const activity = await tx.lmsActivity.findFirst({
+        where: { id: activityId, module: { classId } },
+        select: {
+          id: true,
+          isPublished: true,
+          lesson: { select: { attachments: { select: { fileKey: true, storageProvider: true } } } }
+        }
+      });
+      if (!activity) return { failure: "LMS activity not found.", status: 404 as const };
+      if (activity.isPublished) {
+        return { success: false as const, failure: "Published activities cannot be removed from this workspace. Close or archive them instead.", status: 409 };
+      }
+
+      await tx.lmsActivity.delete({ where: { id: activity.id } });
+      const fileKeys = activity.lesson?.attachments
+        .filter(file => file.storageProvider === "CLOUDFLARE_R2" && file.fileKey)
+        .map(file => file.fileKey as string) ?? [];
+      return { success: true as const, activityId: activity.id, fileKeys };
+    });
+
+    if (!result.success) return error(result.failure, result.status);
+    if (result.fileKeys.length) {
+      const client = getR2Client();
+      const bucket = getR2BucketName();
+      const cleanup = await Promise.allSettled(result.fileKeys.map(Key =>
+        client.send(new DeleteObjectCommand({ Bucket: bucket, Key }))
+      ));
+      cleanup.forEach((entry, index) => {
+        if (entry.status === "rejected") {
+          console.error("LMS draft R2 attachment cleanup failed:", result.fileKeys[index], entry.reason);
+        }
+      });
+    }
+    return reply({ ok: true, activityId: result.activityId });
+  } catch (cause) {
+    const message = cause instanceof Error ? cause.message : "";
+    console.error("LMS draft removal failed:", message);
+    return error("The LMS draft could not be removed. Try again or contact your school administrator.", 500);
+  }
+}

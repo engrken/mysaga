@@ -3,6 +3,10 @@ on:
   push:
     branches:
       - feature/lms-backend-persistence-20261129
+      - feature/lms-e2e-integration-20261129
+  pull_request:
+    branches:
+      - feature/lms-backend-persistence-20261129
   workflow_dispatch:
 
 permissions:
@@ -68,6 +72,21 @@ jobs:
             const sql = await readFile("prisma/migrations/20261129000300_lms_quiz_lesson_persistence/migration.sql", "utf8");
             await client.query(sql);
             console.log("LMS migration applied successfully to the pre-LMS schema.");
+          } finally {
+            await client.end();
+          }
+          NODE
+      - name: Apply LMS Studio integration migration
+        run: |
+          node --input-type=module <<'NODE'
+          import { readFile } from "node:fs/promises";
+          import pg from "pg";
+          const client = new pg.Client({ connectionString: process.env.DATABASE_URL });
+          try {
+            await client.connect();
+            const sql = await readFile("prisma/migrations/20261129000400_lms_studio_integration/migration.sql", "utf8");
+            await client.query(sql);
+            console.log("LMS Studio integration migration applied successfully.");
           } finally {
             await client.end();
           }

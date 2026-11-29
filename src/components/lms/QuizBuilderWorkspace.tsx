@@ -10,6 +10,7 @@ import {
   type QuizSettings
 } from "@/lib/lms-workspace";
 import { QuizStudentTemplate } from "./QuizStudentTemplate";
+import FeedbackDialog from "@/components/FeedbackDialog";
 import { WorkspacePreviewNotice } from "./AddActivityModal";
 import styles from "./lms-workspace.module.css";
 
@@ -35,10 +36,11 @@ function QuestionEditor({
 
   return (
     <fieldset className="lms-studio-card d-grid gap-3">
-      <legend className="h6 float-none d-flex justify-content-between align-items-center">
-        <span>Question {index + 1}</span>
-        <button type="button" className="btn btn-sm btn-outline-danger" onClick={onRemove}>Remove</button>
-      </legend>
+      <legend className="visually-hidden">Question {index + 1}</legend>
+      <div className={styles.questionHeader}>
+        <h3 className={styles.questionTitle}>Question {index + 1}</h3>
+        <button type="button" className={styles.questionRemove} onClick={onRemove}>Remove</button>
+      </div>
       <div className="row g-2">
         <div className="col-12 col-md-7">
           <label className="form-label small fw-semibold">Question type
@@ -216,26 +218,69 @@ function QuestionEditor({
 
 export function QuizBuilderWorkspace({
   title,
-  onClose
+  initialQuestions,
+  initialSettings,
+  isEditing = false,
+  initialPreview = false,
+  previewOnly = false,
+  onClose,
+  onSave
 }: {
   title: string;
+  initialQuestions?: QuizQuestion[];
+  initialSettings?: QuizSettings;
+  isEditing?: boolean;
+  initialPreview?: boolean;
+  previewOnly?: boolean;
   onClose: () => void;
+  onSave: (input: { questions: QuizQuestion[]; settings: QuizSettings; publish: boolean }) => Promise<void>;
 }) {
-  const [questions, setQuestions] = useState<QuizQuestion[]>([createEmptyQuestion("SINGLE_CHOICE", 1)]);
-  const [settings, setSettings] = useState<QuizSettings>({ ...DEFAULT_QUIZ_SETTINGS });
-  const [nextType, setNextType] = useState<QuizQuestionType>("SINGLE_CHOICE");
-  const [preview, setPreview] = useState(false);
+  const [questions, setQuestions] = useState<QuizQuestion[]>(() =>
+    initialQuestions?.length ? initialQuestions : [createEmptyQuestion("SINGLE_CHOICE", 1)]);
+  const [settings, setSettings] = useState<QuizSettings>(() => ({
+    ...DEFAULT_QUIZ_SETTINGS,
+    ...(initialSettings ?? {})
+  }));
+  const [preview, setPreview] = useState(initialPreview);
+  const [saving, setSaving] = useState(false);
+  const [dialog, setDialog] = useState<{ variant: "success" | "error"; title: string; message: string } | null>(null);
   const questionPoints = useMemo(() => questions.reduce((sum, question) => sum + question.points, 0), [questions]);
   const updateSettings = (patch: Partial<QuizSettings>) => setSettings(current => ({ ...current, ...patch }));
   const updateQuestion = (question: QuizQuestion) => setQuestions(current => current.map(item => item.id === question.id ? question : item));
+
+  async function save(publish: boolean) {
+    if (saving) return;
+    setSaving(true);
+    setDialog(null);
+    try {
+      await onSave({ questions, settings, publish });
+      setDialog({
+        variant: "success",
+        title: publish ? "Quiz published" : "Quiz draft saved",
+        message: publish
+          ? "The quiz and its server-side grading configuration are saved and available to enrolled students."
+          : "The quiz configuration and answer key are saved securely. You can return to this draft and continue editing."
+      });
+    } catch (cause) {
+      setDialog({
+        variant: "error",
+        title: "Quiz could not be saved",
+        message: cause instanceof Error ? cause.message : "Check the quiz and try again."
+      });
+    } finally {
+      setSaving(false);
+    }
+  }
 
   if (preview) {
     return <div className={styles.workspace}>
       <div className="d-flex justify-content-between align-items-center gap-2 mb-3">
         <div><p className="lms-eyebrow mb-1">STUDENT PREVIEW</p><h3 className="h5 mb-0">{title}</h3></div>
-        <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => setPreview(false)}>← Back to builder</button>
+        <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => previewOnly ? onClose() : setPreview(false)}>
+          {previewOnly ? "Close preview" : "← Back to builder"}
+        </button>
       </div>
-      <QuizStudentTemplate title={title} questions={questions} settings={settings} onExit={() => setPreview(false)} />
+      <QuizStudentTemplate title={title} questions={questions} settings={settings} onExit={() => previewOnly ? onClose() : setPreview(false)} />
     </div>;
   }
 
@@ -244,18 +289,22 @@ export function QuizBuilderWorkspace({
       <div className="lms-studio-shell">
         <div className="lms-studio-header">
           <div>
-            <p className="lms-eyebrow mb-1">QUIZ STUDIO · BUILDER</p>
+            <p className="lms-eyebrow mb-1">{isEditing ? "EDIT QUIZ" : "CREATE QUIZ"}</p>
             <h3 className="h5 mb-0">{title || "Untitled quiz"}</h3>
             <small className="text-secondary">{questions.length} question(s) · {questionPoints.toFixed(1)} total points</small>
           </div>
           <div className="d-flex gap-2 flex-wrap">
-            <button type="button" className="btn btn-outline-secondary btn-sm" onClick={onClose}>Close studio</button>
-            <button type="button" className="btn btn-primary btn-sm" disabled={!questions.length || questions.some(question => !question.prompt.trim())}
-              onClick={() => setPreview(true)}>Preview student view →</button>
+            <button type="button" className="btn btn-outline-secondary btn-sm" onClick={onClose} disabled={saving}>Close editor</button>
+            <button type="button" className="btn btn-outline-primary btn-sm" onClick={() => setPreview(true)}
+              disabled={!questions.length || questions.some(question => !question.prompt.trim())}>Preview student view →</button>
+            <button type="button" className="btn btn-outline-primary btn-sm" disabled={saving || !questions.length || questions.some(question => !question.prompt.trim())}
+              onClick={() => void save(false)}>{saving ? "Saving…" : "Save draft"}</button>
+            <button type="button" className="btn btn-primary btn-sm" disabled={saving || !questions.length || questions.some(question => !question.prompt.trim())}
+              onClick={() => void save(true)}>{saving ? "Saving…" : "Publish quiz"}</button>
           </div>
         </div>
         <WorkspacePreviewNotice>
-          You can configure and preview all question types here. This first UI foundation is session-only; the existing SAGA API still saves and grades its current multiple-choice, true/false, short-answer, and essay format. Advanced question data is not submitted to the official gradebook yet.
+          Quiz settings and answer keys are saved through the teacher-only LMS API. Objective answers are scored by the server, while short-answer and essay responses remain pending instructor review.
         </WorkspacePreviewNotice>
         <div className="lms-studio-grid">
           <section className="d-grid gap-3" aria-label="Quiz questions">
@@ -265,12 +314,9 @@ export function QuizBuilderWorkspace({
                 onRemove={() => setQuestions(current => current.filter(item => item.id !== question.id))} />
             ))}
             <div className="d-flex flex-wrap gap-2">
-              <select className="form-select" style={{ maxWidth: 260 }} value={nextType} onChange={event => setNextType(event.target.value as QuizQuestionType)}>
-                {QUIZ_QUESTION_TYPES.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}
-              </select>
               <button type="button" className="btn btn-outline-primary" disabled={questions.length >= 50}
-                onClick={() => setQuestions(current => [...current, { ...createEmptyQuestion(nextType, current.length + 1), id: "question-" + crypto.randomUUID() }])}>
-                + Add question
+                onClick={() => setQuestions(current => [...current, { ...createEmptyQuestion("SINGLE_CHOICE", current.length + 1), id: "question-" + crypto.randomUUID() }])}>
+                Add Question
               </button>
             </div>
           </section>
@@ -342,6 +388,9 @@ export function QuizBuilderWorkspace({
           </aside>
         </div>
       </div>
+      <FeedbackDialog open={Boolean(dialog)} variant={dialog?.variant ?? "error"}
+        title={dialog?.title ?? ""} message={dialog?.message ?? ""}
+        onClose={() => setDialog(null)} />
     </div>
   );
 }
