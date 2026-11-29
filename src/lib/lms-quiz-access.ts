@@ -17,7 +17,8 @@ export async function findPublishedStudentQuiz(quizId: string, student: LmsStude
             include: {
               subject: { select: { id: true, schoolId: true, gradeStatus: true } }
             }
-          }
+          },
+          assessment: { select: { id: true, maxScore: true } }
         }
       },
       questions: { orderBy: [{ orderIndex: "asc" }, { id: "asc" }] }
