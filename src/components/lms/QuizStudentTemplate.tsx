@@ -281,7 +281,8 @@ export function QuizSummary({
           {score.passed ? "Passed" : "Not passed"}
         </span>
         <h2 className="h4 mt-2 mb-1" id="lms-quiz-results-title">Your quiz results</h2>
-        <p className="text-secondary mb-3">Passing score: {score.passed ? "achieved" : "not yet achieved"}</p>
+        <p className="text-secondary mb-2">Passing score: {score.passed ? "achieved" : "not yet achieved"}</p>
+        {attemptsLabel && <p className="small text-secondary mb-3">{attemptsLabel}</p>}
         <div className="lms-result-gauge" style={{ "--score-angle": (score.percentage * 3.6) + "deg" } as CSSProperties}>
           <strong>{score.percentage}%</strong>
         </div>
@@ -313,7 +314,10 @@ export function QuizSummary({
           </details>;
         })}
       </div>
-      {onClose && <div className="text-end mt-4"><button type="button" className="btn btn-primary" onClick={onClose}>Close results</button></div>}
+      {(onRetry || onClose) && <div className="d-flex flex-wrap justify-content-end gap-2 mt-4">
+        {onRetry && <button type="button" className="btn btn-outline-primary" onClick={onRetry}>Retry quiz</button>}
+        {onClose && <button type="button" className="btn btn-primary" onClick={onClose}>Close results</button>}
+      </div>}
     </section>
   );
 }
@@ -331,13 +335,14 @@ export function QuizStudentTemplate({
   settings: QuizSettings;
   onExit?: () => void;
 }) {
+  const [attemptNumber, setAttemptNumber] = useState(1);
   const preparedQuestions = useMemo(() => {
     let current = settings.questionPoolSize && settings.questionPoolSize < questions.length
       ? drawQuestionPool(questions, settings.questionPoolSize)
       : [...questions];
     if (settings.randomizeQuestions && !settings.questionPoolSize) current = shuffleArray(current);
     return settings.shuffleChoices ? current.map(question => shuffleQuizChoices(question)) : current;
-  }, [questions, settings.questionPoolSize, settings.randomizeQuestions, settings.shuffleChoices]);
+  }, [questions, settings.questionPoolSize, settings.randomizeQuestions, settings.shuffleChoices, attemptNumber]);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [answers, setAnswers] = useState<QuizAnswerMap>({});
   const [result, setResult] = useState<QuizScore | null>(null);
@@ -346,6 +351,15 @@ export function QuizStudentTemplate({
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const startedAt = useRef(Date.now());
   const submitRef = useRef<() => void>(() => undefined);
+  const retry = useCallback(() => {
+    setAttemptNumber(current => current + 1);
+    setAnswers({});
+    setCurrentIndex(0);
+    setResult(null);
+    setElapsedSeconds(0);
+    setRemainingSeconds(settings.timeLimitSeconds ?? 0);
+    startedAt.current = Date.now();
+  }, [settings.timeLimitSeconds]);
 
   const submit = useCallback(() => {
     setResult(scoreQuiz(preparedQuestions, answers, settings.passPercent, settings.partialCredit, settings.defaultNegativeMarking));
@@ -377,7 +391,9 @@ export function QuizStudentTemplate({
 
   if (result) {
     return <div className={styles.workspace}>
-      <QuizSummary questions={preparedQuestions} answers={answers} score={result} elapsedSeconds={elapsedSeconds} onClose={onExit} />
+      <QuizSummary questions={preparedQuestions} answers={answers} score={result} elapsedSeconds={elapsedSeconds}
+        onClose={onExit} onRetry={attemptNumber < settings.maxAttempts ? retry : undefined}
+        attemptsLabel={"Attempt " + attemptNumber + " of " + settings.maxAttempts} />
     </div>;
   }
 
