@@ -3,11 +3,14 @@ import assert from "node:assert/strict";
 import {
   assertQuizAttemptAvailable,
   buildStudentQuestionPayload,
+  canAnswerQuestionAtIndex,
+  createLmsQuizRuntimeSettings,
   gradeLmsQuestion,
   isQuizTimeLimitExpired,
   gradeLmsQuiz,
   makeAttemptChoiceOrders,
   makeAttemptQuestionOrder,
+  resolveLmsQuizRuntimeSettings,
   validateQuizQuestion,
   validateQuizSettings
 } from "../lib/lms-quiz-engine.ts";
@@ -177,4 +180,41 @@ test("server timeout is derived from the stored start timestamp", () => {
   assert.equal(isQuizTimeLimitExpired(startedAt, 10, new Date("2026-11-29T10:09:59.000Z")), false);
   assert.equal(isQuizTimeLimitExpired(startedAt, 10, new Date("2026-11-29T10:10:01.000Z")), true);
   assert.equal(isQuizTimeLimitExpired(startedAt, null, new Date("2026-11-29T12:00:00.000Z")), false);
+});
+
+test("non-backtracking navigation permits only the current and next question", () => {
+  assert.equal(canAnswerQuestionAtIndex(0, 0, true), true);
+  assert.equal(canAnswerQuestionAtIndex(1, 0, true), true);
+  assert.equal(canAnswerQuestionAtIndex(2, 0, true), false);
+  assert.equal(canAnswerQuestionAtIndex(0, 1, true), false);
+  assert.equal(canAnswerQuestionAtIndex(0, 4, false), true);
+});
+
+test("attempt runtime settings remain immutable when quiz settings change", () => {
+  const original = createLmsQuizRuntimeSettings({
+    timeLimitMinutes: 20,
+    hideTimer: true,
+    displayMode: "SINGLE",
+    preventBacktracking: true,
+    randomizeQuestions: true,
+    shuffleChoices: true,
+    questionPoolSize: 8,
+    feedbackMode: "INSTANT",
+    passThresholdPercent: 85,
+    partialCredit: false,
+    maxAttempts: 2,
+    negativeMarkingFactor: 0.25
+  });
+  const editedQuizFallback = createLmsQuizRuntimeSettings({
+    ...original,
+    timeLimitMinutes: 45,
+    feedbackMode: "DEFAULT",
+    partialCredit: true,
+    negativeMarkingFactor: 0
+  });
+  const restored = resolveLmsQuizRuntimeSettings(original, editedQuizFallback);
+  assert.equal(restored.timeLimitMinutes, 20);
+  assert.equal(restored.feedbackMode, "INSTANT");
+  assert.equal(restored.partialCredit, false);
+  assert.equal(restored.negativeMarkingFactor, 0.25);
 });
