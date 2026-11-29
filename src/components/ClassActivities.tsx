@@ -5,6 +5,9 @@ import { FormEvent, useEffect, useRef, useState } from "react";
 import { StudentR2Uploader } from "@/components/StudentR2Uploader";
 import { TeacherSubmissionViewer } from "@/components/TeacherSubmissionViewer";
 import { ActivityRichEditor } from "@/components/ActivityRichEditor";
+import { AddActivityModal } from "@/components/lms/AddActivityModal";
+import { QuizBuilderWorkspace } from "@/components/lms/QuizBuilderWorkspace";
+import { LessonEditorWorkspace } from "@/components/lms/LessonEditorWorkspace";
 import { activitiesExplorationOnly, activitiesPublishEnabled, activitiesReadOnly, activitiesStudentReadOnly } from "@/lib/activity-feature-flags.client";
 
 type ClassInfo = { id: string; code: string; title: string; term: string; academicYear: string; gradeStatus: string; teacher: { fullName: string } };
@@ -88,6 +91,8 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
   const [activitySearch, setActivitySearch] = useState("");
   const [activityStatus, setActivityStatus] = useState("ALL");
   const [choosing, setChoosing] = useState(false);
+  const [quizStudioOpen, setQuizStudioOpen] = useState(false);
+  const [lessonStudioOpen, setLessonStudioOpen] = useState(false);
   const [draft, setDraft] = useState(baseDraft);
   const [editing, setEditing] = useState<string | null>(null);
   const [useBank, setUseBank] = useState(false);
@@ -190,6 +195,8 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
 
   function edit(activity?: Activity, kind = baseDraft.kind) {
     setChoosing(false);
+    setQuizStudioOpen(false);
+    setLessonStudioOpen(false);
     setFailure("");
     setEditing(activity?.id ?? null);
     const questions = activity?.questions ?? [];
@@ -347,15 +354,37 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
       message={lockNotice} onClose={() => setLockNoticeOpen(false)}
       actionLabel={locked && onOpenFinalGrades ? "Open Final grades & submit" : undefined}
       onAction={locked ? onOpenFinalGrades : undefined} dismissLabel="Close" />
-    {choosing && !featureReadOnly && <section aria-label="Choose an activity type" className="border rounded p-3 mb-3">
-      <h3 className="h6">Choose an activity type</h3>
-      <div className="row g-2">{(["ASSIGNMENT", "QUIZ", "RESOURCE", "LESSON"] as const).map(kind =>
-        <div className="col-12 col-md-4" key={kind}><button type="button" className="btn btn-outline-primary text-start w-100 h-100" disabled={disabled} onClick={() => edit(undefined, kind)}>
-          <strong>{activityLabels[kind]}</strong><small className="d-block">{activityDescriptions[kind]}</small>
-        </button></div>)}</div>
-    </section>}
+    <AddActivityModal open={choosing && !featureReadOnly} disabled={disabled}
+      onClose={() => setChoosing(false)} onSelect={kind => edit(undefined, kind)} />
     {formOpen && !featureReadOnly && <form className="border rounded p-3 mb-3 d-grid gap-3" onSubmit={saveDraft}>
       <h3 className="h6 mb-0">{editing ? "Edit" : "New"} {activityLabels[draft.kind].toLowerCase()}</h3>
+      {draft.kind === "QUIZ" && <div className="lms-builder-preview d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div><strong className="d-block">Quiz Studio</strong><small className="text-secondary">Explore the expanded question engine and student assessment layout.</small></div>
+        <button type="button" className="btn btn-sm btn-outline-primary" onClick={() => setQuizStudioOpen(value => !value)}>
+          {quizStudioOpen ? "Close Quiz Studio" : "Open Quiz Studio preview"}
+        </button>
+      </div>}
+      {draft.kind === "QUIZ" && quizStudioOpen && <QuizBuilderWorkspace title={draft.title || "Quiz preview"} onClose={() => setQuizStudioOpen(false)} />}
+      {draft.kind === "LESSON" && <div className="lms-builder-preview d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div><strong className="d-block">Lesson Studio</strong><small className="text-secondary">Explore the rich lesson creator and distraction-free student reader.</small></div>
+        <button type="button" className="btn btn-sm btn-outline-primary" onClick={() => setLessonStudioOpen(value => !value)}>
+          {lessonStudioOpen ? "Close Lesson Studio" : "Open Lesson Studio preview"}
+        </button>
+      </div>}
+      {draft.kind === "LESSON" && lessonStudioOpen && <LessonEditorWorkspace
+        title={draft.title || "New lesson"}
+        onClose={() => setLessonStudioOpen(false)}
+        onApply={lesson => {
+          setDraft(current => ({
+            ...current,
+            title: lesson.title,
+            lessonPages: current.lessonPages.map((page, index) => index === 0
+              ? { ...page, title: lesson.title, content: lesson.body }
+              : page)
+          }));
+          setLessonStudioOpen(false);
+        }}
+      />}
       <fieldset className="d-grid gap-2"><legend className="h6">General</legend>
       <label>Title<input className="form-control" value={draft.title} onChange={event => setDraft({ ...draft, title: event.target.value })} maxLength={120} required/></label>
       <label>Topic or lesson<input className="form-control" maxLength={100} value={draft.topic} onChange={event => setDraft({ ...draft, topic: event.target.value })}/></label>
