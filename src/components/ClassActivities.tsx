@@ -652,6 +652,76 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
       onAction={locked ? onOpenFinalGrades : undefined} dismissLabel="Close" />
     <AddActivityModal open={choosing && !featureReadOnly} disabled={disabled}
       onClose={() => setChoosing(false)} onSelect={kind => edit(undefined, kind)} />
+    {lmsModules.length > 0 && <section className="border rounded p-3 mb-3">
+      <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <div><h3 className="h6 mb-0">Course modules</h3><small className="text-secondary">Persisted lessons and quizzes in this class.</small></div>
+        <span className="small text-secondary">{lmsModules.reduce((sum, module) => sum + module.activities.length, 0)} item(s)</span>
+      </div>
+      <div className="d-grid gap-3">
+        {lmsModules.map(module => <section key={module.id}>
+          <strong className="d-block mb-2">{module.title}</strong>
+          <div className="list-group">
+            {module.activities.map(activity => {
+              const pending = activity.quiz?.attempts.filter(attempt => attempt.status === "NEEDS_MANUAL_GRADING") ?? [];
+              return <div key={activity.id} className="list-group-item">
+                <div className="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                  <div className="min-width-0">
+                    <strong className="d-block">{activity.title}</strong>
+                    <small className="text-secondary">
+                      {activity.type === "QUIZ" ? "Quiz" : "Lesson"} · {activity.isPublished ? "Published" : "Draft"}
+                      {activity.quiz ? " · " + activity.quiz.questions.length + " question(s)" : ""}
+                    </small>
+                  </div>
+                  {!activity.isPublished && <button type="button" className="btn btn-sm btn-outline-primary"
+                    disabled={disabled} onClick={() => editLmsDraft(activity, module.title)}>Edit draft</button>}
+                </div>
+                {pending.length > 0 && <div className="d-grid gap-1 mt-2">
+                  {pending.map(attempt => <div key={attempt.id} className="d-flex flex-wrap justify-content-between align-items-center gap-2 small">
+                    <span>{attempt.student.fullName} · Attempt {attempt.attemptNumber} · Awaiting written-answer review</span>
+                    <button type="button" className="btn btn-sm btn-outline-warning"
+                      disabled={disabled} onClick={() => openManualGrading(activity, attempt)}>Grade written answers</button>
+                  </div>)}
+                </div>}
+              </div>;
+            })}
+          </div>
+        </section>)}
+      </div>
+    </section>}
+    {manualGrading && <form className="border rounded p-3 mb-3 d-grid gap-3" onSubmit={submitManualGrading}>
+      <div className="d-flex flex-wrap justify-content-between align-items-start gap-2">
+        <div><h3 className="h6 mb-1">Review written answers</h3>
+          <p className="small text-secondary mb-0">{manualGrading.activityTitle} · {manualGrading.attempt.student.fullName} · Attempt {manualGrading.attempt.attemptNumber}</p>
+        </div>
+        <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => setManualGrading(null)} disabled={busy}>Close</button>
+      </div>
+      {manualGrading.questions.map(question => {
+        const response = manualGrading.attempt.responses.find(item => item.questionId === question.id);
+        return <section className="border rounded p-3 d-grid gap-2" key={question.id}>
+          <div><strong>{question.prompt}</strong><small className="d-block text-secondary">{question.questionType === "ESSAY" ? "Essay" : "Short answer"} · {question.points} max points</small></div>
+          <div className="rounded p-2 bg-body-tertiary">
+            <small className="text-secondary d-block mb-1">Student response</small>
+            <div className="text-break" style={{ whiteSpace: "pre-wrap" }}>{responseText(response?.studentAnswerJson)}</div>
+          </div>
+          <label className="form-label mb-0">Points earned
+            <input className="form-control" type="number" min="0" max={question.points} step="0.01"
+              required value={manualScores[question.id] ?? ""}
+              onChange={event => setManualScores(current => ({ ...current, [question.id]: event.target.value }))} />
+          </label>
+          <label className="form-label mb-0">Feedback for this response
+            <textarea className="form-control" rows={2} maxLength={4000}
+              value={manualFeedback[question.id] ?? ""}
+              onChange={event => setManualFeedback(current => ({ ...current, [question.id]: event.target.value }))} />
+          </label>
+        </section>;
+      })}
+      <div className="d-flex flex-wrap justify-content-end gap-2">
+        <button type="button" className="btn btn-outline-secondary" disabled={busy} onClick={() => setManualGrading(null)}>Cancel</button>
+        <button type="submit" className="btn btn-primary" disabled={busy}>
+          {busy ? "Saving grades…" : "Finalize written grades"}
+        </button>
+      </div>
+    </form>}
     {formOpen && !featureReadOnly && <form className="border rounded p-3 mb-3 d-grid gap-3" onSubmit={saveDraft}>
       <h3 className="h6 mb-0">{editing ? "Edit" : "New"} {activityLabels[draft.kind].toLowerCase()}</h3>
       {draft.kind === "QUIZ" && <div className="lms-builder-preview d-flex flex-wrap justify-content-between align-items-center gap-2">
