@@ -462,12 +462,18 @@ export function QuizStudentTemplate({
     setServerSaving(true);
     setServerDialog(null);
     try {
-      // A no-backtracking attempt may resume after its earlier answers have been saved.
-      // Continue from the server checkpoint instead of attempting to rewrite earlier indexes.
-      const firstIndex = serverAttempt.preventBacktracking ? highestSavedIndex.current : 0;
-      for (let index = firstIndex; index < preparedQuestions.length; index += 1) {
-        const question = preparedQuestions[index];
-        await saveServerAnswer(question.id, answers[question.id] ?? emptyServerAnswer(question));
+      // Once the timer reaches zero, the server rejects further answer writes.
+      // Submit the attempt ID directly; the server grades saved answers and treats
+      // unanswered questions as blank.
+      const timedOut = settings.timeLimitSeconds !== null && remainingSeconds <= 0;
+      if (!timedOut) {
+        // A no-backtracking attempt may resume after earlier answers have been saved.
+        // Continue from the server checkpoint rather than rewriting earlier indexes.
+        const firstIndex = serverAttempt.preventBacktracking ? highestSavedIndex.current : 0;
+        for (let index = firstIndex; index < preparedQuestions.length; index += 1) {
+          const question = preparedQuestions[index];
+          await saveServerAnswer(question.id, answers[question.id] ?? emptyServerAnswer(question));
+        }
       }
       const submitted = await serverAttempt.onSubmit();
       setServerSubmission(submitted);
@@ -477,7 +483,7 @@ export function QuizStudentTemplate({
       setServerSaving(false);
     }
   }, [serverAttempt, serverSaving, serverSubmission, preparedQuestions, answers, settings.passPercent,
-    settings.partialCredit, settings.defaultNegativeMarking, saveServerAnswer]);
+    settings.partialCredit, settings.defaultNegativeMarking, remainingSeconds, saveServerAnswer]);
 
   useEffect(() => {
     submitRef.current = () => { void submit(); };
