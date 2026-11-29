@@ -88,6 +88,15 @@ export async function GET(request: Request) {
                 where: { studentId: student.id },
                 take: 1,
                 select: { id: true, isCompleted: true, completedAt: true, lastScrollPosition: true }
+              },
+              prerequisite: {
+                include: {
+                  progress: {
+                    where: { studentId: student.id },
+                    take: 1,
+                    select: { isCompleted: true }
+                  }
+                }
               }
             }
           }
@@ -123,38 +132,44 @@ export async function GET(request: Request) {
           scorePercent: (module.subject.isPublished || activity.practice) ? attempt.scorePercent : null
         }))
       } : null,
-      lesson: activity.lesson ? {
-        id: activity.lesson.id,
-        title: activity.title,
-        slug: activity.title.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""),
-        moduleId: module.id,
-        orderIndex: activity.orderIndex,
-        body: sanitizeLessonHtml(activity.lesson.content),
-        estimatedReadMinutes: estimateReadMinutes(activity.lesson.content),
-        media: activity.lesson.videoType && activity.lesson.videoUrl ? {
-          sourceType: activity.lesson.videoType,
-          sourceUrl: activity.lesson.videoUrl,
-          durationSeconds: activity.lesson.videoDuration,
-          posterUrl: activity.lesson.videoPosterUrl ?? ""
-        } : null,
-        attachments: activity.lesson.attachments.map(file => ({
-          id: file.id,
-          name: file.fileName,
-          url: file.storageProvider === "CLOUDFLARE_R2"
-            ? "/api/lms/lesson-attachments/" + encodeURIComponent(file.id) + "/download"
-            : file.fileUrl ?? "",
-          fileKey: null,
-          storageProvider: file.storageProvider,
-          fileType: file.fileType,
-          sizeBytes: Number(file.fileSize),
-          extension: file.fileName.split(".").pop()?.toLowerCase() ?? ""
-        })),
-        isPreview: activity.lesson.isPreview,
-        isLocked: activity.lesson.isLocked,
-        prerequisiteLessonId: activity.lesson.prerequisiteId,
-        completionTrigger: activity.lesson.completionTrigger,
-        progress: activity.lesson.progress[0] ?? null
-      } : null
+      lesson: activity.lesson ? (() => {
+        const prerequisiteCompleted = !!activity.lesson.prerequisite?.progress[0]?.isCompleted;
+        const isLocked = activity.lesson.isLocked &&
+          (!activity.lesson.prerequisiteId || !prerequisiteCompleted);
+        return {
+          id: activity.lesson.id,
+          title: activity.title,
+          slug: activity.title.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""),
+          moduleId: module.id,
+          orderIndex: activity.orderIndex,
+          // Never return the body, media, or attachments for a locked lesson.
+          body: isLocked ? "" : sanitizeLessonHtml(activity.lesson.content),
+          estimatedReadMinutes: isLocked ? 0 : estimateReadMinutes(activity.lesson.content),
+          media: !isLocked && activity.lesson.videoType && activity.lesson.videoUrl ? {
+            sourceType: activity.lesson.videoType,
+            sourceUrl: activity.lesson.videoUrl,
+            durationSeconds: activity.lesson.videoDuration,
+            posterUrl: activity.lesson.videoPosterUrl ?? ""
+          } : null,
+          attachments: isLocked ? [] : activity.lesson.attachments.map(file => ({
+            id: file.id,
+            name: file.fileName,
+            url: file.storageProvider === "CLOUDFLARE_R2"
+              ? "/api/lms/lesson-attachments/" + encodeURIComponent(file.id) + "/download"
+              : file.fileUrl ?? "",
+            fileKey: null,
+            storageProvider: file.storageProvider,
+            fileType: file.fileType,
+            sizeBytes: Number(file.fileSize),
+            extension: file.fileName.split(".").pop()?.toLowerCase() ?? ""
+          })),
+          isPreview: activity.lesson.isPreview,
+          isLocked,
+          prerequisiteLessonId: activity.lesson.prerequisiteId,
+          completionTrigger: activity.lesson.completionTrigger,
+          progress: activity.lesson.progress[0] ?? null
+        };
+      })() : null
     }))
   }));
 
