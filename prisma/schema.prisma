@@ -748,6 +748,7 @@ model LmsQuizAttempt {
   status            LmsQuizAttemptStatus  @default(IN_PROGRESS)
   isLate            Boolean               @default(false)
   questionOrder     Json?
+  questionSnapshot  Json?
   choiceOrders      Json?
   lastQuestionIndex Int                   @default(0)
   createdAt         DateTime              @default(now())
