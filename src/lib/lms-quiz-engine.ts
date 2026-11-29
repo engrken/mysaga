@@ -139,7 +139,15 @@ export function validateQuizQuestion(question: LmsQuestionRecord) {
   if (!Number.isFinite(question.points) || question.points <= 0 || question.points > 100000) {
     throw new LmsQuizEngineError("A quiz question has an invalid point value.", 500);
   }
+  if (!question.prompt.trim() || question.prompt.length > 12000) {
+    throw new LmsQuizEngineError("A quiz question has an empty or oversized prompt.", 500);
+  }
   const config = recordConfig(question.configJson);
+  if (config.negativeMarking !== undefined &&
+      (typeof config.negativeMarking !== "number" || !Number.isFinite(config.negativeMarking) ||
+        config.negativeMarking < 0 || config.negativeMarking > 1000)) {
+    throw new LmsQuizEngineError("A question has an invalid negative-marking override.", 500);
+  }
   switch (question.questionType as LmsQuestionType) {
     case "SINGLE_CHOICE":
     case "MULTIPLE_CHOICE":
@@ -331,7 +339,13 @@ export function gradeLmsQuestion(
     };
   }
 
-  const deduction = question.points * Math.max(0, Math.min(1, negativeMarkingFactor));
+  if (!Number.isFinite(negativeMarkingFactor) || negativeMarkingFactor < 0 || negativeMarkingFactor > 1) {
+    throw new LmsQuizEngineError("Quiz negative-marking factor must be between 0 and 1.", 500);
+  }
+  const configuredDeduction = config.negativeMarking;
+  const deduction = typeof configuredDeduction === "number"
+    ? configuredDeduction
+    : question.points * negativeMarkingFactor;
   let earned = 0;
   let correct = false;
   switch (question.questionType as LmsQuestionType) {
@@ -360,8 +374,7 @@ export function gradeLmsQuestion(
       const values = answer as string[];
       const matches = fillConfig.correctAnswers.filter((expected, index) =>
         normalizeText(values[index] ?? "", !!fillConfig.caseSensitive) === normalizeText(expected, !!fillConfig.caseSensitive)).length;
-      const wrong = values.filter((value, index) => value.trim() && normalizeText(value, !!fillConfig.caseSensitive) !==
-        normalizeText(fillConfig.correctAnswers[index] ?? "", !!fillConfig.caseSensitive)).length;
+      const wrong = fillConfig.correctAnswers.length - matches;
       correct = matches === fillConfig.correctAnswers.length;
       earned = partialCredit
         ? (matches / fillConfig.correctAnswers.length) * question.points - wrong * deduction
@@ -373,8 +386,7 @@ export function gradeLmsQuestion(
       const pairs = answer as Record<string, string>;
       const entries = Object.entries(matchingConfig.correctPairs);
       const matches = entries.filter(([leftId, rightId]) => pairs[leftId] === rightId).length;
-      const wrong = Object.entries(pairs).filter(([leftId, rightId]) =>
-        rightId && matchingConfig.correctPairs[leftId] !== rightId).length;
+      const wrong = entries.length - matches;
       correct = matches === entries.length;
       earned = partialCredit
         ? (entries.length ? matches / entries.length : 0) * question.points - wrong * deduction
@@ -404,9 +416,10 @@ export function gradeLmsQuestion(
         return true;
       }).length;
       const wrong = remaining.length;
-      correct = matches === imageConfig.markers.length && wrong === 0;
+      correct = matches === imageConfig.markers.length;
+      const missedTargets = imageConfig.markers.length - matches;
       earned = partialCredit
-        ? (imageConfig.markers.length ? matches / imageConfig.markers.length : 0) * question.points - wrong * deduction
+        ? (imageConfig.markers.length ? matches / imageConfig.markers.length : 0) * question.points - missedTargets * deduction
         : correct ? question.points : -deduction;
       break;
     }
