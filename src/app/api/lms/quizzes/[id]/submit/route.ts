@@ -3,7 +3,7 @@ import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { activitiesExplorationOnly, assertActivitiesWritable } from "@/lib/activity-feature-flags";
-import { gradeLmsQuiz, isQuizTimeLimitExpired, LmsQuizEngineError, resolveLmsQuizRuntimeSettings, type LmsQuestionRecord } from "@/lib/lms-quiz-engine";
+import { aggregateLmsQuizScore, gradeLmsQuiz, isQuizTimeLimitExpired, LmsQuizEngineError, resolveLmsQuizRuntimeSettings, type LmsQuestionRecord } from "@/lib/lms-quiz-engine";
 import { findPublishedStudentQuiz } from "@/lib/lms-quiz-access";
 
 export const dynamic = "force-dynamic";
@@ -177,6 +177,20 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       // The LMS engine owns the authoritative raw points. Write those raw points
       // into the linked SAGA assessment only after all objective items are final.
       if (!grade.needsManualGrading && !currentActivity.practice && currentActivity.assessmentId) {
+        const completedAttempts = await tx.lmsQuizAttempt.findMany({
+          where: {
+            quizId: access.quiz.id,
+            studentId: student.id,
+            enrollmentId: access.enrollment.id,
+            status: "SUBMITTED"
+          },
+          orderBy: { attemptNumber: "asc" },
+          select: { scoreRaw: true }
+        });
+        const gradebookRawTotal = aggregateLmsQuizScore(
+          completedAttempts.map(row => row.scoreRaw ?? 0),
+          access.quiz.gradingMethod
+        );
         await tx.score.upsert({
           where: { enrollmentId_assessmentId: {
             enrollmentId: access.enrollment.id,
@@ -185,9 +199,9 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
           create: {
             enrollmentId: access.enrollment.id,
             assessmentId: currentActivity.assessmentId,
-            points: grade.scoreRaw
+            points: gradebookRawTotal
           },
-          update: { points: grade.scoreRaw, remark: null }
+          update: { points: gradebookRawTotal, remark: null }
         });
       }
       return { attempt: updated, manualQuestionCount: grade.manualQuestionCount };
