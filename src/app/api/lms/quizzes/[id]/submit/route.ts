@@ -69,6 +69,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
         questionPoolSize: access.quiz.questionPoolSize,
         feedbackMode: access.quiz.feedbackMode,
         passThresholdPercent: access.quiz.passThresholdPercent,
+        partialCredit: access.quiz.partialCredit,
         maxAttempts: access.quiz.maxAttempts,
         negativeMarkingFactor: access.quiz.negativeMarkingFactor
       });
@@ -91,7 +92,8 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
         questions,
         answers,
         runtimeSettings.passThresholdPercent,
-        runtimeSettings.negativeMarkingFactor
+        runtimeSettings.negativeMarkingFactor,
+        runtimeSettings.partialCredit
       );
       const now = new Date();
       const isLate = isQuizTimeLimitExpired(attempt.startedAt, runtimeSettings.timeLimitMinutes, now);
