@@ -4,8 +4,11 @@
     "date": "2026-11-29",
     "kind": "feature",
     "changes": [
-      "Connected Quiz Studio and Lesson Studio to persisted class LMS modules and APIs; added private R2 and Google Drive lesson attachments, student lesson and server-graded quiz workflows, saved attempts and progress, instructor review for written answers, and SAGA gradebook raw-score synchronization using configurable attempt policies."
-    ]
+      "Connected Quiz Studio and Lesson Studio to persisted class LMS modules and APIs, including private R2 and Google Drive lesson attachments, student lesson and server-graded quiz workflows, saved attempts and progress, instructor review for written answers, and SAGA gradebook raw-score synchronization.",
+      "Added activity-type-specific validation so Quiz total-score rules apply only to quizzes, while lessons validate their own title, content, media, and attachment metadata.",
+      "Introduced a dedicated full-screen Studio canvas for Quiz and Lesson authoring, streamlined the Learning chooser and class workspace labels, and simplified public release notes to executive summaries."
+    ],
+    "deploymentBuildId": null
   },
   {
     "version": "0.20.0-beta.1",
@@ -14,23 +17,26 @@
     "changes": [
       "Added persistent LMS modules, activities, lessons, lesson attachments and progress, configurable quizzes, eleven typed question formats, quiz attempts and responses through an additive Prisma migration.",
       "Added server-authoritative quiz attempt creation/resume, per-question answer persistence, instant feedback, time-limit enforcement, attempt caps, randomized question/choice snapshots, backtracking restrictions, objective grading, fractional credit, negative marking, and pending manual grading for written responses."
-    ]
+    ],
+    "deploymentBuildId": null
   },
   {
     "version": "0.19.0-beta.1",
     "date": "2026-11-29",
     "kind": "feature",
     "changes": [
-      "Introduced the first Quiz Studio and Lesson Studio UI foundations in Class Activities: eleven quiz question types, delivery and scoring controls, interactive student preview/results, lesson authoring tabs, video and attachment setup, access/completion settings, and a distraction-free course reader. Advanced Studio settings remain preview-only until the activity API and grading persistence are extended."
-    ]
+      "Introduced the first Quiz Studio and Lesson Studio UI foundations in Class Learning: eleven quiz question types, delivery and scoring controls, interactive student preview/results, lesson authoring tabs, video and attachment setup, access/completion settings, and a distraction-free course reader. Advanced Studio settings remain preview-only until the activity API and grading persistence are extended."
+    ],
+    "deploymentBuildId": null
   },
   {
     "version": "0.18.0-beta.2",
     "date": "2026-11-29",
     "kind": "fix",
     "changes": [
-      "Clarified the class grade-submission lock in the Activities workspace with a persistent explanation and a direct route to Recall grades; simplified activity filters and kept title/topic search collapsed until a class has more than eight activities."
-    ]
+      "Clarified the class grade-submission lock in the Learning workspace with a persistent explanation and a direct route to Recall grades; simplified activity filters and kept title/topic search collapsed until a class has more than eight activities."
+    ],
+    "deploymentBuildId": null
   },
   {
     "version": "0.18.0-beta.1",
@@ -38,16 +44,18 @@
     "kind": "feature",
     "changes": [
       "Added teacher-controlled Activity publication: publish immediately, schedule a future Manila-time release, or change a pending schedule. Scheduled Activities and their assignment upload/download endpoints remain hidden from students until publication, with the student feed refreshing at the scheduled time."
-    ]
+    ],
+    "deploymentBuildId": null
   },
   {
     "version": "0.17.0-beta.1",
     "date": "2026-11-29",
     "kind": "feature",
     "changes": [
-      "Improved Class Activities with rich instructions, activity and question-bank search, and more reliable quiz short-answer grading.",
+      "Improved Class Learning with rich instructions, learning-item and question-bank search, and more reliable quiz short-answer grading.",
       "Hardened assignment files with private Cloudflare R2 objects, tenant-scoped authenticated downloads, and a more reliable multi-file student submission workflow."
-    ]
+    ],
+    "deploymentBuildId": null
   },
   {
     "version": "0.16.0-beta.1",
@@ -58,7 +66,8 @@
       "Improved mobile navigation behavior and accessibility with expanded-state semantics, a clear close interaction, and automatic dismissal after selecting a destination (implementation and compatibility refinements: PRs #142–#144).",
       "Preserved the existing desktop top-navigation experience and My Classes expand/collapse interaction (PR #142).",
       "Fixed the account-identity navigation markup compatibility issue and corrected the JSX syntax error that blocked the optimized Vercel production build (PRs #143–#145)."
-    ]
+    ],
+    "deploymentBuildId": null
   },
   {
     "version": "0.15.0-beta.1",
@@ -68,7 +77,8 @@
       "Added a standalone class bulletin board: teachers can draft, publish, schedule, pin, expire, edit, and archive formal class announcements from each class workspace.",
       "Added a compiled student Announcements feed gathering currently published notices from all enrolled classes, with class filters and per-student read receipts.",
       "Kept SAGA Announcements independent from Google Chat, which remains the separate real-time classroom messaging integration."
-    ]
+    ],
+    "deploymentBuildId": null
   },
   {
     "version": "0.14.0-beta.3",
@@ -76,7 +86,8 @@
     "kind": "improvement",
     "changes": [
       "Added Student Roster filters for program, year level, and section in tenant management."
-    ]
+    ],
+    "deploymentBuildId": null
   },
   {
     "version": "0.14.0-beta.2",
@@ -84,7 +95,8 @@
     "kind": "improvement",
     "changes": [
       "Made Class ID optional when creating or editing a class; duplicate checks still apply when an ID is entered."
-    ]
+    ],
+    "deploymentBuildId": null
   },
   {
     "version": "0.14.0-beta.1",
@@ -94,7 +106,8 @@
       "Added structured Course/Program, Year Level, and Section fields to class creation and class editing, with editable suggestions and support for custom entries.",
       "Extended student directory and student account records with an optional Section field; administrators can edit section alongside program and year level, with Section A used as the default for new class-only records.",
       "Preserved existing student enrollments and grade records while introducing structured class cohort metadata."
-    ]
+    ],
+    "deploymentBuildId": null
   },
   {
     "version": "0.13.0-beta.1",
@@ -102,7 +115,8 @@
     "kind": "feature",
     "changes": [
       "Moved the former sidebar menu into a responsive top navigation bar, with an active-period My Classes dropdown and mobile-friendly navigation controls."
-    ]
+    ],
+    "deploymentBuildId": null
   },
   {
     "version": "0.12.0-beta.1",
@@ -112,7 +126,8 @@
       "Enhanced the public read-only demo with a local Class Chats simulation so visitors can explore chat workflows without connecting to live Google Chat.",
       "Enabled tenant managers to edit class-only student records, including student program and year details.",
       "Moved grading-sheet signatory names and positions into individual teacher profiles, with validation before export and a backfill for existing teacher accounts."
-    ]
+    ],
+    "deploymentBuildId": null
   },
   {
     "version": "0.11.0-beta.1",
@@ -121,7 +136,8 @@
     "changes": [
       "Added Google Chat integration for class Spaces, including secure teacher account linking, student membership invitations and roster synchronization, and teacher announcements.",
       "Introduced the Class Chats hub for teachers and students, with role-scoped class Spaces, invitation and membership status, and direct links to Google Chat."
-    ]
+    ],
+    "deploymentBuildId": null
   },
   {
     "version": "0.10.0-beta.1",
@@ -129,15 +145,17 @@
     "kind": "feature",
     "changes": [
       "Added school workspace administration, invitations, manual invoicing, billing reminders, and an improved tenant management interface."
-    ]
+    ],
+    "deploymentBuildId": null
   },
   {
     "version": "0.9.0-beta.1",
     "date": "2026-11-17",
     "kind": "feature",
     "changes": [
-      "Added an activity chooser, read-only resources, student class activities, and topic filters for the question bank."
-    ]
+      "Added an learning chooser, read-only resources, student class learning, and topic filters for the question bank."
+    ],
+    "deploymentBuildId": null
   },
   {
     "version": "0.8.0-beta.1",
@@ -145,15 +163,17 @@
     "kind": "feature",
     "changes": [
       "Added teacher-posted Drive activities, scheduled openings, and quizzes with optional question-bank reuse."
-    ]
+    ],
+    "deploymentBuildId": null
   },
   {
     "version": "0.7.0-beta.1",
     "date": "2026-11-17",
     "kind": "feature",
     "changes": [
-      "Added class activities, a question bank and auto-graded quizzes, assignment submissions, and linked class record scores."
-    ]
+      "Added class learning, a question bank and auto-graded quizzes, assignment submissions, and linked class record scores."
+    ],
+    "deploymentBuildId": null
   },
   {
     "version": "0.6.0-beta.5",
@@ -161,7 +181,8 @@
     "kind": "fix",
     "changes": [
       "Reflect saved tenant tier changes immediately and show the current plan and its limits in Tenant Management."
-    ]
+    ],
+    "deploymentBuildId": null
   },
   {
     "version": "0.6.0-beta.4",
@@ -170,7 +191,8 @@
     "changes": [
       "Validate assessment dates and category item weights before saving, and reject duplicate assessment or category IDs and malformed score requests.",
       "Keep the student name visible on narrow screens while allowing the attendance summary and meeting columns to scroll."
-    ]
+    ],
+    "deploymentBuildId": null
   },
   {
     "version": "0.6.0-beta.3",
@@ -178,7 +200,8 @@
     "kind": "fix",
     "changes": [
       "Limit the display of student IDs to authorized rosters. Remove IDs from attendance alerts, scorebook screens, student lookup results, grade previews, profiles, and Quick Grade Check results."
-    ]
+    ],
+    "deploymentBuildId": null
   },
   {
     "version": "0.6.0-beta.2",
@@ -186,7 +209,8 @@
     "kind": "fix",
     "changes": [
       "Use the same attendance cutoff in Class Attendance and Teacher Overview, and refresh the overview after attendance changes so early warnings stay out of the dashboard."
-    ]
+    ],
+    "deploymentBuildId": null
   },
   {
     "version": "0.6.0-beta.1",
@@ -194,7 +218,8 @@
     "kind": "feature",
     "changes": [
       "Added attendance risk alerts with absence dates, consecutive absence streaks, and automatic treatment of every third consecutive late as absent. Teacher Overview highlights high-risk attendance and danger of failing. Class Attendance shows early and dropping warnings."
-    ]
+    ],
+    "deploymentBuildId": null
   },
   {
     "version": "0.5.0-beta.2",
@@ -206,7 +231,8 @@
       "Demo sessions expire in 45 minutes and cannot modify any SAGA API; school and account permissions remain enforced.",
       "Retained the original editable sample simulator under a clearly labeled optional Practice Simulator page.",
       "Kept the demo school hidden from regular registration and added security regression checks. No Dean role was introduced."
-    ]
+    ],
+    "deploymentBuildId": null
   },
   {
     "version": "0.5.0-beta.1",
@@ -218,7 +244,8 @@
       "Student demo includes sample grades and an isolated what-if score simulator; switching roles retains in-browser sample changes until reset.",
       "Public demo data never invokes production authentication, grades, tenant management APIs, or Neon database writes.",
       "Added responsive light and dark demo palettes, accessible navigation controls, and a landing-page entry point."
-    ]
+    ],
+    "deploymentBuildId": null
   },
   {
     "version": "0.4.0-beta.1",
@@ -230,7 +257,8 @@
       "Students can join an eligible class from their Student Portal using a teacher-provided invitation code and view their linked class list.",
       "Enrollment now preserves existing attendance, assessment scores, and grade history when linking registered students to existing class records.",
       "Added duplicate-enrollment, tenant-isolation, account-verification, and invitation-code protections."
-    ]
+    ],
+    "deploymentBuildId": null
   },
   {
     "version": "0.3.0-beta.1",
@@ -241,7 +269,8 @@
       "Teachers now have a calm navy-and-blue interface with warm highlights; students have a welcoming teal-and-sky palette, each with dark-mode alternatives.",
       "Improved contrast for navigation, grade-summary cards, controls, and account preferences without changing academic status colors.",
       "The footer stays aligned with the class sidebar on desktop, adapts to mobile screens, and remains hidden from printed grade reports."
-    ]
+    ],
+    "deploymentBuildId": null
   },
   {
     "version": "0.2.0-beta.1",
@@ -255,6 +284,7 @@
       "Expanded Tenant Operations with school health, subscription follow-ups, verification totals, activity and payment reporting.",
       "Improved student grade summaries, on-demand assessment details, grade simulation navigation and mobile layouts.",
       "Optimized class records, workbook score saving, roster imports and attendance completion checks."
-    ]
+    ],
+    "deploymentBuildId": null
   }
 ]
