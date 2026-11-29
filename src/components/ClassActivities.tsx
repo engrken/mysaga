@@ -462,7 +462,10 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
     const questions = activity.quiz.questions.filter(question => {
       if (question.questionType !== "SHORT_ANSWER" && question.questionType !== "ESSAY") return false;
       const answer = answerByQuestion.get(question.id);
-      return typeof answer === "string" ? answer.trim().length > 0 : answer !== undefined && answer !== null;
+      if (typeof answer === "string") return answer.trim().length > 0;
+      if (Array.isArray(answer)) return answer.length > 0;
+      if (answer && typeof answer === "object") return Object.keys(answer).length > 0;
+      return false;
     });
     if (!questions.length) {
       setFailure("This attempt has no written answers requiring manual grading.");
