@@ -75,7 +75,7 @@ jobs:
       - name: Regenerate Prisma client from the final schema
         run: npx prisma generate --schema prisma/schema.prisma
       - name: Run LMS backend unit tests
-        run: node --experimental-strip-types --test src/__tests__/lms-backend.test.ts
+        run: node --experimental-strip-types --test tests/lms-backend.test.mjs
       - name: Run TypeScript checks
         run: npx tsc --noEmit
       - name: Run full project test, lint, and production build
