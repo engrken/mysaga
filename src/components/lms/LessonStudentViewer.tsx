@@ -87,7 +87,7 @@ export function LessonStudentViewer({
   const [scrollComplete, setScrollComplete] = useState(false);
   const [videoComplete, setVideoComplete] = useState(false);
   const [focusMode, setFocusMode] = useState(true);
-  const readerContentRef = useRef<HTMLElement | null>(null);
+  const readerContentRef = useRef<HTMLDivElement | null>(null);
 
   const modules = useMemo(() => suppliedModules?.length ? suppliedModules : [{
     id: lesson.moduleId ?? "current-module",
