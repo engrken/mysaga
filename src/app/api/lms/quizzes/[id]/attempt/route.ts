@@ -263,6 +263,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
           create: {
             attemptId: attempt.id,
             questionId: question.id,
+            sourceQuestionId: question.id,
             studentAnswerJson: jsonValue(input.answer),
             isCorrect: reveal ? grade.isCorrect : null,
             pointsEarned: reveal ? grade.pointsEarned : null
