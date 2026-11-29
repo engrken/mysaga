@@ -474,7 +474,18 @@ export function QuizStudentTemplate({
         const firstIndex = serverAttempt.preventBacktracking ? highestSavedIndex.current : 0;
         for (let index = firstIndex; index < preparedQuestions.length; index += 1) {
           const question = preparedQuestions[index];
-          await saveServerAnswer(question.id, answers[question.id] ?? emptyServerAnswer(question));
+          try {
+            await saveServerAnswer(question.id, answers[question.id] ?? emptyServerAnswer(question));
+          } catch (cause) {
+            const message = cause instanceof Error ? cause.message : "";
+            if (/time limit has expired/i.test(message)) {
+              // The server deadline may be reached before the client timer's next tick.
+              // Keep the answers already saved and let the submit endpoint finalize the attempt.
+              timeExpired.current = true;
+              break;
+            }
+            throw cause;
+          }
         }
       }
       const submitted = await serverAttempt.onSubmit();
