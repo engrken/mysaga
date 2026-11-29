@@ -13,7 +13,6 @@ import { ResourceEditorWorkspace } from "@/components/lms/ResourceEditorWorkspac
 import { ActivityListItem } from "@/components/lms/ActivityListItem";
 import type { ActivityStudioDraft } from "@/components/lms/ActivityStudioWorkspace";
 import { LmsStudentActivities } from "@/components/lms/LmsStudentActivities";
-import lmsWorkspaceStyles from "@/components/lms/lms-workspace.module.css";
 import {
   DEFAULT_QUIZ_SETTINGS,
   estimateReadMinutes,
