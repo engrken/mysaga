@@ -82,6 +82,11 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
         return { failure: "The saved quiz question snapshot is invalid.", status: 500 as const };
       }
 
+      const liveQuestions = await tx.lmsQuizQuestion.findMany({
+        where: { id: { in: questions.map(question => question.id) }, quizId: access.quiz.id },
+        select: { id: true }
+      });
+      const liveQuestionIds = new Set(liveQuestions.map(question => question.id));
       const responseMap = new Map(attempt.responses.map(response => [response.questionId, response.studentAnswerJson]));
       const answers: Record<string, unknown> = {};
       for (const question of questions) {
@@ -110,7 +115,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
             data: {
               attemptId: attempt.id,
               questionId: result.questionId,
-              sourceQuestionId: result.questionId,
+              sourceQuestionId: liveQuestionIds.has(result.questionId) ? result.questionId : null,
               studentAnswerJson: jsonValue({}),
               isCorrect: result.isCorrect,
               pointsEarned: result.pointsEarned
