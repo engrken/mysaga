@@ -205,4 +205,4 @@ ALTER TABLE "LmsQuizResponse"
   FOREIGN KEY ("attemptId") REFERENCES "LmsQuizAttempt"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 ALTER TABLE "LmsQuizResponse"
   ADD CONSTRAINT "LmsQuizResponse_questionId_fkey"
-  FOREIGN KEY ("questionId") REFERENCES "LmsQuizQuestion"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+  FOREIGN KEY ("questionId") REFERENCES "LmsQuizQuestion"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
