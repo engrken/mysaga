@@ -41,6 +41,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     select: {
       id: true,
       isLocked: true,
+      isPreview: true,
       prerequisiteId: true,
       completionTrigger: true,
       activity: { select: { module: { select: { subject: { select: { id: true } } } } } }
@@ -48,7 +49,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   });
   if (!lesson) return error("Lesson not found or not available to this student.", 404);
 
-  if (lesson.isLocked) {
+  if (lesson.isLocked && !lesson.isPreview) {
     if (!lesson.prerequisiteId) return error("This lesson is locked.", 403);
     const prerequisite = await prisma.lmsLessonProgress.findUnique({
       where: { studentId_lessonId: { studentId: student.id, lessonId: lesson.prerequisiteId } },
