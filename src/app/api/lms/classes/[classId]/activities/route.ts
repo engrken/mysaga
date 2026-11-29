@@ -101,6 +101,7 @@ const inputSchema = z.object({
   itemWeight: z.number().positive().max(100).nullable().optional(),
   availableAt: nullableDate.optional(),
   dueAt: nullableDate.optional(),
+  gradingMethod: z.enum(["HIGHEST", "AVERAGE", "FIRST", "LAST"]).default("HIGHEST"),
   quiz: z.object({
     settings: quizSettingsSchema,
     questions: z.array(questionSchema).min(1).max(50)
@@ -386,7 +387,8 @@ export async function POST(request: Request, context: { params: Promise<{ classI
         const existingQuiz = await tx.lmsQuiz.findUnique({ where: { activityId: savedActivity.id }, select: { id: true } });
         const quizData = {
           ...quizSettings,
-          maxAttempts: quizSettings.maxAttempts
+          maxAttempts: quizSettings.maxAttempts,
+          gradingMethod: input.gradingMethod
         };
         const savedQuiz = existingQuiz
           ? await tx.lmsQuiz.update({ where: { id: existingQuiz.id }, data: quizData, select: { id: true } })
