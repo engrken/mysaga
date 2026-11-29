@@ -175,7 +175,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
         });
         if (existing) return { attempt: existing, created: false };
         const used = await tx.lmsQuizAttempt.count({ where: { quizId: quiz.id, studentId: student.id } });
-        assertQuizAttemptAvailable(used, quiz.maxAttempts);
+        assertQuizAttemptAvailable(used, runtimeSettings.maxAttempts);
         const questions = await tx.lmsQuizQuestion.findMany({
           where: { quizId: quiz.id },
           orderBy: [{ orderIndex: "asc" }, { id: "asc" }]
@@ -237,11 +237,26 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
           'SELECT "id" FROM "Subject" WHERE "id" = $1 AND "schoolId" = $2 FOR UPDATE',
           subject.id, student.schoolId
         );
-        const lockedSubject = await tx.subject.findFirst({
-          where: { id: subject.id, schoolId: student.schoolId },
-          select: { gradeStatus: true }
-        });
-        if (!lockedSubject || (!activity.practice && lockedSubject.gradeStatus !== "DRAFT")) {
+        const [lockedSubject, currentActivity] = await Promise.all([
+          tx.subject.findFirst({
+            where: { id: subject.id, schoolId: student.schoolId },
+            select: { gradeStatus: true }
+          }),
+          tx.lmsActivity.findFirst({
+            where: { id: activity.id, type: "QUIZ", isPublished: true },
+            select: { id: true, practice: true, moduleId: true }
+          })
+        ]);
+        const currentModule = currentActivity
+          ? await tx.lmsModule.findFirst({
+              where: { id: currentActivity.moduleId, classId: subject.id, isPublished: true },
+              select: { id: true }
+            })
+          : null;
+        if (!lockedSubject || !currentActivity || !currentModule) {
+          return { failure: "Quiz is no longer published or available.", status: 409 as const };
+        }
+        if (!currentActivity.practice && lockedSubject.gradeStatus !== "DRAFT") {
           return { failure: "The class grade record is closed. Ask the teacher to recall grades before continuing this graded quiz.", status: 409 as const };
         }
         const runtimeSettings = resolveLmsQuizRuntimeSettings(attempt.settingsSnapshot, {
