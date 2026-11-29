@@ -43,9 +43,12 @@ export type LmsQuizGrade = {
 };
 
 export class LmsQuizEngineError extends Error {
-  constructor(message: string, readonly statusCode = 400) {
+  readonly statusCode: number;
+
+  constructor(message: string, statusCode = 400) {
     super(message);
     this.name = "LmsQuizEngineError";
+    this.statusCode = statusCode;
   }
 }
 
