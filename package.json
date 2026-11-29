@@ -1,6 +1,6 @@
 {
   "name": "fcu-student-portal",
-  "version": "0.18.0-beta.2",
+  "version": "0.19.0-beta.1",
   "private": true,
   "type": "module",
   "engines": {
@@ -30,9 +30,9 @@
     "test:demo": "node --test tests/demo-experience.test.cjs tests/authentic-demo-authorization.test.cjs",
     "test:department-logo": "node --test tests/department-logo-media.test.cjs",
     "test:virtual-assistant": "node --test tests/virtual-assistant.test.cjs",
-    "test:activities": "node --test tests/activity-workspace.test.mjs && node --experimental-strip-types --test tests/class-activities-engine.test.mjs tests/submission-download-access.test.mjs",
+    "test:activities": "node --test tests/activity-workspace.test.mjs && node --experimental-strip-types --test tests/class-activities-engine.test.mjs tests/submission-download-access.test.mjs tests/lms-workspace.test.mjs",
     "test:announcements": "node --test tests/announcements.test.cjs",
-    "lint": "eslint --max-warnings=0 src/app/api/activities/files/route.ts src/app/api/student/activities src/app/api/teacher/activities src/components/ClassActivities.tsx src/components/ActivityRichEditor.tsx src/lib/class-activities.ts src/lib/activity-feature-flags.ts src/lib/activity-feature-flags.client.ts src/lib/activity-statistics.ts tests/class-activities-engine.test.mjs src/app/api/teacher/subjects/\\[subjectId\\]/announcements/route.ts src/app/api/teacher/announcements/\\[announcementId\\]/route.ts src/app/api/student/announcements src/components/SagaAnnouncements.tsx src/components/student-portal src/app/api/submissions src/app/api/submissions/download/route.ts src/components/StudentR2Uploader.tsx src/components/TeacherSubmissionViewer.tsx src/lib/submission-download-access.ts",
+    "lint": "eslint --max-warnings=0 src/app/api/activities/files/route.ts src/app/api/student/activities src/app/api/teacher/activities src/components/ClassActivities.tsx src/components/ActivityRichEditor.tsx src/components/lms src/lib/lms-workspace.ts src/lib/class-activities.ts src/lib/activity-feature-flags.ts src/lib/activity-feature-flags.client.ts src/lib/activity-statistics.ts tests/class-activities-engine.test.mjs src/app/api/teacher/subjects/\\[subjectId\\]/announcements/route.ts src/app/api/teacher/announcements/\\[announcementId\\]/route.ts src/app/api/student/announcements src/components/SagaAnnouncements.tsx src/components/student-portal src/app/api/submissions src/app/api/submissions/download/route.ts src/components/StudentR2Uploader.tsx src/components/TeacherSubmissionViewer.tsx src/lib/submission-download-access.ts",
     "test:student-portal": "node --test tests/student-spatial-portal.test.cjs",
     "test:feedback-dialog": "node --test tests/feedback-dialog.test.cjs"
   },
