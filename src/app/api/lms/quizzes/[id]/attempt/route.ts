@@ -4,7 +4,8 @@ import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { activitiesExplorationOnly, assertActivitiesWritable } from "@/lib/activity-feature-flags";
 import { LmsQuizEngineError, buildStudentQuestionPayload, makeAttemptChoiceOrders, makeAttemptQuestionOrder,
-  assertQuizAttemptAvailable, gradeLmsQuestion, isQuizTimeLimitExpired, validateQuizQuestion, validateQuizSettings, type LmsQuestionRecord } from "@/lib/lms-quiz-engine";
+  assertQuizAttemptAvailable, createLmsQuizRuntimeSettings, gradeLmsQuestion, isQuizTimeLimitExpired,
+  resolveLmsQuizRuntimeSettings, validateQuizQuestion, type LmsQuestionRecord, type LmsQuizRuntimeSettings } from "@/lib/lms-quiz-engine";
 import { findPublishedStudentQuiz } from "@/lib/lms-quiz-access";
 
 export const dynamic = "force-dynamic";
@@ -50,15 +51,13 @@ function jsonValue(value: unknown) {
 function studentAttemptPayload(
   attempt: {
     id: string; attemptNumber: number; startedAt: Date; questionOrder: unknown;
-    questionSnapshot: unknown; choiceOrders: unknown; lastQuestionIndex: number;
+    questionSnapshot: unknown; settingsSnapshot: unknown; choiceOrders: unknown; lastQuestionIndex: number;
     responses: { questionId: string; studentAnswerJson: unknown }[];
   },
-  quiz: {
-    timeLimitMinutes: number | null; hideTimer: boolean; displayMode: string;
-    preventBacktracking: boolean; feedbackMode: string;
-  },
+  quiz: LmsQuizRuntimeSettings,
   currentQuestions: LmsQuestionRecord[]
 ) {
+  const settings = resolveLmsQuizRuntimeSettings(attempt.settingsSnapshot, quiz);
   const questions = parseSnapshot(attempt.questionSnapshot, currentQuestions);
   const order = parseQuestionOrder(attempt.questionOrder, questions);
   const choices = parseChoiceOrders(attempt.choiceOrders);
@@ -66,24 +65,24 @@ function studentAttemptPayload(
   const responseMap = new Map(attempt.responses.map(response => [response.questionId, response.studentAnswerJson]));
   const orderedQuestions = order.map(id => questionMap.get(id)).filter((question): question is LmsQuestionRecord => !!question);
   orderedQuestions.forEach(validateQuizQuestion);
-  const deadline = quiz.timeLimitMinutes === null
-    ? null : attempt.startedAt.getTime() + quiz.timeLimitMinutes * 60_000;
+  const deadline = settings.timeLimitMinutes === null
+    ? null : attempt.startedAt.getTime() + settings.timeLimitMinutes * 60_000;
   return {
     id: attempt.id,
     attemptNumber: attempt.attemptNumber,
     startedAt: attempt.startedAt,
     lastQuestionIndex: attempt.lastQuestionIndex,
-    timeLimitMinutes: quiz.timeLimitMinutes,
+    timeLimitMinutes: settings.timeLimitMinutes,
     remainingSeconds: deadline === null ? null : Math.max(0, Math.ceil((deadline - Date.now()) / 1000)),
     settings: {
-      hideTimer: quiz.hideTimer,
-      displayMode: quiz.displayMode,
-      preventBacktracking: quiz.preventBacktracking,
-      feedbackMode: quiz.feedbackMode
+      hideTimer: settings.hideTimer,
+      displayMode: settings.displayMode,
+      preventBacktracking: settings.preventBacktracking,
+      feedbackMode: settings.feedbackMode
     },
     responses: Object.fromEntries(responseMap),
     questions: orderedQuestions.map(question =>
-      buildStudentQuestionPayload(question, choices[question.id], quiz.feedbackMode === "INSTANT"))
+      buildStudentQuestionPayload(question, choices[question.id], settings.feedbackMode === "INSTANT"))
   };
 }
 
@@ -95,7 +94,6 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
   if (!access) return error("Quiz not found or not available to this student.", 404);
 
   try {
-    validateQuizSettings(access.quiz);
     const [attempt, attemptsUsed] = await Promise.all([
       prisma.lmsQuizAttempt.findFirst({
         where: { quizId: access.quiz.id, studentId: student.id, enrollmentId: access.enrollment.id, status: "IN_PROGRESS" },
@@ -134,14 +132,10 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
 
   const { quiz, activity, subject, enrollment } = access;
   try {
-    validateQuizSettings(quiz);
     if (quiz.questions.length === 0) return error("This quiz does not have any questions yet.", 409);
     quiz.questions.forEach(validateQuizQuestion);
-    if (!activity.practice && subject.gradeStatus !== "DRAFT") {
-      return error("The class grade record is submitted or verified. Ask the teacher to recall grades before starting a graded quiz.", 409);
-    }
-
     if (parsed.data.action === "start") {
+      const runtimeSettings = createLmsQuizRuntimeSettings(quiz);
       const started = await prisma.$transaction(async tx => {
         await tx.$queryRawUnsafe<Array<{ id: string }>>(
           'SELECT "id" FROM "LmsQuiz" WHERE "id" = $1 FOR UPDATE', quiz.id
@@ -164,7 +158,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
             select: { id: true }
           })
         ]);
-        if (!currentSubject || !currentActivity || !currentModule) {
+        if (!currentSubject || !currentActivity || !currentModule || currentActivity.moduleId !== activity.module.id) {
           return { failure: "Quiz is no longer published or available." as const };
         }
         if (!currentActivity.practice && currentSubject.gradeStatus !== "DRAFT") {
@@ -183,11 +177,12 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
           orderBy: [{ orderIndex: "asc" }, { id: "asc" }]
         });
         if (!questions.length) return { failure: "This quiz does not have any questions yet." as const };
+        questions.forEach(validateQuizQuestion);
         const questionOrder = makeAttemptQuestionOrder(questions, {
-          randomize: quiz.randomizeQuestions,
-          questionPoolSize: quiz.questionPoolSize
+          randomize: runtimeSettings.randomizeQuestions,
+          questionPoolSize: runtimeSettings.questionPoolSize
         });
-        const choiceOrders = makeAttemptChoiceOrders(questions, questionOrder, quiz.shuffleChoices);
+        const choiceOrders = makeAttemptChoiceOrders(questions, questionOrder, runtimeSettings.shuffleChoices);
         const byId = new Map(questions.map(question => [question.id, question]));
         const snapshot = questionOrder.map(questionId => byId.get(questionId)).filter(Boolean)
           .map(question => ({
@@ -206,6 +201,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
             attemptNumber: used + 1,
             questionOrder: jsonValue(questionOrder),
             questionSnapshot: jsonValue(snapshot),
+            settingsSnapshot: jsonValue(runtimeSettings),
             choiceOrders: jsonValue(choiceOrders)
           },
           include: { responses: { select: { questionId: true, studentAnswerJson: true } } }
@@ -242,12 +238,12 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
         const order = parseQuestionOrder(attempt.questionOrder, snapshot);
         const questionIndex = order.indexOf(input.questionId);
         if (!question || questionIndex < 0) return { failure: "That question is not part of this attempt." as const, status: 404 as const };
-        if (quiz.preventBacktracking && questionIndex < attempt.lastQuestionIndex) {
+        if (runtimeSettings.preventBacktracking && questionIndex < attempt.lastQuestionIndex) {
           return { failure: "Backtracking is disabled for this quiz.", status: 409 as const };
         }
-        const grade = gradeLmsQuestion(question, input.answer, quiz.negativeMarkingFactor);
+        const grade = gradeLmsQuestion(question, input.answer, runtimeSettings.negativeMarkingFactor);
         const config = validateQuizQuestion(question) as { explanation?: string };
-        const reveal = quiz.feedbackMode === "INSTANT";
+        const reveal = runtimeSettings.feedbackMode === "INSTANT";
         await tx.lmsQuizResponse.upsert({
           where: { attemptId_questionId: { attemptId: attempt.id, questionId: question.id } },
           create: {
