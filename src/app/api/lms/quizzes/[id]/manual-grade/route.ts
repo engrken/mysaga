@@ -65,7 +65,10 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
           quiz: {
             include: {
               activity: {
-                include: { module: { include: { subject: { select: { id: true, gradeStatus: true, schoolId: true } } } } }
+                include: {
+                  module: { include: { subject: { select: { id: true, gradeStatus: true, schoolId: true } } } },
+                  assessment: { select: { id: true, maxScore: true } }
+                }
               }
             }
           }
@@ -161,11 +164,16 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
             status: "SUBMITTED"
           },
           orderBy: { attemptNumber: "asc" },
-          select: { scoreRaw: true }
+          select: { scorePercent: true }
         });
-        const gradebookRawTotal = aggregateLmsQuizScore(
-          completedAttempts.map(row => row.scoreRaw ?? 0),
+        const gradebookPercent = aggregateLmsQuizScore(
+          completedAttempts.map(row => row.scorePercent ?? 0),
           attempt.quiz.gradingMethod
+        );
+        const assessmentMaxScore = attempt.quiz.activity.assessment?.maxScore ?? max;
+        const gradebookRawTotal = normalizeAssessmentRawPoints(
+          gradebookPercent * assessmentMaxScore / 100,
+          assessmentMaxScore
         );
         await tx.score.upsert({
           where: { enrollmentId_assessmentId: {
@@ -175,9 +183,9 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
           create: {
             enrollmentId: attempt.enrollmentId,
             assessmentId: attempt.quiz.activity.assessmentId,
-            points: normalizeAssessmentRawPoints(gradebookRawTotal, max)
+            points: gradebookRawTotal
           },
-          update: { points: normalizeAssessmentRawPoints(gradebookRawTotal, max), remark: null }
+          update: { points: gradebookRawTotal, remark: null }
         });
       }
       await tx.auditEvent.create({
