@@ -167,6 +167,67 @@ const baseDraft = {
   lessonPages: [{ id: "page-1", title: "Introduction", content: "<p></p>", nextPageId: null, branches: [] }] as LessonPage[]
 };
 
+function persistedQuizQuestion(question: LmsPersistedQuestion): QuizQuestion {
+  return {
+    ...question.configJson,
+    id: question.id,
+    type: question.questionType,
+    prompt: question.prompt,
+    points: question.points
+  } as QuizQuestion;
+}
+
+function persistedQuizSettings(quiz: NonNullable<LmsPersistedActivity["quiz"]>): QuizSettings {
+  return {
+    timeLimitSeconds: quiz.timeLimitMinutes === null ? null : quiz.timeLimitMinutes * 60,
+    hideTimer: quiz.hideTimer,
+    displayMode: quiz.displayMode === "FULL" ? "FULL_PAGE" : "SINGLE",
+    allowBacktracking: !quiz.preventBacktracking,
+    questionPoolSize: quiz.questionPoolSize,
+    randomizeQuestions: quiz.randomizeQuestions,
+    shuffleChoices: quiz.shuffleChoices,
+    feedbackMode: quiz.feedbackMode === "INSTANT" ? "INSTANT_REVEAL" : "AFTER_SUBMIT",
+    maxAttempts: quiz.maxAttempts,
+    passPercent: quiz.passThresholdPercent,
+    partialCredit: quiz.partialCredit,
+    defaultNegativeMarking: 0
+  };
+}
+
+function persistedLessonDocument(activity: LmsPersistedActivity): LessonDocument | undefined {
+  const lesson = activity.lesson;
+  if (!lesson) return undefined;
+  return {
+    id: lesson.id,
+    title: activity.title,
+    slug: activity.title.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""),
+    moduleId: activity.moduleId,
+    orderIndex: activity.orderIndex,
+    body: lesson.content,
+    estimatedReadMinutes: estimateReadMinutes(lesson.content),
+    media: lesson.videoType && lesson.videoUrl ? {
+      sourceType: lesson.videoType as NonNullable<LessonMediaConfig>["sourceType"],
+      sourceUrl: lesson.videoUrl,
+      durationSeconds: lesson.videoDuration,
+      posterUrl: lesson.videoPosterUrl ?? ""
+    } : null,
+    attachments: lesson.attachments.map(file => ({
+      id: file.id,
+      name: file.fileName,
+      url: file.storageProvider === "GOOGLE_DRIVE" ? file.fileUrl ?? "" : "",
+      fileKey: file.fileKey,
+      storageProvider: file.storageProvider,
+      fileType: file.fileType,
+      sizeBytes: Number(file.fileSize),
+      extension: file.fileName.split(".").pop()?.toLowerCase() ?? ""
+    })),
+    isPreview: lesson.isPreview,
+    isLocked: lesson.isLocked,
+    prerequisiteLessonId: lesson.prerequisiteId,
+    completionTrigger: lesson.completionTrigger
+  };
+}
+
 export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly, initialActivityId, onRecordChange, onOpenFinalGrades }: {
   subjectId: string; categories: CategoryOption[]; gradeStatus: string; readOnly?: boolean;
   initialActivityId?: string; onRecordChange: () => Promise<void>; onOpenFinalGrades?: () => void;
