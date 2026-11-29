@@ -460,6 +460,29 @@ export function buildStudentQuestionPayload(
   };
 }
 
+export function assertQuizAttemptAvailable(attemptsUsed: number, maxAttempts: number) {
+  if (!Number.isInteger(attemptsUsed) || attemptsUsed < 0 ||
+      !Number.isInteger(maxAttempts) || maxAttempts < 1 || maxAttempts > 20) {
+    throw new LmsQuizEngineError("Quiz attempt settings are invalid.", 500);
+  }
+  if (attemptsUsed >= maxAttempts) {
+    throw new LmsQuizEngineError("You have used all allowed attempts.", 409);
+  }
+}
+
+export function isQuizTimeLimitExpired(
+  startedAt: Date | string,
+  timeLimitMinutes: number | null,
+  now = new Date()
+) {
+  if (timeLimitMinutes === null) return false;
+  const start = startedAt instanceof Date ? startedAt.getTime() : Date.parse(startedAt);
+  if (!Number.isFinite(start) || !Number.isInteger(timeLimitMinutes) || timeLimitMinutes < 1) {
+    throw new LmsQuizEngineError("Quiz attempt timing data is invalid.", 500);
+  }
+  return now.getTime() > start + timeLimitMinutes * 60_000;
+}
+
 export function validateQuizSettings(input: {
   timeLimitMinutes: number | null;
   maxAttempts: number;
