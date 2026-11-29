@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
+import { normalizeAssessmentRawPoints } from "@/lib/grades";
 import { prisma } from "@/lib/prisma";
 import { activitiesExplorationOnly, assertActivitiesWritable } from "@/lib/activity-feature-flags";
 import { aggregateLmsQuizScore, gradeLmsQuiz, isQuizTimeLimitExpired, LmsQuizEngineError, resolveLmsQuizRuntimeSettings, type LmsQuestionRecord } from "@/lib/lms-quiz-engine";
@@ -199,9 +200,9 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
           create: {
             enrollmentId: access.enrollment.id,
             assessmentId: currentActivity.assessmentId,
-            points: gradebookRawTotal
+            points: normalizeAssessmentRawPoints(gradebookRawTotal, grade.scoreMax)
           },
-          update: { points: gradebookRawTotal, remark: null }
+          update: { points: normalizeAssessmentRawPoints(gradebookRawTotal, grade.scoreMax), remark: null }
         });
       }
       return { attempt: updated, manualQuestionCount: grade.manualQuestionCount };
