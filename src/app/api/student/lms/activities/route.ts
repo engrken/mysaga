@@ -117,7 +117,7 @@ export async function GET(request: Request) {
         maxAttempts: activity.quiz.maxAttempts,
         attempts: activity.quiz.attempts.map(attempt => ({
           ...attempt,
-          isPassed: attempt.isPassed,
+          isPassed: (module.subject.isPublished || activity.practice) ? attempt.isPassed : null,
           scoreRaw: (module.subject.isPublished || activity.practice) ? attempt.scoreRaw : null,
           scoreMax: (module.subject.isPublished || activity.practice) ? attempt.scoreMax : null,
           scorePercent: (module.subject.isPublished || activity.practice) ? attempt.scorePercent : null
