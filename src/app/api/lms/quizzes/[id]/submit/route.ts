@@ -4,7 +4,7 @@ import { requireRole } from "@/lib/auth";
 import { normalizeAssessmentRawPoints } from "@/lib/grades";
 import { prisma } from "@/lib/prisma";
 import { activitiesExplorationOnly, assertActivitiesWritable } from "@/lib/activity-feature-flags";
-import { aggregateLmsQuizScore, gradeLmsQuiz, isQuizTimeLimitExpired, LmsQuizEngineError, resolveLmsQuizRuntimeSettings, type LmsQuestionRecord } from "@/lib/lms-quiz-engine";
+import { aggregateLmsQuizGradebookPoints, gradeLmsQuiz, isQuizTimeLimitExpired, LmsQuizEngineError, resolveLmsQuizRuntimeSettings, type LmsQuestionRecord } from "@/lib/lms-quiz-engine";
 import { findPublishedStudentQuiz } from "@/lib/lms-quiz-access";
 
 export const dynamic = "force-dynamic";
@@ -186,15 +186,11 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
             status: "SUBMITTED"
           },
           orderBy: { attemptNumber: "asc" },
-          select: { scorePercent: true }
+          select: { scoreRaw: true, scoreMax: true }
         });
-        const gradebookPercent = aggregateLmsQuizScore(
-          completedAttempts.map(row => row.scorePercent ?? 0),
-          access.quiz.gradingMethod
-        );
         const assessmentMaxScore = access.activity.assessment?.maxScore ?? grade.scoreMax;
         const gradebookRawTotal = normalizeAssessmentRawPoints(
-          gradebookPercent * assessmentMaxScore / 100,
+          aggregateLmsQuizGradebookPoints(completedAttempts, access.quiz.gradingMethod, assessmentMaxScore),
           assessmentMaxScore
         );
         await tx.score.upsert({
