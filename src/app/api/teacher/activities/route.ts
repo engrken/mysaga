@@ -376,3 +376,52 @@ export async function POST(request: Request) {
     return error("Unsupported activity change.");
   });
 }
+
+
+export async function DELETE(request: Request) {
+  const teacher = await requireRole("TEACHER");
+  if (!teacher) return error("Unauthorized.", 401);
+  if (teacher.isDemo) return error("Demo teacher accounts are read-only.", 423);
+  if (!assertActivitiesWritable("teacher")) return error("Class Activities is in read-only beta mode.", 423);
+  if (!assertActivitiesActionAllowed("draft")) return error("Draft management is disabled in the current Activities mode.", 423);
+
+  const parsed = z.object({ subjectId: id, activityId: id }).safeParse(await request.json().catch(() => null));
+  if (!parsed.success) return error("Choose a valid learning-item draft to remove.");
+
+  const { subjectId, activityId } = parsed.data;
+  return prisma.$transaction(async tx => {
+    const locked = await tx.$queryRaw<Array<{ gradeStatus: string }>>`
+      SELECT "gradeStatus" FROM "Subject"
+      WHERE id = ${subjectId} AND "teacherId" = ${teacher.id} AND "schoolId" = ${teacher.schoolId}
+      FOR UPDATE`;
+    if (!locked.length) return error("Class not found.", 404);
+    if (locked[0].gradeStatus !== "DRAFT") {
+      return error("Recall the class record to Draft before removing learning items.", 409);
+    }
+
+    const activity = await tx.classActivity.findFirst({
+      where: { id: activityId, subjectId },
+      select: {
+        id: true,
+        status: true,
+        _count: { select: { submissions: true, quizAttempts: true } }
+      }
+    });
+    if (!activity) return error("Learning item not found.", 404);
+    if (activity.status !== "DRAFT") return error("Only draft learning items can be removed.", 409);
+    if (activity._count.submissions || activity._count.quizAttempts) {
+      return error("This draft already has student work and cannot be removed.", 409);
+    }
+
+    await tx.classActivity.delete({ where: { id: activity.id } });
+    await tx.auditEvent.create({
+      data: {
+        actorId: teacher.id,
+        entity: "activity",
+        entityId: activity.id,
+        action: "removed class learning draft"
+      }
+    });
+    return reply({ ok: true });
+  });
+}
