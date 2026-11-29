@@ -110,6 +110,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
             data: {
               attemptId: attempt.id,
               questionId: result.questionId,
+              sourceQuestionId: result.questionId,
               studentAnswerJson: jsonValue({}),
               isCorrect: result.isCorrect,
               pointsEarned: result.pointsEarned
