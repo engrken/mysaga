@@ -705,6 +705,7 @@ model LmsQuiz {
   questionPoolSize      Int?
   feedbackMode          LmsQuizFeedbackMode @default(DEFAULT)
   passThresholdPercent  Float               @default(80)
+  partialCredit          Boolean             @default(true)
   maxAttempts           Int                 @default(1)
   negativeMarkingFactor Float               @default(0)
   createdAt             DateTime            @default(now())
