@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
+import { normalizeAssessmentRawPoints } from "@/lib/grades";
 import { prisma } from "@/lib/prisma";
 import { activityHeaders } from "@/lib/class-activities";
 import { activitiesExplorationOnly, assertActivitiesActionAllowed, assertActivitiesWritable } from "@/lib/activity-feature-flags";
@@ -174,9 +175,9 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
           create: {
             enrollmentId: attempt.enrollmentId,
             assessmentId: attempt.quiz.activity.assessmentId,
-            points: gradebookRawTotal
+            points: normalizeAssessmentRawPoints(gradebookRawTotal, max)
           },
-          update: { points: gradebookRawTotal, remark: null }
+          update: { points: normalizeAssessmentRawPoints(gradebookRawTotal, max), remark: null }
         });
       }
       await tx.auditEvent.create({
