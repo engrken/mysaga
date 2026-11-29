@@ -244,6 +244,8 @@
   background: white;
   padding: .9rem;
 }
+.workspace :global(.lms-reader-layout > aside) { display: none; }
+.workspace :global(.lms-reader-layout > aside.lms-toc-mobile-open) { display: block; }
 .workspace :global(.lms-reader-content) {
   width: min(100%, 72ch);
   margin: 0 auto;
@@ -317,6 +319,7 @@
 @keyframes lms-timer-pulse {
   50% { box-shadow: 0 0 0 5px rgba(239,68,68,.12); }
 }
+@media (min-width: 768px) { .workspace :global(.lms-reader-layout > aside) { display: block; } }
 @media (max-width: 767.98px) {
   .workspace :global(.lms-activity-choice-grid) { grid-template-columns: 1fr; }
   .workspace :global(.lms-studio-grid) { grid-template-columns: 1fr; }
@@ -324,6 +327,8 @@
   .workspace :global(.lms-quiz-topbar-progress) { grid-column: 1 / -1; grid-row: 2; }
   .workspace :global(.lms-reader-layout) { grid-template-columns: 1fr; }
   .workspace :global(.lms-reader-toc) { position: static; }
+  .workspace :global(.lms-reader-layout > aside) { display: none; }
+  .workspace :global(.lms-reader-layout > aside.lms-toc-mobile-open) { display: block; }
   .workspace :global(.lms-bottom-bar) { position: static; }
 }
 @media (prefers-reduced-motion: reduce) {
