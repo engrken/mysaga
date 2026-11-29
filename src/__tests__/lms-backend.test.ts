@@ -42,6 +42,16 @@ test("multiple choice applies fractional points and deducts for extra incorrect 
   assert.equal(result.pointsEarned, 1.5);
 });
 
+test("partial-credit setting can switch multi-part items to all-or-nothing scoring", () => {
+  const q = question("partial-toggle", "MULTIPLE_CHOICE", 4, {
+    options: ["a", "b", "c"].map(id => ({ id, label: id.toUpperCase() })),
+    correctOptionIds: ["a", "b"]
+  });
+  const response = ["a"];
+  assert.equal(gradeLmsQuestion(q, response, 0.25, true).pointsEarned, 2);
+  assert.equal(gradeLmsQuestion(q, response, 0.25, false).pointsEarned, -1);
+});
+
 test("fill blanks and matching award partial points and apply wrong-response deductions", () => {
   const fill = { ...question("fill", "FILL_BLANK", 4, {
     correctAnswers: ["alpha", "beta"]
