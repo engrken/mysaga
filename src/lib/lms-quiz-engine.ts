@@ -535,6 +535,17 @@ export function buildStudentQuestionPayload(
   };
 }
 
+export function canAnswerQuestionAtIndex(
+  questionIndex: number,
+  furthestQuestionIndex: number,
+  preventBacktracking: boolean
+) {
+  if (!Number.isInteger(questionIndex) || questionIndex < 0 ||
+      !Number.isInteger(furthestQuestionIndex) || furthestQuestionIndex < 0) return false;
+  if (!preventBacktracking) return true;
+  return questionIndex >= furthestQuestionIndex && questionIndex <= furthestQuestionIndex + 1;
+}
+
 export function assertQuizAttemptAvailable(attemptsUsed: number, maxAttempts: number) {
   if (!Number.isInteger(attemptsUsed) || attemptsUsed < 0 ||
       !Number.isInteger(maxAttempts) || maxAttempts < 1 || maxAttempts > 20) {
