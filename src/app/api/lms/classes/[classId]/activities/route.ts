@@ -300,7 +300,7 @@ export async function POST(request: Request, context: { params: Promise<{ classI
       timeLimitMinutes: input.quiz.settings.timeLimitSeconds === null ? null : input.quiz.settings.timeLimitSeconds / 60,
       hideTimer: input.quiz.settings.hideTimer,
       displayMode: input.quiz.settings.displayMode === "FULL_PAGE" ? "FULL" : "SINGLE",
-      preventBacktracking: !input.quiz.settings.allowBacktracking,
+      preventBacktracking: input.quiz.settings.displayMode !== "FULL_PAGE" && !input.quiz.settings.allowBacktracking,
       randomizeQuestions: input.quiz.settings.randomizeQuestions,
       shuffleChoices: input.quiz.settings.shuffleChoices,
       questionPoolSize: input.quiz.settings.questionPoolSize,
