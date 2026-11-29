@@ -43,7 +43,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       isLocked: true,
       prerequisiteId: true,
       completionTrigger: true,
-      activity: { select: { module: { select: { subject: { select: { id: true } } } } }
+      activity: { select: { module: { select: { subject: { select: { id: true } } } } } }
     }
   });
   if (!lesson) return error("Lesson not found or not available to this student.", 404);
