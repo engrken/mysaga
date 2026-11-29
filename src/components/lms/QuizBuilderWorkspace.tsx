@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import {
   createEmptyQuestion,
   DEFAULT_QUIZ_SETTINGS,
+  validateActivityTotalPoints,
   QUIZ_QUESTION_TYPES,
   type QuizQuestion,
   type QuizQuestionType,
@@ -250,6 +251,23 @@ export function QuizBuilderWorkspace({
 
   async function save(publish: boolean) {
     if (saving) return;
+    const scoreValidation = validateActivityTotalPoints("QUIZ", questions);
+    if (!scoreValidation.valid) {
+      setDialog({
+        variant: "error",
+        title: "Quiz could not be saved",
+        message: "The quiz must have a positive total score."
+      });
+      return;
+    }
+    if (questions.some(question => !question.prompt.trim())) {
+      setDialog({
+        variant: "error",
+        title: "Quiz could not be saved",
+        message: "Complete every question prompt before saving the quiz."
+      });
+      return;
+    }
     setSaving(true);
     setDialog(null);
     try {
@@ -273,7 +291,7 @@ export function QuizBuilderWorkspace({
   }
 
   if (preview) {
-    return <div className={styles.workspace}>
+    return <div className={`${styles.workspace} ${styles.studioFullscreen}`}>
       <div className="d-flex justify-content-between align-items-center gap-2 mb-3">
         <div><p className="lms-eyebrow mb-1">STUDENT PREVIEW</p><h3 className="h5 mb-0">{title}</h3></div>
         <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => previewOnly ? onClose() : setPreview(false)}>
@@ -285,7 +303,7 @@ export function QuizBuilderWorkspace({
   }
 
   return (
-    <div className={styles.workspace}>
+    <div className={`${styles.workspace} ${styles.studioFullscreen}`}>
       <div className="lms-studio-shell">
         <div className="lms-studio-header">
           <div>
