@@ -427,6 +427,7 @@ export function QuizStudentTemplate({
   const startedAt = useRef<number | null>(serverAttempt ? Date.parse(serverAttempt.startedAt) : null);
   const submitRef = useRef<() => void>(() => undefined);
   const highestSavedIndex = useRef(serverAttempt?.resumeIndex ?? 0);
+  const answerSaveTimers = useRef(new Map<string, number>());
   const timeExpired = useRef(false);
   const retry = useCallback(() => {
     setAttemptNumber(current => current + 1);
@@ -469,6 +470,8 @@ export function QuizStudentTemplate({
       // unanswered questions as blank.
       const timedOut = timeExpired.current || (settings.timeLimitSeconds !== null && remainingSeconds <= 0);
       if (!timedOut) {
+        answerSaveTimers.current.forEach(timer => window.clearTimeout(timer));
+        answerSaveTimers.current.clear();
         // A no-backtracking attempt may resume after earlier answers have been saved.
         // Continue from the server checkpoint rather than rewriting earlier indexes.
         const firstIndex = serverAttempt.preventBacktracking ? highestSavedIndex.current : 0;
@@ -502,6 +505,11 @@ export function QuizStudentTemplate({
     submitRef.current = () => { void submit(); };
   }, [submit]);
 
+  useEffect(() => () => {
+    answerSaveTimers.current.forEach(timer => window.clearTimeout(timer));
+    answerSaveTimers.current.clear();
+  }, []);
+
   useEffect(() => {
     if (startedAt.current === null) startedAt.current = Date.now();
     if (result || serverSubmission) return;
@@ -522,14 +530,30 @@ export function QuizStudentTemplate({
   }, [result, serverSubmission, settings.timeLimitSeconds]);
 
   const current = preparedQuestions[currentIndex];
+  const clearPendingAnswerSave = (questionId?: string) => {
+    if (questionId) {
+      const timer = answerSaveTimers.current.get(questionId);
+      if (timer !== undefined) window.clearTimeout(timer);
+      answerSaveTimers.current.delete(questionId);
+      return;
+    }
+    answerSaveTimers.current.forEach(timer => window.clearTimeout(timer));
+    answerSaveTimers.current.clear();
+  };
+
   const updateAnswer = (id: string, answer: QuizAnswer) => {
     setAnswers(previous => ({ ...previous, [id]: answer }));
-    if (serverAttempt && settings.feedbackMode === "INSTANT_REVEAL") {
+    if (!serverAttempt) return;
+    clearPendingAnswerSave(id);
+    const timer = window.setTimeout(() => {
+      answerSaveTimers.current.delete(id);
       void saveServerAnswer(id, answer).catch(() => undefined);
-    }
+    }, 450);
+    answerSaveTimers.current.set(id, timer);
   };
   const goToPrevious = async () => {
     if (serverAttempt && current) {
+      clearPendingAnswerSave(current.id);
       try { await saveServerAnswer(current.id, answers[current.id] ?? emptyServerAnswer(current)); }
       catch { return; }
     }
@@ -537,6 +561,7 @@ export function QuizStudentTemplate({
   };
   const goToNext = async () => {
     if (serverAttempt && current) {
+      clearPendingAnswerSave(current.id);
       try { await saveServerAnswer(current.id, answers[current.id] ?? emptyServerAnswer(current)); }
       catch { return; }
     }
