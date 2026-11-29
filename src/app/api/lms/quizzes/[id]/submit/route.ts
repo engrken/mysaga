@@ -176,7 +176,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       return { attempt: updated, manualQuestionCount: grade.manualQuestionCount };
     });
 
-    if (!("attempt" in submitted)) {
+    if (!("attempt" in submitted) || !submitted.attempt) {
       return error(
         "failure" in submitted && submitted.failure ? submitted.failure : "Could not submit this quiz attempt.",
         "status" in submitted && submitted.status ? submitted.status : 409
