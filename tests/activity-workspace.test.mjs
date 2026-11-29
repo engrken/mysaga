@@ -9,7 +9,7 @@ const teacherApi = read("../src/app/api/teacher/activities/route.ts");
 
 test("teacher Activities explains the grade-submission lock and offers a route to Recall grades", () => {
   assert.match(workspace, /const locked = gradeStatus !== "DRAFT"/);
-  assert.match(workspace, /This class's grade record is ${gradeStatusLabel}/);
+  assert.match(workspace, /This class's grade record is \`\$\\{gradeStatusLabel\\}\`/);
   assert.match(workspace, /Why is Add activity disabled\?/);
   assert.match(workspace, /Recall grades to return this class to Draft/);
   assert.match(workspace, /actionLabel=\{locked && onOpenFinalGrades \? "Open Final grades & submit" : undefined\}/);
