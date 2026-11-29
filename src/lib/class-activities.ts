@@ -55,7 +55,7 @@ export function gradeQuizAnswers(questions: QuizQuestion[], answers: Record<stri
       correct = null;
       manualGradingRequired = true;
     } else if (question.type === "SHORT_ANSWER") {
-      const normalize = (value: string) => value.trim().replace(/\\s+/g, " ").toLocaleLowerCase();
+      const normalize = (value: string) => value.trim().replace(/\s+/g, " ").toLocaleLowerCase();
       correct = typeof answer === "string" && !!question.answerText &&
         normalize(answer) === normalize(question.answerText);
     } else {

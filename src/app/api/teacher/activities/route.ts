@@ -98,7 +98,7 @@ export async function GET(request: Request) {
       select: { id: true, text: true, driveUrl: true, files: true, storageProvider: true, fileUrl: true,
         fileName: true, fileSize: true, mimeType: true, points: true, feedback: true,
         submittedAt: true, gradedAt: true,
-        attachments: { select: { id: true, storageProvider: true, fileKey: true, fileUrl: true,
+        attachments: { select: { id: true, storageProvider: true, fileUrl: true,
           fileName: true, fileSize: true, mimeType: true, createdAt: true } },
         enrollment: { select: { id: true, studentName: true, studentNumber: true } } }
     });
@@ -111,7 +111,11 @@ export async function GET(request: Request) {
     ]);
     return reply({ submissions: rows.slice(0, 30).map(row => ({
       ...row,
-      attachments: row.attachments.map(file => ({ ...file, fileSize: Number(file.fileSize) }))
+      fileUrl: row.storageProvider === "CLOUDFLARE_R2" ? null : row.fileUrl,
+      attachments: row.attachments.map(file => ({ ...file,
+        fileUrl: file.storageProvider === "CLOUDFLARE_R2" ? null : file.fileUrl,
+        fileSize: Number(file.fileSize)
+      }))
     })), nextCursor: rows.length > 30 ? rows[29].id : null, roster, quizAttempts });
   }
   const topic = searchParams.get("topic");
@@ -122,7 +126,8 @@ export async function GET(request: Request) {
       select: { id: true, prompt: true, topic: true, type: true, answerText: true, points: true } }),
     prisma.bankQuestion.groupBy({ by: ["topic"], where: { teacherId: teacher.id, topic: { not: null } }, orderBy: { topic: "asc" } })
   ]);
-  return reply({ activities, bank, topics: [...new Map(topics.map(({topic}) => [topic!.toLowerCase(), topic])).values()] });
+  return reply({ activities: activities.map(activity => ({ ...activity, instructions: sanitizeLessonHtml(activity.instructions) })), bank,
+    topics: [...new Map(topics.map(({topic}) => [topic!.toLowerCase(), topic])).values()] });
 }
 
 export async function POST(request: Request) {
@@ -194,7 +199,7 @@ export async function POST(request: Request) {
         ...input.inlineQuestions.map(question => ({ ...question, id: `inline-${randomUUID()}` }))
       ] : [];
       const data = {
-        subjectId: input.subjectId, kind: input.kind, title: input.title, instructions: input.instructions,
+        subjectId: input.subjectId, kind: input.kind, title: input.title, instructions: sanitizeLessonHtml(input.instructions),
         practice, categoryId: practice ? null : input.categoryId, topic: input.topic || null,
         dueAt: ["RESOURCE", "LESSON"].includes(input.kind) ? null : dueAt, availableAt,
         materialUrl: input.kind !== "QUIZ" ? input.materialUrl || null : null,

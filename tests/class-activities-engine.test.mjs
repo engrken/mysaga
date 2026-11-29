@@ -66,3 +66,18 @@ test("Drive links are restricted to HTTPS Drive and Docs hosts", () => {
   assert.equal(validDriveLink("http://drive.google.com/file/d/abc"), false);
   assert.equal(validDriveLink("https://evil.example/drive.google.com"), false);
 });
+
+
+test("short-answer grading collapses repeated whitespace before comparison", () => {
+  const question = { id: "answer", type: "SHORT_ANSWER", prompt: "Answer", options: [], answer: 0, answerText: "Ohm law", points: 2 };
+  const grade = gradeQuizAnswers([question], { answer: "  OHM   LAW  " });
+  assert.equal(grade.questionResults.answer, true);
+  assert.equal(grade.points, 2);
+});
+
+test("Drive share URLs must point to individual files, not folders or My Drive", () => {
+  assert.equal(validDriveLink("https://drive.google.com/file/d/abc/view"), true);
+  assert.equal(validDriveLink("https://drive.google.com/drive/folders/abc"), false);
+  assert.equal(validDriveLink("https://drive.google.com/drive/my-drive"), false);
+  assert.equal(validDriveLink("https://drive.google.com.evil.example/file/d/abc"), false);
+});

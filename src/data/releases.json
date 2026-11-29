@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.17.0-beta.1",
+    "date": "2026-11-29",
+    "kind": "feature",
+    "changes": [
+      "Improved Class Activities with rich instructions, activity and question-bank search, and more reliable quiz short-answer grading.",
+      "Hardened assignment files with private Cloudflare R2 objects, tenant-scoped authenticated downloads, and a more reliable multi-file student submission workflow."
+    ]
+  },
+  {
     "version": "0.16.0-beta.1",
     "date": "2026-11-29",
     "kind": "feature",
