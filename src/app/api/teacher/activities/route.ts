@@ -41,6 +41,7 @@ const inputSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("reschedule"), subjectId: id, activityId: id,
     publishAt: z.iso.datetime({ offset: true }).nullable() }),
   z.object({ action: z.literal("close"), subjectId: id, activityId: id }),
+  z.object({ action: z.literal("remove"), subjectId: id, activityId: id }),
   z.object({ action: z.literal("grade"), subjectId: id, activityId: id, submissionId: id,
     points: z.number().min(0).max(100000), feedback: z.string().trim().max(4000) }),
   z.object({ action: z.literal("offline-grade"), subjectId: id, activityId: id, enrollmentId: id,
@@ -174,6 +175,21 @@ export async function POST(request: Request) {
       where: { id: input.activityId, subjectId: input.subjectId }
     }) : null;
     if (input.activityId && !activity) return error("Activity not found.", 404);
+
+    if (input.action === "remove" && activity) {
+      if (activity.status !== "DRAFT") return error("Only unpublished drafts can be removed.", 409);
+      if (activity.assessmentId) return error("This learning item is linked to an official assessment and cannot be removed here.", 409);
+      const [submissions, attempts] = await Promise.all([
+        tx.activitySubmission.count({ where: { activityId: activity.id } }),
+        tx.quizAttempt.count({ where: { activityId: activity.id } })
+      ]);
+      if (submissions || attempts) return error("This learning item already has student activity and cannot be removed.", 409);
+      await tx.auditEvent.create({
+        data: { actorId: teacher.id, entity: "activity", entityId: activity.id, action: "removed unpublished class learning item" }
+      });
+      await tx.classActivity.delete({ where: { id: activity.id } });
+      return reply({ ok: true });
+    }
 
     if (input.action === "close") {
       if (activity?.status !== "OPEN") return error("Open the activity before closing it.", 409);
