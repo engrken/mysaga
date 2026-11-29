@@ -6,7 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { activityHeaders } from "@/lib/class-activities";
 import { activitiesExplorationOnly, assertActivitiesActionAllowed, assertActivitiesWritable } from "@/lib/activity-feature-flags";
 import {
-  aggregateLmsQuizScore,
+  aggregateLmsQuizGradebookPoints,
   gradeLmsQuestion,
   LmsQuizEngineError,
   resolveLmsQuizRuntimeSettings,
@@ -164,15 +164,11 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
             status: "SUBMITTED"
           },
           orderBy: { attemptNumber: "asc" },
-          select: { scorePercent: true }
+          select: { scoreRaw: true, scoreMax: true }
         });
-        const gradebookPercent = aggregateLmsQuizScore(
-          completedAttempts.map(row => row.scorePercent ?? 0),
-          attempt.quiz.gradingMethod
-        );
         const assessmentMaxScore = attempt.quiz.activity.assessment?.maxScore ?? max;
         const gradebookRawTotal = normalizeAssessmentRawPoints(
-          gradebookPercent * assessmentMaxScore / 100,
+          aggregateLmsQuizGradebookPoints(completedAttempts, attempt.quiz.gradingMethod, assessmentMaxScore),
           assessmentMaxScore
         );
         await tx.score.upsert({
