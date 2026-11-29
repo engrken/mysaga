@@ -514,6 +514,8 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
       setManualFeedback({});
       setRevision(current => current + 1);
       setMessage(result.message || "Written responses graded and the official class score updated.");
+      try { await onRecordChange(); }
+      catch { setFailure("The quiz was graded, but refresh Record Scores to see the updated raw total."); }
     } catch (cause) {
       setFailure(cause instanceof Error ? cause.message : "The written responses could not be graded.");
     } finally {
