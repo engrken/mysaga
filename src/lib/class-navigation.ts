@@ -1,6 +1,30 @@
 /** Permanent, human-readable SAGA class links scoped to the logged-in teacher. */
-export const CLASS_SECTIONS = ["setup", "roster", "items", "activities", "announcements", "record", "attendance", "analytics", "final"] as const;
+export const CLASS_SECTIONS = ["roster", "activities", "setup", "items", "attendance", "record", "final", "analytics", "announcements"] as const;
 export type ClassSection = (typeof CLASS_SECTIONS)[number];
+
+const CLASS_SECTION_ALIASES: Readonly<Record<string, ClassSection>> = {
+  roster: "roster",
+  "class-roll": "roster",
+  activities: "activities",
+  learning: "activities",
+  setup: "setup",
+  "grading-setup": "setup",
+  items: "items",
+  "assessment-items": "items",
+  attendance: "attendance",
+  record: "record",
+  "record-scores": "record",
+  "class-record": "record",
+  final: "final",
+  "final-grades": "final",
+  analytics: "analytics",
+  announcements: "announcements"
+};
+
+export function normalizeClassSection(value: unknown): ClassSection | null {
+  if (typeof value !== "string") return null;
+  return CLASS_SECTION_ALIASES[value.toLocaleLowerCase()] ?? null;
+}
 
 export function isClassSection(value: unknown): value is ClassSection {
   return typeof value === "string" && (CLASS_SECTIONS as readonly string[]).includes(value);
@@ -84,7 +108,7 @@ export function parseClassWorkspaceQuery(query: {
   const section = one(query.section);
   return {
     classId,
-    section: isClassSection(section) ? section : "setup" as ClassSection,
+    section: normalizeClassSection(section) ?? "setup",
     student: one(query.student).slice(0, 120),
     attendanceToday: one(query.attendanceToday) === "1"
   };
