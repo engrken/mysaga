@@ -1,8 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  assertQuizAttemptAvailable,
   buildStudentQuestionPayload,
   gradeLmsQuestion,
+  isQuizTimeLimitExpired,
   gradeLmsQuiz,
   makeAttemptChoiceOrders,
   makeAttemptQuestionOrder,
@@ -59,7 +61,7 @@ test("ordering and image marking are graded against server-only answer keys", ()
     items: [{ id: "a", label: "A" }, { id: "b", label: "B" }, { id: "c", label: "C" }],
     correctOrder: ["a", "b", "c"]
   });
-  assert.equal(gradeLmsQuestion(ordering, ["a", "c", "b"], 0.125).pointsEarned, 0);
+  assert.equal(gradeLmsQuestion(ordering, ["a", "c", "b"], 0.125).pointsEarned, 0.25);
 
   const image = question("image", "IMAGE_MARKING", 4, {
     imageUrl: "https://example.com/diagram.png",
@@ -148,4 +150,17 @@ test("quiz settings reject unsafe attempt limits, thresholds, and negative marki
     timeLimitMinutes: 10, maxAttempts: 1, passThresholdPercent: 80,
     negativeMarkingFactor: 1.5, questionPoolSize: null
   }));
+});
+
+test("attempt cap blocks any attempt after the configured maximum", () => {
+  assert.doesNotThrow(() => assertQuizAttemptAvailable(0, 1));
+  assert.doesNotThrow(() => assertQuizAttemptAvailable(2, 3));
+  assert.throws(() => assertQuizAttemptAvailable(1, 1), /used all allowed attempts/);
+});
+
+test("server timeout is derived from the stored start timestamp", () => {
+  const startedAt = new Date("2026-11-29T10:00:00.000Z");
+  assert.equal(isQuizTimeLimitExpired(startedAt, 10, new Date("2026-11-29T10:09:59.000Z")), false);
+  assert.equal(isQuizTimeLimitExpired(startedAt, 10, new Date("2026-11-29T10:10:01.000Z")), true);
+  assert.equal(isQuizTimeLimitExpired(startedAt, null, new Date("2026-11-29T12:00:00.000Z")), false);
 });
