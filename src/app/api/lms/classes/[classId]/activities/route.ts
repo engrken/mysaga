@@ -203,7 +203,7 @@ async function verifyLessonAttachments(classId: string, teacherId: string, attac
   return verified;
 }
 
-export async function GET(request: Request, context: { params: Promise<{ classId: string }> }) {
+export async function GET(_request: Request, context: { params: Promise<{ classId: string }> }) {
   const teacher = await requireRole("TEACHER");
   if (!teacher) return error("Unauthorized.", 401);
   const { classId } = await context.params;
