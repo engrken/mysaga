@@ -127,7 +127,12 @@ export default function PortalCustomizer({
   const [draftUrl, setDraftUrl] = useState(preferences.customBackgroundUrl);
   const [urlStatus, setUrlStatus] = useState<UrlStatus>("idle");
   const checkToken = useRef(0);
-  useEffect(() => { setDraftUrl(preferences.customBackgroundUrl); }, [preferences.customBackgroundUrl]);
+  // Keep the text box in step with the saved URL (apply, remove, reset, undo) without an effect.
+  const [syncedUrl, setSyncedUrl] = useState(preferences.customBackgroundUrl);
+  if (syncedUrl !== preferences.customBackgroundUrl) {
+    setSyncedUrl(preferences.customBackgroundUrl);
+    setDraftUrl(preferences.customBackgroundUrl);
+  }
   useEffect(() => () => { checkToken.current += 1; }, []);
 
   const applyDraftUrl = () => {
