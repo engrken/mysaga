@@ -76,9 +76,9 @@ const baseDraft = {
   lessonPages: [{ id: "page-1", title: "Introduction", content: "<p></p>", nextPageId: null, branches: [] }] as LessonPage[]
 };
 
-export function TeacherActivities({ subjectId, categories, locked, readOnly, initialActivityId, onRecordChange }: {
-  subjectId: string; categories: CategoryOption[]; locked: boolean; readOnly?: boolean;
-  initialActivityId?: string; onRecordChange: () => Promise<void>;
+export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly, initialActivityId, onRecordChange, onOpenFinalGrades }: {
+  subjectId: string; categories: CategoryOption[]; gradeStatus: string; readOnly?: boolean;
+  initialActivityId?: string; onRecordChange: () => Promise<void>; onOpenFinalGrades?: () => void;
 }) {
   const [activities, setActivities] = useState<Activity[]>([]);
   const [bank, setBank] = useState<BankQuestionItem[]>([]);
@@ -95,6 +95,7 @@ export function TeacherActivities({ subjectId, categories, locked, readOnly, ini
   const [publishTarget, setPublishTarget] = useState<string | null>(null);
   const [publishMode, setPublishMode] = useState<"NOW" | "SCHEDULE">("NOW");
   const [publishAtInput, setPublishAtInput] = useState("");
+  const [lockNoticeOpen, setLockNoticeOpen] = useState(false);
   const [active, setActive] = useState(initialActivityId || "");
   const [rows, setRows] = useState<TeacherSubmission[]>([]);
   const [roster, setRoster] = useState<RosterStudent[]>([]);
@@ -115,16 +116,28 @@ export function TeacherActivities({ subjectId, categories, locked, readOnly, ini
   const publicationTarget = activities.find(activity => activity.id === publishTarget);
   const isRescheduling = !!publicationTarget?.publishAt && Date.parse(publicationTarget.publishAt) > clockNow;
   const searchTerm = activitySearch.trim().toLocaleLowerCase();
+  const isScheduled = (activity: Activity) =>
+    activity.status === "OPEN" && !!activity.publishAt && Date.parse(activity.publishAt) > clockNow;
+  const activityStage = (activity: Activity) =>
+    isScheduled(activity) ? "SCHEDULED" : activity.status === "OPEN" ? "PUBLISHED" : activity.status;
   const visibleActivities = activities.filter(activity => {
     const matchesText = !searchTerm || `${activity.title} ${activity.topic ?? ""}`.toLocaleLowerCase().includes(searchTerm);
-    const matchesStatus = activityStatus === "ALL" || activity.status === activityStatus;
+    const matchesStatus = activityStatus === "ALL" || activityStage(activity) === activityStatus;
     return matchesText && matchesStatus;
   });
   const bankTerm = bankSearch.trim().toLocaleLowerCase();
   const filteredBank = bank.filter(item => !bankTerm || `${item.prompt} ${item.topic ?? ""} ${item.type}`.toLocaleLowerCase().includes(bankTerm));
+  const locked = gradeStatus !== "DRAFT";
   const featureReadOnly = !!readOnly || activitiesReadOnly;
   const explorationOnly = activitiesExplorationOnly;
   const disabled = busy || locked || featureReadOnly;
+  const gradeStatusLabel = gradeStatus === "VERIFIED" ? "verified"
+    : gradeStatus === "SUBMITTED" ? "submitted" : gradeStatus.toLowerCase().replace(/_/g, " ");
+  const lockNotice = readOnly
+    ? "This demo teacher account is view-only. Sign in with a regular teacher account to create or manage class activities."
+    : activitiesReadOnly
+      ? "Activity editing is currently disabled by the Production read-only setting. The workspace can be reviewed, but teachers cannot make changes."
+      : `This class's grade record is ${gradeStatusLabel}. SAGA disables Activity creation, editing, publication, and grade changes after grades are submitted or verified, so new assessments cannot alter an official grade record. Open Final grades & submit and choose Recall grades to return this class to Draft. The Add activity button will become available again after the class is back in Draft.`;
   const actionDisabled = disabled || explorationOnly;
 
   useEffect(() => {
@@ -310,13 +323,30 @@ export function TeacherActivities({ subjectId, categories, locked, readOnly, ini
 
   return <section className="surface mb-3" aria-labelledby="class-activities-heading">
     <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-      <h2 id="class-activities-heading" className="mb-0">Class activities</h2>
-      <button className="btn btn-primary btn-sm" disabled={disabled} type="button" onClick={() => { setFormOpen(false); setChoosing(current => !current); }}>Add activity</button>
+      <div>
+        <h2 id="class-activities-heading" className="mb-0">Class activities</h2>
+        <p className="small text-secondary mb-0">Create learning materials, assignments, quizzes, and lessons for this class.</p>
+      </div>
+      <div className="d-flex flex-wrap gap-2 align-items-center">
+        {(locked || featureReadOnly) && <button type="button" className="btn btn-outline-secondary btn-sm"
+          onClick={() => setLockNoticeOpen(true)} aria-haspopup="dialog">Why is Add activity disabled?</button>}
+        <button className="btn btn-primary btn-sm" disabled={disabled} type="button"
+          title={locked || featureReadOnly ? lockNotice : undefined}
+          onClick={() => { setFormOpen(false); setChoosing(current => !current); }}>Add activity</button>
+      </div>
     </div>
-    {featureReadOnly && <p className="alert alert-info" role="status">Beta preview · read-only in production. Teachers can review published activities and student submissions; changes are disabled until the feature is enabled.</p>}
+    {locked && <div className="alert alert-warning d-flex flex-wrap justify-content-between align-items-center gap-2" role="status">
+      <div><strong>Activity authoring is locked.</strong> This class's grade record is {gradeStatusLabel}. To protect submitted grades, new activities and edits are unavailable until the class returns to Draft.</div>
+      <button type="button" className="btn btn-sm btn-outline-dark" onClick={() => setLockNoticeOpen(true)}>How do I unlock it?</button>
+    </div>}
+    {readOnly && <p className="alert alert-info" role="status">Demo account · read-only. Use a regular teacher account to create or manage activities.</p>}
+    {!readOnly && activitiesReadOnly && <p className="alert alert-info" role="status">Activities are in read-only mode for this Production environment.</p>}
     {explorationOnly && !featureReadOnly && <p className="alert alert-info" role="status">Exploration mode · you can create, edit, and preview drafts and manage the question bank. Publishing, submissions, grading, and changes to opened activities are disabled.</p>}
     <FeedbackDialog open={Boolean(failure || message)} variant={failure ? "error" : "success"} title={failure ? "Activity action could not be completed" : "Activity updated"} message={failure || message} onClose={() => { setFailure(""); setMessage(""); }} />
-    {locked && <p className="small text-secondary">Recall the class record to draft before opening activities or recording grades.</p>}
+    <FeedbackDialog open={lockNoticeOpen} variant="info" title={locked ? "This class's activities are locked" : "Activity editing is unavailable"}
+      message={lockNotice} onClose={() => setLockNoticeOpen(false)}
+      actionLabel={locked && onOpenFinalGrades ? "Open Final grades & submit" : undefined}
+      onAction={locked ? onOpenFinalGrades : undefined} dismissLabel="Close" />
     {choosing && !featureReadOnly && <section aria-label="Choose an activity type" className="border rounded p-3 mb-3">
       <h3 className="h6">Choose an activity type</h3>
       <div className="row g-2">{(["ASSIGNMENT", "QUIZ", "RESOURCE", "LESSON"] as const).map(kind =>
@@ -505,22 +535,26 @@ export function TeacherActivities({ subjectId, categories, locked, readOnly, ini
         </div>
       </details>}
     </details>}
-    <div className="row g-2 align-items-end mb-3" aria-label="Filter class activities">
-      <div className="col-12 col-md-8"><label className="form-label" htmlFor="activity-search">Search activities</label>
-        <input id="activity-search" type="search" className="form-control" placeholder="Search by title or topic" value={activitySearch} onChange={event => setActivitySearch(event.target.value)}/>
-      </div>
-      <div className="col-12 col-md-4"><label className="form-label" htmlFor="activity-status">Status</label>
-        <select id="activity-status" className="form-select" value={activityStatus} onChange={event => setActivityStatus(event.target.value)}>
-          <option value="ALL">All statuses</option><option value="DRAFT">Draft</option><option value="OPEN">Open</option><option value="CLOSED">Closed</option>
-        </select></div>
-      <div className="col-12"><small className="text-secondary">{visibleActivities.length} of {activities.length} activities shown</small></div>
-    </div>
+    {activities.length > 0 && <div className="d-flex flex-wrap align-items-end justify-content-between gap-2 mb-3" aria-label="Filter class activities">
+      <label className="small mb-0">Show
+        <select id="activity-status" className="form-select form-select-sm mt-1" value={activityStatus} onChange={event => setActivityStatus(event.target.value)}>
+          <option value="ALL">All activities</option><option value="DRAFT">Draft</option><option value="SCHEDULED">Scheduled</option><option value="PUBLISHED">Published</option><option value="CLOSED">Closed</option>
+        </select>
+      </label>
+      <small className="text-secondary">{visibleActivities.length} of {activities.length} activities</small>
+      {activities.length > 8 && <details className="ms-auto">
+        <summary className="btn btn-sm btn-outline-secondary">Find an activity</summary>
+        <label className="small d-block mt-2" htmlFor="activity-search">Search by title or topic
+          <input id="activity-search" type="search" className="form-control form-control-sm mt-1" placeholder="Enter a title or topic" value={activitySearch} onChange={event => setActivitySearch(event.target.value)}/>
+        </label>
+      </details>}
+    </div>}
     {loading ? <p role="status">Loading activities…</p> : !activities.length ? <p className="text-secondary">No activities in this class yet.</p>
-      : !visibleActivities.length ? <p className="text-secondary">No activities match the current search and status filters.</p> : null}
+      : !visibleActivities.length ? <p className="text-secondary">No activities match the selected filters.</p> : null}
     <ul className="list-group mb-3">
       {visibleActivities.map(activity => <li key={activity.id} className="list-group-item d-flex flex-wrap gap-2 justify-content-between align-items-center">
         <div className="text-break"><b>{activity.title}</b><div className="small text-secondary">
-          {activityLabels[activity.kind]} · {activity.topic ? `${activity.topic} · ` : ""}{activity.publishAt && Date.parse(activity.publishAt) > clockNow ? `Scheduled · Publishes ${formatDate(activity.publishAt)} Manila time` : activity.status === "OPEN" && activity.dueAt && Date.parse(activity.dueAt) <= clockNow ? "Deadline passed" : activity.status.toLowerCase()} · {activity.kind === "RESOURCE" ? "Read only" : activity.practice ? "Practice" : `${activity.maxScore} points`}{activity.availableAt && Date.parse(activity.availableAt) > clockNow ? ` · Opens ${formatDate(activity.availableAt)}` : ""}{activity.dueAt ? ` · Due ${formatDate(activity.dueAt)}` : ""}
+          {activityLabels[activity.kind]} · {activity.topic ? `${activity.topic} · ` : ""}{isScheduled(activity) ? `Scheduled · Publishes ${formatDate(activity.publishAt!)} Manila time` : activity.status === "OPEN" && activity.dueAt && Date.parse(activity.dueAt) <= clockNow ? "Deadline passed" : activity.status === "OPEN" ? "Published" : activity.status === "CLOSED" ? "Closed" : "Draft"} · {activity.kind === "RESOURCE" ? "Read only" : activity.practice ? "Practice" : `${activity.maxScore} points`}{activity.availableAt && Date.parse(activity.availableAt) > clockNow ? ` · Opens ${formatDate(activity.availableAt)}` : ""}{activity.dueAt ? ` · Due ${formatDate(activity.dueAt)}` : ""}
         </div></div>
         <div className="d-flex flex-wrap gap-2">
           {activity.status === "DRAFT" ? <>
