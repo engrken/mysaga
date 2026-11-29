@@ -23,7 +23,7 @@ test("teacher Activities explains the grade-submission lock and offers a route t
 
 test("activity search is progressive disclosure and status filters distinguish scheduled from published", () => {
   assert.match(workspace, /activities\.length > 8 && <details/);
-  assert.match(workspace, /<summary className="btn btn-sm btn-outline-secondary">Find an activity<\/summary>/);
+  assert.match(workspace, /<summary className="btn btn-sm btn-outline-secondary">Find learning<\/summary>/);
   assert.match(workspace, /value="SCHEDULED">Scheduled/);
   assert.match(workspace, /value="PUBLISHED">Published/);
   assert.match(workspace, /activityStage\(activity\) === activityStatus/);
