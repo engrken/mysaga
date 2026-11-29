@@ -544,7 +544,7 @@ export async function DELETE(request: Request, context: { params: Promise<{ clas
       return { activityId: activity.id, fileKeys };
     });
 
-    if ("failure" in result && result.failure) return error(result.failure, result.status ?? 400);
+    if ("failure" in result) return error(result.failure, result.status);
     if (result.fileKeys.length) {
       const client = getR2Client();
       const bucket = getR2BucketName();
