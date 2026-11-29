@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { ActivityRichEditor } from "@/components/ActivityRichEditor";
+import FeedbackDialog from "@/components/FeedbackDialog";
 import styles from "./lms-workspace.module.css";
 
 export type LegacyLearningDraft = {
@@ -44,7 +45,33 @@ export function LegacyActivityEditorWorkspace({
   onPublish
 }: LegacyActivityEditorWorkspaceProps & { kind: LegacyLearningKind }) {
   const [preview, setPreview] = useState(false);
+  const [actionBusy, setActionBusy] = useState(false);
+  const [dialog, setDialog] = useState<{ variant: "success" | "error"; title: string; message: string } | null>(null);
   const resource = kind === "RESOURCE";
+
+  async function runAction(action: () => Promise<void>, publish: boolean) {
+    if (actionBusy || saving) return;
+    setActionBusy(true);
+    setDialog(null);
+    try {
+      await action();
+      setDialog({
+        variant: "success",
+        title: publish ? `${kindLabel} published` : `${kindLabel} draft saved`,
+        message: publish
+          ? `Your ${kindLabel.toLowerCase()} was published and is available according to its availability settings.`
+          : `Your ${kindLabel.toLowerCase()} draft was saved. You can return to it to continue editing.`
+      });
+    } catch (cause) {
+      setDialog({
+        variant: "error",
+        title: `${kindLabel} could not be saved`,
+        message: cause instanceof Error ? cause.message : `Check the ${kindLabel.toLowerCase()} and try again.`
+      });
+    } finally {
+      setActionBusy(false);
+    }
+  }
   const label = resource ? "RESOURCE" : "ASSIGNMENT";
 
   if (preview) {
@@ -97,12 +124,12 @@ export function LegacyActivityEditorWorkspace({
             </div>
           </div>
           <div className="lms-quiz-header-actions d-flex flex-wrap gap-2">
-            <button type="button" className="btn btn-outline-secondary btn-sm" onClick={onClose} disabled={saving}>Close editor</button>
-            <button type="button" className="btn btn-outline-primary btn-sm" onClick={() => setPreview(true)} disabled={saving}>Preview student view →</button>
-            <button type="button" className="btn btn-outline-primary btn-sm" onClick={() => void onSave()} disabled={disabled || saving || !draft.title.trim()}>
+            <button type="button" className="btn btn-outline-secondary btn-sm" onClick={onClose} disabled={saving || actionBusy}>Close editor</button>
+            <button type="button" className="btn btn-outline-primary btn-sm" onClick={() => setPreview(true)} disabled={saving || actionBusy}>Preview student view →</button>
+            <button type="button" className="btn btn-outline-primary btn-sm" onClick={() => void runAction(onSave, false)} disabled={disabled || saving || actionBusy || !draft.title.trim()}>
               {saving ? "Saving…" : "Save draft"}
             </button>
-            <button type="button" className="btn btn-primary btn-sm" onClick={() => void onPublish()} disabled={disabled || saving || !draft.title.trim()}>
+            <button type="button" className="btn btn-primary btn-sm" onClick={() => void runAction(onPublish, true)} disabled={disabled || saving || actionBusy || !draft.title.trim()}>
               {saving ? "Saving…" : resource ? "Publish resource" : "Publish assignment"}
             </button>
           </div>
@@ -170,6 +197,9 @@ export function LegacyActivityEditorWorkspace({
           </aside>
         </div>
       </div>
+      <FeedbackDialog open={Boolean(dialog)} variant={dialog?.variant ?? "error"}
+        title={dialog?.title ?? ""} message={dialog?.message ?? ""}
+        onClose={() => setDialog(null)} />
     </div>
   );
 }
