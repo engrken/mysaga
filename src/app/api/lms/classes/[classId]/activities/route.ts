@@ -336,7 +336,7 @@ export async function POST(request: Request, context: { params: Promise<{ classI
         SELECT "gradeStatus" FROM "Subject"
         WHERE id = ${classId} AND "teacherId" = ${teacher.id} AND "schoolId" = ${teacher.schoolId}
         FOR UPDATE`;
-      if (!locked.length) return { failure: "Class not found.", status: 404 as const };
+      if (!locked.length) return { success: false as const, failure: "Class not found.", status: 404 };
       if (locked[0].gradeStatus !== "DRAFT") {
         return { failure: "Recall the class record to Draft before changing LMS activities.", status: 409 as const };
       }
@@ -347,7 +347,7 @@ export async function POST(request: Request, context: { params: Promise<{ classI
             include: { quiz: { include: { attempts: { select: { id: true }, take: 1 } } } }
           })
         : null;
-      if (input.activityId && !activity) return { failure: "LMS activity not found.", status: 404 as const };
+      if (input.activityId && !activity) return { success: false as const, failure: "LMS activity not found.", status: 404 };
       if (activity?.isPublished) return { failure: "Published LMS activities are locked. Create a new draft to avoid changing active student work.", status: 409 as const };
       if (activity?.quiz?.attempts.length) return { failure: "This quiz already has attempts and can no longer be edited.", status: 409 as const };
 
@@ -521,7 +521,7 @@ export async function DELETE(request: Request, context: { params: Promise<{ clas
         FOR UPDATE`;
       if (!locked.length) return { failure: "Class not found.", status: 404 as const };
       if (locked[0].gradeStatus !== "DRAFT") {
-        return { failure: "Recall the class record to Draft before removing LMS activities.", status: 409 as const };
+        return { success: false as const, failure: "Recall the class record to Draft before removing LMS activities.", status: 409 };
       }
 
       const activity = await tx.lmsActivity.findFirst({
@@ -534,17 +534,17 @@ export async function DELETE(request: Request, context: { params: Promise<{ clas
       });
       if (!activity) return { failure: "LMS activity not found.", status: 404 as const };
       if (activity.isPublished) {
-        return { failure: "Published activities cannot be removed from this workspace. Close or archive them instead.", status: 409 as const };
+        return { success: false as const, failure: "Published activities cannot be removed from this workspace. Close or archive them instead.", status: 409 };
       }
 
       await tx.lmsActivity.delete({ where: { id: activity.id } });
       const fileKeys = activity.lesson?.attachments
         .filter(file => file.storageProvider === "CLOUDFLARE_R2" && file.fileKey)
         .map(file => file.fileKey as string) ?? [];
-      return { activityId: activity.id, fileKeys };
+      return { success: true as const, activityId: activity.id, fileKeys };
     });
 
-    if ("failure" in result) return error(result.failure, result.status);
+    if (!result.success) return error(result.failure, result.status);
     if (result.fileKeys.length) {
       const client = getR2Client();
       const bucket = getR2BucketName();
