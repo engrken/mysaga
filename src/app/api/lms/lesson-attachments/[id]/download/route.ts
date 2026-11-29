@@ -48,6 +48,7 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
       lesson: {
         select: {
           isLocked: true,
+          isPreview: true,
           prerequisiteId: true,
           activity: {
             select: {
@@ -68,7 +69,7 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
   if (user.role === "TEACHER" && attachment.lesson.activity.module.subject.teacherId !== user.id) {
     return reply("File not found.", 404);
   }
-  if (user.role === "STUDENT" && attachment.lesson.isLocked) {
+  if (user.role === "STUDENT" && attachment.lesson.isLocked && !attachment.lesson.isPreview) {
     const prerequisiteId = attachment.lesson.prerequisiteId;
     if (!prerequisiteId) return reply("This lesson is locked.", 403);
     const progress = await prisma.lmsLessonProgress.findUnique({
