@@ -83,6 +83,7 @@ CREATE TABLE "LmsQuiz" (
   "questionPoolSize" INTEGER,
   "feedbackMode" "LmsQuizFeedbackMode" NOT NULL DEFAULT 'DEFAULT',
   "passThresholdPercent" DOUBLE PRECISION NOT NULL DEFAULT 80,
+  "partialCredit" BOOLEAN NOT NULL DEFAULT true,
   "maxAttempts" INTEGER NOT NULL DEFAULT 1,
   "negativeMarkingFactor" DOUBLE PRECISION NOT NULL DEFAULT 0,
   "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
