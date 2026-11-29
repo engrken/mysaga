@@ -134,7 +134,7 @@ export async function GET(request: Request) {
       } : null,
       lesson: activity.lesson ? (() => {
         const prerequisiteCompleted = !!activity.lesson.prerequisite?.progress[0]?.isCompleted;
-        const isLocked = activity.lesson.isLocked &&
+        const isLocked = activity.lesson.isLocked && !activity.lesson.isPreview &&
           (!activity.lesson.prerequisiteId || !prerequisiteCompleted);
         return {
           id: activity.lesson.id,
