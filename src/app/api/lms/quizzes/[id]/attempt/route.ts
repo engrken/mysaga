@@ -229,7 +229,20 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
           }
         });
         if (!attempt) return { failure: "This quiz attempt is no longer active." as const, status: 409 as const };
-        if (isQuizTimeLimitExpired(attempt.startedAt, quiz.timeLimitMinutes)) {
+        const runtimeSettings = resolveLmsQuizRuntimeSettings(attempt.settingsSnapshot, {
+          timeLimitMinutes: quiz.timeLimitMinutes,
+          hideTimer: quiz.hideTimer,
+          displayMode: quiz.displayMode,
+          preventBacktracking: quiz.preventBacktracking,
+          randomizeQuestions: quiz.randomizeQuestions,
+          shuffleChoices: quiz.shuffleChoices,
+          questionPoolSize: quiz.questionPoolSize,
+          feedbackMode: quiz.feedbackMode,
+          passThresholdPercent: quiz.passThresholdPercent,
+          maxAttempts: quiz.maxAttempts,
+          negativeMarkingFactor: quiz.negativeMarkingFactor
+        });
+        if (isQuizTimeLimitExpired(attempt.startedAt, runtimeSettings.timeLimitMinutes)) {
           return { failure: "The quiz time limit has expired. Submit the answers already saved to finish this attempt." as const, status: 409 as const };
         }
 
