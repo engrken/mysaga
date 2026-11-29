@@ -717,6 +717,7 @@ model LmsQuiz {
   passThresholdPercent  Float               @default(80)
   partialCredit          Boolean             @default(true)
   maxAttempts           Int                 @default(1)
+  gradingMethod         String              @default("HIGHEST")
   negativeMarkingFactor Float               @default(0)
   createdAt             DateTime            @default(now())
   updatedAt             DateTime            @updatedAt
