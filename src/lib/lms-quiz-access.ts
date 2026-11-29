@@ -18,7 +18,6 @@ export async function findPublishedStudentQuiz(quizId: string, student: LmsStude
               subject: { select: { id: true, schoolId: true, gradeStatus: true } }
             }
           },
-          assessment: { select: { id: true, maxScore: true } },
           assessment: { select: { id: true, maxScore: true } }
         }
       },
