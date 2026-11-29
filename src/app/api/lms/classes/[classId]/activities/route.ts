@@ -123,6 +123,14 @@ const inputSchema = z.object({
   if (input.type === "LESSON" && input.dueAt) {
     context.addIssue({ code: "custom", path: ["dueAt"], message: "Lesson activities do not have submission deadlines." });
   }
+  if (input.type === "LESSON" && input.lesson?.completionTrigger === "VIDEO_COMPLETE" &&
+      input.lesson.media?.sourceType !== "MP4_URL") {
+    context.addIssue({
+      code: "custom",
+      path: ["lesson", "media"],
+      message: "Video-complete tracking currently requires an MP4 URL. For embedded YouTube or Vimeo videos, use the manual or 90% scroll completion trigger."
+    });
+  }
 });
 
 const reply = (body: unknown, status = 200) =>
