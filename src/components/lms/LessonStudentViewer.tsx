@@ -110,9 +110,15 @@ export function LessonStudentViewer({
   const mp4Video = lesson.media?.sourceType === "MP4_URL" && !!lesson.media.sourceUrl;
   const embedUrl = videoEmbedUrl(lesson);
 
+  const lastSavedScroll = useRef(0);
   const persistProgress = useCallback((lessonId: string, lastScrollPosition: number, completed: boolean, videoCompleted = false) => {
     if (!onProgress) return;
-    void onProgress(lessonId, { lastScrollPosition, completed, videoCompleted }).catch(() => undefined);
+    const position = Math.max(0, Math.min(1, lastScrollPosition));
+    const previousBucket = Math.floor(lastSavedScroll.current * 10);
+    const nextBucket = Math.floor(position * 10);
+    if (!completed && !videoCompleted && nextBucket <= previousBucket) return;
+    lastSavedScroll.current = Math.max(lastSavedScroll.current, position);
+    void onProgress(lessonId, { lastScrollPosition: position, completed, videoCompleted }).catch(() => undefined);
   }, [onProgress]);
 
   const markComplete = () => {
@@ -137,6 +143,7 @@ export function LessonStudentViewer({
 
   const selectLesson = (next: LessonDocument) => {
     setLesson(next);
+    lastSavedScroll.current = 0;
     setTocOpen(false);
     setScrollComplete(false);
     setVideoComplete(false);
