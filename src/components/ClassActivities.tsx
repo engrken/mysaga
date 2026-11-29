@@ -8,6 +8,9 @@ import { ActivityRichEditor } from "@/components/ActivityRichEditor";
 import { AddActivityModal } from "@/components/lms/AddActivityModal";
 import { QuizBuilderWorkspace } from "@/components/lms/QuizBuilderWorkspace";
 import { LessonEditorWorkspace } from "@/components/lms/LessonEditorWorkspace";
+import { AssignmentEditorWorkspace } from "@/components/lms/AssignmentEditorWorkspace";
+import { ResourceEditorWorkspace } from "@/components/lms/ResourceEditorWorkspace";
+import { ActivityListItem } from "@/components/lms/ActivityListItem";
 import { LmsStudentActivities } from "@/components/lms/LmsStudentActivities";
 import lmsWorkspaceStyles from "@/components/lms/lms-workspace.module.css";
 import {
@@ -248,6 +251,7 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
   const [choosing, setChoosing] = useState(false);
   const [quizStudioOpen, setQuizStudioOpen] = useState(false);
   const [lessonStudioOpen, setLessonStudioOpen] = useState(false);
+  const [legacyStudioOpen, setLegacyStudioOpen] = useState(false);
   const [lmsActivityId, setLmsActivityId] = useState<string | null>(null);
   const [lmsModules, setLmsModules] = useState<LmsPersistedModule[]>([]);
   const [editingLms, setEditingLms] = useState<LmsPersistedActivity | null>(null);
@@ -366,6 +370,9 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
     setChoosing(false);
     setQuizStudioOpen(!activity && kind === "QUIZ");
     setLessonStudioOpen(!activity && kind === "LESSON");
+    setLegacyStudioOpen(activity
+      ? activity.kind === "ASSIGNMENT" || activity.kind === "RESOURCE"
+      : kind === "ASSIGNMENT" || kind === "RESOURCE");
     setLmsPreviewOnly(false);
     setFailure("");
     setEditing(activity?.id ?? null);
@@ -736,6 +743,7 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
   function closeStudio() {
     setQuizStudioOpen(false);
     setLessonStudioOpen(false);
+    setLegacyStudioOpen(false);
     setFormOpen(false);
     setLmsPreviewOnly(false);
     setEditingLms(null);
@@ -744,7 +752,9 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
   }
 
   const studioActive = formOpen && (!featureReadOnly || lmsPreviewOnly) &&
-    ((draft.kind === "QUIZ" && quizStudioOpen) || (draft.kind === "LESSON" && lessonStudioOpen));
+    ((draft.kind === "QUIZ" && quizStudioOpen) ||
+      (draft.kind === "LESSON" && lessonStudioOpen) ||
+      ((draft.kind === "ASSIGNMENT" || draft.kind === "RESOURCE") && legacyStudioOpen));
 
   if (studioActive) {
     return <>
@@ -760,11 +770,12 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
         initialPreview={lmsPreviewOnly}
         previewOnly={lmsPreviewOnly}
         onClose={closeStudio}
-        onSave={async ({ questions, settings, publish }) => {
-          if (!draft.title.trim()) throw new Error("Enter a quiz title before saving.");
+        onTitleChange={value => setDraft(current => ({ ...current, title: value }))}
+        onSave={async ({ title, questions, settings, publish }) => {
+          if (!title.trim()) throw new Error("Enter a quiz title before saving.");
           await persistLmsStudio({
             type: "QUIZ",
-            title: draft.title,
+            title,
             moduleTitle: draft.topic || "Course materials",
             orderIndex: 0,
             publish,
@@ -777,6 +788,34 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
             quiz: { questions, settings }
           }, publish);
         }}
+      />}
+      {draft.kind === "ASSIGNMENT" && legacyStudioOpen && <AssignmentEditorWorkspace
+        draft={draft}
+        categories={categories}
+        isEditing={Boolean(editing)}
+        disabled={disabled}
+        saving={busy}
+        onChange={patch => setDraft(current => ({ ...current, ...patch }))}
+        onClose={closeStudio}
+        onSave={async () => {
+          const saved = await persistLegacyDraft();
+          if (!saved) throw new Error("The assignment draft could not be saved.");
+        }}
+        onPublish={publishLegacyDraft}
+      />}
+      {draft.kind === "RESOURCE" && legacyStudioOpen && <ResourceEditorWorkspace
+        draft={draft}
+        categories={categories}
+        isEditing={Boolean(editing)}
+        disabled={disabled}
+        saving={busy}
+        onChange={patch => setDraft(current => ({ ...current, ...patch }))}
+        onClose={closeStudio}
+        onSave={async () => {
+          const saved = await persistLegacyDraft();
+          if (!saved) throw new Error("The resource draft could not be saved.");
+        }}
+        onPublish={publishLegacyDraft}
       />}
       {draft.kind === "LESSON" && <LessonEditorWorkspace
         key={editingLms?.id ?? "new-lesson"}
