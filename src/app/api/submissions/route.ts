@@ -4,7 +4,8 @@ import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { activitiesExplorationOnly, assertActivitiesWritable } from "@/lib/activity-feature-flags";
-import { activityEnrollmentIdentity, activityHeaders, validDriveLink } from "@/lib/class-activities";
+import { activityEnrollmentIdentity, activityHeaders } from "@/lib/class-activities";
+import { validDriveLink } from "@/lib/drive-link";
 import { getR2BucketName, getR2Client } from "@/lib/r2";
 
 export const runtime = "nodejs";

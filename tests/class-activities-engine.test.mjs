@@ -4,9 +4,9 @@ import {
   questionSchema,
   gradeQuizAnswers,
   lessonPagesSchema,
-  sanitizeLessonHtml,
-  validDriveLink
+  sanitizeLessonHtml
 } from "../src/lib/class-activities.ts";
+import { validDriveLink } from "../src/lib/drive-link.ts";
 
 test("question bank validates all supported question types", () => {
   assert.equal(questionSchema.safeParse({
