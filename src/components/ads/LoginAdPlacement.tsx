@@ -55,14 +55,14 @@ export default function LoginAdPlacement({ sessionId, adSlot }: LoginAdPlacement
   if (!isVisible || !/^\d+$/.test(configuredSlot)) return null;
 
   return (
-    <section className="card border shadow-sm my-3" aria-label="Advertisement">
+    <section className="card border shadow-sm my-3" aria-label="Sponsored links">
       <div className="card-header bg-body d-flex align-items-center justify-content-between py-2">
-        <span className="small fw-semibold text-uppercase text-body-secondary">Advertisement</span>
+        <span className="small fw-semibold text-uppercase text-body-secondary">Sponsored links</span>
         <button
           type="button"
           className="btn btn-sm btn-outline-secondary"
           onClick={() => setIsVisible(false)}
-          aria-label="Dismiss advertisement"
+          aria-label="Dismiss sponsored links"
         >
           Dismiss
         </button>
