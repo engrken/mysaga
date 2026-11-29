@@ -4,6 +4,9 @@ on:
     branches:
       - feature/lms-backend-persistence-20261129
       - feature/lms-e2e-integration-20261129
+  pull_request:
+    branches:
+      - feature/lms-backend-persistence-20261129
   workflow_dispatch:
 
 permissions:
