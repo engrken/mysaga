@@ -518,6 +518,27 @@ export function QuizStudentTemplate({
   const progress = preparedQuestions.length ? ((currentIndex + 1) / preparedQuestions.length) * 100 : 0;
   const answeredCount = preparedQuestions.filter(question => !isEmptyAnswer(answers[question.id])).length;
 
+  if (serverSubmission) {
+    return <div className={styles.workspace}>
+      <section className="lms-studio-card d-grid gap-3">
+        <p className="lms-eyebrow mb-0">QUIZ SUBMISSION</p>
+        <h2 className="h4 mb-0">{serverSubmission.resultPending ? "Submitted · Awaiting instructor review" : "Quiz submitted"}</h2>
+        <p className="mb-0">{serverSubmission.message}</p>
+        {!serverSubmission.resultPending && serverSubmission.attempt.scoreRaw !== null &&
+          <div className="d-flex flex-wrap align-items-end gap-3">
+            <strong className="display-6">{serverSubmission.attempt.scoreRaw.toFixed(2)} / {(serverSubmission.attempt.scoreMax ?? 0).toFixed(2)}</strong>
+            <span className={serverSubmission.attempt.isPassed ? "text-success fw-semibold" : "text-secondary"}>
+              {serverSubmission.attempt.isPassed ? "Passed" : "Below pass mark"}
+            </span>
+          </div>}
+        {serverSubmission.attempt.isLate && <p className="small text-warning mb-0">This attempt was submitted after the server-calculated time limit.</p>}
+        <div className="d-flex justify-content-end">
+          {onExit && <button type="button" className="btn btn-primary" onClick={onExit}>Return to activities</button>}
+        </div>
+      </section>
+    </div>;
+  }
+
   if (result) {
     return <div className={styles.workspace}>
       <QuizSummary questions={preparedQuestions} answers={answers} score={result} elapsedSeconds={elapsedSeconds}
@@ -548,7 +569,12 @@ export function QuizStudentTemplate({
         {question.media?.kind === "AUDIO" && <audio controls src={question.media.url} className="w-100 mb-3">Your browser does not support audio.</audio>}
         {question.media?.kind === "VIDEO" && <video controls src={question.media.url} className="w-100 mb-3" style={{ maxHeight: 430, borderRadius: 12 }}>Your browser does not support video.</video>}
         <QuestionInput question={question} value={answer} onChange={value => updateAnswer(question.id, value)} />
-        {settings.feedbackMode === "INSTANT_REVEAL" && !isEmptyAnswer(answer) && <InstantFeedback question={question} answer={answer!} />}
+        {serverAttempt && serverFeedback[question.id] && <div className={`alert ${serverFeedback[question.id].correct === null ? "alert-info" : serverFeedback[question.id].correct ? "alert-success" : "alert-danger"} mt-3 mb-0`} role="status">
+          <strong>{serverFeedback[question.id].needsManualGrading ? "Recorded for teacher review" : serverFeedback[question.id].correct ? "Correct" : "Not quite"}</strong>
+          {serverFeedback[question.id].pointsEarned !== null && <span className="ms-2">{serverFeedback[question.id].pointsEarned} points earned</span>}
+          {serverFeedback[question.id].explanation && <p className="small mb-0 mt-2">{serverFeedback[question.id].explanation}</p>}
+        </div>}
+        {!serverAttempt && settings.feedbackMode === "INSTANT_REVEAL" && !isEmptyAnswer(answer) && <InstantFeedback question={question} answer={answer!} />}
       </article>
     );
   };
@@ -590,10 +616,14 @@ export function QuizStudentTemplate({
             : <span />}
           <span className="small text-secondary">{answeredCount}/{preparedQuestions.length} answered</span>
           {settings.displayMode === "SINGLE" && currentIndex < preparedQuestions.length - 1
-            ? <button type="button" className="btn btn-primary" onClick={() => setCurrentIndex(index => Math.min(preparedQuestions.length - 1, index + 1))}>Next question →</button>
-            : <button type="button" className="btn btn-primary" onClick={submit}>Submit quiz</button>}
+            ? <button type="button" className="btn btn-primary" onClick={() => void goToNext()} disabled={serverSaving}>Next question →</button>
+            : <button type="button" className="btn btn-primary" onClick={() => void submit()} disabled={serverSaving}>
+              {serverSaving ? "Saving and submitting…" : "Submit quiz"}
+            </button>}
         </div>
       </main>
+      <FeedbackDialog open={Boolean(serverDialog)} variant="error" title="Quiz answer could not be saved"
+        message={serverDialog ?? ""} onClose={() => setServerDialog(null)} />
     </div>
   );
 }
