@@ -10,6 +10,7 @@ import {
   type QuizSettings
 } from "@/lib/lms-workspace";
 import { QuizStudentTemplate } from "./QuizStudentTemplate";
+import FeedbackDialog from "@/components/FeedbackDialog";
 import { WorkspacePreviewNotice } from "./AddActivityModal";
 import styles from "./lms-workspace.module.css";
 
@@ -216,18 +217,46 @@ function QuestionEditor({
 
 export function QuizBuilderWorkspace({
   title,
-  onClose
+  onClose,
+  onSave
 }: {
   title: string;
   onClose: () => void;
+  onSave: (input: { questions: QuizQuestion[]; settings: QuizSettings; publish: boolean }) => Promise<void>;
 }) {
   const [questions, setQuestions] = useState<QuizQuestion[]>([createEmptyQuestion("SINGLE_CHOICE", 1)]);
   const [settings, setSettings] = useState<QuizSettings>({ ...DEFAULT_QUIZ_SETTINGS });
   const [nextType, setNextType] = useState<QuizQuestionType>("SINGLE_CHOICE");
   const [preview, setPreview] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [dialog, setDialog] = useState<{ variant: "success" | "error"; title: string; message: string } | null>(null);
   const questionPoints = useMemo(() => questions.reduce((sum, question) => sum + question.points, 0), [questions]);
   const updateSettings = (patch: Partial<QuizSettings>) => setSettings(current => ({ ...current, ...patch }));
   const updateQuestion = (question: QuizQuestion) => setQuestions(current => current.map(item => item.id === question.id ? question : item));
+
+  async function save(publish: boolean) {
+    if (saving) return;
+    setSaving(true);
+    setDialog(null);
+    try {
+      await onSave({ questions, settings, publish });
+      setDialog({
+        variant: "success",
+        title: publish ? "Quiz published" : "Quiz draft saved",
+        message: publish
+          ? "The quiz and its server-side grading configuration are saved and available to enrolled students."
+          : "The quiz configuration and answer key are saved securely. You can return to this draft and continue editing."
+      });
+    } catch (cause) {
+      setDialog({
+        variant: "error",
+        title: "Quiz could not be saved",
+        message: cause instanceof Error ? cause.message : "Check the quiz and try again."
+      });
+    } finally {
+      setSaving(false);
+    }
+  }
 
   if (preview) {
     return <div className={styles.workspace}>
@@ -249,13 +278,17 @@ export function QuizBuilderWorkspace({
             <small className="text-secondary">{questions.length} question(s) · {questionPoints.toFixed(1)} total points</small>
           </div>
           <div className="d-flex gap-2 flex-wrap">
-            <button type="button" className="btn btn-outline-secondary btn-sm" onClick={onClose}>Close studio</button>
-            <button type="button" className="btn btn-primary btn-sm" disabled={!questions.length || questions.some(question => !question.prompt.trim())}
-              onClick={() => setPreview(true)}>Preview student view →</button>
+            <button type="button" className="btn btn-outline-secondary btn-sm" onClick={onClose} disabled={saving}>Close studio</button>
+            <button type="button" className="btn btn-outline-primary btn-sm" onClick={() => setPreview(true)}
+              disabled={!questions.length || questions.some(question => !question.prompt.trim())}>Preview student view →</button>
+            <button type="button" className="btn btn-outline-primary btn-sm" disabled={saving || !questions.length || questions.some(question => !question.prompt.trim())}
+              onClick={() => void save(false)}>{saving ? "Saving…" : "Save draft"}</button>
+            <button type="button" className="btn btn-primary btn-sm" disabled={saving || !questions.length || questions.some(question => !question.prompt.trim())}
+              onClick={() => void save(true)}>{saving ? "Saving…" : "Publish quiz"}</button>
           </div>
         </div>
         <WorkspacePreviewNotice>
-          You can configure and preview all question types here. This first UI foundation is session-only; the existing SAGA API still saves and grades its current multiple-choice, true/false, short-answer, and essay format. Advanced question data is not submitted to the official gradebook yet.
+          Quiz settings and answer keys are saved through the teacher-only LMS API. Objective answers are scored by the server, while short-answer and essay responses remain pending instructor review.
         </WorkspacePreviewNotice>
         <div className="lms-studio-grid">
           <section className="d-grid gap-3" aria-label="Quiz questions">
@@ -342,6 +375,9 @@ export function QuizBuilderWorkspace({
           </aside>
         </div>
       </div>
+      <FeedbackDialog open={Boolean(dialog)} variant={dialog?.variant ?? "error"}
+        title={dialog?.title ?? ""} message={dialog?.message ?? ""}
+        onClose={() => setDialog(null)} />
     </div>
   );
 }
