@@ -205,7 +205,7 @@ export const QUIZ_QUESTION_TYPES: { value: QuizQuestionType; label: string; grou
 ];
 
 export function createEmptyQuestion(type: QuizQuestionType = "SINGLE_CHOICE", index = 1): QuizQuestion {
-  const base = { id: "question-" + index, prompt: "", points: 1, negativeMarking: 0, explanation: "" };
+  const base = { id: "question-" + index, prompt: "", points: 1, negativeMarking: undefined, explanation: "" };
   if (type === "SINGLE_CHOICE" || type === "MULTIPLE_CHOICE" || type === "TRUE_FALSE" || type === "IMAGE_CHOICE") {
     return {
       ...base,
@@ -213,7 +213,7 @@ export function createEmptyQuestion(type: QuizQuestionType = "SINGLE_CHOICE", in
       options: type === "TRUE_FALSE"
         ? [{ id: "true", label: "True" }, { id: "false", label: "False" }]
         : [{ id: "option-a", label: "Option A" }, { id: "option-b", label: "Option B" }],
-      correctOptionIds: ["option-a"]
+      correctOptionIds: type === "TRUE_FALSE" ? ["true"] : ["option-a"]
     };
   }
   if (type === "FILL_BLANK") return { ...base, type, prompt: "The capital of the Philippines is {dash}.", correctAnswers: ["Manila"] };
@@ -264,7 +264,7 @@ function asStringArray(value: QuizAnswer | undefined): string[] {
   return typeof value === "string" ? [value] : [];
 }
 
-export function scoreQuiz(questions: QuizQuestion[], answers: QuizAnswerMap, passPercent = 80, partialCredit = true): QuizScore {
+export function scoreQuiz(questions: QuizQuestion[], answers: QuizAnswerMap, passPercent = 80, partialCredit = true, defaultNegativeMarking = 0): QuizScore {
   let earnedPoints = 0;
   let maximumPoints = 0;
   let correctCount = 0;
@@ -280,7 +280,7 @@ export function scoreQuiz(questions: QuizQuestion[], answers: QuizAnswerMap, pas
     let earned: number | null = 0;
     let correct: boolean | null = false;
     let skipped = answer === undefined || answer === "" || (Array.isArray(answer) && answer.length === 0);
-    const deduction = Math.max(0, question.negativeMarking ?? 0);
+    const deduction = Math.max(0, question.negativeMarking ?? defaultNegativeMarking);
 
     if (question.type === "ESSAY") {
       earned = null;
