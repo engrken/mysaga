@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { activityHeaders, activityEnrollmentIdentity } from "@/lib/class-activities";
+import { activitiesExplorationOnly, assertActivitiesWritable } from "@/lib/activity-feature-flags";
 
 export const dynamic = "force-dynamic";
 const reply = (body: unknown, status = 200) =>
@@ -17,7 +18,9 @@ const inputSchema = z.object({
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
   const student = await requireRole("STUDENT");
   if (!student) return error("Unauthorized.", 401);
-  if (student.isDemo) return error("Demo student accounts cannot save lesson progress.", 423);
+  if (student.isDemo || activitiesExplorationOnly || !assertActivitiesWritable("student")) {
+    return error("Lesson progress updates are disabled for this account or environment.", 423);
+  }
   const parsed = inputSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return error("Check the lesson progress and try again.");
   const { id } = await context.params;
@@ -26,7 +29,11 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   const lesson = await prisma.lmsLesson.findFirst({
     where: {
       id,
-      activity: { isPublished: true, type: "LESSON", module: {
+      activity: {
+        isPublished: true,
+        type: "LESSON",
+        OR: [{ availableAt: null }, { availableAt: { lte: new Date() } }],
+        module: {
         isPublished: true,
         subject: { schoolId: student.schoolId, enrollments: { some: { OR: activityEnrollmentIdentity(student) } } }
       } }
