@@ -16,7 +16,7 @@ function loadCalculator(name, imports = {}) {
 }
 const attendance = loadCalculator("attendance");
 const calculatorExports = loadCalculator("grades", { "./attendance": attendance });
-const { calculateCategoryPercent, calculateGradeBreakdown, calculateFinal, convertRawPercent, expectedChildAllocation, remainingChildAllocation, firstOverallocatedCategoryGroup, normalizeRemark, gradeRemarkExportCode, isClassRemark, isDroppedRemark, CLASS_REMARK_OPTIONS } = calculatorExports;
+const { calculateCategoryPercent, calculateGradeBreakdown, calculateFinal, convertRawPercent, normalizeAssessmentRawPoints, expectedChildAllocation, remainingChildAllocation, firstOverallocatedCategoryGroup, normalizeRemark, gradeRemarkExportCode, isClassRemark, isDroppedRemark, CLASS_REMARK_OPTIONS } = calculatorExports;
 const scored = (points, maxScore = 100, title = "Exam", remark = null, weight = null) =>
   ({ title, maxScore, weight, scores: [{ points, remark }] });
 const pending = (maxScore = 100, title = "Exam", weight = null) =>
@@ -352,4 +352,13 @@ test("primary domains with direct assessments retain raw percent before course w
     [[71.39, 42.83], [89.5, 35.8]]
   );
   assert.equal(result.totalPercent, 78.63);
+});
+
+
+test("LMS raw points normalize to the linked SAGA assessment maximum", () => {
+  assert.equal(normalizeAssessmentRawPoints(12.345, 20), 12.35);
+  assert.equal(normalizeAssessmentRawPoints(25, 20), 20);
+  assert.equal(normalizeAssessmentRawPoints(-1.234, 20), -1.23, "negative-marking penalties remain intact");
+  assert.throws(() => normalizeAssessmentRawPoints(Number.NaN, 20), RangeError);
+  assert.throws(() => normalizeAssessmentRawPoints(5, 0), RangeError);
 });
