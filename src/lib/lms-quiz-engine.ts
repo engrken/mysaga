@@ -1,0 +1,485 @@
+import { randomInt } from "node:crypto";
+import { z } from "zod";
+
+export const LMS_QUESTION_TYPES = [
+  "SINGLE_CHOICE", "MULTIPLE_CHOICE", "TRUE_FALSE", "FILL_BLANK", "SHORT_ANSWER",
+  "ESSAY", "MATCHING", "ORDERING", "IMAGE_CHOICE", "IMAGE_MARKING", "RANGE_SLIDER"
+] as const;
+
+export type LmsQuestionType = typeof LMS_QUESTION_TYPES[number];
+export type LmsStudentAnswer =
+  | string
+  | number
+  | string[]
+  | Record<string, string>
+  | { x: number; y: number }[];
+
+export type LmsQuestionRecord = {
+  id: string;
+  questionType: LmsQuestionType | string;
+  prompt: string;
+  points: number;
+  orderIndex: number;
+  configJson: unknown;
+};
+
+export type LmsQuestionGrade = {
+  questionId: string;
+  isCorrect: boolean | null;
+  pointsEarned: number | null;
+  maxPoints: number;
+  needsManualGrading: boolean;
+  skipped: boolean;
+};
+
+export type LmsQuizGrade = {
+  scoreRaw: number;
+  scoreMax: number;
+  scorePercent: number | null;
+  isPassed: boolean | null;
+  needsManualGrading: boolean;
+  manualQuestionCount: number;
+  questionGrades: LmsQuestionGrade[];
+};
+
+export class LmsQuizEngineError extends Error {
+  constructor(message: string, readonly statusCode = 400) {
+    super(message);
+    this.name = "LmsQuizEngineError";
+  }
+}
+
+const idSchema = z.string().min(1).max(128);
+const labelSchema = z.string().max(2000);
+const explanationSchema = z.string().max(5000).optional();
+const optionSchema = z.object({
+  id: idSchema,
+  label: labelSchema,
+  imageUrl: z.string().url().max(2048).optional()
+});
+const choiceConfigSchema = z.object({
+  options: z.array(optionSchema).min(2).max(100),
+  correctOptionIds: z.array(idSchema).min(1).max(100),
+  explanation: explanationSchema
+});
+const fillConfigSchema = z.object({
+  correctAnswers: z.array(z.string().max(1000)).min(1).max(30),
+  caseSensitive: z.boolean().optional(),
+  explanation: explanationSchema
+});
+const shortAnswerConfigSchema = z.object({
+  acceptedAnswers: z.array(z.string().max(1000)).max(100).optional(),
+  explanation: explanationSchema
+});
+const essayConfigSchema = z.object({
+  minCharacters: z.number().int().min(0).max(20000).optional(),
+  maxCharacters: z.number().int().min(1).max(20000).optional(),
+  explanation: explanationSchema
+});
+const matchingConfigSchema = z.object({
+  leftItems: z.array(z.object({ id: idSchema, label: labelSchema })).min(1).max(100),
+  rightItems: z.array(z.object({ id: idSchema, label: labelSchema })).min(1).max(100),
+  correctPairs: z.record(z.string(), idSchema),
+  explanation: explanationSchema
+});
+const orderingConfigSchema = z.object({
+  items: z.array(z.object({ id: idSchema, label: labelSchema })).min(2).max(100),
+  correctOrder: z.array(idSchema).min(2).max(100),
+  explanation: explanationSchema
+});
+const imageMarkingConfigSchema = z.object({
+  imageUrl: z.string().url().max(2048),
+  markers: z.array(z.object({
+    id: idSchema,
+    x: z.number().min(0).max(100),
+    y: z.number().min(0).max(100),
+    label: z.string().max(200).optional()
+  })).min(1).max(100),
+  tolerancePercent: z.number().min(0).max(50).optional(),
+  explanation: explanationSchema
+});
+const rangeConfigSchema = z.object({
+  min: z.number().finite(),
+  max: z.number().finite(),
+  step: z.number().positive(),
+  correctValue: z.number().finite(),
+  tolerance: z.number().min(0),
+  explanation: explanationSchema
+}).refine(config => config.max > config.min && config.correctValue >= config.min &&
+  config.correctValue <= config.max, "Range slider boundaries are invalid.");
+
+type Config = Record<string, unknown>;
+
+function recordConfig(value: unknown): Config {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new LmsQuizEngineError("A quiz question has invalid configuration.", 500);
+  }
+  return value as Config;
+}
+
+function parseConfig<T>(schema: z.ZodType<T>, config: Config): T {
+  const parsed = schema.safeParse(config);
+  if (!parsed.success) throw new LmsQuizEngineError("A quiz question has incomplete or invalid answer settings.", 500);
+  return parsed.data;
+}
+
+export function validateQuizQuestion(question: LmsQuestionRecord) {
+  if (!LMS_QUESTION_TYPES.includes(question.questionType as LmsQuestionType)) {
+    throw new LmsQuizEngineError("A quiz contains an unsupported question type.", 500);
+  }
+  if (!Number.isFinite(question.points) || question.points <= 0 || question.points > 100000) {
+    throw new LmsQuizEngineError("A quiz question has an invalid point value.", 500);
+  }
+  const config = recordConfig(question.configJson);
+  switch (question.questionType as LmsQuestionType) {
+    case "SINGLE_CHOICE":
+    case "MULTIPLE_CHOICE":
+    case "TRUE_FALSE":
+    case "IMAGE_CHOICE": {
+      const result = parseConfig(choiceConfigSchema, config);
+      const ids = result.options.map(option => option.id);
+      if (new Set(ids).size !== ids.length || result.correctOptionIds.some(id => !ids.includes(id))) {
+        throw new LmsQuizEngineError("A quiz question has invalid choice IDs.", 500);
+      }
+      if (question.questionType === "SINGLE_CHOICE" || question.questionType === "TRUE_FALSE" || question.questionType === "IMAGE_CHOICE") {
+        if (result.correctOptionIds.length !== 1) {
+          throw new LmsQuizEngineError("This question type must have exactly one correct choice.", 500);
+        }
+      }
+      if (question.questionType === "TRUE_FALSE" && (
+        result.options.length !== 2 ||
+        !result.options.some(option => option.id === "true" && option.label.toLowerCase() === "true") ||
+        !result.options.some(option => option.id === "false" && option.label.toLowerCase() === "false")
+      )) throw new LmsQuizEngineError("True/False questions must contain True and False choices.", 500);
+      return result;
+    }
+    case "FILL_BLANK":
+      return parseConfig(fillConfigSchema, config);
+    case "SHORT_ANSWER":
+      return parseConfig(shortAnswerConfigSchema, config);
+    case "ESSAY":
+      return parseConfig(essayConfigSchema, config);
+    case "MATCHING": {
+      const result = parseConfig(matchingConfigSchema, config);
+      const leftIds = result.leftItems.map(item => item.id);
+      const rightIds = result.rightItems.map(item => item.id);
+      if (new Set(leftIds).size !== leftIds.length || new Set(rightIds).size !== rightIds.length ||
+          Object.keys(result.correctPairs).some(id => !leftIds.includes(id)) ||
+          Object.values(result.correctPairs).some(id => !rightIds.includes(id))) {
+        throw new LmsQuizEngineError("A matching question has invalid pair references.", 500);
+      }
+      return result;
+    }
+    case "ORDERING": {
+      const result = parseConfig(orderingConfigSchema, config);
+      const ids = result.items.map(item => item.id);
+      if (new Set(ids).size !== ids.length || result.correctOrder.length !== ids.length ||
+          new Set(result.correctOrder).size !== ids.length || result.correctOrder.some(id => !ids.includes(id))) {
+        throw new LmsQuizEngineError("An ordering question has an invalid correct sequence.", 500);
+      }
+      return result;
+    }
+    case "IMAGE_MARKING":
+      return parseConfig(imageMarkingConfigSchema, config);
+    case "RANGE_SLIDER":
+      return parseConfig(rangeConfigSchema, config);
+  }
+}
+
+function normalizeText(value: string, caseSensitive = false) {
+  const trimmed = value.trim().replace(/\s+/g, " ");
+  return caseSensitive ? trimmed : trimmed.toLocaleLowerCase();
+}
+
+function isBlankAnswer(answer: LmsStudentAnswer | undefined): boolean {
+  if (answer === undefined || answer === "") return true;
+  if (typeof answer === "string") return answer.trim().length === 0;
+  if (Array.isArray(answer)) return answer.length === 0;
+  if (typeof answer === "object" && answer !== null) {
+    return !Object.values(answer).some(value => String(value).trim().length > 0);
+  }
+  return false;
+}
+
+function validateAnswer(question: LmsQuestionRecord, answer: unknown): LmsStudentAnswer {
+  const config = validateQuizQuestion(question);
+  const invalid = () => { throw new LmsQuizEngineError("The submitted answer is invalid for question " + question.id + "."); };
+  switch (question.questionType as LmsQuestionType) {
+    case "SINGLE_CHOICE":
+    case "TRUE_FALSE":
+    case "IMAGE_CHOICE": {
+      if (typeof answer !== "string" || !config.options.some(option => option.id === answer)) invalid();
+      return answer as string;
+    }
+    case "MULTIPLE_CHOICE": {
+      if (!Array.isArray(answer) || answer.length > config.options.length ||
+          answer.some(value => typeof value !== "string" || !config.options.some(option => option.id === value)) ||
+          new Set(answer).size !== answer.length) invalid();
+      return answer as string[];
+    }
+    case "FILL_BLANK": {
+      if (!Array.isArray(answer) || answer.length !== config.correctAnswers.length ||
+          answer.some(value => typeof value !== "string" || value.length > 1000)) invalid();
+      return answer as string[];
+    }
+    case "SHORT_ANSWER":
+    case "ESSAY": {
+      if (typeof answer !== "string" || answer.length > (question.questionType === "ESSAY" ? (config.maxCharacters ?? 20000) : 2000)) invalid();
+      return answer as string;
+    }
+    case "MATCHING": {
+      if (!answer || typeof answer !== "object" || Array.isArray(answer)) invalid();
+      const pairs = answer as Record<string, unknown>;
+      const leftIds = config.leftItems.map(item => item.id);
+      const rightIds = config.rightItems.map(item => item.id);
+      if (Object.keys(pairs).some(id => !leftIds.includes(id)) ||
+          Object.values(pairs).some(value => value !== "" && (typeof value !== "string" || !rightIds.includes(value)))) invalid();
+      return Object.fromEntries(Object.entries(pairs).filter(([, value]) => value !== "")) as Record<string, string>;
+    }
+    case "ORDERING": {
+      const itemIds = config.items.map(item => item.id);
+      if (!Array.isArray(answer) || answer.length !== itemIds.length ||
+          answer.some(id => typeof id !== "string" || !itemIds.includes(id)) ||
+          new Set(answer).size !== itemIds.length) invalid();
+      return answer as string[];
+    }
+    case "IMAGE_MARKING": {
+      if (!Array.isArray(answer) || answer.length > 100 ||
+          answer.some(point => !point || typeof point !== "object" ||
+            !Number.isFinite((point as { x: number }).x) || !Number.isFinite((point as { y: number }).y) ||
+            (point as { x: number }).x < 0 || (point as { x: number }).x > 100 ||
+            (point as { y: number }).y < 0 || (point as { y: number }).y > 100)) invalid();
+      return answer as { x: number; y: number }[];
+    }
+    case "RANGE_SLIDER": {
+      if (typeof answer !== "number" || !Number.isFinite(answer) || answer < config.min || answer > config.max) invalid();
+      return answer as number;
+    }
+  }
+}
+
+function round(value: number) {
+  return Math.round(value * 10000) / 10000;
+}
+
+export function gradeLmsQuestion(
+  question: LmsQuestionRecord,
+  rawAnswer: unknown,
+  negativeMarkingFactor: number
+): LmsQuestionGrade {
+  const config = validateQuizQuestion(question);
+  const skipped = rawAnswer === undefined || isBlankAnswer(rawAnswer as LmsStudentAnswer);
+  if (skipped) {
+    return {
+      questionId: question.id, isCorrect: false, pointsEarned: 0,
+      maxPoints: question.points, needsManualGrading: false, skipped: true
+    };
+  }
+  const answer = validateAnswer(question, rawAnswer);
+  if (question.questionType === "SHORT_ANSWER" || question.questionType === "ESSAY") {
+    return {
+      questionId: question.id, isCorrect: null, pointsEarned: null,
+      maxPoints: question.points, needsManualGrading: true, skipped: false
+    };
+  }
+
+  const deduction = question.points * Math.max(0, Math.min(1, negativeMarkingFactor));
+  let earned = 0;
+  let correct = false;
+  switch (question.questionType as LmsQuestionType) {
+    case "SINGLE_CHOICE":
+    case "TRUE_FALSE":
+    case "IMAGE_CHOICE": {
+      correct = config.correctOptionIds.includes(answer as string);
+      earned = correct ? question.points : -deduction;
+      break;
+    }
+    case "MULTIPLE_CHOICE": {
+      const selected = new Set(answer as string[]);
+      const expected = new Set(config.correctOptionIds);
+      const matched = [...selected].filter(id => expected.has(id)).length;
+      const wrong = [...selected].filter(id => !expected.has(id)).length;
+      correct = matched === expected.size && wrong === 0;
+      earned = (expected.size ? matched / expected.size : 0) * question.points - wrong * deduction;
+      break;
+    }
+    case "FILL_BLANK": {
+      const values = answer as string[];
+      const matches = config.correctAnswers.filter((expected, index) =>
+        normalizeText(values[index] ?? "", !!config.caseSensitive) === normalizeText(expected, !!config.caseSensitive)).length;
+      const wrong = values.filter((value, index) => value.trim() && normalizeText(value, !!config.caseSensitive) !==
+        normalizeText(config.correctAnswers[index] ?? "", !!config.caseSensitive)).length;
+      correct = matches === config.correctAnswers.length;
+      earned = (matches / config.correctAnswers.length) * question.points - wrong * deduction;
+      break;
+    }
+    case "MATCHING": {
+      const pairs = answer as Record<string, string>;
+      const entries = Object.entries(config.correctPairs);
+      const matches = entries.filter(([leftId, rightId]) => pairs[leftId] === rightId).length;
+      const wrong = Object.entries(pairs).filter(([leftId, rightId]) =>
+        rightId && config.correctPairs[leftId] !== rightId).length;
+      correct = matches === entries.length;
+      earned = (entries.length ? matches / entries.length : 0) * question.points - wrong * deduction;
+      break;
+    }
+    case "ORDERING": {
+      const values = answer as string[];
+      const matches = config.correctOrder.filter((id, index) => values[index] === id).length;
+      const wrong = values.length - matches;
+      correct = matches === config.correctOrder.length;
+      earned = (matches / config.correctOrder.length) * question.points - wrong * deduction;
+      break;
+    }
+    case "IMAGE_MARKING": {
+      const points = answer as { x: number; y: number }[];
+      const remaining = [...points];
+      const tolerance = config.tolerancePercent ?? 5;
+      const matches = config.markers.filter(marker => {
+        const index = remaining.findIndex(point => Math.hypot(point.x - marker.x, point.y - marker.y) <= tolerance);
+        if (index < 0) return false;
+        remaining.splice(index, 1);
+        return true;
+      }).length;
+      const wrong = remaining.length;
+      correct = matches === config.markers.length && wrong === 0;
+      earned = (config.markers.length ? matches / config.markers.length : 0) * question.points - wrong * deduction;
+      break;
+    }
+    case "RANGE_SLIDER": {
+      correct = Math.abs((answer as number) - config.correctValue) <= config.tolerance;
+      earned = correct ? question.points : -deduction;
+      break;
+    }
+    case "SHORT_ANSWER":
+    case "ESSAY":
+      break;
+  }
+
+  return {
+    questionId: question.id,
+    isCorrect: correct,
+    pointsEarned: round(earned),
+    maxPoints: question.points,
+    needsManualGrading: false,
+    skipped: false
+  };
+}
+
+export function gradeLmsQuiz(
+  questions: LmsQuestionRecord[],
+  answers: Record<string, unknown>,
+  passThresholdPercent: number,
+  negativeMarkingFactor: number
+): LmsQuizGrade {
+  const questionGrades = questions.map(question =>
+    gradeLmsQuestion(question, answers[question.id], negativeMarkingFactor));
+  const scoreMax = round(questions.reduce((sum, question) => sum + question.points, 0));
+  const needsManualGrading = questionGrades.some(result => result.needsManualGrading);
+  const scoreRaw = round(questionGrades.reduce((sum, result) => sum + (result.pointsEarned ?? 0), 0));
+  const scorePercent = needsManualGrading || scoreMax <= 0
+    ? null
+    : round(Math.max(0, Math.min(100, (scoreRaw / scoreMax) * 100)));
+  return {
+    scoreRaw,
+    scoreMax,
+    scorePercent,
+    isPassed: scorePercent === null ? null : scorePercent >= passThresholdPercent,
+    needsManualGrading,
+    manualQuestionCount: questionGrades.filter(result => result.needsManualGrading).length,
+    questionGrades
+  };
+}
+
+export function shuffleSecure<T>(items: T[]): T[] {
+  const result = [...items];
+  for (let index = result.length - 1; index > 0; index -= 1) {
+    const target = randomInt(index + 1);
+    [result[index], result[target]] = [result[target], result[index]];
+  }
+  return result;
+}
+
+export function makeAttemptQuestionOrder(
+  questions: LmsQuestionRecord[],
+  options: { randomize: boolean; questionPoolSize: number | null }
+): string[] {
+  let ids = [...questions].sort((a, b) => a.orderIndex - b.orderIndex).map(question => question.id);
+  if (options.questionPoolSize !== null && options.questionPoolSize < ids.length) {
+    ids = shuffleSecure(ids).slice(0, Math.max(1, options.questionPoolSize));
+  } else if (options.randomize) {
+    ids = shuffleSecure(ids);
+  }
+  return ids;
+}
+
+export function makeAttemptChoiceOrders(
+  questions: LmsQuestionRecord[],
+  questionOrder: string[],
+  shuffleChoices: boolean
+): Record<string, string[]> {
+  const orders: Record<string, string[]> = {};
+  for (const questionId of questionOrder) {
+    const question = questions.find(item => item.id === questionId);
+    if (!question) continue;
+    const config = recordConfig(question.configJson);
+    const options = Array.isArray(config.options) ? config.options as Array<{ id?: unknown }> : [];
+    const ids = options.map(option => typeof option?.id === "string" ? option.id : "").filter(Boolean);
+    orders[questionId] = shuffleChoices ? shuffleSecure(ids) : ids;
+  }
+  return orders;
+}
+
+const answerKeyFields = new Set([
+  "correctOptionIds", "correctAnswers", "acceptedAnswers", "answer", "answerText",
+  "correctPairs", "correctOrder", "markers", "correctValue", "solution", "isCorrect"
+]);
+
+export function buildStudentQuestionPayload(
+  question: LmsQuestionRecord,
+  choiceOrder: string[] | undefined,
+  includeExplanation: boolean
+) {
+  const config = { ...recordConfig(question.configJson) };
+  for (const key of answerKeyFields) delete config[key];
+  for (const key of Object.keys(config)) {
+    if (/^(answer|correct|solution)/i.test(key)) delete config[key];
+  }
+  if (!includeExplanation) delete config.explanation;
+  if (Array.isArray(config.options) && choiceOrder) {
+    const options = config.options as Array<{ id: string }>;
+    const byId = new Map(options.map(option => [option.id, option]));
+    config.options = choiceOrder.map(id => byId.get(id)).filter(Boolean);
+  }
+  return {
+    id: question.id,
+    questionType: question.questionType,
+    prompt: question.prompt,
+    points: question.points,
+    config
+  };
+}
+
+export function validateQuizSettings(input: {
+  timeLimitMinutes: number | null;
+  maxAttempts: number;
+  passThresholdPercent: number;
+  negativeMarkingFactor: number;
+  questionPoolSize: number | null;
+}) {
+  if (input.timeLimitMinutes !== null && (!Number.isInteger(input.timeLimitMinutes) || input.timeLimitMinutes < 1 || input.timeLimitMinutes > 600)) {
+    throw new LmsQuizEngineError("Quiz time limit must be between 1 and 600 minutes.", 500);
+  }
+  if (!Number.isInteger(input.maxAttempts) || input.maxAttempts < 1 || input.maxAttempts > 20) {
+    throw new LmsQuizEngineError("Quiz attempt limit must be between 1 and 20.", 500);
+  }
+  if (!Number.isFinite(input.passThresholdPercent) || input.passThresholdPercent < 0 || input.passThresholdPercent > 100) {
+    throw new LmsQuizEngineError("Quiz passing threshold must be between 0 and 100.", 500);
+  }
+  if (!Number.isFinite(input.negativeMarkingFactor) || input.negativeMarkingFactor < 0 || input.negativeMarkingFactor > 1) {
+    throw new LmsQuizEngineError("Quiz negative marking factor must be between 0 and 1.", 500);
+  }
+  if (input.questionPoolSize !== null && (!Number.isInteger(input.questionPoolSize) || input.questionPoolSize < 1 || input.questionPoolSize > 500)) {
+    throw new LmsQuizEngineError("Quiz question-pool size is invalid.", 500);
+  }
+}
