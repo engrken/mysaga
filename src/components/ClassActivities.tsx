@@ -707,19 +707,30 @@ export function StudentActivities({ readOnly, subjectId, academicYear, term }: {
     if (!nextPublishAt) return;
     const publishTime = Date.parse(nextPublishAt);
     if (!Number.isFinite(publishTime)) return;
-    const delay = Math.max(0, publishTime - Date.now() + 1000);
-    const timer = setTimeout(() => {
-      const controller = new AbortController();
+
+    let timer: ReturnType<typeof setTimeout>;
+    let controller: AbortController | null = null;
+    const refreshWhenPublished = () => {
+      const remaining = publishTime - Date.now();
+      if (remaining > 500) {
+        timer = setTimeout(refreshWhenPublished, Math.min(remaining + 1000, 2_147_000_000));
+        return;
+      }
+      controller = new AbortController();
       request(studentPath + query, undefined, controller.signal).then(data => {
         setClasses(data.classes);
         setActivities(data.activities);
         setNextPublishAt(data.nextPublishAt ?? null);
       }).catch(error => {
-        if (!controller.signal.aborted) setFailure(error.message);
+        if (!controller?.signal.aborted) setFailure(error.message);
       });
-      return () => controller.abort();
-    }, Math.min(delay, 2_147_000_000));
-    return () => clearTimeout(timer);
+    };
+
+    timer = setTimeout(refreshWhenPublished, Math.min(Math.max(0, publishTime - Date.now() + 1000), 2_147_000_000));
+    return () => {
+      clearTimeout(timer);
+      controller?.abort();
+    };
   }, [nextPublishAt, query]);
 
   const featureReadOnly = !!readOnly || activitiesStudentReadOnly;
