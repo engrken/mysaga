@@ -25,6 +25,7 @@ export type LegacyActivityEditorWorkspaceProps = {
   categories: { id: string; label: string }[];
   isEditing: boolean;
   disabled?: boolean;
+  publishDisabled?: boolean;
   saving?: boolean;
   onChange: (patch: Partial<LegacyLearningDraft>) => void;
   onClose: () => void;
@@ -38,6 +39,7 @@ export function LegacyActivityEditorWorkspace({
   categories,
   isEditing,
   disabled = false,
+  publishDisabled = false,
   saving = false,
   onChange,
   onClose,
@@ -129,7 +131,7 @@ export function LegacyActivityEditorWorkspace({
             <button type="button" className="btn btn-outline-primary btn-sm" onClick={() => void runAction(onSave, false)} disabled={disabled || saving || actionBusy || !draft.title.trim()}>
               {saving ? "Saving…" : "Save draft"}
             </button>
-            <button type="button" className="btn btn-primary btn-sm" onClick={() => void runAction(onPublish, true)} disabled={disabled || saving || actionBusy || !draft.title.trim()}>
+            <button type="button" className="btn btn-primary btn-sm" onClick={() => void runAction(onPublish, true)} disabled={disabled || publishDisabled || saving || actionBusy || !draft.title.trim()}>
               {saving ? "Saving…" : resource ? "Publish resource" : "Publish assignment"}
             </button>
           </div>
