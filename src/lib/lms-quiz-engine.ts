@@ -226,9 +226,13 @@ function validateAnswer(question: LmsQuestionRecord, answer: unknown): LmsStuden
           answer.some(value => typeof value !== "string" || value.length > 1000)) invalid();
       return answer as string[];
     }
-    case "SHORT_ANSWER":
+    case "SHORT_ANSWER": {
+      if (typeof answer !== "string" || answer.length > 2000) invalid();
+      return answer as string;
+    }
     case "ESSAY": {
-      if (typeof answer !== "string" || answer.length > (question.questionType === "ESSAY" ? (config.maxCharacters ?? 20000) : 2000)) invalid();
+      const essayConfig = parseConfig(essayConfigSchema, config);
+      if (typeof answer !== "string" || answer.length > (essayConfig.maxCharacters ?? 20000)) invalid();
       return answer as string;
     }
     case "MATCHING": {
@@ -264,6 +268,7 @@ function validateAnswer(question: LmsQuestionRecord, answer: unknown): LmsStuden
       return answer as number;
     }
   }
+  return invalid();
 }
 
 function round(value: number) {
@@ -370,6 +375,8 @@ export function gradeLmsQuestion(
     case "SHORT_ANSWER":
     case "ESSAY":
       break;
+    default:
+      throw new LmsQuizEngineError("A quiz contains an unsupported question type.", 500);
   }
 
   return {
