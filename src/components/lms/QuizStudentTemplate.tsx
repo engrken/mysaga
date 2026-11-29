@@ -469,9 +469,9 @@ export function QuizStudentTemplate({
       // Submit the attempt ID directly; the server grades saved answers and treats
       // unanswered questions as blank.
       const timedOut = timeExpired.current || (settings.timeLimitSeconds !== null && remainingSeconds <= 0);
+      answerSaveTimers.current.forEach(timer => window.clearTimeout(timer));
+      answerSaveTimers.current.clear();
       if (!timedOut) {
-        answerSaveTimers.current.forEach(timer => window.clearTimeout(timer));
-        answerSaveTimers.current.clear();
         // A no-backtracking attempt may resume after earlier answers have been saved.
         // Continue from the server checkpoint rather than rewriting earlier indexes.
         const firstIndex = serverAttempt.preventBacktracking ? highestSavedIndex.current : 0;
