@@ -279,13 +279,18 @@ export function scoreQuiz(questions: QuizQuestion[], answers: QuizAnswerMap, pas
     maximumPoints += maximum;
     let earned: number | null = 0;
     let correct: boolean | null = false;
-    let skipped = answer === undefined || answer === "" || (Array.isArray(answer) && answer.length === 0);
+    let skipped = answer === undefined || answer === "" ||
+      (Array.isArray(answer) && answer.length === 0) ||
+      (!!answer && typeof answer === "object" && !Array.isArray(answer) &&
+        !Object.values(answer).some(value => String(value).trim()));
     const deduction = Math.max(0, question.negativeMarking ?? defaultNegativeMarking);
 
     if (question.type === "ESSAY") {
-      earned = null;
-      correct = null;
-      manualGradeCount += 1;
+      if (!skipped) {
+        earned = null;
+        correct = null;
+        manualGradeCount += 1;
+      }
     } else if (!skipped && (question.type === "SINGLE_CHOICE" || question.type === "TRUE_FALSE" || question.type === "IMAGE_CHOICE")) {
       const response = typeof answer === "string" ? answer : "";
       correct = question.correctOptionIds.includes(response);
@@ -305,7 +310,8 @@ export function scoreQuiz(questions: QuizQuestion[], answers: QuizAnswerMap, pas
         normalizeAnswer(response[index] ?? "", !!question.caseSensitive) === normalizeAnswer(expected, !!question.caseSensitive)).length;
       correct = matches === question.correctAnswers.length;
       earned = partialCredit
-        ? (question.correctAnswers.length ? matches / question.correctAnswers.length : 0) * maximum
+        ? (question.correctAnswers.length ? matches / question.correctAnswers.length : 0) * maximum -
+          (question.correctAnswers.length - matches) * deduction
         : correct ? maximum : -deduction;
     } else if (!skipped && question.type === "SHORT_ANSWER") {
       const response = typeof answer === "string" ? normalizeAnswer(answer) : "";
@@ -316,14 +322,16 @@ export function scoreQuiz(questions: QuizQuestion[], answers: QuizAnswerMap, pas
       const matches = Object.entries(question.correctPairs).filter(([leftId, rightId]) => response[leftId] === rightId).length;
       correct = matches === Object.keys(question.correctPairs).length;
       earned = partialCredit
-        ? (Object.keys(question.correctPairs).length ? matches / Object.keys(question.correctPairs).length : 0) * maximum
+        ? (Object.keys(question.correctPairs).length ? matches / Object.keys(question.correctPairs).length : 0) * maximum -
+          (Object.keys(question.correctPairs).length - matches) * deduction
         : correct ? maximum : -deduction;
     } else if (!skipped && question.type === "ORDERING") {
       const response = asStringArray(answer);
       const matches = question.correctOrder.filter((id, index) => response[index] === id).length;
       correct = matches === question.correctOrder.length;
       earned = partialCredit
-        ? (question.correctOrder.length ? matches / question.correctOrder.length : 0) * maximum
+        ? (question.correctOrder.length ? matches / question.correctOrder.length : 0) * maximum -
+          (question.correctOrder.length - matches) * deduction
         : correct ? maximum : -deduction;
     } else if (!skipped && question.type === "IMAGE_MARKING") {
       const response = Array.isArray(answer) ? answer as { x: number; y: number }[] : [];
@@ -337,7 +345,8 @@ export function scoreQuiz(questions: QuizQuestion[], answers: QuizAnswerMap, pas
       }).length;
       correct = matched === question.markers.length;
       earned = partialCredit
-        ? (question.markers.length ? matched / question.markers.length : 0) * maximum
+        ? (question.markers.length ? matched / question.markers.length : 0) * maximum -
+          (question.markers.length - matched) * deduction
         : correct ? maximum : -deduction;
     } else if (!skipped && question.type === "RANGE_SLIDER") {
       const response = typeof answer === "number" ? answer : Number.NaN;
