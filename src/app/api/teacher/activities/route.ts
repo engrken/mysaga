@@ -16,7 +16,10 @@ const inputSchema = z.discriminatedUnion("action", [
     action: z.literal("draft"), subjectId: id, activityId: id.optional(),
     kind: z.enum(["QUIZ", "ASSIGNMENT", "RESOURCE", "LESSON"]), title: z.string().trim().min(1).max(120)
       .refine(title => !title.toLowerCase().startsWith("attendance ·")),
-    instructions: z.string().trim().max(8000),
+    instructions: z.string().trim().max(24000).refine(value =>
+      sanitizeLessonHtml(value).replace(/<[^>]*>/g, "").replace(/&(?:nbsp|amp|lt|gt|quot|#39);/gi, "x").length <= 8000,
+      "Instructions cannot exceed 8,000 text characters."
+    ),
     practice: z.boolean(), categoryId: id.nullable(), dueAt: z.iso.datetime({ offset: true }).nullable(),
     maxScore: z.number().positive().max(100000),
     itemWeight: z.number().positive().max(100).nullable(),

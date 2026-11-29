@@ -2,9 +2,9 @@
 
 ## 1. Create a private bucket and scoped access key
 
-Create a dedicated Cloudflare R2 bucket for assignment attachments. Keep public access disabled: do not enable the \`r2.dev\` public URL and do not attach a public custom domain to this bucket.
+Use the existing dedicated Cloudflare R2 bucket for assignment attachments. The SAGA code release changes new assignment downloads to authenticated, short-lived links. If the bucket currently has a public \`r2.dev\` URL or public custom domain, keep that setting unchanged until the new Production release is deployed and the authenticated download flow has passed a smoke test. Then disable public access as described in Section 4; do not leave public access enabled after cutover.
 
-Create an R2 API token scoped only to this bucket with **Object Read**, **Object Write**, and **Object Delete** permissions. Delete permission is needed when a student replaces an earlier submission. Keep the Access Key ID and Secret Access Key server-side only.
+Create an R2 API token scoped only to this bucket with **Object Read** and **Object Write** permissions. **Object Delete** is recommended so replacing a submission also removes its previous objects; without it, obsolete objects remain in the bucket for manual cleanup. Keep the Access Key ID and Secret Access Key server-side only.
 
 Configure these variables in Vercel Production, Preview, and local development:
 

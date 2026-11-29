@@ -291,7 +291,7 @@ export function TeacherActivities({ subjectId, categories, locked, readOnly, ini
       <div className="d-grid gap-2">
         <label className="form-label mb-0">Instructions and learning guidance</label>
         <ActivityRichEditor value={draft.instructions} onChange={instructions => setDraft(current => ({ ...current, instructions }))} disabled={disabled}/>
-        <small className="text-secondary">{draft.instructions.replace(/<[^>]*>/g, "").replace(/&nbsp;/g, " ").length.toLocaleString()} / 8,000 characters</small>
+        <small className="text-secondary">{draft.instructions.replace(/<[^>]*>/g, "").replace(/&(?:nbsp|amp|lt|gt|quot|#39);/gi, "x").length.toLocaleString()} / 8,000 characters</small>
       </div>
       {draft.kind !== "QUIZ" && <label>Activity material (optional Google Drive link)
         <input type="url" className="form-control" maxLength={2048} value={draft.materialUrl} onChange={event => setDraft({ ...draft, materialUrl: event.target.value })}/>
