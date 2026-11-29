@@ -243,8 +243,6 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
   const [activities, setActivities] = useState<Activity[]>([]);
   const [bank, setBank] = useState<BankQuestionItem[]>([]);
   const [topics, setTopics] = useState<string[]>([]);
-  const [bankTopic, setBankTopic] = useState("all");
-  const [bankSearch, setBankSearch] = useState("");
   const [activitySearch, setActivitySearch] = useState("");
   const [activityStatus, setActivityStatus] = useState("ALL");
   const [choosing, setChoosing] = useState(false);
@@ -280,7 +278,6 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
   const [failure, setFailure] = useState("");
   const [questionKind, setQuestionKind] = useState<QuestionType>("MULTIPLE_CHOICE");
   const query = `${teacherPath}?subjectId=${encodeURIComponent(subjectId)}`;
-  const bankQuery = bankTopic === "all" ? query : `${query}&topic=${encodeURIComponent(bankTopic === "untagged" ? "" : bankTopic.slice(6))}`;
   const selected = activities.find(activity => activity.id === active);
   const publicationTarget = activities.find(activity => activity.id === publishTarget);
   const isRescheduling = !!publicationTarget?.publishAt && Date.parse(publicationTarget.publishAt) > clockNow;
@@ -294,8 +291,6 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
     const matchesStatus = activityStatus === "ALL" || activityStage(activity) === activityStatus;
     return matchesText && matchesStatus;
   });
-  const bankTerm = bankSearch.trim().toLocaleLowerCase();
-  const filteredBank = bank.filter(item => !bankTerm || `${item.prompt} ${item.topic ?? ""} ${item.type}`.toLocaleLowerCase().includes(bankTerm));
   const locked = gradeStatus !== "DRAFT";
   const featureReadOnly = !!readOnly || activitiesReadOnly;
   const explorationOnly = activitiesExplorationOnly;
@@ -327,14 +322,14 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
 
   useEffect(() => {
     const controller = new AbortController();
-    request(bankQuery, undefined, controller.signal).then(data => {
+    request(query, undefined, controller.signal).then(data => {
       setActivities(data.activities);
       setBank(data.bank);
       setTopics(data.topics);
     }).catch(error => { if (!controller.signal.aborted) setFailure(error.message); })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, [bankQuery, revision]);
+  }, [query, revision]);
 
   useEffect(() => {
     if (!active) return;
