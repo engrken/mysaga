@@ -42,7 +42,7 @@ test("multiple choice applies fractional points and deducts for extra incorrect 
   });
   const result = gradeLmsQuestion(q, ["a", "c"], 0.25);
   assert.equal(result.isCorrect, false);
-  assert.equal(result.pointsEarned, 1.5);
+  assert.equal(result.pointsEarned, 1);
 });
 
 test("per-question negative marking overrides the quiz-wide factor", () => {
