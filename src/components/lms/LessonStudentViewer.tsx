@@ -1,9 +1,18 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { UIEvent } from "react";
 import type { LessonDocument, LessonModule } from "@/lib/lms-workspace";
 import styles from "./lms-workspace.module.css";
+
+function safeAttachmentUrl(value: string) {
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" || url.protocol === "http:" ? url.toString() : "";
+  } catch {
+    return "";
+  }
+}
 
 function videoEmbedUrl(lesson: LessonDocument) {
   const media = lesson.media;
@@ -77,6 +86,7 @@ export function LessonStudentViewer({
   const [videoComplete, setVideoComplete] = useState(false);
   const [focusMode, setFocusMode] = useState(true);
   const [isDesktop, setIsDesktop] = useState(false);
+  const readerContentRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     const query = window.matchMedia("(min-width: 768px)");
@@ -107,6 +117,15 @@ export function LessonStudentViewer({
     if (lesson.completionTrigger === "VIDEO_COMPLETE" && !videoComplete) return;
     setCompletedLessonIds(current => current.includes(lesson.id) ? current : [...current, lesson.id]);
   };
+
+  useEffect(() => {
+    if (lesson.completionTrigger !== "SCROLL_90") return;
+    const element = readerContentRef.current;
+    if (element && element.scrollHeight <= element.clientHeight) {
+      setScrollComplete(true);
+      setCompletedLessonIds(current => current.includes(lesson.id) ? current : [...current, lesson.id]);
+    }
+  }, [lesson.id, lesson.body, lesson.completionTrigger]);
 
   const selectLesson = (next: LessonDocument) => {
     setLesson(next);
@@ -183,7 +202,7 @@ export function LessonStudentViewer({
                 <span className="badge text-bg-light border text-secondary">{lesson.estimatedReadMinutes} min read</span>
                 {lesson.isPreview && <span className="badge text-bg-info">Free preview</span>}
               </div>
-              <div className="lms-reader-content" onScroll={handleScroll} style={{ maxHeight: "68vh", overflowY: "auto", padding: "0 .25rem" }}>
+              <div ref={readerContentRef} className="lms-reader-content" onScroll={handleScroll} style={{ maxHeight: "68vh", overflowY: "auto", padding: "0 .25rem" }}>
                 <div dangerouslySetInnerHTML={{ __html: lesson.body }} />
               </div>
             </section>
@@ -195,7 +214,7 @@ export function LessonStudentViewer({
                     <strong className="d-block text-truncate">{file.name}</strong>
                     <small className="text-secondary">{file.extension.toUpperCase()} · {Math.max(1, Math.round(file.sizeBytes / 1024))} KB</small>
                   </div>
-                  {file.url ? <a className="btn btn-sm btn-outline-primary" href={file.url} download>Download</a> : <span className="small text-secondary">Upload pending</span>}
+                  {safeAttachmentUrl(file.url) ? <a className="btn btn-sm btn-outline-primary" href={safeAttachmentUrl(file.url)} download>Download</a> : <span className="small text-secondary">Upload pending</span>}
                 </div>)}
               </div>
             </section>}
