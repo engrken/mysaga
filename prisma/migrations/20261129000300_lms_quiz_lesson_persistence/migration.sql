@@ -118,6 +118,7 @@ CREATE TABLE "LmsQuizAttempt" (
   "status" "LmsQuizAttemptStatus" NOT NULL DEFAULT 'IN_PROGRESS',
   "isLate" BOOLEAN NOT NULL DEFAULT false,
   "questionOrder" JSONB,
+  "questionSnapshot" JSONB,
   "choiceOrders" JSONB,
   "lastQuestionIndex" INTEGER NOT NULL DEFAULT 0,
   "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
