@@ -9,6 +9,14 @@ import { AddActivityModal } from "@/components/lms/AddActivityModal";
 import { QuizBuilderWorkspace } from "@/components/lms/QuizBuilderWorkspace";
 import { LessonEditorWorkspace } from "@/components/lms/LessonEditorWorkspace";
 import { LmsStudentActivities } from "@/components/lms/LmsStudentActivities";
+import {
+  DEFAULT_QUIZ_SETTINGS,
+  estimateReadMinutes,
+  type LessonDocument,
+  type LessonMediaConfig,
+  type QuizQuestion,
+  type QuizSettings
+} from "@/lib/lms-workspace";
 import { activitiesExplorationOnly, activitiesPublishEnabled, activitiesReadOnly, activitiesStudentReadOnly } from "@/lib/activity-feature-flags.client";
 
 type ClassInfo = { id: string; code: string; title: string; term: string; academicYear: string; gradeStatus: string; teacher: { fullName: string } };
@@ -37,6 +45,91 @@ type QuizStats = { title: string; attempts: number; gradedAttempts: number; stud
   maxScore: number; distribution: { range: string; count: number }[];
   questions: { id: string; prompt: string; type: QuestionType; attempts: number; facilityIndex: number | null;
     standardDeviation: number; discriminationIndex: number | null }[] };
+type LmsPersistedQuestion = {
+  id: string;
+  questionType: string;
+  prompt: string;
+  points: number;
+  configJson: Record<string, unknown>;
+};
+type LmsPersistedAttempt = {
+  id: string;
+  attemptNumber: number;
+  startedAt: string;
+  submittedAt: string | null;
+  scoreRaw: number | null;
+  status: string;
+  student: { id: string; fullName: string; studentNumber: string | null };
+  enrollment: { id: string; studentName: string; studentNumber: string | null } | null;
+  responses: Array<{
+    id: string;
+    questionId: string;
+    studentAnswerJson: unknown;
+    pointsEarned: number | null;
+    instructorFeedback: string | null;
+  }>;
+};
+type LmsPersistedActivity = {
+  id: string;
+  type: "QUIZ" | "LESSON";
+  title: string;
+  orderIndex: number;
+  isPublished: boolean;
+  practice: boolean;
+  categoryId: string | null;
+  itemWeight: number | null;
+  availableAt: string | null;
+  dueAt: string | null;
+  moduleId: string;
+  quiz: ( {
+    id: string;
+    timeLimitMinutes: number | null;
+    hideTimer: boolean;
+    displayMode: "SINGLE" | "FULL";
+    preventBacktracking: boolean;
+    randomizeQuestions: boolean;
+    shuffleChoices: boolean;
+    questionPoolSize: number | null;
+    feedbackMode: "DEFAULT" | "INSTANT" | "RETRY";
+    passThresholdPercent: number;
+    partialCredit: boolean;
+    maxAttempts: number;
+    gradingMethod: string;
+    negativeMarkingFactor: number;
+    questions: LmsPersistedQuestion[];
+    attempts: LmsPersistedAttempt[];
+  } ) | null;
+  lesson: ({
+    id: string;
+    content: string;
+    videoType: string | null;
+    videoUrl: string | null;
+    videoDuration: number | null;
+    videoPosterUrl: string | null;
+    isPreview: boolean;
+    isLocked: boolean;
+    prerequisiteId: string | null;
+    completionTrigger: "MANUAL" | "SCROLL_90" | "VIDEO_COMPLETE";
+    attachments: Array<{
+      id: string;
+      fileName: string;
+      fileKey: string | null;
+      fileUrl: string | null;
+      storageProvider: StorageProvider;
+      fileType: string;
+      fileSize: bigint | number;
+    }>;
+  }) | null;
+};
+type LmsPersistedModule = {
+  id: string;
+  title: string;
+  description: string | null;
+  orderIndex: number;
+  classId: string;
+  activities: LmsPersistedActivity[];
+};
+
 type Activity = {
   id: string; title: string; kind: "QUIZ" | "ASSIGNMENT" | "RESOURCE" | "LESSON"; topic?: string | null;
   instructions: string; maxScore: number; status: "DRAFT" | "OPEN" | "CLOSED"; practice: boolean;
@@ -89,6 +182,8 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
   const [quizStudioOpen, setQuizStudioOpen] = useState(false);
   const [lessonStudioOpen, setLessonStudioOpen] = useState(false);
   const [lmsActivityId, setLmsActivityId] = useState<string | null>(null);
+  const [lmsModules, setLmsModules] = useState<LmsPersistedModule[]>([]);
+  const [editingLms, setEditingLms] = useState<LmsPersistedActivity | null>(null);
   const [draft, setDraft] = useState(baseDraft);
   const [editing, setEditing] = useState<string | null>(null);
   const [useBank, setUseBank] = useState(false);
