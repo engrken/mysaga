@@ -143,6 +143,8 @@ export type LessonAttachment = {
   fileType: string;
   sizeBytes: number;
   extension: string;
+  fileKey?: string | null;
+  storageProvider?: "CLOUDFLARE_R2" | "GOOGLE_DRIVE";
 };
 
 export type LessonMediaConfig = {
