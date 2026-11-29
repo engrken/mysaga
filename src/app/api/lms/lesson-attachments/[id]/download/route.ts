@@ -28,6 +28,8 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
       lesson: {
         activity: {
           isPublished: true,
+          type: "LESSON",
+          OR: [{ availableAt: null }, { availableAt: { lte: new Date() } }],
           module: {
             isPublished: true,
             subject: {
