@@ -733,6 +733,84 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
     finally { setBusy(false); }
   }
 
+  function closeStudio() {
+    setQuizStudioOpen(false);
+    setLessonStudioOpen(false);
+    setFormOpen(false);
+    setLmsPreviewOnly(false);
+    setEditingLms(null);
+    setLmsActivityId(null);
+    setEditing(null);
+  }
+
+  const studioActive = formOpen && (!featureReadOnly || lmsPreviewOnly) &&
+    ((draft.kind === "QUIZ" && quizStudioOpen) || (draft.kind === "LESSON" && lessonStudioOpen));
+
+  if (studioActive) {
+    return <>
+      <FeedbackDialog open={Boolean(failure || message)} variant={failure ? "error" : "success"}
+        title={failure ? "Learning action could not be completed" : "Learning updated"}
+        message={failure || message} onClose={() => { setFailure(""); setMessage(""); }} />
+      {draft.kind === "QUIZ" && <QuizBuilderWorkspace
+        key={editingLms?.id ?? "new-quiz"}
+        title={draft.title || "Untitled quiz"}
+        initialQuestions={editingLms?.quiz?.questions.map(persistedQuizQuestion)}
+        initialSettings={editingLms?.quiz ? persistedQuizSettings(editingLms.quiz) : DEFAULT_QUIZ_SETTINGS}
+        isEditing={Boolean(editingLms)}
+        initialPreview={lmsPreviewOnly}
+        previewOnly={lmsPreviewOnly}
+        onClose={closeStudio}
+        onSave={async ({ questions, settings, publish }) => {
+          if (!draft.title.trim()) throw new Error("Enter a quiz title before saving.");
+          await persistLmsStudio({
+            type: "QUIZ",
+            title: draft.title,
+            moduleTitle: draft.topic || "Course materials",
+            orderIndex: 0,
+            publish,
+            practice: draft.practice,
+            categoryId: draft.practice ? null : draft.categoryId || null,
+            itemWeight: draft.practice || !draft.itemWeight ? null : Number(draft.itemWeight),
+            availableAt: draft.opens ? new Date(`${draft.opens}:00+08:00`).toISOString() : null,
+            dueAt: draft.due ? new Date(`${draft.due}:00+08:00`).toISOString() : null,
+            gradingMethod: draft.gradingMethod,
+            quiz: { questions, settings }
+          }, publish);
+        }}
+      />}
+      {draft.kind === "LESSON" && <LessonEditorWorkspace
+        key={editingLms?.id ?? "new-lesson"}
+        classId={subjectId}
+        title={draft.title || "New lesson"}
+        initialLesson={editingLms ? persistedLessonDocument(editingLms) : undefined}
+        isEditing={Boolean(editingLms)}
+        initialPreview={lmsPreviewOnly}
+        previewOnly={lmsPreviewOnly}
+        onClose={closeStudio}
+        onSave={async (lesson, publish) => {
+          await persistLmsStudio({
+            type: "LESSON",
+            title: lesson.title,
+            moduleId: lesson.moduleId,
+            moduleTitle: draft.topic || "Course materials",
+            orderIndex: lesson.orderIndex,
+            publish,
+            availableAt: draft.opens ? new Date(`${draft.opens}:00+08:00`).toISOString() : null,
+            lesson: {
+              body: lesson.body,
+              media: lesson.media,
+              attachments: lesson.attachments,
+              isPreview: lesson.isPreview,
+              isLocked: lesson.isLocked,
+              prerequisiteLessonId: lesson.prerequisiteLessonId,
+              completionTrigger: lesson.completionTrigger
+            }
+          }, publish);
+        }}
+      />}
+    </>;
+  }
+
   return <section className="surface mb-3" aria-labelledby="class-learning-heading">
     <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
       <div>
