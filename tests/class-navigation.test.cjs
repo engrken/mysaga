@@ -125,7 +125,6 @@ test("Class Workspace renders exactly nine tabs with the required labels and sec
   const nav = portal.match(/<nav className="class-section-tabs"[^>]*>[\s\S]*?<\/nav>/)?.[0];
   assert.ok(nav, "Class Workspace navigation should be present");
   const labels = [...nav.matchAll(/>([^{}<>]+)<\/button>/g)].map(([, label]) => label.trim());
-    .map(([, label]) => label.replace(/<[^>]*>/g, "").replaceAll("&amp;", "&").trim());
   assert.deepEqual(labels, [
     "Class Roll", "Learning Management", "Grading Setup", "Assessment Items",
     "Attendance", "Class Record", "Final Grades", "Class Analytics", "Announcements"
