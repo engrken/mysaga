@@ -36,10 +36,11 @@ function QuestionEditor({
 
   return (
     <fieldset className="lms-studio-card d-grid gap-3">
-      <legend className="h6 float-none d-flex justify-content-between align-items-center">
-        <span>Question {index + 1}</span>
-        <button type="button" className="btn btn-sm btn-outline-danger" onClick={onRemove}>Remove</button>
-      </legend>
+      <legend className="visually-hidden">Question {index + 1}</legend>
+      <div className={styles.questionHeader}>
+        <h3 className={styles.questionTitle}>Question {index + 1}</h3>
+        <button type="button" className={styles.questionRemove} onClick={onRemove}>Remove</button>
+      </div>
       <div className="row g-2">
         <div className="col-12 col-md-7">
           <label className="form-label small fw-semibold">Question type
@@ -219,12 +220,18 @@ export function QuizBuilderWorkspace({
   title,
   initialQuestions,
   initialSettings,
+  isEditing = false,
+  initialPreview = false,
+  previewOnly = false,
   onClose,
   onSave
 }: {
   title: string;
   initialQuestions?: QuizQuestion[];
   initialSettings?: QuizSettings;
+  isEditing?: boolean;
+  initialPreview?: boolean;
+  previewOnly?: boolean;
   onClose: () => void;
   onSave: (input: { questions: QuizQuestion[]; settings: QuizSettings; publish: boolean }) => Promise<void>;
 }) {
@@ -234,8 +241,7 @@ export function QuizBuilderWorkspace({
     ...DEFAULT_QUIZ_SETTINGS,
     ...(initialSettings ?? {})
   }));
-  const [nextType, setNextType] = useState<QuizQuestionType>("SINGLE_CHOICE");
-  const [preview, setPreview] = useState(false);
+  const [preview, setPreview] = useState(initialPreview);
   const [saving, setSaving] = useState(false);
   const [dialog, setDialog] = useState<{ variant: "success" | "error"; title: string; message: string } | null>(null);
   const questionPoints = useMemo(() => questions.reduce((sum, question) => sum + question.points, 0), [questions]);
@@ -270,7 +276,9 @@ export function QuizBuilderWorkspace({
     return <div className={styles.workspace}>
       <div className="d-flex justify-content-between align-items-center gap-2 mb-3">
         <div><p className="lms-eyebrow mb-1">STUDENT PREVIEW</p><h3 className="h5 mb-0">{title}</h3></div>
-        <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => setPreview(false)}>← Back to builder</button>
+        <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => previewOnly ? onClose() : setPreview(false)}>
+          {previewOnly ? "Close preview" : "← Back to builder"}
+        </button>
       </div>
       <QuizStudentTemplate title={title} questions={questions} settings={settings} onExit={() => setPreview(false)} />
     </div>;
@@ -281,12 +289,12 @@ export function QuizBuilderWorkspace({
       <div className="lms-studio-shell">
         <div className="lms-studio-header">
           <div>
-            <p className="lms-eyebrow mb-1">QUIZ STUDIO · BUILDER</p>
+            <p className="lms-eyebrow mb-1">{isEditing ? "EDIT QUIZ" : "CREATE QUIZ"}</p>
             <h3 className="h5 mb-0">{title || "Untitled quiz"}</h3>
             <small className="text-secondary">{questions.length} question(s) · {questionPoints.toFixed(1)} total points</small>
           </div>
           <div className="d-flex gap-2 flex-wrap">
-            <button type="button" className="btn btn-outline-secondary btn-sm" onClick={onClose} disabled={saving}>Close studio</button>
+            <button type="button" className="btn btn-outline-secondary btn-sm" onClick={onClose} disabled={saving}>Close editor</button>
             <button type="button" className="btn btn-outline-primary btn-sm" onClick={() => setPreview(true)}
               disabled={!questions.length || questions.some(question => !question.prompt.trim())}>Preview student view →</button>
             <button type="button" className="btn btn-outline-primary btn-sm" disabled={saving || !questions.length || questions.some(question => !question.prompt.trim())}
@@ -306,12 +314,9 @@ export function QuizBuilderWorkspace({
                 onRemove={() => setQuestions(current => current.filter(item => item.id !== question.id))} />
             ))}
             <div className="d-flex flex-wrap gap-2">
-              <select className="form-select" style={{ maxWidth: 260 }} value={nextType} onChange={event => setNextType(event.target.value as QuizQuestionType)}>
-                {QUIZ_QUESTION_TYPES.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}
-              </select>
               <button type="button" className="btn btn-outline-primary" disabled={questions.length >= 50}
-                onClick={() => setQuestions(current => [...current, { ...createEmptyQuestion(nextType, current.length + 1), id: "question-" + crypto.randomUUID() }])}>
-                + Add question
+                onClick={() => setQuestions(current => [...current, { ...createEmptyQuestion("SINGLE_CHOICE", current.length + 1), id: "question-" + crypto.randomUUID() }])}>
+                Add Question
               </button>
             </div>
           </section>

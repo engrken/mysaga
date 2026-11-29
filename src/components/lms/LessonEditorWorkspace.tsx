@@ -214,17 +214,23 @@ export function LessonEditorWorkspace({
   classId,
   title,
   initialLesson,
+  isEditing = false,
+  initialPreview = false,
+  previewOnly = false,
   onClose,
   onSave
 }: {
   classId: string;
   title: string;
   initialLesson?: LessonDocument;
+  isEditing?: boolean;
+  initialPreview?: boolean;
+  previewOnly?: boolean;
   onClose: () => void;
   onSave: (lesson: LessonDocument, publish: boolean) => Promise<void>;
 }) {
   const [tab, setTab] = useState<EditorTab>("CONTENT");
-  const [preview, setPreview] = useState(false);
+  const [preview, setPreview] = useState(initialPreview);
   const [saving, setSaving] = useState(false);
   const [dialog, setDialog] = useState<{ variant: "success" | "error"; title: string; message: string } | null>(null);
   const [lesson, setLesson] = useState<LessonDocument>(() => initialLesson ?? ({
@@ -276,7 +282,9 @@ export function LessonEditorWorkspace({
   if (preview) return <div className={styles.workspace}>
     <div className="d-flex justify-content-between align-items-center gap-2 mb-3">
       <div><p className="lms-eyebrow mb-1">STUDENT VIEW PREVIEW</p><h3 className="h5 mb-0">{lesson.title}</h3></div>
-      <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => setPreview(false)}>← Back to editor</button>
+      <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => previewOnly ? onClose() : setPreview(false)}>
+        {previewOnly ? "Close preview" : "← Back to editor"}
+      </button>
     </div>
     <LessonStudentViewer lesson={{ ...lesson, estimatedReadMinutes: readMinutes }} onExit={() => setPreview(false)} />
   </div>;
@@ -286,15 +294,15 @@ export function LessonEditorWorkspace({
       <div className="lms-studio-shell">
         <div className="lms-studio-header">
           <div className="flex-grow-1">
-            <p className="lms-eyebrow mb-1">LESSON STUDIO · CREATOR</p>
+            <p className="lms-eyebrow mb-1">{isEditing ? "EDIT LESSON" : "CREATE LESSON"}</p>
             <div className="d-flex flex-wrap align-items-center gap-2">
-              <h3 className="h5 mb-0">Lesson editor</h3>
+              <h3 className="h5 mb-0">{lesson.title || (isEditing ? "Edit Lesson" : "Create Lesson")}</h3>
               <span className="badge text-bg-secondary">Draft</span>
             </div>
             <small className="text-secondary">Student reading estimate: {readMinutes} minute(s)</small>
           </div>
           <div className="d-flex flex-wrap gap-2">
-            <button type="button" className="btn btn-outline-secondary btn-sm" onClick={onClose} disabled={saving}>Close studio</button>
+            <button type="button" className="btn btn-outline-secondary btn-sm" onClick={onClose} disabled={saving}>Close editor</button>
             <button type="button" className="btn btn-outline-primary btn-sm" onClick={() => setPreview(true)} disabled={saving}>Preview student view →</button>
             <button type="button" className="btn btn-outline-primary btn-sm" onClick={() => void save(false)} disabled={saving || !lesson.title.trim()}>{saving ? "Saving…" : "Save draft"}</button>
             <button type="button" className="btn btn-primary btn-sm" onClick={() => void save(true)} disabled={saving || !lesson.title.trim()}>{saving ? "Saving…" : "Publish lesson"}</button>

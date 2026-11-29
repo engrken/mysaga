@@ -1,4 +1,4 @@
-import { HeadObjectCommand } from "@aws-sdk/client-s3";
+import { DeleteObjectCommand, HeadObjectCommand } from "@aws-sdk/client-s3";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
@@ -495,4 +495,72 @@ export async function PUT(request: Request, context: { params: Promise<{ classId
     return error("An activity ID is required to update an existing LMS draft.");
   }
   return POST(request, context);
+}
+
+export async function DELETE(request: Request, context: { params: Promise<{ classId: string }> }) {
+  const teacher = await requireRole("TEACHER");
+  if (!teacher) return error("Unauthorized.", 401);
+  if (teacher.isDemo) return error("Demo teacher accounts are read-only.", 423);
+  if (!assertActivitiesWritable("teacher")) {
+    return error("LMS editing is disabled while Activities are in read-only mode.", 423);
+  }
+  if (!assertActivitiesActionAllowed("draft")) {
+    return error("Removing LMS drafts is disabled in the current Activities mode.", 423);
+  }
+
+  const parsed = z.object({ activityId: id }).safeParse(await request.json().catch(() => null));
+  if (!parsed.success) return error("Choose a valid LMS draft to remove.");
+  const { classId } = await context.params;
+  const activityId = parsed.data.activityId;
+
+  try {
+    const result = await prisma.$transaction(async tx => {
+      const locked = await tx.$queryRaw<Array<{ gradeStatus: string }>>`
+        SELECT "gradeStatus" FROM "Subject"
+        WHERE id = ${classId} AND "teacherId" = ${teacher.id} AND "schoolId" = ${teacher.schoolId}
+        FOR UPDATE`;
+      if (!locked.length) return { failure: "Class not found.", status: 404 as const };
+      if (locked[0].gradeStatus !== "DRAFT") {
+        return { failure: "Recall the class record to Draft before removing LMS activities.", status: 409 as const };
+      }
+
+      const activity = await tx.lmsActivity.findFirst({
+        where: { id: activityId, module: { classId } },
+        select: {
+          id: true,
+          isPublished: true,
+          lesson: { select: { attachments: { select: { fileKey: true, storageProvider: true } } } }
+        }
+      });
+      if (!activity) return { failure: "LMS activity not found.", status: 404 as const };
+      if (activity.isPublished) {
+        return { failure: "Published activities cannot be removed from this workspace. Close or archive them instead.", status: 409 as const };
+      }
+
+      await tx.lmsActivity.delete({ where: { id: activity.id } });
+      const fileKeys = activity.lesson?.attachments
+        .filter(file => file.storageProvider === "CLOUDFLARE_R2" && file.fileKey)
+        .map(file => file.fileKey as string) ?? [];
+      return { activityId: activity.id, fileKeys };
+    });
+
+    if ("failure" in result && result.failure) return error(result.failure, result.status ?? 400);
+    if (result.fileKeys.length) {
+      const client = getR2Client();
+      const bucket = getR2BucketName();
+      const cleanup = await Promise.allSettled(result.fileKeys.map(Key =>
+        client.send(new DeleteObjectCommand({ Bucket: bucket, Key }))
+      ));
+      cleanup.forEach((entry, index) => {
+        if (entry.status === "rejected") {
+          console.error("LMS draft R2 attachment cleanup failed:", result.fileKeys[index], entry.reason);
+        }
+      });
+    }
+    return reply({ ok: true, activityId: result.activityId });
+  } catch (cause) {
+    const message = cause instanceof Error ? cause.message : "";
+    console.error("LMS draft removal failed:", message);
+    return error("The LMS draft could not be removed. Try again or contact your school administrator.", 500);
+  }
 }
