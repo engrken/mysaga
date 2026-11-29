@@ -711,6 +711,16 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
     setFormOpen(false);
   }
 
+  async function removeLegacyDraft(activity: Activity) {
+    if (busy || activity.status !== "DRAFT" || !window.confirm(`Remove the draft “${activity.title}”? This cannot be undone.`)) return;
+    const result = await save({ action: "remove", subjectId, activityId: activity.id }, "Draft removed from this class.");
+    if (result) {
+      if (active === activity.id) setActive("");
+      setRows([]);
+      setStats(null);
+    }
+  }
+
   async function saveDraft(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (draft.kind === "ASSIGNMENT" || draft.kind === "RESOURCE") {
@@ -1013,7 +1023,7 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
         </button>
       </div>
     </form>}
-    {formOpen && (!featureReadOnly || lmsPreviewOnly) && <form className="border rounded p-3 mb-3 d-grid gap-3" onSubmit={saveDraft}>
+    {formOpen && !legacyStudioOpen && (!featureReadOnly || lmsPreviewOnly) && <form className="border rounded p-3 mb-3 d-grid gap-3" onSubmit={saveDraft}>
       <h3 className="h6 mb-0">{draft.kind === "QUIZ"
         ? (editingLms ? "Edit Quiz" : editing ? "Edit legacy Quiz" : "Create Quiz")
         : draft.kind === "LESSON"
@@ -1249,24 +1259,25 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
     {loading ? <p role="status">Loading learning items…</p> : !activities.length ? <p className="text-secondary">No learning items in this class yet.</p>
       : !visibleActivities.length ? <p className="text-secondary">No learning items match the selected filters.</p> : null}
     <ul className="list-group mb-3">
-      {visibleActivities.map(activity => <li key={activity.id} className="list-group-item d-flex flex-wrap gap-2 justify-content-between align-items-center">
-        <div className="text-break"><b>{activity.title}</b><div className="small text-secondary">
-          {activityLabels[activity.kind]} · {activity.topic ? `${activity.topic} · ` : ""}{isScheduled(activity) ? `Scheduled · Publishes ${formatDate(activity.publishAt!)} Manila time` : activity.status === "OPEN" && activity.dueAt && Date.parse(activity.dueAt) <= clockNow ? "Deadline passed" : activity.status === "OPEN" ? "Published" : activity.status === "CLOSED" ? "Closed" : "Draft"} · {activity.kind === "RESOURCE" ? "Read only" : activity.practice ? "Practice" : `${activity.maxScore} points`}{activity.availableAt && Date.parse(activity.availableAt) > clockNow ? ` · Opens ${formatDate(activity.availableAt)}` : ""}{activity.dueAt ? ` · Due ${formatDate(activity.dueAt)}` : ""}
-        </div></div>
-        <div className="d-flex flex-wrap gap-2">
-          {activity.status === "DRAFT" ? <>
-            <button className="btn btn-sm btn-outline-secondary" type="button" disabled={disabled} onClick={() => edit(activity)}>Edit draft</button>
-            {activity.kind === "LESSON" && <button className="btn btn-sm btn-outline-primary" type="button" disabled={busy} onClick={() => selectSubmissionActivity(activity.id)}>Preview lesson</button>}
-            <button className="btn btn-sm btn-primary" type="button" disabled={disabled || explorationOnly || !activitiesPublishEnabled} title={explorationOnly ? "Publishing is disabled in exploration mode." : undefined} onClick={() => openPublicationDialog(activity)}>{explorationOnly || !activitiesPublishEnabled ? "Publishing disabled" : "Publish activity"}</button>
-          </> : <>
-            {activity.kind !== "RESOURCE" && <button className="btn btn-sm btn-outline-primary" type="button" disabled={busy} onClick={() => selectSubmissionActivity(activity.id)}>{activity.kind === "LESSON" ? "Preview lesson" : activity.kind === "QUIZ" ? "Results & attempts" : "Submissions (" + (activity._count?.submissions ?? 0) + ")"}</button>}
-            {activity.status === "OPEN" && activity.publishAt && Date.parse(activity.publishAt) > clockNow
-              ? <button type="button" className="btn btn-sm btn-outline-primary" disabled={actionDisabled} onClick={() => openPublicationDialog(activity)}>Change schedule</button>
-              : activity.status === "OPEN" && <button type="button" className="btn btn-sm btn-outline-secondary" disabled={actionDisabled} onClick={() =>
-                void save({ action: "close", subjectId, activityId: activity.id }, activity.kind === "RESOURCE" ? "Resource unpublished." : "Submissions closed.")}>{activity.kind === "RESOURCE" ? "Unpublish" : "Close submissions"}</button>}
-          </>}
-        </div>
-      </li>)}
+      {visibleActivities.map(activity => <ActivityListItem
+        key={activity.id}
+        activity={{
+          id: activity.id,
+          title: activity.title,
+          kind: activity.kind,
+          status: activity.status,
+          instructions: activity.instructions,
+          materialUrl: activity.materialUrl,
+          meta: `${activityLabels[activity.kind]} · ${activity.topic ? activity.topic + " · " : ""}${isScheduled(activity) ? `Scheduled · Publishes ${formatDate(activity.publishAt!)} Manila time` : activity.status === "OPEN" && activity.dueAt && Date.parse(activity.dueAt) <= clockNow ? "Deadline passed" : activity.status === "OPEN" ? "Published" : activity.status === "CLOSED" ? "Closed" : "Draft"} · ${activity.kind === "RESOURCE" ? "Read only" : activity.practice ? "Practice" : `${activity.maxScore} points`}${activity.availableAt && Date.parse(activity.availableAt) > clockNow ? ` · Opens ${formatDate(activity.availableAt)}` : ""}${activity.dueAt ? ` · Due ${formatDate(activity.dueAt)}` : ""}`
+        }}
+        disabled={busy}
+        canEdit={activity.status === "DRAFT" && !disabled}
+        canPublish={activity.status === "DRAFT" && !disabled && !explorationOnly && activitiesPublishEnabled}
+        canRemove={activity.status === "DRAFT" && !disabled && !explorationOnly}
+        onEdit={() => edit(activity)}
+        onPublish={() => openPublicationDialog(activity)}
+        onRemove={() => void removeLegacyDraft(activity)}
+      />)}
     </ul>
     {active && <section className="border rounded p-3">
       <div className="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
