@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { UIEvent } from "react";
 import type { LessonDocument, LessonModule } from "@/lib/lms-workspace";
 import styles from "./lms-workspace.module.css";
@@ -110,10 +110,10 @@ export function LessonStudentViewer({
   const mp4Video = lesson.media?.sourceType === "MP4_URL" && !!lesson.media.sourceUrl;
   const embedUrl = videoEmbedUrl(lesson);
 
-  const persistProgress = (lessonId: string, lastScrollPosition: number, completed: boolean, videoCompleted = false) => {
+  const persistProgress = useCallback((lessonId: string, lastScrollPosition: number, completed: boolean, videoCompleted = false) => {
     if (!onProgress) return;
     void onProgress(lessonId, { lastScrollPosition, completed, videoCompleted }).catch(() => undefined);
-  };
+  }, [onProgress]);
 
   const markComplete = () => {
     if (lesson.completionTrigger === "SCROLL_90" && !scrollComplete) return;
@@ -133,7 +133,7 @@ export function LessonStudentViewer({
       }
     }, 0);
     return () => window.clearTimeout(timeout);
-  }, [lesson.id, lesson.body, lesson.completionTrigger]);
+  }, [lesson.id, lesson.body, lesson.completionTrigger, persistProgress]);
 
   const selectLesson = (next: LessonDocument) => {
     setLesson(next);
