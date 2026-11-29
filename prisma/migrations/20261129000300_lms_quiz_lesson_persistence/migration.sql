@@ -132,6 +132,7 @@ CREATE TABLE "LmsQuizResponse" (
   "id" TEXT NOT NULL,
   "attemptId" TEXT NOT NULL,
   "questionId" TEXT NOT NULL,
+  "sourceQuestionId" TEXT,
   "studentAnswerJson" JSONB,
   "isCorrect" BOOLEAN,
   "pointsEarned" DOUBLE PRECISION,
@@ -164,6 +165,7 @@ CREATE INDEX "LmsQuizAttempt_quizId_studentId_status_idx" ON "LmsQuizAttempt"("q
 CREATE INDEX "LmsQuizAttempt_studentId_submittedAt_idx" ON "LmsQuizAttempt"("studentId", "submittedAt");
 CREATE INDEX "LmsQuizAttempt_enrollmentId_idx" ON "LmsQuizAttempt"("enrollmentId");
 CREATE INDEX "LmsQuizResponse_questionId_idx" ON "LmsQuizResponse"("questionId");
+CREATE INDEX "LmsQuizResponse_sourceQuestionId_idx" ON "LmsQuizResponse"("sourceQuestionId");
 
 ALTER TABLE "LmsModule"
   ADD CONSTRAINT "LmsModule_classId_fkey"
@@ -205,5 +207,5 @@ ALTER TABLE "LmsQuizResponse"
   ADD CONSTRAINT "LmsQuizResponse_attemptId_fkey"
   FOREIGN KEY ("attemptId") REFERENCES "LmsQuizAttempt"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 ALTER TABLE "LmsQuizResponse"
-  ADD CONSTRAINT "LmsQuizResponse_questionId_fkey"
-  FOREIGN KEY ("questionId") REFERENCES "LmsQuizQuestion"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+  ADD CONSTRAINT "LmsQuizResponse_sourceQuestionId_fkey"
+  FOREIGN KEY ("sourceQuestionId") REFERENCES "LmsQuizQuestion"("id") ON DELETE SET NULL ON UPDATE CASCADE;
