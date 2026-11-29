@@ -3267,22 +3267,6 @@ body:has(.portal-layout[data-bs-theme="dark"]) .saga-feedback-secondary:hover{ba
     color:#e4ebf6;
   }
 }
-@media(min-width:768px){
-  .portal-mobile-menu-toggle,
-  .portal-mobile-menu-overlay{display:none!important}
-  .portal-top-links{
-    position:static!important;
-    transform:none!important;
-    visibility:visible!important;
-    pointer-events:auto!important;
-    height:auto;
-    max-height:none;
-    overflow:visible!important;
-    border:0!important;
-    box-shadow:none!important;
-    background:transparent;
-  }
-}
 @media(prefers-reduced-motion:reduce){
   .portal-mobile-menu-overlay,
   .portal-top-links{transition:none!important}
