@@ -58,6 +58,17 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       if (attempt.status !== "IN_PROGRESS" || attempt.submittedAt) {
         return { failure: "This quiz attempt has already been submitted.", status: 409 as const };
       }
+      await tx.$queryRawUnsafe<Array<{ id: string }>>(
+        'SELECT "id" FROM "Subject" WHERE "id" = $1 AND "schoolId" = $2 FOR UPDATE',
+        access.subject.id, student.schoolId
+      );
+      const lockedSubject = await tx.subject.findFirst({
+        where: { id: access.subject.id, schoolId: student.schoolId },
+        select: { gradeStatus: true }
+      });
+      if (!lockedSubject || (!access.activity.practice && lockedSubject.gradeStatus !== "DRAFT")) {
+        return { failure: "The class grade record is closed. Ask the teacher to recall grades before submitting this graded quiz.", status: 409 as const };
+      }
 
       const runtimeSettings = resolveLmsQuizRuntimeSettings(attempt.settingsSnapshot, {
         timeLimitMinutes: access.quiz.timeLimitMinutes,
