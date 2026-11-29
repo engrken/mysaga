@@ -427,6 +427,7 @@ export function QuizStudentTemplate({
   const startedAt = useRef<number | null>(serverAttempt ? Date.parse(serverAttempt.startedAt) : null);
   const submitRef = useRef<() => void>(() => undefined);
   const highestSavedIndex = useRef(serverAttempt?.resumeIndex ?? 0);
+  const timeExpired = useRef(false);
   const retry = useCallback(() => {
     setAttemptNumber(current => current + 1);
     setAnswers({});
@@ -434,6 +435,7 @@ export function QuizStudentTemplate({
     setResult(null);
     setElapsedSeconds(0);
     setRemainingSeconds(settings.timeLimitSeconds ?? 0);
+    timeExpired.current = false;
     startedAt.current = Date.now();
   }, [settings.timeLimitSeconds]);
 
@@ -465,7 +467,7 @@ export function QuizStudentTemplate({
       // Once the timer reaches zero, the server rejects further answer writes.
       // Submit the attempt ID directly; the server grades saved answers and treats
       // unanswered questions as blank.
-      const timedOut = settings.timeLimitSeconds !== null && remainingSeconds <= 0;
+      const timedOut = timeExpired.current || (settings.timeLimitSeconds !== null && remainingSeconds <= 0);
       if (!timedOut) {
         // A no-backtracking attempt may resume after earlier answers have been saved.
         // Continue from the server checkpoint rather than rewriting earlier indexes.
@@ -497,6 +499,7 @@ export function QuizStudentTemplate({
       if (settings.timeLimitSeconds !== null) {
         setRemainingSeconds(current => {
           if (current <= 1) {
+            timeExpired.current = true;
             window.setTimeout(() => submitRef.current(), 0);
             return 0;
           }
