@@ -25,6 +25,22 @@ export default function LoginPage() {
     setSchoolId(params.get("schoolId") || "");
     setLoginType(params.get("studentNumber") ? "STUDENT_ID" : "EMAIL");
     setEmailChanged(params.get("emailChanged") === "1");
+    const googleError = params.get("googleError");
+    if (googleError) {
+      const messages: Record<string, string> = {
+        "school-required": "Select your school before continuing with Google.",
+        "school-inactive": "This school workspace is inactive or its subscription has expired. Contact your school administrator.",
+        "throttled": "Too many Google sign-in attempts. Please wait and try again.",
+        "not-configured": "Google Sign-In is not configured yet. Use your regular SAGA sign-in or contact the portal administrator.",
+        "cancelled": "Google sign-in was cancelled. You can try again or use your regular SAGA sign-in.",
+        "invalid-state": "This Google sign-in request expired or could not be verified. Please try again.",
+        "identity-unverified": "Google did not return a verified email address. Choose a verified Google account.",
+        "token-exchange-failed": "Google could not complete sign-in. Please try again.",
+        "account-not-found": "This Google email is not registered for the selected school. Use the email linked to your SAGA account.",
+        "failed": "Google sign-in could not be completed. Please try again."
+      };
+      setError(messages[googleError] || messages.failed);
+    }
   }, []);
 
   function changeIdentity(next: LoginType) {
@@ -84,6 +100,16 @@ export default function LoginPage() {
           <FeedbackDialog open={Boolean(error || emailChanged)} variant={error ? "error" : "success"} title={error ? "Sign-in needs attention" : "Email address updated"} message={error || "Your email was updated. Sign in with your new email address."} onClose={() => { setError(""); setEmailChanged(false); }} />
           <label className="form-label" htmlFor="schoolId">School</label>
           <SchoolSelect id="schoolId" value={schoolId} onChange={next => { setSchoolId(next); setChallengeId(""); setError(""); }}/>
+          <button type="button" className="btn btn-outline-secondary btn-lg w-100 mt-3"
+            disabled={!schoolId || busy}
+            onClick={() => {
+              if (!schoolId) { setError("Select your school before continuing with Google."); return; }
+              window.location.assign(`/api/auth/google?schoolId=${encodeURIComponent(schoolId)}`);
+            }}>
+            <span className="fw-bold me-2" aria-hidden="true">G</span>
+            Continue with Google
+          </button>
+          <div className="text-center small text-secondary my-3">Or use your SAGA credentials</div>
           <div className="form-label">Sign in using</div>
           <div className="role-switch mb-3" role="group" aria-label="Choose sign-in method">
             <button type="button" className={loginType === "EMAIL" ? "active" : ""} aria-pressed={loginType === "EMAIL"} onClick={() => changeIdentity("EMAIL")}>Email</button>
