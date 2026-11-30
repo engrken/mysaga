@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.23.0-beta.1",
+    "date": "2026-11-30",
+    "kind": "feature",
+    "changes": [
+      "Added a separate Google Drive OAuth grant and resumable browser-to-Drive uploads for Learning lesson attachments, with class-scoped file verification and student reader sharing.",
+      "Kept Google Chat and Google Drive connection records, permissions, and token storage separate while preserving private R2 uploads for files up to 5 MB."
+    ],
+    "deploymentBuildId": null
+  },
+  {
     "version": "0.22.0-beta.3",
     "date": "2026-11-30",
     "kind": "fix",

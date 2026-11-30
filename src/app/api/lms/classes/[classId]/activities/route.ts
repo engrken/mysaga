@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { activityHeaders, sanitizeLessonHtml } from "@/lib/class-activities";
 import { assertActivitiesActionAllowed, assertActivitiesPublishEnabled, assertActivitiesWritable } from "@/lib/activity-feature-flags";
 import { validDriveLink } from "@/lib/drive-link";
+import { ensureGoogleDriveReaders, getGoogleDriveFile } from "@/lib/google-drive";
 import { validateActivityTotalPoints, validateLessonDraft } from "@/lib/lms-workspace";
 import { getR2BucketName, getR2Client } from "@/lib/r2";
 import {
@@ -24,6 +25,7 @@ const attachmentSchema = z.object({
   name: z.string().trim().min(1).max(255),
   url: z.string().trim().max(2048).optional().default(""),
   fileKey: z.string().trim().min(1).max(1024).nullable().optional(),
+  driveFileId: z.string().trim().min(5).max(256).nullable().optional(),
   storageProvider: z.enum(["CLOUDFLARE_R2", "GOOGLE_DRIVE"]).optional(),
   fileType: z.string().trim().min(1).max(120),
   sizeBytes: z.number().int().positive().max(Number.MAX_SAFE_INTEGER)
@@ -164,23 +166,74 @@ function normalizeQuestion(question: z.infer<typeof questionSchema>, index: numb
   };
 }
 
-async function verifyLessonAttachments(classId: string, teacherId: string, attachments: z.infer<typeof attachmentSchema>[]) {
+async function verifyLessonAttachments(
+  classId: string,
+  teacherId: string,
+  schoolId: string,
+  attachments: z.infer<typeof attachmentSchema>[]
+) {
   const verified: Array<{
     fileName: string;
     fileKey: string | null;
     fileUrl: string | null;
+    driveFileId: string | null;
     storageProvider: "CLOUDFLARE_R2" | "GOOGLE_DRIVE";
     fileType: string;
     fileSize: bigint;
   }> = [];
 
+  const driveConnection = await prisma.googleDriveConnection.findUnique({
+    where: { schoolId_teacherId: { schoolId, teacherId } }
+  });
+  const enrolled = await prisma.enrollment.findMany({
+    where: {
+      subjectId: classId,
+      studentUserId: { not: null },
+      student: { is: { schoolId, role: "STUDENT", emailVerifiedAt: { not: null } } }
+    },
+    select: { student: { select: { email: true } } }
+  });
+  const studentEmails = enrolled.map(item => item.student?.email ?? "").filter(Boolean);
+
   for (const attachment of attachments) {
+    if (attachment.driveFileId) {
+      if (!driveConnection || attachment.fileKey || !attachment.url || !validDriveLink(attachment.url)) {
+        throw new Error("Reconnect Google Drive and upload this class attachment again.");
+      }
+      const file = await getGoogleDriveFile(driveConnection, attachment.driveFileId);
+      const properties = file.appProperties ?? {};
+      if (
+        properties.sagaSchoolId !== schoolId ||
+        properties.sagaClassId !== classId ||
+        properties.sagaTeacherId !== teacherId ||
+        file.id !== attachment.driveFileId ||
+        file.mimeType !== attachment.fileType ||
+        Number(file.size) !== attachment.sizeBytes
+      ) {
+        throw new Error("A Google Drive attachment could not be verified for this teacher and class.");
+      }
+      await ensureGoogleDriveReaders(driveConnection, file.id, studentEmails);
+      verified.push({
+        fileName: file.name,
+        fileKey: null,
+        fileUrl: attachment.url,
+        driveFileId: file.id,
+        storageProvider: "GOOGLE_DRIVE",
+        fileType: file.mimeType,
+        fileSize: BigInt(attachment.sizeBytes)
+      });
+      continue;
+    }
+
     if (attachment.url && validDriveLink(attachment.url)) {
-      if (attachment.fileKey) throw new Error("A lesson attachment cannot contain both a Drive link and an R2 file key.");
+      if (attachment.fileKey) {
+        throw new Error("A lesson attachment cannot contain both a Drive link and an R2 file key.");
+      }
       verified.push({
         fileName: attachment.name,
         fileKey: null,
         fileUrl: attachment.url,
+        driveFileId: null,
         storageProvider: "GOOGLE_DRIVE",
         fileType: attachment.fileType,
         fileSize: BigInt(attachment.sizeBytes)
@@ -204,6 +257,7 @@ async function verifyLessonAttachments(classId: string, teacherId: string, attac
       fileName: attachment.name,
       fileKey: attachment.fileKey,
       fileUrl: null,
+      driveFileId: null,
       storageProvider: "CLOUDFLARE_R2",
       fileType: attachment.fileType,
       fileSize: BigInt(attachment.sizeBytes)
@@ -300,6 +354,7 @@ export async function POST(request: Request, context: { params: Promise<{ classI
         sizeBytes: file.sizeBytes,
         extension: file.name.split(".").pop()?.toLowerCase() ?? "",
         fileKey: file.fileKey ?? null,
+        driveFileId: file.driveFileId ?? null,
         storageProvider: file.storageProvider
       }));
       const lessonError = validateLessonDraft(
@@ -312,7 +367,7 @@ export async function POST(request: Request, context: { params: Promise<{ classI
     }
 
     const verifiedAttachments = input.type === "LESSON"
-      ? await verifyLessonAttachments(classId, teacher.id, input.lesson!.attachments)
+      ? await verifyLessonAttachments(classId, teacher.id, teacher.schoolId, input.lesson!.attachments)
       : [];
 
     const preparedQuestions = input.type === "QUIZ"

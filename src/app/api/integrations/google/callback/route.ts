@@ -1,13 +1,67 @@
+import { decodeJwt } from "jose";
 import { NextResponse } from "next/server";
 import { completeGoogleOAuth } from "@/lib/google-chat";
+import { completeGoogleDriveOAuth } from "@/lib/google-drive";
 
 export const runtime = "nodejs";
+
+function drivePopupResult(status: "connected" | "error") {
+  const message = status === "connected"
+    ? "Google Drive connected. You can close this window."
+    : "Google Drive could not be connected. Return to SAGA and try again.";
+  const fallback = status === "connected" ? "/?googleDrive=connected" : "/?googleDrive=error";
+  const html = \`<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Google Drive connection</title></head>
+<body style="font-family:system-ui,sans-serif;padding:2rem;text-align:center">
+<p>\${message}</p>
+<script>
+(() => {
+  const result = { type: "SAGA_GOOGLE_DRIVE_OAUTH", status: \${JSON.stringify(status)} };
+  if (window.opener) {
+    window.opener.postMessage(result, "*");
+    window.close();
+  } else {
+    window.location.replace(\${JSON.stringify(fallback)});
+  }
+})();
+</script>
+</body></html>\`;
+  return new NextResponse(html, {
+    headers: {
+      "Content-Type": "text/html; charset=utf-8",
+      "Cache-Control": "no-store, max-age=0",
+      "X-Content-Type-Options": "nosniff",
+      "Referrer-Policy": "no-referrer"
+    }
+  });
+}
 
 export async function GET(request: Request) {
   const url = new URL(request.url);
   const code = url.searchParams.get("code");
   const state = url.searchParams.get("state");
   const providerError = url.searchParams.get("error");
+
+  let purpose = "";
+  if (state) {
+    try {
+      purpose = String(decodeJwt(state).purpose ?? "");
+    } catch {
+      purpose = "";
+    }
+  }
+
+  if (purpose === "google-drive-oauth") {
+    if (providerError || !code || !state) return drivePopupResult("error");
+    try {
+      await completeGoogleDriveOAuth(code, state);
+      return drivePopupResult("connected");
+    } catch {
+      return drivePopupResult("error");
+    }
+  }
+
   const destination = new URL("/", process.env.NEXT_PUBLIC_APP_URL || url.origin);
   if (providerError || !code || !state) {
     destination.searchParams.set("googleChat", "error");

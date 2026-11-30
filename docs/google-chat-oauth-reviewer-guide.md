@@ -16,7 +16,15 @@ This guide describes the live, authenticated teacher workflow. The public demo's
 | `https://www.googleapis.com/auth/chat.memberships` | **Sync class members** invites verified students in the linked class. When a student is removed from that SAGA roster, SAGA removes the tracked membership from the linked Space. | Membership changes keep the class Space aligned with the teacher-managed class roster. SAGA operates only on the Space linked to the teacher's class. |
 | `https://www.googleapis.com/auth/chat.messages.create` | **Send announcement** posts the text written by the teacher to the linked class Space. | The teacher can send class notices to the students in that Space. SAGA creates messages but does not read existing messages or provide a message archive. |
 
-SAGA also requests `openid` and `https://www.googleapis.com/auth/userinfo.email` to identify the Google account connected by the teacher. This connection does not request Gmail mailbox or Google Drive file-content access.
+SAGA also requests `openid` and `https://www.googleapis.com/auth/userinfo.email` to identify the Google account connected by the teacher. This Chat grant does not request Gmail mailbox or Google Drive file access. Google Drive Learning uploads use a separate teacher-initiated grant for `https://www.googleapis.com/auth/drive.file`; the two integrations have separate connection records and encrypted tokens. Google Sign-In is not part of this flow.
+
+## Separate Google Drive connection for Learning
+
+The Learning lesson editor has its own **Connect Google Drive** action. A teacher may grant it once and use it across classes. It requests only `https://www.googleapis.com/auth/drive.file`, which lets SAGA create and manage files created by the SAGA upload workflow; it does not grant broad access to the teacher's existing Drive contents. Files above 5 MB (up to 250 MB) are sent directly from the browser to a Google Drive resumable upload session. Files up to 5 MB continue to use private Cloudflare R2 storage.
+
+After upload, SAGA verifies the file's app metadata against the teacher, school, and class, then grants reader access to verified student accounts currently linked to the class. A student opens the Drive link while signed in to the Google account matching their verified SAGA email. Manually pasted Drive links remain supported as a legacy option and their sharing permissions are managed by the person who owns the file. Removing a SAGA attachment or disconnecting Drive does not delete the original Drive file or revoke existing Drive permissions; teachers must review those permissions in Google Drive.
+
+The Google Chat consent flow remains separate. Connecting Chat does not authorize Drive upload, and connecting Drive does not authorize Chat operations.
 
 ## Reviewer test-account preparation
 
@@ -67,4 +75,4 @@ Use fictional test data only. Do not use real student information in the recordi
 
 ## Privacy and data use
 
-The public privacy notice is https://mysaga.vercel.app/privacy. It explains that Google Chat is an optional teacher-enabled integration, maps the four requested permissions to their functions, identifies the teacher and student data used for roster synchronization, explains encrypted OAuth-token storage, and states that SAGA does not read Chat message history or Gmail/Drive content through this connection.
+The public privacy notice is https://mysaga.vercel.app/privacy. It explains that Google Chat and Google Drive use separate optional OAuth grants and encrypted token records. The Chat connection does not read message history or grant Drive access. The Drive connection is limited to SAGA-created Learning attachments and is not used for Google Sign-In.

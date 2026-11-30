@@ -77,6 +77,8 @@ jobs:
           NODE
       - name: Run Google Chat OAuth scope-contract tests
         run: npm run test:google-chat
+      - name: Run Google Drive OAuth and Learning upload contract tests
+        run: npm run test:google-drive
       - name: Run TypeScript checks
         run: npx tsc --noEmit
       - name: Run full application build and test suite

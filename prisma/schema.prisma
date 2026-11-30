@@ -72,6 +72,7 @@ model School {
   invitations           TenantInvitation[]
   invoices              TenantInvoice[]
   googleChatConnections GoogleChatConnection[]
+  googleDriveConnections GoogleDriveConnection[]
   googleChatSpaces      GoogleChatSpace[]
   googleChatMemberships GoogleChatMembershipSync[]
   announcements         Announcement[]
@@ -133,6 +134,7 @@ model User {
   bankQuestions           BankQuestion[]
   sentTenantInvitations   TenantInvitation[]
   googleChatConnections   GoogleChatConnection[]
+  googleDriveConnections  GoogleDriveConnection[]
   googleChatSpaces        GoogleChatSpace[] @relation("GoogleChatSpaceTeacher")
   authoredAnnouncements   Announcement[] @relation("AnnouncementAuthor")
   announcementReads       AnnouncementRead[] @relation("StudentAnnouncementReads")
@@ -679,6 +681,7 @@ model LmsLessonAttachment {
   fileName        String         @db.VarChar(255)
   fileKey         String?        @unique @db.VarChar(1024)
   fileUrl         String?        @db.VarChar(2048)
+  driveFileId     String?
   storageProvider StorageProvider @default(CLOUDFLARE_R2)
   fileType        String         @db.VarChar(120)
   fileSize        BigInt
@@ -804,6 +807,25 @@ enum GoogleChatSyncStatus {
 }
 
 model GoogleChatConnection {
+  id                    String   @id @default(cuid())
+  schoolId              String
+  teacherId             String
+  googleSubject         String
+  googleEmail           String
+  encryptedAccessToken  String
+  encryptedRefreshToken String
+  accessTokenExpiresAt  DateTime
+  scopes                String
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+  school                School   @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  teacher               User     @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+
+  @@unique([schoolId, teacherId])
+  @@index([schoolId, googleEmail])
+}
+
+model GoogleDriveConnection {
   id                    String   @id @default(cuid())
   schoolId              String
   teacherId             String

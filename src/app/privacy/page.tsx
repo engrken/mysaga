@@ -132,6 +132,14 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
             class and the Google membership identifiers and statuses needed to track
             invitations and removals.
           </li>
+          <li>
+            <strong>Optional Google Drive Learning connection details:</strong> when
+            a teacher separately connects Drive, SAGA processes the verified Google
+            account email, the approved <code>drive.file</code> permission, encrypted
+            access and refresh tokens, Drive file identifiers and links, upload
+            metadata, and the verified email addresses of enrolled students who are
+            granted reader access to a SAGA-created class attachment.
+          </li>
         </ul>
 
         <h2>3. Why the information is used</h2>
@@ -142,7 +150,7 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
           <li>record attendance, assessments, submissions, scores, grade calculations, and teacher feedback;</li>
           <li>show students the class content and results that their school or teacher makes available to them;</li>
           <li>send verification, invitation, account-recovery, and necessary service emails;</li>
-          <li>operate optional class integrations requested by a teacher, including Google Chat;</li>
+          <li>operate optional class integrations requested by a teacher, including Google Chat and Google Drive Learning uploads;</li>
           <li>maintain system security, investigate suspected misuse, troubleshoot errors, and keep appropriate audit records; and</li>
           <li>meet applicable legal, regulatory, school-record, and service-administration requirements.</li>
         </ul>
@@ -153,7 +161,7 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
           for unrelated processing.
         </p>
 
-        <h2>4. Google sign-in and Google Chat integration</h2>
+        <h2>4. Google Chat integration</h2>
         <p>
           Google Chat is an optional teacher-enabled class tool. It is not required
           to use SAGA's gradebook, attendance, learning activities, or student portal.
@@ -208,6 +216,28 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
 
         <h2>5. Assignments, uploaded files, and Google Drive links</h2>
         <p>
+          Teachers may separately connect Google Drive from the Learning lesson
+          attachment editor. This is a separate OAuth grant using Google's
+          <code>drive.file</code> permission; it is not Google Sign-In and does not
+          change how users sign in to SAGA. When a teacher uploads a file through
+          this workflow, the file is created in that teacher's Google Drive using
+          a resumable upload. SAGA stores the Drive file identifier, link, and basic
+          file metadata, and grants reader access to verified student accounts
+          currently linked to that class. Students must open the link using the
+          Google account matching their verified SAGA email.
+        </p>
+        <p>
+          This integration is limited to files created through the SAGA upload
+          workflow. It does not list or read unrelated files in the teacher's Drive.
+          SAGA encrypts the Drive tokens before storage. Removing an attachment from
+          a lesson or disconnecting Drive does not delete the original Drive file
+          or automatically revoke permissions already granted in Google Drive;
+          the teacher remains responsible for reviewing or revoking those sharing
+          permissions in Drive when they are no longer needed.
+        </p>
+
+
+        <p>
           For assignment submissions, files up to 5 MB per file may be uploaded
           directly to the service's configured Cloudflare R2 object storage. The
           service stores file details such as the name, size, type, storage reference,
@@ -244,10 +274,9 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
             transactional emails.
           </li>
           <li>
-            <strong>Connected services:</strong> Google receives information required
-            for a teacher-authorized Google Chat integration. Google Drive receives
-            files that users independently choose to upload there and controls access
-            to those files through its own sharing settings.
+            <strong>Connected services:</strong> Google receives information required for separately authorized Google Chat and
+            Google Drive integrations. Drive receives files that teachers upload
+            through Learning and applies the student reader permissions requested by SAGA.
           </li>
           <li>
             <strong>Legal and safety disclosures:</strong> information may be
