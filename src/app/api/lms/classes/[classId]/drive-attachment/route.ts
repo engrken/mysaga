@@ -4,9 +4,7 @@ import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { activityHeaders } from "@/lib/class-activities";
 import { assertActivitiesWritable } from "@/lib/activity-feature-flags";
-import { assertActivitiesWritable } from "@/lib/activity-feature-flags";
 import {
-  ensureGoogleDriveReaders,
   getGoogleDriveFile,
   type GoogleDriveFile
 } from "@/lib/google-drive";
@@ -23,7 +21,6 @@ export async function POST(request: Request, context: { params: Promise<{ classI
   const teacher = await requireRole("TEACHER");
   if (!teacher) return error("Unauthorized.", 401);
   if (teacher.isDemo) return error("Demo teacher accounts cannot attach Drive files.", 423);
-  if (!assertActivitiesWritable("teacher")) return error("LMS lesson uploads are disabled while Activities are in read-only mode.", 423);
   if (!assertActivitiesWritable("teacher")) return error("LMS lesson uploads are disabled while Activities are in read-only mode.", 423);
 
   const parsed = inputSchema.safeParse(await request.json().catch(() => null));
@@ -56,17 +53,6 @@ export async function POST(request: Request, context: { params: Promise<{ classI
       return error("Google Drive returned an invalid file size.", 422);
     }
 
-    const enrolled = await prisma.enrollment.findMany({
-      where: {
-        subjectId: classId,
-        studentUserId: { not: null },
-        student: { is: { schoolId: teacher.schoolId, role: "STUDENT", emailVerifiedAt: { not: null } } }
-      },
-      select: { student: { select: { email: true } } }
-    });
-    const emails = enrolled.map(item => item.student?.email ?? "").filter(Boolean);
-    await ensureGoogleDriveReaders(connection, file.id, emails);
-
     return reply({
       id: file.id,
       name: file.name,
@@ -75,11 +61,10 @@ export async function POST(request: Request, context: { params: Promise<{ classI
       storageProvider: "GOOGLE_DRIVE",
       fileType: file.mimeType,
       sizeBytes: fileSize,
-      sharedWith: emails.length
     }, 201);
   } catch (cause) {
     const message = cause instanceof Error ? cause.message : "Google Drive could not verify the uploaded file.";
     console.error("Google Drive lesson attachment verification failed:", message);
-    return error("The Drive upload completed, but SAGA could not verify or share the file. Check the connected Google account and class roster, then retry.", 502);
+    return error("The Drive upload completed, but SAGA could not verify the file. Check the connected Google account and retry.", 502);
   }
 }

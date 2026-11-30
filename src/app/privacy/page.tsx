@@ -31,7 +31,7 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
         <p className="eyebrow text-primary mt-4">SAGA PORTAL · PRIVACY</p>
         <h1>Privacy Notice</h1>
         <p className="privacy-updated">
-          Effective November 30, 2026 · Version 2.1
+          Effective November 30, 2026 · Version 2.2
           {school ? ` · ${school.name} workspace` : ""}
         </p>
 
@@ -230,8 +230,9 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
           This integration is limited to files created through the SAGA upload
           workflow. It does not list or read unrelated files in the teacher's Drive.
           SAGA encrypts the Drive tokens before storage. Removing an attachment from
-          a lesson or disconnecting Drive does not delete the original Drive file
-          or automatically revoke permissions already granted in Google Drive;
+          a lesson, disconnecting Drive, or removing a student from the SAGA roster
+          does not delete the original Drive file or automatically revoke permissions
+          already granted in Google Drive;
           the teacher remains responsible for reviewing or revoking those sharing
           permissions in Drive when they are no longer needed.
         </p>

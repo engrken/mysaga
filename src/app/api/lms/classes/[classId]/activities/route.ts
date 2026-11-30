@@ -170,6 +170,7 @@ async function verifyLessonAttachments(
   classId: string,
   teacherId: string,
   schoolId: string,
+  shouldShareDriveFiles: boolean,
   attachments: z.infer<typeof attachmentSchema>[]
 ) {
   const verified: Array<{
@@ -182,17 +183,22 @@ async function verifyLessonAttachments(
     fileSize: bigint;
   }> = [];
 
-  const driveConnection = await prisma.googleDriveConnection.findUnique({
-    where: { schoolId_teacherId: { schoolId, teacherId } }
-  });
-  const enrolled = await prisma.enrollment.findMany({
-    where: {
-      subjectId: classId,
-      studentUserId: { not: null },
-      student: { is: { schoolId, role: "STUDENT", emailVerifiedAt: { not: null } } }
-    },
-    select: { student: { select: { email: true } } }
-  });
+  const hasManagedDriveFiles = attachments.some(file => Boolean(file.driveFileId));
+  const driveConnection = hasManagedDriveFiles
+    ? await prisma.googleDriveConnection.findUnique({
+        where: { schoolId_teacherId: { schoolId, teacherId } }
+      })
+    : null;
+  const enrolled = hasManagedDriveFiles && shouldShareDriveFiles
+    ? await prisma.enrollment.findMany({
+        where: {
+          subjectId: classId,
+          studentUserId: { not: null },
+          student: { is: { schoolId, role: "STUDENT", emailVerifiedAt: { not: null } } }
+        },
+        select: { student: { select: { email: true } } }
+      })
+    : [];
   const studentEmails = enrolled.map(item => item.student?.email ?? "").filter(Boolean);
 
   for (const attachment of attachments) {
@@ -212,7 +218,10 @@ async function verifyLessonAttachments(
       ) {
         throw new Error("A Google Drive attachment could not be verified for this teacher and class.");
       }
-      await ensureGoogleDriveReaders(driveConnection, file.id, studentEmails);
+      if (shouldShareDriveFiles) {
+        if (!driveConnection) throw new Error("Connect Google Drive before publishing this lesson.");
+        await ensureGoogleDriveReaders(driveConnection, file.id, studentEmails);
+      }
       verified.push({
         fileName: file.name,
         fileKey: null,
@@ -367,7 +376,7 @@ export async function POST(request: Request, context: { params: Promise<{ classI
     }
 
     const verifiedAttachments = input.type === "LESSON"
-      ? await verifyLessonAttachments(classId, teacher.id, teacher.schoolId, input.lesson!.attachments)
+      ? await verifyLessonAttachments(classId, teacher.id, teacher.schoolId, input.publish, input.lesson!.attachments)
       : [];
 
     const preparedQuestions = input.type === "QUIZ"
