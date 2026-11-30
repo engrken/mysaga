@@ -190,6 +190,22 @@ export function LessonAttachmentUploader({
     }
   };
 
+  const addExternalLink = () => {
+    if (attachments.length >= 40) {
+      setDialog("A lesson can contain up to 40 attachments. Remove one before adding another link.");
+      return;
+    }
+    onChange([...attachments, {
+      id: crypto.randomUUID(),
+      name: "External download",
+      url: "",
+      fileType: "application/octet-stream",
+      sizeBytes: 0,
+      extension: "link",
+      storageProvider: "EXTERNAL_LINK"
+    }]);
+  };
+
   const addFiles = async (event: ChangeEvent<HTMLInputElement>) => {
     const selected = Array.from(event.currentTarget.files ?? []);
     event.currentTarget.value = "";
@@ -335,17 +351,29 @@ export function LessonAttachmentUploader({
       </div>}
       <label className="border rounded p-4 text-center bg-light">
         <span className="d-block fw-semibold mb-1">{uploading ? "Uploading lesson attachments…" : "Select files to add"}</span>
-        <span className="d-block small text-secondary mb-2">PDF, Office documents, images, ZIP, and other course files</span>
+        <span className="d-block small text-secondary mb-2">Files up to 3 MB use R2. Larger files upload to Drive after you connect your account.</span>
         <input className="form-control" type="file" multiple onChange={event => void addFiles(event)} disabled={uploading} />
       </label>
+      <div className="d-flex flex-wrap align-items-center gap-2">
+        <button type="button" className="btn btn-outline-secondary btn-sm"
+          onClick={addExternalLink} disabled={uploading || attachments.length >= 40}>
+          <span aria-hidden="true">＋</span> Add external download link
+        </button>
+        <small className="text-secondary">Have a file already stored online? Add its HTTPS share/download URL without uploading a local copy.</small>
+      </div>
       {uploading && <p className="small text-secondary mb-0" role="status">Uploading directly to the selected storage provider. Keep this window open until the upload finishes.</p>}
       <div className="d-grid gap-2">
         {attachments.map(file => <div className="lms-attachment-row" key={file.id}>
           <div className="min-width-0">
-            <strong className="d-block text-truncate">{file.name}</strong>
+            {file.storageProvider === "EXTERNAL_LINK" && !file.fileKey && !file.driveFileId
+              ? <input className="form-control form-control-sm fw-semibold" type="text" maxLength={255}
+                  value={file.name} aria-label="External attachment display name"
+                  onChange={event => onChange(attachments.map(item => item.id === file.id
+                    ? { ...item, name: event.target.value } : item))} />
+              : <strong className="d-block text-truncate">{file.name}</strong>}
             <small className="text-secondary">
-              {file.extension.toUpperCase() || "FILE"} · {Math.max(1, Math.round(file.sizeBytes / 1024))} KB
-              {file.fileKey ? " · Private R2 upload complete" : file.driveFileId ? " · SAGA-managed Google Drive upload" : file.storageProvider === "GOOGLE_DRIVE" ? " · Google Drive share link" : ""}
+              {file.sizeBytes > 0 ? (file.extension.toUpperCase() || "FILE") + " · " + Math.max(1, Math.round(file.sizeBytes / 1024)) + " KB" : "External link · no local upload"}
+              {file.fileKey ? " · Private R2 upload complete" : file.driveFileId ? " · Google Drive upload · Anyone with link" : file.storageProvider === "GOOGLE_DRIVE" ? " · Google Drive share link" : ""}
             </small>
             <label className="form-label small text-secondary mt-2 mb-1">
               Google Drive Link / external download link

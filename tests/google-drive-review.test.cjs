@@ -64,6 +64,11 @@ test("teacher editor auto-fills an editable share-link field after Drive upload"
   assert.match(editor, /Google Drive Link \/ external download link/);
   assert.match(editor, /Google Drive, OneDrive, Dropbox, Box, MEGA/);
   assert.match(editor, /storageProvider:\s*"EXTERNAL_LINK"/);
+  assert.match(editor, /Add external download link/);
+  assert.match(editor, /sizeBytes:\s*0/);
+  assert.match(editor, /External attachment display name/);
+  assert.match(read("src/lib/lms-workspace.ts"), /linkOnly \? file\.sizeBytes >= 0 : file\.sizeBytes > 0/);
+  assert.match(lessonApi, /sizeBytes: z\.number\(\)\.int\(\)\.nonnegative\(\)/);
 });
 
 test("manual HTTPS links are accepted from common file-storage providers", () => {

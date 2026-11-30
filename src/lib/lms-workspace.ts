@@ -208,10 +208,13 @@ export function validateLessonDraft(
   const invalidAttachment = attachments.some(file => {
     const name = file.name.trim();
     const fileType = file.fileType.trim();
-    const sizeValid = Number.isFinite(file.sizeBytes) && file.sizeBytes > 0;
-    if (!name || !fileType || !sizeValid) return true;
     const fileKey = file.fileKey?.trim() ?? "";
+    const driveFileId = file.driveFileId?.trim() ?? "";
     const url = file.url.trim();
+    const linkOnly = file.storageProvider === "EXTERNAL_LINK" && !fileKey && !driveFileId;
+    const sizeValid = Number.isSafeInteger(file.sizeBytes) &&
+      (linkOnly ? file.sizeBytes >= 0 : file.sizeBytes > 0);
+    if (!name || !fileType || !sizeValid) return true;
     if (fileKey) return fileKey.includes("..") || fileKey.includes("\\") || !file.storageProvider;
     if (!url) return true;
     try {

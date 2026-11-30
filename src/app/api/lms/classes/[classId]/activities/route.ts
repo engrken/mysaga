@@ -28,7 +28,7 @@ const attachmentSchema = z.object({
   driveFileId: z.string().trim().min(5).max(256).nullable().optional(),
   storageProvider: z.enum(["CLOUDFLARE_R2", "GOOGLE_DRIVE", "EXTERNAL_LINK"]).optional(),
   fileType: z.string().trim().min(1).max(120),
-  sizeBytes: z.number().int().positive().max(Number.MAX_SAFE_INTEGER)
+  sizeBytes: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER)
 });
 const lessonSchema = z.object({
   body: z.string().max(500000),
