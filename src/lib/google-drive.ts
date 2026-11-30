@@ -190,7 +190,7 @@ export async function googleDriveRequest<T>(
   path: string,
   init: RequestInit = {}
 ): Promise<T> {
-  const response = await fetch(`https://www.googleapis.com/drive/v3/${path.replace(/^\\//, "")}`, {
+  const response = await fetch(`https://www.googleapis.com/drive/v3/${path.replace(/^\//, "")}`, {
     ...init,
     headers: {
       Authorization: `Bearer ${accessToken}`,

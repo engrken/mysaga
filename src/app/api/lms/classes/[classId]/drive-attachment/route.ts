@@ -4,6 +4,7 @@ import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { activityHeaders } from "@/lib/class-activities";
 import { assertActivitiesWritable } from "@/lib/activity-feature-flags";
+import { assertActivitiesWritable } from "@/lib/activity-feature-flags";
 import {
   ensureGoogleDriveReaders,
   getGoogleDriveFile,
@@ -22,6 +23,7 @@ export async function POST(request: Request, context: { params: Promise<{ classI
   const teacher = await requireRole("TEACHER");
   if (!teacher) return error("Unauthorized.", 401);
   if (teacher.isDemo) return error("Demo teacher accounts cannot attach Drive files.", 423);
+  if (!assertActivitiesWritable("teacher")) return error("LMS lesson uploads are disabled while Activities are in read-only mode.", 423);
   if (!assertActivitiesWritable("teacher")) return error("LMS lesson uploads are disabled while Activities are in read-only mode.", 423);
 
   const parsed = inputSchema.safeParse(await request.json().catch(() => null));
@@ -68,7 +70,7 @@ export async function POST(request: Request, context: { params: Promise<{ classI
     return reply({
       id: file.id,
       name: file.name,
-      url: file.webViewLink || \`https://drive.google.com/file/d/\${encodeURIComponent(file.id)}/view\`,
+      url: file.webViewLink || `https://drive.google.com/file/d/${encodeURIComponent(file.id)}/view`,
       driveFileId: file.id,
       storageProvider: "GOOGLE_DRIVE",
       fileType: file.mimeType,
