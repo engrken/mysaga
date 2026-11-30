@@ -37,6 +37,7 @@ export default function LoginPage() {
         "identity-unverified": "Google did not return a verified email address. Choose a verified Google account.",
         "token-exchange-failed": "Google could not complete sign-in. Please try again.",
         "account-not-found": "This Google email is not registered for the selected school. Use the email linked to your SAGA account.",
+        "email-not-verified": "Verify your SAGA account using its email code before signing in with Google.",
         "failed": "Google sign-in could not be completed. Please try again."
       };
       setError(messages[googleError] || messages.failed);
