@@ -84,6 +84,8 @@ test("reviewer seed creates an isolated, pre-verified teacher/student test works
   assert.match(seed, /prisma\.\$transaction/);
   assert.match(seed, /endsWith\("\.neon\.tech"\)/);
   assert.match(seed, /process\.env\.CI === "true"/);
+  assert.ok(seed.includes("PrismaClient as PrismaClientType"));
+  assert.ok(seed.includes("as PrismaClientType"));
   assert.match(seed, /subjectId_studentNumber/);
   assert.match(login, /if \(!user\.emailVerifiedAt \|\| manager \|\| challengeId\)/);
 });
