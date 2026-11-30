@@ -14,7 +14,7 @@ type SubmissionFileRow = {
   id: string;
   submittedAt: string;
   fileUrl?: string | null;
-  storageProvider?: "GOOGLE_DRIVE" | "CLOUDFLARE_R2" | null;
+  storageProvider?: "GOOGLE_DRIVE" | "CLOUDFLARE_R2" | "EXTERNAL_LINK" | null;
   fileName?: string | null;
   fileSize?: number | null;
   mimeType?: string | null;
