@@ -15,7 +15,7 @@ type DriveTokenConnection = {
 
 function requiredEnv(name: string) {
   const value = process.env[name]?.trim();
-  if (!value) throw new Error(\`Missing \${name} configuration.\`);
+  if (!value) throw new Error(`Missing ${name} configuration.`);
   return value;
 }
 
@@ -100,7 +100,7 @@ export async function completeGoogleDriveOAuth(code: string, state: string) {
   }
 
   const identityResponse = await fetch("https://openidconnect.googleapis.com/v1/userinfo", {
-    headers: { Authorization: \`Bearer \${tokens.access_token}\` },
+    headers: { Authorization: `Bearer ${tokens.access_token}` },
     cache: "no-store"
   });
   const identity = await identityResponse.json().catch(() => null) as null | {
@@ -190,10 +190,10 @@ export async function googleDriveRequest<T>(
   path: string,
   init: RequestInit = {}
 ): Promise<T> {
-  const response = await fetch(\`https://www.googleapis.com/drive/v3/\${path.replace(/^\\//, "")}\`, {
+  const response = await fetch(`https://www.googleapis.com/drive/v3/${path.replace(/^\\//, "")}`, {
     ...init,
     headers: {
-      Authorization: \`Bearer \${accessToken}\`,
+      Authorization: `Bearer ${accessToken}`,
       ...(init.headers || {})
     },
     cache: "no-store"
@@ -224,7 +224,7 @@ export async function getGoogleDriveFile(connection: DriveTokenConnection, fileI
   const token = await googleDriveAccessToken(connection);
   return googleDriveRequest<GoogleDriveFile>(
     token,
-    \`files/\${encodeURIComponent(fileId)}?fields=id,name,mimeType,size,webViewLink,appProperties,owners(emailAddress)\`
+    `files/${encodeURIComponent(fileId)}?fields=id,name,mimeType,size,webViewLink,appProperties,owners(emailAddress)`
   );
 }
 
@@ -246,7 +246,7 @@ export async function ensureGoogleDriveReaders(
     const page = await googleDriveRequest<{
       permissions?: Array<{ id: string; emailAddress?: string; role: string; type?: string }>;
       nextPageToken?: string;
-    }>(token, \`files/\${encodeURIComponent(fileId)}/permissions?\${query.toString()}\`);
+    }>(token, `files/${encodeURIComponent(fileId)}/permissions?${query.toString()}`);
     for (const item of page.permissions ?? []) {
       if (item.type === "user" && item.emailAddress) {
         permissions.set(item.emailAddress.toLowerCase(), { id: item.id, role: item.role });
@@ -259,7 +259,7 @@ export async function ensureGoogleDriveReaders(
   for (const emailAddress of uniqueEmails) {
     const existing = permissions.get(emailAddress);
     if (existing && ["reader", "commenter", "writer", "owner"].includes(existing.role)) continue;
-    await googleDriveRequest(token, \`files/\${encodeURIComponent(fileId)}/permissions?sendNotificationEmail=false\`, {
+    await googleDriveRequest(token, `files/${encodeURIComponent(fileId)}/permissions?sendNotificationEmail=false`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ type: "user", role: "reader", emailAddress })

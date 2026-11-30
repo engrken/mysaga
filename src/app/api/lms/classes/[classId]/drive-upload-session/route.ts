@@ -67,7 +67,7 @@ export async function POST(request: Request, context: { params: Promise<{ classI
       {
         method: "POST",
         headers: {
-          Authorization: \`Bearer \${token}\`,
+          Authorization: `Bearer ${token}`,
           "Content-Type": "application/json; charset=UTF-8",
           "X-Upload-Content-Type": parsed.data.fileType,
           "X-Upload-Content-Length": String(parsed.data.fileSize),

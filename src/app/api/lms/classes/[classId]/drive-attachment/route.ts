@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { activityHeaders } from "@/lib/class-activities";
+import { assertActivitiesWritable } from "@/lib/activity-feature-flags";
 import {
   ensureGoogleDriveReaders,
   getGoogleDriveFile,
@@ -21,6 +22,7 @@ export async function POST(request: Request, context: { params: Promise<{ classI
   const teacher = await requireRole("TEACHER");
   if (!teacher) return error("Unauthorized.", 401);
   if (teacher.isDemo) return error("Demo teacher accounts cannot attach Drive files.", 423);
+  if (!assertActivitiesWritable("teacher")) return error("LMS lesson uploads are disabled while Activities are in read-only mode.", 423);
 
   const parsed = inputSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return error("Google Drive did not return a valid file identifier.");

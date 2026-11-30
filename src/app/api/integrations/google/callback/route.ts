@@ -10,23 +10,23 @@ function drivePopupResult(status: "connected" | "error") {
     ? "Google Drive connected. You can close this window."
     : "Google Drive could not be connected. Return to SAGA and try again.";
   const fallback = status === "connected" ? "/?googleDrive=connected" : "/?googleDrive=error";
-  const html = \`<!doctype html>
+  const html = `<!doctype html>
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Google Drive connection</title></head>
 <body style="font-family:system-ui,sans-serif;padding:2rem;text-align:center">
-<p>\${message}</p>
+<p>${message}</p>
 <script>
 (() => {
-  const result = { type: "SAGA_GOOGLE_DRIVE_OAUTH", status: \${JSON.stringify(status)} };
+  const result = { type: "SAGA_GOOGLE_DRIVE_OAUTH", status: ${JSON.stringify(status)} };
   if (window.opener) {
     window.opener.postMessage(result, "*");
     window.close();
   } else {
-    window.location.replace(\${JSON.stringify(fallback)});
+    window.location.replace(${JSON.stringify(fallback)});
   }
 })();
 </script>
-</body></html>\`;
+</body></html>`;
   return new NextResponse(html, {
     headers: {
       "Content-Type": "text/html; charset=utf-8",
