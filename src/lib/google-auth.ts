@@ -130,7 +130,7 @@ export async function completeGoogleSignInOAuth(code: string, state: string) {
     throw new GoogleSignInError("token-exchange-failed", "Google could not complete sign-in. Please try again.");
   }
 
-  let identity: { sub?: string; email?: string; email_verified?: boolean };
+  let identity: { sub?: string; email?: string; email_verified?: boolean; nonce?: string };
   try {
     const verifiedToken = await jwtVerify(tokens.id_token, GOOGLE_JWKS, {
       algorithms: ["RS256"],
