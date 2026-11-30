@@ -46,3 +46,11 @@ Both values must stay server-side. Do not use a `NEXT_PUBLIC_` prefix or put eit
 - The assistant is read-only. It performs no grade calculations, student evaluation, attendance decisions, data mutation, or autonomous actions.
 - Neither endpoint persists the conversation or logs message contents or generated text.
 - AI-generated system guidance is instructional only; teachers remain responsible for using SAGA's authoritative on-screen workflow and validation messages.
+
+## Opt-in SAGA technical health reporting
+
+When both `COGNIX_API_URL` and `COGNIX_API_KEY` are configured server-side, a failed SAGA database readiness check may enqueue a fixed `database_unavailable` technical event to `POST /api/v1/errors` after returning the health response. The payload includes only the schema version, event ID, timestamp, SAGA application identifier, environment, component/category, operation code, and HTTP status. It excludes user, tenant, student, request, SQL, connection-string, and stack-trace data.
+
+Reporting is best-effort and has a 2.5-second timeout. A 60-second cooldown suppresses repeat events within one warm SAGA serverless process. This is **not** a distributed rate limiter: multiple instances or cold starts may still emit separate events. Cognix-side incident aggregation remains necessary for global deduplication. Missing configuration, invalid/non-HTTPS endpoints, or Cognix outages do not change SAGA's public health response.
+
+This integration is separate from the disabled teacher-summary and Virtual Assistant data paths. It does not send free-text questions or academic records.
