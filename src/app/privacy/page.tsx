@@ -31,7 +31,7 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
         <p className="eyebrow text-primary mt-4">SAGA PORTAL · PRIVACY</p>
         <h1>Privacy Notice</h1>
         <p className="privacy-updated">
-          Effective November 30, 2026 · Version 2.3
+          Effective November 30, 2026 · Version 2.4
           {school ? ` · ${school.name} workspace` : ""}
         </p>
 
@@ -216,31 +216,36 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
 
         <h2>5. Assignments, uploaded files, and Google Drive links</h2>
         <p>
-          Teachers may separately connect Google Drive from the Learning lesson
-          attachment editor. This is a separate OAuth grant using Google's
-          <code>drive.file</code> permission; it is not Google Sign-In and does not
-          change how users sign in to SAGA. Files up to 3 MB use private Cloudflare R2
-          storage. Larger files are uploaded directly to the connected teacher's Google
-          Drive, for any file type, subject to Google's 5 TB per-file limit, storage
-          allowance, and upload quotas. SAGA stores the Drive file identifier, link,
-          and basic file metadata, then automatically creates an **Anyone with the
-          link · Viewer** permission. Anyone who obtains that link can view or download
-          the file without signing in; students receive the link in the published
-          lesson. Teachers can also paste HTTPS sharing links from supported services
-          such as Google Drive, OneDrive/SharePoint, Dropbox, Box, and MEGA.
+          Teachers and students may separately connect Google Drive from their respective
+          Learning or assignment workspaces. Each teacher or student has an independent
+          OAuth connection record using Google&apos;s <code>drive.file</code> permission.
+          This is not Google Sign-In and does not change how users sign in to SAGA.
+          Google Chat authorization and credentials remain separate.
         </p>
         <p>
-          The Drive grant is limited to files created through the SAGA upload workflow.
-          It does not list or read unrelated files in the teacher's Drive. SAGA encrypts
-          Drive tokens before storage. Anyone-with-the-link sharing makes an uploaded
-          file accessible to people beyond the class if the link is forwarded, and a
-          school or organization policy may block public links. Do not upload confidential
-          or restricted material through this public-link workflow. Removing an
-          attachment or disconnecting Drive does not delete the original Drive file or
-          revoke its public permission; the teacher remains responsible for reviewing
-          and removing sharing permissions directly in Google Drive when appropriate.
+          Files up to 3 MB use private Cloudflare R2 storage. Larger files of any file
+          type are uploaded directly to the connected user&apos;s own Google Drive, subject
+          to Google&apos;s 5 TB per-file limit, available storage, and account upload quotas.
+          SAGA verifies that the file was created for the signed-in teacher/class or
+          student/assignment, stores the file identifier, share URL, and basic metadata,
+          then automatically creates an <strong>Anyone with the link · Viewer</strong>
+          permission. Anyone who obtains that URL can view or download the file without
+          signing in, not just the class members. Students and teachers may also add
+          HTTPS share/download links from supported external storage services without
+          uploading a local copy.
         </p>
-
+        <p>
+          The <code>drive.file</code> grant is limited to files created through the SAGA
+          upload workflow; it does not list or read unrelated files in the user&apos;s Drive.
+          SAGA encrypts Drive tokens before storage. Anyone-with-the-link sharing makes
+          uploaded files accessible to people beyond the class if a URL is forwarded,
+          and a school or organization policy may block public links. Do not upload
+          confidential or restricted materials through this public-link workflow.
+          Removing an attachment or disconnecting Drive does not delete the original
+          Drive file or revoke its public permission; the person who connected that
+          Drive account remains responsible for reviewing and removing sharing
+          permissions directly in Google Drive when appropriate.
+        </p>
 
         <p>
           For assignment submissions, files up to 5 MB per file may be uploaded

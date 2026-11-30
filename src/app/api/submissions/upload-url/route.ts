@@ -11,7 +11,7 @@ import { getR2BucketName, getR2Client, sanitizeR2FileName } from "@/lib/r2";
 
 export const runtime = "nodejs";
 
-export const MAX_R2_FILE_SIZE = 5 * 1024 * 1024;
+export const MAX_R2_FILE_SIZE = 3 * 1024 * 1024;
 const mimeTypePattern = /^[a-z0-9][a-z0-9!#$&^_.+-]*\/[a-z0-9][a-z0-9!#$&^_.+-]*$/i;
 const inputSchema = z.object({
   assignmentId: z.string().trim().min(1).max(128),
@@ -31,7 +31,7 @@ export async function POST(request: Request) {
   }
 
   const parsed = inputSchema.safeParse(await request.json().catch(() => null));
-  if (!parsed.success) return error("Files uploaded to SAGA must be 5 MB or smaller. Use Google Drive for larger files.");
+  if (!parsed.success) return error("Files up to 3 MB upload to private SAGA storage. Connect Google Drive for larger files.");
   const input = parsed.data;
   const mimeType = input.fileType || "application/octet-stream";
   const safeName = sanitizeR2FileName(input.fileName);

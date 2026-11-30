@@ -2,6 +2,7 @@ import { decodeJwt } from "jose";
 import { NextResponse } from "next/server";
 import { completeGoogleOAuth } from "@/lib/google-chat";
 import { completeGoogleDriveOAuth } from "@/lib/google-drive";
+import { completeGoogleDriveStudentOAuth } from "@/lib/google-drive-student";
 
 export const runtime = "nodejs";
 
@@ -37,6 +38,38 @@ function drivePopupResult(status: "connected" | "error") {
   });
 }
 
+function studentDrivePopupResult(status: "connected" | "error", targetOrigin: string) {
+  const message = status === "connected"
+    ? "Google Drive connected. You can close this window."
+    : "Google Drive could not be connected. Return to SAGA and try again.";
+  const fallback = status === "connected" ? "/?studentGoogleDrive=connected" : "/?studentGoogleDrive=error";
+  const html = `<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Student Google Drive connection</title></head>
+<body style="font-family:system-ui,sans-serif;padding:2rem;text-align:center">
+<p>${message}</p>
+<script>
+(() => {
+  const result = { type: "SAGA_STUDENT_GOOGLE_DRIVE_OAUTH", status: ${JSON.stringify(status)} };
+  if (window.opener) {
+    window.opener.postMessage(result, ${JSON.stringify(targetOrigin)});
+    window.close();
+  } else {
+    window.location.replace(${JSON.stringify(fallback)});
+  }
+})();
+</script>
+</body></html>`;
+  return new NextResponse(html, {
+    headers: {
+      "Content-Type": "text/html; charset=utf-8",
+      "Cache-Control": "no-store, max-age=0",
+      "X-Content-Type-Options": "nosniff",
+      "Referrer-Policy": "no-referrer"
+    }
+  });
+}
+
 export async function GET(request: Request) {
   const url = new URL(request.url);
   const code = url.searchParams.get("code");
@@ -49,6 +82,18 @@ export async function GET(request: Request) {
       purpose = String(decodeJwt(state).purpose ?? "");
     } catch {
       purpose = "";
+    }
+  }
+
+  const targetOrigin = new URL(process.env.NEXT_PUBLIC_APP_URL || url.origin).origin;
+
+  if (purpose === "google-drive-student-oauth") {
+    if (providerError || !code || !state) return studentDrivePopupResult("error", targetOrigin);
+    try {
+      await completeGoogleDriveStudentOAuth(code, state);
+      return studentDrivePopupResult("connected", targetOrigin);
+    } catch {
+      return studentDrivePopupResult("error", targetOrigin);
     }
   }
 

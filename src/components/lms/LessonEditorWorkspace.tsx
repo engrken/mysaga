@@ -114,11 +114,13 @@ export function LessonMediaEmbedder({
 export function LessonAttachmentUploader({
   classId,
   attachments,
-  onChange
+  onChange,
+  uploadScope = "LESSON"
 }: {
   classId: string;
   attachments: LessonAttachment[];
   onChange: (files: LessonAttachment[]) => void;
+  uploadScope?: "LESSON" | "ACTIVITY";
 }) {
   const [uploading, setUploading] = useState(false);
   const [dialog, setDialog] = useState<string | null>(null);
@@ -236,11 +238,14 @@ export function LessonAttachmentUploader({
             throw new Error("Connect Google Drive below before uploading lesson files larger than 3 MB.");
           }
           const sessionResponse = await fetch(
-            "/api/lms/classes/" + encodeURIComponent(classId) + "/drive-upload-session",
+            uploadScope === "ACTIVITY" ? "/api/teacher/activities/drive-upload-session" :
+              "/api/lms/classes/" + encodeURIComponent(classId) + "/drive-upload-session",
             {
               method: "POST",
               headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ fileName: file.name, fileType, fileSize: file.size }),
+              body: JSON.stringify(uploadScope === "ACTIVITY"
+                ? { subjectId: classId, fileName: file.name, fileType, fileSize: file.size }
+                : { fileName: file.name, fileType, fileSize: file.size }),
               cache: "no-store"
             }
           );
@@ -261,11 +266,14 @@ export function LessonAttachmentUploader({
           }
 
           const finalizeResponse = await fetch(
-            "/api/lms/classes/" + encodeURIComponent(classId) + "/drive-attachment",
+            uploadScope === "ACTIVITY" ? "/api/teacher/activities/drive-attachment" :
+              "/api/lms/classes/" + encodeURIComponent(classId) + "/drive-attachment",
             {
               method: "POST",
               headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ fileId: uploadedFile.id }),
+              body: JSON.stringify(uploadScope === "ACTIVITY"
+                ? { subjectId: classId, fileId: uploadedFile.id }
+                : { fileId: uploadedFile.id }),
               cache: "no-store"
             }
           );
@@ -288,10 +296,13 @@ export function LessonAttachmentUploader({
           continue;
         }
 
-        const response = await fetch("/api/lms/classes/" + encodeURIComponent(classId) + "/lesson-upload-url", {
+        const response = await fetch(uploadScope === "ACTIVITY" ? "/api/teacher/activities/attachment-upload-url" :
+          "/api/lms/classes/" + encodeURIComponent(classId) + "/lesson-upload-url", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ fileName: file.name, fileType, fileSize: file.size }),
+          body: JSON.stringify(uploadScope === "ACTIVITY"
+            ? { subjectId: classId, fileName: file.name, fileType, fileSize: file.size }
+            : { fileName: file.name, fileType, fileSize: file.size }),
           cache: "no-store"
         });
         const data = await response.json().catch(() => null) as {

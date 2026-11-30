@@ -228,11 +228,10 @@ export async function getGoogleDriveFile(connection: DriveTokenConnection, fileI
   );
 }
 
-export async function ensureGoogleDriveAnyoneReader(
-  connection: DriveTokenConnection,
+export async function ensureGoogleDriveAnyoneReaderForAccessToken(
+  token: string,
   fileId: string
 ) {
-  const token = await googleDriveAccessToken(connection);
   let anyonePermission: { id: string; role: string; allowFileDiscovery?: boolean } | null = null;
   let pageToken: string | undefined;
 
@@ -245,7 +244,7 @@ export async function ensureGoogleDriveAnyoneReader(
     const page = await googleDriveRequest<{
       permissions?: Array<{ id: string; type?: string; role: string; allowFileDiscovery?: boolean }>;
       nextPageToken?: string;
-    }>(token, `files/${encodeURIComponent(fileId)}/permissions?${query.toString()}`);
+    }>(token, "files/" + encodeURIComponent(fileId) + "/permissions?" + query.toString());
     anyonePermission = page.permissions?.find(item => item.type === "anyone") ?? anyonePermission;
     pageToken = page.nextPageToken;
   } while (pageToken && !anyonePermission);
@@ -253,7 +252,8 @@ export async function ensureGoogleDriveAnyoneReader(
   if (anyonePermission) {
     if (anyonePermission.role !== "reader" || anyonePermission.allowFileDiscovery !== false) {
       await googleDriveRequest(token,
-        `files/${encodeURIComponent(fileId)}/permissions/${encodeURIComponent(anyonePermission.id)}?fields=id,type,role,allowFileDiscovery`,
+        "files/" + encodeURIComponent(fileId) + "/permissions/" +
+          encodeURIComponent(anyonePermission.id) + "?fields=id,type,role,allowFileDiscovery",
         {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
@@ -265,11 +265,19 @@ export async function ensureGoogleDriveAnyoneReader(
   }
 
   await googleDriveRequest(token,
-    `files/${encodeURIComponent(fileId)}/permissions?fields=id,type,role,allowFileDiscovery`,
+    "files/" + encodeURIComponent(fileId) + "/permissions?fields=id,type,role,allowFileDiscovery",
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ type: "anyone", role: "reader", allowFileDiscovery: false })
     }
   );
+}
+
+export async function ensureGoogleDriveAnyoneReader(
+  connection: DriveTokenConnection,
+  fileId: string
+) {
+  const token = await googleDriveAccessToken(connection);
+  return ensureGoogleDriveAnyoneReaderForAccessToken(token, fileId);
 }

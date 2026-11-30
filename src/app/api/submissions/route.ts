@@ -5,12 +5,14 @@ import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { activitiesExplorationOnly, assertActivitiesWritable } from "@/lib/activity-feature-flags";
 import { activityEnrollmentIdentity, activityHeaders, isPublicationDue } from "@/lib/class-activities";
-import { validDriveLink } from "@/lib/drive-link";
+import { validDriveLink, validExternalStorageLink } from "@/lib/drive-link";
+import { ensureGoogleDriveAnyoneReaderForAccessToken } from "@/lib/google-drive";
+import { getGoogleDriveStudentFile, googleDriveStudentAccessToken } from "@/lib/google-drive-student";
 import { getR2BucketName, getR2Client } from "@/lib/r2";
 
 export const runtime = "nodejs";
 
-const MAX_R2_FILE_SIZE = 5 * 1024 * 1024;
+const MAX_R2_FILE_SIZE = 3 * 1024 * 1024;
 const DRIVE_FILE_SIZE_MIN = MAX_R2_FILE_SIZE + 1;
 const mimeTypePattern = /^[a-z0-9][a-z0-9!#$&^_.+-]*\/[a-z0-9][a-z0-9!#$&^_.+-]*$/i;
 const fileBaseSchema = {
@@ -22,20 +24,29 @@ const attachmentSchema = z.discriminatedUnion("storageProvider", [
   z.object({
     storageProvider: z.literal("CLOUDFLARE_R2"),
     fileKey: z.string().trim().min(1).max(1024),
+    driveFileId: z.null().optional(),
     ...fileBaseSchema,
     fileSize: z.number().int().positive().max(MAX_R2_FILE_SIZE)
   }),
   z.object({
     storageProvider: z.literal("GOOGLE_DRIVE"),
     fileUrl: z.string().trim().url().max(2048),
+    driveFileId: z.string().trim().min(5).max(256),
     ...fileBaseSchema,
     fileSize: z.number().int().min(DRIVE_FILE_SIZE_MIN)
+  }),
+  z.object({
+    storageProvider: z.literal("EXTERNAL_LINK"),
+    fileUrl: z.string().trim().url().max(2048),
+    driveFileId: z.null().optional(),
+    ...fileBaseSchema,
+    fileSize: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER)
   })
 ]);
 const inputSchema = z.object({
   assignmentId: z.string().trim().min(1).max(128),
   text: z.string().trim().max(12000).optional(),
-  attachments: z.array(attachmentSchema).optional()
+  attachments: z.array(attachmentSchema).max(40).optional()
 }).superRefine((value, context) => {
   if (!value.text && !value.attachments?.length) {
     context.addIssue({ code: "custom", message: "Add a text response or at least one attachment." });
@@ -53,27 +64,73 @@ export async function POST(request: Request) {
   }
 
   const parsed = inputSchema.safeParse(await request.json().catch(() => null));
-  if (!parsed.success) return error("Check your submission details. R2 files must be 5 MB or smaller; larger files need a Google Drive link.");
+  if (!parsed.success) return error("Check your submission details. R2 files must be 3 MB or smaller; larger files must be uploaded through your linked Google Drive.");
   const input = parsed.data;
   const attachments = input.attachments ?? [];
 
-  // Validate every Drive link and verify each R2 object from storage metadata only.
+  // Verify each uploaded object and each managed Drive file before saving any submission metadata.
   const verifiedAttachments: Array<{
-    storageProvider: "CLOUDFLARE_R2" | "GOOGLE_DRIVE";
+    storageProvider: "CLOUDFLARE_R2" | "GOOGLE_DRIVE" | "EXTERNAL_LINK";
     fileKey: string | null;
     fileUrl: string | null;
+    driveFileId: string | null;
     fileName: string;
     fileSize: number;
     mimeType: string;
   }> = [];
+  const driveFiles = attachments.filter(file => file.storageProvider === "GOOGLE_DRIVE");
+  const studentDriveConnection = driveFiles.length
+    ? await prisma.googleDriveStudentConnection.findUnique({
+        where: { schoolId_studentId: { schoolId: student.schoolId, studentId: student.id } }
+      })
+    : null;
 
   for (const attachment of attachments) {
+    if (attachment.storageProvider === "EXTERNAL_LINK") {
+      if (!validExternalStorageLink(attachment.fileUrl)) {
+        return error("Use an HTTPS download or share link from a supported file-storage provider.");
+      }
+      verifiedAttachments.push({
+        storageProvider: "EXTERNAL_LINK",
+        fileKey: null,
+        fileUrl: attachment.fileUrl,
+        driveFileId: null,
+        fileName: attachment.fileName,
+        fileSize: attachment.fileSize,
+        mimeType: attachment.mimeType
+      });
+      continue;
+    }
+
     if (attachment.storageProvider === "GOOGLE_DRIVE") {
-      if (!validDriveLink(attachment.fileUrl)) return error("Use a valid HTTPS Google Drive or Google Docs share link.");
+      if (!studentDriveConnection || !validDriveLink(attachment.fileUrl)) {
+        return error("Connect your Google Drive account and upload the large file again.");
+      }
+      try {
+        const token = await googleDriveStudentAccessToken(studentDriveConnection);
+        const file = await getGoogleDriveStudentFile(studentDriveConnection, attachment.driveFileId);
+        const properties = file.appProperties ?? {};
+        if (
+          file.id !== attachment.driveFileId ||
+          properties.sagaSchoolId !== student.schoolId ||
+          properties.sagaStudentId !== student.id ||
+          properties.sagaAssignmentId !== input.assignmentId ||
+          properties.sagaPurpose !== "student-assignment-submission" ||
+          file.mimeType !== attachment.mimeType ||
+          Number(file.size) !== attachment.fileSize
+        ) {
+          return error("One of the Google Drive files could not be verified as your upload for this assignment.", 403);
+        }
+        await ensureGoogleDriveAnyoneReaderForAccessToken(token, file.id);
+      } catch (cause) {
+        console.error("Student Drive submission file verification failed:", cause);
+        return error("One of the Google Drive files could not be verified or shared. Reconnect Drive and upload it again.", 422);
+      }
       verifiedAttachments.push({
         storageProvider: "GOOGLE_DRIVE",
         fileKey: null,
         fileUrl: attachment.fileUrl,
+        driveFileId: attachment.driveFileId,
         fileName: attachment.fileName,
         fileSize: attachment.fileSize,
         mimeType: attachment.mimeType
@@ -101,6 +158,7 @@ export async function POST(request: Request) {
       storageProvider: "CLOUDFLARE_R2",
       fileKey: attachment.fileKey,
       fileUrl: null,
+      driveFileId: null,
       fileName: attachment.fileName,
       fileSize: attachment.fileSize,
       mimeType: attachment.mimeType

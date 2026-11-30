@@ -65,5 +65,5 @@ test("public release page shows executive notes and build IDs without PR impleme
   assert.match(page, /entry\.deploymentBuildId/);
   assert.match(page, /Deployment build/);
   assert.ok(releases.every(entry => Object.hasOwn(entry, "deploymentBuildId")));
-  assert.equal(JSON.parse(read("package.json")).version, "0.24.0-beta.1");
+  assert.equal(JSON.parse(read("package.json")).version, "0.25.0-beta.1");
 });

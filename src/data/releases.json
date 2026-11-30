@@ -1,5 +1,17 @@
 [
   {
+    "version": "0.25.0-beta.1",
+    "date": "2026-11-30",
+    "kind": "feature",
+    "changes": [
+      "Added student Google Drive linking and automatic resumable uploads for assignment files larger than 3 MB, with verified student/assignment ownership and Anyone with the link · Viewer sharing.",
+      "Added multiple external HTTPS links for student submissions and kept private Cloudflare R2 uploads for files up to 3 MB.",
+      "Added multiple file materials to teacher Assignment and Resource workspaces, including private R2, connected Google Drive uploads, and supported external download links.",
+      "Added a separate student Drive OAuth connection, class-material attachment records, and enrollment-checked downloads for teacher-uploaded private R2 materials."
+    ],
+    "deploymentBuildId": null
+  },
+  {
     "version": "0.24.0-beta.1",
     "date": "2026-11-30",
     "kind": "feature",
