@@ -44,5 +44,6 @@ test("login page exposes Google sign-in only after selecting a school", () => {
   const page = read("../src/app/login/page.tsx");
   assert.match(page, /Continue with Google/);
   assert.match(page, /disabled=\{!schoolId \|\| busy\}/);
-  assert.match(page, /api\/auth\/google\?schoolId=/);
+  assert.match(page, /new URL\("\/api\/auth\/google", window\.location\.origin\)/);
+  assert.match(page, /target\.searchParams\.set\("schoolId", schoolId\)/);
 });
