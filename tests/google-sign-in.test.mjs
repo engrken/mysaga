@@ -29,7 +29,8 @@ test("Google login is school-scoped and only accepts existing active teacher/stu
   assert.match(auth, /email: \{ equals: email, mode: "insensitive" \}/);
   assert.match(auth, /\["TEACHER", "STUDENT"\]/);
   assert.match(auth, /subscriptionStatus !== "ACTIVE"/);
-  assert.match(auth, /emailVerifiedAt: new Date\(\)/);
+  assert.match(auth, /if \(!user\.emailVerifiedAt\)/);
+  assert.match(auth, /email-not-verified/);
   assert.match(auth, /createSession\(/);
 });
 
