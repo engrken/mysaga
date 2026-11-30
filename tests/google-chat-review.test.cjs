@@ -70,3 +70,20 @@ test("privacy notice and reviewer guide disclose every requested scope purpose",
   assert.match(privacy, /does not use this connection to read Google Chat message history/i);
   assert.match(guide, /\\*\\*Show all services\\*\\*/);
 });
+
+test("reviewer seed creates an isolated, pre-verified teacher/student test workspace safely", () => {
+  const seed = read("prisma/seed-google-chat-reviewers.ts");
+  const login = read("src/app/api/auth/login/route.ts");
+  assert.match(seed, /SAGA Google OAuth Review Workspace/);
+  assert.match(seed, /google\\.teacher@sagaportal\\.online/);
+  assert.match(seed, /google\\.student@sagaportal\\.online/);
+  assert.match(seed, /emailVerifiedAt: existing\?\.emailVerifiedAt \?\? now/);
+  assert.match(seed, /bcrypt\.hash\(input\.password, 12\)/);
+  assert.match(seed, /tenantManagerEmail: null/);
+  assert.match(seed, /isSchoolAdmin: false/);
+  assert.match(seed, /prisma\.\$transaction/);
+  assert.match(seed, /endsWith\("\\.neon\\.tech"\)/);
+  assert.match(seed, /process\.env\.CI === "true"/);
+  assert.match(seed, /subjectId_studentNumber/);
+  assert.match(login, /if \(!user\.emailVerifiedAt \|\| manager \|\| challengeId\)/);
+});
