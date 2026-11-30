@@ -313,7 +313,7 @@ export function LessonAttachmentUploader({
         <p className="lms-eyebrow mb-1">SUPPLEMENTARY MATERIAL</p>
         <h4 className="h6 mb-0">Attachments and downloads</h4>
         <small className="text-secondary">
-          Files up to 3 MB use private R2 storage. Larger files of any file type upload to your connected Google Drive (subject to Google's 5 TB per-file limit and account quotas).
+          Files up to 3 MB use private R2 storage. Larger files of any file type upload to your connected Google Drive (subject to Google&apos;s 5 TB per-file limit and account quotas).
         </small>
       </div>
       <div className="d-flex flex-wrap align-items-center gap-2">
