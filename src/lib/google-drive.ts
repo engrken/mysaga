@@ -45,7 +45,7 @@ export async function createGoogleDriveOAuthUrl(user: { id: string; schoolId: st
     scope: [...IDENTITY_SCOPES, GOOGLE_DRIVE_SCOPE].join(" "),
     access_type: "offline",
     prompt: "consent",
-    include_granted_scopes: "true",
+    include_granted_scopes: "false",
     state
   }).toString();
   return url.toString();

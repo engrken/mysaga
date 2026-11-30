@@ -18,6 +18,7 @@ test("OAuth requests the four reviewed Chat scopes and the expected identity sco
   assert.ok(scopesBlock, "Google Chat scope list must be declared in one place.");
   const scopes = [...scopesBlock[1].matchAll(/"(https:\/\/www\.googleapis\.com\/auth\/[^"]+)"/g)].map(match => match[1]);
   assert.deepEqual(scopes, ["https://www.googleapis.com/auth/userinfo.email", ...requestedChatScopes]);
+  assert.match(source, /include_granted_scopes:\s*"false"/);
 });
 
 test("chat.spaces.readonly lists actual Spaces for the teacher's selector", () => {

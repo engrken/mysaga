@@ -17,6 +17,8 @@ test("Google Drive uses a dedicated least-privilege OAuth state and token record
   assert.match(drive, /decryptGoogleToken/);
   assert.match(chat, /google-chat-oauth/);
   assert.doesNotMatch(chat, /drive\.file/);
+  assert.match(chat, /include_granted_scopes:\s*"false"/);
+  assert.match(drive, /include_granted_scopes:\s*"false"/);
 });
 
 test("Drive upload uses a resumable browser upload and verifies signed class metadata", () => {

@@ -24,7 +24,7 @@ The Learning lesson editor has its own **Connect Google Drive** action. A teache
 
 After upload, SAGA verifies the file's app metadata against the teacher, school, and class, then grants reader access to verified student accounts currently linked to the class. A student opens the Drive link while signed in to the Google account matching their verified SAGA email. Manually pasted Drive links remain supported as a legacy option and their sharing permissions are managed by the person who owns the file. Removing a SAGA attachment, disconnecting Drive, or removing a student from the class roster does not delete the original Drive file or revoke existing Drive permissions; teachers must review those permissions in Google Drive. SAGA applies reader permissions when a lesson is published, not when an upload session is merely completed.
 
-The Google Chat consent flow remains separate. Connecting Chat does not authorize Drive upload, and connecting Drive does not authorize Chat operations.
+The Google Chat consent flow remains separate. Both OAuth requests set `include_granted_scopes=false` so each stored token covers only the identity scopes and the feature scopes requested in that authorization. Connecting Chat does not authorize Drive upload, and connecting Drive does not authorize Chat operations. Later class-roster changes do not automatically synchronize Drive permissions; teachers must update those permissions in Google Drive.
 
 ## Reviewer test-account preparation
 

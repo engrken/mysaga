@@ -223,8 +223,10 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
           this workflow, the file is created in that teacher's Google Drive using
           a resumable upload. SAGA stores the Drive file identifier, link, and basic
           file metadata, and grants reader access to verified student accounts
-          currently linked to that class. Students must open the link using the
-          Google account matching their verified SAGA email.
+          currently linked to that class when the teacher publishes the lesson. Later
+          roster changes do not automatically add or remove Drive permissions;
+          teachers must review sharing in Google Drive. Students must open the link
+          using the Google account matching their verified SAGA email.
         </p>
         <p>
           This integration is limited to files created through the SAGA upload
