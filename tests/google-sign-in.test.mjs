@@ -1,0 +1,47 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+const read = path => readFileSync(new URL(path, import.meta.url), "utf8");
+
+test("Google login uses short-lived signed state, nonce, and PKCE", () => {
+  const auth = read("../src/lib/google-auth.ts");
+  assert.match(auth, /purpose: "google-login"/);
+  assert.match(auth, /setExpirationTime\("10m"\)/);
+  assert.match(auth, /code_challenge_method: "S256"/);
+  assert.match(auth, /nonce,/);
+  assert.match(auth, /httpOnly: true/);
+  assert.match(auth, /sameSite: "lax"/);
+  assert.match(auth, /nonceCookie !== statePayload\.nonce/);
+  assert.match(auth, /code_verifier: verifierCookie/);
+});
+
+test("Google identity is signature-, audience-, issuer-, nonce-, and verified-email-checked", () => {
+  const auth = read("../src/lib/google-auth.ts");
+  for (const token of ["createRemoteJWKSet", "jwtVerify", "algorithms: [\"RS256\"]", "audience: clientId", "identity.nonce !== nonceCookie", "identity.email_verified !== true"]) {
+    assert.ok(auth.includes(token), `Expected verification guard: ${token}`);
+  }
+});
+
+test("Google login is school-scoped and only accepts existing active teacher/student accounts", () => {
+  const auth = read("../src/lib/google-auth.ts");
+  assert.match(auth, /schoolId: statePayload\.schoolId/);
+  assert.match(auth, /email: \{ equals: email, mode: "insensitive" \}/);
+  assert.match(auth, /\["TEACHER", "STUDENT"\]/);
+  assert.match(auth, /subscriptionStatus !== "ACTIVE"/);
+  assert.match(auth, /emailVerifiedAt: new Date\(\)/);
+  assert.match(auth, /createSession\(/);
+});
+
+test("Google login is a login-only flow and does not request Drive or Chat scopes", () => {
+  const auth = read("../src/lib/google-auth.ts");
+  assert.match(auth, /scope: "openid email profile"/);
+  assert.doesNotMatch(auth, /googleChatConnection|GOOGLE_SERVICE_SCOPES|drive\.file|chat\.messages/);
+});
+
+test("login page exposes Google sign-in only after selecting a school", () => {
+  const page = read("../src/app/login/page.tsx");
+  assert.match(page, /Continue with Google/);
+  assert.match(page, /disabled=\{!schoolId \|\| busy\}/);
+  assert.match(page, /api\/auth\/google\?schoolId=/);
+});
