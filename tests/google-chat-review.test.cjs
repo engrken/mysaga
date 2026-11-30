@@ -75,8 +75,8 @@ test("reviewer seed creates an isolated, pre-verified teacher/student test works
   const seed = read("prisma/seed-google-chat-reviewers.ts");
   const login = read("src/app/api/auth/login/route.ts");
   assert.match(seed, /SAGA Google OAuth Review Workspace/);
-  assert.match(seed, /google\\.teacher@sagaportal\\.online/);
-  assert.match(seed, /google\\.student@sagaportal\\.online/);
+  assert.ok(seed.includes('email: "google.teacher@sagaportal.online"'));
+  assert.ok(seed.includes('email: "google.student@sagaportal.online"'));
   assert.match(seed, /emailVerifiedAt: existing\?\.emailVerifiedAt \?\? now/);
   assert.match(seed, /bcrypt\.hash\(input\.password, 12\)/);
   assert.match(seed, /tenantManagerEmail: null/);
