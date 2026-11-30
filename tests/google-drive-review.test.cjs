@@ -23,13 +23,16 @@ test("Drive upload uses a resumable browser upload and verifies signed class met
   const session = read("src/app/api/lms/classes/[classId]/drive-upload-session/route.ts");
   const finalize = read("src/app/api/lms/classes/[classId]/drive-attachment/route.ts");
   const editor = read("src/components/lms/LessonEditorWorkspace.tsx");
+  const lessonApi = read("src/app/api/lms/classes/[classId]/activities/route.ts");
   assert.match(session, /uploadType=resumable/);
   assert.match(session, /X-Upload-Content-Length/);
   assert.match(session, /sagaSchoolId/);
   assert.match(session, /sagaClassId/);
   assert.match(session, /sagaTeacherId/);
   assert.match(finalize, /getGoogleDriveFile/);
-  assert.match(finalize, /ensureGoogleDriveReaders/);
+  assert.doesNotMatch(finalize, /ensureGoogleDriveReaders/);
+  assert.match(lessonApi, /if \(shouldShareDriveFiles\)/);
+  assert.match(lessonApi, /input\.publish, input\.lesson!\.attachments/);
   assert.match(finalize, /properties\.sagaClassId !== classId/);
   assert.match(editor, /drive-upload-session/);
   assert.match(editor, /drive-attachment/);
