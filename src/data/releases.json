@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.22.0-beta.3",
+    "date": "2026-11-30",
+    "kind": "fix",
+    "changes": [
+      "Clarified the four Google Chat OAuth permissions and the live class workflows that use each permission.",
+      "Improved teacher-facing Google Chat connection controls and documented the Google OAuth verification review path."
+    ],
+    "deploymentBuildId": null
+  },
+  {
     "version": "0.22.0-beta.2",
     "date": "2026-11-29",
     "kind": "fix",
