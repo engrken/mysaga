@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.24.0-beta.1",
+    "date": "2026-11-30",
+    "kind": "feature",
+    "changes": [
+      "Limited private Cloudflare R2 lesson uploads to 3 MB and routed larger files of any type to the teacher's connected Google Drive, within Google Drive's 5 TB per-file limit.",
+      "Automatically enabled Anyone with the link · Viewer for SAGA-uploaded Drive files and filled the editable lesson download-link field with the returned share URL.",
+      "Added supported HTTPS links for Google Drive, OneDrive/SharePoint, Dropbox, Box, MEGA, MediaFire, pCloud, iCloud, and WeTransfer; students see a download action for the shared link."
+    ],
+    "deploymentBuildId": null
+  },
+  {
     "version": "0.23.0-beta.1",
     "date": "2026-11-30",
     "kind": "feature",

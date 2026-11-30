@@ -65,6 +65,12 @@ export async function POST(request: Request, context: { params: Promise<{ classI
   } catch (cause) {
     const message = cause instanceof Error ? cause.message : "Google Drive could not verify the uploaded file.";
     console.error("Google Drive lesson attachment verification failed:", message);
-    return error("The Drive upload completed, but SAGA could not verify the file. Check the connected Google account and retry.", 502);
+    const status = cause && typeof cause === "object" && "status" in cause
+      ? Number((cause as { status?: unknown }).status)
+      : 0;
+    if (status === 400 || status === 403) {
+      return error("Google Drive could not enable Anyone with the link · Viewer sharing. Your Google account or school/Workspace policy may block public links. Use another supported download link or ask your administrator.", 403);
+    }
+    return error("The Drive upload completed, but SAGA could not verify or share the file. Reconnect Google Drive and try again.", 502);
   }
 }

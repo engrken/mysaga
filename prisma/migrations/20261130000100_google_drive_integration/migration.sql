@@ -1,3 +1,5 @@
+ALTER TYPE "StorageProvider" ADD VALUE IF NOT EXISTS 'EXTERNAL_LINK';
+
 CREATE TABLE "GoogleDriveConnection" (
     "id" TEXT NOT NULL,
     "schoolId" TEXT NOT NULL,

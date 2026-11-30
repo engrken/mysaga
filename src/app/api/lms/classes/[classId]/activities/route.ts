@@ -5,8 +5,8 @@ import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { activityHeaders, sanitizeLessonHtml } from "@/lib/class-activities";
 import { assertActivitiesActionAllowed, assertActivitiesPublishEnabled, assertActivitiesWritable } from "@/lib/activity-feature-flags";
-import { validDriveLink } from "@/lib/drive-link";
-import { ensureGoogleDriveReaders, getGoogleDriveFile } from "@/lib/google-drive";
+import { validDriveLink, validExternalStorageLink } from "@/lib/drive-link";
+import { ensureGoogleDriveAnyoneReader, getGoogleDriveFile } from "@/lib/google-drive";
 import { validateActivityTotalPoints, validateLessonDraft } from "@/lib/lms-workspace";
 import { getR2BucketName, getR2Client } from "@/lib/r2";
 import {
@@ -26,7 +26,7 @@ const attachmentSchema = z.object({
   url: z.string().trim().max(2048).optional().default(""),
   fileKey: z.string().trim().min(1).max(1024).nullable().optional(),
   driveFileId: z.string().trim().min(5).max(256).nullable().optional(),
-  storageProvider: z.enum(["CLOUDFLARE_R2", "GOOGLE_DRIVE"]).optional(),
+  storageProvider: z.enum(["CLOUDFLARE_R2", "GOOGLE_DRIVE", "EXTERNAL_LINK"]).optional(),
   fileType: z.string().trim().min(1).max(120),
   sizeBytes: z.number().int().positive().max(Number.MAX_SAFE_INTEGER)
 });
@@ -170,7 +170,6 @@ async function verifyLessonAttachments(
   classId: string,
   teacherId: string,
   schoolId: string,
-  shouldShareDriveFiles: boolean,
   attachments: z.infer<typeof attachmentSchema>[]
 ) {
   const verified: Array<{
@@ -178,7 +177,7 @@ async function verifyLessonAttachments(
     fileKey: string | null;
     fileUrl: string | null;
     driveFileId: string | null;
-    storageProvider: "CLOUDFLARE_R2" | "GOOGLE_DRIVE";
+    storageProvider: "CLOUDFLARE_R2" | "GOOGLE_DRIVE" | "EXTERNAL_LINK";
     fileType: string;
     fileSize: bigint;
   }> = [];
@@ -189,17 +188,6 @@ async function verifyLessonAttachments(
         where: { schoolId_teacherId: { schoolId, teacherId } }
       })
     : null;
-  const enrolled = hasManagedDriveFiles && shouldShareDriveFiles
-    ? await prisma.enrollment.findMany({
-        where: {
-          subjectId: classId,
-          studentUserId: { not: null },
-          student: { is: { schoolId, role: "STUDENT", emailVerifiedAt: { not: null } } }
-        },
-        select: { student: { select: { email: true } } }
-      })
-    : [];
-  const studentEmails = enrolled.map(item => item.student?.email ?? "").filter(Boolean);
 
   for (const attachment of attachments) {
     if (attachment.driveFileId) {
@@ -218,10 +206,7 @@ async function verifyLessonAttachments(
       ) {
         throw new Error("A Google Drive attachment could not be verified for this teacher and class.");
       }
-      if (shouldShareDriveFiles) {
-        if (!driveConnection) throw new Error("Connect Google Drive before publishing this lesson.");
-        await ensureGoogleDriveReaders(driveConnection, file.id, studentEmails);
-      }
+      await ensureGoogleDriveAnyoneReader(driveConnection, file.id);
       verified.push({
         fileName: file.name,
         fileKey: null,
@@ -234,23 +219,23 @@ async function verifyLessonAttachments(
       continue;
     }
 
-    if (attachment.url && validDriveLink(attachment.url)) {
+    if (attachment.url && validExternalStorageLink(attachment.url)) {
       if (attachment.fileKey) {
-        throw new Error("A lesson attachment cannot contain both a Drive link and an R2 file key.");
+        throw new Error("A lesson attachment cannot contain both an external link and an R2 file key.");
       }
       verified.push({
         fileName: attachment.name,
         fileKey: null,
         fileUrl: attachment.url,
         driveFileId: null,
-        storageProvider: "GOOGLE_DRIVE",
+        storageProvider: "EXTERNAL_LINK",
         fileType: attachment.fileType,
         fileSize: BigInt(attachment.sizeBytes)
       });
       continue;
     }
     if (!attachment.fileKey || attachment.url) {
-      throw new Error("Upload each lesson attachment to private storage or provide a valid Google Drive file link.");
+      throw new Error("Upload each lesson file to private R2 storage or provide an HTTPS download link from Google Drive, OneDrive, Dropbox, Box, MEGA, or another supported file host.");
     }
     const prefix = "lms-lessons/" + classId + "/" + teacherId + "-";
     if (attachment.fileKey.includes("..") || attachment.fileKey.includes("\\") || !attachment.fileKey.startsWith(prefix)) {
@@ -376,7 +361,7 @@ export async function POST(request: Request, context: { params: Promise<{ classI
     }
 
     const verifiedAttachments = input.type === "LESSON"
-      ? await verifyLessonAttachments(classId, teacher.id, teacher.schoolId, input.publish, input.lesson!.attachments)
+      ? await verifyLessonAttachments(classId, teacher.id, teacher.schoolId, input.lesson!.attachments)
       : [];
 
     const preparedQuestions = input.type === "QUIZ"

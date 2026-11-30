@@ -137,6 +137,7 @@ export function LessonAttachmentUploader({
             connected: Boolean(data.connected),
             googleEmail: data.connection?.googleEmail
           });
+          if (data.connected) setDriveRequired(false);
         }
       } catch {
         setDriveConnection({ connected: false });
@@ -401,8 +402,8 @@ export function LessonEditorWorkspace({
     if (lesson.attachments.some(file => !file.fileKey && !file.url.trim())) {
       setDialog({
         variant: "error",
-        title: "Lesson attachment needs a Drive link",
-        message: "Complete the Google Drive upload or provide a valid share link before saving the lesson."
+        title: "Lesson attachment link is missing",
+        message: "Complete the upload or provide an HTTPS download link from Google Drive or another supported file-storage service before saving the lesson."
       });
       return;
     }

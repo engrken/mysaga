@@ -145,7 +145,7 @@ export type LessonAttachment = {
   extension: string;
   fileKey?: string | null;
   driveFileId?: string | null;
-  storageProvider?: "CLOUDFLARE_R2" | "GOOGLE_DRIVE";
+  storageProvider?: "CLOUDFLARE_R2" | "GOOGLE_DRIVE" | "EXTERNAL_LINK";
 };
 
 export type LessonMediaConfig = {

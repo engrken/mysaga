@@ -433,6 +433,7 @@ model EmailVerificationChallenge {
 enum StorageProvider {
   GOOGLE_DRIVE
   CLOUDFLARE_R2
+  EXTERNAL_LINK
 }
 
 enum ClassActivityKind {

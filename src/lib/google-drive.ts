@@ -228,41 +228,48 @@ export async function getGoogleDriveFile(connection: DriveTokenConnection, fileI
   );
 }
 
-export async function ensureGoogleDriveReaders(
+export async function ensureGoogleDriveAnyoneReader(
   connection: DriveTokenConnection,
-  fileId: string,
-  emails: string[]
+  fileId: string
 ) {
   const token = await googleDriveAccessToken(connection);
-  const permissions = new Map<string, { id: string; role: string }>();
+  let anyonePermission: { id: string; role: string; allowFileDiscovery?: boolean } | null = null;
   let pageToken: string | undefined;
 
   do {
     const query = new URLSearchParams({
       pageSize: "100",
-      fields: "nextPageToken,permissions(id,emailAddress,role,type)"
+      fields: "nextPageToken,permissions(id,type,role,allowFileDiscovery)"
     });
     if (pageToken) query.set("pageToken", pageToken);
     const page = await googleDriveRequest<{
-      permissions?: Array<{ id: string; emailAddress?: string; role: string; type?: string }>;
+      permissions?: Array<{ id: string; type?: string; role: string; allowFileDiscovery?: boolean }>;
       nextPageToken?: string;
-    }>(token, `files/${encodeURIComponent(fileId)}/permissions?${query.toString()}`);
-    for (const item of page.permissions ?? []) {
-      if (item.type === "user" && item.emailAddress) {
-        permissions.set(item.emailAddress.toLowerCase(), { id: item.id, role: item.role });
-      }
-    }
+    }>(token, \`files/\${encodeURIComponent(fileId)}/permissions?\${query.toString()}\`);
+    anyonePermission = page.permissions?.find(item => item.type === "anyone") ?? anyonePermission;
     pageToken = page.nextPageToken;
-  } while (pageToken);
+  } while (pageToken && !anyonePermission);
 
-  const uniqueEmails = [...new Set(emails.map(email => email.trim().toLowerCase()).filter(Boolean))];
-  for (const emailAddress of uniqueEmails) {
-    const existing = permissions.get(emailAddress);
-    if (existing && ["reader", "commenter", "writer", "owner"].includes(existing.role)) continue;
-    await googleDriveRequest(token, `files/${encodeURIComponent(fileId)}/permissions?sendNotificationEmail=false`, {
+  if (anyonePermission) {
+    if (anyonePermission.role !== "reader" || anyonePermission.allowFileDiscovery !== false) {
+      await googleDriveRequest(token,
+        \`files/\${encodeURIComponent(fileId)}/permissions/\${encodeURIComponent(anyonePermission.id)}?fields=id,type,role,allowFileDiscovery\`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ role: "reader", allowFileDiscovery: false })
+        }
+      );
+    }
+    return;
+  }
+
+  await googleDriveRequest(token,
+    \`files/\${encodeURIComponent(fileId)}/permissions?fields=id,type,role,allowFileDiscovery\`,
+    {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ type: "user", role: "reader", emailAddress })
-    });
-  }
+      body: JSON.stringify({ type: "anyone", role: "reader", allowFileDiscovery: false })
+    }
+  );
 }

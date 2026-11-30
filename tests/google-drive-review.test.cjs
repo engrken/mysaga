@@ -21,60 +21,96 @@ test("Google Drive uses a dedicated least-privilege OAuth state and token record
   assert.match(drive, /include_granted_scopes:\s*"false"/);
 });
 
-test("Drive upload uses a resumable browser upload and verifies signed class metadata", () => {
-  const session = read("src/app/api/lms/classes/[classId]/drive-upload-session/route.ts");
-  const finalize = read("src/app/api/lms/classes/[classId]/drive-attachment/route.ts");
+test("R2 is limited to 3 MB and larger files are routed to Drive", () => {
+  const r2 = read("src/app/api/lms/classes/[classId]/lesson-upload-url/route.ts");
+  const driveSession = read("src/app/api/lms/classes/[classId]/drive-upload-session/route.ts");
   const editor = read("src/components/lms/LessonEditorWorkspace.tsx");
+  assert.match(r2, /MAX_FILE_SIZE\s*=\s*3\s*\*\s*1024\s*\*\s*1024/);
+  assert.match(r2, /Connect Google Drive to upload larger files/);
+  assert.match(driveSession, /MIN_DRIVE_UPLOAD\s*=\s*3\s*\*\s*1024\s*\*\s*1024\s*\+\s*1/);
+  assert.match(driveSession, /MAX_DRIVE_UPLOAD\s*=\s*5_120_000_000_000/);
+  assert.match(driveSession, /uploadType=resumable/);
+  assert.match(driveSession, /X-Upload-Content-Type/);
+  assert.match(driveSession, /sagaSchoolId/);
+  assert.match(driveSession, /sagaClassId/);
+  assert.match(driveSession, /sagaTeacherId/);
+  assert.match(editor, /R2_MAX_LESSON_FILE_SIZE\s*=\s*3\s*\*\s*1024\s*\*\s*1024/);
+  assert.match(editor, /driveRequired/);
+  assert.match(editor, /larger than 3 MB/);
+});
+
+test("Drive uploads are automatically shared as anyone-with-link viewer files", () => {
+  const drive = read("src/lib/google-drive.ts");
+  const finalize = read("src/app/api/lms/classes/[classId]/drive-attachment/route.ts");
   const lessonApi = read("src/app/api/lms/classes/[classId]/activities/route.ts");
-  assert.match(session, /uploadType=resumable/);
-  assert.match(session, /X-Upload-Content-Length/);
-  assert.match(session, /sagaSchoolId/);
-  assert.match(session, /sagaClassId/);
-  assert.match(session, /sagaTeacherId/);
-  assert.match(finalize, /getGoogleDriveFile/);
-  assert.doesNotMatch(finalize, /ensureGoogleDriveReaders/);
-  assert.match(lessonApi, /if \(shouldShareDriveFiles\)/);
-  assert.match(lessonApi, /input\.publish, input\.lesson!\.attachments/);
-  assert.match(finalize, /properties\.sagaClassId !== classId/);
+  assert.match(drive, /ensureGoogleDriveAnyoneReader/);
+  assert.match(drive, /type:\s*"anyone"/);
+  assert.match(drive, /role:\s*"reader"/);
+  assert.match(drive, /allowFileDiscovery:\s*false/);
+  assert.match(drive, /method:\s*"POST"/);
+  assert.match(finalize, /ensureGoogleDriveAnyoneReader\(connection,\s*file\.id\)/);
+  assert.match(finalize, /webViewLink/);
+  assert.match(finalize, /5_120_000_000_000/);
+  assert.match(lessonApi, /ensureGoogleDriveAnyoneReader\(driveConnection,\s*file\.id\)/);
+});
+
+test("teacher editor auto-fills an editable share-link field after Drive upload", () => {
+  const editor = read("src/components/lms/LessonEditorWorkspace.tsx");
   assert.match(editor, /drive-upload-session/);
   assert.match(editor, /drive-attachment/);
   assert.match(editor, /method:\s*"PUT"/);
+  assert.match(editor, /url:\s*finalized\.url/);
+  assert.match(editor, /driveFileId:\s*finalized\.driveFileId/);
+  assert.match(editor, /Google Drive Link \/ external download link/);
+  assert.match(editor, /Google Drive, OneDrive, Dropbox, Box, MEGA/);
+  assert.match(editor, /storageProvider:\s*"EXTERNAL_LINK"/);
 });
 
-test("Drive uploads share only verified, enrolled student accounts and remain separately connected", () => {
-  const library = read("src/lib/google-drive.ts");
-  const attach = read("src/app/api/lms/classes/[classId]/activities/route.ts");
-  const connect = read("src/app/api/teacher/google-drive/connect/route.ts");
-  const connection = read("src/app/api/teacher/google-drive/connection/route.ts");
-  assert.match(library, /permissions\?sendNotificationEmail=false/);
-  assert.match(attach, /emailVerifiedAt:\s*\{\s*not:\s*null\s*\}/);
-  assert.match(attach, /ensureGoogleDriveReaders/);
-  assert.match(connect, /createGoogleDriveOAuthUrl/);
-  assert.match(connection, /googleDriveConnection/);
-  assert.match(read("src/app/api/integrations/google/callback/route.ts"), /completeGoogleDriveOAuth/);
+test("manual HTTPS links are accepted from common file-storage providers", () => {
+  const links = read("src/lib/drive-link.ts");
+  const lessonApi = read("src/app/api/lms/classes/[classId]/activities/route.ts");
+  for (const domain of ["drive.google.com", "onedrive.live.com", "1drv.ms", "sharepoint.com", "dropbox.com", "box.com", "mega.nz", "mediafire.com"]) {
+    assert.ok(links.includes(domain), "Expected supported host " + domain);
+  }
+  assert.match(links, /url\.protocol !== "https:"/);
+  assert.match(lessonApi, /validExternalStorageLink\(attachment\.url\)/);
+  assert.match(lessonApi, /storageProvider:\s*"EXTERNAL_LINK"/);
 });
 
-test("Learning attachment persistence keeps Drive file identifiers distinct from manual links and R2 keys", () => {
+test("student lesson viewer receives only the shared URL and opens it as a download link", () => {
+  const studentApi = read("src/app/api/student/lms/activities/route.ts");
+  const viewer = read("src/components/lms/LessonStudentViewer.tsx");
+  assert.match(studentApi, /file\.fileUrl \?\? ""/);
+  assert.match(viewer, /Lesson downloads/);
+  assert.match(viewer, /href=\{safeAttachmentUrl\(file\.url\)\}/);
+  assert.match(viewer, /target="_blank" rel="noopener noreferrer"/);
+  assert.doesNotMatch(viewer, /driveFileId|fileKey|storageProvider/);
+});
+
+test("external links have a database enum value and the Google Drive migration adds it", () => {
   const schema = read("prisma/schema.prisma");
   const migration = read("prisma/migrations/20261130000100_google_drive_integration/migration.sql");
   const workspace = read("src/lib/lms-workspace.ts");
   const lessonApi = read("src/app/api/lms/classes/[classId]/activities/route.ts");
-  assert.match(schema, /model GoogleDriveConnection/);
-  assert.match(schema, /driveFileId\s+String\?/);
+  assert.match(schema, /enum StorageProvider[\s\S]*?EXTERNAL_LINK/);
+  assert.match(migration, /ALTER TYPE "StorageProvider" ADD VALUE IF NOT EXISTS 'EXTERNAL_LINK'/);
   assert.match(migration, /CREATE TABLE "GoogleDriveConnection"/);
   assert.match(migration, /ADD COLUMN "driveFileId"/);
-  assert.match(workspace, /driveFileId\?: string \| null/);
+  assert.match(workspace, /"CLOUDFLARE_R2" \| "GOOGLE_DRIVE" \| "EXTERNAL_LINK"/);
   assert.match(lessonApi, /driveFileId: file\.driveFileId/);
 });
 
-test("privacy and reviewer documentation distinguish Drive upload from Chat and Google Sign-In", () => {
+test("privacy and reviewer documentation disclose public link sharing and size limits", () => {
   const privacy = read("src/app/privacy/page.tsx");
   const guide = read("docs/google-chat-oauth-reviewer-guide.md");
   assert.ok(privacy.includes("drive.file"));
-  assert.match(privacy, /does not[\s\S]*change how users sign in to SAGA/);
-  assert.match(privacy, /does not delete the original Drive file[\s\S]*automatically revoke permissions/i);
+  assert.match(privacy, /Anyone with the[\s\S]*link/);
+  assert.match(privacy, /5 TB per-file limit/);
+  assert.match(privacy, /confidential[\s\S]*restricted material/);
   assert.ok(guide.includes(DRIVE_SCOPE));
-  assert.match(guide, /Google Sign-In is not part of this flow/);
+  assert.match(guide, /Anyone with the link · Viewer/);
+  assert.match(guide, /3 MB/);
+  assert.match(guide, /5 TB/);
 });
 
 test("Google Drive regression test runs in the normal test and build pipelines", () => {

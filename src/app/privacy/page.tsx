@@ -31,7 +31,7 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
         <p className="eyebrow text-primary mt-4">SAGA PORTAL · PRIVACY</p>
         <h1>Privacy Notice</h1>
         <p className="privacy-updated">
-          Effective November 30, 2026 · Version 2.2
+          Effective November 30, 2026 · Version 2.3
           {school ? ` · ${school.name} workspace` : ""}
         </p>
 
@@ -219,24 +219,26 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
           Teachers may separately connect Google Drive from the Learning lesson
           attachment editor. This is a separate OAuth grant using Google's
           <code>drive.file</code> permission; it is not Google Sign-In and does not
-          change how users sign in to SAGA. When a teacher uploads a file through
-          this workflow, the file is created in that teacher's Google Drive using
-          a resumable upload. SAGA stores the Drive file identifier, link, and basic
-          file metadata, and grants reader access to verified student accounts
-          currently linked to that class when the teacher publishes the lesson. Later
-          roster changes do not automatically add or remove Drive permissions;
-          teachers must review sharing in Google Drive. Students must open the link
-          using the Google account matching their verified SAGA email.
+          change how users sign in to SAGA. Files up to 3 MB use private Cloudflare R2
+          storage. Larger files are uploaded directly to the connected teacher's Google
+          Drive, for any file type, subject to Google's 5 TB per-file limit, storage
+          allowance, and upload quotas. SAGA stores the Drive file identifier, link,
+          and basic file metadata, then automatically creates an **Anyone with the
+          link · Viewer** permission. Anyone who obtains that link can view or download
+          the file without signing in; students receive the link in the published
+          lesson. Teachers can also paste HTTPS sharing links from supported services
+          such as Google Drive, OneDrive/SharePoint, Dropbox, Box, and MEGA.
         </p>
         <p>
-          This integration is limited to files created through the SAGA upload
-          workflow. It does not list or read unrelated files in the teacher's Drive.
-          SAGA encrypts the Drive tokens before storage. Removing an attachment from
-          a lesson, disconnecting Drive, or removing a student from the SAGA roster
-          does not delete the original Drive file or automatically revoke permissions
-          already granted in Google Drive;
-          the teacher remains responsible for reviewing or revoking those sharing
-          permissions in Drive when they are no longer needed.
+          The Drive grant is limited to files created through the SAGA upload workflow.
+          It does not list or read unrelated files in the teacher's Drive. SAGA encrypts
+          Drive tokens before storage. Anyone-with-the-link sharing makes an uploaded
+          file accessible to people beyond the class if the link is forwarded, and a
+          school or organization policy may block public links. Do not upload confidential
+          or restricted material through this public-link workflow. Removing an
+          attachment or disconnecting Drive does not delete the original Drive file or
+          revoke its public permission; the teacher remains responsible for reviewing
+          and removing sharing permissions directly in Google Drive when appropriate.
         </p>
 
 

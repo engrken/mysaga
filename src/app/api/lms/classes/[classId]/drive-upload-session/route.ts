@@ -9,8 +9,8 @@ import { googleDriveAccessToken } from "@/lib/google-drive";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const MIN_DRIVE_UPLOAD = 5 * 1024 * 1024 + 1;
-const MAX_DRIVE_UPLOAD = 250 * 1024 * 1024;
+const MIN_DRIVE_UPLOAD = 3 * 1024 * 1024 + 1;
+const MAX_DRIVE_UPLOAD = 5_120_000_000_000;
 const inputSchema = z.object({
   fileName: z.string().trim().min(1).max(180),
   fileType: z.string().trim().max(120).regex(/^[a-z0-9][a-z0-9!#$&^_.+-]*\/[a-z0-9][a-z0-9!#$&^_.+-]*$/i),
@@ -30,7 +30,7 @@ export async function POST(request: Request, context: { params: Promise<{ classI
 
   const parsed = inputSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {
-    return error("Google Drive uploads must be larger than 5 MB and no larger than 250 MB.");
+    return error("Google Drive uploads must be larger than 3 MB and no larger than Google Drive's 5 TB per-file limit.");
   }
 
   const { classId } = await context.params;
@@ -46,7 +46,7 @@ export async function POST(request: Request, context: { params: Promise<{ classI
   const connection = await prisma.googleDriveConnection.findUnique({
     where: { schoolId_teacherId: { schoolId: teacher.schoolId, teacherId: teacher.id } }
   });
-  if (!connection) return error("Connect Google Drive before uploading files larger than 5 MB.", 409);
+  if (!connection) return error("Connect Google Drive before uploading files larger than 3 MB.", 409);
 
   try {
     const token = await googleDriveAccessToken(connection);
