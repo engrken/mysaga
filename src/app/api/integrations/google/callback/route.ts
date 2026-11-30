@@ -6,7 +6,7 @@ import { completeGoogleDriveStudentOAuth } from "@/lib/google-drive-student";
 
 export const runtime = "nodejs";
 
-function drivePopupResult(status: "connected" | "error") {
+function drivePopupResult(status: "connected" | "error", targetOrigin: string) {
   const message = status === "connected"
     ? "Google Drive connected. You can close this window."
     : "Google Drive could not be connected. Return to SAGA and try again.";
@@ -20,7 +20,7 @@ function drivePopupResult(status: "connected" | "error") {
 (() => {
   const result = { type: "SAGA_GOOGLE_DRIVE_OAUTH", status: ${JSON.stringify(status)} };
   if (window.opener) {
-    window.opener.postMessage(result, "*");
+    window.opener.postMessage(result, ${JSON.stringify(targetOrigin)});
     window.close();
   } else {
     window.location.replace(${JSON.stringify(fallback)});
@@ -98,12 +98,12 @@ export async function GET(request: Request) {
   }
 
   if (purpose === "google-drive-oauth") {
-    if (providerError || !code || !state) return drivePopupResult("error");
+    if (providerError || !code || !state) return drivePopupResult("error", targetOrigin);
     try {
       await completeGoogleDriveOAuth(code, state);
-      return drivePopupResult("connected");
+      return drivePopupResult("connected", targetOrigin);
     } catch {
-      return drivePopupResult("error");
+      return drivePopupResult("error", targetOrigin);
     }
   }
 

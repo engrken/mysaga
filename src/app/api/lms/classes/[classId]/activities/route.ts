@@ -406,6 +406,7 @@ export async function POST(request: Request, context: { params: Promise<{ classI
       if (!prerequisite) return error("Choose a prerequisite lesson from this class.", 400);
     }
 
+    let lessonR2KeysToDelete: string[] = [];
     const result = await prisma.$transaction(async tx => {
       const locked = await tx.$queryRaw<Array<{ gradeStatus: string }>>`
         SELECT "gradeStatus" FROM "Subject"
@@ -534,6 +535,16 @@ export async function POST(request: Request, context: { params: Promise<{ classI
         const savedLesson = existingLesson
           ? await tx.lmsLesson.update({ where: { id: existingLesson.id }, data: lessonData, select: { id: true } })
           : await tx.lmsLesson.create({ data: { activityId: savedActivity.id, ...lessonData }, select: { id: true } });
+        const previousAttachments = await tx.lmsLessonAttachment.findMany({
+          where: { lessonId: savedLesson.id, storageProvider: "CLOUDFLARE_R2", fileKey: { not: null } },
+          select: { fileKey: true }
+        });
+        const retainedR2Keys = new Set(verifiedAttachments
+          .filter(file => file.storageProvider === "CLOUDFLARE_R2" && file.fileKey)
+          .map(file => file.fileKey as string));
+        lessonR2KeysToDelete = previousAttachments
+          .map(file => file.fileKey)
+          .filter((value): value is string => !!value && !retainedR2Keys.has(value));
         await tx.lmsLessonAttachment.deleteMany({ where: { lessonId: savedLesson.id } });
         if (verifiedAttachments.length) {
           await tx.lmsLessonAttachment.createMany({
@@ -554,6 +565,16 @@ export async function POST(request: Request, context: { params: Promise<{ classI
     });
 
     if ("failure" in result && result.failure) return error(result.failure, result.status ?? 400);
+    if (lessonR2KeysToDelete.length) {
+      const cleanup = await Promise.allSettled(lessonR2KeysToDelete.map(Key =>
+        getR2Client().send(new DeleteObjectCommand({ Bucket: getR2BucketName(), Key }))
+      ));
+      cleanup.forEach((entry, index) => {
+        if (entry.status === "rejected") {
+          console.error("Replaced LMS lesson R2 attachment cleanup failed:", lessonR2KeysToDelete[index], entry.reason);
+        }
+      });
+    }
     return reply(result, input.publish ? 201 : 200);
   } catch (cause) {
     if (cause instanceof LmsQuizEngineError) return error(cause.message, cause.statusCode);

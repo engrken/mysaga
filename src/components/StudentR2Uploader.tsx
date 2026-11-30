@@ -89,7 +89,8 @@ export function StudentR2Uploader({ assignmentId, disabled = false, onSubmitted 
       }
     };
     const onMessage = (event: MessageEvent) => {
-      if (event.origin !== window.location.origin || event.source !== popupRef.current || event.data?.type !== "SAGA_STUDENT_GOOGLE_DRIVE_OAUTH") return;
+      const expectedOrigin = process.env.NEXT_PUBLIC_APP_URL ? new URL(process.env.NEXT_PUBLIC_APP_URL).origin : window.location.origin;
+      if (event.origin !== expectedOrigin || event.source !== popupRef.current || event.data?.type !== "SAGA_STUDENT_GOOGLE_DRIVE_OAUTH") return;
       popupRef.current = null;
       setDriveBusy(false);
       if (event.data.status === "connected") {

@@ -34,6 +34,9 @@ test("students have a separate Drive connection and direct resumable large-file 
   assert.match(connection, /googleDriveStudentConnection/);
   assert.match(callback, /completeGoogleDriveStudentOAuth/);
   assert.match(callback, /SAGA_STUDENT_GOOGLE_DRIVE_OAUTH/);
+  assert.match(callback, /drivePopupResult\(status: "connected" \| "error", targetOrigin: string\)/);
+  assert.match(callback, /postMessage\(result, \$\{JSON\.stringify\(targetOrigin\)\}\)/);
+  assert.match(uploader, /event\.origin !== expectedOrigin/);
   assert.match(session, /uploadType=resumable/);
   assert.match(session, /sagaStudentId/);
   assert.match(session, /sagaAssignmentId/);
@@ -75,6 +78,7 @@ test("teacher Assignment and Resource Studio supports multi-file class materials
   assert.match(studio, /uploadScope="ACTIVITY"/);
   assert.match(studio, /draft\.attachments/);
   assert.match(uploader, /uploadScope === "ACTIVITY"/);
+  assert.match(uploader, /event\.origin !== expectedOrigin/);
   assert.match(uploader, /\/api\/teacher\/activities\/drive-upload-session/);
   assert.match(uploader, /\/api\/teacher\/activities\/attachment-upload-url/);
   assert.match(uploader, /\/api\/teacher\/activities\/drive-attachment/);
@@ -90,6 +94,8 @@ test("teacher Assignment and Resource Studio supports multi-file class materials
   assert.match(api, /fileUrl: file\.webViewLink \|\|/);
   const lessonApi = read("src/app/api/lms/classes/[classId]/activities/route.ts");
   assert.match(lessonApi, /fileUrl: file\.webViewLink \|\|/);
+  assert.match(lessonApi, /lessonR2KeysToDelete = previousAttachments/);
+  assert.ok(lessonApi.indexOf("if (lessonR2KeysToDelete.length)") > lessonApi.indexOf("if (\"failure\" in result"));
   assert.ok(api.indexOf("await verifyClassActivityAttachments(") < api.indexOf("const response = await prisma.$transaction"));
   assert.ok(api.indexOf("// Delete replaced private objects only after the database transaction commits.") >
     api.indexOf("const response = await prisma.$transaction"));
