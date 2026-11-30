@@ -89,7 +89,7 @@ test("students can download R2 class materials only when enrolled", () => {
   const classPage = read("src/components/ClassActivities.tsx");
   assert.match(studentApi, /attachments: attachments\.map/);
   assert.match(studentApi, /\/api\/activities\/materials\/download/);
-  assert.match(download, /user\.role === "STUDENT"/);
+  assert.match(download, /user\.role !== "TEACHER" && user\.role !== "STUDENT"/);
   assert.match(download, /prisma\.enrollment\.findFirst/);
   assert.match(download, /getSignedUrl/);
   assert.match(classPage, /active\.attachments\?\.map/);
