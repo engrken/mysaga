@@ -1,54 +1,67 @@
 "use client";
 import FeedbackDialog from "@/components/FeedbackDialog";
 import Link from "next/link";
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useMemo, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import SchoolSelect from "@/components/SchoolSelect";
 
 type LoginType = "EMAIL" | "STUDENT_ID";
 
+function subscribeToSearchChanges(callback: () => void) {
+  window.addEventListener("popstate", callback);
+  return () => window.removeEventListener("popstate", callback);
+}
+
+function getClientSearch() {
+  return window.location.search;
+}
+
+function getServerSearch() {
+  return "";
+}
+
+const GOOGLE_ERROR_MESSAGES: Record<string, string> = {
+  "school-required": "Select your school before continuing with Google.",
+  "school-inactive": "This school workspace is inactive or its subscription has expired. Contact your school administrator.",
+  "throttled": "Too many Google sign-in attempts. Please wait and try again.",
+  "not-configured": "Google Sign-In is not configured yet. Use your regular SAGA sign-in or contact the portal administrator.",
+  "cancelled": "Google sign-in was cancelled. You can try again or use your regular SAGA sign-in.",
+  "invalid-state": "This Google sign-in request expired or could not be verified. Please try again.",
+  "identity-unverified": "Google did not return a verified email address. Choose a verified Google account.",
+  "token-exchange-failed": "Google could not complete sign-in. Please try again.",
+  "account-not-found": "This Google email is not registered for the selected school. Use the email linked to your SAGA account.",
+  "email-not-verified": "Verify your SAGA account using its email code before signing in with Google.",
+  "failed": "Google sign-in could not be completed. Please try again."
+};
+
 export default function LoginPage() {
   const router = useRouter();
+  const search = useSyncExternalStore(subscribeToSearchChanges, getClientSearch, getServerSearch);
+  const params = useMemo(() => new URLSearchParams(search), [search]);
   const [error, setError] = useState("");
   const [challengeId, setChallengeId] = useState("");
   const [busy, setBusy] = useState(false);
-  const [loginType, setLoginType] = useState<LoginType>("EMAIL");
-  const [email, setEmail] = useState("");
-  const [studentId, setStudentId] = useState("");
-  const [schoolId, setSchoolId] = useState("");
-  const [emailChanged, setEmailChanged] = useState(false);
+  const [loginTypeOverride, setLoginTypeOverride] = useState<LoginType | null>(null);
+  const [emailOverride, setEmailOverride] = useState<string | null>(null);
+  const [studentIdOverride, setStudentIdOverride] = useState<string | null>(null);
+  const [schoolIdOverride, setSchoolIdOverride] = useState<string | null>(null);
+  const [googleErrorOverride, setGoogleErrorOverride] = useState<string | null>(null);
+  const [emailChangedDismissed, setEmailChangedDismissed] = useState(false);
 
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    setEmail(params.get("email") || "");
-    setStudentId(params.get("studentNumber") || "");
-    setSchoolId(params.get("schoolId") || "");
-    setLoginType(params.get("studentNumber") ? "STUDENT_ID" : "EMAIL");
-    setEmailChanged(params.get("emailChanged") === "1");
-    const googleError = params.get("googleError");
-    if (googleError) {
-      const messages: Record<string, string> = {
-        "school-required": "Select your school before continuing with Google.",
-        "school-inactive": "This school workspace is inactive or its subscription has expired. Contact your school administrator.",
-        "throttled": "Too many Google sign-in attempts. Please wait and try again.",
-        "not-configured": "Google Sign-In is not configured yet. Use your regular SAGA sign-in or contact the portal administrator.",
-        "cancelled": "Google sign-in was cancelled. You can try again or use your regular SAGA sign-in.",
-        "invalid-state": "This Google sign-in request expired or could not be verified. Please try again.",
-        "identity-unverified": "Google did not return a verified email address. Choose a verified Google account.",
-        "token-exchange-failed": "Google could not complete sign-in. Please try again.",
-        "account-not-found": "This Google email is not registered for the selected school. Use the email linked to your SAGA account.",
-        "email-not-verified": "Verify your SAGA account using its email code before signing in with Google.",
-        "failed": "Google sign-in could not be completed. Please try again."
-      };
-      setError(messages[googleError] || messages.failed);
-    }
-  }, []);
+  const loginType = loginTypeOverride ?? (params.get("studentNumber") ? "STUDENT_ID" : "EMAIL");
+  const email = emailOverride ?? params.get("email") ?? "";
+  const studentId = studentIdOverride ?? params.get("studentNumber") ?? "";
+  const schoolId = schoolIdOverride ?? params.get("schoolId") ?? "";
+  const emailChanged = !emailChangedDismissed && params.get("emailChanged") === "1";
+  const googleError = googleErrorOverride ?? params.get("googleError") ?? "";
+  const displayError = error || GOOGLE_ERROR_MESSAGES[googleError] || "";
 
   function changeIdentity(next: LoginType) {
     if (loginType === next) return;
-    setLoginType(next);
+    setLoginTypeOverride(next);
     setChallengeId("");
     setError("");
+    setGoogleErrorOverride("");
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -98,14 +111,16 @@ export default function LoginPage() {
         <h2>Sign in to your account</h2>
         <p className="muted mb-4">Teachers and students can sign in with email. Students may also use their registered Student ID.</p>
         <form onSubmit={submit}>
-          <FeedbackDialog open={Boolean(error || emailChanged)} variant={error ? "error" : "success"} title={error ? "Sign-in needs attention" : "Email address updated"} message={error || "Your email was updated. Sign in with your new email address."} onClose={() => { setError(""); setEmailChanged(false); }} />
+          <FeedbackDialog open={Boolean(displayError || emailChanged)} variant={displayError ? "error" : "success"} title={displayError ? "Sign-in needs attention" : "Email address updated"} message={displayError || "Your email was updated. Sign in with your new email address."} onClose={() => { setError(""); setGoogleErrorOverride(""); setEmailChangedDismissed(true); }} />
           <label className="form-label" htmlFor="schoolId">School</label>
-          <SchoolSelect id="schoolId" value={schoolId} onChange={next => { setSchoolId(next); setChallengeId(""); setError(""); }}/>
+          <SchoolSelect id="schoolId" value={schoolId} onChange={next => { setSchoolIdOverride(next); setChallengeId(""); setError(""); setGoogleErrorOverride(""); }}/>
           <button type="button" className="btn btn-outline-secondary btn-lg w-100 mt-3"
             disabled={!schoolId || busy}
             onClick={() => {
               if (!schoolId) { setError("Select your school before continuing with Google."); return; }
-              window.location.assign(`/api/auth/google?schoolId=${encodeURIComponent(schoolId)}`);
+              const target = new URL("/api/auth/google", window.location.origin);
+              target.searchParams.set("schoolId", schoolId);
+              window.location.assign(target.toString());
             }}>
             <span className="fw-bold me-2" aria-hidden="true">G</span>
             Continue with Google
@@ -120,12 +135,12 @@ export default function LoginPage() {
             <label className="form-label" htmlFor="email">Email address</label>
             <input className="form-control form-control-lg mb-3" id="email" name="identifier" type="email"
               autoComplete="username" placeholder="name@example.com" value={email} required maxLength={200}
-              onChange={event => { setEmail(event.target.value); setChallengeId(""); setError(""); }}/>
+              onChange={event => { setEmailOverride(event.target.value); setChallengeId(""); setError(""); setGoogleErrorOverride(""); }}/>
           </> : <>
             <label className="form-label" htmlFor="studentLoginId">Student ID</label>
             <input className="form-control form-control-lg mb-2" id="studentLoginId" name="identifier" type="text"
               autoComplete="username" placeholder="Enter your registered Student ID" value={studentId}
-              onChange={event => { setStudentId(event.target.value); setChallengeId(""); setError(""); }}
+              onChange={event => { setStudentIdOverride(event.target.value); setChallengeId(""); setError(""); setGoogleErrorOverride(""); }}
               required maxLength={40}/>
             <p className="form-text mb-3">Only registered student accounts can use Student ID. Choose your school above.</p>
           </>}
