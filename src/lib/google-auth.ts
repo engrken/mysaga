@@ -1,0 +1,204 @@
+import { createHash, randomBytes } from "node:crypto";
+import { createRemoteJWKSet, SignJWT, jwtVerify } from "jose";
+import { cookies } from "next/headers";
+import { prisma } from "@/lib/prisma";
+import { createSession, tenantManagerIdentity } from "@/lib/auth";
+
+const NONCE_COOKIE = "saga_google_login_nonce";
+const VERIFIER_COOKIE = "saga_google_login_verifier";
+const GOOGLE_JWKS = createRemoteJWKSet(new URL("https://www.googleapis.com/oauth2/v3/certs"));
+
+function requiredGoogleEnv(name: string) {
+  const value = process.env[name]?.trim();
+  if (!value) throw new GoogleSignInError("not-configured", "Google Sign-In is not configured yet.");
+  return value;
+}
+
+function stateKey() {
+  const secret = process.env.AUTH_SECRET;
+  if (!secret || secret.length < 32) throw new GoogleSignInError("not-configured", "Google Sign-In is not configured yet.");
+  return new TextEncoder().encode(secret);
+}
+
+export class GoogleSignInError extends Error {
+  constructor(readonly code: string, message: string) {
+    super(message);
+    this.name = "GoogleSignInError";
+  }
+}
+
+function callbackUri() {
+  const value = requiredGoogleEnv("GOOGLE_SSO_REDIRECT_URI");
+  try {
+    const url = new URL(value);
+    if (url.protocol !== "https:" && url.hostname !== "localhost") {
+      throw new Error("Google Sign-In callback must use HTTPS.");
+    }
+    return url.toString();
+  } catch {
+    throw new GoogleSignInError("not-configured", "Google Sign-In callback URL is invalid.");
+  }
+}
+
+const cookieOptions = {
+  httpOnly: true,
+  secure: process.env.NODE_ENV === "production",
+  sameSite: "lax" as const,
+  path: "/",
+  maxAge: 10 * 60
+};
+
+export async function createGoogleSignInOAuthUrl(schoolId: string) {
+  const clientId = requiredGoogleEnv("GOOGLE_CLIENT_ID");
+  const redirectUri = callbackUri();
+  const nonce = randomBytes(32).toString("base64url");
+  const verifier = randomBytes(32).toString("base64url");
+  const challenge = createHash("sha256").update(verifier).digest("base64url");
+  const state = await new SignJWT({ purpose: "google-login", schoolId, nonce, redirectUri })
+    .setProtectedHeader({ alg: "HS256" })
+    .setIssuedAt()
+    .setExpirationTime("10m")
+    .setJti(randomBytes(16).toString("hex"))
+    .sign(stateKey());
+
+  const jar = await cookies();
+  jar.set(NONCE_COOKIE, nonce, cookieOptions);
+  jar.set(VERIFIER_COOKIE, verifier, cookieOptions);
+
+  const url = new URL("https://accounts.google.com/o/oauth2/v2/auth");
+  url.search = new URLSearchParams({
+    client_id: clientId,
+    redirect_uri: redirectUri,
+    response_type: "code",
+    scope: "openid email profile",
+    state,
+    nonce,
+    code_challenge: challenge,
+    code_challenge_method: "S256",
+    prompt: "select_account"
+  }).toString();
+  return url.toString();
+}
+
+export async function clearGoogleSignInCookies() {
+  const jar = await cookies();
+  jar.delete(NONCE_COOKIE);
+  jar.delete(VERIFIER_COOKIE);
+}
+
+export async function completeGoogleSignInOAuth(code: string, state: string) {
+  const jar = await cookies();
+  const nonceCookie = jar.get(NONCE_COOKIE)?.value;
+  const verifierCookie = jar.get(VERIFIER_COOKIE)?.value;
+  await clearGoogleSignInCookies();
+
+  let statePayload;
+  try {
+    const verifiedState = await jwtVerify(state, stateKey(), { algorithms: ["HS256"] });
+    statePayload = verifiedState.payload;
+  } catch {
+    throw new GoogleSignInError("invalid-state", "This Google sign-in request expired. Please try again.");
+  }
+
+  const expectedRedirectUri = callbackUri();
+  if (statePayload.purpose !== "google-login" ||
+      typeof statePayload.schoolId !== "string" ||
+      typeof statePayload.nonce !== "string" ||
+      statePayload.redirectUri !== expectedRedirectUri ||
+      !nonceCookie ||
+      nonceCookie !== statePayload.nonce ||
+      !verifierCookie) {
+    throw new GoogleSignInError("invalid-state", "This Google sign-in request expired. Please try again.");
+  }
+
+  const clientId = requiredGoogleEnv("GOOGLE_CLIENT_ID");
+  const tokenResponse = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      code,
+      client_id: clientId,
+      client_secret: requiredGoogleEnv("GOOGLE_CLIENT_SECRET"),
+      redirect_uri: expectedRedirectUri,
+      grant_type: "authorization_code",
+      code_verifier: verifierCookie
+    }),
+    cache: "no-store"
+  });
+  const tokens = await tokenResponse.json().catch(() => null) as null | { id_token?: string };
+  if (!tokenResponse.ok || !tokens?.id_token) {
+    throw new GoogleSignInError("token-exchange-failed", "Google could not complete sign-in. Please try again.");
+  }
+
+  let identity: { sub?: string; email?: string; email_verified?: boolean };
+  try {
+    const verifiedToken = await jwtVerify(tokens.id_token, GOOGLE_JWKS, {
+      algorithms: ["RS256"],
+      issuer: ["accounts.google.com", "https://accounts.google.com"],
+      audience: clientId
+    });
+    identity = verifiedToken.payload as typeof identity;
+  } catch {
+    throw new GoogleSignInError("identity-unverified", "Google could not verify this account. Please try again.");
+  }
+
+  if (identity.nonce !== nonceCookie ||
+      typeof identity.sub !== "string" || !identity.sub ||
+      typeof identity.email !== "string" || identity.email_verified !== true) {
+    throw new GoogleSignInError("identity-unverified", "Google must provide a verified email address for this account.");
+  }
+
+  const email = identity.email.trim().toLowerCase();
+  const user = await prisma.user.findFirst({
+    where: {
+      schoolId: statePayload.schoolId,
+      email: { equals: email, mode: "insensitive" }
+    },
+    select: {
+      id: true,
+      role: true,
+      schoolId: true,
+      email: true,
+      emailVerifiedAt: true,
+      emailIdentityChangedAt: true,
+      tenantManagerEmail: true,
+      school: {
+        select: {
+          slug: true,
+          isActive: true,
+          subscriptionStatus: true,
+          subscriptionExpiresAt: true
+        }
+      }
+    }
+  });
+
+  if (!user || !["TEACHER", "STUDENT"].includes(user.role)) {
+    throw new GoogleSignInError(
+      "account-not-found",
+      "This Google email is not registered for the selected school. Use the email linked to your SAGA account or contact your school administrator."
+    );
+  }
+  if (!user.school.isActive || user.school.subscriptionStatus !== "ACTIVE" ||
+      (user.school.subscriptionExpiresAt && user.school.subscriptionExpiresAt <= new Date())) {
+    throw new GoogleSignInError("school-inactive", "This school workspace is inactive or its subscription has expired.");
+  }
+
+  // A Google-verified email is an alternative proof of email ownership.
+  if (!user.emailVerifiedAt) {
+    await prisma.user.update({
+      where: { id: user.id },
+      data: { emailVerifiedAt: new Date() }
+    });
+  }
+
+  const managerVerified = (await tenantManagerIdentity(user)) !== null;
+  await createSession({
+    id: user.id,
+    role: user.role,
+    schoolId: user.schoolId,
+    emailIdentityChangedAt: user.emailIdentityChangedAt
+  }, managerVerified, false);
+
+  return { redirectTo: `/${encodeURIComponent(user.school.slug)}/overview?googleSignIn=success` };
+}
