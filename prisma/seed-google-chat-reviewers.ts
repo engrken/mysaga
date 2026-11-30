@@ -24,6 +24,7 @@ import { randomBytes } from "node:crypto";
 import bcrypt from "bcryptjs";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../src/generated/prisma/client.ts";
+import type { Prisma } from "../src/generated/prisma/client.ts";
 
 const SCHOOL = {
   slug: "saga-google-review",
@@ -118,7 +119,7 @@ const adapter = new PrismaPg({ connectionString: getDatabaseUrl() });
 const prisma = new PrismaClient({ adapter });
 
 async function ensureUser(
-  tx: Parameters<Parameters<typeof prisma.$transaction>[0]>[0],
+  tx: Prisma.TransactionClient,
   input: ReviewerUserInput
 ) {
   const existing = await tx.user.findUnique({
