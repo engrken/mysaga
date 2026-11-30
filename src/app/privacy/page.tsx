@@ -249,15 +249,16 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
 
         <p>
           Assignment submissions follow the same storage policy. Files up to and including
-          3 MB are stored in private Cloudflare R2 and downloaded through SAGA's
+          3 MB are stored in private Cloudflare R2 and downloaded through SAGA&apos;s
           authenticated access checks. Files larger than 3 MB are uploaded directly
-          to the student's separately connected Google Drive, then shared using
-          **Anyone with the link · Viewer** so the teacher can open the submission.
+          to the student&apos;s separately connected Google Drive, then shared using
+          <strong>Anyone with the link · Viewer</strong> so the teacher can open the submission.
           Anyone who obtains that Drive URL can view or download the file; this is not
           limited to the teacher or classmates. Students may also add supported HTTPS
           share/download links from other storage providers. SAGA validates the
           provider host but cannot verify external sharing permissions; students must
           make sure their teacher can access the link.
+        </p>
 
         <h2>6. Who may receive or access information</h2>
         <ul>
