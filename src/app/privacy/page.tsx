@@ -248,23 +248,16 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
         </p>
 
         <p>
-          For assignment submissions, files up to 5 MB per file may be uploaded
-          directly to the service's configured Cloudflare R2 object storage. The
-          service stores file details such as the name, size, type, storage reference,
-          and submission relationship. R2 file links use the configured file domain;
-          anyone who obtains a publicly accessible file URL may be able to open that
-          file. Do not upload confidential or highly sensitive material unless your
-          school has approved that storage and sharing arrangement.
-        </p>
-        <p>
-          For larger files, a student may provide a Google Drive share link instead
-          of uploading the file to SAGA Portal. In that case, the file remains in
-          Google Drive and SAGA Portal stores the supplied link and related submission
-          details. Access to the file is controlled by the sharing permissions set
-          in Google Drive. Students and teachers should check that the intended
-          recipient has the correct access and that the link is not broader than
-          necessary.
-        </p>
+          Assignment submissions follow the same storage policy. Files up to and including
+          3 MB are stored in private Cloudflare R2 and downloaded through SAGA's
+          authenticated access checks. Files larger than 3 MB are uploaded directly
+          to the student's separately connected Google Drive, then shared using
+          **Anyone with the link · Viewer** so the teacher can open the submission.
+          Anyone who obtains that Drive URL can view or download the file; this is not
+          limited to the teacher or classmates. Students may also add supported HTTPS
+          share/download links from other storage providers. SAGA validates the
+          provider host but cannot verify external sharing permissions; students must
+          make sure their teacher can access the link.
 
         <h2>6. Who may receive or access information</h2>
         <ul>
@@ -285,8 +278,9 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
           </li>
           <li>
             <strong>Connected services:</strong> Google receives information required for separately authorized Google Chat and
-            Google Drive integrations. Drive receives files that teachers upload
-            through Learning and applies the student reader permissions requested by SAGA.
+            Google Drive integrations. Drive receives files that teachers upload through Learning and files that students
+            upload for assignment submissions. SAGA applies the Anyone with the link · Viewer
+            permission requested by the corresponding workspace.
           </li>
           <li>
             <strong>Legal and safety disclosures:</strong> information may be

@@ -357,7 +357,7 @@ export function StudentR2Uploader({ assignmentId, disabled = false, onSubmitted 
           + Add external download link
         </button>
       </div>
-      <small className="text-secondary d-block mb-2">You can attach an existing file without uploading a local copy by pasting its HTTPS link.</small>
+      <small className="text-secondary d-block mb-2">You can attach an existing file without uploading a local copy by pasting its HTTPS link. Make sure your teacher can open it.</small>
       {externalLinks.map(item => <div className="border rounded p-3 mb-2 d-grid gap-2" key={item.id}>
         <input className="form-control" type="text" maxLength={180} value={item.name}
           aria-label="External attachment name"

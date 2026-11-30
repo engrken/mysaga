@@ -66,6 +66,29 @@ const inputSchema = z.discriminatedUnion("action", [
 
 const reply = (body: unknown, status = 200) => NextResponse.json(body, { status, headers: activityHeaders });
 const error = (message: string, status = 400) => reply({ error: message }, status);
+function serializeClassActivityAttachment(file: {
+  id: string;
+  storageProvider: "CLOUDFLARE_R2" | "GOOGLE_DRIVE" | "EXTERNAL_LINK";
+  fileKey: string | null;
+  fileUrl: string | null;
+  driveFileId: string | null;
+  fileName: string;
+  fileSize: bigint;
+  mimeType: string;
+}) {
+  return {
+    id: file.id,
+    name: file.fileName,
+    url: file.fileUrl ?? "",
+    fileType: file.mimeType,
+    sizeBytes: Number(file.fileSize),
+    extension: file.fileName.split(".").pop()?.toLowerCase() ?? "",
+    fileKey: file.fileKey,
+    driveFileId: file.driveFileId,
+    storageProvider: file.storageProvider
+  };
+}
+
 const activityFields = {
   id: true, title: true, kind: true, instructions: true, topic: true, categoryId: true, assessmentId: true,
   status: true, questions: true, materialUrl: true, publishAt: true, availableAt: true, practice: true, maxScore: true, itemWeight: true, dueAt: true,
@@ -125,7 +148,8 @@ async function verifyClassActivityAttachments(
       ) throw new Error("A Google Drive material could not be verified for this class and teacher.");
       await ensureGoogleDriveAnyoneReader(driveConnection, file.id);
       verified.push({
-        storageProvider: "GOOGLE_DRIVE", fileKey: null, fileUrl: attachment.url,
+        storageProvider: "GOOGLE_DRIVE", fileKey: null,
+        fileUrl: file.webViewLink || "https://drive.google.com/file/d/" + encodeURIComponent(file.id) + "/view",
         driveFileId: file.id, fileName: file.name, fileSize: BigInt(attachment.sizeBytes),
         mimeType: file.mimeType
       });
@@ -228,7 +252,7 @@ export async function GET(request: Request) {
       select: { id: true, prompt: true, topic: true, type: true, answerText: true, points: true } }),
     prisma.bankQuestion.groupBy({ by: ["topic"], where: { teacherId: teacher.id, topic: { not: null } }, orderBy: { topic: "asc" } })
   ]);
-  return reply({ activities: activities.map(activity => ({ ...activity, instructions: sanitizeLessonHtml(activity.instructions), attachments: activity.attachments.map(file => ({ ...file, fileSize: Number(file.fileSize) })) })), bank,
+  return reply({ activities: activities.map(activity => ({ ...activity, instructions: sanitizeLessonHtml(activity.instructions), attachments: activity.attachments.map(serializeClassActivityAttachment) })), bank,
     topics: [...new Map(topics.map(({topic}) => [topic!.toLowerCase(), topic])).values()] });
 }
 
@@ -257,7 +281,25 @@ export async function POST(request: Request) {
     return reply({ question }, 201);
   }
 
-  return prisma.$transaction(async tx => {
+  let verifiedActivityAttachments: Awaited<ReturnType<typeof verifyClassActivityAttachments>> = [];
+  if (input.action === "draft") {
+    const subject = await prisma.subject.findFirst({
+      where: { id: input.subjectId, teacherId: teacher.id, schoolId: teacher.schoolId },
+      select: { id: true, gradeStatus: true }
+    });
+    if (!subject) return error("Class not found.", 404);
+    if (subject.gradeStatus !== "DRAFT") return error("Recall the class record to draft before making this change.", 409);
+    try {
+      verifiedActivityAttachments = await verifyClassActivityAttachments(
+        input.subjectId, teacher.id, teacher.schoolId, input.attachments
+      );
+    } catch (cause) {
+      return error(cause instanceof Error ? cause.message : "One or more class materials could not be verified.", 422);
+    }
+  }
+
+  let previousR2KeysToDelete: string[] = [];
+  const response = await prisma.$transaction(async tx => {
     const locked = await tx.$queryRaw<Array<{ gradeStatus: string }>>`
       SELECT "gradeStatus" FROM "Subject"
       WHERE id = ${input.subjectId} AND "teacherId" = ${teacher.id} AND "schoolId" = ${teacher.schoolId}
@@ -310,14 +352,7 @@ export async function POST(request: Request) {
         where: { id: input.categoryId, subjectId: input.subjectId, children: { none: {} } }, select: { id: true }
       })) return error("Choose an assessment category from this class.");
       if (input.materialUrl && !validDriveLink(input.materialUrl)) return error("Use a valid HTTPS Google Drive or Google Docs link for the activity material.");
-      let verifiedActivityAttachments: Awaited<ReturnType<typeof verifyClassActivityAttachments>>;
-      try {
-        verifiedActivityAttachments = await verifyClassActivityAttachments(
-          input.subjectId, teacher.id, teacher.schoolId, input.attachments
-        );
-      } catch (cause) {
-        return error(cause instanceof Error ? cause.message : "One or more class materials could not be verified.", 422);
-      }
+
       const availableAt = input.availableAt ? new Date(input.availableAt) : null;
       const dueAt = input.dueAt ? new Date(input.dueAt) : null;
       if (availableAt && dueAt && availableAt >= dueAt) return error("The deadline must be after the opening date.");
@@ -365,18 +400,13 @@ export async function POST(request: Request) {
       const retainedKeys = new Set(verifiedActivityAttachments
         .filter(file => file.storageProvider === "CLOUDFLARE_R2" && file.fileKey)
         .map(file => file.fileKey as string));
-      for (const oldKey of previousFiles.map(file => file.fileKey).filter((value): value is string => !!value)) {
-        if (retainedKeys.has(oldKey)) continue;
-        try {
-          await getR2Client().send(new DeleteObjectCommand({ Bucket: getR2BucketName(), Key: oldKey }));
-        } catch (cause) {
-          console.error("Removed class activity R2 material could not be deleted:", cause);
-        }
-      }
+      previousR2KeysToDelete = previousFiles
+        .map(file => file.fileKey)
+        .filter((value): value is string => !!value && !retainedKeys.has(value));
       const savedActivity = await tx.classActivity.findUnique({ where: { id: saved.id }, select: activityFields });
       return reply({ activity: savedActivity ? {
         ...savedActivity,
-        attachments: savedActivity.attachments.map(file => ({ ...file, fileSize: Number(file.fileSize) }))
+        attachments: savedActivity.attachments.map(serializeClassActivityAttachment)
       } : null });
     }
     if (input.action === "open" && activity) {
@@ -502,6 +532,16 @@ export async function POST(request: Request) {
     }
     return error("Unsupported activity change.");
   });
+
+  // Delete replaced private objects only after the database transaction commits.
+  for (const oldKey of previousR2KeysToDelete) {
+    try {
+      await getR2Client().send(new DeleteObjectCommand({ Bucket: getR2BucketName(), Key: oldKey }));
+    } catch (cause) {
+      console.error("Removed class activity R2 material could not be deleted:", cause);
+    }
+  }
+  return response;
 }
 
 
@@ -516,7 +556,8 @@ export async function DELETE(request: Request) {
   if (!parsed.success) return error("Choose a valid learning-item draft to remove.");
 
   const { subjectId, activityId } = parsed.data;
-  return prisma.$transaction(async tx => {
+  let deletedR2Keys: string[] = [];
+  const response = await prisma.$transaction(async tx => {
     const locked = await tx.$queryRaw<Array<{ gradeStatus: string }>>`
       SELECT "gradeStatus" FROM "Subject"
       WHERE id = ${subjectId} AND "teacherId" = ${teacher.id} AND "schoolId" = ${teacher.schoolId}
@@ -531,6 +572,10 @@ export async function DELETE(request: Request) {
       select: {
         id: true,
         status: true,
+        attachments: {
+          where: { storageProvider: "CLOUDFLARE_R2", fileKey: { not: null } },
+          select: { fileKey: true }
+        },
         _count: { select: { submissions: true, quizAttempts: true } }
       }
     });
@@ -540,6 +585,9 @@ export async function DELETE(request: Request) {
       return error("This draft already has student work and cannot be removed.", 409);
     }
 
+    deletedR2Keys = activity.attachments
+      .map(file => file.fileKey)
+      .filter((value): value is string => !!value);
     await tx.classActivity.delete({ where: { id: activity.id } });
     await tx.auditEvent.create({
       data: {
@@ -551,4 +599,13 @@ export async function DELETE(request: Request) {
     });
     return reply({ ok: true });
   });
+
+  for (const fileKey of deletedR2Keys) {
+    try {
+      await getR2Client().send(new DeleteObjectCommand({ Bucket: getR2BucketName(), Key: fileKey }));
+    } catch (cause) {
+      console.error("Deleted class activity R2 material could not be removed:", cause);
+    }
+  }
+  return response;
 }

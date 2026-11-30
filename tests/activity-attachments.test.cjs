@@ -57,6 +57,8 @@ test("student submissions accept private R2, managed Drive, and external HTTPS l
   assert.match(route, /z\.literal\("EXTERNAL_LINK"\)/);
   assert.match(route, /validExternalStorageLink/);
   assert.match(route, /sagaPurpose !== "student-assignment-submission"/);
+  assert.match(route, /fileUrl: file\.webViewLink \|\|/);
+  assert.match(route, /fileName: file\.name/);
   assert.match(route, /activitySubmissionFile\.createMany/);
   assert.match(links, /"onedrive\.live\.com"/);
   assert.match(links, /"dropbox\.com"/);
@@ -81,6 +83,20 @@ test("teacher Assignment and Resource Studio supports multi-file class materials
   assert.match(api, /verifyClassActivityAttachments/);
   assert.match(api, /ensureGoogleDriveAnyoneReader/);
   assert.match(api, /validExternalStorageLink/);
+  assert.match(api, /function serializeClassActivityAttachment/);
+  assert.match(api, /name: file\.fileName/);
+  assert.match(api, /sizeBytes: Number\(file\.fileSize\)/);
+  assert.match(api, /attachments: activity\.attachments\.map\(serializeClassActivityAttachment\)/);
+  assert.match(api, /fileUrl: file\.webViewLink \|\|/);
+  const lessonApi = read("src/app/api/lms/classes/[classId]/activities/route.ts");
+  assert.match(lessonApi, /fileUrl: file\.webViewLink \|\|/);
+  assert.ok(api.indexOf("await verifyClassActivityAttachments(") < api.indexOf("const response = await prisma.$transaction"));
+  assert.ok(api.indexOf("// Delete replaced private objects only after the database transaction commits.") >
+    api.indexOf("const response = await prisma.$transaction"));
+  assert.match(api, /deletedR2Keys = activity\.attachments/);
+  assert.ok(api.indexOf("for (const fileKey of deletedR2Keys)") >
+    api.indexOf("export async function DELETE"));
+  assert.match(uploader, /A learning item can contain up to 40 attachments/);
 });
 
 test("students can download R2 class materials only when enrolled", () => {
@@ -106,12 +122,20 @@ test("teacher submission viewer displays student external links without exposing
 test("schema migration adds separate student Drive credentials and class-material attachments", () => {
   const schema = read("prisma/schema.prisma");
   const migration = read("prisma/migrations/20261130000200_google_drive_student_and_activity_attachments/migration.sql");
+  const privacy = read("src/app/privacy/page.tsx");
+  const r2Guide = read("docs/cloudflare-r2-setup.md");
   assert.match(schema, /model GoogleDriveStudentConnection/);
   assert.match(schema, /model ClassActivityAttachment/);
   assert.match(schema, /driveFileId\s+String\?/);
   assert.match(migration, /CREATE TABLE "GoogleDriveStudentConnection"/);
   assert.match(migration, /CREATE TABLE "ClassActivityAttachment"/);
   assert.match(migration, /ALTER TABLE "ActivitySubmissionFile" ADD COLUMN "driveFileId"/);
+  assert.doesNotMatch(privacy, /files up to 5 MB per file/);
+  assert.match(privacy, /Files up to and including\s+3 MB/);
+  assert.match(privacy, /authenticated access checks/);
+  assert.match(r2Guide, /3 MB or smaller/);
+  assert.match(r2Guide, /up to 40 attachments/);
+  assert.doesNotMatch(r2Guide, /5 MB or smaller/);
 });
 
 test("activity attachment regressions run as part of the regular test and build pipelines", () => {

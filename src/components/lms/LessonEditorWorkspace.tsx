@@ -212,6 +212,10 @@ export function LessonAttachmentUploader({
     const selected = Array.from(event.currentTarget.files ?? []);
     event.currentTarget.value = "";
     if (!selected.length || uploading) return;
+    if (attachments.length + selected.length > 40) {
+      setDialog("A learning item can contain up to 40 attachments. Remove an attachment before adding more files.");
+      return;
+    }
     if (selected.some(file => file.size > R2_MAX_LESSON_FILE_SIZE) && !driveConnection?.connected) {
       setDriveRequired(true);
       setDialog("At least one selected file is larger than 3 MB. Connect your Google Drive account, then select the file again to upload it. Files up to 3 MB can still use private R2 storage.");
@@ -370,7 +374,7 @@ export function LessonAttachmentUploader({
           onClick={addExternalLink} disabled={uploading || attachments.length >= 40}>
           <span aria-hidden="true">＋</span> Add external download link
         </button>
-        <small className="text-secondary">Have a file already stored online? Add its HTTPS share/download URL without uploading a local copy.</small>
+        <small className="text-secondary">Have a file already stored online? Add its HTTPS share/download URL without uploading a local copy. Make sure enrolled students can open it.</small>
       </div>
       {uploading && <p className="small text-secondary mb-0" role="status">Uploading directly to the selected storage provider. Keep this window open until the upload finishes.</p>}
       <div className="d-grid gap-2">
@@ -383,7 +387,7 @@ export function LessonAttachmentUploader({
                     ? { ...item, name: event.target.value } : item))} />
               : <strong className="d-block text-truncate">{file.name}</strong>}
             <small className="text-secondary">
-              {file.sizeBytes > 0 ? (file.extension.toUpperCase() || "FILE") + " · " + Math.max(1, Math.round(file.sizeBytes / 1024)) + " KB" : "External link · no local upload"}
+              {file.sizeBytes > 0 ? ((file.extension || "").toUpperCase() || "FILE") + " · " + Math.max(1, Math.round(file.sizeBytes / 1024)) + " KB" : "External link · no local upload"}
               {file.fileKey ? " · Private R2 upload complete" : file.driveFileId ? " · Google Drive upload · Anyone with link" : file.storageProvider === "GOOGLE_DRIVE" ? " · Google Drive share link" : ""}
             </small>
             <label className="form-label small text-secondary mt-2 mb-1">

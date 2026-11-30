@@ -210,7 +210,7 @@ async function verifyLessonAttachments(
       verified.push({
         fileName: file.name,
         fileKey: null,
-        fileUrl: attachment.url,
+        fileUrl: file.webViewLink || "https://drive.google.com/file/d/" + encodeURIComponent(file.id) + "/view",
         driveFileId: file.id,
         storageProvider: "GOOGLE_DRIVE",
         fileType: file.mimeType,

@@ -129,11 +129,11 @@ export async function POST(request: Request) {
       verifiedAttachments.push({
         storageProvider: "GOOGLE_DRIVE",
         fileKey: null,
-        fileUrl: attachment.fileUrl,
-        driveFileId: attachment.driveFileId,
-        fileName: attachment.fileName,
-        fileSize: attachment.fileSize,
-        mimeType: attachment.mimeType
+        fileUrl: file.webViewLink || "https://drive.google.com/file/d/" + encodeURIComponent(file.id) + "/view",
+        driveFileId: file.id,
+        fileName: file.name,
+        fileSize: Number(file.size),
+        mimeType: file.mimeType
       });
       continue;
     }
