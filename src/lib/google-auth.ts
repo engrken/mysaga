@@ -184,12 +184,13 @@ export async function completeGoogleSignInOAuth(code: string, state: string) {
     throw new GoogleSignInError("school-inactive", "This school workspace is inactive or its subscription has expired.");
   }
 
-  // A Google-verified email is an alternative proof of email ownership.
+  // Preserve SAGA's existing OTP verification policy. Google login does not
+  // silently verify a newly registered or still-pending SAGA account.
   if (!user.emailVerifiedAt) {
-    await prisma.user.update({
-      where: { id: user.id },
-      data: { emailVerifiedAt: new Date() }
-    });
+    throw new GoogleSignInError(
+      "email-not-verified",
+      "Verify your SAGA account using its email code before signing in with Google."
+    );
   }
 
   const managerVerified = (await tenantManagerIdentity(user)) !== null;
