@@ -26,7 +26,7 @@ The login flow requests only `openid email profile`. Drive and Chat scopes conti
 2. Google must return a cryptographically verified ID token with a verified email address.
 3. SAGA finds an existing teacher or student whose registered email matches that Google email within the selected school.
 4. The school must be active and its subscription must be current.
-5. A Google-verified email is accepted as an alternative proof of email ownership; if the matching SAGA account has not yet been email-verified, SAGA marks that address verified before creating the session.
+5. Google Sign-In does not bypass SAGA email verification. If the matching SAGA account is still pending OTP verification, the user must complete the existing SAGA email-code flow first.
 
 A Google account cannot register a new SAGA user, change a user's email address, cross school boundaries, or sign in as a tenant manager account unless it matches an eligible existing teacher account and the existing manager identity check succeeds.
 
