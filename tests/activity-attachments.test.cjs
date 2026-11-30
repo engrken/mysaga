@@ -60,8 +60,9 @@ test("student submissions accept private R2, managed Drive, and external HTTPS l
   assert.match(route, /z\.literal\("EXTERNAL_LINK"\)/);
   assert.match(route, /validExternalStorageLink/);
   assert.match(route, /sagaPurpose !== "student-assignment-submission"/);
-  assert.match(route, /fileUrl: file\.webViewLink \|\|/);
-  assert.match(route, /fileName: file\.name/);
+  assert.match(route, /verifiedDriveFile\.webViewLink \|\|/);
+  assert.match(route, /verifiedDriveFile\.name/);
+  assert.match(route, /let verifiedDriveFile: Awaited<ReturnType<typeof getGoogleDriveStudentFile>> \| null = null/);
   assert.match(route, /activitySubmissionFile\.createMany/);
   assert.match(links, /"onedrive\.live\.com"/);
   assert.match(links, /"dropbox\.com"/);

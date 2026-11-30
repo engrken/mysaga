@@ -106,6 +106,7 @@ export async function POST(request: Request) {
       if (!studentDriveConnection || !validDriveLink(attachment.fileUrl)) {
         return error("Connect your Google Drive account and upload the large file again.");
       }
+      let verifiedDriveFile: Awaited<ReturnType<typeof getGoogleDriveStudentFile>> | null = null;
       try {
         const token = await googleDriveStudentAccessToken(studentDriveConnection);
         const file = await getGoogleDriveStudentFile(studentDriveConnection, attachment.driveFileId);
@@ -122,18 +123,20 @@ export async function POST(request: Request) {
           return error("One of the Google Drive files could not be verified as your upload for this assignment.", 403);
         }
         await ensureGoogleDriveAnyoneReaderForAccessToken(token, file.id);
+        verifiedDriveFile = file;
       } catch (cause) {
         console.error("Student Drive submission file verification failed:", cause);
         return error("One of the Google Drive files could not be verified or shared. Reconnect Drive and upload it again.", 422);
       }
+      if (!verifiedDriveFile) return error("One of the Google Drive files could not be verified. Upload it again.", 422);
       verifiedAttachments.push({
         storageProvider: "GOOGLE_DRIVE",
         fileKey: null,
-        fileUrl: file.webViewLink || "https://drive.google.com/file/d/" + encodeURIComponent(file.id) + "/view",
-        driveFileId: file.id,
-        fileName: file.name,
-        fileSize: Number(file.size),
-        mimeType: file.mimeType
+        fileUrl: verifiedDriveFile.webViewLink || "https://drive.google.com/file/d/" + encodeURIComponent(verifiedDriveFile.id) + "/view",
+        driveFileId: verifiedDriveFile.id,
+        fileName: verifiedDriveFile.name,
+        fileSize: Number(verifiedDriveFile.size),
+        mimeType: verifiedDriveFile.mimeType
       });
       continue;
     }
