@@ -31,7 +31,7 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
         <p className="eyebrow text-primary mt-4">SAGA PORTAL · PRIVACY</p>
         <h1>Privacy Notice</h1>
         <p className="privacy-updated">
-          Effective November 30, 2026 · Version 2.4
+          Effective November 30, 2026 · Version 2.5
           {school ? ` · ${school.name} workspace` : ""}
         </p>
 
@@ -124,6 +124,15 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
             and maintain the service.
           </li>
           <li>
+            <strong>Optional Google Sign-In details:</strong> when a teacher or
+            student chooses &quot;Continue with Google&quot;, SAGA receives the Google
+            account identifier, verified email address, and basic profile information
+            (name and profile picture) through the <code>openid</code>,{" "}
+            <code>userinfo.email</code>, and <code>userinfo.profile</code> permissions.
+            SAGA does not store the Google profile picture and does not create a SAGA
+            account from a Google sign-in.
+          </li>
+          <li>
             <strong>Optional Google Chat connection details:</strong> when a teacher
             chooses to connect Google, the service processes the teacher's Google
             account identifier and verified email, approved OAuth permissions, and
@@ -161,7 +170,17 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
           for unrelated processing.
         </p>
 
-        <h2>4. Google Chat integration</h2>
+        <h2>4. Google Sign-In and Google Chat integration</h2>
+        <p>
+          <strong>Google Sign-In (optional).</strong> A teacher or student may sign in
+          to an existing SAGA account with Google instead of a password. Google&apos;s
+          authorization screen requests <code>openid</code>, <code>userinfo.email</code>,
+          and <code>userinfo.profile</code>. SAGA uses the verified email address to find
+          the matching SAGA account in the selected school, and uses the Google name and
+          picture only to show which Google account is signing in. This request does not
+          grant access to Google Chat or Google Drive and stores no Google access or
+          refresh token.
+        </p>
         <p>
           Google Chat is an optional teacher-enabled class tool. It is not required
           to use SAGA's gradebook, attendance, learning activities, or student portal.
@@ -299,6 +318,21 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
         <p>
           SAGA Portal is not designed to sell personal information or use student
           education records for targeted advertising.
+        </p>
+        <p>
+          <strong>Google API Services User Data Policy.</strong> SAGA Portal&apos;s use and
+          transfer to any other app of information received from Google APIs will adhere
+          to the{" "}
+          <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noreferrer">
+            Google API Services User Data Policy
+          </a>
+          , including the Limited Use requirements. Information obtained through Google
+          permissions is used only to provide the user-facing features described in this
+          notice, is not used for advertising, is not sold or transferred to third
+          parties except as needed to provide those features, to comply with law, or to
+          protect the security of the service, and is not read by people unless the user
+          gives consent, it is needed for security or support of a specific request, or
+          the law requires it.
         </p>
 
         <h2>7. Storage location and international processing</h2>
