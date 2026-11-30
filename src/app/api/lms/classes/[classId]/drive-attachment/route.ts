@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { activityHeaders } from "@/lib/class-activities";
 import { assertActivitiesWritable } from "@/lib/activity-feature-flags";
 import {
+  ensureGoogleDriveAnyoneReader,
   getGoogleDriveFile,
   type GoogleDriveFile
 } from "@/lib/google-drive";
@@ -49,9 +50,11 @@ export async function POST(request: Request, context: { params: Promise<{ classI
       return error("This Drive file was not uploaded by this teacher for this class.", 403);
     }
     const fileSize = Number(file.size);
-    if (!Number.isSafeInteger(fileSize) || fileSize <= 0 || fileSize > 250 * 1024 * 1024) {
+    if (!Number.isSafeInteger(fileSize) || fileSize <= 0 || fileSize > 5_120_000_000_000) {
       return error("Google Drive returned an invalid file size.", 422);
     }
+
+    await ensureGoogleDriveAnyoneReader(connection, file.id);
 
     return reply({
       id: file.id,

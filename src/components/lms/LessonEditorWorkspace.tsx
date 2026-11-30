@@ -20,6 +20,8 @@ import styles from "./lms-workspace.module.css";
 
 type EditorTab = "CONTENT" | "MEDIA" | "ATTACHMENTS" | "ACCESS";
 
+const R2_MAX_LESSON_FILE_SIZE = 3 * 1024 * 1024;
+
 function safeVideoEmbed(media: LessonMediaConfig | null) {
   if (!media?.sourceUrl) return "";
   try {
@@ -122,6 +124,7 @@ export function LessonAttachmentUploader({
   const [dialog, setDialog] = useState<string | null>(null);
   const [driveConnection, setDriveConnection] = useState<{ connected: boolean; googleEmail?: string } | null>(null);
   const [driveBusy, setDriveBusy] = useState(false);
+  const [driveRequired, setDriveRequired] = useState(false);
   const popupRef = useRef<Window | null>(null);
 
   useEffect(() => {
@@ -191,6 +194,12 @@ export function LessonAttachmentUploader({
     const selected = Array.from(event.currentTarget.files ?? []);
     event.currentTarget.value = "";
     if (!selected.length || uploading) return;
+    if (selected.some(file => file.size > R2_MAX_LESSON_FILE_SIZE) && !driveConnection?.connected) {
+      setDriveRequired(true);
+      setDialog("At least one selected file is larger than 3 MB. Connect your Google Drive account, then select the file again to upload it. Files up to 3 MB can still use private R2 storage.");
+      return;
+    }
+    setDriveRequired(false);
     setUploading(true);
     const next: LessonAttachment[] = [];
     try {
@@ -206,9 +215,9 @@ export function LessonAttachmentUploader({
           extension
         };
 
-        if (file.size > 5 * 1024 * 1024) {
+        if (file.size > R2_MAX_LESSON_FILE_SIZE) {
           if (!driveConnection?.connected) {
-            throw new Error("Connect Google Drive below before uploading lesson files larger than 5 MB.");
+            throw new Error("Connect Google Drive below before uploading lesson files larger than 3 MB.");
           }
           const sessionResponse = await fetch(
             "/api/lms/classes/" + encodeURIComponent(classId) + "/drive-upload-session",
@@ -249,7 +258,7 @@ export function LessonAttachmentUploader({
             fileType?: string; sizeBytes?: number; error?: string
           } | null;
           if (!finalizeResponse.ok || !finalized?.driveFileId || !finalized.url) {
-            throw new Error(finalized?.error || "Google Drive uploaded the file, but SAGA could not verify and share it.");
+            throw new Error(finalized?.error || "Google Drive uploaded the file, but SAGA could not verify and create its public share link.");
           }
           next.push({
             ...base,
@@ -304,7 +313,7 @@ export function LessonAttachmentUploader({
         <p className="lms-eyebrow mb-1">SUPPLEMENTARY MATERIAL</p>
         <h4 className="h6 mb-0">Attachments and downloads</h4>
         <small className="text-secondary">
-          Files up to 5 MB use private R2 storage. Larger files (up to 250 MB) upload directly to your connected Google Drive.
+          Files up to 3 MB use private R2 storage. Larger files of any file type upload to your connected Google Drive (subject to Google's 5 TB per-file limit and account quotas).
         </small>
       </div>
       <div className="d-flex flex-wrap align-items-center gap-2">
@@ -318,9 +327,12 @@ export function LessonAttachmentUploader({
               <button type="button" className="btn btn-outline-primary btn-sm" onClick={connectDrive} disabled={driveBusy || uploading}>
                 {driveBusy ? "Waiting for Google…" : "Connect Google Drive"}
               </button>
-              <span className="small text-secondary">A separate one-time Drive permission. Google Chat remains independently connected.</span>
+              <span className="small text-secondary">Files larger than 3 MB require this separate Drive connection. Google Chat remains independently connected.</span>
             </>}
       </div>
+      {driveRequired && <div className="alert alert-warning mb-0" role="status">
+        <strong>Google Drive is required for this file.</strong> Connect your Google Drive account above, then select the file again. Files up to 3 MB can use R2 without connecting Drive.
+      </div>}
       <label className="border rounded p-4 text-center bg-light">
         <span className="d-block fw-semibold mb-1">{uploading ? "Uploading lesson attachments…" : "Select files to add"}</span>
         <span className="d-block small text-secondary mb-2">PDF, Office documents, images, ZIP, and other course files</span>
@@ -335,11 +347,23 @@ export function LessonAttachmentUploader({
               {file.extension.toUpperCase() || "FILE"} · {Math.max(1, Math.round(file.sizeBytes / 1024))} KB
               {file.fileKey ? " · Private R2 upload complete" : file.driveFileId ? " · SAGA-managed Google Drive upload" : file.storageProvider === "GOOGLE_DRIVE" ? " · Google Drive share link" : ""}
             </small>
-            {!file.fileKey && !file.driveFileId && <input className="form-control form-control-sm mt-2" type="url"
-              placeholder="Google Drive file share link"
-              value={file.url} aria-label={"Google Drive file share link for " + file.name}
+            <label className="form-label small text-secondary mt-2 mb-1">
+              Google Drive Link / external download link
+            </label>
+            <input className="form-control form-control-sm" type="url"
+              placeholder="Shared link (Google Drive, OneDrive, Dropbox, Box, MEGA, etc.)"
+              value={file.url} aria-label={"Shared download link for " + file.name}
               onChange={event => onChange(attachments.map(item => item.id === file.id
-                ? { ...item, url: event.target.value, storageProvider: "GOOGLE_DRIVE" } : item))} />}
+                ? {
+                    ...item,
+                    url: event.target.value,
+                    fileKey: null,
+                    driveFileId: null,
+                    storageProvider: "EXTERNAL_LINK"
+                  } : item))} />
+            {file.driveFileId && <small className="text-success d-block mt-1">
+              Automatically shared in Google Drive as “Anyone with the link · Viewer”. Replace the link above only when using another storage provider.
+            </small>}
           </div>
           <button type="button" className="btn btn-sm btn-outline-danger"
             disabled={uploading} onClick={() => onChange(attachments.filter(item => item.id !== file.id))}>Remove</button>
