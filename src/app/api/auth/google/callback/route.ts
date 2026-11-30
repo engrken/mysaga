@@ -39,6 +39,7 @@ export async function GET(request: Request) {
       "identity-unverified",
       "token-exchange-failed",
       "account-not-found",
+      "email-not-verified",
       "school-inactive"
     ]);
     const reason = allowed.has(code) ? code : "failed";
