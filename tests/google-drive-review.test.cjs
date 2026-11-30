@@ -56,6 +56,7 @@ test("Drive uploads are automatically shared as anyone-with-link viewer files", 
 
 test("teacher editor auto-fills an editable share-link field after Drive upload", () => {
   const editor = read("src/components/lms/LessonEditorWorkspace.tsx");
+  const lessonApi = read("src/app/api/lms/classes/[classId]/activities/route.ts");
   assert.match(editor, /drive-upload-session/);
   assert.match(editor, /drive-attachment/);
   assert.match(editor, /method:\s*"PUT"/);
