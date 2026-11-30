@@ -82,7 +82,7 @@ test("reviewer seed creates an isolated, pre-verified teacher/student test works
   assert.match(seed, /tenantManagerEmail: null/);
   assert.match(seed, /isSchoolAdmin: false/);
   assert.match(seed, /prisma\.\$transaction/);
-  assert.match(seed, /endsWith\("\\.neon\\.tech"\)/);
+  assert.match(seed, /endsWith\("\.neon\.tech"\)/);
   assert.match(seed, /process\.env\.CI === "true"/);
   assert.match(seed, /subjectId_studentNumber/);
   assert.match(login, /if \(!user\.emailVerifiedAt \|\| manager \|\| challengeId\)/);
