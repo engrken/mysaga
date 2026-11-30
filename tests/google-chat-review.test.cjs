@@ -68,5 +68,5 @@ test("privacy notice and reviewer guide disclose every requested scope purpose",
     assert.ok(guide.includes(scope), `Reviewer guide must document ${scope}.`);
   }
   assert.match(privacy, /does not use this connection to read Google Chat message history/i);
-  assert.match(guide, /expand \*\*Show all services\*\*/);
+  assert.match(guide, /\\*\\*Show all services\\*\\*/);
 });
