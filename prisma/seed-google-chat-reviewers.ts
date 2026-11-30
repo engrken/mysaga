@@ -23,7 +23,7 @@ import "dotenv/config";
 import { randomBytes } from "node:crypto";
 import bcrypt from "bcryptjs";
 import { PrismaPg } from "@prisma/adapter-pg";
-import type { Prisma } from "../src/generated/prisma/client";
+import type { Prisma, PrismaClient as PrismaClientType } from "../src/generated/prisma/client";
 
 const SCHOOL = {
   slug: "saga-google-review",
@@ -116,7 +116,7 @@ if (process.env.CI === "true") {
 
 const { PrismaClient } = await import(new URL("../src/generated/prisma/client.ts", import.meta.url).href);
 const adapter = new PrismaPg({ connectionString: getDatabaseUrl() });
-const prisma = new PrismaClient({ adapter });
+const prisma = new PrismaClient({ adapter }) as PrismaClientType;
 
 async function ensureUser(
   tx: Prisma.TransactionClient,
