@@ -95,9 +95,12 @@ function getDatabaseUrl() {
   }
 
   const url = new URL(raw);
-  if (!url.hostname.endsWith(".neon.tech")) {
+  const isSagaNeonEndpoint =
+    url.hostname.startsWith("ep-fancy-art-b3v0t3t3.") ||
+    url.hostname.startsWith("ep-fancy-art-b3v0t3t3-pooler.");
+  if (!url.hostname.endsWith(".neon.tech") || !isSagaNeonEndpoint) {
     throw new Error(
-      "This reviewer seed is restricted to Neon Postgres. Check that DATABASE_URL points to the intended SAGA Neon project."
+      "This reviewer seed is restricted to the mysaga-db Neon endpoint (ep-fancy-art-b3v0t3t3). Check the SAGA DATABASE_URL."
     );
   }
 
