@@ -15,7 +15,7 @@ test("builds a fixed technical event without application or user data", () => {
     operationCode: "read",
     httpStatus: 503,
     dependencyCode: "primary_database",
-    environment: "staging",
+    environment: process.env.VERCEL_ENV === "production" ? "production" : "staging",
   });
   for (const key of ["message", "stack", "requestBody", "userId", "schoolId", "studentId", "databaseUrl"]) {
     assert.equal(Object.hasOwn(event, key), false, `Unexpected field: ${key}`);
