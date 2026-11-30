@@ -68,6 +68,7 @@ export default function LoginPage() {
     event.preventDefault();
     setBusy(true);
     setError("");
+    setGoogleErrorOverride("");
     const form = new FormData(event.currentTarget);
     try {
       const response = await fetch("/api/auth/login", {
