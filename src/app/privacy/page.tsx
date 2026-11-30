@@ -31,7 +31,7 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
         <p className="eyebrow text-primary mt-4">SAGA PORTAL · PRIVACY</p>
         <h1>Privacy Notice</h1>
         <p className="privacy-updated">
-          Effective November 27, 2026 · Version 2.0
+          Effective November 30, 2026 · Version 2.1
           {school ? ` · ${school.name} workspace` : ""}
         </p>
 
@@ -125,9 +125,12 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
           </li>
           <li>
             <strong>Optional Google Chat connection details:</strong> when a teacher
-            chooses to connect Google, the service may process the teacher's Google
-            account identifier and email, approved OAuth permissions, and encrypted
-            access/refresh tokens used by the class-chat integration.
+            chooses to connect Google, the service processes the teacher's Google
+            account identifier and verified email, approved OAuth permissions, and
+            encrypted access/refresh tokens. For roster synchronization, it also
+            processes the verified email addresses of students enrolled in the linked
+            class and the Google membership identifiers and statuses needed to track
+            invitations and removals.
           </li>
         </ul>
 
@@ -152,26 +155,55 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
 
         <h2>4. Google sign-in and Google Chat integration</h2>
         <p>
-          Google Chat is an optional teacher-enabled integration; it is not required
-          for ordinary grade-portal use. When a teacher connects a Google account, the
-          Google authorization screen identifies the permissions requested. Depending
-          on the enabled features, those permissions allow SAGA Portal to identify the
-          connected Google account and to read or create Chat spaces, manage
-          memberships in those spaces, and create Chat messages for class workflows.
+          Google Chat is an optional teacher-enabled class tool. It is not required
+          to use SAGA's gradebook, attendance, learning activities, or student portal.
+          A teacher initiates the connection and approves the permissions on Google's
+          authorization screen. SAGA uses the following Google Chat permissions only
+          for the class-space workflow:
+        </p>
+        <ul>
+          <li>
+            <strong><code>chat.spaces.readonly</code>:</strong> list and view the
+            teacher's available Google Chat Spaces so the teacher can select and link
+            an existing Space to a SAGA class.
+          </li>
+          <li>
+            <strong><code>chat.spaces.create</code>:</strong> create a dedicated
+            Google Chat Space for a class when the teacher chooses that option.
+          </li>
+          <li>
+            <strong><code>chat.memberships</code>:</strong> invite verified students
+            enrolled in the linked class, confirm existing memberships, and remove a
+            student's tracked membership when the student is removed from that class.
+          </li>
+          <li>
+            <strong><code>chat.messages.create</code>:</strong> send a class
+            announcement written and submitted by the teacher to the linked Space.
+          </li>
+        </ul>
+        <p>
+          SAGA does not use this connection to read Google Chat message history or
+          conversations. Announcement text is sent to the selected Space; SAGA does
+          not provide a Chat message archive. The integration does not request access
+          to Gmail mailbox content or Google Drive file content.
         </p>
         <p>
-          The service uses the approved Google permissions for the class-chat
-          integration. It does not request Gmail mailbox access or Google Drive file
-          content access through this Chat connection. Google access and refresh
-          tokens stored by the application are encrypted. A teacher can disconnect
-          the integration through the available account controls or revoke the
-          application's access through their Google Account settings.
+          To operate the integration, SAGA processes the connecting teacher's Google
+          account identifier and verified email, the approved permission list, and
+          encrypted access and refresh tokens. It also processes the verified email
+          addresses of students enrolled in the connected class and the Google
+          membership identifiers and statuses needed to track invitations and
+          removals. Google OAuth tokens are encrypted by the application before
+          storage and are used only to make the Google Chat API requests described
+          above.
         </p>
         <p>
-          Students may be invited to a connected class Chat space when the teacher
-          enables the integration and the student is enrolled. Google then processes
-          the relevant account and Chat activity under Google's own terms and privacy
-          information.
+          A teacher can disconnect Google from the class integration controls. This
+          deletes the stored Google connection and encrypted tokens from SAGA; it
+          does not delete the Google Chat Space or automatically erase existing
+          Google Chat memberships. The teacher can also revoke SAGA's access from
+          their Google Account security settings. Google separately processes Chat
+          content and membership activity under its own terms and privacy notices.
         </p>
 
         <h2>5. Assignments, uploaded files, and Google Drive links</h2>
