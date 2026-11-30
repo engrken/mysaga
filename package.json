@@ -1,6 +1,6 @@
 {
   "name": "fcu-student-portal",
-  "version": "0.22.0-beta.2",
+  "version": "0.22.0-beta.3",
   "private": true,
   "type": "module",
   "engines": {
@@ -8,8 +8,8 @@
   },
   "scripts": {
     "dev": "next dev",
-    "build": "prisma generate && npm run test:department-logo && npm run test:grades && npm run test:classes && npm run test:simulation && npm run test:scorebook-layout && npm run test:tenant && npm run test:teacher-signup && npm run test:identity && npm run test:invites && npm run test:release && npm run test:theme && npm run test:demo && npm run test:virtual-assistant && npm run test:activities && npm run test:announcements && npm run test:student-portal && npm run test:feedback-dialog && npm run lint && next build && if [ \"$VERCEL_ENV\" = \"production\" ]; then prisma migrate deploy; fi",
-    "test": "npm run test:department-logo && npm run test:grades && npm run test:classes && npm run test:simulation && npm run test:scorebook-layout && npm run test:tenant && npm run test:teacher-signup && npm run test:identity && npm run test:invites && npm run test:release && npm run test:theme && npm run test:demo && npm run test:virtual-assistant && npm run test:activities && npm run test:announcements && npm run test:student-portal && npm run test:feedback-dialog",
+    "build": "prisma generate && npm run test:department-logo && npm run test:grades && npm run test:classes && npm run test:simulation && npm run test:scorebook-layout && npm run test:tenant && npm run test:teacher-signup && npm run test:identity && npm run test:invites && npm run test:release && npm run test:theme && npm run test:demo && npm run test:virtual-assistant && npm run test:activities && npm run test:announcements && npm run test:student-portal && npm run test:feedback-dialog && npm run test:google-chat && npm run lint && next build && if [ \"$VERCEL_ENV\" = \"production\" ]; then prisma migrate deploy; fi",
+    "test": "npm run test:department-logo && npm run test:grades && npm run test:classes && npm run test:simulation && npm run test:scorebook-layout && npm run test:tenant && npm run test:teacher-signup && npm run test:identity && npm run test:invites && npm run test:release && npm run test:theme && npm run test:demo && npm run test:virtual-assistant && npm run test:activities && npm run test:announcements && npm run test:student-portal && npm run test:feedback-dialog && npm run test:google-chat",
     "type-check": "tsc --noEmit",
     "test:grades": "node --test tests/grades.test.cjs tests/assessment-setup.test.cjs",
     "test:classes": "node --test tests/class-navigation.test.cjs tests/class-chat-period.test.mjs",
@@ -36,7 +36,8 @@
     "test:announcements": "node --test tests/announcements.test.cjs",
     "lint": "eslint --max-warnings=0 src/app/api/activities/files/route.ts src/app/api/student/activities src/app/api/teacher/activities src/components/ClassActivities.tsx src/components/ActivityRichEditor.tsx src/components/lms src/app/api/lms src/lib/lms-workspace.ts src/lib/lms-quiz-engine.ts src/lib/lms-quiz-access.ts tests/lms-backend.test.mjs src/lib/class-activities.ts src/lib/activity-feature-flags.ts src/lib/activity-feature-flags.client.ts src/lib/activity-statistics.ts tests/class-activities-engine.test.mjs src/app/api/teacher/subjects/\\[subjectId\\]/announcements/route.ts src/app/api/teacher/announcements/\\[announcementId\\]/route.ts src/app/api/student/announcements src/components/SagaAnnouncements.tsx src/components/student-portal src/app/api/submissions src/app/api/submissions/download/route.ts src/components/StudentR2Uploader.tsx src/components/TeacherSubmissionViewer.tsx src/lib/submission-download-access.ts",
     "test:student-portal": "node --test tests/student-spatial-portal.test.cjs",
-    "test:feedback-dialog": "node --test tests/feedback-dialog.test.cjs"
+    "test:feedback-dialog": "node --test tests/feedback-dialog.test.cjs",
+    "test:google-chat": "node --test tests/google-chat-review.test.cjs"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.1",
