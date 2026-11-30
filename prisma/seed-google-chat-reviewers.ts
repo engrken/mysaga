@@ -23,8 +23,7 @@ import "dotenv/config";
 import { randomBytes } from "node:crypto";
 import bcrypt from "bcryptjs";
 import { PrismaPg } from "@prisma/adapter-pg";
-import { PrismaClient } from "../src/generated/prisma/client.ts";
-import type { Prisma } from "../src/generated/prisma/client.ts";
+import type { Prisma } from "../src/generated/prisma/client";
 
 const SCHOOL = {
   slug: "saga-google-review",
@@ -115,6 +114,7 @@ if (process.env.CI === "true") {
   throw new Error("Refusing to seed reviewer credentials in CI. Run this script locally.");
 }
 
+const { PrismaClient } = await import(new URL("../src/generated/prisma/client.ts", import.meta.url).href);
 const adapter = new PrismaPg({ connectionString: getDatabaseUrl() });
 const prisma = new PrismaClient({ adapter });
 
