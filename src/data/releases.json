@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.25.0-beta.2",
+    "date": "2026-12-01",
+    "kind": "fix",
+    "changes": [
+      "Fixed Google Chat Class Roll Space listing by sending the documented quoted spaceType filter and added a regression test for the request syntax."
+    ],
+    "deploymentBuildId": null
+  },
+  {
     "version": "0.25.0-beta.1",
     "date": "2026-11-30",
     "kind": "feature",
