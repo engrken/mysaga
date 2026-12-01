@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.25.0-beta.4",
+    "date": "2026-12-01",
+    "kind": "fix",
+    "changes": [
+      "Automatically reconcile linked Google Chat Spaces against spaces.get; a confirmed deleted or unavailable Space is removed from its SAGA class link.",
+      "Reset tracked class membership sync records when a Space is deleted so the class roster can be synchronized to a replacement Space.",
+      "Check Space status on Class Roll load, page focus, every 30 seconds, before member synchronization, and before sending Chat announcements."
+    ],
+    "deploymentBuildId": null
+  },
+  {
     "version": "0.25.0-beta.3",
     "date": "2026-12-01",
     "kind": "fix",
