@@ -154,3 +154,17 @@ test("sending a Chat announcement also unlinks a definitively deleted Space", ()
   assert.match(route, /spaceDeleted: true/);
   assert.match(route, /status === 404 \|\| status === 410/);
 });
+
+
+test("replacement creation first reconciles a stale deleted class Space", () => {
+  const route = read("src/app/api/teacher/google-chat/subjects/[subjectId]/space/route.ts");
+  const post = route.slice(route.indexOf("export async function POST"));
+  assert.match(post, /googleChatSpace:\s*\{\s*select:\s*\{\s*spaceName:\s*true\s*\}\s*\}/);
+  const reconcile = post.indexOf("const live = await getLiveGoogleChatSpace");
+  const create = post.indexOf('googleChatRequest<ChatSpace>(token, "spaces"');
+  assert.ok(reconcile >= 0, "POST must verify the previously linked Space with spaces.get.");
+  assert.ok(create > reconcile, "Replacement creation must happen only after stale-link reconciliation.");
+  assert.match(post, /if \(!live\.deleted\)[\s\S]*status:\s*409/);
+  assert.match(post, /A Google Chat Space is still linked to this class/);
+  assert.match(post, /if \(status !== 404 && status !== 410\) throw error/);
+});
