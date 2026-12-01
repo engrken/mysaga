@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.25.0-beta.5",
+    "date": "2026-12-01",
+    "kind": "fix",
+    "changes": [
+      "Reconcile any previously linked Google Chat Space against the live Google API before creating or linking a replacement.",
+      "Allow a replacement Space after Google confirms the old Space was deleted, while preserving active links and never clearing them on transient or authorization errors."
+    ],
+    "deploymentBuildId": null
+  },
+  {
     "version": "0.25.0-beta.4",
     "date": "2026-12-01",
     "kind": "fix",
