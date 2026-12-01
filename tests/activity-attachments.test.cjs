@@ -82,7 +82,7 @@ test("teacher Assignment and Resource Studio supports multi-file class materials
   assert.match(studio, /uploadScope="ACTIVITY"/);
   assert.match(studio, /draft\.attachments/);
   assert.match(uploader, /uploadScope === "ACTIVITY"/);
-  assert.match(uploader, /event\.origin !== expectedOrigin/);
+  assert.match(uploader, /event\.origin !== expectedCallbackOrigin/);
   assert.match(uploader, /\/api\/teacher\/activities\/drive-upload-session/);
   assert.match(uploader, /\/api\/teacher\/activities\/attachment-upload-url/);
   assert.match(uploader, /\/api\/teacher\/activities\/drive-attachment/);
