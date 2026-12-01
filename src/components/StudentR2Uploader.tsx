@@ -62,6 +62,7 @@ export function StudentR2Uploader({ assignmentId, disabled = false, onSubmitted 
   const [driveBusy, setDriveBusy] = useState(false);
   const [driveRequired, setDriveRequired] = useState(false);
   const popupRef = useRef<Window | null>(null);
+  const drivePollRef = useRef<number | null>(null);
   const nextFileId = useRef(0);
 
   const largeFiles = useMemo(
@@ -94,6 +95,10 @@ export function StudentR2Uploader({ assignmentId, disabled = false, onSubmitted 
         : window.location.origin;
       if (event.origin !== expectedCallbackOrigin || event.source !== popupRef.current || event.data?.type !== "SAGA_STUDENT_GOOGLE_DRIVE_OAUTH") return;
       popupRef.current = null;
+      if (drivePollRef.current !== null) {
+        window.clearInterval(drivePollRef.current);
+        drivePollRef.current = null;
+      }
       setDriveBusy(false);
       if (event.data.status === "connected") {
         void refreshConnection();
@@ -103,7 +108,11 @@ export function StudentR2Uploader({ assignmentId, disabled = false, onSubmitted 
     };
     window.addEventListener("message", onMessage);
     void refreshConnection();
-    return () => window.removeEventListener("message", onMessage);
+    return () => {
+      window.removeEventListener("message", onMessage);
+      if (drivePollRef.current !== null) window.clearInterval(drivePollRef.current);
+      drivePollRef.current = null;
+    };
   }, []);
 
   function connectDrive() {
@@ -120,6 +129,41 @@ export function StudentR2Uploader({ assignmentId, disabled = false, onSubmitted 
     }
     popupRef.current = popup;
     setDriveBusy(true);
+    if (drivePollRef.current !== null) window.clearInterval(drivePollRef.current);
+    const pollingStartedAt = Date.now();
+    let pollInFlight = false;
+    drivePollRef.current = window.setInterval(async () => {
+      if (pollInFlight) return;
+      pollInFlight = true;
+      try {
+        const response = await fetch("/api/student/google-drive/connection", { cache: "no-store" });
+        const data = await response.json().catch(() => null) as {
+          connected?: boolean;
+          connection?: { googleEmail?: string } | null;
+        } | null;
+        if (response.ok && data?.connected) {
+          setDriveConnection({ connected: true, googleEmail: data.connection?.googleEmail });
+          setDriveRequired(false);
+          setDriveBusy(false);
+          if (drivePollRef.current !== null) window.clearInterval(drivePollRef.current);
+          drivePollRef.current = null;
+          return;
+        }
+        if (popup.closed || Date.now() - pollingStartedAt > 120_000) {
+          setDriveBusy(false);
+          if (drivePollRef.current !== null) window.clearInterval(drivePollRef.current);
+          drivePollRef.current = null;
+        }
+      } catch {
+        if (popup.closed || Date.now() - pollingStartedAt > 120_000) {
+          setDriveBusy(false);
+          if (drivePollRef.current !== null) window.clearInterval(drivePollRef.current);
+          drivePollRef.current = null;
+        }
+      } finally {
+        pollInFlight = false;
+      }
+    }, 1500);
   }
 
   async function disconnectDrive() {
