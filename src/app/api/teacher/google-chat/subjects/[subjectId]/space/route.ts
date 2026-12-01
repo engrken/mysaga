@@ -70,16 +70,37 @@ export async function POST(request: Request, context: Context) {
   if (!parsed.success) return NextResponse.json({ error: "Enter a valid Google Chat Space name." }, { status: 400 });
   const subject = await prisma.subject.findFirst({
     where: { id: subjectId, schoolId: teacher.schoolId, teacherId: teacher.id },
-    select: { id: true, title: true, code: true, googleChatSpace: { select: { id: true } } }
+    select: { id: true, title: true, code: true, googleChatSpace: { select: { spaceName: true } } }
   });
   if (!subject) return NextResponse.json({ error: "Class not found." }, { status: 404 });
-  if (subject.googleChatSpace) return NextResponse.json({ error: "A Google Chat Space is already linked to this class." }, { status: 409 });
   const connection = await prisma.googleChatConnection.findUnique({
     where: { schoolId_teacherId: { schoolId: teacher.schoolId, teacherId: teacher.id } }
   });
   if (!connection) return NextResponse.json({ error: "Connect your Google account first." }, { status: 409 });
   try {
     const token = await googleChatAccessToken(connection);
+
+    // A previous deleted Space may still be saved if the teacher reached
+    // create/relink before the background status check ran. Reconcile that
+    // record here so a replacement can be created without manual DB cleanup.
+    // Keep an existing link when Google confirms it is still live, and never
+    // unlink it on authorization, rate-limit, or transient API failures.
+    if (subject.googleChatSpace) {
+      const live = await getLiveGoogleChatSpace({
+        accessToken: token,
+        schoolId: teacher.schoolId,
+        subjectId,
+        teacherId: teacher.id,
+        spaceName: subject.googleChatSpace.spaceName
+      });
+      if (!live.deleted) {
+        return NextResponse.json(
+          { error: "A Google Chat Space is still linked to this class. Refresh its status before creating or linking a replacement." },
+          { status: 409 }
+        );
+      }
+    }
+
     const defaultName = `${subject.code} — ${subject.title}`.slice(0, 100);
     type ChatSpace = { name: string; displayName?: string; spaceUri?: string; externalUserAllowed?: boolean };
     let space: ChatSpace;
