@@ -4,12 +4,15 @@ import { useState } from "react";
 import { ActivityRichEditor } from "@/components/ActivityRichEditor";
 import FeedbackDialog from "@/components/FeedbackDialog";
 import styles from "./lms-workspace.module.css";
+import { LessonAttachmentUploader } from "./LessonEditorWorkspace";
+import type { LessonAttachment } from "@/lib/lms-workspace";
 
 export type ActivityStudioDraft = {
   title: string;
   topic: string;
   instructions: string;
   materialUrl: string;
+  attachments: LessonAttachment[];
   opens: string;
   due: string;
   practice: boolean;
@@ -19,6 +22,7 @@ export type ActivityStudioDraft = {
 };
 
 export type ActivityStudioProps = {
+  subjectId: string;
   draft: ActivityStudioDraft;
   categories: { id: string; label: string }[];
   isEditing: boolean;
@@ -42,7 +46,7 @@ const plainText = (html: string) => html
 const toManilaDate = (value: string) => value ? new Date(`${value}:00+08:00`) : null;
 
 export function ActivityStudioWorkspace({
-  kind, draft, categories, isEditing, disabled = false, publishDisabled = false, onChange, onClose, onSave
+  kind, subjectId, draft, categories, isEditing, disabled = false, publishDisabled = false, onChange, onClose, onSave
 }: Props) {
   const [preview, setPreview] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -83,9 +87,9 @@ export function ActivityStudioWorkspace({
           message: "Choose the assessment category that will receive this assignment's score, or mark it as practice only." });
         return;
       }
-    } else if (publish && !contentText && !draft.materialUrl.trim()) {
+    } else if (publish && !contentText && !draft.materialUrl.trim() && !draft.attachments.length) {
       setDialog({ variant: "error", title: "Resource could not be published",
-        message: "Add resource content or a Google Drive link before publishing." });
+        message: "Add resource content, a link, or at least one attachment before publishing." });
       return;
     }
 
@@ -135,6 +139,7 @@ export function ActivityStudioWorkspace({
             {contentText ? <p className="mb-0" style={{ whiteSpace: "pre-wrap" }}>{contentText}</p>
               : <p className="small text-secondary mb-0">No written instructions have been added.</p>}
             {draft.materialUrl.trim() && <a href={draft.materialUrl} target="_blank" rel="noreferrer">Open learning material ↗</a>}
+            {draft.attachments.map(file => <p className="mb-0" key={file.id}>📎 {file.name}</p>)}
             {isAssignment && draft.due && <p className="small text-secondary mb-0">Deadline: {draft.due} (Manila time)</p>}
           </article>
         </div>
@@ -171,8 +176,17 @@ export function ActivityStudioWorkspace({
             <label className="form-label small fw-semibold mb-0">Learning material link (optional)
               <input type="url" className="form-control" maxLength={2048} value={draft.materialUrl}
                 placeholder="https://drive.google.com/..." onChange={event => onChange({ materialUrl: event.target.value })} disabled={saving || disabled} />
-              <small className="text-secondary">Use a Google Drive or Google Docs link and give enrolled students permission to view it.</small>
+              <small className="text-secondary">Use a link from Google Drive, OneDrive, Dropbox, or another supported file-storage service.</small>
             </label>
+            <div className="border-top pt-3">
+              <p className="form-label small fw-semibold mb-2">Multiple files and downloads</p>
+              <LessonAttachmentUploader
+                classId={subjectId}
+                uploadScope="ACTIVITY"
+                attachments={draft.attachments}
+                onChange={attachments => onChange({ attachments })}
+              />
+            </div>
           </section>
           <aside className="lms-studio-card d-grid gap-3">
             <div><p className="lms-eyebrow mb-1">LEARNING DETAILS</p><h2 className="h6 mb-0">Publishing and access</h2></div>

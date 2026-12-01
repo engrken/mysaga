@@ -31,7 +31,7 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
         <p className="eyebrow text-primary mt-4">SAGA PORTAL · PRIVACY</p>
         <h1>Privacy Notice</h1>
         <p className="privacy-updated">
-          Effective November 27, 2026 · Version 2.0
+          Effective November 30, 2026 · Version 2.5
           {school ? ` · ${school.name} workspace` : ""}
         </p>
 
@@ -124,10 +124,30 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
             and maintain the service.
           </li>
           <li>
+            <strong>Optional Google Sign-In details:</strong> when a teacher or
+            student chooses &quot;Continue with Google&quot;, SAGA receives the Google
+            account identifier, verified email address, and basic profile information
+            (name and profile picture) through the <code>openid</code>,{" "}
+            <code>userinfo.email</code>, and <code>userinfo.profile</code> permissions.
+            SAGA does not store the Google profile picture and does not create a SAGA
+            account from a Google sign-in.
+          </li>
+          <li>
             <strong>Optional Google Chat connection details:</strong> when a teacher
-            chooses to connect Google, the service may process the teacher's Google
-            account identifier and email, approved OAuth permissions, and encrypted
-            access/refresh tokens used by the class-chat integration.
+            chooses to connect Google, the service processes the teacher's Google
+            account identifier and verified email, approved OAuth permissions, and
+            encrypted access/refresh tokens. For roster synchronization, it also
+            processes the verified email addresses of students enrolled in the linked
+            class and the Google membership identifiers and statuses needed to track
+            invitations and removals.
+          </li>
+          <li>
+            <strong>Optional Google Drive Learning connection details:</strong> when
+            a teacher separately connects Drive, SAGA processes the verified Google
+            account email, the approved <code>drive.file</code> permission, encrypted
+            access and refresh tokens, Drive file identifiers and links, upload
+            metadata, and the verified email addresses of enrolled students who are
+            granted reader access to a SAGA-created class attachment.
           </li>
         </ul>
 
@@ -139,7 +159,7 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
           <li>record attendance, assessments, submissions, scores, grade calculations, and teacher feedback;</li>
           <li>show students the class content and results that their school or teacher makes available to them;</li>
           <li>send verification, invitation, account-recovery, and necessary service emails;</li>
-          <li>operate optional class integrations requested by a teacher, including Google Chat;</li>
+          <li>operate optional class integrations requested by a teacher, including Google Chat and Google Drive Learning uploads;</li>
           <li>maintain system security, investigate suspected misuse, troubleshoot errors, and keep appropriate audit records; and</li>
           <li>meet applicable legal, regulatory, school-record, and service-administration requirements.</li>
         </ul>
@@ -150,48 +170,113 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
           for unrelated processing.
         </p>
 
-        <h2>4. Google sign-in and Google Chat integration</h2>
+        <h2>4. Google Sign-In and Google Chat integration</h2>
         <p>
-          Google Chat is an optional teacher-enabled integration; it is not required
-          for ordinary grade-portal use. When a teacher connects a Google account, the
-          Google authorization screen identifies the permissions requested. Depending
-          on the enabled features, those permissions allow SAGA Portal to identify the
-          connected Google account and to read or create Chat spaces, manage
-          memberships in those spaces, and create Chat messages for class workflows.
+          <strong>Google Sign-In (optional).</strong> A teacher or student may sign in
+          to an existing SAGA account with Google instead of a password. Google&apos;s
+          authorization screen requests <code>openid</code>, <code>userinfo.email</code>,
+          and <code>userinfo.profile</code>. SAGA uses the verified email address to find
+          the matching SAGA account in the selected school, and uses the Google name and
+          picture only to show which Google account is signing in. This request does not
+          grant access to Google Chat or Google Drive and stores no Google access or
+          refresh token.
         </p>
         <p>
-          The service uses the approved Google permissions for the class-chat
-          integration. It does not request Gmail mailbox access or Google Drive file
-          content access through this Chat connection. Google access and refresh
-          tokens stored by the application are encrypted. A teacher can disconnect
-          the integration through the available account controls or revoke the
-          application's access through their Google Account settings.
+          Google Chat is an optional teacher-enabled class tool. It is not required
+          to use SAGA's gradebook, attendance, learning activities, or student portal.
+          A teacher initiates the connection and approves the permissions on Google's
+          authorization screen. SAGA uses the following Google Chat permissions only
+          for the class-space workflow:
+        </p>
+        <ul>
+          <li>
+            <strong><code>chat.spaces.readonly</code>:</strong> list and view the
+            teacher's available Google Chat Spaces so the teacher can select and link
+            an existing Space to a SAGA class.
+          </li>
+          <li>
+            <strong><code>chat.spaces.create</code>:</strong> create a dedicated
+            Google Chat Space for a class when the teacher chooses that option.
+          </li>
+          <li>
+            <strong><code>chat.memberships</code>:</strong> invite verified students
+            enrolled in the linked class, confirm existing memberships, and remove a
+            student's tracked membership when the student is removed from that class.
+          </li>
+          <li>
+            <strong><code>chat.messages.create</code>:</strong> send a class
+            announcement written and submitted by the teacher to the linked Space.
+          </li>
+        </ul>
+        <p>
+          SAGA does not use this connection to read Google Chat message history or
+          conversations. Announcement text is sent to the selected Space; SAGA does
+          not provide a Chat message archive. The integration does not request access
+          to Gmail mailbox content or Google Drive file content.
         </p>
         <p>
-          Students may be invited to a connected class Chat space when the teacher
-          enables the integration and the student is enrolled. Google then processes
-          the relevant account and Chat activity under Google's own terms and privacy
-          information.
+          To operate the integration, SAGA processes the connecting teacher's Google
+          account identifier and verified email, the approved permission list, and
+          encrypted access and refresh tokens. It also processes the verified email
+          addresses of students enrolled in the connected class and the Google
+          membership identifiers and statuses needed to track invitations and
+          removals. Google OAuth tokens are encrypted by the application before
+          storage and are used only to make the Google Chat API requests described
+          above.
+        </p>
+        <p>
+          A teacher can disconnect Google from the class integration controls. This
+          deletes the stored Google connection and encrypted tokens from SAGA; it
+          does not delete the Google Chat Space or automatically erase existing
+          Google Chat memberships. The teacher can also revoke SAGA's access from
+          their Google Account security settings. Google separately processes Chat
+          content and membership activity under its own terms and privacy notices.
         </p>
 
         <h2>5. Assignments, uploaded files, and Google Drive links</h2>
         <p>
-          For assignment submissions, files up to 5 MB per file may be uploaded
-          directly to the service's configured Cloudflare R2 object storage. The
-          service stores file details such as the name, size, type, storage reference,
-          and submission relationship. R2 file links use the configured file domain;
-          anyone who obtains a publicly accessible file URL may be able to open that
-          file. Do not upload confidential or highly sensitive material unless your
-          school has approved that storage and sharing arrangement.
+          Teachers and students may separately connect Google Drive from their respective
+          Learning or assignment workspaces. Each teacher or student has an independent
+          OAuth connection record using Google&apos;s <code>drive.file</code> permission.
+          This is not Google Sign-In and does not change how users sign in to SAGA.
+          Google Chat authorization and credentials remain separate.
         </p>
         <p>
-          For larger files, a student may provide a Google Drive share link instead
-          of uploading the file to SAGA Portal. In that case, the file remains in
-          Google Drive and SAGA Portal stores the supplied link and related submission
-          details. Access to the file is controlled by the sharing permissions set
-          in Google Drive. Students and teachers should check that the intended
-          recipient has the correct access and that the link is not broader than
-          necessary.
+          Files up to 3 MB use private Cloudflare R2 storage. Larger files of any file
+          type are uploaded directly to the connected user&apos;s own Google Drive, subject
+          to Google&apos;s 5 TB per-file limit, available storage, and account upload quotas.
+          SAGA verifies that the file was created for the signed-in teacher/class or
+          student/assignment, stores the file identifier, share URL, and basic metadata,
+          then automatically creates an <strong>Anyone with the link · Viewer</strong>
+          permission. Anyone who obtains that URL can view or download the file without
+          signing in, not just the class members. Students and teachers may also add
+          HTTPS share/download links from supported external storage services without
+          uploading a local copy.
+        </p>
+        <p>
+          The <code>drive.file</code> grant is limited to files created through the SAGA
+          upload workflow; it does not list or read unrelated files in the user&apos;s Drive.
+          SAGA encrypts Drive tokens before storage. Anyone-with-the-link sharing makes
+          uploaded files accessible to people beyond the class if a URL is forwarded,
+          and a school or organization policy may block public links. Do not upload
+          confidential or restricted materials through this public-link workflow.
+          Removing an attachment or disconnecting Drive does not delete the original
+          Drive file or revoke its public permission; the person who connected that
+          Drive account remains responsible for reviewing and removing sharing
+          permissions directly in Google Drive when appropriate.
+        </p>
+
+        <p>
+          Assignment submissions follow the same storage policy. Files up to and including
+          3 MB are stored in private Cloudflare R2 and downloaded through SAGA&apos;s
+          authenticated access checks. Files larger than 3 MB are uploaded directly
+          to the student&apos;s separately connected Google Drive, then shared using
+          <strong>Anyone with the link · Viewer</strong> so the teacher can open the submission.
+          Anyone who obtains that Drive URL can view or download the file; this is not
+          limited to the teacher or classmates. Students may also add supported HTTPS
+          share/download links from other storage providers. SAGA validates the
+          provider host but cannot verify external sharing permissions; students must
+          make sure their teacher can access the link.
         </p>
 
         <h2>6. Who may receive or access information</h2>
@@ -212,10 +297,10 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
             transactional emails.
           </li>
           <li>
-            <strong>Connected services:</strong> Google receives information required
-            for a teacher-authorized Google Chat integration. Google Drive receives
-            files that users independently choose to upload there and controls access
-            to those files through its own sharing settings.
+            <strong>Connected services:</strong> Google receives information required for separately authorized Google Chat and
+            Google Drive integrations. Drive receives files that teachers upload through Learning and files that students
+            upload for assignment submissions. SAGA applies the Anyone with the link · Viewer
+            permission requested by the corresponding workspace.
           </li>
           <li>
             <strong>Legal and safety disclosures:</strong> information may be
@@ -233,6 +318,21 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
         <p>
           SAGA Portal is not designed to sell personal information or use student
           education records for targeted advertising.
+        </p>
+        <p>
+          <strong>Google API Services User Data Policy.</strong> SAGA Portal&apos;s use and
+          transfer to any other app of information received from Google APIs will adhere
+          to the{" "}
+          <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noreferrer">
+            Google API Services User Data Policy
+          </a>
+          , including the Limited Use requirements. Information obtained through Google
+          permissions is used only to provide the user-facing features described in this
+          notice, is not used for advertising, is not sold or transferred to third
+          parties except as needed to provide those features, to comply with law, or to
+          protect the security of the service, and is not read by people unless the user
+          gives consent, it is needed for security or support of a specific request, or
+          the law requires it.
         </p>
 
         <h2>7. Storage location and international processing</h2>

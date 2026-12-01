@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { ChangeEvent } from "react";
 import {
   createEmptyLesson,
@@ -19,6 +19,8 @@ import { WorkspacePreviewNotice } from "./AddActivityModal";
 import styles from "./lms-workspace.module.css";
 
 type EditorTab = "CONTENT" | "MEDIA" | "ATTACHMENTS" | "ACCESS";
+
+const R2_MAX_LESSON_FILE_SIZE = 3 * 1024 * 1024;
 
 function safeVideoEmbed(media: LessonMediaConfig | null) {
   if (!media?.sourceUrl) return "";
@@ -112,19 +114,115 @@ export function LessonMediaEmbedder({
 export function LessonAttachmentUploader({
   classId,
   attachments,
-  onChange
+  onChange,
+  uploadScope = "LESSON"
 }: {
   classId: string;
   attachments: LessonAttachment[];
   onChange: (files: LessonAttachment[]) => void;
+  uploadScope?: "LESSON" | "ACTIVITY";
 }) {
   const [uploading, setUploading] = useState(false);
   const [dialog, setDialog] = useState<string | null>(null);
+  const [driveConnection, setDriveConnection] = useState<{ connected: boolean; googleEmail?: string } | null>(null);
+  const [driveBusy, setDriveBusy] = useState(false);
+  const [driveRequired, setDriveRequired] = useState(false);
+  const popupRef = useRef<Window | null>(null);
+
+  useEffect(() => {
+    const refreshConnection = async () => {
+      try {
+        const response = await fetch("/api/teacher/google-drive/connection", { cache: "no-store" });
+        const data = await response.json().catch(() => null) as {
+          connected?: boolean;
+          connection?: { googleEmail?: string } | null;
+        } | null;
+        if (response.ok && data) {
+          setDriveConnection({
+            connected: Boolean(data.connected),
+            googleEmail: data.connection?.googleEmail
+          });
+          if (data.connected) setDriveRequired(false);
+        }
+      } catch {
+        setDriveConnection({ connected: false });
+      }
+    };
+    const onMessage = (event: MessageEvent) => {
+      const expectedOrigin = process.env.NEXT_PUBLIC_APP_URL ? new URL(process.env.NEXT_PUBLIC_APP_URL).origin : window.location.origin;
+      if (event.origin !== expectedOrigin || event.source !== popupRef.current || event.data?.type !== "SAGA_GOOGLE_DRIVE_OAUTH") return;
+      popupRef.current = null;
+      setDriveBusy(false);
+      if (event.data.status === "connected") {
+        void refreshConnection();
+      } else {
+        setDialog("Google Drive authorization was not completed. Check the Google account and try connecting again.");
+      }
+    };
+    window.addEventListener("message", onMessage);
+    void refreshConnection();
+    return () => window.removeEventListener("message", onMessage);
+  }, []);
+
+  const connectDrive = () => {
+    const popup = window.open(
+      "/api/teacher/google-drive/connect",
+      "saga-google-drive-oauth",
+      "popup,width=620,height=760"
+    );
+    if (!popup) {
+      setDialog("Your browser blocked the Google authorization popup. Allow popups for SAGA Portal, then try again.");
+      return;
+    }
+    popupRef.current = popup;
+    setDriveBusy(true);
+  };
+
+  const disconnectDrive = async () => {
+    if (!window.confirm("Disconnect Google Drive from SAGA? Files already uploaded and their Drive sharing permissions will remain in your Google Drive.")) return;
+    setDriveBusy(true);
+    try {
+      const response = await fetch("/api/teacher/google-drive/connection", { method: "DELETE" });
+      const data = await response.json().catch(() => null) as { error?: string } | null;
+      if (!response.ok) throw new Error(data?.error || "Could not disconnect Google Drive.");
+      setDriveConnection({ connected: false });
+    } catch (cause) {
+      setDialog(cause instanceof Error ? cause.message : "Could not disconnect Google Drive.");
+    } finally {
+      setDriveBusy(false);
+    }
+  };
+
+  const addExternalLink = () => {
+    if (attachments.length >= 40) {
+      setDialog("A lesson can contain up to 40 attachments. Remove one before adding another link.");
+      return;
+    }
+    onChange([...attachments, {
+      id: crypto.randomUUID(),
+      name: "External download",
+      url: "",
+      fileType: "application/octet-stream",
+      sizeBytes: 0,
+      extension: "link",
+      storageProvider: "EXTERNAL_LINK"
+    }]);
+  };
 
   const addFiles = async (event: ChangeEvent<HTMLInputElement>) => {
     const selected = Array.from(event.currentTarget.files ?? []);
     event.currentTarget.value = "";
     if (!selected.length || uploading) return;
+    if (attachments.length + selected.length > 40) {
+      setDialog("A learning item can contain up to 40 attachments. Remove an attachment before adding more files.");
+      return;
+    }
+    if (selected.some(file => file.size > R2_MAX_LESSON_FILE_SIZE) && !driveConnection?.connected) {
+      setDriveRequired(true);
+      setDialog("At least one selected file is larger than 3 MB. Connect your Google Drive account, then select the file again to upload it. Files up to 3 MB can still use private R2 storage.");
+      return;
+    }
+    setDriveRequired(false);
     setUploading(true);
     const next: LessonAttachment[] = [];
     try {
@@ -139,14 +237,77 @@ export function LessonAttachmentUploader({
           sizeBytes: file.size,
           extension
         };
-        if (file.size > 5 * 1024 * 1024) {
-          next.push({ ...base, storageProvider: "GOOGLE_DRIVE" });
+
+        if (file.size > R2_MAX_LESSON_FILE_SIZE) {
+          if (!driveConnection?.connected) {
+            throw new Error("Connect Google Drive below before uploading lesson files larger than 3 MB.");
+          }
+          const sessionResponse = await fetch(
+            uploadScope === "ACTIVITY" ? "/api/teacher/activities/drive-upload-session" :
+              "/api/lms/classes/" + encodeURIComponent(classId) + "/drive-upload-session",
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(uploadScope === "ACTIVITY"
+                ? { subjectId: classId, fileName: file.name, fileType, fileSize: file.size }
+                : { fileName: file.name, fileType, fileSize: file.size }),
+              cache: "no-store"
+            }
+          );
+          const session = await sessionResponse.json().catch(() => null) as {
+            uploadUrl?: string; fileName?: string; error?: string
+          } | null;
+          if (!sessionResponse.ok || !session?.uploadUrl) {
+            throw new Error(session?.error || "Could not prepare the Google Drive upload.");
+          }
+
+          const uploaded = await fetch(session.uploadUrl, {
+            method: "PUT",
+            body: file
+          });
+          const uploadedFile = await uploaded.json().catch(() => null) as { id?: string } | null;
+          if (!uploaded.ok || !uploadedFile?.id) {
+            throw new Error("Google Drive did not complete the upload for " + file.name + ".");
+          }
+
+          const finalizeResponse = await fetch(
+            uploadScope === "ACTIVITY" ? "/api/teacher/activities/drive-attachment" :
+              "/api/lms/classes/" + encodeURIComponent(classId) + "/drive-attachment",
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(uploadScope === "ACTIVITY"
+                ? { subjectId: classId, fileId: uploadedFile.id }
+                : { fileId: uploadedFile.id }),
+              cache: "no-store"
+            }
+          );
+          const finalized = await finalizeResponse.json().catch(() => null) as {
+            id?: string; name?: string; url?: string; driveFileId?: string;
+            fileType?: string; sizeBytes?: number; error?: string
+          } | null;
+          if (!finalizeResponse.ok || !finalized?.driveFileId || !finalized.url) {
+            throw new Error(finalized?.error || "Google Drive uploaded the file, but SAGA could not verify and create its public share link.");
+          }
+          next.push({
+            ...base,
+            name: finalized.name ?? session.fileName ?? base.name,
+            url: finalized.url,
+            fileType: finalized.fileType ?? fileType,
+            sizeBytes: finalized.sizeBytes ?? file.size,
+            driveFileId: finalized.driveFileId,
+            storageProvider: "GOOGLE_DRIVE"
+          });
           continue;
         }
-        const response = await fetch("/api/lms/classes/" + encodeURIComponent(classId) + "/lesson-upload-url", {
+
+        const response = await fetch(uploadScope === "ACTIVITY" ? "/api/teacher/activities/attachment-upload-url" :
+          "/api/lms/classes/" + encodeURIComponent(classId) + "/lesson-upload-url", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ fileName: file.name, fileType, fileSize: file.size }),
+          body: JSON.stringify(uploadScope === "ACTIVITY"
+            ? { subjectId: classId, fileName: file.name, fileType, fileSize: file.size }
+            : { fileName: file.name, fileType, fileSize: file.size }),
           cache: "no-store"
         });
         const data = await response.json().catch(() => null) as {
@@ -180,25 +341,73 @@ export function LessonAttachmentUploader({
 
   return (
     <section className="lms-studio-card d-grid gap-3">
-      <div><p className="lms-eyebrow mb-1">SUPPLEMENTARY MATERIAL</p><h4 className="h6 mb-0">Attachments and downloads</h4>
-        <small className="text-secondary">Files up to 5 MB upload directly to private R2 storage. Larger files use a Google Drive share link.</small></div>
+      <div>
+        <p className="lms-eyebrow mb-1">SUPPLEMENTARY MATERIAL</p>
+        <h4 className="h6 mb-0">Attachments and downloads</h4>
+        <small className="text-secondary">
+          Files up to 3 MB use private R2 storage. Larger files of any file type upload to your connected Google Drive (subject to Google&apos;s 5 TB per-file limit and account quotas).
+        </small>
+      </div>
+      <div className="d-flex flex-wrap align-items-center gap-2">
+        {driveConnection?.connected
+          ? <>
+              <span className="small">Google Drive connected as <strong>{driveConnection.googleEmail || "Google account"}</strong></span>
+              <button type="button" className="btn btn-outline-secondary btn-sm" onClick={connectDrive} disabled={driveBusy || uploading}>Reconnect Drive</button>
+              <button type="button" className="btn btn-outline-danger btn-sm" onClick={() => void disconnectDrive()} disabled={driveBusy || uploading}>Disconnect Drive</button>
+            </>
+          : <>
+              <button type="button" className="btn btn-outline-primary btn-sm" onClick={connectDrive} disabled={driveBusy || uploading}>
+                {driveBusy ? "Waiting for Google…" : "Connect Google Drive"}
+              </button>
+              <span className="small text-secondary">Files larger than 3 MB require this separate Drive connection. Google Chat remains independently connected.</span>
+            </>}
+      </div>
+      {driveRequired && <div className="alert alert-warning mb-0" role="status">
+        <strong>Google Drive is required for this file.</strong> Connect your Google Drive account above, then select the file again. Files up to 3 MB can use R2 without connecting Drive.
+      </div>}
       <label className="border rounded p-4 text-center bg-light">
-        <span className="d-block fw-semibold mb-1">{uploading ? "Uploading to private storage…" : "Select files to add"}</span>
-        <span className="d-block small text-secondary mb-2">PDF, Office documents, images, ZIP, and other course files</span>
+        <span className="d-block fw-semibold mb-1">{uploading ? "Uploading lesson attachments…" : "Select files to add"}</span>
+        <span className="d-block small text-secondary mb-2">Files up to 3 MB use R2. Larger files upload to Drive after you connect your account.</span>
         <input className="form-control" type="file" multiple onChange={event => void addFiles(event)} disabled={uploading} />
       </label>
-      {uploading && <p className="small text-secondary mb-0" role="status">Uploading directly to private R2. Keep this window open until the upload finishes.</p>}
+      <div className="d-flex flex-wrap align-items-center gap-2">
+        <button type="button" className="btn btn-outline-secondary btn-sm"
+          onClick={addExternalLink} disabled={uploading || attachments.length >= 40}>
+          <span aria-hidden="true">＋</span> Add external download link
+        </button>
+        <small className="text-secondary">Have a file already stored online? Add its HTTPS share/download URL without uploading a local copy. Make sure enrolled students can open it.</small>
+      </div>
+      {uploading && <p className="small text-secondary mb-0" role="status">Uploading directly to the selected storage provider. Keep this window open until the upload finishes.</p>}
       <div className="d-grid gap-2">
         {attachments.map(file => <div className="lms-attachment-row" key={file.id}>
           <div className="min-width-0">
-            <strong className="d-block text-truncate">{file.name}</strong>
-            <small className="text-secondary">{file.extension.toUpperCase() || "FILE"} · {Math.max(1, Math.round(file.sizeBytes / 1024))} KB
-              {file.fileKey ? " · Private R2 upload complete" : file.storageProvider === "GOOGLE_DRIVE" ? " · Google Drive link required" : ""}</small>
-            {!file.fileKey && <input className="form-control form-control-sm mt-2" type="url"
-              placeholder="Google Drive file share link"
-              value={file.url} aria-label={"Google Drive file share link for " + file.name}
+            {file.storageProvider === "EXTERNAL_LINK" && !file.fileKey && !file.driveFileId
+              ? <input className="form-control form-control-sm fw-semibold" type="text" maxLength={255}
+                  value={file.name} aria-label="External attachment display name"
+                  onChange={event => onChange(attachments.map(item => item.id === file.id
+                    ? { ...item, name: event.target.value } : item))} />
+              : <strong className="d-block text-truncate">{file.name}</strong>}
+            <small className="text-secondary">
+              {file.sizeBytes > 0 ? ((file.extension || "").toUpperCase() || "FILE") + " · " + Math.max(1, Math.round(file.sizeBytes / 1024)) + " KB" : "External link · no local upload"}
+              {file.fileKey ? " · Private R2 upload complete" : file.driveFileId ? " · Google Drive upload · Anyone with link" : file.storageProvider === "GOOGLE_DRIVE" ? " · Google Drive share link" : ""}
+            </small>
+            <label className="form-label small text-secondary mt-2 mb-1">
+              Google Drive Link / external download link
+            </label>
+            <input className="form-control form-control-sm" type="url"
+              placeholder="Shared link (Google Drive, OneDrive, Dropbox, Box, MEGA, etc.)"
+              value={file.url} aria-label={"Shared download link for " + file.name}
               onChange={event => onChange(attachments.map(item => item.id === file.id
-                ? { ...item, url: event.target.value, storageProvider: "GOOGLE_DRIVE" } : item))} />}
+                ? {
+                    ...item,
+                    url: event.target.value,
+                    fileKey: null,
+                    driveFileId: null,
+                    storageProvider: "EXTERNAL_LINK"
+                  } : item))} />
+            {file.driveFileId && <small className="text-success d-block mt-1">
+              Automatically shared in Google Drive as “Anyone with the link · Viewer”. Replace the link above only when using another storage provider.
+            </small>}
           </div>
           <button type="button" className="btn btn-sm btn-outline-danger"
             disabled={uploading} onClick={() => onChange(attachments.filter(item => item.id !== file.id))}>Remove</button>
@@ -261,8 +470,8 @@ export function LessonEditorWorkspace({
     if (lesson.attachments.some(file => !file.fileKey && !file.url.trim())) {
       setDialog({
         variant: "error",
-        title: "Lesson attachment needs a Drive link",
-        message: "Complete the Google Drive share link for each file larger than 5 MB before saving the lesson."
+        title: "Lesson attachment link is missing",
+        message: "Complete the upload or provide an HTTPS download link from Google Drive or another supported file-storage service before saving the lesson."
       });
       return;
     }

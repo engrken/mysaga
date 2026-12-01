@@ -1,8 +1,8 @@
-# Private Cloudflare R2 storage for SAGA assignment submissions
+# Private Cloudflare R2 storage for SAGA Learning and assignment files
 
 ## 1. Create a private bucket and scoped access key
 
-Use the existing dedicated Cloudflare R2 bucket for assignment attachments. The SAGA code release changes new assignment downloads to authenticated, short-lived links. If the bucket currently has a public \`r2.dev\` URL or public custom domain, keep that setting unchanged until the new Production release is deployed and the authenticated download flow has passed a smoke test. Then disable public access as described in Section 4; do not leave public access enabled after cutover.
+Use the existing dedicated Cloudflare R2 bucket for private Learning materials and assignment attachments. The SAGA code release changes new assignment downloads to authenticated, short-lived links. If the bucket currently has a public \`r2.dev\` URL or public custom domain, keep that setting unchanged until the new Production release is deployed and the authenticated download flow has passed a smoke test. Then disable public access as described in Section 4; do not leave public access enabled after cutover.
 
 Create an R2 API token scoped only to this bucket with **Object Read** and **Object Write** permissions. **Object Delete** is recommended so replacing a submission also removes its previous objects; without it, obsolete objects remain in the bucket for manual cleanup. Keep the Access Key ID and Secret Access Key server-side only.
 
@@ -41,10 +41,12 @@ Add the exact Vercel Preview hostname when testing from a Preview URL. The brows
 
 ## 3. Per-file upload policy
 
-- **5 MB or smaller:** upload directly from the student's browser to private R2. Any browser file type is accepted, and there is no application-level attachment-count limit. The 5 MB cap applies to each file individually, not the combined submission size.
-- **Above 5 MB:** SAGA does not upload the file to R2. The student uploads it to Google Drive and attaches its HTTPS file share link. The teacher must have permission to open the file.
-- Students can mix small R2 files and larger Google Drive links in one submission.
-- Each submission is stored as one row with a related attachment record per file/link. Resubmission replaces the attachment list for that submission.
+- **3 MB or smaller:** files upload directly from the teacher's or student's browser to private R2. Any browser file type is accepted. The 3 MB cap applies per file, not to the combined attachment set.
+- **Larger than 3 MB:** SAGA starts a Google Drive resumable upload session. Teachers upload class Learning materials to their connected teacher Drive; students upload assignment files to their separately connected student Drive. Each file can be up to Google's documented 5 TB per-file maximum, subject to account storage, quotas, and Workspace policy.
+- After SAGA verifies the file's school/class/teacher or school/student/assignment metadata, it creates an **Anyone with the link · Viewer** permission and stores the generated share URL. Anyone who obtains the URL can view or download it; do not use this public-link workflow for confidential or restricted content.
+- Teachers and students can also add link-only attachments from supported HTTPS file-storage hosts without uploading a local copy. SAGA checks the provider host but cannot verify external sharing permissions.
+- Teacher Assignment and Resource materials are stored as activity attachments; lesson materials use lesson attachment records. Student submissions store one related attachment record per file/link. Resubmission replaces the attachment list for that submission.
+- A learning item or submission can contain up to 40 attachments.
 
 ## 4. Download authorization and privacy
 
@@ -56,8 +58,8 @@ Existing R2 object keys remain usable through the authenticated endpoint, includ
 
 ## 5. Upload flow
 
-1. The authenticated student requests a presigned PUT URL for each selected file of 5 MB or less.
-2. The browser uploads each file directly to private R2. File bytes do not pass through a Next.js route or Server Action.
-3. Larger files are represented by Google Drive share links and never pass through Vercel or R2.
-4. The browser posts only text and attachment metadata to \`/api/submissions\`. The server verifies each R2 object with HeadObject before saving the attachment record.
-5. When a teacher or the owning student opens an R2 attachment, SAGA authorizes the database record and returns a three-minute signed download redirect.
+1. The authenticated teacher or student requests a presigned PUT URL for each selected file of 3 MB or less; larger files use the corresponding teacher or student Google Drive connection.
+2. The browser uploads each small file directly to private R2. File bytes do not pass through a Next.js route or Server Action.
+3. For large files, the browser uploads directly to the Drive resumable session, then asks SAGA to verify the file's owner/class/assignment metadata and set its Viewer share permission.
+4. The browser posts only submission text and attachment metadata to the submissions API, or activity metadata to the teacher activity API. SAGA verifies R2 objects with HeadObject and verifies managed Drive files before saving attachment records.
+5. When a student opens an R2 class material or an owner/teacher opens an R2 submission, SAGA authorizes the database record and returns a three-minute signed download redirect.

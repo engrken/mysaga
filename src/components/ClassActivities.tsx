@@ -12,6 +12,7 @@ import { AssignmentEditorWorkspace } from "@/components/lms/AssignmentEditorWork
 import { ResourceEditorWorkspace } from "@/components/lms/ResourceEditorWorkspace";
 import { ActivityListItem } from "@/components/lms/ActivityListItem";
 import type { ActivityStudioDraft } from "@/components/lms/ActivityStudioWorkspace";
+import type { LessonAttachment } from "@/lib/lms-workspace";
 import { LmsStudentActivities } from "@/components/lms/LmsStudentActivities";
 import {
   DEFAULT_QUIZ_SETTINGS,
@@ -31,7 +32,7 @@ type Attachment = { pathname: string; filename: string; contentType: string; siz
 type InlineQuestion = { type: QuestionType; prompt: string; choices: string; answer: string; answerText: string; points: string };
 type Question = { id: string; type: QuestionType; prompt: string; options: string[]; answer?: number; answerText?: string; points: number };
 type BankQuestionItem = Pick<Question, "id" | "prompt" | "type" | "points"> & { topic: string | null };
-type StorageProvider = "GOOGLE_DRIVE" | "CLOUDFLARE_R2";
+type StorageProvider = "GOOGLE_DRIVE" | "CLOUDFLARE_R2" | "EXTERNAL_LINK";
 type SubmissionAttachment = { id: string; storageProvider: StorageProvider;
   fileUrl: string | null; fileName: string; fileSize: number; mimeType: string; createdAt: string };
 type Submission = { id: string; text: string | null; driveUrl: string | null; files?: Attachment[];
@@ -144,7 +145,7 @@ type LmsManualGradingTarget = {
 type Activity = {
   id: string; title: string; kind: "QUIZ" | "ASSIGNMENT" | "RESOURCE" | "LESSON"; topic?: string | null;
   instructions: string; maxScore: number; status: "DRAFT" | "OPEN" | "CLOSED"; practice: boolean;
-  dueAt: string | null; publishAt?: string | null; availableAt?: string | null; materialUrl?: string | null; categoryId?: string | null;
+  dueAt: string | null; publishAt?: string | null; availableAt?: string | null; materialUrl?: string | null; attachments?: LessonAttachment[]; categoryId?: string | null;
   itemWeight?: number | null; questions?: Question[]; lessonPages?: LessonPage[];
   timeLimitMinutes?: number | null; attemptsAllowed?: number; gradingMethod?: string; releaseGrade?: boolean;
   releaseAnswers?: boolean; attempts?: { id: string; attemptNumber: number; startedAt: string;
@@ -172,7 +173,7 @@ async function request(url: string, body?: unknown, signal?: AbortSignal) {
 
 const baseDraft = {
   kind: "ASSIGNMENT" as Activity["kind"], title: "", topic: "", instructions: "", practice: false,
-  categoryId: "", due: "", opens: "", materialUrl: "", maxScore: "20", itemWeight: "", questionIds: [] as string[],
+  categoryId: "", due: "", opens: "", materialUrl: "", attachments: [] as LessonAttachment[], maxScore: "20", itemWeight: "", questionIds: [] as string[],
   inline: [] as InlineQuestion[], timeLimitMinutes: "", attemptsAllowed: "1", gradingMethod: "HIGHEST",
   releaseGrade: true, releaseAnswers: false,
   lessonPages: [{ id: "page-1", title: "Introduction", content: "<p></p>", nextPageId: null, branches: [] }] as LessonPage[]
@@ -386,7 +387,7 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
       kind: activity.kind, title: activity.title, topic: activity.topic ?? "", instructions: activity.instructions, practice: activity.practice,
       categoryId: activity.categoryId || "", due: dateInput(activity.dueAt), maxScore: String(activity.maxScore || 20),
       itemWeight: activity.itemWeight?.toString() ?? "", questionIds: bankIds,
-      materialUrl: activity.materialUrl ?? "", opens: dateInput(activity.availableAt),
+      materialUrl: activity.materialUrl ?? "", attachments: activity.attachments ?? [], opens: dateInput(activity.availableAt),
       inline: questions.filter(item => item.id.startsWith("inline-")).map(item => ({
         type: item.type ?? (item.options.join("|") === "True|False" ? "TRUE_FALSE" : "MULTIPLE_CHOICE"),
         prompt: item.prompt, choices: item.options.join("\n"),
@@ -590,6 +591,7 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
         itemWeight: draft.kind === "ASSIGNMENT" && !value.practice && value.itemWeight
           ? Number(value.itemWeight) : null,
         materialUrl: value.materialUrl.trim() || null,
+        attachments: value.attachments,
         availableAt: value.opens ? new Date(`${value.opens}:00+08:00`).toISOString() : null,
         questionIds: [],
         inlineQuestions: [],
@@ -732,6 +734,7 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
       maxScore: draft.kind === "QUIZ" ? 1 : Number(draft.maxScore),
       itemWeight: draft.practice || !draft.itemWeight ? null : Number(draft.itemWeight),
       materialUrl: draft.kind !== "QUIZ" ? draft.materialUrl.trim() || null : null,
+      attachments: draft.kind !== "QUIZ" ? draft.attachments : [],
       availableAt: draft.opens ? new Date(`${draft.opens}:00+08:00`).toISOString() : null,
       questionIds: draft.kind === "QUIZ" && useBank ? draft.questionIds : [],
       inlineQuestions, timeLimitMinutes: draft.kind === "QUIZ" && draft.timeLimitMinutes ? Number(draft.timeLimitMinutes) : null,
@@ -883,6 +886,7 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
       />}
       {draft.kind === "ASSIGNMENT" && assignmentStudioOpen && <AssignmentEditorWorkspace
         key="assignment-studio"
+        subjectId={subjectId}
         draft={draft}
         categories={categories}
         isEditing={Boolean(editing)}
@@ -894,6 +898,7 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
       />}
       {draft.kind === "RESOURCE" && resourceStudioOpen && <ResourceEditorWorkspace
         key="resource-studio"
+        subjectId={subjectId}
         draft={draft}
         categories={categories}
         isEditing={Boolean(editing)}
@@ -1617,7 +1622,11 @@ export function StudentActivities({ readOnly, subjectId, academicYear, term }: {
       <p className="small text-secondary">{active.subject?.code} · {activityLabels[active.kind]}{active.kind !== "RESOURCE" && active.kind !== "LESSON" ? " · " + active.maxScore + " points" + (active.practice ? " · Practice" : "") : ""}</p>
       {active.dueAt && <p className="small text-secondary">Deadline: {formatDate(active.dueAt)} Manila time</p>}
       {active.instructions && <div className="lesson-content" dangerouslySetInnerHTML={{ __html: active.instructions }} />}
-      {active.materialUrl && <p><a href={active.materialUrl} target="_blank" rel="noreferrer">Open learning material in Google Drive</a></p>}
+      {active.materialUrl && <p><a href={active.materialUrl} target="_blank" rel="noreferrer">Open learning material</a></p>}
+      {active.attachments?.map(file => <p key={file.id} className="text-break">
+        <a href={file.url || "#"} target="_blank" rel="noreferrer">{file.name}</a>
+        <small className="text-secondary"> · {file.extension?.toUpperCase() || "FILE"}</small>
+      </p>)}
       {featureReadOnly && <p className="alert alert-info" role="status">Beta preview · this learning item is read-only. Submitting work and changing answers are disabled.</p>}
       {active.kind === "LESSON" && active.lessonPages?.length ? (() => {
         const page = active.lessonPages.find(item => item.id === lessonPageId) ?? active.lessonPages[0];
@@ -1664,7 +1673,7 @@ export function StudentActivities({ readOnly, subjectId, academicYear, term }: {
         {active.submission.text && <p style={{ whiteSpace: "pre-wrap" }}>{active.submission.text}</p>}
         {active.submission.attachments?.map(file => <p key={file.id} className="text-break">
           <a href={file.storageProvider === "CLOUDFLARE_R2" ? "/api/submissions/download?attachmentId=" + encodeURIComponent(file.id) : file.fileUrl || "#"} target="_blank" rel="noreferrer">
-            {file.storageProvider === "GOOGLE_DRIVE" ? "Open Google Drive" : "Download securely"} · {file.fileName}
+            {file.storageProvider === "GOOGLE_DRIVE" ? "Open Google Drive" : file.storageProvider === "EXTERNAL_LINK" ? "Open shared link" : "Download securely"} · {file.fileName}
           </a> <small className="text-secondary">({(file.fileSize / (1024 * 1024)).toFixed(2)} MB)</small>
         </p>)}
         {active.submission.fileName && (active.submission.fileUrl || active.submission.storageProvider === "CLOUDFLARE_R2") && <p>

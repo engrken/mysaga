@@ -70,6 +70,7 @@ export async function GET(request: Request) {
       maxScore: true, practice: true, dueAt: true, timeLimitMinutes: true, attemptsAllowed: true,
       releaseGrade: true, releaseAnswers: true,
       ...(activityId ? { questions: true, instructions: true, materialUrl: true, lessonPages: true } : {}),
+      attachments: { select: { id: true, storageProvider: true, fileUrl: true, fileName: true, fileSize: true, mimeType: true } },
       submissions: { where: { enrollmentId: { in: enrollmentIds } },
         select: { id: true, text: true, driveUrl: true, files: true, storageProvider: true, fileUrl: true,
           fileName: true, fileSize: true, mimeType: true, offline: true, submittedAt: true,
@@ -87,7 +88,7 @@ export async function GET(request: Request) {
     }) : Promise.resolve(null)
   ]);
   if (activityId && !rows.length) return error("Activity not found.", 404);
-  const activities = rows.map(({ submissions, quizAttempts, questions, lessonPages, ...row }) => {
+  const activities = rows.map(({ submissions, quizAttempts, questions, lessonPages, attachments, ...row }) => {
     const enrollment = enrollmentByClass.get(row.subjectId)!;
     const subject = enrollment.subject;
     const submission = submissions[0];
@@ -99,6 +100,17 @@ export async function GET(request: Request) {
     }));
     return {
       ...row, subject,
+      attachments: attachments.map(file => ({
+        id: file.id,
+        name: file.fileName,
+        url: file.storageProvider === "CLOUDFLARE_R2"
+          ? "/api/activities/materials/download?attachmentId=" + encodeURIComponent(file.id)
+          : file.fileUrl ?? "",
+        storageProvider: file.storageProvider,
+        fileType: file.mimeType,
+        sizeBytes: Number(file.fileSize),
+        extension: file.fileName.split(".").pop()?.toLowerCase() ?? ""
+      })),
       instructions: typeof row.instructions === "string" ? sanitizeLessonHtml(row.instructions) : "",
       questions: activityId && row.kind === "QUIZ" && questions
         ? quizSnapshotSchema.parse(questions).map(question => ({

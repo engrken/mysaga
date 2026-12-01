@@ -18,3 +18,40 @@ export function validDriveLink(value: string): boolean {
     return false;
   } catch { return false; }
 }
+
+
+const EXTERNAL_STORAGE_HOSTS = [
+  "drive.google.com",
+  "docs.google.com",
+  "onedrive.live.com",
+  "1drv.ms",
+  "sharepoint.com",
+  "dropbox.com",
+  "dropboxusercontent.com",
+  "box.com",
+  "mega.nz",
+  "mega.co.nz",
+  "mediafire.com",
+  "pcloud.com",
+  "icloud.com",
+  "wetransfer.com"
+];
+
+function matchesStorageHost(hostname: string, domain: string) {
+  return hostname === domain || hostname.endsWith("." + domain);
+}
+
+/**
+ * Validates HTTPS share/download destinations from common file-storage providers.
+ * This validates the host, not the provider's sharing permissions.
+ */
+export function validExternalStorageLink(value: string): boolean {
+  try {
+    const url = new URL(value.trim());
+    if (url.protocol !== "https:" || url.username || url.password || url.port) return false;
+    const host = url.hostname.toLowerCase();
+    return EXTERNAL_STORAGE_HOSTS.some(domain => matchesStorageHost(host, domain));
+  } catch {
+    return false;
+  }
+}
