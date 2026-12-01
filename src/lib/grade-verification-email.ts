@@ -59,14 +59,14 @@ export async function emailVerifiedGradeNotifications(input: {
 
   const studentNumbers = [...new Set(deliveries.map(item => item.enrollment.studentNumber).filter((value): value is string => !!value))];
   const [directory, accounts] = await Promise.all([
-    studentNumbers.length ? prisma.studentDirectory.findMany({
+    prisma.studentDirectory.findMany({
       where: { schoolId: input.schoolId, studentNumber: { in: studentNumbers } },
       select: { studentNumber: true, email: true }
-    }) : Promise.resolve([]),
-    studentNumbers.length ? prisma.user.findMany({
+    }),
+    prisma.user.findMany({
       where: { schoolId: input.schoolId, role: "STUDENT", studentNumber: { in: studentNumbers } },
       select: { studentNumber: true, email: true, emailVerifiedAt: true }
-    }) : Promise.resolve([])
+    })
   ]);
   const directoryEmailByNumber = new Map(directory.map(item => [item.studentNumber, item.email]));
   const accountByNumber = new Map(accounts.map(item => [item.studentNumber, item]));
