@@ -168,3 +168,29 @@ test("replacement creation first reconciles a stale deleted class Space", () => 
   assert.match(post, /A Google Chat Space is still linked to this class/);
   assert.match(read("src/lib/google-chat.ts"), /if \(status !== 404 && status !== 410\) throw error/);
 });
+
+
+test("a permission-denied linked Space is shown as inaccessible, not silently deleted", () => {
+  const route = read("src/app/api/teacher/google-chat/subjects/[subjectId]/space/route.ts");
+  const get = route.slice(route.indexOf("export async function GET"), route.indexOf("export async function POST"));
+  assert.match(get, /if \(status === 403\)[\s\S]*inaccessible: true/);
+  assert.match(get, /It may still exist, or this account may no longer be a member/);
+  assert.doesNotMatch(get, /googleChatSpace\.deleteMany/);
+});
+
+test("replacing an inaccessible Google Chat Space requires explicit confirmation and only unlinks SAGA", () => {
+  const route = read("src/app/api/teacher/google-chat/subjects/[subjectId]/space/route.ts");
+  const post = route.slice(route.indexOf("export async function POST"));
+  const controls = read("src/components/GoogleChatControls.tsx");
+  const confirmation = post.indexOf("replacementConfirmationRequired: true");
+  const unlink = post.indexOf("transaction.googleChatSpace.deleteMany");
+  assert.ok(confirmation >= 0 && unlink > confirmation);
+  assert.match(post, /if \(!parsed\.data\.replaceInaccessibleSpace\)/);
+  assert.match(post, /transaction\.googleChatMembershipSync\.updateMany/);
+  assert.match(post, /where: \{ subjectId \}/);
+  assert.match(controls, /window\.confirm\(/);
+  assert.match(controls, /does NOT delete the old Google Chat Space/i);
+  assert.match(controls, /Replace inaccessible Space/);
+  assert.match(controls, /spaceInaccessible/);
+});
+

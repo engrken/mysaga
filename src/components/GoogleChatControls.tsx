@@ -10,6 +10,7 @@ type SpaceOption = { name: string; displayName: string; externalUserAllowed: boo
 export default function GoogleChatControls({ subjectId }: { subjectId: string }) {
   const [connection, setConnection] = useState<Connection | null>(null);
   const [space, setSpace] = useState<Space>(null);
+  const [spaceInaccessible, setSpaceInaccessible] = useState(false);
   const [spaces, setSpaces] = useState<SpaceOption[]>([]);
   const [selectedSpaceName, setSelectedSpaceName] = useState("");
   const [announcement, setAnnouncement] = useState("");
@@ -40,7 +41,11 @@ export default function GoogleChatControls({ subjectId }: { subjectId: string })
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || "Could not verify the linked Google Chat Space.");
     setSpace(data.space ?? null);
-    if (data.deleted) {
+    setSpaceInaccessible(data.inaccessible === true);
+    if (data.inaccessible) {
+      setError("");
+      setMessage(data.error || "This Google account can no longer access the linked Space. You can explicitly replace the SAGA link.");
+    } else if (data.deleted) {
       setError("");
       setMessage("The linked Google Chat Space was deleted or is no longer available. SAGA removed the stale link; create or link a replacement Space to resume member sync.");
     } else if (notify && data.space) {
@@ -67,7 +72,10 @@ export default function GoogleChatControls({ subjectId }: { subjectId: string })
     if (spaceResponse.ok) {
       const spaceData = await spaceResponse.json();
       setSpace(spaceData.space ?? null);
-      if (spaceData.deleted) {
+      setSpaceInaccessible(spaceData.inaccessible === true);
+      if (spaceData.inaccessible) {
+        setMessage(spaceData.error || "This Google account can no longer access the linked Space. You can explicitly replace the SAGA link.");
+      } else if (spaceData.deleted) {
         setMessage("The linked Google Chat Space was deleted or is no longer available. SAGA removed the stale link; create or link a replacement Space to resume member sync.");
       }
     }
@@ -98,13 +106,31 @@ export default function GoogleChatControls({ subjectId }: { subjectId: string })
   async function createSpace() {
     setBusy(true); setError(""); setMessage("");
     try {
-      const response = await fetch(`/api/teacher/google-chat/subjects/${encodeURIComponent(subjectId)}/space`, {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({})
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Could not create the class Space.");
-      setSpace(data.space);
-      setMessage("Google Chat Space created and linked to this class.");
+      const requestCreate = async (replaceInaccessibleSpace: boolean) => {
+        const response = await fetch(`/api/teacher/google-chat/subjects/${encodeURIComponent(subjectId)}/space`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(replaceInaccessibleSpace ? { replaceInaccessibleSpace: true } : {})
+        });
+        return { response, data: await response.json() };
+      };
+
+      let result = await requestCreate(false);
+      if (!result.response.ok && result.data.replacementConfirmationRequired) {
+        const confirmed = window.confirm(
+          "Google Chat has denied this account access to the Space currently linked to this class. The old Space may still exist, or this account may no longer be a member.\n\nReplace the saved SAGA class link and create a new Space? This does NOT delete the old Google Chat Space or remove its participants. SAGA will reset its membership tracking so the class roster can be synced to the new Space."
+        );
+        if (!confirmed) {
+          setMessage("No changes were made. The existing SAGA link was kept.");
+          return;
+        }
+        result = await requestCreate(true);
+      }
+
+      if (!result.response.ok) throw new Error(result.data.error || "Could not create the class Space.");
+      setSpace(result.data.space);
+      setSpaceInaccessible(false);
+      setMessage("Google Chat Space created and linked to this class. Sync class members to invite the current roster.");
     } catch (e) { setError(e instanceof Error ? e.message : "Could not create the class Space."); }
     finally { setBusy(false); }
   }
@@ -199,18 +225,21 @@ export default function GoogleChatControls({ subjectId }: { subjectId: string })
       {!space ? <><button className="btn btn-primary btn-sm" onClick={() => void createSpace()} disabled={busy}>Create class Space</button>
         <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => void refreshSpaces()} disabled={busy || spacesLoading}>{spacesLoading ? "Loading Spaces…" : "Refresh existing Spaces"}</button>
         {spaces.filter(item => item.externalUserAllowed).length > 0 && <><select className="form-select form-select-sm" style={{maxWidth: "280px"}} value={selectedSpaceName} onChange={event => setSelectedSpaceName(event.target.value)}><option value="">Or choose an existing Space…</option>{spaces.filter(item => item.externalUserAllowed).map(item => <option key={item.name} value={item.name}>{item.displayName}</option>)}</select><button className="btn btn-outline-primary btn-sm" onClick={() => void linkExistingSpace()} disabled={busy || !selectedSpaceName}>Link selected Space</button></>}</> :
-        <><span className="badge text-bg-success">Space linked</span><span className="small">{space.displayName}</span>
+        <><span className={`badge ${spaceInaccessible ? "text-bg-warning" : "text-bg-success"}`}>{spaceInaccessible ? "Space access unavailable" : "Space linked"}</span><span className="small">{space.displayName}</span>
           <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => {
             setBusy(true); setError(""); setMessage("");
             void refreshSpaceStatus(true).catch(e => setError(e instanceof Error ? e.message : "Could not verify the linked Google Chat Space."))
               .finally(() => setBusy(false));
           }} disabled={busy}>Refresh Space status</button>
-          <button className="btn btn-outline-primary btn-sm" onClick={() => void syncMembers()} disabled={busy}>Sync class members</button></>}
+          {spaceInaccessible
+            ? <button type="button" className="btn btn-outline-danger btn-sm" onClick={() => void createSpace()} disabled={busy}>Replace inaccessible Space</button>
+            : <button className="btn btn-outline-primary btn-sm" onClick={() => void syncMembers()} disabled={busy}>Sync class members</button>}</>}
     </div>}
-    {space && !space.externalUserAllowed && <p className="text-warning small mt-2">This Space does not allow external Google accounts.</p>}
+    {space && spaceInaccessible && <p className="text-warning small mt-2 mb-0">Google Chat no longer lets this account access the linked Space. It may still exist in Google Chat. Replacing it removes only SAGA’s link; the old Space and its participants remain untouched.</p>}
+    {space && !spaceInaccessible && !space.externalUserAllowed && <p className="text-warning small mt-2">This Space does not allow external Google accounts.</p>}
     {space && !connection?.connected && <p className="muted small mt-2">This class still has a linked Google Chat Space. Reconnect the Google account to manage its membership or send announcements.</p>}
-    {space && connection?.connected && <p className="muted small mt-2 mb-0">Roster sync invites verified enrolled students using their SAGA email. When a student is removed from this class roster, SAGA removes the corresponding tracked membership from the linked Space.</p>}
-    {space && connection?.connected && <div className="mt-3">
+    {space && !spaceInaccessible && connection?.connected && <p className="muted small mt-2 mb-0">Roster sync invites verified enrolled students using their SAGA email. When a student is removed from this class roster, SAGA removes the corresponding tracked membership from the linked Space.</p>}
+    {space && !spaceInaccessible && connection?.connected && <div className="mt-3">
       <label className="form-label small" htmlFor={`chat-announcement-${subjectId}`}>Send a class announcement</label>
       <textarea id={`chat-announcement-${subjectId}`} className="form-control mb-2" rows={3} maxLength={4000} value={announcement} onChange={event => setAnnouncement(event.target.value)} placeholder="Write an announcement for this class…" />
       <button className="btn btn-outline-primary btn-sm" onClick={() => void sendAnnouncement()} disabled={busy || !announcement.trim()}>Send announcement</button>
