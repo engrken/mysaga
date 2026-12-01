@@ -6,7 +6,7 @@ import { getLiveGoogleChatSpace, googleChatAccessToken, googleChatRequest } from
 
 export const runtime = "nodejs";
 type Context = { params: Promise<{ subjectId: string }> };
-const schema = z.object({ displayName: z.string().trim().min(1).max(100).optional(), spaceName: z.string().regex(/^spaces\/[A-Za-z0-9_-]+$/).optional() });
+const schema = z.object({ displayName: z.string().trim().min(1).max(100).optional(), spaceName: z.string().regex(/^spaces\/[A-Za-z0-9_-]+$/).optional(), replaceInaccessibleSpace: z.boolean().optional() });
 
 export async function GET(_request: Request, context: Context) {
   const teacher = await requireRole("TEACHER");
@@ -56,6 +56,18 @@ export async function GET(_request: Request, context: Context) {
       checked: true
     }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
+    const status = error && typeof error === "object" && "status" in error ? Number(error.status) : 0;
+    if (status === 403) {
+      // Google may deny access when this user is no longer a member of the
+      // saved Space. A 403 is not proof that the Space was deleted, so keep
+      // the class link and expose an explicit, teacher-confirmed replacement.
+      return NextResponse.json({
+        space: linkedSpace,
+        inaccessible: true,
+        checked: true,
+        error: "Google Chat no longer allows this account to access the linked Space. It may still exist, or this account may no longer be a member. You can explicitly replace the SAGA link without deleting the old Google Chat Space."
+      }, { headers: { "Cache-Control": "private, no-store" } });
+    }
     return NextResponse.json({
       error: error instanceof Error ? error.message : "Could not verify the linked Google Chat Space."
     }, { status: 502, headers: { "Cache-Control": "no-store" } });
@@ -86,18 +98,61 @@ export async function POST(request: Request, context: Context) {
     // Keep an existing link when Google confirms it is still live, and never
     // unlink it on authorization, rate-limit, or transient API failures.
     if (subject.googleChatSpace) {
-      const live = await getLiveGoogleChatSpace({
-        accessToken: token,
-        schoolId: teacher.schoolId,
-        subjectId,
-        teacherId: teacher.id,
-        spaceName: subject.googleChatSpace.spaceName
-      });
-      if (!live.deleted) {
-        return NextResponse.json(
-          { error: "A Google Chat Space is still linked to this class. Refresh its status before creating or linking a replacement." },
-          { status: 409 }
-        );
+      try {
+        const live = await getLiveGoogleChatSpace({
+          accessToken: token,
+          schoolId: teacher.schoolId,
+          subjectId,
+          teacherId: teacher.id,
+          spaceName: subject.googleChatSpace.spaceName
+        });
+        if (!live.deleted) {
+          return NextResponse.json(
+            { error: "A Google Chat Space is still linked to this class. Refresh its status before creating or linking a replacement." },
+            { status: 409 }
+          );
+        }
+      } catch (error) {
+        const status = error && typeof error === "object" && "status" in error ? Number(error.status) : 0;
+        if (status !== 403) throw error;
+
+        // A 403 can mean the connected user is no longer a member of the
+        // Space; it does not establish that the remote Space was deleted.
+        // Require an explicit teacher confirmation before removing only the
+        // SAGA association and resetting membership tracking for a new Space.
+        if (!parsed.data.replaceInaccessibleSpace) {
+          return NextResponse.json({
+            error: "Google Chat denied access to the Space currently linked to this class. It may still exist, but this Google account cannot manage it. Confirm replacement to remove only SAGA's link and create a new Space; the old Google Chat Space and its participants will not be deleted.",
+            replacementConfirmationRequired: true
+          }, { status: 409 });
+        }
+
+        await prisma.$transaction(async transaction => {
+          const removed = await transaction.googleChatSpace.deleteMany({
+            where: {
+              schoolId: teacher.schoolId,
+              subjectId,
+              teacherId: teacher.id,
+              spaceName: subject.googleChatSpace!.spaceName
+            }
+          });
+          if (removed.count > 0) {
+            await transaction.googleChatMembershipSync.updateMany({
+              where: { schoolId: teacher.schoolId, subjectId },
+              data: { googleMembershipName: null, status: "PENDING", lastError: null }
+            });
+          }
+        });
+        const remainingLink = await prisma.googleChatSpace.findUnique({
+          where: { subjectId },
+          select: { spaceName: true }
+        });
+        if (remainingLink) {
+          return NextResponse.json(
+            { error: "The class Space link changed while you were replacing it. Refresh the page and try again." },
+            { status: 409 }
+          );
+        }
       }
     }
 
