@@ -6,6 +6,9 @@ import { createSession, tenantManagerIdentity } from "@/lib/auth";
 
 const NONCE_COOKIE = "saga_google_login_nonce";
 const VERIFIER_COOKIE = "saga_google_login_verifier";
+// Short-lived display cookie: the Google name/picture shown once after sign-in
+// (userinfo.profile). Never stored in the database and never contains a token.
+const PROFILE_COOKIE = "saga_google_profile";
 const GOOGLE_JWKS = createRemoteJWKSet(new URL("https://www.googleapis.com/oauth2/v3/certs"));
 
 function requiredGoogleEnv(name: string) {
@@ -86,6 +89,23 @@ export async function clearGoogleSignInCookies() {
   jar.delete(VERIFIER_COOKIE);
 }
 
+// Keep only a plain display name and a Google-hosted avatar URL.
+function profileDisplayValue(identity: { name?: unknown; picture?: unknown }) {
+  const name = typeof identity.name === "string"
+    ? identity.name.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 80)
+    : "";
+  let picture = "";
+  if (typeof identity.picture === "string") {
+    try {
+      const url = new URL(identity.picture);
+      if (url.protocol === "https:" && url.hostname.endsWith(".googleusercontent.com")) picture = url.toString();
+    } catch {
+      picture = "";
+    }
+  }
+  return name || picture ? JSON.stringify({ name, picture }) : "";
+}
+
 export async function completeGoogleSignInOAuth(code: string, state: string) {
   const jar = await cookies();
   const nonceCookie = jar.get(NONCE_COOKIE)?.value;
@@ -130,7 +150,7 @@ export async function completeGoogleSignInOAuth(code: string, state: string) {
     throw new GoogleSignInError("token-exchange-failed", "Google could not complete sign-in. Please try again.");
   }
 
-  let identity: { sub?: string; email?: string; email_verified?: boolean; nonce?: string };
+  let identity: { sub?: string; email?: string; email_verified?: boolean; nonce?: string; name?: string; picture?: string };
   try {
     const verifiedToken = await jwtVerify(tokens.id_token, GOOGLE_JWKS, {
       algorithms: ["RS256"],
@@ -200,6 +220,19 @@ export async function completeGoogleSignInOAuth(code: string, state: string) {
     schoolId: user.schoolId,
     emailIdentityChangedAt: user.emailIdentityChangedAt
   }, managerVerified, false);
+
+  // userinfo.profile: show the Google name/picture once after sign-in.
+  // 60-second, non-HttpOnly display cookie; nothing is stored in the database.
+  const profileValue = profileDisplayValue(identity);
+  if (profileValue) {
+    jar.set(PROFILE_COOKIE, profileValue, {
+      httpOnly: false,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax",
+      path: "/",
+      maxAge: 60
+    });
+  }
 
   return { redirectTo: `/${encodeURIComponent(user.school.slug)}/overview?googleSignIn=success` };
 }
