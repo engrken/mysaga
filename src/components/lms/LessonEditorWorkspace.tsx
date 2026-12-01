@@ -124,10 +124,11 @@ export function LessonAttachmentUploader({
 }) {
   const [uploading, setUploading] = useState(false);
   const [dialog, setDialog] = useState<string | null>(null);
-  const [driveConnection, setDriveConnection] = useState<{ connected: boolean; googleEmail?: string } | null>(null);
+  const [driveConnection, setDriveConnection] = useState<{ connected: boolean; googleEmail?: string; updatedAt?: string } | null>(null);
   const [driveBusy, setDriveBusy] = useState(false);
   const [driveRequired, setDriveRequired] = useState(false);
   const popupRef = useRef<Window | null>(null);
+  const drivePollRef = useRef<number | null>(null);
 
   useEffect(() => {
     const refreshConnection = async () => {
@@ -135,12 +136,13 @@ export function LessonAttachmentUploader({
         const response = await fetch("/api/teacher/google-drive/connection", { cache: "no-store" });
         const data = await response.json().catch(() => null) as {
           connected?: boolean;
-          connection?: { googleEmail?: string } | null;
+          connection?: { googleEmail?: string; updatedAt?: string } | null;
         } | null;
         if (response.ok && data) {
           setDriveConnection({
             connected: Boolean(data.connected),
-            googleEmail: data.connection?.googleEmail
+            googleEmail: data.connection?.googleEmail,
+            updatedAt: data.connection?.updatedAt
           });
           if (data.connected) setDriveRequired(false);
         }
@@ -149,9 +151,15 @@ export function LessonAttachmentUploader({
       }
     };
     const onMessage = (event: MessageEvent) => {
-      const expectedOrigin = process.env.NEXT_PUBLIC_APP_URL ? new URL(process.env.NEXT_PUBLIC_APP_URL).origin : window.location.origin;
-      if (event.origin !== expectedOrigin || event.source !== popupRef.current || event.data?.type !== "SAGA_GOOGLE_DRIVE_OAUTH") return;
+      const expectedCallbackOrigin = process.env.NEXT_PUBLIC_GOOGLE_OAUTH_CALLBACK_ORIGIN
+        ? new URL(process.env.NEXT_PUBLIC_GOOGLE_OAUTH_CALLBACK_ORIGIN).origin
+        : window.location.origin;
+      if (event.origin !== expectedCallbackOrigin || event.source !== popupRef.current || event.data?.type !== "SAGA_GOOGLE_DRIVE_OAUTH") return;
       popupRef.current = null;
+      if (drivePollRef.current !== null) {
+        window.clearInterval(drivePollRef.current);
+        drivePollRef.current = null;
+      }
       setDriveBusy(false);
       if (event.data.status === "connected") {
         void refreshConnection();
@@ -161,12 +169,18 @@ export function LessonAttachmentUploader({
     };
     window.addEventListener("message", onMessage);
     void refreshConnection();
-    return () => window.removeEventListener("message", onMessage);
+    return () => {
+      window.removeEventListener("message", onMessage);
+      if (drivePollRef.current !== null) window.clearInterval(drivePollRef.current);
+      drivePollRef.current = null;
+    };
   }, []);
 
   const connectDrive = () => {
+    const connectUrl = new URL("/api/teacher/google-drive/connect", window.location.origin);
+    connectUrl.searchParams.set("returnTo", window.location.pathname + window.location.search);
     const popup = window.open(
-      "/api/teacher/google-drive/connect",
+      connectUrl.toString(),
       "saga-google-drive-oauth",
       "popup,width=620,height=760"
     );
@@ -176,6 +190,43 @@ export function LessonAttachmentUploader({
     }
     popupRef.current = popup;
     setDriveBusy(true);
+    if (drivePollRef.current !== null) window.clearInterval(drivePollRef.current);
+    const pollingStartedAt = Date.now();
+    const previousUpdatedAt = driveConnection?.updatedAt ?? null;
+    let pollInFlight = false;
+    drivePollRef.current = window.setInterval(async () => {
+      if (pollInFlight) return;
+      pollInFlight = true;
+      try {
+        const response = await fetch("/api/teacher/google-drive/connection", { cache: "no-store" });
+        const data = await response.json().catch(() => null) as {
+          connected?: boolean;
+          connection?: { googleEmail?: string; updatedAt?: string } | null;
+        } | null;
+        if (response.ok && data?.connected && data.connection?.updatedAt &&
+            data.connection.updatedAt !== previousUpdatedAt) {
+          setDriveConnection({ connected: true, googleEmail: data.connection.googleEmail, updatedAt: data.connection.updatedAt });
+          setDriveRequired(false);
+          setDriveBusy(false);
+          if (drivePollRef.current !== null) window.clearInterval(drivePollRef.current);
+          drivePollRef.current = null;
+          return;
+        }
+        if (popup.closed || Date.now() - pollingStartedAt > 120_000) {
+          setDriveBusy(false);
+          if (drivePollRef.current !== null) window.clearInterval(drivePollRef.current);
+          drivePollRef.current = null;
+        }
+      } catch {
+        if (popup.closed || Date.now() - pollingStartedAt > 120_000) {
+          setDriveBusy(false);
+          if (drivePollRef.current !== null) window.clearInterval(drivePollRef.current);
+          drivePollRef.current = null;
+        }
+      } finally {
+        pollInFlight = false;
+      }
+    }, 1500);
   };
 
   const disconnectDrive = async () => {

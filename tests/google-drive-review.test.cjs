@@ -126,3 +126,35 @@ test("Google Drive regression test runs in the normal test and build pipelines",
   assert.match(pkg.scripts.build, /test:google-drive/);
   assert.match(workflow, /npm run test:google-drive/);
 });
+
+
+test("teacher Drive popup sends confirmation to the signed initiating origin", () => {
+  const drive = read("src/lib/google-drive.ts");
+  const connect = read("src/app/api/teacher/google-drive/connect/route.ts");
+  const callback = read("src/app/api/integrations/google/callback/route.ts");
+  const editor = read("src/components/lms/LessonEditorWorkspace.tsx");
+  assert.match(drive, /purpose: "google-drive-oauth",[\s\S]*\.\.\.returnTarget/);
+  assert.match(drive, /getGoogleDriveOAuthReturnTarget/);
+  assert.match(connect, /createGoogleOAuthReturnTarget\(request\.url, url\.searchParams\.get\("returnTo"\)\)/);
+  assert.match(callback, /getGoogleDriveOAuthReturnTarget\(state\)/);
+  assert.match(callback, /drivePopupResult\("connected", result\.returnOrigin, result\.returnTo\)/);
+  assert.match(editor, /NEXT_PUBLIC_GOOGLE_OAUTH_CALLBACK_ORIGIN/);
+  assert.match(editor, /searchParams\.set\("returnTo", window\.location\.pathname \+ window\.location\.search\)/);
+  assert.match(editor, /setInterval\(async \(\) =>/);
+  assert.match(editor, /data\.connection\.updatedAt !== previousUpdatedAt/);
+});
+
+test("student Drive popup uses the same signed-origin callback protection", () => {
+  const drive = read("src/lib/google-drive-student.ts");
+  const connect = read("src/app/api/student/google-drive/connect/route.ts");
+  const callback = read("src/app/api/integrations/google/callback/route.ts");
+  const uploader = read("src/components/StudentR2Uploader.tsx");
+  assert.match(drive, /purpose: "google-drive-student-oauth",[\s\S]*\.\.\.returnTarget/);
+  assert.match(drive, /getGoogleDriveStudentOAuthReturnTarget/);
+  assert.match(connect, /createGoogleOAuthReturnTarget\(request\.url, url\.searchParams\.get\("returnTo"\)\)/);
+  assert.match(callback, /getGoogleDriveStudentOAuthReturnTarget\(state\)/);
+  assert.match(callback, /studentDrivePopupResult\("connected", result\.returnOrigin, result\.returnTo\)/);
+  assert.match(uploader, /NEXT_PUBLIC_GOOGLE_OAUTH_CALLBACK_ORIGIN/);
+  assert.match(uploader, /setInterval\(async \(\) =>/);
+  assert.match(uploader, /data\.connection\.updatedAt !== previousUpdatedAt/);
+});

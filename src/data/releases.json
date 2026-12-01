@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.25.0-beta.3",
+    "date": "2026-12-01",
+    "kind": "fix",
+    "changes": [
+      "Added a Google Chat Space creation fallback for consumer or unmanaged Google credentials when Google rejects the Workspace-only externalUserAllowed field.",
+      "Returned Google Chat OAuth to the class page that initiated authorization.",
+      "Fixed teacher and student Google Drive popup confirmations across SAGA's custom domain and Vercel callback domain using signed, allowlisted return origins."
+    ],
+    "deploymentBuildId": null
+  },
+  {
     "version": "0.25.0-beta.2",
     "date": "2026-12-01",
     "kind": "fix",

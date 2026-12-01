@@ -92,3 +92,24 @@ test("reviewer seed creates an isolated, pre-verified teacher/student test works
   assert.match(seed, /subjectId_studentNumber/);
   assert.match(login, /if \(!user\.emailVerifiedAt \|\| manager \|\| challengeId\)/);
 });
+
+
+test("consumer Google credentials can create a Chat Space without externalUserAllowed", () => {
+  const route = read("src/app/api/teacher/google-chat/subjects/[subjectId]/space/route.ts");
+  assert.match(route, /credential used in the request can't be used to create a space/i);
+  assert.match(route, /consumerAccountDefaultSharing/);
+  assert.match(route, /body: JSON\.stringify\(\{ spaceType: "SPACE", displayName \}\)/);
+  assert.match(route, /space\.externalUserAllowed === true/);
+  assert.match(route, /consumerAccountDefaultSharing && space\.externalUserAllowed == null/);
+});
+
+test("Google Chat OAuth returns to the originating Class Roll page", () => {
+  const oauth = read("src/lib/google-chat.ts");
+  const connect = read("src/app/api/teacher/google-chat/connect/route.ts");
+  const callback = read("src/app/api/integrations/google/callback/route.ts");
+  const controls = read("src/components/GoogleChatControls.tsx");
+  assert.match(oauth, /purpose: "google-chat-oauth",[\s\S]*\.\.\.returnTarget/);
+  assert.match(connect, /createGoogleOAuthReturnTarget\(request\.url, url\.searchParams\.get\("returnTo"\)\)/);
+  assert.match(controls, /searchParams\.set\("returnTo", returnTo\)/);
+  assert.match(callback, /new URL\(result\.returnTo, result\.returnOrigin\)/);
+});

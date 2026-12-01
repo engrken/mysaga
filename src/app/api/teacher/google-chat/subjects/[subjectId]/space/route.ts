@@ -39,12 +39,37 @@ export async function POST(request: Request, context: Context) {
   try {
     const token = await googleChatAccessToken(connection);
     const defaultName = `${subject.code} — ${subject.title}`.slice(0, 100);
-    const space = parsed.data.spaceName
-      ? await googleChatRequest<{ name: string; displayName?: string; spaceUri?: string; externalUserAllowed?: boolean }>(token, parsed.data.spaceName)
-      : await googleChatRequest<{ name: string; displayName?: string; spaceUri?: string; externalUserAllowed?: boolean }>(token, "spaces", {
+    type ChatSpace = { name: string; displayName?: string; spaceUri?: string; externalUserAllowed?: boolean };
+    let space: ChatSpace;
+    let consumerAccountDefaultSharing = false;
+    if (parsed.data.spaceName) {
+      space = await googleChatRequest<ChatSpace>(token, parsed.data.spaceName);
+    } else {
+      const displayName = parsed.data.displayName || defaultName;
+      try {
+        space = await googleChatRequest<ChatSpace>(token, "spaces", {
           method: "POST",
-          body: JSON.stringify({ spaceType: "SPACE", displayName: parsed.data.displayName || defaultName, externalUserAllowed: true })
+          body: JSON.stringify({ spaceType: "SPACE", displayName, externalUserAllowed: true })
         });
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "";
+        if (!/credential used in the request can't be used to create a space/i.test(message)) throw error;
+
+        // Google requires externalUserAllowed to be omitted for consumer/unmanaged
+        // accounts. Those accounts default to allowing any Google Chat user.
+        try {
+          space = await googleChatRequest<ChatSpace>(token, "spaces", {
+            method: "POST",
+            body: JSON.stringify({ spaceType: "SPACE", displayName })
+          });
+          consumerAccountDefaultSharing = true;
+        } catch {
+          throw new Error(
+            "This Google account could not create a Chat Space through the Google Chat API. Use a Google Workspace Business or Enterprise account with Google Chat enabled, or link an existing Space."
+          );
+        }
+      }
+    }
     if (parsed.data.spaceName) {
       const existingMemberships = await googleChatRequest<{ members?: Array<{ name?: string }> }>(
         token, `${space.name}/members?pageSize=2`
@@ -55,13 +80,15 @@ export async function POST(request: Request, context: Context) {
       const alreadyLinked = await prisma.googleChatSpace.findUnique({ where: { spaceName: space.name }, select: { id: true } });
       if (alreadyLinked) return NextResponse.json({ error: "This Google Chat Space is already linked to another SAGA class." }, { status: 409 });
     }
-    if (space.externalUserAllowed !== true) {
+    const externalUserAllowed = space.externalUserAllowed === true ||
+      (consumerAccountDefaultSharing && space.externalUserAllowed == null);
+    if (!externalUserAllowed) {
       return NextResponse.json({ error: "Choose a Space that allows external users, so students using Gmail or another Workspace can be invited when school policies permit." }, { status: 400 });
     }
     const saved = await prisma.googleChatSpace.create({
       data: {
         schoolId: teacher.schoolId, subjectId, teacherId: teacher.id,
-        spaceName: space.name, displayName: space.displayName || parsed.data.displayName || defaultName, spaceUri: space.spaceUri || null, externalUserAllowed: true
+        spaceName: space.name, displayName: space.displayName || parsed.data.displayName || defaultName, spaceUri: space.spaceUri || null, externalUserAllowed
       },
       select: { spaceName: true, displayName: true, spaceUri: true, externalUserAllowed: true, createdAt: true }
     });

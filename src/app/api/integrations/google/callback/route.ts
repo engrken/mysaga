@@ -1,16 +1,21 @@
 import { decodeJwt } from "jose";
 import { NextResponse } from "next/server";
-import { completeGoogleOAuth } from "@/lib/google-chat";
-import { completeGoogleDriveOAuth } from "@/lib/google-drive";
-import { completeGoogleDriveStudentOAuth } from "@/lib/google-drive-student";
+import { completeGoogleOAuth, getGoogleOAuthReturnTarget } from "@/lib/google-chat";
+import { completeGoogleDriveOAuth, getGoogleDriveOAuthReturnTarget } from "@/lib/google-drive";
+import {
+  completeGoogleDriveStudentOAuth,
+  getGoogleDriveStudentOAuthReturnTarget
+} from "@/lib/google-drive-student";
 
 export const runtime = "nodejs";
 
-function drivePopupResult(status: "connected" | "error", targetOrigin: string) {
+function drivePopupResult(status: "connected" | "error", targetOrigin: string, returnTo = "/") {
   const message = status === "connected"
     ? "Google Drive connected. You can close this window."
     : "Google Drive could not be connected. Return to SAGA and try again.";
-  const fallback = status === "connected" ? "/?googleDrive=connected" : "/?googleDrive=error";
+  const fallbackUrl = new URL(returnTo, targetOrigin);
+  fallbackUrl.searchParams.set("googleDrive", status);
+  const fallback = fallbackUrl.toString();
   const html = `<!doctype html>
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Google Drive connection</title></head>
@@ -38,11 +43,13 @@ function drivePopupResult(status: "connected" | "error", targetOrigin: string) {
   });
 }
 
-function studentDrivePopupResult(status: "connected" | "error", targetOrigin: string) {
+function studentDrivePopupResult(status: "connected" | "error", targetOrigin: string, returnTo = "/") {
   const message = status === "connected"
     ? "Google Drive connected. You can close this window."
     : "Google Drive could not be connected. Return to SAGA and try again.";
-  const fallback = status === "connected" ? "/?studentGoogleDrive=connected" : "/?studentGoogleDrive=error";
+  const fallbackUrl = new URL(returnTo, targetOrigin);
+  fallbackUrl.searchParams.set("studentGoogleDrive", status);
+  const fallback = fallbackUrl.toString();
   const html = `<!doctype html>
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Student Google Drive connection</title></head>
@@ -85,39 +92,62 @@ export async function GET(request: Request) {
     }
   }
 
-  const targetOrigin = new URL(process.env.NEXT_PUBLIC_APP_URL || url.origin).origin;
+  const callbackOrigin = new URL(process.env.GOOGLE_REDIRECT_URI || url.origin).origin;
 
   if (purpose === "google-drive-student-oauth") {
-    if (providerError || !code || !state) return studentDrivePopupResult("error", targetOrigin);
+    let returnTarget = { returnOrigin: callbackOrigin, returnTo: "/" };
+    if (state) {
+      try { returnTarget = await getGoogleDriveStudentOAuthReturnTarget(state); }
+      catch { /* Invalid state is never allowed to choose a postMessage target. */ }
+    }
+    if (providerError || !code || !state) {
+      return studentDrivePopupResult("error", returnTarget.returnOrigin, returnTarget.returnTo);
+    }
     try {
-      await completeGoogleDriveStudentOAuth(code, state);
-      return studentDrivePopupResult("connected", targetOrigin);
+      const result = await completeGoogleDriveStudentOAuth(code, state);
+      return studentDrivePopupResult("connected", result.returnOrigin, result.returnTo);
     } catch {
-      return studentDrivePopupResult("error", targetOrigin);
+      return studentDrivePopupResult("error", returnTarget.returnOrigin, returnTarget.returnTo);
     }
   }
 
   if (purpose === "google-drive-oauth") {
-    if (providerError || !code || !state) return drivePopupResult("error", targetOrigin);
+    let returnTarget = { returnOrigin: callbackOrigin, returnTo: "/" };
+    if (state) {
+      try { returnTarget = await getGoogleDriveOAuthReturnTarget(state); }
+      catch { /* Invalid state is never allowed to choose a postMessage target. */ }
+    }
+    if (providerError || !code || !state) {
+      return drivePopupResult("error", returnTarget.returnOrigin, returnTarget.returnTo);
+    }
     try {
-      await completeGoogleDriveOAuth(code, state);
-      return drivePopupResult("connected", targetOrigin);
+      const result = await completeGoogleDriveOAuth(code, state);
+      return drivePopupResult("connected", result.returnOrigin, result.returnTo);
     } catch {
-      return drivePopupResult("error", targetOrigin);
+      return drivePopupResult("error", returnTarget.returnOrigin, returnTarget.returnTo);
     }
   }
 
-  const destination = new URL("/", process.env.NEXT_PUBLIC_APP_URL || url.origin);
+  let chatReturnTarget = { returnOrigin: callbackOrigin, returnTo: "/" };
+  if (state) {
+    try { chatReturnTarget = await getGoogleOAuthReturnTarget(state); }
+    catch { /* Invalid state falls back to the configured callback host. */ }
+  }
+  const chatDestination = () => new URL(chatReturnTarget.returnTo, chatReturnTarget.returnOrigin);
+
   if (providerError || !code || !state) {
+    const destination = chatDestination();
     destination.searchParams.set("googleChat", "error");
     destination.searchParams.set("reason", "authorization");
     return NextResponse.redirect(destination);
   }
   try {
-    await completeGoogleOAuth(code, state);
+    const result = await completeGoogleOAuth(code, state);
+    const destination = new URL(result.returnTo, result.returnOrigin);
     destination.searchParams.set("googleChat", "connected");
     return NextResponse.redirect(destination);
   } catch {
+    const destination = chatDestination();
     destination.searchParams.set("googleChat", "error");
     destination.searchParams.set("reason", "connection");
     return NextResponse.redirect(destination);
