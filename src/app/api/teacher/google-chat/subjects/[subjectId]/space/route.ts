@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { googleChatAccessToken, googleChatRequest } from "@/lib/google-chat";
+import { getLiveGoogleChatSpace, googleChatAccessToken, googleChatRequest } from "@/lib/google-chat";
 
 export const runtime = "nodejs";
 type Context = { params: Promise<{ subjectId: string }> };
@@ -17,7 +17,49 @@ export async function GET(_request: Request, context: Context) {
     select: { googleChatSpace: { select: { spaceName: true, displayName: true, spaceUri: true, externalUserAllowed: true, createdAt: true } } }
   });
   if (!subject) return NextResponse.json({ error: "Class not found." }, { status: 404 });
-  return NextResponse.json({ space: subject.googleChatSpace }, { headers: { "Cache-Control": "private, no-store" } });
+  const linkedSpace = subject.googleChatSpace;
+  if (!linkedSpace) {
+    return NextResponse.json({ space: null, checked: true }, { headers: { "Cache-Control": "private, no-store" } });
+  }
+
+  const connection = await prisma.googleChatConnection.findUnique({
+    where: { schoolId_teacherId: { schoolId: teacher.schoolId, teacherId: teacher.id } }
+  });
+  // Keep the saved link visible while disconnected. It cannot be reconciled
+  // against Google until the teacher reconnects the account.
+  if (!connection) {
+    return NextResponse.json({ space: linkedSpace, checked: false }, { headers: { "Cache-Control": "private, no-store" } });
+  }
+
+  try {
+    const accessToken = await googleChatAccessToken(connection);
+    const live = await getLiveGoogleChatSpace({
+      accessToken,
+      schoolId: teacher.schoolId,
+      subjectId,
+      teacherId: teacher.id,
+      spaceName: linkedSpace.spaceName
+    });
+    if (live.deleted) {
+      return NextResponse.json(
+        { space: null, deleted: true, checked: true },
+        { headers: { "Cache-Control": "private, no-store" } }
+      );
+    }
+    return NextResponse.json({
+      space: {
+        ...linkedSpace,
+        displayName: live.space?.displayName || linkedSpace.displayName,
+        spaceUri: live.space?.spaceUri || linkedSpace.spaceUri,
+        externalUserAllowed: live.space?.externalUserAllowed ?? linkedSpace.externalUserAllowed
+      },
+      checked: true
+    }, { headers: { "Cache-Control": "private, no-store" } });
+  } catch (error) {
+    return NextResponse.json({
+      error: error instanceof Error ? error.message : "Could not verify the linked Google Chat Space."
+    }, { status: 502, headers: { "Cache-Control": "no-store" } });
+  }
 }
 
 export async function POST(request: Request, context: Context) {

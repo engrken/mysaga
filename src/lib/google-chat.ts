@@ -223,6 +223,59 @@ export async function googleChatRequest<T>(accessToken: string, path: string, in
   return data as T;
 }
 
+export type GoogleChatSpaceDetails = {
+  name: string;
+  displayName?: string;
+  spaceUri?: string;
+  externalUserAllowed?: boolean;
+};
+
+/**
+ * Reads the linked Space from Google, not just SAGA's cached database record.
+ * A definitive 404/410 clears only the matching school/class/teacher link.
+ * Membership sync records are retained but reset so they can be retried if a
+ * new Space is linked later.
+ */
+export async function getLiveGoogleChatSpace(input: {
+  accessToken: string;
+  schoolId: string;
+  subjectId: string;
+  teacherId: string;
+  spaceName: string;
+}): Promise<{ space: GoogleChatSpaceDetails | null; deleted: boolean }> {
+  try {
+    const space = await googleChatRequest<GoogleChatSpaceDetails>(input.accessToken, input.spaceName);
+    return { space, deleted: false };
+  } catch (error) {
+    const status = error && typeof error === "object" && "status" in error
+      ? Number(error.status)
+      : 0;
+    if (status !== 404 && status !== 410) throw error;
+
+    await prisma.$transaction(async transaction => {
+      const removed = await transaction.googleChatSpace.deleteMany({
+        where: {
+          schoolId: input.schoolId,
+          subjectId: input.subjectId,
+          teacherId: input.teacherId,
+          spaceName: input.spaceName
+        }
+      });
+      if (removed.count > 0) {
+        await transaction.googleChatMembershipSync.updateMany({
+          where: { schoolId: input.schoolId, subjectId: input.subjectId },
+          data: {
+            googleMembershipName: null,
+            status: "PENDING",
+            lastError: null
+          }
+        });
+      }
+    });
+    return { space: null, deleted: true };
+  }
+}
+
 export async function syncGoogleChatEnrollment(enrollmentId: string, schoolId: string) {
   const enrollment = await prisma.enrollment.findFirst({
     where: { id: enrollmentId, subject: { schoolId }, student: { is: { schoolId, role: "STUDENT", emailVerifiedAt: { not: null } } } },
@@ -265,6 +318,21 @@ export async function syncGoogleChatEnrollment(enrollmentId: string, schoolId: s
   } catch (error) {
     const status = error && typeof error === "object" && "status" in error ? Number(error.status) : 0;
     const message = error instanceof Error ? error.message.slice(0, 500) : "Google Chat sync failed.";
+    if (status === 404 || status === 410) {
+      try {
+        const token = await googleChatAccessToken(connection);
+        const liveSpace = await getLiveGoogleChatSpace({
+          accessToken: token,
+          schoolId,
+          subjectId: enrollment.subject.id,
+          teacherId: enrollment.subject.teacherId,
+          spaceName
+        });
+        if (liveSpace.deleted) return { synced: false, reason: "space-deleted" };
+      } catch {
+        // Preserve the original invitation failure unless Google confirms deletion.
+      }
+    }
     await prisma.googleChatMembershipSync.update({
       where: { id: sync.id },
       data: { status: "FAILED", attempts: { increment: 1 }, lastAttemptAt: new Date(), lastError: message }
