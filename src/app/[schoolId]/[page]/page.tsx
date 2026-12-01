@@ -2,6 +2,7 @@ import { notFound, redirect } from "next/navigation";
 import { getSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import Portal from "@/components/Portal";
+import GoogleSignInBanner from "@/components/GoogleSignInBanner";
 import { classWorkspaceHref, parseClassWorkspaceQuery } from "@/lib/class-navigation";
 
 type PageName = "overview" | "classes" | "profile" | "simulator" | "chats" | "announcements";
@@ -34,5 +35,10 @@ export default async function SchoolPage({ params, searchParams }: RouteProps) {
     }
   }
   const { studentNumber: _studentNumber, ...portalUser } = user;
-  return <Portal user={portalUser} initialPage={page as PageName} initialClassId={classWorkspace?.classId || ""} initialClassSection={classWorkspace?.section || "setup"} initialClassStudent={classWorkspace?.student || ""} initialAttendanceToday={classWorkspace?.attendanceToday || false} />;
+  return (
+    <>
+      <GoogleSignInBanner />
+      <Portal user={portalUser} initialPage={page as PageName} initialClassId={classWorkspace?.classId || ""} initialClassSection={classWorkspace?.section || "setup"} initialClassStudent={classWorkspace?.student || ""} initialAttendanceToday={classWorkspace?.attendanceToday || false} />
+    </>
+  );
 }
