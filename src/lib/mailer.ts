@@ -12,6 +12,9 @@ function smtpConfig() {
       host: process.env.SMTP_HOST || "smtp.gmail.com",
       port,
       secure: process.env.SMTP_SECURE ? process.env.SMTP_SECURE.toLowerCase() === "true" : port === 465,
+      connectionTimeout: 10_000,
+      greetingTimeout: 10_000,
+      socketTimeout: 20_000,
       auth: { user, pass }
     }
   };

@@ -8,8 +8,8 @@
   },
   "scripts": {
     "dev": "next dev",
-    "build": "prisma generate && npm run test:department-logo && npm run test:grades && npm run test:classes && npm run test:simulation && npm run test:scorebook-layout && npm run test:tenant && npm run test:teacher-signup && npm run test:identity && npm run test:invites && npm run test:release && npm run test:theme && npm run test:demo && npm run test:virtual-assistant && npm run test:activities && npm run test:announcements && npm run test:student-portal && npm run test:feedback-dialog && npm run test:google-chat && npm run test:google-drive && npm run test:google-signin && npm run lint && next build && if [ \"$VERCEL_ENV\" = \"production\" ]; then prisma migrate deploy; fi && npm run test:activity-attachments",
-    "test": "npm run test:department-logo && npm run test:grades && npm run test:classes && npm run test:simulation && npm run test:scorebook-layout && npm run test:tenant && npm run test:teacher-signup && npm run test:identity && npm run test:invites && npm run test:release && npm run test:theme && npm run test:demo && npm run test:virtual-assistant && npm run test:activities && npm run test:announcements && npm run test:student-portal && npm run test:feedback-dialog && npm run test:google-chat && npm run test:google-drive && npm run test:google-signin && npm run test:activity-attachments",
+    "build": "prisma generate && npm run test:department-logo && npm run test:grades && npm run test:classes && npm run test:simulation && npm run test:scorebook-layout && npm run test:tenant && npm run test:teacher-signup && npm run test:identity && npm run test:invites && npm run test:release && npm run test:theme && npm run test:demo && npm run test:virtual-assistant && npm run test:activities && npm run test:announcements && npm run test:student-portal && npm run test:feedback-dialog && npm run test:google-chat && npm run test:google-drive && npm run test:google-signin && npm run test:grade-verification-email && npm run lint && next build && if [ \"$VERCEL_ENV\" = \"production\" ]; then prisma migrate deploy; fi && npm run test:activity-attachments",
+    "test": "npm run test:department-logo && npm run test:grades && npm run test:classes && npm run test:simulation && npm run test:scorebook-layout && npm run test:tenant && npm run test:teacher-signup && npm run test:identity && npm run test:invites && npm run test:release && npm run test:theme && npm run test:demo && npm run test:virtual-assistant && npm run test:activities && npm run test:announcements && npm run test:student-portal && npm run test:feedback-dialog && npm run test:google-chat && npm run test:google-drive && npm run test:google-signin && npm run test:activity-attachments && npm run test:grade-verification-email",
     "type-check": "tsc --noEmit",
     "test:grades": "node --test tests/grades.test.cjs tests/assessment-setup.test.cjs",
     "test:classes": "node --test tests/class-navigation.test.cjs tests/class-chat-period.test.mjs",
@@ -40,7 +40,8 @@
     "test:google-chat": "node --test tests/google-chat-review.test.cjs",
     "test:google-drive": "node --test tests/google-drive-review.test.cjs",
     "test:activity-attachments": "node --test tests/activity-attachments.test.cjs",
-    "test:google-signin": "node --test tests/google-sign-in.test.mjs"
+    "test:google-signin": "node --test tests/google-sign-in.test.mjs",
+    "test:grade-verification-email": "node --test tests/grade-verification-email.test.cjs"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.1",

@@ -6,6 +6,7 @@ import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { calculateCategoryPercent, calculateFinal, equivalentFromBands, LECTURE_LAB_GRADING_TEMPLATE, LECTURE_ONLY_GRADING_TEMPLATE, LABORATORY_ONLY_GRADING_TEMPLATE, expectedChildAllocation, remainingChildAllocation, firstOverallocatedCategoryGroup, CLASS_REMARK_OPTIONS, normalizeRemark, isClassRemark } from "@/lib/grades";
 import { scheduleWeekdays, weekdayFromDate } from "@/lib/schedule-days";
+import { emailVerifiedGradeNotifications } from "@/lib/grade-verification-email";
 
 type Context = { params: Promise<{ subjectId: string }> };
 async function ownedSubject(subjectId: string, teacherId: string, schoolId: string) {
@@ -232,11 +233,38 @@ export async function PATCH(request: Request, context: Context) {
     if (input.verifyGrades !== true) return NextResponse.json({ error: "Confirm that the official school-record grades have been submitted to the Registrar." }, { status: 400 });
     if (subject.gradeStatus !== "SUBMITTED") return NextResponse.json({ error: "Submit these grades to students before marking them verified with the Registrar." }, { status: 409 });
     const now = new Date();
-    await prisma.$transaction([
-      prisma.subject.update({ where: { id: subjectId }, data: { gradeStatus: "VERIFIED", verifiedAt: now } }),
-      prisma.auditEvent.create({ data: { actorId: teacher.id, action: "teacher confirmed official grades submitted to Registrar", entity: "subject", entityId: subjectId } })
-    ]);
-    return NextResponse.json({ ok: true, gradeStatus: "VERIFIED", submittedAt: subject.submittedAt, verifiedAt: now });
+    const verified = await prisma.$transaction(async tx => {
+      const result = await tx.subject.updateMany({
+        where: { id: subjectId, teacherId: teacher.id, schoolId: teacher.schoolId, gradeStatus: "SUBMITTED" },
+        data: { gradeStatus: "VERIFIED", verifiedAt: now }
+      });
+      if (!result.count) return false;
+      await tx.auditEvent.create({ data: { actorId: teacher.id, action: "teacher confirmed official grades submitted to Registrar", entity: "subject", entityId: subjectId } });
+      await tx.gradeVerificationEmailDelivery.createMany({
+        data: subject.enrollments.map(enrollment => ({
+          subjectId,
+          enrollmentId: enrollment.id,
+          verificationAt: now
+        })),
+        skipDuplicates: true
+      });
+      return true;
+    });
+    if (!verified) return NextResponse.json({ error: "This class was already verified. Refresh the page." }, { status: 409 });
+
+    // Verification is final even if email delivery is temporarily unavailable.
+    // Students receive only a notification and a link; no grade details are emailed.
+    let emailSummary = { sent: 0, skipped: 0, failed: 0, pending: subject.enrollments.length, configured: false, error: false };
+    try {
+      const result = await emailVerifiedGradeNotifications({
+        subjectId, teacherId: teacher.id, schoolId: teacher.schoolId, actorId: teacher.id
+      });
+      emailSummary = { sent: result.sent, skipped: result.skipped, failed: result.failed, pending: result.pending, configured: result.configured, error: false };
+    } catch {
+      // Verification and the outbox are committed. A later retry can safely resume unsent notices.
+      emailSummary = { sent: 0, skipped: 0, failed: 0, pending: subject.enrollments.length, configured: false, error: true };
+    }
+    return NextResponse.json({ ok: true, gradeStatus: "VERIFIED", submittedAt: subject.submittedAt, verifiedAt: now, emailNotifications: emailSummary });
   }
   if (subject.gradeStatus === "VERIFIED") return NextResponse.json({ error: "This grade record has been finalized. Recall it before making changes." }, { status: 409 });
   if ("updateEnrollment" in input) {
