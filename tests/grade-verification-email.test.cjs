@@ -42,7 +42,7 @@ test("student emails contain only a verification notice and the canonical SAGA l
 });
 
 test("recipient selection requires a verified portal email and does not silently override an existing account", () => {
-  assert.match(helper, /account\\s*\\?\\s*\\(account\\.emailVerifiedAt \\? account\\.email : null\\)/);
+  assert.match(helper, /account\s*\?\s*\(account\.emailVerifiedAt \? account\.email : null\)/);
   assert.match(helper, /: number \? directoryEmailByNumber\.get\(number\) : null/);
 });
 
