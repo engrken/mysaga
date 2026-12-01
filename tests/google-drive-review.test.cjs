@@ -140,6 +140,8 @@ test("teacher Drive popup sends confirmation to the signed initiating origin", (
   assert.match(callback, /drivePopupResult\("connected", result\.returnOrigin, result\.returnTo\)/);
   assert.match(editor, /NEXT_PUBLIC_GOOGLE_OAUTH_CALLBACK_ORIGIN/);
   assert.match(editor, /searchParams\.set\("returnTo", window\.location\.pathname \+ window\.location\.search\)/);
+  assert.match(editor, /setInterval\(async \(\) =>/);
+  assert.match(editor, /data\.connection\.updatedAt !== previousUpdatedAt/);
 });
 
 test("student Drive popup uses the same signed-origin callback protection", () => {
@@ -153,4 +155,6 @@ test("student Drive popup uses the same signed-origin callback protection", () =
   assert.match(callback, /getGoogleDriveStudentOAuthReturnTarget\(state\)/);
   assert.match(callback, /studentDrivePopupResult\("connected", result\.returnOrigin, result\.returnTo\)/);
   assert.match(uploader, /NEXT_PUBLIC_GOOGLE_OAUTH_CALLBACK_ORIGIN/);
+  assert.match(uploader, /setInterval\(async \(\) =>/);
+  assert.match(uploader, /data\.connection\.updatedAt !== previousUpdatedAt/);
 });
