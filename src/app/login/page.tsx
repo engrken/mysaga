@@ -4,6 +4,7 @@ import Link from "next/link";
 import { FormEvent, useMemo, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import SchoolSelect from "@/components/SchoolSelect";
+import LoginSponsorPlacement from "@/components/monetization/LoginSponsorPlacement";
 
 type LoginType = "EMAIL" | "STUDENT_ID";
 
@@ -166,6 +167,7 @@ export default function LoginPage() {
         <p className="auth-bottom">New to the portal? <Link href={`/register?schoolId=${encodeURIComponent(schoolId)}`}>Create an account</Link></p>
         <p className="auth-bottom mt-2">Just checking a grade? <Link href={`/quick-check?schoolId=${encodeURIComponent(schoolId)}`}>Use Quick Check</Link></p>
         <p className="privacy-note">Your academic record is visible only to you and authorized course teachers.</p>
+        <LoginSponsorPlacement />
       </div>
     </section>
   </main>;
