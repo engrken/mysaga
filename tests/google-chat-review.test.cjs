@@ -166,5 +166,5 @@ test("replacement creation first reconciles a stale deleted class Space", () => 
   assert.ok(create > reconcile, "Replacement creation must happen only after stale-link reconciliation.");
   assert.match(post, /if \(!live\.deleted\)[\s\S]*status:\s*409/);
   assert.match(post, /A Google Chat Space is still linked to this class/);
-  assert.match(post, /if \(status !== 404 && status !== 410\) throw error/);
+  assert.match(read("src/lib/google-chat.ts"), /if \(status !== 404 && status !== 410\) throw error/);
 });
