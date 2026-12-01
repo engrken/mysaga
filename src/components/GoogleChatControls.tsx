@@ -52,6 +52,13 @@ export default function GoogleChatControls({ subjectId }: { subjectId: string })
 
   useEffect(() => { void refresh(); }, [subjectId]);
 
+  function connectGoogleAccount() {
+    const returnTo = window.location.pathname + window.location.search;
+    const url = new URL("/api/teacher/google-chat/connect", window.location.origin);
+    url.searchParams.set("returnTo", returnTo);
+    window.location.assign(url.toString());
+  }
+
   async function createSpace() {
     setBusy(true); setError(""); setMessage("");
     try {
@@ -144,10 +151,10 @@ export default function GoogleChatControls({ subjectId }: { subjectId: string })
       </ul>
     </details>
     {!connection?.connected ? <div className="d-flex flex-wrap align-items-center gap-2">
-      <a className="btn btn-outline-primary" href="/api/teacher/google-chat/connect">Connect Google account</a>
+      <button type="button" className="btn btn-outline-primary" onClick={connectGoogleAccount}>Connect Google account</button>
       <span className="muted small">Connect once; you can use the same account for your other classes.</span>
     </div> : <div className="d-flex flex-wrap align-items-center gap-2">
-      <span className="small">Connected as <b>{connection.connection?.googleEmail}</b></span> <a className="btn btn-outline-secondary btn-sm" href="/api/teacher/google-chat/connect">Reconnect Google account</a> <button type="button" className="btn btn-outline-danger btn-sm" onClick={() => void disconnectGoogleAccount()} disabled={busy}>Disconnect Google account</button>
+      <span className="small">Connected as <b>{connection.connection?.googleEmail}</b></span> <button type="button" className="btn btn-outline-secondary btn-sm" onClick={connectGoogleAccount}>Reconnect Google account</button> <button type="button" className="btn btn-outline-danger btn-sm" onClick={() => void disconnectGoogleAccount()} disabled={busy}>Disconnect Google account</button>
       {!space ? <><button className="btn btn-primary btn-sm" onClick={() => void createSpace()} disabled={busy}>Create class Space</button>
         <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => void refreshSpaces()} disabled={busy || spacesLoading}>{spacesLoading ? "Loading Spaces…" : "Refresh existing Spaces"}</button>
         {spaces.filter(item => item.externalUserAllowed).length > 0 && <><select className="form-select form-select-sm" style={{maxWidth: "280px"}} value={selectedSpaceName} onChange={event => setSelectedSpaceName(event.target.value)}><option value="">Or choose an existing Space…</option>{spaces.filter(item => item.externalUserAllowed).map(item => <option key={item.name} value={item.name}>{item.displayName}</option>)}</select><button className="btn btn-outline-primary btn-sm" onClick={() => void linkExistingSpace()} disabled={busy || !selectedSpaceName}>Link selected Space</button></>}</> :
