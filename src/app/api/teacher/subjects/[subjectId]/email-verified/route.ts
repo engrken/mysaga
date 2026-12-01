@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireRole } from "@/lib/auth";
 import { emailVerifiedGradeNotifications } from "@/lib/grade-verification-email";
+import { prisma } from "@/lib/prisma";
 
 type Context = { params: Promise<{ subjectId: string }> };
 
@@ -27,7 +28,6 @@ export async function POST(_request: Request, context: Context) {
 }
 
 async function prismaSubjectExists(subjectId: string, teacherId: string, schoolId: string) {
-  const { prisma } = await import("@/lib/prisma");
   return prisma.subject.findFirst({
     where: { id: subjectId, teacherId, schoolId },
     select: { id: true, gradeStatus: true }
