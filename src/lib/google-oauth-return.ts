@@ -72,7 +72,7 @@ export function createGoogleOAuthReturnTarget(requestUrl: string, returnTo?: str
  * was introduced compatible during the short state-token lifetime.
  */
 export function readGoogleOAuthReturnTarget(
-  payload: { returnOrigin?: unknown; returnTo?: unknown },
+  payload: Record<string, unknown>,
   callbackOrigin: string
 ): GoogleOAuthReturnTarget {
   const fallback = process.env.APP_URL || process.env.NEXT_PUBLIC_APP_URL || callbackOrigin;
