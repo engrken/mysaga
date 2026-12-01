@@ -89,6 +89,7 @@ export async function POST(request: Request, context: Context) {
     where: { schoolId_teacherId: { schoolId: teacher.schoolId, teacherId: teacher.id } }
   });
   if (!connection) return NextResponse.json({ error: "Connect your Google account first." }, { status: 409 });
+  let actionStage = subject.googleChatSpace ? "verify-existing-space" : "create-space";
   try {
     const token = await googleChatAccessToken(connection);
 
@@ -161,8 +162,10 @@ export async function POST(request: Request, context: Context) {
     let space: ChatSpace;
     let consumerAccountDefaultSharing = false;
     if (parsed.data.spaceName) {
+      actionStage = "load-selected-space";
       space = await googleChatRequest<ChatSpace>(token, parsed.data.spaceName);
     } else {
+      actionStage = "create-space";
       const displayName = parsed.data.displayName || defaultName;
       try {
         space = await googleChatRequest<ChatSpace>(token, "spaces", {
@@ -189,6 +192,7 @@ export async function POST(request: Request, context: Context) {
       }
     }
     if (parsed.data.spaceName) {
+      actionStage = "check-selected-space-members";
       const existingMemberships = await googleChatRequest<{ members?: Array<{ name?: string }> }>(
         token, `${space.name}/members?pageSize=2`
       );
@@ -203,6 +207,7 @@ export async function POST(request: Request, context: Context) {
     if (!externalUserAllowed) {
       return NextResponse.json({ error: "Choose a Space that allows external users, so students using Gmail or another Workspace can be invited when school policies permit." }, { status: 400 });
     }
+    actionStage = "save-saga-link";
     const saved = await prisma.googleChatSpace.create({
       data: {
         schoolId: teacher.schoolId, subjectId, teacherId: teacher.id,
@@ -212,7 +217,15 @@ export async function POST(request: Request, context: Context) {
     });
     return NextResponse.json({ space: saved }, { status: 201 });
   } catch (error) {
+    const status = error && typeof error === "object" && "status" in error ? Number(error.status) : 0;
+    if (status === 403 && actionStage === "create-space") {
+      return NextResponse.json({
+        error: "Google Chat denied the request to create a new Space. SAGA has already checked the old class link. Verify that the Google Chat API is enabled and configured in the Google Cloud project, and that this account is allowed to create Spaces.",
+        diagnosticCode: "GOOGLE_CHAT_CREATE_FORBIDDEN",
+        actionStage
+      }, { status: 502 });
+    }
     const message = error instanceof Error ? error.message : "Could not create a Google Chat Space.";
-    return NextResponse.json({ error: message }, { status: 502 });
+    return NextResponse.json({ error: message, actionStage }, { status: 502 });
   }
 }
