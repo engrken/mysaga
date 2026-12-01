@@ -318,6 +318,21 @@ export async function syncGoogleChatEnrollment(enrollmentId: string, schoolId: s
   } catch (error) {
     const status = error && typeof error === "object" && "status" in error ? Number(error.status) : 0;
     const message = error instanceof Error ? error.message.slice(0, 500) : "Google Chat sync failed.";
+    if (status === 404 || status === 410) {
+      try {
+        const token = await googleChatAccessToken(connection);
+        const liveSpace = await getLiveGoogleChatSpace({
+          accessToken: token,
+          schoolId,
+          subjectId: enrollment.subject.id,
+          teacherId: enrollment.subject.teacherId,
+          spaceName
+        });
+        if (liveSpace.deleted) return { synced: false, reason: "space-deleted" };
+      } catch {
+        // Preserve the original invitation failure unless Google confirms deletion.
+      }
+    }
     await prisma.googleChatMembershipSync.update({
       where: { id: sync.id },
       data: { status: "FAILED", attempts: { increment: 1 }, lastAttemptAt: new Date(), lastError: message }
