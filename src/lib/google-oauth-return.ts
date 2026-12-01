@@ -42,7 +42,7 @@ function trustedOrigin(value: string) {
 }
 
 function safeReturnPath(value: unknown, origin: string) {
-  if (typeof value !== "string" || !value.startsWith("/") || value.startsWith("//") || value.includes("\\\\") || /[\\r\\n]/.test(value)) {
+  if (typeof value !== "string" || !value.startsWith("/") || value.startsWith("//") || value.includes("\\") || /[\r\n]/.test(value)) {
     return "/";
   }
   try {
