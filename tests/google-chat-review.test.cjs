@@ -113,3 +113,44 @@ test("Google Chat OAuth returns to the originating Class Roll page", () => {
   assert.match(controls, /searchParams\.set\("returnTo", returnTo\)/);
   assert.match(callback, /new URL\(result\.returnTo, result\.returnOrigin\)/);
 });
+
+
+test("deleted Google Chat Spaces are reconciled from the live spaces.get result", () => {
+  const library = read("src/lib/google-chat.ts");
+  const spaceRoute = read("src/app/api/teacher/google-chat/subjects/[subjectId]/space/route.ts");
+  const controls = read("src/components/GoogleChatControls.tsx");
+
+  assert.match(library, /export async function getLiveGoogleChatSpace/);
+  assert.match(library, /googleChatRequest<GoogleChatSpaceDetails>\(input\.accessToken, input\.spaceName\)/);
+  assert.match(library, /status !== 404 && status !== 410/);
+  assert.match(library, /transaction\.googleChatSpace\.deleteMany/);
+  assert.match(library, /transaction\.googleChatMembershipSync\.updateMany/);
+  assert.match(library, /googleMembershipName: null,[\s\S]*status: "PENDING",[\s\S]*lastError: null/);
+  assert.match(spaceRoute, /getLiveGoogleChatSpace\(/);
+  assert.match(spaceRoute, /deleted: true/);
+  assert.match(controls, /setInterval\(checkSpace, 30_000\)/);
+  assert.match(controls, /addEventListener\("focus", checkSpace\)/);
+  assert.match(controls, /Refresh Space status/);
+});
+
+test("member sync reconciles a deleted Space instead of leaving failed invitations pending", () => {
+  const sync = read("src/app/api/teacher/google-chat/subjects/[subjectId]/sync/route.ts");
+  const library = read("src/lib/google-chat.ts");
+  const controls = read("src/components/GoogleChatControls.tsx");
+
+  assert.match(sync, /getLiveGoogleChatSpace\(/);
+  assert.match(sync, /spaceDeleted: true/);
+  assert.match(sync, /result\.reason === "space-deleted"/);
+  assert.match(sync, /status: "PENDING", lastError: null/);
+  assert.match(library, /if \(status === 404 \|\| status === 410\)/);
+  assert.match(library, /reason: "space-deleted"/);
+  assert.match(controls, /if \(data\.spaceDeleted\)/);
+  assert.match(controls, /setSpace\(null\)/);
+});
+
+test("sending a Chat announcement also unlinks a definitively deleted Space", () => {
+  const route = read("src/app/api/teacher/google-chat/subjects/[subjectId]/announcements/route.ts");
+  assert.match(route, /getLiveGoogleChatSpace\(/);
+  assert.match(route, /spaceDeleted: true/);
+  assert.match(route, /status === 404 \|\| status === 410/);
+});
