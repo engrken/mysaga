@@ -124,7 +124,7 @@ export function LessonAttachmentUploader({
 }) {
   const [uploading, setUploading] = useState(false);
   const [dialog, setDialog] = useState<string | null>(null);
-  const [driveConnection, setDriveConnection] = useState<{ connected: boolean; googleEmail?: string } | null>(null);
+  const [driveConnection, setDriveConnection] = useState<{ connected: boolean; googleEmail?: string; updatedAt?: string } | null>(null);
   const [driveBusy, setDriveBusy] = useState(false);
   const [driveRequired, setDriveRequired] = useState(false);
   const popupRef = useRef<Window | null>(null);
@@ -136,12 +136,13 @@ export function LessonAttachmentUploader({
         const response = await fetch("/api/teacher/google-drive/connection", { cache: "no-store" });
         const data = await response.json().catch(() => null) as {
           connected?: boolean;
-          connection?: { googleEmail?: string } | null;
+          connection?: { googleEmail?: string; updatedAt?: string } | null;
         } | null;
         if (response.ok && data) {
           setDriveConnection({
             connected: Boolean(data.connected),
-            googleEmail: data.connection?.googleEmail
+            googleEmail: data.connection?.googleEmail,
+            updatedAt: data.connection?.updatedAt
           });
           if (data.connected) setDriveRequired(false);
         }
@@ -191,6 +192,7 @@ export function LessonAttachmentUploader({
     setDriveBusy(true);
     if (drivePollRef.current !== null) window.clearInterval(drivePollRef.current);
     const pollingStartedAt = Date.now();
+    const previousUpdatedAt = driveConnection?.updatedAt ?? null;
     let pollInFlight = false;
     drivePollRef.current = window.setInterval(async () => {
       if (pollInFlight) return;
@@ -199,10 +201,11 @@ export function LessonAttachmentUploader({
         const response = await fetch("/api/teacher/google-drive/connection", { cache: "no-store" });
         const data = await response.json().catch(() => null) as {
           connected?: boolean;
-          connection?: { googleEmail?: string } | null;
+          connection?: { googleEmail?: string; updatedAt?: string } | null;
         } | null;
-        if (response.ok && data?.connected) {
-          setDriveConnection({ connected: true, googleEmail: data.connection?.googleEmail });
+        if (response.ok && data?.connected && data.connection?.updatedAt &&
+            data.connection.updatedAt !== previousUpdatedAt) {
+          setDriveConnection({ connected: true, googleEmail: data.connection.googleEmail, updatedAt: data.connection.updatedAt });
           setDriveRequired(false);
           setDriveBusy(false);
           if (drivePollRef.current !== null) window.clearInterval(drivePollRef.current);
