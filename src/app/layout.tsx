@@ -26,13 +26,6 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
   return (
     <html lang="en">
       <body className="saga-app-body">
-        <Script
-          id="google-adsense"
-          async
-          src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-7416698538862641"
-          crossOrigin="anonymous"
-          strategy="afterInteractive"
-        />
         <ThemeSync />
         <div className="saga-app-content">{children}</div>
         <SiteFooter />
