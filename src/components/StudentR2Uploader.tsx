@@ -89,8 +89,10 @@ export function StudentR2Uploader({ assignmentId, disabled = false, onSubmitted 
       }
     };
     const onMessage = (event: MessageEvent) => {
-      const expectedOrigin = process.env.NEXT_PUBLIC_APP_URL ? new URL(process.env.NEXT_PUBLIC_APP_URL).origin : window.location.origin;
-      if (event.origin !== expectedOrigin || event.source !== popupRef.current || event.data?.type !== "SAGA_STUDENT_GOOGLE_DRIVE_OAUTH") return;
+      const expectedCallbackOrigin = process.env.NEXT_PUBLIC_GOOGLE_OAUTH_CALLBACK_ORIGIN
+        ? new URL(process.env.NEXT_PUBLIC_GOOGLE_OAUTH_CALLBACK_ORIGIN).origin
+        : window.location.origin;
+      if (event.origin !== expectedCallbackOrigin || event.source !== popupRef.current || event.data?.type !== "SAGA_STUDENT_GOOGLE_DRIVE_OAUTH") return;
       popupRef.current = null;
       setDriveBusy(false);
       if (event.data.status === "connected") {
@@ -105,8 +107,10 @@ export function StudentR2Uploader({ assignmentId, disabled = false, onSubmitted 
   }, []);
 
   function connectDrive() {
+    const connectUrl = new URL("/api/student/google-drive/connect", window.location.origin);
+    connectUrl.searchParams.set("returnTo", window.location.pathname + window.location.search);
     const popup = window.open(
-      "/api/student/google-drive/connect",
+      connectUrl.toString(),
       "saga-student-google-drive-oauth",
       "popup,width=620,height=760"
     );
