@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { SignJWT, jwtVerify } from "jose";
 import { prisma } from "@/lib/prisma";
 import { decryptGoogleToken, encryptGoogleToken } from "@/lib/google-chat";
+import { readGoogleOAuthReturnTarget, type GoogleOAuthReturnTarget } from "@/lib/google-oauth-return";
 
 export const GOOGLE_DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.file";
 const IDENTITY_SCOPES = ["openid", "https://www.googleapis.com/auth/userinfo.email"];
@@ -25,11 +26,15 @@ function oauthKey() {
   return new TextEncoder().encode(secret);
 }
 
-export async function createGoogleDriveOAuthUrl(user: { id: string; schoolId: string }) {
+export async function createGoogleDriveOAuthUrl(
+  user: { id: string; schoolId: string },
+  returnTarget: GoogleOAuthReturnTarget
+) {
   const state = await new SignJWT({
     uid: user.id,
     sid: user.schoolId,
-    purpose: "google-drive-oauth"
+    purpose: "google-drive-oauth",
+    ...returnTarget
   })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
@@ -51,7 +56,7 @@ export async function createGoogleDriveOAuthUrl(user: { id: string; schoolId: st
   return url.toString();
 }
 
-export async function completeGoogleDriveOAuth(code: string, state: string) {
+async function verifyGoogleDriveOAuthState(state: string) {
   const { payload } = await jwtVerify(state, oauthKey(), { algorithms: ["HS256"] });
   if (
     payload.purpose !== "google-drive-oauth" ||
@@ -60,11 +65,25 @@ export async function completeGoogleDriveOAuth(code: string, state: string) {
   ) {
     throw new Error("Invalid Google Drive authorization state.");
   }
+  return {
+    payload,
+    ...readGoogleOAuthReturnTarget(payload, new URL(requiredEnv("GOOGLE_REDIRECT_URI")).origin)
+  };
+}
+
+export async function getGoogleDriveOAuthReturnTarget(state: string) {
+  const { returnOrigin, returnTo } = await verifyGoogleDriveOAuthState(state);
+  return { returnOrigin, returnTo };
+}
+
+export async function completeGoogleDriveOAuth(code: string, state: string) {
+  const stateData = await verifyGoogleDriveOAuthState(state);
+  const { payload } = stateData;
 
   const user = await prisma.user.findFirst({
     where: {
-      id: payload.uid,
-      schoolId: payload.sid,
+      id: payload.uid as string,
+      schoolId: payload.sid as string,
       role: "TEACHER",
       emailVerifiedAt: { not: null }
     },
@@ -148,7 +167,12 @@ export async function completeGoogleDriveOAuth(code: string, state: string) {
     }
   });
 
-  return { email: identity.email.toLowerCase(), user };
+  return {
+    email: identity.email.toLowerCase(),
+    user,
+    returnOrigin: stateData.returnOrigin,
+    returnTo: stateData.returnTo
+  };
 }
 
 export async function googleDriveAccessToken(connection: DriveTokenConnection) {
