@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.25.0-beta.6",
+    "date": "2026-12-01",
+    "kind": "fix",
+    "changes": [
+      "Detect Google Chat Spaces that the connected teacher account can no longer access without misclassifying a 403 as deletion.",
+      "Add an explicit confirmation flow to replace an inaccessible class Space; remove only the SAGA association, retain the old Google Chat Space, and reset roster-sync tracking for the replacement."
+    ],
+    "deploymentBuildId": null
+  },
+  {
     "version": "0.25.0-beta.5",
     "date": "2026-12-01",
     "kind": "fix",
