@@ -12,7 +12,7 @@ import { getR2BucketName, getR2Client, sanitizeR2FileName } from "@/lib/r2";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const MAX_FILE_SIZE = 5 * 1024 * 1024;
+const MAX_FILE_SIZE = 3 * 1024 * 1024;
 const mimePattern = /^[a-z0-9][a-z0-9!#$&^_.+-]*\/[a-z0-9][a-z0-9!#$&^_.+-]*$/i;
 const inputSchema = z.object({
   fileName: z.string().trim().min(1).max(180),
@@ -31,7 +31,7 @@ export async function POST(request: Request, context: { params: Promise<{ classI
     return error("LMS lesson uploads are disabled while Activities are in read-only mode.", 423);
   }
   const parsed = inputSchema.safeParse(await request.json().catch(() => null));
-  if (!parsed.success) return error("Lesson files must be 5 MB or smaller. Use a Google Drive file link for larger files.");
+  if (!parsed.success) return error("Cloudflare R2 is limited to files up to 3 MB. Connect Google Drive to upload larger files.");
   const { classId } = await context.params;
   const subject = await prisma.subject.findFirst({
     where: { id: classId, teacherId: teacher.id, schoolId: teacher.schoolId },

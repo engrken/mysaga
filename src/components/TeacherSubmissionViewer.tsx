@@ -3,7 +3,7 @@
 type LegacyAttachment = { pathname: string; filename: string; contentType: string; size: number };
 type SubmissionAttachment = {
   id: string;
-  storageProvider: "GOOGLE_DRIVE" | "CLOUDFLARE_R2";
+  storageProvider: "GOOGLE_DRIVE" | "CLOUDFLARE_R2" | "EXTERNAL_LINK";
   fileUrl: string | null;
   fileName: string;
   fileSize: number;
@@ -14,7 +14,7 @@ type SubmissionFileRow = {
   id: string;
   submittedAt: string;
   fileUrl?: string | null;
-  storageProvider?: "GOOGLE_DRIVE" | "CLOUDFLARE_R2" | null;
+  storageProvider?: "GOOGLE_DRIVE" | "CLOUDFLARE_R2" | "EXTERNAL_LINK" | null;
   fileName?: string | null;
   fileSize?: number | null;
   mimeType?: string | null;
@@ -58,7 +58,7 @@ export function TeacherSubmissionViewer({ activityId, submissions }: {
         href: file.storageProvider === "CLOUDFLARE_R2"
           ? "/api/submissions/download?attachmentId=" + encodeURIComponent(file.id)
           : file.fileUrl || "#",
-        label: file.storageProvider === "GOOGLE_DRIVE" ? "Open Google Drive" : "Download securely"
+        label: file.storageProvider === "GOOGLE_DRIVE" ? "Open Google Drive" : file.storageProvider === "EXTERNAL_LINK" ? "Open shared link" : "Download securely"
       });
     }
     if (submission.fileName && (submission.fileUrl || submission.storageProvider === "CLOUDFLARE_R2")) {

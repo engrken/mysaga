@@ -72,6 +72,8 @@ model School {
   invitations           TenantInvitation[]
   invoices              TenantInvoice[]
   googleChatConnections GoogleChatConnection[]
+  googleDriveConnections GoogleDriveConnection[]
+  googleDriveStudentConnections GoogleDriveStudentConnection[]
   googleChatSpaces      GoogleChatSpace[]
   googleChatMemberships GoogleChatMembershipSync[]
   announcements         Announcement[]
@@ -133,6 +135,8 @@ model User {
   bankQuestions           BankQuestion[]
   sentTenantInvitations   TenantInvitation[]
   googleChatConnections   GoogleChatConnection[]
+  googleDriveConnections  GoogleDriveConnection[]
+  googleDriveStudentConnections GoogleDriveStudentConnection[]
   googleChatSpaces        GoogleChatSpace[] @relation("GoogleChatSpaceTeacher")
   authoredAnnouncements   Announcement[] @relation("AnnouncementAuthor")
   announcementReads       AnnouncementRead[] @relation("StudentAnnouncementReads")
@@ -431,6 +435,7 @@ model EmailVerificationChallenge {
 enum StorageProvider {
   GOOGLE_DRIVE
   CLOUDFLARE_R2
+  EXTERNAL_LINK
 }
 
 enum ClassActivityKind {
@@ -493,9 +498,26 @@ model ClassActivity {
   assessment   Assessment?         @relation(fields: [assessmentId], references: [id], onDelete: NoAction)
   submissions  ActivitySubmission[]
   quizAttempts QuizAttempt[]
+  attachments  ClassActivityAttachment[]
 
   @@index([subjectId, status, createdAt])
   @@index([subjectId, status, publishAt])
+}
+
+model ClassActivityAttachment {
+  id              String        @id @default(cuid())
+  activityId      String
+  storageProvider StorageProvider
+  fileKey         String?       @unique
+  fileUrl         String?
+  driveFileId     String?
+  fileName        String
+  fileSize        BigInt
+  mimeType        String
+  createdAt       DateTime      @default(now())
+  activity        ClassActivity @relation(fields: [activityId], references: [id], onDelete: Cascade)
+
+  @@index([activityId, createdAt])
 }
 
 model ActivitySubmission {
@@ -533,6 +555,7 @@ model ActivitySubmissionFile {
   storageProvider StorageProvider
   fileKey        String?         @unique
   fileUrl        String?
+  driveFileId    String?
   fileName       String
   fileSize       BigInt
   mimeType       String
@@ -679,6 +702,7 @@ model LmsLessonAttachment {
   fileName        String         @db.VarChar(255)
   fileKey         String?        @unique @db.VarChar(1024)
   fileUrl         String?        @db.VarChar(2048)
+  driveFileId     String?
   storageProvider StorageProvider @default(CLOUDFLARE_R2)
   fileType        String         @db.VarChar(120)
   fileSize        BigInt
@@ -819,6 +843,44 @@ model GoogleChatConnection {
   teacher               User     @relation(fields: [teacherId], references: [id], onDelete: Cascade)
 
   @@unique([schoolId, teacherId])
+  @@index([schoolId, googleEmail])
+}
+
+model GoogleDriveConnection {
+  id                    String   @id @default(cuid())
+  schoolId              String
+  teacherId             String
+  googleSubject         String
+  googleEmail           String
+  encryptedAccessToken  String
+  encryptedRefreshToken String
+  accessTokenExpiresAt  DateTime
+  scopes                String
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+  school                School   @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  teacher               User     @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+
+  @@unique([schoolId, teacherId])
+  @@index([schoolId, googleEmail])
+}
+
+model GoogleDriveStudentConnection {
+  id                    String   @id @default(cuid())
+  schoolId              String
+  studentId             String
+  googleSubject         String
+  googleEmail           String
+  encryptedAccessToken  String
+  encryptedRefreshToken String
+  accessTokenExpiresAt  DateTime
+  scopes                String
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+  school                School   @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  student               User     @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([schoolId, studentId])
   @@index([schoolId, googleEmail])
 }
 

@@ -1,8 +1,9 @@
 "use client";
 
-import { FormEvent, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { FormEvent } from "react";
 import FeedbackDialog from "./FeedbackDialog";
-import { validDriveLink } from "@/lib/drive-link";
+import { validExternalStorageLink } from "@/lib/drive-link";
 
 type UploadStage = "idle" | "preparing" | "uploading" | "saving" | "success";
 type UploadUrlResponse = {
@@ -15,16 +16,17 @@ type UploadUrlResponse = {
 };
 type SubmissionAttachmentInput =
   | { storageProvider: "CLOUDFLARE_R2"; fileKey: string; fileName: string; fileSize: number; mimeType: string }
-  | { storageProvider: "GOOGLE_DRIVE"; fileUrl: string; fileName: string; fileSize: number; mimeType: string };
+  | { storageProvider: "GOOGLE_DRIVE"; fileUrl: string; driveFileId: string; fileName: string; fileSize: number; mimeType: string }
+  | { storageProvider: "EXTERNAL_LINK"; fileUrl: string; fileName: string; fileSize: number; mimeType: string };
 type SelectedFile = { id: string; file: File };
+type ExternalLink = { id: string; name: string; url: string };
 type Props = {
   assignmentId: string;
   disabled?: boolean;
   onSubmitted: () => void;
 };
 
-const MAX_R2_FILE_SIZE = 5 * 1024 * 1024;
-const GOOGLE_DRIVE_UPLOAD_URL = "https://drive.google.com/drive/u/0/my-drive";
+const MAX_R2_FILE_SIZE = 3 * 1024 * 1024;
 
 async function postJson<T>(url: string, body: unknown): Promise<T> {
   const response = await fetch(url, {
@@ -50,12 +52,16 @@ function driveFileType(file: File): string {
 
 export function StudentR2Uploader({ assignmentId, disabled = false, onSubmitted }: Props) {
   const [files, setFiles] = useState<SelectedFile[]>([]);
-  const [driveLinks, setDriveLinks] = useState<Record<string, string>>({});
+  const [externalLinks, setExternalLinks] = useState<ExternalLink[]>([]);
   const [text, setText] = useState("");
   const [stage, setStage] = useState<UploadStage>("idle");
   const [statusText, setStatusText] = useState("");
   const [error, setError] = useState("");
   const [success, setSuccess] = useState(false);
+  const [driveConnection, setDriveConnection] = useState<{ connected: boolean; googleEmail?: string } | null>(null);
+  const [driveBusy, setDriveBusy] = useState(false);
+  const [driveRequired, setDriveRequired] = useState(false);
+  const popupRef = useRef<Window | null>(null);
   const nextFileId = useRef(0);
 
   const largeFiles = useMemo(
@@ -67,13 +73,79 @@ export function StudentR2Uploader({ assignmentId, disabled = false, onSubmitted 
     [files]
   );
 
+  useEffect(() => {
+    const refreshConnection = async () => {
+      try {
+        const response = await fetch("/api/student/google-drive/connection", { cache: "no-store" });
+        const data = await response.json().catch(() => null) as {
+          connected?: boolean; connection?: { googleEmail?: string } | null;
+        } | null;
+        if (response.ok && data) {
+          setDriveConnection({ connected: Boolean(data.connected), googleEmail: data.connection?.googleEmail });
+          if (data.connected) setDriveRequired(false);
+        }
+      } catch {
+        setDriveConnection({ connected: false });
+      }
+    };
+    const onMessage = (event: MessageEvent) => {
+      const expectedOrigin = process.env.NEXT_PUBLIC_APP_URL ? new URL(process.env.NEXT_PUBLIC_APP_URL).origin : window.location.origin;
+      if (event.origin !== expectedOrigin || event.source !== popupRef.current || event.data?.type !== "SAGA_STUDENT_GOOGLE_DRIVE_OAUTH") return;
+      popupRef.current = null;
+      setDriveBusy(false);
+      if (event.data.status === "connected") {
+        void refreshConnection();
+      } else {
+        setError("Google Drive authorization was not completed. Check the Google account and try again.");
+      }
+    };
+    window.addEventListener("message", onMessage);
+    void refreshConnection();
+    return () => window.removeEventListener("message", onMessage);
+  }, []);
+
+  function connectDrive() {
+    const popup = window.open(
+      "/api/student/google-drive/connect",
+      "saga-student-google-drive-oauth",
+      "popup,width=620,height=760"
+    );
+    if (!popup) {
+      setError("Your browser blocked the Google authorization popup. Allow popups for SAGA Portal, then try again.");
+      return;
+    }
+    popupRef.current = popup;
+    setDriveBusy(true);
+  }
+
+  async function disconnectDrive() {
+    if (!window.confirm("Disconnect your Google Drive account from SAGA? Files already submitted and their sharing permissions will remain in your Google Drive.")) return;
+    setDriveBusy(true);
+    try {
+      const response = await fetch("/api/student/google-drive/connection", { method: "DELETE" });
+      const data = await response.json().catch(() => null) as { error?: string } | null;
+      if (!response.ok) throw new Error(data?.error || "Could not disconnect Google Drive.");
+      setDriveConnection({ connected: false });
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not disconnect Google Drive.");
+    } finally {
+      setDriveBusy(false);
+    }
+  }
+
   function selectFiles(selected: FileList | null) {
     if (!selected?.length) return;
     const additions = Array.from(selected).map(file => ({
       id: "selected-" + nextFileId.current++,
       file
     }));
-    setFiles(current => [...current, ...additions]);
+    const next = [...files, ...additions];
+    if (next.length + externalLinks.length > 40) {
+      setError("A submission can contain up to 40 files or external links. Remove an item before adding more.");
+      return;
+    }
+    setFiles(next);
+    if (next.some(item => item.file.size > MAX_R2_FILE_SIZE) && !driveConnection?.connected) setDriveRequired(true);
     setStage("idle");
     setStatusText("");
     setError("");
@@ -81,14 +153,26 @@ export function StudentR2Uploader({ assignmentId, disabled = false, onSubmitted 
   }
 
   function removeFile(id: string) {
-    setFiles(current => current.filter(item => item.id !== id));
-    setDriveLinks(current => {
-      const next = { ...current };
-      delete next[id];
-      return next;
-    });
+    const next = files.filter(item => item.id !== id);
+    setFiles(next);
+    setDriveRequired(next.some(item => item.file.size > MAX_R2_FILE_SIZE) && !driveConnection?.connected);
     setStage("idle");
     setStatusText("");
+    setError("");
+    setSuccess(false);
+  }
+
+  function addExternalLink() {
+    if (files.length + externalLinks.length >= 40) {
+      setError("A submission can contain up to 40 files or external links. Remove an item before adding more.");
+      return;
+    }
+    setExternalLinks(current => [...current, {
+      id: "external-" + nextFileId.current++,
+      name: "External download",
+      url: ""
+    }]);
+    setStage("idle");
     setError("");
     setSuccess(false);
   }
@@ -97,41 +181,73 @@ export function StudentR2Uploader({ assignmentId, disabled = false, onSubmitted 
     event.preventDefault();
     if (disabled || stage !== "idle") return;
     const responseText = text.trim();
-    if (!files.length && !responseText) {
-      setError("Write a response or choose at least one attachment.");
+    if (!files.length && !externalLinks.length && !responseText) {
+      setError("Write a response, choose at least one attachment, or add an external download link.");
       return;
     }
-
-    const missingDriveLink = largeFiles.find(item => !validDriveLink(driveLinks[item.id] || ""));
-    if (missingDriveLink) {
-      setError("Add a valid Google Drive file share link for every file larger than 5 MB. My Drive and folder links cannot be attached.");
+    if (largeFiles.length && !driveConnection?.connected) {
+      setDriveRequired(true);
+      setError("Connect your Google Drive account before submitting files larger than 3 MB.");
+      return;
+    }
+    const invalidExternal = externalLinks.find(item => !item.name.trim() || !validExternalStorageLink(item.url));
+    if (invalidExternal) {
+      setError("Give each external attachment a name and a valid HTTPS share/download link from a supported file-storage provider.");
       return;
     }
 
     setError("");
     setSuccess(false);
-    const attachments: SubmissionAttachmentInput[] = largeFiles.map(({ file, id }) => ({
-      storageProvider: "GOOGLE_DRIVE",
-      fileUrl: driveLinks[id].trim(),
-      fileName: file.name,
-      fileSize: file.size,
-      mimeType: driveFileType(file)
+    const attachments: SubmissionAttachmentInput[] = externalLinks.map(item => ({
+      storageProvider: "EXTERNAL_LINK",
+      fileUrl: item.url.trim(),
+      fileName: item.name.trim(),
+      fileSize: 0,
+      mimeType: "application/octet-stream"
     }));
 
     try {
       setStage("preparing");
-      for (let index = 0; index < smallFiles.length; index++) {
-        const file = smallFiles[index].file;
-        setStatusText("Preparing file " + (index + 1) + " of " + smallFiles.length + " for direct R2 upload…");
+      for (let index = 0; index < files.length; index++) {
+        const { file } = files[index];
+        const fileType = driveFileType(file);
+        if (file.size > MAX_R2_FILE_SIZE) {
+          setStatusText("Preparing Google Drive upload for file " + (index + 1) + " of " + files.length + "…");
+          const session = await postJson<{
+            uploadUrl: string; fileName: string; fileSize: number; mimeType: string;
+          }>("/api/submissions/drive-upload-session", {
+            assignmentId, fileName: file.name, fileType, fileSize: file.size
+          });
+          setStage("uploading");
+          setStatusText("Uploading file " + (index + 1) + " of " + files.length + " directly to Google Drive…");
+          const uploaded = await fetch(session.uploadUrl, { method: "PUT", body: file });
+          const uploadedFile = await uploaded.json().catch(() => null) as { id?: string } | null;
+          if (!uploaded.ok || !uploadedFile?.id) {
+            throw new Error("Google Drive did not complete the upload for " + file.name + ".");
+          }
+          const finalized = await postJson<{
+            fileUrl: string; driveFileId: string; name: string; fileSize: number; mimeType: string;
+          }>("/api/submissions/drive-attachment", { assignmentId, fileId: uploadedFile.id });
+          attachments.push({
+            storageProvider: "GOOGLE_DRIVE",
+            fileUrl: finalized.fileUrl,
+            driveFileId: finalized.driveFileId,
+            fileName: finalized.name || session.fileName || file.name,
+            fileSize: finalized.fileSize || file.size,
+            mimeType: finalized.mimeType || fileType
+          });
+          continue;
+        }
+
+        setStatusText("Preparing file " + (index + 1) + " of " + files.length + " for private R2 upload…");
         const presigned = await postJson<UploadUrlResponse>("/api/submissions/upload-url", {
           assignmentId,
           fileName: file.name,
-          fileType: driveFileType(file),
+          fileType,
           fileSize: file.size
         });
-
         setStage("uploading");
-        setStatusText("Uploading file " + (index + 1) + " of " + smallFiles.length + " directly to private storage…");
+        setStatusText("Uploading file " + (index + 1) + " of " + files.length + " directly to private storage…");
         const uploaded = await fetch(presigned.uploadUrl, {
           method: "PUT",
           headers: presigned.uploadHeaders,
@@ -180,17 +296,36 @@ export function StudentR2Uploader({ assignmentId, disabled = false, onSubmitted 
         }} disabled={disabled || busy}/>
     </label>
 
+    <section className="border rounded p-3 d-grid gap-2">
+      <div className="d-flex flex-wrap align-items-center justify-content-between gap-2">
+        <strong>Google Drive for large attachments</strong>
+        {driveConnection?.connected
+          ? <>
+              <span className="small text-success">Connected as {driveConnection.googleEmail || "Google account"}</span>
+              <button type="button" className="btn btn-sm btn-outline-secondary" onClick={connectDrive} disabled={disabled || busy || driveBusy}>Reconnect</button>
+              <button type="button" className="btn btn-sm btn-outline-danger" onClick={() => void disconnectDrive()} disabled={disabled || busy || driveBusy}>Disconnect</button>
+            </>
+          : <button type="button" className="btn btn-sm btn-outline-primary" onClick={connectDrive} disabled={disabled || busy || driveBusy}>
+              {driveBusy ? "Waiting for Google…" : "Connect Google Drive"}
+            </button>}
+      </div>
+      <small className="text-secondary">
+        Files up to 3 MB upload privately to SAGA storage. Larger files upload directly to your connected Google Drive and are shared with an Anyone with the link · Viewer URL.
+      </small>
+      {driveRequired && <div className="alert alert-warning mb-0" role="status">
+        At least one selected file is larger than 3 MB. Connect your Google Drive account, then submit again.
+      </div>}
+    </section>
+
     <div>
-      <label htmlFor={"assignment-files-" + assignmentId} className="form-label">Attachments</label>
+      <label htmlFor={"assignment-files-" + assignmentId} className="form-label">Attach multiple files</label>
       <input id={"assignment-files-" + assignmentId} className="form-control" type="file" multiple
         onChange={event => {
           selectFiles(event.currentTarget.files);
           event.currentTarget.value = "";
-        }}
-        disabled={disabled || busy}/>
+        }} disabled={disabled || busy}/>
       <p className="small text-secondary mt-2 mb-0">
-        Add files in one or more batches. Each file up to 5 MB uploads directly to private SAGA storage.
-        Larger files stay in Google Drive and are attached using a share link. Any file type is accepted for R2 uploads.
+        Select several files at once or add more in separate batches. Any file type is accepted, subject to Google Drive limits for large files.
       </p>
     </div>
 
@@ -198,66 +333,50 @@ export function StudentR2Uploader({ assignmentId, disabled = false, onSubmitted 
       <strong>Selected files ({files.length})</strong>
       {files.map(({ file, id }) => {
         const large = file.size > MAX_R2_FILE_SIZE;
-        const driveLink = driveLinks[id] || "";
-        const invalidDriveLink = !!driveLink.trim() && !validDriveLink(driveLink);
         return <div className="border-top pt-3" key={id}>
           <div className="d-flex flex-wrap justify-content-between align-items-start gap-2">
             <div className="flex-grow-1">
               <span className="text-break fw-semibold">{file.name}</span>
               <small className="d-block text-secondary">{formatFileSize(file.size)}</small>
+              <small className="d-block text-secondary">{large ? "Google Drive upload · Anyone with the link · Viewer" : "Private R2 upload"}</small>
             </div>
             <button type="button" className="btn btn-sm btn-outline-secondary"
               onClick={() => removeFile(id)} disabled={disabled || busy}
-              aria-label={"Remove " + file.name}>
-              Remove
-            </button>
+              aria-label={"Remove " + file.name}>Remove</button>
           </div>
-          {large ? <div className="mt-3">
-            <p className="small text-warning-emphasis mb-2">
-              This file is over 5 MB. Upload it to Google Drive first. SAGA will save the share link, not a copy of the file.
-            </p>
-            <a className="btn btn-sm btn-outline-primary mb-3" href={GOOGLE_DRIVE_UPLOAD_URL}
-              target="_blank" rel="noopener noreferrer">
-              <span className="me-1" aria-hidden="true">↗</span> Open Google Drive
-            </a>
-            <div className="border rounded bg-body-tertiary p-3 mb-3" id={"drive-upload-help-" + id}>
-              <strong className="small d-block mb-2">Upload and attach this file</strong>
-              <ol className="small ps-3 mb-0">
-                <li>Sign in to Google if it asks, then choose <strong>+ New → File upload</strong>.</li>
-                <li>Select <strong>{file.name}</strong> from your device and wait for the upload to finish.</li>
-                <li>Open the file’s <strong>Share</strong> settings. Give your teacher access, or use <strong>Anyone with the link — Viewer</strong> only when your class allows it.</li>
-                <li>Copy the file’s share link, return to SAGA, and paste it below. A My Drive or folder link will not work.</li>
-              </ol>
-            </div>
-            <label className="form-label small" htmlFor={"drive-link-" + id}>Google Drive file share link</label>
-            <input id={"drive-link-" + id} className="form-control" type="url" inputMode="url"
-              autoComplete="url" aria-describedby={"drive-upload-help-" + id}
-              placeholder="https://drive.google.com/file/d/…"
-              value={driveLink}
-              onChange={event => {
-                setDriveLinks(current => ({ ...current, [id]: event.target.value }));
-                setStage("idle");
-                setStatusText("");
-                setSuccess(false);
-                setError("");
-              }}
-              disabled={disabled || busy}/>
-            {invalidDriveLink
-              ? <small className="text-danger d-block mt-1">Paste a direct file link from Google Drive or Google Docs, not a folder or My Drive page.</small>
-              : <small className="text-secondary d-block mt-1">Check that your teacher can open the link before submitting.</small>}
-          </div> : <small className="text-success d-block mt-2">Will upload directly to private R2 storage</small>}
         </div>;
       })}
       <div className="small text-secondary">
-        {smallFiles.length} file(s) will upload to private R2 · {largeFiles.length} file(s) need Google Drive links.
-        The 5 MB limit applies to each R2 file individually.
+        {smallFiles.length} file(s) use private R2 · {largeFiles.length} file(s) use Google Drive. The 3 MB limit applies to each R2 file individually.
       </div>
     </div>}
+
+    <div className="border-top pt-3">
+      <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+        <strong>External download links (optional)</strong>
+        <button type="button" className="btn btn-sm btn-outline-secondary" onClick={addExternalLink} disabled={disabled || busy}>
+          + Add external download link
+        </button>
+      </div>
+      <small className="text-secondary d-block mb-2">You can attach an existing file without uploading a local copy by pasting its HTTPS link. Make sure your teacher can open it.</small>
+      {externalLinks.map(item => <div className="border rounded p-3 mb-2 d-grid gap-2" key={item.id}>
+        <input className="form-control" type="text" maxLength={180} value={item.name}
+          aria-label="External attachment name"
+          onChange={event => setExternalLinks(current => current.map(link => link.id === item.id ? { ...link, name: event.target.value } : link))}
+          placeholder="File name shown to your teacher" disabled={disabled || busy}/>
+        <input className="form-control" type="url" inputMode="url" value={item.url}
+          aria-label="External file share URL"
+          onChange={event => setExternalLinks(current => current.map(link => link.id === item.id ? { ...link, url: event.target.value } : link))}
+          placeholder="Google Drive, OneDrive, Dropbox, Box, MEGA, etc." disabled={disabled || busy}/>
+        {item.url.trim() && !validExternalStorageLink(item.url) && <small className="text-danger">Use an HTTPS link from a supported file-storage provider.</small>}
+        <div><button type="button" className="btn btn-sm btn-outline-danger" onClick={() => setExternalLinks(current => current.filter(link => link.id !== item.id))} disabled={disabled || busy}>Remove link</button></div>
+      </div>)}
+    </div>
 
     {busy && <div className="d-grid gap-1" role="status" aria-live="polite">
       <progress className="w-100"/>
       <small className="text-secondary">{statusText}</small>
-      <small className="text-secondary">Small file contents go directly from your browser to private R2. SAGA stores the file record and applies access checks when downloading.</small>
+      <small className="text-secondary">Files upload from your browser directly to their selected storage provider. SAGA stores file metadata and applies access checks to private R2 downloads.</small>
     </div>}
     <FeedbackDialog open={Boolean(success || error)} variant={error ? "error" : "success"}
       title={error ? "Submission could not be completed" : "Assignment submitted"}

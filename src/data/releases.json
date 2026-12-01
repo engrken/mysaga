@@ -1,5 +1,48 @@
 [
   {
+    "version": "0.25.0-beta.1",
+    "date": "2026-11-30",
+    "kind": "feature",
+    "changes": [
+      "Added student Google Drive linking and automatic resumable uploads for assignment files larger than 3 MB, with verified student/assignment ownership and Anyone with the link · Viewer sharing.",
+      "Added multiple external HTTPS links for student submissions and kept private Cloudflare R2 uploads for files up to 3 MB.",
+      "Added multiple file materials to teacher Assignment and Resource workspaces, including private R2, connected Google Drive uploads, and supported external download links.",
+      "Added a separate student Drive OAuth connection, class-material attachment records, and enrollment-checked downloads for teacher-uploaded private R2 materials."
+    ],
+    "deploymentBuildId": null
+  },
+  {
+    "version": "0.24.0-beta.1",
+    "date": "2026-11-30",
+    "kind": "feature",
+    "changes": [
+      "Limited private Cloudflare R2 lesson uploads to 3 MB and routed larger files of any type to the teacher's connected Google Drive, within Google Drive's 5 TB per-file limit.",
+      "Automatically enabled Anyone with the link · Viewer for SAGA-uploaded Drive files and filled the editable lesson download-link field with the returned share URL.",
+      "Added manual link-only lesson attachments so teachers can paste an HTTPS download/share URL from Google Drive, OneDrive/SharePoint, Dropbox, Box, MEGA, MediaFire, pCloud, iCloud, or WeTransfer without uploading a local copy."
+    ],
+    "deploymentBuildId": null
+  },
+  {
+    "version": "0.23.0-beta.1",
+    "date": "2026-11-30",
+    "kind": "feature",
+    "changes": [
+      "Added a separate Google Drive OAuth grant and resumable browser-to-Drive uploads for Learning lesson attachments, with class-scoped file verification and student reader sharing.",
+      "Kept Google Chat and Google Drive connection records, permissions, and token storage separate while preserving private R2 uploads for files up to 5 MB."
+    ],
+    "deploymentBuildId": null
+  },
+  {
+    "version": "0.22.0-beta.3",
+    "date": "2026-11-30",
+    "kind": "fix",
+    "changes": [
+      "Clarified the four Google Chat OAuth permissions and the live class workflows that use each permission.",
+      "Improved teacher-facing Google Chat connection controls and documented the Google OAuth verification review path."
+    ],
+    "deploymentBuildId": null
+  },
+  {
     "version": "0.22.0-beta.2",
     "date": "2026-11-29",
     "kind": "fix",

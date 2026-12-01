@@ -9,7 +9,7 @@ function safeAttachmentUrl(value: string) {
   if (value.startsWith("/api/lms/lesson-attachments/")) return value;
   try {
     const url = new URL(value);
-    return url.protocol === "https:" || url.protocol === "http:" ? url.toString() : "";
+    return url.protocol === "https:" ? url.toString() : "";
   } catch {
     return "";
   }
@@ -232,9 +232,9 @@ export function LessonStudentViewer({
                 {lesson.attachments.map(file => <div className="lms-attachment-row" key={file.id}>
                   <div className="min-width-0">
                     <strong className="d-block text-truncate">{file.name}</strong>
-                    <small className="text-secondary">{file.extension.toUpperCase()} · {Math.max(1, Math.round(file.sizeBytes / 1024))} KB</small>
+                    <small className="text-secondary">Shared download link</small>
                   </div>
-                  {safeAttachmentUrl(file.url) ? <a className="btn btn-sm btn-outline-primary" href={safeAttachmentUrl(file.url)} download>Download</a> : <span className="small text-secondary">Upload pending</span>}
+                  {safeAttachmentUrl(file.url) ? <a className="btn btn-sm btn-outline-primary" href={safeAttachmentUrl(file.url)} target="_blank" rel="noopener noreferrer">Download</a> : <span className="small text-secondary">Upload pending</span>}
                 </div>)}
               </div>
             </section>}

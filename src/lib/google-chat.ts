@@ -59,7 +59,7 @@ export async function createGoogleOAuthUrl(user: { id: string; schoolId: string 
     scope: GOOGLE_SCOPES.join(" "),
     access_type: "offline",
     prompt: "consent",
-    include_granted_scopes: "true",
+    include_granted_scopes: "false",
     state
   }).toString();
   return url.toString();

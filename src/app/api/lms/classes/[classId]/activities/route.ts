@@ -5,7 +5,8 @@ import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { activityHeaders, sanitizeLessonHtml } from "@/lib/class-activities";
 import { assertActivitiesActionAllowed, assertActivitiesPublishEnabled, assertActivitiesWritable } from "@/lib/activity-feature-flags";
-import { validDriveLink } from "@/lib/drive-link";
+import { validDriveLink, validExternalStorageLink } from "@/lib/drive-link";
+import { ensureGoogleDriveAnyoneReader, getGoogleDriveFile } from "@/lib/google-drive";
 import { validateActivityTotalPoints, validateLessonDraft } from "@/lib/lms-workspace";
 import { getR2BucketName, getR2Client } from "@/lib/r2";
 import {
@@ -24,9 +25,10 @@ const attachmentSchema = z.object({
   name: z.string().trim().min(1).max(255),
   url: z.string().trim().max(2048).optional().default(""),
   fileKey: z.string().trim().min(1).max(1024).nullable().optional(),
-  storageProvider: z.enum(["CLOUDFLARE_R2", "GOOGLE_DRIVE"]).optional(),
+  driveFileId: z.string().trim().min(5).max(256).nullable().optional(),
+  storageProvider: z.enum(["CLOUDFLARE_R2", "GOOGLE_DRIVE", "EXTERNAL_LINK"]).optional(),
   fileType: z.string().trim().min(1).max(120),
-  sizeBytes: z.number().int().positive().max(Number.MAX_SAFE_INTEGER)
+  sizeBytes: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER)
 });
 const lessonSchema = z.object({
   body: z.string().max(500000),
@@ -164,31 +166,76 @@ function normalizeQuestion(question: z.infer<typeof questionSchema>, index: numb
   };
 }
 
-async function verifyLessonAttachments(classId: string, teacherId: string, attachments: z.infer<typeof attachmentSchema>[]) {
+async function verifyLessonAttachments(
+  classId: string,
+  teacherId: string,
+  schoolId: string,
+  attachments: z.infer<typeof attachmentSchema>[]
+) {
   const verified: Array<{
     fileName: string;
     fileKey: string | null;
     fileUrl: string | null;
-    storageProvider: "CLOUDFLARE_R2" | "GOOGLE_DRIVE";
+    driveFileId: string | null;
+    storageProvider: "CLOUDFLARE_R2" | "GOOGLE_DRIVE" | "EXTERNAL_LINK";
     fileType: string;
     fileSize: bigint;
   }> = [];
 
+  const hasManagedDriveFiles = attachments.some(file => Boolean(file.driveFileId));
+  const driveConnection = hasManagedDriveFiles
+    ? await prisma.googleDriveConnection.findUnique({
+        where: { schoolId_teacherId: { schoolId, teacherId } }
+      })
+    : null;
+
   for (const attachment of attachments) {
-    if (attachment.url && validDriveLink(attachment.url)) {
-      if (attachment.fileKey) throw new Error("A lesson attachment cannot contain both a Drive link and an R2 file key.");
+    if (attachment.driveFileId) {
+      if (!driveConnection || attachment.fileKey || !attachment.url || !validDriveLink(attachment.url)) {
+        throw new Error("Reconnect Google Drive and upload this class attachment again.");
+      }
+      const file = await getGoogleDriveFile(driveConnection, attachment.driveFileId);
+      const properties = file.appProperties ?? {};
+      if (
+        properties.sagaSchoolId !== schoolId ||
+        properties.sagaClassId !== classId ||
+        properties.sagaTeacherId !== teacherId ||
+        file.id !== attachment.driveFileId ||
+        file.mimeType !== attachment.fileType ||
+        Number(file.size) !== attachment.sizeBytes
+      ) {
+        throw new Error("A Google Drive attachment could not be verified for this teacher and class.");
+      }
+      await ensureGoogleDriveAnyoneReader(driveConnection, file.id);
+      verified.push({
+        fileName: file.name,
+        fileKey: null,
+        fileUrl: file.webViewLink || "https://drive.google.com/file/d/" + encodeURIComponent(file.id) + "/view",
+        driveFileId: file.id,
+        storageProvider: "GOOGLE_DRIVE",
+        fileType: file.mimeType,
+        fileSize: BigInt(attachment.sizeBytes)
+      });
+      continue;
+    }
+
+    if (attachment.url && validExternalStorageLink(attachment.url)) {
+      if (attachment.fileKey) {
+        throw new Error("A lesson attachment cannot contain both an external link and an R2 file key.");
+      }
       verified.push({
         fileName: attachment.name,
         fileKey: null,
         fileUrl: attachment.url,
-        storageProvider: "GOOGLE_DRIVE",
+        driveFileId: null,
+        storageProvider: "EXTERNAL_LINK",
         fileType: attachment.fileType,
         fileSize: BigInt(attachment.sizeBytes)
       });
       continue;
     }
     if (!attachment.fileKey || attachment.url) {
-      throw new Error("Upload each lesson attachment to private storage or provide a valid Google Drive file link.");
+      throw new Error("Upload each lesson file to private R2 storage or provide an HTTPS download link from Google Drive, OneDrive, Dropbox, Box, MEGA, or another supported file host.");
     }
     const prefix = "lms-lessons/" + classId + "/" + teacherId + "-";
     if (attachment.fileKey.includes("..") || attachment.fileKey.includes("\\") || !attachment.fileKey.startsWith(prefix)) {
@@ -204,6 +251,7 @@ async function verifyLessonAttachments(classId: string, teacherId: string, attac
       fileName: attachment.name,
       fileKey: attachment.fileKey,
       fileUrl: null,
+      driveFileId: null,
       storageProvider: "CLOUDFLARE_R2",
       fileType: attachment.fileType,
       fileSize: BigInt(attachment.sizeBytes)
@@ -300,6 +348,7 @@ export async function POST(request: Request, context: { params: Promise<{ classI
         sizeBytes: file.sizeBytes,
         extension: file.name.split(".").pop()?.toLowerCase() ?? "",
         fileKey: file.fileKey ?? null,
+        driveFileId: file.driveFileId ?? null,
         storageProvider: file.storageProvider
       }));
       const lessonError = validateLessonDraft(
@@ -312,7 +361,7 @@ export async function POST(request: Request, context: { params: Promise<{ classI
     }
 
     const verifiedAttachments = input.type === "LESSON"
-      ? await verifyLessonAttachments(classId, teacher.id, input.lesson!.attachments)
+      ? await verifyLessonAttachments(classId, teacher.id, teacher.schoolId, input.lesson!.attachments)
       : [];
 
     const preparedQuestions = input.type === "QUIZ"
@@ -357,6 +406,7 @@ export async function POST(request: Request, context: { params: Promise<{ classI
       if (!prerequisite) return error("Choose a prerequisite lesson from this class.", 400);
     }
 
+    let lessonR2KeysToDelete: string[] = [];
     const result = await prisma.$transaction(async tx => {
       const locked = await tx.$queryRaw<Array<{ gradeStatus: string }>>`
         SELECT "gradeStatus" FROM "Subject"
@@ -485,6 +535,16 @@ export async function POST(request: Request, context: { params: Promise<{ classI
         const savedLesson = existingLesson
           ? await tx.lmsLesson.update({ where: { id: existingLesson.id }, data: lessonData, select: { id: true } })
           : await tx.lmsLesson.create({ data: { activityId: savedActivity.id, ...lessonData }, select: { id: true } });
+        const previousAttachments = await tx.lmsLessonAttachment.findMany({
+          where: { lessonId: savedLesson.id, storageProvider: "CLOUDFLARE_R2", fileKey: { not: null } },
+          select: { fileKey: true }
+        });
+        const retainedR2Keys = new Set(verifiedAttachments
+          .filter(file => file.storageProvider === "CLOUDFLARE_R2" && file.fileKey)
+          .map(file => file.fileKey as string));
+        lessonR2KeysToDelete = previousAttachments
+          .map(file => file.fileKey)
+          .filter((value): value is string => !!value && !retainedR2Keys.has(value));
         await tx.lmsLessonAttachment.deleteMany({ where: { lessonId: savedLesson.id } });
         if (verifiedAttachments.length) {
           await tx.lmsLessonAttachment.createMany({
@@ -505,6 +565,16 @@ export async function POST(request: Request, context: { params: Promise<{ classI
     });
 
     if ("failure" in result && result.failure) return error(result.failure, result.status ?? 400);
+    if (lessonR2KeysToDelete.length) {
+      const cleanup = await Promise.allSettled(lessonR2KeysToDelete.map(Key =>
+        getR2Client().send(new DeleteObjectCommand({ Bucket: getR2BucketName(), Key }))
+      ));
+      cleanup.forEach((entry, index) => {
+        if (entry.status === "rejected") {
+          console.error("Replaced LMS lesson R2 attachment cleanup failed:", lessonR2KeysToDelete[index], entry.reason);
+        }
+      });
+    }
     return reply(result, input.publish ? 201 : 200);
   } catch (cause) {
     if (cause instanceof LmsQuizEngineError) return error(cause.message, cause.statusCode);
