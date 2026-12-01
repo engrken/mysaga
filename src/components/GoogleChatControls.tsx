@@ -76,7 +76,7 @@ export default function GoogleChatControls({ subjectId }: { subjectId: string })
   useEffect(() => {
     void refresh();
     const checkSpace = () => {
-      if (document.visibilityState === "visible") void refreshSpaceStatus();
+      if (document.visibilityState === "visible") void refreshSpaceStatus().catch(() => undefined);
     };
     const interval = window.setInterval(checkSpace, 30_000);
     window.addEventListener("focus", checkSpace);
