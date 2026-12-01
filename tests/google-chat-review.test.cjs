@@ -24,7 +24,9 @@ test("OAuth requests the four reviewed Chat scopes and the expected identity sco
 test("chat.spaces.readonly lists actual Spaces for the teacher's selector", () => {
   const route = read("src/app/api/teacher/google-chat/spaces/route.ts");
   const controls = read("src/components/GoogleChatControls.tsx");
-  assert.match(route, /spaces\?pageSize=100/);
+  assert.match(route, /new URLSearchParams\(\{[\s\S]*pageSize:\s*"100",[\s\S]*filter:\s*'spaceType = "SPACE"'/);
+  assert.match(route, /\`spaces\?\$\{params\.toString\(\)\}\`/);
+  assert.doesNotMatch(route, /spaceType%3DSPACE|spaceType=SPACE/);
   assert.match(controls, /Refresh existing Spaces/);
   assert.match(controls, /Link selected Space/);
 });
