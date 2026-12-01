@@ -21,7 +21,7 @@ export async function POST(_request: Request, context: Context) {
     if (!result.configured) {
       return NextResponse.json({ error: "Email delivery is not configured yet. Contact the portal administrator." }, { status: 503 });
     }
-    return NextResponse.json({ sent: result.sent, skipped: result.skipped, failed: result.failed, failures: result.failures });
+    return NextResponse.json({ sent: result.sent, skipped: result.skipped, failed: result.failed, pending: result.pending, failures: result.failures });
   } catch {
     return NextResponse.json({ error: "Could not send grade-verification notifications. Please try again." }, { status: 500 });
   }
