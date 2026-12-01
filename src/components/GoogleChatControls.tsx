@@ -32,6 +32,23 @@ export default function GoogleChatControls({ subjectId }: { subjectId: string })
     }
   }
 
+  async function refreshSpaceStatus(notify = false) {
+    const response = await fetch(
+      `/api/teacher/google-chat/subjects/${encodeURIComponent(subjectId)}/space`,
+      { cache: "no-store" }
+    );
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "Could not verify the linked Google Chat Space.");
+    setSpace(data.space ?? null);
+    if (data.deleted) {
+      setError("");
+      setMessage("The linked Google Chat Space was deleted or is no longer available. SAGA removed the stale link; create or link a replacement Space to resume member sync.");
+    } else if (notify && data.space) {
+      setError("");
+      setMessage("The linked Google Chat Space is still available in Google Chat.");
+    }
+  }
+
   async function refresh() {
     const [connectionResponse, spaceResponse] = await Promise.all([
       fetch("/api/teacher/google-chat/connection", { cache: "no-store" }),
@@ -47,10 +64,29 @@ export default function GoogleChatControls({ subjectId }: { subjectId: string })
         setSpaces([]);
       }
     }
-    if (spaceResponse.ok) setSpace((await spaceResponse.json()).space);
+    if (spaceResponse.ok) {
+      const spaceData = await spaceResponse.json();
+      setSpace(spaceData.space ?? null);
+      if (spaceData.deleted) {
+        setMessage("The linked Google Chat Space was deleted or is no longer available. SAGA removed the stale link; create or link a replacement Space to resume member sync.");
+      }
+    }
   }
 
-  useEffect(() => { void refresh(); }, [subjectId]);
+  useEffect(() => {
+    void refresh();
+    const checkSpace = () => {
+      if (document.visibilityState === "visible") void refreshSpaceStatus();
+    };
+    const interval = window.setInterval(checkSpace, 30_000);
+    window.addEventListener("focus", checkSpace);
+    document.addEventListener("visibilitychange", checkSpace);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener("focus", checkSpace);
+      document.removeEventListener("visibilitychange", checkSpace);
+    };
+  }, [subjectId]);
 
   function connectGoogleAccount() {
     const returnTo = window.location.pathname + window.location.search;
@@ -107,6 +143,11 @@ export default function GoogleChatControls({ subjectId }: { subjectId: string })
       const response = await fetch(`/api/teacher/google-chat/subjects/${encodeURIComponent(subjectId)}/sync`, { method: "POST" });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Could not sync class members.");
+      if (data.spaceDeleted) {
+        setSpace(null);
+        setMessage("The linked Google Chat Space was deleted or is no longer available. SAGA removed the stale link; create or link a replacement Space to resume member sync.");
+        return;
+      }
       setMessage(`Sync processed ${data.processed}: ${data.synced} added or already present; ${data.failed} failed; ${data.remaining} remaining.`);
     } catch (e) { setError(e instanceof Error ? e.message : "Could not sync class members."); }
     finally { setBusy(false); }
@@ -159,6 +200,11 @@ export default function GoogleChatControls({ subjectId }: { subjectId: string })
         <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => void refreshSpaces()} disabled={busy || spacesLoading}>{spacesLoading ? "Loading Spaces…" : "Refresh existing Spaces"}</button>
         {spaces.filter(item => item.externalUserAllowed).length > 0 && <><select className="form-select form-select-sm" style={{maxWidth: "280px"}} value={selectedSpaceName} onChange={event => setSelectedSpaceName(event.target.value)}><option value="">Or choose an existing Space…</option>{spaces.filter(item => item.externalUserAllowed).map(item => <option key={item.name} value={item.name}>{item.displayName}</option>)}</select><button className="btn btn-outline-primary btn-sm" onClick={() => void linkExistingSpace()} disabled={busy || !selectedSpaceName}>Link selected Space</button></>}</> :
         <><span className="badge text-bg-success">Space linked</span><span className="small">{space.displayName}</span>
+          <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => {
+            setBusy(true); setError(""); setMessage("");
+            void refreshSpaceStatus(true).catch(e => setError(e instanceof Error ? e.message : "Could not verify the linked Google Chat Space."))
+              .finally(() => setBusy(false));
+          }} disabled={busy}>Refresh Space status</button>
           <button className="btn btn-outline-primary btn-sm" onClick={() => void syncMembers()} disabled={busy}>Sync class members</button></>}
     </div>}
     {space && !space.externalUserAllowed && <p className="text-warning small mt-2">This Space does not allow external Google accounts.</p>}
