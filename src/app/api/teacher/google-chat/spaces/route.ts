@@ -14,8 +14,12 @@ export async function GET() {
   if (!connection) return NextResponse.json({ error: "Connect your Google account first." }, { status: 409 });
   try {
     const token = await googleChatAccessToken(connection);
+    const params = new URLSearchParams({
+      pageSize: "100",
+      filter: 'spaceType = "SPACE"'
+    });
     const result = await googleChatRequest<{ spaces?: Array<{ name: string; displayName?: string; externalUserAllowed?: boolean }>; nextPageToken?: string }>(
-      token, "spaces?pageSize=100&filter=spaceType%3DSPACE"
+      token, `spaces?${params.toString()}`
     );
     return NextResponse.json({
       spaces: (result.spaces || []).map(space => ({
