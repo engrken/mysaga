@@ -34,7 +34,7 @@ test("students have a separate Drive connection and direct resumable large-file 
   assert.match(connection, /googleDriveStudentConnection/);
   assert.match(callback, /completeGoogleDriveStudentOAuth/);
   assert.match(callback, /SAGA_STUDENT_GOOGLE_DRIVE_OAUTH/);
-  assert.match(callback, /drivePopupResult\(status: "connected" \| "error", targetOrigin: string\)/);
+  assert.match(callback, /drivePopupResult\(status: "connected" \| "error", targetOrigin: string, returnTo = "\/"\)/);
   assert.match(callback, /postMessage\(result, \$\{JSON\.stringify\(targetOrigin\)\}\)/);
   assert.match(callback, /getGoogleDriveStudentOAuthReturnTarget\(state\)/);
   assert.match(connect, /createGoogleOAuthReturnTarget\(request\.url, url\.searchParams\.get\("returnTo"\)\)/);
