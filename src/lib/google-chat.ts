@@ -1,6 +1,7 @@
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { SignJWT, jwtVerify } from "jose";
 import { prisma } from "@/lib/prisma";
+import { readGoogleOAuthReturnTarget, type GoogleOAuthReturnTarget } from "@/lib/google-oauth-return";
 
 const GOOGLE_SCOPES = [
   "openid",
@@ -46,10 +47,18 @@ export function decryptGoogleToken(value: string) {
   return Buffer.concat([decipher.update(Buffer.from(dataText, "base64url")), decipher.final()]).toString("utf8");
 }
 
-export async function createGoogleOAuthUrl(user: { id: string; schoolId: string }) {
+export async function createGoogleOAuthUrl(
+  user: { id: string; schoolId: string },
+  returnTarget: GoogleOAuthReturnTarget
+) {
   const clientId = requiredEnv("GOOGLE_CLIENT_ID");
   const redirectUri = requiredEnv("GOOGLE_REDIRECT_URI");
-  const state = await new SignJWT({ uid: user.id, sid: user.schoolId, purpose: "google-chat-oauth" })
+  const state = await new SignJWT({
+    uid: user.id,
+    sid: user.schoolId,
+    purpose: "google-chat-oauth",
+    ...returnTarget
+  })
     .setProtectedHeader({ alg: "HS256" }).setIssuedAt().setExpirationTime("10m").setJti(randomBytes(16).toString("hex")).sign(oauthKey());
   const url = new URL("https://accounts.google.com/o/oauth2/v2/auth");
   url.search = new URLSearchParams({
@@ -65,13 +74,25 @@ export async function createGoogleOAuthUrl(user: { id: string; schoolId: string 
   return url.toString();
 }
 
-export async function completeGoogleOAuth(code: string, state: string) {
+async function verifyGoogleOAuthState(state: string) {
   const { payload } = await jwtVerify(state, oauthKey(), { algorithms: ["HS256"] });
   if (payload.purpose !== "google-chat-oauth" || typeof payload.uid !== "string" || typeof payload.sid !== "string") {
     throw new Error("Invalid Google authorization state.");
   }
+  const returnTarget = readGoogleOAuthReturnTarget(payload, new URL(requiredEnv("GOOGLE_REDIRECT_URI")).origin);
+  return { payload, ...returnTarget };
+}
+
+export async function getGoogleOAuthReturnTarget(state: string) {
+  const { returnOrigin, returnTo } = await verifyGoogleOAuthState(state);
+  return { returnOrigin, returnTo };
+}
+
+export async function completeGoogleOAuth(code: string, state: string) {
+  const stateData = await verifyGoogleOAuthState(state);
+  const { payload } = stateData;
   const user = await prisma.user.findFirst({
-    where: { id: payload.uid, schoolId: payload.sid, role: "TEACHER", emailVerifiedAt: { not: null } },
+    where: { id: payload.uid as string, schoolId: payload.sid as string, role: "TEACHER", emailVerifiedAt: { not: null } },
     select: { id: true, schoolId: true }
   });
   if (!user) throw new Error("The teacher account is no longer available.");
@@ -143,7 +164,12 @@ export async function completeGoogleOAuth(code: string, state: string) {
       scopes: tokens.scope ?? GOOGLE_SCOPES.join(" ")
     }
   });
-  return { email: identity.email.toLowerCase(), user };
+  return {
+    email: identity.email.toLowerCase(),
+    user,
+    returnOrigin: stateData.returnOrigin,
+    returnTo: stateData.returnTo
+  };
 }
 
 export async function googleChatAccessToken(connection: {
