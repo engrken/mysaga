@@ -17,7 +17,9 @@ test("grade verification creates a durable per-student outbox in the same transa
   assert.match(migration, /CREATE TABLE "GradeVerificationEmailDelivery"/);
   assert.match(migration, /FOREIGN KEY \("subjectId"\)/);
   assert.match(migration, /FOREIGN KEY \("enrollmentId"\)/);
-  const verify = route.slice(route.indexOf('if ("verifyGrades" in input)'), route.indexOf('if (subject.gradeStatus === "VERIFIED")'));
+  const verifyStart = route.indexOf('if ("verifyGrades" in input)');
+  const verifyEnd = route.indexOf('if (subject.gradeStatus === "VERIFIED")', verifyStart);
+  const verify = route.slice(verifyStart, verifyEnd);
   assert.match(verify, /updateMany[\s\S]*gradeStatus: "SUBMITTED"[\s\S]*gradeStatus: "VERIFIED"/);
   assert.match(verify, /gradeVerificationEmailDelivery\.createMany/);
   assert.ok(verify.indexOf("gradeVerificationEmailDelivery.createMany") < verify.indexOf("return true;"));
@@ -40,7 +42,7 @@ test("student emails contain only a verification notice and the canonical SAGA l
 });
 
 test("recipient selection requires a verified portal email and does not silently override an existing account", () => {
-  assert.match(helper, /account \? \(account\.emailVerifiedAt \? account\.email : null\)/);
+  assert.match(helper, /account\\s*\\?\\s*\\(account\\.emailVerifiedAt \\? account\\.email : null\\)/);
   assert.match(helper, /: number \? directoryEmailByNumber\.get\(number\) : null/);
 });
 
