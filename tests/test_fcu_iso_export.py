@@ -66,7 +66,7 @@ class FcuIsoExportTests(unittest.TestCase):
                 "FINAL GRADE",
                 "REMARKS",
             ],
-            "rows": [[1, "Sample Student", 45, 19, 0.2226, 0.9025, "1.50", "PASSED"]],
+            "rows": [[1, "Sample Student", 45, 19, 0.2226, 0.838, "2.25", "PASSED"]],
             "logoPngBase64": sample_logo(),
         }
 
@@ -193,8 +193,8 @@ class FcuIsoExportTests(unittest.TestCase):
         self.assertEqual(sheet["D12"].value, 19)
         self.assertAlmostEqual(sheet["E12"].value, 0.2226)
         self.assertEqual(sheet["E12"].number_format, "0.00%")
-        self.assertAlmostEqual(sheet["F12"].value, 0.9025)
-        self.assertEqual(sheet["F12"].number_format, "0.00%")
+        self.assertAlmostEqual(sheet["F12"].value, 0.838)
+        self.assertEqual(sheet["F12"].number_format, "0.0%")
         self.assertEqual(sheet["A18"].value, "DR. TEACHER EXAMPLE")
         self.assertEqual(sheet["E18"].value, "PROF. DEAN EXAMPLE")
         self.assertIn("A14:D14", {str(item) for item in sheet.merged_cells.ranges})
