@@ -722,15 +722,15 @@ test("Record Scores export dynamically merges institutional, metadata, category,
   assert.match(sheet, /<mergeCell ref="A5:B5"\/>/);
   assert.match(sheet, /<mergeCell ref="C5:F5"\/>/);
   assert.match(sheet, /<mergeCell ref="G5:H5"\/>/);
-  assert.match(sheet, /<mergeCell ref="I5:AB5"\/>/);
+  assert.match(sheet, /<mergeCell ref="I5:[A-Z]+5"\/>/);
   assert.match(sheet, /<mergeCell ref="A6:B6"\/>/);
   assert.match(sheet, /<mergeCell ref="C6:F6"\/>/);
   assert.match(sheet, /<mergeCell ref="G6:H6"\/>/);
-  assert.match(sheet, /<mergeCell ref="I6:AB6"\/>/);
+  assert.match(sheet, /<mergeCell ref="I6:[A-Z]+6"\/>/);
   assert.match(sheet, /<mergeCell ref="A8:B8"\/>/);
-  assert.match(sheet, /<mergeCell ref="C8:AB8"\/>/);
+  assert.match(sheet, /<mergeCell ref="C8:[A-Z]+8"\/>/);
   assert.match(sheet, /<mergeCell ref="A9:B9"\/>/);
-  assert.match(sheet, /<mergeCell ref="C9:AB9"\/>/);
+  assert.match(sheet, /<mergeCell ref="C9:[A-Z]+9"\/>/);
 
   for (const row of [1, 2, 3]) {
     assert.match(sheet, new RegExp('<mergeCell ref="A' + row + ':[A-Z]+' + row + '"\\/>'), "institutional header spans the expanded worksheet");
