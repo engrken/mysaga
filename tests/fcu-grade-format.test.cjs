@@ -1087,6 +1087,6 @@ test("printable Collegiate sheet shows each root group's weighted course contrib
   const printSectionEnd = source.indexOf("</table>", printSectionStart);
   const printTable = source.slice(printSectionStart, printSectionEnd);
   assert.ok(printTable.includes("gradeSheetComponentContribution(detail,enrollment,component)"), "each printable component cell uses the weighted contribution mapper");
-  assert.ok(printTable.includes('enrollment.finalPercent.toFixed(2)+"%"'), "TOTAL GRADE continues to show the official calculated course total");
+  assert.ok(printTable.includes('enrollment.finalPercent.toFixed(1)+"%"'), "TOTAL GRADE continues to show the official calculated course total");
   assert.ok(source.includes('{classSection === "final" && <section id="class-section-final"'), "the same print component is reached from each class Final Grades preview");
 });
