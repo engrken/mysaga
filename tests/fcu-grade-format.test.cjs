@@ -608,32 +608,35 @@ test("Record Scores Excel export mirrors the full grouped scorebook and saved si
   assert.match(sheet, /EQUIVALENT/);
   assert.match(sheet, /\(\%\)/);
   assert.doesNotMatch(sheet, /Lecture \/ Quizzes|Quizzes · Quiz 1|Item wt|Course wt|Student Number|2023-0001/);
-  assert.match(sheet, /<mergeCell ref="D14:E15"\/>/);
-  assert.match(sheet, /<mergeCell ref="F14:G15"\/>/);
+  assert.match(sheet, /<mergeCell ref="D14:F15"\/>/, "Quiz header spans its assessment, Total Raw, and Equivalent columns");
+  assert.match(sheet, /<mergeCell ref="G14:I15"\/>/, "Exam header spans its assessment, Total Raw, and Equivalent columns");
   assert.match(sheet, /<c r="A18"[^>]*><v>1<\/v><\/c>/);
   assert.match(sheet, /<c r="B18"[^>]*>.*?Ana Reyes/s);
   assert.match(sheet, /<c r="A19"[^>]*><v>2<\/v><\/c>/);
   assert.match(sheet, /<c r="D18"[^>]*>.*?8 \/ 10/s);
-  assert.match(sheet, /<c r="E18"[^>]*>.*?27\.00%/s);
-  assert.match(sheet, /<c r="G18"[^>]*>.*?46\.00%/s);
-  assert.match(sheet, /<c r="H18"[^>]*>.*?90\.0%/s);
-  assert.match(sheet, /<c r="I18"[^>]*>.*?2\.00/s);
-  assert.match(sheet, /<c r="J18"[^>]*>.*?PASSED/s);
+  assert.match(sheet, /<c r="E18"[^>]*>.*?90\.00%/s, "Quiz Total Raw displays its converted raw percentage");
+  assert.match(sheet, /<c r="F18"[^>]*>.*?27\.00%/s, "Quiz Equivalent applies its 30% allocation");
+  assert.match(sheet, /<c r="G18"[^>]*>.*?42 \/ 50/s);
+  assert.match(sheet, /<c r="H18"[^>]*>.*?92\.00%/s, "Exam Total Raw displays its converted raw percentage");
+  assert.match(sheet, /<c r="I18"[^>]*>.*?46\.00%/s, "Exam Equivalent applies its 50% allocation");
+  assert.match(sheet, /<c r="J18"[^>]*>.*?90\.0%/s);
+  assert.match(sheet, /<c r="K18"[^>]*>.*?2\.00/s);
+  assert.match(sheet, /<c r="L18"[^>]*>.*?PASSED/s);
   assert.match(sheet, /TEACHER ONE/);
   assert.match(sheet, /DEAN TWO/);
   assert.match(sheet, /<c r="A21"[^>]*>.*?Submitted by:/s);
   assert.match(sheet, /<c r="F21"[^>]*>.*?Noted:/s);
   for (let rowNumber = 21; rowNumber <= 26; rowNumber++) {
-    assert.ok(sheet.includes('<mergeCell ref="A' + rowNumber + ':E' + rowNumber + '"/>'));
-    assert.ok(sheet.includes('<mergeCell ref="F' + rowNumber + ':J' + rowNumber + '"/>'));
+    assert.ok(sheet.includes('<mergeCell ref="A' + rowNumber + ':F' + rowNumber + '"/>'));
+    assert.ok(sheet.includes('<mergeCell ref="G' + rowNumber + ':L' + rowNumber + '"/>'));
   }
-  for (const cell of ["A25", "F25", "A26", "F26"]) {
+  for (const cell of ["A25", "G25", "A26", "G26"]) {
     assert.match(sheet, new RegExp('<c r="' + cell + '" s="17"'));
   }
   assert.match(sheet, /<c r="A25"[^>]*>.*?TEACHER ONE/s);
-  assert.match(sheet, /<c r="F25"[^>]*>.*?DEAN TWO/s);
+  assert.match(sheet, /<c r="G25"[^>]*>.*?DEAN TWO/s);
   assert.match(sheet, /<c r="A26"[^>]*>.*?Instructor/s);
-  assert.match(sheet, /<c r="F26"[^>]*>.*?Dean/s);
+  assert.match(sheet, /<c r="G26"[^>]*>.*?Dean/s);
   assert.doesNotMatch(sheet, /SIGNATURE OVER PRINTED NAME \/ DATE/);
   assert.doesNotMatch(sheet, /Teacher&apos;s Signature over Printed Name|Dean&apos;s Signature over Printed Name/);
   assert.match(sheet, /orientation="landscape" fitToWidth="1"/);
