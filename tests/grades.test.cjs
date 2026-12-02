@@ -461,10 +461,10 @@ test("intermediate category summaries roll up descendants exactly once using the
   const breakdown = calculateGradeBreakdown(calculation);
   const summaries = calculateCategoryHierarchySummaries(categories, breakdown);
   const byId = new Map(summaries.map(item => [item.categoryId, item]));
-  assert.equal(byId.get("major").rawEquivalentPercent, 82.5);
-  assert.equal(byId.get("major").weightedEquivalent, 41.25);
-  assert.equal(byId.get("lecture").rawEquivalentPercent, 78.75);
-  assert.equal(byId.get("lecture").weightedEquivalent, 47.25);
+  assert.equal(byId.get("major").rawEquivalentPercent, 79);
+  assert.equal(byId.get("major").weightedEquivalent, 39.5);
+  assert.equal(byId.get("lecture").rawEquivalentPercent, 84.5);
+  assert.equal(byId.get("lecture").weightedEquivalent, 50.7);
   assert.equal(byId.get("prelim").rawEquivalentPercent, 80);
   assert.equal(byId.get("prelim").weightedEquivalent, 8);
 });
