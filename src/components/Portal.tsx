@@ -746,13 +746,17 @@ function downloadGradeSheetXlsx(
     }
   }
   const addSubcategorySegments = (node: ExportCategoryNode, path: string[]) => {
-    if (node.items.length && node.depth > 0) {
-      const ownColumnCount = node.items.length + 2;
+    if (node.items.length) {
+      // A leaf's Total Raw / Equivalent pair directly follows its assessments.
+      // For categories with children, their summary pair is after all children,
+      // so merge only the category's own assessment columns here.
+      const ownColumnCount = node.items.length + (node.children.length ? 0 : 2);
       const label = path.slice(1).join(" / ").toLocaleUpperCase();
-      addHeaderRectangle(node.startColumn, node.startColumn + ownColumnCount - 1, tableHeaderStartRow + 1, tableHeaderStartRow + 1, label, 5);
-    } else if (node.items.length && node.depth === 0 && node.children.length) {
-      const ownColumnCount = node.items.length + 2;
-      addHeaderRectangle(node.startColumn, node.startColumn + ownColumnCount - 1, tableHeaderStartRow + 1, tableHeaderStartRow + 1, "GENERAL ACTIVITIES", 5);
+      if (node.depth > 0) {
+        addHeaderRectangle(node.startColumn, node.startColumn + ownColumnCount - 1, tableHeaderStartRow + 1, tableHeaderStartRow + 1, label, 5);
+      } else if (node.children.length) {
+        addHeaderRectangle(node.startColumn, node.startColumn + ownColumnCount - 1, tableHeaderStartRow + 1, tableHeaderStartRow + 1, "GENERAL ACTIVITIES", 5);
+      }
     }
     if (node.children.length && node.depth > 0) {
       const summaryStart = node.startColumn + node.columnCount - 2;
