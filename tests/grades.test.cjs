@@ -16,7 +16,7 @@ function loadCalculator(name, imports = {}) {
 }
 const attendance = loadCalculator("attendance");
 const calculatorExports = loadCalculator("grades", { "./attendance": attendance });
-const { calculateCategoryPercent, calculateAssessmentBreakdown, calculateGradeBreakdown, calculateFinal, convertRawPercent, normalizeAssessmentRawPoints, expectedChildAllocation, remainingChildAllocation, firstOverallocatedCategoryGroup, normalizeRemark, gradeRemarkExportCode, isClassRemark, isDroppedRemark, isNumericGradeSuppressedRemark, roundGradeForEquivalency, defaultEquivalent, equivalentFromBands, findEquivalentBand, CLASS_REMARK_OPTIONS } = calculatorExports;
+const { calculateCategoryPercent, calculateAssessmentBreakdown, calculateGradeBreakdown, calculateFinal, convertRawPercent, normalizeAssessmentRawPoints, expectedChildAllocation, remainingChildAllocation, firstOverallocatedCategoryGroup, normalizeRemark, gradeRemarkExportCode, isClassRemark, isDroppedRemark, isNumericGradeSuppressedRemark, roundGradeForEquivalency, defaultEquivalent, equivalentFromBands, findEquivalentBand, calculateCategoryHierarchySummaries, CLASS_REMARK_OPTIONS } = calculatorExports;
 const scored = (points, maxScore = 100, title = "Exam", remark = null, weight = null) =>
   ({ title, maxScore, weight, scores: [{ points, remark }] });
 const pending = (maxScore = 100, title = "Exam", weight = null) =>
