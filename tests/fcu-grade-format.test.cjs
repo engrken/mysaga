@@ -492,8 +492,10 @@ test("FCU final-grade export calculates Attendance as a weighted component", asy
     attendancePercent: { ATT: 75 }
   }], components);
   const sheet = files["xl/worksheets/sheet1.xml"];
-  assert.match(sheet, /<c r="C15"[^>]*>.*?ATTENDANCE\. 20%/s);
-  assert.match(sheet, /<c r="C17"[^>]*><v>15<\/v>/);
+  assert.match(sheet, /<c r="C15"[^>]*>.*?ATTENDANCE · TOTAL RAW/s);
+  assert.match(sheet, /<c r="D15"[^>]*>.*?EQUIVALENT \(20%\)/s);
+  assert.match(sheet, /<c r="C17"[^>]*><v>75<\/v>/, "attendance Total Raw is displayed");
+  assert.match(sheet, /<c r="D17"[^>]*><v>15<\/v>/, "attendance Equivalent is weighted by 20%");
 });
 
 test("FCU final-grade export supports a variable number of components", async () => {
@@ -506,14 +508,18 @@ test("FCU final-grade export supports a variable number of components", async ()
   const cats = components.map(item => ({ id: item.name, name: item.name, weight: item.percentage }));
   const files = await generate(cats, [student("Student Name", { QUIZZES: 100, LABORATORY: 80, PROJECT: 90, ORAL: 75 }, 85.5)], components);
   const sheet = files["xl/worksheets/sheet1.xml"];
-  assert.match(sheet, /<mergeCell ref="A1:I9"/);
-  assert.match(sheet, /<c r="C15"[^>]*>.*?QUIZZES\. 30%/s);
-  assert.match(sheet, /<c r="D15"[^>]*>.*?LABORATORY\. 50%/s);
-  assert.match(sheet, /<c r="E15"[^>]*>.*?PROJECT\. 20%/s);
-  assert.match(sheet, /<c r="F15"[^>]*>.*?ORAL\. 0%/s);
-  assert.match(sheet, /<c r="G15"[^>]*>.*?TOTAL GRADE/s);
-  assert.match(sheet, /<c r="H15"[^>]*>.*?FINAL GRADE/s);
-  assert.match(sheet, /<c r="I15"[^>]*>.*?REMARKS/s);
+  assert.match(sheet, /<mergeCell ref="A1:M9"/);
+  assert.match(sheet, /<c r="C15"[^>]*>.*?QUIZZES · TOTAL RAW/s);
+  assert.match(sheet, /<c r="D15"[^>]*>.*?EQUIVALENT \(30%\)/s);
+  assert.match(sheet, /<c r="E15"[^>]*>.*?LABORATORY · TOTAL RAW/s);
+  assert.match(sheet, /<c r="F15"[^>]*>.*?EQUIVALENT \(50%\)/s);
+  assert.match(sheet, /<c r="G15"[^>]*>.*?PROJECT · TOTAL RAW/s);
+  assert.match(sheet, /<c r="H15"[^>]*>.*?EQUIVALENT \(20%\)/s);
+  assert.match(sheet, /<c r="I15"[^>]*>.*?ORAL · TOTAL RAW/s);
+  assert.match(sheet, /<c r="J15"[^>]*>.*?EQUIVALENT \(0%\)/s);
+  assert.match(sheet, /<c r="K15"[^>]*>.*?TOTAL GRADE/s);
+  assert.match(sheet, /<c r="L15"[^>]*>.*?FINAL GRADE/s);
+  assert.match(sheet, /<c r="M15"[^>]*>.*?REMARKS/s);
 });
 
 test("Record Scores Excel export mirrors the full grouped scorebook and saved signature profiles", () => {
@@ -709,22 +715,22 @@ test("Record Scores export dynamically merges institutional, metadata, category,
   const sheet = files["xl/worksheets/sheet1.xml"];
   const styles = files["xl/styles.xml"];
 
-  for (const row of [1, 2, 3]) assert.match(sheet, new RegExp('<mergeCell ref="A' + row + ':V' + row + '"/>'));
+  for (const row of [1, 2, 3]) assert.match(sheet, new RegExp('<mergeCell ref="A' + row + ':AD' + row + '"/>'));
   assert.match(sheet, /FILAMER CHRISTIAN UNIVERSITY, INC\./);
   assert.match(sheet, /Roxas Avenue, Roxas City, Capiz, Philippines/);
   assert.match(sheet, /COLLEGE OF ENGINEERING/);
   assert.match(sheet, /<mergeCell ref="A5:B5"\/>/);
   assert.match(sheet, /<mergeCell ref="C5:F5"\/>/);
   assert.match(sheet, /<mergeCell ref="G5:H5"\/>/);
-  assert.match(sheet, /<mergeCell ref="I5:V5"\/>/);
+  assert.match(sheet, /<mergeCell ref="I5:AB5"\/>/);
   assert.match(sheet, /<mergeCell ref="A6:B6"\/>/);
   assert.match(sheet, /<mergeCell ref="C6:F6"\/>/);
   assert.match(sheet, /<mergeCell ref="G6:H6"\/>/);
-  assert.match(sheet, /<mergeCell ref="I6:V6"\/>/);
+  assert.match(sheet, /<mergeCell ref="I6:AB6"\/>/);
   assert.match(sheet, /<mergeCell ref="A8:B8"\/>/);
-  assert.match(sheet, /<mergeCell ref="C8:V8"\/>/);
+  assert.match(sheet, /<mergeCell ref="C8:AB8"\/>/);
   assert.match(sheet, /<mergeCell ref="A9:B9"\/>/);
-  assert.match(sheet, /<mergeCell ref="C9:V9"\/>/);
+  assert.match(sheet, /<mergeCell ref="C9:AB9"\/>/);
 
   for (const row of [1, 2, 3]) {
     assert.match(sheet, new RegExp('<mergeCell ref="A' + row + ':[A-Z]+' + row + '"\\/>'), "institutional header spans the expanded worksheet");
