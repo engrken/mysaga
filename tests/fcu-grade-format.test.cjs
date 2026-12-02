@@ -841,7 +841,7 @@ test("PDF component values are weighted by the configured course allocation", ()
   const detail = { categories: [{ id: "quiz", parentId: "lecture", name: "Quiz" }, { id: "exam", parentId: "lecture", name: "Exam" }] };
   assert.equal(context.contribution(detail, {}, { name: "Quiz", percentage: 70 }), 63);
   assert.equal(context.contribution(detail, {}, { name: "Exam", percentage: 40 }), 36);
-  assert.match(source, /gradeSheetComponentContribution\(detail,enrollment,component\)/);
+  assert.match(source, /gradeSheetComponentSummary\(detail,enrollment,component\)/);
   const printHeader = source.slice(source.indexOf('<article className="print-grade-sheet'), source.indexOf('<div className="generic-print-course-details">'));
   assert.match(source, /<thead><tr><th aria-label="Sequence number"><\/th><th>NAME OF STUDENTS<\/th>/);
   assert.match(source, /<td>\{index\+1\}\.<\/td><td>\{enrollment\.studentName\.toLocaleUpperCase\(\)\}<\/td>/);
@@ -1007,7 +1007,7 @@ test("Final Grades exposes a universal ISO export format picker and includes nes
   assert.ok(source.includes("function exportIsoGradesExcel()"));
   assert.ok(source.includes("Add category or subcategory from Grading Setup"));
   assert.ok(source.includes("categoryPath(category, detail.categories)"));
-  assert.ok(source.includes("while (current && current.id !== root.id"));
+  assert.ok(source.includes("calculateCategoryHierarchySummaries"), "nested component totals use the shared category hierarchy calculator");
 });
 
 test("Edit Components displays each category weight relative to its immediate parent", () => {
@@ -1143,7 +1143,7 @@ test("printable Collegiate sheet shows each root group's weighted course contrib
   const printSectionStart = source.indexOf('<table className="print-grade-table generic-print-grade-table">');
   const printSectionEnd = source.indexOf("</table>", printSectionStart);
   const printTable = source.slice(printSectionStart, printSectionEnd);
-  assert.ok(printTable.includes("gradeSheetComponentContribution(detail,enrollment,component)"), "each printable component cell uses the weighted contribution mapper");
+  assert.ok(printTable.includes("gradeSheetComponentSummary(detail,enrollment,component)"), "each printable component cell shows both raw and weighted values");
   assert.ok(printTable.includes('enrollment.finalPercent.toFixed(1)+"%"'), "TOTAL GRADE continues to show the official calculated course total");
   assert.ok(source.includes('{classSection === "final" && <section id="class-section-final"'), "the same print component is reached from each class Final Grades preview");
 });
