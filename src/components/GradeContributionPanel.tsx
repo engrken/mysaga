@@ -97,7 +97,7 @@ export default function GradeContributionPanel({ categories, assessments, scores
                 score?.points == null ? "—" : `${score.points} / ${assessment?.maxScore ?? 0}`;
               return <div className="earned-course-component" key={assessment?.id ?? componentIndex}>
                 <span>{assessment?.title ?? component.title ?? "Assessment"} <small>Raw: {rawScore}{component.rawPercent === null ? "" : ` · ${component.rawPercent.toFixed(2)}%`}</small></span>
-                <b>{component.equivalentPercent === null ? "—" : component.equivalentPercent.toFixed(2) + "%"}</b>
+                <b>Equivalent: {component.equivalentPercent === null ? "—" : component.equivalentPercent.toFixed(2) + "%"}</b>
               </div>;
             })}
             <small>Component equivalents contribute to this category's Total Raw.</small>
