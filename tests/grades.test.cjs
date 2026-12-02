@@ -16,7 +16,7 @@ function loadCalculator(name, imports = {}) {
 }
 const attendance = loadCalculator("attendance");
 const calculatorExports = loadCalculator("grades", { "./attendance": attendance });
-const { calculateCategoryPercent, calculateGradeBreakdown, calculateFinal, convertRawPercent, normalizeAssessmentRawPoints, expectedChildAllocation, remainingChildAllocation, firstOverallocatedCategoryGroup, normalizeRemark, gradeRemarkExportCode, isClassRemark, isDroppedRemark, isNumericGradeSuppressedRemark, roundGradeForEquivalency, defaultEquivalent, equivalentFromBands, findEquivalentBand, CLASS_REMARK_OPTIONS } = calculatorExports;
+const { calculateCategoryPercent, calculateAssessmentBreakdown, calculateGradeBreakdown, calculateFinal, convertRawPercent, normalizeAssessmentRawPoints, expectedChildAllocation, remainingChildAllocation, firstOverallocatedCategoryGroup, normalizeRemark, gradeRemarkExportCode, isClassRemark, isDroppedRemark, isNumericGradeSuppressedRemark, roundGradeForEquivalency, defaultEquivalent, equivalentFromBands, findEquivalentBand, CLASS_REMARK_OPTIONS } = calculatorExports;
 const scored = (points, maxScore = 100, title = "Exam", remark = null, weight = null) =>
   ({ title, maxScore, weight, scores: [{ points, remark }] });
 const pending = (maxScore = 100, title = "Exam", weight = null) =>
@@ -400,4 +400,42 @@ test("LMS raw points normalize to the linked SAGA assessment maximum", () => {
   assert.equal(normalizeAssessmentRawPoints(-1.234, 20), -1.23, "negative-marking penalties remain intact");
   assert.throws(() => normalizeAssessmentRawPoints(Number.NaN, 20), RangeError);
   assert.throws(() => normalizeAssessmentRawPoints(5, 0), RangeError);
+});
+
+
+test("assessment breakdown exposes raw percentages and weighted equivalents using the category's existing allocation rules", () => {
+  const weightedAssessments = [
+    scored(40, 50, "Prelim", null, 25),
+    scored(30, 50, "Midterm", null, 75),
+    pending(50, "Finals", 0)
+  ];
+  const weighted = calculateAssessmentBreakdown({ conversionBase: 50, assessments: weightedAssessments });
+  assert.deepEqual(weighted.map(item => ({
+    title: item.title,
+    rawPercent: item.rawPercent,
+    equivalentPercent: item.equivalentPercent,
+    recorded: item.recorded,
+    excused: item.excused
+  })), [
+    { title: "Prelim", rawPercent: 80, equivalentPercent: 22.5, recorded: true, excused: false },
+    { title: "Midterm", rawPercent: 60, equivalentPercent: 60, recorded: true, excused: false },
+    { title: "Finals", rawPercent: null, equivalentPercent: null, recorded: false, excused: false }
+  ]);
+  assert.equal(calculateCategoryPercent({ conversionBase: 50, assessments: weightedAssessments }), 82.5);
+
+  const pointsWeighted = calculateAssessmentBreakdown({
+    conversionBase: 100,
+    assessments: [scored(8, 10, "Quiz"), scored(18, 20, "Exam")]
+  });
+  assert.deepEqual(pointsWeighted.map(item => item.rawPercent), [80, 90]);
+  assert.deepEqual(pointsWeighted.map(item => item.equivalentPercent), [26.67, 60]);
+
+  const excused = calculateAssessmentBreakdown({
+    conversionBase: 100,
+    assessments: [scored(10, 10, "Quiz", null), scored(null, 10, "Make-up", "EXCUSED")]
+  });
+  assert.equal(excused[0].equivalentPercent, 100);
+  assert.equal(excused[1].rawPercent, null);
+  assert.equal(excused[1].equivalentPercent, null);
+  assert.equal(excused[1].excused, true);
 });
