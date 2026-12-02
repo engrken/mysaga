@@ -255,9 +255,9 @@ test("ISO Excel export uses dynamic class metadata and omits student-number colu
   assert.match(route, /isoComponentContribution\(name, subject\.categories/, "ISO export populates the selected component equivalents");
   assert.match(route, /dropped \|\| totalPercent === null \? "" : totalPercent \/ 100/, "ISO Total Grade is exported as the official rounded percentage fraction");
   assert.match(route, /return score\?\.points \?\? score\?\.remark \?\? ""/);
-  assert.match(route, /\.\.\.parsed\.data\.componentNames\.map\(\(\) => ""\)/);
-  assert.match(route, /enrollment\.finalGradeOverride \?\? ""/);
-  assert.match(route, /enrollment\.remarks \?\? ""/);
+  assert.match(route, /const components = parsed\.data\.componentNames\.map\(name =>/);
+  assert.match(route, /dropped \? "" : enrollment\.finalGradeOverride \?\? equivalent\.finalGrade/);
+  assert.match(route, /normalizeRemark\(enrollment\.remarks\) \|\| equivalent\.remarks/);
 });
 
 test("ISO Excel export uses the authenticated Python openpyxl generator", () => {
