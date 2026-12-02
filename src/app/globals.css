@@ -3275,3 +3275,10 @@ body:has(.portal-layout[data-bs-theme="dark"]) .saga-feedback-secondary:hover{ba
   .portal-mobile-menu-overlay,
   .portal-top-links{transition:none!important}
 }
+
+.earned-course-components{display:flex;flex-direction:column;gap:4px;margin-top:5px;padding-top:6px;border-top:1px solid var(--bs-border-color,#e0e6ef)}
+.earned-course-components>small{font-size:.65rem;color:var(--bs-secondary-color,#67778d)}
+.earned-course-component{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;font-size:.68rem;font-variant-numeric:tabular-nums}
+.earned-course-component>span{min-width:0;overflow-wrap:anywhere}
+.earned-course-component>span small{display:block;color:var(--bs-secondary-color,#67778d);font-size:.63rem}
+.earned-course-component>b{white-space:nowrap;font-size:.69rem;color:var(--bs-body-color,#172c4d)}
