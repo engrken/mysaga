@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.26.0-beta.1",
+    "date": "2026-12-02",
+    "kind": "feature",
+    "changes": [
+      "Display Total Raw before Equivalent at assessment/component, sub-parent category, and parent category levels in the Record Scores breakdown.",
+      "Show raw and weighted-equivalent pairs in Final Grades and Generic/ISO Excel and PDF exports using the existing category weights.",
+      "Add nested category rollups without applying parent or child weights more than once.",
+      "Preserve existing grade formulas, status handling, workbook styling, paper sizes, and export orientations."
+    ]
+  },
+  {
     "version": "0.25.0-beta.10",
     "date": "2026-12-02",
     "kind": "fix",
