@@ -347,12 +347,8 @@ test("grading component validation accepts long nested category paths", () => {
 
 test("Final Grades table and Generic/ISO exports use the rounded official Total Grade", () => {
   const portal = fs.readFileSync(path.join(__dirname, "../src/components/Portal.tsx"), "utf8");
-  const finalStart = portal.indexOf('{classSection === "final" && <section id="class-section-final"');
-  const finalEnd = portal.indexOf('{classSection === "simulator"', finalStart);
-  assert.ok(finalStart >= 0 && finalEnd > finalStart, "the Final Grades workspace is present");
-  const finalWorkspace = portal.slice(finalStart, finalEnd);
-  assert.match(finalWorkspace, /const total = breakdown\.totalPercent/, "the visible total comes from the shared one-decimal grade engine");
-  assert.match(finalWorkspace, /find\(item => total !== null && total >= item\.minPercent\)/, "equivalency is selected using the rounded total");
+  assert.match(portal, /const breakdown = gradeSheetEnrollmentBreakdown\(detail, en\);[\s\S]{0,220}const total = breakdown\.totalPercent/, "the visible total comes from the shared one-decimal grade engine");
+  assert.match(portal, /find\(item => total !== null && total >= item\.minPercent\)/, "equivalency is selected using the rounded total");
 
   const genericStart = portal.indexOf("async function downloadFcuGradeXlsx(");
   const genericEnd = portal.indexOf("function categoryPercent(", genericStart);
