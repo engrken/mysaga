@@ -7,7 +7,7 @@ type GradeCategory = {
   id: string; parentId: string | null; name: string; weight: number; conversionBase: number;
 };
 type GradeAssessment = {
-  id: string; categoryId: string; title: string; maxScore: number; weight: number | null;
+  id: string; categoryId: string; title: string; maxScore: number; weight: number | null; dueDate: string | null;
 };
 type RecordedScore = {
   assessmentId: string; points: number | null; remark: string | null;
@@ -26,6 +26,7 @@ export default function GradeContributionPanel({ categories, assessments, scores
     conversionBase: category.conversionBase,
     assessments: assessments.filter(item => item.categoryId === category.id).map(item => ({
       title: item.title,
+      dueDate: item.dueDate,
       maxScore: item.maxScore,
       weight: item.weight,
       scores: scores.filter(score => score.assessmentId === item.id)
@@ -73,6 +74,7 @@ export default function GradeContributionPanel({ categories, assessments, scores
           conversionBase,
           assessments: categoryAssessments.map(assessment => ({
             title: assessment.title,
+            dueDate: assessment.dueDate,
             maxScore: assessment.maxScore,
             weight: assessment.weight,
             scores: scores.filter(score => score.assessmentId === assessment.id)
