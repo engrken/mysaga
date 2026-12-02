@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.25.0-beta.7",
+    "date": "2026-12-02",
+    "kind": "fix",
+    "changes": [
+      "Sort class rosters, attendance lists, grade workspaces, and ISO exports by surname using the school Student Directory when available.",
+      "Normalize accents for alphabetical comparisons so Ñ sorts with N, while retaining original student-name spelling."
+    ],
+    "deploymentBuildId": null
+  },
+  {
     "version": "0.25.0-beta.6",
     "date": "2026-12-01",
     "kind": "fix",
