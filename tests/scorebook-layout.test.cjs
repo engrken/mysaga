@@ -364,7 +364,7 @@ test("Final Grades headers use leaf labels, separated weights, and readable fixe
   assert.match(finalWorkspace, /gradeSheetComponentHeaderLabel\(component\.name\)/);
   assert.match(finalWorkspace, /grade-sheet-component-weight/);
   assert.match(finalWorkspace, /Total Raw/);
-  assert.match(finalWorkspace, /Equivalent \\(/);
+  assert.ok(finalWorkspace.includes("Equivalent ("), "component equivalents identify their assigned weights");
   assert.match(finalWorkspace, /width: "104px"/);
   assert.match(finalWorkspace, /width: "96px"/);
   assert.match(finalWorkspace, /width: "196px"/);
