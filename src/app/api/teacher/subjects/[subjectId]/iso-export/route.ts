@@ -82,24 +82,27 @@ function effectiveCategoryWeight(category: CategoryLike, categories: CategoryLik
   return category.id === root.id ? root.weight : root.weight * category.weight / 100;
 }
 
-/** Match the component contribution shown in the Final Grades workspace.
- * Percentage contributions are returned as fractions for Excel's percent format.
+/** Match the raw and weighted component values shown in the grade workspaces.
+ * Both percentages are returned as fractions for Excel's percent format.
  */
-function isoComponentContribution(
+function isoComponentSummary(
   componentName: string,
   categories: CategoryLike[],
   assessments: AssessmentLike[],
   scoresByAssessment: Map<string, ScoreLike>,
   breakdown: ReturnType<typeof calculateGradeBreakdown>
-): number | "" {
+): { raw: number | ""; equivalent: number | "" } {
   const selected = categories.find(category =>
     categoryPath(category, categories).trim().toLocaleLowerCase() === componentName.trim().toLocaleLowerCase()
   );
-  if (!selected) return "";
+  if (!selected) return { raw: "", equivalent: "" };
 
   if (!selected.parentId) {
     const domain = breakdown.domains.find(item => item.categoryId === selected.id);
-    return domain?.parentWeightedScore == null ? "" : domain.parentWeightedScore / 100;
+    return {
+      raw: domain?.rawEquivalentPercent == null ? "" : domain.rawEquivalentPercent / 100,
+      equivalent: domain?.parentWeightedScore == null ? "" : domain.parentWeightedScore / 100
+    };
   }
 
   const descendants = categories.filter(category => categoryBelongsTo(category, selected, categories));
@@ -149,7 +152,10 @@ function isoComponentContribution(
     rawPercent = totalWeight > 0 ? Number((weighted / totalWeight).toFixed(2)) : null;
   }
 
-  return rawPercent === null ? "" : Number((rawPercent * selected.weight / 100).toFixed(2)) / 100;
+  return {
+    raw: rawPercent === null ? "" : rawPercent / 100,
+    equivalent: rawPercent === null ? "" : Number((rawPercent * selected.weight / 100).toFixed(2)) / 100
+  };
 }
 
 function normalizeSignatureName(value: unknown) {
@@ -267,7 +273,10 @@ export async function POST(request: Request, context: Context) {
     "NO.",
     "NAME OF STUDENTS",
     ...assessmentHeaders,
-    ...parsed.data.componentNames.map(name => name + " (%)"),
+    ...parsed.data.componentNames.flatMap(name => [
+      name + " · TOTAL RAW (%)",
+      name + " · EQUIVALENT (%)"
+    ]),
     "TOTAL GRADE (%)",
     "FINAL GRADE",
     "REMARKS"
@@ -306,9 +315,11 @@ export async function POST(request: Request, context: Context) {
       const score = scoresByAssessment.get(item.id);
       return score?.points ?? score?.remark ?? "";
     });
-    const components = parsed.data.componentNames.map(name =>
-      suppressNumericGrade ? "" : isoComponentContribution(name, subject.categories, subject.assessments, scoresByAssessment, breakdown)
-    );
+    const components = parsed.data.componentNames.flatMap(name => {
+      if (suppressNumericGrade) return ["", ""];
+      const summary = isoComponentSummary(name, subject.categories, subject.assessments, scoresByAssessment, breakdown);
+      return [summary.raw, summary.equivalent];
+    });
     return [
       index + 1,
       enrollment.studentName || "",
