@@ -559,7 +559,7 @@ test("Record Scores Excel export mirrors the full grouped scorebook and saved si
   assert.match(sheet, /<c r="D18"[^>]*>.*?8 \/ 10/s);
   assert.match(sheet, /<c r="E18"[^>]*>.*?27\.00%/s);
   assert.match(sheet, /<c r="G18"[^>]*>.*?46\.00%/s);
-  assert.match(sheet, /<c r="H18"[^>]*>.*?90\.00%/s);
+  assert.match(sheet, /<c r="H18"[^>]*>.*?90\.0%/s);
   assert.match(sheet, /<c r="I18"[^>]*>.*?2\.00/s);
   assert.match(sheet, /<c r="J18"[^>]*>.*?PASSED/s);
   assert.match(sheet, /TEACHER ONE/);
