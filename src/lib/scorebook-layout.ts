@@ -51,6 +51,7 @@ export function buildWorkbookPages(categories: WorkbookCategory[], width: number
         categoryLabel: category.label,
         parentId: category.parentId,
         assessmentIds: category.assessmentIds.slice(i * maxItems, (i + 1) * maxItems),
+        summaryCategoryIds: category.summaryCategoryIds,
         part: i + 1,
         totalParts: count
       });
@@ -92,10 +93,10 @@ export function buildWorkbookPages(categories: WorkbookCategory[], width: number
 }
 
 
-export type ScorebookHeaderColumnKind = "assessment" | "equivalent" | "category-total" | "domain-total" | "domain-weighted";
+export type ScorebookHeaderColumnKind = "assessment" | "equivalent" | "category-total" | "nested-total" | "nested-equivalent" | "domain-total" | "domain-weighted";
 export type ScorebookHeaderCell =
   | { kind: "category"; categoryId: string; colSpan: number; rowSpan: number }
-  | { kind: "domain-total" | "domain-weighted"; categoryId: string; colSpan: 1; rowSpan: number }
+  | { kind: "domain-total" | "domain-weighted" | "nested-total" | "nested-equivalent"; categoryId: string; colSpan: 1; rowSpan: number }
   | { kind: "spacer"; categoryId: string; colSpan: number; rowSpan: number };
 export type ScorebookHeaderLayout = {
   rows: ScorebookHeaderCell[][];
@@ -145,7 +146,7 @@ export function buildScorebookHeaderLayout(
     return descendants;
   };
 
-  const summaryKinds = new Set<ScorebookHeaderColumnKind>(["domain-total", "domain-weighted"]);
+  const summaryKinds = new Set<ScorebookHeaderColumnKind>(["domain-total", "domain-weighted", "nested-total", "nested-equivalent"]);
   const spanFor = (id: string) => {
     const descendants = descendantsOf(id);
     return columns.reduce((count, column) => count + (descendants.has(column.categoryId) ? 1 : 0), 0);
@@ -177,6 +178,16 @@ export function buildScorebookHeaderLayout(
       rowSpan: depth === 0 ? 1 : children.length ? 1 : Math.max(1, maxDepth - depth + 1)
     });
     children.forEach(child => appendCategory(child.id, depth + 1));
+    if (depth > 0 && depth < maxDepth) {
+      const row = rows[depth + 1];
+      const rowSpan = maxDepth - depth + 1;
+      if (columns.some(column => column.categoryId === id && column.kind === "nested-total")) {
+        row.push({ kind: "nested-total", categoryId: id, colSpan: 1, rowSpan });
+      }
+      if (columns.some(column => column.categoryId === id && column.kind === "nested-equivalent")) {
+        row.push({ kind: "nested-equivalent", categoryId: id, colSpan: 1, rowSpan });
+      }
+    }
   };
 
   for (const rootId of rootCategoryIds) {
