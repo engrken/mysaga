@@ -65,6 +65,11 @@ test("recognizes compound surname particles and keeps suffixes out of the surnam
   assert.deepEqual(ids(sortRosterBySurname(roster)), ["2", "3", "1"]);
 });
 
+test("safely handles a punctuation-only imported name", () => {
+  const roster = [entry("1", ",,") , entry("2", "Santos, Juan")];
+  assert.deepEqual(ids(sortRosterBySurname(roster)), ["1", "2"]);
+});
+
 test("does not mutate the caller's enrollment array", () => {
   const roster = [entry("1", "Zulu, Ana"), entry("2", "Alpha, Ben")];
   const originalIds = ids(roster);
