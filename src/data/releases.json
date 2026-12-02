@@ -1,11 +1,11 @@
 [
   {
-    "version": "0.25.0-beta.7",
+    "version": "0.25.0-beta.8",
     "date": "2026-12-02",
     "kind": "fix",
     "changes": [
-      "Sort class rosters, attendance lists, grade workspaces, and ISO exports by surname using the school Student Directory when available.",
-      "Normalize accents for alphabetical comparisons so Ñ sorts with N, while retaining original student-name spelling."
+      "Round the official Total Grade to one decimal before applying the final-grade equivalency scale.",
+      "Align Total Grade precision across teacher scorebooks, student views, simulations, print sheets, and Excel exports."
     ],
     "deploymentBuildId": null
   },

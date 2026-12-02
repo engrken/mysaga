@@ -12,7 +12,7 @@ import {
 } from "@/lib/grade-simulation";
 
 type Props = { grade: StudentSimulationGrade; onClose: () => void; inline?: boolean };
-const displayPercent = (value: number | null) => value === null ? "—" : `${value.toFixed(2)}%`;
+const displayPercent = (value: number | null) => value === null ? "—" : `${value.toFixed(1)}%`;
 
 export default function GradeWhatIfSimulator({ grade, onClose, inline = false }: Props) {
   const [scenario, setScenario] = useState<ScoreScenario>({});
@@ -30,7 +30,7 @@ export default function GradeWhatIfSimulator({ grade, onClose, inline = false }:
   const targetPercent = Number(target);
   const validTarget = target.trim() !== "" && Number.isFinite(targetPercent) && targetPercent >= 0 && targetPercent <= 100;
   const delta = baseline.totalPercent === null || projected.totalPercent === null
-    ? null : Math.round((projected.totalPercent - baseline.totalPercent) * 100) / 100;
+    ? null : Math.round((projected.totalPercent - baseline.totalPercent) * 10) / 10;
   const projectedById = new Map(projected.items.map(item => [item.categoryId, item]));
   const baselineById = new Map(baseline.items.map(item => [item.categoryId, item]));
 
@@ -82,7 +82,7 @@ export default function GradeWhatIfSimulator({ grade, onClose, inline = false }:
         <div className="grade-simulator-metrics">
           <div><small>Current TOTAL GRADE</small><strong>{displayPercent(grade.percent ?? baseline.totalPercent)}</strong><span>Teacher-entered results</span></div>
           <div className="grade-simulator-metric-projected"><small>What-if TOTAL GRADE</small><strong>{errors ? "Check inputs" : displayPercent(projected.totalPercent)}</strong>
-            <span>{!errors && delta !== null ? `${delta > 0 ? "+" : ""}${delta.toFixed(2)} percentage points` : "Based on hypothetical entries"}</span></div>
+            <span>{!errors && delta !== null ? `${delta > 0 ? "+" : ""}${delta.toFixed(1)} percentage points` : "Based on hypothetical entries"}</span></div>
           <div><small>Hypothetical FINAL GRADE</small><strong>{errors ? "—" : projected.equivalent.finalGrade ?? "—"}</strong><span>{errors ? "Correct out-of-range scores" : projected.equivalent.remarks}</span></div>
         </div>
         <div className="grade-simulator-controls">

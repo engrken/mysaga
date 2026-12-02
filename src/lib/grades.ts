@@ -143,6 +143,7 @@ export function convertRawPercent(rawPercent: number, conversionBase = 50) {
 }
 
 const roundPercent = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
+const roundTotalGrade = (value: number) => Math.round((value + Number.EPSILON) * 10) / 10;
 
 /** Normalize raw earned points before persisting an LMS assessment into the
  * official SAGA Score table. The assessment maximum is a hard upper bound;
@@ -221,8 +222,8 @@ export function calculateCategoryPercent(
  * 100-point scale: e.g. a 25% Lecture subcategory within Lecture 60% has
  * a maximum 15 percentage-point course contribution.
  *
- * Contributions and the course total both use 2-decimal rounding, so the
- * displayed category contributions always add up to the displayed total.
+ * Category contributions retain 2-decimal precision. The official course
+ * total is rounded to 1 decimal before final-grade equivalency is evaluated.
  */
 export function calculateGradeBreakdown(categories: GradeCalculationCategory[]) {
   const byId = new Map(categories.map(category => [category.id, category]));
@@ -289,7 +290,7 @@ export function calculateGradeBreakdown(categories: GradeCalculationCategory[]) 
   return {
     items,
     domains,
-    totalPercent: recorded.length ? roundPercent(recorded.reduce((total, item) => total + (item.earnedCourse ?? 0), 0)) : null
+    totalPercent: recorded.length ? roundTotalGrade(recorded.reduce((total, item) => total + (item.earnedCourse ?? 0), 0)) : null
   };
 }
 

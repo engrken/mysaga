@@ -16,7 +16,7 @@ function loadCalculator(name, imports = {}) {
 }
 const attendance = loadCalculator("attendance");
 const calculatorExports = loadCalculator("grades", { "./attendance": attendance });
-const { calculateCategoryPercent, calculateGradeBreakdown, calculateFinal, convertRawPercent, normalizeAssessmentRawPoints, expectedChildAllocation, remainingChildAllocation, firstOverallocatedCategoryGroup, normalizeRemark, gradeRemarkExportCode, isClassRemark, isDroppedRemark, CLASS_REMARK_OPTIONS } = calculatorExports;
+const { calculateCategoryPercent, calculateGradeBreakdown, calculateFinal, convertRawPercent, normalizeAssessmentRawPoints, expectedChildAllocation, remainingChildAllocation, firstOverallocatedCategoryGroup, normalizeRemark, gradeRemarkExportCode, isClassRemark, isDroppedRemark, equivalentFromBands, CLASS_REMARK_OPTIONS } = calculatorExports;
 const scored = (points, maxScore = 100, title = "Exam", remark = null, weight = null) =>
   ({ title, maxScore, weight, scores: [{ points, remark }] });
 const pending = (maxScore = 100, title = "Exam", weight = null) =>
@@ -185,7 +185,7 @@ test("quick-select status semantics keep DNS and AB in the denominator while EX 
   assert.equal(result.items[0].recordedItems, 3);
   assert.equal(result.items[0].pendingItems, 0);
   assert.equal(result.items[0].excusedItems, 1);
-  assert.equal(result.totalPercent, 26.67);
+  assert.equal(result.totalPercent, 26.7);
 });
 
 test("EXCUSED is omitted; ABSENT and DID_NOT_SUBMIT are recorded as zero raw marks", () => {
@@ -222,8 +222,19 @@ test("displayed earned course parts add to displayed final percent", () => {
   ];
   const data = calculateGradeBreakdown(categories);
   assert.equal(data.items.reduce((sum,item)=>sum+item.courseWeight,0),100);
-  assert.equal(Math.round(data.items.reduce((sum,item)=>sum+(item.earnedCourse||0),0)*100)/100, data.totalPercent);
+  assert.equal(Math.round((data.items.reduce((sum,item)=>sum+(item.earnedCourse||0),0) + Number.EPSILON)*10)/10, data.totalPercent);
   assert.equal(calculateFinal(categories),data.totalPercent);
+});
+
+
+test("official total rounds to one decimal before final-grade equivalency is applied", () => {
+  const result = calculateGradeBreakdown([cat("course", null, 100, [scored(83.75)], 100)]);
+  const bands = [
+    { minPercent: 83.8, finalGrade: "2.25", remarks: "Passed" },
+    { minPercent: 0, finalGrade: "5.00", remarks: "Failed" }
+  ];
+  assert.equal(result.totalPercent, 83.8);
+  assert.deepEqual(equivalentFromBands(result.totalPercent, bands), { finalGrade: "2.25", remarks: "Passed" });
 });
 
 test("fully recorded perfect course returns 100 across nested categories", () => {
@@ -320,9 +331,9 @@ test("primary domain summaries return raw equivalents and rounded course-weighte
     { raw: laboratory.rawEquivalentPercent, weighted: laboratory.parentWeightedScore },
     { raw: 89.5, weighted: 35.8 }
   );
-  assert.equal(result.totalPercent, 78.63);
+  assert.equal(result.totalPercent, 78.6);
   assert.equal(
-    Number((lecture.parentWeightedScore + laboratory.parentWeightedScore).toFixed(2)),
+    Number((lecture.parentWeightedScore + laboratory.parentWeightedScore).toFixed(1)),
     result.totalPercent
   );
 });
@@ -351,7 +362,7 @@ test("primary domains with direct assessments retain raw percent before course w
     result.domains.map(item => [item.rawEquivalentPercent, item.parentWeightedScore]),
     [[71.39, 42.83], [89.5, 35.8]]
   );
-  assert.equal(result.totalPercent, 78.63);
+  assert.equal(result.totalPercent, 78.6);
 });
 
 

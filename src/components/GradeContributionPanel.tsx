@@ -56,7 +56,7 @@ export default function GradeContributionPanel({ categories, assessments, scores
   return <div className="earned-course-summary">
     <div className="earned-course-title">
       <strong>Earned course weight</strong>
-      <span>{breakdown.totalPercent === null ? "No recorded assessments" : `${breakdown.totalPercent.toFixed(2)} / 100.00% course total`}</span>
+      <span>{breakdown.totalPercent === null ? "No recorded assessments" : `${breakdown.totalPercent.toFixed(1)} / 100.0% course total`}</span>
     </div>
     <div className="earned-course-items">
       {breakdown.items.filter(item => item.courseWeight > 0).map(item => {
@@ -71,6 +71,6 @@ export default function GradeContributionPanel({ categories, assessments, scores
         </div>;
       })}
     </div>
-    <small className="earned-course-footnote">Earned weight uses the category's recorded scores and grading base. Pending scores are excluded; excused scores do not count. The numbers above sum to the course total.</small>
+    <small className="earned-course-footnote">Earned weight uses the category's recorded scores and grading base. Pending scores are excluded; excused scores do not count. Category contributions retain their precision; the official course total is rounded to one decimal place.</small>
   </div>;
 }

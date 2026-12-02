@@ -559,7 +559,7 @@ test("Record Scores Excel export mirrors the full grouped scorebook and saved si
   assert.match(sheet, /<c r="D18"[^>]*>.*?8 \/ 10/s);
   assert.match(sheet, /<c r="E18"[^>]*>.*?27\.00%/s);
   assert.match(sheet, /<c r="G18"[^>]*>.*?46\.00%/s);
-  assert.match(sheet, /<c r="H18"[^>]*>.*?90\.00%/s);
+  assert.match(sheet, /<c r="H18"[^>]*>.*?90\.0%/s);
   assert.match(sheet, /<c r="I18"[^>]*>.*?2\.00/s);
   assert.match(sheet, /<c r="J18"[^>]*>.*?PASSED/s);
   assert.match(sheet, /TEACHER ONE/);
@@ -1087,6 +1087,6 @@ test("printable Collegiate sheet shows each root group's weighted course contrib
   const printSectionEnd = source.indexOf("</table>", printSectionStart);
   const printTable = source.slice(printSectionStart, printSectionEnd);
   assert.ok(printTable.includes("gradeSheetComponentContribution(detail,enrollment,component)"), "each printable component cell uses the weighted contribution mapper");
-  assert.ok(printTable.includes('enrollment.finalPercent.toFixed(2)+"%"'), "TOTAL GRADE continues to show the official calculated course total");
+  assert.ok(printTable.includes('enrollment.finalPercent.toFixed(1)+"%"'), "TOTAL GRADE continues to show the official calculated course total");
   assert.ok(source.includes('{classSection === "final" && <section id="class-section-final"'), "the same print component is reached from each class Final Grades preview");
 });
