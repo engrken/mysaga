@@ -196,6 +196,54 @@ function convertedLateAssessments(assessments: GradeAssessment[]) {
   return new Set([...converted].map(id => assessments[Number(id)]));
 }
 
+export type AssessmentGradeBreakdown = {
+  title?: string;
+  rawPercent: number | null;
+  equivalentPercent: number | null;
+  recorded: boolean;
+  excused: boolean;
+};
+
+/**
+ * Break an assessment category into the same raw percentages and weighted
+ * converted contributions used by calculateCategoryPercent. The component
+ * equivalents add up to the category's Total Raw (subject only to display
+ * rounding), so they can be shown without changing the grading formula.
+ */
+export function calculateAssessmentBreakdown(
+  category: Pick<GradeCalculationCategory, "conversionBase" | "assessments">
+): AssessmentGradeBreakdown[] {
+  const assessments = category.assessments;
+  const converted = convertedLateAssessments(assessments);
+  const active = assessments.filter(assessment => !isExcused(assessment) && isRecorded(assessment));
+  const isAttendance = assessments.length > 0 && assessments.every(item => isAttendanceItem(item.title));
+  const base = isAttendance ? 100 : category.conversionBase ?? 50;
+  const hasExplicitWeights = assessments.some(assessment => assessment.weight !== null && assessment.weight !== undefined);
+  const denominator = hasExplicitWeights
+    ? active.reduce((sum, assessment) => sum + (assessment.weight ?? 0), 0)
+    : active.reduce((sum, assessment) => sum + assessment.maxScore, 0);
+
+  const rawPoints = (assessment: GradeAssessment) => {
+    const score = assessment.scores[0];
+    const remark = scoreRemark(assessment);
+    if (remark === "LATE" && isAttendanceItem(assessment.title)) return converted.has(assessment) ? 0 : assessment.maxScore;
+    return remark === "PRESENT" ? assessment.maxScore :
+      remark === "ABSENT" || remark === "DID_NOT_SUBMIT" ? 0 : score?.points ?? 0;
+  };
+
+  return assessments.map(assessment => {
+    const excused = isExcused(assessment);
+    const recorded = isRecorded(assessment);
+    if (!recorded || excused || denominator <= 0 || assessment.maxScore <= 0) {
+      return { title: assessment.title, rawPercent: null, equivalentPercent: null, recorded, excused };
+    }
+    const rawPercent = roundPercent(rawPoints(assessment) / assessment.maxScore * 100);
+    const allocation = hasExplicitWeights ? assessment.weight ?? 0 : assessment.maxScore;
+    const equivalentPercent = roundPercent(convertRawPercent(rawPercent, base) * allocation / denominator);
+    return { title: assessment.title, rawPercent, equivalentPercent, recorded, excused };
+  });
+}
+
 export function calculateCategoryPercent(
   category: Pick<GradeCalculationCategory, "conversionBase" | "assessments">,
   converted = convertedLateAssessments(category.assessments)
