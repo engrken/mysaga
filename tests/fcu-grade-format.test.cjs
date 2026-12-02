@@ -39,6 +39,18 @@ async function generate(categories, enrollments, components) {
     xmlEscape: escape,
     weightedCategoryPercent: (enrollment, category) => enrollment.equivalents[category.id] ?? null,
     gradeSheetAttendancePercent: (detail, enrollment, categoryId) => enrollment.attendancePercent?.[categoryId] ?? null,
+    gradeSheetComponentSummary: (detail, enrollment, component) => {
+      const category = detail.categories.find(item => item.name.trim().toLocaleLowerCase() === component.name.trim().toLocaleLowerCase());
+      const rawEquivalentPercent = category?.name.toLocaleLowerCase().includes("attendance")
+        ? enrollment.attendancePercent?.[category.id] ?? null
+        : enrollment.equivalents?.[category?.id] ?? null;
+      return {
+        rawEquivalentPercent,
+        parentWeightedScore: rawEquivalentPercent === null || rawEquivalentPercent === undefined
+          ? null
+          : Number((rawEquivalentPercent * component.percentage / 100).toFixed(2))
+      };
+    },
     findEquivalentBand: (percent, bands) => {
       if (percent === null) return null;
       const rounded = Math.round((percent + Number.EPSILON) * 10) / 10;
