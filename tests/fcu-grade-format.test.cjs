@@ -39,6 +39,11 @@ async function generate(categories, enrollments, components) {
     xmlEscape: escape,
     weightedCategoryPercent: (enrollment, category) => enrollment.equivalents[category.id] ?? null,
     gradeSheetAttendancePercent: (detail, enrollment, categoryId) => enrollment.attendancePercent?.[categoryId] ?? null,
+    findEquivalentBand: (percent, bands) => {
+      if (percent === null) return null;
+      const rounded = Math.round((percent + Number.EPSILON) * 10) / 10;
+      return [...bands].sort((a, b) => b.minPercent - a.minPercent).find(band => rounded >= band.minPercent) ?? null;
+    },
     isNumericGradeSuppressedRemark: remark => ["INC", "INCOMPLETE", "DROPPED", "DRP", "DROP"].includes(String(remark ?? "").trim().toUpperCase())
   };
   vm.runInNewContext(compiled + "\nthis.generateGradeFile = downloadFcuGradeXlsx;", context);
