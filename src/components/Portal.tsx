@@ -518,14 +518,14 @@ function gradeSheetComponentSummary(detail: Detail, enrollment: Enrollment, comp
     categoryPath(item, detail.categories).trim().toLocaleLowerCase() === component.name.trim().toLocaleLowerCase()
   );
   if (!category) return { rawEquivalentPercent: null, parentWeightedScore: null };
-  const rawEquivalentPercent = gradeSheetComponentPercent(detail, enrollment, component);
   if (!category.parentId) {
     const domain = gradeSheetRootDomainSummary(detail, enrollment, category);
     return {
-      rawEquivalentPercent: domain?.rawEquivalentPercent ?? rawEquivalentPercent,
+      rawEquivalentPercent: domain?.rawEquivalentPercent ?? null,
       parentWeightedScore: domain?.parentWeightedScore ?? null
     };
   }
+  const rawEquivalentPercent = gradeSheetComponentPercent(detail, enrollment, component);
   return {
     rawEquivalentPercent,
     parentWeightedScore: rawEquivalentPercent === null
