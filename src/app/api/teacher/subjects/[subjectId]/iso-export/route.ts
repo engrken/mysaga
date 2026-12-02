@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { sortRosterBySurname } from "@/lib/student-name-sort";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -135,6 +136,15 @@ export async function POST(request: Request, context: Context) {
   });
   if (!subject) return NextResponse.json({ error: "Subject not found." }, { status: 404 });
 
+  const studentNumbers = [...new Set(subject.enrollments.flatMap(enrollment =>
+    enrollment.studentNumber?.trim() ? [enrollment.studentNumber.trim()] : []
+  ))];
+  const directoryNames = studentNumbers.length ? await prisma.studentDirectory.findMany({
+    where: { schoolId: subject.schoolId, studentNumber: { in: studentNumbers, mode: "insensitive" } },
+    select: { studentNumber: true, firstName: true, middleName: true, lastName: true }
+  }) : [];
+  const orderedEnrollments = sortRosterBySurname(subject.enrollments, directoryNames);
+
   const configuredHeader = readHeaderConfig(teacher);
   if ("error" in configuredHeader) {
     return NextResponse.json({ error: configuredHeader.error }, { status: 409 });
@@ -159,7 +169,7 @@ export async function POST(request: Request, context: Context) {
   ];
 
   // Export persisted score records as-is. No exporter-side grade calculations.
-  const rows: unknown[][] = subject.enrollments.map((enrollment, index) => {
+  const rows: unknown[][] = orderedEnrollments.map((enrollment, index) => {
     const scores = academicAssessments.map(item => {
       const score = enrollment.scores.find(value => value.assessmentId === item.id);
       return score?.points ?? score?.remark ?? "";
