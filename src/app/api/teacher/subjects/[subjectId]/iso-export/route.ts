@@ -4,6 +4,7 @@ import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { sortRosterBySurname } from "@/lib/student-name-sort";
+import { calculateCategoryPercent, calculateGradeBreakdown, equivalentFromBands, isDroppedRemark, normalizeRemark } from "@/lib/grades";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -45,6 +46,110 @@ function categoryPath(category: CategoryLike, categories: CategoryLike[]) {
     parent = categories.find(item => item.id === parent?.parentId);
   }
   return names.join(" / ");
+}
+
+type AssessmentLike = {
+  id: string;
+  categoryId: string;
+  title: string;
+  maxScore: number;
+  weight: number | null;
+  dueDate: Date | string | null;
+};
+type ScoreLike = { assessmentId: string; points: number | null; remark: string | null };
+
+function categoryBelongsTo(category: CategoryLike, root: CategoryLike, categories: CategoryLike[]) {
+  let current: CategoryLike | undefined = category;
+  const visited = new Set<string>();
+  while (current && !visited.has(current.id)) {
+    if (current.id === root.id) return true;
+    visited.add(current.id);
+    current = current.parentId ? categories.find(item => item.id === current?.parentId) : undefined;
+  }
+  return false;
+}
+
+function effectiveCategoryWeight(category: CategoryLike, categories: CategoryLike[]) {
+  let root = category;
+  const visited = new Set<string>([category.id]);
+  while (root.parentId) {
+    if (visited.has(root.parentId)) return 0;
+    visited.add(root.parentId);
+    const parent = categories.find(item => item.id === root.parentId);
+    if (!parent) return 0;
+    root = parent;
+  }
+  return category.id === root.id ? root.weight : root.weight * category.weight / 100;
+}
+
+/** Match the component contribution shown in the Final Grades workspace.
+ * Percentage contributions are returned as fractions for Excel's percent format.
+ */
+function isoComponentContribution(
+  componentName: string,
+  categories: CategoryLike[],
+  assessments: AssessmentLike[],
+  scoresByAssessment: Map<string, ScoreLike>,
+  breakdown: ReturnType<typeof calculateGradeBreakdown>
+): number | "" {
+  const selected = categories.find(category =>
+    categoryPath(category, categories).trim().toLocaleLowerCase() === componentName.trim().toLocaleLowerCase()
+  );
+  if (!selected) return "";
+
+  if (!selected.parentId) {
+    const domain = breakdown.domains.find(item => item.categoryId === selected.id);
+    return domain?.parentWeightedScore == null ? "" : domain.parentWeightedScore / 100;
+  }
+
+  const descendants = categories.filter(category => categoryBelongsTo(category, selected, categories));
+  const descendantIds = new Set(descendants.map(category => category.id));
+  let rawPercent: number | null = null;
+
+  if (selected.name.toLocaleLowerCase().includes("attendance")) {
+    const attendanceAssessments = assessments.filter(item =>
+      descendantIds.has(item.categoryId) && item.title.toLocaleLowerCase().startsWith("attendance ·")
+    );
+    rawPercent = calculateCategoryPercent({
+      conversionBase: 100,
+      assessments: attendanceAssessments.map(item => ({
+        title: item.title,
+        dueDate: item.dueDate,
+        maxScore: item.maxScore,
+        weight: item.weight,
+        scores: scoresByAssessment.has(item.id) ? [scoresByAssessment.get(item.id)!] : []
+      }))
+    });
+  } else {
+    const leaves = descendants.filter(category =>
+      !categories.some(child => child.parentId === category.id)
+    );
+    let weighted = 0;
+    let totalWeight = 0;
+    for (const leaf of leaves) {
+      const leafAssessments = assessments.filter(item =>
+        item.categoryId === leaf.id && !item.title.toLocaleLowerCase().startsWith("attendance ·")
+      );
+      const percent = calculateCategoryPercent({
+        conversionBase: selected.conversionBase,
+        assessments: leafAssessments.map(item => ({
+          title: item.title,
+          dueDate: item.dueDate,
+          maxScore: item.maxScore,
+          weight: item.weight,
+          scores: scoresByAssessment.has(item.id) ? [scoresByAssessment.get(item.id)!] : []
+        }))
+      });
+      const weight = effectiveCategoryWeight(leaf, categories);
+      if (percent !== null && weight > 0) {
+        weighted += percent * weight;
+        totalWeight += weight;
+      }
+    }
+    rawPercent = totalWeight > 0 ? Number((weighted / totalWeight).toFixed(2)) : null;
+  }
+
+  return rawPercent === null ? "" : Number((rawPercent * selected.weight / 100).toFixed(2)) / 100;
 }
 
 function normalizeSignatureName(value: unknown) {
@@ -168,20 +273,50 @@ export async function POST(request: Request, context: Context) {
     "REMARKS"
   ];
 
-  // Export persisted score records as-is. No exporter-side grade calculations.
+  const assessmentsByCategory = new Map<string, typeof subject.assessments>();
+  for (const assessment of subject.assessments) {
+    const items = assessmentsByCategory.get(assessment.categoryId) ?? [];
+    items.push(assessment);
+    assessmentsByCategory.set(assessment.categoryId, items);
+  }
+
+  // Use the same grade engine as the class workspace. This ensures the ISO
+  // Total Grade is rounded to one decimal before the school equivalency is chosen.
   const rows: unknown[][] = orderedEnrollments.map((enrollment, index) => {
+    const scoresByAssessment = new Map<string, ScoreLike>(
+      enrollment.scores.map(score => [score.assessmentId, score])
+    );
+    const breakdown = calculateGradeBreakdown(subject.categories.map(category => ({
+      id: category.id,
+      parentId: category.parentId,
+      weight: category.weight,
+      conversionBase: category.conversionBase,
+      assessments: (assessmentsByCategory.get(category.id) ?? []).map(item => ({
+        title: item.title,
+        dueDate: item.dueDate,
+        maxScore: item.maxScore,
+        weight: item.weight,
+        scores: scoresByAssessment.has(item.id) ? [scoresByAssessment.get(item.id)!] : []
+      }))
+    })));
+    const totalPercent = breakdown.totalPercent;
+    const dropped = isDroppedRemark(enrollment.remarks);
+    const equivalent = equivalentFromBands(totalPercent, subject.gradeBands);
     const scores = academicAssessments.map(item => {
-      const score = enrollment.scores.find(value => value.assessmentId === item.id);
+      const score = scoresByAssessment.get(item.id);
       return score?.points ?? score?.remark ?? "";
     });
+    const components = parsed.data.componentNames.map(name =>
+      dropped ? "" : isoComponentContribution(name, subject.categories, subject.assessments, scoresByAssessment, breakdown)
+    );
     return [
       index + 1,
       enrollment.studentName || "",
       ...scores,
-      ...parsed.data.componentNames.map(() => ""),
-      "",
-      enrollment.finalGradeOverride ?? "",
-      enrollment.remarks ?? ""
+      ...components,
+      dropped || totalPercent === null ? "" : totalPercent / 100,
+      dropped ? "" : enrollment.finalGradeOverride ?? equivalent.finalGrade ?? "",
+      normalizeRemark(enrollment.remarks) || equivalent.remarks
     ];
   });
 
