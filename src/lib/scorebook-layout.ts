@@ -24,7 +24,7 @@ export function workbookWidths(containerWidth: number) {
     final: Math.round(Math.max(76, Math.min(104, width * .064))),
     remark: Math.round(Math.max(104, Math.min(144, width * .086))),
     assessment: 78,
-    equivalent: 73
+    equivalent: 72
   };
 }
 export function workbookColumnBudget(width: number) {
