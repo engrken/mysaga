@@ -430,33 +430,15 @@ function gradeSheetAttendancePercent(detail: Detail, enrollment: Enrollment, cat
   });
 }
 function gradeSheetComponentPercent(detail: Detail, enrollment: Enrollment, component: GradeSheetComponent) {
-  const root = detail.categories.find(category => categoryPath(category, detail.categories).trim().toLocaleLowerCase() === component.name.trim().toLocaleLowerCase());
-  if (!root) return null;
-  if (root.name.toLocaleLowerCase().includes("attendance")) return gradeSheetAttendancePercent(detail, enrollment, root.id);
-  const leaves = detail.categories.filter(category => {
-    let current: Category | undefined = category;
-    const seen = new Set<string>();
-    while (current && current.id !== root.id && current.parentId && !seen.has(current.id)) {
-      seen.add(current.id);
-      current = detail.categories.find(parent => parent.id === current?.parentId);
-    }
-    return current?.id === root.id && !detail.categories.some(child => child.parentId === category.id);
-  });
-  let weighted = 0;
-  let totalWeight = 0;
-  for (const category of leaves) {
-    const items = detail.assessments.filter(item => item.categoryId === category.id && !item.title.toLocaleLowerCase().startsWith("attendance ·"));
-    const percent = calculateCategoryPercent({
-      conversionBase: root.conversionBase,
-      assessments: items.map(item => ({
-        id: item.id, title: item.title, dueDate: item.dueDate, maxScore: item.maxScore, weight: item.weight,
-        scores: [enrollment.scores.find(score => score.assessmentId === item.id) || { points: null, remark: null }]
-      }))
-    });
-    const weight = effectiveCategoryWeight(category, detail.categories);
-    if (percent !== null && weight > 0) { weighted += percent * weight; totalWeight += weight; }
-  }
-  return totalWeight > 0 ? Number((weighted / totalWeight).toFixed(2)) : null;
+  const category = detail.categories.find(item =>
+    categoryPath(item, detail.categories).trim().toLocaleLowerCase() === component.name.trim().toLocaleLowerCase()
+  );
+  if (!category) return null;
+  const breakdown = gradeSheetEnrollmentBreakdown(detail, enrollment);
+  return calculateCategoryHierarchySummaries(
+    detail.categories.map(item => ({ id: item.id, parentId: item.parentId, weight: item.weight })),
+    breakdown
+  ).find(item => item.categoryId === category.id)?.rawEquivalentPercent ?? null;
 }
 
 
@@ -536,14 +518,14 @@ function gradeSheetComponentSummary(detail: Detail, enrollment: Enrollment, comp
     categoryPath(item, detail.categories).trim().toLocaleLowerCase() === component.name.trim().toLocaleLowerCase()
   );
   if (!category) return { rawEquivalentPercent: null, parentWeightedScore: null };
+  const rawEquivalentPercent = gradeSheetComponentPercent(detail, enrollment, component);
   if (!category.parentId) {
     const domain = gradeSheetRootDomainSummary(detail, enrollment, category);
     return {
-      rawEquivalentPercent: domain?.rawEquivalentPercent ?? null,
+      rawEquivalentPercent: domain?.rawEquivalentPercent ?? rawEquivalentPercent,
       parentWeightedScore: domain?.parentWeightedScore ?? null
     };
   }
-  const rawEquivalentPercent = gradeSheetComponentPercent(detail, enrollment, component);
   return {
     rawEquivalentPercent,
     parentWeightedScore: rawEquivalentPercent === null
@@ -1003,12 +985,9 @@ async function downloadFcuGradeXlsx(filename: string, sheetName: string, detail:
     const band = findEquivalentBand(enrollment.finalPercent, detail.gradeBands);
     const special = isNumericGradeSuppressedRemark(enrollment.remarks);
     const componentValues = componentColumns.flatMap(item => {
-      const rawPercent = item.category
-        ? item.category.name.toLocaleLowerCase().includes("attendance")
-          ? gradeSheetAttendancePercent(detail, enrollment, item.category.id)
-          : weightedCategoryPercent(enrollment, item.category, categories, detail.assessments)
-        : null;
-      const contribution = rawPercent === null ? null : rawPercent * item.component.percentage / 100;
+      const summary = item.category ? gradeSheetComponentSummary(detail, enrollment, item.component) : null;
+      const rawPercent = summary?.rawEquivalentPercent ?? null;
+      const contribution = summary?.parentWeightedScore ?? null;
       return [
         { col: item.rawCol, value: special || rawPercent === null ? "" : Number(rawPercent.toFixed(2)), style: 5 },
         { col: item.equivalentCol, value: special || contribution === null ? "" : Number(contribution.toFixed(2)), style: 5 }
