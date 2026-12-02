@@ -218,7 +218,11 @@ test("ISO Excel export uses dynamic class metadata and omits student-number colu
   const route = fs.readFileSync("src/app/api/teacher/subjects/[subjectId]/iso-export/route.ts", "utf8");
   assert.match(route, /const headers = \[\s*"NO\.",\s*"NAME OF STUDENTS",\s*\.\.\.assessmentHeaders/);
   assert.doesNotMatch(route, /"Student Number"/);
-  assert.doesNotMatch(route, /enrollment\.studentNumber/);
+  assert.match(route, /sortRosterBySurname\(subject\.enrollments, directoryNames\)/, "the internal Student Directory lookup controls surname ordering");
+  const exportRowsStart = route.indexOf("const rows: unknown[][] = orderedEnrollments.map(");
+  const exportRowsEnd = route.indexOf("\n\n  const logoBytes", exportRowsStart);
+  assert.ok(exportRowsStart >= 0 && exportRowsEnd > exportRowsStart, "the workbook row projection is present");
+  assert.doesNotMatch(route.slice(exportRowsStart, exportRowsEnd), /studentNumber/, "student numbers are used only for internal ordering and never included in the ISO workbook");
   assert.match(route, /courseCode: subject\.code/);
   assert.match(route, /courseTitle: subject\.title/);
   assert.match(route, /id: subject\.id/);
