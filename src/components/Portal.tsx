@@ -569,7 +569,7 @@ function downloadGradeSheetXlsx(
   assessmentOrder?: Assessment[]
 ) {
   type ExportCell = { value: unknown; style: number };
-  type ScoreColumn = { kind: "assessment"; category: Category; item: Assessment } | { kind: "equivalent"; category: Category };
+  type ScoreColumn = { kind: "assessment"; category: Category; item: Assessment } | { kind: "total-raw" | "equivalent"; category: Category };
   type ExportCategoryNode = {
     category: Category; depth: number; items: Assessment[];
     children: ExportCategoryNode[]; startColumn: number; columnCount: number;
@@ -591,7 +591,8 @@ function downloadGradeSheetXlsx(
       .slice().sort((a, b) => a.sortOrder - b.sortOrder)
       .map(child => buildCategoryNode(child, depth + 1))
       .filter((child): child is ExportCategoryNode => !!child);
-    const columnCount = items.length + (items.length ? 1 : 0) + children.reduce((sum, child) => sum + child.columnCount, 0);
+    const hasSummary = items.length > 0 || children.length > 0;
+    const columnCount = items.length + (hasSummary ? 2 : 0) + children.reduce((sum, child) => sum + child.columnCount, 0);
     return columnCount ? { category, depth, items, children, startColumn: 0, columnCount } : null;
   };
   const rootNodes = detail.categories.filter(category => !category.parentId)
@@ -604,8 +605,12 @@ function downloadGradeSheetXlsx(
   const assignColumns = (node: ExportCategoryNode) => {
     node.startColumn = nextColumn;
     for (const item of node.items) { scoreColumns.push({ kind: "assessment", category: node.category, item }); nextColumn++; }
-    if (node.items.length) { scoreColumns.push({ kind: "equivalent", category: node.category }); nextColumn++; }
     node.children.forEach(assignColumns);
+    if (node.items.length || node.children.length) {
+      scoreColumns.push({ kind: "total-raw", category: node.category });
+      scoreColumns.push({ kind: "equivalent", category: node.category });
+      nextColumn += 2;
+    }
     node.columnCount = nextColumn - node.startColumn;
   };
   rootNodes.forEach(assignColumns);
@@ -742,12 +747,17 @@ function downloadGradeSheetXlsx(
   }
   const addSubcategorySegments = (node: ExportCategoryNode, path: string[]) => {
     if (node.items.length && node.depth > 0) {
-      const ownColumnCount = node.items.length + 1;
+      const ownColumnCount = node.items.length + 2;
       const label = path.slice(1).join(" / ").toLocaleUpperCase();
       addHeaderRectangle(node.startColumn, node.startColumn + ownColumnCount - 1, tableHeaderStartRow + 1, tableHeaderStartRow + 1, label, 5);
     } else if (node.items.length && node.depth === 0 && node.children.length) {
-      const ownColumnCount = node.items.length + 1;
+      const ownColumnCount = node.items.length + 2;
       addHeaderRectangle(node.startColumn, node.startColumn + ownColumnCount - 1, tableHeaderStartRow + 1, tableHeaderStartRow + 1, "GENERAL ACTIVITIES", 5);
+    }
+    if (node.children.length && node.depth > 0) {
+      const summaryStart = node.startColumn + node.columnCount - 2;
+      const label = path.slice(1).join(" / ").toLocaleUpperCase();
+      addHeaderRectangle(summaryStart, summaryStart + 1, tableHeaderStartRow + 1, tableHeaderStartRow + 1, label, 5);
     }
     node.children.forEach(child => addSubcategorySegments(child, [...path, child.category.name]));
   };
@@ -759,8 +769,8 @@ function downloadGradeSheetXlsx(
       headerRows[2].push({ col: columnIndex, value: assessmentTitle(column.item), style: 5 });
       headerRows[3].push({ col: columnIndex, value: "MAX: " + column.item.maxScore, style: 15 });
     } else {
-      headerRows[2].push({ col: columnIndex, value: "EQUIVALENT", style: 5 });
-      headerRows[3].push({ col: columnIndex, value: "(%)", style: 15 });
+      headerRows[2].push({ col: columnIndex, value: column.kind === "total-raw" ? "TOTAL RAW" : "EQUIVALENT", style: 5 });
+      headerRows[3].push({ col: columnIndex, value: column.kind === "total-raw" ? "(%)" : column.category.weight.toFixed(2) + "%", style: 15 });
     }
   });
   headerRows.forEach(values => addRow(values));
@@ -782,7 +792,11 @@ function downloadGradeSheetXlsx(
         return { title: assessment.title, dueDate: assessment.dueDate, maxScore: assessment.maxScore, weight: assessment.weight, scores: score ? [score] : [] };
       })
     })));
-    const contributionByCategory = new Map(breakdown.items.map(item => [item.categoryId, item]));
+    const hierarchySummaries = calculateCategoryHierarchySummaries(
+      detail.categories.map(category => ({ id: category.id, parentId: category.parentId, weight: category.weight })),
+      breakdown
+    );
+    const summaryByCategory = new Map(hierarchySummaries.map(item => [item.categoryId, item]));
     const values: Array<{ col: number; value: unknown; style?: number }> = [
       { col: 0, value: index + 1, style: 7 },
       { col: 1, value: enrollment.studentName, style: 6 },
@@ -794,8 +808,10 @@ function downloadGradeSheetXlsx(
         const value = score?.remark ? score.remark : score?.points == null ? "" : score.points + " / " + column.item.maxScore;
         values.push({ col: 3 + columnIndex, value, style: 7 });
       } else {
-        const contribution = contributionByCategory.get(column.category.id);
-        const value = specialRemark || contribution?.earnedWithinRoot == null ? "—" : contribution.earnedWithinRoot.toFixed(2) + "%";
+        const summary = summaryByCategory.get(column.category.id);
+        const numericSuppressed = isNumericGradeSuppressedRemark(enrollment.remarks);
+        const amount = column.kind === "total-raw" ? summary?.rawEquivalentPercent : summary?.weightedEquivalent;
+        const value = numericSuppressed || amount == null ? "—" : amount.toFixed(2) + "%";
         values.push({ col: 3 + columnIndex, value, style: 7 });
       }
     });
@@ -853,7 +869,7 @@ function downloadGradeSheetXlsx(
 
   const textByColumn = Array.from({ length: columnCount }, () => [] as string[]);
   for (const row of rows) row.forEach((cell, index) => textByColumn[index].push(String(cell.value ?? "")));
-  scoreColumns.forEach((column, index) => textByColumn[3 + index].push(column.kind === "assessment" ? assessmentTitle(column.item) : "EQUIVALENT (%)"));
+  scoreColumns.forEach((column, index) => textByColumn[3 + index].push(column.kind === "assessment" ? assessmentTitle(column.item) : column.kind === "total-raw" ? "TOTAL RAW (%)" : "EQUIVALENT " + column.category.weight.toFixed(2) + "%"));
   const addGroupLabelWidths = (node: ExportCategoryNode) => {
     for (let column = node.startColumn; column < node.startColumn + node.columnCount; column++) textByColumn[column].push(node.category.name);
     node.children.forEach(addGroupLabelWidths);
@@ -866,7 +882,7 @@ function downloadGradeSheetXlsx(
     else if (index === 1) width = Math.max(24, Math.min(44, Math.ceil(maxLength * 0.9) + 2));
     else if (index === 2) width = Math.max(14, Math.min(18, Math.ceil(maxLength * 0.85) + 2));
     else if (index >= totalColumn) width = index === finalColumn ? 13 : index === remarksColumn ? 20 : 16;
-    else if (scoreColumns[index - 3]?.kind === "equivalent") width = Math.max(14, Math.min(20, Math.ceil(maxLength * 0.85) + 2));
+    else if (scoreColumns[index - 3]?.kind !== "assessment") width = Math.max(14, Math.min(20, Math.ceil(maxLength * 0.85) + 2));
     else width = Math.max(14, Math.min(32, Math.ceil(maxLength * 0.82) + 2));
     return '<col min="' + (index + 1) + '" max="' + (index + 1) + '" width="' + width + '" customWidth="1"/>';
   }).join("") + "</cols>";
