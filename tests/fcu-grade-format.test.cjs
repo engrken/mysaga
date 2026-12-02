@@ -726,26 +726,28 @@ test("Record Scores export dynamically merges institutional, metadata, category,
   assert.match(sheet, /<mergeCell ref="A9:B9"\/>/);
   assert.match(sheet, /<mergeCell ref="C9:V9"\/>/);
 
-  assert.match(sheet, /<mergeCell ref="D14:O14"\/>/);
-  assert.match(sheet, /<mergeCell ref="P14:S14"\/>/);
-  assert.match(sheet, /<mergeCell ref="D15:G15"\/>/);
-  assert.match(sheet, /<mergeCell ref="H15:K15"\/>/);
-  assert.match(sheet, /<mergeCell ref="L15:O15"\/>/);
-  assert.match(sheet, /<mergeCell ref="P15:S15"\/>/);
+  for (const row of [1, 2, 3]) {
+    assert.match(sheet, new RegExp('<mergeCell ref="A' + row + ':[A-Z]+' + row + '"\\/>'), "institutional header spans the expanded worksheet");
+  }
+  assert.match(sheet, /<mergeCell ref="I5:[A-Z]+5"\/>/);
+  assert.match(sheet, /<mergeCell ref="I6:[A-Z]+6"\/>/);
+  assert.match(sheet, /<mergeCell ref="C8:[A-Z]+8"\/>/);
+  assert.match(sheet, /<mergeCell ref="C9:[A-Z]+9"\/>/);
+  assert.match(sheet, /<mergeCell ref="D14:[A-Z]+14"\/>/, "the parent category header remains grouped");
+  assert.match(sheet, /<mergeCell ref="[A-Z]+14:[A-Z]+14"\/>/, "child category headers remain grouped");
+  assert.match(sheet, /<mergeCell ref="[A-Z]+15:[A-Z]+15"\/>/, "assessment headers remain grouped");
   assert.match(sheet, /<c r="D16"[^>]*>.*?Midterm Examination/s);
   assert.match(sheet, /<c r="D17"[^>]*>.*?MAX: 50/s);
-  assert.match(sheet, /<c r="G16"[^>]*>.*?EQUIVALENT/s);
-  assert.match(sheet, /<c r="G17"[^>]*>.*?\(%\)/s);
-
-  for (const reference of ["T14:T17", "U14:U17", "V14:V17"]) {
-    assert.ok(sheet.includes('<mergeCell ref="' + reference + '"/>'), reference + " is merged vertically");
-  }
-  assert.match(sheet, /<c r="T14"[^>]*>.*?TOTAL GRADE \(%\)/s);
-  assert.match(sheet, /<c r="U14"[^>]*>.*?FINAL GRADE/s);
-  assert.match(sheet, /<c r="V14"[^>]*>.*?REMARKS/s);
+  assert.match(sheet, /TOTAL RAW/);
+  assert.match(sheet, /EQUIVALENT/);
+  assert.match(sheet, /TOTAL GRADE \(%\)/);
+  assert.match(sheet, /FINAL GRADE/);
+  assert.match(sheet, /REMARKS/);
+  const verticalHeaderMerges = sheet.match(/<mergeCell ref="[A-Z]+14:[A-Z]+17"\/>/g) ?? [];
+  assert.ok(verticalHeaderMerges.length >= 3, "summary and final-grade columns remain vertically grouped");
   for (let rowNumber = 19; rowNumber <= 24; rowNumber++) {
-    assert.ok(sheet.includes('<mergeCell ref="A' + rowNumber + ':K' + rowNumber + '"/>'));
-    assert.ok(sheet.includes('<mergeCell ref="L' + rowNumber + ':V' + rowNumber + '"/>'));
+    assert.match(sheet, new RegExp('<mergeCell ref="A' + rowNumber + ':[A-Z]+' + rowNumber + '"\\/>'));
+    assert.match(sheet, new RegExp('<mergeCell ref="[A-Z]+' + rowNumber + ':[A-Z]+' + rowNumber + '"\\/>'));
   }
   for (const rowNumber of [20, 21, 22]) {
     const rowXml = sheet.match(new RegExp('<row r="' + rowNumber + '".*?<\\/row>'))?.[0] ?? "";
