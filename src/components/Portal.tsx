@@ -982,7 +982,7 @@ async function downloadFcuGradeXlsx(filename: string, sheetName: string, detail:
 
   for (const [index, enrollment] of detail.enrollments.entries()) {
     const band = detail.gradeBands.slice().sort((a, b) => b.minPercent - a.minPercent).find(item => enrollment.finalPercent !== null && enrollment.finalPercent >= item.minPercent);
-    const special = ["INC", "NP", "DROPPED"].includes(enrollment.remarks || "");
+    const special = isDroppedRemark(enrollment.remarks);
     const componentValues = componentColumns.map(item => {
       const rawPercent = item.category
         ? item.category.name.toLocaleLowerCase().includes("attendance")
@@ -1001,7 +1001,7 @@ async function downloadFcuGradeXlsx(filename: string, sheetName: string, detail:
       { col: 0, value: String(index + 1) + ".", style: 6 },
       { col: 1, value: enrollment.studentName.toLocaleUpperCase(), style: 7 },
       ...componentValues,
-      { col: totalCol, value: special || enrollment.finalPercent === null ? "" : Number(enrollment.finalPercent.toFixed(1)), style: 5 },
+      { col: totalCol, value: special || enrollment.finalPercent === null ? "" : Number(enrollment.finalPercent.toFixed(1)), style: 10 },
       { col: totalCol + 1, value: gradeString, style: 6 },
       { col: totalCol + 2, value: enrollment.remarks || band?.remarks || "", style: 6 }
     ]);
@@ -1076,12 +1076,12 @@ async function downloadFcuGradeXlsx(filename: string, sheetName: string, detail:
     '<drawing r:id="rId1"/></worksheet>';
   const styles = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
     '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
-    '<numFmts count="1"><numFmt numFmtId="164" formatCode="0.00&quot;%&quot;"/></numFmts>' +
+    '<numFmts count="2"><numFmt numFmtId="164" formatCode="0.00&quot;%&quot;"/><numFmt numFmtId="165" formatCode="0.0&quot;%&quot;"/></numFmts>' +
     '<fonts count="5"><font><sz val="9"/><name val="Arial"/></font><font><b/><sz val="9"/><name val="Arial"/></font><font><sz val="8.5"/><name val="Arial"/><color rgb="FF5B6573"/></font><font><b/><sz val="14"/><name val="Arial"/></font><font><b/><sz val="9"/><name val="Arial"/></font></fonts>' +
     '<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFEAF0F8"/><bgColor indexed="64"/></patternFill></fill></fills>' +
     '<borders count="3"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style="dotted"/><right style="dotted"/><top/><bottom style="dotted"/><diagonal/></border><border><left/><right/><top style="dashed"/><bottom style="dashed"/><diagonal/></border></borders>' +
     '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
-    '<cellXfs count="10">' +
+    '<cellXfs count="11">' +
     '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>' +
     '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>' +
     '<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/>' +
@@ -1092,6 +1092,7 @@ async function downloadFcuGradeXlsx(filename: string, sheetName: string, detail:
     '<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" wrapText="1"/></xf>' +
     '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>' +
     '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>' +
+    '<xf numFmtId="165" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>' +
     '</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
   const safeSheetName = sheetName.replace(/[\\/?*\[\]:]/g, " ").slice(0, 31) || "FCU Grades";
   const files = [
@@ -3158,12 +3159,9 @@ export default function Portal({ user, initialPage = "overview", initialClassId 
                 <tbody>
                   {filteredEnrollments.map((en, studentIndex) => {
                     const breakdown = gradeSheetEnrollmentBreakdown(detail, en);
-                    const domainShares = breakdown.domains
-                      .map(domain => domain.parentWeightedScore)
-                      .filter((value): value is number => typeof value === "number" && Number.isFinite(value));
-                    const total = domainShares.length
-                      ? Number(domainShares.reduce((sum, value) => sum + value, 0).toFixed(2))
-                      : null;
+                    // Use the grade engine's official one-decimal total so band selection
+                    // and the displayed Total Grade always use identical rounded values.
+                    const total = breakdown.totalPercent;
                     const band = detail.gradeBands.slice().sort((a, b) => b.minPercent - a.minPercent)
                       .find(item => total !== null && total >= item.minPercent);
                     const currentRemark = resolvedGradeRemark(en.remarks, band?.remarks);
@@ -3470,7 +3468,7 @@ export default function Portal({ user, initialPage = "overview", initialClassId 
           <thead><tr><th aria-label="Sequence number"></th><th>NAME OF STUDENTS</th>{activeGradeSheetComponents.map((component,index)=><th key={index}>{component.name.toLocaleUpperCase()}<small>{component.percentage.toFixed(2)}%</small></th>)}<th>TOTAL GRADE</th><th>FINAL GRADE</th><th>REMARKS</th></tr></thead>
           <tbody>{detail.enrollments.map((enrollment,index)=>{
             const band = detail.gradeBands.slice().sort((a,b)=>b.minPercent-a.minPercent).find(item=>enrollment.finalPercent!==null&&enrollment.finalPercent>=item.minPercent);
-            const special = ["INC","NP","DROPPED"].includes(enrollment.remarks || "");
+            const special = isDroppedRemark(enrollment.remarks);
             return <tr key={enrollment.id}><td>{index+1}.</td><td>{enrollment.studentName.toLocaleUpperCase()}</td>{activeGradeSheetComponents.map((component,componentIndex)=>{const contribution=gradeSheetComponentContribution(detail,enrollment,component);return <td key={componentIndex}>{contribution===null?"":contribution.toFixed(2)}</td>;})}<td>{special||enrollment.finalPercent===null?"":enrollment.finalPercent.toFixed(1)+"%"}</td><td>{special?"":enrollment.finalGradeOverride||band?.finalGrade||""}</td><td>{enrollment.remarks||band?.remarks||""}</td></tr>;
           })}</tbody>
         </table>
