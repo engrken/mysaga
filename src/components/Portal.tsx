@@ -2662,7 +2662,7 @@ export default function Portal({ user, initialPage = "overview", initialClassId 
       };
     })),
     scorebookWidth
-  ), [scorebookGroups, scorebookWidth]);
+  ), [detail?.categories, scorebookGroups, scorebookWidth]);
   const currentScorebookPage = Math.min(scorebookPage, Math.max(0, scorebookPages.length - 1));
   const scorebookDisplayGroups = useMemo(() => {
     if (scorebookView === "all") return scorebookGroups;
@@ -2713,7 +2713,13 @@ export default function Portal({ user, initialPage = "overview", initialClassId 
     };
     const rootChildren = detail.categories.filter(item => item.parentId === group.parent.id && includedIds.has(item.id))
       .slice().sort((a, b) => a.sortOrder - b.sortOrder);
+    const rootDirectColumns = group.subcategories.some(item => item.id === group.parent.id) ? [
+      ...group.items.filter(item => item.categoryId === group.parent.id).map(item => ({ kind: "assessment" as const, category: group.parent, item })),
+      { kind: "category-total" as const, category: group.parent },
+      { kind: "equivalent" as const, category: group.parent }
+    ] : [];
     return [
+      ...rootDirectColumns,
       ...rootChildren.flatMap(appendCategory),
       { kind: "domain-total" as const, category: group.parent },
       { kind: "domain-weighted" as const, category: group.parent }
