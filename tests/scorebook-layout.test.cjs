@@ -1,470 +1,422 @@
 const assert = require("node:assert/strict");
-const fs = require("node:fs");
-const path = require("node:path");
 const test = require("node:test");
 const ts = require("typescript");
+const fs = require("node:fs");
+const path = require("node:path");
+const raw = fs.readFileSync(path.join(__dirname, "../src/lib/scorebook-layout.ts"),"utf8");
+const compiled=ts.transpileModule(raw,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
+const m={exports:{}};new Function("exports","module",compiled)(m.exports,m);
+const {buildWorkbookPages, workbookColumnBudget, estimateWorkbookSegmentWidth, workbookWidths}=m.exports;
+const source=[
+{id:"self",label:"Self-Evaluation",assessmentIds:["s1","s2","s3"]},
+{id:"quizzes",label:"Quizzes",assessmentIds:["q1","q2","q3"]},
+{id:"mid",label:"Midterm",assessmentIds:["m1"]},
+{id:"final",label:"Final",assessmentIds:["f1"]},
+{id:"lab",label:"Lab",assessmentIds:["l1","l2","l3","l4"]}
+];
+test("Auto-fit contains every assessment exactly once and preserves original order",()=>{
+  for(const width of [760,900,1100,1440,1920,2560]){
+    const pages=buildWorkbookPages(source,width);
+    const actual=pages.flatMap(p=>p.segments.flatMap(s=>s.assessmentIds));
+    assert.deepEqual(actual,source.flatMap(s=>s.assessmentIds));
+    assert.equal(new Set(actual).size,actual.length);
+  }
+});
+test("narrower workspaces show fewer assessment columns per page",()=>{
+  assert.ok(buildWorkbookPages(source,900).length > buildWorkbookPages(source,2000).length);
+});
+test("each page fits the measured column budget at desktop widths",()=>{
+  for (const width of [900,1100,1280,1600,1920]) {
+    for (const page of buildWorkbookPages(source,width)) {
+      const pixels=page.segments.reduce((sum,segment)=>sum+estimateWorkbookSegmentWidth(segment.assessmentIds.length,width),0);
+      assert.ok(pixels<=workbookColumnBudget(width), `width ${width} exceeded by ${pixels-workbookColumnBudget(width)}`);
+    }
+  }
+});
+test("long individual category splits without hiding assessments or totals",()=>{
+ const pages=buildWorkbookPages([{id:"ex",label:"Exercises",assessmentIds:Array.from({length:24},(_,i)=>String(i))}],980);
+ assert.ok(pages.length>1);
+ assert.equal(pages.flatMap(p=>p.segments.flatMap(s=>s.assessmentIds)).length,24);
+ assert.ok(pages.every(p=>p.segments[0].totalParts===pages.length));
+});
+test("no category items does not create phantom pages",()=>{
+ assert.deepEqual(buildWorkbookPages([],1200),[]);
+ assert.deepEqual(buildWorkbookPages([{id:"a",label:"No items",assessmentIds:[]}],1200),[]);
+});
+test("each assessment group reserves only an Equivalent subtotal",()=>{
+ const widths=workbookWidths(1200);
+ assert.equal(estimateWorkbookSegmentWidth(3,1200),3*widths.assessment+widths.equivalent);
+ assert.equal(Object.hasOwn(widths,"weight"),false);
+});
+test("student name and summary column widths remain useful",()=>{
+ const w=workbookWidths(1500);
+ assert.ok(w.student>=200);
+ assert.ok(w.total>=100);
+ assert.ok(w.final>=85);
+ assert.ok(w.assessment>=75);
+});
 
-// Run actual production calculator code without requiring Next.js or a database.
-function loadCalculator(name, imports = {}) {
-  const source = fs.readFileSync(path.join(__dirname, "../src/lib", name + ".ts"), "utf8");
+
+test("Show all layout keeps a floating horizontal scrollbar synchronized with the workbook",()=>{
+ const portal=fs.readFileSync(path.join(__dirname,"../src/components/Portal.tsx"),"utf8");
+ const css=fs.readFileSync(path.join(__dirname,"../src/app/globals.css"),"utf8");
+ assert.ok(portal.includes('id="score-sheet-scroll-viewport"'));
+ assert.ok(portal.includes("ref={scorebookScrollRef}"));
+ assert.ok(portal.includes("ref={scorebookFloatingScrollRef}"));
+ assert.ok(portal.includes('scorebookFloatingScroll.visible && scorebookView === "all"'));
+ assert.ok(portal.includes('import { createPortal } from "react-dom"'));
+ assert.match(portal,/scorebookFloatingScroll\.visible && scorebookView === "all" && typeof document !== "undefined" && createPortal\(/);
+ assert.ok(portal.includes("document.body)"));
+ assert.ok(portal.includes("[scorebookFloatingScroll.visible, scorebookFloatingScroll.left, scorebookFloatingScroll.width, scorebookFloatingScroll.scrollWidth, scorebookView]"));
+ assert.ok(portal.includes("function syncHorizontalScrollProgress(source: HTMLElement, target: HTMLElement)"));
+ assert.ok(portal.includes("const sourceRange = Math.max(0, source.scrollWidth - source.clientWidth)"));
+ assert.ok(portal.includes("const targetRange = Math.max(0, target.scrollWidth - target.clientWidth)"));
+ assert.ok(portal.includes("source.scrollLeft / sourceRange"));
+ assert.ok(portal.includes("progress * targetRange"));
+ assert.ok(portal.includes("syncHorizontalScrollProgress(event.currentTarget, floating)"));
+ assert.ok(portal.includes("syncHorizontalScrollProgress(event.currentTarget, sheet)"));
+ assert.ok(portal.includes("useLayoutEffect"));
+ assert.match(portal,/track\.style\.width = `\$\{floating\.clientWidth \+ workbookRange\}px`/);
+ assert.ok(portal.includes("sheet.getBoundingClientRect()"));
+ assert.ok(portal.includes("new ResizeObserver(updateFloatingScrollbar)"));
+ assert.match(css,/\.score-sheet-floating-scroll\s*\{[^}]*position:\s*fixed/s);
+ assert.match(css,/\.score-sheet-floating-scroll-track\s*\{[^}]*flex:\s*none/s);
+ assert.match(css,/\.score-sheet-floating-scroll\s*\{[^}]*box-sizing:\s*border-box/s);
+ assert.match(css,/scrollbar-color:\s*#c3c9d1\s+#eef1f4/);
+ assert.match(css,/\.score-sheet-floating-scroll\[data-bs-theme="dark"\]/);
+ assert.doesNotMatch(css,/\.portal-layout\s+\.score-sheet-floating-scroll/);
+ assert.match(css,/@media\s*\(max-width:\s*760px\),\s*print\s*\{[^}]*\.score-sheet-floating-scroll/s);
+});
+
+
+test("Record Scores Excel export preserves detailed assessment and component columns", () => {
+  const portal = fs.readFileSync(path.join(__dirname, "../src/components/Portal.tsx"), "utf8");
+  const exportStart = portal.indexOf("function downloadGradeSheetXlsx(");
+  const exportEnd = portal.indexOf("async function downloadFcuGradeXlsx", exportStart);
+  const exporter = portal.slice(exportStart, exportEnd);
+  assert.ok(exportStart >= 0 && exportEnd > exportStart);
+  assert.match(exporter, /type ScoreColumn = .*kind: "assessment"/);
+  assert.match(exporter, /kind: "total-raw"/);
+  assert.match(exporter, /kind: "equivalent"/);
+  assert.match(exporter, /calculateCategoryHierarchySummaries/);
+  assert.match(exporter, /orientation="landscape"/, "the existing Record Scores workbook orientation remains landscape");
+  assert.match(exporter, /fitToWidth="1"/, "the existing page fitting behavior is retained");
+  assert.match(exporter, /const academicAssessments =/);
+  assert.match(exporter, /const assessmentTitle =/);
+  assert.match(exporter, /for \(const item of node\.items\)/);
+  assert.doesNotMatch(exporter, /domain-total|domain-weighted/);
+});
+
+
+test("primary-domain summary columns are budgeted once per root on every auto-fit page", () => {
+  for (const width of [900, 1100, 1280, 1600]) {
+    const categories = [
+      { id: "lecture-a", parentId: "lecture", label: "Lecture / Class Work", summaryCategoryIds: ["lecture-sub"], assessmentIds: Array.from({ length: 17 }, (_, i) => "la" + i) },
+      { id: "lecture-b", parentId: "lecture", label: "Lecture / Exams", summaryCategoryIds: ["lecture-sub"], assessmentIds: Array.from({ length: 12 }, (_, i) => "le" + i) },
+      { id: "lab-a", parentId: "lab", label: "Lab / Activities", summaryCategoryIds: ["lab-sub"], assessmentIds: Array.from({ length: 8 }, (_, i) => "lb" + i) }
+    ];
+    const widths = workbookWidths(width);
+    const limit = workbookColumnBudget(width);
+    const pages = buildWorkbookPages(categories, width);
+    for (const page of pages) {
+      const rootSummaryCount = new Set(page.segments.map(segment => segment.parentId).filter(Boolean)).size;
+      const nestedSummaryCount = new Set(page.segments.flatMap(segment => segment.summaryCategoryIds ?? [])).size;
+      const assessmentWidth = page.segments.reduce((sum, segment) =>
+        sum + segment.assessmentIds.length * widths.assessment, 0);
+      const summaryWidth = (rootSummaryCount * 2 + nestedSummaryCount * 2) * widths.equivalent;
+      assert.ok(assessmentWidth + summaryWidth <= limit,
+        `width ${width} page ${page.label} exceeds budget by ${assessmentWidth + summaryWidth - limit}px`);
+    }
+  }
+});
+
+
+test("Record Scores header matrix accounts for each root summary column and unequal category depths", () => {
+  const source = fs.readFileSync(path.join(__dirname, "../src/lib/scorebook-layout.ts"), "utf8");
   const compiled = ts.transpileModule(source, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
   }).outputText;
-  const exports = {};
-  new Function("require", "exports", compiled)(id => imports[id], exports);
-  return exports;
-}
-const attendance = loadCalculator("attendance");
-const calculatorExports = loadCalculator("grades", { "./attendance": attendance });
-const { calculateCategoryPercent, calculateAssessmentBreakdown, calculateGradeBreakdown, calculateFinal, convertRawPercent, normalizeAssessmentRawPoints, expectedChildAllocation, remainingChildAllocation, firstOverallocatedCategoryGroup, normalizeRemark, gradeRemarkExportCode, isClassRemark, isDroppedRemark, isNumericGradeSuppressedRemark, roundGradeForEquivalency, defaultEquivalent, equivalentFromBands, findEquivalentBand, calculateCategoryHierarchySummaries, CLASS_REMARK_OPTIONS } = calculatorExports;
-const scored = (points, maxScore = 100, title = "Exam", remark = null, weight = null) =>
-  ({ title, maxScore, weight, scores: [{ points, remark }] });
-const pending = (maxScore = 100, title = "Exam", weight = null) =>
-  ({ title, maxScore, weight, scores: [] });
-const cat = (id, parentId, weight, assessments = [], conversionBase = 100) =>
-  ({ id, parentId, weight, assessments, conversionBase });
+  const module = { exports: {} };
+  new Function("exports", "module", compiled)(module.exports, module);
+  const { buildScorebookHeaderLayout } = module.exports;
 
-test("class remarks use one unique canonical dictionary and normalize legacy values", () => {
-  assert.deepEqual(CLASS_REMARK_OPTIONS, [
-    { label: "PASSED", value: "PASSED" },
-    { label: "FAILED", value: "FAILED" },
-    { label: "INC", value: "INC" },
-    { label: "NP", value: "NP" },
-    { label: "DROPPED", value: "DROPPED" }
-  ]);
-  assert.equal(CLASS_REMARK_OPTIONS.find(option => option.value === "NP")?.label, "NP");
-  assert.equal(new Set(CLASS_REMARK_OPTIONS.map(option => option.value)).size, CLASS_REMARK_OPTIONS.length);
-  assert.equal(normalizeRemark("INCOMPLETE"), "INC");
-  assert.equal(normalizeRemark(" incomplete "), "INC");
-  assert.equal(normalizeRemark("inc"), "INC");
-  assert.equal(normalizeRemark("NO EXAMINATION PERMIT"), "NP");
-  assert.equal(normalizeRemark("NO EXAMINATION PERMIT (NP)"), "NP");
-  assert.equal(normalizeRemark("NO PRIVILEGE"), "NO PRIVILEGE", "unsupported labels must not be silently reclassified");
-  assert.equal(gradeRemarkExportCode("NO PRIVILEGE"), "NO PRIVILEGE");
-  assert.equal(normalizeRemark("NO PERMIT"), "NP");
-  assert.equal(gradeRemarkExportCode("NO EXAMINATION PERMIT"), "NP");
-  assert.equal(gradeRemarkExportCode("INCOMPLETE"), "INC");
-  assert.equal(gradeRemarkExportCode("DROPPED"), "DRP");
-  assert.equal(gradeRemarkExportCode("DRP"), "DRP");
-  assert.equal(normalizeRemark("DRP"), "DROPPED");
-  assert.equal(normalizeRemark("PASS"), "PASSED");
-  assert.equal(normalizeRemark("Failed"), "FAILED");
-  assert.equal(isClassRemark("INCOMPLETE"), true);
-  assert.equal(isClassRemark("inc"), true);
-  assert.equal(isClassRemark("ABSENT"), false);
-  assert.equal(isDroppedRemark("DROPPED"), true);
-  assert.equal(isDroppedRemark("DRP"), true);
-  assert.equal(isDroppedRemark("FAILED"), false);
-  assert.equal(isDroppedRemark("INC"), false);
-  assert.equal(isDroppedRemark("NP"), false);
-  assert.equal(isNumericGradeSuppressedRemark("INC"), true);
-  assert.equal(isNumericGradeSuppressedRemark("INCOMPLETE"), true);
-  assert.equal(isNumericGradeSuppressedRemark("DROPPED"), true);
-  assert.equal(isNumericGradeSuppressedRemark("DRP"), true);
-  assert.equal(isNumericGradeSuppressedRemark("NP"), false);
-  assert.equal(isNumericGradeSuppressedRemark("PASSED"), false);
-});
-
-test("grade-equivalency lookup rounds raw percentages to one decimal before default scale thresholds", () => {
-  assert.equal(roundGradeForEquivalency(82.96), 83.0);
-  assert.equal(defaultEquivalent(82.96).finalGrade, "2.25");
-  assert.equal(defaultEquivalent(82.94).finalGrade, "2.50");
-  assert.equal(defaultEquivalent(74.95).finalGrade, "3.00");
-  assert.equal(defaultEquivalent(74.94).finalGrade, "5.00");
-});
-
-test("configured school grade bands also compare against the one-decimal rounded percentage", () => {
-  const bands = [
-    { minPercent: 83.0, finalGrade: "2.25", remarks: "Passed" },
-    { minPercent: 80.0, finalGrade: "2.50", remarks: "Passed" },
-    { minPercent: 75.0, finalGrade: "3.00", remarks: "Passed" },
-    { minPercent: 0.0, finalGrade: "5.00", remarks: "Failed" }
-  ];
-  assert.equal(findEquivalentBand(82.96, bands)?.finalGrade, "2.25");
-  assert.equal(equivalentFromBands(82.96, bands).finalGrade, "2.25");
-  assert.equal(equivalentFromBands(82.94, bands).finalGrade, "2.50");
-  assert.equal(equivalentFromBands(74.95, bands).finalGrade, "3.00");
-  assert.equal(equivalentFromBands(74.94, bands).finalGrade, "5.00");
-});
-
-test("transmutation respects school passing base", () => {
-  assert.equal(convertRawPercent(70, 70), 79);
-  assert.equal(convertRawPercent(50, 50), 75);
-  assert.equal(convertRawPercent(100, 70), 100);
-});
-
-test("Lecture 60% and child 15% contributes a maximum 9% of course", () => {
   const categories = [
-    cat("lecture", null, 60),
-    cat("quizzes", "lecture", 15, [scored(70)])
+    { id: "lecture", parentId: null, sortOrder: 0 },
+    { id: "major", parentId: "lecture", sortOrder: 0 },
+    { id: "prelim", parentId: "major", sortOrder: 0 },
+    { id: "midterm", parentId: "major", sortOrder: 1 },
+    { id: "finals", parentId: "major", sortOrder: 2 },
+    { id: "self", parentId: "lecture", sortOrder: 1 },
+    { id: "quizzes", parentId: "lecture", sortOrder: 2 },
+    { id: "lab", parentId: null, sortOrder: 1 },
+    { id: "lab-exam", parentId: "lab", sortOrder: 0 },
+    { id: "lab-exercises", parentId: "lab", sortOrder: 1 },
+    { id: "lab-output", parentId: "lab-exercises", sortOrder: 0 },
+    { id: "lab-activity", parentId: "lab-exercises", sortOrder: 1 }
   ];
-  const breakdown = calculateGradeBreakdown(categories);
-  const quiz = breakdown.items.find(item => item.categoryId === "quizzes");
-  assert.equal(quiz.courseWeight, 9);
-  assert.equal(quiz.earnedCourse, 6.3);
-  assert.equal(quiz.withinRootWeight, 15);
-  assert.equal(quiz.earnedWithinRoot, 10.5);
-  assert.equal(calculateFinal(categories), 6.3);
-});
-
-test("three-level major examination uses the root-group allocation (not double multiplication)", () => {
-  const categories = [
-    cat("lecture", null, 60),
-    cat("major", "lecture", 50),
-    cat("prelim", "major", 10, [scored(75)])
+  const columns = [
+    ...["prelim", "midterm", "finals", "self", "quizzes"].flatMap(id => [
+      { categoryId: id, kind: "assessment" },
+      { categoryId: id, kind: "category-total" },
+      { categoryId: id, kind: "equivalent" }
+    ]),
+    { categoryId: "major", kind: "nested-total" },
+    { categoryId: "major", kind: "nested-equivalent" },
+    { categoryId: "lecture", kind: "domain-total" },
+    { categoryId: "lecture", kind: "domain-weighted" },
+    ...["lab-exam", "lab-output", "lab-activity"].flatMap(id => [
+      { categoryId: id, kind: "assessment" },
+      { categoryId: id, kind: "category-total" },
+      { categoryId: id, kind: "equivalent" }
+    ]),
+    { categoryId: "lab-exercises", kind: "nested-total" },
+    { categoryId: "lab-exercises", kind: "nested-equivalent" },
+    { categoryId: "lab", kind: "domain-total" },
+    { categoryId: "lab", kind: "domain-weighted" }
   ];
-  const result = calculateGradeBreakdown(categories);
-  assert.equal(result.items[0].courseWeight, 6);
-  assert.equal(result.items[0].earnedCourse, 4.5);
-  assert.equal(result.items[0].earnedWithinRoot, 7.5);
-});
+  const layout = buildScorebookHeaderLayout(categories, ["lecture", "lab"], columns);
+  assert.equal(layout.columnCount, columns.length);
+  assert.equal(layout.rowSpan, layout.maxDepth + 2);
+  assert.equal(layout.rows[0].reduce((sum, cell) => sum + cell.colSpan, 0), columns.length);
 
-test("Record Scores equivalent uses weight within root while final uses course weight", () => {
-  const categories = [
-    cat("lecture", null, 60, [], 70),
-    cat("major", "lecture", 50, [], 70),
-    cat("midterm", "major", 20, [scored(27, 50)]),
-    cat("reporter", "lecture", 25, [scored(90, 100)]),
-    cat("quiz", "lecture", 15, [scored(30, 100)])
-  ];
-  const { items } = calculateGradeBreakdown(categories);
-  const midterm = items.find(item => item.categoryId === "midterm");
-  const reporter = items.find(item => item.categoryId === "reporter");
-  const quiz = items.find(item => item.categoryId === "quiz");
-  assert.equal(midterm.percent, 67.8);
-  assert.equal(midterm.withinRootWeight, 20);
-  assert.equal(midterm.earnedWithinRoot, 13.56);
-  assert.equal(midterm.earnedCourse, 8.14);
-  assert.equal(reporter.percent, 93);
-  assert.equal(reporter.withinRootWeight, 25);
-  assert.equal(reporter.earnedWithinRoot, 23.25);
-  assert.equal(reporter.earnedCourse, 13.95);
-  assert.equal(quiz.percent, 51);
-  assert.equal(quiz.withinRootWeight, 15);
-  assert.equal(quiz.earnedWithinRoot, 7.65);
-  assert.equal(quiz.earnedCourse, 4.59);
-});
-
-test("base 70 exams show course contribution after transmutation", () => {
-  const categories = [cat("exam", null, 15, [scored(80)], 70)];
-  const result = calculateGradeBreakdown(categories);
-  assert.equal(result.items[0].percent, 86);
-  assert.equal(result.items[0].earnedCourse, 12.9);
-  assert.equal(result.totalPercent, 12.9);
-});
-
-test("attendance ignores grade-transmutation base and excludes excused dates", () => {
-  const assessments = [
-    scored(null, 1, "Attendance · 2026-11-01", "PRESENT"),
-    scored(null, 1, "Attendance · 2026-11-02", "PRESENT"),
-    scored(null, 1, "Attendance · 2026-11-03", "ABSENT"),
-    scored(null, 1, "Attendance · 2026-11-04", "EXCUSED")
-  ];
-  const data = calculateGradeBreakdown([cat("attendance", null, 10, assessments, 70)]);
-  assert.equal(data.items[0].percent, 66.67);
-  assert.equal(data.items[0].earnedCourse, 6.67);
-  assert.equal(data.items[0].excusedItems, 1);
-  assert.equal(data.items[0].pendingItems, 0);
-});
-
-test("null points with a PENDING marker stay pending and never calculate as a failing zero", () => {
-  const pendingAssessment = { title: "Unentered quiz", maxScore: 100, weight: null, scores: [{ points: null, remark: "PENDING" }] };
-  const result = calculateGradeBreakdown([cat("tests", null, 25, [pendingAssessment], 100)]);
-  assert.equal(calculateCategoryPercent({ conversionBase: 100, assessments: [pendingAssessment] }), null);
-  assert.equal(result.items[0].percent, null);
-  assert.equal(result.items[0].earnedCourse, null);
-  assert.equal(result.items[0].recordedItems, 0);
-  assert.equal(result.items[0].pendingItems, 1);
-  assert.equal(result.totalPercent, null);
-});
-
-test("valid attendance and explicit absence remarks still count as recorded when points are null", () => {
-  const attendanceMarks = [
-    scored(null, 1, "Attendance · 2026-11-01", "PRESENT"),
-    scored(null, 1, "Attendance · 2026-11-02", "ABSENT")
-  ];
-  const result = calculateGradeBreakdown([cat("attendance", null, 10, attendanceMarks, 50)]);
-  assert.equal(result.items[0].recordedItems, 2);
-  assert.equal(result.items[0].pendingItems, 0);
-  assert.equal(result.totalPercent, 5);
-});
-
-test("blank score is pending; recorded zero is not a pending score", () => {
-  const items = [scored(100), pending()];
-  const first = calculateGradeBreakdown([cat("tests", null, 25, items, 50)]);
-  assert.equal(first.items[0].percent, 100);
-  assert.equal(first.items[0].earnedCourse, 25);
-  assert.equal(first.items[0].pendingItems, 1);
-  const second = calculateGradeBreakdown([cat("tests", null, 25, [scored(100), scored(0)], 50)]);
-  assert.equal(second.items[0].percent, 75);
-  assert.equal(second.items[0].earnedCourse, 18.75);
-  assert.equal(second.items[0].pendingItems, 0);
-});
-
-test("quick-select status semantics keep DNS and AB in the denominator while EX is omitted", () => {
-  const assessments = [
-    scored(80, 100, "Quiz A"),
-    scored(null, 100, "Quiz B", "ABSENT"),
-    scored(null, 100, "Quiz C", "DID_NOT_SUBMIT"),
-    scored(null, 100, "Quiz D", "EXCUSED")
-  ];
-  const result = calculateGradeBreakdown([cat("quizzes", null, 100, assessments, 100)]);
-  assert.equal(result.items[0].percent, 26.67);
-  assert.equal(result.items[0].recordedItems, 3);
-  assert.equal(result.items[0].pendingItems, 0);
-  assert.equal(result.items[0].excusedItems, 1);
-  assert.equal(result.totalPercent, 26.7);
-});
-
-test("EXCUSED is omitted; ABSENT and DID_NOT_SUBMIT are recorded as zero raw marks", () => {
-  assert.equal(calculateCategoryPercent({ conversionBase: 100, assessments: [scored(80), scored(null, 100, "Quiz", "EXCUSED")] }), 80);
-  assert.equal(calculateCategoryPercent({ conversionBase: 100, assessments: [scored(80), scored(null, 100, "Quiz", "ABSENT")] }), 40);
-  assert.equal(calculateCategoryPercent({ conversionBase: 100, assessments: [scored(80), scored(null, 100, "Quiz", "DID_NOT_SUBMIT")] }), 40);
-});
-
-test("explicitly weighted questions normalize over recorded and non-excused assessments", () => {
-  const quiz = [scored(80, 100, "Quiz A", null, 25), pending(100, "Quiz B", 75)];
-  assert.equal(calculateCategoryPercent({ conversionBase: 100, assessments: quiz }), 80);
-  assert.equal(calculateCategoryPercent({ conversionBase: 100, assessments: [scored(80,100,"Quiz A",null,25),scored(40,100,"Quiz B",null,75)] }), 50);
-});
-
-test("all score cells blank: final is null rather than a failing zero", () => {
-  const data = calculateGradeBreakdown([cat("lecture", null, 100, [pending()])]);
-  assert.equal(data.totalPercent, null);
-  assert.equal(data.items[0].pendingItems, 1);
-});
-
-test("displayed earned course parts add to displayed final percent", () => {
-  const categories = [
-    cat("lecture",null,60),
-    cat("major","lecture",50),
-    cat("prelim","major",10,[scored(72)]),
-    cat("midterm","major",15,[scored(78)]),
-    cat("finals","major",25,[scored(91)]),
-    cat("self","lecture",25,[scored(65)]),
-    cat("quiz","lecture",15,[scored(95)]),
-    cat("att","lecture",10,[scored(null,1,"Attendance · 2026-11-06","PRESENT"),scored(null,1,"Attendance · 2026-11-07","ABSENT")],70),
-    cat("lab",null,40),
-    cat("labexam","lab",50,[scored(77)]),
-    cat("labwork","lab",50,[scored(83)])
-  ];
-  const data = calculateGradeBreakdown(categories);
-  assert.equal(data.items.reduce((sum,item)=>sum+item.courseWeight,0),100);
-  assert.equal(Math.round((data.items.reduce((sum,item)=>sum+(item.earnedCourse||0),0) + Number.EPSILON)*10)/10, data.totalPercent);
-  assert.equal(calculateFinal(categories),data.totalPercent);
-});
-
-
-test("official total rounds to one decimal before final-grade equivalency is applied", () => {
-  const result = calculateGradeBreakdown([cat("course", null, 100, [scored(83.75)], 100)]);
-  const bands = [
-    { minPercent: 83.8, finalGrade: "2.25", remarks: "Passed" },
-    { minPercent: 0, finalGrade: "5.00", remarks: "Failed" }
-  ];
-  assert.equal(result.totalPercent, 83.8);
-  assert.deepEqual(equivalentFromBands(result.totalPercent, bands), { finalGrade: "2.25", remarks: "Passed" });
-});
-
-test("fully recorded perfect course returns 100 across nested categories", () => {
-  const c=[cat("lec",null,60),cat("exam","lec",25,[scored(100)]),cat("quiz","lec",75,[scored(100)]),cat("lab",null,40),cat("experiment","lab",100,[scored(100)])];
-  assert.equal(calculateFinal(c),100);
-});
-
-test("adding a subcategory uses pending edits, not stale saved category allocations", () => {
-  const saved = [
-    { id: "laboratory", parentId: null, weight: 100 },
-    { id: "periodic", parentId: "laboratory", weight: 50 },
-    { id: "midterm", parentId: "periodic", weight: 20 },
-    { id: "output", parentId: "periodic", weight: 30 },
-    { id: "exercises", parentId: "laboratory", weight: 50 }
-  ];
-  const edited = saved.map(category => category.id === "exercises" ? { ...category, weight: 15 } : category);
-  assert.equal(remainingChildAllocation("laboratory", saved), 0);
-  assert.equal(remainingChildAllocation("laboratory", edited), 35);
-  assert.equal(expectedChildAllocation("periodic", edited), 50);
-  assert.equal(remainingChildAllocation("periodic", edited), 0);
-  const withAttendance = [...edited, { id: "attendance", parentId: "laboratory", weight: 10 }];
-  assert.equal(remainingChildAllocation("laboratory", withAttendance), 25);
-  assert.equal(firstOverallocatedCategoryGroup(withAttendance), null);
-  const excessive = [...edited, { id: "attendance", parentId: "laboratory", weight: 36 }];
-  assert.deepEqual(firstOverallocatedCategoryGroup(excessive), { parentId: "laboratory", allocated: 101, expected: 100 });
-});
-
-
-test("only the third consecutive late counts as absent", () => {
-  const late = date => scored(null, 1, "Attendance · " + date, "LATE");
-  const present = date => scored(null, 1, "Attendance · " + date, "PRESENT");
-  const first = late("2026-11-11");
-  const second = late("2026-11-13");
-  const third = late("2026-11-16");
-  const fourth = late("2026-11-18");
-  assert.equal(calculateCategoryPercent({ assessments: [third, first, second] }), 66.67);
-  assert.equal(calculateCategoryPercent({ assessments: [third, first, present("2026-11-12"), second] }), 100);
-  assert.equal(calculateCategoryPercent({ assessments: [fourth, third, first, second] }), 75);
-  const dates = [first, second, third, fourth].map((item, id) => ({ ...item, id: String(id) }));
-  const days = attendance.attendanceDays(dates);
-  assert.deepEqual([...attendance.consecutiveLateAbsences(days, () => "LATE")], ["2"]);
-  assert.deepEqual([...attendance.consecutiveLateAbsences(days, id => id === "1" ? "EXCUSED" : "LATE")], []);
-  const extendedDays = [...days, ["2026-11-20", ["4"]], ["2026-11-23", ["5"]]];
-  assert.deepEqual([...attendance.consecutiveLateAbsences(extendedDays, () => "LATE")], ["2", "5"]);
-});
-
-test("dropping warning clears when the student returns and a new streak starts at zero", () => {
-  const dates = ["2026-10-26", "2026-11-02", "2026-11-09", "2026-11-16", "2026-11-23", "2026-11-30", "2026-12-07"];
-  const days = dates.map((date, id) => [date, [String(id)]]);
-  const marks = ["ABSENT", "ABSENT", "ABSENT"];
-  const warning = () => attendance.droppingAbsenceStreak(days,
-    id => ({ remark: marks[Number(id)] ?? null, points: null }), new Set());
-  assert.deepEqual(warning(), { days: 3, startDate: dates[0], endDate: dates[2], dates: dates.slice(0, 3) });
-  marks.push("PRESENT");
-  assert.equal(warning(), null);
-  marks.push("ABSENT", "ABSENT");
-  assert.equal(warning(), null);
-  marks.push("ABSENT");
-  assert.deepEqual(warning(), { days: 3, startDate: dates[4], endDate: dates[6], dates: dates.slice(4) });
-});
-
-test("attendance risk excludes future marks and uses one cutoff for server and browser dates", () => {
-  const date = i => `2026-11-${String(i + 1).padStart(2, "0")}`;
-  const assessments = Array.from({ length: 23 }, (_, i) => ({
-    id: String(i), title: "Attendance · meeting", dueDate: new Date(date(i))
-  }));
-  const scores = new Map(assessments.map((item, i) => [
-    item.id, { remark: i < 4 ? "ABSENT" : "PRESENT", points: null }
-  ]));
-  const browserAssessments = assessments.map(item => ({ ...item, dueDate: item.dueDate.toISOString() }));
-  const serverSummary = attendance.attendanceRiskSummary(assessments, scores, "2026-11-20");
-  assert.deepEqual(attendance.attendanceRiskSummary(browserAssessments, scores, "2026-11-20"), serverSummary);
-  assert.equal(serverSummary.percent, 20);
-  assert.equal(serverSummary.counted, 20);
-  assert.equal(attendance.attendanceRiskSummary(assessments, scores, "2026-11-23").percent.toFixed(1), "17.4");
-});
-
-
-test("primary domain summaries return raw equivalents and rounded course-weighted contributions", () => {
-  const categories = [
-    cat("lecture", null, 60),
-    cat("lecture-assessment", "lecture", 100, [scored(71.39)]),
-    cat("laboratory", null, 40),
-    cat("lab-assessment", "laboratory", 100, [scored(89.5)])
-  ];
-  const result = calculateGradeBreakdown(categories);
-  const lecture = result.domains.find(item => item.categoryId === "lecture");
-  const laboratory = result.domains.find(item => item.categoryId === "laboratory");
+  const lectureSpan = layout.rows[0].find(cell => cell.kind === "category" && cell.categoryId === "lecture").colSpan;
+  const labSpan = layout.rows[0].find(cell => cell.kind === "category" && cell.categoryId === "lab").colSpan;
+  assert.equal(lectureSpan, 19);
+  assert.equal(labSpan, 13);
+  assert.ok(layout.rows[2].some(cell => cell.kind === "nested-total" && cell.categoryId === "major"));
+  assert.ok(layout.rows[2].some(cell => cell.kind === "nested-equivalent" && cell.categoryId === "lab-exercises"));
   assert.deepEqual(
-    { raw: lecture.rawEquivalentPercent, weighted: lecture.parentWeightedScore },
-    { raw: 71.39, weighted: 42.83 }
+    layout.rows[1].map(cell => cell.kind === "category" ? cell.categoryId : cell.kind),
+    ["major", "self", "quizzes", "domain-total", "domain-weighted", "lab-exam", "lab-exercises", "domain-total", "domain-weighted"]
   );
   assert.deepEqual(
-    { raw: laboratory.rawEquivalentPercent, weighted: laboratory.parentWeightedScore },
-    { raw: 89.5, weighted: 35.8 }
+    layout.bottomColumnIndexes.map(index => columns[index].kind).filter(kind => kind.startsWith("domain-")),
+    []
   );
-  assert.equal(result.totalPercent, 78.6);
-  assert.equal(
-    Number((lecture.parentWeightedScore + laboratory.parentWeightedScore).toFixed(1)),
-    result.totalPercent
-  );
-});
 
-test("domain summary is null until its primary component has at least one recorded score", () => {
-  const result = calculateGradeBreakdown([
-    cat("lecture", null, 60),
-    cat("lecture-assessment", "lecture", 100, [pending()]),
-    cat("lab", null, 40),
-    cat("lab-assessment", "lab", 100, [scored(80)])
-  ]);
-  assert.deepEqual(result.domains.find(item => item.categoryId === "lecture"), {
-    categoryId: "lecture", courseWeight: 60, rawEquivalentPercent: null,
-    parentWeightedScore: null, recordedItems: 0, pendingItems: 1
+  const grid = Array.from({ length: layout.rowSpan }, () => Array(layout.columnCount).fill(false));
+  layout.rows.forEach((row, rowIndex) => {
+    let cursor = 0;
+    for (const cell of row) {
+      while (cursor < layout.columnCount && grid[rowIndex][cursor]) cursor += 1;
+      for (let rowOffset = 0; rowOffset < cell.rowSpan; rowOffset += 1) {
+        for (let colOffset = 0; colOffset < cell.colSpan; colOffset += 1) {
+          const targetRow = rowIndex + rowOffset;
+          const targetColumn = cursor + colOffset;
+          assert.ok(targetRow < layout.rowSpan && targetColumn < layout.columnCount);
+          assert.equal(grid[targetRow][targetColumn], false);
+          grid[targetRow][targetColumn] = true;
+        }
+      }
+      cursor += cell.colSpan;
+    }
   });
-  assert.equal(result.domains.find(item => item.categoryId === "lab").parentWeightedScore, 32);
+
+  const bottomRow = layout.rowSpan - 1;
+  let cursor = 0;
+  for (const columnIndex of layout.bottomColumnIndexes) {
+    while (cursor < layout.columnCount && grid[bottomRow][cursor]) cursor += 1;
+    assert.equal(cursor, columnIndex, "bottom-level item heading aligns with its body column");
+    grid[bottomRow][cursor] = true;
+    cursor += 1;
+  }
+  assert.ok(grid.every(row => row.every(Boolean)), "every header tier covers the full leaf-column grid");
+});
+
+test("Record Scores header uses explicit summary subheaders and the same body leaf-column count", () => {
+  const portal = fs.readFileSync(path.join(__dirname, "../src/components/Portal.tsx"), "utf8");
+  assert.match(portal, /scorebookHeaderRows\.bottomColumnIndexes\.map/);
+  assert.match(portal, /scorebookBodyColumnCount = scorebookDisplayColumns\.length \+ 5/);
+  assert.match(portal, /colSpan=\{scorebookBodyColumnCount\}/);
+  const tick = String.fromCharCode(96);
+  const interpolation = "$" + "{scorebookTableMinWidth}px";
+  assert.ok(portal.includes("width: " + tick + interpolation + tick));
+  assert.match(portal, /score-sheet-domain-summary-head/);
+  assert.match(portal, /kind: "nested-total"/);
+  assert.match(portal, /kind: "nested-equivalent"/);
+  assert.match(portal, /Total Raw<small>Raw equivalent %/);
+  assert.match(portal, /score-sheet-subcategory-placeholder/);
+  assert.match(portal, /scope="colgroup"/);
+  assert.match(portal, /scope="col"/);
 });
 
 
-test("primary domains with direct assessments retain raw percent before course weighting", () => {
-  const result = calculateGradeBreakdown([
-    cat("lecture", null, 60, [scored(71.39)]),
-    cat("lab", null, 40, [scored(89.5)])
-  ]);
-  assert.deepEqual(
-    result.domains.map(item => [item.rawEquivalentPercent, item.parentWeightedScore]),
-    [[71.39, 42.83], [89.5, 35.8]]
-  );
-  assert.equal(result.totalPercent, 78.6);
+test("Record Scores retains entered scores; Final Grades suppress numeric values for INC and DROPPED", () => {
+  const portal = fs.readFileSync(path.join(__dirname, "../src/components/Portal.tsx"), "utf8");
+  const recordStart = portal.indexOf('{classSection === "record" && <section id="class-section-record"');
+  const analyticsStart = portal.indexOf('{classSection === "analytics"', recordStart);
+  const recordSection = portal.slice(recordStart, analyticsStart);
+  assert.ok(recordStart >= 0 && analyticsStart > recordStart);
+  assert.doesNotMatch(recordSection, /hasSpecialRemark|isPassedGradeRemark|mobile-score-status-only/);
+  assert.match(recordSection, /className="score-sheet-input"/);
+  assert.match(recordSection, /className="score-sheet-category-equivalent"/);
+  assert.match(recordSection, /showWeightBreakdown && <tr className="score-sheet-breakdown-row"/);
+  assert.match(portal, /const isFinalGradesTab = classSection === "final"/);
+
+  const finalStart = portal.indexOf('{classSection === "final" && <section id="class-section-final"');
+  const finalEnd = portal.indexOf(String.fromCharCode(10) + "        </>}", finalStart);
+  const finalSection = portal.slice(finalStart, finalEnd);
+  assert.match(finalSection, /const suppressNumericGrade = isNumericGradeSuppressedRemark\(currentRemark\)/);
+  assert.doesNotMatch(finalSection, /suppressNumericGrade=isFinalGradesTab/);
+  assert.doesNotMatch(finalSection, /!passed|passed\?/);
+  assert.match(finalSection, /suppressNumericGrade \? "" : total == null/);
+  assert.match(finalSection, /suppressNumericGrade \? "" : en\.finalGradeOverride/);
+  assert.match(finalSection, /<option value="__AUTO__">\{currentRemark \|\| "Not yet graded"\}<\/option>/);
+  assert.doesNotMatch(finalSection, /score-sheet-status-indicator/);
+  const grades = fs.readFileSync(path.join(__dirname, "../src/lib/grades.ts"), "utf8");
+  assert.match(grades, /if \(value === "DRP" \|\| value === "DROP"\) return "DROPPED"/);
+
+  const contribution = fs.readFileSync(path.join(__dirname, "../src/components/GradeContributionPanel.tsx"), "utf8");
+  assert.doesNotMatch(contribution, /Not displayed for|\["INC", "NP", "DROPPED"\]/);
 });
 
 
-test("LMS raw points normalize to the linked SAGA assessment maximum", () => {
-  assert.equal(normalizeAssessmentRawPoints(12.345, 20), 12.35);
-  assert.equal(normalizeAssessmentRawPoints(25, 20), 20);
-  assert.equal(normalizeAssessmentRawPoints(-1.234, 20), -1.23, "negative-marking penalties remain intact");
-  assert.throws(() => normalizeAssessmentRawPoints(Number.NaN, 20), RangeError);
-  assert.throws(() => normalizeAssessmentRawPoints(5, 0), RangeError);
+test("Record Scores Excel includes raw and weighted columns for the category hierarchy without changing orientation", () => {
+  const portal = fs.readFileSync(path.join(__dirname, "../src/components/Portal.tsx"), "utf8");
+  const start = portal.indexOf("function downloadGradeSheetXlsx(");
+  const end = portal.indexOf("async function downloadFcuGradeXlsx(", start);
+  const exporter = portal.slice(start, end);
+  assert.ok(start >= 0 && end > start);
+  assert.match(exporter, /kind: "total-raw"/);
+  assert.match(exporter, /calculateCategoryHierarchySummaries/);
+  assert.match(exporter, /orientation="landscape"/, "Record Scores stays landscape");
+  assert.match(exporter, /fitToWidth="1"/, "existing fit-to-width is retained");
+  const panel = fs.readFileSync(path.join(__dirname, "../src/components/GradeContributionPanel.tsx"), "utf8");
+  assert.match(panel, /calculateAssessmentBreakdown/);
+  assert.match(panel, /component\.rawPercent/);
+  assert.match(panel, /component\.equivalentPercent/);
+  assert.match(panel, /calculateCategoryHierarchySummaries/);
+});
+test("class remark selectors share the unique canonical status list", () => {
+  const portal = fs.readFileSync(path.join(__dirname, "../src/components/Portal.tsx"), "utf8");
+  const grades = fs.readFileSync(path.join(__dirname, "../src/lib/grades.ts"), "utf8");
+  const subjectRoute = fs.readFileSync(path.join(__dirname, "../src/app/api/teacher/subjects/[subjectId]/route.ts"), "utf8");
+  assert.match(grades, /value: "INC"/);
+  assert.match(grades, /label: "INC", value: "INC"/);
+  assert.match(grades, /label: "NP", value: "NP"/);
+  assert.match(grades, /label: "DROPPED", value: "DROPPED"/);
+  assert.match(grades, /export function normalizeRemark\(/);
+  assert.match(grades, /if \(value === "INCOMPLETE"\) return "INC"/);
+  assert.match(portal, /CLASS_REMARK_OPTIONS\.map\(option=> <option key=\{option\.value\} value=\{option\.value\}>\{option\.label\}<\/option>\)/);
+  assert.doesNotMatch(portal, /<option value="INCOMPLETE"/);
+  assert.match(portal, /function gradeRemarkSelectionValue[\s\S]*CLASS_REMARK_OPTIONS\.some/);
+  assert.match(portal, /const value = remark \? normalizeGradeRemark\(remark\) : null/);
+  assert.match(subjectRoute, /normalizeRemark\(parsed\.data\.remark\)/);
+  assert.match(subjectRoute, /isClassRemark\(normalizedRemark\)/);
+});
+
+test("Edit Components saves update the active class and optionally the teacher default atomically", () => {
+  const portal = fs.readFileSync(path.join(__dirname, "../src/components/Portal.tsx"), "utf8");
+  const subjectRoute = fs.readFileSync(path.join(__dirname, "../src/app/api/teacher/subjects/[subjectId]/route.ts"), "utf8");
+  const profileRoute = fs.readFileSync(path.join(__dirname, "../src/app/api/profile/route.ts"), "utf8");
+  assert.match(portal, /componentSelectionByClassRef\.current\.get\(detail\.id\)/);
+  assert.match(portal, /const activeGradeSheetComponents = gradeSheetComponents\.length \? gradeSheetComponents : defaultGradeSheetComponents/);
+  assert.match(portal, /saveGradeSheetComponents: selectedComponents, saveAsDefault: true/);
+  assert.match(portal, /setDefaultGradeSheetComponentsOverride\(savedComponents\)/);
+  assert.match(portal, /setGradeSheetComponents\(savedComponents\)/);
+  assert.match(portal, /router\.refresh\(\)/);
+  assert.match(portal, /componentSaving==="default"/);
+  assert.match(portal, /componentSaving==="class"/);
+  assert.match(subjectRoute, /saveAsDefault: z\.boolean\(\)\.optional\(\)\.default\(false\)/);
+  assert.match(subjectRoute, /await prisma\.\$transaction\(async tx =>/);
+  assert.match(subjectRoute, /if \(parsed\.data\.saveAsDefault\)[\s\S]*tx\.user\.update/);
+  assert.match(subjectRoute, /tx\.subject\.update[\s\S]*tx\.auditEvent\.create/);
+  assert.match(profileRoute, /displayed weights do not need to total 100%/);
+  assert.doesNotMatch(profileRoute, /percentages must total 100%/);
 });
 
 
-test("assessment breakdown exposes raw percentages and weighted equivalents using the category's existing allocation rules", () => {
-  const weightedAssessments = [
-    scored(40, 50, "Prelim", null, 25),
-    scored(30, 50, "Midterm", null, 75),
-    pending(50, "Finals", 0)
-  ];
-  const weighted = calculateAssessmentBreakdown({ conversionBase: 50, assessments: weightedAssessments });
-  assert.deepEqual(weighted.map(item => ({
-    title: item.title,
-    rawPercent: item.rawPercent,
-    equivalentPercent: item.equivalentPercent,
-    recorded: item.recorded,
-    excused: item.excused
-  })), [
-    { title: "Prelim", rawPercent: 80, equivalentPercent: 22.5, recorded: true, excused: false },
-    { title: "Midterm", rawPercent: 60, equivalentPercent: 60, recorded: true, excused: false },
-    { title: "Finals", rawPercent: null, equivalentPercent: null, recorded: false, excused: false }
-  ]);
-  assert.equal(calculateCategoryPercent({ conversionBase: 50, assessments: weightedAssessments }), 82.5);
+test("grading setup copy lists every semester in the target academic year", () => {
+  const portal = fs.readFileSync(path.join(__dirname, "../src/components/Portal.tsx"), "utf8");
+  const subjectRoute = fs.readFileSync(path.join(__dirname, "../src/app/api/teacher/subjects/[subjectId]/route.ts"), "utf8");
+  assert.match(portal, /api\/teacher\/subjects\?academicYear=\$\{encodeURIComponent\(detail\.academicYear\)\}/);
+  assert.match(portal, /gradingSourceSubjects\.filter\(s=>s\.id!==detail\.id&&s\.academicYear===detail\.academicYear\)/);
+  assert.match(portal, /\{s\.academicYear\} · \{s\.term\}/);
+  assert.match(subjectRoute, /source\.academicYear !== subject\.academicYear/);
+});
 
-  const pointsWeighted = calculateAssessmentBreakdown({
-    conversionBase: 100,
-    assessments: [scored(8, 10, "Quiz"), scored(18, 20, "Exam")]
-  });
-  assert.deepEqual(pointsWeighted.map(item => item.rawPercent), [80, 90]);
-  assert.deepEqual(pointsWeighted.map(item => item.equivalentPercent), [26.67, 60]);
+test("Final Grades workspace displays the same selected components used by grading-sheet exports", () => {
+  const portal = fs.readFileSync(path.join(__dirname, "../src/components/Portal.tsx"), "utf8");
+  const finalStart = portal.indexOf('classSection === "final" && <section id="class-section-final"');
+  const finalEnd = portal.indexOf("</section>}", finalStart);
+  const finalWorkspace = portal.slice(finalStart, finalEnd);
+  assert.ok(finalStart >= 0 && finalEnd > finalStart);
+  assert.match(finalWorkspace, /activeGradeSheetComponents\.map/);
+  assert.match(finalWorkspace, /gradeSheetComponentSummary\(detail, en, component\)/);
+  assert.match(finalWorkspace, /summary\.rawEquivalentPercent/);
+  assert.match(finalWorkspace, /summary\.parentWeightedScore/);
+  assert.match(finalWorkspace, />TG</);
+  assert.match(finalWorkspace, />FG</);
+  assert.match(finalWorkspace, />REMARKS</);
+  assert.doesNotMatch(finalWorkspace, /gradeSheetPrimaryDomains|gradeDomainHeading/);
+  assert.match(finalWorkspace, /same selected components are used by the existing Generic and ISO grading-sheet exports/);
+});
 
-  const excused = calculateAssessmentBreakdown({
-    conversionBase: 100,
-    assessments: [scored(10, 10, "Quiz", null), scored(null, 10, "Make-up", "EXCUSED")]
-  });
-  assert.equal(excused[0].equivalentPercent, 100);
-  assert.equal(excused[1].rawPercent, null);
-  assert.equal(excused[1].equivalentPercent, null);
-  assert.equal(excused[1].excused, true);
+test("Final Grades headers use leaf labels, separated weights, and readable fixed summary columns", () => {
+  const portal = fs.readFileSync(path.join(__dirname, "../src/components/Portal.tsx"), "utf8");
+  const styles = fs.readFileSync(path.join(__dirname, "../src/app/globals.css"), "utf8");
+  const finalStart = portal.indexOf('classSection === "final" && <section id="class-section-final"');
+  const finalEnd = portal.indexOf("</section>}", finalStart);
+  const finalWorkspace = portal.slice(finalStart, finalEnd);
+
+  assert.match(portal, /function gradeSheetComponentHeaderLabel\(name: string\)/);
+  assert.match(finalWorkspace, /gradeSheetComponentHeaderLabel\(component\.name\)/);
+  assert.match(finalWorkspace, /grade-sheet-component-weight/);
+  assert.match(finalWorkspace, /Total Raw/);
+  assert.match(finalWorkspace, /Equivalent \\(/);
+  assert.match(finalWorkspace, /width: "104px"/);
+  assert.match(finalWorkspace, /width: "96px"/);
+  assert.match(finalWorkspace, /width: "196px"/);
+  assert.match(finalWorkspace, /grade-sheet-student-cell/);
+  assert.match(finalWorkspace, /grade-sheet-remarks-select/);
+  assert.match(styles, /\.final-grades-page \.grade-submission-table th,\s*\.final-grades-page \.grade-submission-table td\s*\{[^}]*vertical-align:\s*middle/s);
+  assert.match(styles, /\.final-grades-page \.grade-sheet-component-weight[^\{]*\{[^}]*margin-left/s);
+  assert.match(styles, /\.final-grades-page \.grade-sheet-remarks-select[^\{]*\{[^}]*padding-right/s);
+  assert.match(styles, /\.portal-layout\[data-bs-theme="dark"\] \.final-grades-page/s);
+});
+
+test("grading component validation accepts long nested category paths", () => {
+  const subjectRoute = fs.readFileSync(path.join(__dirname, "../src/app/api/teacher/subjects/[subjectId]/route.ts"), "utf8");
+  const profileRoute = fs.readFileSync(path.join(__dirname, "../src/app/api/profile/route.ts"), "utf8");
+  assert.match(subjectRoute, /name: z\.string\(\)\.trim\(\)\.min\(1\)\.max\(4000\)/);
+  assert.match(profileRoute, /defaultGradeSheetComponents: z\.array\(z\.object\(\{ name: z\.string\(\)\.trim\(\)\.min\(1\)\.max\(4000\)/);
 });
 
 
-test("intermediate category summaries roll up descendants exactly once using the configured allocation", () => {
-  const categories = [
-    { id: "lecture", parentId: null, weight: 60 },
-    { id: "major", parentId: "lecture", weight: 50 },
-    { id: "prelim", parentId: "major", weight: 10 },
-    { id: "midterm", parentId: "major", weight: 15 },
-    { id: "finals", parentId: "major", weight: 25 },
-    { id: "activities", parentId: "lecture", weight: 50 }
-  ];
-  const calculation = [
-    cat("lecture", null, 60),
-    cat("major", "lecture", 50),
-    cat("prelim", "major", 10, [scored(40, 50, "Prelim")]),
-    cat("midterm", "major", 15, [scored(30, 50, "Midterm")]),
-    cat("finals", "major", 25, [scored(45, 50, "Finals")]),
-    cat("activities", "lecture", 50, [scored(45, 50, "Activities")])
-  ];
-  const breakdown = calculateGradeBreakdown(calculation);
-  const summaries = calculateCategoryHierarchySummaries(categories, breakdown);
-  const byId = new Map(summaries.map(item => [item.categoryId, item]));
-  assert.equal(byId.get("major").rawEquivalentPercent, 79);
-  assert.equal(byId.get("major").weightedEquivalent, 39.5);
-  assert.equal(byId.get("lecture").rawEquivalentPercent, 84.5);
-  assert.equal(byId.get("lecture").weightedEquivalent, 50.7);
-  assert.equal(byId.get("prelim").rawEquivalentPercent, 80);
-  assert.equal(byId.get("prelim").weightedEquivalent, 8);
+test("Final Grades table and Generic/ISO exports use the rounded official Total Grade", () => {
+  const portal = fs.readFileSync(path.join(__dirname, "../src/components/Portal.tsx"), "utf8");
+  assert.match(portal, /const breakdown = gradeSheetEnrollmentBreakdown\(detail, en\);[\s\S]{0,320}const total = breakdown\.totalPercent/, "the visible total comes from the shared one-decimal grade engine");
+  assert.match(portal, /findEquivalentBand\(total, detail\.gradeBands\)/, "equivalency is selected using the rounded total");
+
+  const genericStart = portal.indexOf("async function downloadFcuGradeXlsx(");
+  const genericEnd = portal.indexOf("function categoryPercent(", genericStart);
+  const generic = portal.slice(genericStart, genericEnd);
+  assert.match(generic, /isNumericGradeSuppressedRemark\(enrollment\.remarks\)/, "INC and DROPPED mask numeric grades in the Generic workbook");
+  assert.match(generic, /Number\(enrollment\.finalPercent\.toFixed\(1\)\), style: 10/, "the Generic workbook stores one-decimal Total Grade values");
+  assert.match(generic, /numFmtId="165" formatCode="0\.0/, "the Generic workbook displays Total Grade to one decimal");
+  const printStart = portal.indexOf('<table className="print-grade-table generic-print-grade-table">');
+  const printEnd = portal.indexOf("</table>", printStart);
+  const printTable = portal.slice(printStart, printEnd);
+  assert.match(printTable, /isNumericGradeSuppressedRemark\(enrollment\.remarks\)/, "Generic and ISO printable sheets mask INC and DROPPED");
+  assert.match(printTable, /enrollment\.finalPercent\.toFixed\(1\)/, "Generic and ISO PDFs print one-decimal totals");
+
+  const isoRoute = fs.readFileSync(path.join(__dirname, "../src/app/api/teacher/subjects/[subjectId]/iso-export/route.ts"), "utf8");
+  assert.match(isoRoute, /calculateGradeBreakdown\(subject\.categories\.map/, "ISO Excel uses the official grade engine");
+  assert.match(isoRoute, /isoComponentSummary\(name, subject\.categories/, "ISO Excel calculates selected component raw and weighted equivalents");
+  assert.match(isoRoute, /equivalentFromBands\(totalPercent, subject\.gradeBands\)/, "ISO Excel equivalency uses the rounded total");
+  assert.match(isoRoute, /isNumericGradeSuppressedRemark\(enrollment\.remarks\)/, "ISO Excel suppresses numeric grades for INC and DROPPED");
+});
+
+test("overall Total Grade uses one decimal in scorebook and printable views", () => {
+  const portal = fs.readFileSync(path.join(__dirname, "../src/components/Portal.tsx"), "utf8");
+  const contribution = fs.readFileSync(path.join(__dirname, "../src/components/GradeContributionPanel.tsx"), "utf8");
+  const simulator = fs.readFileSync(path.join(__dirname, "../src/components/GradeWhatIfSimulator.tsx"), "utf8");
+  assert.ok(portal.includes("enrollment.finalPercent.toFixed(1)"));
+  assert.ok(portal.includes("total.toFixed(1)"));
+  assert.ok(portal.includes("match.finalPercent.toFixed(1)"));
+  assert.ok(portal.includes("g.percent.toFixed(1)"));
+  assert.ok(portal.includes("grade.percent.toFixed(1)"));
+  assert.ok(contribution.includes("breakdown.totalPercent.toFixed(1)"));
+  assert.ok(simulator.includes("value.toFixed(1)}%"));
+  assert.ok(portal.includes("contribution.toFixed(2)"), "individual component contributions retain two decimals");
 });
