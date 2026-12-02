@@ -3,12 +3,13 @@
  * shrinking workbook cells to unreadable widths. Totals always use the entire
  * gradebook, irrespective of the current assessment view.
  */
-export type WorkbookCategory = { id: string; label: string; assessmentIds: string[]; parentId?: string };
+export type WorkbookCategory = { id: string; label: string; assessmentIds: string[]; parentId?: string; summaryCategoryIds?: string[] };
 export type WorkbookSegment = {
   categoryId: string;
   categoryLabel: string;
   parentId?: string;
   assessmentIds: string[];
+  summaryCategoryIds?: string[];
   part: number;
   totalParts: number;
 };
@@ -30,15 +31,16 @@ export function workbookColumnBudget(width: number) {
   const w = workbookWidths(width);
   return Math.max(180, Math.floor(width - w.student - w.attendance - w.total - w.final - w.remark - 10));
 }
-export function estimateWorkbookSegmentWidth(count: number, width: number) {
+export function estimateWorkbookSegmentWidth(count: number, width: number, summaryCategoryCount = 0) {
   const w = workbookWidths(width);
-  return count * w.assessment + w.equivalent;
+  return count * w.assessment + w.equivalent * (2 + summaryCategoryCount * 2);
 }
 export function buildWorkbookPages(categories: WorkbookCategory[], width: number): WorkbookPage[] {
   const limit = workbookColumnBudget(width);
   const widths = workbookWidths(width);
   const hasDomainSummaries = categories.some(category => !!category.parentId);
-  const maxItems = Math.max(1, Math.floor((limit - widths.equivalent * (hasDomainSummaries ? 3 : 1)) / widths.assessment));
+  const maxSummaryDepth = Math.max(0, ...categories.map(category => category.summaryCategoryIds?.length ?? 0));
+  const maxItems = Math.max(1, Math.floor((limit - widths.equivalent * (2 + maxSummaryDepth * 2 + (hasDomainSummaries ? 2 : 0))) / widths.assessment));
   const chunks: WorkbookSegment[] = [];
   for (const category of categories) {
     if (!category.assessmentIds.length) continue;
@@ -58,6 +60,7 @@ export function buildWorkbookPages(categories: WorkbookCategory[], width: number
   let grouped: WorkbookSegment[] = [];
   let used = 0;
   const pageRoots = new Set<string>();
+  const pageSummaryCategories = new Set<string>();
   const flush = () => {
     if (!grouped.length) return;
     const titles = grouped.map(segment => segment.totalParts > 1
@@ -68,16 +71,21 @@ export function buildWorkbookPages(categories: WorkbookCategory[], width: number
       label: titles.length === 1 ? titles[0] : `${titles[0]} + ${titles.length - 1} more`,
       assessmentCount: grouped.reduce((sum, segment) => sum + segment.assessmentIds.length, 0)
     });
-    grouped = []; used = 0; pageRoots.clear();
+    grouped = []; used = 0; pageRoots.clear(); pageSummaryCategories.clear();
   };
   for (const segment of chunks) {
-    const segmentWidth = estimateWorkbookSegmentWidth(segment.assessmentIds.length, width);
+    const summaryIds = segment.summaryCategoryIds ?? [];
+    const newSummaryCount = summaryIds.filter(id => !pageSummaryCategories.has(id)).length;
+    const segmentWidth = estimateWorkbookSegmentWidth(segment.assessmentIds.length, width, newSummaryCount);
     const domainWidth = segment.parentId && !pageRoots.has(segment.parentId) ? widths.equivalent * 2 : 0;
     if (grouped.length && used + segmentWidth + domainWidth > limit) flush();
+    const pageNewSummaryCount = summaryIds.filter(id => !pageSummaryCategories.has(id)).length;
+    const pageSegmentWidth = estimateWorkbookSegmentWidth(segment.assessmentIds.length, width, pageNewSummaryCount);
     const pageDomainWidth = segment.parentId && !pageRoots.has(segment.parentId) ? widths.equivalent * 2 : 0;
     grouped.push(segment);
-    used += segmentWidth + pageDomainWidth;
+    used += pageSegmentWidth + pageDomainWidth;
     if (segment.parentId) pageRoots.add(segment.parentId);
+    summaryIds.forEach(id => pageSummaryCategories.add(id));
   }
   flush();
   return pages;
