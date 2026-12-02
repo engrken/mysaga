@@ -399,7 +399,7 @@ export function calculateCategoryHierarchySummaries(
     for (const child of descendants) {
       const childRaw = rawFor(child.id, nextAncestors);
       if (childRaw === null) continue;
-      earned += childRaw * child.weight / 100;
+      earned += childRaw * child.weight;
       hasRecorded = true;
     }
     const value = hasRecorded && category.weight > 0
