@@ -4,7 +4,7 @@ import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { sortRosterBySurname } from "@/lib/student-name-sort";
-import { calculateCategoryPercent, calculateGradeBreakdown, equivalentFromBands, isDroppedRemark, normalizeRemark } from "@/lib/grades";
+import { calculateCategoryPercent, calculateGradeBreakdown, equivalentFromBands, isNumericGradeSuppressedRemark, normalizeRemark } from "@/lib/grades";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -300,22 +300,22 @@ export async function POST(request: Request, context: Context) {
       }))
     })));
     const totalPercent = breakdown.totalPercent;
-    const dropped = isDroppedRemark(enrollment.remarks);
+    const suppressNumericGrade = isNumericGradeSuppressedRemark(enrollment.remarks);
     const equivalent = equivalentFromBands(totalPercent, subject.gradeBands);
     const scores = academicAssessments.map(item => {
       const score = scoresByAssessment.get(item.id);
       return score?.points ?? score?.remark ?? "";
     });
     const components = parsed.data.componentNames.map(name =>
-      dropped ? "" : isoComponentContribution(name, subject.categories, subject.assessments, scoresByAssessment, breakdown)
+      suppressNumericGrade ? "" : isoComponentContribution(name, subject.categories, subject.assessments, scoresByAssessment, breakdown)
     );
     return [
       index + 1,
       enrollment.studentName || "",
       ...scores,
       ...components,
-      dropped || totalPercent === null ? "" : totalPercent / 100,
-      dropped ? "" : enrollment.finalGradeOverride ?? equivalent.finalGrade ?? "",
+      suppressNumericGrade || totalPercent === null ? "" : totalPercent / 100,
+      suppressNumericGrade ? "" : enrollment.finalGradeOverride ?? equivalent.finalGrade ?? "",
       normalizeRemark(enrollment.remarks) || equivalent.remarks
     ];
   });
