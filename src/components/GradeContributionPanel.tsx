@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
-import { calculateAssessmentBreakdown, calculateGradeBreakdown } from "@/lib/grades";
+import { calculateAssessmentBreakdown, calculateCategoryHierarchySummaries, calculateGradeBreakdown } from "@/lib/grades";
 
 type GradeCategory = {
   id: string; parentId: string | null; name: string; weight: number; conversionBase: number;
@@ -31,6 +31,9 @@ export default function GradeContributionPanel({ categories, assessments, scores
       scores: scores.filter(score => score.assessmentId === item.id)
     }))
   }))), [categories, assessments, scores]);
+  const hierarchySummaries = calculateCategoryHierarchySummaries(categories, breakdown);
+  const summaryById = new Map(hierarchySummaries.map(item => [item.categoryId, item]));
+  const itemById = new Map(breakdown.items.map(item => [item.categoryId, item]));
   const byId = new Map(categories.map(category => [category.id, category]));
   const pathFor = (category: GradeCategory) => {
     const names: string[] = [category.name];
@@ -59,13 +62,14 @@ export default function GradeContributionPanel({ categories, assessments, scores
       <span>{breakdown.totalPercent === null ? "No recorded assessments" : `${breakdown.totalPercent.toFixed(1)} / 100.0% course total`}</span>
     </div>
     <div className="earned-course-items">
-      {breakdown.items.filter(item => item.courseWeight > 0).map(item => {
-        const category = byId.get(item.categoryId);
-        if (!category) return null;
+      {categories.map(category => {
+        const summary = summaryById.get(category.id);
+        const item = itemById.get(category.id);
+        if (!summary || summary.weight <= 0) return null;
         const root = rootFor(category);
         const categoryAssessments = assessments.filter(assessment => assessment.categoryId === category.id);
         const conversionBase = category.parentId ? byId.get(category.parentId)?.conversionBase ?? category.conversionBase : category.conversionBase;
-        const componentBreakdown = calculateAssessmentBreakdown({
+        const componentBreakdown = categoryAssessments.length ? calculateAssessmentBreakdown({
           conversionBase,
           assessments: categoryAssessments.map(assessment => ({
             title: assessment.title,
@@ -73,12 +77,11 @@ export default function GradeContributionPanel({ categories, assessments, scores
             weight: assessment.weight,
             scores: scores.filter(score => score.assessmentId === assessment.id)
           }))
-        });
-        return <div className="earned-course-item" key={item.categoryId} title={`${item.recordedItems} recorded · ${item.pendingItems} pending · ${item.excusedItems} excused`}>
+        }) : [];
+        return <div className="earned-course-item" key={category.id} title={item ? `${item.recordedItems} recorded · ${item.pendingItems} pending · ${item.excusedItems} excused` : category.name}>
           <span className="earned-course-name">{pathFor(category)}</span>
-          <b>Total Raw: {item.percent === null ? "—" : item.percent.toFixed(2) + "%"} · Equivalent: {item.earnedWithinRoot === null ? "—" : item.earnedWithinRoot.toFixed(2) + "%"}</b>
-          <small>{item.earnedCourse === null ? "—" : item.earnedCourse.toFixed(2)} / {item.courseWeight.toFixed(2)}% of course</small>
-          {root.id !== category.id && <small>{item.earnedWithinRoot === null ? "—" : item.earnedWithinRoot.toFixed(2)} / {item.withinRootWeight.toFixed(2)}% within {root.name}</small>}
+          <b>Total Raw: {summary.rawEquivalentPercent === null ? "—" : summary.rawEquivalentPercent.toFixed(2) + "%"} · Equivalent: {summary.weightedEquivalent === null ? "—" : summary.weightedEquivalent.toFixed(2) + "%"}</b>
+          <small>{summary.weightedEquivalent === null ? "—" : summary.weightedEquivalent.toFixed(2)} / {summary.weight.toFixed(2)}% of {category.parentId ? root.name : "course"}</small>
           {componentBreakdown.length > 0 && <div className="earned-course-components">
             <small><b>Components</b></small>
             {componentBreakdown.map((component, componentIndex) => {
@@ -89,7 +92,7 @@ export default function GradeContributionPanel({ categories, assessments, scores
                 score?.remark === "DID_NOT_SUBMIT" ? "DNS" :
                 score?.remark === "PRESENT" ? "Present" :
                 score?.remark === "LATE" ? "Late" :
-                score?.points == null ? "—" : `${score.points} / ${assessment.maxScore}`;
+                score?.points == null ? "—" : `${score.points} / ${assessment?.maxScore ?? 0}`;
               return <div className="earned-course-component" key={assessment?.id ?? componentIndex}>
                 <span>{assessment?.title ?? component.title ?? "Assessment"} <small>Raw: {rawScore}{component.rawPercent === null ? "" : ` · ${component.rawPercent.toFixed(2)}%`}</small></span>
                 <b>{component.equivalentPercent === null ? "—" : component.equivalentPercent.toFixed(2) + "%"}</b>
@@ -97,7 +100,7 @@ export default function GradeContributionPanel({ categories, assessments, scores
             })}
             <small>Component equivalents contribute to this category's Total Raw.</small>
           </div>}
-          {item.pendingItems > 0 && <small className="earned-course-pending">{item.recordedItems} recorded · {item.pendingItems} pending</small>}
+          {item && item.pendingItems > 0 && <small className="earned-course-pending">{item.recordedItems} recorded · {item.pendingItems} pending</small>}
         </div>;
       })}
     </div>
