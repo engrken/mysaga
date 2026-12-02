@@ -151,14 +151,20 @@ test("Record Scores header matrix accounts for each root summary column and uneq
   const columns = [
     ...["prelim", "midterm", "finals", "self", "quizzes"].flatMap(id => [
       { categoryId: id, kind: "assessment" },
+      { categoryId: id, kind: "category-total" },
       { categoryId: id, kind: "equivalent" }
     ]),
+    { categoryId: "major", kind: "nested-total" },
+    { categoryId: "major", kind: "nested-equivalent" },
     { categoryId: "lecture", kind: "domain-total" },
     { categoryId: "lecture", kind: "domain-weighted" },
     ...["lab-exam", "lab-output", "lab-activity"].flatMap(id => [
       { categoryId: id, kind: "assessment" },
+      { categoryId: id, kind: "category-total" },
       { categoryId: id, kind: "equivalent" }
     ]),
+    { categoryId: "lab-exercises", kind: "nested-total" },
+    { categoryId: "lab-exercises", kind: "nested-equivalent" },
     { categoryId: "lab", kind: "domain-total" },
     { categoryId: "lab", kind: "domain-weighted" }
   ];
@@ -169,8 +175,8 @@ test("Record Scores header matrix accounts for each root summary column and uneq
 
   const lectureSpan = layout.rows[0].find(cell => cell.kind === "category" && cell.categoryId === "lecture").colSpan;
   const labSpan = layout.rows[0].find(cell => cell.kind === "category" && cell.categoryId === "lab").colSpan;
-  assert.equal(lectureSpan, 12);
-  assert.equal(labSpan, 8);
+  assert.equal(lectureSpan, 19);
+  assert.equal(labSpan, 13);
   assert.deepEqual(
     layout.rows[1].map(cell => cell.kind === "category" ? cell.categoryId : cell.kind),
     ["major", "self", "quizzes", "domain-total", "domain-weighted", "lab-exam", "lab-exercises", "domain-total", "domain-weighted"]
@@ -218,6 +224,9 @@ test("Record Scores header uses explicit summary subheaders and the same body le
   const interpolation = "$" + "{scorebookTableMinWidth}px";
   assert.ok(portal.includes("width: " + tick + interpolation + tick));
   assert.match(portal, /score-sheet-domain-summary-head/);
+  assert.match(portal, /kind: "nested-total"/);
+  assert.match(portal, /kind: "nested-equivalent"/);
+  assert.match(portal, /Total Raw<small>Raw equivalent %/);
   assert.match(portal, /score-sheet-subcategory-placeholder/);
   assert.match(portal, /scope="colgroup"/);
   assert.match(portal, /scope="col"/);
@@ -309,7 +318,7 @@ test("Final Grades workspace displays the same selected components used by gradi
   const finalWorkspace = portal.slice(finalStart, finalEnd);
   assert.ok(finalStart >= 0 && finalEnd > finalStart);
   assert.match(finalWorkspace, /activeGradeSheetComponents\.map/);
-  assert.match(finalWorkspace, /gradeSheetComponentContribution\(detail, en, component\)/);
+  assert.match(finalWorkspace, /gradeSheetComponentSummary\(detail, en, component\)/);
   assert.match(finalWorkspace, />TG</);
   assert.match(finalWorkspace, />FG</);
   assert.match(finalWorkspace, />REMARKS</);
@@ -365,7 +374,7 @@ test("Final Grades table and Generic/ISO exports use the rounded official Total 
 
   const isoRoute = fs.readFileSync(path.join(__dirname, "../src/app/api/teacher/subjects/[subjectId]/iso-export/route.ts"), "utf8");
   assert.match(isoRoute, /calculateGradeBreakdown\(subject\.categories\.map/, "ISO Excel uses the official grade engine");
-  assert.match(isoRoute, /isoComponentContribution\(name, subject\.categories/, "ISO Excel calculates selected component equivalents");
+  assert.match(isoRoute, /isoComponentSummary\(name, subject\.categories/, "ISO Excel calculates selected component equivalents");
   assert.match(isoRoute, /equivalentFromBands\(totalPercent, subject\.gradeBands\)/, "ISO Excel equivalency uses the rounded total");
   assert.match(isoRoute, /isNumericGradeSuppressedRemark\(enrollment\.remarks\)/, "ISO Excel suppresses numeric grades for INC and DROPPED");
 });
