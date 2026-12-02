@@ -236,6 +236,10 @@ test("Generic final-grade export rounds its total and suppresses numeric grades 
   const sheet = files["xl/worksheets/sheet1.xml"];
   assert.match(sheet, /<c r="I17"[^>]*s="10"[^>]*><v>83\.8<\/v>/, "NP retains its official one-decimal Total Grade");
   assert.match(sheet, /<c r="J17"[^>]*>.*?2\.00/s, "NP retains its configured final-grade equivalent");
+  assert.match(sheet, /<c r="C17"[^>]*><v>80<\/v>/, "NP retains component Total Raw");
+  assert.match(sheet, /<c r="D17"[^>]*><v>40<\/v>/, "NP retains component Equivalent");
+  assert.doesNotMatch(sheet, /<c r="C18"[^>]*><v>/, "INC raw component values are suppressed");
+  assert.doesNotMatch(sheet, /<c r="D18"[^>]*><v>/, "INC equivalent component values are suppressed");
   assert.doesNotMatch(sheet, /<c r="I18"[^>]*><v>/, "INC does not receive a numeric Total Grade");
   assert.doesNotMatch(sheet, /<c r="J18"[^>]*>.*?2\.00/s, "INC does not receive a numeric final-grade equivalent");
   assert.doesNotMatch(sheet, /<c r="I19"[^>]*><v>/, "DROPPED does not receive a numeric Total Grade");
