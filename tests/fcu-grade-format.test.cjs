@@ -39,7 +39,7 @@ async function generate(categories, enrollments, components) {
     xmlEscape: escape,
     weightedCategoryPercent: (enrollment, category) => enrollment.equivalents[category.id] ?? null,
     gradeSheetAttendancePercent: (detail, enrollment, categoryId) => enrollment.attendancePercent?.[categoryId] ?? null,
-    isDroppedRemark: remark => ["DROPPED", "DRP", "DROP"].includes(String(remark ?? "").trim().toUpperCase())
+    isNumericGradeSuppressedRemark: remark => ["INC", "INCOMPLETE", "DROPPED", "DRP", "DROP"].includes(String(remark ?? "").trim().toUpperCase())
   };
   vm.runInNewContext(compiled + "\nthis.generateGradeFile = downloadFcuGradeXlsx;", context);
   const detail = {
@@ -210,7 +210,7 @@ test("FCU final-grade export uses the exact configured components and their weig
   assert.match(sheet, /<col min="8" max="8" width="18"/);
 });
 
-test("Generic final-grade export rounds its official total to one decimal and masks only DROPPED", async () => {
+test("Generic final-grade export rounds its total and suppresses numeric grades for INC and DROPPED only", async () => {
   const components = [
     { name: "EXAM", percentage: 50 },
     { name: "ACT", percentage: 40 },
@@ -223,9 +223,12 @@ test("Generic final-grade export rounds its official total to one decimal and ma
     student("Dropped Student", { EXAM: 80, ACT: 90, ARP: 100 }, 83.8, "DROPPED", "2023-0003")
   ], components);
   const sheet = files["xl/worksheets/sheet1.xml"];
-  assert.match(sheet, /<c r="F17"[^>]*s="10"[^>]*><v>83\.8<\/v>/, "NP keeps its official one-decimal Total Grade");
-  assert.match(sheet, /<c r="F18"[^>]*s="10"[^>]*><v>83\.8<\/v>/, "INC keeps its official one-decimal Total Grade");
+  assert.match(sheet, /<c r="F17"[^>]*s="10"[^>]*><v>83\.8<\/v>/, "NP retains its official one-decimal Total Grade");
+  assert.match(sheet, /<c r="G17"[^>]*>.*?2\.00/s, "NP retains its configured final-grade equivalent");
+  assert.doesNotMatch(sheet, /<c r="F18"[^>]*><v>/, "INC does not receive a numeric Total Grade");
+  assert.doesNotMatch(sheet, /<c r="G18"[^>]*>.*?2\.00/s, "INC does not receive a numeric final-grade equivalent");
   assert.doesNotMatch(sheet, /<c r="F19"[^>]*><v>/, "DROPPED does not receive a numeric Total Grade");
+  assert.doesNotMatch(sheet, /<c r="G19"[^>]*>.*?2\.00/s, "DROPPED does not receive a numeric final-grade equivalent");
 });
 
 test("Generic PDF export is offered only once inside the export dropdown", () => {
@@ -253,7 +256,9 @@ test("ISO Excel export uses dynamic class metadata and omits student-number colu
   assert.doesNotMatch(route, /sectionName: resolveSectionName/);
   assert.match(route, /calculateGradeBreakdown\(subject\.categories\.map/, "ISO export uses the shared official grade engine");
   assert.match(route, /isoComponentContribution\(name, subject\.categories/, "ISO export populates the selected component equivalents");
-  assert.match(route, /dropped \|\| totalPercent === null \? "" : totalPercent \/ 100/, "ISO Total Grade is exported as the official rounded percentage fraction");
+  assert.match(route, /suppressNumericGrade \|\| totalPercent === null \? "" : totalPercent \/ 100/, "ISO Total Grade is omitted for INC and DROPPED");
+  assert.match(route, /suppressNumericGrade \? "" : enrollment\.finalGradeOverride \?\? equivalent\.finalGrade/, "ISO final-grade equivalent is omitted for INC and DROPPED");
+  assert.match(route, /isNumericGradeSuppressedRemark\(enrollment\.remarks\)/, "ISO export shares the canonical INC/DROPPED suppression rule");
   assert.match(route, /return score\?\.points \?\? score\?\.remark \?\? ""/);
   assert.match(route, /const components = parsed\.data\.componentNames\.map\(name =>/);
   assert.match(route, /dropped \? "" : enrollment\.finalGradeOverride \?\? equivalent\.finalGrade/);
