@@ -16,7 +16,7 @@ function loadCalculator(name, imports = {}) {
 }
 const attendance = loadCalculator("attendance");
 const calculatorExports = loadCalculator("grades", { "./attendance": attendance });
-const { calculateCategoryPercent, calculateGradeBreakdown, calculateFinal, convertRawPercent, normalizeAssessmentRawPoints, expectedChildAllocation, remainingChildAllocation, firstOverallocatedCategoryGroup, normalizeRemark, gradeRemarkExportCode, isClassRemark, isDroppedRemark, equivalentFromBands, CLASS_REMARK_OPTIONS } = calculatorExports;
+const { calculateCategoryPercent, calculateGradeBreakdown, calculateFinal, convertRawPercent, normalizeAssessmentRawPoints, expectedChildAllocation, remainingChildAllocation, firstOverallocatedCategoryGroup, normalizeRemark, gradeRemarkExportCode, isClassRemark, isDroppedRemark, isNumericGradeSuppressedRemark, roundGradeForEquivalency, defaultEquivalent, equivalentFromBands, findEquivalentBand, CLASS_REMARK_OPTIONS } = calculatorExports;
 const scored = (points, maxScore = 100, title = "Exam", remark = null, weight = null) =>
   ({ title, maxScore, weight, scores: [{ points, remark }] });
 const pending = (maxScore = 100, title = "Exam", weight = null) =>
@@ -57,6 +57,34 @@ test("class remarks use one unique canonical dictionary and normalize legacy val
   assert.equal(isDroppedRemark("FAILED"), false);
   assert.equal(isDroppedRemark("INC"), false);
   assert.equal(isDroppedRemark("NP"), false);
+  assert.equal(isNumericGradeSuppressedRemark("INC"), true);
+  assert.equal(isNumericGradeSuppressedRemark("INCOMPLETE"), true);
+  assert.equal(isNumericGradeSuppressedRemark("DROPPED"), true);
+  assert.equal(isNumericGradeSuppressedRemark("DRP"), true);
+  assert.equal(isNumericGradeSuppressedRemark("NP"), false);
+  assert.equal(isNumericGradeSuppressedRemark("PASSED"), false);
+});
+
+test("grade-equivalency lookup rounds raw percentages to one decimal before default scale thresholds", () => {
+  assert.equal(roundGradeForEquivalency(82.96), 83.0);
+  assert.equal(defaultEquivalent(82.96).finalGrade, "2.25");
+  assert.equal(defaultEquivalent(82.94).finalGrade, "2.50");
+  assert.equal(defaultEquivalent(74.95).finalGrade, "3.00");
+  assert.equal(defaultEquivalent(74.94).finalGrade, "5.00");
+});
+
+test("configured school grade bands also compare against the one-decimal rounded percentage", () => {
+  const bands = [
+    { minPercent: 83.0, finalGrade: "2.25", remarks: "Passed" },
+    { minPercent: 80.0, finalGrade: "2.50", remarks: "Passed" },
+    { minPercent: 75.0, finalGrade: "3.00", remarks: "Passed" },
+    { minPercent: 0.0, finalGrade: "5.00", remarks: "Failed" }
+  ];
+  assert.equal(findEquivalentBand(82.96, bands)?.finalGrade, "2.25");
+  assert.equal(equivalentFromBands(82.96, bands).finalGrade, "2.25");
+  assert.equal(equivalentFromBands(82.94, bands).finalGrade, "2.50");
+  assert.equal(equivalentFromBands(74.95, bands).finalGrade, "3.00");
+  assert.equal(equivalentFromBands(74.94, bands).finalGrade, "5.00");
 });
 
 test("transmutation respects school passing base", () => {
