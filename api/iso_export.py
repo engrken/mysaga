@@ -325,7 +325,7 @@ def build_iso_workbook(payload: dict) -> bytes:
                     # The official total is already rounded to one decimal by the shared grade engine.
                     cell.number_format = "0.0%"
                 elif "(%)" in heading:
-                    # Component equivalents retain their two-decimal detail.
+                    # Percentage columns are passed as fractions; component equivalents retain two-decimal detail.
                     cell.number_format = "0.00%"
             if "FINAL GRADE" in heading:
                 horizontal = "center"
