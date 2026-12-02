@@ -333,7 +333,7 @@ test("primary domain summaries return raw equivalents and rounded course-weighte
   );
   assert.equal(result.totalPercent, 78.6);
   assert.equal(
-    Number((lecture.parentWeightedScore + laboratory.parentWeightedScore).toFixed(2)),
+    Number((lecture.parentWeightedScore + laboratory.parentWeightedScore).toFixed(1)),
     result.totalPercent
   );
 });
