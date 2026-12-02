@@ -84,7 +84,7 @@ export function buildWorkbookPages(categories: WorkbookCategory[], width: number
 }
 
 
-export type ScorebookHeaderColumnKind = "assessment" | "equivalent" | "domain-total" | "domain-weighted";
+export type ScorebookHeaderColumnKind = "assessment" | "equivalent" | "category-total" | "domain-total" | "domain-weighted";
 export type ScorebookHeaderCell =
   | { kind: "category"; categoryId: string; colSpan: number; rowSpan: number }
   | { kind: "domain-total" | "domain-weighted"; categoryId: string; colSpan: 1; rowSpan: number }
