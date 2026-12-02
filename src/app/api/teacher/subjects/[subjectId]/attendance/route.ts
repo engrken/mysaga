@@ -6,6 +6,7 @@ import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { scheduleWeekdays, weekdayFromDate } from "@/lib/schedule-days";
+import { sortRosterBySurname } from "@/lib/student-name-sort";
 
 type Context = { params: Promise<{ subjectId: string }> };
 
@@ -64,10 +65,18 @@ export async function GET(_request: Request, context: Context) {
     }
   });
   if (!subject) return NextResponse.json({ error: "Class not found." }, { status: 404 });
+  const studentNumbers = [...new Set(subject.enrollments.flatMap(enrollment =>
+    enrollment.studentNumber?.trim() ? [enrollment.studentNumber.trim()] : []
+  ))];
+  const directoryNames = studentNumbers.length ? await prisma.studentDirectory.findMany({
+    where: { schoolId: subject.schoolId, studentNumber: { in: studentNumbers, mode: "insensitive" } },
+    select: { studentNumber: true, firstName: true, middleName: true, lastName: true }
+  }) : [];
   return NextResponse.json({
     subject: {
       ...subject,
-      enrollments: subject.enrollments.map(enrollment => ({ ...enrollment, finalPercent: null }))
+      enrollments: sortRosterBySurname(subject.enrollments, directoryNames)
+        .map(enrollment => ({ ...enrollment, finalPercent: null }))
     }
   }, { headers: { "Cache-Control": "private, no-store" } });
 }
