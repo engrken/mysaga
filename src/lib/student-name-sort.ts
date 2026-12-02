@@ -70,6 +70,7 @@ function parseDisplayName(value: string): NameParts {
   if (!name) return { lastName: "", firstName: "", middleName: "", suffix: "" };
 
   const commaParts = name.split(",").map(part => part.trim()).filter(Boolean);
+  if (!commaParts.length) return { lastName: "", firstName: "", middleName: "", suffix: "" };
   if (commaParts.length > 1 && !commaParts.slice(1).every(isSuffix)) {
     const trailingSuffix = commaParts.slice(1).filter(isSuffix).join(" ");
     const given = commaParts.slice(1).filter(part => !isSuffix(part)).join(" ");
