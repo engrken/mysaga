@@ -434,6 +434,9 @@ function gradeSheetComponentPercent(detail: Detail, enrollment: Enrollment, comp
     categoryPath(item, detail.categories).trim().toLocaleLowerCase() === component.name.trim().toLocaleLowerCase()
   );
   if (!category) return null;
+  if (!category.parentId) {
+    return gradeSheetRootDomainSummary(detail, enrollment, category)?.rawEquivalentPercent ?? null;
+  }
   const breakdown = gradeSheetEnrollmentBreakdown(detail, enrollment);
   return calculateCategoryHierarchySummaries(
     detail.categories.map(item => ({ id: item.id, parentId: item.parentId, weight: item.weight })),
