@@ -1772,7 +1772,13 @@ export default function Portal({ user, initialPage = "overview", initialClassId 
   async function addRoster(e: FormEvent<HTMLFormElement>) {
     e.preventDefault(); const form = e.currentTarget; const text = rosterText;
     const students = text.split("\n").map(line => line.trim()).filter(Boolean).map(line => { const [studentName, studentNumber] = line.split(/\t|\|/).map(x => x.trim()); return { studentName, studentNumber: studentNumber || undefined }; });
-    await run(async () => { const result = await api(`/api/teacher/subjects/${activeId}`, { method: "POST", body: JSON.stringify({ students }) }); setDetail(current => current ? { ...current, enrollments: [...current.enrollments, ...result.enrollments.map((enrollment: { id: string; studentName: string; studentNumber: string | null; studentUserId: string | null }) => ({ ...enrollment, remarks: null, scores: [], finalPercent: null }))].sort((a,b) => a.studentName.localeCompare(b.studentName)) } : current); setSubjects(current => current.map(subject => subject.id === activeId ? { ...subject, _count: { enrollments: (subject._count?.enrollments || 0) + result.count } } : subject)); form.reset(); setRosterText(""); setRosterFileName(""); setRosterOpen(false); }, `${students.length} student record(s) added. Matching student accounts will see submitted grades automatically.`);
+    await run(async () => { const result = await api(`/api/teacher/subjects/${activeId}`, { method: "POST", body: JSON.stringify({ students }) }); setDetail(current => {
+      if (!current) return current;
+      const merged = [...current.enrollments, ...result.enrollments.map((enrollment: { id: string; studentName: string; studentNumber: string | null; studentUserId: string | null }) => ({ ...enrollment, remarks: null, scores: [], finalPercent: null }))];
+      const order = new Map<string, number>((result.enrollmentOrder ?? []).map((id: string, index: number) => [id, index]));
+      if (order.size) merged.sort((a, b) => (order.get(a.id) ?? Number.MAX_SAFE_INTEGER) - (order.get(b.id) ?? Number.MAX_SAFE_INTEGER));
+      return { ...current, enrollments: merged };
+    }); setSubjects(current => current.map(subject => subject.id === activeId ? { ...subject, _count: { enrollments: (subject._count?.enrollments || 0) + result.count } } : subject)); form.reset(); setRosterText(""); setRosterFileName(""); setRosterOpen(false); }, `${students.length} student record(s) added. Matching student accounts will see submitted grades automatically.`);
   }
   async function addAssessment(e: FormEvent<HTMLFormElement>) {
     e.preventDefault(); const form = e.currentTarget; const f = new FormData(form); const body = { title: f.get("title"), categoryId: f.get("categoryId"), maxScore: Number(f.get("maxScore")), weight: f.get("weight") === "" ? null : Number(f.get("weight")), dueDate: f.get("dueDate") || undefined };
@@ -2064,7 +2070,15 @@ export default function Portal({ user, initialPage = "overview", initialClassId 
   }
   async function saveRosterStudent(e: FormEvent<HTMLFormElement>) {
     e.preventDefault(); if (!detail || !rosterEdit) return;
-    await run(async () => { const result = await api(`/api/teacher/subjects/${detail.id}`, { method: "PATCH", body: JSON.stringify({ updateEnrollment: { enrollmentId: rosterEdit.id, studentName: rosterEdit.studentName, studentNumber: rosterEdit.studentNumber || null } }) }); setDetail(current => current ? { ...current, enrollments: current.enrollments.map(enrollment => enrollment.id === rosterEdit.id ? { ...enrollment, studentName: rosterEdit.studentName.trim(), studentNumber: rosterEdit.studentNumber.trim().toUpperCase() || null, studentUserId: result.studentUserId ?? null } : enrollment) } : current); setRosterEdit(null); }, "Roster details saved. Matching portal access updates automatically from the student number.");
+    await run(async () => { const result = await api(`/api/teacher/subjects/${detail.id}`, { method: "PATCH", body: JSON.stringify({ updateEnrollment: { enrollmentId: rosterEdit.id, studentName: rosterEdit.studentName, studentNumber: rosterEdit.studentNumber || null } }) }); setDetail(current => {
+        if (!current) return current;
+        const updated = current.enrollments.map(enrollment => enrollment.id === rosterEdit.id
+          ? { ...enrollment, studentName: rosterEdit.studentName.trim(), studentNumber: rosterEdit.studentNumber.trim().toUpperCase() || null, studentUserId: result.studentUserId ?? null }
+          : enrollment);
+        const order = new Map<string, number>((result.enrollmentOrder ?? []).map((id: string, index: number) => [id, index]));
+        if (order.size) updated.sort((a, b) => (order.get(a.id) ?? Number.MAX_SAFE_INTEGER) - (order.get(b.id) ?? Number.MAX_SAFE_INTEGER));
+        return { ...current, enrollments: updated };
+      }); setRosterEdit(null); }, "Roster details saved. Matching portal access updates automatically from the student number.");
   }
   async function deleteRosterStudent(enrollment: Enrollment) {
     if (!detail || !window.confirm(`Remove ${enrollment.studentName} from this class roster and delete this class's score records for them? Their portal account will not be deleted.`)) return;
