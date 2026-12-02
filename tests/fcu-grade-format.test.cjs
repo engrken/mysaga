@@ -178,28 +178,34 @@ test("FCU final-grade export uses the exact configured components and their weig
   ], components);
   const sheet = files["xl/worksheets/sheet1.xml"];
   const styles = files["xl/styles.xml"];
-  assert.match(sheet, /<mergeCell ref="A1:H9"/);
+  assert.match(sheet, /<mergeCell ref="A1:K9"/);
   assert.match(sheet, /<pageSetup paperSize="14" orientation="portrait" fitToWidth="1"/);
   assert.match(sheet, /showGridLines="0" zoomScale="90"/);
   assert.match(sheet, /<selection pane="bottomLeft" activeCell="A17"/);
   assert.match(sheet, /<c r="A15"[^>]*><is><t xml:space="preserve"><\/t><\/is><\/c>/);
   assert.match(sheet, /<c r="B15"[^>]*>.*?NAME OF STUDENTS/s);
-  assert.match(sheet, /<c r="C15"[^>]*>.*?EXAM\. 50%/s);
-  assert.match(sheet, /<c r="D15"[^>]*>.*?ACT\. 40%/s);
-  assert.match(sheet, /<c r="E15"[^>]*>.*?ARP\. 10%/s);
-  assert.match(sheet, /<c r="F15"[^>]*>.*?TOTAL GRADE/s);
-  assert.match(sheet, /<c r="G15"[^>]*>.*?FINAL GRADE/s);
-  assert.match(sheet, /<c r="H15"[^>]*>.*?REMARKS/s);
+  assert.match(sheet, /<c r="C15"[^>]*>.*?EXAM · TOTAL RAW/s);
+  assert.match(sheet, /<c r="D15"[^>]*>.*?EQUIVALENT \(50%\)/s);
+  assert.match(sheet, /<c r="E15"[^>]*>.*?ACT · TOTAL RAW/s);
+  assert.match(sheet, /<c r="F15"[^>]*>.*?EQUIVALENT \(40%\)/s);
+  assert.match(sheet, /<c r="G15"[^>]*>.*?ARP · TOTAL RAW/s);
+  assert.match(sheet, /<c r="H15"[^>]*>.*?EQUIVALENT \(10%\)/s);
+  assert.match(sheet, /<c r="I15"[^>]*>.*?TOTAL GRADE/s);
+  assert.match(sheet, /<c r="J15"[^>]*>.*?FINAL GRADE/s);
+  assert.match(sheet, /<c r="K15"[^>]*>.*?REMARKS/s);
   assert.match(sheet, /<c r="A17"[^>]*>.*?1\./s);
   assert.match(sheet, /<c r="B17"[^>]*>.*?EXAMPLE STUDENT/s);
-  assert.match(sheet, /<c r="C17"[^>]*><v>40<\/v>/);
-  assert.match(sheet, /<c r="D17"[^>]*><v>36<\/v>/);
-  assert.match(sheet, /<c r="E17"[^>]*><v>10<\/v>/);
-  assert.match(sheet, /<c r="F17"[^>]*s="10"[^>]*><v>86<\/v>/, "Total Grade uses the one-decimal numeric style");
+  assert.match(sheet, /<c r="C17"[^>]*><v>80<\/v>/, "Total Raw is visible before weighting");
+  assert.match(sheet, /<c r="D17"[^>]*><v>40<\/v>/, "Equivalent applies the configured 50% weight");
+  assert.match(sheet, /<c r="E17"[^>]*><v>90<\/v>/);
+  assert.match(sheet, /<c r="F17"[^>]*><v>36<\/v>/);
+  assert.match(sheet, /<c r="G17"[^>]*><v>100<\/v>/);
+  assert.match(sheet, /<c r="H17"[^>]*><v>10<\/v>/);
+  assert.match(sheet, /<c r="I17"[^>]*s="10"[^>]*><v>86<\/v>/, "Total Grade uses the one-decimal numeric style");
   assert.match(styles, /numFmtId="165" formatCode="0\.0&quot;%&quot;"/, "Total Grade displays one decimal place");
   assert.match(styles, /numFmtId="164" formatCode="0\.00&quot;%&quot;"/, "component contributions retain two decimal places");
-  assert.match(sheet, /<c r="G17"[^>]*>.*?2\.00/s);
-  assert.match(sheet, /<c r="H18"[^>]*>.*?INC/s);
+  assert.match(sheet, /<c r="J17"[^>]*>.*?2\.00/s);
+  assert.match(sheet, /<c r="K18"[^>]*>.*?INC/s);
   assert.doesNotMatch(sheet, /<c r="C18"[^>]*><v>/);
   assert.match(styles, /numFmtId="164"/);
   assert.match(styles, /<sz val="9"\/>/);
@@ -209,10 +215,10 @@ test("FCU final-grade export uses the exact configured components and their weig
   assert.match(sheet, /<c r="A18"[^>]*>.*?2\./s);
   assert.match(sheet, /<col min="1" max="1" width="6"/);
   assert.match(sheet, /<col min="2" max="2" width="32"/);
-  assert.match(sheet, /<col min="3" max="5" width="13"/);
-  assert.match(sheet, /<col min="6" max="6" width="14"/);
-  assert.match(sheet, /<col min="7" max="7" width="11"/);
-  assert.match(sheet, /<col min="8" max="8" width="18"/);
+  assert.match(sheet, /<col min="3" max="8" width="13"/);
+  assert.match(sheet, /<col min="9" max="9" width="14"/);
+  assert.match(sheet, /<col min="10" max="10" width="11"/);
+  assert.match(sheet, /<col min="11" max="11" width="18"/);
 });
 
 test("Generic final-grade export rounds its total and suppresses numeric grades for INC and DROPPED only", async () => {
@@ -228,12 +234,12 @@ test("Generic final-grade export rounds its total and suppresses numeric grades 
     student("Dropped Student", { EXAM: 80, ACT: 90, ARP: 100 }, 83.8, "DROPPED", "2023-0003")
   ], components);
   const sheet = files["xl/worksheets/sheet1.xml"];
-  assert.match(sheet, /<c r="F17"[^>]*s="10"[^>]*><v>83\.8<\/v>/, "NP retains its official one-decimal Total Grade");
-  assert.match(sheet, /<c r="G17"[^>]*>.*?2\.00/s, "NP retains its configured final-grade equivalent");
-  assert.doesNotMatch(sheet, /<c r="F18"[^>]*><v>/, "INC does not receive a numeric Total Grade");
-  assert.doesNotMatch(sheet, /<c r="G18"[^>]*>.*?2\.00/s, "INC does not receive a numeric final-grade equivalent");
-  assert.doesNotMatch(sheet, /<c r="F19"[^>]*><v>/, "DROPPED does not receive a numeric Total Grade");
-  assert.doesNotMatch(sheet, /<c r="G19"[^>]*>.*?2\.00/s, "DROPPED does not receive a numeric final-grade equivalent");
+  assert.match(sheet, /<c r="I17"[^>]*s="10"[^>]*><v>83\.8<\/v>/, "NP retains its official one-decimal Total Grade");
+  assert.match(sheet, /<c r="J17"[^>]*>.*?2\.00/s, "NP retains its configured final-grade equivalent");
+  assert.doesNotMatch(sheet, /<c r="I18"[^>]*><v>/, "INC does not receive a numeric Total Grade");
+  assert.doesNotMatch(sheet, /<c r="J18"[^>]*>.*?2\.00/s, "INC does not receive a numeric final-grade equivalent");
+  assert.doesNotMatch(sheet, /<c r="I19"[^>]*><v>/, "DROPPED does not receive a numeric Total Grade");
+  assert.doesNotMatch(sheet, /<c r="J19"[^>]*>.*?2\.00/s, "DROPPED does not receive a numeric final-grade equivalent");
 });
 
 test("Generic PDF export is offered only once inside the export dropdown", () => {
@@ -260,12 +266,12 @@ test("ISO Excel export uses dynamic class metadata and omits student-number colu
   assert.match(route, /classId: resolveClassId\(subject\)/);
   assert.doesNotMatch(route, /sectionName: resolveSectionName/);
   assert.match(route, /calculateGradeBreakdown\(subject\.categories\.map/, "ISO export uses the shared official grade engine");
-  assert.match(route, /isoComponentContribution\(name, subject\.categories/, "ISO export populates the selected component equivalents");
+  assert.match(route, /isoComponentSummary\(name, subject\.categories/, "ISO export populates the raw and weighted component equivalents");
   assert.match(route, /suppressNumericGrade \|\| totalPercent === null \? "" : totalPercent \/ 100/, "ISO Total Grade is omitted for INC and DROPPED");
   assert.match(route, /suppressNumericGrade \? "" : enrollment\.finalGradeOverride \?\? equivalent\.finalGrade/, "ISO final-grade equivalent is omitted for INC and DROPPED");
   assert.match(route, /isNumericGradeSuppressedRemark\(enrollment\.remarks\)/, "ISO export shares the canonical INC/DROPPED suppression rule");
   assert.match(route, /return score\?\.points \?\? score\?\.remark \?\? ""/);
-  assert.match(route, /const components = parsed\.data\.componentNames\.map\(name =>/);
+  assert.match(route, /const components = parsed\.data\.componentNames\.flatMap\(name =>/);
   assert.match(route, /suppressNumericGrade \? "" : enrollment\.finalGradeOverride \?\? equivalent\.finalGrade/);
   assert.match(route, /normalizeRemark\(enrollment\.remarks\) \|\| equivalent\.remarks/);
 });
