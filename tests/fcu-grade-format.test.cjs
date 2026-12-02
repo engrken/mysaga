@@ -261,7 +261,7 @@ test("ISO Excel export uses dynamic class metadata and omits student-number colu
   assert.match(route, /isNumericGradeSuppressedRemark\(enrollment\.remarks\)/, "ISO export shares the canonical INC/DROPPED suppression rule");
   assert.match(route, /return score\?\.points \?\? score\?\.remark \?\? ""/);
   assert.match(route, /const components = parsed\.data\.componentNames\.map\(name =>/);
-  assert.match(route, /dropped \? "" : enrollment\.finalGradeOverride \?\? equivalent\.finalGrade/);
+  assert.match(route, /suppressNumericGrade \? "" : enrollment\.finalGradeOverride \?\? equivalent\.finalGrade/);
   assert.match(route, /normalizeRemark\(enrollment\.remarks\) \|\| equivalent\.remarks/);
 });
 
