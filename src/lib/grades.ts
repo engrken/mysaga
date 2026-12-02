@@ -403,7 +403,7 @@ export function calculateCategoryHierarchySummaries(
       hasRecorded = true;
     }
     const value = hasRecorded && category.weight > 0
-      ? roundPercent(earned / (category.weight / 100))
+      ? roundPercent(earned / category.weight)
       : null;
     cache.set(categoryId, value);
     return value;
