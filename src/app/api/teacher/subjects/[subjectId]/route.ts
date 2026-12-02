@@ -7,6 +7,7 @@ import { prisma } from "@/lib/prisma";
 import { calculateCategoryPercent, calculateFinal, equivalentFromBands, LECTURE_LAB_GRADING_TEMPLATE, LECTURE_ONLY_GRADING_TEMPLATE, LABORATORY_ONLY_GRADING_TEMPLATE, expectedChildAllocation, remainingChildAllocation, firstOverallocatedCategoryGroup, CLASS_REMARK_OPTIONS, normalizeRemark, isClassRemark } from "@/lib/grades";
 import { scheduleWeekdays, weekdayFromDate } from "@/lib/schedule-days";
 import { emailVerifiedGradeNotifications } from "@/lib/grade-verification-email";
+import { sortRosterBySurname } from "@/lib/student-name-sort";
 
 type Context = { params: Promise<{ subjectId: string }> };
 async function ownedSubject(subjectId: string, teacherId: string, schoolId: string) {
@@ -54,7 +55,16 @@ export async function GET(_request: Request, context: Context) {
     })));
     return { ...enrollment, gradeChangeCount: enrollment._count.gradeChangeHistory, finalPercent };
   });
-  return NextResponse.json({ subject: { ...subject, enrollments: details } });
+  const studentNumbers = [...new Set(details.flatMap(enrollment =>
+    enrollment.studentNumber?.trim() ? [enrollment.studentNumber.trim()] : []
+  ))];
+  const directoryNames = studentNumbers.length ? await prisma.studentDirectory.findMany({
+    where: { schoolId: subject.schoolId, studentNumber: { in: studentNumbers, mode: "insensitive" } },
+    select: { studentNumber: true, firstName: true, middleName: true, lastName: true }
+  }) : [];
+  return NextResponse.json({
+    subject: { ...subject, enrollments: sortRosterBySurname(details, directoryNames) }
+  });
 }
 
 const categoryValuesSchema = z.array(z.object({ id: z.string(), parentId: z.string().nullable().optional(), name: z.string().trim().min(1).max(80), weight: z.number().min(0).max(100), conversionBase: z.number().min(1).max(100), sortOrder: z.number().int().min(0).max(1000).optional() })).max(40);
@@ -277,7 +287,18 @@ export async function PATCH(request: Request, context: Context) {
     const matchingStudent = number ? await prisma.user.findFirst({ where: { schoolId: teacher.schoolId, role: "STUDENT", studentNumber: number }, select: { id: true } }) : null;
     await prisma.enrollment.update({ where: { id: enrollmentId }, data: { studentName, studentNumber: number, studentUserId: matchingStudent?.id ?? null } });
     await prisma.auditEvent.create({ data: { actorId: teacher.id, action: "updated class roster details", entity: "enrollment", entityId: enrollmentId } });
-    return NextResponse.json({ ok: true, studentUserId: matchingStudent?.id ?? null });
+    const updatedRoster = subject.enrollments.map(item => item.id === enrollmentId
+      ? { ...item, studentName, studentNumber: number }
+      : item);
+    const rosterNumbers = [...new Set(updatedRoster.flatMap(item =>
+      item.studentNumber?.trim() ? [item.studentNumber.trim()] : []
+    ))];
+    const directoryNames = rosterNumbers.length ? await prisma.studentDirectory.findMany({
+      where: { schoolId: teacher.schoolId, studentNumber: { in: rosterNumbers, mode: "insensitive" } },
+      select: { studentNumber: true, firstName: true, middleName: true, lastName: true }
+    }) : [];
+    const enrollmentOrder = sortRosterBySurname(updatedRoster, directoryNames).map(item => item.id);
+    return NextResponse.json({ ok: true, studentUserId: matchingStudent?.id ?? null, enrollmentOrder });
   }
   if ("deleteEnrollmentId" in input) {
     const enrollmentId = z.string().safeParse(input.deleteEnrollmentId); if (!enrollmentId.success) return NextResponse.json({ error: "Choose a student roster record to remove." }, { status: 400 });
@@ -656,7 +677,19 @@ export async function POST(request: Request, context: Context) {
       throw error;
     }
     for (const row of created) if (row.studentUserId) { try { await syncGoogleChatEnrollment(row.id, teacher.schoolId); } catch { /* Optional integration; roster import remains successful. */ } }
-    return NextResponse.json({ count: created.length, enrollments: created }, { status: 201 });
+    const updatedRoster = [
+      ...subject.enrollments,
+      ...created.map(row => ({ id: row.id, studentName: row.studentName, studentNumber: row.studentNumber }))
+    ];
+    const rosterNumbers = [...new Set(updatedRoster.flatMap(item =>
+      item.studentNumber?.trim() ? [item.studentNumber.trim()] : []
+    ))];
+    const directoryNames = rosterNumbers.length ? await prisma.studentDirectory.findMany({
+      where: { schoolId: teacher.schoolId, studentNumber: { in: rosterNumbers, mode: "insensitive" } },
+      select: { studentNumber: true, firstName: true, middleName: true, lastName: true }
+    }) : [];
+    const enrollmentOrder = sortRosterBySurname(updatedRoster, directoryNames).map(item => item.id);
+    return NextResponse.json({ count: created.length, enrollments: created, enrollmentOrder }, { status: 201 });
   }
   const parsed = assessmentSchema.safeParse(input); if (!parsed.success) return NextResponse.json({ error: "Check assessment title, category and maximum score." }, { status: 400 });
   if (!subject.categories.some(c => c.id === parsed.data.categoryId)) return NextResponse.json({ error: "Choose a category in this subject." }, { status: 400 });
