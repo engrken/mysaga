@@ -34,7 +34,7 @@ const StudentActivities = dynamic(() => import("./ClassActivities").then(module 
 const ClassChatsHub = dynamic(() => import("./ClassChatsHub"));
 const TeacherClassAnnouncements = dynamic(() => import("./SagaAnnouncements").then(module => module.TeacherClassAnnouncements));
 const StudentAnnouncements = dynamic(() => import("./SagaAnnouncements").then(module => module.StudentAnnouncements));
-import { calculateCategoryPercent, calculateFinal, calculateGradeBreakdown, convertRawPercent, remainingChildAllocation, CLASS_REMARK_OPTIONS, normalizeRemark, findEquivalentBand, isNumericGradeSuppressedRemark } from "@/lib/grades";
+import { calculateCategoryPercent, calculateFinal, calculateGradeBreakdown, calculateCategoryHierarchySummaries, convertRawPercent, remainingChildAllocation, CLASS_REMARK_OPTIONS, normalizeRemark, findEquivalentBand, isNumericGradeSuppressedRemark } from "@/lib/grades";
 import { classWorkspaceHref, resolveClassRoute, parseClassWorkspaceQuery, type ClassSection } from "@/lib/class-navigation";
 import { todayManila } from "@/lib/tenant-operations";
 import { absenceDates, attendanceDays as orderedAttendanceDays, attendanceRiskSummary, consecutiveLateAbsences, CONVERTED_LATE_LABEL, droppingAbsenceStreak, DROPPING_ABSENCE_THRESHOLD, EARLY_ABSENCE_PERCENT, HIGH_RISK_ABSENCE_PERCENT, type AbsenceDate, type AbsenceStreak } from "@/lib/attendance";
@@ -2532,7 +2532,8 @@ export default function Portal({ user, initialPage = "overview", initialClassId 
   const recordContributionsByEnrollment = useMemo(() => {
     type Contribution = ReturnType<typeof calculateGradeBreakdown>["items"][number];
     type DomainSummary = ReturnType<typeof calculateGradeBreakdown>["domains"][number];
-    const result = new Map<string, { items: Map<string, Contribution>; domains: Map<string, DomainSummary> }>();
+    type HierarchySummary = ReturnType<typeof calculateCategoryHierarchySummaries>[number];
+    const result = new Map<string, { items: Map<string, Contribution>; domains: Map<string, DomainSummary>; hierarchy: Map<string, HierarchySummary> }>();
     if (!detail || classSection !== "record") return result;
     const grouped = new Map<string, Assessment[]>();
     for (const item of detail.assessments) {
@@ -2550,9 +2551,14 @@ export default function Portal({ user, initialPage = "overview", initialClassId 
           scores: lookup?.has(item.id) ? [lookup.get(item.id)!] : []
         }))
       })));
+      const hierarchy = calculateCategoryHierarchySummaries(
+        detail.categories.map(category => ({ id: category.id, parentId: category.parentId, weight: category.weight })),
+        breakdown
+      );
       result.set(enrollment.id, {
         items: new Map(breakdown.items.map(item => [item.categoryId, item])),
-        domains: new Map(breakdown.domains.map(item => [item.categoryId, item]))
+        domains: new Map(breakdown.domains.map(item => [item.categoryId, item])),
+        hierarchy: new Map(hierarchy.map(item => [item.categoryId, item]))
       });
     }
     return result;
@@ -2624,12 +2630,21 @@ export default function Portal({ user, initialPage = "overview", initialClassId 
   // never which recorded scores contribute to final grades or exports.
   const scorebookAssessments = useMemo(() => scorebookGroups.flatMap(group => group.items), [scorebookGroups]);
   const scorebookPages = useMemo(() => buildWorkbookPages(
-    scorebookGroups.flatMap(group => group.subcategories.map(category => ({
-      id: category.id,
-      label: category.name,
-      parentId: group.parent.id,
-      assessmentIds: group.items.filter(item => item.categoryId === category.id).map(item => item.id)
-    }))),
+    scorebookGroups.flatMap(group => group.subcategories.map(category => {
+      const summaryCategoryIds: string[] = [];
+      let parentId = category.parentId;
+      while (parentId && parentId !== group.parent.id) {
+        summaryCategoryIds.unshift(parentId);
+        parentId = detail?.categories.find(item => item.id === parentId)?.parentId ?? null;
+      }
+      return {
+        id: category.id,
+        label: category.name,
+        parentId: group.parent.id,
+        summaryCategoryIds,
+        assessmentIds: group.items.filter(item => item.categoryId === category.id).map(item => item.id)
+      };
+    })),
     scorebookWidth
   ), [scorebookGroups, scorebookWidth]);
   const currentScorebookPage = Math.min(scorebookPage, Math.max(0, scorebookPages.length - 1));
@@ -2646,15 +2661,48 @@ export default function Portal({ user, initialPage = "overview", initialClassId 
   }, [scorebookGroups, scorebookPages, currentScorebookPage, scorebookView]);
   const scorebookVisibleAssessments = useMemo(() => scorebookDisplayGroups.flatMap(group => group.items), [scorebookDisplayGroups]);
   const scorebookVisibleCategories = useMemo(() => scorebookDisplayGroups.flatMap(group => group.subcategories), [scorebookDisplayGroups]);
-  const scorebookDisplayColumns = useMemo(() => scorebookDisplayGroups.flatMap(group => [
-    ...group.subcategories.flatMap(category => [
-      ...group.items.filter(item => item.categoryId === category.id).map(item => ({ kind: "assessment" as const, category, item })),
-      { kind: "category-total" as const, category },
-      { kind: "equivalent" as const, category }
-    ]),
-    { kind: "domain-total" as const, category: group.parent },
-    { kind: "domain-weighted" as const, category: group.parent }
-  ]), [scorebookDisplayGroups]);
+  const scorebookDisplayColumns = useMemo(() => scorebookDisplayGroups.flatMap(group => {
+    if (!detail) return [];
+    const includedIds = new Set<string>();
+    for (const leaf of group.subcategories) {
+      let current: Category | undefined = leaf;
+      const visited = new Set<string>();
+      while (current && current.id !== group.parent.id && !visited.has(current.id)) {
+        visited.add(current.id);
+        includedIds.add(current.id);
+        current = current.parentId ? detail.categories.find(item => item.id === current?.parentId) : undefined;
+      }
+    }
+    const appendCategory = (category: Category): Array<
+      | { kind: "assessment"; category: Category; item: Assessment }
+      | { kind: "category-total" | "equivalent" | "nested-total" | "nested-equivalent"; category: Category }
+    > => {
+      const children = detail.categories.filter(item => item.parentId === category.id && includedIds.has(item.id))
+        .slice().sort((a, b) => a.sortOrder - b.sortOrder);
+      if (children.length) {
+        const descendantColumns = children.flatMap(appendCategory);
+        if (category.id === group.parent.id || !descendantColumns.length) return descendantColumns;
+        return [
+          ...descendantColumns,
+          { kind: "nested-total" as const, category },
+          { kind: "nested-equivalent" as const, category }
+        ];
+      }
+      if (!group.subcategories.some(item => item.id === category.id)) return [];
+      return [
+        ...group.items.filter(item => item.categoryId === category.id).map(item => ({ kind: "assessment" as const, category, item })),
+        { kind: "category-total" as const, category },
+        { kind: "equivalent" as const, category }
+      ];
+    };
+    const rootChildren = detail.categories.filter(item => item.parentId === group.parent.id && includedIds.has(item.id))
+      .slice().sort((a, b) => a.sortOrder - b.sortOrder);
+    return [
+      ...rootChildren.flatMap(appendCategory),
+      { kind: "domain-total" as const, category: group.parent },
+      { kind: "domain-weighted" as const, category: group.parent }
+    ];
+  }), [detail, scorebookDisplayGroups]);
   const scorebookColumnWidths = workbookWidths(scorebookWidth);
   const scorebookTableMinWidth = scorebookColumnWidths.student + scorebookColumnWidths.attendance +
     scorebookColumnWidths.total + scorebookColumnWidths.final + scorebookColumnWidths.remark +
@@ -3077,6 +3125,8 @@ export default function Portal({ user, initialPage = "overview", initialClassId 
      const category = detail.categories.find(item => item.id === cell.categoryId);
      if (!category) return null;
      if (cell.kind === "category-total") return <th className="score-sheet-category-subtotal score-sheet-domain-total" scope="col" key={"category-total-" + category.id} colSpan={cell.colSpan} rowSpan={cell.rowSpan} title={category.name + " total raw percentage before its allocated weight"}>Total Raw<small>Raw equivalent %</small></th>;
+     if (cell.kind === "nested-total") return <th className="score-sheet-category-subtotal score-sheet-domain-total" scope="col" key={"nested-total-" + category.id} colSpan={cell.colSpan} rowSpan={cell.rowSpan} title={category.name + " consolidated Total Raw before its allocated weight"}>Total Raw<small>Raw equivalent %</small></th>;
+     if (cell.kind === "nested-equivalent") return <th className="score-sheet-category-subtotal score-sheet-domain-weighted" scope="col" key={"nested-equivalent-" + category.id} colSpan={cell.colSpan} rowSpan={cell.rowSpan} title={category.name + " equivalent after applying its allocated weight"}>Equivalent<small>{category.weight.toFixed(2)}% allocation</small></th>;
      if (cell.kind === "domain-total") return <th className="score-sheet-category-subtotal score-sheet-domain-total score-sheet-domain-summary-head" scope="col" key={"domain-total-" + category.id} colSpan={cell.colSpan} rowSpan={cell.rowSpan} title={category.name + " raw equivalent on a 100% scale"}>{/lecture/i.test(category.name) ? "Total" : "TOTAL"}<small>Raw equivalent %</small></th>;
      if (cell.kind === "domain-weighted") return <th className="score-sheet-category-subtotal score-sheet-domain-weighted score-sheet-domain-summary-head" scope="col" key={"domain-weighted-" + category.id} colSpan={cell.colSpan} rowSpan={cell.rowSpan} title={category.name + " contribution after applying its course weight"}>Equivalent<small>{category.weight.toFixed(2)}% of course</small></th>;
      return <th className="score-sheet-subcategory" scope="colgroup" key={category.id} colSpan={cell.colSpan} rowSpan={cell.rowSpan}><span title={category.name}>{scoreSheetCategoryLabel(category.name)}</span><small>{categoryWeightLabel(category,detail.categories)}</small></th>;
@@ -3109,6 +3159,11 @@ export default function Portal({ user, initialPage = "overview", initialClassId 
                   const contribution=courseWeights.items.get(column.category.id);
                   const value=column.kind === "category-total" ? contribution?.percent : contribution?.earnedWithinRoot;
                   return <td className={`score-sheet-category-equivalent ${column.kind === "category-total" ? "score-sheet-domain-total" : "score-sheet-equiv-head"}`} key={`${column.category.id}-${column.kind}`} title={value == null ? "No category calculation available" : column.kind === "category-total" ? `${column.category.name} Total Raw: ${value.toFixed(2)}% before its allocated weight` : `${contribution?.percent?.toFixed(2)}% Total Raw × ${contribution?.withinRootWeight.toFixed(2)}% within ${rootCategory(column.category, detail.categories).name} = ${value.toFixed(2)}%`}>{value == null ? <PendingGradeDash /> : `${value.toFixed(2)}%`}</td>;
+                }
+                if (column.kind === "nested-total" || column.kind === "nested-equivalent") {
+                  const summary=courseWeights.hierarchy.get(column.category.id);
+                  const value=column.kind === "nested-total" ? summary?.rawEquivalentPercent : summary?.weightedEquivalent;
+                  return <td className={`score-sheet-category-equivalent ${column.kind === "nested-total" ? "score-sheet-domain-total" : "score-sheet-domain-weighted"}`} key={`${column.category.id}-${column.kind}`} title={value == null ? "No nested category calculation available" : column.kind === "nested-total" ? `${column.category.name} Total Raw: ${value.toFixed(2)}%` : `${column.category.name} equivalent: ${value.toFixed(2)}% from its ${summary?.weight.toFixed(2)}% allocation`}>{value == null ? <PendingGradeDash /> : `${value.toFixed(2)}%`}</td>;
                 }
                 const domain=courseWeights.domains.get(column.category.id);
                 const value=column.kind === "domain-total" ? domain?.rawEquivalentPercent : domain?.parentWeightedScore;
