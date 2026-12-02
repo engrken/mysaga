@@ -677,10 +677,10 @@ export async function POST(request: Request, context: Context) {
       throw error;
     }
     for (const row of created) if (row.studentUserId) { try { await syncGoogleChatEnrollment(row.id, teacher.schoolId); } catch { /* Optional integration; roster import remains successful. */ } }
-    const updatedRoster = [
-      ...subject.enrollments,
-      ...created.map(row => ({ id: row.id, studentName: row.studentName, studentNumber: row.studentNumber }))
-    ];
+    const updatedRoster = await prisma.enrollment.findMany({
+      where: { subjectId },
+      select: { id: true, studentName: true, studentNumber: true }
+    });
     const rosterNumbers = [...new Set(updatedRoster.flatMap(item =>
       item.studentNumber?.trim() ? [item.studentNumber.trim()] : []
     ))];
