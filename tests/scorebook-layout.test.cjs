@@ -224,7 +224,7 @@ test("Record Scores header uses explicit summary subheaders and the same body le
 });
 
 
-test("Record Scores never masks score cells for class remarks; only DROPPED is masked on Final Grades", () => {
+test("Record Scores retains entered scores; Final Grades suppress numeric values for INC and DROPPED", () => {
   const portal = fs.readFileSync(path.join(__dirname, "../src/components/Portal.tsx"), "utf8");
   const recordStart = portal.indexOf('{classSection === "record" && <section id="class-section-record"');
   const analyticsStart = portal.indexOf('{classSection === "analytics"', recordStart);
@@ -239,10 +239,11 @@ test("Record Scores never masks score cells for class remarks; only DROPPED is m
   const finalStart = portal.indexOf('{classSection === "final" && <section id="class-section-final"');
   const finalEnd = portal.indexOf(String.fromCharCode(10) + "        </>}", finalStart);
   const finalSection = portal.slice(finalStart, finalEnd);
-  assert.match(finalSection, /const isDroppedStatus = isDroppedRemark\(currentRemark\)/);
-  assert.doesNotMatch(finalSection, /isDroppedStatus=isFinalGradesTab/);
+  assert.match(finalSection, /const suppressNumericGrade = isNumericGradeSuppressedRemark\(currentRemark\)/);
+  assert.doesNotMatch(finalSection, /suppressNumericGrade=isFinalGradesTab/);
   assert.doesNotMatch(finalSection, /!passed|passed\?/);
-  assert.match(finalSection, /isDroppedStatus \? "" : total == null/);
+  assert.match(finalSection, /suppressNumericGrade \? "" : total == null/);
+  assert.match(finalSection, /suppressNumericGrade \? "" : en\.finalGradeOverride/);
   assert.match(finalSection, /<option value="__AUTO__">\{currentRemark \|\| "Not yet graded"\}<\/option>/);
   assert.doesNotMatch(finalSection, /score-sheet-status-indicator/);
   const grades = fs.readFileSync(path.join(__dirname, "../src/lib/grades.ts"), "utf8");
@@ -348,24 +349,25 @@ test("grading component validation accepts long nested category paths", () => {
 test("Final Grades table and Generic/ISO exports use the rounded official Total Grade", () => {
   const portal = fs.readFileSync(path.join(__dirname, "../src/components/Portal.tsx"), "utf8");
   assert.match(portal, /const breakdown = gradeSheetEnrollmentBreakdown\(detail, en\);[\s\S]{0,320}const total = breakdown\.totalPercent/, "the visible total comes from the shared one-decimal grade engine");
-  assert.match(portal, /find\(item => total !== null && total >= item\.minPercent\)/, "equivalency is selected using the rounded total");
+  assert.match(portal, /findEquivalentBand\(total, detail\.gradeBands\)/, "equivalency is selected using the rounded total");
 
   const genericStart = portal.indexOf("async function downloadFcuGradeXlsx(");
   const genericEnd = portal.indexOf("function categoryPercent(", genericStart);
   const generic = portal.slice(genericStart, genericEnd);
-  assert.match(generic, /isDroppedRemark\(enrollment\.remarks\)/, "only DROPPED masks numeric final grades in the Generic workbook");
+  assert.match(generic, /isNumericGradeSuppressedRemark\(enrollment\.remarks\)/, "INC and DROPPED mask numeric grades in the Generic workbook");
   assert.match(generic, /Number\(enrollment\.finalPercent\.toFixed\(1\)\), style: 10/, "the Generic workbook stores one-decimal Total Grade values");
   assert.match(generic, /numFmtId="165" formatCode="0\.0/, "the Generic workbook displays Total Grade to one decimal");
   const printStart = portal.indexOf('<table className="print-grade-table generic-print-grade-table">');
   const printEnd = portal.indexOf("</table>", printStart);
   const printTable = portal.slice(printStart, printEnd);
-  assert.match(printTable, /isDroppedRemark\(enrollment\.remarks\)/, "Generic and ISO printable sheets mask only DROPPED");
+  assert.match(printTable, /isNumericGradeSuppressedRemark\(enrollment\.remarks\)/, "Generic and ISO printable sheets mask INC and DROPPED");
   assert.match(printTable, /enrollment\.finalPercent\.toFixed\(1\)/, "Generic and ISO PDFs print one-decimal totals");
 
   const isoRoute = fs.readFileSync(path.join(__dirname, "../src/app/api/teacher/subjects/[subjectId]/iso-export/route.ts"), "utf8");
   assert.match(isoRoute, /calculateGradeBreakdown\(subject\.categories\.map/, "ISO Excel uses the official grade engine");
   assert.match(isoRoute, /isoComponentContribution\(name, subject\.categories/, "ISO Excel calculates selected component equivalents");
   assert.match(isoRoute, /equivalentFromBands\(totalPercent, subject\.gradeBands\)/, "ISO Excel equivalency uses the rounded total");
+  assert.match(isoRoute, /isNumericGradeSuppressedRemark\(enrollment\.remarks\)/, "ISO Excel suppresses numeric grades for INC and DROPPED");
 });
 
 test("overall Total Grade uses one decimal in scorebook and printable views", () => {

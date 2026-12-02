@@ -34,7 +34,7 @@ const StudentActivities = dynamic(() => import("./ClassActivities").then(module 
 const ClassChatsHub = dynamic(() => import("./ClassChatsHub"));
 const TeacherClassAnnouncements = dynamic(() => import("./SagaAnnouncements").then(module => module.TeacherClassAnnouncements));
 const StudentAnnouncements = dynamic(() => import("./SagaAnnouncements").then(module => module.StudentAnnouncements));
-import { calculateCategoryPercent, calculateFinal, calculateGradeBreakdown, convertRawPercent, remainingChildAllocation, CLASS_REMARK_OPTIONS, normalizeRemark, isDroppedRemark } from "@/lib/grades";
+import { calculateCategoryPercent, calculateFinal, calculateGradeBreakdown, convertRawPercent, remainingChildAllocation, CLASS_REMARK_OPTIONS, normalizeRemark, findEquivalentBand, isNumericGradeSuppressedRemark } from "@/lib/grades";
 import { classWorkspaceHref, resolveClassRoute, parseClassWorkspaceQuery, type ClassSection } from "@/lib/class-navigation";
 import { todayManila } from "@/lib/tenant-operations";
 import { absenceDates, attendanceDays as orderedAttendanceDays, attendanceRiskSummary, consecutiveLateAbsences, CONVERTED_LATE_LABEL, droppingAbsenceStreak, DROPPING_ABSENCE_THRESHOLD, EARLY_ABSENCE_PERCENT, HIGH_RISK_ABSENCE_PERCENT, type AbsenceDate, type AbsenceStreak } from "@/lib/attendance";
@@ -765,10 +765,9 @@ function downloadGradeSheetXlsx(
   });
   headerRows.forEach(values => addRow(values));
 
-  const gradeBands = detail.gradeBands.slice().sort((a, b) => b.minPercent - a.minPercent);
   for (const [index, enrollment] of detail.enrollments.entries()) {
     const specialRemark = ["INC", "NP", "DROPPED"].includes(enrollment.remarks || "");
-    const band = gradeBands.find(item => enrollment.finalPercent !== null && enrollment.finalPercent >= item.minPercent);
+    const band = findEquivalentBand(enrollment.finalPercent, detail.gradeBands);
     const attendancePercent = gradeSheetAttendancePercent(detail, enrollment);
     const groupedAssessments = new Map<string, Assessment[]>();
     for (const assessment of detail.assessments) {
@@ -801,8 +800,8 @@ function downloadGradeSheetXlsx(
       }
     });
     values.push(
-      { col: totalColumn, value: enrollment.finalPercent === null ? "—" : enrollment.finalPercent.toFixed(1) + "%", style: 7 },
-      { col: finalColumn, value: specialRemark ? enrollment.remarks : enrollment.finalGradeOverride || band?.finalGrade || "—", style: 7 },
+      { col: totalColumn, value: isNumericGradeSuppressedRemark(enrollment.remarks) || enrollment.finalPercent === null ? "—" : enrollment.finalPercent.toFixed(1) + "%", style: 7 },
+      { col: finalColumn, value: isNumericGradeSuppressedRemark(enrollment.remarks) ? enrollment.remarks : enrollment.finalGradeOverride || band?.finalGrade || "—", style: 7 },
       { col: remarksColumn, value: specialRemark ? enrollment.remarks : band?.remarks || "Not yet graded", style: 7 }
     );
     addRow(values);
@@ -981,8 +980,8 @@ async function downloadFcuGradeXlsx(filename: string, sheetName: string, detail:
   row([{ col: 0, value: "-----------------------------------------------------------------------------------------------------------------------------------------------", style: 6 }]);
 
   for (const [index, enrollment] of detail.enrollments.entries()) {
-    const band = detail.gradeBands.slice().sort((a, b) => b.minPercent - a.minPercent).find(item => enrollment.finalPercent !== null && enrollment.finalPercent >= item.minPercent);
-    const special = isDroppedRemark(enrollment.remarks);
+    const band = findEquivalentBand(enrollment.finalPercent, detail.gradeBands);
+    const special = isNumericGradeSuppressedRemark(enrollment.remarks);
     const componentValues = componentColumns.map(item => {
       const rawPercent = item.category
         ? item.category.name.toLocaleLowerCase().includes("attendance")
@@ -3096,7 +3095,7 @@ export default function Portal({ user, initialPage = "overview", initialClassId 
      </th>;
    })}</tr>}
 </thead><tbody>{filteredEnrollments.map((enrollment,index)=>{
-              const band=detail.gradeBands.slice().sort((a,b)=>b.minPercent-a.minPercent).find(item=>enrollment.finalPercent!==null&&enrollment.finalPercent>=item.minPercent);
+              const band=findEquivalentBand(enrollment.finalPercent,detail.gradeBands);
               
               
               const remarkSelection = gradeRemarkSelectionValue(enrollment.remarks);
@@ -3121,7 +3120,7 @@ export default function Portal({ user, initialPage = "overview", initialClassId 
               onScroll={event => { const sheet = scorebookScrollRef.current; if (sheet) syncHorizontalScrollProgress(event.currentTarget, sheet); }}
             ><div className="score-sheet-floating-scroll-track" aria-hidden="true" style={{ width: `${scorebookFloatingScroll.scrollWidth}px` }}/></div>, document.body)}
             {detail.enrollments.length > 0 && <div className="mobile-scorebook">{filteredEnrollments.map((enrollment,index)=>{
-              const band=detail.gradeBands.slice().sort((a,b)=>b.minPercent-a.minPercent).find(item=>enrollment.finalPercent!==null&&enrollment.finalPercent>=item.minPercent);
+              const band=findEquivalentBand(enrollment.finalPercent,detail.gradeBands);
               const selection=gradeRemarkSelectionValue(enrollment.remarks);
               const attendance=attendanceStatsByEnrollment.get(enrollment.id)!;
               return <article className="mobile-score-student" key={enrollment.id}>
@@ -3162,10 +3161,9 @@ export default function Portal({ user, initialPage = "overview", initialClassId 
                     // Use the grade engine's official one-decimal total so band selection
                     // and the displayed Total Grade always use identical rounded values.
                     const total = breakdown.totalPercent;
-                    const band = detail.gradeBands.slice().sort((a, b) => b.minPercent - a.minPercent)
-                      .find(item => total !== null && total >= item.minPercent);
+                    const band = findEquivalentBand(total, detail.gradeBands);
                     const currentRemark = resolvedGradeRemark(en.remarks, band?.remarks);
-                    const isDroppedStatus = isDroppedRemark(currentRemark);
+                    const suppressNumericGrade = isNumericGradeSuppressedRemark(currentRemark);
                     const selection = gradeRemarkSelectionValue(en.remarks);
                     const numericCellClass = "px-2 py-2 text-center text-xs font-mono tabular-nums align-middle border-b border-gray-100";
                     return <tr key={en.id}>
@@ -3177,14 +3175,14 @@ export default function Portal({ user, initialPage = "overview", initialClassId 
                           {contribution == null ? <PendingGradeDash /> : contribution.toFixed(2)}
                         </td>;
                       })}
-                      <td className={numericCellClass}>{isDroppedStatus ? "" : total == null ? <PendingGradeDash /> : total.toFixed(1)}</td>
-                      <td className={numericCellClass}>{isDroppedStatus ? "" : en.finalGradeOverride || band?.finalGrade || <PendingGradeDash />}</td>
+                      <td className={numericCellClass}>{suppressNumericGrade ? "" : total == null ? <PendingGradeDash /> : total.toFixed(1)}</td>
+                      <td className={numericCellClass}>{suppressNumericGrade ? "" : en.finalGradeOverride || band?.finalGrade || <PendingGradeDash />}</td>
                       <td className="grade-sheet-remarks-cell px-3 py-2 text-center text-xs align-middle border-b border-gray-100">
                         <select className="score-sheet-remark-select grade-sheet-remarks-select w-full text-center" aria-label={en.studentName + " final status"} title="NP means No Examination Permit (No Permit)." value={selection} onChange={event => saveRemark(en.id, event.target.value === "__AUTO__" ? "" : event.target.value)} disabled={busy || detail.gradeStatus === "VERIFIED"}>
                           <option value="__AUTO__">{currentRemark || "Not yet graded"}</option>
                           {CLASS_REMARK_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
                         </select>
-                        {detail.gradeStatus === "VERIFIED" && !isDroppedStatus && <button className="btn btn-outline-primary btn-sm whitespace-normal mt-1" onClick={() => { setGradeChangeEnrollmentId(en.id); setGradeChangeGrade(en.finalGradeOverride || "AUTO"); setGradeChangeRemark(en.remarks ? normalizeGradeRemark(en.remarks) : "AUTO"); setGradeChangeReason(""); }}>Change / history ({en.gradeChangeCount ?? 0})</button>}
+                        {detail.gradeStatus === "VERIFIED" && !suppressNumericGrade && <button className="btn btn-outline-primary btn-sm whitespace-normal mt-1" onClick={() => { setGradeChangeEnrollmentId(en.id); setGradeChangeGrade(en.finalGradeOverride || "AUTO"); setGradeChangeRemark(en.remarks ? normalizeGradeRemark(en.remarks) : "AUTO"); setGradeChangeReason(""); }}>Change / history ({en.gradeChangeCount ?? 0})</button>}
                       </td>
                     </tr>;
                   })}
@@ -3467,8 +3465,8 @@ export default function Portal({ user, initialPage = "overview", initialClassId 
         <table className="print-grade-table generic-print-grade-table">
           <thead><tr><th aria-label="Sequence number"></th><th>NAME OF STUDENTS</th>{activeGradeSheetComponents.map((component,index)=><th key={index}>{component.name.toLocaleUpperCase()}<small>{component.percentage.toFixed(2)}%</small></th>)}<th>TOTAL GRADE</th><th>FINAL GRADE</th><th>REMARKS</th></tr></thead>
           <tbody>{detail.enrollments.map((enrollment,index)=>{
-            const band = detail.gradeBands.slice().sort((a,b)=>b.minPercent-a.minPercent).find(item=>enrollment.finalPercent!==null&&enrollment.finalPercent>=item.minPercent);
-            const special = isDroppedRemark(enrollment.remarks);
+            const band = findEquivalentBand(enrollment.finalPercent, detail.gradeBands);
+            const special = isNumericGradeSuppressedRemark(enrollment.remarks);
             return <tr key={enrollment.id}><td>{index+1}.</td><td>{enrollment.studentName.toLocaleUpperCase()}</td>{activeGradeSheetComponents.map((component,componentIndex)=>{const contribution=gradeSheetComponentContribution(detail,enrollment,component);return <td key={componentIndex}>{contribution===null?"":contribution.toFixed(2)}</td>;})}<td>{special||enrollment.finalPercent===null?"":enrollment.finalPercent.toFixed(1)+"%"}</td><td>{special?"":enrollment.finalGradeOverride||band?.finalGrade||""}</td><td>{enrollment.remarks||band?.remarks||""}</td></tr>;
           })}</tbody>
         </table>

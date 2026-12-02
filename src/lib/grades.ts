@@ -36,9 +36,15 @@ export function isClassRemark(remark: string | null | undefined): boolean {
   return CLASS_REMARK_CODES.has(normalizeRemark(remark));
 }
 
-/** True only for the canonical dropped status; other special remarks retain their numeric grade. */
+/** True only for the canonical dropped status. */
 export function isDroppedRemark(remark: string | null | undefined): boolean {
   return normalizeRemark(remark) === "DROPPED";
+}
+
+/** INC and DROPPED records do not display a numeric Total Grade or grade equivalent. */
+export function isNumericGradeSuppressedRemark(remark: string | null | undefined): boolean {
+  const normalized = normalizeRemark(remark);
+  return normalized === "INC" || normalized === "DROPPED";
 }
 
 /** Category weights below the course roots are percentage points within the
@@ -143,7 +149,11 @@ export function convertRawPercent(rawPercent: number, conversionBase = 50) {
 }
 
 const roundPercent = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
-const roundTotalGrade = (value: number) => Math.round((value + Number.EPSILON) * 10) / 10;
+/** Shared one-decimal rounding for official totals and grade-equivalency lookups. */
+export function roundGradeForEquivalency(rawGrade: number): number {
+  return Math.round((rawGrade + Number.EPSILON) * 10) / 10;
+}
+const roundTotalGrade = roundGradeForEquivalency;
 
 /** Normalize raw earned points before persisting an LMS assessment into the
  * official SAGA Score table. The assessment maximum is a hard upper bound;
@@ -298,16 +308,29 @@ export function calculateFinal(categories: GradeCalculationCategory[]) {
   return calculateGradeBreakdown(categories).totalPercent;
 }
 
-export function defaultEquivalent(percent: number | null) {
-  if (percent === null) return { finalGrade: null, remarks: "Not yet graded" };
-  const bands = [98, 95, 92, 89, 86, 83, 80, 77, 75];
-  const grades = ["1.00", "1.25", "1.50", "1.75", "2.00", "2.25", "2.50", "2.75", "3.00"];
-  const index = bands.findIndex(b => percent >= b);
-  return { finalGrade: index < 0 ? "5.00" : grades[index], remarks: percent >= 75 ? "Passed" : "Failed" };
+export type GradeEquivalentBand = { minPercent: number; finalGrade: string; remarks: string };
+
+/** Finds a school's configured grade band after rounding the incoming percentage to one decimal. */
+export function findEquivalentBand(percent: number | null, bands: GradeEquivalentBand[]): GradeEquivalentBand | null {
+  if (percent === null) return null;
+  const roundedGrade = roundGradeForEquivalency(percent);
+  return [...bands].sort((a, b) => b.minPercent - a.minPercent).find(band => roundedGrade >= band.minPercent) ?? null;
 }
 
-export function equivalentFromBands(percent: number | null, bands: Array<{ minPercent: number; finalGrade: string; remarks: string }>) {
+/** Default 100-point transmutation scale. Thresholds are evaluated after one-decimal rounding. */
+export function defaultEquivalent(percent: number | null) {
   if (percent === null) return { finalGrade: null, remarks: "Not yet graded" };
-  const match = [...bands].sort((a, b) => b.minPercent - a.minPercent).find(b => percent >= b.minPercent);
-  return match ? { finalGrade: match.finalGrade, remarks: match.remarks } : defaultEquivalent(percent);
+  const roundedGrade = roundGradeForEquivalency(percent);
+  const bands = [98.0, 95.0, 92.0, 89.0, 86.0, 83.0, 80.0, 77.0, 75.0];
+  const grades = ["1.00", "1.25", "1.50", "1.75", "2.00", "2.25", "2.50", "2.75", "3.00"];
+  const index = bands.findIndex(minPercent => roundedGrade >= minPercent);
+  return { finalGrade: index < 0 ? "5.00" : grades[index], remarks: roundedGrade >= 75.0 ? "Passed" : "Failed" };
+}
+
+/** Applies configured school thresholds after one-decimal rounding of the raw percentage. */
+export function equivalentFromBands(percent: number | null, bands: GradeEquivalentBand[]) {
+  if (percent === null) return { finalGrade: null, remarks: "Not yet graded" };
+  const roundedGrade = roundGradeForEquivalency(percent);
+  const match = findEquivalentBand(roundedGrade, bands);
+  return match ? { finalGrade: match.finalGrade, remarks: match.remarks } : defaultEquivalent(roundedGrade);
 }

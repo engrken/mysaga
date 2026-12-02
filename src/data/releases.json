@@ -1,13 +1,13 @@
 [
   {
-    "version": "0.25.0-beta.9",
+    "version": "0.25.0-beta.10",
     "date": "2026-12-02",
     "kind": "fix",
     "changes": [
-      "Use the rounded one-decimal Total Grade for equivalency selection in the Final Grades workspace.",
-      "Populate ISO Excel exports with official rounded totals, final-grade equivalents, remarks, and selected component contributions.",
-      "Align Generic and ISO PDF/Excel totals to one decimal while preserving two-decimal component detail.",
-      "Show numeric grades for INC and NP; suppress numeric grade fields only for DROPPED records."
+      "Round raw percentages to one decimal before matching default and school-configured grade-equivalency thresholds.",
+      "Apply the specified default transmutation boundaries, including 82.96 → 83.0 → 2.25 and 74.95 → 75.0 → 3.00.",
+      "Suppress numeric Total Grade and grade-equivalent values for INC and DROPPED records while preserving NP treatment.",
+      "Align Final Grades, Generic and ISO exports with the shared rounded equivalency and grade-suppression rules."
     ],
     "deploymentBuildId": null
   },
