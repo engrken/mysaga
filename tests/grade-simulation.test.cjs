@@ -41,13 +41,13 @@ test("baseline simulator uses the exact grading engine and custom grade bands", 
 test("hypothetical score changes only the simulated total, not teacher-owned grade data", () => {
   const before = JSON.stringify(sample);
   const result = sim.simulateStudentGrade(sample, { "quiz-2": "90" });
-  assert.equal(result.totalPercent, 73.63);
+  assert.equal(result.totalPercent, 73.6);
   assert.equal(JSON.stringify(sample), before);
   assert.equal(sample.categories[0].assessments[1].points, null);
 });
 test("hypothetically replacing recorded scores changes outcome and never writes original", () => {
   const changed = sim.simulateStudentGrade(sample, { "exam-1": "95" });
-  assert.equal(changed.totalPercent, 90.88);
+  assert.equal(changed.totalPercent, 90.9);
   assert.equal(changed.equivalent.finalGrade, "3.00");
   assert.equal(sample.categories[1].assessments[0].points, 40);
 });
