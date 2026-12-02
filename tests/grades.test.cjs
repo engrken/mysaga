@@ -439,3 +439,32 @@ test("assessment breakdown exposes raw percentages and weighted equivalents usin
   assert.equal(excused[1].equivalentPercent, null);
   assert.equal(excused[1].excused, true);
 });
+
+
+test("intermediate category summaries roll up descendants exactly once using the configured allocation", () => {
+  const categories = [
+    { id: "lecture", parentId: null, weight: 60 },
+    { id: "major", parentId: "lecture", weight: 50 },
+    { id: "prelim", parentId: "major", weight: 10 },
+    { id: "midterm", parentId: "major", weight: 15 },
+    { id: "finals", parentId: "major", weight: 25 },
+    { id: "activities", parentId: "lecture", weight: 50 }
+  ];
+  const calculation = [
+    cat("lecture", null, 60),
+    cat("major", "lecture", 50),
+    cat("prelim", "major", 10, [scored(40, 50, "Prelim")]),
+    cat("midterm", "major", 15, [scored(30, 50, "Midterm")]),
+    cat("finals", "major", 25, [scored(45, 50, "Finals")]),
+    cat("activities", "lecture", 50, [scored(45, 50, "Activities")])
+  ];
+  const breakdown = calculateGradeBreakdown(calculation);
+  const summaries = calculateCategoryHierarchySummaries(categories, breakdown);
+  const byId = new Map(summaries.map(item => [item.categoryId, item]));
+  assert.equal(byId.get("major").rawEquivalentPercent, 82.5);
+  assert.equal(byId.get("major").weightedEquivalent, 41.25);
+  assert.equal(byId.get("lecture").rawEquivalentPercent, 78.75);
+  assert.equal(byId.get("lecture").weightedEquivalent, 47.25);
+  assert.equal(byId.get("prelim").rawEquivalentPercent, 80);
+  assert.equal(byId.get("prelim").weightedEquivalent, 8);
+});
