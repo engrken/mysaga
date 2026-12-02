@@ -43,9 +43,10 @@ test("no category items does not create phantom pages",()=>{
  assert.deepEqual(buildWorkbookPages([],1200),[]);
  assert.deepEqual(buildWorkbookPages([{id:"a",label:"No items",assessmentIds:[]}],1200),[]);
 });
-test("each assessment group reserves only an Equivalent subtotal",()=>{
+test("each assessment group reserves Total Raw and Equivalent subtotal columns",()=>{
  const widths=workbookWidths(1200);
- assert.equal(estimateWorkbookSegmentWidth(3,1200),3*widths.assessment+widths.equivalent);
+ assert.equal(estimateWorkbookSegmentWidth(3,1200),3*widths.assessment+2*widths.equivalent);
+ assert.equal(estimateWorkbookSegmentWidth(3,1200,2),3*widths.assessment+6*widths.equivalent);
  assert.equal(Object.hasOwn(widths,"weight"),false);
 });
 test("student name and summary column widths remain useful",()=>{
