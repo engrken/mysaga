@@ -284,7 +284,7 @@ export async function POST(request: Request, context: Context) {
   // Total Grade is rounded to one decimal before the school equivalency is chosen.
   const rows: unknown[][] = orderedEnrollments.map((enrollment, index) => {
     const scoresByAssessment = new Map<string, ScoreLike>(
-      enrollment.scores.map(score => [score.assessmentId, score])
+      enrollment.scores.map(score => [score.assessmentId, score] as const)
     );
     const breakdown = calculateGradeBreakdown(subject.categories.map(category => ({
       id: category.id,
