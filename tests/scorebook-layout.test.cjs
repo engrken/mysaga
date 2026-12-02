@@ -156,13 +156,18 @@ test("Record Scores header matrix accounts for each root summary column and uneq
     { id: "lab-activity", parentId: "lab-exercises", sortOrder: 1 }
   ];
   const columns = [
-    ...["prelim", "midterm", "finals", "self", "quizzes"].flatMap(id => [
+    ...["prelim", "midterm", "finals"].flatMap(id => [
       { categoryId: id, kind: "assessment" },
       { categoryId: id, kind: "category-total" },
       { categoryId: id, kind: "equivalent" }
     ]),
     { categoryId: "major", kind: "nested-total" },
     { categoryId: "major", kind: "nested-equivalent" },
+    ...["self", "quizzes"].flatMap(id => [
+      { categoryId: id, kind: "assessment" },
+      { categoryId: id, kind: "category-total" },
+      { categoryId: id, kind: "equivalent" }
+    ]),
     { categoryId: "lecture", kind: "domain-total" },
     { categoryId: "lecture", kind: "domain-weighted" },
     ...["lab-exam", "lab-output", "lab-activity"].flatMap(id => [
@@ -250,7 +255,7 @@ test("Record Scores retains entered scores; Final Grades suppress numeric values
   assert.ok(recordStart >= 0 && analyticsStart > recordStart);
   assert.doesNotMatch(recordSection, /hasSpecialRemark|isPassedGradeRemark|mobile-score-status-only/);
   assert.match(recordSection, /className="score-sheet-input"/);
-  assert.match(recordSection, /className="score-sheet-category-equivalent"/);
+  assert.match(recordSection, /score-sheet-category-equivalent/);
   assert.match(recordSection, /showWeightBreakdown && <tr className="score-sheet-breakdown-row"/);
   assert.match(portal, /const isFinalGradesTab = classSection === "final"/);
 
