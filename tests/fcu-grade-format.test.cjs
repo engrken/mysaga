@@ -38,7 +38,8 @@ async function generate(categories, enrollments, components) {
     excelColumn: columns,
     xmlEscape: escape,
     weightedCategoryPercent: (enrollment, category) => enrollment.equivalents[category.id] ?? null,
-    gradeSheetAttendancePercent: (detail, enrollment, categoryId) => enrollment.attendancePercent?.[categoryId] ?? null
+    gradeSheetAttendancePercent: (detail, enrollment, categoryId) => enrollment.attendancePercent?.[categoryId] ?? null,
+    isDroppedRemark: remark => ["DROPPED", "DRP", "DROP"].includes(String(remark ?? "").trim().toUpperCase())
   };
   vm.runInNewContext(compiled + "\nthis.generateGradeFile = downloadFcuGradeXlsx;", context);
   const detail = {
@@ -189,7 +190,9 @@ test("FCU final-grade export uses the exact configured components and their weig
   assert.match(sheet, /<c r="C17"[^>]*><v>40<\/v>/);
   assert.match(sheet, /<c r="D17"[^>]*><v>36<\/v>/);
   assert.match(sheet, /<c r="E17"[^>]*><v>10<\/v>/);
-  assert.match(sheet, /<c r="F17"[^>]*><v>86<\/v>/);
+  assert.match(sheet, /<c r="F17"[^>]*s="10"[^>]*><v>86<\/v>/, "Total Grade uses the one-decimal numeric style");
+  assert.match(styles, /numFmtId="165" formatCode="0\.0&quot;%&quot;"/, "Total Grade displays one decimal place");
+  assert.match(styles, /numFmtId="164" formatCode="0\.00&quot;%&quot;"/, "component contributions retain two decimal places");
   assert.match(sheet, /<c r="G17"[^>]*>.*?2\.00/s);
   assert.match(sheet, /<c r="H18"[^>]*>.*?INC/s);
   assert.doesNotMatch(sheet, /<c r="C18"[^>]*><v>/);
@@ -205,6 +208,24 @@ test("FCU final-grade export uses the exact configured components and their weig
   assert.match(sheet, /<col min="6" max="6" width="14"/);
   assert.match(sheet, /<col min="7" max="7" width="11"/);
   assert.match(sheet, /<col min="8" max="8" width="18"/);
+});
+
+test("Generic final-grade export rounds its official total to one decimal and masks only DROPPED", async () => {
+  const components = [
+    { name: "EXAM", percentage: 50 },
+    { name: "ACT", percentage: 40 },
+    { name: "ARP", percentage: 10 }
+  ];
+  const cats = components.map(item => ({ id: item.name, name: item.name, weight: item.percentage }));
+  const files = await generate(cats, [
+    student("NP Student", { EXAM: 80, ACT: 90, ARP: 100 }, 83.8, "NP"),
+    student("INC Student", { EXAM: 80, ACT: 90, ARP: 100 }, 83.8, "INC", "2023-0002"),
+    student("Dropped Student", { EXAM: 80, ACT: 90, ARP: 100 }, 83.8, "DROPPED", "2023-0003")
+  ], components);
+  const sheet = files["xl/worksheets/sheet1.xml"];
+  assert.match(sheet, /<c r="F17"[^>]*s="10"[^>]*><v>83\.8<\/v>/, "NP keeps its official one-decimal Total Grade");
+  assert.match(sheet, /<c r="F18"[^>]*s="10"[^>]*><v>83\.8<\/v>/, "INC keeps its official one-decimal Total Grade");
+  assert.doesNotMatch(sheet, /<c r="F19"[^>]*><v>/, "DROPPED does not receive a numeric Total Grade");
 });
 
 test("Generic PDF export is offered only once inside the export dropdown", () => {
@@ -230,11 +251,13 @@ test("ISO Excel export uses dynamic class metadata and omits student-number colu
   assert.match(route, /academicYear: subject\.academicYear/);
   assert.match(route, /classId: resolveClassId\(subject\)/);
   assert.doesNotMatch(route, /sectionName: resolveSectionName/);
-  assert.doesNotMatch(route, /calculateGradeBreakdown|calculateCategoryPercent|componentContribution/, "ISO export must not calculate grades");
+  assert.match(route, /calculateGradeBreakdown\(subject\.categories\.map/, "ISO export uses the shared official grade engine");
+  assert.match(route, /isoComponentContribution\(name, subject\.categories/, "ISO export populates the selected component equivalents");
+  assert.match(route, /dropped \|\| totalPercent === null \? "" : totalPercent \/ 100/, "ISO Total Grade is exported as the official rounded percentage fraction");
   assert.match(route, /return score\?\.points \?\? score\?\.remark \?\? ""/);
-  assert.match(route, /\.\.\.parsed\.data\.componentNames\.map\(\(\) => ""\)/);
-  assert.match(route, /enrollment\.finalGradeOverride \?\? ""/);
-  assert.match(route, /enrollment\.remarks \?\? ""/);
+  assert.match(route, /const components = parsed\.data\.componentNames\.map\(name =>/);
+  assert.match(route, /dropped \? "" : enrollment\.finalGradeOverride \?\? equivalent\.finalGrade/);
+  assert.match(route, /normalizeRemark\(enrollment\.remarks\) \|\| equivalent\.remarks/);
 });
 
 test("ISO Excel export uses the authenticated Python openpyxl generator", () => {
@@ -283,7 +306,8 @@ test("ISO Excel export uses the authenticated Python openpyxl generator", () => 
   assert.match(pythonSource, /image\.width = 80/);
   assert.match(pythonSource, /image\.height = 80/);
   assert.match(pythonSource, /OneCellAnchor/);
-  assert.match(pythonSource, /cell\.number_format = "0\.00%"/);
+  assert.match(pythonSource, /cell\.number_format = "0\.0%"/, "the official total grade uses one decimal");
+  assert.match(pythonSource, /cell\.number_format = "0\.00%"/, "component percentages retain two decimals");
   assert.match(pythonSource, /Percentage columns are passed as fractions/);
   assert.match(pythonSource, /def _normalize_signature_name/);
   assert.match(pythonSource, /signature_space_rows = range\(signature_label_row \+ 1, signature_label_row \+ 4\)/);
@@ -306,7 +330,8 @@ test("ISO Excel export uses the authenticated Python openpyxl generator", () => 
   assert.match(pythonSource, /SAGA-ISO-EXPORT-v1/);
   assert.match(endpoint, /requireRole\("TEACHER"\)/);
   assert.match(endpoint, /teacherId: teacher\.id, schoolId: teacher\.schoolId/);
-  assert.doesNotMatch(endpoint, /calculateGradeBreakdown|calculateCategoryPercent|componentContribution/, "ISO export must not calculate grades");
+  assert.match(endpoint, /calculateGradeBreakdown\(subject\.categories\.map/, "the ISO endpoint uses the shared grade engine");
+  assert.match(endpoint, /equivalentFromBands\(totalPercent, subject\.gradeBands\)/, "the ISO final-grade equivalency uses the rounded total");
   assert.match(endpoint, /createHmac\("sha256", secret\)/);
   assert.match(endpoint, /function normalizeSignatureName\(/);
   assert.match(endpoint, /submittedBy: normalizeSignatureName\(teacher\.fullName\)/);

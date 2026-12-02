@@ -345,6 +345,29 @@ test("grading component validation accepts long nested category paths", () => {
 });
 
 
+test("Final Grades table and Generic/ISO exports use the rounded official Total Grade", () => {
+  const portal = fs.readFileSync(path.join(__dirname, "../src/components/Portal.tsx"), "utf8");
+  assert.match(portal, /const breakdown = gradeSheetEnrollmentBreakdown\(detail, en\);[\s\S]{0,320}const total = breakdown\.totalPercent/, "the visible total comes from the shared one-decimal grade engine");
+  assert.match(portal, /find\(item => total !== null && total >= item\.minPercent\)/, "equivalency is selected using the rounded total");
+
+  const genericStart = portal.indexOf("async function downloadFcuGradeXlsx(");
+  const genericEnd = portal.indexOf("function categoryPercent(", genericStart);
+  const generic = portal.slice(genericStart, genericEnd);
+  assert.match(generic, /isDroppedRemark\(enrollment\.remarks\)/, "only DROPPED masks numeric final grades in the Generic workbook");
+  assert.match(generic, /Number\(enrollment\.finalPercent\.toFixed\(1\)\), style: 10/, "the Generic workbook stores one-decimal Total Grade values");
+  assert.match(generic, /numFmtId="165" formatCode="0\.0/, "the Generic workbook displays Total Grade to one decimal");
+  const printStart = portal.indexOf('<table className="print-grade-table generic-print-grade-table">');
+  const printEnd = portal.indexOf("</table>", printStart);
+  const printTable = portal.slice(printStart, printEnd);
+  assert.match(printTable, /isDroppedRemark\(enrollment\.remarks\)/, "Generic and ISO printable sheets mask only DROPPED");
+  assert.match(printTable, /enrollment\.finalPercent\.toFixed\(1\)/, "Generic and ISO PDFs print one-decimal totals");
+
+  const isoRoute = fs.readFileSync(path.join(__dirname, "../src/app/api/teacher/subjects/[subjectId]/iso-export/route.ts"), "utf8");
+  assert.match(isoRoute, /calculateGradeBreakdown\(subject\.categories\.map/, "ISO Excel uses the official grade engine");
+  assert.match(isoRoute, /isoComponentContribution\(name, subject\.categories/, "ISO Excel calculates selected component equivalents");
+  assert.match(isoRoute, /equivalentFromBands\(totalPercent, subject\.gradeBands\)/, "ISO Excel equivalency uses the rounded total");
+});
+
 test("overall Total Grade uses one decimal in scorebook and printable views", () => {
   const portal = fs.readFileSync(path.join(__dirname, "../src/components/Portal.tsx"), "utf8");
   const contribution = fs.readFileSync(path.join(__dirname, "../src/components/GradeContributionPanel.tsx"), "utf8");

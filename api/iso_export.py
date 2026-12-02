@@ -321,8 +321,11 @@ def build_iso_workbook(payload: dict) -> bytes:
             horizontal = "left" if column_number == 2 else "center"
             if isinstance(value, (int, float)) and not isinstance(value, bool):
                 horizontal = "right"
-                if "(%)" in heading or "TOTAL GRADE" in heading:
-                    # Percentage columns are passed as fractions (0.2226 = 22.26%).
+                if "TOTAL GRADE" in heading:
+                    # The official total is already rounded to one decimal by the shared grade engine.
+                    cell.number_format = "0.0%"
+                elif "(%)" in heading:
+                    # Percentage columns are passed as fractions; component equivalents retain two-decimal detail.
                     cell.number_format = "0.00%"
             if "FINAL GRADE" in heading:
                 horizontal = "center"
