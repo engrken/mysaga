@@ -1216,39 +1216,39 @@ function rootCategory(category: Category, categories: Category[]) {
   }
   return root;
 }
-function localCategoryWeight(category: Category, categories: Category[]) {
-  if (!category.parentId) return category.weight;
-  const parent = categories.find(item => item.id === category.parentId);
-  return parent && parent.weight > 0 ? Number((category.weight / parent.weight * 100).toFixed(2)) : 0;
+function localCategoryWeight(category: Category, _categories: Category[]) {
+  return category.weight;
 }
 function categoryWeightLabel(category: Category, categories: Category[]) {
   if (!category.parentId) return `${category.weight.toFixed(2)}% of course`;
   const parent = categories.find(item => item.id === category.parentId);
-  return `${localCategoryWeight(category, categories).toFixed(2)}% allocation within ${parent?.name ?? "parent category"}`;
+  return `${category.weight.toFixed(2)}% allocated within ${parent?.name ?? "parent category"}`;
 }
 function effectiveCategoryWeight(category: Category, categories: Category[]) {
-  let root = category;
+  let current = category;
+  let ratio = 1;
   const visited = new Set([category.id]);
-  while (root.parentId) {
-    if (visited.has(root.parentId)) return 0;
-    visited.add(root.parentId);
-    const parent = categories.find(item => item.id === root.parentId);
-    if (!parent) return 0;
-    root = parent;
+  while (current.parentId) {
+    const parent = categories.find(item => item.id === current.parentId);
+    if (!parent || parent.weight <= 0 || visited.has(parent.id)) return 0;
+    ratio *= current.weight / parent.weight;
+    visited.add(parent.id);
+    current = parent;
   }
-  return category.weight;
+  return current.weight * ratio;
 }
 function withinRootAllocationWeight(category: Category, categories: Category[]) {
-  let root = category;
+  let current = category;
+  let ratio = 1;
   const visited = new Set([category.id]);
-  while (root.parentId) {
-    if (visited.has(root.parentId)) return 0;
-    visited.add(root.parentId);
-    const parent = categories.find(item => item.id === root.parentId);
-    if (!parent) return 0;
-    root = parent;
+  while (current.parentId) {
+    const parent = categories.find(item => item.id === current.parentId);
+    if (!parent || parent.weight <= 0 || visited.has(parent.id)) return 0;
+    ratio *= current.weight / parent.weight;
+    visited.add(parent.id);
+    current = parent;
   }
-  return category.id === root.id ? 100 : root.weight > 0 ? category.weight / root.weight * 100 : 0;
+  return ratio * 100;
 }
 export default function Portal({ user, initialPage = "overview", initialClassId = "", initialClassSection = "setup", initialClassStudent = "", initialAttendanceToday = false }: {
   user: User;
