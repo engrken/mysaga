@@ -84,24 +84,21 @@ export function normalizeLegacyCategoryWeights<T extends GradeAllocationCategory
 
 export function expectedChildAllocation(parentId: string | null, categories: GradeAllocationCategory[]) {
   if (!parentId) return 100;
-  const normalized = normalizeLegacyCategoryWeights(categories);
-  return normalized.find(category => category.id === parentId)?.weight ?? 100;
+  return categories.find(category => category.id === parentId)?.weight ?? 100;
 }
 
 export function remainingChildAllocation(parentId: string | null, categories: GradeAllocationCategory[], exceptId?: string) {
-  const normalized = normalizeLegacyCategoryWeights(categories);
-  const expected = expectedChildAllocation(parentId, normalized);
-  const used = normalized.filter(category => (category.parentId ?? null) === parentId && category.id !== exceptId)
+  const expected = expectedChildAllocation(parentId, categories);
+  const used = categories.filter(category => (category.parentId ?? null) === parentId && category.id !== exceptId)
     .reduce((sum, category) => sum + category.weight, 0);
   return Math.max(0, expected - used);
 }
 
 export function firstOverallocatedCategoryGroup(categories: GradeAllocationCategory[]) {
-  const normalized = normalizeLegacyCategoryWeights(categories);
-  for (const parentId of new Set(normalized.map(category => category.parentId ?? null))) {
-    const allocated = normalized.filter(category => (category.parentId ?? null) === parentId)
+  for (const parentId of new Set(categories.map(category => category.parentId ?? null))) {
+    const allocated = categories.filter(category => (category.parentId ?? null) === parentId)
       .reduce((sum, category) => sum + category.weight, 0);
-    const expected = expectedChildAllocation(parentId, normalized);
+    const expected = expectedChildAllocation(parentId, categories);
     if (allocated > expected + 0.01) return { parentId, allocated, expected };
   }
   return null;
