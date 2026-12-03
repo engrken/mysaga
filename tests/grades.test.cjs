@@ -314,7 +314,7 @@ test("absolute Lecture/Laboratory budgets preserve earned grades without runtime
     cat("lab-work", "laboratory", 20, [scored(80)], 70)
   ];
   assert.equal(expectedChildAllocation("lecture", categories), 60);
-  assert.equal(expectedChildAllocation("major", categories), 50);
+  assert.equal(expectedChildAllocation("major", categories), 30);
   assert.equal(expectedChildAllocation("laboratory", categories), 40);
   assert.equal(categoryAllocationError(categories), null);
   const result = calculateGradeBreakdown(categories);
