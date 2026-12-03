@@ -35,6 +35,5 @@ UPDATE "GradeCategory" AS category
 SET weight = (category.weight::numeric * category_descendants.root_weight / 100)::double precision
 FROM category_descendants
 WHERE category.id = category_descendants.id
-  AND category_descendants.root_weight > 0
   AND category.weight IS DISTINCT FROM
     (category.weight::numeric * category_descendants.root_weight / 100)::double precision;
