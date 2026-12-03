@@ -145,7 +145,7 @@ export function scaleGradingTemplateWeights(
       root = parent;
     }
     const rootWeight = rootWeights[root.key] ?? root.weight;
-    const scale = root.weight > 0 ? rootWeight / root.weight : 1;
+    const scale = rootWeight / 100;
     return { ...category, weight: category.key === root.key ? rootWeight : roundPercent(category.weight * scale) };
   });
 }
