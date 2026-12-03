@@ -52,7 +52,14 @@ def _short_assessment_header(value: object) -> str:
     if not heading:
         return ""
     if "·" in heading:
-        heading = heading.split("·", 1)[1].strip()
+        prefix, suffix = heading.split("·", 1)
+        suffix = suffix.strip()
+        if suffix.upper() in {"TOTAL RAW (%)", "EQUIVALENT (%)"}:
+            # Component headers keep the selected leaf name, but omit its parent path.
+            heading = prefix.rsplit("/", 1)[-1].strip() + " · " + suffix
+        else:
+            # Assessment headers display the short activity title, not its category path.
+            heading = suffix
     if "/" in heading:
         heading = heading.rsplit("/", 1)[-1].strip()
     maximum = re.search(r"\s*\(Max\s+([^)]+)\)\s*$", heading, re.IGNORECASE)
@@ -307,7 +314,7 @@ def build_iso_workbook(payload: dict) -> bytes:
         cell.fill = header_fill
         cell.font = table_font
         cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
-    worksheet.row_dimensions[11].height = 30
+    worksheet.row_dimensions[11].height = 26
 
     for row_offset, row_values in enumerate(rows, start=12):
         worksheet.row_dimensions[row_offset].height = 22
