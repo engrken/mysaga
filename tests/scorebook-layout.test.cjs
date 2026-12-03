@@ -317,7 +317,7 @@ test("Generic and ISO grading-sheet exports normalize remarks to consistent uppe
   const genericStart = portal.indexOf("async function downloadFcuGradeXlsx(");
   const genericEnd = portal.indexOf("function categoryPercent(", genericStart);
   const genericXlsx = portal.slice(genericStart, genericEnd);
-  assert.match(genericXlsx, /gradeRemarkExportCode\(specialRemark \? enrollment\.remarks : band\?\.remarks\) \|\| "Not yet graded"/);
+  assert.match(genericXlsx, /gradeRemarkExportCode\(enrollment\.remarks \|\| band\?\.remarks\) \|\| "Not yet graded"/);
   assert.match(portal, /gradeRemarkExportCode\(enrollment\.remarks \|\| band\?\.remarks \|\| ""\)/, "Generic PDF remarks use the same export mapping");
   assert.match(portal, /gradeRemarkExportCode\(enrollment\.remarks\|\|band\?\.remarks\|\|"")/, "Generic print/PDF remarks use the same export mapping");
   assert.equal((portal.match(/gradeRemarkExportCode\(/g) || []).length, 3, "all three Generic export locations normalize remarks");
