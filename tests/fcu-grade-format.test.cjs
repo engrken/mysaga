@@ -918,11 +918,17 @@ test("PDF component values use each category's immediate-parent allocation", () 
   const context = {
     categoryPath: category => category.name,
     calculateGradeBreakdown: () => ({ items: [], domains: [] }),
-    calculateCategoryHierarchySummaries: categories => categories.map(category => ({
-      categoryId: category.id,
-      rawEquivalentPercent: 90,
-      weightedEquivalent: Number((90 * category.weight / 100).toFixed(2))
-    }))
+    calculateCategoryHierarchySummaries: categories => categories.map(category => {
+      const siblingTotal = categories.filter(item => item.parentId === category.parentId)
+        .reduce((sum, item) => sum + item.weight, 0);
+      return {
+        categoryId: category.id,
+        rawEquivalentPercent: 90,
+        weightedEquivalent: category.parentId && siblingTotal > 0
+          ? Number((90 * category.weight / siblingTotal).toFixed(2))
+          : 90
+      };
+    })
   };
   vm.runInNewContext(compiledContribution + "\nthis.contribution = gradeSheetComponentContribution;", context);
   const detail = { categories: [
@@ -930,8 +936,8 @@ test("PDF component values use each category's immediate-parent allocation", () 
     { id: "quiz", parentId: "lecture", name: "Quiz", weight: 42 },
     { id: "exam", parentId: "lecture", name: "Exam", weight: 18 }
   ], assessments: [] };
-  assert.equal(context.contribution(detail, {}, { name: "Quiz", percentage: 42 }), 37.8);
-  assert.equal(context.contribution(detail, {}, { name: "Exam", percentage: 18 }), 16.2);
+  assert.equal(context.contribution(detail, {}, { name: "Quiz", percentage: 42 }), 63);
+  assert.equal(context.contribution(detail, {}, { name: "Exam", percentage: 18 }), 27);
   assert.match(source, /gradeSheetComponentSummary\(detail,enrollment,component\)/);
   const printHeader = source.slice(source.indexOf('<article className="print-grade-sheet'), source.indexOf('<div className="generic-print-course-details">'));
   assert.match(source, /<thead><tr><th aria-label="Sequence number"><\/th><th className="generic-print-student-name"[^>]*>NAME OF STUDENTS<\/th>/);
