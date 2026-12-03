@@ -112,10 +112,11 @@ test("transmutation respects school passing base", () => {
   assert.equal(convertRawPercent(100, 70), 100);
 });
 
-test("subcategory weights are direct course-point contributions and are not multiplied twice", () => {
+test("subcategory weights normalize within the immediate parent before course weighting", () => {
   const categories = [
     cat("lecture", null, 60),
-    cat("quizzes", "lecture", 15, [scored(70)])
+    cat("quizzes", "lecture", 15, [scored(70)]),
+    cat("other", "lecture", 45, [scored(0)])
   ];
   const breakdown = calculateGradeBreakdown(categories);
   const quiz = breakdown.items.find(item => item.categoryId === "quizzes");
@@ -306,6 +307,7 @@ test("Record Scores equivalent uses weight within root while final uses course w
     cat("lecture", null, 60, [], 70),
     cat("major", "lecture", 50, [], 70),
     cat("midterm", "major", 20, [scored(27, 50)]),
+    cat("final", "major", 30, [scored(0, 50)]),
     cat("reporter", "lecture", 25, [scored(90, 100)]),
     cat("quiz", "lecture", 15, [scored(30, 100)]),
     cat("attendance", "lecture", 10)
