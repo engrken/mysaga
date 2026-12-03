@@ -375,9 +375,9 @@ export function calculateGradeBreakdown(categories: GradeCalculationCategory[]) 
     nextAncestors.add(categoryId);
     const recordedChildren = children.map(child => ({ child, raw: rawFor(child.id, nextAncestors) }))
       .filter(item => item.raw !== null);
-    const totalWeight = recordedChildren.reduce((sum, item) => sum + item.child.weight, 0);
-    const value = totalWeight > 0
-      ? roundPercent(recordedChildren.reduce((sum, item) => sum + (item.raw ?? 0) * item.child.weight, 0) / totalWeight)
+    const parent = byId.get(categoryId);
+    const value = parent && parent.weight > 0 && recordedChildren.length
+      ? roundPercent(recordedChildren.reduce((sum, item) => sum + (item.raw ?? 0) * item.child.weight, 0) / parent.weight)
       : null;
     rawCache.set(categoryId, value);
     return value;
@@ -396,10 +396,10 @@ export function calculateGradeBreakdown(categories: GradeCalculationCategory[]) 
     const nextAncestors = new Set(ancestors);
     nextAncestors.add(categoryId);
     const recordedChildren = children.filter(child => rawFor(child.id, nextAncestors) !== null);
-    const totalWeight = recordedChildren.reduce((sum, child) => sum + child.weight, 0);
-    if (totalWeight <= 0) return;
+    const parent = byId.get(categoryId);
+    if (!parent || parent.weight <= 0) return;
     for (const child of recordedChildren) {
-      const share = child.weight / totalWeight;
+      const share = child.weight / parent.weight;
       assignRecordedWeights(child.id, courseWeight * share, withinRootWeight * share, nextAncestors);
     }
   };
@@ -502,15 +502,15 @@ export function calculateCategoryHierarchySummaries(
     const nextAncestors = new Set(ancestors);
     nextAncestors.add(categoryId);
     let earned = 0;
-    let totalWeight = 0;
+    let hasRecordedChild = false;
     for (const child of descendants) {
       const childRaw = rawFor(child.id, nextAncestors);
       if (childRaw === null) continue;
       earned += childRaw * child.weight;
-      totalWeight += child.weight;
+      hasRecordedChild = true;
     }
-    const value = totalWeight > 0
-      ? roundPercent(earned / totalWeight)
+    const value = category.weight > 0 && hasRecordedChild
+      ? roundPercent(earned / category.weight)
       : null;
     cache.set(categoryId, value);
     return value;
