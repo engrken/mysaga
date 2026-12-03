@@ -1117,7 +1117,7 @@ test("Edit Components displays course-point allocations under each immediate par
   assert.equal(context.effectiveCategoryWeight(categories[2], categories), 20);
   assert.equal(context.effectiveCategoryWeight(categories[3], categories), 30);
   assert.ok(source.includes("const expected = parent ? parent.weight : 100;"), "root groups target 100%; every child group targets its immediate parent weight");
-  assert.ok(source.includes("group.total.toFixed(2)}% / ${group.expected.toFixed(2)}%") && source.includes(" · allocation incomplete"), "the allocation banner prints allocated / expected to two decimals");
+  assert.ok(source.includes("{group.total.toFixed(2)}% / {group.expected.toFixed(2)}%") && source.includes(" · allocation incomplete"), "the allocation banner prints allocated / expected to two decimals");
 
   assert.match(source, /percentage: Number\(localCategoryWeight\(category\)\.toFixed\(2\)\)/);
   assert.match(source, /localCategoryWeight\(category\)\.toFixed\(2\)\}%/);
