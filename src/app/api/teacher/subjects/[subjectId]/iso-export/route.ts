@@ -50,7 +50,7 @@ function categoryPath(category: CategoryLike, categories: CategoryLike[]) {
 }
 
 function componentHeaderLabel(name: string) {
-  const segments = name.split(/\\s+\\/\\s+/).map(segment => segment.trim()).filter(Boolean);
+  const segments = name.split(" / ").map(segment => segment.trim()).filter(Boolean);
   return segments[segments.length - 1] || name.trim();
 }
 
