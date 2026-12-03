@@ -243,6 +243,23 @@ test("combined 60/40 template scales every descendant to course-point weights", 
   assert.equal(weight("laboratory-exam") + weight("laboratory-exercise"), 40);
 });
 
+test("nested sibling weights normalize by their own group total at every depth", () => {
+  const categories = [
+    cat("lecture", null, 60),
+    cat("major", "lecture", 50),
+    cat("self", "lecture", 50, [scored(90)]),
+    cat("midterm", "major", 5, [scored(75)]),
+    cat("final", "major", 15, [scored(83)])
+  ];
+  const normalized = normalizeLegacyCategoryWeights(categories);
+  assert.deepEqual(normalized.map(category => category.weight), [60, 30, 30, 7.5, 22.5]);
+  const breakdown = calculateGradeBreakdown(categories);
+  const summaries = calculateCategoryHierarchySummaries(categories, breakdown);
+  const major = summaries.find(item => item.categoryId === "major");
+  assert.equal(major.rawEquivalentPercent, 81);
+  assert.equal(major.weight, 50);
+  assert.equal(major.weightedEquivalent, 40.5);
+});
 test("legacy Lecture/Laboratory trees normalize to course points without changing earned grades", () => {
   const legacy = [
     cat("lecture", null, 60, [], 70),
