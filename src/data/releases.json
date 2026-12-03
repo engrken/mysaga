@@ -1,15 +1,5 @@
 [
   {
-    "version": "0.26.0-beta.9",
-    "date": "2026-12-03",
-    "kind": "fix",
-    "deploymentBuildId": null,
-    "changes": [
-      "Restore the documented hybrid grading hierarchy: course roots and their direct subcategories each total 100%, while deeper subcategories total their immediate parent's configured allocation.",
-      "Apply root course weights once when calculating descendant contributions and restore any beta.8 course-point conversions without changing saved class grades."
-    ]
-  },
-  {
     "version": "0.26.0-beta.8",
     "date": "2026-12-03",
     "kind": "fix",
