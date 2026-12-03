@@ -34,7 +34,7 @@ const StudentActivities = dynamic(() => import("./ClassActivities").then(module 
 const ClassChatsHub = dynamic(() => import("./ClassChatsHub"));
 const TeacherClassAnnouncements = dynamic(() => import("./SagaAnnouncements").then(module => module.TeacherClassAnnouncements));
 const StudentAnnouncements = dynamic(() => import("./SagaAnnouncements").then(module => module.StudentAnnouncements));
-import { calculateCategoryPercent, calculateFinal, calculateGradeBreakdown, convertRawPercent, remainingChildAllocation, CLASS_REMARK_OPTIONS, normalizeRemark, findEquivalentBand, isNumericGradeSuppressedRemark } from "@/lib/grades";
+import { calculateCategoryPercent, calculateFinal, calculateGradeBreakdown, calculateCategoryHierarchySummaries, convertRawPercent, remainingChildAllocation, CLASS_REMARK_OPTIONS, normalizeRemark, findEquivalentBand, isNumericGradeSuppressedRemark } from "@/lib/grades";
 import { classWorkspaceHref, resolveClassRoute, parseClassWorkspaceQuery, type ClassSection } from "@/lib/class-navigation";
 import { todayManila } from "@/lib/tenant-operations";
 import { absenceDates, attendanceDays as orderedAttendanceDays, attendanceRiskSummary, consecutiveLateAbsences, CONVERTED_LATE_LABEL, droppingAbsenceStreak, DROPPING_ABSENCE_THRESHOLD, EARLY_ABSENCE_PERCENT, HIGH_RISK_ABSENCE_PERCENT, type AbsenceDate, type AbsenceStreak } from "@/lib/attendance";
@@ -430,33 +430,18 @@ function gradeSheetAttendancePercent(detail: Detail, enrollment: Enrollment, cat
   });
 }
 function gradeSheetComponentPercent(detail: Detail, enrollment: Enrollment, component: GradeSheetComponent) {
-  const root = detail.categories.find(category => categoryPath(category, detail.categories).trim().toLocaleLowerCase() === component.name.trim().toLocaleLowerCase());
-  if (!root) return null;
-  if (root.name.toLocaleLowerCase().includes("attendance")) return gradeSheetAttendancePercent(detail, enrollment, root.id);
-  const leaves = detail.categories.filter(category => {
-    let current: Category | undefined = category;
-    const seen = new Set<string>();
-    while (current && current.id !== root.id && current.parentId && !seen.has(current.id)) {
-      seen.add(current.id);
-      current = detail.categories.find(parent => parent.id === current?.parentId);
-    }
-    return current?.id === root.id && !detail.categories.some(child => child.parentId === category.id);
-  });
-  let weighted = 0;
-  let totalWeight = 0;
-  for (const category of leaves) {
-    const items = detail.assessments.filter(item => item.categoryId === category.id && !item.title.toLocaleLowerCase().startsWith("attendance ·"));
-    const percent = calculateCategoryPercent({
-      conversionBase: root.conversionBase,
-      assessments: items.map(item => ({
-        id: item.id, title: item.title, dueDate: item.dueDate, maxScore: item.maxScore, weight: item.weight,
-        scores: [enrollment.scores.find(score => score.assessmentId === item.id) || { points: null, remark: null }]
-      }))
-    });
-    const weight = effectiveCategoryWeight(category, detail.categories);
-    if (percent !== null && weight > 0) { weighted += percent * weight; totalWeight += weight; }
+  const category = detail.categories.find(item =>
+    categoryPath(item, detail.categories).trim().toLocaleLowerCase() === component.name.trim().toLocaleLowerCase()
+  );
+  if (!category) return null;
+  if (!category.parentId) {
+    return gradeSheetRootDomainSummary(detail, enrollment, category)?.rawEquivalentPercent ?? null;
   }
-  return totalWeight > 0 ? Number((weighted / totalWeight).toFixed(2)) : null;
+  const breakdown = gradeSheetEnrollmentBreakdown(detail, enrollment);
+  return calculateCategoryHierarchySummaries(
+    detail.categories.map(item => ({ id: item.id, parentId: item.parentId, weight: item.weight })),
+    breakdown
+  ).find(item => item.categoryId === category.id)?.rawEquivalentPercent ?? null;
 }
 
 
@@ -569,7 +554,7 @@ function downloadGradeSheetXlsx(
   assessmentOrder?: Assessment[]
 ) {
   type ExportCell = { value: unknown; style: number };
-  type ScoreColumn = { kind: "assessment"; category: Category; item: Assessment } | { kind: "equivalent"; category: Category };
+  type ScoreColumn = { kind: "assessment"; category: Category; item: Assessment } | { kind: "total-raw" | "equivalent"; category: Category };
   type ExportCategoryNode = {
     category: Category; depth: number; items: Assessment[];
     children: ExportCategoryNode[]; startColumn: number; columnCount: number;
@@ -591,7 +576,8 @@ function downloadGradeSheetXlsx(
       .slice().sort((a, b) => a.sortOrder - b.sortOrder)
       .map(child => buildCategoryNode(child, depth + 1))
       .filter((child): child is ExportCategoryNode => !!child);
-    const columnCount = items.length + (items.length ? 1 : 0) + children.reduce((sum, child) => sum + child.columnCount, 0);
+    const hasSummary = items.length > 0 || children.length > 0;
+    const columnCount = items.length + (hasSummary ? 2 : 0) + children.reduce((sum, child) => sum + child.columnCount, 0);
     return columnCount ? { category, depth, items, children, startColumn: 0, columnCount } : null;
   };
   const rootNodes = detail.categories.filter(category => !category.parentId)
@@ -604,8 +590,12 @@ function downloadGradeSheetXlsx(
   const assignColumns = (node: ExportCategoryNode) => {
     node.startColumn = nextColumn;
     for (const item of node.items) { scoreColumns.push({ kind: "assessment", category: node.category, item }); nextColumn++; }
-    if (node.items.length) { scoreColumns.push({ kind: "equivalent", category: node.category }); nextColumn++; }
     node.children.forEach(assignColumns);
+    if (node.items.length || node.children.length) {
+      scoreColumns.push({ kind: "total-raw", category: node.category });
+      scoreColumns.push({ kind: "equivalent", category: node.category });
+      nextColumn += 2;
+    }
     node.columnCount = nextColumn - node.startColumn;
   };
   rootNodes.forEach(assignColumns);
@@ -741,13 +731,22 @@ function downloadGradeSheetXlsx(
     }
   }
   const addSubcategorySegments = (node: ExportCategoryNode, path: string[]) => {
-    if (node.items.length && node.depth > 0) {
-      const ownColumnCount = node.items.length + 1;
+    if (node.items.length) {
+      // A leaf's Total Raw / Equivalent pair directly follows its assessments.
+      // For categories with children, their summary pair is after all children,
+      // so merge only the category's own assessment columns here.
+      const ownColumnCount = node.items.length + (node.children.length ? 0 : 2);
       const label = path.slice(1).join(" / ").toLocaleUpperCase();
-      addHeaderRectangle(node.startColumn, node.startColumn + ownColumnCount - 1, tableHeaderStartRow + 1, tableHeaderStartRow + 1, label, 5);
-    } else if (node.items.length && node.depth === 0 && node.children.length) {
-      const ownColumnCount = node.items.length + 1;
-      addHeaderRectangle(node.startColumn, node.startColumn + ownColumnCount - 1, tableHeaderStartRow + 1, tableHeaderStartRow + 1, "GENERAL ACTIVITIES", 5);
+      if (node.depth > 0) {
+        addHeaderRectangle(node.startColumn, node.startColumn + ownColumnCount - 1, tableHeaderStartRow + 1, tableHeaderStartRow + 1, label, 5);
+      } else if (node.children.length) {
+        addHeaderRectangle(node.startColumn, node.startColumn + ownColumnCount - 1, tableHeaderStartRow + 1, tableHeaderStartRow + 1, "GENERAL ACTIVITIES", 5);
+      }
+    }
+    if (node.children.length && node.depth > 0) {
+      const summaryStart = node.startColumn + node.columnCount - 2;
+      const label = path.slice(1).join(" / ").toLocaleUpperCase();
+      addHeaderRectangle(summaryStart, summaryStart + 1, tableHeaderStartRow + 1, tableHeaderStartRow + 1, label, 5);
     }
     node.children.forEach(child => addSubcategorySegments(child, [...path, child.category.name]));
   };
@@ -759,8 +758,8 @@ function downloadGradeSheetXlsx(
       headerRows[2].push({ col: columnIndex, value: assessmentTitle(column.item), style: 5 });
       headerRows[3].push({ col: columnIndex, value: "MAX: " + column.item.maxScore, style: 15 });
     } else {
-      headerRows[2].push({ col: columnIndex, value: "EQUIVALENT", style: 5 });
-      headerRows[3].push({ col: columnIndex, value: "(%)", style: 15 });
+      headerRows[2].push({ col: columnIndex, value: column.kind === "total-raw" ? "TOTAL RAW" : "EQUIVALENT", style: 5 });
+      headerRows[3].push({ col: columnIndex, value: column.kind === "total-raw" ? "(%)" : column.category.weight.toFixed(2) + "%", style: 15 });
     }
   });
   headerRows.forEach(values => addRow(values));
@@ -782,7 +781,11 @@ function downloadGradeSheetXlsx(
         return { title: assessment.title, dueDate: assessment.dueDate, maxScore: assessment.maxScore, weight: assessment.weight, scores: score ? [score] : [] };
       })
     })));
-    const contributionByCategory = new Map(breakdown.items.map(item => [item.categoryId, item]));
+    const hierarchySummaries = calculateCategoryHierarchySummaries(
+      detail.categories.map(category => ({ id: category.id, parentId: category.parentId, weight: category.weight })),
+      breakdown
+    );
+    const summaryByCategory = new Map(hierarchySummaries.map(item => [item.categoryId, item]));
     const values: Array<{ col: number; value: unknown; style?: number }> = [
       { col: 0, value: index + 1, style: 7 },
       { col: 1, value: enrollment.studentName, style: 6 },
@@ -794,8 +797,10 @@ function downloadGradeSheetXlsx(
         const value = score?.remark ? score.remark : score?.points == null ? "" : score.points + " / " + column.item.maxScore;
         values.push({ col: 3 + columnIndex, value, style: 7 });
       } else {
-        const contribution = contributionByCategory.get(column.category.id);
-        const value = specialRemark || contribution?.earnedWithinRoot == null ? "—" : contribution.earnedWithinRoot.toFixed(2) + "%";
+        const summary = summaryByCategory.get(column.category.id);
+        const numericSuppressed = isNumericGradeSuppressedRemark(enrollment.remarks);
+        const amount = column.kind === "total-raw" ? summary?.rawEquivalentPercent : summary?.weightedEquivalent;
+        const value = numericSuppressed || amount == null ? "—" : amount.toFixed(2) + "%";
         values.push({ col: 3 + columnIndex, value, style: 7 });
       }
     });
@@ -853,7 +858,7 @@ function downloadGradeSheetXlsx(
 
   const textByColumn = Array.from({ length: columnCount }, () => [] as string[]);
   for (const row of rows) row.forEach((cell, index) => textByColumn[index].push(String(cell.value ?? "")));
-  scoreColumns.forEach((column, index) => textByColumn[3 + index].push(column.kind === "assessment" ? assessmentTitle(column.item) : "EQUIVALENT (%)"));
+  scoreColumns.forEach((column, index) => textByColumn[3 + index].push(column.kind === "assessment" ? assessmentTitle(column.item) : column.kind === "total-raw" ? "TOTAL RAW (%)" : "EQUIVALENT " + column.category.weight.toFixed(2) + "%"));
   const addGroupLabelWidths = (node: ExportCategoryNode) => {
     for (let column = node.startColumn; column < node.startColumn + node.columnCount; column++) textByColumn[column].push(node.category.name);
     node.children.forEach(addGroupLabelWidths);
@@ -866,7 +871,7 @@ function downloadGradeSheetXlsx(
     else if (index === 1) width = Math.max(24, Math.min(44, Math.ceil(maxLength * 0.9) + 2));
     else if (index === 2) width = Math.max(14, Math.min(18, Math.ceil(maxLength * 0.85) + 2));
     else if (index >= totalColumn) width = index === finalColumn ? 13 : index === remarksColumn ? 20 : 16;
-    else if (scoreColumns[index - 3]?.kind === "equivalent") width = Math.max(14, Math.min(20, Math.ceil(maxLength * 0.85) + 2));
+    else if (scoreColumns[index - 3]?.kind !== "assessment") width = Math.max(14, Math.min(20, Math.ceil(maxLength * 0.85) + 2));
     else width = Math.max(14, Math.min(32, Math.ceil(maxLength * 0.82) + 2));
     return '<col min="' + (index + 1) + '" max="' + (index + 1) + '" width="' + width + '" customWidth="1"/>';
   }).join("") + "</cols>";
@@ -935,9 +940,10 @@ async function downloadFcuGradeXlsx(filename: string, sheetName: string, detail:
   const componentColumns = components.map((component, index) => ({
     component,
     category: categories.find(category => componentCategoryPath(category).trim().toLocaleLowerCase() === component.name.trim().toLocaleLowerCase()),
-    col: index + 2
+    rawCol: index * 2 + 2,
+    equivalentCol: index * 2 + 3
   }));
-  const totalCol = 2 + componentColumns.length;
+  const totalCol = 2 + componentColumns.length * 2;
   const columnCount = totalCol + 3;
   const last = excelColumn(columnCount - 1);
   const cells: Array<Array<{ value: unknown; style: number }>> = [];
@@ -968,11 +974,10 @@ async function downloadFcuGradeXlsx(filename: string, sheetName: string, detail:
   row([
     { col: 0, value: "", style: 4 },
     { col: 1, value: "NAME OF STUDENTS", style: 4 },
-    ...componentColumns.map(item => ({
-      col: item.col,
-      value: item.component.name.toLocaleUpperCase() + ". " + (Number(item.component.percentage.toFixed(2))).toString() + "%",
-      style: 4
-    })),
+    ...componentColumns.flatMap(item => [
+      { col: item.rawCol, value: item.component.name.toLocaleUpperCase() + " · TOTAL RAW", style: 4 },
+      { col: item.equivalentCol, value: "EQUIVALENT (" + Number(item.component.percentage.toFixed(2)).toString() + "%)", style: 4 }
+    ]),
     { col: totalCol, value: "TOTAL GRADE", style: 4 },
     { col: totalCol + 1, value: "FINAL GRADE", style: 4 },
     { col: totalCol + 2, value: "REMARKS", style: 4 }
@@ -982,18 +987,14 @@ async function downloadFcuGradeXlsx(filename: string, sheetName: string, detail:
   for (const [index, enrollment] of detail.enrollments.entries()) {
     const band = findEquivalentBand(enrollment.finalPercent, detail.gradeBands);
     const special = isNumericGradeSuppressedRemark(enrollment.remarks);
-    const componentValues = componentColumns.map(item => {
-      const rawPercent = item.category
-        ? item.category.name.toLocaleLowerCase().includes("attendance")
-          ? gradeSheetAttendancePercent(detail, enrollment, item.category.id)
-          : weightedCategoryPercent(enrollment, item.category, categories, detail.assessments)
-        : null;
-      const contribution = rawPercent === null ? null : rawPercent * item.component.percentage / 100;
-      return {
-        col: item.col,
-        value: special || contribution === null ? "" : Number(contribution.toFixed(2)),
-        style: 5
-      };
+    const componentValues = componentColumns.flatMap(item => {
+      const summary = item.category ? gradeSheetComponentSummary(detail, enrollment, item.component) : null;
+      const rawPercent = summary?.rawEquivalentPercent ?? null;
+      const contribution = summary?.parentWeightedScore ?? null;
+      return [
+        { col: item.rawCol, value: special || rawPercent === null ? "" : Number(rawPercent.toFixed(2)), style: 5 },
+        { col: item.equivalentCol, value: special || contribution === null ? "" : Number(contribution.toFixed(2)), style: 5 }
+      ];
     });
     const gradeString = special ? "" : enrollment.finalGradeOverride || band?.finalGrade || "";
     row([
@@ -2533,7 +2534,8 @@ export default function Portal({ user, initialPage = "overview", initialClassId 
   const recordContributionsByEnrollment = useMemo(() => {
     type Contribution = ReturnType<typeof calculateGradeBreakdown>["items"][number];
     type DomainSummary = ReturnType<typeof calculateGradeBreakdown>["domains"][number];
-    const result = new Map<string, { items: Map<string, Contribution>; domains: Map<string, DomainSummary> }>();
+    type HierarchySummary = ReturnType<typeof calculateCategoryHierarchySummaries>[number];
+    const result = new Map<string, { items: Map<string, Contribution>; domains: Map<string, DomainSummary>; hierarchy: Map<string, HierarchySummary> }>();
     if (!detail || classSection !== "record") return result;
     const grouped = new Map<string, Assessment[]>();
     for (const item of detail.assessments) {
@@ -2551,9 +2553,14 @@ export default function Portal({ user, initialPage = "overview", initialClassId 
           scores: lookup?.has(item.id) ? [lookup.get(item.id)!] : []
         }))
       })));
+      const hierarchy = calculateCategoryHierarchySummaries(
+        detail.categories.map(category => ({ id: category.id, parentId: category.parentId, weight: category.weight })),
+        breakdown
+      );
       result.set(enrollment.id, {
         items: new Map(breakdown.items.map(item => [item.categoryId, item])),
-        domains: new Map(breakdown.domains.map(item => [item.categoryId, item]))
+        domains: new Map(breakdown.domains.map(item => [item.categoryId, item])),
+        hierarchy: new Map(hierarchy.map(item => [item.categoryId, item]))
       });
     }
     return result;
@@ -2625,14 +2632,23 @@ export default function Portal({ user, initialPage = "overview", initialClassId 
   // never which recorded scores contribute to final grades or exports.
   const scorebookAssessments = useMemo(() => scorebookGroups.flatMap(group => group.items), [scorebookGroups]);
   const scorebookPages = useMemo(() => buildWorkbookPages(
-    scorebookGroups.flatMap(group => group.subcategories.map(category => ({
-      id: category.id,
-      label: category.name,
-      parentId: group.parent.id,
-      assessmentIds: group.items.filter(item => item.categoryId === category.id).map(item => item.id)
-    }))),
+    scorebookGroups.flatMap(group => group.subcategories.map(category => {
+      const summaryCategoryIds: string[] = [];
+      let parentId = category.parentId;
+      while (parentId && parentId !== group.parent.id) {
+        summaryCategoryIds.unshift(parentId);
+        parentId = detail?.categories.find(item => item.id === parentId)?.parentId ?? null;
+      }
+      return {
+        id: category.id,
+        label: category.name,
+        parentId: group.parent.id,
+        summaryCategoryIds,
+        assessmentIds: group.items.filter(item => item.categoryId === category.id).map(item => item.id)
+      };
+    })),
     scorebookWidth
-  ), [scorebookGroups, scorebookWidth]);
+  ), [detail?.categories, scorebookGroups, scorebookWidth]);
   const currentScorebookPage = Math.min(scorebookPage, Math.max(0, scorebookPages.length - 1));
   const scorebookDisplayGroups = useMemo(() => {
     if (scorebookView === "all") return scorebookGroups;
@@ -2647,14 +2663,54 @@ export default function Portal({ user, initialPage = "overview", initialClassId 
   }, [scorebookGroups, scorebookPages, currentScorebookPage, scorebookView]);
   const scorebookVisibleAssessments = useMemo(() => scorebookDisplayGroups.flatMap(group => group.items), [scorebookDisplayGroups]);
   const scorebookVisibleCategories = useMemo(() => scorebookDisplayGroups.flatMap(group => group.subcategories), [scorebookDisplayGroups]);
-  const scorebookDisplayColumns = useMemo(() => scorebookDisplayGroups.flatMap(group => [
-    ...group.subcategories.flatMap(category => [
-      ...group.items.filter(item => item.categoryId === category.id).map(item => ({ kind: "assessment" as const, category, item })),
-      { kind: "equivalent" as const, category }
-    ]),
-    { kind: "domain-total" as const, category: group.parent },
-    { kind: "domain-weighted" as const, category: group.parent }
-  ]), [scorebookDisplayGroups]);
+  const scorebookDisplayColumns = useMemo(() => scorebookDisplayGroups.flatMap(group => {
+    if (!detail) return [];
+    const includedIds = new Set<string>();
+    for (const leaf of group.subcategories) {
+      let current: Category | undefined = leaf;
+      const visited = new Set<string>();
+      while (current && current.id !== group.parent.id && !visited.has(current.id)) {
+        visited.add(current.id);
+        includedIds.add(current.id);
+        current = current.parentId ? detail.categories.find(item => item.id === current?.parentId) : undefined;
+      }
+    }
+    const appendCategory = (category: Category): Array<
+      | { kind: "assessment"; category: Category; item: Assessment }
+      | { kind: "category-total" | "equivalent" | "nested-total" | "nested-equivalent"; category: Category }
+    > => {
+      const children = detail.categories.filter(item => item.parentId === category.id && includedIds.has(item.id))
+        .slice().sort((a, b) => a.sortOrder - b.sortOrder);
+      if (children.length) {
+        const descendantColumns = children.flatMap(appendCategory);
+        if (category.id === group.parent.id || !descendantColumns.length) return descendantColumns;
+        return [
+          ...descendantColumns,
+          { kind: "nested-total" as const, category },
+          { kind: "nested-equivalent" as const, category }
+        ];
+      }
+      if (!group.subcategories.some(item => item.id === category.id)) return [];
+      return [
+        ...group.items.filter(item => item.categoryId === category.id).map(item => ({ kind: "assessment" as const, category, item })),
+        { kind: "category-total" as const, category },
+        { kind: "equivalent" as const, category }
+      ];
+    };
+    const rootChildren = detail.categories.filter(item => item.parentId === group.parent.id && includedIds.has(item.id))
+      .slice().sort((a, b) => a.sortOrder - b.sortOrder);
+    const rootDirectColumns = group.subcategories.some(item => item.id === group.parent.id) ? [
+      ...group.items.filter(item => item.categoryId === group.parent.id).map(item => ({ kind: "assessment" as const, category: group.parent, item })),
+      { kind: "category-total" as const, category: group.parent },
+      { kind: "equivalent" as const, category: group.parent }
+    ] : [];
+    return [
+      ...rootDirectColumns,
+      ...rootChildren.flatMap(appendCategory),
+      { kind: "domain-total" as const, category: group.parent },
+      { kind: "domain-weighted" as const, category: group.parent }
+    ];
+  }), [detail, scorebookDisplayGroups]);
   const scorebookColumnWidths = workbookWidths(scorebookWidth);
   const scorebookTableMinWidth = scorebookColumnWidths.student + scorebookColumnWidths.attendance +
     scorebookColumnWidths.total + scorebookColumnWidths.final + scorebookColumnWidths.remark +
@@ -3076,14 +3132,18 @@ export default function Portal({ user, initialPage = "overview", initialClassId 
      if (cell.kind === "spacer") return <th className="score-sheet-subcategory-placeholder" key={"placeholder-" + cell.categoryId} colSpan={cell.colSpan} rowSpan={cell.rowSpan} aria-hidden="true"/>;
      const category = detail.categories.find(item => item.id === cell.categoryId);
      if (!category) return null;
+     if (cell.kind === "category-total") return <th className="score-sheet-category-subtotal score-sheet-domain-total" scope="col" key={"category-total-" + category.id} colSpan={cell.colSpan} rowSpan={cell.rowSpan} title={category.name + " total raw percentage before its allocated weight"}>Total Raw<small>Raw equivalent %</small></th>;
+     if (cell.kind === "nested-total") return <th className="score-sheet-category-subtotal score-sheet-domain-total" scope="col" key={"nested-total-" + category.id} colSpan={cell.colSpan} rowSpan={cell.rowSpan} title={category.name + " consolidated Total Raw before its allocated weight"}>Total Raw<small>Raw equivalent %</small></th>;
+     if (cell.kind === "nested-equivalent") return <th className="score-sheet-category-subtotal score-sheet-domain-weighted" scope="col" key={"nested-equivalent-" + category.id} colSpan={cell.colSpan} rowSpan={cell.rowSpan} title={category.name + " equivalent after applying its allocated weight"}>Equivalent<small>{category.weight.toFixed(2)}% allocation</small></th>;
      if (cell.kind === "domain-total") return <th className="score-sheet-category-subtotal score-sheet-domain-total score-sheet-domain-summary-head" scope="col" key={"domain-total-" + category.id} colSpan={cell.colSpan} rowSpan={cell.rowSpan} title={category.name + " raw equivalent on a 100% scale"}>{/lecture/i.test(category.name) ? "Total" : "TOTAL"}<small>Raw equivalent %</small></th>;
-     if (cell.kind === "domain-weighted") return <th className="score-sheet-category-subtotal score-sheet-domain-weighted score-sheet-domain-summary-head" scope="col" key={"domain-weighted-" + category.id} colSpan={cell.colSpan} rowSpan={cell.rowSpan} title={category.name + " contribution after applying its course weight"}>Weighted<small>{category.weight.toFixed(2)}% of course</small></th>;
+     if (cell.kind === "domain-weighted") return <th className="score-sheet-category-subtotal score-sheet-domain-weighted score-sheet-domain-summary-head" scope="col" key={"domain-weighted-" + category.id} colSpan={cell.colSpan} rowSpan={cell.rowSpan} title={category.name + " contribution after applying its course weight"}>Equivalent<small>{category.weight.toFixed(2)}% of course</small></th>;
      return <th className="score-sheet-subcategory" scope="colgroup" key={category.id} colSpan={cell.colSpan} rowSpan={cell.rowSpan}><span title={category.name}>{scoreSheetCategoryLabel(category.name)}</span><small>{categoryWeightLabel(category,detail.categories)}</small></th>;
    })}</tr>)}
    {scorebookDisplayColumns.length > 0 && <tr>{scorebookHeaderRows.bottomColumnIndexes.map(columnIndex => {
      const column = scorebookDisplayColumns[columnIndex];
      if (!column) return null;
      if (column.kind === "assessment") return <th className="score-sheet-assessment" scope="col" key={column.item.id} title={column.item.title + " · Perfect score " + column.item.maxScore + (column.item.dueDate ? " · " + new Date(column.item.dueDate).toLocaleDateString() : "")}><span>{column.item.title}</span><small>Max {column.item.maxScore}</small></th>;
+     if (column.kind === "category-total") return <th className="score-sheet-category-subtotal score-sheet-domain-total" scope="col" key={column.category.id + "-category-total"} title={column.category.name + " total raw percentage before its allocated weight"}>Total Raw<small>Raw equivalent %</small></th>;
      if (column.kind === "equivalent") return <th className="score-sheet-category-subtotal score-sheet-equiv-head" scope="col" key={column.category.id + "-equivalent"} title={column.category.name + " · Weighted equivalent: " + categoryWeightLabel(column.category,detail.categories) + " maximum"}>
        Equivalent<small>{column.category.weight.toFixed(2)}% max</small>
      </th>;
@@ -3091,7 +3151,7 @@ export default function Portal({ user, initialPage = "overview", initialClassId 
        {/lecture/i.test(column.category.name) ? "Total" : "TOTAL"}<small>Raw equivalent %</small>
      </th>;
      return <th className="score-sheet-category-subtotal score-sheet-domain-weighted" scope="col" key={column.category.id + "-domain-weighted"} title={column.category.name + " contribution after applying its course weight"}>
-       Weighted<small>{column.category.weight.toFixed(2)}% of course</small>
+       Equivalent<small>{column.category.weight.toFixed(2)}% of course</small>
      </th>;
    })}</tr>}
 </thead><tbody>{filteredEnrollments.map((enrollment,index)=>{
@@ -3103,7 +3163,16 @@ export default function Portal({ user, initialPage = "overview", initialClassId 
               const courseWeights = recordContributionsByEnrollment.get(enrollment.id)!;
               return <Fragment key={enrollment.id}><tr><td className="score-sheet-student"><div><b>{index+1}. {enrollment.studentName}</b></div></td><td className="score-sheet-attendance-summary" title={`Present ${attendance.present} · Absent ${attendance.absent} · Excused ${attendance.excused}`}>{attendance.percent===null?<PendingGradeDash />:`${attendance.percent.toFixed(2)}%`}</td>{scorebookDisplayColumns.map(column=>{
                 if (column.kind === "assessment") { const item=column.item; const score=scoresByEnrollment.get(enrollment.id)?.get(item.id); return <td className="score-sheet-score" key={item.id}><div className="score-sheet-entry"><input key={`${item.id}-${enrollment.id}-${score?.points??""}`} className="score-sheet-input" aria-label={`${enrollment.studentName} — ${item.title} score`} type="number" min="0" max={item.maxScore} step="0.01" defaultValue={score?.points??""} disabled={detail.gradeStatus==="VERIFIED"} onBlur={event=>{if(String(score?.points??"")!==event.target.value)saveScore(enrollment.id,item.id,event.target.value,score?.remark??null)}}/><select className="score-sheet-status" aria-label={`${enrollment.studentName} — ${item.title} status`} title={`${enrollment.studentName}: ${item.title} status`} value={scoreQuickCode(score?.remark)} onChange={event=>saveScore(enrollment.id,item.id,"",scoreRemarkFromQuickCode(event.target.value))} disabled={busy||detail.gradeStatus==="VERIFIED"}><option value="">—</option><option value="EX">EX</option><option value="AB">AB</option><option value="DNS">DNS</option></select></div></td>; }
-                if (column.kind === "equivalent") { const contribution=courseWeights.items.get(column.category.id); return <td className="score-sheet-category-equivalent" key={`${column.category.id}-equivalent`} title={contribution?.earnedWithinRoot == null ? "No weighted equivalent available" : `${contribution.percent?.toFixed(2)}% raw equivalent × ${contribution.withinRootWeight.toFixed(2)}% within ${rootCategory(column.category, detail.categories).name} = ${contribution.earnedWithinRoot.toFixed(2)}%`}>{contribution?.earnedWithinRoot == null ? <PendingGradeDash /> : `${contribution.earnedWithinRoot.toFixed(2)}%`}</td>; }
+                if (column.kind === "category-total" || column.kind === "equivalent") {
+                  const contribution=courseWeights.items.get(column.category.id);
+                  const value=column.kind === "category-total" ? contribution?.percent : contribution?.earnedWithinRoot;
+                  return <td className={`score-sheet-category-equivalent ${column.kind === "category-total" ? "score-sheet-domain-total" : "score-sheet-equiv-head"}`} key={`${column.category.id}-${column.kind}`} title={value == null ? "No category calculation available" : column.kind === "category-total" ? `${column.category.name} Total Raw: ${value.toFixed(2)}% before its allocated weight` : `${contribution?.percent?.toFixed(2)}% Total Raw × ${contribution?.withinRootWeight.toFixed(2)}% within ${rootCategory(column.category, detail.categories).name} = ${value.toFixed(2)}%`}>{value == null ? <PendingGradeDash /> : `${value.toFixed(2)}%`}</td>;
+                }
+                if (column.kind === "nested-total" || column.kind === "nested-equivalent") {
+                  const summary=courseWeights.hierarchy.get(column.category.id);
+                  const value=column.kind === "nested-total" ? summary?.rawEquivalentPercent : summary?.weightedEquivalent;
+                  return <td className={`score-sheet-category-equivalent ${column.kind === "nested-total" ? "score-sheet-domain-total" : "score-sheet-domain-weighted"}`} key={`${column.category.id}-${column.kind}`} title={value == null ? "No nested category calculation available" : column.kind === "nested-total" ? `${column.category.name} Total Raw: ${value.toFixed(2)}%` : `${column.category.name} equivalent: ${value.toFixed(2)}% from its ${summary?.weight.toFixed(2)}% allocation`}>{value == null ? <PendingGradeDash /> : `${value.toFixed(2)}%`}</td>;
+                }
                 const domain=courseWeights.domains.get(column.category.id);
                 const value=column.kind === "domain-total" ? domain?.rawEquivalentPercent : domain?.parentWeightedScore;
                 return <td className={`score-sheet-category-equivalent ${column.kind === "domain-total" ? "score-sheet-domain-total" : "score-sheet-domain-weighted"}`} key={`${column.category.id}-${column.kind}`} title={value == null ? "No domain summary available" : column.kind === "domain-total" ? `${column.category.name} raw equivalent: ${value.toFixed(2)}%` : `${column.category.name} weighted course contribution: ${value.toFixed(2)}% of course`}>{value == null ? <PendingGradeDash /> : `${value.toFixed(2)}%`}</td>;
@@ -3136,20 +3205,26 @@ export default function Portal({ user, initialPage = "overview", initialClassId 
           </section>}
           {classSection === "analytics" && <section className="class-analytics"><div className="surface analytics-heading"><span className="eyebrow">CLASS INSIGHTS</span><h2>{detail.code} performance</h2><p className="muted">{detail.title} · {detail.term} {detail.academicYear}. INC, NP, and DROPPED records are excluded from numeric averages.</p></div><div className="analytics-stat-grid"><article className="surface analytics-stat"><small>CLASS AVERAGE</small><strong>{analytics.average == null ? "—" : analytics.average.toFixed(2)+"%"}</strong><span>{analytics.graded.length} scored students</span></article><article className="surface analytics-stat"><small>PASSING</small><strong>{analytics.passing}</strong><span>75% and above</span></article><article className="surface analytics-stat analytics-warning"><small>AT RISK</small><strong>{analytics.atRisk}</strong><span>60%–74.99%</span></article><article className="surface analytics-stat analytics-danger"><small>BELOW 60%</small><strong>{analytics.failing}</strong><span>Needs follow-up</span></article><article className="surface analytics-stat analytics-danger"><small>ATTENDANCE DANGER OF FAILING</small><strong>{analytics.attendanceDanger}</strong><span>More than 20% absent days</span></article></div><div className="analytics-panels"><section className="surface analytics-panel"><h3>Grade distribution</h3><p className="muted">Current computed course percentages.</p>{analytics.bands.map(band=><div className="distribution-row" key={band.label}><span>{band.label}</span><div className="progress"><div className="progress-bar" style={{width:analytics.graded.length ? (band.count/analytics.graded.length*100)+"%" : "0%"}}/></div><b>{band.count}</b></div>)}</section><section className="surface analytics-panel"><h3>Leading students</h3><p className="muted">Highest computed percentages.</p>{analytics.graded.length ? [...analytics.graded].sort((a,b)=>(b.finalPercent??0)-(a.finalPercent??0)).slice(0,5).map((student,index)=><div className="leader-row" key={student.id}><span>{index+1}</span><b>{student.studentName}</b><strong>{student.finalPercent?.toFixed(2)}%</strong></div>) : <div className="inline-empty">Scores will appear here after they are entered.</div>}</section><section className="surface analytics-panel analytics-risk-list"><h3>Students to review</h3><p className="muted">Students below the 75% passing threshold.</p>{analytics.graded.filter(student=>(student.finalPercent??0)<75).sort((a,b)=>(a.finalPercent??0)-(b.finalPercent??0)).map(student=><div className="leader-row" key={student.id}><span className="risk-dot">!</span><b>{student.studentName}</b><strong>{student.finalPercent?.toFixed(2)}%</strong></div>)}{!analytics.graded.some(student=>(student.finalPercent??0)<75)&&<div className="inline-empty">No scored students are currently below 75%.</div>}</section></div></section>}
           {classSection === "final" && <section id="class-section-final" className="surface final-grades-page"><span className="print-only">{detail.code}: {detail.title} · {detail.term} {detail.academicYear}</span><div className="section-heading"><div><span className="eyebrow">GRADE SUBMISSION</span><h2>Final grades</h2><p className="muted">Review and submit provisional results. After official school-record submission, confirm the Registrar status.</p></div><div className="final-grade-tools"><button className="btn btn-outline-secondary" onClick={()=>{setComponentDraft(gradeSheetComponents.map(item=>({...item})));setComponentEditorOpen(true);}}>Edit Record Scores Columns</button><details className="iso-export-menu generic-export-menu"><summary className="btn btn-outline-primary" onClick={event => { if (!ensureGenericHeaderConfigured()) event.preventDefault(); }}>Export / Save Generic Grading Sheet <span aria-hidden="true">▾</span></summary><div className="iso-export-options" role="group" aria-label="Generic grading sheet export formats"><button type="button" className="iso-export-option" onClick={event => { printFinalGradesPdf("generic"); event.currentTarget.closest("details")?.removeAttribute("open"); }}><span className="iso-export-option-icon pdf" aria-hidden="true">PDF</span><span><strong>Save / Print Generic PDF</strong><small>Print-ready grading sheet</small></span></button><button type="button" className="iso-export-option" onClick={() => { void exportGrades(); }} disabled={gradeExcelExporting !== null} aria-busy={gradeExcelExporting === "generic"}><span className="iso-export-option-icon xlsx" aria-hidden="true">XLSX</span><span><strong>{gradeExcelExporting === "generic" ? <><span className="spinner-border spinner-border-sm me-2" aria-hidden="true"/>Generating Excel file…</> : "Download Generic Excel Sheet"}</strong><small>{gradeExcelExporting === "generic" ? "Building workbook and preparing download" : "Editable spreadsheet"}</small></span></button></div></details><details className="iso-export-menu"><summary className="btn btn-outline-primary" onClick={event => { if (!ensureIsoHeaderConfigured()) event.preventDefault(); }}>Export / Save ISO Grading Sheet <span aria-hidden="true">▾</span></summary><div className="iso-export-options" role="group" aria-label="ISO grading sheet export formats"><button type="button" className="iso-export-option" onClick={event => { printFinalGradesPdf("iso"); event.currentTarget.closest("details")?.removeAttribute("open"); }}><span className="iso-export-option-icon pdf" aria-hidden="true">PDF</span><span><strong>Save / Print ISO PDF</strong><small>Print-ready official record</small></span></button><button type="button" className="iso-export-option" onClick={() => { void exportIsoGradesExcel(); }} disabled={gradeExcelExporting !== null} aria-busy={gradeExcelExporting === "iso"}><span className="iso-export-option-icon xlsx" aria-hidden="true">XLSX</span><span><strong>{gradeExcelExporting === "iso" ? <><span className="spinner-border spinner-border-sm me-2" aria-hidden="true"/>Preparing download…</> : "Download ISO Excel Sheet"}</strong><small>{gradeExcelExporting === "iso" ? "Generating workbook and preparing download" : "Editable spreadsheet"}</small></span></button></div></details>{detail.gradeStatus !== "DRAFT" && <button className="btn btn-outline-danger" onClick={recallSubmittedGrades} disabled={busy}>Recall grades</button>}{detail.gradeStatus === "VERIFIED" && <button className="btn btn-primary" onClick={emailVerifiedGrades} disabled={busy}>✉ Retry student notices</button>}</div></div>{componentEditorOpen && <div className="modal-backdrop-custom" onMouseDown={event=>{if(event.target===event.currentTarget&&componentSaving===null)setComponentEditorOpen(false);}}><div className="modal-card component-editor-modal" role="dialog" aria-modal="true" aria-labelledby="component-editor-title" aria-busy={componentSaving!==null}><button className="modal-x" onClick={()=>setComponentEditorOpen(false)} disabled={componentSaving!==null} aria-label="Close Edit Record Scores Columns">×</button><span className="eyebrow">FINAL GRADES WORKSPACE COLUMNS</span><h2 id="component-editor-title">Edit Record Scores Columns</h2><p className="muted">Choose the components displayed in this Final Grades workspace. The same selected components are used by the existing Generic and ISO grading-sheet exports. Weights are display-only and never change grade calculations.</p><div className="component-editor-summary d-flex flex-wrap justify-content-between gap-2 border rounded-3 p-2 mb-3" role="status" aria-live="polite"><span><strong>{componentDraft.length}</strong> component columns selected</span><span className="muted">Display layout only · Grade calculations are unchanged</span></div>{componentDraft.map((item,index)=><div className="row g-2 align-items-center mb-2" key={item.name}><div className="col"><label className="form-label">Component {index+1}</label><input className="form-control" value={item.name} readOnly/></div><div className="col-4"><label className="form-label">Grading Setup weight</label><div className="form-control bg-light">{item.percentage.toFixed(2)}%</div></div><div className="col-auto"><button type="button" className="btn btn-outline-danger btn-sm" onClick={()=>setComponentDraft(current=>current.filter(value=>value.name!==item.name))} aria-label={"Remove "+item.name}>Remove</button></div></div>)}{componentDraft.length===0 && <div className="inline-empty" role="status">No components selected. Add a category or subcategory below to build this grading-sheet layout.</div>}<div className="d-flex flex-wrap gap-2 align-items-end border-top mt-3 pt-3"><label className="form-label flex-grow-1">Add category or subcategory from Grading Setup<select className="form-select" value="" onChange={event=>{const category=detail?.categories.find(value=>value.id===event.target.value);if(category){const component={name:categoryPath(category,detail?.categories||[]),percentage:Number(localCategoryWeight(category).toFixed(2))};setComponentDraft(current=>current.some(item=>item.name.toLocaleLowerCase()===component.name.toLocaleLowerCase())?current:[...current,component]);}}}><option value="">Choose a category or subcategory…</option>{orderedCategoryTree(detail.categories).filter(category=>categoryHasGradingAssessments(category,detail.categories,detail.assessments)&&!componentDraft.some(item=>item.name.toLocaleLowerCase()===categoryPath(category,detail.categories).toLocaleLowerCase())).map(category=><option key={category.id} value={category.id}>{categoryPath(category,detail.categories)} · {localCategoryWeight(category).toFixed(2)}%</option>)}</select></label><b>Selected weight: {componentDraft.reduce((sum,item)=>sum+Number(item.percentage||0),0).toFixed(2)}%</b></div><div className="d-flex flex-wrap justify-content-end gap-2 mt-3"><button className="btn btn-outline-secondary" onClick={()=>setComponentEditorOpen(false)} disabled={componentSaving!==null}>Cancel</button><button className="btn btn-outline-primary" onClick={saveComponentsAsDefault} disabled={busy||componentSaving!==null||componentDraft.length===0} aria-busy={componentSaving==="default"}>{componentSaving==="default"?<><span className="spinner-border spinner-border-sm me-2" aria-hidden="true"/>Saving default…</>:"Save as My Default"}</button><button className="btn btn-primary" onClick={saveComponentsForClass} disabled={busy||componentSaving!==null||!detail||componentDraft.length===0} aria-busy={componentSaving==="class"}>{componentSaving==="class"?<><span className="spinner-border spinner-border-sm me-2" aria-hidden="true"/>Saving class…</>:"Save for This Class"}</button></div></div></div>}<div className={`grade-notice ${detail.gradeStatus === "VERIFIED" ? "final" : detail.gradeStatus === "SUBMITTED" ? "provisional" : "draft"}`}>{detail.gradeStatus === "VERIFIED" ? "The teacher confirmed official submission to the Registrar. This record is final and locked until recalled for correction." : detail.gradeStatus === "SUBMITTED" ? `Submitted ${detail.submittedAt ? new Date(detail.submittedAt).toLocaleString() : ""}. Student visibility is controlled separately; visible grades remain provisional until the teacher confirms submission to the Registrar.` : detail.isPublished ? "This grade record is a draft but student viewing is enabled. Grades have not been submitted or verified to the Registrar and may change." : "This class record is still a draft and is hidden from students."}</div>{submissionProblems.length>0 && detail.gradeStatus!=="VERIFIED" && <div className="alert alert-warning py-2"><b>Before submission:</b><ul className="mb-0 mt-1">{submissionProblems.map(problem=><li key={problem}>{problem}</li>)}</ul></div>}<div className="final-grades-summary"><span>Overall weights <b>{detail.categories.filter(c=>!c.parentId).reduce((sum,c)=>sum+c.weight,0).toFixed(2)}%</b></span><span>Students <b>{detail.enrollments.length}</b></span><span>Assessment items <b>{detail.assessments.length}</b></span></div><div className="table-scroll" role="region" aria-label="Final grades table" tabIndex={0}>
-              <table className="grade-submission-table w-full table-fixed border-collapse shrink-0" style={{ minWidth: `${60 + 230 + activeGradeSheetComponents.length * 160 + 104 + 96 + 196}px` }}>
+              <table className="grade-submission-table w-full table-fixed border-collapse shrink-0" style={{ minWidth: `${60 + 230 + activeGradeSheetComponents.length * 220 + 104 + 96 + 196}px` }}>
                 <colgroup>
                   <col style={{ width: "60px" }} /><col style={{ width: "230px" }} />
-                  {activeGradeSheetComponents.map((component, index) => <col key={`${component.name}-${index}`} style={{ width: "160px" }} />)}
+                  {activeGradeSheetComponents.map((component, index) => <Fragment key={`${component.name}-${index}`}><col style={{ width: "108px" }} /><col style={{ width: "112px" }} /></Fragment>)}
                   <col style={{ width: "104px" }} /><col style={{ width: "96px" }} /><col style={{ width: "196px" }} />
                 </colgroup>
                 <thead>
                   <tr>
                     <th scope="col" className="px-2 py-2 text-center text-xs font-semibold text-gray-700 border-b border-gray-200">NO.</th>
                     <th scope="col" className="px-3 py-2 text-left text-xs font-semibold text-gray-700 border-b border-gray-200">NAME OF STUDENTS</th>
-                    {activeGradeSheetComponents.map((component, index) => <th key={`${component.name}-${index}`} scope="col" className="grade-sheet-component-heading px-2 py-2 text-center text-xs font-semibold border-b border-gray-200">
-                      <span>{gradeSheetComponentHeaderLabel(component.name).toLocaleUpperCase()}</span>
-                      <small className="grade-sheet-component-weight">{` ${component.percentage.toFixed(2)}%`}</small>
-                    </th>)}
+                    {activeGradeSheetComponents.map((component, index) => <Fragment key={`${component.name}-${index}`}>
+                      <th scope="col" className="grade-sheet-component-heading px-2 py-2 text-center text-xs font-semibold border-b border-gray-200">
+                        <span>{gradeSheetComponentHeaderLabel(component.name).toLocaleUpperCase()}</span>
+                        <small className="grade-sheet-component-weight">Total Raw</small>
+                      </th>
+                      <th scope="col" className="grade-sheet-component-heading px-2 py-2 text-center text-xs font-semibold border-b border-gray-200">
+                        <span>{gradeSheetComponentHeaderLabel(component.name).toLocaleUpperCase()}</span>
+                        <small className="grade-sheet-component-weight">{`Equivalent (${component.percentage.toFixed(2)}%)`}</small>
+                      </th>
+                    </Fragment>)}
                     <th scope="col" className="px-2 py-2 text-center text-xs font-semibold text-gray-700 border-b border-gray-200">TG</th>
                     <th scope="col" className="px-2 py-2 text-center text-xs font-semibold text-gray-700 border-b border-gray-200">FG</th>
                     <th scope="col" className="px-2 py-2 text-center text-xs font-semibold text-gray-700 border-b border-gray-200">REMARKS</th>
@@ -3170,10 +3245,11 @@ export default function Portal({ user, initialPage = "overview", initialClassId 
                       <td className={numericCellClass}>{studentIndex + 1}</td>
                       <td className="grade-sheet-student-cell px-3 py-2 text-left text-xs align-middle border-b border-gray-100">{en.studentName.toLocaleUpperCase()}</td>
                       {activeGradeSheetComponents.map((component, componentIndex) => {
-                        const contribution = gradeSheetComponentContribution(detail, en, component);
-                        return <td key={`${component.name}-${componentIndex}`} className={numericCellClass}>
-                          {contribution == null ? <PendingGradeDash /> : contribution.toFixed(2)}
-                        </td>;
+                        const summary = gradeSheetComponentSummary(detail, en, component);
+                        return <Fragment key={`${component.name}-${componentIndex}`}>
+                          <td className={numericCellClass}>{summary.rawEquivalentPercent == null ? <PendingGradeDash /> : summary.rawEquivalentPercent.toFixed(2) + "%"}</td>
+                          <td className={numericCellClass}>{summary.parentWeightedScore == null ? <PendingGradeDash /> : summary.parentWeightedScore.toFixed(2)}</td>
+                        </Fragment>;
                       })}
                       <td className={numericCellClass}>{suppressNumericGrade ? "" : total == null ? <PendingGradeDash /> : total.toFixed(1)}</td>
                       <td className={numericCellClass}>{suppressNumericGrade ? "" : en.finalGradeOverride || band?.finalGrade || <PendingGradeDash />}</td>
@@ -3463,11 +3539,11 @@ export default function Portal({ user, initialPage = "overview", initialClassId 
           </div>
         </div>
         <table className="print-grade-table generic-print-grade-table">
-          <thead><tr><th aria-label="Sequence number"></th><th>NAME OF STUDENTS</th>{activeGradeSheetComponents.map((component,index)=><th key={index}>{component.name.toLocaleUpperCase()}<small>{component.percentage.toFixed(2)}%</small></th>)}<th>TOTAL GRADE</th><th>FINAL GRADE</th><th>REMARKS</th></tr></thead>
+          <thead><tr><th aria-label="Sequence number"></th><th>NAME OF STUDENTS</th>{activeGradeSheetComponents.map((component,index)=><Fragment key={index}><th>{component.name.toLocaleUpperCase()}<small>Total Raw</small></th><th>{component.name.toLocaleUpperCase()}<small>Equivalent ({component.percentage.toFixed(2)}%)</small></th></Fragment>)}<th>TOTAL GRADE</th><th>FINAL GRADE</th><th>REMARKS</th></tr></thead>
           <tbody>{detail.enrollments.map((enrollment,index)=>{
             const band = findEquivalentBand(enrollment.finalPercent, detail.gradeBands);
             const special = isNumericGradeSuppressedRemark(enrollment.remarks);
-            return <tr key={enrollment.id}><td>{index+1}.</td><td>{enrollment.studentName.toLocaleUpperCase()}</td>{activeGradeSheetComponents.map((component,componentIndex)=>{const contribution=gradeSheetComponentContribution(detail,enrollment,component);return <td key={componentIndex}>{contribution===null?"":contribution.toFixed(2)}</td>;})}<td>{special||enrollment.finalPercent===null?"":enrollment.finalPercent.toFixed(1)+"%"}</td><td>{special?"":enrollment.finalGradeOverride||band?.finalGrade||""}</td><td>{enrollment.remarks||band?.remarks||""}</td></tr>;
+            return <tr key={enrollment.id}><td>{index+1}.</td><td>{enrollment.studentName.toLocaleUpperCase()}</td>{activeGradeSheetComponents.map((component,componentIndex)=>{const summary=gradeSheetComponentSummary(detail,enrollment,component);return <Fragment key={componentIndex}><td>{special||summary.rawEquivalentPercent===null?"":summary.rawEquivalentPercent.toFixed(2)+"%"}</td><td>{special||summary.parentWeightedScore===null?"":summary.parentWeightedScore.toFixed(2)}</td></Fragment>;})}<td>{special||enrollment.finalPercent===null?"":enrollment.finalPercent.toFixed(1)+"%"}</td><td>{special?"":enrollment.finalGradeOverride||band?.finalGrade||""}</td><td>{enrollment.remarks||band?.remarks||""}</td></tr>;
           })}</tbody>
         </table>
         <div className="print-signatures">

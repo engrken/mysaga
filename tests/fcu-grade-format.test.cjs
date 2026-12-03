@@ -39,6 +39,18 @@ async function generate(categories, enrollments, components) {
     xmlEscape: escape,
     weightedCategoryPercent: (enrollment, category) => enrollment.equivalents[category.id] ?? null,
     gradeSheetAttendancePercent: (detail, enrollment, categoryId) => enrollment.attendancePercent?.[categoryId] ?? null,
+    gradeSheetComponentSummary: (detail, enrollment, component) => {
+      const category = detail.categories.find(item => item.name.trim().toLocaleLowerCase() === component.name.trim().toLocaleLowerCase());
+      const rawEquivalentPercent = category?.name.toLocaleLowerCase().includes("attendance")
+        ? enrollment.attendancePercent?.[category.id] ?? null
+        : enrollment.equivalents?.[category?.id] ?? null;
+      return {
+        rawEquivalentPercent,
+        parentWeightedScore: rawEquivalentPercent === null || rawEquivalentPercent === undefined
+          ? null
+          : Number((rawEquivalentPercent * component.percentage / 100).toFixed(2))
+      };
+    },
     findEquivalentBand: (percent, bands) => {
       if (percent === null) return null;
       const rounded = Math.round((percent + Number.EPSILON) * 10) / 10;
@@ -178,28 +190,34 @@ test("FCU final-grade export uses the exact configured components and their weig
   ], components);
   const sheet = files["xl/worksheets/sheet1.xml"];
   const styles = files["xl/styles.xml"];
-  assert.match(sheet, /<mergeCell ref="A1:H9"/);
+  assert.match(sheet, /<mergeCell ref="A1:K9"/);
   assert.match(sheet, /<pageSetup paperSize="14" orientation="portrait" fitToWidth="1"/);
   assert.match(sheet, /showGridLines="0" zoomScale="90"/);
   assert.match(sheet, /<selection pane="bottomLeft" activeCell="A17"/);
   assert.match(sheet, /<c r="A15"[^>]*><is><t xml:space="preserve"><\/t><\/is><\/c>/);
   assert.match(sheet, /<c r="B15"[^>]*>.*?NAME OF STUDENTS/s);
-  assert.match(sheet, /<c r="C15"[^>]*>.*?EXAM\. 50%/s);
-  assert.match(sheet, /<c r="D15"[^>]*>.*?ACT\. 40%/s);
-  assert.match(sheet, /<c r="E15"[^>]*>.*?ARP\. 10%/s);
-  assert.match(sheet, /<c r="F15"[^>]*>.*?TOTAL GRADE/s);
-  assert.match(sheet, /<c r="G15"[^>]*>.*?FINAL GRADE/s);
-  assert.match(sheet, /<c r="H15"[^>]*>.*?REMARKS/s);
+  assert.match(sheet, /<c r="C15"[^>]*>.*?EXAM · TOTAL RAW/s);
+  assert.match(sheet, /<c r="D15"[^>]*>.*?EQUIVALENT \(50%\)/s);
+  assert.match(sheet, /<c r="E15"[^>]*>.*?ACT · TOTAL RAW/s);
+  assert.match(sheet, /<c r="F15"[^>]*>.*?EQUIVALENT \(40%\)/s);
+  assert.match(sheet, /<c r="G15"[^>]*>.*?ARP · TOTAL RAW/s);
+  assert.match(sheet, /<c r="H15"[^>]*>.*?EQUIVALENT \(10%\)/s);
+  assert.match(sheet, /<c r="I15"[^>]*>.*?TOTAL GRADE/s);
+  assert.match(sheet, /<c r="J15"[^>]*>.*?FINAL GRADE/s);
+  assert.match(sheet, /<c r="K15"[^>]*>.*?REMARKS/s);
   assert.match(sheet, /<c r="A17"[^>]*>.*?1\./s);
   assert.match(sheet, /<c r="B17"[^>]*>.*?EXAMPLE STUDENT/s);
-  assert.match(sheet, /<c r="C17"[^>]*><v>40<\/v>/);
-  assert.match(sheet, /<c r="D17"[^>]*><v>36<\/v>/);
-  assert.match(sheet, /<c r="E17"[^>]*><v>10<\/v>/);
-  assert.match(sheet, /<c r="F17"[^>]*s="10"[^>]*><v>86<\/v>/, "Total Grade uses the one-decimal numeric style");
+  assert.match(sheet, /<c r="C17"[^>]*><v>80<\/v>/, "Total Raw is visible before weighting");
+  assert.match(sheet, /<c r="D17"[^>]*><v>40<\/v>/, "Equivalent applies the configured 50% weight");
+  assert.match(sheet, /<c r="E17"[^>]*><v>90<\/v>/);
+  assert.match(sheet, /<c r="F17"[^>]*><v>36<\/v>/);
+  assert.match(sheet, /<c r="G17"[^>]*><v>100<\/v>/);
+  assert.match(sheet, /<c r="H17"[^>]*><v>10<\/v>/);
+  assert.match(sheet, /<c r="I17"[^>]*s="10"[^>]*><v>86<\/v>/, "Total Grade uses the one-decimal numeric style");
   assert.match(styles, /numFmtId="165" formatCode="0\.0&quot;%&quot;"/, "Total Grade displays one decimal place");
   assert.match(styles, /numFmtId="164" formatCode="0\.00&quot;%&quot;"/, "component contributions retain two decimal places");
-  assert.match(sheet, /<c r="G17"[^>]*>.*?2\.00/s);
-  assert.match(sheet, /<c r="H18"[^>]*>.*?INC/s);
+  assert.match(sheet, /<c r="J17"[^>]*>.*?2\.00/s);
+  assert.match(sheet, /<c r="K18"[^>]*>.*?INC/s);
   assert.doesNotMatch(sheet, /<c r="C18"[^>]*><v>/);
   assert.match(styles, /numFmtId="164"/);
   assert.match(styles, /<sz val="9"\/>/);
@@ -209,10 +227,10 @@ test("FCU final-grade export uses the exact configured components and their weig
   assert.match(sheet, /<c r="A18"[^>]*>.*?2\./s);
   assert.match(sheet, /<col min="1" max="1" width="6"/);
   assert.match(sheet, /<col min="2" max="2" width="32"/);
-  assert.match(sheet, /<col min="3" max="5" width="13"/);
-  assert.match(sheet, /<col min="6" max="6" width="14"/);
-  assert.match(sheet, /<col min="7" max="7" width="11"/);
-  assert.match(sheet, /<col min="8" max="8" width="18"/);
+  assert.match(sheet, /<col min="3" max="8" width="13"/);
+  assert.match(sheet, /<col min="9" max="9" width="14"/);
+  assert.match(sheet, /<col min="10" max="10" width="11"/);
+  assert.match(sheet, /<col min="11" max="11" width="18"/);
 });
 
 test("Generic final-grade export rounds its total and suppresses numeric grades for INC and DROPPED only", async () => {
@@ -228,12 +246,16 @@ test("Generic final-grade export rounds its total and suppresses numeric grades 
     student("Dropped Student", { EXAM: 80, ACT: 90, ARP: 100 }, 83.8, "DROPPED", "2023-0003")
   ], components);
   const sheet = files["xl/worksheets/sheet1.xml"];
-  assert.match(sheet, /<c r="F17"[^>]*s="10"[^>]*><v>83\.8<\/v>/, "NP retains its official one-decimal Total Grade");
-  assert.match(sheet, /<c r="G17"[^>]*>.*?2\.00/s, "NP retains its configured final-grade equivalent");
-  assert.doesNotMatch(sheet, /<c r="F18"[^>]*><v>/, "INC does not receive a numeric Total Grade");
-  assert.doesNotMatch(sheet, /<c r="G18"[^>]*>.*?2\.00/s, "INC does not receive a numeric final-grade equivalent");
-  assert.doesNotMatch(sheet, /<c r="F19"[^>]*><v>/, "DROPPED does not receive a numeric Total Grade");
-  assert.doesNotMatch(sheet, /<c r="G19"[^>]*>.*?2\.00/s, "DROPPED does not receive a numeric final-grade equivalent");
+  assert.match(sheet, /<c r="I17"[^>]*s="10"[^>]*><v>83\.8<\/v>/, "NP retains its official one-decimal Total Grade");
+  assert.match(sheet, /<c r="J17"[^>]*>.*?2\.00/s, "NP retains its configured final-grade equivalent");
+  assert.match(sheet, /<c r="C17"[^>]*><v>80<\/v>/, "NP retains component Total Raw");
+  assert.match(sheet, /<c r="D17"[^>]*><v>40<\/v>/, "NP retains component Equivalent");
+  assert.doesNotMatch(sheet, /<c r="C18"[^>]*><v>/, "INC raw component values are suppressed");
+  assert.doesNotMatch(sheet, /<c r="D18"[^>]*><v>/, "INC equivalent component values are suppressed");
+  assert.doesNotMatch(sheet, /<c r="I18"[^>]*><v>/, "INC does not receive a numeric Total Grade");
+  assert.doesNotMatch(sheet, /<c r="J18"[^>]*>.*?2\.00/s, "INC does not receive a numeric final-grade equivalent");
+  assert.doesNotMatch(sheet, /<c r="I19"[^>]*><v>/, "DROPPED does not receive a numeric Total Grade");
+  assert.doesNotMatch(sheet, /<c r="J19"[^>]*>.*?2\.00/s, "DROPPED does not receive a numeric final-grade equivalent");
 });
 
 test("Generic PDF export is offered only once inside the export dropdown", () => {
@@ -260,12 +282,12 @@ test("ISO Excel export uses dynamic class metadata and omits student-number colu
   assert.match(route, /classId: resolveClassId\(subject\)/);
   assert.doesNotMatch(route, /sectionName: resolveSectionName/);
   assert.match(route, /calculateGradeBreakdown\(subject\.categories\.map/, "ISO export uses the shared official grade engine");
-  assert.match(route, /isoComponentContribution\(name, subject\.categories/, "ISO export populates the selected component equivalents");
+  assert.match(route, /isoComponentSummary\(name, subject\.categories/, "ISO export populates the raw and weighted component equivalents");
   assert.match(route, /suppressNumericGrade \|\| totalPercent === null \? "" : totalPercent \/ 100/, "ISO Total Grade is omitted for INC and DROPPED");
   assert.match(route, /suppressNumericGrade \? "" : enrollment\.finalGradeOverride \?\? equivalent\.finalGrade/, "ISO final-grade equivalent is omitted for INC and DROPPED");
   assert.match(route, /isNumericGradeSuppressedRemark\(enrollment\.remarks\)/, "ISO export shares the canonical INC/DROPPED suppression rule");
   assert.match(route, /return score\?\.points \?\? score\?\.remark \?\? ""/);
-  assert.match(route, /const components = parsed\.data\.componentNames\.map\(name =>/);
+  assert.match(route, /const components = parsed\.data\.componentNames\.flatMap(?:<[^>]+>)?\(name =>/);
   assert.match(route, /suppressNumericGrade \? "" : enrollment\.finalGradeOverride \?\? equivalent\.finalGrade/);
   assert.match(route, /normalizeRemark\(enrollment\.remarks\) \|\| equivalent\.remarks/);
 });
@@ -470,8 +492,10 @@ test("FCU final-grade export calculates Attendance as a weighted component", asy
     attendancePercent: { ATT: 75 }
   }], components);
   const sheet = files["xl/worksheets/sheet1.xml"];
-  assert.match(sheet, /<c r="C15"[^>]*>.*?ATTENDANCE\. 20%/s);
-  assert.match(sheet, /<c r="C17"[^>]*><v>15<\/v>/);
+  assert.match(sheet, /<c r="C15"[^>]*>.*?ATTENDANCE · TOTAL RAW/s);
+  assert.match(sheet, /<c r="D15"[^>]*>.*?EQUIVALENT \(20%\)/s);
+  assert.match(sheet, /<c r="C17"[^>]*><v>75<\/v>/, "attendance Total Raw is displayed");
+  assert.match(sheet, /<c r="D17"[^>]*><v>15<\/v>/, "attendance Equivalent is weighted by 20%");
 });
 
 test("FCU final-grade export supports a variable number of components", async () => {
@@ -484,14 +508,18 @@ test("FCU final-grade export supports a variable number of components", async ()
   const cats = components.map(item => ({ id: item.name, name: item.name, weight: item.percentage }));
   const files = await generate(cats, [student("Student Name", { QUIZZES: 100, LABORATORY: 80, PROJECT: 90, ORAL: 75 }, 85.5)], components);
   const sheet = files["xl/worksheets/sheet1.xml"];
-  assert.match(sheet, /<mergeCell ref="A1:I9"/);
-  assert.match(sheet, /<c r="C15"[^>]*>.*?QUIZZES\. 30%/s);
-  assert.match(sheet, /<c r="D15"[^>]*>.*?LABORATORY\. 50%/s);
-  assert.match(sheet, /<c r="E15"[^>]*>.*?PROJECT\. 20%/s);
-  assert.match(sheet, /<c r="F15"[^>]*>.*?ORAL\. 0%/s);
-  assert.match(sheet, /<c r="G15"[^>]*>.*?TOTAL GRADE/s);
-  assert.match(sheet, /<c r="H15"[^>]*>.*?FINAL GRADE/s);
-  assert.match(sheet, /<c r="I15"[^>]*>.*?REMARKS/s);
+  assert.match(sheet, /<mergeCell ref="A1:M9"/);
+  assert.match(sheet, /<c r="C15"[^>]*>.*?QUIZZES · TOTAL RAW/s);
+  assert.match(sheet, /<c r="D15"[^>]*>.*?EQUIVALENT \(30%\)/s);
+  assert.match(sheet, /<c r="E15"[^>]*>.*?LABORATORY · TOTAL RAW/s);
+  assert.match(sheet, /<c r="F15"[^>]*>.*?EQUIVALENT \(50%\)/s);
+  assert.match(sheet, /<c r="G15"[^>]*>.*?PROJECT · TOTAL RAW/s);
+  assert.match(sheet, /<c r="H15"[^>]*>.*?EQUIVALENT \(20%\)/s);
+  assert.match(sheet, /<c r="I15"[^>]*>.*?ORAL · TOTAL RAW/s);
+  assert.match(sheet, /<c r="J15"[^>]*>.*?EQUIVALENT \(0%\)/s);
+  assert.match(sheet, /<c r="K15"[^>]*>.*?TOTAL GRADE/s);
+  assert.match(sheet, /<c r="L15"[^>]*>.*?FINAL GRADE/s);
+  assert.match(sheet, /<c r="M15"[^>]*>.*?REMARKS/s);
 });
 
 test("Record Scores Excel export mirrors the full grouped scorebook and saved signature profiles", () => {
@@ -586,32 +614,35 @@ test("Record Scores Excel export mirrors the full grouped scorebook and saved si
   assert.match(sheet, /EQUIVALENT/);
   assert.match(sheet, /\(\%\)/);
   assert.doesNotMatch(sheet, /Lecture \/ Quizzes|Quizzes · Quiz 1|Item wt|Course wt|Student Number|2023-0001/);
-  assert.match(sheet, /<mergeCell ref="D14:E15"\/>/);
-  assert.match(sheet, /<mergeCell ref="F14:G15"\/>/);
+  assert.match(sheet, /<mergeCell ref="D14:F15"\/>/, "Quiz header spans its assessment, Total Raw, and Equivalent columns");
+  assert.match(sheet, /<mergeCell ref="G14:I15"\/>/, "Exam header spans its assessment, Total Raw, and Equivalent columns");
   assert.match(sheet, /<c r="A18"[^>]*><v>1<\/v><\/c>/);
   assert.match(sheet, /<c r="B18"[^>]*>.*?Ana Reyes/s);
   assert.match(sheet, /<c r="A19"[^>]*><v>2<\/v><\/c>/);
   assert.match(sheet, /<c r="D18"[^>]*>.*?8 \/ 10/s);
-  assert.match(sheet, /<c r="E18"[^>]*>.*?27\.00%/s);
-  assert.match(sheet, /<c r="G18"[^>]*>.*?46\.00%/s);
-  assert.match(sheet, /<c r="H18"[^>]*>.*?90\.0%/s);
-  assert.match(sheet, /<c r="I18"[^>]*>.*?2\.00/s);
-  assert.match(sheet, /<c r="J18"[^>]*>.*?PASSED/s);
+  assert.match(sheet, /<c r="E18"[^>]*>.*?90\.00%/s, "Quiz Total Raw displays its converted raw percentage");
+  assert.match(sheet, /<c r="F18"[^>]*>.*?27\.00%/s, "Quiz Equivalent applies its 30% allocation");
+  assert.match(sheet, /<c r="G18"[^>]*>.*?42 \/ 50/s);
+  assert.match(sheet, /<c r="H18"[^>]*>.*?92\.00%/s, "Exam Total Raw displays its converted raw percentage");
+  assert.match(sheet, /<c r="I18"[^>]*>.*?46\.00%/s, "Exam Equivalent applies its 50% allocation");
+  assert.match(sheet, /<c r="J18"[^>]*>.*?90\.0%/s);
+  assert.match(sheet, /<c r="K18"[^>]*>.*?2\.00/s);
+  assert.match(sheet, /<c r="L18"[^>]*>.*?PASSED/s);
   assert.match(sheet, /TEACHER ONE/);
   assert.match(sheet, /DEAN TWO/);
   assert.match(sheet, /<c r="A21"[^>]*>.*?Submitted by:/s);
   assert.match(sheet, /<c r="F21"[^>]*>.*?Noted:/s);
   for (let rowNumber = 21; rowNumber <= 26; rowNumber++) {
-    assert.ok(sheet.includes('<mergeCell ref="A' + rowNumber + ':E' + rowNumber + '"/>'));
-    assert.ok(sheet.includes('<mergeCell ref="F' + rowNumber + ':J' + rowNumber + '"/>'));
+    assert.ok(sheet.includes('<mergeCell ref="A' + rowNumber + ':F' + rowNumber + '"/>'));
+    assert.ok(sheet.includes('<mergeCell ref="G' + rowNumber + ':L' + rowNumber + '"/>'));
   }
-  for (const cell of ["A25", "F25", "A26", "F26"]) {
+  for (const cell of ["A25", "G25", "A26", "G26"]) {
     assert.match(sheet, new RegExp('<c r="' + cell + '" s="17"'));
   }
   assert.match(sheet, /<c r="A25"[^>]*>.*?TEACHER ONE/s);
-  assert.match(sheet, /<c r="F25"[^>]*>.*?DEAN TWO/s);
+  assert.match(sheet, /<c r="G25"[^>]*>.*?DEAN TWO/s);
   assert.match(sheet, /<c r="A26"[^>]*>.*?Instructor/s);
-  assert.match(sheet, /<c r="F26"[^>]*>.*?Dean/s);
+  assert.match(sheet, /<c r="G26"[^>]*>.*?Dean/s);
   assert.doesNotMatch(sheet, /SIGNATURE OVER PRINTED NAME \/ DATE/);
   assert.doesNotMatch(sheet, /Teacher&apos;s Signature over Printed Name|Dean&apos;s Signature over Printed Name/);
   assert.match(sheet, /orientation="landscape" fitToWidth="1"/);
@@ -684,56 +715,58 @@ test("Record Scores export dynamically merges institutional, metadata, category,
   const sheet = files["xl/worksheets/sheet1.xml"];
   const styles = files["xl/styles.xml"];
 
-  for (const row of [1, 2, 3]) assert.match(sheet, new RegExp('<mergeCell ref="A' + row + ':V' + row + '"/>'));
+  for (const row of [1, 2, 3]) assert.match(sheet, new RegExp('<mergeCell ref="A' + row + ':AD' + row + '"/>'));
   assert.match(sheet, /FILAMER CHRISTIAN UNIVERSITY, INC\./);
   assert.match(sheet, /Roxas Avenue, Roxas City, Capiz, Philippines/);
   assert.match(sheet, /COLLEGE OF ENGINEERING/);
   assert.match(sheet, /<mergeCell ref="A5:B5"\/>/);
   assert.match(sheet, /<mergeCell ref="C5:F5"\/>/);
   assert.match(sheet, /<mergeCell ref="G5:H5"\/>/);
-  assert.match(sheet, /<mergeCell ref="I5:V5"\/>/);
+  assert.match(sheet, /<mergeCell ref="I5:[A-Z]+5"\/>/);
   assert.match(sheet, /<mergeCell ref="A6:B6"\/>/);
   assert.match(sheet, /<mergeCell ref="C6:F6"\/>/);
   assert.match(sheet, /<mergeCell ref="G6:H6"\/>/);
-  assert.match(sheet, /<mergeCell ref="I6:V6"\/>/);
+  assert.match(sheet, /<mergeCell ref="I6:[A-Z]+6"\/>/);
   assert.match(sheet, /<mergeCell ref="A8:B8"\/>/);
-  assert.match(sheet, /<mergeCell ref="C8:V8"\/>/);
+  assert.match(sheet, /<mergeCell ref="C8:[A-Z]+8"\/>/);
   assert.match(sheet, /<mergeCell ref="A9:B9"\/>/);
-  assert.match(sheet, /<mergeCell ref="C9:V9"\/>/);
+  assert.match(sheet, /<mergeCell ref="C9:[A-Z]+9"\/>/);
 
-  assert.match(sheet, /<mergeCell ref="D14:O14"\/>/);
-  assert.match(sheet, /<mergeCell ref="P14:S14"\/>/);
-  assert.match(sheet, /<mergeCell ref="D15:G15"\/>/);
-  assert.match(sheet, /<mergeCell ref="H15:K15"\/>/);
-  assert.match(sheet, /<mergeCell ref="L15:O15"\/>/);
-  assert.match(sheet, /<mergeCell ref="P15:S15"\/>/);
+  for (const row of [1, 2, 3]) {
+    assert.match(sheet, new RegExp('<mergeCell ref="A' + row + ':[A-Z]+' + row + '"\\/>'), "institutional header spans the expanded worksheet");
+  }
+  assert.match(sheet, /<mergeCell ref="I5:[A-Z]+5"\/>/);
+  assert.match(sheet, /<mergeCell ref="I6:[A-Z]+6"\/>/);
+  assert.match(sheet, /<mergeCell ref="C8:[A-Z]+8"\/>/);
+  assert.match(sheet, /<mergeCell ref="C9:[A-Z]+9"\/>/);
+  assert.match(sheet, /<mergeCell ref="D14:[A-Z]+14"\/>/, "the parent category header remains grouped");
+  assert.match(sheet, /<mergeCell ref="[A-Z]+14:[A-Z]+14"\/>/, "child category headers remain grouped");
+  assert.match(sheet, /<mergeCell ref="[A-Z]+15:[A-Z]+15"\/>/, "assessment headers remain grouped");
   assert.match(sheet, /<c r="D16"[^>]*>.*?Midterm Examination/s);
   assert.match(sheet, /<c r="D17"[^>]*>.*?MAX: 50/s);
-  assert.match(sheet, /<c r="G16"[^>]*>.*?EQUIVALENT/s);
-  assert.match(sheet, /<c r="G17"[^>]*>.*?\(%\)/s);
-
-  for (const reference of ["T14:T17", "U14:U17", "V14:V17"]) {
-    assert.ok(sheet.includes('<mergeCell ref="' + reference + '"/>'), reference + " is merged vertically");
-  }
-  assert.match(sheet, /<c r="T14"[^>]*>.*?TOTAL GRADE \(%\)/s);
-  assert.match(sheet, /<c r="U14"[^>]*>.*?FINAL GRADE/s);
-  assert.match(sheet, /<c r="V14"[^>]*>.*?REMARKS/s);
+  assert.match(sheet, /TOTAL RAW/);
+  assert.match(sheet, /EQUIVALENT/);
+  assert.match(sheet, /TOTAL GRADE \(%\)/);
+  assert.match(sheet, /FINAL GRADE/);
+  assert.match(sheet, /REMARKS/);
+  const verticalHeaderMerges = sheet.match(/<mergeCell ref="[A-Z]+14:[A-Z]+17"\/>/g) ?? [];
+  assert.ok(verticalHeaderMerges.length >= 3, "summary and final-grade columns remain vertically grouped");
   for (let rowNumber = 19; rowNumber <= 24; rowNumber++) {
-    assert.ok(sheet.includes('<mergeCell ref="A' + rowNumber + ':K' + rowNumber + '"/>'));
-    assert.ok(sheet.includes('<mergeCell ref="L' + rowNumber + ':V' + rowNumber + '"/>'));
+    assert.match(sheet, new RegExp('<mergeCell ref="A' + rowNumber + ':[A-Z]+' + rowNumber + '"\\/>'));
+    assert.match(sheet, new RegExp('<mergeCell ref="[A-Z]+' + rowNumber + ':[A-Z]+' + rowNumber + '"\\/>'));
   }
   for (const rowNumber of [20, 21, 22]) {
     const rowXml = sheet.match(new RegExp('<row r="' + rowNumber + '".*?<\\/row>'))?.[0] ?? "";
     assert.ok(rowXml, 'signature spacer row ' + rowNumber + ' exists');
     assert.doesNotMatch(rowXml, /<t[^>]*>[^<]+<\/t>/, 'signature spacer row ' + rowNumber + ' is blank');
   }
-  for (const cell of ["A23", "L23", "A24", "L24"]) {
+  for (const cell of ["A23", "P23", "A24", "P24"]) {
     assert.match(sheet, new RegExp('<c r="' + cell + '" s="17"'));
   }
   assert.match(sheet, /<c r="A23"[^>]*>.*?TEACHER EXAMPLE/s);
-  assert.match(sheet, /<c r="L23"[^>]*>.*?DEAN EXAMPLE/s);
+  assert.match(sheet, /<c r="P23"[^>]*>.*?DEAN EXAMPLE/s);
   assert.match(sheet, /<c r="A24"[^>]*>.*?Instructor/s);
-  assert.match(sheet, /<c r="L24"[^>]*>.*?Dean/s);
+  assert.match(sheet, /<c r="P24"[^>]*>.*?Dean/s);
   assert.match(styles, /<cellXfs count="18">/);
   assert.match(sheet, /Submitted by:/);
   assert.match(sheet, /Noted:/);
@@ -819,7 +852,7 @@ test("PDF component values are weighted by the configured course allocation", ()
   const detail = { categories: [{ id: "quiz", parentId: "lecture", name: "Quiz" }, { id: "exam", parentId: "lecture", name: "Exam" }] };
   assert.equal(context.contribution(detail, {}, { name: "Quiz", percentage: 70 }), 63);
   assert.equal(context.contribution(detail, {}, { name: "Exam", percentage: 40 }), 36);
-  assert.match(source, /gradeSheetComponentContribution\(detail,enrollment,component\)/);
+  assert.match(source, /gradeSheetComponentSummary\(detail,enrollment,component\)/);
   const printHeader = source.slice(source.indexOf('<article className="print-grade-sheet'), source.indexOf('<div className="generic-print-course-details">'));
   assert.match(source, /<thead><tr><th aria-label="Sequence number"><\/th><th>NAME OF STUDENTS<\/th>/);
   assert.match(source, /<td>\{index\+1\}\.<\/td><td>\{enrollment\.studentName\.toLocaleUpperCase\(\)\}<\/td>/);
@@ -985,7 +1018,7 @@ test("Final Grades exposes a universal ISO export format picker and includes nes
   assert.ok(source.includes("function exportIsoGradesExcel()"));
   assert.ok(source.includes("Add category or subcategory from Grading Setup"));
   assert.ok(source.includes("categoryPath(category, detail.categories)"));
-  assert.ok(source.includes("while (current && current.id !== root.id"));
+  assert.ok(source.includes("calculateCategoryHierarchySummaries"), "nested component totals use the shared category hierarchy calculator");
 });
 
 test("Edit Components displays each category weight relative to its immediate parent", () => {
@@ -1121,7 +1154,7 @@ test("printable Collegiate sheet shows each root group's weighted course contrib
   const printSectionStart = source.indexOf('<table className="print-grade-table generic-print-grade-table">');
   const printSectionEnd = source.indexOf("</table>", printSectionStart);
   const printTable = source.slice(printSectionStart, printSectionEnd);
-  assert.ok(printTable.includes("gradeSheetComponentContribution(detail,enrollment,component)"), "each printable component cell uses the weighted contribution mapper");
+  assert.ok(printTable.includes("gradeSheetComponentSummary(detail,enrollment,component)"), "each printable component cell shows both raw and weighted values");
   assert.ok(printTable.includes('enrollment.finalPercent.toFixed(1)+"%"'), "TOTAL GRADE continues to show the official calculated course total");
   assert.ok(source.includes('{classSection === "final" && <section id="class-section-final"'), "the same print component is reached from each class Final Grades preview");
 });

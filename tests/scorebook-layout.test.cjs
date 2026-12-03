@@ -43,9 +43,10 @@ test("no category items does not create phantom pages",()=>{
  assert.deepEqual(buildWorkbookPages([],1200),[]);
  assert.deepEqual(buildWorkbookPages([{id:"a",label:"No items",assessmentIds:[]}],1200),[]);
 });
-test("each assessment group reserves only an Equivalent subtotal",()=>{
+test("each assessment group reserves Total Raw and Equivalent subtotal columns",()=>{
  const widths=workbookWidths(1200);
- assert.equal(estimateWorkbookSegmentWidth(3,1200),3*widths.assessment+widths.equivalent);
+ assert.equal(estimateWorkbookSegmentWidth(3,1200),3*widths.assessment+2*widths.equivalent);
+ assert.equal(estimateWorkbookSegmentWidth(3,1200,2),3*widths.assessment+6*widths.equivalent);
  assert.equal(Object.hasOwn(widths,"weight"),false);
 });
 test("student name and summary column widths remain useful",()=>{
@@ -96,7 +97,11 @@ test("Record Scores Excel export preserves detailed assessment and component col
   const exporter = portal.slice(exportStart, exportEnd);
   assert.ok(exportStart >= 0 && exportEnd > exportStart);
   assert.match(exporter, /type ScoreColumn = .*kind: "assessment"/);
+  assert.match(exporter, /kind: "total-raw"/);
   assert.match(exporter, /kind: "equivalent"/);
+  assert.match(exporter, /calculateCategoryHierarchySummaries/);
+  assert.match(exporter, /orientation="landscape"/, "the existing Record Scores workbook orientation remains landscape");
+  assert.match(exporter, /fitToWidth="1"/, "the existing page fitting behavior is retained");
   assert.match(exporter, /const academicAssessments =/);
   assert.match(exporter, /const assessmentTitle =/);
   assert.match(exporter, /for \(const item of node\.items\)/);
@@ -107,19 +112,21 @@ test("Record Scores Excel export preserves detailed assessment and component col
 test("primary-domain summary columns are budgeted once per root on every auto-fit page", () => {
   for (const width of [900, 1100, 1280, 1600]) {
     const categories = [
-      { id: "lecture-a", parentId: "lecture", label: "Lecture / Class Work", assessmentIds: Array.from({ length: 17 }, (_, i) => "la" + i) },
-      { id: "lecture-b", parentId: "lecture", label: "Lecture / Exams", assessmentIds: Array.from({ length: 12 }, (_, i) => "le" + i) },
-      { id: "lab-a", parentId: "lab", label: "Lab / Activities", assessmentIds: Array.from({ length: 8 }, (_, i) => "lb" + i) }
+      { id: "lecture-a", parentId: "lecture", label: "Lecture / Class Work", summaryCategoryIds: ["lecture-sub"], assessmentIds: Array.from({ length: 17 }, (_, i) => "la" + i) },
+      { id: "lecture-b", parentId: "lecture", label: "Lecture / Exams", summaryCategoryIds: ["lecture-sub"], assessmentIds: Array.from({ length: 12 }, (_, i) => "le" + i) },
+      { id: "lab-a", parentId: "lab", label: "Lab / Activities", summaryCategoryIds: ["lab-sub"], assessmentIds: Array.from({ length: 8 }, (_, i) => "lb" + i) }
     ];
     const widths = workbookWidths(width);
     const limit = workbookColumnBudget(width);
     const pages = buildWorkbookPages(categories, width);
     for (const page of pages) {
-      const summaries = new Set(page.segments.map(segment => segment.parentId).filter(Boolean)).size * 2 * widths.equivalent;
-      const segmentWidth = page.segments.reduce((sum, segment) =>
-        sum + estimateWorkbookSegmentWidth(segment.assessmentIds.length, width), 0);
-      assert.ok(segmentWidth + summaries <= limit,
-        `width ${width} page ${page.label} exceeds budget by ${segmentWidth + summaries - limit}px`);
+      const rootSummaryCount = new Set(page.segments.map(segment => segment.parentId).filter(Boolean)).size;
+      const nestedSummaryCount = new Set(page.segments.flatMap(segment => segment.summaryCategoryIds ?? [])).size;
+      const assessmentWidth = page.segments.reduce((sum, segment) =>
+        sum + segment.assessmentIds.length * widths.assessment, 0);
+      const summaryWidth = (rootSummaryCount * 2 + nestedSummaryCount * 2) * widths.equivalent;
+      assert.ok(assessmentWidth + summaryWidth <= limit,
+        `width ${width} page ${page.label} exceeds budget by ${assessmentWidth + summaryWidth - limit}px`);
     }
   }
 });
@@ -149,16 +156,27 @@ test("Record Scores header matrix accounts for each root summary column and uneq
     { id: "lab-activity", parentId: "lab-exercises", sortOrder: 1 }
   ];
   const columns = [
-    ...["prelim", "midterm", "finals", "self", "quizzes"].flatMap(id => [
+    ...["prelim", "midterm", "finals"].flatMap(id => [
       { categoryId: id, kind: "assessment" },
+      { categoryId: id, kind: "category-total" },
+      { categoryId: id, kind: "equivalent" }
+    ]),
+    { categoryId: "major", kind: "nested-total" },
+    { categoryId: "major", kind: "nested-equivalent" },
+    ...["self", "quizzes"].flatMap(id => [
+      { categoryId: id, kind: "assessment" },
+      { categoryId: id, kind: "category-total" },
       { categoryId: id, kind: "equivalent" }
     ]),
     { categoryId: "lecture", kind: "domain-total" },
     { categoryId: "lecture", kind: "domain-weighted" },
     ...["lab-exam", "lab-output", "lab-activity"].flatMap(id => [
       { categoryId: id, kind: "assessment" },
+      { categoryId: id, kind: "category-total" },
       { categoryId: id, kind: "equivalent" }
     ]),
+    { categoryId: "lab-exercises", kind: "nested-total" },
+    { categoryId: "lab-exercises", kind: "nested-equivalent" },
     { categoryId: "lab", kind: "domain-total" },
     { categoryId: "lab", kind: "domain-weighted" }
   ];
@@ -169,8 +187,10 @@ test("Record Scores header matrix accounts for each root summary column and uneq
 
   const lectureSpan = layout.rows[0].find(cell => cell.kind === "category" && cell.categoryId === "lecture").colSpan;
   const labSpan = layout.rows[0].find(cell => cell.kind === "category" && cell.categoryId === "lab").colSpan;
-  assert.equal(lectureSpan, 12);
-  assert.equal(labSpan, 8);
+  assert.equal(lectureSpan, 19);
+  assert.equal(labSpan, 13);
+  assert.ok(layout.rows[2].some(cell => cell.kind === "nested-total" && cell.categoryId === "major"));
+  assert.ok(layout.rows[2].some(cell => cell.kind === "nested-equivalent" && cell.categoryId === "lab-exercises"));
   assert.deepEqual(
     layout.rows[1].map(cell => cell.kind === "category" ? cell.categoryId : cell.kind),
     ["major", "self", "quizzes", "domain-total", "domain-weighted", "lab-exam", "lab-exercises", "domain-total", "domain-weighted"]
@@ -218,6 +238,9 @@ test("Record Scores header uses explicit summary subheaders and the same body le
   const interpolation = "$" + "{scorebookTableMinWidth}px";
   assert.ok(portal.includes("width: " + tick + interpolation + tick));
   assert.match(portal, /score-sheet-domain-summary-head/);
+  assert.match(portal, /kind: "nested-total"/);
+  assert.match(portal, /kind: "nested-equivalent"/);
+  assert.match(portal, /Total Raw<small>Raw equivalent %/);
   assert.match(portal, /score-sheet-subcategory-placeholder/);
   assert.match(portal, /scope="colgroup"/);
   assert.match(portal, /scope="col"/);
@@ -232,7 +255,7 @@ test("Record Scores retains entered scores; Final Grades suppress numeric values
   assert.ok(recordStart >= 0 && analyticsStart > recordStart);
   assert.doesNotMatch(recordSection, /hasSpecialRemark|isPassedGradeRemark|mobile-score-status-only/);
   assert.match(recordSection, /className="score-sheet-input"/);
-  assert.match(recordSection, /className="score-sheet-category-equivalent"/);
+  assert.match(recordSection, /score-sheet-category-equivalent/);
   assert.match(recordSection, /showWeightBreakdown && <tr className="score-sheet-breakdown-row"/);
   assert.match(portal, /const isFinalGradesTab = classSection === "final"/);
 
@@ -254,6 +277,22 @@ test("Record Scores retains entered scores; Final Grades suppress numeric values
 });
 
 
+test("Record Scores Excel includes raw and weighted columns for the category hierarchy without changing orientation", () => {
+  const portal = fs.readFileSync(path.join(__dirname, "../src/components/Portal.tsx"), "utf8");
+  const start = portal.indexOf("function downloadGradeSheetXlsx(");
+  const end = portal.indexOf("async function downloadFcuGradeXlsx(", start);
+  const exporter = portal.slice(start, end);
+  assert.ok(start >= 0 && end > start);
+  assert.match(exporter, /kind: "total-raw"/);
+  assert.match(exporter, /calculateCategoryHierarchySummaries/);
+  assert.match(exporter, /orientation="landscape"/, "Record Scores stays landscape");
+  assert.match(exporter, /fitToWidth="1"/, "existing fit-to-width is retained");
+  const panel = fs.readFileSync(path.join(__dirname, "../src/components/GradeContributionPanel.tsx"), "utf8");
+  assert.match(panel, /calculateAssessmentBreakdown/);
+  assert.match(panel, /component\.rawPercent/);
+  assert.match(panel, /component\.equivalentPercent/);
+  assert.match(panel, /calculateCategoryHierarchySummaries/);
+});
 test("class remark selectors share the unique canonical status list", () => {
   const portal = fs.readFileSync(path.join(__dirname, "../src/components/Portal.tsx"), "utf8");
   const grades = fs.readFileSync(path.join(__dirname, "../src/lib/grades.ts"), "utf8");
@@ -309,7 +348,9 @@ test("Final Grades workspace displays the same selected components used by gradi
   const finalWorkspace = portal.slice(finalStart, finalEnd);
   assert.ok(finalStart >= 0 && finalEnd > finalStart);
   assert.match(finalWorkspace, /activeGradeSheetComponents\.map/);
-  assert.match(finalWorkspace, /gradeSheetComponentContribution\(detail, en, component\)/);
+  assert.match(finalWorkspace, /gradeSheetComponentSummary\(detail, en, component\)/);
+  assert.match(finalWorkspace, /summary\.rawEquivalentPercent/);
+  assert.match(finalWorkspace, /summary\.parentWeightedScore/);
   assert.match(finalWorkspace, />TG</);
   assert.match(finalWorkspace, />FG</);
   assert.match(finalWorkspace, />REMARKS</);
@@ -327,6 +368,8 @@ test("Final Grades headers use leaf labels, separated weights, and readable fixe
   assert.match(portal, /function gradeSheetComponentHeaderLabel\(name: string\)/);
   assert.match(finalWorkspace, /gradeSheetComponentHeaderLabel\(component\.name\)/);
   assert.match(finalWorkspace, /grade-sheet-component-weight/);
+  assert.match(finalWorkspace, /Total Raw/);
+  assert.ok(finalWorkspace.includes("Equivalent ("), "component equivalents identify their assigned weights");
   assert.match(finalWorkspace, /width: "104px"/);
   assert.match(finalWorkspace, /width: "96px"/);
   assert.match(finalWorkspace, /width: "196px"/);
@@ -365,7 +408,7 @@ test("Final Grades table and Generic/ISO exports use the rounded official Total 
 
   const isoRoute = fs.readFileSync(path.join(__dirname, "../src/app/api/teacher/subjects/[subjectId]/iso-export/route.ts"), "utf8");
   assert.match(isoRoute, /calculateGradeBreakdown\(subject\.categories\.map/, "ISO Excel uses the official grade engine");
-  assert.match(isoRoute, /isoComponentContribution\(name, subject\.categories/, "ISO Excel calculates selected component equivalents");
+  assert.match(isoRoute, /isoComponentSummary\(name, subject\.categories/, "ISO Excel calculates selected component raw and weighted equivalents");
   assert.match(isoRoute, /equivalentFromBands\(totalPercent, subject\.gradeBands\)/, "ISO Excel equivalency uses the rounded total");
   assert.match(isoRoute, /isNumericGradeSuppressedRemark\(enrollment\.remarks\)/, "ISO Excel suppresses numeric grades for INC and DROPPED");
 });

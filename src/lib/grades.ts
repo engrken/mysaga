@@ -196,6 +196,55 @@ function convertedLateAssessments(assessments: GradeAssessment[]) {
   return new Set([...converted].map(id => assessments[Number(id)]));
 }
 
+export type AssessmentGradeBreakdown = {
+  title?: string;
+  rawPercent: number | null;
+  equivalentPercent: number | null;
+  recorded: boolean;
+  excused: boolean;
+};
+
+/**
+ * Break an assessment category into the same raw percentages and weighted
+ * converted contributions used by calculateCategoryPercent. The component
+ * equivalents add up to the category's Total Raw (subject only to display
+ * rounding), so they can be shown without changing the grading formula.
+ */
+export function calculateAssessmentBreakdown(
+  category: Pick<GradeCalculationCategory, "conversionBase" | "assessments">
+): AssessmentGradeBreakdown[] {
+  const assessments = category.assessments;
+  const converted = convertedLateAssessments(assessments);
+  const active = assessments.filter(assessment => !isExcused(assessment) && isRecorded(assessment));
+  const isAttendance = assessments.length > 0 && assessments.every(item => isAttendanceItem(item.title));
+  const base = isAttendance ? 100 : category.conversionBase ?? 50;
+  const hasExplicitWeights = assessments.some(assessment => assessment.weight !== null && assessment.weight !== undefined);
+  const denominator = hasExplicitWeights
+    ? active.reduce((sum, assessment) => sum + (assessment.weight ?? 0), 0)
+    : active.reduce((sum, assessment) => sum + assessment.maxScore, 0);
+
+  const rawPoints = (assessment: GradeAssessment) => {
+    const score = assessment.scores[0];
+    const remark = scoreRemark(assessment);
+    if (remark === "LATE" && isAttendanceItem(assessment.title)) return converted.has(assessment) ? 0 : assessment.maxScore;
+    return remark === "PRESENT" ? assessment.maxScore :
+      remark === "ABSENT" || remark === "DID_NOT_SUBMIT" ? 0 : score?.points ?? 0;
+  };
+
+  return assessments.map(assessment => {
+    const excused = isExcused(assessment);
+    const recorded = isRecorded(assessment);
+    if (!recorded || excused || denominator <= 0 || assessment.maxScore <= 0) {
+      return { title: assessment.title, rawPercent: null, equivalentPercent: null, recorded, excused };
+    }
+    const rawValuePercent = rawPoints(assessment) / assessment.maxScore * 100;
+    const rawPercent = roundPercent(rawValuePercent);
+    const allocation = hasExplicitWeights ? assessment.weight ?? 0 : assessment.maxScore;
+    const equivalentPercent = roundPercent(convertRawPercent(rawValuePercent, base) * allocation / denominator);
+    return { title: assessment.title, rawPercent, equivalentPercent, recorded, excused };
+  });
+}
+
 export function calculateCategoryPercent(
   category: Pick<GradeCalculationCategory, "conversionBase" | "assessments">,
   converted = convertedLateAssessments(category.assessments)
@@ -302,6 +351,84 @@ export function calculateGradeBreakdown(categories: GradeCalculationCategory[]) 
     domains,
     totalPercent: recorded.length ? roundTotalGrade(recorded.reduce((total, item) => total + (item.earnedCourse ?? 0), 0)) : null
   };
+}
+
+export type GradeCategoryHierarchySummary = {
+  categoryId: string;
+  rawEquivalentPercent: number | null;
+  weightedEquivalent: number | null;
+  weight: number;
+};
+
+/**
+ * Aggregate leaf grade percentages through the category tree. Intermediate
+ * category weights are allocation totals, not extra multipliers: descendants
+ * are combined once against the category's assigned allocation. Root
+ * summaries reuse calculateGradeBreakdown's official domain calculations.
+ */
+export function calculateCategoryHierarchySummaries(
+  categories: Array<Pick<GradeCalculationCategory, "id" | "parentId" | "weight">>,
+  breakdown: ReturnType<typeof calculateGradeBreakdown>
+): GradeCategoryHierarchySummary[] {
+  const byId = new Map(categories.map(category => [category.id, category]));
+  const children = new Map<string, typeof categories>();
+  for (const category of categories) {
+    if (!category.parentId) continue;
+    const siblings = children.get(category.parentId) ?? [];
+    siblings.push(category);
+    children.set(category.parentId, siblings);
+  }
+  const leafItems = new Map(breakdown.items.map(item => [item.categoryId, item]));
+  const domainItems = new Map(breakdown.domains.map(item => [item.categoryId, item]));
+  const cache = new Map<string, number | null>();
+  const rawFor = (categoryId: string, ancestors = new Set<string>()): number | null => {
+    if (cache.has(categoryId)) return cache.get(categoryId) ?? null;
+    if (ancestors.has(categoryId)) return null;
+    const category = byId.get(categoryId);
+    if (!category) return null;
+    const descendants = children.get(categoryId) ?? [];
+    if (!descendants.length) {
+      const value = leafItems.get(categoryId)?.percent ?? null;
+      cache.set(categoryId, value);
+      return value;
+    }
+    const nextAncestors = new Set(ancestors);
+    nextAncestors.add(categoryId);
+    let earned = 0;
+    let hasRecorded = false;
+    for (const child of descendants) {
+      const childRaw = rawFor(child.id, nextAncestors);
+      if (childRaw === null) continue;
+      earned += childRaw * child.weight;
+      hasRecorded = true;
+    }
+    const value = hasRecorded && category.weight > 0
+      ? roundPercent(earned / category.weight)
+      : null;
+    cache.set(categoryId, value);
+    return value;
+  };
+
+  return categories.map(category => {
+    if (!category.parentId) {
+      const domain = domainItems.get(category.id);
+      return {
+        categoryId: category.id,
+        rawEquivalentPercent: domain?.rawEquivalentPercent ?? null,
+        weightedEquivalent: domain?.parentWeightedScore ?? null,
+        weight: category.weight
+      };
+    }
+    const rawEquivalentPercent = rawFor(category.id);
+    return {
+      categoryId: category.id,
+      rawEquivalentPercent,
+      weightedEquivalent: rawEquivalentPercent === null
+        ? null
+        : roundPercent(rawEquivalentPercent * category.weight / 100),
+      weight: category.weight
+    };
+  });
 }
 
 export function calculateFinal(categories: GradeCalculationCategory[]) {

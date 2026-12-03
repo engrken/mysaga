@@ -3,12 +3,13 @@
  * shrinking workbook cells to unreadable widths. Totals always use the entire
  * gradebook, irrespective of the current assessment view.
  */
-export type WorkbookCategory = { id: string; label: string; assessmentIds: string[]; parentId?: string };
+export type WorkbookCategory = { id: string; label: string; assessmentIds: string[]; parentId?: string; summaryCategoryIds?: string[] };
 export type WorkbookSegment = {
   categoryId: string;
   categoryLabel: string;
   parentId?: string;
   assessmentIds: string[];
+  summaryCategoryIds?: string[];
   part: number;
   totalParts: number;
 };
@@ -23,22 +24,23 @@ export function workbookWidths(containerWidth: number) {
     final: Math.round(Math.max(76, Math.min(104, width * .064))),
     remark: Math.round(Math.max(104, Math.min(144, width * .086))),
     assessment: 78,
-    equivalent: 73
+    equivalent: 48
   };
 }
 export function workbookColumnBudget(width: number) {
   const w = workbookWidths(width);
   return Math.max(180, Math.floor(width - w.student - w.attendance - w.total - w.final - w.remark - 10));
 }
-export function estimateWorkbookSegmentWidth(count: number, width: number) {
+export function estimateWorkbookSegmentWidth(count: number, width: number, summaryCategoryCount = 0) {
   const w = workbookWidths(width);
-  return count * w.assessment + w.equivalent;
+  return count * w.assessment + w.equivalent * (2 + summaryCategoryCount * 2);
 }
 export function buildWorkbookPages(categories: WorkbookCategory[], width: number): WorkbookPage[] {
   const limit = workbookColumnBudget(width);
   const widths = workbookWidths(width);
   const hasDomainSummaries = categories.some(category => !!category.parentId);
-  const maxItems = Math.max(1, Math.floor((limit - widths.equivalent * (hasDomainSummaries ? 3 : 1)) / widths.assessment));
+  const maxSummaryDepth = Math.max(0, ...categories.map(category => category.summaryCategoryIds?.length ?? 0));
+  const maxItems = Math.max(1, Math.floor((limit - widths.equivalent * (2 + maxSummaryDepth * 2 + (hasDomainSummaries ? 2 : 0))) / widths.assessment));
   const chunks: WorkbookSegment[] = [];
   for (const category of categories) {
     if (!category.assessmentIds.length) continue;
@@ -49,6 +51,7 @@ export function buildWorkbookPages(categories: WorkbookCategory[], width: number
         categoryLabel: category.label,
         parentId: category.parentId,
         assessmentIds: category.assessmentIds.slice(i * maxItems, (i + 1) * maxItems),
+        summaryCategoryIds: category.summaryCategoryIds,
         part: i + 1,
         totalParts: count
       });
@@ -58,6 +61,7 @@ export function buildWorkbookPages(categories: WorkbookCategory[], width: number
   let grouped: WorkbookSegment[] = [];
   let used = 0;
   const pageRoots = new Set<string>();
+  const pageSummaryCategories = new Set<string>();
   const flush = () => {
     if (!grouped.length) return;
     const titles = grouped.map(segment => segment.totalParts > 1
@@ -68,26 +72,32 @@ export function buildWorkbookPages(categories: WorkbookCategory[], width: number
       label: titles.length === 1 ? titles[0] : `${titles[0]} + ${titles.length - 1} more`,
       assessmentCount: grouped.reduce((sum, segment) => sum + segment.assessmentIds.length, 0)
     });
-    grouped = []; used = 0; pageRoots.clear();
+    grouped = []; used = 0; pageRoots.clear(); pageSummaryCategories.clear();
   };
   for (const segment of chunks) {
-    const segmentWidth = estimateWorkbookSegmentWidth(segment.assessmentIds.length, width);
+    const summaryIds = segment.summaryCategoryIds ?? [];
+    const newSummaryCount = summaryIds.filter(id => !pageSummaryCategories.has(id)).length;
+    const segmentWidth = estimateWorkbookSegmentWidth(segment.assessmentIds.length, width, newSummaryCount);
     const domainWidth = segment.parentId && !pageRoots.has(segment.parentId) ? widths.equivalent * 2 : 0;
     if (grouped.length && used + segmentWidth + domainWidth > limit) flush();
+    const pageNewSummaryCount = summaryIds.filter(id => !pageSummaryCategories.has(id)).length;
+    const pageSegmentWidth = estimateWorkbookSegmentWidth(segment.assessmentIds.length, width, pageNewSummaryCount);
     const pageDomainWidth = segment.parentId && !pageRoots.has(segment.parentId) ? widths.equivalent * 2 : 0;
     grouped.push(segment);
-    used += segmentWidth + pageDomainWidth;
+    used += pageSegmentWidth + pageDomainWidth;
     if (segment.parentId) pageRoots.add(segment.parentId);
+    summaryIds.forEach(id => pageSummaryCategories.add(id));
   }
   flush();
   return pages;
 }
 
 
-export type ScorebookHeaderColumnKind = "assessment" | "equivalent" | "domain-total" | "domain-weighted";
+export type ScorebookHeaderColumnKind = "assessment" | "equivalent" | "category-total" | "nested-total" | "nested-equivalent" | "domain-total" | "domain-weighted";
 export type ScorebookHeaderCell =
   | { kind: "category"; categoryId: string; colSpan: number; rowSpan: number }
-  | { kind: "domain-total" | "domain-weighted"; categoryId: string; colSpan: 1; rowSpan: number }
+  | { kind: "category-total"; categoryId: string; colSpan: 1; rowSpan: number }
+  | { kind: "domain-total" | "domain-weighted" | "nested-total" | "nested-equivalent"; categoryId: string; colSpan: 1; rowSpan: number }
   | { kind: "spacer"; categoryId: string; colSpan: number; rowSpan: number };
 export type ScorebookHeaderLayout = {
   rows: ScorebookHeaderCell[][];
@@ -137,7 +147,7 @@ export function buildScorebookHeaderLayout(
     return descendants;
   };
 
-  const summaryKinds = new Set<ScorebookHeaderColumnKind>(["domain-total", "domain-weighted"]);
+  const summaryKinds = new Set<ScorebookHeaderColumnKind>(["domain-total", "domain-weighted", "nested-total", "nested-equivalent"]);
   const spanFor = (id: string) => {
     const descendants = descendantsOf(id);
     return columns.reduce((count, column) => count + (descendants.has(column.categoryId) ? 1 : 0), 0);
@@ -169,6 +179,16 @@ export function buildScorebookHeaderLayout(
       rowSpan: depth === 0 ? 1 : children.length ? 1 : Math.max(1, maxDepth - depth + 1)
     });
     children.forEach(child => appendCategory(child.id, depth + 1));
+    if (depth > 0 && depth < maxDepth) {
+      const row = rows[depth + 1];
+      const rowSpan = maxDepth - depth + 1;
+      if (columns.some(column => column.categoryId === id && column.kind === "nested-total")) {
+        row.push({ kind: "nested-total", categoryId: id, colSpan: 1, rowSpan });
+      }
+      if (columns.some(column => column.categoryId === id && column.kind === "nested-equivalent")) {
+        row.push({ kind: "nested-equivalent", categoryId: id, colSpan: 1, rowSpan });
+      }
+    }
   };
 
   for (const rootId of rootCategoryIds) {

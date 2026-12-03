@@ -4,7 +4,7 @@ import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { sortRosterBySurname } from "@/lib/student-name-sort";
-import { calculateCategoryPercent, calculateGradeBreakdown, equivalentFromBands, isNumericGradeSuppressedRemark, normalizeRemark } from "@/lib/grades";
+import { calculateCategoryHierarchySummaries, calculateGradeBreakdown, equivalentFromBands, isNumericGradeSuppressedRemark, normalizeRemark } from "@/lib/grades";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -58,98 +58,23 @@ type AssessmentLike = {
 };
 type ScoreLike = { assessmentId: string; points: number | null; remark: string | null };
 
-function categoryBelongsTo(category: CategoryLike, root: CategoryLike, categories: CategoryLike[]) {
-  let current: CategoryLike | undefined = category;
-  const visited = new Set<string>();
-  while (current && !visited.has(current.id)) {
-    if (current.id === root.id) return true;
-    visited.add(current.id);
-    current = current.parentId ? categories.find(item => item.id === current?.parentId) : undefined;
-  }
-  return false;
-}
-
-function effectiveCategoryWeight(category: CategoryLike, categories: CategoryLike[]) {
-  let root = category;
-  const visited = new Set<string>([category.id]);
-  while (root.parentId) {
-    if (visited.has(root.parentId)) return 0;
-    visited.add(root.parentId);
-    const parent = categories.find(item => item.id === root.parentId);
-    if (!parent) return 0;
-    root = parent;
-  }
-  return category.id === root.id ? root.weight : root.weight * category.weight / 100;
-}
-
-/** Match the component contribution shown in the Final Grades workspace.
- * Percentage contributions are returned as fractions for Excel's percent format.
+/** Match raw and weighted equivalents shown in the grade workspaces.
+ * Values are returned as fractions for the ISO workbook's percentage format.
  */
-function isoComponentContribution(
+function isoComponentSummary(
   componentName: string,
   categories: CategoryLike[],
-  assessments: AssessmentLike[],
-  scoresByAssessment: Map<string, ScoreLike>,
-  breakdown: ReturnType<typeof calculateGradeBreakdown>
-): number | "" {
+  summaries: ReturnType<typeof calculateCategoryHierarchySummaries>
+): { raw: number | ""; equivalent: number | "" } {
   const selected = categories.find(category =>
     categoryPath(category, categories).trim().toLocaleLowerCase() === componentName.trim().toLocaleLowerCase()
   );
-  if (!selected) return "";
-
-  if (!selected.parentId) {
-    const domain = breakdown.domains.find(item => item.categoryId === selected.id);
-    return domain?.parentWeightedScore == null ? "" : domain.parentWeightedScore / 100;
-  }
-
-  const descendants = categories.filter(category => categoryBelongsTo(category, selected, categories));
-  const descendantIds = new Set(descendants.map(category => category.id));
-  let rawPercent: number | null = null;
-
-  if (selected.name.toLocaleLowerCase().includes("attendance")) {
-    const attendanceAssessments = assessments.filter(item =>
-      descendantIds.has(item.categoryId) && item.title.toLocaleLowerCase().startsWith("attendance ·")
-    );
-    rawPercent = calculateCategoryPercent({
-      conversionBase: 100,
-      assessments: attendanceAssessments.map(item => ({
-        title: item.title,
-        dueDate: item.dueDate,
-        maxScore: item.maxScore,
-        weight: item.weight,
-        scores: scoresByAssessment.has(item.id) ? [scoresByAssessment.get(item.id)!] : []
-      }))
-    });
-  } else {
-    const leaves = descendants.filter(category =>
-      !categories.some(child => child.parentId === category.id)
-    );
-    let weighted = 0;
-    let totalWeight = 0;
-    for (const leaf of leaves) {
-      const leafAssessments = assessments.filter(item =>
-        item.categoryId === leaf.id && !item.title.toLocaleLowerCase().startsWith("attendance ·")
-      );
-      const percent = calculateCategoryPercent({
-        conversionBase: selected.conversionBase,
-        assessments: leafAssessments.map(item => ({
-          title: item.title,
-          dueDate: item.dueDate,
-          maxScore: item.maxScore,
-          weight: item.weight,
-          scores: scoresByAssessment.has(item.id) ? [scoresByAssessment.get(item.id)!] : []
-        }))
-      });
-      const weight = effectiveCategoryWeight(leaf, categories);
-      if (percent !== null && weight > 0) {
-        weighted += percent * weight;
-        totalWeight += weight;
-      }
-    }
-    rawPercent = totalWeight > 0 ? Number((weighted / totalWeight).toFixed(2)) : null;
-  }
-
-  return rawPercent === null ? "" : Number((rawPercent * selected.weight / 100).toFixed(2)) / 100;
+  if (!selected) return { raw: "", equivalent: "" };
+  const summary = summaries.find(item => item.categoryId === selected.id);
+  return {
+    raw: summary?.rawEquivalentPercent == null ? "" : summary.rawEquivalentPercent / 100,
+    equivalent: summary?.weightedEquivalent == null ? "" : summary.weightedEquivalent / 100
+  };
 }
 
 function normalizeSignatureName(value: unknown) {
@@ -267,7 +192,10 @@ export async function POST(request: Request, context: Context) {
     "NO.",
     "NAME OF STUDENTS",
     ...assessmentHeaders,
-    ...parsed.data.componentNames.map(name => name + " (%)"),
+    ...parsed.data.componentNames.flatMap(name => [
+      name + " · TOTAL RAW (%)",
+      name + " · EQUIVALENT (%)"
+    ]),
     "TOTAL GRADE (%)",
     "FINAL GRADE",
     "REMARKS"
@@ -299,6 +227,10 @@ export async function POST(request: Request, context: Context) {
         scores: scoresByAssessment.has(item.id) ? [scoresByAssessment.get(item.id)!] : []
       }))
     })));
+    const hierarchySummaries = calculateCategoryHierarchySummaries(
+      subject.categories.map(category => ({ id: category.id, parentId: category.parentId, weight: category.weight })),
+      breakdown
+    );
     const totalPercent = breakdown.totalPercent;
     const suppressNumericGrade = isNumericGradeSuppressedRemark(enrollment.remarks);
     const equivalent = equivalentFromBands(totalPercent, subject.gradeBands);
@@ -306,9 +238,11 @@ export async function POST(request: Request, context: Context) {
       const score = scoresByAssessment.get(item.id);
       return score?.points ?? score?.remark ?? "";
     });
-    const components = parsed.data.componentNames.map(name =>
-      suppressNumericGrade ? "" : isoComponentContribution(name, subject.categories, subject.assessments, scoresByAssessment, breakdown)
-    );
+    const components = parsed.data.componentNames.flatMap<string | number>(name => {
+      if (suppressNumericGrade) return ["", ""];
+      const summary = isoComponentSummary(name, subject.categories, hierarchySummaries);
+      return [summary.raw, summary.equivalent];
+    });
     return [
       index + 1,
       enrollment.studentName || "",
