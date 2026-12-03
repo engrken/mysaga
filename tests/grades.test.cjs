@@ -276,9 +276,9 @@ test("legacy Lecture/Laboratory trees normalize to course points without changin
   ];
   const normalized = normalizeLegacyCategoryWeights(legacy);
   assert.deepEqual(normalized.map(category => category.weight), [60, 30, 6, 9, 15, 15, 9, 6, 40, 20, 20]);
-  assert.equal(expectedChildAllocation("lecture", legacy), 60);
-  assert.equal(expectedChildAllocation("major", legacy), 30);
-  assert.equal(expectedChildAllocation("laboratory", legacy), 40);
+  assert.equal(expectedChildAllocation("lecture", normalized), 60);
+  assert.equal(expectedChildAllocation("major", normalized), 30);
+  assert.equal(expectedChildAllocation("laboratory", normalized), 40);
   const result = calculateGradeBreakdown(legacy);
   assert.equal(result.items.reduce((sum, item) => sum + item.courseWeight, 0), 100);
   assert.equal(result.rawTotalPercent, 86);
