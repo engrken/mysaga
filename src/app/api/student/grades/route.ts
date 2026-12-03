@@ -3,7 +3,7 @@ import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { attendanceDays, attendanceRiskSummary, consecutiveLateAbsences, droppingAbsenceStreak, HIGH_RISK_ABSENCE_PERCENT } from "@/lib/attendance";
 import { todayManila } from "@/lib/tenant-operations";
-import { calculateFinal, equivalentFromBands } from "@/lib/grades";
+import { calculateFinal, equivalentFromBands, normalizeLegacyCategoryWeights } from "@/lib/grades";
 
 export async function GET(request: Request) {
   const student = await requireRole("STUDENT");
@@ -51,9 +51,10 @@ export async function GET(request: Request) {
     const days = attendanceDays(allItems, today);
     const converted = consecutiveLateAbsences(days, id => scoresByItem.get(id)?.remark);
     const attendance = attendanceRiskSummary(allItems, scoresByItem, today, converted);
-    const categoryById = new Map(subject.categories.map(category => [category.id, category]));
-    const parents = new Set(subject.categories.flatMap(category => category.parentId ? [category.parentId] : []));
-    const percent = calculateFinal(subject.categories.map(category => ({
+    const gradingCategories = normalizeLegacyCategoryWeights(subject.categories);
+    const categoryById = new Map(gradingCategories.map(category => [category.id, category]));
+    const parents = new Set(gradingCategories.flatMap(category => category.parentId ? [category.parentId] : []));
+    const percent = calculateFinal(gradingCategories.map(category => ({
       id: category.id, parentId: category.parentId, weight: category.weight, conversionBase: category.conversionBase,
       assessments: category.assessments.map(assessment => ({
         title: assessment.title, dueDate: assessment.dueDate, maxScore: assessment.maxScore, weight: assessment.weight,
@@ -67,16 +68,14 @@ export async function GET(request: Request) {
       while (current && !seen.has(current.id)) { seen.add(current.id); names.unshift(current.name); current = current.parentId ? categoryById.get(current.parentId) : undefined; }
       return names.join(" / ");
     };
-    const leafCategories = subject.categories.filter(category => !parents.has(category.id));
+    const leafCategories = gradingCategories.filter(category => !parents.has(category.id));
     const itemCount = allItems.length;
     const recordedCount = allItems.filter(item => {
       const score = scoresByItem.get(item.id);
       return score && (score.points !== null || !!score.remark);
     }).length;
     const categories = summaryOnly ? [] : leafCategories.map(category => {
-      let root = category;
-      while (root.parentId) { const parent = categoryById.get(root.parentId); if (!parent) break; root = parent; }
-      const weight = category.id === root.id ? root.weight : root.weight * category.weight / 100;
+      const weight = category.weight;
       const parent = category.parentId ? categoryById.get(category.parentId) : null;
       return {
         id: category.id, name: pathFor(category.id), weight,
