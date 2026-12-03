@@ -31,8 +31,8 @@ export async function GET(_request: Request, context: Context) {
   const teacher = await requireRole("TEACHER"); if (!teacher) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const { subjectId } = await context.params; const subject = await ownedSubject(subjectId, teacher.id, teacher.schoolId);
   if (!subject) return NextResponse.json({ error: "Subject not found" }, { status: 404 });
-  // Root children use a 100-point internal allocation scale; deeper children
-  // divide their immediate parent's allocation. Return teacher-entered weights unchanged.
+  // Every child group divides its immediate parent's configured allocation.
+  // Return teacher-entered weights unchanged.
   const categories = subject.categories;
   // Build the category tree once, then do O(1) score lookup by assessment.
   // Avoid scanning every score array for every category and assessment.
