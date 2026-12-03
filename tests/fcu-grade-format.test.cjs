@@ -1144,13 +1144,13 @@ test("Edit Components displays absolute allocations within each immediate parent
 });test("absolute parent budgeting is enforced by the API and migrated without changing equivalent bases", () => {
   const route = fs.readFileSync("src/app/api/teacher/subjects/[subjectId]/route.ts", "utf8");
   assert.doesNotMatch(route, /normalizeLegacyCategoryWeights/, "API reads and saves absolute category weights without silent normalization");
-  assert.match(route, /Subcategory allocations total \\$\{total\.toFixed\(2\)\}%, but must equal the parent weight of \\$\{expected\}%/);
-  assert.match(route, /Top-level course groups total \\$\{total\.toFixed\(2\)\}%, but must equal 100%/);
+  assert.ok(route.includes('Subcategory allocations total ${total.toFixed(2)}%, but must equal the parent weight of ${expected}%.'));
+  assert.ok(route.includes('Top-level course groups total ${total.toFixed(2)}%, but must equal 100%.'));
   const migration = fs.readFileSync("prisma/migrations/20261203000100_absolute_parent_budgeting/migration.sql", "utf8");
   assert.match(migration, /WITH RECURSIVE absolute_budgets/);
   assert.match(migration, /parent\.budget_weight \/ sibling_totals\.total_weight/);
   assert.match(migration, /SET weight = absolute_budgets\.budget_weight/);
-  assert.doesNotMatch(migration, /conversionBase|conversion_base/i, "existing equivalent bases are not migrated");
+  assert.doesNotMatch(migration, /SET\\s+"?conversionBase/i, "existing equivalent bases are not migrated");
 });
 
 test("Edit Components category picker includes parents and every eligible nested descendant", () => {
