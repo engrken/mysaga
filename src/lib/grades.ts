@@ -121,8 +121,8 @@ export const SAMPLE_CATEGORIES: GradeCategoryInput[] = [
   { name: "Attendance, Recitation & Participation", weight: 10, conversionBase: 50 }
 ];
 
-/** First-level children share 100% of their root component. Deeper children
- * split the parent allocation using percentage points on that same scale. */
+/** Preset proportions are authored on a 100-point root scale. The API uses
+ * scaleGradingTemplateWeights() to convert them to course-point allocations. */
 export const LECTURE_LAB_GRADING_TEMPLATE = [
   { key: "lecture", parentKey: null, name: "Lecture", weight: 60 },
   { key: "major-examinations", parentKey: "lecture", name: "Major Examinations", weight: 50 },
@@ -146,6 +146,28 @@ export const LECTURE_ONLY_GRADING_TEMPLATE = LECTURE_LAB_GRADING_TEMPLATE
 export const LABORATORY_ONLY_GRADING_TEMPLATE = LECTURE_LAB_GRADING_TEMPLATE
   .filter(category => category.key === "laboratory" || category.parentKey === "laboratory")
   .map(category => category.key === "laboratory" ? { ...category, weight: 100 } : category);
+
+export type GradeTemplateWeight = { key: string; parentKey: string | null; weight: number };
+
+export function scaleGradingTemplateWeights<T extends GradeTemplateWeight>(
+  template: readonly T[],
+  rootWeights: Record<string, number>
+): Array<Omit<T, "weight"> & { weight: number }> {
+  const byKey = new Map<string, T>(template.map(category => [category.key, category]));
+  return template.map(category => {
+    let root = category;
+    while (root.parentKey) {
+      const parent = byKey.get(root.parentKey);
+      if (!parent) break;
+      root = parent;
+    }
+    const rootWeight = rootWeights[root.key] ?? root.weight;
+    const weight = category.key === root.key
+      ? rootWeight
+      : Math.round((category.weight * rootWeight / 100 + Number.EPSILON) * 100) / 100;
+    return { ...category, weight };
+  });
+}
 
 export const SAMPLE_GRADE_BANDS = [
   { minPercent: 98, finalGrade: "1.00", remarks: "Passed" }, { minPercent: 95, finalGrade: "1.25", remarks: "Passed" },
