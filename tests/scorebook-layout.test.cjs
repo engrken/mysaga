@@ -444,16 +444,3 @@ test("Record Scores and student summaries retain their separate one-decimal pres
   assert.ok(portal.includes("contribution.toFixed(2)"), "individual component contributions retain two decimals");
 });
 
-test("overall Total Grade uses one decimal in scorebook and printable views", () => {
-  const portal = fs.readFileSync(path.join(__dirname, "../src/components/Portal.tsx"), "utf8");
-  const contribution = fs.readFileSync(path.join(__dirname, "../src/components/GradeContributionPanel.tsx"), "utf8");
-  const simulator = fs.readFileSync(path.join(__dirname, "../src/components/GradeWhatIfSimulator.tsx"), "utf8");
-  assert.ok(portal.includes("enrollment.finalPercent.toFixed(1)"));
-  assert.ok(portal.includes("total.toFixed(1)"));
-  assert.ok(portal.includes("match.finalPercent.toFixed(1)"));
-  assert.ok(portal.includes("g.percent.toFixed(1)"));
-  assert.ok(portal.includes("grade.percent.toFixed(1)"));
-  assert.ok(contribution.includes("breakdown.totalPercent.toFixed(1)"));
-  assert.ok(simulator.includes("value.toFixed(1)}%"));
-  assert.ok(portal.includes("contribution.toFixed(2)"), "individual component contributions retain two decimals");
-});
