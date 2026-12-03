@@ -1236,8 +1236,20 @@ function effectiveCategoryWeight(category: Category, categories: Category[]) {
   }
   return category.weight;
 }
-function withinRootAllocationWeight(category: Category, _categories: Category[]) {
-  return category.parentId ? category.weight : 100;
+function withinRootAllocationWeight(category: Category, categories: Category[]) {
+  if (!category.parentId) return 100;
+  let current: Category | undefined = category;
+  let weight = 100;
+  const visited = new Set<string>();
+  while (current?.parentId) {
+    if (visited.has(current.id)) return 0;
+    visited.add(current.id);
+    const parent = categories.find(item => item.id === current?.parentId);
+    if (!parent || parent.weight <= 0) return 0;
+    weight *= current.weight / parent.weight;
+    current = parent;
+  }
+  return Math.round(weight * 100) / 100;
 }
 export default function Portal({ user, initialPage = "overview", initialClassId = "", initialClassSection = "setup", initialClassStudent = "", initialAttendanceToday = false }: {
   user: User;
