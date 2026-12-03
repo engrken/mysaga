@@ -785,7 +785,6 @@ function downloadGradeSheetXlsx(
   headerRows.forEach(values => addRow(values));
 
   for (const [index, enrollment] of detail.enrollments.entries()) {
-    const specialRemark = ["INC", "NP", "DROPPED"].includes(enrollment.remarks || "");
     const band = findEquivalentBand(enrollment.finalPercent, detail.gradeBands);
     const attendancePercent = gradeSheetAttendancePercent(detail, enrollment);
     const groupedAssessments = new Map<string, Assessment[]>();
@@ -827,7 +826,7 @@ function downloadGradeSheetXlsx(
     values.push(
       { col: totalColumn, value: isNumericGradeSuppressedRemark(enrollment.remarks) || enrollment.finalPercent === null ? "—" : enrollment.finalPercent.toFixed(1) + "%", style: 7 },
       { col: finalColumn, value: isNumericGradeSuppressedRemark(enrollment.remarks) ? enrollment.remarks : enrollment.finalGradeOverride || band?.finalGrade || "—", style: 7 },
-      { col: remarksColumn, value: gradeRemarkExportCode(specialRemark ? enrollment.remarks : band?.remarks) || "Not yet graded", style: 7 }
+      { col: remarksColumn, value: gradeRemarkExportCode(enrollment.remarks || band?.remarks) || "Not yet graded", style: 7 }
     );
     addRow(values);
   }
