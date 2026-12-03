@@ -149,10 +149,10 @@ export const LABORATORY_ONLY_GRADING_TEMPLATE = LECTURE_LAB_GRADING_TEMPLATE
 
 export type GradeTemplateWeight = { key: string; parentKey: string | null; weight: number };
 
-export function scaleGradingTemplateWeights<T extends GradeTemplateWeight>(
-  template: readonly T[],
+export function scaleGradingTemplateWeights(
+  template: readonly GradeTemplateWeight[],
   rootWeights: Record<string, number>
-): Array<Omit<T, "weight"> & { weight: number }> {
+): GradeTemplateWeight[] {
   const byKey = new Map<string, T>(template.map(category => [category.key, category]));
   return template.map(category => {
     let root = category;
