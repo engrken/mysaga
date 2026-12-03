@@ -508,7 +508,7 @@ test("Attendance component calculates its own session percentage and weighted co
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None }
   }).outputText;
   const context = {
-    Set, Number, Math,
+    Set, Number, Math, Map,
     categoryPath: category => category.name,
     calculateGradeBreakdown: () => ({
       items: [
@@ -527,7 +527,7 @@ test("Attendance component calculates its own session percentage and weighted co
       return Number((earned.length / counted.length * 100).toFixed(2));
     }
   };
-  vm.runInNewContext(compiled + "\nthis.componentPercent = gradeSheetComponentPercent; this.componentContribution = gradeSheetComponentContribution;", context);
+  vm.runInNewContext(compiled + "\nthis.attendancePercent = gradeSheetAttendancePercent; this.componentContribution = gradeSheetComponentContribution;", context);
   const detail = {
     categories: [
       { id: "attendance", parentId: null, name: "Attendance", weight: 20, conversionBase: 100 },
@@ -548,8 +548,8 @@ test("Attendance component calculates its own session percentage and weighted co
     { assessmentId: "other", points: null, remark: "PRESENT" }
   ] };
   const component = { name: "Attendance", percentage: 20 };
-  assert.equal(context.componentPercent(detail, enrollment, component), 50, "only sessions within the selected Attendance category are included");
-  assert.equal(context.componentContribution(detail, enrollment, component), 10, "the attendance percentage is multiplied by the configured component weight");
+  assert.equal(context.attendancePercent(detail, enrollment, "attendance"), 50, "only sessions within the selected Attendance category are included");
+  assert.equal(context.componentContribution(detail, enrollment, component), 10, "the shared grade engine supplies the configured root contribution");
 });
 
 test("FCU final-grade export calculates Attendance as a weighted component", async () => {
@@ -908,18 +908,30 @@ test("category ordering is hierarchical, persistent, and exposed from Assessment
   assert.match(subjectRoute, /sortOrder: category\.sortOrder \?\? existing\.sortOrder/);
 });
 
-test("PDF component values are weighted by the configured course allocation", () => {
+test("PDF component values use each category's immediate-parent allocation", () => {
   const start = source.indexOf("function gradeSheetComponentSummary(");
   const end = source.indexOf("\nfunction downloadGradeSheetXlsx(", start);
   assert.ok(start > 0 && end > start, "component summary and contribution helpers are present");
   const compiledContribution = ts.transpileModule(source.slice(start, end), {
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None }
   }).outputText;
-  const context = { categoryPath: category => category.name, gradeSheetComponentPercent: () => 90 };
+  const context = {
+    categoryPath: category => category.name,
+    calculateGradeBreakdown: () => ({ items: [], domains: [] }),
+    calculateCategoryHierarchySummaries: categories => categories.map(category => ({
+      categoryId: category.id,
+      rawEquivalentPercent: 90,
+      weightedEquivalent: Number((90 * category.weight / 100).toFixed(2))
+    }))
+  };
   vm.runInNewContext(compiledContribution + "\nthis.contribution = gradeSheetComponentContribution;", context);
-  const detail = { categories: [{ id: "quiz", parentId: "lecture", name: "Quiz" }, { id: "exam", parentId: "lecture", name: "Exam" }] };
-  assert.equal(context.contribution(detail, {}, { name: "Quiz", percentage: 70 }), 63);
-  assert.equal(context.contribution(detail, {}, { name: "Exam", percentage: 40 }), 36);
+  const detail = { categories: [
+    { id: "lecture", parentId: null, name: "Lecture", weight: 60 },
+    { id: "quiz", parentId: "lecture", name: "Quiz", weight: 42 },
+    { id: "exam", parentId: "lecture", name: "Exam", weight: 18 }
+  ], assessments: [] };
+  assert.equal(context.contribution(detail, {}, { name: "Quiz", percentage: 42 }), 37.8);
+  assert.equal(context.contribution(detail, {}, { name: "Exam", percentage: 18 }), 16.2);
   assert.match(source, /gradeSheetComponentSummary\(detail,enrollment,component\)/);
   const printHeader = source.slice(source.indexOf('<article className="print-grade-sheet'), source.indexOf('<div className="generic-print-course-details">'));
   assert.match(source, /<thead><tr><th aria-label="Sequence number"><\/th><th className="generic-print-student-name"[^>]*>NAME OF STUDENTS<\/th>/);
