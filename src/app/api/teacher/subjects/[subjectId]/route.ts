@@ -4,7 +4,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { calculateCategoryPercent, calculateFinal, equivalentFromBands, LECTURE_LAB_GRADING_TEMPLATE, LECTURE_ONLY_GRADING_TEMPLATE, LABORATORY_ONLY_GRADING_TEMPLATE, normalizeLegacyCategoryWeights, expectedChildAllocation, remainingChildAllocation, firstOverallocatedCategoryGroup, CLASS_REMARK_OPTIONS, normalizeRemark, isClassRemark } from "@/lib/grades";
+import { calculateCategoryPercent, calculateFinal, equivalentFromBands, LECTURE_LAB_GRADING_TEMPLATE, LECTURE_ONLY_GRADING_TEMPLATE, LABORATORY_ONLY_GRADING_TEMPLATE, normalizeLegacyCategoryWeights, scaleGradingTemplateWeights, expectedChildAllocation, remainingChildAllocation, firstOverallocatedCategoryGroup, CLASS_REMARK_OPTIONS, normalizeRemark, isClassRemark } from "@/lib/grades";
 import { scheduleWeekdays, weekdayFromDate } from "@/lib/schedule-days";
 import { emailVerifiedGradeNotifications } from "@/lib/grade-verification-email";
 import { sortRosterBySurname } from "@/lib/student-name-sort";
@@ -352,20 +352,7 @@ export async function PATCH(request: Request, context: Context) {
       return NextResponse.json({ error: "Enter Lecture and Laboratory weights that total exactly 100%." }, { status: 400 });
     }
     const templateSource = lectureOnly ? LECTURE_ONLY_GRADING_TEMPLATE : laboratoryOnly ? LABORATORY_ONLY_GRADING_TEMPLATE : LECTURE_LAB_GRADING_TEMPLATE;
-    const templateByKey = new Map(templateSource.map(category => [category.key, category]));
-    const template = templateSource.map(category => {
-      let root = category;
-      while (root.parentKey) {
-        const parent = templateByKey.get(root.parentKey);
-        if (!parent) break;
-        root = parent;
-      }
-      const rootWeight = root.key === "lecture" ? lectureWeight : root.key === "laboratory" ? laboratoryWeight : root.weight;
-      const weight = category.key === root.key
-        ? rootWeight
-        : Math.round((category.weight * rootWeight / 100 + Number.EPSILON) * 100) / 100;
-      return { ...category, weight };
-    });
+    const template = scaleGradingTemplateWeights(templateSource, { lecture: lectureWeight, laboratory: laboratoryWeight });
     const categoryById = new Map(subject.categories.map(category => [category.id, category]));
     const categoryPathFor = (categoryId: string) => {
       const path: string[] = [];
