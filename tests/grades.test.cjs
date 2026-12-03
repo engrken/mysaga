@@ -626,6 +626,43 @@ test("assessment breakdown exposes raw percentages and weighted equivalents usin
 });
 
 
+test("course grade normalizes every child group within its immediate parent and applies ancestors once", () => {
+  const categories = [
+    cat("lecture", null, 60),
+    cat("laboratory", null, 40),
+    cat("major", "lecture", 50),
+    cat("quizzes", "lecture", 25, [scored(100)]),
+    cat("activities", "lecture", 15, [scored(100)]),
+    cat("attendance", "lecture", 10, [scored(100)]),
+    cat("midterm", "major", 20, [scored(80)], 70),
+    cat("finals", "major", 30, [scored(60)]),
+    cat("lab-work", "laboratory", 100, [scored(100)])
+  ];
+
+  const normalized = normalizeLegacyCategoryWeights(categories);
+  const byId = new Map(normalized.map(category => [category.id, category]));
+  assert.equal(byId.get("major").weight, 30, "Major Examinations is 50% of Lecture's 60% course allocation");
+  assert.equal(byId.get("midterm").weight / byId.get("major").weight * 100, 40);
+  assert.equal(byId.get("finals").weight / byId.get("major").weight * 100, 60);
+  assert.equal(byId.get("midterm").conversionBase, 70, "normalization must preserve the existing equivalent base");
+
+  const breakdown = calculateGradeBreakdown(categories);
+  const contributions = new Map(breakdown.items.map(item => [item.categoryId, item.courseWeight]));
+  assert.equal(contributions.get("midterm"), 12, "60% Lecture × 50% Major Examinations × 40% Midterm");
+  assert.equal(contributions.get("finals"), 18, "60% Lecture × 50% Major Examinations × 60% Finals");
+  assert.equal(contributions.get("quizzes"), 15);
+  assert.equal(contributions.get("activities"), 9);
+  assert.equal(contributions.get("attendance"), 6);
+  assert.equal(contributions.get("lab-work"), 40);
+  assert.equal(breakdown.totalPercent, 90.4);
+
+  const summaries = new Map(calculateCategoryHierarchySummaries(categories, breakdown).map(item => [item.categoryId, item]));
+  assert.equal(summaries.get("major").rawEquivalentPercent, 68);
+  assert.equal(summaries.get("major").weightedEquivalent, 34, "Major Examinations contributes 50% within Lecture exactly once");
+  assert.equal(summaries.get("lecture").rawEquivalentPercent, 84);
+  assert.equal(summaries.get("lecture").weightedEquivalent, 50.4, "Lecture contributes 60% to the course exactly once");
+});
+
 test("intermediate category summaries roll up descendants exactly once using the configured allocation", () => {
   const categories = [
     { id: "lecture", parentId: null, weight: 60 },
