@@ -47,8 +47,9 @@ export function isNumericGradeSuppressedRemark(remark: string | null | undefined
   return normalized === "INC" || normalized === "DROPPED";
 }
 
-/** Every category weight is expressed in course percentage points. Direct
- * children therefore add up to their parent's weight (root groups add to 100). */
+/** Root category weights are course percentage points. Nested weights are
+ * absolute portions of their immediate parent's budget; each child group
+ * therefore sums to its parent weight (root groups sum to 100). */
 export type GradeAllocationCategory = { id: string; parentId?: string | null; weight: number };
 
 /** Weights are absolute allocations in the immediate parent's budget.
@@ -99,8 +100,8 @@ export const SAMPLE_CATEGORIES: GradeCategoryInput[] = [
   { name: "Attendance, Recitation & Participation", weight: 10, conversionBase: 50 }
 ];
 
-/** Preset proportions are authored on a 100-point root scale. The API uses
- * scaleGradingTemplateWeights() to convert them to course-point allocations. */
+/** Preset allocations are authored on a 100-point root scale. Scaling by
+ * the chosen root weight preserves each nested group's absolute parent budget. */
 export const LECTURE_LAB_GRADING_TEMPLATE = [
   { key: "lecture", parentKey: null, name: "Lecture", weight: 60 },
   { key: "major-examinations", parentKey: "lecture", name: "Major Examinations", weight: 50 },
@@ -316,9 +317,9 @@ export function calculateCategoryPercent(
 }
 
 /**
- * All category weights are course percentage points. A category's direct
- * children divide that exact allocation, so their weights sum to the parent.
- * Legacy percentage-of-root trees are normalized before this calculation.
+ * Root weights are course percentage points; nested weights allocate
+ * absolute portions of each immediate parent's budget. The calculation uses
+ * childWeight / parentWeight at each level and never renormalizes sibling totals.
  *
  * Category contributions retain 2-decimal precision. The official course
  * total is rounded to 1 decimal before final-grade equivalency is evaluated.
