@@ -909,14 +909,14 @@ test("category ordering is hierarchical, persistent, and exposed from Assessment
 });
 
 test("PDF component values use each category's immediate-parent allocation", () => {
-  const start = source.indexOf("function gradeSheetComponentSummary(");
+  const start = source.indexOf("function gradeSheetEnrollmentBreakdown(");
   const end = source.indexOf("\nfunction downloadGradeSheetXlsx(", start);
-  assert.ok(start > 0 && end > start, "component summary and contribution helpers are present");
+  assert.ok(start > 0 && end > start, "component breakdown, summary, and contribution helpers are present");
   const compiledContribution = ts.transpileModule(source.slice(start, end), {
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None }
   }).outputText;
   const context = {
-    categoryPath: category => category.name,
+    Map, categoryPath: category => category.name,
     calculateGradeBreakdown: () => ({ items: [], domains: [] }),
     calculateCategoryHierarchySummaries: categories => categories.map(category => {
       const siblingTotal = categories.filter(item => item.parentId === category.parentId)
