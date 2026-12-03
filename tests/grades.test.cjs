@@ -320,8 +320,8 @@ test("absolute Lecture/Laboratory budgets preserve earned grades without runtime
   const categories = [
     cat("lecture", null, 60, [], 70),
     cat("major", "lecture", 30, [], 70),
-    cat("midterm", "major", 20, [scored(27, 50)]),
-    cat("final", "major", 30, [scored(0, 50)]),
+    cat("midterm", "major", 12, [scored(27, 50)]),
+    cat("final", "major", 18, [scored(0, 50)]),
     cat("reporter", "lecture", 15, [scored(90, 100)]),
     cat("quiz", "lecture", 9, [scored(30, 100)]),
     cat("attendance", "lecture", 6, [scored(null, 1, "Attendance · 2026-11-01", "PRESENT")])
@@ -655,8 +655,8 @@ test("course grade uses absolute child budgets and applies ancestors once", () =
 
   const byId = new Map(categories.map(category => [category.id, category]));
   assert.equal(byId.get("major").weight, 30, "Major Examinations uses 30 of Lecture's 60-point budget");
-  assert.equal(byId.get("midterm").weight, 20);
-  assert.equal(byId.get("finals").weight, 30);
+  assert.equal(byId.get("midterm").weight, 12);
+  assert.equal(byId.get("finals").weight, 18);
   assert.equal(byId.get("midterm").conversionBase, 70, "the existing equivalent base remains unchanged");
   assert.equal(categoryAllocationError(categories), null);
 
