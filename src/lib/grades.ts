@@ -52,38 +52,32 @@ export function isNumericGradeSuppressedRemark(remark: string | null | undefined
 export type GradeAllocationCategory = { id: string; parentId?: string | null; weight: number };
 
 /**
- * Convert older saved trees to course-point allocations without changing their
- * effective grade contributions. Older combined Lecture/Laboratory setups put
- * 100 points under each root and multiplied those values by the root weight.
- * A complete 100-point child group under a non-100 root is that legacy shape.
- * Scale every descendant in that root by its root share exactly once. New
- * parent-weighted trees already total the parent's weight and are left intact.
+ * Normalize every child group against its immediate parent while retaining
+ * sibling proportions. Internally this stores effective course-point weights,
+ * but teachers configure and view each child as a percentage of its parent.
+ * Running top-down preserves legacy percentage-of-root trees and supports
+ * arbitrary sibling weight totals at every depth.
  */
 export function normalizeLegacyCategoryWeights<T extends GradeAllocationCategory>(categories: T[]): T[] {
   const normalized = categories.map(category => ({ ...category }));
+  const normalizeChildren = (parentId: string, parentWeight: number, ancestors: Set<string>) => {
+    const children = normalized.filter(category => category.parentId === parentId);
+    const total = children.reduce((sum, category) => sum + category.weight, 0);
+    if (children.length && total > 0 && Number.isFinite(total) && Number.isFinite(parentWeight)) {
+      const factor = parentWeight / total;
+      for (const child of children) {
+        child.weight = Math.round((child.weight * factor + Number.EPSILON) * 100) / 100;
+      }
+    }
+    for (const child of children) {
+      if (ancestors.has(child.id)) continue;
+      const nextAncestors = new Set(ancestors);
+      nextAncestors.add(child.id);
+      normalizeChildren(child.id, child.weight, nextAncestors);
+    }
+  };
   for (const root of normalized.filter(category => !category.parentId)) {
-    const directChildren = normalized.filter(category => category.parentId === root.id);
-    const directTotal = directChildren.reduce((sum, category) => sum + category.weight, 0);
-    if (!directChildren.length || Math.abs(root.weight - 100) <= 0.01 ||
-        Math.abs(directTotal - 100) > 0.01 || !Number.isFinite(root.weight)) continue;
-
-    const descendants = new Set([root.id]);
-    let expanded = true;
-    while (expanded) {
-      expanded = false;
-      for (const category of normalized) {
-        if (category.parentId && descendants.has(category.parentId) && !descendants.has(category.id)) {
-          descendants.add(category.id);
-          expanded = true;
-        }
-      }
-    }
-    const factor = root.weight / 100;
-    for (const category of normalized) {
-      if (category.id !== root.id && descendants.has(category.id)) {
-        category.weight = Math.round((category.weight * factor + Number.EPSILON) * 100) / 100;
-      }
-    }
+    normalizeChildren(root.id, root.weight, new Set([root.id]));
   }
   return normalized;
 }
