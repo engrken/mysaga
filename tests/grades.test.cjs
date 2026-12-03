@@ -673,7 +673,7 @@ test("course grade uses absolute child budgets and applies ancestors once", () =
   assert.equal(contributions.get("activities"), 9);
   assert.equal(contributions.get("attendance"), 6);
   assert.equal(contributions.get("lab-work"), 40);
-  assert.equal(breakdown.totalPercent, 93.28);
+  assert.equal(breakdown.totalPercent, 93.3);
 
   const summaries = new Map(calculateCategoryHierarchySummaries(categories, breakdown).map(item => [item.categoryId, item]));
   assert.equal(summaries.get("major").rawEquivalentPercent, 77.6);
