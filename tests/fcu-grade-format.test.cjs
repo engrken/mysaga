@@ -1151,7 +1151,7 @@ test("Edit Components displays absolute allocations within each immediate parent
   const migration = fs.readFileSync("prisma/migrations/20261204000100_root_scale_absolute_allocations/migration.sql", "utf8");
   assert.match(migration, /WITH RECURSIVE category_roots/);
   assert.match(migration, /category\.weight::numeric \* 100 \/ category_roots\.root_weight/);
-  assert.match(migration, /category\.parentId" IS NOT NULL/);
+  assert.match(migration, /category\."parentId" IS NOT NULL/);
   assert.doesNotMatch(migration, /SET\s+"?conversionBase/i, "existing equivalent bases are not migrated");
 });
 
