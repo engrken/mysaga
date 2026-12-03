@@ -1837,12 +1837,12 @@ export default function Portal({ user, initialPage = "overview", initialClassId 
     await run(async () => {
       await api(`/api/teacher/subjects/${subjectId}`, { method: "PATCH", body: JSON.stringify({ categories: detail.categories }) });
       await loadDetail(subjectId);
-    }, "Grading allocations saved and normalized within each immediate parent.");
+    }, "Absolute grading allocations saved for each parent budget.");
   }
   async function addCategory(e: FormEvent<HTMLFormElement>) {
     e.preventDefault(); if (!detail) return;
     const parent = detail.categories.find(item => item.id === categoryParent);
-    const weight = parent ? parent.weight * Number(categoryWeight) / 100 : Number(categoryWeight);
+    const weight = Number(categoryWeight);
     await run(async () => { const result = await api(`/api/teacher/subjects/${detail.id}`, { method: "POST", body: JSON.stringify({ category: { name: categoryName, parentId: categoryParent || null, weight }, existingCategories: detail.categories }) }); setDetail(current => current ? { ...current, categories: [...current.categories, result.category] } : current); setCategoryName(""); setCategoryParent(""); setCategoryWeight("0"); setCategoryOpen(false); }, "Category added under its parent. Review the allocation, then save the grading path.");
   }
   async function removeCategory(categoryId: string) {
