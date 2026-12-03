@@ -291,6 +291,21 @@ test("Generic final-grade export displays raw totals and suppresses numeric grad
   assert.doesNotMatch(sheet, /<c r="J19"[^>]*>.*?2\.00/s, "DROPPED does not receive a numeric final-grade equivalent");
 });
 
+test("Generic export normalizes title-case grade-band remarks and honors manual remark overrides", async () => {
+  const components = [{ name: "EXAM", percentage: 100 }];
+  const categories = [{ id: "EXAM", name: "EXAM", weight: 100 }];
+  const files = await generate(categories, [
+    student("Calculated remark", { EXAM: 90 }, 90),
+    student("Manual remark", { EXAM: 50 }, 50, "PASSED", "2023-0002")
+  ], components, [
+    { minPercent: 75, finalGrade: "2.00", remarks: "Passed" },
+    { minPercent: 0, finalGrade: "5.00", remarks: "Failed" }
+  ]);
+  const sheet = files["xl/worksheets/sheet1.xml"];
+  assert.match(sheet, /<c r="K17"[^>]*>.*?PASSED/s, "calculated Passed is exported as PASSED");
+  assert.match(sheet, /<c r="K18"[^>]*>.*?PASSED/s, "a manual PASSED remark takes precedence over the calculated Failed band");
+});
+
 test("FCU final-grade export displays raw total and rounds only for equivalent lookup", async () => {
   const components = [
     { name: "EXAM", percentage: 50 },
