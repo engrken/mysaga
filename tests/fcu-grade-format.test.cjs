@@ -1097,7 +1097,7 @@ test("Edit Components displays course-point allocations under each immediate par
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None }
   }).outputText;
   const context = {};
-  vm.runInNewContext(compiledWeights + "\nthis.localCategoryWeight = localCategoryWeight; this.categoryWeightLabel = categoryWeightLabel;", context);
+  vm.runInNewContext(compiledWeights + "\nthis.localCategoryWeight = localCategoryWeight; this.categoryWeightLabel = categoryWeightLabel; this.effectiveCategoryWeight = effectiveCategoryWeight;", context);
 
   const categories = [
     { id: "lecture", parentId: null, name: "Lecture", weight: 60, conversionBase: 50, sortOrder: 0 },
@@ -1114,6 +1114,10 @@ test("Edit Components displays course-point allocations under each immediate par
   assert.equal(context.categoryWeightLabel(categories[1], categories), "50.00% course allocation under Lecture");
   assert.equal(context.categoryWeightLabel(categories[2], categories), "20.00% course allocation under Major Examinations");
   assert.equal(context.categoryWeightLabel(categories[3], categories), "30.00% course allocation under Major Examinations");
+  assert.equal(context.effectiveCategoryWeight(categories[2], categories), 20);
+  assert.equal(context.effectiveCategoryWeight(categories[3], categories), 30);
+  assert.match(source, /const expected = parent \\? parent\\.weight : 100;/, "root groups target 100%; every child group targets its immediate parent weight");
+  assert.match(source, /group\\.total\\.toFixed\\(2\\).*group\\.expected\\.toFixed\\(2\\).*allocation incomplete/, "the allocation banner prints allocated / expected to two decimals");
 
   assert.match(source, /percentage: Number\(localCategoryWeight\(category\)\.toFixed\(2\)\)/);
   assert.match(source, /localCategoryWeight\(category\)\.toFixed\(2\)\}%/);
