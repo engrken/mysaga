@@ -336,12 +336,11 @@ export function calculateGradeBreakdown(categories: GradeCalculationCategory[]) 
     if (withChildren.has(category.id)) continue;
     let root = category;
     const visited = new Set([category.id]);
-    let withinRootRatio = 1;
     let valid = true;
     while (root.parentId) {
       const parentId = root.parentId;
       const parent = byId.get(parentId);
-      if (visited.has(parentId) || !parent || parent.weight <= 0) { valid = false; break; }
+      if (visited.has(parentId) || !parent) { valid = false; break; }
       visited.add(parentId);
       root = parent;
     }
