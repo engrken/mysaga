@@ -389,28 +389,59 @@ test("grading component validation accepts long nested category paths", () => {
 });
 
 
-test("Final Grades table and Generic/ISO exports use the rounded official Total Grade", () => {
+test("Final Grades workspace and all grading-sheet exports display raw two-decimal Total Grade", () => {
   const portal = fs.readFileSync(path.join(__dirname, "../src/components/Portal.tsx"), "utf8");
-  assert.match(portal, /const breakdown = gradeSheetEnrollmentBreakdown\(detail, en\);[\s\S]{0,320}const total = breakdown\.totalPercent/, "the visible total comes from the shared one-decimal grade engine");
-  assert.match(portal, /findEquivalentBand\(total, detail\.gradeBands\)/, "equivalency is selected using the rounded total");
+  const finalStart = portal.indexOf('classSection === "final" && <section id="class-section-final"');
+  const finalEnd = portal.indexOf("</section>}", finalStart);
+  const finalWorkspace = portal.slice(finalStart, finalEnd);
+  assert.match(finalWorkspace, /const total = breakdown\.rawTotalPercent/, "the Final Grades workspace displays the raw total");
+  assert.match(finalWorkspace, /findEquivalentBand\(total, detail\.gradeBands\)/, "equivalency lookup rounds the raw total");
+  assert.match(finalWorkspace, /total\.toFixed\(2\)/, "the visible Final Grades total has two decimals");
+
+  const recordExportStart = portal.indexOf("function downloadGradeSheetXlsx(");
+  const recordExportEnd = portal.indexOf("async function downloadFcuGradeXlsx(", recordExportStart);
+  const recordExport = portal.slice(recordExportStart, recordExportEnd);
+  assert.match(recordExport, /breakdown\.rawTotalPercent/, "Record Scores Excel uses the shared raw total");
+  assert.match(recordExport, /rawTotalPercent\.toFixed\(2\)/, "Record Scores Excel displays two decimals");
 
   const genericStart = portal.indexOf("async function downloadFcuGradeXlsx(");
   const genericEnd = portal.indexOf("function categoryPercent(", genericStart);
   const generic = portal.slice(genericStart, genericEnd);
-  assert.match(generic, /isNumericGradeSuppressedRemark\(enrollment\.remarks\)/, "INC and DROPPED mask numeric grades in the Generic workbook");
-  assert.match(generic, /Number\(enrollment\.finalPercent\.toFixed\(1\)\), style: 10/, "the Generic workbook stores one-decimal Total Grade values");
-  assert.match(generic, /numFmtId="165" formatCode="0\.0/, "the Generic workbook displays Total Grade to one decimal");
+  assert.match(generic, /gradeSheetEnrollmentBreakdown\(detail, enrollment\)/, "Generic Final Grades Excel uses the shared grade engine");
+  assert.match(generic, /Number\(rawTotalPercent\.toFixed\(2\)\), style: 10/, "the Generic workbook stores the raw two-decimal total");
+  assert.match(generic, /numFmtId="165" formatCode="0\.00/, "the Generic workbook displays Total Grade to two decimals");
+
   const printStart = portal.indexOf('<table className="print-grade-table generic-print-grade-table">');
   const printEnd = portal.indexOf("</table>", printStart);
   const printTable = portal.slice(printStart, printEnd);
-  assert.match(printTable, /isNumericGradeSuppressedRemark\(enrollment\.remarks\)/, "Generic and ISO printable sheets mask INC and DROPPED");
-  assert.match(printTable, /enrollment\.finalPercent\.toFixed\(1\)/, "Generic and ISO PDFs print one-decimal totals");
+  assert.match(printTable, /gradeSheetEnrollmentBreakdown\(detail,enrollment\)/, "print/PDF totals use the shared grade engine");
+  assert.match(printTable, /rawTotalPercent\.toFixed\(2\)/, "Generic and ISO PDFs display the raw two-decimal total");
 
   const isoRoute = fs.readFileSync(path.join(__dirname, "../src/app/api/teacher/subjects/[subjectId]/iso-export/route.ts"), "utf8");
   assert.match(isoRoute, /calculateGradeBreakdown\(subject\.categories\.map/, "ISO Excel uses the official grade engine");
-  assert.match(isoRoute, /isoComponentSummary\(name, subject\.categories/, "ISO Excel calculates selected component raw and weighted equivalents");
-  assert.match(isoRoute, /equivalentFromBands\(totalPercent, subject\.gradeBands\)/, "ISO Excel equivalency uses the rounded total");
+  assert.match(isoRoute, /const totalPercent = breakdown\.rawTotalPercent/, "ISO Excel exports the two-decimal raw total");
+  assert.match(isoRoute, /equivalentFromBands\(totalPercent, subject\.gradeBands\)/, "ISO Excel equivalent lookup uses the rounded raw total");
   assert.match(isoRoute, /isNumericGradeSuppressedRemark\(enrollment\.remarks\)/, "ISO Excel suppresses numeric grades for INC and DROPPED");
+
+  const isoPython = fs.readFileSync(path.join(__dirname, "../api/iso_export.py"), "utf8");
+  assert.match(isoPython, /if "TOTAL GRADE" in heading:[\s\S]{0,180}cell\.number_format = "0\.00%"/, "ISO Excel displays two decimals");
+});
+
+test("Record Scores and student summaries retain their separate one-decimal presentation", () => {
+  const portal = fs.readFileSync(path.join(__dirname, "../src/components/Portal.tsx"), "utf8");
+  const contribution = fs.readFileSync(path.join(__dirname, "../src/components/GradeContributionPanel.tsx"), "utf8");
+  const simulator = fs.readFileSync(path.join(__dirname, "../src/components/GradeWhatIfSimulator.tsx"), "utf8");
+  const finalStart = portal.indexOf('classSection === "final" && <section id="class-section-final"');
+  const finalEnd = portal.indexOf("</section>}", finalStart);
+  const finalWorkspace = portal.slice(finalStart, finalEnd);
+  assert.ok(portal.includes("enrollment.finalPercent.toFixed(1)"), "Record Scores retains its existing on-screen precision");
+  assert.ok(!finalWorkspace.includes("total.toFixed(1)"), "Final Grades does not reveal the rounded lookup percentage");
+  assert.ok(portal.includes("match.finalPercent.toFixed(1)"));
+  assert.ok(portal.includes("g.percent.toFixed(1)"));
+  assert.ok(portal.includes("grade.percent.toFixed(1)"));
+  assert.ok(contribution.includes("breakdown.totalPercent.toFixed(1)"));
+  assert.ok(simulator.includes("value.toFixed(1)}%"));
+  assert.ok(portal.includes("contribution.toFixed(2)"), "individual component contributions retain two decimals");
 });
 
 test("overall Total Grade uses one decimal in scorebook and printable views", () => {
