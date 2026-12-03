@@ -535,9 +535,13 @@ export async function PATCH(request: Request, context: Context) {
       const parentId = parentKey === "root" ? null : parentKey;
       const expected = expectedChildAllocation(parentId, values);
       if (Math.abs(total - expected) > 0.01) {
-        return NextResponse.json({ error: parentId
-          ? `Subcategory allocations total ${total.toFixed(2)}%, but must equal the parent weight of ${expected}%.`
-          : `Top-level course groups total ${total.toFixed(2)}%, but must equal 100%.` }, { status: 400 });
+        const parent = parentId ? byId.get(parentId) : null;
+        const message = !parentId
+          ? `Top-level course groups total ${total.toFixed(2)}%, but must equal 100%.`
+          : parent?.parentId == null
+            ? `Children of ${parent.name} total ${total.toFixed(2)}%, but must equal 100% of its internal allocation scale.`
+            : `Subcategory allocations total ${total.toFixed(2)}%, but must equal the parent allocation of ${expected}%.`;
+        return NextResponse.json({ error: message }, { status: 400 });
       }
     }
     for (const category of values) {
