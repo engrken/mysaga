@@ -612,7 +612,6 @@ export async function POST(request: Request, context: Context) {
       }
       existingCategories = draft.data.map(category => ({ ...category, parentId: category.parentId ?? null }));
     }
-    existingCategories = existingCategories;
 
     const names = [...existingCategories.map(category => category.name.toLocaleLowerCase()), parsed.data.name.toLocaleLowerCase()];
     if (new Set(names).size !== names.length) return NextResponse.json({ error: "Category names must be unique within a class." }, { status: 409 });
