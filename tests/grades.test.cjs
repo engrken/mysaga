@@ -41,6 +41,11 @@ test("class remarks use one unique canonical dictionary and normalize legacy val
   assert.equal(normalizeRemark("NO EXAMINATION PERMIT (NP)"), "NP");
   assert.equal(normalizeRemark("NO PRIVILEGE"), "NO PRIVILEGE", "unsupported labels must not be silently reclassified");
   assert.equal(gradeRemarkExportCode("NO PRIVILEGE"), "NO PRIVILEGE");
+  assert.equal(gradeRemarkExportCode("Passed"), "PASSED");
+  assert.equal(gradeRemarkExportCode("PASSED"), "PASSED");
+  assert.equal(gradeRemarkExportCode("pass"), "PASSED");
+  assert.equal(gradeRemarkExportCode("Failed"), "FAIL");
+  assert.equal(gradeRemarkExportCode("FAILED"), "FAIL");
   assert.equal(normalizeRemark("NO PERMIT"), "NP");
   assert.equal(gradeRemarkExportCode("NO EXAMINATION PERMIT"), "NP");
   assert.equal(gradeRemarkExportCode("INCOMPLETE"), "INC");

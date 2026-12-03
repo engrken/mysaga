@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.26.0-beta.7",
+    "date": "2026-12-03",
+    "kind": "fix",
+    "deploymentBuildId": null,
+    "changes": [
+      "Standardize Passed/PASSED and Failed/FAILED remark casing in Generic and ISO grading-sheet exports using the shared export-code mapping.",
+      "Keep class-status codes such as INC, NP, DRP, and FAIL consistent across Generic XLSX/PDF and ISO XLSX output."
+    ]
+  },
+  {
     "version": "0.26.0-beta.6",
     "date": "2026-12-03",
     "kind": "fix",

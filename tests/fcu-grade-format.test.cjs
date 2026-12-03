@@ -61,6 +61,14 @@ async function generate(categories, enrollments, components, gradeBands = [{ min
           : Number((rawEquivalentPercent * component.percentage / 100).toFixed(2))
       };
     },
+    gradeRemarkExportCode: remark => {
+      const value = String(remark ?? "").trim().toUpperCase();
+      if (value === "DROPPED") return "DRP";
+      if (value === "FAILED" || value === "FAIL" || value === "NOT PASSED") return "FAIL";
+      if (value === "INCOMPLETE") return "INC";
+      if (value === "PASS") return "PASSED";
+      return value;
+    },
     findEquivalentBand: (percent, bands) => {
       if (percent === null) return null;
       const rounded = Math.round((percent + Number.EPSILON) * 10) / 10;
@@ -283,6 +291,21 @@ test("Generic final-grade export displays raw totals and suppresses numeric grad
   assert.doesNotMatch(sheet, /<c r="J19"[^>]*>.*?2\.00/s, "DROPPED does not receive a numeric final-grade equivalent");
 });
 
+test("Generic export normalizes title-case grade-band remarks and honors manual remark overrides", async () => {
+  const components = [{ name: "EXAM", percentage: 100 }];
+  const categories = [{ id: "EXAM", name: "EXAM", weight: 100 }];
+  const files = await generate(categories, [
+    student("Calculated remark", { EXAM: 90 }, 90),
+    student("Manual remark", { EXAM: 50 }, 50, "PASSED", "2023-0002")
+  ], components, [
+    { minPercent: 75, finalGrade: "2.00", remarks: "Passed" },
+    { minPercent: 0, finalGrade: "5.00", remarks: "Failed" }
+  ]);
+  const sheet = files["xl/worksheets/sheet1.xml"];
+  assert.match(sheet, /<c r="G17"[^>]*>.*?PASSED/s, "calculated Passed is exported as PASSED");
+  assert.match(sheet, /<c r="G18"[^>]*>.*?PASSED/s, "a manual PASSED remark takes precedence over the calculated Failed band");
+});
+
 test("FCU final-grade export displays raw total and rounds only for equivalent lookup", async () => {
   const components = [
     { name: "EXAM", percentage: 50 },
@@ -334,7 +357,7 @@ test("ISO Excel export uses dynamic class metadata and omits student-number colu
   assert.match(route, /return score\?\.points \?\? score\?\.remark \?\? ""/);
   assert.match(route, /const components = parsed\.data\.componentNames\.flatMap(?:<[^>]+>)?\(name =>/);
   assert.match(route, /suppressNumericGrade \? "" : enrollment\.finalGradeOverride \?\? equivalent\.finalGrade/);
-  assert.match(route, /normalizeRemark\(enrollment\.remarks\) \|\| equivalent\.remarks/);
+  assert.match(route, /gradeRemarkExportCode\(enrollment\.remarks \|\| equivalent\.remarks\)/);
 });
 
 test("ISO Excel export uses the authenticated Python openpyxl generator", () => {
