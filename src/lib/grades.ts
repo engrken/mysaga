@@ -316,9 +316,9 @@ export function calculateCategoryPercent(
 }
 
 /**
- * The existing SAGA hierarchy uses percentage points on the root group's
- * 100-point scale: e.g. a 25% Lecture subcategory within Lecture 60% has
- * a maximum 15 percentage-point course contribution.
+ * All category weights are course percentage points. A category's direct
+ * children divide that exact allocation, so their weights sum to the parent.
+ * Legacy percentage-of-root trees are normalized before this calculation.
  *
  * Category contributions retain 2-decimal precision. The official course
  * total is rounded to 1 decimal before final-grade equivalency is evaluated.
@@ -362,7 +362,7 @@ export function calculateGradeBreakdown(categories: GradeCalculationCategory[]) 
     let expanded = true;
     while (expanded) {
       expanded = false;
-      for (const category of categories) {
+      for (const category of allocationCategories) {
         if (category.parentId && descendants.has(category.parentId) && !descendants.has(category.id)) {
           descendants.add(category.id);
           expanded = true;
