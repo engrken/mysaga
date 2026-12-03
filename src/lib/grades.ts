@@ -468,9 +468,9 @@ export function calculateGradeBreakdown(categories: GradeCalculationCategory[]) 
 export type GradeCategoryHierarchySummary = {
   categoryId: string;
   rawEquivalentPercent: number | null;
-  /** Root: course contribution. Nested category: contribution to its immediate parent. */
+  /** Root: course contribution. Nested: contribution within the immediate parent's allocation scale. */
   weightedEquivalent: number | null;
-  /** Root course weight or absolute allocation within the immediate parent's budget. */
+  /** Root course weight or absolute allocation on its root's 100-point internal scale. */
   weight: number;
 };
 
