@@ -165,7 +165,7 @@ test("hierarchical Lecture/Laboratory allocations roll up 75/83 to 79.80 without
   const byId = new Map(summaries.map(item => [item.categoryId, item]));
 
   assert.equal(byId.get("major").rawEquivalentPercent, 79.8);
-  assert.equal(byId.get("major").weight, 50);
+  assert.equal(byId.get("major").weight, 30);
   assert.equal(byId.get("major").weightedEquivalent, 39.9);
   assert.equal(byId.get("lecture").rawEquivalentPercent, 86);
   assert.equal(byId.get("lecture").weightedEquivalent, 51.6);
@@ -184,7 +184,7 @@ test("Major Exam 50% accepts Midterm 20% plus Final 30% and applies the inherite
     cat("other", "lecture", 30, [scored(80)], 70)
   ];
   assert.equal(expectedChildAllocation("lecture", categories), 60);
-  assert.equal(expectedChildAllocation("major", categories), 50);
+  assert.equal(expectedChildAllocation("major", categories), 30);
   assert.equal(remainingChildAllocation("major", categories), 0);
   assert.equal(firstOverallocatedCategoryGroup(categories), null);
 
@@ -204,7 +204,7 @@ test("Major Exam 50% accepts Midterm 20% plus Final 30% and applies the inherite
   );
 });
 
-test("Final Design 50% normalizes Design 20% and Program Flow 30% within its parent", () => {
+test("Final Design 50% allocates Design 20% and Program Flow 30% within its parent", () => {
   const categories = [
     cat("course", null, 100, [], 70),
     cat("final-design", "course", 50, [], 70),
@@ -280,7 +280,7 @@ test("absolute nested budgets use each immediate parent weight at every depth", 
   const summaries = calculateCategoryHierarchySummaries(categories, breakdown);
   const major = summaries.find(item => item.categoryId === "major");
   assert.equal(major.rawEquivalentPercent, 79.8);
-  assert.equal(major.weight, 50);
+  assert.equal(major.weight, 30);
   assert.equal(major.weightedEquivalent, 39.9);
 });test("pending subcategories retain their unearned share of the absolute parent budget", () => {
   const categories = [
@@ -659,9 +659,9 @@ test("course grade uses absolute child budgets and applies ancestors once", () =
   ];
 
   const byId = new Map(categories.map(category => [category.id, category]));
-  assert.equal(byId.get("major").weight, 50, "Major Examinations uses 30 of Lecture's 60-point allocation");
-  assert.equal(byId.get("midterm").weight, 20);
-  assert.equal(byId.get("finals").weight, 30);
+  assert.equal(byId.get("major").weight, 30, "Major Examinations uses 30 of Lecture's 60-point allocation");
+  assert.equal(byId.get("midterm").weight, 12);
+  assert.equal(byId.get("finals").weight, 18);
   assert.equal(byId.get("midterm").conversionBase, 70, "the existing equivalent base remains unchanged");
   assert.equal(categoryAllocationError(categories), null);
 
@@ -717,7 +717,7 @@ test("intermediate category summaries roll up descendants exactly once using the
     cat("prelim", "major", 6, [scored(40, 50, "Prelim")]),
     cat("midterm", "major", 9, [scored(30, 50, "Midterm")]),
     cat("finals", "major", 15, [scored(45, 50, "Finals")]),
-    cat("activities", "lecture", 30), [scored(45, 50, "Activities")])
+    cat("activities", "lecture", 30, [scored(45, 50, "Activities")])
   ];
   const breakdown = calculateGradeBreakdown(calculation);
   const summaries = calculateCategoryHierarchySummaries(categories, breakdown);
