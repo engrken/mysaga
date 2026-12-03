@@ -10,6 +10,7 @@ import base64
 import hashlib
 import hmac
 import json
+import math
 import os
 import re
 import time
@@ -265,6 +266,15 @@ def build_iso_workbook(payload: dict) -> bytes:
 
     normalized_headers = [_short_assessment_header(value) for value in headers]
     normalized_headers.extend([""] * (column_count - len(normalized_headers)))
+    longest_student_name = max(
+        (
+            len(_safe_text(row[1]))
+            for row in rows
+            if isinstance(row, (list, tuple)) and len(row) > 1
+        ),
+        default=0,
+    )
+    student_name_width = max(36, min(50, math.ceil(longest_student_name * 0.8) + 4))
     header_fill = PatternFill(fill_type="solid", fgColor="FFEFEFEF")
     table_font = Font(name="Arial", size=8, bold=True, color="FF000000")
     body_font = Font(name="Arial", size=9, color="FF000000")
@@ -317,7 +327,10 @@ def build_iso_workbook(payload: dict) -> bytes:
     worksheet.row_dimensions[11].height = 26
 
     for row_offset, row_values in enumerate(rows, start=12):
-        worksheet.row_dimensions[row_offset].height = 22
+        student_name = _safe_text(row_values[1]) if len(row_values) > 1 else ""
+        characters_per_line = max(24, student_name_width - 4)
+        line_count = max(1, math.ceil(len(student_name) / characters_per_line))
+        worksheet.row_dimensions[row_offset].height = min(68, 22 + (line_count - 1) * 12)
         for column_number in range(1, column_count + 1):
             value = row_values[column_number - 1] if column_number <= len(row_values) else ""
             cell = worksheet.cell(row_offset, column_number)
@@ -344,7 +357,7 @@ def build_iso_workbook(payload: dict) -> bytes:
         if index == 0:
             width = 12
         elif index == 1:
-            width = 32
+            width = student_name_width
         elif "TOTAL GRADE" in heading:
             width = 14
         elif "FINAL GRADE" in heading:

@@ -14,10 +14,18 @@ assert.ok(sortStart >= 0 && sortEnd > sortStart, "shared worksheet cell sorter i
 const compiledSorter = ts.transpileModule(source.slice(sortStart, sortEnd), {
   compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None }
 }).outputText;
+const compiledNameLayout = (() => {
+  const nameStart = source.indexOf("function gradeSheetStudentNameMaxLength(");
+  const nameEnd = source.indexOf("\nfunction gradeSheetComponentHeaderLabel(", nameStart);
+  assert.ok(nameStart >= 0 && nameEnd > nameStart, "student-name layout helpers are present");
+  return ts.transpileModule(source.slice(nameStart, nameEnd), {
+    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None }
+  }).outputText;
+})();
 const compiledExporter = ts.transpileModule(source.slice(start, end), {
   compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None }
 }).outputText;
-const compiled = compiledSorter + "\n" + compiledExporter;
+const compiled = compiledSorter + "\n" + compiledNameLayout + "\n" + compiledExporter;
 
 const columns = index => {
   let n = index + 1, value = "";
@@ -228,7 +236,7 @@ test("FCU final-grade export uses the exact configured components and their weig
   assert.doesNotMatch(sheet, /2023-0001|2023-0002/);
   assert.match(sheet, /<c r="A18"[^>]*>.*?2\./s);
   assert.match(sheet, /<col min="1" max="1" width="6"/);
-  assert.match(sheet, /<col min="2" max="2" width="32"/);
+  assert.match(sheet, /<col min="2" max="2" width="36"/);
   assert.match(sheet, /<col min="3" max="8" width="13"/);
   assert.match(sheet, /<col min="9" max="9" width="14"/);
   assert.match(sheet, /<col min="10" max="10" width="11"/);
@@ -891,8 +899,8 @@ test("PDF component values are weighted by the configured course allocation", ()
   assert.equal(context.contribution(detail, {}, { name: "Exam", percentage: 40 }), 36);
   assert.match(source, /gradeSheetComponentSummary\(detail,enrollment,component\)/);
   const printHeader = source.slice(source.indexOf('<article className="print-grade-sheet'), source.indexOf('<div className="generic-print-course-details">'));
-  assert.match(source, /<thead><tr><th aria-label="Sequence number"><\/th><th>NAME OF STUDENTS<\/th>/);
-  assert.match(source, /<td>\{index\+1\}\.<\/td><td>\{enrollment\.studentName\.toLocaleUpperCase\(\)\}<\/td>/);
+  assert.match(source, /<thead><tr><th aria-label="Sequence number"><\/th><th className="generic-print-student-name"[^>]*>NAME OF STUDENTS<\/th>/);
+  assert.match(source, /<td>\{index\+1\}\.<\/td><td className="generic-print-student-name"[^>]*>\{enrollment\.studentName\.toLocaleUpperCase\(\)\}<\/td>/);
   assert.ok(printHeader.includes('className="generic-print-header-layout"'));
   assert.ok(printHeader.includes('className="generic-print-logo-slot generic-print-school-logo"'));
   assert.ok(printHeader.includes('alt="Primary institutional seal — Filamer Christian University, Inc."'));
