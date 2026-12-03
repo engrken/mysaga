@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.26.0-beta.4",
+    "date": "2026-12-03",
+    "kind": "fix",
+    "deploymentBuildId": null,
+    "changes": [
+      "Shorten nested parent/subcategory labels to the subcategory name in Generic and ISO grading-sheet exports.",
+      "Reduce exported table-header row heights while keeping full category paths for calculation and matching."
+    ]
+  },
+  {
     "version": "0.26.0-beta.3",
     "date": "2026-12-03",
     "kind": "fix",

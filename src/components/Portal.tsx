@@ -547,6 +547,11 @@ function gradeSheetComponentContribution(detail: Detail, enrollment: Enrollment,
   return gradeSheetComponentSummary(detail, enrollment, component).parentWeightedScore;
 }
 
+function gradeSheetComponentHeaderLabel(name: string) {
+  const segments = name.split(/\s+\/\s+/).map(segment => segment.trim()).filter(Boolean);
+  return segments[segments.length - 1] || name.trim();
+}
+
 function downloadGradeSheetXlsx(
   filename: string, sheetName: string, detail: Detail,
   schoolName: string, schoolAddress: string, departmentName: string,
@@ -667,7 +672,7 @@ function downloadGradeSheetXlsx(
   pairedMetadataRow("Class ID:", detail.classId || "—", "Semester:", detail.term);
   pairedMetadataRow("Academic Year:", detail.academicYear, "Course & Year:", detail.courseYear || "—");
   fullWidthMetadataRow("Schedule:", formatSchedule(detail.schedule) || "—");
-  fullWidthMetadataRow("Display Components:", components.map(item => item.name + " " + item.percentage.toFixed(2) + "%").join(" · "));
+  fullWidthMetadataRow("Display Components:", components.map(item => gradeSheetComponentHeaderLabel(item.name) + " " + item.percentage.toFixed(2) + "%").join(" · "));
   pairedMetadataRow("Students Enrolled:", detail.enrollments.length, "Assessment Items:", academicAssessments.length);
   addRow([]);
   addRow([]);
@@ -731,13 +736,13 @@ function downloadGradeSheetXlsx(
       addHeaderRectangle(node.startColumn, endColumn, tableHeaderStartRow, tableHeaderStartRow, node.category.name.toLocaleUpperCase(), 5);
     }
   }
-  const addSubcategorySegments = (node: ExportCategoryNode, path: string[]) => {
+  const addSubcategorySegments = (node: ExportCategoryNode) => {
     if (node.items.length) {
       // A leaf's Total Raw / Equivalent pair directly follows its assessments.
       // For categories with children, their summary pair is after all children,
       // so merge only the category's own assessment columns here.
       const ownColumnCount = node.items.length + (node.children.length ? 0 : 2);
-      const label = path.slice(1).join(" / ").toLocaleUpperCase();
+      const label = node.category.name.toLocaleUpperCase();
       if (node.depth > 0) {
         addHeaderRectangle(node.startColumn, node.startColumn + ownColumnCount - 1, tableHeaderStartRow + 1, tableHeaderStartRow + 1, label, 5);
       } else if (node.children.length) {
@@ -746,12 +751,12 @@ function downloadGradeSheetXlsx(
     }
     if (node.children.length && node.depth > 0) {
       const summaryStart = node.startColumn + node.columnCount - 2;
-      const label = path.slice(1).join(" / ").toLocaleUpperCase();
+      const label = node.category.name.toLocaleUpperCase();
       addHeaderRectangle(summaryStart, summaryStart + 1, tableHeaderStartRow + 1, tableHeaderStartRow + 1, label, 5);
     }
-    node.children.forEach(child => addSubcategorySegments(child, [...path, child.category.name]));
+    node.children.forEach(addSubcategorySegments);
   };
-  rootNodes.forEach(node => addSubcategorySegments(node, [node.category.name]));
+  rootNodes.forEach(addSubcategorySegments);
 
   scoreColumns.forEach((column, index) => {
     const columnIndex = 3 + index;
@@ -849,7 +854,8 @@ function downloadGradeSheetXlsx(
     }).join(""));
     const rowHeight = rowNumber === 1 ? 24 : rowNumber === 2 ? 20 : rowNumber === 3 ? 22
       : [4, 11, 12, 13].includes(rowNumber) ? 8
-      : rowNumber === 14 || rowNumber === 15 ? 27
+      : rowNumber === 14 ? 27
+      : rowNumber === 15 ? 22
       : rowNumber === 16 ? 38
       : rowNumber === 17 ? 22
       : rowNumber > maxScoreRow && rowNumber <= maxScoreRow + detail.enrollments.length ? 22
@@ -976,7 +982,7 @@ async function downloadFcuGradeXlsx(filename: string, sheetName: string, detail:
     { col: 0, value: "", style: 4 },
     { col: 1, value: "NAME OF STUDENTS", style: 4 },
     ...componentColumns.flatMap(item => [
-      { col: item.rawCol, value: item.component.name.toLocaleUpperCase() + " · TOTAL RAW", style: 4 },
+      { col: item.rawCol, value: gradeSheetComponentHeaderLabel(item.component.name).toLocaleUpperCase() + " · TOTAL RAW", style: 4 },
       { col: item.equivalentCol, value: "EQUIVALENT (" + Number(item.component.percentage.toFixed(2)).toString() + "%)", style: 4 }
     ]),
     { col: totalCol, value: "TOTAL GRADE", style: 4 },
@@ -1044,7 +1050,7 @@ async function downloadFcuGradeXlsx(filename: string, sheetName: string, detail:
       return '<c r="' + reference + '" s="' + cell.style + '" t="inlineStr"><is><t xml:space="preserve">' + xmlEscape(cell.value) + '</t></is></c>';
     }).join(""));
     const height = rowIndex < 9 ? ' ht="15.5" customHeight="1"'
-      : rowIndex === 14 ? ' ht="32" customHeight="1"'
+      : rowIndex === 14 ? ' ht="24" customHeight="1"'
       : rowIndex >= 16 && rowIndex < 16 + detail.enrollments.length ? ' ht="20" customHeight="1"'
       : rowIndex + 1 === signatureNameRow || rowIndex + 1 === signaturePositionRow ? ' ht="20" customHeight="1"'
       : ' ht="18" customHeight="1"';
@@ -1187,10 +1193,6 @@ function categoryPath(category: Category, categories: Category[]) {
   const names = [category.name]; let parent = categories.find(item => item.id === category.parentId);
   while (parent) { names.unshift(parent.name); parent = categories.find(item => item.id === parent?.parentId); }
   return names.join(" / ");
-}
-function gradeSheetComponentHeaderLabel(name: string) {
-  const segments = name.split(/\s+\/\s+/).map(segment => segment.trim()).filter(Boolean);
-  return segments[segments.length - 1] || name.trim();
 }
 function categoryHasGradingAssessments(category: Category, categories: Category[], assessments: Assessment[], visited = new Set<string>()): boolean {
   if (visited.has(category.id)) return false;
@@ -3554,7 +3556,7 @@ export default function Portal({ user, initialPage = "overview", initialClassId 
           </div>
         </div>
         <table className="print-grade-table generic-print-grade-table">
-          <thead><tr><th aria-label="Sequence number"></th><th>NAME OF STUDENTS</th>{activeGradeSheetComponents.map((component,index)=><Fragment key={index}><th>{component.name.toLocaleUpperCase()}<small>Total Raw</small></th><th>{component.name.toLocaleUpperCase()}<small>Equivalent ({component.percentage.toFixed(2)}%)</small></th></Fragment>)}<th>TOTAL GRADE</th><th>FINAL GRADE</th><th>REMARKS</th></tr></thead>
+          <thead><tr><th aria-label="Sequence number"></th><th>NAME OF STUDENTS</th>{activeGradeSheetComponents.map((component,index)=><Fragment key={index}><th>{gradeSheetComponentHeaderLabel(component.name).toLocaleUpperCase()}<small>Total Raw</small></th><th>{gradeSheetComponentHeaderLabel(component.name).toLocaleUpperCase()}<small>Equivalent ({component.percentage.toFixed(2)}%)</small></th></Fragment>)}<th>TOTAL GRADE</th><th>FINAL GRADE</th><th>REMARKS</th></tr></thead>
           <tbody>{detail.enrollments.map((enrollment,index)=>{
             const breakdown = gradeSheetEnrollmentBreakdown(detail,enrollment);
             const rawTotalPercent = breakdown.rawTotalPercent;
