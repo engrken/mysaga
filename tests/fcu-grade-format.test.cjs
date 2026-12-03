@@ -1139,8 +1139,8 @@ test("Edit Components displays absolute allocations within each immediate parent
   assert.ok(source.includes("Current: {group.total.toFixed(2)}% / {group.expected.toFixed(2)}%"), "the allocation indicator displays current and parent budget");
   assert.match(source, /const weight = Number\(categoryWeight\);/, "new child inputs are saved as absolute parent allocations");
   assert.ok(source.includes("allocation incomplete") && source.includes("✓ complete"), "the allocation indicator shows incomplete and complete states");
-  assert.match(source, /percentage: Number\(localCategoryWeight\(category, categories\)\.toFixed\(2\)\\)/);
-  assert.match(source, /localCategoryWeight\(category, categories\)\.toFixed\(2\)\\}%/);
+  assert.match(source, /percentage: Number\(localCategoryWeight\(category, categories\)\.toFixed\(2\)\)/);
+  assert.match(source, /localCategoryWeight\(category, categories\)\.toFixed\(2\)\}%/);
   assert.doesNotMatch(source.slice(source.indexOf("Add category or subcategory from Grading Setup")), /effectiveCategoryWeight/);
 });test("absolute parent budgeting is enforced by the API and migrated without changing equivalent bases", () => {
   const route = fs.readFileSync("src/app/api/teacher/subjects/[subjectId]/route.ts", "utf8");
