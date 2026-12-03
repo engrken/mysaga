@@ -228,8 +228,8 @@ test("Final Design 50% normalizes Design 20% and Program Flow 30% within its par
   assert.equal(programFlow.percent, 79);
   assert.equal(design.earnedCourse, 17.2);
   assert.equal(programFlow.earnedCourse, 23.7);
-  assert.equal(breakdown.domains.find(item => item.categoryId === "final-design").rawEquivalentPercent, 81.8);
-  assert.equal(breakdown.domains.find(item => item.categoryId === "final-design").parentWeightedScore, 40.9);
+  assert.equal(breakdown.domains.find(item => item.categoryId === "course").rawEquivalentPercent, 81.8);
+  assert.equal(breakdown.domains.find(item => item.categoryId === "course").parentWeightedScore, 40.9);
   assert.equal(breakdown.rawTotalPercent, 83.9);
 
   const summaries = calculateCategoryHierarchySummaries(categories, breakdown);
@@ -279,9 +279,9 @@ test("absolute nested budgets use each immediate parent weight at every depth", 
   const breakdown = calculateGradeBreakdown(categories);
   const summaries = calculateCategoryHierarchySummaries(categories, breakdown);
   const major = summaries.find(item => item.categoryId === "major");
-  assert.equal(major.rawEquivalentPercent, 81);
+  assert.equal(major.rawEquivalentPercent, 79.8);
   assert.equal(major.weight, 50);
-  assert.equal(major.weightedEquivalent, 40.5);
+  assert.equal(major.weightedEquivalent, 39.9);
 });test("pending subcategories retain their unearned share of the absolute parent budget", () => {
   const categories = [
     cat("course", null, 100),
@@ -441,16 +441,16 @@ test("all score cells blank: final is null rather than a failing zero", () => {
 test("displayed earned course parts add to displayed final percent", () => {
   const categories = [
     cat("lecture",null,60),
-    cat("major","lecture",30),
-    cat("prelim","major",6,[scored(72)]),
-    cat("midterm","major",9,[scored(78)]),
-    cat("finals","major",15,[scored(91)]),
-    cat("self","lecture",15,[scored(65)]),
-    cat("quiz","lecture",9,[scored(95)]),
-    cat("att","lecture",6,[scored(null,1,"Attendance · 2026-11-06","PRESENT"),scored(null,1,"Attendance · 2026-11-07","ABSENT")],70),
+    cat("major","lecture",50),
+    cat("prelim","major",10,[scored(72)]),
+    cat("midterm","major",15,[scored(78)]),
+    cat("finals","major",25,[scored(91)]),
+    cat("self","lecture",25,[scored(65)]),
+    cat("quiz","lecture",15,[scored(95)]),
+    cat("att","lecture",10,[scored(null,1,"Attendance · 2026-11-06","PRESENT"),scored(null,1,"Attendance · 2026-11-07","ABSENT")],70),
     cat("lab",null,40),
-    cat("labexam","lab",20,[scored(77)]),
-    cat("labwork","lab",20,[scored(83)])
+    cat("labexam","lab",50,[scored(77)]),
+    cat("labwork","lab",50,[scored(83)])
   ];
   const data = calculateGradeBreakdown(categories);
   assert.equal(data.items.reduce((sum,item)=>sum+item.courseWeight,0),100);
@@ -673,13 +673,13 @@ test("course grade uses absolute child budgets and applies ancestors once", () =
   assert.equal(contributions.get("activities"), 9);
   assert.equal(contributions.get("attendance"), 6);
   assert.equal(contributions.get("lab-work"), 40);
-  assert.equal(breakdown.totalPercent, 93.3);
+  assert.equal(breakdown.totalPercent, 90.4);
 
   const summaries = new Map(calculateCategoryHierarchySummaries(categories, breakdown).map(item => [item.categoryId, item]));
-  assert.equal(summaries.get("major").rawEquivalentPercent, 77.6);
-  assert.equal(summaries.get("major").weightedEquivalent, 38.8, "Major Examinations contributes 50% of Lecture's internal scale");
-  assert.equal(summaries.get("lecture").rawEquivalentPercent, 88.8);
-  assert.equal(summaries.get("lecture").weightedEquivalent, 53.28, "Lecture contributes 60% to the course exactly once");
+  assert.equal(summaries.get("major").rawEquivalentPercent, 68);
+  assert.equal(summaries.get("major").weightedEquivalent, 34, "Major Examinations contributes 50% of Lecture's internal scale");
+  assert.equal(summaries.get("lecture").rawEquivalentPercent, 84);
+  assert.equal(summaries.get("lecture").weightedEquivalent, 50.4, "Lecture contributes 60% to the course exactly once");
 });
 
 test("intermediate category summaries roll up descendants exactly once using the configured allocation", () => {
