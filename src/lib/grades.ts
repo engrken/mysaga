@@ -488,13 +488,19 @@ export function calculateCategoryHierarchySummaries(
       };
     }
     const rawEquivalentPercent = rawFor(category.id);
+    const parent = category.parentId ? byId.get(category.parentId) : null;
+    const weight = parent && parent.weight > 0
+      ? roundPercent(category.weight / parent.weight * 100)
+      : 0;
     return {
       categoryId: category.id,
       rawEquivalentPercent,
+      // A nested category contributes to its immediate parent, not directly
+      // to the course. Root categories alone apply the course allocation.
       weightedEquivalent: rawEquivalentPercent === null
         ? null
-        : roundPercent(rawEquivalentPercent * category.weight / 100),
-      weight: category.weight
+        : roundPercent(rawEquivalentPercent * weight / 100),
+      weight
     };
   });
 }
