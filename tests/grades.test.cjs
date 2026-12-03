@@ -184,15 +184,15 @@ test("relative Lecture/Laboratory weights preserve earned grades without runtime
  const result=calculateGradeBreakdown(categories);assert.equal(result.items.reduce((sum,x)=>sum+x.courseWeight,0),100);assert.equal(result.rawTotalPercent,86);assert.equal(result.totalPercent,86);
 });
 
-test("Record Scores equivalent uses weight within root while final uses course weight", () => {
+test("Record Scores equivalent uses relative weight within root while final uses course weight", () => {
   const categories = [
     cat("lecture", null, 60, [], 70),
-    cat("major", "lecture", 30, [], 70),
-    cat("midterm", "major", 12, [scored(27, 50)]),
-    cat("final", "major", 18, [scored(0, 50)]),
-    cat("reporter", "lecture", 15, [scored(90, 100)]),
-    cat("quiz", "lecture", 9, [scored(30, 100)]),
-    cat("attendance", "lecture", 6, [scored(null, 1, "Attendance · 2026-11-01", "PRESENT")])
+    cat("major", "lecture", 50, [], 70),
+    cat("midterm", "major", 40, [scored(27, 50)]),
+    cat("final", "major", 60, [scored(0, 50)]),
+    cat("reporter", "lecture", 25, [scored(90, 100)]),
+    cat("quiz", "lecture", 15, [scored(30, 100)]),
+    cat("attendance", "lecture", 10, [scored(null, 1, "Attendance · 2026-11-01", "PRESENT")])
   ];
   const { items } = calculateGradeBreakdown(categories);
   const midterm = items.find(item => item.categoryId === "midterm");
