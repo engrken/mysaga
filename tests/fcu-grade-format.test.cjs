@@ -1107,15 +1107,15 @@ test("Final Grades exposes a universal ISO export format picker and includes nes
   assert.ok(source.includes("calculateCategoryHierarchySummaries"), "nested component totals use the shared category hierarchy calculator");
 });
 
-test("Edit Components displays normalized allocations within each immediate parent", () => {
+test("Edit Components displays absolute allocations within each immediate parent", () => {
   const start = source.indexOf("function localCategoryWeight(");
-  const end = source.indexOf("\nexport default function Portal", start);
+  const end = source.indexOf("\\nexport default function Portal", start);
   assert.ok(start > 0 && end > start, "category weight helpers are present");
   const compiledWeights = ts.transpileModule(source.slice(start, end), {
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None }
   }).outputText;
   const context = {};
-  vm.runInNewContext(compiledWeights + "\nthis.localCategoryWeight = localCategoryWeight; this.categoryWeightLabel = categoryWeightLabel; this.effectiveCategoryWeight = effectiveCategoryWeight;", context);
+  vm.runInNewContext(compiledWeights + "\\nthis.localCategoryWeight = localCategoryWeight; this.categoryWeightLabel = categoryWeightLabel; this.effectiveCategoryWeight = effectiveCategoryWeight;", context);
 
   const categories = [
     { id: "lecture", parentId: null, name: "Lecture", weight: 60, conversionBase: 50, sortOrder: 0 },
@@ -1125,25 +1125,23 @@ test("Edit Components displays normalized allocations within each immediate pare
   ];
 
   assert.equal(context.localCategoryWeight(categories[0], categories), 60);
-  assert.equal(context.localCategoryWeight(categories[1], categories), 50);
-  assert.equal(context.localCategoryWeight(categories[2], categories), 40);
-  assert.equal(context.localCategoryWeight(categories[3], categories), 60);
+  assert.equal(context.localCategoryWeight(categories[1], categories), 30);
+  assert.equal(context.localCategoryWeight(categories[2], categories), 12);
+  assert.equal(context.localCategoryWeight(categories[3], categories), 18);
   assert.equal(context.categoryWeightLabel(categories[0], categories), "60.00% of course");
-  assert.equal(context.categoryWeightLabel(categories[1], categories), "50.00% allocation within Lecture");
-  assert.equal(context.categoryWeightLabel(categories[2], categories), "40.00% allocation within Major Examinations");
-  assert.equal(context.categoryWeightLabel(categories[3], categories), "60.00% allocation within Major Examinations");
+  assert.equal(context.categoryWeightLabel(categories[1], categories), "30.00% allocated within Lecture");
+  assert.equal(context.categoryWeightLabel(categories[2], categories), "12.00% allocated within Major Examinations");
+  assert.equal(context.categoryWeightLabel(categories[3], categories), "18.00% allocated within Major Examinations");
   assert.equal(context.effectiveCategoryWeight(categories[2], categories), 12);
   assert.equal(context.effectiveCategoryWeight(categories[3], categories), 18);
   assert.doesNotMatch(source, /className="grading-effective-weight"/, "the category editor must not display a separate effective course contribution column");
-  assert.ok(source.includes("const total = parent && parent.weight > 0 ? allocated / parent.weight * 100 : allocated;") && source.includes("expected: 100"), "every child group is displayed as a normalized percentage of its immediate parent");
-  assert.ok(source.includes("{group.total.toFixed(2)}% / {group.expected.toFixed(2)}%") && source.includes(" · allocation incomplete"), "the allocation banner prints allocated / expected to two decimals");
-
-  assert.match(source, /percentage: Number\(localCategoryWeight\(category, categories\)\.toFixed\(2\)\)/);
-  assert.match(source, /localCategoryWeight\(category, categories\)\.toFixed\(2\)\}%/);
+  assert.ok(source.includes("total: allocated, expected: parent?.weight ?? 100"), "each child group is compared against its parent's absolute allocation budget");
+  assert.ok(source.includes("Current: {group.total.toFixed(2)}% / {group.expected.toFixed(2)}%"), "the allocation indicator displays current and parent budget");
+  assert.ok(source.includes("allocation incomplete") && source.includes("✓ complete"), "the allocation indicator shows incomplete and complete states");
+  assert.match(source, /percentage: Number\\(localCategoryWeight\\(category, categories\\)\\.toFixed\\(2\\)\\)/);
+  assert.match(source, /localCategoryWeight\\(category, categories\\)\\.toFixed\\(2\\)\\}%/);
   assert.doesNotMatch(source.slice(source.indexOf("Add category or subcategory from Grading Setup")), /effectiveCategoryWeight/);
-});
-
-test("Edit Components category picker includes parents and every eligible nested descendant", () => {
+});test("Edit Components category picker includes parents and every eligible nested descendant", () => {
   const start = source.indexOf("function categoryHasGradingAssessments(");
   const end = source.indexOf("\nfunction rootCategory", start);
   assert.ok(start > 0 && end > start, "recursive category assessment helper is present");
