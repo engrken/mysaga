@@ -220,7 +220,6 @@ export async function PATCH(request: Request, context: Context) {
       const expected = expectedChildAllocation(parentId, gradingCategories);
       const total = siblings.reduce((sum, category) => sum + category.weight, 0);
       if (Math.abs(total - expected) > 0.01) {
-        const parentName = parentId ? subject.categories.find(category => category.id === parentId)?.name : "Overall course groups";
         return NextResponse.json({ error: parentId
           ? `Subcategory allocations total ${total.toFixed(2)}%, but must equal the parent weight of ${expected}% before submission.`
           : `Top-level course groups total ${total.toFixed(2)}%, but must equal 100% before submission.` }, { status: 400 });
@@ -544,7 +543,6 @@ export async function PATCH(request: Request, context: Context) {
       const parentId = parentKey === "root" ? null : parentKey;
       const expected = expectedChildAllocation(parentId, values);
       if (Math.abs(total - expected) > 0.01) {
-        const parentName = parentId ? values.find(category => category.id === parentId)?.name || "Parent category" : "Overall course groups";
         return NextResponse.json({ error: parentId
           ? `Subcategory allocations total ${total.toFixed(2)}%, but must equal the parent weight of ${expected}%.`
           : `Top-level course groups total ${total.toFixed(2)}%, but must equal 100%.` }, { status: 400 });
