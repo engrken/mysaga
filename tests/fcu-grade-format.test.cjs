@@ -1134,6 +1134,7 @@ test("Edit Components displays normalized allocations within each immediate pare
   assert.equal(context.categoryWeightLabel(categories[3], categories), "60.00% allocation within Major Examinations");
   assert.equal(context.effectiveCategoryWeight(categories[2], categories), 12);
   assert.equal(context.effectiveCategoryWeight(categories[3], categories), 18);
+  assert.doesNotMatch(source, /className="grading-effective-weight"/, "the category editor must not display a separate effective course contribution column");
   assert.ok(source.includes("const total = parent && parent.weight > 0 ? allocated / parent.weight * 100 : allocated;") && source.includes("expected: 100"), "every child group is displayed as a normalized percentage of its immediate parent");
   assert.ok(source.includes("{group.total.toFixed(2)}% / {group.expected.toFixed(2)}%") && source.includes(" · allocation incomplete"), "the allocation banner prints allocated / expected to two decimals");
 
