@@ -1121,7 +1121,10 @@ test("Edit Components displays absolute allocations within each immediate parent
     { id: "lecture", parentId: null, name: "Lecture", weight: 60, conversionBase: 50, sortOrder: 0 },
     { id: "major-exams", parentId: "lecture", name: "Major Examinations", weight: 50, conversionBase: 50, sortOrder: 0 },
     { id: "midterm", parentId: "major-exams", name: "Midterm", weight: 20, conversionBase: 50, sortOrder: 0 },
-    { id: "finals", parentId: "major-exams", name: "Finals", weight: 30, conversionBase: 50, sortOrder: 1 }
+    { id: "finals", parentId: "major-exams", name: "Finals", weight: 30, conversionBase: 50, sortOrder: 1 },
+    { id: "self", parentId: "lecture", name: "Self Evaluation", weight: 25, conversionBase: 50, sortOrder: 1 },
+    { id: "quizzes", parentId: "lecture", name: "Quizzes", weight: 15, conversionBase: 50, sortOrder: 2 },
+    { id: "attendance", parentId: "lecture", name: "Attendance", weight: 10, conversionBase: 50, sortOrder: 3 }
   ];
 
   assert.equal(context.localCategoryWeight(categories[0], categories), 60);
