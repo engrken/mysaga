@@ -15,7 +15,7 @@ const compiledSorter = ts.transpileModule(source.slice(sortStart, sortEnd), {
   compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None }
 }).outputText;
 const compiledNameLayout = (() => {
-  const nameStart = source.indexOf("function gradeSheetStudentNameMaxLength(");
+  const nameStart = source.indexOf("function gradeSheetStudentNameColumnWidth(");
   const nameEnd = source.indexOf("\nfunction gradeSheetComponentHeaderLabel(", nameStart);
   assert.ok(nameStart >= 0 && nameEnd > nameStart, "student-name layout helpers are present");
   return ts.transpileModule(source.slice(nameStart, nameEnd), {
