@@ -277,7 +277,7 @@ test("absolute nested budgets use each immediate parent weight at every depth", 
   assert.equal(major.rawEquivalentPercent, 81);
   assert.equal(major.weight, 30);
   assert.equal(major.weightedEquivalent, 40.5);
-});test("recursive rollups normalize over recorded siblings while pending children are excluded", () => {
+});test("pending subcategories retain their unearned share of the absolute parent budget", () => {
   const categories = [
     cat("course", null, 100),
     cat("major", "course", 50),
@@ -288,10 +288,11 @@ test("absolute nested budgets use each immediate parent weight at every depth", 
   const breakdown = calculateGradeBreakdown(categories);
   const summaries = calculateCategoryHierarchySummaries(categories, breakdown);
   const byId = new Map(summaries.map(item => [item.categoryId, item]));
-  assert.equal(byId.get("major").rawEquivalentPercent, 75);
-  assert.equal(byId.get("major").weightedEquivalent, 37.5);
-  assert.equal(byId.get("course").rawEquivalentPercent, 82.5);
-  assert.equal(breakdown.rawTotalPercent, 82.5);
+  assert.equal(byId.get("major").rawEquivalentPercent, 30, "75 × 20 / 50; the pending 30-point share remains unearned");
+  assert.equal(byId.get("major").weightedEquivalent, 15);
+  assert.equal(byId.get("course").rawEquivalentPercent, 60);
+  assert.equal(breakdown.items.find(item => item.categoryId === "midterm").courseWeight, 20);
+  assert.equal(breakdown.rawTotalPercent, 60);
 });
 test("absolute Lecture/Laboratory budgets preserve earned grades without runtime normalization", () => {
   const categories = [
