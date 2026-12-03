@@ -4,7 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { checkAuthThrottle } from "@/lib/rate-limit";
 import { consumeEmailChallenge, emailVerificationFields, issueEmailChallenge, opaqueChallengeId } from "@/lib/email-verification";
 import { emailDeliveryConfigured } from "@/lib/mailer";
-import { calculateCategoryPercent, calculateFinal, equivalentFromBands } from "@/lib/grades";
+import { calculateCategoryPercent, calculateFinal, equivalentFromBands, normalizeLegacyCategoryWeights } from "@/lib/grades";
 
 const schema = z.object({
   schoolId: z.string().min(1),
@@ -61,24 +61,23 @@ export async function POST(request: Request) {
 
   const grades = enrollments.map(enrollment => {
     const { subject } = enrollment;
-    const categories = subject.categories.map(category => ({ id: category.id, parentId: category.parentId, weight: category.weight, conversionBase: category.conversionBase, assessments: category.assessments.map(item => ({ title: item.title, dueDate: item.dueDate, maxScore: item.maxScore, weight: item.weight, scores: item.scores.filter(score => score.enrollmentId === enrollment.id) })) }));
+    const gradingCategories = normalizeLegacyCategoryWeights(subject.categories);
+    const categories = gradingCategories.map(category => ({ id: category.id, parentId: category.parentId, weight: category.weight, conversionBase: category.conversionBase, assessments: category.assessments.map(item => ({ title: item.title, dueDate: item.dueDate, maxScore: item.maxScore, weight: item.weight, scores: item.scores.filter(score => score.enrollmentId === enrollment.id) })) }));
     const percent = calculateFinal(categories);
     const equivalent = equivalentFromBands(percent, subject.gradeBands);
     const pathFor = (categoryId: string): string => {
-      const names: string[] = []; let current = subject.categories.find(category => category.id === categoryId);
-      while (current) { names.unshift(current.name); current = current.parentId ? subject.categories.find(category => category.id === current?.parentId) : undefined; }
+      const names: string[] = []; let current = gradingCategories.find(category => category.id === categoryId);
+      while (current) { names.unshift(current.name); current = current.parentId ? gradingCategories.find(category => category.id === current?.parentId) : undefined; }
       return names.join(" / ");
     };
     return {
       id: enrollment.id, code: subject.code, title: subject.title, term: subject.term, academicYear: subject.academicYear,
       teacher: subject.teacher.fullName, status: subject.gradeStatus, submittedAt: subject.submittedAt, verifiedAt: subject.verifiedAt,
       percent, finalGrade: enrollment.finalGradeOverride ?? equivalent.finalGrade, remarks: enrollment.remarks || equivalent.remarks,
-      categories: subject.categories.filter(category => !subject.categories.some(child => child.parentId === category.id)).map(category => {
-        const base = category.parentId ? subject.categories.find(parent => parent.id === category.parentId)?.conversionBase : category.conversionBase;
+      categories: gradingCategories.filter(category => !gradingCategories.some(child => child.parentId === category.id)).map(category => {
+        const base = category.parentId ? gradingCategories.find(parent => parent.id === category.parentId)?.conversionBase : category.conversionBase;
         const gradeCategory = { conversionBase: base ?? 50, assessments: category.assessments.map(item => ({ title: item.title, dueDate: item.dueDate, maxScore: item.maxScore, weight: item.weight, scores: item.scores.filter(score => score.enrollmentId === enrollment.id) })) };
-        let root = category;
-        while (root.parentId) { const parent = subject.categories.find(item => item.id === root.parentId); if (!parent) break; root = parent; }
-        const weight = category.id === root.id ? root.weight : root.weight * category.weight / 100;
+        const weight = category.weight;
         return { name: pathFor(category.id), weight, percent: calculateCategoryPercent(gradeCategory) };
       })
     };

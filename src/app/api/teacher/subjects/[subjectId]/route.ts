@@ -4,7 +4,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { calculateCategoryPercent, calculateFinal, equivalentFromBands, LECTURE_LAB_GRADING_TEMPLATE, LECTURE_ONLY_GRADING_TEMPLATE, LABORATORY_ONLY_GRADING_TEMPLATE, expectedChildAllocation, remainingChildAllocation, firstOverallocatedCategoryGroup, CLASS_REMARK_OPTIONS, normalizeRemark, isClassRemark } from "@/lib/grades";
+import { calculateCategoryPercent, calculateFinal, equivalentFromBands, LECTURE_LAB_GRADING_TEMPLATE, LECTURE_ONLY_GRADING_TEMPLATE, LABORATORY_ONLY_GRADING_TEMPLATE, normalizeLegacyCategoryWeights, scaleGradingTemplateWeights, expectedChildAllocation, remainingChildAllocation, firstOverallocatedCategoryGroup, CLASS_REMARK_OPTIONS, normalizeRemark, isClassRemark } from "@/lib/grades";
 import { scheduleWeekdays, weekdayFromDate } from "@/lib/schedule-days";
 import { emailVerifiedGradeNotifications } from "@/lib/grade-verification-email";
 import { sortRosterBySurname } from "@/lib/student-name-sort";
@@ -31,6 +31,10 @@ export async function GET(_request: Request, context: Context) {
   const teacher = await requireRole("TEACHER"); if (!teacher) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const { subjectId } = await context.params; const subject = await ownedSubject(subjectId, teacher.id, teacher.schoolId);
   if (!subject) return NextResponse.json({ error: "Subject not found" }, { status: 404 });
+  // Normalize legacy percentage-of-root trees into course-point allocations.
+  // This keeps existing effective grades unchanged while the UI adopts the
+  // rule that every child group totals its direct parent's configured weight.
+  const categories = normalizeLegacyCategoryWeights(subject.categories);
   // Build the category tree once, then do O(1) score lookup by assessment.
   // Avoid scanning every score array for every category and assessment.
   const itemsByCategory = new Map<string, typeof subject.assessments>();
@@ -39,7 +43,7 @@ export async function GET(_request: Request, context: Context) {
     items.push(item);
     itemsByCategory.set(item.categoryId, items);
   }
-  const categoryTree = subject.categories.map(category => ({
+  const categoryTree = categories.map(category => ({
     id: category.id, parentId: category.parentId, weight: category.weight,
     conversionBase: category.conversionBase,
     assessments: itemsByCategory.get(category.id) ?? []
@@ -63,7 +67,7 @@ export async function GET(_request: Request, context: Context) {
     select: { studentNumber: true, firstName: true, middleName: true, lastName: true }
   }) : [];
   return NextResponse.json({
-    subject: { ...subject, enrollments: sortRosterBySurname(details, directoryNames) }
+    subject: { ...subject, categories, enrollments: sortRosterBySurname(details, directoryNames) }
   });
 }
 
@@ -208,18 +212,19 @@ export async function PATCH(request: Request, context: Context) {
     if (subject.gradeStatus === "VERIFIED") return NextResponse.json({ error: "These grades have already been finalized. Recall them before making a correction." }, { status: 409 });
     if (input.submitGrades !== true) return NextResponse.json({ error: "Confirm grade submission." }, { status: 400 });
     if (!subject.categories.length || !subject.assessments.length || !subject.enrollments.length) return NextResponse.json({ error: "Add grading categories, assessment items, and students before submitting grades." }, { status: 400 });
-    const parents = new Set(subject.categories.map(category => category.parentId ?? "root"));
+    const gradingCategories = normalizeLegacyCategoryWeights(subject.categories);
+    const parents = new Set(gradingCategories.map(category => category.parentId ?? "root"));
     for (const parentKey of parents) {
-      const siblings = subject.categories.filter(category => (category.parentId ?? "root") === parentKey);
+      const siblings = gradingCategories.filter(category => (category.parentId ?? "root") === parentKey);
       const parentId = parentKey === "root" ? null : parentKey;
-      const expected = expectedChildAllocation(parentId, subject.categories);
+      const expected = expectedChildAllocation(parentId, gradingCategories);
       const total = siblings.reduce((sum, category) => sum + category.weight, 0);
       if (Math.abs(total - expected) > 0.01) {
         const parentName = parentId ? subject.categories.find(category => category.id === parentId)?.name : "Overall course groups";
         return NextResponse.json({ error: `${parentName} allocations total ${total.toFixed(2)}%; they must total ${expected}% before submission. Check the subcategories directly under that parent.` }, { status: 400 });
       }
     }
-    const leaves = subject.categories.filter(category => !subject.categories.some(child => child.parentId === category.id));
+    const leaves = gradingCategories.filter(category => !gradingCategories.some(child => child.parentId === category.id));
     for (const category of leaves) {
       const items = subject.assessments.filter(item => item.categoryId === category.id);
       if (category.weight > 0 && !items.length) return NextResponse.json({ error: `Add at least one assessment item to ${category.name} before submission.` }, { status: 400 });
@@ -346,10 +351,8 @@ export async function PATCH(request: Request, context: Context) {
     if (typeof lectureWeight !== "number" || typeof laboratoryWeight !== "number" || !validWeights) {
       return NextResponse.json({ error: "Enter Lecture and Laboratory weights that total exactly 100%." }, { status: 400 });
     }
-    const template = (lectureOnly ? LECTURE_ONLY_GRADING_TEMPLATE : laboratoryOnly ? LABORATORY_ONLY_GRADING_TEMPLATE : LECTURE_LAB_GRADING_TEMPLATE).map(category => ({
-      ...category,
-      weight: category.key === "lecture" ? lectureWeight : category.key === "laboratory" ? laboratoryWeight : category.weight
-    }));
+    const templateSource = lectureOnly ? LECTURE_ONLY_GRADING_TEMPLATE : laboratoryOnly ? LABORATORY_ONLY_GRADING_TEMPLATE : LECTURE_LAB_GRADING_TEMPLATE;
+    const template = scaleGradingTemplateWeights(templateSource, { lecture: lectureWeight, laboratory: laboratoryWeight });
     const categoryById = new Map(subject.categories.map(category => [category.id, category]));
     const categoryPathFor = (categoryId: string) => {
       const path: string[] = [];
@@ -416,8 +419,17 @@ export async function PATCH(request: Request, context: Context) {
     const category = subject.categories.find(item => item.id === categoryId.data);
     if (!category) return NextResponse.json({ error: "Category not found." }, { status: 404 });
     if (subject.assessments.some(item => item.categoryId === category.id) || subject.categories.some(item => item.parentId === category.id)) return NextResponse.json({ error: "Move its assessment items and subcategories before removing it." }, { status: 409 });
-    await prisma.gradeCategory.delete({ where: { id: category.id } });
-    await prisma.auditEvent.create({ data: { actorId: teacher.id, action: "deleted empty grading category", entity: "grade-category", entityId: category.id } });
+    const normalizedCategories = normalizeLegacyCategoryWeights(subject.categories);
+    await prisma.$transaction(async tx => {
+      for (const normalized of normalizedCategories) {
+        const existing = subject.categories.find(item => item.id === normalized.id)!;
+        if (existing.weight !== normalized.weight) {
+          await tx.gradeCategory.update({ where: { id: normalized.id }, data: { weight: normalized.weight } });
+        }
+      }
+      await tx.gradeCategory.delete({ where: { id: category.id } });
+      await tx.auditEvent.create({ data: { actorId: teacher.id, action: "deleted empty grading category", entity: "grade-category", entityId: category.id } });
+    });
     return NextResponse.json({ ok: true });
   }
   if ("deleteAssessmentId" in input) {
@@ -510,7 +522,7 @@ export async function PATCH(request: Request, context: Context) {
   }
   if ("categories" in input) {
     const parsed = categorySchema.safeParse(input); if (!parsed.success) return NextResponse.json({ error: "Invalid grading categories." }, { status: 400 });
-    const values = parsed.data.categories;
+    const values = normalizeLegacyCategoryWeights(parsed.data.categories);
     if (new Set(values.map(category => category.id)).size !== values.length) {
       return NextResponse.json({ error: "Each grading category can only appear once in the update." }, { status: 400 });
     }
@@ -606,6 +618,7 @@ export async function POST(request: Request, context: Context) {
       }
       existingCategories = draft.data.map(category => ({ ...category, parentId: category.parentId ?? null }));
     }
+    existingCategories = normalizeLegacyCategoryWeights(existingCategories);
 
     const names = [...existingCategories.map(category => category.name.toLocaleLowerCase()), parsed.data.name.toLocaleLowerCase()];
     if (new Set(names).size !== names.length) return NextResponse.json({ error: "Category names must be unique within a class." }, { status: 409 });

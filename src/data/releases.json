@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.26.0-beta.8",
+    "date": "2026-12-03",
+    "kind": "fix",
+    "deploymentBuildId": null,
+    "changes": [
+      "Align grading subcategory allocations with each parent category’s configured course weight and calculate descendant contributions on the same course-point scale.",
+      "Preserve existing Lecture/Laboratory grading results by normalizing legacy percentage-of-root allocations, and clarify the Grading Setup allocation preview."
+    ]
+  },
+  {
     "version": "0.26.0-beta.7",
     "date": "2026-12-03",
     "kind": "fix",

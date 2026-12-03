@@ -620,7 +620,7 @@ test("Record Scores Excel export mirrors the full grouped scorebook and saved si
         if (!parent) return 0;
         root = parent;
       }
-      return category.id === root.id ? root.weight : root.weight * category.weight / 100;
+      return category.weight;
     },
     attendanceDays: assessments => assessments,
     consecutiveLateAbsences: () => new Set()
@@ -1089,7 +1089,7 @@ test("Final Grades exposes a universal ISO export format picker and includes nes
   assert.ok(source.includes("calculateCategoryHierarchySummaries"), "nested component totals use the shared category hierarchy calculator");
 });
 
-test("Edit Components displays each category weight relative to its immediate parent", () => {
+test("Edit Components displays course-point allocations under each immediate parent", () => {
   const start = source.indexOf("function localCategoryWeight(");
   const end = source.indexOf("\nexport default function Portal", start);
   assert.ok(start > 0 && end > start, "category weight helpers are present");
@@ -1111,9 +1111,9 @@ test("Edit Components displays each category weight relative to its immediate pa
   assert.equal(context.localCategoryWeight(categories[2]), 20);
   assert.equal(context.localCategoryWeight(categories[3]), 30);
   assert.equal(context.categoryWeightLabel(categories[0], categories), "60.00% of course");
-  assert.equal(context.categoryWeightLabel(categories[1], categories), "50.00% within Lecture");
-  assert.equal(context.categoryWeightLabel(categories[2], categories), "20.00% within Major Examinations");
-  assert.equal(context.categoryWeightLabel(categories[3], categories), "30.00% within Major Examinations");
+  assert.equal(context.categoryWeightLabel(categories[1], categories), "50.00% course allocation under Lecture");
+  assert.equal(context.categoryWeightLabel(categories[2], categories), "20.00% course allocation under Major Examinations");
+  assert.equal(context.categoryWeightLabel(categories[3], categories), "30.00% course allocation under Major Examinations");
 
   assert.match(source, /percentage: Number\(localCategoryWeight\(category\)\.toFixed\(2\)\)/);
   assert.match(source, /localCategoryWeight\(category\)\.toFixed\(2\)\}%/);
