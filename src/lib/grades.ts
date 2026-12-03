@@ -47,13 +47,14 @@ export function isNumericGradeSuppressedRemark(remark: string | null | undefined
   return normalized === "INC" || normalized === "DROPPED";
 }
 
-/** Root category weights are course percentage points. Every root category's
- * immediate children use a 100-point internal scale; deeper descendants are
- * absolute portions of that same root scale and each group sums to its parent. */
+/** Root category weights are course percentage points. Every child group,
+ * including a root category's direct children, must allocate exactly the
+ * configured weight of its immediate parent. Descendant weights are absolute
+ * course-point allocations; no implicit normalization is performed. */
 export type GradeAllocationCategory = { id: string; parentId?: string | null; weight: number };
 
-/** Root children total 100 internal points. For nested groups below that
- * first level, children total their immediate parent's configured allocation.
+/** Every child group totals its immediate parent's configured allocation.
+ * The root-level sibling group (parentId=null) totals 100 course points.
  * This validator never normalizes or mutates teacher-entered values.
  */
 export function categoryAllocationError(
@@ -74,9 +75,7 @@ export function expectedChildAllocation(parentId: string | null, categories: Gra
   if (!parentId) return 100;
   const parent = categories.find(category => category.id === parentId);
   if (!parent) return 100;
-  // A course-root category owns a 100-point internal scale regardless of its
-  // course contribution. Every deeper category passes down its own allocation.
-  return parent.parentId == null ? 100 : parent.weight;
+  return parent.weight;
 }
 
 export function remainingChildAllocation(parentId: string | null, categories: GradeAllocationCategory[], exceptId?: string) {
@@ -104,8 +103,9 @@ export const SAMPLE_CATEGORIES: GradeCategoryInput[] = [
   { name: "Attendance, Recitation & Participation", weight: 10, conversionBase: 50 }
 ];
 
-/** Preset descendant allocations are authored on a 100-point internal root
- * scale. Changing a root's course contribution must not rescale descendants. */
+/** Preset descendant allocations use absolute points within each immediate
+ * parent's configured budget. Changing a root's course weight rescales every
+ * descendant proportionally so effective course contributions stay constant. */
 export const LECTURE_LAB_GRADING_TEMPLATE = [
   { key: "lecture", parentKey: null, name: "Lecture", weight: 60 },
   { key: "major-examinations", parentKey: "lecture", name: "Major Examinations", weight: 50 },
@@ -120,7 +120,7 @@ export const LECTURE_LAB_GRADING_TEMPLATE = [
   { key: "laboratory-exercise", parentKey: "laboratory", name: "Laboratory Exercise", weight: 50 }
 ] as const;
 
-/** Lecture-only classes use the same internal allocation, with Lecture at 100%. */
+/** Lecture-only classes use the same parent-budget allocation, with Lecture at 100%. */
 export const LECTURE_ONLY_GRADING_TEMPLATE = LECTURE_LAB_GRADING_TEMPLATE
   .filter(category => category.key !== "laboratory" && category.parentKey !== "laboratory")
   .map(category => category.key === "lecture" ? { ...category, weight: 100 } : category);
@@ -145,7 +145,8 @@ export function scaleGradingTemplateWeights(
       root = parent;
     }
     const rootWeight = rootWeights[root.key] ?? root.weight;
-    return { ...category, weight: category.key === root.key ? rootWeight : category.weight };
+    const scale = rootWeight / 100;
+    return { ...category, weight: category.key === root.key ? rootWeight : roundPercent(category.weight * scale) };
   });
 }
 
@@ -318,10 +319,9 @@ export function calculateCategoryPercent(
 }
 
 /**
- * Root weights are course percentage points. A root's immediate children are
- * absolute portions of a 100-point internal scale; deeper child groups divide
- * their parent's allocation. Thus every leaf's course weight is root.weight *
- * leaf.weight / 100, without compounding ancestor percentages.
+ * Root weights are course percentage points. Every child group divides its
+ * immediate parent's allocation, including the first level below a root.
+ * Descendant weights are absolute course points and are applied exactly once.
  *
  * Category contributions retain 2-decimal precision. The official course
  * total is rounded to 1 decimal before final-grade equivalency is evaluated.
@@ -347,7 +347,7 @@ export function calculateGradeBreakdown(categories: GradeCalculationCategory[]) 
     if (!valid) continue;
     const withinRootWeight = category.parentId ? roundPercent(category.weight) : 100;
     const courseWeight = category.parentId
-      ? roundPercent(root.weight * category.weight / 100)
+      ? roundPercent(category.weight)
       : roundPercent(root.weight);
     const inheritedBase = category.parentId ? byId.get(category.parentId)?.conversionBase : category.conversionBase;
     const percent = calculateCategoryPercent({ conversionBase: inheritedBase ?? 50, assessments: category.assessments }, converted);
@@ -379,9 +379,7 @@ export function calculateGradeBreakdown(categories: GradeCalculationCategory[]) 
     const recordedChildren = children.map(child => ({ child, raw: rawFor(child.id, nextAncestors) }))
       .filter(item => item.raw !== null);
     const parent = byId.get(categoryId);
-    const allocationBudget = parent
-      ? (parent.parentId == null ? 100 : parent.weight)
-      : 100;
+    const allocationBudget = parent ? parent.weight : 100;
     const value = parent && allocationBudget > 0 && recordedChildren.length
       ? roundPercent(recordedChildren.reduce((sum, item) => sum + (item.raw ?? 0) * item.child.weight, 0) / allocationBudget)
       : null;
@@ -404,7 +402,7 @@ export function calculateGradeBreakdown(categories: GradeCalculationCategory[]) 
     const recordedChildren = children.filter(child => rawFor(child.id, nextAncestors) !== null);
     const parent = byId.get(categoryId);
     if (!parent) return;
-    const allocationBudget = parent.parentId == null ? 100 : parent.weight;
+    const allocationBudget = parent.weight;
     if (allocationBudget <= 0) return;
     for (const child of recordedChildren) {
       const share = child.weight / allocationBudget;
@@ -470,14 +468,14 @@ export type GradeCategoryHierarchySummary = {
   rawEquivalentPercent: number | null;
   /** Root: course contribution. Nested: contribution within the immediate parent's allocation scale. */
   weightedEquivalent: number | null;
-  /** Root course weight or absolute allocation on its root's 100-point internal scale. */
+  /** Root course weight or absolute allocation within its immediate parent's budget. */
   weight: number;
 };
 
 /**
- * Aggregate leaf grade percentages through the category tree. Root children
- * divide a 100-point internal scale; deeper children divide their immediate
- * parent's allocation. Only root summaries apply a course weight.
+ * Aggregate leaf grade percentages through the category tree. Every category
+ * group divides its immediate parent's configured allocation. Root summaries
+ * apply the root's course weight once.
  */
 export function calculateCategoryHierarchySummaries(
   categories: Array<Pick<GradeCalculationCategory, "id" | "parentId" | "weight">>,
@@ -516,7 +514,7 @@ export function calculateCategoryHierarchySummaries(
       earned += childRaw * child.weight;
       hasRecordedChild = true;
     }
-    const allocationBudget = category.parentId == null ? 100 : category.weight;
+    const allocationBudget = category.weight;
     const value = allocationBudget > 0 && hasRecordedChild
       ? roundPercent(earned / allocationBudget)
       : null;
@@ -536,13 +534,12 @@ export function calculateCategoryHierarchySummaries(
     }
     const rawEquivalentPercent = rawFor(category.id);
     const parent = category.parentId ? byId.get(category.parentId) : undefined;
-    const parentBudget = parent ? (parent.parentId == null ? 100 : parent.weight) : 100;
+    const parentBudget = parent ? parent.weight : 100;
     const weight = parentBudget > 0 ? category.weight : 0;
     return {
       categoryId: category.id,
       rawEquivalentPercent,
-      // Nested categories contribute their absolute share of the root's
-      // internal 100-point scale or their deeper parent's allocation.
+      // Nested categories contribute their absolute share of their immediate parent's allocation.
       weightedEquivalent: rawEquivalentPercent === null
         ? null
         : roundPercent(rawEquivalentPercent * category.weight / parentBudget),
