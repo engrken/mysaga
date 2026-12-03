@@ -14,10 +14,18 @@ assert.ok(sortStart >= 0 && sortEnd > sortStart, "shared worksheet cell sorter i
 const compiledSorter = ts.transpileModule(source.slice(sortStart, sortEnd), {
   compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None }
 }).outputText;
+const compiledNameLayout = (() => {
+  const nameStart = source.indexOf("function gradeSheetStudentNameMaxLength(");
+  const nameEnd = source.indexOf("\\nfunction gradeSheetComponentHeaderLabel(", nameStart);
+  assert.ok(nameStart >= 0 && nameEnd > nameStart, "student-name layout helpers are present");
+  return ts.transpileModule(source.slice(nameStart, nameEnd), {
+    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None }
+  }).outputText;
+})();
 const compiledExporter = ts.transpileModule(source.slice(start, end), {
   compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None }
 }).outputText;
-const compiled = compiledSorter + "\n" + compiledExporter;
+const compiled = compiledSorter + "\\n" + compiledNameLayout + "\\n" + compiledExporter;
 
 const columns = index => {
   let n = index + 1, value = "";
