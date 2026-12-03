@@ -767,6 +767,7 @@ function downloadGradeSheetXlsx(
 
   for (const [index, enrollment] of detail.enrollments.entries()) {
     const specialRemark = ["INC", "NP", "DROPPED"].includes(enrollment.remarks || "");
+    const band = findEquivalentBand(enrollment.finalPercent, detail.gradeBands);
     const attendancePercent = gradeSheetAttendancePercent(detail, enrollment);
     const groupedAssessments = new Map<string, Assessment[]>();
     for (const assessment of detail.assessments) {
@@ -781,8 +782,6 @@ function downloadGradeSheetXlsx(
         return { title: assessment.title, dueDate: assessment.dueDate, maxScore: assessment.maxScore, weight: assessment.weight, scores: score ? [score] : [] };
       })
     })));
-    const rawTotalPercent = breakdown.rawTotalPercent;
-    const band = findEquivalentBand(rawTotalPercent, detail.gradeBands);
     const hierarchySummaries = calculateCategoryHierarchySummaries(
       detail.categories.map(category => ({ id: category.id, parentId: category.parentId, weight: category.weight })),
       breakdown
@@ -807,7 +806,7 @@ function downloadGradeSheetXlsx(
       }
     });
     values.push(
-      { col: totalColumn, value: isNumericGradeSuppressedRemark(enrollment.remarks) || rawTotalPercent === null ? "—" : rawTotalPercent.toFixed(2) + "%", style: 7 },
+      { col: totalColumn, value: isNumericGradeSuppressedRemark(enrollment.remarks) || enrollment.finalPercent === null ? "—" : enrollment.finalPercent.toFixed(1) + "%", style: 7 },
       { col: finalColumn, value: isNumericGradeSuppressedRemark(enrollment.remarks) ? enrollment.remarks : enrollment.finalGradeOverride || band?.finalGrade || "—", style: 7 },
       { col: remarksColumn, value: specialRemark ? enrollment.remarks : band?.remarks || "Not yet graded", style: 7 }
     );
