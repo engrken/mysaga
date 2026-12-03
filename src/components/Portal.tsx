@@ -1230,13 +1230,15 @@ function rootCategory(category: Category, categories: Category[]) {
   }
   return root;
 }
-function localCategoryWeight(category: Category) {
-  return category.weight;
+function localCategoryWeight(category: Category, categories: Category[]) {
+  if (!category.parentId) return category.weight;
+  const parent = categories.find(item => item.id === category.parentId);
+  return parent && parent.weight > 0 ? Number((category.weight / parent.weight * 100).toFixed(2)) : 0;
 }
 function categoryWeightLabel(category: Category, categories: Category[]) {
   if (!category.parentId) return `${category.weight.toFixed(2)}% of course`;
   const parent = categories.find(item => item.id === category.parentId);
-  return `${category.weight.toFixed(2)}% course allocation under ${parent?.name ?? "parent category"}`;
+  return `${localCategoryWeight(category, detail.categories).toFixed(2)}% allocation within ${parent?.name ?? "parent category"}`;
 }
 function effectiveCategoryWeight(category: Category, categories: Category[]) {
   let root = category;
@@ -1384,7 +1386,7 @@ export default function Portal({ user, initialPage = "overview", initialClassId 
     const categories = detail?.categories || [];
     const assessments = detail?.assessments || [];
     const selectableCategories = orderedCategoryTree(categories).filter(category => categoryHasGradingAssessments(category, categories, assessments));
-    const configured = selectableCategories.map(category => ({ name: categoryPath(category, categories), percentage: Number(localCategoryWeight(category).toFixed(2)) }));
+    const configured = selectableCategories.map(category => ({ name: categoryPath(category, categories), percentage: Number(localCategoryWeight(category, categories).toFixed(2)) }));
     const defaultCategories = categories.filter(category => assessments.some(item => item.categoryId === category.id && !item.title.toLocaleLowerCase().startsWith("attendance ·"))).sort((a, b) => a.sortOrder - b.sortOrder);
     const defaultConfigured = defaultCategories.map(category => ({ name: categoryPath(category, categories), percentage: Number(localCategoryWeight(category).toFixed(2)) }));
     if (defaultGradeSheetComponentsOverride?.length) {
