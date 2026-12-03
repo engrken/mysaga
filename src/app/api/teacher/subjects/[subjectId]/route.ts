@@ -4,7 +4,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { calculateCategoryPercent, calculateFinal, equivalentFromBands, LECTURE_LAB_GRADING_TEMPLATE, LECTURE_ONLY_GRADING_TEMPLATE, LABORATORY_ONLY_GRADING_TEMPLATE, restoreRootRelativeCategoryWeights, applyGradingTemplateRootWeights, expectedChildAllocation, remainingChildAllocation, firstOverallocatedCategoryGroup, CLASS_REMARK_OPTIONS, normalizeRemark, isClassRemark } from "@/lib/grades";
+import { calculateCategoryPercent, calculateFinal, equivalentFromBands, LECTURE_LAB_GRADING_TEMPLATE, LECTURE_ONLY_GRADING_TEMPLATE, LABORATORY_ONLY_GRADING_TEMPLATE, normalizeLegacyCategoryWeights, scaleGradingTemplateWeights, expectedChildAllocation, remainingChildAllocation, firstOverallocatedCategoryGroup, CLASS_REMARK_OPTIONS, normalizeRemark, isClassRemark } from "@/lib/grades";
 import { scheduleWeekdays, weekdayFromDate } from "@/lib/schedule-days";
 import { emailVerifiedGradeNotifications } from "@/lib/grade-verification-email";
 import { sortRosterBySurname } from "@/lib/student-name-sort";
@@ -31,9 +31,10 @@ export async function GET(_request: Request, context: Context) {
   const teacher = await requireRole("TEACHER"); if (!teacher) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const { subjectId } = await context.params; const subject = await ownedSubject(subjectId, teacher.id, teacher.schoolId);
   if (!subject) return NextResponse.json({ error: "Subject not found" }, { status: 404 });
-  // Restore beta.8's temporary course-point conversion in-memory. The
-  // established model keeps first-level allocations on each root's 100% scale.
-  const categories = restoreRootRelativeCategoryWeights(subject.categories);
+  // Normalize legacy percentage-of-root trees into course-point allocations.
+  // This keeps existing effective grades unchanged while the UI adopts the
+  // rule that every child group totals its direct parent's configured weight.
+  const categories = normalizeLegacyCategoryWeights(subject.categories);
   // Build the category tree once, then do O(1) score lookup by assessment.
   // Avoid scanning every score array for every category and assessment.
   const itemsByCategory = new Map<string, typeof subject.assessments>();
@@ -211,7 +212,7 @@ export async function PATCH(request: Request, context: Context) {
     if (subject.gradeStatus === "VERIFIED") return NextResponse.json({ error: "These grades have already been finalized. Recall them before making a correction." }, { status: 409 });
     if (input.submitGrades !== true) return NextResponse.json({ error: "Confirm grade submission." }, { status: 400 });
     if (!subject.categories.length || !subject.assessments.length || !subject.enrollments.length) return NextResponse.json({ error: "Add grading categories, assessment items, and students before submitting grades." }, { status: 400 });
-    const gradingCategories = restoreRootRelativeCategoryWeights(subject.categories);
+    const gradingCategories = normalizeLegacyCategoryWeights(subject.categories);
     const parents = new Set(gradingCategories.map(category => category.parentId ?? "root"));
     for (const parentKey of parents) {
       const siblings = gradingCategories.filter(category => (category.parentId ?? "root") === parentKey);
@@ -351,7 +352,7 @@ export async function PATCH(request: Request, context: Context) {
       return NextResponse.json({ error: "Enter Lecture and Laboratory weights that total exactly 100%." }, { status: 400 });
     }
     const templateSource = lectureOnly ? LECTURE_ONLY_GRADING_TEMPLATE : laboratoryOnly ? LABORATORY_ONLY_GRADING_TEMPLATE : LECTURE_LAB_GRADING_TEMPLATE;
-    const template = applyGradingTemplateRootWeights(templateSource, { lecture: lectureWeight, laboratory: laboratoryWeight });
+    const template = scaleGradingTemplateWeights(templateSource, { lecture: lectureWeight, laboratory: laboratoryWeight });
     const categoryById = new Map(subject.categories.map(category => [category.id, category]));
     const categoryPathFor = (categoryId: string) => {
       const path: string[] = [];
@@ -418,7 +419,7 @@ export async function PATCH(request: Request, context: Context) {
     const category = subject.categories.find(item => item.id === categoryId.data);
     if (!category) return NextResponse.json({ error: "Category not found." }, { status: 404 });
     if (subject.assessments.some(item => item.categoryId === category.id) || subject.categories.some(item => item.parentId === category.id)) return NextResponse.json({ error: "Move its assessment items and subcategories before removing it." }, { status: 409 });
-    const normalizedCategories = restoreRootRelativeCategoryWeights(subject.categories);
+    const normalizedCategories = normalizeLegacyCategoryWeights(subject.categories);
     await prisma.$transaction(async tx => {
       for (const normalized of normalizedCategories) {
         const existing = subject.categories.find(item => item.id === normalized.id)!;
@@ -521,7 +522,7 @@ export async function PATCH(request: Request, context: Context) {
   }
   if ("categories" in input) {
     const parsed = categorySchema.safeParse(input); if (!parsed.success) return NextResponse.json({ error: "Invalid grading categories." }, { status: 400 });
-    const values = restoreRootRelativeCategoryWeights(parsed.data.categories);
+    const values = normalizeLegacyCategoryWeights(parsed.data.categories);
     if (new Set(values.map(category => category.id)).size !== values.length) {
       return NextResponse.json({ error: "Each grading category can only appear once in the update." }, { status: 400 });
     }
@@ -617,7 +618,7 @@ export async function POST(request: Request, context: Context) {
       }
       existingCategories = draft.data.map(category => ({ ...category, parentId: category.parentId ?? null }));
     }
-    existingCategories = restoreRootRelativeCategoryWeights(existingCategories);
+    existingCategories = normalizeLegacyCategoryWeights(existingCategories);
 
     const names = [...existingCategories.map(category => category.name.toLocaleLowerCase()), parsed.data.name.toLocaleLowerCase()];
     if (new Set(names).size !== names.length) return NextResponse.json({ error: "Category names must be unique within a class." }, { status: 409 });

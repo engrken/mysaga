@@ -508,7 +508,7 @@ test("Attendance component calculates its own session percentage and weighted co
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None }
   }).outputText;
   const context = {
-    Set, Number, Math,
+    Set, Number, Math, Map,
     categoryPath: category => category.name,
     calculateGradeBreakdown: () => ({
       items: [
@@ -527,7 +527,7 @@ test("Attendance component calculates its own session percentage and weighted co
       return Number((earned.length / counted.length * 100).toFixed(2));
     }
   };
-  vm.runInNewContext(compiled + "\nthis.componentPercent = gradeSheetComponentPercent; this.componentContribution = gradeSheetComponentContribution;", context);
+  vm.runInNewContext(compiled + "\nthis.attendancePercent = gradeSheetAttendancePercent; this.componentContribution = gradeSheetComponentContribution;", context);
   const detail = {
     categories: [
       { id: "attendance", parentId: null, name: "Attendance", weight: 20, conversionBase: 100 },
@@ -548,8 +548,8 @@ test("Attendance component calculates its own session percentage and weighted co
     { assessmentId: "other", points: null, remark: "PRESENT" }
   ] };
   const component = { name: "Attendance", percentage: 20 };
-  assert.equal(context.componentPercent(detail, enrollment, component), 50, "only sessions within the selected Attendance category are included");
-  assert.equal(context.componentContribution(detail, enrollment, component), 10, "the attendance percentage is multiplied by the configured component weight");
+  assert.equal(context.attendancePercent(detail, enrollment, "attendance"), 50, "only sessions within the selected Attendance category are included");
+  assert.equal(context.componentContribution(detail, enrollment, component), 10, "the shared grade engine supplies the configured root contribution");
 });
 
 test("FCU final-grade export calculates Attendance as a weighted component", async () => {
@@ -908,18 +908,36 @@ test("category ordering is hierarchical, persistent, and exposed from Assessment
   assert.match(subjectRoute, /sortOrder: category\.sortOrder \?\? existing\.sortOrder/);
 });
 
-test("PDF component values are weighted by the configured course allocation", () => {
-  const start = source.indexOf("function gradeSheetComponentSummary(");
+test("PDF component values use each category's immediate-parent allocation", () => {
+  const start = source.indexOf("function gradeSheetEnrollmentBreakdown(");
   const end = source.indexOf("\nfunction downloadGradeSheetXlsx(", start);
-  assert.ok(start > 0 && end > start, "component summary and contribution helpers are present");
+  assert.ok(start > 0 && end > start, "component breakdown, summary, and contribution helpers are present");
   const compiledContribution = ts.transpileModule(source.slice(start, end), {
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None }
   }).outputText;
-  const context = { categoryPath: category => category.name, gradeSheetComponentPercent: () => 90 };
+  const context = {
+    Map, categoryPath: category => category.name,
+    calculateGradeBreakdown: () => ({ items: [], domains: [] }),
+    calculateCategoryHierarchySummaries: categories => categories.map(category => {
+      const siblingTotal = categories.filter(item => item.parentId === category.parentId)
+        .reduce((sum, item) => sum + item.weight, 0);
+      return {
+        categoryId: category.id,
+        rawEquivalentPercent: 90,
+        weightedEquivalent: category.parentId && siblingTotal > 0
+          ? Number((90 * category.weight / siblingTotal).toFixed(2))
+          : 90
+      };
+    })
+  };
   vm.runInNewContext(compiledContribution + "\nthis.contribution = gradeSheetComponentContribution;", context);
-  const detail = { categories: [{ id: "quiz", parentId: "lecture", name: "Quiz" }, { id: "exam", parentId: "lecture", name: "Exam" }] };
-  assert.equal(context.contribution(detail, {}, { name: "Quiz", percentage: 70 }), 63);
-  assert.equal(context.contribution(detail, {}, { name: "Exam", percentage: 40 }), 36);
+  const detail = { categories: [
+    { id: "lecture", parentId: null, name: "Lecture", weight: 60 },
+    { id: "quiz", parentId: "lecture", name: "Quiz", weight: 42 },
+    { id: "exam", parentId: "lecture", name: "Exam", weight: 18 }
+  ], assessments: [] };
+  assert.equal(context.contribution(detail, {}, { name: "Quiz", percentage: 42 }), 63);
+  assert.equal(context.contribution(detail, {}, { name: "Exam", percentage: 18 }), 27);
   assert.match(source, /gradeSheetComponentSummary\(detail,enrollment,component\)/);
   const printHeader = source.slice(source.indexOf('<article className="print-grade-sheet'), source.indexOf('<div className="generic-print-course-details">'));
   assert.match(source, /<thead><tr><th aria-label="Sequence number"><\/th><th className="generic-print-student-name"[^>]*>NAME OF STUDENTS<\/th>/);
@@ -1089,7 +1107,7 @@ test("Final Grades exposes a universal ISO export format picker and includes nes
   assert.ok(source.includes("calculateCategoryHierarchySummaries"), "nested component totals use the shared category hierarchy calculator");
 });
 
-test("Edit Components displays root-relative allocations and immediate-parent labels", () => {
+test("Edit Components displays normalized allocations within each immediate parent", () => {
   const start = source.indexOf("function localCategoryWeight(");
   const end = source.indexOf("\nexport default function Portal", start);
   assert.ok(start > 0 && end > start, "category weight helpers are present");
@@ -1097,26 +1115,30 @@ test("Edit Components displays root-relative allocations and immediate-parent la
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None }
   }).outputText;
   const context = {};
-  vm.runInNewContext(compiledWeights + "\nthis.localCategoryWeight = localCategoryWeight; this.categoryWeightLabel = categoryWeightLabel;", context);
+  vm.runInNewContext(compiledWeights + "\nthis.localCategoryWeight = localCategoryWeight; this.categoryWeightLabel = categoryWeightLabel; this.effectiveCategoryWeight = effectiveCategoryWeight;", context);
 
   const categories = [
     { id: "lecture", parentId: null, name: "Lecture", weight: 60, conversionBase: 50, sortOrder: 0 },
-    { id: "major-exams", parentId: "lecture", name: "Major Examinations", weight: 50, conversionBase: 50, sortOrder: 0 },
-    { id: "midterm", parentId: "major-exams", name: "Midterm", weight: 20, conversionBase: 50, sortOrder: 0 },
-    { id: "finals", parentId: "major-exams", name: "Finals", weight: 30, conversionBase: 50, sortOrder: 1 }
+    { id: "major-exams", parentId: "lecture", name: "Major Examinations", weight: 30, conversionBase: 50, sortOrder: 0 },
+    { id: "midterm", parentId: "major-exams", name: "Midterm", weight: 12, conversionBase: 50, sortOrder: 0 },
+    { id: "finals", parentId: "major-exams", name: "Finals", weight: 18, conversionBase: 50, sortOrder: 1 }
   ];
 
-  assert.equal(context.localCategoryWeight(categories[0]), 60);
-  assert.equal(context.localCategoryWeight(categories[1]), 50);
-  assert.equal(context.localCategoryWeight(categories[2]), 20);
-  assert.equal(context.localCategoryWeight(categories[3]), 30);
+  assert.equal(context.localCategoryWeight(categories[0], categories), 60);
+  assert.equal(context.localCategoryWeight(categories[1], categories), 50);
+  assert.equal(context.localCategoryWeight(categories[2], categories), 40);
+  assert.equal(context.localCategoryWeight(categories[3], categories), 60);
   assert.equal(context.categoryWeightLabel(categories[0], categories), "60.00% of course");
-  assert.equal(context.categoryWeightLabel(categories[1], categories), "50.00% within Lecture");
-  assert.equal(context.categoryWeightLabel(categories[2], categories), "20.00% within Major Examinations");
-  assert.equal(context.categoryWeightLabel(categories[3], categories), "30.00% within Major Examinations");
+  assert.equal(context.categoryWeightLabel(categories[1], categories), "50.00% allocation within Lecture");
+  assert.equal(context.categoryWeightLabel(categories[2], categories), "40.00% allocation within Major Examinations");
+  assert.equal(context.categoryWeightLabel(categories[3], categories), "60.00% allocation within Major Examinations");
+  assert.equal(context.effectiveCategoryWeight(categories[2], categories), 12);
+  assert.equal(context.effectiveCategoryWeight(categories[3], categories), 18);
+  assert.ok(source.includes("const total = parent && parent.weight > 0 ? allocated / parent.weight * 100 : allocated;") && source.includes("expected: 100"), "every child group is displayed as a normalized percentage of its immediate parent");
+  assert.ok(source.includes("{group.total.toFixed(2)}% / {group.expected.toFixed(2)}%") && source.includes(" · allocation incomplete"), "the allocation banner prints allocated / expected to two decimals");
 
-  assert.match(source, /percentage: Number\(localCategoryWeight\(category\)\.toFixed\(2\)\)/);
-  assert.match(source, /localCategoryWeight\(category\)\.toFixed\(2\)\}%/);
+  assert.match(source, /percentage: Number\(localCategoryWeight\(category, categories\)\.toFixed\(2\)\)/);
+  assert.match(source, /localCategoryWeight\(category, categories\)\.toFixed\(2\)\}%/);
   assert.doesNotMatch(source.slice(source.indexOf("Add category or subcategory from Grading Setup")), /effectiveCategoryWeight/);
 });
 

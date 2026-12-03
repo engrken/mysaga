@@ -52,64 +52,53 @@ export function isNumericGradeSuppressedRemark(remark: string | null | undefined
 export type GradeAllocationCategory = { id: string; parentId?: string | null; weight: number };
 
 /**
- * Beta.8 briefly stored descendant weights as course points. Restore those
- * complete root groups to SAGA's established hierarchy: first-level children
- * total 100 within the root; deeper descendants total their direct parent's
- * configured allocation. This is an in-memory compatibility conversion and
- * is also used before mutations so old classes can safely be edited again.
+ * Normalize every child group against its immediate parent while retaining
+ * sibling proportions. Internally this stores effective course-point weights,
+ * but teachers configure and view each child as a percentage of its parent.
+ * Running top-down preserves legacy percentage-of-root trees and supports
+ * arbitrary sibling weight totals at every depth.
  */
-export function restoreRootRelativeCategoryWeights<T extends GradeAllocationCategory>(categories: T[]): T[] {
-  const restored = categories.map(category => ({ ...category }));
-  for (const root of restored.filter(category => !category.parentId)) {
-    const directChildren = restored.filter(category => category.parentId === root.id);
-    const directTotal = directChildren.reduce((sum, category) => sum + category.weight, 0);
-    if (!directChildren.length || Math.abs(root.weight - 100) <= 0.01 ||
-        Math.abs(directTotal - root.weight) > 0.01 || !Number.isFinite(root.weight) || root.weight <= 0) continue;
-
-    const descendants = new Set([root.id]);
-    let expanded = true;
-    while (expanded) {
-      expanded = false;
-      for (const category of restored) {
-        if (category.parentId && descendants.has(category.parentId) && !descendants.has(category.id)) {
-          descendants.add(category.id);
-          expanded = true;
-        }
+export function normalizeLegacyCategoryWeights<T extends GradeAllocationCategory>(categories: T[]): T[] {
+  const normalized = categories.map(category => ({ ...category }));
+  const normalizeChildren = (parentId: string, parentWeight: number, ancestors: Set<string>) => {
+    const children = normalized.filter(category => category.parentId === parentId);
+    const total = children.reduce((sum, category) => sum + category.weight, 0);
+    if (children.length && total > 0 && Number.isFinite(total) && Number.isFinite(parentWeight)) {
+      const factor = parentWeight / total;
+      for (const child of children) {
+        child.weight = Math.round((child.weight * factor + Number.EPSILON) * 100) / 100;
       }
     }
-    const factor = 100 / root.weight;
-    for (const category of restored) {
-      if (category.id !== root.id && descendants.has(category.id)) {
-        category.weight = Math.round((category.weight * factor + Number.EPSILON) * 100) / 100;
-      }
+    for (const child of children) {
+      if (ancestors.has(child.id)) continue;
+      const nextAncestors = new Set(ancestors);
+      nextAncestors.add(child.id);
+      normalizeChildren(child.id, child.weight, nextAncestors);
     }
+  };
+  for (const root of normalized.filter(category => !category.parentId)) {
+    normalizeChildren(root.id, root.weight, new Set([root.id]));
   }
-  return restored;
+  return normalized;
 }
 
 export function expectedChildAllocation(parentId: string | null, categories: GradeAllocationCategory[]) {
   if (!parentId) return 100;
-  const restored = restoreRootRelativeCategoryWeights(categories);
-  const parent = restored.find(category => category.id === parentId);
-  // Root categories' direct children are percentages within that root (100).
-  // Only deeper descendants divide the configured allocation of their parent.
-  return !parent || !parent.parentId ? 100 : parent.weight;
+  return categories.find(category => category.id === parentId)?.weight ?? 100;
 }
 
 export function remainingChildAllocation(parentId: string | null, categories: GradeAllocationCategory[], exceptId?: string) {
-  const restored = restoreRootRelativeCategoryWeights(categories);
-  const expected = expectedChildAllocation(parentId, restored);
-  const used = restored.filter(category => (category.parentId ?? null) === parentId && category.id !== exceptId)
+  const expected = expectedChildAllocation(parentId, categories);
+  const used = categories.filter(category => (category.parentId ?? null) === parentId && category.id !== exceptId)
     .reduce((sum, category) => sum + category.weight, 0);
   return Math.max(0, expected - used);
 }
 
 export function firstOverallocatedCategoryGroup(categories: GradeAllocationCategory[]) {
-  const restored = restoreRootRelativeCategoryWeights(categories);
-  for (const parentId of new Set(restored.map(category => category.parentId ?? null))) {
-    const allocated = restored.filter(category => (category.parentId ?? null) === parentId)
+  for (const parentId of new Set(categories.map(category => category.parentId ?? null))) {
+    const allocated = categories.filter(category => (category.parentId ?? null) === parentId)
       .reduce((sum, category) => sum + category.weight, 0);
-    const expected = expectedChildAllocation(parentId, restored);
+    const expected = expectedChildAllocation(parentId, categories);
     if (allocated > expected + 0.01) return { parentId, allocated, expected };
   }
   return null;
@@ -123,8 +112,8 @@ export const SAMPLE_CATEGORIES: GradeCategoryInput[] = [
   { name: "Attendance, Recitation & Participation", weight: 10, conversionBase: 50 }
 ];
 
-/** Preset proportions are percentages within each root. Only root course
- * weights are replaced when applying a Lecture/Laboratory split. */
+/** Preset proportions are authored on a 100-point root scale. The API uses
+ * scaleGradingTemplateWeights() to convert them to course-point allocations. */
 export const LECTURE_LAB_GRADING_TEMPLATE = [
   { key: "lecture", parentKey: null, name: "Lecture", weight: 60 },
   { key: "major-examinations", parentKey: "lecture", name: "Major Examinations", weight: 50 },
@@ -151,16 +140,24 @@ export const LABORATORY_ONLY_GRADING_TEMPLATE = LECTURE_LAB_GRADING_TEMPLATE
 
 export type GradeTemplateWeight = { key: string; parentKey: string | null; name: string; weight: number };
 
-export function applyGradingTemplateRootWeights(
+export function scaleGradingTemplateWeights(
   template: readonly GradeTemplateWeight[],
   rootWeights: Record<string, number>
 ): GradeTemplateWeight[] {
-  return template.map(category => ({
-    ...category,
-    weight: category.parentKey === null
-      ? (rootWeights[category.key] ?? category.weight)
-      : category.weight
-  }));
+  const byKey = new Map<string, GradeTemplateWeight>(template.map(category => [category.key, category]));
+  return template.map(category => {
+    let root = category;
+    while (root.parentKey) {
+      const parent = byKey.get(root.parentKey);
+      if (!parent) break;
+      root = parent;
+    }
+    const rootWeight = rootWeights[root.key] ?? root.weight;
+    const weight = category.key === root.key
+      ? rootWeight
+      : Math.round((category.weight * rootWeight / 100 + Number.EPSILON) * 100) / 100;
+    return { ...category, weight };
+  });
 }
 
 export const SAMPLE_GRADE_BANDS = [
@@ -332,16 +329,15 @@ export function calculateCategoryPercent(
 }
 
 /**
- * Root categories are weighted as shares of the course. Their direct children
- * use percentages within that root (total 100); deeper children divide the
- * direct parent's configured allocation. Beta.8 course-point records are
- * restored before calculation.
+ * All category weights are course percentage points. A category's direct
+ * children divide that exact allocation, so their weights sum to the parent.
+ * Legacy percentage-of-root trees are normalized before this calculation.
  *
  * Category contributions retain 2-decimal precision. The official course
  * total is rounded to 1 decimal before final-grade equivalency is evaluated.
  */
 export function calculateGradeBreakdown(categories: GradeCalculationCategory[]) {
-  const allocationCategories = restoreRootRelativeCategoryWeights(categories);
+  const allocationCategories = normalizeLegacyCategoryWeights(categories);
   const byId = new Map(allocationCategories.map(category => [category.id, category]));
   const withChildren = new Set(allocationCategories.filter(category => category.parentId).map(category => category.parentId));
   const items: GradeContribution[] = [];
@@ -350,15 +346,20 @@ export function calculateGradeBreakdown(categories: GradeCalculationCategory[]) 
     if (withChildren.has(category.id)) continue;
     let root = category;
     const visited = new Set([category.id]);
+    let withinRootRatio = 1;
     let valid = true;
     while (root.parentId) {
-      if (visited.has(root.parentId) || !byId.has(root.parentId)) { valid = false; break; }
-      visited.add(root.parentId);
-      root = byId.get(root.parentId)!;
+      const parentId = root.parentId;
+      const siblings = allocationCategories.filter(item => item.parentId === parentId);
+      const siblingTotal = siblings.reduce((sum, item) => sum + item.weight, 0);
+      if (visited.has(parentId) || !byId.has(parentId) || siblingTotal <= 0) { valid = false; break; }
+      withinRootRatio *= root.weight / siblingTotal;
+      visited.add(parentId);
+      root = byId.get(parentId)!;
     }
     if (!valid) continue;
-    const courseWeight = category.id === root.id ? root.weight : root.weight * category.weight / 100;
-    const withinRootWeight = category.id === root.id ? root.weight : category.weight;
+    const withinRootWeight = roundPercent(withinRootRatio * 100);
+    const courseWeight = roundPercent(root.weight * withinRootRatio);
     const inheritedBase = category.parentId ? byId.get(category.parentId)?.conversionBase : category.conversionBase;
     const percent = calculateCategoryPercent({ conversionBase: inheritedBase ?? 50, assessments: category.assessments }, converted);
     items.push({
@@ -373,9 +374,62 @@ export function calculateGradeBreakdown(categories: GradeCalculationCategory[]) 
       excusedItems: category.assessments.filter(assessment => isExcused(assessment)).length
     });
   }
-  const recorded = items.filter(item => item.earnedCourse !== null);
-  const domains = allocationCategories.filter(category => !category.parentId).map(root => {
-    const descendants = new Set([root.id]);
+  const itemByCategory = new Map(items.map(item => [item.categoryId, item]));
+  const rawCache = new Map<string, number | null>();
+  const rawFor = (categoryId: string, ancestors = new Set<string>()): number | null => {
+    if (rawCache.has(categoryId)) return rawCache.get(categoryId) ?? null;
+    if (ancestors.has(categoryId)) return null;
+    const children = allocationCategories.filter(category => category.parentId === categoryId);
+    if (!children.length) {
+      const value = itemByCategory.get(categoryId)?.percent ?? null;
+      rawCache.set(categoryId, value);
+      return value;
+    }
+    const nextAncestors = new Set(ancestors);
+    nextAncestors.add(categoryId);
+    const recordedChildren = children.map(child => ({ child, raw: rawFor(child.id, nextAncestors) }))
+      .filter(item => item.raw !== null);
+    const totalWeight = recordedChildren.reduce((sum, item) => sum + item.child.weight, 0);
+    const value = totalWeight > 0
+      ? roundPercent(recordedChildren.reduce((sum, item) => sum + (item.raw ?? 0) * item.child.weight, 0) / totalWeight)
+      : null;
+    rawCache.set(categoryId, value);
+    return value;
+  };
+  const effectiveWeights = new Map<string, { courseWeight: number; withinRootWeight: number }>();
+  const assignRecordedWeights = (categoryId: string, courseWeight: number, withinRootWeight: number, ancestors = new Set<string>()) => {
+    if (ancestors.has(categoryId)) return;
+    const children = allocationCategories.filter(category => category.parentId === categoryId);
+    if (!children.length) {
+      const item = itemByCategory.get(categoryId);
+      if (item?.percent !== null && item?.percent !== undefined) {
+        effectiveWeights.set(categoryId, { courseWeight, withinRootWeight });
+      }
+      return;
+    }
+    const nextAncestors = new Set(ancestors);
+    nextAncestors.add(categoryId);
+    const recordedChildren = children.filter(child => rawFor(child.id, nextAncestors) !== null);
+    const totalWeight = recordedChildren.reduce((sum, child) => sum + child.weight, 0);
+    if (totalWeight <= 0) return;
+    for (const child of recordedChildren) {
+      const share = child.weight / totalWeight;
+      assignRecordedWeights(child.id, courseWeight * share, withinRootWeight * share, nextAncestors);
+    }
+  };
+  for (const root of allocationCategories.filter(category => !category.parentId)) {
+    assignRecordedWeights(root.id, root.weight, 100);
+  }
+  for (const item of items) {
+    const effective = effectiveWeights.get(item.categoryId);
+    if (!effective) continue;
+    item.courseWeight = roundPercent(effective.courseWeight);
+    item.withinRootWeight = roundPercent(effective.withinRootWeight);
+    item.earnedCourse = item.percent === null ? null : roundPercent(item.percent * effective.courseWeight / 100);
+    item.earnedWithinRoot = item.percent === null ? null : roundPercent(item.percent * effective.withinRootWeight / 100);
+  }
+  const descendantsByRoot = (rootId: string) => {
+    const descendants = new Set([rootId]);
     let expanded = true;
     while (expanded) {
       expanded = false;
@@ -386,25 +440,27 @@ export function calculateGradeBreakdown(categories: GradeCalculationCategory[]) 
         }
       }
     }
-    const contributions = items.filter(item => descendants.has(item.categoryId) && item.earnedCourse !== null);
-    const rawEquivalentPercent = contributions.length
-      ? roundPercent(contributions.reduce((sum, item) =>
-          sum + (item.categoryId === root.id ? (item.percent ?? 0) : (item.earnedWithinRoot ?? 0)), 0))
-      : null;
-    const parentWeightedScore = contributions.length
-      ? roundPercent(contributions.reduce((sum, item) => sum + (item.earnedCourse ?? 0), 0))
-      : null;
+    return descendants;
+  };
+  const domains = allocationCategories.filter(category => !category.parentId).map(root => {
+    const descendants = descendantsByRoot(root.id);
+    const contributions = items.filter(item => descendants.has(item.categoryId));
+    const rawEquivalentPercent = rawFor(root.id);
+    const parentWeightedScore = rawEquivalentPercent === null
+      ? null
+      : roundPercent(rawEquivalentPercent * root.weight / 100);
     return {
       categoryId: root.id,
       courseWeight: roundPercent(root.weight),
       rawEquivalentPercent,
       parentWeightedScore,
       recordedItems: contributions.reduce((sum, item) => sum + item.recordedItems, 0),
-      pendingItems: items.filter(item => descendants.has(item.categoryId)).reduce((sum, item) => sum + item.pendingItems, 0)
+      pendingItems: contributions.reduce((sum, item) => sum + item.pendingItems, 0)
     };
   });
-  const rawTotalPercent = recorded.length
-    ? roundPercent(recorded.reduce((total, item) => total + (item.earnedCourse ?? 0), 0))
+  const recordedDomains = domains.filter(domain => domain.parentWeightedScore !== null);
+  const rawTotalPercent = recordedDomains.length
+    ? roundPercent(recordedDomains.reduce((total, domain) => total + (domain.parentWeightedScore ?? 0), 0))
     : null;
   return {
     items,
@@ -418,21 +474,23 @@ export function calculateGradeBreakdown(categories: GradeCalculationCategory[]) 
 export type GradeCategoryHierarchySummary = {
   categoryId: string;
   rawEquivalentPercent: number | null;
+  /** Root: course contribution. Nested category: contribution to its immediate parent. */
   weightedEquivalent: number | null;
+  /** Root course weight or normalized percentage within the immediate parent. */
   weight: number;
 };
 
 /**
- * Aggregate leaf grade percentages through the category tree. Intermediate
- * category weights are allocation totals, not extra multipliers: descendants
- * are combined once against the category's assigned allocation. Root
- * summaries reuse calculateGradeBreakdown's official domain calculations.
+ * Aggregate leaf grade percentages through the category tree. Child weights
+ * are normalized against their immediate sibling group. A nested weighted
+ * equivalent is its contribution to its immediate parent; only root summaries
+ * apply a course weight. This avoids applying ancestor weights more than once.
  */
 export function calculateCategoryHierarchySummaries(
   categories: Array<Pick<GradeCalculationCategory, "id" | "parentId" | "weight">>,
   breakdown: ReturnType<typeof calculateGradeBreakdown>
 ): GradeCategoryHierarchySummary[] {
-  const allocationCategories = restoreRootRelativeCategoryWeights(categories);
+  const allocationCategories = normalizeLegacyCategoryWeights(categories);
   const byId = new Map(allocationCategories.map(category => [category.id, category]));
   const children = new Map<string, typeof allocationCategories>();
   for (const category of allocationCategories) {
@@ -458,15 +516,15 @@ export function calculateCategoryHierarchySummaries(
     const nextAncestors = new Set(ancestors);
     nextAncestors.add(categoryId);
     let earned = 0;
-    let hasRecorded = false;
+    let totalWeight = 0;
     for (const child of descendants) {
       const childRaw = rawFor(child.id, nextAncestors);
       if (childRaw === null) continue;
       earned += childRaw * child.weight;
-      hasRecorded = true;
+      totalWeight += child.weight;
     }
-    const value = hasRecorded && category.weight > 0
-      ? roundPercent(earned / category.weight)
+    const value = totalWeight > 0
+      ? roundPercent(earned / totalWeight)
       : null;
     cache.set(categoryId, value);
     return value;
@@ -483,13 +541,18 @@ export function calculateCategoryHierarchySummaries(
       };
     }
     const rawEquivalentPercent = rawFor(category.id);
+    const siblings = category.parentId ? children.get(category.parentId) ?? [] : [];
+    const siblingTotal = siblings.reduce((sum, sibling) => sum + sibling.weight, 0);
+    const weight = siblingTotal > 0 ? roundPercent(category.weight / siblingTotal * 100) : 0;
     return {
       categoryId: category.id,
       rawEquivalentPercent,
+      // A nested category contributes to its immediate parent, not directly
+      // to the course. Root categories alone apply the course allocation.
       weightedEquivalent: rawEquivalentPercent === null
         ? null
-        : roundPercent(rawEquivalentPercent * category.weight / 100),
-      weight: category.weight
+        : roundPercent(rawEquivalentPercent * weight / 100),
+      weight
     };
   });
 }
