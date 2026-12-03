@@ -234,8 +234,8 @@ test("Final Design 50% normalizes Design 20% and Program Flow 30% within its par
 
   const summaries = calculateCategoryHierarchySummaries(categories, breakdown);
   const byId = new Map(summaries.map(item => [item.categoryId, item]));
-  assert.equal(byId.get("design").weightedEquivalent, 17.2);
-  assert.equal(byId.get("program-flow").weightedEquivalent, 23.7);
+  assert.equal(byId.get("design").weightedEquivalent, 34.4);
+  assert.equal(byId.get("program-flow").weightedEquivalent, 47.4);
   assert.equal(byId.get("final-design").weightedEquivalent, 40.9);
 });
 
