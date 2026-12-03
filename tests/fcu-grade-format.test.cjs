@@ -1224,9 +1224,9 @@ test("printable Collegiate sheet shows each root group's weighted course contrib
   const makeClass = (lectureWeight, labWeight, lectureScore, labScore) => {
     const categories = [
       { id: "lecture", parentId: null, name: "Lecture", weight: lectureWeight, conversionBase: 100, sortOrder: 0 },
-      { id: "lecture-leaf", parentId: "lecture", name: "Lecture Work", weight: 100, conversionBase: 100, sortOrder: 0 },
+      { id: "lecture-leaf", parentId: "lecture", name: "Lecture Work", weight: lectureWeight, conversionBase: 100, sortOrder: 0 },
       { id: "laboratory", parentId: null, name: "Laboratory", weight: labWeight, conversionBase: 100, sortOrder: 1 },
-      { id: "laboratory-leaf", parentId: "laboratory", name: "Laboratory Work", weight: 100, conversionBase: 100, sortOrder: 0 }
+      { id: "laboratory-leaf", parentId: "laboratory", name: "Laboratory Work", weight: labWeight, conversionBase: 100, sortOrder: 0 }
     ];
     const assessments = [
       { id: "lecture-score", categoryId: "lecture-leaf", title: "Lecture Assessment", maxScore: 100, weight: null, dueDate: null },
