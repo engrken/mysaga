@@ -396,6 +396,38 @@ export function calculateGradeBreakdown(categories: GradeCalculationCategory[]) 
     rawCache.set(categoryId, value);
     return value;
   };
+  const effectiveWeights = new Map<string, { courseWeight: number; withinRootWeight: number }>();
+  const assignRecordedWeights = (categoryId: string, courseWeight: number, withinRootWeight: number, ancestors = new Set<string>()) => {
+    if (ancestors.has(categoryId)) return;
+    const children = allocationCategories.filter(category => category.parentId === categoryId);
+    if (!children.length) {
+      const item = itemByCategory.get(categoryId);
+      if (item?.percent !== null && item?.percent !== undefined) {
+        effectiveWeights.set(categoryId, { courseWeight, withinRootWeight });
+      }
+      return;
+    }
+    const nextAncestors = new Set(ancestors);
+    nextAncestors.add(categoryId);
+    const recordedChildren = children.filter(child => rawFor(child.id, nextAncestors) !== null);
+    const totalWeight = recordedChildren.reduce((sum, child) => sum + child.weight, 0);
+    if (totalWeight <= 0) return;
+    for (const child of recordedChildren) {
+      const share = child.weight / totalWeight;
+      assignRecordedWeights(child.id, courseWeight * share, withinRootWeight * share, nextAncestors);
+    }
+  };
+  for (const root of allocationCategories.filter(category => !category.parentId)) {
+    assignRecordedWeights(root.id, root.weight, 100);
+  }
+  for (const item of items) {
+    const effective = effectiveWeights.get(item.categoryId);
+    if (!effective) continue;
+    item.courseWeight = roundPercent(effective.courseWeight);
+    item.withinRootWeight = roundPercent(effective.withinRootWeight);
+    item.earnedCourse = item.percent === null ? null : roundPercent(item.percent * effective.courseWeight / 100);
+    item.earnedWithinRoot = item.percent === null ? null : roundPercent(item.percent * effective.withinRootWeight / 100);
+  }
   const descendantsByRoot = (rootId: string) => {
     const descendants = new Set([rootId]);
     let expanded = true;
