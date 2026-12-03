@@ -5,7 +5,7 @@ import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { classExportFilename } from "@/lib/export-filename";
 import { sortRosterBySurname } from "@/lib/student-name-sort";
-import { calculateCategoryHierarchySummaries, calculateGradeBreakdown, equivalentFromBands, isNumericGradeSuppressedRemark, normalizeRemark } from "@/lib/grades";
+import { calculateCategoryHierarchySummaries, calculateGradeBreakdown, equivalentFromBands, isNumericGradeSuppressedRemark, gradeRemarkExportCode } from "@/lib/grades";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -259,7 +259,7 @@ export async function POST(request: Request, context: Context) {
       ...components,
       suppressNumericGrade || totalPercent === null ? "" : totalPercent / 100,
       suppressNumericGrade ? "" : enrollment.finalGradeOverride ?? equivalent.finalGrade ?? "",
-      normalizeRemark(enrollment.remarks) || equivalent.remarks
+      gradeRemarkExportCode(enrollment.remarks || equivalent.remarks)
     ];
   });
 
