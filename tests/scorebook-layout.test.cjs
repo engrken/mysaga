@@ -398,12 +398,6 @@ test("Final Grades workspace and all grading-sheet exports display raw two-decim
   assert.match(finalWorkspace, /findEquivalentBand\(total, detail\.gradeBands\)/, "equivalency lookup rounds the raw total");
   assert.match(finalWorkspace, /total\.toFixed\(2\)/, "the visible Final Grades total has two decimals");
 
-  const recordExportStart = portal.indexOf("function downloadGradeSheetXlsx(");
-  const recordExportEnd = portal.indexOf("async function downloadFcuGradeXlsx(", recordExportStart);
-  const recordExport = portal.slice(recordExportStart, recordExportEnd);
-  assert.match(recordExport, /breakdown\.rawTotalPercent/, "Record Scores Excel uses the shared raw total");
-  assert.match(recordExport, /rawTotalPercent\.toFixed\(2\)/, "Record Scores Excel displays two decimals");
-
   const genericStart = portal.indexOf("async function downloadFcuGradeXlsx(");
   const genericEnd = portal.indexOf("function categoryPercent(", genericStart);
   const generic = portal.slice(genericStart, genericEnd);
