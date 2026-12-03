@@ -236,7 +236,7 @@ test("FCU final-grade export uses the exact configured components and their weig
   assert.doesNotMatch(sheet, /2023-0001|2023-0002/);
   assert.match(sheet, /<c r="A18"[^>]*>.*?2\./s);
   assert.match(sheet, /<col min="1" max="1" width="6"/);
-  assert.match(sheet, /<col min="2" max="2" width="32"/);
+  assert.match(sheet, /<col min="2" max="2" width="36"/);
   assert.match(sheet, /<col min="3" max="8" width="13"/);
   assert.match(sheet, /<col min="9" max="9" width="14"/);
   assert.match(sheet, /<col min="10" max="10" width="11"/);
