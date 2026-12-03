@@ -126,6 +126,34 @@ test("subcategory weights are direct course-point contributions and are not mult
   assert.equal(calculateFinal(categories), 10.5);
 });
 
+test("hierarchical Lecture/Laboratory allocations roll up 75/83 to 79.80 without double-counting", () => {
+  const categories = [
+    cat("lecture", null, 60),
+    cat("major", "lecture", 50),
+    cat("midterm", "major", 20, [scored(75)]),
+    cat("final", "major", 30, [scored(83)]),
+    cat("self", "lecture", 25, [scored(92.2)]),
+    cat("quiz", "lecture", 15, [scored(92.2)]),
+    cat("attendance", "lecture", 10, [scored(92.2)]),
+    cat("laboratory", null, 40),
+    cat("lab-exam", "laboratory", 50, [scored(100)]),
+    cat("lab-exercise", "laboratory", 50, [scored(100)])
+  ];
+
+  const breakdown = calculateGradeBreakdown(categories);
+  const summaries = calculateCategoryHierarchySummaries(categories, breakdown);
+  const byId = new Map(summaries.map(item => [item.categoryId, item]));
+
+  assert.equal(byId.get("major").rawEquivalentPercent, 79.8);
+  assert.equal(byId.get("major").weightedEquivalent, 23.94);
+  assert.equal(byId.get("lecture").rawEquivalentPercent, 86);
+  assert.equal(byId.get("lecture").weightedEquivalent, 51.6);
+  assert.equal(byId.get("laboratory").rawEquivalentPercent, 100);
+  assert.equal(byId.get("laboratory").weightedEquivalent, 40);
+  assert.equal(breakdown.rawTotalPercent, 91.6);
+  assert.equal(breakdown.totalPercent, 91.6);
+});
+
 test("Major Exam 50% accepts Midterm 20% plus Final 30% and applies the inherited 70% base", () => {
   const categories = [
     cat("major", null, 50, [], 70),
