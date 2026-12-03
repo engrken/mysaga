@@ -73,6 +73,20 @@ test("grade-equivalency lookup rounds raw percentages to one decimal before defa
   assert.equal(defaultEquivalent(74.94).finalGrade, "5.00");
 });
 
+test("raw course total retains two decimals while its equivalent uses the rounded one-decimal value", () => {
+  const bands = [
+    { minPercent: 83.0, finalGrade: "2.25", remarks: "Passed" },
+    { minPercent: 80.0, finalGrade: "2.50", remarks: "Passed" },
+    { minPercent: 75.0, finalGrade: "3.00", remarks: "Passed" },
+    { minPercent: 0.0, finalGrade: "5.00", remarks: "Failed" }
+  ];
+  const breakdown = calculateGradeBreakdown([cat("course", null, 100, [scored(82.96)], 100)]);
+  assert.equal(breakdown.rawTotalPercent, 82.96);
+  assert.equal(breakdown.totalPercent, 83.0);
+  assert.equal(findEquivalentBand(breakdown.rawTotalPercent, bands)?.finalGrade, "2.25");
+  assert.equal(equivalentFromBands(breakdown.rawTotalPercent, bands).finalGrade, "2.25");
+});
+
 test("configured school grade bands also compare against the one-decimal rounded percentage", () => {
   const bands = [
     { minPercent: 83.0, finalGrade: "2.25", remarks: "Passed" },

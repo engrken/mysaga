@@ -986,7 +986,9 @@ async function downloadFcuGradeXlsx(filename: string, sheetName: string, detail:
   row([{ col: 0, value: "-----------------------------------------------------------------------------------------------------------------------------------------------", style: 6 }]);
 
   for (const [index, enrollment] of detail.enrollments.entries()) {
-    const band = findEquivalentBand(enrollment.finalPercent, detail.gradeBands);
+    const breakdown = gradeSheetEnrollmentBreakdown(detail, enrollment);
+    const rawTotalPercent = breakdown.rawTotalPercent;
+    const band = findEquivalentBand(rawTotalPercent, detail.gradeBands);
     const special = isNumericGradeSuppressedRemark(enrollment.remarks);
     const componentValues = componentColumns.flatMap(item => {
       const summary = item.category ? gradeSheetComponentSummary(detail, enrollment, item.component) : null;
@@ -1002,7 +1004,7 @@ async function downloadFcuGradeXlsx(filename: string, sheetName: string, detail:
       { col: 0, value: String(index + 1) + ".", style: 6 },
       { col: 1, value: enrollment.studentName.toLocaleUpperCase(), style: 7 },
       ...componentValues,
-      { col: totalCol, value: special || enrollment.finalPercent === null ? "" : Number(enrollment.finalPercent.toFixed(1)), style: 10 },
+      { col: totalCol, value: special || rawTotalPercent === null ? "" : Number(rawTotalPercent.toFixed(2)), style: 10 },
       { col: totalCol + 1, value: gradeString, style: 6 },
       { col: totalCol + 2, value: enrollment.remarks || band?.remarks || "", style: 6 }
     ]);
@@ -1077,7 +1079,7 @@ async function downloadFcuGradeXlsx(filename: string, sheetName: string, detail:
     '<drawing r:id="rId1"/></worksheet>';
   const styles = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
     '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
-    '<numFmts count="2"><numFmt numFmtId="164" formatCode="0.00&quot;%&quot;"/><numFmt numFmtId="165" formatCode="0.0&quot;%&quot;"/></numFmts>' +
+    '<numFmts count="2"><numFmt numFmtId="164" formatCode="0.00&quot;%&quot;"/><numFmt numFmtId="165" formatCode="0.00&quot;%&quot;"/></numFmts>' +
     '<fonts count="5"><font><sz val="9"/><name val="Arial"/></font><font><b/><sz val="9"/><name val="Arial"/></font><font><sz val="8.5"/><name val="Arial"/><color rgb="FF5B6573"/></font><font><b/><sz val="14"/><name val="Arial"/></font><font><b/><sz val="9"/><name val="Arial"/></font></fonts>' +
     '<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFEAF0F8"/><bgColor indexed="64"/></patternFill></fill></fills>' +
     '<borders count="3"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style="dotted"/><right style="dotted"/><top/><bottom style="dotted"/><diagonal/></border><border><left/><right/><top style="dashed"/><bottom style="dashed"/><diagonal/></border></borders>' +
@@ -3246,9 +3248,9 @@ export default function Portal({ user, initialPage = "overview", initialClassId 
                 <tbody>
                   {filteredEnrollments.map((en, studentIndex) => {
                     const breakdown = gradeSheetEnrollmentBreakdown(detail, en);
-                    // Use the grade engine's official one-decimal total so band selection
-                    // and the displayed Total Grade always use identical rounded values.
-                    const total = breakdown.totalPercent;
+                    // Display the raw two-decimal course total; equivalency lookup
+                    // independently applies the official one-decimal rounding.
+                    const total = breakdown.rawTotalPercent;
                     const band = findEquivalentBand(total, detail.gradeBands);
                     const currentRemark = resolvedGradeRemark(en.remarks, band?.remarks);
                     const suppressNumericGrade = isNumericGradeSuppressedRemark(currentRemark);
@@ -3264,7 +3266,7 @@ export default function Portal({ user, initialPage = "overview", initialClassId 
                           <td className={numericCellClass}>{summary.parentWeightedScore == null ? <PendingGradeDash /> : summary.parentWeightedScore.toFixed(2)}</td>
                         </Fragment>;
                       })}
-                      <td className={numericCellClass}>{suppressNumericGrade ? "" : total == null ? <PendingGradeDash /> : total.toFixed(1)}</td>
+                      <td className={numericCellClass}>{suppressNumericGrade ? "" : total == null ? <PendingGradeDash /> : total.toFixed(2)}</td>
                       <td className={numericCellClass}>{suppressNumericGrade ? "" : en.finalGradeOverride || band?.finalGrade || <PendingGradeDash />}</td>
                       <td className="grade-sheet-remarks-cell px-3 py-2 text-center text-xs align-middle border-b border-gray-100">
                         <select className="score-sheet-remark-select grade-sheet-remarks-select w-full text-center" aria-label={en.studentName + " final status"} title="NP means No Examination Permit (No Permit)." value={selection} onChange={event => saveRemark(en.id, event.target.value === "__AUTO__" ? "" : event.target.value)} disabled={busy || detail.gradeStatus === "VERIFIED"}>
@@ -3554,9 +3556,11 @@ export default function Portal({ user, initialPage = "overview", initialClassId 
         <table className="print-grade-table generic-print-grade-table">
           <thead><tr><th aria-label="Sequence number"></th><th>NAME OF STUDENTS</th>{activeGradeSheetComponents.map((component,index)=><Fragment key={index}><th>{component.name.toLocaleUpperCase()}<small>Total Raw</small></th><th>{component.name.toLocaleUpperCase()}<small>Equivalent ({component.percentage.toFixed(2)}%)</small></th></Fragment>)}<th>TOTAL GRADE</th><th>FINAL GRADE</th><th>REMARKS</th></tr></thead>
           <tbody>{detail.enrollments.map((enrollment,index)=>{
-            const band = findEquivalentBand(enrollment.finalPercent, detail.gradeBands);
+            const breakdown = gradeSheetEnrollmentBreakdown(detail,enrollment);
+            const rawTotalPercent = breakdown.rawTotalPercent;
+            const band = findEquivalentBand(rawTotalPercent, detail.gradeBands);
             const special = isNumericGradeSuppressedRemark(enrollment.remarks);
-            return <tr key={enrollment.id}><td>{index+1}.</td><td>{enrollment.studentName.toLocaleUpperCase()}</td>{activeGradeSheetComponents.map((component,componentIndex)=>{const summary=gradeSheetComponentSummary(detail,enrollment,component);return <Fragment key={componentIndex}><td>{special||summary.rawEquivalentPercent===null?"":summary.rawEquivalentPercent.toFixed(2)+"%"}</td><td>{special||summary.parentWeightedScore===null?"":summary.parentWeightedScore.toFixed(2)}</td></Fragment>;})}<td>{special||enrollment.finalPercent===null?"":enrollment.finalPercent.toFixed(1)+"%"}</td><td>{special?"":enrollment.finalGradeOverride||band?.finalGrade||""}</td><td>{enrollment.remarks||band?.remarks||""}</td></tr>;
+            return <tr key={enrollment.id}><td>{index+1}.</td><td>{enrollment.studentName.toLocaleUpperCase()}</td>{activeGradeSheetComponents.map((component,componentIndex)=>{const summary=gradeSheetComponentSummary(detail,enrollment,component);return <Fragment key={componentIndex}><td>{special||summary.rawEquivalentPercent===null?"":summary.rawEquivalentPercent.toFixed(2)+"%"}</td><td>{special||summary.parentWeightedScore===null?"":summary.parentWeightedScore.toFixed(2)}</td></Fragment>;})}<td>{special||rawTotalPercent===null?"":rawTotalPercent.toFixed(2)+"%"}</td><td>{special?"":enrollment.finalGradeOverride||band?.finalGrade||""}</td><td>{enrollment.remarks||band?.remarks||""}</td></tr>;
           })}</tbody>
         </table>
         <div className="print-signatures">

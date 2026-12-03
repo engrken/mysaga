@@ -26,7 +26,7 @@ const columns = index => {
 };
 const escape = value => String(value ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&apos;");
 
-async function generate(categories, enrollments, components) {
+async function generate(categories, enrollments, components, gradeBands = [{ minPercent: 75, finalGrade: "2.00", remarks: "PASSED" }]) {
   let saved;
   const context = {
     Uint8Array, Number, String, Math, Set, console, Blob, TextEncoder,
@@ -39,6 +39,7 @@ async function generate(categories, enrollments, components) {
     xmlEscape: escape,
     weightedCategoryPercent: (enrollment, category) => enrollment.equivalents[category.id] ?? null,
     gradeSheetAttendancePercent: (detail, enrollment, categoryId) => enrollment.attendancePercent?.[categoryId] ?? null,
+    gradeSheetEnrollmentBreakdown: (detail, enrollment) => ({ rawTotalPercent: enrollment.rawTotalPercent ?? enrollment.finalPercent }),
     gradeSheetComponentSummary: (detail, enrollment, component) => {
       const category = detail.categories.find(item => item.name.trim().toLocaleLowerCase() === component.name.trim().toLocaleLowerCase());
       const rawEquivalentPercent = category?.name.toLocaleLowerCase().includes("attendance")
@@ -64,14 +65,14 @@ async function generate(categories, enrollments, components) {
     classId: "BSECE 4", term: "First Semester", academicYear: "2026-2027",
     categories, enrollments,
     assessments: [],
-    gradeBands: [{ minPercent: 75, finalGrade: "2.00", remarks: "PASSED" }]
+    gradeBands
   };
   await context.generateGradeFile("demo.xlsx", "FCU Grading Sheet", detail, categories, "Faculty Example", "Instructor", "Dean Example", "Dean", components, Uint8Array.from([137, 80, 78, 71]));
   assert.ok(saved, "xlsx files created");
   return Object.fromEntries(saved.map(file => [file.name, file.content]));
 }
-const student = (name, equivalents, finalPercent = 95, remarks = "", studentNumber = "2023-0001") => ({
-  studentName: name, studentNumber, equivalents, finalPercent, finalGradeOverride: null, remarks
+const student = (name, equivalents, finalPercent = 95, remarks = "", studentNumber = "2023-0001", rawTotalPercent = finalPercent) => ({
+  studentName: name, studentNumber, equivalents, finalPercent, rawTotalPercent, finalGradeOverride: null, remarks
 });
 
 test("all hand-built OOXML worksheet rows sort cells by ascending column reference", () => {
@@ -214,7 +215,7 @@ test("FCU final-grade export uses the exact configured components and their weig
   assert.match(sheet, /<c r="G17"[^>]*><v>100<\/v>/);
   assert.match(sheet, /<c r="H17"[^>]*><v>10<\/v>/);
   assert.match(sheet, /<c r="I17"[^>]*s="10"[^>]*><v>86<\/v>/, "Total Grade uses the one-decimal numeric style");
-  assert.match(styles, /numFmtId="165" formatCode="0\.0&quot;%&quot;"/, "Total Grade displays one decimal place");
+  assert.match(styles, /numFmtId="165" formatCode="0\.00&quot;%&quot;"/, "Total Grade displays two decimal places");
   assert.match(styles, /numFmtId="164" formatCode="0\.00&quot;%&quot;"/, "component contributions retain two decimal places");
   assert.match(sheet, /<c r="J17"[^>]*>.*?2\.00/s);
   assert.match(sheet, /<c r="K18"[^>]*>.*?INC/s);
@@ -233,7 +234,7 @@ test("FCU final-grade export uses the exact configured components and their weig
   assert.match(sheet, /<col min="11" max="11" width="18"/);
 });
 
-test("Generic final-grade export rounds its total and suppresses numeric grades for INC and DROPPED only", async () => {
+test("Generic final-grade export displays raw totals and suppresses numeric grades for INC and DROPPED only", async () => {
   const components = [
     { name: "EXAM", percentage: 50 },
     { name: "ACT", percentage: 40 },
@@ -256,6 +257,25 @@ test("Generic final-grade export rounds its total and suppresses numeric grades 
   assert.doesNotMatch(sheet, /<c r="J18"[^>]*>.*?2\.00/s, "INC does not receive a numeric final-grade equivalent");
   assert.doesNotMatch(sheet, /<c r="I19"[^>]*><v>/, "DROPPED does not receive a numeric Total Grade");
   assert.doesNotMatch(sheet, /<c r="J19"[^>]*>.*?2\.00/s, "DROPPED does not receive a numeric final-grade equivalent");
+});
+
+test("FCU final-grade export displays raw total and rounds only for equivalent lookup", async () => {
+  const components = [
+    { name: "EXAM", percentage: 50 },
+    { name: "ACT", percentage: 40 },
+    { name: "ARP", percentage: 10 }
+  ];
+  const cats = components.map(item => ({ id: item.name, name: item.name, weight: item.percentage }));
+  const files = await generate(cats, [
+    student("Boundary Student", { EXAM: 82.96, ACT: null, ARP: null }, 83.0, "", "2023-0004", 82.96)
+  ], components, [
+    { minPercent: 83.0, finalGrade: "2.25", remarks: "PASSED" },
+    { minPercent: 80.0, finalGrade: "2.50", remarks: "PASSED" },
+    { minPercent: 0.0, finalGrade: "5.00", remarks: "FAILED" }
+  ]);
+  const sheet = files["xl/worksheets/sheet1.xml"];
+  assert.match(sheet, /<c r="I17"[^>]*s="10"[^>]*><v>82\.96<\/v>/, "the exported Total Grade uses the raw value");
+  assert.match(sheet, /<c r="J17"[^>]*>.*?2\.25/s, "the equivalent uses the 83.0 lookup boundary");
 });
 
 test("Generic PDF export is offered only once inside the export dropdown", () => {
@@ -283,6 +303,7 @@ test("ISO Excel export uses dynamic class metadata and omits student-number colu
   assert.doesNotMatch(route, /sectionName: resolveSectionName/);
   assert.match(route, /calculateGradeBreakdown\(subject\.categories\.map/, "ISO export uses the shared official grade engine");
   assert.match(route, /isoComponentSummary\(name, subject\.categories/, "ISO export populates the raw and weighted component equivalents");
+  assert.match(route, /const totalPercent = breakdown\.rawTotalPercent/, "ISO exports the raw two-decimal Total Grade");
   assert.match(route, /suppressNumericGrade \|\| totalPercent === null \? "" : totalPercent \/ 100/, "ISO Total Grade is omitted for INC and DROPPED");
   assert.match(route, /suppressNumericGrade \? "" : enrollment\.finalGradeOverride \?\? equivalent\.finalGrade/, "ISO final-grade equivalent is omitted for INC and DROPPED");
   assert.match(route, /isNumericGradeSuppressedRemark\(enrollment\.remarks\)/, "ISO export shares the canonical INC/DROPPED suppression rule");
@@ -338,7 +359,7 @@ test("ISO Excel export uses the authenticated Python openpyxl generator", () => 
   assert.match(pythonSource, /image\.width = 80/);
   assert.match(pythonSource, /image\.height = 80/);
   assert.match(pythonSource, /OneCellAnchor/);
-  assert.match(pythonSource, /cell\.number_format = "0\.0%"/, "the official total grade uses one decimal");
+  assert.match(pythonSource, /cell\.number_format = "0\.00%"/, "the ISO workbook displays the raw total to two decimals");
   assert.match(pythonSource, /cell\.number_format = "0\.00%"/, "component percentages retain two decimals");
   assert.match(pythonSource, /Percentage columns are passed as fractions/);
   assert.match(pythonSource, /def _normalize_signature_name/);
@@ -1155,6 +1176,7 @@ test("printable Collegiate sheet shows each root group's weighted course contrib
   const printSectionEnd = source.indexOf("</table>", printSectionStart);
   const printTable = source.slice(printSectionStart, printSectionEnd);
   assert.ok(printTable.includes("gradeSheetComponentSummary(detail,enrollment,component)"), "each printable component cell shows both raw and weighted values");
-  assert.ok(printTable.includes('enrollment.finalPercent.toFixed(1)+"%"'), "TOTAL GRADE continues to show the official calculated course total");
+  assert.ok(printTable.includes("gradeSheetEnrollmentBreakdown(detail,enrollment)"), "printable Final Grades sheet computes its total from the shared grade engine");
+  assert.ok(printTable.includes('rawTotalPercent.toFixed(2)+"%"'), "printable Final Grades shows the raw two-decimal course total");
   assert.ok(source.includes('{classSection === "final" && <section id="class-section-final"'), "the same print component is reached from each class Final Grades preview");
 });

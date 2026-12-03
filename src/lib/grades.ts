@@ -346,10 +346,15 @@ export function calculateGradeBreakdown(categories: GradeCalculationCategory[]) 
       pendingItems: items.filter(item => descendants.has(item.categoryId)).reduce((sum, item) => sum + item.pendingItems, 0)
     };
   });
+  const rawTotalPercent = recorded.length
+    ? roundPercent(recorded.reduce((total, item) => total + (item.earnedCourse ?? 0), 0))
+    : null;
   return {
     items,
     domains,
-    totalPercent: recorded.length ? roundTotalGrade(recorded.reduce((total, item) => total + (item.earnedCourse ?? 0), 0)) : null
+    rawTotalPercent,
+    // Preserve the one-decimal value for existing grade-equivalency consumers.
+    totalPercent: rawTotalPercent === null ? null : roundTotalGrade(rawTotalPercent)
   };
 }
 

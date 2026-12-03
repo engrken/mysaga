@@ -194,7 +194,7 @@ class FcuIsoExportTests(unittest.TestCase):
         self.assertAlmostEqual(sheet["E12"].value, 0.2226)
         self.assertEqual(sheet["E12"].number_format, "0.00%")
         self.assertAlmostEqual(sheet["F12"].value, 0.838)
-        self.assertEqual(sheet["F12"].number_format, "0.0%")
+        self.assertEqual(sheet["F12"].number_format, "0.00%")
         self.assertEqual(sheet["A18"].value, "DR. TEACHER EXAMPLE")
         self.assertEqual(sheet["E18"].value, "PROF. DEAN EXAMPLE")
         self.assertIn("A14:D14", {str(item) for item in sheet.merged_cells.ranges})

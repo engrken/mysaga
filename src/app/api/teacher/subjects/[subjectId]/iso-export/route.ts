@@ -209,8 +209,8 @@ export async function POST(request: Request, context: Context) {
     assessmentsByCategory.set(assessment.categoryId, items);
   }
 
-  // Use the same grade engine as the class workspace. This ensures the ISO
-  // Total Grade is rounded to one decimal before the school equivalency is chosen.
+  // Keep the raw two-decimal Total Grade for display; the equivalency helper
+  // independently rounds to one decimal before selecting the school's grade band.
   const rows: unknown[][] = orderedEnrollments.map((enrollment, index) => {
     const scoresByAssessment = new Map<string, ScoreLike>(
       enrollment.scores.map(score => [score.assessmentId, score] as const)
@@ -232,7 +232,7 @@ export async function POST(request: Request, context: Context) {
       subject.categories.map(category => ({ id: category.id, parentId: category.parentId, weight: category.weight })),
       breakdown
     );
-    const totalPercent = breakdown.totalPercent;
+    const totalPercent = breakdown.rawTotalPercent;
     const suppressNumericGrade = isNumericGradeSuppressedRemark(enrollment.remarks);
     const equivalent = equivalentFromBands(totalPercent, subject.gradeBands);
     const scores = academicAssessments.map(item => {
