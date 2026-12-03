@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.26.0-beta.6",
+    "date": "2026-12-03",
+    "kind": "fix",
+    "deploymentBuildId": null,
+    "changes": [
+      "Compact the NAME OF STUDENTS column to 24 characters in Generic and ISO Excel exports.",
+      "Reduce the Generic and ISO PDF student-name column to 20% (max 180px), returning more table width to score and grade columns while retaining name wrapping."
+    ]
+  },
+  {
     "version": "0.26.0-beta.5",
     "date": "2026-12-03",
     "kind": "fix",

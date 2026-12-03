@@ -15,7 +15,7 @@ const compiledSorter = ts.transpileModule(source.slice(sortStart, sortEnd), {
   compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None }
 }).outputText;
 const compiledNameLayout = (() => {
-  const nameStart = source.indexOf("function gradeSheetStudentNameMaxLength(");
+  const nameStart = source.indexOf("function gradeSheetStudentNameColumnWidth(");
   const nameEnd = source.indexOf("\nfunction gradeSheetComponentHeaderLabel(", nameStart);
   assert.ok(nameStart >= 0 && nameEnd > nameStart, "student-name layout helpers are present");
   return ts.transpileModule(source.slice(nameStart, nameEnd), {
@@ -236,7 +236,7 @@ test("FCU final-grade export uses the exact configured components and their weig
   assert.doesNotMatch(sheet, /2023-0001|2023-0002/);
   assert.match(sheet, /<c r="A18"[^>]*>.*?2\./s);
   assert.match(sheet, /<col min="1" max="1" width="6"/);
-  assert.match(sheet, /<col min="2" max="2" width="36"/);
+  assert.match(sheet, /<col min="2" max="2" width="24"/);
   assert.match(sheet, /<col min="3" max="8" width="13"/);
   assert.match(sheet, /<col min="9" max="9" width="14"/);
   assert.match(sheet, /<col min="10" max="10" width="11"/);
