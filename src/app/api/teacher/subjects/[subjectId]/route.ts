@@ -31,9 +31,8 @@ export async function GET(_request: Request, context: Context) {
   const teacher = await requireRole("TEACHER"); if (!teacher) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const { subjectId } = await context.params; const subject = await ownedSubject(subjectId, teacher.id, teacher.schoolId);
   if (!subject) return NextResponse.json({ error: "Subject not found" }, { status: 404 });
-  // Normalize legacy percentage-of-root trees into course-point allocations.
-  // This keeps existing effective grades unchanged while the UI adopts the
-  // rule that every child group totals its direct parent's configured weight.
+  // Category weights are stored as absolute allocations in each immediate
+  // parent's budget; return them unchanged for teacher editing and grading.
   const categories = subject.categories;
   // Build the category tree once, then do O(1) score lookup by assessment.
   // Avoid scanning every score array for every category and assessment.
@@ -420,14 +419,7 @@ export async function PATCH(request: Request, context: Context) {
     const category = subject.categories.find(item => item.id === categoryId.data);
     if (!category) return NextResponse.json({ error: "Category not found." }, { status: 404 });
     if (subject.assessments.some(item => item.categoryId === category.id) || subject.categories.some(item => item.parentId === category.id)) return NextResponse.json({ error: "Move its assessment items and subcategories before removing it." }, { status: 409 });
-    const normalizedCategories = subject.categories;
     await prisma.$transaction(async tx => {
-      for (const normalized of normalizedCategories) {
-        const existing = subject.categories.find(item => item.id === normalized.id)!;
-        if (existing.weight !== normalized.weight) {
-          await tx.gradeCategory.update({ where: { id: normalized.id }, data: { weight: normalized.weight } });
-        }
-      }
       await tx.gradeCategory.delete({ where: { id: category.id } });
       await tx.auditEvent.create({ data: { actorId: teacher.id, action: "deleted empty grading category", entity: "grade-category", entityId: category.id } });
     });
