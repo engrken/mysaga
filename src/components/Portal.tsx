@@ -34,7 +34,7 @@ const StudentActivities = dynamic(() => import("./ClassActivities").then(module 
 const ClassChatsHub = dynamic(() => import("./ClassChatsHub"));
 const TeacherClassAnnouncements = dynamic(() => import("./SagaAnnouncements").then(module => module.TeacherClassAnnouncements));
 const StudentAnnouncements = dynamic(() => import("./SagaAnnouncements").then(module => module.StudentAnnouncements));
-import { calculateCategoryPercent, calculateFinal, calculateGradeBreakdown, calculateCategoryHierarchySummaries, convertRawPercent, remainingChildAllocation, CLASS_REMARK_OPTIONS, normalizeRemark, gradeRemarkExportCode, findEquivalentBand, isNumericGradeSuppressedRemark } from "@/lib/grades";
+import { calculateCategoryPercent, calculateFinal, calculateGradeBreakdown, calculateCategoryHierarchySummaries, convertRawPercent, remainingChildAllocation, expectedChildAllocation, CLASS_REMARK_OPTIONS, normalizeRemark, gradeRemarkExportCode, findEquivalentBand, isNumericGradeSuppressedRemark } from "@/lib/grades";
 import { classWorkspaceHref, resolveClassRoute, parseClassWorkspaceQuery, type ClassSection } from "@/lib/class-navigation";
 import { todayManila } from "@/lib/tenant-operations";
 import { classExportFilename, classExportFilenameBase } from "@/lib/export-filename";
@@ -1225,30 +1225,19 @@ function categoryWeightLabel(category: Category, categories: Category[]) {
   return `${category.weight.toFixed(2)}% allocated within ${parent?.name ?? "parent category"}`;
 }
 function effectiveCategoryWeight(category: Category, categories: Category[]) {
-  let current = category;
-  let ratio = 1;
+  if (!category.parentId) return category.weight;
+  let root = category;
   const visited = new Set([category.id]);
-  while (current.parentId) {
-    const parent = categories.find(item => item.id === current.parentId);
-    if (!parent || parent.weight <= 0 || visited.has(parent.id)) return 0;
-    ratio *= current.weight / parent.weight;
+  while (root.parentId) {
+    const parent = categories.find(item => item.id === root.parentId);
+    if (!parent || visited.has(parent.id)) return 0;
     visited.add(parent.id);
-    current = parent;
+    root = parent;
   }
-  return current.weight * ratio;
+  return root.weight * category.weight / 100;
 }
-function withinRootAllocationWeight(category: Category, categories: Category[]) {
-  let current = category;
-  let ratio = 1;
-  const visited = new Set([category.id]);
-  while (current.parentId) {
-    const parent = categories.find(item => item.id === current.parentId);
-    if (!parent || parent.weight <= 0 || visited.has(parent.id)) return 0;
-    ratio *= current.weight / parent.weight;
-    visited.add(parent.id);
-    current = parent;
-  }
-  return ratio * 100;
+function withinRootAllocationWeight(category: Category, _categories: Category[]) {
+  return category.parentId ? category.weight : 100;
 }
 export default function Portal({ user, initialPage = "overview", initialClassId = "", initialClassSection = "setup", initialClassStudent = "", initialAttendanceToday = false }: {
   user: User;
@@ -2832,13 +2821,13 @@ export default function Portal({ user, initialPage = "overview", initialClassId 
       const siblings = detail.categories.filter(category => (category.parentId ?? "root") === key);
       const parent = key === "root" ? null : detail.categories.find(category => category.id === key);
       const total = siblings.reduce((sum, category) => sum + category.weight, 0);
-      return { label: parent ? parent.name + " subcategories" : "Overall course components", total, expected: parent?.weight ?? 100 };
+      return { label: parent ? parent.name + " subcategories" : "Overall course components", total, expected: expectedChildAllocation(parent?.id ?? null, detail.categories) };
     });
   }, [detail]);
   const submissionProblems = useMemo(() => {
     if (!detail) return [];
     const problems: string[] = [];
-    if (weightGroups.some(group => Math.abs(group.total - group.expected) > 0.01)) problems.push("Top-level course groups must total 100%. Each subcategory group must exactly use its parent’s allocation budget.");
+    if (weightGroups.some(group => Math.abs(group.total - group.expected) > 0.01)) problems.push("Top-level course groups must total 100%. A root category's immediate children must total 100%; deeper subcategory groups must total their parent's allocation.");
     const leaves = leafCategories(detail.categories);
     const emptyCategories = leaves.filter(category => category.weight > 0 && !detail.assessments.some(item => item.categoryId === category.id));
     if (emptyCategories.length) problems.push(`${emptyCategories.length} weighted category/categories have no assessment items.`);
@@ -2866,7 +2855,7 @@ export default function Portal({ user, initialPage = "overview", initialClassId 
   const renderCategoryForm = (parent: Category | null): ReactNode => <form className="category-create-form category-path-form" onSubmit={addCategory}>
     <div><label className="form-label">{parent ? "Subcategory name" : "Course group name"}</label><input className="form-control" value={categoryName} onChange={e=>setCategoryName(e.target.value)} placeholder={parent ? "e.g. Midterm Exam, Final Exam" : "e.g. Lecture, Laboratory"} required maxLength={80}/></div>
     <div><label className="form-label">Parent category</label><div className="form-control bg-body-secondary">{parent ? categoryPath(parent, detail?.categories || []) : "Top level · course allocation"}</div></div>
-    <div><label className="form-label">{parent ? `Weight within ${parent.name} (%)` : "Weight of course (%)"}</label><div className="input-group"><input className="form-control" type="number" min="0" max={remainingWeight(parent?.id || null)} step="0.5" placeholder={String(remainingWeight(parent?.id || null))} value={categoryWeight} onChange={e=>setCategoryWeight(e.target.value)} required/><span className="input-group-text">%</span></div><small className="muted">Allocated: {detail?.categories.filter(item => (item.parentId ?? null) === (parent?.id ?? null)).reduce((sum, item) => sum + item.weight, 0).toFixed(2)}/{parent?.weight ?? 100}%. Top-level course groups total 100%; subcategories must total exactly their parent’s weight. Adding saves any unsaved edits to existing grading categories.</small></div>
+    <div><label className="form-label">{parent ? `Weight within ${parent.name} (%)` : "Weight of course (%)"}</label><div className="input-group"><input className="form-control" type="number" min="0" max={remainingWeight(parent?.id || null)} step="0.5" placeholder={String(remainingWeight(parent?.id || null))} value={categoryWeight} onChange={e=>setCategoryWeight(e.target.value)} required/><span className="input-group-text">%</span></div><small className="muted">Allocated: {detail?.categories.filter(item => (item.parentId ?? null) === (parent?.id ?? null)).reduce((sum, item) => sum + item.weight, 0).toFixed(2)}/{expectedChildAllocation(parent?.id ?? null, detail?.categories ?? [])}%. Top-level course groups and each root category's immediate children total 100%; deeper subcategories total their parent's configured allocation. Adding saves any unsaved edits to existing grading categories.</small></div>
     <div className="category-path-actions"><button type="button" className="btn btn-outline-secondary btn-sm" onClick={()=>setCategoryOpen(false)}>Cancel</button><button className="btn btn-primary btn-sm" disabled={busy||remainingWeight(parent?.id||null)<=0||Number(categoryWeight)>remainingWeight(parent?.id||null)}>Add to parent</button></div>
   </form>;
   const renderCategoryBranch = (category: Category, depth = 0): ReactNode => {
@@ -3074,10 +3063,10 @@ export default function Portal({ user, initialPage = "overview", initialClassId 
                 <div className="grading-actions"><select className="form-select form-select-sm" aria-label="Copy grading setup from class" aria-describedby="copy-setup-help" value={copyFromId} onChange={e=>setCopyFromId(e.target.value)} disabled={detail.assessments.length>0}><option value="">Choose a class from this academic year…</option>{gradingSourceSubjects.filter(s=>s.id!==detail.id&&s.academicYear===detail.academicYear).map(s=><option key={s.id} value={s.id}>{s.academicYear} · {s.term} · {s.classId ? `${s.classId} · ` : ""}{s.code} — {s.title}</option>)}</select><button className="btn btn-outline-primary btn-sm" onClick={copyGrading} disabled={busy||!copyFromId||detail.assessments.length>0}>Copy setup</button><button className="btn btn-primary btn-sm" onClick={()=>{setCategoryParent("");setCategoryWeight(String(remainingWeight(null)));setCategoryOpen(true);}}>＋ Parent category</button><button className="btn btn-success btn-sm" onClick={saveWeights} disabled={busy}>Save grading path</button><small className="copy-setup-help" id="copy-setup-help">Choose another class from the list, then click Copy setup. This replaces the current categories and grade scale; assessment items and scores are not copied.{detail.assessments.length>0 ? " Copy setup is disabled because this class already has assessment items. Use a grading template to safely remap recognized items while preserving scores." : " Copying is available before assessment items are added."}</small></div>
               </div>
               <div className="grading-template-picker"><label className="grading-type-select"><b>Class grading setup</b><select className="form-select" value={gradingSetupType} onChange={e=>setGradingSetupType(e.target.value as "SINGLE" | "COMBINED")}><option value="SINGLE">Lecture or Laboratory</option><option value="COMBINED">Lecture and Laboratory</option></select><small>Choose one structure for this class.</small></label>{gradingSetupType==="SINGLE"?<div className="grading-split-inputs single-group-select"><label>100% group<select className="form-select form-select-sm" value={singleGroupType} onChange={e=>setSingleGroupType(e.target.value as "LECTURE" | "LABORATORY")}><option value="LECTURE">Lecture</option><option value="LABORATORY">Laboratory</option></select></label><button type="button" className="btn btn-outline-primary btn-sm" onClick={()=>applyGradingTemplate(singleGroupType==="LECTURE"?"LECTURE_ONLY":"LABORATORY_ONLY")} disabled={busy||detail.gradeStatus!=="DRAFT"}>Apply 100% setup</button></div>:<div className="grading-split-inputs"><label>Lecture<input className="form-control form-control-sm" type="number" min="1" max="99" step="0.5" value={lectureCourseWeight} onChange={e=>setLectureCourseWeight(e.target.value)} aria-label="Lecture course weight percentage"/>%</label><label>Laboratory<input className="form-control form-control-sm" type="number" min="1" max="99" step="0.5" value={laboratoryCourseWeight} onChange={e=>setLaboratoryCourseWeight(e.target.value)} aria-label="Laboratory course weight percentage"/>%</label><span className={Math.abs(Number(lectureCourseWeight)+Number(laboratoryCourseWeight)-100)>0.01?"invalid":"valid"}>Total: {(Number(lectureCourseWeight)+Number(laboratoryCourseWeight)).toFixed(2)}%</span><button type="button" className="btn btn-outline-success btn-sm" onClick={()=>applyGradingTemplate("LECTURE_LAB")} disabled={busy||detail.gradeStatus!=="DRAFT"||Math.abs(Number(lectureCourseWeight)+Number(laboratoryCourseWeight)-100)>0.01}>Apply setup</button></div>}</div>
-              <div className="grading-howto"><b>How allocations work:</b> Top-level course groups add up to 100%. Every child group uses its parent’s absolute allocation budget. For example, if Major Examinations is allocated 50%, its subcategories must add up to 50% (such as Midterm 20% and Finals 30%). Root-level course groups must total 100%. Ancestor weights are applied once when calculating the course total.</div>
+              <div className="grading-howto"><b>How allocations work:</b> Top-level course groups add up to 100%. A root category’s immediate children divide a 100-point internal scale, regardless of the root’s course weight. For example, Lecture 60% can be divided into 50%, 25%, 15%, and 10%. If the 50% child has subcategories, those subcategories must total 50% (such as 20% and 30%). Deeper levels continue dividing the immediate parent’s allocation. The configured weights are absolute portions; ancestor weights are applied only once when calculating the course total.</div>
               {categoryOpen && !categoryParent && renderCategoryForm(null)}
               {detail.categories.filter(category=>!category.parentId).length ? <div className="grading-tree">{detail.categories.filter(category=>!category.parentId).map(category=>renderCategoryBranch(category))}</div> : <div className="inline-empty">Choose Lecture only (100%) or Lecture + Laboratory above to create the course groups. Then divide each group into its assessment categories.</div>}
-              <div className="weight-group-checks">{weightGroups.map(group=><span key={group.label} className={Math.abs(group.total-group.expected)>0.01?"invalid":"valid"}>{group.label}: <b>Current: {group.total.toFixed(2)}% / {group.expected.toFixed(2)}%</b>{Math.abs(group.total-group.expected)>0.01?" · allocation incomplete":" · ✓ complete"}</span>)}</div>
+              <div className="weight-group-checks">{weightGroups.map(group=><span key={group.label} className={Math.abs(group.total-group.expected)>0.01?"invalid":"valid"}>{group.label}: <b>Current: {group.total.toFixed(2)}% / {group.expected.toFixed(2)}%</b>{group.total>group.expected+0.01?" · overallocated":group.total<group.expected-0.01?" · allocation incomplete":" · ✓ complete"}</span>)}</div>
               <div className="grading-next-step"><b>Next:</b> Save the grading path, then open <button type="button" onClick={()=>setClassSection("items")}>Assessment items</button> to add items under the matching category, then enter each perfect score. Score entry uses this path automatically.</div>
             </section>
             <section className="surface grading-card scale-card"><div className="section-heading"><div><h2>Final-grade equivalents</h2><p className="muted">Set this class’s percentage thresholds and grade equivalents to match the school grading scale.</p></div><div className="grading-actions"><button className="btn btn-outline-primary btn-sm" onClick={()=>setDetail({...detail,gradeBands:[...detail.gradeBands,{id:`draft-${Date.now()}-${Math.random()}`,minPercent:0,finalGrade:"",remarks:""}]})}>＋ Add grade equivalent</button><button className="btn btn-primary btn-sm" onClick={saveGradeBands} disabled={busy}>Save grade scale</button></div></div><div className="scale-table"><div className="scale-header"><span>MINIMUM %</span><span>FINAL GRADE</span><span>REMARKS</span></div>{detail.gradeBands.slice().sort((a,b)=>b.minPercent-a.minPercent).map(band=><div className="scale-row" key={band.id}><div className="input-group"><input className="form-control" type="number" min="0" max="100" step="0.01" value={band.minPercent} onChange={e=>setDetail({...detail,gradeBands:detail.gradeBands.map(x=>x.id===band.id?{...x,minPercent:Number(e.target.value)}:x)})}/><span className="input-group-text">%</span></div><input className="form-control" value={band.finalGrade} onChange={e=>setDetail({...detail,gradeBands:detail.gradeBands.map(x=>x.id===band.id?{...x,finalGrade:e.target.value}:x)})}/><input className="form-control" value={band.remarks} onChange={e=>setDetail({...detail,gradeBands:detail.gradeBands.map(x=>x.id===band.id?{...x,remarks:e.target.value}:x)})}/><button type="button" className="btn btn-outline-danger btn-sm" aria-label="Remove grade equivalent" onClick={()=>setDetail({...detail,gradeBands:detail.gradeBands.filter(x=>x.id!==band.id)})}>×</button></div>)}</div><div className="privacy-note text-start mt-3">This scale applies to this class. Adjust the equivalent values to match your school’s grading policy. Exactly one band must start at 0%.</div></section>

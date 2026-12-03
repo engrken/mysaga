@@ -31,8 +31,8 @@ export async function GET(_request: Request, context: Context) {
   const teacher = await requireRole("TEACHER"); if (!teacher) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const { subjectId } = await context.params; const subject = await ownedSubject(subjectId, teacher.id, teacher.schoolId);
   if (!subject) return NextResponse.json({ error: "Subject not found" }, { status: 404 });
-  // Category weights are stored as absolute allocations in each immediate
-  // parent's budget; return them unchanged for teacher editing and grading.
+  // Root children use a 100-point internal allocation scale; deeper children
+  // divide their immediate parent's allocation. Return teacher-entered weights unchanged.
   const categories = subject.categories;
   // Build the category tree once, then do O(1) score lookup by assessment.
   // Avoid scanning every score array for every category and assessment.
@@ -535,9 +535,13 @@ export async function PATCH(request: Request, context: Context) {
       const parentId = parentKey === "root" ? null : parentKey;
       const expected = expectedChildAllocation(parentId, values);
       if (Math.abs(total - expected) > 0.01) {
-        return NextResponse.json({ error: parentId
-          ? `Subcategory allocations total ${total.toFixed(2)}%, but must equal the parent weight of ${expected}%.`
-          : `Top-level course groups total ${total.toFixed(2)}%, but must equal 100%.` }, { status: 400 });
+        const parent = parentId ? byId.get(parentId) : null;
+        const message = !parentId
+          ? `Top-level course groups total ${total.toFixed(2)}%, but must equal 100%.`
+          : parent?.parentId == null
+            ? `Children of ${parent?.name ?? "Parent"} total ${total.toFixed(2)}%, but must equal 100% of its internal allocation scale.`
+            : `Subcategory allocations total ${total.toFixed(2)}%, but must equal the parent allocation of ${expected}%.`;
+        return NextResponse.json({ error: message }, { status: 400 });
       }
     }
     for (const category of values) {
