@@ -891,8 +891,8 @@ test("PDF component values are weighted by the configured course allocation", ()
   assert.equal(context.contribution(detail, {}, { name: "Exam", percentage: 40 }), 36);
   assert.match(source, /gradeSheetComponentSummary\(detail,enrollment,component\)/);
   const printHeader = source.slice(source.indexOf('<article className="print-grade-sheet'), source.indexOf('<div className="generic-print-course-details">'));
-  assert.match(source, /<thead><tr><th aria-label="Sequence number"><\/th><th>NAME OF STUDENTS<\/th>/);
-  assert.match(source, /<td>\{index\+1\}\.<\/td><td>\{enrollment\.studentName\.toLocaleUpperCase\(\)\}<\/td>/);
+  assert.match(source, /<thead><tr><th aria-label="Sequence number"><\/th><th className="generic-print-student-name"[^>]*>NAME OF STUDENTS<\/th>/);
+  assert.match(source, /<td>\{index\+1\}\.<\/td><td className="generic-print-student-name"[^>]*>\{enrollment\.studentName\.toLocaleUpperCase\(\)\}<\/td>/);
   assert.ok(printHeader.includes('className="generic-print-header-layout"'));
   assert.ok(printHeader.includes('className="generic-print-logo-slot generic-print-school-logo"'));
   assert.ok(printHeader.includes('alt="Primary institutional seal — Filamer Christian University, Inc."'));
