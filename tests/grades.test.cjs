@@ -310,7 +310,7 @@ test("Record Scores equivalent uses weight within root while final uses course w
     cat("final", "major", 30, [scored(0, 50)]),
     cat("reporter", "lecture", 25, [scored(90, 100)]),
     cat("quiz", "lecture", 15, [scored(30, 100)]),
-    cat("attendance", "lecture", 10)
+    cat("attendance", "lecture", 10, [scored(null, 1, "Attendance · 2026-11-01", "PRESENT")])
   ];
   const { items } = calculateGradeBreakdown(categories);
   const midterm = items.find(item => item.categoryId === "midterm");
