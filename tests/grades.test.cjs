@@ -127,6 +127,25 @@ test("absolute child budgets contribute their configured share of the parent", (
   assert.equal(calculateFinal(categories), 10.5);
 });
 
+test("absolute category allocation validation requires each child group to equal its parent budget", () => {
+  const categories = [
+    { id: "lecture", parentId: null, weight: 60 },
+    { id: "laboratory", parentId: null, weight: 40 },
+    { id: "major", parentId: "lecture", weight: 30 },
+    { id: "self", parentId: "lecture", weight: 15 },
+    { id: "quizzes", parentId: "lecture", weight: 9 },
+    { id: "attendance", parentId: "lecture", weight: 6 },
+    { id: "midterm", parentId: "major", weight: 20 },
+    { id: "final", parentId: "major", weight: 10 },
+    { id: "lab-work", parentId: "laboratory", weight: 40 }
+  ];
+  assert.equal(categoryAllocationError(categories), null);
+  const under = categories.map(category => category.id === "final" ? { ...category, weight: 9.5 } : category);
+  assert.deepEqual(categoryAllocationError(under), { parentId: "major", allocated: 29.5, expected: 30 });
+  const over = categories.map(category => category.id === "final" ? { ...category, weight: 10.5 } : category);
+  assert.deepEqual(categoryAllocationError(over), { parentId: "major", allocated: 30.5, expected: 30 });
+});
+
 test("hierarchical Lecture/Laboratory allocations roll up 75/83 to 79.80 without double-counting", () => {
   const categories = [
     cat("lecture", null, 60),
