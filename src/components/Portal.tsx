@@ -1225,30 +1225,19 @@ function categoryWeightLabel(category: Category, categories: Category[]) {
   return `${category.weight.toFixed(2)}% allocated within ${parent?.name ?? "parent category"}`;
 }
 function effectiveCategoryWeight(category: Category, categories: Category[]) {
-  let current = category;
-  let ratio = 1;
+  if (!category.parentId) return category.weight;
+  let root = category;
   const visited = new Set([category.id]);
-  while (current.parentId) {
-    const parent = categories.find(item => item.id === current.parentId);
-    if (!parent || parent.weight <= 0 || visited.has(parent.id)) return 0;
-    ratio *= current.weight / parent.weight;
+  while (root.parentId) {
+    const parent = categories.find(item => item.id === root.parentId);
+    if (!parent || visited.has(parent.id)) return 0;
     visited.add(parent.id);
-    current = parent;
+    root = parent;
   }
-  return current.weight * ratio;
+  return root.weight * category.weight / 100;
 }
-function withinRootAllocationWeight(category: Category, categories: Category[]) {
-  let current = category;
-  let ratio = 1;
-  const visited = new Set([category.id]);
-  while (current.parentId) {
-    const parent = categories.find(item => item.id === current.parentId);
-    if (!parent || parent.weight <= 0 || visited.has(parent.id)) return 0;
-    ratio *= current.weight / parent.weight;
-    visited.add(parent.id);
-    current = parent;
-  }
-  return ratio * 100;
+function withinRootAllocationWeight(category: Category, _categories: Category[]) {
+  return category.parentId ? category.weight : 100;
 }
 export default function Portal({ user, initialPage = "overview", initialClassId = "", initialClassSection = "setup", initialClassStudent = "", initialAttendanceToday = false }: {
   user: User;
