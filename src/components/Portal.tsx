@@ -1236,7 +1236,7 @@ function localCategoryWeight(category: Category) {
 function categoryWeightLabel(category: Category, categories: Category[]) {
   if (!category.parentId) return `${category.weight.toFixed(2)}% of course`;
   const parent = categories.find(item => item.id === category.parentId);
-  return `${category.weight.toFixed(2)}% within ${parent?.name ?? "parent category"}`;
+  return `${category.weight.toFixed(2)}% course allocation under ${parent?.name ?? "parent category"}`;
 }
 function effectiveCategoryWeight(category: Category, categories: Category[]) {
   let root = category;
@@ -1249,6 +1249,18 @@ function effectiveCategoryWeight(category: Category, categories: Category[]) {
     root = parent;
   }
   return category.weight;
+}
+function withinRootAllocationWeight(category: Category, categories: Category[]) {
+  let root = category;
+  const visited = new Set([category.id]);
+  while (root.parentId) {
+    if (visited.has(root.parentId)) return 0;
+    visited.add(root.parentId);
+    const parent = categories.find(item => item.id === root.parentId);
+    if (!parent) return 0;
+    root = parent;
+  }
+  return category.id === root.id ? 100 : root.weight > 0 ? category.weight / root.weight * 100 : 0;
 }
 export default function Portal({ user, initialPage = "overview", initialClassId = "", initialClassSection = "setup", initialClassStudent = "", initialAttendanceToday = false }: {
   user: User;
@@ -3176,8 +3188,8 @@ export default function Portal({ user, initialPage = "overview", initialClassId 
      if (!column) return null;
      if (column.kind === "assessment") return <th className="score-sheet-assessment" scope="col" key={column.item.id} title={column.item.title + " · Perfect score " + column.item.maxScore + (column.item.dueDate ? " · " + new Date(column.item.dueDate).toLocaleDateString() : "")}><span>{column.item.title}</span><small>Max {column.item.maxScore}</small></th>;
      if (column.kind === "category-total") return <th className="score-sheet-category-subtotal score-sheet-domain-total" scope="col" key={column.category.id + "-category-total"} title={column.category.name + " total raw percentage before its allocated weight"}>Total Raw<small>Raw equivalent %</small></th>;
-     if (column.kind === "equivalent") return <th className="score-sheet-category-subtotal score-sheet-equiv-head" scope="col" key={column.category.id + "-equivalent"} title={column.category.name + " · Weighted equivalent: " + categoryWeightLabel(column.category,detail.categories) + " maximum"}>
-       Equivalent<small>{column.category.weight.toFixed(2)}% max</small>
+     if (column.kind === "equivalent") return <th className="score-sheet-category-subtotal score-sheet-equiv-head" scope="col" key={column.category.id + "-equivalent"} title={column.category.name + " · Weighted equivalent: " + withinRootAllocationWeight(column.category, detail.categories).toFixed(2) + "% of " + rootCategory(column.category, detail.categories).name + " maximum"}>
+       Equivalent<small>{withinRootAllocationWeight(column.category, detail.categories).toFixed(2)}% max</small>
      </th>;
      if (column.kind === "domain-total") return <th className="score-sheet-category-subtotal score-sheet-domain-total" scope="col" key={column.category.id + "-domain-total"} title={column.category.name + " raw equivalent on a 100% scale"}>
        {/lecture/i.test(column.category.name) ? "Total" : "TOTAL"}<small>Raw equivalent %</small>
