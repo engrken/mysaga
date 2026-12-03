@@ -147,13 +147,13 @@ export const LABORATORY_ONLY_GRADING_TEMPLATE = LECTURE_LAB_GRADING_TEMPLATE
   .filter(category => category.key === "laboratory" || category.parentKey === "laboratory")
   .map(category => category.key === "laboratory" ? { ...category, weight: 100 } : category);
 
-export type GradeTemplateWeight = { key: string; parentKey: string | null; weight: number };
+export type GradeTemplateWeight = { key: string; parentKey: string | null; name: string; weight: number };
 
 export function scaleGradingTemplateWeights(
   template: readonly GradeTemplateWeight[],
   rootWeights: Record<string, number>
 ): GradeTemplateWeight[] {
-  const byKey = new Map<string, T>(template.map(category => [category.key, category]));
+  const byKey = new Map<string, GradeTemplateWeight>(template.map(category => [category.key, category]));
   return template.map(category => {
     let root = category;
     while (root.parentKey) {
