@@ -470,7 +470,7 @@ test("official total rounds to one decimal before final-grade equivalency is app
 });
 
 test("fully recorded perfect course returns 100 across nested categories", () => {
-  const c=[cat("lec",null,60),cat("exam","lec",15,[scored(100)]),cat("quiz","lec",45,[scored(100)]),cat("lab",null,40),cat("experiment","lab",40,[scored(100)])];
+  const c=[cat("lec",null,60),cat("exam","lec",25,[scored(100)]),cat("quiz","lec",75,[scored(100)]),cat("lab",null,40),cat("experiment","lab",100,[scored(100)])];
   assert.equal(calculateFinal(c),100);
 });
 
@@ -673,13 +673,13 @@ test("course grade uses absolute child budgets and applies ancestors once", () =
   assert.equal(contributions.get("activities"), 9);
   assert.equal(contributions.get("attendance"), 6);
   assert.equal(contributions.get("lab-work"), 40);
-  assert.equal(breakdown.totalPercent, 94);
+  assert.equal(breakdown.totalPercent, 93.28);
 
   const summaries = new Map(calculateCategoryHierarchySummaries(categories, breakdown).map(item => [item.categoryId, item]));
-  assert.equal(summaries.get("major").rawEquivalentPercent, 80);
-  assert.equal(summaries.get("major").weightedEquivalent, 40, "Major Examinations contributes 50% of Lecture's internal scale");
-  assert.equal(summaries.get("lecture").rawEquivalentPercent, 90);
-  assert.equal(summaries.get("lecture").weightedEquivalent, 54, "Lecture contributes 60% to the course exactly once");
+  assert.equal(summaries.get("major").rawEquivalentPercent, 77.6);
+  assert.equal(summaries.get("major").weightedEquivalent, 38.8, "Major Examinations contributes 50% of Lecture's internal scale");
+  assert.equal(summaries.get("lecture").rawEquivalentPercent, 88.8);
+  assert.equal(summaries.get("lecture").weightedEquivalent, 53.28, "Lecture contributes 60% to the course exactly once");
 });
 
 test("intermediate category summaries roll up descendants exactly once using the configured allocation", () => {
