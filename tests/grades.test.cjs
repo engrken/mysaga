@@ -128,9 +128,9 @@ test("subcategory weights are direct course-point contributions and are not mult
 
 test("Major Exam 50% accepts Midterm 20% plus Final 30% and applies the inherited 70% base", () => {
   const categories = [
-    cat("major", null, 50),
-    cat("midterm", "major", 20, [scored(80)], 70),
-    cat("final", "major", 30, [scored(80)], 70)
+    cat("major", null, 50, [], 70),
+    cat("midterm", "major", 20, [scored(80)]),
+    cat("final", "major", 30, [scored(80)])
   ];
   assert.equal(expectedChildAllocation("major", categories), 50);
   assert.equal(remainingChildAllocation("major", categories), 0);
@@ -550,9 +550,9 @@ test("intermediate category summaries roll up descendants exactly once using the
   const summaries = calculateCategoryHierarchySummaries(categories, breakdown);
   const byId = new Map(summaries.map(item => [item.categoryId, item]));
   assert.equal(byId.get("major").rawEquivalentPercent, 79);
-  assert.equal(byId.get("major").weightedEquivalent, 39.5);
+  assert.equal(byId.get("major").weightedEquivalent, 23.7);
   assert.equal(byId.get("lecture").rawEquivalentPercent, 84.5);
   assert.equal(byId.get("lecture").weightedEquivalent, 50.7);
   assert.equal(byId.get("prelim").rawEquivalentPercent, 80);
-  assert.equal(byId.get("prelim").weightedEquivalent, 8);
+  assert.equal(byId.get("prelim").weightedEquivalent, 4.8);
 });
