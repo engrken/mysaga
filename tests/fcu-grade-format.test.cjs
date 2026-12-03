@@ -40,6 +40,7 @@ async function generate(categories, enrollments, components, gradeBands = [{ min
     weightedCategoryPercent: (enrollment, category) => enrollment.equivalents[category.id] ?? null,
     gradeSheetAttendancePercent: (detail, enrollment, categoryId) => enrollment.attendancePercent?.[categoryId] ?? null,
     gradeSheetEnrollmentBreakdown: (detail, enrollment) => ({ rawTotalPercent: enrollment.rawTotalPercent ?? enrollment.finalPercent }),
+    gradeSheetComponentHeaderLabel: name => String(name).split(/\\s+\\/\\s+/).map(segment => segment.trim()).filter(Boolean).at(-1) || String(name).trim(),
     gradeSheetComponentSummary: (detail, enrollment, component) => {
       const category = detail.categories.find(item => item.name.trim().toLocaleLowerCase() === component.name.trim().toLocaleLowerCase());
       const rawEquivalentPercent = category?.name.toLocaleLowerCase().includes("attendance")
@@ -232,6 +233,21 @@ test("FCU final-grade export uses the exact configured components and their weig
   assert.match(sheet, /<col min="9" max="9" width="14"/);
   assert.match(sheet, /<col min="10" max="10" width="11"/);
   assert.match(sheet, /<col min="11" max="11" width="18"/);
+});
+
+test("Generic Final Grades workbook shows only the leaf category name in component headings", async () => {
+  const categories = [
+    { id: "laboratory", parentId: null, name: "Laboratory", weight: 40, conversionBase: 50 },
+    { id: "exam", parentId: "laboratory", name: "EXAM", weight: 100, conversionBase: 50 }
+  ];
+  const components = [{ name: "Laboratory / EXAM", percentage: 40 }];
+  const files = await generate(categories, [
+    student("Example Student", { exam: 85 }, 85)
+  ], components);
+  const sheet = files["xl/worksheets/sheet1.xml"];
+  assert.match(sheet, /<c r="C15"[^>]*>.*?EXAM · TOTAL RAW/s, "the raw component header displays only EXAM");
+  assert.doesNotMatch(sheet, /Laboratory \/ EXAM · TOTAL RAW/, "the parent name is not repeated in the component header");
+  assert.match(sheet, /<row r="15" ht="24"/, "the Generic component-header row uses the compact height");
 });
 
 test("Generic final-grade export displays raw totals and suppresses numeric grades for INC and DROPPED only", async () => {
