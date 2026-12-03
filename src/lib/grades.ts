@@ -484,15 +484,15 @@ export function calculateCategoryHierarchySummaries(
     const nextAncestors = new Set(ancestors);
     nextAncestors.add(categoryId);
     let earned = 0;
-    let hasRecorded = false;
+    let totalWeight = 0;
     for (const child of descendants) {
       const childRaw = rawFor(child.id, nextAncestors);
       if (childRaw === null) continue;
       earned += childRaw * child.weight;
-      hasRecorded = true;
+      totalWeight += child.weight;
     }
-    const value = hasRecorded && category.weight > 0
-      ? roundPercent(earned / category.weight)
+    const value = totalWeight > 0
+      ? roundPercent(earned / totalWeight)
       : null;
     cache.set(categoryId, value);
     return value;
@@ -509,10 +509,9 @@ export function calculateCategoryHierarchySummaries(
       };
     }
     const rawEquivalentPercent = rawFor(category.id);
-    const parent = category.parentId ? byId.get(category.parentId) : null;
-    const weight = parent && parent.weight > 0
-      ? roundPercent(category.weight / parent.weight * 100)
-      : 0;
+    const siblings = category.parentId ? children.get(category.parentId) ?? [] : [];
+    const siblingTotal = siblings.reduce((sum, sibling) => sum + sibling.weight, 0);
+    const weight = siblingTotal > 0 ? roundPercent(category.weight / siblingTotal * 100) : 0;
     return {
       categoryId: category.id,
       rawEquivalentPercent,
