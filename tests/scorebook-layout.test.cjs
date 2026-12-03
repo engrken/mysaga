@@ -469,9 +469,9 @@ test("Record Scores and student summaries retain their separate one-decimal pres
 
 
 
-test("Generic and ISO exports widen the student-name column and wrap long names", () => {
+test("Generic and ISO exports keep student-name columns compact and wrap long names", () => {
   const portal = fs.readFileSync(path.join(__dirname, "../src/components/Portal.tsx"), "utf8");
-  const helperStart = portal.indexOf("function gradeSheetStudentNameMaxLength(");
+  const helperStart = portal.indexOf("function gradeSheetStudentNameColumnWidth(");
   const helperEnd = portal.indexOf("\nfunction gradeSheetComponentHeaderLabel(", helperStart);
   assert.ok(helperStart >= 0 && helperEnd > helperStart, "student-name export layout helpers are present");
   const helperSource = portal.slice(helperStart, helperEnd);
@@ -483,16 +483,16 @@ test("Generic and ISO exports widen the student-name column and wrap long names"
 
   const shortNames = [{ studentName: "SANTOS, JOHN A." }];
   const longNames = [{ studentName: "DELA CRUZ, CHRISTOPHER ALEXANDER VILLANUEVA SANTOS" }];
-  assert.equal(context.nameWidth(shortNames), 36);
-  assert.ok(context.nameWidth(longNames) > context.nameWidth(shortNames), "Generic Excel widens for a longer roster name");
-  assert.equal(context.namePercent(shortNames), 36);
-  assert.ok(context.namePercent(longNames) > context.namePercent(shortNames), "Generic and ISO PDFs widen for longer roster names");
+  assert.equal(context.nameWidth(shortNames), 24);
+  assert.equal(context.nameWidth(longNames), 24, "Generic Excel keeps the name column compact for exceptionally long names");
+  assert.equal(context.namePercent(shortNames), 20);
+  assert.equal(context.namePercent(longNames), 20, "Generic and ISO PDFs reserve 20% for names");
   assert.ok(context.rowHeight(longNames[0].studentName, context.nameWidth(longNames)) > 20, "wrapped Generic Excel names get additional row height");
 
   const genericStart = portal.indexOf("async function downloadFcuGradeXlsx(");
   const genericEnd = portal.indexOf("function categoryPercent(", genericStart);
   const generic = portal.slice(genericStart, genericEnd);
-  assert.match(generic, /const studentNameWidth = gradeSheetStudentNameColumnWidth\(detail\.enrollments\)/);
+  assert.match(generic, /const studentNameWidth = gradeSheetStudentNameColumnWidth\(\)/);
   assert.match(generic, /width="' \+ studentNameWidth \+ '"/);
   assert.match(generic, /gradeSheetStudentNameRowHeight\(detail\.enrollments\[rowIndex - 16\]/);
 
@@ -500,10 +500,12 @@ test("Generic and ISO exports widen the student-name column and wrap long names"
   const printEnd = portal.indexOf("</table>", printStart);
   const printTable = portal.slice(printStart, printEnd);
   assert.match(printTable, /generic-print-student-name/);
-  assert.match(printTable, /gradeSheetStudentNameColumnPercent\(detail\.enrollments\)/);
-  assert.match(portal, /generic-print-grade-table \.generic-print-student-name[\s\S]*?overflow-wrap:break-word/);
+  assert.match(printTable, /gradeSheetStudentNameColumnPercent\(\)/);
+  assert.match(portal, /generic-print-grade-table th:nth-child\(2\),\.generic-print-grade-table td:nth-child\(2\) \{ width:20%; max-width:180px/);
+  assert.match(portal, /generic-print-grade-table \.generic-print-student-name \{[^}]*overflow-wrap:anywhere/);
 
   const isoPython = fs.readFileSync(path.join(__dirname, "../api/iso_export.py"), "utf8");
-  assert.match(isoPython, /student_name_width = max\(36, min\(50, math\.ceil\(longest_student_name \* 0\.8\) \+ 4\)\)/);
+  assert.match(isoPython, /student_name_width = 24/);
+  assert.match(isoPython, /characters_per_line = max\(12, student_name_width - 4\)/);
   assert.match(isoPython, /worksheet\.row_dimensions\[row_offset\]\.height = min\(68, 22 \+ \(line_count - 1\) \* 12\)/);
 });
