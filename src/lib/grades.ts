@@ -347,7 +347,7 @@ export function calculateGradeBreakdown(categories: GradeCalculationCategory[]) 
     if (!valid) continue;
     const withinRootWeight = category.parentId ? roundPercent(category.weight) : 100;
     const courseWeight = category.parentId
-      ? roundPercent(root.weight * category.weight / 100)
+      ? roundPercent(category.weight)
       : roundPercent(root.weight);
     const inheritedBase = category.parentId ? byId.get(category.parentId)?.conversionBase : category.conversionBase;
     const percent = calculateCategoryPercent({ conversionBase: inheritedBase ?? 50, assessments: category.assessments }, converted);
@@ -468,14 +468,14 @@ export type GradeCategoryHierarchySummary = {
   rawEquivalentPercent: number | null;
   /** Root: course contribution. Nested: contribution within the immediate parent's allocation scale. */
   weightedEquivalent: number | null;
-  /** Root course weight or absolute allocation on its root's 100-point internal scale. */
+  /** Root course weight or absolute allocation within its immediate parent's budget. */
   weight: number;
 };
 
 /**
- * Aggregate leaf grade percentages through the category tree. Root children
- * divide a 100-point internal scale; deeper children divide their immediate
- * parent's allocation. Only root summaries apply a course weight.
+ * Aggregate leaf grade percentages through the category tree. Every category
+ * group divides its immediate parent's configured allocation. Root summaries
+ * apply the root's course weight once.
  */
 export function calculateCategoryHierarchySummaries(
   categories: Array<Pick<GradeCalculationCategory, "id" | "parentId" | "weight">>,
@@ -514,7 +514,7 @@ export function calculateCategoryHierarchySummaries(
       earned += childRaw * child.weight;
       hasRecordedChild = true;
     }
-    const allocationBudget = category.parentId == null ? 100 : category.weight;
+    const allocationBudget = category.weight;
     const value = allocationBudget > 0 && hasRecordedChild
       ? roundPercent(earned / allocationBudget)
       : null;
@@ -534,13 +534,12 @@ export function calculateCategoryHierarchySummaries(
     }
     const rawEquivalentPercent = rawFor(category.id);
     const parent = category.parentId ? byId.get(category.parentId) : undefined;
-    const parentBudget = parent ? (parent.parentId == null ? 100 : parent.weight) : 100;
+    const parentBudget = parent ? parent.weight : 100;
     const weight = parentBudget > 0 ? category.weight : 0;
     return {
       categoryId: category.id,
       rawEquivalentPercent,
-      // Nested categories contribute their absolute share of the root's
-      // internal 100-point scale or their deeper parent's allocation.
+      // Nested categories contribute their absolute share of their immediate parent's allocation.
       weightedEquivalent: rawEquivalentPercent === null
         ? null
         : roundPercent(rawEquivalentPercent * category.weight / parentBudget),
