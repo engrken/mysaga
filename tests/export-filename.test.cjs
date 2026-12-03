@@ -5,12 +5,12 @@ const vm = require("node:vm");
 const ts = require("typescript");
 
 const helperSource = fs.readFileSync("src/lib/export-filename.ts", "utf8");
-const compiled = ts.transpileModule(helperSource.replace(/^export\\s+/gm, ""), {
+const compiled = ts.transpileModule(helperSource.replace(/^export\s+/gm, ""), {
   compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None }
 }).outputText;
 const context = {};
 vm.runInNewContext(
-  compiled + "\\nthis.classExportFilename = classExportFilename; this.classExportFilenameBase = classExportFilenameBase;",
+  compiled + "\nthis.classExportFilename = classExportFilename; this.classExportFilenameBase = classExportFilenameBase;",
   context
 );
 
@@ -28,8 +28,8 @@ test("class export filenames sanitize invalid path characters without losing rea
 test("Excel and PDF export paths share the tenant-aware class filename helper", () => {
   const portal = fs.readFileSync("src/components/Portal.tsx", "utf8");
   const route = fs.readFileSync("src/app/api/teacher/subjects/[subjectId]/iso-export/route.ts", "utf8");
-  assert.match(portal, /classExportFilenameBase\\(user\\.school\\.shortName, detail\\.code\\)/);
-  assert.match(portal, /classExportFilename\\(user\\.school\\.shortName, detail\\.code, "xlsx"\\)/);
-  assert.match(route, /classExportFilename\\(teacher\\.school\\.shortName, subject\\.code, "xlsx"\\)/);
-  assert.match(portal, /link\\.download = classExportFilename\\(user\\.school\\.shortName, detail\\.code, "xlsx"\\)/);
+  assert.match(portal, /classExportFilenameBase\(user\.school\.shortName, detail\.code\)/);
+  assert.match(portal, /classExportFilename\(user\.school\.shortName, detail\.code, "xlsx"\)/);
+  assert.match(route, /classExportFilename\(teacher\.school\.shortName, subject\.code, "xlsx"\)/);
+  assert.match(portal, /link\.download = classExportFilename\(user\.school\.shortName, detail\.code, "xlsx"\)/);
 });
