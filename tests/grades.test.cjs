@@ -441,16 +441,16 @@ test("all score cells blank: final is null rather than a failing zero", () => {
 test("displayed earned course parts add to displayed final percent", () => {
   const categories = [
     cat("lecture",null,60),
-    cat("major","lecture",50),
-    cat("prelim","major",10,[scored(72)]),
-    cat("midterm","major",15,[scored(78)]),
-    cat("finals","major",25,[scored(91)]),
-    cat("self","lecture",25,[scored(65)]),
-    cat("quiz","lecture",15,[scored(95)]),
-    cat("att","lecture",10,[scored(null,1,"Attendance · 2026-11-06","PRESENT"),scored(null,1,"Attendance · 2026-11-07","ABSENT")],70),
+    cat("major","lecture",30),
+    cat("prelim","major",6,[scored(72)]),
+    cat("midterm","major",9,[scored(78)]),
+    cat("finals","major",15,[scored(91)]),
+    cat("self","lecture",15,[scored(65)]),
+    cat("quiz","lecture",9,[scored(95)]),
+    cat("att","lecture",6,[scored(null,1,"Attendance · 2026-11-06","PRESENT"),scored(null,1,"Attendance · 2026-11-07","ABSENT")],70),
     cat("lab",null,40),
-    cat("labexam","lab",50,[scored(77)]),
-    cat("labwork","lab",50,[scored(83)])
+    cat("labexam","lab",20,[scored(77)]),
+    cat("labwork","lab",20,[scored(83)])
   ];
   const data = calculateGradeBreakdown(categories);
   assert.equal(data.items.reduce((sum,item)=>sum+item.courseWeight,0),100);
@@ -470,7 +470,7 @@ test("official total rounds to one decimal before final-grade equivalency is app
 });
 
 test("fully recorded perfect course returns 100 across nested categories", () => {
-  const c=[cat("lec",null,60),cat("exam","lec",25,[scored(100)]),cat("quiz","lec",75,[scored(100)]),cat("lab",null,40),cat("experiment","lab",100,[scored(100)])];
+  const c=[cat("lec",null,60),cat("exam","lec",15,[scored(100)]),cat("quiz","lec",45,[scored(100)]),cat("lab",null,40),cat("experiment","lab",40,[scored(100)])];
   assert.equal(calculateFinal(c),100);
 });
 
