@@ -322,8 +322,8 @@ def build_iso_workbook(payload: dict) -> bytes:
             if isinstance(value, (int, float)) and not isinstance(value, bool):
                 horizontal = "right"
                 if "TOTAL GRADE" in heading:
-                    # The official total is already rounded to one decimal by the shared grade engine.
-                    cell.number_format = "0.0%"
+                    # The payload contains the raw total as a fraction; display two decimals.
+                    cell.number_format = "0.00%"
                 elif "(%)" in heading:
                     # Percentage columns are passed as fractions; component equivalents retain two-decimal detail.
                     cell.number_format = "0.00%"
