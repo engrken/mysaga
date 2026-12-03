@@ -1150,7 +1150,6 @@ test("Edit Components displays absolute allocations within each immediate parent
   assert.doesNotMatch(route, /normalizeLegacyCategoryWeights/, "API reads and saves configured category weights without silent normalization");
   assert.ok(route.includes('Children of ${parent?.name ?? "Parent"} total ${total.toFixed(2)}%, but must equal its configured allocation of ${expected}%.'));
   assert.ok(route.includes('Top-level course groups total ${total.toFixed(2)}%, but must equal 100%.'));
-  assert.ok(route.includes('Top-level course groups total ${total.toFixed(2)}%, but must equal 100%.'));
   const migration = fs.readFileSync("prisma/migrations/20261204000200_immediate_parent_weight_budgets/migration.sql", "utf8");
   assert.match(migration, /WITH RECURSIVE category_descendants/);
   assert.match(migration, /category\.weight::numeric \* category_descendants\.root_weight \/ 100/);
