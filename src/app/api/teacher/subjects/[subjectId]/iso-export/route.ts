@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { classExportFilename } from "@/lib/export-filename";
 import { sortRosterBySurname } from "@/lib/student-name-sort";
 import { calculateCategoryHierarchySummaries, calculateGradeBreakdown, equivalentFromBands, isNumericGradeSuppressedRemark, normalizeRemark } from "@/lib/grades";
 
@@ -263,7 +264,7 @@ export async function POST(request: Request, context: Context) {
     return NextResponse.json({ error: "The circular university seal image is invalid." }, { status: 400 });
   }
 
-  const filename = subject.code.replace(/[^a-z0-9-_]+/gi, "-") + "-iso-grading-sheet.xlsx";
+  const filename = classExportFilename(teacher.school.shortName, subject.code, "xlsx");
   const payload = {
     filename,
     sheetName: "ISO Grading Sheet",
