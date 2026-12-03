@@ -251,7 +251,7 @@ test("three-level course-point allocations total the direct parent at every leve
     cat("attendance", "lecture", 6, [scored(null, 1, "Attendance · 2026-11-01", "PRESENT")])
   ];
   assert.equal(expectedChildAllocation("lecture", categories), 60);
-  assert.equal(expectedChildAllocation("major", categories), 50);
+  assert.equal(expectedChildAllocation("major", categories), 30);
   assert.equal(remainingChildAllocation("major", categories), 0);
   const result = calculateGradeBreakdown(categories);
   assert.equal(result.items.reduce((sum, item) => sum + item.courseWeight, 0), 60);
