@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.26.0-beta.5",
+    "date": "2026-12-03",
+    "kind": "fix",
+    "deploymentBuildId": null,
+    "changes": [
+      "Widen the student-name column automatically in Generic and ISO Excel/PDF grading-sheet exports based on the longest enrolled name.",
+      "Wrap long student names and increase affected row heights while preserving existing page sizes, orientations, and report styling."
+    ]
+  },
+  {
     "version": "0.26.0-beta.4",
     "date": "2026-12-03",
     "kind": "fix",
