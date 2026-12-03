@@ -1176,6 +1176,7 @@ test("printable Collegiate sheet shows each root group's weighted course contrib
   const printSectionEnd = source.indexOf("</table>", printSectionStart);
   const printTable = source.slice(printSectionStart, printSectionEnd);
   assert.ok(printTable.includes("gradeSheetComponentSummary(detail,enrollment,component)"), "each printable component cell shows both raw and weighted values");
-  assert.ok(printTable.includes('enrollment.finalPercent.toFixed(1)+"%"'), "TOTAL GRADE continues to show the official calculated course total");
+  assert.ok(printTable.includes("gradeSheetEnrollmentBreakdown(detail,enrollment)"), "printable Final Grades sheet computes its total from the shared grade engine");
+  assert.ok(printTable.includes('rawTotalPercent.toFixed(2)+"%"'), "printable Final Grades shows the raw two-decimal course total");
   assert.ok(source.includes('{classSection === "final" && <section id="class-section-final"'), "the same print component is reached from each class Final Grades preview");
 });
