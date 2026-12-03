@@ -260,6 +260,22 @@ test("nested sibling weights normalize by their own group total at every depth",
   assert.equal(major.weight, 50);
   assert.equal(major.weightedEquivalent, 40.5);
 });
+test("recursive rollups normalize over recorded siblings while pending children are excluded", () => {
+  const categories = [
+    cat("course", null, 100),
+    cat("major", "course", 50),
+    cat("quiz", "course", 50, [scored(90)]),
+    cat("midterm", "major", 20, [scored(75)]),
+    cat("final", "major", 30, [pending()])
+  ];
+  const breakdown = calculateGradeBreakdown(categories);
+  const summaries = calculateCategoryHierarchySummaries(categories, breakdown);
+  const byId = new Map(summaries.map(item => [item.categoryId, item]));
+  assert.equal(byId.get("major").rawEquivalentPercent, 75);
+  assert.equal(byId.get("major").weightedEquivalent, 37.5);
+  assert.equal(byId.get("course").rawEquivalentPercent, 82.5);
+  assert.equal(breakdown.rawTotalPercent, 82.5);
+});
 test("legacy Lecture/Laboratory trees normalize to course points without changing earned grades", () => {
   const legacy = [
     cat("lecture", null, 60, [], 70),
