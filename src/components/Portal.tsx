@@ -547,6 +547,11 @@ function gradeSheetComponentContribution(detail: Detail, enrollment: Enrollment,
   return gradeSheetComponentSummary(detail, enrollment, component).parentWeightedScore;
 }
 
+function gradeSheetComponentHeaderLabel(name: string) {
+  const segments = name.split(/\s+\/\s+/).map(segment => segment.trim()).filter(Boolean);
+  return segments[segments.length - 1] || name.trim();
+}
+
 function downloadGradeSheetXlsx(
   filename: string, sheetName: string, detail: Detail,
   schoolName: string, schoolAddress: string, departmentName: string,
@@ -1188,10 +1193,6 @@ function categoryPath(category: Category, categories: Category[]) {
   const names = [category.name]; let parent = categories.find(item => item.id === category.parentId);
   while (parent) { names.unshift(parent.name); parent = categories.find(item => item.id === parent?.parentId); }
   return names.join(" / ");
-}
-function gradeSheetComponentHeaderLabel(name: string) {
-  const segments = name.split(/\s+\/\s+/).map(segment => segment.trim()).filter(Boolean);
-  return segments[segments.length - 1] || name.trim();
 }
 function categoryHasGradingAssessments(category: Category, categories: Category[], assessments: Assessment[], visited = new Set<string>()): boolean {
   if (visited.has(category.id)) return false;
