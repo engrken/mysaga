@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.26.0-beta.3",
+    "date": "2026-12-03",
+    "kind": "fix",
+    "deploymentBuildId": null,
+    "changes": [
+      "Show the computed two-decimal raw Total Grade in the Final Grades workspace and all grading-sheet exports.",
+      "Keep one-decimal rounding exclusively for school grade-equivalency selection; preserve existing equivalency boundaries and remarks."
+    ]
+  },
+  {
     "version": "0.26.0-beta.2",
     "date": "2026-12-03",
     "kind": "fix",
