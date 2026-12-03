@@ -34,7 +34,7 @@ const StudentActivities = dynamic(() => import("./ClassActivities").then(module 
 const ClassChatsHub = dynamic(() => import("./ClassChatsHub"));
 const TeacherClassAnnouncements = dynamic(() => import("./SagaAnnouncements").then(module => module.TeacherClassAnnouncements));
 const StudentAnnouncements = dynamic(() => import("./SagaAnnouncements").then(module => module.StudentAnnouncements));
-import { calculateCategoryPercent, calculateFinal, calculateGradeBreakdown, calculateCategoryHierarchySummaries, convertRawPercent, remainingChildAllocation, CLASS_REMARK_OPTIONS, normalizeRemark, findEquivalentBand, isNumericGradeSuppressedRemark } from "@/lib/grades";
+import { calculateCategoryPercent, calculateFinal, calculateGradeBreakdown, calculateCategoryHierarchySummaries, convertRawPercent, remainingChildAllocation, CLASS_REMARK_OPTIONS, normalizeRemark, gradeRemarkExportCode, findEquivalentBand, isNumericGradeSuppressedRemark } from "@/lib/grades";
 import { classWorkspaceHref, resolveClassRoute, parseClassWorkspaceQuery, type ClassSection } from "@/lib/class-navigation";
 import { todayManila } from "@/lib/tenant-operations";
 import { classExportFilename, classExportFilenameBase } from "@/lib/export-filename";
@@ -827,7 +827,7 @@ function downloadGradeSheetXlsx(
     values.push(
       { col: totalColumn, value: isNumericGradeSuppressedRemark(enrollment.remarks) || enrollment.finalPercent === null ? "—" : enrollment.finalPercent.toFixed(1) + "%", style: 7 },
       { col: finalColumn, value: isNumericGradeSuppressedRemark(enrollment.remarks) ? enrollment.remarks : enrollment.finalGradeOverride || band?.finalGrade || "—", style: 7 },
-      { col: remarksColumn, value: specialRemark ? enrollment.remarks : band?.remarks || "Not yet graded", style: 7 }
+      { col: remarksColumn, value: gradeRemarkExportCode(specialRemark ? enrollment.remarks : band?.remarks) || "Not yet graded", style: 7 }
     );
     addRow(values);
   }
@@ -1027,7 +1027,7 @@ async function downloadFcuGradeXlsx(filename: string, sheetName: string, detail:
       ...componentValues,
       { col: totalCol, value: special || rawTotalPercent === null ? "" : Number(rawTotalPercent.toFixed(2)), style: 10 },
       { col: totalCol + 1, value: gradeString, style: 6 },
-      { col: totalCol + 2, value: enrollment.remarks || band?.remarks || "", style: 6 }
+      { col: totalCol + 2, value: gradeRemarkExportCode(enrollment.remarks || band?.remarks || ""), style: 6 }
     ]);
   }
 
@@ -3579,7 +3579,7 @@ export default function Portal({ user, initialPage = "overview", initialClassId 
             const rawTotalPercent = breakdown.rawTotalPercent;
             const band = findEquivalentBand(rawTotalPercent, detail.gradeBands);
             const special = isNumericGradeSuppressedRemark(enrollment.remarks);
-            return <tr key={enrollment.id}><td>{index+1}.</td><td className="generic-print-student-name" style={{width:gradeSheetStudentNameColumnPercent()+"%"}}>{enrollment.studentName.toLocaleUpperCase()}</td>{activeGradeSheetComponents.map((component,componentIndex)=>{const summary=gradeSheetComponentSummary(detail,enrollment,component);return <Fragment key={componentIndex}><td>{special||summary.rawEquivalentPercent===null?"":summary.rawEquivalentPercent.toFixed(2)+"%"}</td><td>{special||summary.parentWeightedScore===null?"":summary.parentWeightedScore.toFixed(2)}</td></Fragment>;})}<td>{special||rawTotalPercent===null?"":rawTotalPercent.toFixed(2)+"%"}</td><td>{special?"":enrollment.finalGradeOverride||band?.finalGrade||""}</td><td>{enrollment.remarks||band?.remarks||""}</td></tr>;
+            return <tr key={enrollment.id}><td>{index+1}.</td><td className="generic-print-student-name" style={{width:gradeSheetStudentNameColumnPercent()+"%"}}>{enrollment.studentName.toLocaleUpperCase()}</td>{activeGradeSheetComponents.map((component,componentIndex)=>{const summary=gradeSheetComponentSummary(detail,enrollment,component);return <Fragment key={componentIndex}><td>{special||summary.rawEquivalentPercent===null?"":summary.rawEquivalentPercent.toFixed(2)+"%"}</td><td>{special||summary.parentWeightedScore===null?"":summary.parentWeightedScore.toFixed(2)}</td></Fragment>;})}<td>{special||rawTotalPercent===null?"":rawTotalPercent.toFixed(2)+"%"}</td><td>{special?"":enrollment.finalGradeOverride||band?.finalGrade||""}</td><td>{gradeRemarkExportCode(enrollment.remarks||band?.remarks||"")}</td></tr>;
           })}</tbody>
         </table>
         <div className="print-signatures">
