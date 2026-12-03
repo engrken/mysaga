@@ -49,6 +49,11 @@ function categoryPath(category: CategoryLike, categories: CategoryLike[]) {
   return names.join(" / ");
 }
 
+function componentHeaderLabel(name: string) {
+  const segments = name.split(/\\s+\\/\\s+/).map(segment => segment.trim()).filter(Boolean);
+  return segments[segments.length - 1] || name.trim();
+}
+
 type AssessmentLike = {
   id: string;
   categoryId: string;
@@ -193,10 +198,13 @@ export async function POST(request: Request, context: Context) {
     "NO.",
     "NAME OF STUDENTS",
     ...assessmentHeaders,
-    ...parsed.data.componentNames.flatMap(name => [
-      name + " · TOTAL RAW (%)",
-      name + " · EQUIVALENT (%)"
-    ]),
+    ...parsed.data.componentNames.flatMap(name => {
+      const label = componentHeaderLabel(name);
+      return [
+        label + " · TOTAL RAW (%)",
+        label + " · EQUIVALENT (%)"
+      ];
+    }),
     "TOTAL GRADE (%)",
     "FINAL GRADE",
     "REMARKS"
