@@ -287,7 +287,7 @@ test("ISO Excel export uses dynamic class metadata and omits student-number colu
   assert.match(route, /suppressNumericGrade \? "" : enrollment\.finalGradeOverride \?\? equivalent\.finalGrade/, "ISO final-grade equivalent is omitted for INC and DROPPED");
   assert.match(route, /isNumericGradeSuppressedRemark\(enrollment\.remarks\)/, "ISO export shares the canonical INC/DROPPED suppression rule");
   assert.match(route, /return score\?\.points \?\? score\?\.remark \?\? ""/);
-  assert.match(route, /const components = parsed\.data\.componentNames\.flatMap\(name =>/);
+  assert.match(route, /const components = parsed\.data\.componentNames\.flatMap(?:<[^>]+>)?\(name =>/);
   assert.match(route, /suppressNumericGrade \? "" : enrollment\.finalGradeOverride \?\? equivalent\.finalGrade/);
   assert.match(route, /normalizeRemark\(enrollment\.remarks\) \|\| equivalent\.remarks/);
 });
@@ -760,13 +760,13 @@ test("Record Scores export dynamically merges institutional, metadata, category,
     assert.ok(rowXml, 'signature spacer row ' + rowNumber + ' exists');
     assert.doesNotMatch(rowXml, /<t[^>]*>[^<]+<\/t>/, 'signature spacer row ' + rowNumber + ' is blank');
   }
-  for (const cell of ["A23", "G23", "A24", "G24"]) {
+  for (const cell of ["A23", "P23", "A24", "P24"]) {
     assert.match(sheet, new RegExp('<c r="' + cell + '" s="17"'));
   }
   assert.match(sheet, /<c r="A23"[^>]*>.*?TEACHER EXAMPLE/s);
-  assert.match(sheet, /<c r="G23"[^>]*>.*?DEAN EXAMPLE/s);
+  assert.match(sheet, /<c r="P23"[^>]*>.*?DEAN EXAMPLE/s);
   assert.match(sheet, /<c r="A24"[^>]*>.*?Instructor/s);
-  assert.match(sheet, /<c r="G24"[^>]*>.*?Dean/s);
+  assert.match(sheet, /<c r="P24"[^>]*>.*?Dean/s);
   assert.match(styles, /<cellXfs count="18">/);
   assert.match(sheet, /Submitted by:/);
   assert.match(sheet, /Noted:/);
