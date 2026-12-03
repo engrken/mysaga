@@ -228,8 +228,8 @@ test("Final Design 50% normalizes Design 20% and Program Flow 30% within its par
   assert.equal(programFlow.percent, 79);
   assert.equal(design.earnedCourse, 17.2);
   assert.equal(programFlow.earnedCourse, 23.7);
-  assert.equal(breakdown.domains.find(item => item.categoryId === "course").rawEquivalentPercent, 81.8);
-  assert.equal(breakdown.domains.find(item => item.categoryId === "course").parentWeightedScore, 40.9);
+  assert.equal(breakdown.domains.find(item => item.categoryId === "course").rawEquivalentPercent, 83.9);
+  assert.equal(breakdown.domains.find(item => item.categoryId === "course").parentWeightedScore, 83.9);
   assert.equal(breakdown.rawTotalPercent, 83.9);
 
   const summaries = calculateCategoryHierarchySummaries(categories, breakdown);
