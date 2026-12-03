@@ -1137,6 +1137,7 @@ test("Edit Components displays absolute allocations within each immediate parent
   assert.doesNotMatch(source, /className="grading-effective-weight"/, "the category editor must not display a separate effective course contribution column");
   assert.ok(source.includes("total: allocated, expected: parent?.weight ?? 100"), "each child group is compared against its parent's absolute allocation budget");
   assert.ok(source.includes("Current: {group.total.toFixed(2)}% / {group.expected.toFixed(2)}%"), "the allocation indicator displays current and parent budget");
+  assert.match(source, /const weight = Number\(categoryWeight\);/, "new child inputs are saved as absolute parent allocations");
   assert.ok(source.includes("allocation incomplete") && source.includes("✓ complete"), "the allocation indicator shows incomplete and complete states");
   assert.match(source, /percentage: Number\(localCategoryWeight\(category, categories\)\.toFixed\(2\)\\)/);
   assert.match(source, /localCategoryWeight\(category, categories\)\.toFixed\(2\)\\}%/);
@@ -1150,7 +1151,7 @@ test("Edit Components displays absolute allocations within each immediate parent
   assert.match(migration, /WITH RECURSIVE absolute_budgets/);
   assert.match(migration, /parent\.budget_weight \/ sibling_totals\.total_weight/);
   assert.match(migration, /SET weight = absolute_budgets\.budget_weight/);
-  assert.doesNotMatch(migration, /SET\\s+"?conversionBase/i, "existing equivalent bases are not migrated");
+  assert.doesNotMatch(migration, /SET\s+"?conversionBase/i, "existing equivalent bases are not migrated");
 });
 
 test("Edit Components category picker includes parents and every eligible nested descendant", () => {
