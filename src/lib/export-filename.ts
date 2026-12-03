@@ -1,7 +1,7 @@
 function safeExportFilenamePart(value: string, fallback: string): string {
   const sanitized = String(value ?? "")
     .normalize("NFKC")
-    .replace(/[<>:"/\\|?*\u0000-\u001F]/g, "-")
+    .replace(/[<>:"\/\\|?*\u0000-\u001F]/g, "-")
     .replace(/\s+/g, " ")
     .trim()
     .replace(/[. ]+$/g, "");
