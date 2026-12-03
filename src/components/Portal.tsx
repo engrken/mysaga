@@ -1149,8 +1149,7 @@ function weightedCategoryPercent(enrollment: Enrollment, category: Category, cat
   const children = categories.filter(item => item.parentId === category.id);
   if (!children.length) return categoryPercent(enrollment, category, assessments, categories);
   if (!children.some(child => categoryHasScores(enrollment, child, categories, assessments))) return null;
-  const totalWeight = children.reduce((sum, child) => sum + child.weight, 0);
-  return totalWeight ? children.reduce((sum, child) => sum + (weightedCategoryPercent(enrollment, child, categories, assessments) ?? 0) * child.weight / totalWeight, 0) : null;
+  return children.reduce((sum, child) => sum + (weightedCategoryPercent(enrollment, child, categories, assessments) ?? 0) * child.weight / 100, 0);
 }
 function categoryHasScores(enrollment: Enrollment, category: Category, categories: Category[], assessments: Assessment[]): boolean {
   const children = categories.filter(item => item.parentId === category.id);
@@ -1222,19 +1221,24 @@ function localCategoryWeight(category: Category, _categories: Category[]) {
 function categoryWeightLabel(category: Category, categories: Category[]) {
   if (!category.parentId) return `${category.weight.toFixed(2)}% of course`;
   const parent = categories.find(item => item.id === category.parentId);
-  return `${category.weight.toFixed(2)}% allocated within ${parent?.name ?? "parent category"}`;
+  return `${category.weight.toFixed(2)}% relative input weight within ${parent?.name ?? "parent category"}`;
 }
 function effectiveCategoryWeight(category: Category, categories: Category[]) {
-  if (!category.parentId) return category.weight;
-  let root = category;
-  const visited = new Set([category.id]);
-  while (root.parentId) {
-    const parent = categories.find(item => item.id === root.parentId);
-    if (!parent || visited.has(parent.id)) return 0;
-    visited.add(parent.id);
-    root = parent;
+  let current: Category | undefined = category;
+  let weight = 1;
+  const visited = new Set<string>();
+  while (current) {
+    if (visited.has(current.id)) return 0;
+    visited.add(current.id);
+    if (current.parentId) {
+      weight *= current.weight / 100;
+      current = categories.find(item => item.id === current?.parentId);
+      if (!current) return 0;
+    } else {
+      return Math.round(current.weight * weight * 100) / 100;
+    }
   }
-  return category.weight;
+  return 0;
 }
 function withinRootAllocationWeight(category: Category, categories: Category[]) {
   if (!category.parentId) return 100;
