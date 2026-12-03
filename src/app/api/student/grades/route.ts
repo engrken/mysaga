@@ -3,7 +3,7 @@ import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { attendanceDays, attendanceRiskSummary, consecutiveLateAbsences, droppingAbsenceStreak, HIGH_RISK_ABSENCE_PERCENT } from "@/lib/attendance";
 import { todayManila } from "@/lib/tenant-operations";
-import { calculateFinal, equivalentFromBands, normalizeLegacyCategoryWeights } from "@/lib/grades";
+import { calculateFinal, equivalentFromBands, restoreRootRelativeCategoryWeights } from "@/lib/grades";
 
 export async function GET(request: Request) {
   const student = await requireRole("STUDENT");
@@ -51,7 +51,7 @@ export async function GET(request: Request) {
     const days = attendanceDays(allItems, today);
     const converted = consecutiveLateAbsences(days, id => scoresByItem.get(id)?.remark);
     const attendance = attendanceRiskSummary(allItems, scoresByItem, today, converted);
-    const gradingCategories = normalizeLegacyCategoryWeights(subject.categories);
+    const gradingCategories = restoreRootRelativeCategoryWeights(subject.categories);
     const categoryById = new Map(gradingCategories.map(category => [category.id, category]));
     const parents = new Set(gradingCategories.flatMap(category => category.parentId ? [category.parentId] : []));
     const percent = calculateFinal(gradingCategories.map(category => ({
@@ -75,7 +75,13 @@ export async function GET(request: Request) {
       return score && (score.points !== null || !!score.remark);
     }).length;
     const categories = summaryOnly ? [] : leafCategories.map(category => {
-      const weight = category.weight;
+      let root = category;
+      while (root.parentId) {
+        const parent = categoryById.get(root.parentId);
+        if (!parent) break;
+        root = parent;
+      }
+      const weight = category.id === root.id ? root.weight : root.weight * category.weight / 100;
       const parent = category.parentId ? categoryById.get(category.parentId) : null;
       return {
         id: category.id, name: pathFor(category.id), weight,
