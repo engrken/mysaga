@@ -1109,13 +1109,13 @@ test("Final Grades exposes a universal ISO export format picker and includes nes
 
 test("Edit Components displays absolute allocations within each immediate parent", () => {
   const start = source.indexOf("function localCategoryWeight(");
-  const end = source.indexOf("\\nexport default function Portal", start);
+  const end = source.indexOf("\nexport default function Portal", start);
   assert.ok(start > 0 && end > start, "category weight helpers are present");
   const compiledWeights = ts.transpileModule(source.slice(start, end), {
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None }
   }).outputText;
   const context = {};
-  vm.runInNewContext(compiledWeights + "\\nthis.localCategoryWeight = localCategoryWeight; this.categoryWeightLabel = categoryWeightLabel; this.effectiveCategoryWeight = effectiveCategoryWeight;", context);
+  vm.runInNewContext(compiledWeights + "\nthis.localCategoryWeight = localCategoryWeight; this.categoryWeightLabel = categoryWeightLabel; this.effectiveCategoryWeight = effectiveCategoryWeight;", context);
 
   const categories = [
     { id: "lecture", parentId: null, name: "Lecture", weight: 60, conversionBase: 50, sortOrder: 0 },
