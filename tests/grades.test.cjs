@@ -140,9 +140,9 @@ test("absolute category allocation validation requires each child group to equal
     { id: "lab-work", parentId: "laboratory", weight: 40 }
   ];
   assert.equal(categoryAllocationError(categories), null);
-  const under = categories.map(category => category.id === "final" ? { ...category, weight: 29.5 } : category);
+  const under = categories.map(category => category.id === "final" ? { ...category, weight: 17.5 } : category);
   assert.deepEqual(categoryAllocationError(under), { parentId: "major", allocated: 29.5, expected: 30 });
-  const over = categories.map(category => category.id === "final" ? { ...category, weight: 30.5 } : category);
+  const over = categories.map(category => category.id === "final" ? { ...category, weight: 18.5 } : category);
   assert.deepEqual(categoryAllocationError(over), { parentId: "major", allocated: 30.5, expected: 30 });
 });
 
