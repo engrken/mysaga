@@ -423,15 +423,17 @@ export function calculateGradeBreakdown(categories: GradeCalculationCategory[]) 
 export type GradeCategoryHierarchySummary = {
   categoryId: string;
   rawEquivalentPercent: number | null;
+  /** Root: course contribution. Nested category: contribution to its immediate parent. */
   weightedEquivalent: number | null;
+  /** Root course weight or normalized percentage within the immediate parent. */
   weight: number;
 };
 
 /**
- * Aggregate leaf grade percentages through the category tree. Intermediate
- * category weights are allocation totals, not extra multipliers: descendants
- * are combined once against the category's assigned allocation. Root
- * summaries reuse calculateGradeBreakdown's official domain calculations.
+ * Aggregate leaf grade percentages through the category tree. Child weights
+ * are normalized against their immediate sibling group. A nested weighted
+ * equivalent is its contribution to its immediate parent; only root summaries
+ * apply a course weight. This avoids applying ancestor weights more than once.
  */
 export function calculateCategoryHierarchySummaries(
   categories: Array<Pick<GradeCalculationCategory, "id" | "parentId" | "weight">>,
