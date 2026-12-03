@@ -222,7 +222,7 @@ class FcuIsoExportTests(unittest.TestCase):
         self.assertNotIn("Student Number", [sheet.cell(11, col).value for col in range(1, sheet.max_column + 1)])
 
         self.assertEqual(sheet.column_dimensions["A"].width, 12)
-        self.assertEqual(sheet.column_dimensions["B"].width, 36)
+        self.assertEqual(sheet.column_dimensions["B"].width, 24)
         self.assertEqual(sheet.column_dimensions["C"].width, 10)
         self.assertEqual(sheet.column_dimensions["E"].width, 12)
         self.assertEqual(sheet.column_dimensions["F"].width, 14)
@@ -235,14 +235,14 @@ class FcuIsoExportTests(unittest.TestCase):
         self.assertEqual(sheet.freeze_panes, "A12")
         self.assertEqual(sheet.print_title_rows, "$11:$11")
 
-    def test_student_name_column_expands_and_wraps_long_names(self):
+    def test_student_name_column_stays_compact_and_wraps_long_names(self):
         payload = dict(self.payload)
         long_name = "DELA CRUZ, CHRISTOPHER ALEXANDER VILLANUEVA SANTOS"
         payload["rows"] = [[1, long_name, 45, 19, 0.2226, 0.838, "2.25", "PASSED"]]
 
         sheet = load_workbook(BytesIO(build_iso_workbook(payload))).active
 
-        self.assertGreaterEqual(sheet.column_dimensions["B"].width, 40)
+        self.assertEqual(sheet.column_dimensions["B"].width, 24)
         self.assertTrue(sheet["B12"].alignment.wrap_text)
         self.assertGreater(sheet.row_dimensions[12].height, 22)
         self.assertEqual(sheet.page_setup.orientation, "portrait")
