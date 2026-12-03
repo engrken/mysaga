@@ -312,6 +312,19 @@ test("class remark selectors share the unique canonical status list", () => {
   assert.match(subjectRoute, /isClassRemark\(normalizedRemark\)/);
 });
 
+test("Generic and ISO grading-sheet exports normalize remarks to consistent uppercase codes", () => {
+  const portal = fs.readFileSync(path.join(__dirname, "../src/components/Portal.tsx"), "utf8");
+  const genericStart = portal.indexOf("async function downloadFcuGradeXlsx(");
+  const genericEnd = portal.indexOf("function categoryPercent(", genericStart);
+  const genericXlsx = portal.slice(genericStart, genericEnd);
+  assert.match(genericXlsx, /gradeRemarkExportCode\(specialRemark \? enrollment\.remarks : band\?\.remarks\) \|\| "Not yet graded"/);
+  assert.match(portal, /gradeRemarkExportCode\(enrollment\.remarks \|\| band\?\.remarks \|\| ""\)/, "Generic PDF remarks use the same export mapping");
+  assert.match(portal, /<td>\{gradeRemarkExportCode\(enrollment\.remarks\|\|band\?\.remarks\|\|"")\}<\\/td>/, "Generic print/PDF remarks use the same export mapping");
+  assert.equal((portal.match(/gradeRemarkExportCode\(/g) || []).length, 3, "all three Generic export locations normalize remarks");
+  const isoRoute = fs.readFileSync(path.join(__dirname, "../src/app/api/teacher/subjects/[subjectId]/iso-export/route.ts"), "utf8");
+  assert.match(isoRoute, /gradeRemarkExportCode\(enrollment\.remarks \|\| equivalent\.remarks\)/, "ISO Excel normalizes manual and calculated remarks");
+});
+
 test("Edit Components saves update the active class and optionally the teacher default atomically", () => {
   const portal = fs.readFileSync(path.join(__dirname, "../src/components/Portal.tsx"), "utf8");
   const subjectRoute = fs.readFileSync(path.join(__dirname, "../src/app/api/teacher/subjects/[subjectId]/route.ts"), "utf8");
