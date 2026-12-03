@@ -346,15 +346,20 @@ export function calculateGradeBreakdown(categories: GradeCalculationCategory[]) 
     if (withChildren.has(category.id)) continue;
     let root = category;
     const visited = new Set([category.id]);
+    let withinRootRatio = 1;
     let valid = true;
     while (root.parentId) {
-      if (visited.has(root.parentId) || !byId.has(root.parentId)) { valid = false; break; }
-      visited.add(root.parentId);
-      root = byId.get(root.parentId)!;
+      const parentId = root.parentId;
+      const siblings = allocationCategories.filter(item => item.parentId === parentId);
+      const siblingTotal = siblings.reduce((sum, item) => sum + item.weight, 0);
+      if (visited.has(parentId) || !byId.has(parentId) || siblingTotal <= 0) { valid = false; break; }
+      withinRootRatio *= root.weight / siblingTotal;
+      visited.add(parentId);
+      root = byId.get(parentId)!;
     }
     if (!valid) continue;
-    const courseWeight = category.id === root.id ? root.weight : category.weight;
-    const withinRootWeight = category.id === root.id ? 100 : root.weight > 0 ? category.weight / root.weight * 100 : 0;
+    const withinRootWeight = roundPercent(withinRootRatio * 100);
+    const courseWeight = roundPercent(root.weight * withinRootRatio);
     const inheritedBase = category.parentId ? byId.get(category.parentId)?.conversionBase : category.conversionBase;
     const percent = calculateCategoryPercent({ conversionBase: inheritedBase ?? 50, assessments: category.assessments }, converted);
     items.push({
@@ -369,9 +374,30 @@ export function calculateGradeBreakdown(categories: GradeCalculationCategory[]) 
       excusedItems: category.assessments.filter(assessment => isExcused(assessment)).length
     });
   }
-  const recorded = items.filter(item => item.earnedCourse !== null);
-  const domains = allocationCategories.filter(category => !category.parentId).map(root => {
-    const descendants = new Set([root.id]);
+  const itemByCategory = new Map(items.map(item => [item.categoryId, item]));
+  const rawCache = new Map<string, number | null>();
+  const rawFor = (categoryId: string, ancestors = new Set<string>()): number | null => {
+    if (rawCache.has(categoryId)) return rawCache.get(categoryId) ?? null;
+    if (ancestors.has(categoryId)) return null;
+    const children = allocationCategories.filter(category => category.parentId === categoryId);
+    if (!children.length) {
+      const value = itemByCategory.get(categoryId)?.percent ?? null;
+      rawCache.set(categoryId, value);
+      return value;
+    }
+    const nextAncestors = new Set(ancestors);
+    nextAncestors.add(categoryId);
+    const recordedChildren = children.map(child => ({ child, raw: rawFor(child.id, nextAncestors) }))
+      .filter((item): item is { child: typeof children[number]; raw: number } => item.raw !== null);
+    const totalWeight = recordedChildren.reduce((sum, item) => sum + item.child.weight, 0);
+    const value = totalWeight > 0
+      ? roundPercent(recordedChildren.reduce((sum, item) => sum + item.raw * item.child.weight, 0) / totalWeight)
+      : null;
+    rawCache.set(categoryId, value);
+    return value;
+  };
+  const descendantsByRoot = (rootId: string) => {
+    const descendants = new Set([rootId]);
     let expanded = true;
     while (expanded) {
       expanded = false;
@@ -382,25 +408,27 @@ export function calculateGradeBreakdown(categories: GradeCalculationCategory[]) 
         }
       }
     }
-    const contributions = items.filter(item => descendants.has(item.categoryId) && item.earnedCourse !== null);
-    const rawEquivalentPercent = contributions.length
-      ? roundPercent(contributions.reduce((sum, item) =>
-          sum + (item.categoryId === root.id ? (item.percent ?? 0) : (item.earnedWithinRoot ?? 0)), 0))
-      : null;
-    const parentWeightedScore = contributions.length
-      ? roundPercent(contributions.reduce((sum, item) => sum + (item.earnedCourse ?? 0), 0))
-      : null;
+    return descendants;
+  };
+  const domains = allocationCategories.filter(category => !category.parentId).map(root => {
+    const descendants = descendantsByRoot(root.id);
+    const contributions = items.filter(item => descendants.has(item.categoryId));
+    const rawEquivalentPercent = rawFor(root.id);
+    const parentWeightedScore = rawEquivalentPercent === null
+      ? null
+      : roundPercent(rawEquivalentPercent * root.weight / 100);
     return {
       categoryId: root.id,
       courseWeight: roundPercent(root.weight),
       rawEquivalentPercent,
       parentWeightedScore,
       recordedItems: contributions.reduce((sum, item) => sum + item.recordedItems, 0),
-      pendingItems: items.filter(item => descendants.has(item.categoryId)).reduce((sum, item) => sum + item.pendingItems, 0)
+      pendingItems: contributions.reduce((sum, item) => sum + item.pendingItems, 0)
     };
   });
-  const rawTotalPercent = recorded.length
-    ? roundPercent(recorded.reduce((total, item) => total + (item.earnedCourse ?? 0), 0))
+  const recordedDomains = domains.filter(domain => domain.parentWeightedScore !== null);
+  const rawTotalPercent = recordedDomains.length
+    ? roundPercent(recordedDomains.reduce((total, domain) => total + (domain.parentWeightedScore ?? 0), 0))
     : null;
   return {
     items,
