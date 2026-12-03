@@ -254,7 +254,7 @@ test("FCU final-grade export uses the exact configured components and their weig
 test("Generic Final Grades workbook shows only the leaf category name in component headings", async () => {
   const categories = [
     { id: "laboratory", parentId: null, name: "Laboratory", weight: 40, conversionBase: 50 },
-    { id: "exam", parentId: "laboratory", name: "EXAM", weight: 100, conversionBase: 50 }
+    { id: "exam", parentId: "laboratory", name: "EXAM", weight: 40, conversionBase: 50 }
   ];
   const components = [{ name: "Laboratory / EXAM", percentage: 40 }];
   const files = await generate(categories, [
@@ -531,7 +531,7 @@ test("Attendance component calculates its own session percentage and weighted co
   const detail = {
     categories: [
       { id: "attendance", parentId: null, name: "Attendance", weight: 20, conversionBase: 100 },
-      { id: "sessions", parentId: "attendance", name: "Sessions", weight: 100, conversionBase: 100 },
+      { id: "sessions", parentId: "attendance", name: "Sessions", weight: 20, conversionBase: 100 },
       { id: "other-attendance", parentId: null, name: "Attendance Lab", weight: 10, conversionBase: 100 }
     ],
     assessments: [
@@ -1166,11 +1166,11 @@ test("Edit Components category picker includes parents and every eligible nested
 
   const categories = [
     { id: "lecture", parentId: null, name: "Lecture", weight: 60, conversionBase: 50, sortOrder: 0 },
-    { id: "major-exams", parentId: "lecture", name: "Major Examinations", weight: 50, conversionBase: 50, sortOrder: 0 },
-    { id: "midterm", parentId: "major-exams", name: "Midterm", weight: 20, conversionBase: 50, sortOrder: 0 },
-    { id: "finals", parentId: "major-exams", name: "Finals", weight: 30, conversionBase: 50, sortOrder: 1 },
+    { id: "major-exams", parentId: "lecture", name: "Major Examinations", weight: 30, conversionBase: 50, sortOrder: 0 },
+    { id: "midterm", parentId: "major-exams", name: "Midterm", weight: 12, conversionBase: 50, sortOrder: 0 },
+    { id: "finals", parentId: "major-exams", name: "Finals", weight: 18, conversionBase: 50, sortOrder: 1 },
     { id: "unused", parentId: null, name: "Unused", weight: 10, conversionBase: 50, sortOrder: 1 },
-    { id: "attendance", parentId: "unused", name: "Attendance", weight: 100, conversionBase: 50, sortOrder: 0 }
+    { id: "attendance", parentId: "unused", name: "Attendance", weight: 10, conversionBase: 50, sortOrder: 0 }
   ];
   const assessments = [
     { id: "a-midterm", categoryId: "midterm", title: "Midterm Exam" },
