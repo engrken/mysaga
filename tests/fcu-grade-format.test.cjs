@@ -620,7 +620,7 @@ test("Record Scores Excel export mirrors the full grouped scorebook and saved si
         if (!parent) return 0;
         root = parent;
       }
-      return category.id === root.id ? root.weight : root.weight * category.weight / 100;
+      return category.weight;
     },
     attendanceDays: assessments => assessments,
     consecutiveLateAbsences: () => new Set()
