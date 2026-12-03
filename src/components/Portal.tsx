@@ -547,6 +547,28 @@ function gradeSheetComponentContribution(detail: Detail, enrollment: Enrollment,
   return gradeSheetComponentSummary(detail, enrollment, component).parentWeightedScore;
 }
 
+function gradeSheetStudentNameMaxLength(enrollments: Array<Pick<Enrollment, "studentName">>) {
+  return Math.max(0, ...enrollments.map(enrollment =>
+    Array.from(String(enrollment.studentName ?? "").trim()).length
+  ));
+}
+
+function gradeSheetStudentNameColumnWidth(enrollments: Array<Pick<Enrollment, "studentName">>) {
+  const longestName = gradeSheetStudentNameMaxLength(enrollments);
+  return Math.max(36, Math.min(50, Math.ceil(longestName * 0.8) + 4));
+}
+
+function gradeSheetStudentNameColumnPercent(enrollments: Array<Pick<Enrollment, "studentName">>) {
+  const longestName = gradeSheetStudentNameMaxLength(enrollments);
+  return Math.max(36, Math.min(44, 24 + Math.ceil(longestName * 0.4)));
+}
+
+function gradeSheetStudentNameRowHeight(name: string, columnWidth: number, baseHeight = 20) {
+  const charactersPerLine = Math.max(24, columnWidth - 4);
+  const lineCount = Math.max(1, Math.ceil(Array.from(String(name ?? "")).length / charactersPerLine));
+  return Math.min(68, baseHeight + (lineCount - 1) * 12);
+}
+
 function gradeSheetComponentHeaderLabel(name: string) {
   const segments = name.split(/\s+\/\s+/).map(segment => segment.trim()).filter(Boolean);
   return segments[segments.length - 1] || name.trim();
@@ -943,6 +965,7 @@ async function downloadFcuGradeXlsx(filename: string, sheetName: string, detail:
     return names.join(" / ");
   };
   const logoPng = headerPng;
+  const studentNameWidth = gradeSheetStudentNameColumnWidth(detail.enrollments);
 
   const componentColumns = components.map((component, index) => ({
     component,
@@ -1051,7 +1074,8 @@ async function downloadFcuGradeXlsx(filename: string, sheetName: string, detail:
     }).join(""));
     const height = rowIndex < 9 ? ' ht="15.5" customHeight="1"'
       : rowIndex === 14 ? ' ht="24" customHeight="1"'
-      : rowIndex >= 16 && rowIndex < 16 + detail.enrollments.length ? ' ht="20" customHeight="1"'
+      : rowIndex >= 16 && rowIndex < 16 + detail.enrollments.length
+      ? ' ht="' + gradeSheetStudentNameRowHeight(detail.enrollments[rowIndex - 16]?.studentName ?? "", studentNameWidth, 20) + '" customHeight="1"'
       : rowIndex + 1 === signatureNameRow || rowIndex + 1 === signaturePositionRow ? ' ht="20" customHeight="1"'
       : ' ht="18" customHeight="1"';
     return '<row r="' + rowNumber + '"' + height + '>' + xmlCells + '</row>';
@@ -1069,7 +1093,7 @@ async function downloadFcuGradeXlsx(filename: string, sheetName: string, detail:
   const mergeXml = merges.map(range => '<mergeCell ref="' + range + '"/>').join("");
   const widths = '<cols>' +
     '<col min="1" max="1" width="6" customWidth="1"/>' +
-    '<col min="2" max="2" width="32" customWidth="1"/>' +
+    '<col min="2" max="2" width="' + studentNameWidth + '" customWidth="1"/>' +
     (componentColumns.length ? '<col min="3" max="' + totalCol + '" width="13" customWidth="1"/>' : '') +
     '<col min="' + (totalCol + 1) + '" max="' + (totalCol + 1) + '" width="14" customWidth="1"/>' +
     '<col min="' + (totalCol + 2) + '" max="' + (totalCol + 2) + '" width="11" customWidth="1"/>' +
@@ -3472,7 +3496,8 @@ export default function Portal({ user, initialPage = "overview", initialClassId 
           .generic-print-grade-table th,.generic-print-grade-table td { border:1px solid #333!important; padding:5px 4px!important; vertical-align:middle; }
           .generic-print-grade-table th { background:#fff!important; font-size:7.5pt; text-align:center; overflow-wrap:anywhere; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
           .generic-print-grade-table th:nth-child(1),.generic-print-grade-table td:nth-child(1) { width:6%; text-align:center; }
-          .generic-print-grade-table th:nth-child(2),.generic-print-grade-table td:nth-child(2) { width:32%; text-align:left; }
+          .generic-print-grade-table th:nth-child(2),.generic-print-grade-table td:nth-child(2) { width:36%; text-align:left; }
+          .generic-print-grade-table .generic-print-student-name { padding:5px 7px!important; white-space:normal; overflow-wrap:break-word; word-break:normal; hyphens:none; }
           .generic-print-grade-table td:not(:nth-child(2)) { text-align:center; }
           .generic-print-grade-table tbody tr { break-inside:avoid; page-break-inside:avoid; }
           .generic-print-grade-table small { display:block; font-weight:400; font-size:6.5pt; }
@@ -3556,13 +3581,13 @@ export default function Portal({ user, initialPage = "overview", initialClassId 
           </div>
         </div>
         <table className="print-grade-table generic-print-grade-table">
-          <thead><tr><th aria-label="Sequence number"></th><th>NAME OF STUDENTS</th>{activeGradeSheetComponents.map((component,index)=><Fragment key={index}><th>{gradeSheetComponentHeaderLabel(component.name).toLocaleUpperCase()}<small>Total Raw</small></th><th>{gradeSheetComponentHeaderLabel(component.name).toLocaleUpperCase()}<small>Equivalent ({component.percentage.toFixed(2)}%)</small></th></Fragment>)}<th>TOTAL GRADE</th><th>FINAL GRADE</th><th>REMARKS</th></tr></thead>
+          <thead><tr><th aria-label="Sequence number"></th><th className="generic-print-student-name" style={{width:gradeSheetStudentNameColumnPercent(detail.enrollments)+"%"}}>NAME OF STUDENTS</th>{activeGradeSheetComponents.map((component,index)=><Fragment key={index}><th>{gradeSheetComponentHeaderLabel(component.name).toLocaleUpperCase()}<small>Total Raw</small></th><th>{gradeSheetComponentHeaderLabel(component.name).toLocaleUpperCase()}<small>Equivalent ({component.percentage.toFixed(2)}%)</small></th></Fragment>)}<th>TOTAL GRADE</th><th>FINAL GRADE</th><th>REMARKS</th></tr></thead>
           <tbody>{detail.enrollments.map((enrollment,index)=>{
             const breakdown = gradeSheetEnrollmentBreakdown(detail,enrollment);
             const rawTotalPercent = breakdown.rawTotalPercent;
             const band = findEquivalentBand(rawTotalPercent, detail.gradeBands);
             const special = isNumericGradeSuppressedRemark(enrollment.remarks);
-            return <tr key={enrollment.id}><td>{index+1}.</td><td>{enrollment.studentName.toLocaleUpperCase()}</td>{activeGradeSheetComponents.map((component,componentIndex)=>{const summary=gradeSheetComponentSummary(detail,enrollment,component);return <Fragment key={componentIndex}><td>{special||summary.rawEquivalentPercent===null?"":summary.rawEquivalentPercent.toFixed(2)+"%"}</td><td>{special||summary.parentWeightedScore===null?"":summary.parentWeightedScore.toFixed(2)}</td></Fragment>;})}<td>{special||rawTotalPercent===null?"":rawTotalPercent.toFixed(2)+"%"}</td><td>{special?"":enrollment.finalGradeOverride||band?.finalGrade||""}</td><td>{enrollment.remarks||band?.remarks||""}</td></tr>;
+            return <tr key={enrollment.id}><td>{index+1}.</td><td className="generic-print-student-name" style={{width:gradeSheetStudentNameColumnPercent(detail.enrollments)+"%"}}>{enrollment.studentName.toLocaleUpperCase()}</td>{activeGradeSheetComponents.map((component,componentIndex)=>{const summary=gradeSheetComponentSummary(detail,enrollment,component);return <Fragment key={componentIndex}><td>{special||summary.rawEquivalentPercent===null?"":summary.rawEquivalentPercent.toFixed(2)+"%"}</td><td>{special||summary.parentWeightedScore===null?"":summary.parentWeightedScore.toFixed(2)}</td></Fragment>;})}<td>{special||rawTotalPercent===null?"":rawTotalPercent.toFixed(2)+"%"}</td><td>{special?"":enrollment.finalGradeOverride||band?.finalGrade||""}</td><td>{enrollment.remarks||band?.remarks||""}</td></tr>;
           })}</tbody>
         </table>
         <div className="print-signatures">
