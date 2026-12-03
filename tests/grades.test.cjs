@@ -150,14 +150,14 @@ test("hierarchical Lecture/Laboratory allocations roll up 75/83 to 79.80 without
   const categories = [
     cat("lecture", null, 60),
     cat("major", "lecture", 30),
-    cat("midterm", "major", 20, [scored(75)]),
-    cat("final", "major", 30, [scored(83)]),
+    cat("midterm", "major", 12, [scored(75)]),
+    cat("final", "major", 18, [scored(83)]),
     cat("self", "lecture", 15, [scored(92.2)]),
     cat("quiz", "lecture", 9, [scored(92.2)]),
     cat("attendance", "lecture", 6, [scored(92.2)]),
     cat("laboratory", null, 40),
     cat("lab-exam", "laboratory", 20, [scored(100)]),
-    cat("lab-exercise", "laboratory", 20), [scored(100)])
+    cat("lab-exercise", "laboratory", 20, [scored(100)])
   ];
 
   const breakdown = calculateGradeBreakdown(categories);
@@ -648,8 +648,8 @@ test("course grade uses absolute child budgets and applies ancestors once", () =
     cat("quizzes", "lecture", 15, [scored(100)]),
     cat("activities", "lecture", 9, [scored(100)]),
     cat("attendance", "lecture", 6, [scored(100)]),
-    cat("midterm", "major", 20, [scored(80)], 70),
-    cat("finals", "major", 30, [scored(60)]),
+    cat("midterm", "major", 12, [scored(80)], 70),
+    cat("finals", "major", 18, [scored(60)]),
     cat("lab-work", "laboratory", 40, [scored(100)])
   ];
 
