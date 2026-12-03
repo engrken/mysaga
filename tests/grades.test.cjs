@@ -465,7 +465,7 @@ test("official total rounds to one decimal before final-grade equivalency is app
 });
 
 test("fully recorded perfect course returns 100 across nested categories", () => {
-  const c=[cat("lec",null,60),cat("exam","lec",25,[scored(100)]),cat("quiz","lec",75,[scored(100)]),cat("lab",null,40),cat("experiment","lab",100,[scored(100)])];
+  const c=[cat("lec",null,60),cat("exam","lec",15,[scored(100)]),cat("quiz","lec",45,[scored(100)]),cat("lab",null,40),cat("experiment","lab",40,[scored(100)])];
   assert.equal(calculateFinal(c),100);
 });
 
@@ -543,9 +543,9 @@ test("attendance risk excludes future marks and uses one cutoff for server and b
 test("primary domain summaries return raw equivalents and rounded course-weighted contributions", () => {
   const categories = [
     cat("lecture", null, 60),
-    cat("lecture-assessment", "lecture", 100, [scored(71.39)]),
+    cat("lecture-assessment", "lecture", 60, [scored(71.39)]),
     cat("laboratory", null, 40),
-    cat("lab-assessment", "laboratory", 100, [scored(89.5)])
+    cat("lab-assessment", "laboratory", 40, [scored(89.5)])
   ];
   const result = calculateGradeBreakdown(categories);
   const lecture = result.domains.find(item => item.categoryId === "lecture");
@@ -568,9 +568,9 @@ test("primary domain summaries return raw equivalents and rounded course-weighte
 test("domain summary is null until its primary component has at least one recorded score", () => {
   const result = calculateGradeBreakdown([
     cat("lecture", null, 60),
-    cat("lecture-assessment", "lecture", 100, [pending()]),
+    cat("lecture-assessment", "lecture", 60, [pending()]),
     cat("lab", null, 40),
-    cat("lab-assessment", "lab", 100, [scored(80)])
+    cat("lab-assessment", "lab", 40, [scored(80)])
   ]);
   assert.deepEqual(result.domains.find(item => item.categoryId === "lecture"), {
     categoryId: "lecture", courseWeight: 60, rawEquivalentPercent: null,
