@@ -31,7 +31,7 @@ export async function GET(_request: Request, context: Context) {
   const teacher = await requireRole("TEACHER"); if (!teacher) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const { subjectId } = await context.params; const subject = await ownedSubject(subjectId, teacher.id, teacher.schoolId);
   if (!subject) return NextResponse.json({ error: "Subject not found" }, { status: 404 });
-  // Every child group divides its immediate parent's configured allocation.
+  // Every sibling group uses relative input weights totaling 100%.
   // Return teacher-entered weights unchanged.
   const categories = subject.categories;
   // Build the category tree once, then do O(1) score lookup by assessment.
@@ -220,7 +220,7 @@ export async function PATCH(request: Request, context: Context) {
       const total = siblings.reduce((sum, category) => sum + category.weight, 0);
       if (Math.abs(total - expected) > 0.01) {
         return NextResponse.json({ error: parentId
-          ? `Subcategory allocations total ${total.toFixed(2)}%, but must equal the parent weight of ${expected}% before submission.`
+          ? `Subcategory relative input weights total ${total.toFixed(2)}%, but must equal 100% within their parent before submission.`
           : `Top-level course groups total ${total.toFixed(2)}%, but must equal 100% before submission.` }, { status: 400 });
       }
     }
@@ -538,7 +538,7 @@ export async function PATCH(request: Request, context: Context) {
         const parent = parentId ? byId.get(parentId) : null;
         const message = !parentId
           ? `Top-level course groups total ${total.toFixed(2)}%, but must equal 100%.`
-          : `Children of ${parent?.name ?? "Parent"} total ${total.toFixed(2)}%, but must equal its configured allocation of ${expected}%.`;
+          : `Children of ${parent?.name ?? "Parent"} total ${total.toFixed(2)}%, but relative input weights must total 100%.`;
         return NextResponse.json({ error: message }, { status: 400 });
       }
     }
