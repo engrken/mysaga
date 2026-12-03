@@ -1135,7 +1135,7 @@ test("Edit Components displays absolute allocations within each immediate parent
   assert.equal(context.effectiveCategoryWeight(categories[2], categories), 12);
   assert.equal(context.effectiveCategoryWeight(categories[3], categories), 18);
   assert.doesNotMatch(source, /className="grading-effective-weight"/, "the category editor must not display a separate effective course contribution column");
-  assert.ok(source.includes("total: allocated, expected: parent?.weight ?? 100"), "each child group is compared against its parent's absolute allocation budget");
+  assert.ok(source.includes("total, expected: parent?.weight ?? 100"), "each child group is compared against its parent's absolute allocation budget");
   assert.ok(source.includes("Current: {group.total.toFixed(2)}% / {group.expected.toFixed(2)}%"), "the allocation indicator displays current and parent budget");
   assert.match(source, /const weight = Number\(categoryWeight\);/, "new child inputs are saved as absolute parent allocations");
   assert.ok(source.includes("allocation incomplete") && source.includes("✓ complete"), "the allocation indicator shows incomplete and complete states");
