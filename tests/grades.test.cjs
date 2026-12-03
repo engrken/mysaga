@@ -16,7 +16,7 @@ function loadCalculator(name, imports = {}) {
 }
 const attendance = loadCalculator("attendance");
 const calculatorExports = loadCalculator("grades", { "./attendance": attendance });
-const { calculateCategoryPercent, calculateAssessmentBreakdown, calculateGradeBreakdown, calculateFinal, convertRawPercent, normalizeAssessmentRawPoints, expectedChildAllocation, remainingChildAllocation, firstOverallocatedCategoryGroup, normalizeLegacyCategoryWeights, normalizeRemark, gradeRemarkExportCode, isClassRemark, isDroppedRemark, isNumericGradeSuppressedRemark, roundGradeForEquivalency, defaultEquivalent, equivalentFromBands, findEquivalentBand, calculateCategoryHierarchySummaries, CLASS_REMARK_OPTIONS } = calculatorExports;
+const { calculateCategoryPercent, calculateAssessmentBreakdown, calculateGradeBreakdown, calculateFinal, convertRawPercent, normalizeAssessmentRawPoints, expectedChildAllocation, remainingChildAllocation, firstOverallocatedCategoryGroup, normalizeLegacyCategoryWeights, scaleGradingTemplateWeights, LECTURE_LAB_GRADING_TEMPLATE, normalizeRemark, gradeRemarkExportCode, isClassRemark, isDroppedRemark, isNumericGradeSuppressedRemark, roundGradeForEquivalency, defaultEquivalent, equivalentFromBands, findEquivalentBand, calculateCategoryHierarchySummaries, CLASS_REMARK_OPTIONS } = calculatorExports;
 const scored = (points, maxScore = 100, title = "Exam", remark = null, weight = null) =>
   ({ title, maxScore, weight, scores: [{ points, remark }] });
 const pending = (maxScore = 100, title = "Exam", weight = null) =>
@@ -170,6 +170,15 @@ test("three-level course-point allocations total the direct parent at every leve
   assert.equal(result.items.reduce((sum, item) => sum + item.courseWeight, 0), 60);
   assert.equal(result.rawTotalPercent, 60);
   assert.deepEqual(result.items.map(item => item.courseWeight), [6, 9, 15, 15, 9, 6]);
+});
+
+test("combined 60/40 template scales every descendant to course-point weights", () => {
+  const scaled = scaleGradingTemplateWeights(LECTURE_LAB_GRADING_TEMPLATE, { lecture: 60, laboratory: 40 });
+  assert.deepEqual(scaled.map(category => category.weight), [60, 30, 6, 9, 15, 15, 9, 6, 40, 20, 20]);
+  const weight = key => scaled.find(category => category.key === key).weight;
+  assert.equal(weight("major-examinations") + weight("self-evaluation") + weight("quizzes-assignments") + weight("attendance-participation"), 60);
+  assert.equal(weight("prelim") + weight("midterm") + weight("finals"), 30);
+  assert.equal(weight("laboratory-exam") + weight("laboratory-exercise"), 40);
 });
 
 test("legacy Lecture/Laboratory trees normalize to course points without changing earned grades", () => {
