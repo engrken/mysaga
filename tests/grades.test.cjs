@@ -181,7 +181,7 @@ test("Major Exam 50% accepts Midterm 20% plus Final 30% and applies the inherite
   );
 });
 
-test("Final Design 50% allocates Design 20% and Program Flow 30% directly to the course", () => {
+test("Final Design 50% normalizes Design 20% and Program Flow 30% within its parent", () => {
   const categories = [
     cat("final-design", null, 50, [], 70),
     cat("design", "final-design", 20, [scored(80)]),
