@@ -96,6 +96,7 @@ export function buildWorkbookPages(categories: WorkbookCategory[], width: number
 export type ScorebookHeaderColumnKind = "assessment" | "equivalent" | "category-total" | "nested-total" | "nested-equivalent" | "domain-total" | "domain-weighted";
 export type ScorebookHeaderCell =
   | { kind: "category"; categoryId: string; colSpan: number; rowSpan: number }
+  | { kind: "category-total"; categoryId: string; colSpan: 1; rowSpan: number }
   | { kind: "domain-total" | "domain-weighted" | "nested-total" | "nested-equivalent"; categoryId: string; colSpan: 1; rowSpan: number }
   | { kind: "spacer"; categoryId: string; colSpan: number; rowSpan: number };
 export type ScorebookHeaderLayout = {
