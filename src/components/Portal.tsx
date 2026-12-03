@@ -1234,7 +1234,7 @@ function effectiveCategoryWeight(category: Category, categories: Category[]) {
     visited.add(parent.id);
     root = parent;
   }
-  return root.weight * category.weight / 100;
+  return category.weight;
 }
 function withinRootAllocationWeight(category: Category, _categories: Category[]) {
   return category.parentId ? category.weight : 100;
@@ -2827,7 +2827,7 @@ export default function Portal({ user, initialPage = "overview", initialClassId 
   const submissionProblems = useMemo(() => {
     if (!detail) return [];
     const problems: string[] = [];
-    if (weightGroups.some(group => Math.abs(group.total - group.expected) > 0.01)) problems.push("Top-level course groups must total 100%. A root category's immediate children must total 100%; deeper subcategory groups must total their parent's allocation.");
+    if (weightGroups.some(group => Math.abs(group.total - group.expected) > 0.01)) problems.push("Top-level course groups must total 100%. Every subcategory group must total its immediate parent's configured allocation.");
     const leaves = leafCategories(detail.categories);
     const emptyCategories = leaves.filter(category => category.weight > 0 && !detail.assessments.some(item => item.categoryId === category.id));
     if (emptyCategories.length) problems.push(`${emptyCategories.length} weighted category/categories have no assessment items.`);
