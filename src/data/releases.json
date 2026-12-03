@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.26.0-beta.2",
+    "date": "2026-12-03",
+    "kind": "fix",
+    "deploymentBuildId": null,
+    "changes": [
+      "Name class Excel and PDF exports using the school short name and course code (for example, FCU - ECE 6).",
+      "Use the same tenant-aware filename for Record Scores, Final Grades, class roster, and ISO exports."
+    ]
+  },
+  {
     "version": "0.26.0-beta.1",
     "date": "2026-12-03",
     "kind": "feature",

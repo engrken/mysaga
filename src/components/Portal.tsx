@@ -37,6 +37,7 @@ const StudentAnnouncements = dynamic(() => import("./SagaAnnouncements").then(mo
 import { calculateCategoryPercent, calculateFinal, calculateGradeBreakdown, calculateCategoryHierarchySummaries, convertRawPercent, remainingChildAllocation, CLASS_REMARK_OPTIONS, normalizeRemark, findEquivalentBand, isNumericGradeSuppressedRemark } from "@/lib/grades";
 import { classWorkspaceHref, resolveClassRoute, parseClassWorkspaceQuery, type ClassSection } from "@/lib/class-navigation";
 import { todayManila } from "@/lib/tenant-operations";
+import { classExportFilename, classExportFilenameBase } from "@/lib/export-filename";
 import { absenceDates, attendanceDays as orderedAttendanceDays, attendanceRiskSummary, consecutiveLateAbsences, CONVERTED_LATE_LABEL, droppingAbsenceStreak, DROPPING_ABSENCE_THRESHOLD, EARLY_ABSENCE_PERCENT, HIGH_RISK_ABSENCE_PERCENT, type AbsenceDate, type AbsenceStreak } from "@/lib/attendance";
 import { scheduleWeekdays, weekdayFromDate } from "@/lib/schedule-days";
 import { buildScorebookHeaderLayout, buildWorkbookPages, workbookWidths } from "@/lib/scorebook-layout";
@@ -1719,15 +1720,27 @@ export default function Portal({ user, initialPage = "overview", initialClassId 
   useEffect(() => {
     if (!printMode) return;
     let cancelled = false;
-    const afterPrint = () => setPrintMode(null);
+    const previousTitle = document.title;
+    const exportTitle = detail
+      ? classExportFilenameBase(user.school.shortName, detail.code)
+      : previousTitle;
+    document.title = exportTitle;
+    const afterPrint = () => {
+      document.title = previousTitle;
+      setPrintMode(null);
+    };
     window.addEventListener("afterprint", afterPrint);
     async function openPrint() {
       await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
       if (!cancelled) window.print();
     }
     void openPrint();
-    return () => { cancelled = true; window.removeEventListener("afterprint", afterPrint); };
-  }, [printMode]);
+    return () => {
+      cancelled = true;
+      window.removeEventListener("afterprint", afterPrint);
+      if (document.title === exportTitle) document.title = previousTitle;
+    };
+  }, [printMode, detail?.id, detail?.code, user.school.shortName]);
   async function logout() {
     const response = await fetch("/api/auth/logout", { method: "POST" });
     if (!response.ok) throw new Error("Could not sign out.");
@@ -2200,7 +2213,7 @@ export default function Portal({ user, initialPage = "overview", initialClassId 
   }
   function exportRoster() {
     if (!detail) return;
-    downloadXlsx(`${detail.code.replace(/[^a-z0-9-_]+/gi, "-")}-class-roster.xlsx`, "Class Roster", ["Student Name", "Student Number"], detail.enrollments.map(enrollment => [enrollment.studentName, enrollment.studentNumber || ""]));
+    downloadXlsx(classExportFilename(user.school.shortName, detail.code, "xlsx"), "Class Roster", ["Student Name", "Student Number"], detail.enrollments.map(enrollment => [enrollment.studentName, enrollment.studentNumber || ""]));
   }
   async function loadGradeHeaderLogo(path: string | null | undefined): Promise<HTMLImageElement | null> {
     if (!path) return null;
@@ -2391,7 +2404,7 @@ export default function Portal({ user, initialPage = "overview", initialClassId 
       const downloadUrl = URL.createObjectURL(workbookBlob);
       const link = document.createElement("a");
       link.href = downloadUrl;
-      link.download = detail.code.replace(/[^a-z0-9-_]+/gi, "-") + "-iso-grading-sheet.xlsx";
+      link.download = classExportFilename(user.school.shortName, detail.code, "xlsx");
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
@@ -2412,7 +2425,7 @@ export default function Portal({ user, initialPage = "overview", initialClassId 
       await new Promise<void>(resolve => window.requestAnimationFrame(() => resolve()));
       const headerPng = await renderGenericGradeHeaderPng(detail);
       await downloadFcuGradeXlsx(
-        detail.code.replace(/[^a-z0-9-_]+/gi, "-") + "-final-grades.xlsx",
+        classExportFilename(user.school.shortName, detail.code, "xlsx"),
         "Final Grades",
         detail,
         detail.categories,
@@ -2434,7 +2447,7 @@ export default function Portal({ user, initialPage = "overview", initialClassId 
   function exportRecordScoresExcel() {
     if (!detail || !ensureSignatoriesConfigured()) return;
     downloadGradeSheetXlsx(
-      `${detail.code.replace(/[^a-z0-9-_]+/gi, "-")}-record-scores.xlsx`,
+      classExportFilename(user.school.shortName, detail.code, "xlsx"),
       "Record Scores",
       detail,
       user.school.name,
