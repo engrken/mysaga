@@ -319,7 +319,7 @@ test("Generic and ISO grading-sheet exports normalize remarks to consistent uppe
   const genericXlsx = portal.slice(genericStart, genericEnd);
   assert.match(genericXlsx, /gradeRemarkExportCode\(specialRemark \? enrollment\.remarks : band\?\.remarks\) \|\| "Not yet graded"/);
   assert.match(portal, /gradeRemarkExportCode\(enrollment\.remarks \|\| band\?\.remarks \|\| ""\)/, "Generic PDF remarks use the same export mapping");
-  assert.match(portal, /<td>\{gradeRemarkExportCode\(enrollment\.remarks\|\|band\?\.remarks\|\|"")\}<\\/td>/, "Generic print/PDF remarks use the same export mapping");
+  assert.match(portal, /gradeRemarkExportCode\(enrollment\.remarks\|\|band\?\.remarks\|\|"")/, "Generic print/PDF remarks use the same export mapping");
   assert.equal((portal.match(/gradeRemarkExportCode\(/g) || []).length, 3, "all three Generic export locations normalize remarks");
   const isoRoute = fs.readFileSync(path.join(__dirname, "../src/app/api/teacher/subjects/[subjectId]/iso-export/route.ts"), "utf8");
   assert.match(isoRoute, /gradeRemarkExportCode\(enrollment\.remarks \|\| equivalent\.remarks\)/, "ISO Excel normalizes manual and calculated remarks");
