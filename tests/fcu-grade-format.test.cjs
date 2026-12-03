@@ -302,8 +302,8 @@ test("Generic export normalizes title-case grade-band remarks and honors manual 
     { minPercent: 0, finalGrade: "5.00", remarks: "Failed" }
   ]);
   const sheet = files["xl/worksheets/sheet1.xml"];
-  assert.match(sheet, /<c r="K17"[^>]*>.*?PASSED/s, "calculated Passed is exported as PASSED");
-  assert.match(sheet, /<c r="K18"[^>]*>.*?PASSED/s, "a manual PASSED remark takes precedence over the calculated Failed band");
+  assert.match(sheet, /<c r="G17"[^>]*>.*?PASSED/s, "calculated Passed is exported as PASSED");
+  assert.match(sheet, /<c r="G18"[^>]*>.*?PASSED/s, "a manual PASSED remark takes precedence over the calculated Failed band");
 });
 
 test("FCU final-grade export displays raw total and rounds only for equivalent lookup", async () => {
