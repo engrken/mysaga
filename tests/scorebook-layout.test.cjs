@@ -381,6 +381,34 @@ test("Final Grades headers use leaf labels, separated weights, and readable fixe
   assert.match(styles, /\.portal-layout\[data-bs-theme="dark"\] \.final-grades-page/s);
 });
 
+test("Generic and ISO exports shorten nested component labels and compact their header rows", () => {
+  const portal = fs.readFileSync(path.join(__dirname, "../src/components/Portal.tsx"), "utf8");
+  const recordStart = portal.indexOf("function downloadGradeSheetXlsx(");
+  const recordEnd = portal.indexOf("async function downloadFcuGradeXlsx(", recordStart);
+  const recordExport = portal.slice(recordStart, recordEnd);
+  assert.match(recordExport, /const label = node\.category\.name\.toLocaleUpperCase\(\)/, "hierarchical subcategory headers show only their own label");
+  assert.doesNotMatch(recordExport, /path\.slice\(1\)\.join\(" \/ "\)/, "parent paths are not repeated in subcategory headers");
+  assert.match(recordExport, /gradeSheetComponentHeaderLabel\(item\.name\)/, "the Record Scores component summary is shortened");
+  assert.match(recordExport, /rowNumber === 15 \? 22/, "the shorter Record Scores subcategory row is compact");
+
+  const genericStart = portal.indexOf("async function downloadFcuGradeXlsx(");
+  const genericEnd = portal.indexOf("function categoryPercent(", genericStart);
+  const generic = portal.slice(genericStart, genericEnd);
+  assert.match(generic, /gradeSheetComponentHeaderLabel\(item\.component\.name\)/, "Generic Excel component headings show only the subcategory name");
+  assert.match(generic, /rowIndex === 14 \? ' ht="24"/, "Generic Excel shortens its component header row height");
+
+  const printStart = portal.indexOf('<table className="print-grade-table generic-print-grade-table">');
+  const printEnd = portal.indexOf("</table>", printStart);
+  const printTable = portal.slice(printStart, printEnd);
+  assert.match(printTable, /gradeSheetComponentHeaderLabel\(component\.name\)/, "Generic and ISO PDFs show only the subcategory name");
+
+  const isoRoute = fs.readFileSync(path.join(__dirname, "../src/app/api/teacher/subjects/[subjectId]/iso-export/route.ts"), "utf8");
+  assert.match(isoRoute, /componentHeaderLabel\(name\)/, "ISO Excel uses a shortened display label");
+  assert.match(isoRoute, /isoComponentSummary\(name, subject\.categories/, "ISO calculation still uses the full selected component path");
+  const isoPython = fs.readFileSync(path.join(__dirname, "../api/iso_export.py"), "utf8");
+  assert.match(isoPython, /worksheet\.row_dimensions\[11\]\.height = 26/, "ISO Excel uses a compact table header row");
+});
+
 test("grading component validation accepts long nested category paths", () => {
   const subjectRoute = fs.readFileSync(path.join(__dirname, "../src/app/api/teacher/subjects/[subjectId]/route.ts"), "utf8");
   const profileRoute = fs.readFileSync(path.join(__dirname, "../src/app/api/profile/route.ts"), "utf8");
