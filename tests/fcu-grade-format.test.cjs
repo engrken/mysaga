@@ -334,7 +334,7 @@ test("ISO Excel export uses dynamic class metadata and omits student-number colu
   assert.match(route, /return score\?\.points \?\? score\?\.remark \?\? ""/);
   assert.match(route, /const components = parsed\.data\.componentNames\.flatMap(?:<[^>]+>)?\(name =>/);
   assert.match(route, /suppressNumericGrade \? "" : enrollment\.finalGradeOverride \?\? equivalent\.finalGrade/);
-  assert.match(route, /normalizeRemark\(enrollment\.remarks\) \|\| equivalent\.remarks/);
+  assert.match(route, /gradeRemarkExportCode\(enrollment\.remarks \|\| equivalent\.remarks\)/);
 });
 
 test("ISO Excel export uses the authenticated Python openpyxl generator", () => {
