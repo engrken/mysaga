@@ -34,7 +34,7 @@ const StudentActivities = dynamic(() => import("./ClassActivities").then(module 
 const ClassChatsHub = dynamic(() => import("./ClassChatsHub"));
 const TeacherClassAnnouncements = dynamic(() => import("./SagaAnnouncements").then(module => module.TeacherClassAnnouncements));
 const StudentAnnouncements = dynamic(() => import("./SagaAnnouncements").then(module => module.StudentAnnouncements));
-import { calculateCategoryPercent, calculateFinal, calculateGradeBreakdown, calculateCategoryHierarchySummaries, convertRawPercent, remainingChildAllocation, CLASS_REMARK_OPTIONS, normalizeRemark, gradeRemarkExportCode, findEquivalentBand, isNumericGradeSuppressedRemark } from "@/lib/grades";
+import { calculateCategoryPercent, calculateFinal, calculateGradeBreakdown, calculateCategoryHierarchySummaries, convertRawPercent, remainingChildAllocation, expectedChildAllocation, CLASS_REMARK_OPTIONS, normalizeRemark, gradeRemarkExportCode, findEquivalentBand, isNumericGradeSuppressedRemark } from "@/lib/grades";
 import { classWorkspaceHref, resolveClassRoute, parseClassWorkspaceQuery, type ClassSection } from "@/lib/class-navigation";
 import { todayManila } from "@/lib/tenant-operations";
 import { classExportFilename, classExportFilenameBase } from "@/lib/export-filename";
@@ -2832,13 +2832,13 @@ export default function Portal({ user, initialPage = "overview", initialClassId 
       const siblings = detail.categories.filter(category => (category.parentId ?? "root") === key);
       const parent = key === "root" ? null : detail.categories.find(category => category.id === key);
       const total = siblings.reduce((sum, category) => sum + category.weight, 0);
-      return { label: parent ? parent.name + " subcategories" : "Overall course components", total, expected: parent?.weight ?? 100 };
+      return { label: parent ? parent.name + " subcategories" : "Overall course components", total, expected: expectedChildAllocation(parent?.id ?? null, detail.categories) };
     });
   }, [detail]);
   const submissionProblems = useMemo(() => {
     if (!detail) return [];
     const problems: string[] = [];
-    if (weightGroups.some(group => Math.abs(group.total - group.expected) > 0.01)) problems.push("Top-level course groups must total 100%. Each subcategory group must exactly use its parent’s allocation budget.");
+    if (weightGroups.some(group => Math.abs(group.total - group.expected) > 0.01)) problems.push("Top-level course groups must total 100%. A root category's immediate children must total 100%; deeper subcategory groups must total their parent's allocation.");
     const leaves = leafCategories(detail.categories);
     const emptyCategories = leaves.filter(category => category.weight > 0 && !detail.assessments.some(item => item.categoryId === category.id));
     if (emptyCategories.length) problems.push(`${emptyCategories.length} weighted category/categories have no assessment items.`);
@@ -2866,7 +2866,7 @@ export default function Portal({ user, initialPage = "overview", initialClassId 
   const renderCategoryForm = (parent: Category | null): ReactNode => <form className="category-create-form category-path-form" onSubmit={addCategory}>
     <div><label className="form-label">{parent ? "Subcategory name" : "Course group name"}</label><input className="form-control" value={categoryName} onChange={e=>setCategoryName(e.target.value)} placeholder={parent ? "e.g. Midterm Exam, Final Exam" : "e.g. Lecture, Laboratory"} required maxLength={80}/></div>
     <div><label className="form-label">Parent category</label><div className="form-control bg-body-secondary">{parent ? categoryPath(parent, detail?.categories || []) : "Top level · course allocation"}</div></div>
-    <div><label className="form-label">{parent ? `Weight within ${parent.name} (%)` : "Weight of course (%)"}</label><div className="input-group"><input className="form-control" type="number" min="0" max={remainingWeight(parent?.id || null)} step="0.5" placeholder={String(remainingWeight(parent?.id || null))} value={categoryWeight} onChange={e=>setCategoryWeight(e.target.value)} required/><span className="input-group-text">%</span></div><small className="muted">Allocated: {detail?.categories.filter(item => (item.parentId ?? null) === (parent?.id ?? null)).reduce((sum, item) => sum + item.weight, 0).toFixed(2)}/{parent?.weight ?? 100}%. Top-level course groups total 100%; subcategories must total exactly their parent’s weight. Adding saves any unsaved edits to existing grading categories.</small></div>
+    <div><label className="form-label">{parent ? `Weight within ${parent.name} (%)` : "Weight of course (%)"}</label><div className="input-group"><input className="form-control" type="number" min="0" max={remainingWeight(parent?.id || null)} step="0.5" placeholder={String(remainingWeight(parent?.id || null))} value={categoryWeight} onChange={e=>setCategoryWeight(e.target.value)} required/><span className="input-group-text">%</span></div><small className="muted">Allocated: {detail?.categories.filter(item => (item.parentId ?? null) === (parent?.id ?? null)).reduce((sum, item) => sum + item.weight, 0).toFixed(2)}/{expectedChildAllocation(parent?.id ?? null, detail?.categories ?? [])}%. Top-level course groups and each root category's immediate children total 100%; deeper subcategories total their parent's configured allocation. Adding saves any unsaved edits to existing grading categories.</small></div>
     <div className="category-path-actions"><button type="button" className="btn btn-outline-secondary btn-sm" onClick={()=>setCategoryOpen(false)}>Cancel</button><button className="btn btn-primary btn-sm" disabled={busy||remainingWeight(parent?.id||null)<=0||Number(categoryWeight)>remainingWeight(parent?.id||null)}>Add to parent</button></div>
   </form>;
   const renderCategoryBranch = (category: Category, depth = 0): ReactNode => {
