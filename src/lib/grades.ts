@@ -388,10 +388,10 @@ export function calculateGradeBreakdown(categories: GradeCalculationCategory[]) 
     const nextAncestors = new Set(ancestors);
     nextAncestors.add(categoryId);
     const recordedChildren = children.map(child => ({ child, raw: rawFor(child.id, nextAncestors) }))
-      .filter((item): item is { child: typeof children[number]; raw: number } => item.raw !== null);
+      .filter(item => item.raw !== null);
     const totalWeight = recordedChildren.reduce((sum, item) => sum + item.child.weight, 0);
     const value = totalWeight > 0
-      ? roundPercent(recordedChildren.reduce((sum, item) => sum + item.raw * item.child.weight, 0) / totalWeight)
+      ? roundPercent(recordedChildren.reduce((sum, item) => sum + (item.raw ?? 0) * item.child.weight, 0) / totalWeight)
       : null;
     rawCache.set(categoryId, value);
     return value;
