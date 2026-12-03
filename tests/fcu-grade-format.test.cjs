@@ -1142,15 +1142,16 @@ test("Edit Components displays absolute allocations within each immediate parent
   assert.match(source, /percentage: Number\(localCategoryWeight\(category, categories\)\.toFixed\(2\)\)/);
   assert.ok(source.includes("localCategoryWeight(category, detail.categories).toFixed(2)"), "the grading setup displays the configured absolute category weight");
   assert.doesNotMatch(source.slice(source.indexOf("Add category or subcategory from Grading Setup")), /effectiveCategoryWeight/);
-});test("absolute parent budgeting is enforced by the API and migrated without changing equivalent bases", () => {
+});test("root-scale absolute allocation is enforced by the API and restores legacy-scaled weights without changing equivalent bases", () => {
   const route = fs.readFileSync("src/app/api/teacher/subjects/[subjectId]/route.ts", "utf8");
-  assert.doesNotMatch(route, /normalizeLegacyCategoryWeights/, "API reads and saves absolute category weights without silent normalization");
-  assert.ok(route.includes('Subcategory allocations total ${total.toFixed(2)}%, but must equal the parent weight of ${expected}%.'));
+  assert.doesNotMatch(route, /normalizeLegacyCategoryWeights/, "API reads and saves configured category weights without silent normalization");
+  assert.ok(route.includes('Children of ${parent.name} total ${total.toFixed(2)}%, but must equal 100% of its internal allocation scale.'));
+  assert.ok(route.includes('Subcategory allocations total ${total.toFixed(2)}%, but must equal the parent allocation of ${expected}%.'));
   assert.ok(route.includes('Top-level course groups total ${total.toFixed(2)}%, but must equal 100%.'));
-  const migration = fs.readFileSync("prisma/migrations/20261203000100_absolute_parent_budgeting/migration.sql", "utf8");
-  assert.match(migration, /WITH RECURSIVE absolute_budgets/);
-  assert.match(migration, /parent\.budget_weight \/ sibling_totals\.total_weight/);
-  assert.match(migration, /SET weight = absolute_budgets\.budget_weight/);
+  const migration = fs.readFileSync("prisma/migrations/20261204000100_root_scale_absolute_allocations/migration.sql", "utf8");
+  assert.match(migration, /WITH RECURSIVE category_roots/);
+  assert.match(migration, /category\.weight::numeric \* 100 \/ category_roots\.root_weight/);
+  assert.match(migration, /category\.parentId" IS NOT NULL/);
   assert.doesNotMatch(migration, /SET\s+"?conversionBase/i, "existing equivalent bases are not migrated");
 });
 
