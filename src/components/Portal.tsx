@@ -34,7 +34,7 @@ const StudentActivities = dynamic(() => import("./ClassActivities").then(module 
 const ClassChatsHub = dynamic(() => import("./ClassChatsHub"));
 const TeacherClassAnnouncements = dynamic(() => import("./SagaAnnouncements").then(module => module.TeacherClassAnnouncements));
 const StudentAnnouncements = dynamic(() => import("./SagaAnnouncements").then(module => module.StudentAnnouncements));
-import { calculateCategoryPercent, calculateFinal, calculateGradeBreakdown, calculateCategoryHierarchySummaries, convertRawPercent, remainingChildAllocation, expectedChildAllocation, CLASS_REMARK_OPTIONS, normalizeRemark, gradeRemarkExportCode, findEquivalentBand, isNumericGradeSuppressedRemark } from "@/lib/grades";
+import { calculateCategoryPercent, calculateFinal, calculateGradeBreakdown, calculateCategoryHierarchySummaries, convertRawPercent, remainingChildAllocation, CLASS_REMARK_OPTIONS, normalizeRemark, gradeRemarkExportCode, findEquivalentBand, isNumericGradeSuppressedRemark } from "@/lib/grades";
 import { classWorkspaceHref, resolveClassRoute, parseClassWorkspaceQuery, type ClassSection } from "@/lib/class-navigation";
 import { todayManila } from "@/lib/tenant-operations";
 import { classExportFilename, classExportFilenameBase } from "@/lib/export-filename";
