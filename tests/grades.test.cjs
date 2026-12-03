@@ -152,6 +152,39 @@ test("Major Exam 50% accepts Midterm 20% plus Final 30% and applies the inherite
   );
 });
 
+test("Final Design 50% allocates Design 20% and Program Flow 30% directly to the course", () => {
+  const categories = [
+    cat("final-design", null, 50, [], 70),
+    cat("design", "final-design", 20, [scored(80)]),
+    cat("program-flow", "final-design", 30, [scored(70)]),
+    cat("other-course-component", null, 50, [scored(80)], 70)
+  ];
+
+  assert.equal(expectedChildAllocation(null, categories), 100);
+  assert.equal(expectedChildAllocation("final-design", categories), 50);
+  assert.equal(remainingChildAllocation("final-design", categories), 0);
+  assert.equal(firstOverallocatedCategoryGroup(categories), null);
+
+  const breakdown = calculateGradeBreakdown(categories);
+  const design = breakdown.items.find(item => item.categoryId === "design");
+  const programFlow = breakdown.items.find(item => item.categoryId === "program-flow");
+  assert.equal(design.courseWeight, 20);
+  assert.equal(programFlow.courseWeight, 30);
+  assert.equal(design.percent, 86);
+  assert.equal(programFlow.percent, 79);
+  assert.equal(design.earnedCourse, 17.2);
+  assert.equal(programFlow.earnedCourse, 23.7);
+  assert.equal(breakdown.domains.find(item => item.categoryId === "final-design").rawEquivalentPercent, 81.8);
+  assert.equal(breakdown.domains.find(item => item.categoryId === "final-design").parentWeightedScore, 40.9);
+  assert.equal(breakdown.rawTotalPercent, 83.9);
+
+  const summaries = calculateCategoryHierarchySummaries(categories, breakdown);
+  const byId = new Map(summaries.map(item => [item.categoryId, item]));
+  assert.equal(byId.get("design").weightedEquivalent, 17.2);
+  assert.equal(byId.get("program-flow").weightedEquivalent, 23.7);
+  assert.equal(byId.get("final-design").weightedEquivalent, 40.9);
+});
+
 test("three-level course-point allocations total the direct parent at every level", () => {
   const categories = [
     cat("lecture", null, 60),
