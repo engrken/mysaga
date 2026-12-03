@@ -1846,7 +1846,12 @@ export default function Portal({ user, initialPage = "overview", initialClassId 
     await run(async () => { const result = await api(`/api/teacher/subjects/${detail.id}/attendance`, { method: "POST", body: JSON.stringify({ date: attendanceDate, categoryId: leafCategories(detail.categories).find(item => item.name.toLocaleLowerCase().includes("attendance"))?.id, reason: attendanceReason.trim() || undefined, attendanceType }) }); setDetail(current => current ? { ...current, assessments: [...current.assessments, result.assessment], enrollments: current.enrollments.map(enrollment => ({ ...enrollment, scores: [...enrollment.scores, { assessmentId: result.assessment.id, points: null, remark: "PRESENT" }] })) } : current); setAttendanceOpen(false); }, "Attendance day added. Record each student as present, absent, or excused.");
   }
   async function saveWeights() {
-    if (!detail) return; await run(async () => { await api(`/api/teacher/subjects/${detail.id}`, { method: "PATCH", body: JSON.stringify({ categories: detail.categories }) }); }, "Grading weights saved.");
+    if (!detail) return;
+    const subjectId = detail.id;
+    await run(async () => {
+      await api(`/api/teacher/subjects/${subjectId}`, { method: "PATCH", body: JSON.stringify({ categories: detail.categories }) });
+      await loadDetail(subjectId);
+    }, "Grading allocations saved and normalized within each immediate parent.");
   }
   async function addCategory(e: FormEvent<HTMLFormElement>) {
     e.preventDefault(); if (!detail) return;
