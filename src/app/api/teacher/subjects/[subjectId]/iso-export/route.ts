@@ -238,7 +238,7 @@ export async function POST(request: Request, context: Context) {
       const score = scoresByAssessment.get(item.id);
       return score?.points ?? score?.remark ?? "";
     });
-    const components = parsed.data.componentNames.flatMap(name => {
+    const components = parsed.data.componentNames.flatMap<string | number>(name => {
       if (suppressNumericGrade) return ["", ""];
       const summary = isoComponentSummary(name, subject.categories, hierarchySummaries);
       return [summary.raw, summary.equivalent];
