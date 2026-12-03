@@ -1138,10 +1138,22 @@ test("Edit Components displays absolute allocations within each immediate parent
   assert.ok(source.includes("total: allocated, expected: parent?.weight ?? 100"), "each child group is compared against its parent's absolute allocation budget");
   assert.ok(source.includes("Current: {group.total.toFixed(2)}% / {group.expected.toFixed(2)}%"), "the allocation indicator displays current and parent budget");
   assert.ok(source.includes("allocation incomplete") && source.includes("✓ complete"), "the allocation indicator shows incomplete and complete states");
-  assert.match(source, /percentage: Number\\(localCategoryWeight\\(category, categories\\)\\.toFixed\\(2\\)\\)/);
-  assert.match(source, /localCategoryWeight\\(category, categories\\)\\.toFixed\\(2\\)\\}%/);
+  assert.match(source, /percentage: Number\(localCategoryWeight\(category, categories\)\.toFixed\\(2\\)\\)/);
+  assert.match(source, /localCategoryWeight\(category, categories\)\.toFixed\\(2\\)\\}%/);
   assert.doesNotMatch(source.slice(source.indexOf("Add category or subcategory from Grading Setup")), /effectiveCategoryWeight/);
-});test("Edit Components category picker includes parents and every eligible nested descendant", () => {
+});test("absolute parent budgeting is enforced by the API and migrated without changing equivalent bases", () => {
+  const route = fs.readFileSync("src/app/api/teacher/subjects/[subjectId]/route.ts", "utf8");
+  assert.doesNotMatch(route, /normalizeLegacyCategoryWeights/, "API reads and saves absolute category weights without silent normalization");
+  assert.match(route, /Subcategory allocations total \\$\{total\.toFixed\(2\)\}%, but must equal the parent weight of \\$\{expected\}%/);
+  assert.match(route, /Top-level course groups total \\$\{total\.toFixed\(2\)\}%, but must equal 100%/);
+  const migration = fs.readFileSync("prisma/migrations/20261203000100_absolute_parent_budgeting/migration.sql", "utf8");
+  assert.match(migration, /WITH RECURSIVE absolute_budgets/);
+  assert.match(migration, /parent\.budget_weight \/ sibling_totals\.total_weight/);
+  assert.match(migration, /SET weight = absolute_budgets\.budget_weight/);
+  assert.doesNotMatch(migration, /conversionBase|conversion_base/i, "existing equivalent bases are not migrated");
+});
+
+test("Edit Components category picker includes parents and every eligible nested descendant", () => {
   const start = source.indexOf("function categoryHasGradingAssessments(");
   const end = source.indexOf("\nfunction rootCategory", start);
   assert.ok(start > 0 && end > start, "recursive category assessment helper is present");
