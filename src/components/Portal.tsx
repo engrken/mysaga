@@ -430,21 +430,6 @@ function gradeSheetAttendancePercent(detail: Detail, enrollment: Enrollment, cat
     }))
   });
 }
-function gradeSheetComponentPercent(detail: Detail, enrollment: Enrollment, component: GradeSheetComponent) {
-  const category = detail.categories.find(item =>
-    categoryPath(item, detail.categories).trim().toLocaleLowerCase() === component.name.trim().toLocaleLowerCase()
-  );
-  if (!category) return null;
-  if (!category.parentId) {
-    return gradeSheetRootDomainSummary(detail, enrollment, category)?.rawEquivalentPercent ?? null;
-  }
-  const breakdown = gradeSheetEnrollmentBreakdown(detail, enrollment);
-  return calculateCategoryHierarchySummaries(
-    detail.categories.map(item => ({ id: item.id, parentId: item.parentId, weight: item.weight })),
-    breakdown
-  ).find(item => item.categoryId === category.id)?.rawEquivalentPercent ?? null;
-}
-
 
 function normalizeGradeRemark(remark: string | null | undefined) {
   return normalizeRemark(remark);
@@ -529,12 +514,13 @@ function gradeSheetComponentSummary(detail: Detail, enrollment: Enrollment, comp
       parentWeightedScore: domain?.parentWeightedScore ?? null
     };
   }
-  const rawEquivalentPercent = gradeSheetComponentPercent(detail, enrollment, component);
+  const summary = calculateCategoryHierarchySummaries(
+    detail.categories.map(item => ({ id: item.id, parentId: item.parentId, weight: item.weight })),
+    gradeSheetEnrollmentBreakdown(detail, enrollment)
+  ).find(item => item.categoryId === category.id);
   return {
-    rawEquivalentPercent,
-    parentWeightedScore: rawEquivalentPercent === null
-      ? null
-      : Number((rawEquivalentPercent * component.percentage / 100).toFixed(2))
+    rawEquivalentPercent: summary?.rawEquivalentPercent ?? null,
+    parentWeightedScore: summary?.weightedEquivalent ?? null
   };
 }
 function gradeSheetComponentRawLabel(detail: Detail, component: GradeSheetComponent) {
