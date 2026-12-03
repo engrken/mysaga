@@ -1841,7 +1841,6 @@ export default function Portal({ user, initialPage = "overview", initialClassId 
   }
   async function addCategory(e: FormEvent<HTMLFormElement>) {
     e.preventDefault(); if (!detail) return;
-    const parent = detail.categories.find(item => item.id === categoryParent);
     const weight = Number(categoryWeight);
     await run(async () => { const result = await api(`/api/teacher/subjects/${detail.id}`, { method: "POST", body: JSON.stringify({ category: { name: categoryName, parentId: categoryParent || null, weight }, existingCategories: detail.categories }) }); setDetail(current => current ? { ...current, categories: [...current.categories, result.category] } : current); setCategoryName(""); setCategoryParent(""); setCategoryWeight("0"); setCategoryOpen(false); }, "Category added under its parent. Review the allocation, then save the grading path.");
   }
