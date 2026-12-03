@@ -40,7 +40,7 @@ async function generate(categories, enrollments, components, gradeBands = [{ min
     weightedCategoryPercent: (enrollment, category) => enrollment.equivalents[category.id] ?? null,
     gradeSheetAttendancePercent: (detail, enrollment, categoryId) => enrollment.attendancePercent?.[categoryId] ?? null,
     gradeSheetEnrollmentBreakdown: (detail, enrollment) => ({ rawTotalPercent: enrollment.rawTotalPercent ?? enrollment.finalPercent }),
-    gradeSheetComponentHeaderLabel: name => String(name).split(/\\s+\\/\\s+/).map(segment => segment.trim()).filter(Boolean).at(-1) || String(name).trim(),
+    gradeSheetComponentHeaderLabel: name => String(name).split(" / ").map(segment => segment.trim()).filter(Boolean).at(-1) || String(name).trim(),
     gradeSheetComponentSummary: (detail, enrollment, component) => {
       const category = detail.categories.find(item => item.name.trim().toLocaleLowerCase() === component.name.trim().toLocaleLowerCase());
       const rawEquivalentPercent = category?.name.toLocaleLowerCase().includes("attendance")
