@@ -186,7 +186,7 @@ class FcuIsoExportTests(unittest.TestCase):
         self.assertEqual(sheet["G11"].value, "FINAL GRADE")
         self.assertEqual(sheet["H11"].value, "REMARKS")
         self.assertTrue(sheet["C11"].alignment.wrap_text)
-        self.assertEqual(sheet.row_dimensions[11].height, 30)
+        self.assertEqual(sheet.row_dimensions[11].height, 26)
         self.assertEqual(sheet["A12"].value, 1)
         self.assertEqual(sheet["B12"].value, "Sample Student")
         self.assertEqual(sheet["C12"].value, 45)
@@ -291,6 +291,26 @@ class FcuIsoExportTests(unittest.TestCase):
             _short_assessment_header("Lecture / Quizzes/Assignments · Quiz 1 (Max 20)"),
             "Quiz 1 (20)",
         )
+        self.assertEqual(
+            _short_assessment_header("Laboratory / EXAM · TOTAL RAW (%)"),
+            "EXAM · TOTAL RAW (%)",
+        )
+        self.assertEqual(
+            _short_assessment_header("Laboratory / EXAM · EQUIVALENT (%)"),
+            "EXAM · EQUIVALENT (%)",
+        )
+
+    def test_exported_component_headings_omit_parent_category_and_use_compact_header_height(self):
+        payload = dict(self.payload)
+        payload["headers"] = list(self.payload["headers"]) + [
+            "Laboratory / EXAM · TOTAL RAW (%)",
+            "Laboratory / EXAM · EQUIVALENT (%)",
+        ]
+        payload["rows"] = [list(self.payload["rows"][0]) + [0.7134, 0.3567]]
+        sheet = load_workbook(BytesIO(build_iso_workbook(payload))).active
+        self.assertEqual(sheet["I11"].value, "EXAM · TOTAL RAW (%)")
+        self.assertEqual(sheet["J11"].value, "EXAM · EQUIVALENT (%)")
+        self.assertEqual(sheet.row_dimensions[11].height, 26)
 
     def test_migration_slug_is_never_written_as_the_human_readable_section_name(self):
         payload = dict(self.payload)
