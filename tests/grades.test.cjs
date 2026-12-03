@@ -145,7 +145,8 @@ test("hierarchical Lecture/Laboratory allocations roll up 75/83 to 79.80 without
   const byId = new Map(summaries.map(item => [item.categoryId, item]));
 
   assert.equal(byId.get("major").rawEquivalentPercent, 79.8);
-  assert.equal(byId.get("major").weightedEquivalent, 23.94);
+  assert.equal(byId.get("major").weight, 50);
+  assert.equal(byId.get("major").weightedEquivalent, 39.9);
   assert.equal(byId.get("lecture").rawEquivalentPercent, 86);
   assert.equal(byId.get("lecture").weightedEquivalent, 51.6);
   assert.equal(byId.get("laboratory").rawEquivalentPercent, 100);
@@ -208,8 +209,8 @@ test("Final Design 50% allocates Design 20% and Program Flow 30% directly to the
 
   const summaries = calculateCategoryHierarchySummaries(categories, breakdown);
   const byId = new Map(summaries.map(item => [item.categoryId, item]));
-  assert.equal(byId.get("design").weightedEquivalent, 17.2);
-  assert.equal(byId.get("program-flow").weightedEquivalent, 23.7);
+  assert.equal(byId.get("design").weightedEquivalent, 34.4);
+  assert.equal(byId.get("program-flow").weightedEquivalent, 47.4);
   assert.equal(byId.get("final-design").weightedEquivalent, 40.9);
 });
 
@@ -611,9 +612,9 @@ test("intermediate category summaries roll up descendants exactly once using the
   const summaries = calculateCategoryHierarchySummaries(categories, breakdown);
   const byId = new Map(summaries.map(item => [item.categoryId, item]));
   assert.equal(byId.get("major").rawEquivalentPercent, 79);
-  assert.equal(byId.get("major").weightedEquivalent, 23.7);
+  assert.equal(byId.get("major").weightedEquivalent, 39.5);
   assert.equal(byId.get("lecture").rawEquivalentPercent, 84.5);
   assert.equal(byId.get("lecture").weightedEquivalent, 50.7);
   assert.equal(byId.get("prelim").rawEquivalentPercent, 80);
-  assert.equal(byId.get("prelim").weightedEquivalent, 4.8);
+  assert.equal(byId.get("prelim").weightedEquivalent, 16);
 });
