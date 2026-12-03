@@ -538,9 +538,7 @@ export async function PATCH(request: Request, context: Context) {
         const parent = parentId ? byId.get(parentId) : null;
         const message = !parentId
           ? `Top-level course groups total ${total.toFixed(2)}%, but must equal 100%.`
-          : parent?.parentId == null
-            ? `Children of ${parent?.name ?? "Parent"} total ${total.toFixed(2)}%, but must equal 100% of its internal allocation scale.`
-            : `Subcategory allocations total ${total.toFixed(2)}%, but must equal the parent allocation of ${expected}%.`;
+          : `Children of ${parent?.name ?? "Parent"} total ${total.toFixed(2)}%, but must equal its configured allocation of ${expected}%.`;
         return NextResponse.json({ error: message }, { status: 400 });
       }
     }
