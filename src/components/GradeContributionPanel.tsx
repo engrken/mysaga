@@ -47,16 +47,6 @@ export default function GradeContributionPanel({ categories, assessments, scores
     }
     return names.join(" / ");
   };
-  const rootFor = (category: GradeCategory) => {
-    let root = category;
-    const visited = new Set([root.id]);
-    while (root.parentId && byId.has(root.parentId) && !visited.has(root.parentId)) {
-      root = byId.get(root.parentId)!;
-      visited.add(root.id);
-    }
-    return root;
-  };
-
   return <div className="earned-course-summary">
     <div className="earned-course-title">
       <strong>Earned course weight</strong>
@@ -67,7 +57,7 @@ export default function GradeContributionPanel({ categories, assessments, scores
         const summary = summaryById.get(category.id);
         const item = itemById.get(category.id);
         if (!summary || summary.weight <= 0) return null;
-        const root = rootFor(category);
+        const allocationParent = category.parentId ? byId.get(category.parentId) : undefined;
         const categoryAssessments = assessments.filter(assessment => assessment.categoryId === category.id);
         const conversionBase = category.parentId ? byId.get(category.parentId)?.conversionBase ?? category.conversionBase : category.conversionBase;
         const componentBreakdown = categoryAssessments.length ? calculateAssessmentBreakdown({
@@ -83,7 +73,7 @@ export default function GradeContributionPanel({ categories, assessments, scores
         return <div className="earned-course-item" key={category.id} title={item ? `${item.recordedItems} recorded · ${item.pendingItems} pending · ${item.excusedItems} excused` : category.name}>
           <span className="earned-course-name">{pathFor(category)}</span>
           <b>Total Raw: {summary.rawEquivalentPercent === null ? "—" : summary.rawEquivalentPercent.toFixed(2) + "%"} · Equivalent: {summary.weightedEquivalent === null ? "—" : summary.weightedEquivalent.toFixed(2) + "%"}</b>
-          <small>{summary.weightedEquivalent === null ? "—" : summary.weightedEquivalent.toFixed(2)} / {summary.weight.toFixed(2)}% of {category.parentId ? root.name : "course"}</small>
+          <small>{summary.weightedEquivalent === null ? "—" : summary.weightedEquivalent.toFixed(2)} / {summary.weight.toFixed(2)}% of {allocationParent?.name ?? "course"}</small>
           {componentBreakdown.length > 0 && <div className="earned-course-components">
             <small><b>Components</b></small>
             {componentBreakdown.map((component, componentIndex) => {
