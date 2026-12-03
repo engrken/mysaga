@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.26.0-beta.10",
+    "date": "2026-12-03",
+    "kind": "fix",
+    "deploymentBuildId": null,
+    "changes": [
+      "Require overall course groups to total 100.00% and every subcategory group to total its immediate parent’s configured weight.",
+      "Display effective course contribution using each subcategory’s direct course-point allocation, without multiplying by its parent weight a second time.",
+      "Align teacher grading, grade calculations, student views, Quick Check, and grading exports with the same parent-weighted allocation model while preserving legacy grading results."
+    ]
+  },
+  {
     "version": "0.26.0-beta.8",
     "date": "2026-12-03",
     "kind": "fix",
