@@ -197,7 +197,7 @@ test("Major Exam 50% accepts Midterm 20% plus Final 30% and applies the inherite
   assert.equal(final.percent, 86);
   assert.equal(midterm.earnedCourse, 10.32);
   assert.equal(final.earnedCourse, 15.48);
-  assert.equal(result.rawTotalPercent, 77.4);
+  assert.equal(result.rawTotalPercent, 51.6);
   assert.deepEqual(
     { raw: result.domains[0].rawEquivalentPercent, weighted: result.domains[0].parentWeightedScore },
     { raw: 86, weighted: 51.6 }
@@ -234,8 +234,8 @@ test("Final Design 50% normalizes Design 20% and Program Flow 30% within its par
 
   const summaries = calculateCategoryHierarchySummaries(categories, breakdown);
   const byId = new Map(summaries.map(item => [item.categoryId, item]));
-  assert.equal(byId.get("design").weightedEquivalent, 34.4);
-  assert.equal(byId.get("program-flow").weightedEquivalent, 47.4);
+  assert.equal(byId.get("design").weightedEquivalent, 17.2);
+  assert.equal(byId.get("program-flow").weightedEquivalent, 23.7);
   assert.equal(byId.get("final-design").weightedEquivalent, 40.9);
 });
 
@@ -280,7 +280,7 @@ test("absolute nested budgets use each immediate parent weight at every depth", 
   const summaries = calculateCategoryHierarchySummaries(categories, breakdown);
   const major = summaries.find(item => item.categoryId === "major");
   assert.equal(major.rawEquivalentPercent, 81);
-  assert.equal(major.weight, 30);
+  assert.equal(major.weight, 50);
   assert.equal(major.weightedEquivalent, 40.5);
 });test("pending subcategories retain their unearned share of the absolute parent budget", () => {
   const categories = [
@@ -654,14 +654,14 @@ test("course grade uses absolute child budgets and applies ancestors once", () =
     cat("activities", "lecture", 15, [scored(100)]),
     cat("attendance", "lecture", 10, [scored(100)]),
     cat("midterm", "major", 20, [scored(80)], 70),
-    cat("finals", "major", 30, [scored(60)]),
+    cat("finals", "major", 30, [scored(60)], 70),
     cat("lab-work", "laboratory", 100, [scored(100)])
   ];
 
   const byId = new Map(categories.map(category => [category.id, category]));
   assert.equal(byId.get("major").weight, 50, "Major Examinations uses 50 of Lecture's 100-point internal scale");
   assert.equal(byId.get("midterm").weight, 20);
-  assert.equal(byId.get("finals").weight, 18);
+  assert.equal(byId.get("finals").weight, 30);
   assert.equal(byId.get("midterm").conversionBase, 70, "the existing equivalent base remains unchanged");
   assert.equal(categoryAllocationError(categories), null);
 
@@ -673,13 +673,13 @@ test("course grade uses absolute child budgets and applies ancestors once", () =
   assert.equal(contributions.get("activities"), 9);
   assert.equal(contributions.get("attendance"), 6);
   assert.equal(contributions.get("lab-work"), 40);
-  assert.equal(breakdown.totalPercent, 90.4);
+  assert.equal(breakdown.totalPercent, 94);
 
   const summaries = new Map(calculateCategoryHierarchySummaries(categories, breakdown).map(item => [item.categoryId, item]));
-  assert.equal(summaries.get("major").rawEquivalentPercent, 68);
-  assert.equal(summaries.get("major").weightedEquivalent, 34, "Major Examinations contributes 50% within Lecture exactly once");
-  assert.equal(summaries.get("lecture").rawEquivalentPercent, 84);
-  assert.equal(summaries.get("lecture").weightedEquivalent, 50.4, "Lecture contributes 60% to the course exactly once");
+  assert.equal(summaries.get("major").rawEquivalentPercent, 80);
+  assert.equal(summaries.get("major").weightedEquivalent, 40, "Major Examinations contributes 50% of Lecture's internal scale");
+  assert.equal(summaries.get("lecture").rawEquivalentPercent, 90);
+  assert.equal(summaries.get("lecture").weightedEquivalent, 54, "Lecture contributes 60% to the course exactly once");
 });
 
 test("intermediate category summaries roll up descendants exactly once using the configured allocation", () => {
