@@ -61,6 +61,14 @@ async function generate(categories, enrollments, components, gradeBands = [{ min
           : Number((rawEquivalentPercent * component.percentage / 100).toFixed(2))
       };
     },
+    gradeRemarkExportCode: remark => {
+      const value = String(remark ?? "").trim().toUpperCase();
+      if (value === "DROPPED") return "DRP";
+      if (value === "FAILED" || value === "FAIL" || value === "NOT PASSED") return "FAIL";
+      if (value === "INCOMPLETE") return "INC";
+      if (value === "PASS") return "PASSED";
+      return value;
+    },
     findEquivalentBand: (percent, bands) => {
       if (percent === null) return null;
       const rounded = Math.round((percent + Number.EPSILON) * 10) / 10;
