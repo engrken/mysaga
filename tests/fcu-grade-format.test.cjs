@@ -1145,7 +1145,7 @@ test("Edit Components displays absolute allocations within each immediate parent
 });test("root-scale absolute allocation is enforced by the API and restores legacy-scaled weights without changing equivalent bases", () => {
   const route = fs.readFileSync("src/app/api/teacher/subjects/[subjectId]/route.ts", "utf8");
   assert.doesNotMatch(route, /normalizeLegacyCategoryWeights/, "API reads and saves configured category weights without silent normalization");
-  assert.ok(route.includes('Children of ${parent.name} total ${total.toFixed(2)}%, but must equal 100% of its internal allocation scale.'));
+  assert.ok(route.includes('Children of ${parent?.name ?? "Parent"} total ${total.toFixed(2)}%, but must equal 100% of its internal allocation scale.'));
   assert.ok(route.includes('Subcategory allocations total ${total.toFixed(2)}%, but must equal the parent allocation of ${expected}%.'));
   assert.ok(route.includes('Top-level course groups total ${total.toFixed(2)}%, but must equal 100%.'));
   const migration = fs.readFileSync("prisma/migrations/20261204000100_root_scale_absolute_allocations/migration.sql", "utf8");
