@@ -254,7 +254,7 @@ test("FCU final-grade export uses the exact configured components and their weig
 test("Generic Final Grades workbook shows only the leaf category name in component headings", async () => {
   const categories = [
     { id: "laboratory", parentId: null, name: "Laboratory", weight: 40, conversionBase: 50 },
-    { id: "exam", parentId: "laboratory", name: "EXAM", weight: 100, conversionBase: 50 }
+    { id: "exam", parentId: "laboratory", name: "EXAM", weight: 40, conversionBase: 50 }
   ];
   const components = [{ name: "Laboratory / EXAM", percentage: 40 }];
   const files = await generate(categories, [
@@ -531,7 +531,7 @@ test("Attendance component calculates its own session percentage and weighted co
   const detail = {
     categories: [
       { id: "attendance", parentId: null, name: "Attendance", weight: 20, conversionBase: 100 },
-      { id: "sessions", parentId: "attendance", name: "Sessions", weight: 100, conversionBase: 100 },
+      { id: "sessions", parentId: "attendance", name: "Sessions", weight: 20, conversionBase: 100 },
       { id: "other-attendance", parentId: null, name: "Attendance Lab", weight: 10, conversionBase: 100 }
     ],
     assessments: [
@@ -1107,7 +1107,7 @@ test("Final Grades exposes a universal ISO export format picker and includes nes
   assert.ok(source.includes("calculateCategoryHierarchySummaries"), "nested component totals use the shared category hierarchy calculator");
 });
 
-test("Edit Components displays normalized allocations within each immediate parent", () => {
+test("Edit Components displays absolute allocations within each immediate parent", () => {
   const start = source.indexOf("function localCategoryWeight(");
   const end = source.indexOf("\nexport default function Portal", start);
   assert.ok(start > 0 && end > start, "category weight helpers are present");
@@ -1125,22 +1125,33 @@ test("Edit Components displays normalized allocations within each immediate pare
   ];
 
   assert.equal(context.localCategoryWeight(categories[0], categories), 60);
-  assert.equal(context.localCategoryWeight(categories[1], categories), 50);
-  assert.equal(context.localCategoryWeight(categories[2], categories), 40);
-  assert.equal(context.localCategoryWeight(categories[3], categories), 60);
+  assert.equal(context.localCategoryWeight(categories[1], categories), 30);
+  assert.equal(context.localCategoryWeight(categories[2], categories), 12);
+  assert.equal(context.localCategoryWeight(categories[3], categories), 18);
   assert.equal(context.categoryWeightLabel(categories[0], categories), "60.00% of course");
-  assert.equal(context.categoryWeightLabel(categories[1], categories), "50.00% allocation within Lecture");
-  assert.equal(context.categoryWeightLabel(categories[2], categories), "40.00% allocation within Major Examinations");
-  assert.equal(context.categoryWeightLabel(categories[3], categories), "60.00% allocation within Major Examinations");
+  assert.equal(context.categoryWeightLabel(categories[1], categories), "30.00% allocated within Lecture");
+  assert.equal(context.categoryWeightLabel(categories[2], categories), "12.00% allocated within Major Examinations");
+  assert.equal(context.categoryWeightLabel(categories[3], categories), "18.00% allocated within Major Examinations");
   assert.equal(context.effectiveCategoryWeight(categories[2], categories), 12);
   assert.equal(context.effectiveCategoryWeight(categories[3], categories), 18);
   assert.doesNotMatch(source, /className="grading-effective-weight"/, "the category editor must not display a separate effective course contribution column");
-  assert.ok(source.includes("const total = parent && parent.weight > 0 ? allocated / parent.weight * 100 : allocated;") && source.includes("expected: 100"), "every child group is displayed as a normalized percentage of its immediate parent");
-  assert.ok(source.includes("{group.total.toFixed(2)}% / {group.expected.toFixed(2)}%") && source.includes(" · allocation incomplete"), "the allocation banner prints allocated / expected to two decimals");
-
+  assert.ok(source.includes("total, expected: parent?.weight ?? 100"), "each child group is compared against its parent's absolute allocation budget");
+  assert.ok(source.includes("Current: {group.total.toFixed(2)}% / {group.expected.toFixed(2)}%"), "the allocation indicator displays current and parent budget");
+  assert.match(source, /const weight = Number\(categoryWeight\);/, "new child inputs are saved as absolute parent allocations");
+  assert.ok(source.includes("allocation incomplete") && source.includes("✓ complete"), "the allocation indicator shows incomplete and complete states");
   assert.match(source, /percentage: Number\(localCategoryWeight\(category, categories\)\.toFixed\(2\)\)/);
-  assert.match(source, /localCategoryWeight\(category, categories\)\.toFixed\(2\)\}%/);
+  assert.ok(source.includes("localCategoryWeight(category, detail.categories).toFixed(2)"), "the grading setup displays the configured absolute category weight");
   assert.doesNotMatch(source.slice(source.indexOf("Add category or subcategory from Grading Setup")), /effectiveCategoryWeight/);
+});test("absolute parent budgeting is enforced by the API and migrated without changing equivalent bases", () => {
+  const route = fs.readFileSync("src/app/api/teacher/subjects/[subjectId]/route.ts", "utf8");
+  assert.doesNotMatch(route, /normalizeLegacyCategoryWeights/, "API reads and saves absolute category weights without silent normalization");
+  assert.ok(route.includes('Subcategory allocations total ${total.toFixed(2)}%, but must equal the parent weight of ${expected}%.'));
+  assert.ok(route.includes('Top-level course groups total ${total.toFixed(2)}%, but must equal 100%.'));
+  const migration = fs.readFileSync("prisma/migrations/20261203000100_absolute_parent_budgeting/migration.sql", "utf8");
+  assert.match(migration, /WITH RECURSIVE absolute_budgets/);
+  assert.match(migration, /parent\.budget_weight \/ sibling_totals\.total_weight/);
+  assert.match(migration, /SET weight = absolute_budgets\.budget_weight/);
+  assert.doesNotMatch(migration, /SET\s+"?conversionBase/i, "existing equivalent bases are not migrated");
 });
 
 test("Edit Components category picker includes parents and every eligible nested descendant", () => {
@@ -1155,11 +1166,11 @@ test("Edit Components category picker includes parents and every eligible nested
 
   const categories = [
     { id: "lecture", parentId: null, name: "Lecture", weight: 60, conversionBase: 50, sortOrder: 0 },
-    { id: "major-exams", parentId: "lecture", name: "Major Examinations", weight: 50, conversionBase: 50, sortOrder: 0 },
-    { id: "midterm", parentId: "major-exams", name: "Midterm", weight: 20, conversionBase: 50, sortOrder: 0 },
-    { id: "finals", parentId: "major-exams", name: "Finals", weight: 30, conversionBase: 50, sortOrder: 1 },
+    { id: "major-exams", parentId: "lecture", name: "Major Examinations", weight: 30, conversionBase: 50, sortOrder: 0 },
+    { id: "midterm", parentId: "major-exams", name: "Midterm", weight: 12, conversionBase: 50, sortOrder: 0 },
+    { id: "finals", parentId: "major-exams", name: "Finals", weight: 18, conversionBase: 50, sortOrder: 1 },
     { id: "unused", parentId: null, name: "Unused", weight: 10, conversionBase: 50, sortOrder: 1 },
-    { id: "attendance", parentId: "unused", name: "Attendance", weight: 100, conversionBase: 50, sortOrder: 0 }
+    { id: "attendance", parentId: "unused", name: "Attendance", weight: 10, conversionBase: 50, sortOrder: 0 }
   ];
   const assessments = [
     { id: "a-midterm", categoryId: "midterm", title: "Midterm Exam" },
@@ -1213,9 +1224,9 @@ test("printable Collegiate sheet shows each root group's weighted course contrib
   const makeClass = (lectureWeight, labWeight, lectureScore, labScore) => {
     const categories = [
       { id: "lecture", parentId: null, name: "Lecture", weight: lectureWeight, conversionBase: 100, sortOrder: 0 },
-      { id: "lecture-leaf", parentId: "lecture", name: "Lecture Work", weight: 100, conversionBase: 100, sortOrder: 0 },
+      { id: "lecture-leaf", parentId: "lecture", name: "Lecture Work", weight: lectureWeight, conversionBase: 100, sortOrder: 0 },
       { id: "laboratory", parentId: null, name: "Laboratory", weight: labWeight, conversionBase: 100, sortOrder: 1 },
-      { id: "laboratory-leaf", parentId: "laboratory", name: "Laboratory Work", weight: 100, conversionBase: 100, sortOrder: 0 }
+      { id: "laboratory-leaf", parentId: "laboratory", name: "Laboratory Work", weight: labWeight, conversionBase: 100, sortOrder: 0 }
     ];
     const assessments = [
       { id: "lecture-score", categoryId: "lecture-leaf", title: "Lecture Assessment", maxScore: 100, weight: null, dueDate: null },
