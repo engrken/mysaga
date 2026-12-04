@@ -4,7 +4,7 @@ import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { classExportFilename } from "@/lib/export-filename";
-import { sortRosterBySurname } from "@/lib/student-name-sort";
+import { addStudentDisplayNames, sortRosterBySurname } from "@/lib/student-name-sort";
 import { calculateCategoryHierarchySummaries, calculateGradeBreakdown, equivalentFromBands, isNumericGradeSuppressedRemark, gradeRemarkExportCode } from "@/lib/grades";
 
 export const runtime = "nodejs";
@@ -179,7 +179,7 @@ export async function POST(request: Request, context: Context) {
     where: { schoolId: subject.schoolId, studentNumber: { in: studentNumbers, mode: "insensitive" } },
     select: { studentNumber: true, firstName: true, middleName: true, lastName: true }
   }) : [];
-  const orderedEnrollments = sortRosterBySurname(subject.enrollments, directoryNames);
+  const orderedEnrollments = addStudentDisplayNames(sortRosterBySurname(subject.enrollments, directoryNames), directoryNames);
 
   const configuredHeader = readHeaderConfig(teacher);
   if ("error" in configuredHeader) {
@@ -254,7 +254,7 @@ export async function POST(request: Request, context: Context) {
     });
     return [
       index + 1,
-      enrollment.studentName || "",
+      enrollment.displayName || enrollment.studentName || "",
       ...scores,
       ...components,
       suppressNumericGrade || totalPercent === null ? "" : totalPercent / 100,

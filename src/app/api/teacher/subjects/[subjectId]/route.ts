@@ -7,7 +7,7 @@ import { prisma } from "@/lib/prisma";
 import { calculateCategoryPercent, calculateFinal, calculateGradeBreakdown, equivalentFromBands, LECTURE_LAB_GRADING_TEMPLATE, LECTURE_ONLY_GRADING_TEMPLATE, LABORATORY_ONLY_GRADING_TEMPLATE, scaleGradingTemplateWeights, expectedChildAllocation, remainingChildAllocation, firstOverallocatedCategoryGroup, CLASS_REMARK_OPTIONS, normalizeRemark, isClassRemark } from "@/lib/grades";
 import { scheduleWeekdays, weekdayFromDate } from "@/lib/schedule-days";
 import { emailVerifiedGradeNotifications } from "@/lib/grade-verification-email";
-import { sortRosterBySurname } from "@/lib/student-name-sort";
+import { addStudentDisplayNames, sortRosterBySurname } from "@/lib/student-name-sort";
 
 type Context = { params: Promise<{ subjectId: string }> };
 async function ownedSubject(subjectId: string, teacherId: string, schoolId: string) {
@@ -65,7 +65,7 @@ export async function GET(_request: Request, context: Context) {
     select: { studentNumber: true, firstName: true, middleName: true, lastName: true }
   }) : [];
   return NextResponse.json({
-    subject: { ...subject, categories, enrollments: sortRosterBySurname(details, directoryNames) }
+    subject: { ...subject, categories, enrollments: addStudentDisplayNames(sortRosterBySurname(details, directoryNames), directoryNames) }
   });
 }
 
@@ -302,7 +302,8 @@ export async function PATCH(request: Request, context: Context) {
       select: { studentNumber: true, firstName: true, middleName: true, lastName: true }
     }) : [];
     const enrollmentOrder = sortRosterBySurname(updatedRoster, directoryNames).map(item => item.id);
-    return NextResponse.json({ ok: true, studentUserId: matchingStudent?.id ?? null, enrollmentOrder });
+    const displayName = addStudentDisplayNames(updatedRoster.filter(item => item.id === enrollmentId), directoryNames)[0]?.displayName ?? studentName;
+    return NextResponse.json({ ok: true, studentUserId: matchingStudent?.id ?? null, displayName, enrollmentOrder });
   }
   if ("deleteEnrollmentId" in input) {
     const enrollmentId = z.string().safeParse(input.deleteEnrollmentId); if (!enrollmentId.success) return NextResponse.json({ error: "Choose a student roster record to remove." }, { status: 400 });
@@ -696,7 +697,8 @@ export async function POST(request: Request, context: Context) {
       select: { studentNumber: true, firstName: true, middleName: true, lastName: true }
     }) : [];
     const enrollmentOrder = sortRosterBySurname(updatedRoster, directoryNames).map(item => item.id);
-    return NextResponse.json({ count: created.length, enrollments: created, enrollmentOrder }, { status: 201 });
+    const displayEnrollments = addStudentDisplayNames(created, directoryNames);
+    return NextResponse.json({ count: created.length, enrollments: displayEnrollments, enrollmentOrder }, { status: 201 });
   }
   const parsed = assessmentSchema.safeParse(input); if (!parsed.success) return NextResponse.json({ error: "Check assessment title, category and maximum score." }, { status: 400 });
   if (!subject.categories.some(c => c.id === parsed.data.categoryId)) return NextResponse.json({ error: "Choose a category in this subject." }, { status: 400 });

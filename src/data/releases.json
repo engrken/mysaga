@@ -1,5 +1,17 @@
 [
   {
+    "version": "0.26.0-beta.14",
+    "date": "2026-12-04",
+    "kind": "fix",
+    "changes": [
+      "Standardized teacher-facing class-roll names as LAST NAME, FIRST NAME using authoritative Student Directory fields and excluding middle names.",
+      "Preserved original student-account and class-enrollment names; records without a matching structured directory name retain their saved name.",
+      "Applied the display format to class roster, Record Scores, Final Grades, attendance, class analytics, Overview attendance watchlist, Smart Student Search, and class/grade exports.",
+      "Student registration now confirms the official school-directory name after Student ID and registered email match."
+    ],
+    "deploymentBuildId": null
+  },
+  {
     "version": "0.26.0-beta.13",
     "date": "2026-12-04",
     "kind": "fix",

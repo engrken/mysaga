@@ -153,3 +153,38 @@ export function sortRosterBySurname<T extends RosterStudent>(
     );
   });
 }
+
+
+/**
+ * Render the official class-roll name from structured Student Directory fields.
+ * The middle name is intentionally excluded. When the directory record is
+ * unavailable or incomplete, preserve the legacy/imported class name verbatim.
+ */
+export function formatStudentDisplayName(
+  directory: Pick<StudentDirectoryName, "firstName" | "lastName"> | null | undefined,
+  fallbackName: string
+): string {
+  const firstName = String(directory?.firstName ?? "").trim().replace(/\s+/g, " ");
+  const lastName = String(directory?.lastName ?? "").trim().replace(/\s+/g, " ");
+  if (!firstName || !lastName) return fallbackName;
+  return (lastName + ", " + firstName).toLocaleUpperCase("en-PH");
+}
+
+/** Add a display-only name while keeping the stored studentName untouched. */
+export function addStudentDisplayNames<T extends RosterStudent>(
+  roster: readonly T[],
+  directoryNames: readonly StudentDirectoryName[] = []
+): Array<T & { displayName: string }> {
+  const directoryByNumber = new Map<string, StudentDirectoryName>();
+  for (const entry of directoryNames) {
+    const key = normalizeStudentNumber(entry.studentNumber);
+    if (key) directoryByNumber.set(key, entry);
+  }
+  return roster.map(student => ({
+    ...student,
+    displayName: formatStudentDisplayName(
+      directoryByNumber.get(normalizeStudentNumber(student.studentNumber)),
+      student.studentName
+    )
+  }));
+}

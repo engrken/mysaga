@@ -9,7 +9,7 @@ const compiled = ts.transpileModule(helperSource, {
 }).outputText;
 const exportsObject = {};
 new Function("exports", compiled)(exportsObject);
-const { normalizeStudentNameSortKey, sortRosterBySurname } = exportsObject;
+const { normalizeStudentNameSortKey, sortRosterBySurname, formatStudentDisplayName, addStudentDisplayNames } = exportsObject;
 
 const entry = (id, studentName, studentNumber = id) => ({ id, studentName, studentNumber });
 const ids = rows => rows.map(row => row.id);
@@ -92,4 +92,56 @@ test("Class Workspace and its alternate list/export endpoints use shared surname
   assert.match(isoRoute, /studentDirectory\.findMany/);
   assert.doesNotMatch(portal, /\.sort\(\(a,b\) => a\.studentName\.localeCompare\(b\.studentName\)\)/);
   assert.match(portal, /enrollmentOrder/);
+});
+
+
+test("formats official directory names as LAST NAME, FIRST NAME and excludes middle names", () => {
+  assert.equal(formatStudentDisplayName(
+    { firstName: "Juan", lastName: "Santos" }, "Juan Miguel Santos"
+  ), "SANTOS, JUAN");
+  assert.equal(formatStudentDisplayName(
+    { firstName: "Maria", lastName: "Dela Cruz" }, "Maria Clara Dela Cruz"
+  ), "DELA CRUZ, MARIA");
+  assert.equal(formatStudentDisplayName(
+    { firstName: "María", lastName: "Peña" }, "María de la Peña"
+  ), "PEÑA, MARÍA");
+});
+
+test("adds display names by matching Student ID and preserves fallback names verbatim", () => {
+  const roster = [
+    entry("1", "Juan Miguel Dela Cruz", "2023-0001"),
+    entry("2", "Imported Name As Entered", "LEGACY-02"),
+    entry("3", "No middle fields", "2023-0003")
+  ];
+  const directory = [
+    { studentNumber: " 2023-0001 ", firstName: "Juan", middleName: "Miguel", lastName: "Dela Cruz" },
+    { studentNumber: "2023-0003", firstName: "Ana", middleName: null, lastName: "" }
+  ];
+  const named = addStudentDisplayNames(roster, directory);
+  assert.equal(named[0].displayName, "DELA CRUZ, JUAN");
+  assert.equal(named[1].displayName, "Imported Name As Entered");
+  assert.equal(named[2].displayName, "No middle fields");
+  assert.equal(roster[0].studentName, "Juan Miguel Dela Cruz", "original enrollment data must not be mutated");
+});
+
+
+test("resolves class display names from the school directory across class workspaces and exports", () => {
+  const subjectRoute = fs.readFileSync("src/app/api/teacher/subjects/[subjectId]/route.ts", "utf8");
+  const attendanceRoute = fs.readFileSync("src/app/api/teacher/subjects/[subjectId]/attendance/route.ts", "utf8");
+  const overviewRoute = fs.readFileSync("src/app/api/teacher/overview/route.ts", "utf8");
+  const searchRoute = fs.readFileSync("src/app/api/teacher/student-search/route.ts", "utf8");
+  const isoRoute = fs.readFileSync("src/app/api/teacher/subjects/[subjectId]/iso-export/route.ts", "utf8");
+  const portal = fs.readFileSync("src/components/Portal.tsx", "utf8");
+  const registration = fs.readFileSync("src/app/register/page.tsx", "utf8");
+  const lookupRoute = fs.readFileSync("src/app/api/auth/student-registration-name/route.ts", "utf8");
+
+  assert.match(subjectRoute, /addStudentDisplayNames/);
+  assert.match(attendanceRoute, /addStudentDisplayNames/);
+  assert.match(overviewRoute, /displayNamesByEnrollmentId/);
+  assert.match(searchRoute, /addStudentDisplayNames/);
+  assert.match(isoRoute, /enrollment\.displayName/);
+  assert.match(portal, /function displayStudentName/);
+  assert.match(portal, /displayStudentName\(enrollment\)/);
+  assert.match(registration, /studentOfficialName/);
+  assert.match(lookupRoute, /studentDirectory\.findUnique/);
 });

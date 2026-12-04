@@ -4,6 +4,7 @@ import { requireRole } from "@/lib/auth";
 import { calculateGradeBreakdown, equivalentFromBands } from "@/lib/grades";
 import { prisma } from "@/lib/prisma";
 import { checkAuthThrottle } from "@/lib/rate-limit";
+import { addStudentDisplayNames } from "@/lib/student-name-sort";
 
 const querySchema = z.object({
   q: z.string().trim().min(2).max(100),
@@ -48,7 +49,7 @@ export async function GET(request: Request) {
     orderBy: [{ studentName: "asc" }, { subject: { academicYear: "desc" } }],
     take: 50,
     select: {
-      id: true, studentName: true, remarks: true, finalGradeOverride: true,
+      id: true, studentName: true, studentNumber: true, remarks: true, finalGradeOverride: true,
       scores: { select: { assessmentId: true, points: true, remark: true } },
       subject: {
         select: {
@@ -61,7 +62,13 @@ export async function GET(request: Request) {
     }
   });
 
-  const matches = enrollments.map(enrollment => {
+  const studentNumbers = [...new Set(enrollments.flatMap(enrollment => enrollment.studentNumber?.trim() ? [enrollment.studentNumber.trim()] : []))];
+  const directoryNames = studentNumbers.length ? await prisma.studentDirectory.findMany({
+    where: { schoolId: teacher.schoolId, studentNumber: { in: studentNumbers, mode: "insensitive" } },
+    select: { studentNumber: true, firstName: true, middleName: true, lastName: true }
+  }) : [];
+  const displayEnrollments = addStudentDisplayNames(enrollments, directoryNames);
+  const matches = displayEnrollments.map(enrollment => {
     const subject = enrollment.subject;
     const scoreByAssessment = new Map(enrollment.scores.map(score => [score.assessmentId, score]));
     const categoryNames = new Map(subject.categories.map(category => [category.id, categoryPath(category.id, subject.categories)]));
@@ -88,7 +95,7 @@ export async function GET(request: Request) {
     const equivalent = equivalentFromBands(gradeBreakdown.rawTotalPercent, subject.gradeBands);
     return {
       enrollmentId: enrollment.id,
-      studentName: enrollment.studentName,
+      studentName: enrollment.displayName,
       studentRemark: enrollment.remarks,
       class: {
         id: subject.id,
