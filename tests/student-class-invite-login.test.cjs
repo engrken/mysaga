@@ -25,7 +25,7 @@ test("existing student accounts must complete an invitation-bound email OTP befo
   assert.match(route, /issueEmailChallenge\(binding, normalizedEmail\)/);
   assert.match(route, /consumeEmailChallenge\(tx, binding/);
   assert.match(route, /"class-invitation-login"/);
-  assert.match(route, /enrollVerifiedStudent\(stillActive\.id, verified\.schoolId, verified, verified\.id\)/);
+  assert.match(route, /enrollVerifiedStudent\(stillActive\.id, verified\.schoolId, verified, verified\.id, invitationHash\)/);
   assert.match(route, /createSession\(verified, false\)/);
   assert.match(route, /enrollVerifiedStudent\(stillActive\.id, verified\.schoolId, verified, verified\.id, invitationHash\)/);
   assert.match(route, /syncGoogleChatEnrollment/);
