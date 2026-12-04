@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.26.0-beta.16",
+    "date": "2026-12-04",
+    "kind": "improvement",
+    "changes": [
+      "Show tenant-management student names in separate Last Name, First Name, and Middle Name columns.",
+      "Sort the complete filtered student roster alphabetically by surname, using Student Directory fields and a legacy-name fallback."
+    ],
+    "deploymentBuildId": null
+  },
+  {
     "version": "0.26.0-beta.15",
     "date": "2026-12-04",
     "kind": "improvement",
