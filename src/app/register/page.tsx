@@ -4,6 +4,7 @@ import Link from "next/link";
 import { FormEvent, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import SchoolSelect, { NEW_SCHOOL_OPTION } from "@/components/SchoolSelect";
+import StudentDirectoryRequestForm from "@/components/StudentDirectoryRequestForm";
 
 export default function RegisterPage() {
   const router = useRouter();
@@ -152,7 +153,7 @@ export default function RegisterPage() {
   }
 
   const canSubmit = !busy && (role === "STUDENT"
-    ? !!schoolId
+    ? !!schoolId && studentDirectoryLookup === "matched"
     : (invitationToken ? !!invitation && !invitationLoading : (teacherCreatingSchool ? schoolName.trim().length >= 2 : !!teacherSchoolChoice)) && facultyId.trim().length >= 3);
   const selectedSchoolId = role === "STUDENT" ? schoolId : teacherCreatingSchool ? "" : teacherSchoolChoice;
   const privacyHref = selectedSchoolId ? `/privacy?schoolId=${encodeURIComponent(selectedSchoolId)}` : "/privacy";
@@ -223,7 +224,15 @@ export default function RegisterPage() {
         <FeedbackDialog open={Boolean(error || invitationError)} variant="error" title="Registration needs attention" message={error || invitationError} onClose={() => { setError(""); setInvitationError(""); }} />
         <button className="btn btn-primary w-100 mt-2" disabled={!canSubmit}>{busy ? "Please wait…" : challengeId ? "Verify and create account" : "Send verification code"}</button>
       </form>
-      <p className="auth-bottom">Already registered? <Link href={`/login?schoolId=${encodeURIComponent(schoolId)}`}>Sign in</Link></p><p className="privacy-note">Student registration requires an existing class directory entry with a matching Student ID and email address.</p>
+      {role === "STUDENT" && studentDirectoryLookup === "not-found" && schoolId && studentNumber.trim() && email.trim() &&
+        <StudentDirectoryRequestForm
+          key={schoolId + ":" + studentNumber + ":" + email}
+          schoolId={schoolId}
+          studentNumber={studentNumber}
+          email={email}
+          privacyHref={privacyHref}
+        />}
+      <p className="auth-bottom">Already registered? <Link href={`/login?schoolId=${encodeURIComponent(schoolId)}`}>Sign in</Link></p><p className="privacy-note">Student registration requires a matching Student Directory record. Students not yet listed can request approval from their school administrator.</p>
     </div></section>
   </main>;
 }

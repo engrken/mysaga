@@ -49,6 +49,12 @@ enum TenantInvoiceStatus {
   VOID
 }
 
+enum StudentDirectoryRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
 model School {
   id                    String             @id @default(cuid())
   slug                  String             @unique
@@ -76,6 +82,7 @@ model School {
   users                 User[]
   subjects              Subject[]
   studentDirectory      StudentDirectory[]
+  studentDirectoryRequests StudentDirectoryRequest[]
   tenantPayments        TenantPayment[]
   invitations           TenantInvitation[]
   invoices              TenantInvoice[]
@@ -203,6 +210,29 @@ model TenantInvoiceReminder {
 
   @@unique([invoiceId, daysFromDue])
   @@index([sentAt])
+}
+
+model StudentDirectoryRequest {
+  id            String                       @id @default(cuid())
+  schoolId      String
+  studentNumber String
+  firstName     String
+  middleName    String?
+  lastName      String
+  fullName      String
+  email         String
+  courseProgram String
+  yearLevel     String
+  section       String                       @default("A")
+  status        StudentDirectoryRequestStatus @default(PENDING)
+  reviewedById  String?
+  reviewedAt    DateTime?
+  createdAt     DateTime                     @default(now())
+  updatedAt     DateTime                     @updatedAt
+  school        School                       @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+
+  @@index([schoolId, status, createdAt])
+  @@index([schoolId, studentNumber])
 }
 
 model StudentDirectory {
