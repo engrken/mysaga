@@ -121,8 +121,8 @@ test("relative child input weights contribute their share of the parent's course
 test("root children use a 100-point budget and deeper children use the parent allocation",()=>{
  const categories=[{id:"lecture",parentId:null,weight:60},{id:"laboratory",parentId:null,weight:40},{id:"major",parentId:"lecture",weight:50},{id:"self",parentId:"lecture",weight:25},{id:"quizzes",parentId:"lecture",weight:15},{id:"attendance",parentId:"lecture",weight:10},{id:"midterm",parentId:"major",weight:20},{id:"final",parentId:"major",weight:30},{id:"lab-work",parentId:"laboratory",weight:100}];
  assert.equal(categoryAllocationError(categories),null);
- assert.deepEqual(categoryAllocationError(categories.map(x=>x.id==="final"?{...x,weight:59.5}:x)),{parentId:"major",allocated:49.5,expected:50});
- assert.deepEqual(categoryAllocationError(categories.map(x=>x.id==="final"?{...x,weight:60.5}:x)),{parentId:"major",allocated:50.5,expected:50});
+ assert.deepEqual(categoryAllocationError(categories.map(x=>x.id==="final"?{...x,weight:29.5}:x)),{parentId:"major",allocated:49.5,expected:50});
+ assert.deepEqual(categoryAllocationError(categories.map(x=>x.id==="final"?{...x,weight:30.5}:x)),{parentId:"major",allocated:50.5,expected:50});
 });
 
 test("hierarchical parent allocations roll up without double-counting",()=>{
@@ -168,8 +168,8 @@ test("combined 60/40 template uses configured parent allocations at each nested 
 test("pending subcategories retain their unearned share of the parent's configured allocation",()=>{
  const categories=[cat("course",null,100),cat("major","course",50),cat("quiz","course",50,[scored(90)]),cat("midterm","major",20,[scored(75)]),cat("final","major",30,[pending()])];
  const result=calculateGradeBreakdown(categories),byId=new Map(calculateCategoryHierarchySummaries(categories,result).map(x=>[x.categoryId,x]));
- assert.equal(byId.get("major").rawEquivalentPercent,35);assert.equal(byId.get("major").weightedEquivalent,17.5);assert.equal(byId.get("course").rawEquivalentPercent,65);
- assert.equal(result.items.find(x=>x.categoryId==="midterm").courseWeight,20);assert.equal(result.rawTotalPercent,65);
+ assert.equal(byId.get("major").rawEquivalentPercent,30);assert.equal(byId.get("major").weightedEquivalent,15);assert.equal(byId.get("course").rawEquivalentPercent,60);
+ assert.equal(result.items.find(x=>x.categoryId==="midterm").courseWeight,20);assert.equal(result.rawTotalPercent,60);
 });
 
 test("Lecture/Laboratory allocations preserve earned grades without runtime normalization",()=>{
@@ -335,14 +335,14 @@ test("adding a subcategory uses pending edits, not stale saved category allocati
   const saved = [
     { id: "laboratory", parentId: null, weight: 100 },
     { id: "periodic", parentId: "laboratory", weight: 50 },
-    { id: "midterm", parentId: "periodic", weight: 40 },
-    { id: "output", parentId: "periodic", weight: 60 },
+    { id: "midterm", parentId: "periodic", weight: 20 },
+    { id: "output", parentId: "periodic", weight: 30 },
     { id: "exercises", parentId: "laboratory", weight: 50 }
   ];
   const edited = saved.map(category => category.id === "exercises" ? { ...category, weight: 15 } : category);
   assert.equal(remainingChildAllocation("laboratory", saved), 0);
   assert.equal(remainingChildAllocation("laboratory", edited), 35);
-  assert.equal(expectedChildAllocation("periodic", edited), 100);
+  assert.equal(expectedChildAllocation("periodic", edited), 50);
   assert.equal(remainingChildAllocation("periodic", edited), 0);
   const withAttendance = [...edited, { id: "attendance", parentId: "laboratory", weight: 10 }];
   assert.equal(remainingChildAllocation("laboratory", withAttendance), 25);
@@ -476,7 +476,7 @@ test("assessment breakdown exposes raw percentages and weighted equivalents usin
 
 
 test("course grade uses relative child inputs and applies ancestor weights once",()=>{
- const categories=[cat("lecture",null,60),cat("laboratory",null,40),cat("major","lecture",50),cat("quizzes","lecture",25,[scored(100)]),cat("activities","lecture",15,[scored(100)]),cat("attendance","lecture",10,[scored(100)]),cat("midterm","major",40,[scored(80)],70),cat("finals","major",60,[scored(60)],70),cat("lab-work","laboratory",100,[scored(100)])];
+ const categories=[cat("lecture",null,60),cat("laboratory",null,40),cat("major","lecture",50),cat("quizzes","lecture",25,[scored(100)]),cat("activities","lecture",15,[scored(100)]),cat("attendance","lecture",10,[scored(100)]),cat("midterm","major",20,[scored(80)],70),cat("finals","major",30,[scored(60)],70),cat("lab-work","laboratory",100,[scored(100)])];
  assert.equal(categoryAllocationError(categories),null);
  const result=calculateGradeBreakdown(categories),weights=new Map(result.items.map(x=>[x.categoryId,x.courseWeight]));
  assert.equal(weights.get("midterm"),12);assert.equal(weights.get("finals"),18);assert.equal(weights.get("quizzes"),15);assert.equal(weights.get("activities"),9);assert.equal(weights.get("attendance"),6);assert.equal(weights.get("lab-work"),40);assert.equal(result.totalPercent,90.4);
