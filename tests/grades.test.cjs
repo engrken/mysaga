@@ -158,7 +158,7 @@ test("three-level relative inputs recursively produce course-point contributions
 
 test("combined 60/40 template changes roots but preserves relative inputs",()=>{
  const scaled=scaleGradingTemplateWeights(LECTURE_LAB_GRADING_TEMPLATE,{lecture:60,laboratory:40});
- assert.deepEqual(scaled.map(x=>x.weight),[60,50,10,15,25,25,15,10,40,50,50]);
+ assert.deepEqual(scaled.map(x=>x.weight),[60,50,20,30,50,25,15,10,40,50,50]);
  const weight=key=>scaled.find(x=>x.key===key).weight;
  assert.equal(weight("major-examinations")+weight("self-evaluation")+weight("quizzes-assignments")+weight("attendance-participation"),100);
  assert.equal(weight("prelim")+weight("midterm")+weight("finals"),100);
@@ -304,16 +304,16 @@ test("all score cells blank: final is null rather than a failing zero", () => {
 test("displayed earned course parts add to displayed final percent", () => {
   const categories = [
     cat("lecture",null,60),
-    cat("major","lecture",30),
-    cat("prelim","major",6,[scored(72)]),
-    cat("midterm","major",9,[scored(78)]),
-    cat("finals","major",15,[scored(91)]),
-    cat("self","lecture",15,[scored(65)]),
-    cat("quiz","lecture",9,[scored(95)]),
-    cat("att","lecture",6,[scored(null,1,"Attendance · 2026-11-06","PRESENT"),scored(null,1,"Attendance · 2026-11-07","ABSENT")],70),
+    cat("major","lecture",50),
+    cat("prelim","major",20,[scored(72)]),
+    cat("midterm","major",30,[scored(78)]),
+    cat("finals","major",50,[scored(91)]),
+    cat("self","lecture",25,[scored(65)]),
+    cat("quiz","lecture",15,[scored(95)]),
+    cat("att","lecture",10,[scored(null,1,"Attendance · 2026-11-06","PRESENT"),scored(null,1,"Attendance · 2026-11-07","ABSENT")],70),
     cat("lab",null,40),
-    cat("labexam","lab",20,[scored(77)]),
-    cat("labwork","lab",20,[scored(83)])
+    cat("labexam","lab",50,[scored(77)]),
+    cat("labwork","lab",50,[scored(83)])
   ];
   const data = calculateGradeBreakdown(categories);
   assert.equal(data.items.reduce((sum,item)=>sum+item.courseWeight,0),100);
@@ -347,11 +347,11 @@ test("adding a subcategory uses pending edits, not stale saved category allocati
   ];
   const edited = saved.map(category => category.id === "exercises" ? { ...category, weight: 15 } : category);
   assert.equal(remainingChildAllocation("laboratory", saved), 0);
-  assert.equal(remainingChildAllocation("laboratory", edited), 85);
+  assert.equal(remainingChildAllocation("laboratory", edited), 35);
   assert.equal(expectedChildAllocation("periodic", edited), 100);
   assert.equal(remainingChildAllocation("periodic", edited), 0);
   const withAttendance = [...edited, { id: "attendance", parentId: "laboratory", weight: 10 }];
-  assert.equal(remainingChildAllocation("laboratory", withAttendance), 75);
+  assert.equal(remainingChildAllocation("laboratory", withAttendance), 25);
   assert.equal(firstOverallocatedCategoryGroup(withAttendance), null);
   const excessive = [...edited, { id: "attendance", parentId: "laboratory", weight: 36 }];
   assert.deepEqual(firstOverallocatedCategoryGroup(excessive), { parentId: "laboratory", allocated: 101, expected: 100 });
