@@ -9,6 +9,9 @@ type RosterStudent = {
   id: string;
   studentName: string;
   studentNumber?: string | null;
+  firstName?: string | null;
+  middleName?: string | null;
+  lastName?: string | null;
 };
 
 type NameParts = {
@@ -65,6 +68,10 @@ function isSuffix(value: string): boolean {
  * row. Supports "Surname, Given Middle", conventional "Given Middle Surname",
  * common compound-surname particles, and generational suffixes.
  */
+export function parseStudentNameParts(value: string): NameParts {
+  return parseDisplayName(value);
+}
+
 function parseDisplayName(value: string): NameParts {
   const name = String(value ?? "").trim().replace(/\s+/g, " ");
   if (!name) return { lastName: "", firstName: "", middleName: "", suffix: "" };
@@ -127,14 +134,22 @@ export function sortRosterBySurname<T extends RosterStudent>(
     if (existing) return existing;
 
     const directory = directoryByNumber.get(normalizeStudentNumber(student.studentNumber));
-    const parts = directory
+    const hasStructuredParts = Boolean(student.lastName?.trim() && student.firstName?.trim());
+    const parts = hasStructuredParts
       ? {
-          lastName: directory.lastName,
-          firstName: directory.firstName,
-          middleName: directory.middleName ?? "",
+          lastName: student.lastName!.trim(),
+          firstName: student.firstName!.trim(),
+          middleName: student.middleName?.trim() ?? "",
           suffix: ""
         }
-      : parseDisplayName(student.studentName);
+      : directory
+        ? {
+            lastName: directory.lastName,
+            firstName: directory.firstName,
+            middleName: directory.middleName ?? "",
+            suffix: ""
+          }
+        : parseDisplayName(student.studentName);
 
     partsById.set(student.id, parts);
     return parts;
