@@ -5,6 +5,7 @@ import { configuredTenantManagerEmail, requireSchoolAdmin, tenantManagerIdentity
 import { sendPortalEmail } from "@/lib/mailer";
 import { prisma } from "@/lib/prisma";
 import { checkAuthThrottle, clearAuthThrottle } from "@/lib/rate-limit";
+import { parseStudentNameParts, sortRosterBySurname } from "@/lib/student-name-sort";
 
 type Context = { params: Promise<{ schoolId: string; roster: string }> };
 type RosterEntry = {
@@ -12,6 +13,9 @@ type RosterEntry = {
   accountId: string | null;
   studentNumber: string | null;
   fullName: string;
+  firstName: string | null;
+  middleName: string | null;
+  lastName: string | null;
   email: string | null;
   courseProgram?: string | null;
   yearLevel?: string | null;
@@ -90,10 +94,20 @@ export async function GET(request: Request, { params }: Context) {
   const filterOptions = filterOptionsRows[0] ?? { programs: [], yearLevels: [], sections: [] };
   const rows = await prisma.$queryRaw<RosterEntry[]>`
     WITH accounts AS (
-      SELECT "id", "studentNumber", "fullName", "email", "courseProgram", "yearLevel", "section", "emailVerifiedAt", "updatedAt"
-      FROM "User" WHERE "schoolId" = ${schoolId} AND "role" = 'STUDENT'
+      SELECT a."id", a."studentNumber", a."fullName", a."email", a."courseProgram", a."yearLevel", a."section", a."emailVerifiedAt", a."updatedAt",
+        d."firstName", d."middleName", d."lastName"
+      FROM "User" a
+      LEFT JOIN LATERAL (
+        SELECT sd."firstName", sd."middleName", sd."lastName"
+        FROM "StudentDirectory" sd
+        WHERE sd."schoolId" = ${schoolId}
+          AND upper(btrim(sd."studentNumber")) = upper(btrim(a."studentNumber"))
+        ORDER BY sd."updatedAt" DESC, sd."studentNumber" ASC
+        LIMIT 1
+      ) d ON true
+      WHERE a."schoolId" = ${schoolId} AND a."role" = 'STUDENT'
     ), directory AS (
-      SELECT "studentNumber", "fullName", "email", "courseProgram", "yearLevel", "section", "updatedAt"
+      SELECT "studentNumber", "fullName", "firstName", "middleName", "lastName", "email", "courseProgram", "yearLevel", "section", "updatedAt"
       FROM "StudentDirectory" WHERE "schoolId" = ${schoolId}
     ), class_students AS (
       SELECT DISTINCT ON (upper(btrim(e."studentNumber")))
@@ -103,15 +117,20 @@ export async function GET(request: Request, { params }: Context) {
       ORDER BY upper(btrim(e."studentNumber")), e."createdAt" DESC, e."id"
     ), roster AS (
       SELECT 'account:' || a."id" AS "key", a."id" AS "accountId", a."studentNumber",
-        a."fullName", a."email", a."courseProgram", a."yearLevel", a."section", a."updatedAt",
+        a."fullName", a."firstName", a."middleName", a."lastName",
+        a."email", a."courseProgram", a."yearLevel", a."section", a."updatedAt",
         CASE WHEN a."emailVerifiedAt" IS NULL THEN 'UNVERIFIED' ELSE 'VERIFIED' END AS "status"
       FROM accounts a
       UNION ALL
       SELECT 'directory:' || d."studentNumber", NULL, d."studentNumber",
-        d."fullName", d."email", d."courseProgram", d."yearLevel", d."section", d."updatedAt", 'NO_ACCOUNT'
-      FROM directory d WHERE NOT EXISTS (SELECT 1 FROM accounts a WHERE a."studentNumber" = d."studentNumber")
+        d."fullName", d."firstName", d."middleName", d."lastName",
+        d."email", d."courseProgram", d."yearLevel", d."section", d."updatedAt", 'NO_ACCOUNT'
+      FROM directory d WHERE NOT EXISTS (
+        SELECT 1 FROM accounts a WHERE upper(btrim(a."studentNumber")) = upper(btrim(d."studentNumber"))
+      )
       UNION ALL
-      SELECT 'class:' || c."studentNumber", NULL, c."studentNumber", c."fullName", NULL, NULL::text, NULL::text, NULL::text, NULL, 'CLASS_ONLY'
+      SELECT 'class:' || c."studentNumber", NULL, c."studentNumber", c."fullName",
+        NULL::text, NULL::text, NULL::text, NULL, NULL::text, NULL::text, NULL::text, NULL, 'CLASS_ONLY'
       FROM class_students c
       WHERE NOT EXISTS (SELECT 1 FROM directory d WHERE upper(btrim(d."studentNumber")) = c."studentNumber")
         AND NOT EXISTS (SELECT 1 FROM accounts a WHERE upper(btrim(a."studentNumber")) = c."studentNumber")
@@ -123,10 +142,32 @@ export async function GET(request: Request, { params }: Context) {
       AND (${program} = '' OR "courseProgram" = ${program})
       AND (${yearLevel} = '' OR "yearLevel" = ${yearLevel})
       AND (${section} = '' OR COALESCE("section", 'A') = ${section})
-    ORDER BY lower("fullName"), "key"
-    LIMIT ${pageSize + 1} OFFSET ${(page - 1) * pageSize}
   `;
-  return NextResponse.json({ students: rows.slice(0, pageSize), hasMore: rows.length > pageSize, filterOptions }, { headers: { "Cache-Control": "no-store" } });
+  const namedRows = rows.map(row => {
+    const hasDirectoryName = Boolean(row.firstName?.trim() && row.lastName?.trim());
+    const parsedName = hasDirectoryName ? null : parseStudentNameParts(row.fullName);
+    return {
+      ...row,
+      firstName: hasDirectoryName ? row.firstName!.trim() : parsedName?.firstName ?? "",
+      middleName: hasDirectoryName ? row.middleName?.trim() || null : parsedName?.middleName || null,
+      lastName: hasDirectoryName ? row.lastName!.trim() : parsedName?.lastName ?? ""
+    };
+  });
+  const sortedRows = sortRosterBySurname(namedRows.map(entry => ({
+    id: entry.key,
+    studentName: entry.fullName,
+    studentNumber: entry.studentNumber,
+    firstName: entry.firstName,
+    middleName: entry.middleName,
+    lastName: entry.lastName,
+    entry
+  }))).map(entry => entry.entry);
+  const startIndex = (page - 1) * pageSize;
+  return NextResponse.json({
+    students: sortedRows.slice(startIndex, startIndex + pageSize),
+    hasMore: sortedRows.length > startIndex + pageSize,
+    filterOptions
+  }, { headers: { "Cache-Control": "no-store" } });
 }
 
 const changeDetails = z.object({
