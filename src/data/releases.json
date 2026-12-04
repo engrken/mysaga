@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.28.0-beta.2",
+    "date": "2026-12-04",
+    "kind": "feature",
+    "changes": [
+      "Added a Join a Class form to the login page using a class invitation code and school email address.",
+      "Existing student accounts now complete an invitation-bound email OTP sign-in and are enrolled using the existing same-school, DRAFT, duplicate, audit, and seat-limit checks.",
+      "Students without a portal account continue to registration with the class invitation, school, and email prefilled; directory approval and normal account-verification requirements remain in force."
+    ],
+    "deploymentBuildId": null
+  },
+  {
     "version": "0.28.0-beta.1",
     "date": "2026-12-04",
     "kind": "feature",

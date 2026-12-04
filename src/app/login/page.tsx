@@ -48,6 +48,12 @@ export default function LoginPage() {
   const [schoolIdOverride, setSchoolIdOverride] = useState<string | null>(null);
   const [googleErrorOverride, setGoogleErrorOverride] = useState<string | null>(null);
   const [emailChangedDismissed, setEmailChangedDismissed] = useState(false);
+  const [joinCode, setJoinCode] = useState("");
+  const [joinEmail, setJoinEmail] = useState("");
+  const [joinChallengeId, setJoinChallengeId] = useState("");
+  const [joinClassLabel, setJoinClassLabel] = useState("");
+  const [joinError, setJoinError] = useState("");
+  const [joinBusy, setJoinBusy] = useState(false);
 
   const loginType = loginTypeOverride ?? (params.get("studentNumber") ? "STUDENT_ID" : "EMAIL");
   const email = emailOverride ?? params.get("email") ?? "";
@@ -63,6 +69,55 @@ export default function LoginPage() {
     setChallengeId("");
     setError("");
     setGoogleErrorOverride("");
+  }
+
+  async function submitClassInvitation(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setJoinBusy(true);
+    setJoinError("");
+    const form = new FormData(event.currentTarget);
+    try {
+      const response = await fetch("/api/auth/class-invitation/join", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        cache: "no-store",
+        body: JSON.stringify({
+          classInviteCode: joinCode.trim(),
+          email: joinEmail.trim(),
+          challengeId: joinChallengeId || undefined,
+          code: joinChallengeId ? form.get("joinVerificationCode") : undefined
+        })
+      });
+      const data = await response.json().catch(() => null);
+      if (response.status === 202 && typeof data?.challengeId === "string") {
+        setJoinChallengeId(data.challengeId);
+        setJoinClassLabel(data.class?.title || data.class?.code || "your invited class");
+        return;
+      }
+      if (!response.ok) {
+        setJoinError(data?.error || "Unable to continue with this class invitation.");
+        if (response.status === 404 || response.status === 409) {
+          setJoinChallengeId("");
+          setJoinClassLabel("");
+        }
+        return;
+      }
+      if (data?.next === "register" && typeof data.registrationUrl === "string" &&
+          data.registrationUrl.startsWith("/register?")) {
+        router.push(data.registrationUrl);
+        return;
+      }
+      if (data?.ok) {
+        router.replace("/dashboard");
+        router.refresh();
+        return;
+      }
+      setJoinError("SAGA could not complete the class enrollment. Please try again.");
+    } catch {
+      setJoinError("Unable to reach SAGA. Check your connection and try again.");
+    } finally {
+      setJoinBusy(false);
+    }
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -112,6 +167,48 @@ export default function LoginPage() {
         <p className="eyebrow text-primary">WELCOME BACK</p>
         <h2>Sign in to your account</h2>
         <p className="muted mb-4">Teachers and students can sign in with email. Students may also use their registered Student ID.</p>
+        <div className="border rounded-3 p-3 mb-4 bg-body-tertiary">
+          <p className="eyebrow text-primary mb-1">JOIN A CLASS</p>
+          <h3 className="h5 mb-1">Have a class invitation code?</h3>
+          <p className="small text-secondary mb-3">Enter the code and the email address registered with your school. Existing student accounts can join with an email verification code.</p>
+          <form onSubmit={submitClassInvitation}>
+            <label className="form-label" htmlFor="classInviteCode">Class invitation code</label>
+            <input className="form-control mb-3" id="classInviteCode" name="classInviteCode"
+              type="text" autoComplete="off" placeholder="XXXX-XXXX-XXXX"
+              value={joinCode} onChange={event => {
+                setJoinCode(event.target.value);
+                setJoinChallengeId("");
+                setJoinClassLabel("");
+                setJoinError("");
+              }} required minLength={12} maxLength={32} />
+            <label className="form-label" htmlFor="joinEmail">Email address for this class</label>
+            <input className="form-control mb-3" id="joinEmail" name="joinEmail"
+              type="email" autoComplete="email" placeholder="student@example.com"
+              value={joinEmail} onChange={event => {
+                setJoinEmail(event.target.value);
+                setJoinChallengeId("");
+                setJoinClassLabel("");
+                setJoinError("");
+              }} required maxLength={200} />
+            {joinChallengeId && <div className="mb-3">
+              <p className="small text-success mb-2">Invitation verified for <strong>{joinClassLabel}</strong>. Enter the six-digit code sent to your email to sign in and join.</p>
+              <label className="form-label" htmlFor="joinVerificationCode">Email verification code</label>
+              <input className="form-control" id="joinVerificationCode" name="joinVerificationCode"
+                inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required />
+              <p className="form-text mb-0">The code expires in 10 minutes.</p>
+              <button type="button" className="btn btn-link btn-sm px-0 mt-2" onClick={() => {
+                setJoinChallengeId("");
+                setJoinClassLabel("");
+                setJoinError("");
+              }}>Request a new verification code</button>
+            </div>}
+            {joinError && <div className="alert alert-danger py-2 small" role="alert">{joinError}</div>}
+            <button className="btn btn-outline-primary w-100" disabled={joinBusy || joinCode.trim().length < 12 || joinEmail.trim().length < 5}>
+              {joinBusy ? "Checking invitation…" : joinChallengeId ? "Verify and join class" : "Continue"}
+            </button>
+          </form>
+        </div>
+        <div className="text-center small text-secondary mb-3">Already have a SAGA account? Sign in below.</div>
         <form onSubmit={submit}>
           <FeedbackDialog open={Boolean(displayError || emailChanged)} variant={displayError ? "error" : "success"} title={displayError ? "Sign-in needs attention" : "Email address updated"} message={displayError || "Your email was updated. Sign in with your new email address."} onClose={() => { setError(""); setGoogleErrorOverride(""); setEmailChangedDismissed(true); }} />
           <label className="form-label" htmlFor="schoolId">School</label>
