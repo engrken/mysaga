@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.26.0-beta.11",
+    "date": "2026-12-04",
+    "kind": "fix",
+    "deploymentBuildId": null,
+    "changes": [
+      "Corrected Grading Setup allocations: direct children of each course component must total 100%, while deeper subcategories total their immediate parent's configured allocation.",
+      "Preserved effective course contributions and existing grade results while converting nested allocations to the parent-budget scale."
+    ]
+  },
+  {
     "version": "0.26.0-beta.10",
     "date": "2026-12-03",
     "kind": "fix",
