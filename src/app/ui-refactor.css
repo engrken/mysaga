@@ -1,0 +1,158 @@
+/* Responsive refinements for tenant roster and authentication layouts. */
+.roster-filter-form {
+  align-items: end !important;
+}
+.roster-filter-form .form-label {
+  display: block;
+  margin-bottom: .35rem;
+  color: #334155;
+  font-size: .75rem;
+  font-weight: 600;
+}
+.roster-filter-form .form-control,
+.roster-filter-form .form-select {
+  width: 100%;
+  min-width: 0;
+  height: 40px;
+  min-height: 40px;
+}
+.roster-filter-form .form-control:focus,
+.roster-filter-form .form-select:focus {
+  border-color: #3b82f6;
+  box-shadow: 0 0 0 .2rem rgba(59, 130, 246, .2);
+  outline: 0;
+}
+.tenant-roster-page[data-bs-theme="dark"] .roster-filter-form .form-label {
+  color: #cbd5e1;
+}
+
+.roster-edit-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  width: 100%;
+}
+.roster-edit-field {
+  width: 100%;
+  min-width: 0;
+}
+.roster-edit-field--name {
+  grid-column: 1 / -1;
+}
+.roster-edit-field--single {
+  grid-column: span 1;
+}
+.roster-edit-field--wide {
+  grid-column: 1 / -1;
+}
+.roster-edit-field .form-control,
+.roster-edit-field .form-select {
+  width: 100%;
+  min-width: 0;
+}
+.roster-edit-field input[type="email"] {
+  overflow: visible;
+  text-overflow: clip;
+}
+@media (min-width: 768px) {
+  .roster-edit-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem;
+  }
+  .roster-edit-field--wide {
+    grid-column: span 2;
+  }
+}
+@media (min-width: 992px) {
+  .roster-edit-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .roster-edit-field--wide {
+    grid-column: span 2;
+  }
+}
+
+/* The sign-in workflow should be the first visible action on every viewport. */
+.auth-panel {
+  place-items: start center;
+  align-content: start;
+  padding-top: 38px;
+}
+.auth-form-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  margin: 0 auto 42px;
+}
+.auth-form-wrap > .mobile-brand { order: 0; margin-bottom: 22px; }
+.auth-form-wrap > .eyebrow { order: 1; margin-top: 0; }
+.auth-form-wrap > h2 { order: 2; }
+.auth-form-wrap > .muted { order: 3; }
+.auth-form-wrap > .auth-signin-form { order: 4; }
+.auth-form-wrap > .auth-create-account { order: 5; }
+.auth-form-wrap > .auth-quick-check { order: 6; }
+.auth-form-wrap > .privacy-note { order: 7; }
+.auth-form-wrap > .auth-signin-divider { order: 8; margin-top: 1.25rem; }
+.auth-form-wrap > .auth-join-panel { order: 9; }
+.auth-form-wrap > .auth-sponsor-placement { order: 10; }
+.auth-signin-form {
+  min-width: 0;
+}
+.auth-signin-form .form-control,
+.auth-signin-form .form-select {
+  min-width: 0;
+}
+@media (max-width: 760px) {
+  .auth-panel {
+    place-items: start center;
+    padding: 24px 18px 34px;
+  }
+  .auth-form-wrap {
+    width: min(100%, 430px);
+    margin-bottom: 24px;
+  }
+  .auth-form-wrap > .mobile-brand { margin-bottom: 18px; }
+}
+
+/* Distinguish roadmap items from production capabilities. */
+.saga-feature-card {
+  position: relative;
+}
+.saga-feature-status {
+  display: inline-flex;
+  align-items: center;
+  margin: .45rem 0 .1rem;
+  padding: .2rem .55rem;
+  border-radius: 999px;
+  background: #fff6df;
+  color: #8a621b;
+  font-size: .62rem;
+  font-weight: 800;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+}
+
+/* The public-domain ad unit has its own container and is opt-in by slot ID. */
+.saga-landing-ad {
+  width: min(100% - 36px, 1080px);
+  margin: 0 auto 34px;
+  padding: 14px;
+  border: 1px solid #e8edf4;
+  border-radius: 12px;
+  background: #fff;
+}
+.saga-landing-ad-label {
+  display: block;
+  margin-bottom: 8px;
+  color: #8994a2;
+  font-size: .62rem;
+  font-weight: 800;
+  letter-spacing: .1em;
+  text-align: center;
+  text-transform: uppercase;
+}
+.saga-landing-ad ins {
+  display: block;
+  width: 100%;
+  min-width: 0;
+}

@@ -167,7 +167,7 @@ export default function LoginPage() {
         <p className="eyebrow text-primary">WELCOME BACK</p>
         <h2>Sign in to your account</h2>
         <p className="muted mb-4">Teachers and students can sign in with email. Students may also use their registered Student ID.</p>
-        <div className="border rounded-3 p-3 mb-4 bg-body-tertiary">
+        <div className="auth-join-panel border rounded-3 p-3 mb-4 bg-body-tertiary">
           <p className="eyebrow text-primary mb-1">JOIN A CLASS</p>
           <h3 className="h5 mb-1">Have a class invitation code?</h3>
           <p className="small text-secondary mb-3">Enter the code and the email address registered with your school. Existing student accounts can join with an email verification code.</p>
@@ -208,8 +208,8 @@ export default function LoginPage() {
             </button>
           </form>
         </div>
-        <div className="text-center small text-secondary mb-3">Already have a SAGA account? Sign in below.</div>
-        <form onSubmit={submit}>
+        <div className="auth-signin-divider text-center small text-secondary mb-3">Need to join a class instead? Use an invitation code below.</div>
+        <form className="auth-signin-form" onSubmit={submit}>
           <FeedbackDialog open={Boolean(displayError || emailChanged)} variant={displayError ? "error" : "success"} title={displayError ? "Sign-in needs attention" : "Email address updated"} message={displayError || "Your email was updated. Sign in with your new email address."} onClose={() => { setError(""); setGoogleErrorOverride(""); setEmailChangedDismissed(true); }} />
           <label className="form-label" htmlFor="schoolId">School</label>
           <SchoolSelect id="schoolId" value={schoolId} onChange={next => { setSchoolIdOverride(next); setChallengeId(""); setError(""); setGoogleErrorOverride(""); }}/>
@@ -261,10 +261,10 @@ export default function LoginPage() {
             {busy ? "Signing in…" : challengeId ? "Verify and sign in" : "Sign in"}
           </button>
         </form>
-        <p className="auth-bottom">New to the portal? <Link href={`/register?schoolId=${encodeURIComponent(schoolId)}`}>Create an account</Link></p>
-        <p className="auth-bottom mt-2">Just checking a grade? <Link href={`/quick-check?schoolId=${encodeURIComponent(schoolId)}`}>Use Quick Check</Link></p>
+        <p className="auth-bottom auth-create-account">New to the portal? <Link href={`/register?schoolId=${encodeURIComponent(schoolId)}`}>Create an account</Link></p>
+        <p className="auth-bottom auth-quick-check mt-2">Just checking a grade? <Link href={`/quick-check?schoolId=${encodeURIComponent(schoolId)}`}>Use Quick Check</Link></p>
         <p className="privacy-note">Your academic record is visible only to you and authorized course teachers.</p>
-        <LoginSponsorPlacement />
+        <div className="auth-sponsor-placement"><LoginSponsorPlacement /></div>
       </div>
     </section>
   </main>;

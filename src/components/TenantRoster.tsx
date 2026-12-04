@@ -172,7 +172,7 @@ export default function TenantRoster({ school, schools, roster, managerName, man
             {schools.map(entry => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
           </select>
         </div>
-        <form key={JSON.stringify(filters)} onSubmit={filter} className="row g-2 align-items-end mb-3">
+        <form key={JSON.stringify(filters)} onSubmit={filter} className="row g-2 align-items-end mb-3 roster-filter-form">
           <div className="col-12 col-md">
             <label className="form-label" htmlFor="roster-query">{isStudentRoster ? "Name or student ID" : "Name or email"}</label>
             <input id="roster-query" name="query" type="search" className="form-control" maxLength={100} defaultValue={filters.query} />
@@ -232,13 +232,13 @@ export default function TenantRoster({ school, schools, roster, managerName, man
                     <form onSubmit={save} className="p-2 p-md-3">
                       <fieldset disabled={saving}>
                         <legend className="h6 fw-bold mb-3">Edit {entry.fullName}</legend>
-                        <div className="row g-3">
+                        <div className={isStudentRoster ? "roster-edit-grid" : "row g-3"}>
                           {isStudentRoster && <>
-                            <div className="col-12"><label className="form-label" htmlFor="roster-edit-name">Student name</label><input id="roster-edit-name" className="form-control" value={editName} maxLength={200} required onChange={event => setEditName(event.target.value)} /></div>
-                            <div className="col-12 col-md"><label className="form-label" htmlFor="roster-edit-program">Course / program</label><input id="roster-edit-program" className="form-control" list="saga-program-options" value={editProgram} maxLength={120} required placeholder="e.g. BS Information Technology" onChange={event => setEditProgram(event.target.value)} /><datalist id="saga-program-options">{[...new Set(entries.map(item => item.courseProgram).filter(Boolean))].map(value => <option key={value} value={value!} />)}</datalist></div>
-                            <div className="col-12 col-md-3"><label className="form-label" htmlFor="roster-edit-year">Year level</label><input id="roster-edit-year" className="form-control" list="saga-year-options" value={editYear} maxLength={40} required placeholder="e.g. 1st Year" onChange={event => setEditYear(event.target.value)} /><datalist id="saga-year-options">{[...new Set(entries.map(item => item.yearLevel).filter(Boolean))].map(value => <option key={value} value={value!} />)}</datalist></div><div className="col-12 col-md-3"><label className="form-label" htmlFor="roster-edit-section">Section</label><input id="roster-edit-section" className="form-control" list="saga-section-options" value={editSection} maxLength={40} placeholder="A" onChange={event => setEditSection(event.target.value)} /><datalist id="saga-section-options">{[...new Set(entries.map(item => item.section || "A"))].map(value => <option key={value} value={value} />)}</datalist></div>
+                            <div className="roster-edit-field roster-edit-field--name"><label className="form-label" htmlFor="roster-edit-name">Student name</label><input id="roster-edit-name" className="form-control" value={editName} maxLength={200} required onChange={event => setEditName(event.target.value)} /></div>
+                            <div className={isStudentRoster ? "roster-edit-field roster-edit-field--single" : "col-12 col-md"}><label className="form-label" htmlFor="roster-edit-program">Course / program</label><input id="roster-edit-program" className="form-control" list="saga-program-options" value={editProgram} maxLength={120} required placeholder="e.g. BS Information Technology" onChange={event => setEditProgram(event.target.value)} /><datalist id="saga-program-options">{[...new Set(entries.map(item => item.courseProgram).filter(Boolean))].map(value => <option key={value} value={value!} />)}</datalist></div>
+                            <div className={isStudentRoster ? "roster-edit-field roster-edit-field--single" : "col-12 col-md-3"}><label className="form-label" htmlFor="roster-edit-year">Year level</label><input id="roster-edit-year" className="form-control" list="saga-year-options" value={editYear} maxLength={40} required placeholder="e.g. 1st Year" onChange={event => setEditYear(event.target.value)} /><datalist id="saga-year-options">{[...new Set(entries.map(item => item.yearLevel).filter(Boolean))].map(value => <option key={value} value={value!} />)}</datalist></div><div className={isStudentRoster ? "roster-edit-field roster-edit-field--single" : "col-12 col-md-3"}><label className="form-label" htmlFor="roster-edit-section">Section</label><input id="roster-edit-section" className="form-control" list="saga-section-options" value={editSection} maxLength={40} placeholder="A" onChange={event => setEditSection(event.target.value)} /><datalist id="saga-section-options">{[...new Set(entries.map(item => item.section || "A"))].map(value => <option key={value} value={value} />)}</datalist></div>
                           </>}
-                          <div className="col-12 col-md">
+                          <div className={isStudentRoster ? "roster-edit-field roster-edit-field--wide" : "col-12 col-md"}>
                             <label className="form-label" htmlFor="roster-edit-email">Email address</label>
                             <input id="roster-edit-email" className="form-control" type="email" value={editEmail} maxLength={200} required onChange={event => {
                               const value = event.target.value;
@@ -246,14 +246,14 @@ export default function TenantRoster({ school, schools, roster, managerName, man
                               if (value.trim().toLowerCase() !== entry.email?.toLowerCase()) setVerified(false);
                             }} />
                           </div>
-                          {entry.accountId && <div className="col-12 col-md-3">
+                          {entry.accountId && <div className={isStudentRoster ? "roster-edit-field roster-edit-field--single" : "col-12 col-md-3"}>
                             <label className="form-label" htmlFor="roster-edit-verification">Verification</label>
                             <select id="roster-edit-verification" className="form-select" value={verified ? "verified" : "unverified"} onChange={event => setVerified(event.target.value === "verified")}>
                               <option value="unverified">Unverified</option>
                               <option value="verified">Verified manually</option>
                             </select>
                           </div>}
-                          <div className="col-12 col-md">
+                          <div className={isStudentRoster ? "roster-edit-field roster-edit-field--wide" : "col-12 col-md"}>
                             <label className="form-label" htmlFor="roster-edit-password">Your current password</label>
                             <input id="roster-edit-password" name="currentPassword" className="form-control" type="password" autoComplete="current-password" maxLength={100} required />
                           </div>
