@@ -12,7 +12,7 @@ const PUBLISHER_ID = "ca-pub-7416698538862641";
 
 export default function LandingPageAdPlacement() {
   const slot = (process.env.NEXT_PUBLIC_ADSENSE_LANDING_SLOT || "").trim();
-  const isConfigured = /^\\d+$/.test(slot);
+  const isConfigured = /^\d+$/.test(slot);
   const pushed = useRef(false);
 
   useEffect(() => {
