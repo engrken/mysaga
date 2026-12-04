@@ -1,6 +1,6 @@
 {
   "name": "fcu-student-portal",
-  "version": "0.28.0-beta.2",
+  "version": "0.29.0-beta.1",
   "private": true,
   "type": "module",
   "engines": {
@@ -8,8 +8,8 @@
   },
   "scripts": {
     "dev": "next dev",
-    "build": "prisma generate && npm run test:department-logo && npm run test:grades && npm run test:classes && npm run test:simulation && npm run test:scorebook-layout && npm run test:tenant && npm run test:student-directory-request && npm run test:teacher-signup && npm run test:identity && npm run test:invites && npm run test:release && npm run test:theme && npm run test:demo && npm run test:virtual-assistant && npm run test:activities && npm run test:announcements && npm run test:student-portal && npm run test:feedback-dialog && npm run test:google-chat && npm run test:google-drive && npm run test:google-signin && npm run test:grade-verification-email && npm run lint && next build && npm run test:activity-attachments && if [ \"$VERCEL_ENV\" = \"production\" ]; then prisma migrate deploy; fi",
-    "test": "npm run test:department-logo && npm run test:grades && npm run test:classes && npm run test:simulation && npm run test:scorebook-layout && npm run test:tenant && npm run test:student-directory-request && npm run test:teacher-signup && npm run test:identity && npm run test:invites && npm run test:release && npm run test:theme && npm run test:demo && npm run test:virtual-assistant && npm run test:activities && npm run test:announcements && npm run test:student-portal && npm run test:feedback-dialog && npm run test:google-chat && npm run test:google-drive && npm run test:google-signin && npm run test:activity-attachments && npm run test:grade-verification-email",
+    "build": "prisma generate && npm run test:department-logo && npm run test:grades && npm run test:classes && npm run test:simulation && npm run test:scorebook-layout && npm run test:tenant && npm run test:student-directory-request && npm run test:ui-layout && npm run test:teacher-signup && npm run test:identity && npm run test:invites && npm run test:release && npm run test:theme && npm run test:demo && npm run test:virtual-assistant && npm run test:activities && npm run test:announcements && npm run test:student-portal && npm run test:feedback-dialog && npm run test:google-chat && npm run test:google-drive && npm run test:google-signin && npm run test:grade-verification-email && npm run lint && next build && npm run test:activity-attachments && if [ \"$VERCEL_ENV\" = \"production\" ]; then prisma migrate deploy; fi",
+    "test": "npm run test:department-logo && npm run test:grades && npm run test:classes && npm run test:simulation && npm run test:scorebook-layout && npm run test:tenant && npm run test:student-directory-request && npm run test:ui-layout && npm run test:teacher-signup && npm run test:identity && npm run test:invites && npm run test:release && npm run test:theme && npm run test:demo && npm run test:virtual-assistant && npm run test:activities && npm run test:announcements && npm run test:student-portal && npm run test:feedback-dialog && npm run test:google-chat && npm run test:google-drive && npm run test:google-signin && npm run test:activity-attachments && npm run test:grade-verification-email",
     "type-check": "tsc --noEmit",
     "test:grades": "node --test tests/grades.test.cjs tests/assessment-setup.test.cjs",
     "test:classes": "node --test tests/class-navigation.test.cjs tests/class-chat-period.test.mjs tests/student-name-sort.test.cjs",
@@ -42,7 +42,8 @@
     "test:activity-attachments": "node --test tests/activity-attachments.test.cjs",
     "test:google-signin": "node --test tests/google-sign-in.test.mjs",
     "test:grade-verification-email": "node --test tests/grade-verification-email.test.cjs",
-    "test:student-directory-request": "node --test tests/student-directory-request.test.cjs"
+    "test:student-directory-request": "node --test tests/student-directory-request.test.cjs",
+    "test:ui-layout": "node --test tests/saga-ui-layout.test.cjs"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.1",
