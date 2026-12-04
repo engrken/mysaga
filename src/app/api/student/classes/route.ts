@@ -50,7 +50,7 @@ export async function POST(request: Request) {
   });
   if (!verified) return NextResponse.json({ error: "Verify your account before joining a class." }, { status: 403 });
   try {
-    const result = await enrollVerifiedStudent(subject.id, student.schoolId, verified, student.id);
+    const result = await enrollVerifiedStudent(subject.id, student.schoolId, verified, student.id, hash);
     try { await syncGoogleChatEnrollment(result.enrollmentId, student.schoolId); } catch { /* Google Chat is optional; SAGA enrollment must still succeed. */ }
     return NextResponse.json({ ...result, class: { code: subject.code, title: subject.title } },
       { status: result.created ? 201 : 200, headers: { "Cache-Control": "no-store" } });
