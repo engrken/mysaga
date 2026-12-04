@@ -73,7 +73,8 @@ export function categoryAllocationError(
 
 export function expectedChildAllocation(parentId: string | null, categories: GradeAllocationCategory[]) {
   if (!parentId) return 100;
-  return categories.find(category => category.id === parentId)?.weight ?? 100;
+  const parent = categories.find(category => category.id === parentId);
+  return parent?.parentId ? parent.weight : 100;
 }
 
 export function remainingChildAllocation(parentId: string | null, categories: GradeAllocationCategory[], exceptId?: string) {
