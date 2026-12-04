@@ -6,7 +6,7 @@ import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { scheduleWeekdays, weekdayFromDate } from "@/lib/schedule-days";
-import { sortRosterBySurname } from "@/lib/student-name-sort";
+import { addStudentDisplayNames, sortRosterBySurname } from "@/lib/student-name-sort";
 
 type Context = { params: Promise<{ subjectId: string }> };
 
@@ -75,7 +75,7 @@ export async function GET(_request: Request, context: Context) {
   return NextResponse.json({
     subject: {
       ...subject,
-      enrollments: sortRosterBySurname(subject.enrollments, directoryNames)
+      enrollments: addStudentDisplayNames(sortRosterBySurname(subject.enrollments, directoryNames), directoryNames)
         .map(enrollment => ({ ...enrollment, finalPercent: null }))
     }
   }, { headers: { "Cache-Control": "private, no-store" } });

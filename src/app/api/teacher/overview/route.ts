@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { todayManila } from "@/lib/tenant-operations";
 import { absenceDates, ATTENDANCE_MARKS, attendanceDays, attendanceRiskSummary, consecutiveLateAbsences, HIGH_RISK_ABSENCE_PERCENT } from "@/lib/attendance";
 import { scheduleWeekdays } from "@/lib/schedule-days";
+import { addStudentDisplayNames } from "@/lib/student-name-sort";
 
 function parseDate(value: string | null) {
   if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
@@ -98,6 +99,16 @@ export async function GET(request: Request) {
     })
   ]);
 
+  const rosterRows = subjects.flatMap(subject => subject.enrollments);
+  const rosterNumbers = [...new Set(rosterRows.flatMap(enrollment => enrollment.studentNumber?.trim() ? [enrollment.studentNumber.trim()] : []))];
+  const directoryNames = rosterNumbers.length ? await prisma.studentDirectory.findMany({
+    where: { schoolId: teacher.schoolId, studentNumber: { in: rosterNumbers, mode: "insensitive" } },
+    select: { studentNumber: true, firstName: true, middleName: true, lastName: true }
+  }) : [];
+  const displayNamesByEnrollmentId = new Map(
+    addStudentDisplayNames(rosterRows, directoryNames).map(enrollment => [enrollment.id, enrollment.displayName])
+  );
+
   const sessionsBySubject = new Map<string, typeof attendanceSessions>();
   const scoresByEnrollment = new Map<string, Map<string, (typeof attendanceSessions)[number]["scores"][number]>>();
   for (const session of attendanceSessions) {
@@ -122,7 +133,7 @@ export async function GET(request: Request) {
       if (percent === null || percent < HIGH_RISK_ABSENCE_PERCENT) return [];
       return [{
         enrollmentId: enrollment.id,
-        studentName: enrollment.studentName,
+        studentName: displayNamesByEnrollmentId.get(enrollment.id) || enrollment.studentName,
         subjectId: subject.id,
         classId: subject.classId,
         code: subject.code,

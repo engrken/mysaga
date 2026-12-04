@@ -15,6 +15,8 @@ export default function RegisterPage() {
   const [schoolName, setSchoolName] = useState("");
   const [teacherSchoolChoice, setTeacherSchoolChoice] = useState("");
   const [studentNumber, setStudentNumber] = useState("");
+  const [studentDirectoryName, setStudentDirectoryName] = useState("");
+  const [studentDirectoryLookup, setStudentDirectoryLookup] = useState<"idle" | "loading" | "matched" | "not-found" | "error">("idle");
   const [facultyId, setFacultyId] = useState("");
   const [email, setEmail] = useState("");
   const [invitationToken, setInvitationToken] = useState("");
@@ -49,6 +51,53 @@ export default function RegisterPage() {
         .finally(() => setInvitationLoading(false));
     }
   }, []);
+
+  useEffect(() => {
+    if (role !== "STUDENT") {
+      setStudentDirectoryName("");
+      setStudentDirectoryLookup("idle");
+      return;
+    }
+    const lookupEmail = email.trim();
+    const lookupStudentNumber = studentNumber.trim();
+    if (!schoolId || !lookupStudentNumber || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(lookupEmail)) {
+      setStudentDirectoryName("");
+      setStudentDirectoryLookup("idle");
+      return;
+    }
+
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      setStudentDirectoryLookup("loading");
+      fetch("/api/auth/student-registration-name", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ schoolId, studentNumber: lookupStudentNumber, email: lookupEmail }),
+        signal: controller.signal,
+        cache: "no-store"
+      }).then(async response => {
+        const data = await response.json().catch(() => null);
+        if (controller.signal.aborted) return;
+        if (response.ok && typeof data?.fullName === "string" && data.fullName.trim()) {
+          setStudentDirectoryName(data.fullName);
+          setStudentDirectoryLookup("matched");
+        } else {
+          setStudentDirectoryName("");
+          setStudentDirectoryLookup(response.status === 404 ? "not-found" : "error");
+        }
+      }).catch(error => {
+        if (!controller.signal.aborted && error?.name !== "AbortError") {
+          setStudentDirectoryName("");
+          setStudentDirectoryLookup("error");
+        }
+      });
+    }, 450);
+
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [role, schoolId, studentNumber, email]);
 
   const teacherCreatingSchool = teacherSchoolChoice === NEW_SCHOOL_OPTION;
   function chooseRole(nextRole: "STUDENT" | "TEACHER") {
@@ -150,6 +199,23 @@ export default function RegisterPage() {
           </>}
         </>}
         <label className="form-label" htmlFor="regEmail">Email address</label><input className="form-control mb-3" id="regEmail" name="email" type="email" autoComplete="email" placeholder="name@example.com" value={email} onChange={event=>{setEmail(event.target.value);setChallengeId("");setError("");}} readOnly={!!invitationToken} required maxLength={200}/>
+        {role === "STUDENT" && <div className="mb-3">
+          <label className="form-label" htmlFor="studentOfficialName">Official name (school directory)</label>
+          <input className="form-control" id="studentOfficialName" value={studentDirectoryName} readOnly
+            placeholder={studentDirectoryLookup === "loading" ? "Checking school records…" : "Enter your Student ID and registered email"}
+            aria-live="polite"/>
+          <div className="form-text">
+            {studentDirectoryLookup === "matched"
+              ? "Matched with your school's Student Directory. This official name will be used for your SAGA account and class records."
+              : studentDirectoryLookup === "loading"
+                ? "Checking your Student ID and email against the school directory…"
+                : studentDirectoryLookup === "not-found"
+                  ? "No matching record found. Check your Student ID and registered email, or contact your school."
+                  : studentDirectoryLookup === "error"
+                    ? "The official name could not be checked right now. SAGA will verify your details again when you register."
+                    : "Your official name is retrieved from your school's Student Directory; it is not manually editable here."}
+          </div>
+        </div>}
         <label className="form-label" htmlFor="regPassword">Password</label><input className="form-control" id="regPassword" name="password" type="password" minLength={12} required autoComplete="new-password"/><div className="form-text mb-3">Use at least 12 characters.</div>
         <div className="form-check mb-2"><input className="form-check-input" type="checkbox" id="termsOfService" name="termsOfService" required/><label className="form-check-label small" htmlFor="termsOfService">I agree to the <Link href={termsHref} target="_blank" rel="noreferrer">Terms of Service</Link>.</label></div>
         <div className="form-check mb-3"><input className="form-check-input" type="checkbox" id="privacyNotice" name="privacyNotice" required/><label className="form-check-label small" htmlFor="privacyNotice">I have read the <Link href={privacyHref} target="_blank" rel="noreferrer">Privacy Notice</Link>.</label></div>
