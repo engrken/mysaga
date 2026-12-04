@@ -38,6 +38,7 @@ async function generate(categories, enrollments, components, gradeBands = [{ min
   let saved;
   const context = {
     Uint8Array, Number, String, Math, Set, console, Blob, TextEncoder,
+    displayStudentName: enrollment => enrollment?.displayName || enrollment?.studentName || "",
     URL: { createObjectURL: () => "blob:test", revokeObjectURL() {} },
     document: { createElement: () => ({ click() {} }) },
     window: { setTimeout() {} },
@@ -89,7 +90,7 @@ async function generate(categories, enrollments, components, gradeBands = [{ min
   return Object.fromEntries(saved.map(file => [file.name, file.content]));
 }
 const student = (name, equivalents, finalPercent = 95, remarks = "", studentNumber = "2023-0001", rawTotalPercent = finalPercent) => ({
-  studentName: name, studentNumber, equivalents, finalPercent, rawTotalPercent, finalGradeOverride: null, remarks
+  studentName: name, displayName: name.toLocaleUpperCase("en-PH"), studentNumber, equivalents, finalPercent, rawTotalPercent, finalGradeOverride: null, remarks
 });
 
 test("all hand-built OOXML worksheet rows sort cells by ascending column reference", () => {
@@ -600,6 +601,7 @@ test("Record Scores Excel export mirrors the full grouped scorebook and saved si
   let saved;
   const context = {
     Uint8Array, Number, String, Math, Blob, TextEncoder,
+    displayStudentName: enrollment => enrollment?.displayName || enrollment?.studentName || "",
     URL: { createObjectURL: () => "blob:test", revokeObjectURL() {} },
     document: { createElement: () => ({ click() {} }) },
     window: { setTimeout() {} },
@@ -731,6 +733,7 @@ test("Record Scores export dynamically merges institutional, metadata, category,
   let saved;
   const context = {
     Uint8Array, Number, String, Math, Set, Blob, TextEncoder,
+    displayStudentName: enrollment => enrollment?.displayName || enrollment?.studentName || "",
     URL: { createObjectURL: () => "blob:test", revokeObjectURL() {} },
     document: { createElement: () => ({ click() {} }) },
     window: { setTimeout() {} },
@@ -863,6 +866,7 @@ test("generic grading sheet supports a class with no assessment items without in
   let saved;
   const context = {
     Uint8Array, Number, String, Math, Blob, TextEncoder,
+    displayStudentName: enrollment => enrollment?.displayName || enrollment?.studentName || "",
     URL: { createObjectURL: () => "blob:test", revokeObjectURL() {} },
     document: { createElement: () => ({ click() {} }) },
     window: { setTimeout() {} },
@@ -941,7 +945,7 @@ test("PDF component values use each category's immediate-parent allocation", () 
   assert.match(source, /gradeSheetComponentSummary\(detail,enrollment,component\)/);
   const printHeader = source.slice(source.indexOf('<article className="print-grade-sheet'), source.indexOf('<div className="generic-print-course-details">'));
   assert.match(source, /<thead><tr><th aria-label="Sequence number"><\/th><th className="generic-print-student-name"[^>]*>NAME OF STUDENTS<\/th>/);
-  assert.match(source, /<td>\{index\+1\}\.<\/td><td className="generic-print-student-name"[^>]*>\{enrollment\.studentName\.toLocaleUpperCase\(\)\}<\/td>/);
+  assert.match(source, /<td>\{index\+1\}\.<\/td><td className="generic-print-student-name"[^>]*>\{displayStudentName\(enrollment\)\}<\/td>/);
   assert.ok(printHeader.includes('className="generic-print-header-layout"'));
   assert.ok(printHeader.includes('className="generic-print-logo-slot generic-print-school-logo"'));
   assert.ok(printHeader.includes('alt="Primary institutional seal — Filamer Christian University, Inc."'));

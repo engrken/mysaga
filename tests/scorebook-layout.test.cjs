@@ -514,7 +514,7 @@ test("Generic and ISO exports keep student-name columns compact and wrap long na
   const generic = portal.slice(genericStart, genericEnd);
   assert.match(generic, /const studentNameWidth = gradeSheetStudentNameColumnWidth\(\)/);
   assert.match(generic, /width="' \+ studentNameWidth \+ '"/);
-  assert.match(generic, /gradeSheetStudentNameRowHeight\(detail\.enrollments\[rowIndex - 16\]/);
+  assert.match(generic, /gradeSheetStudentNameRowHeight\(displayStudentName\(detail\.enrollments\[rowIndex - 16\]\)/);
 
   const printStart = portal.indexOf('<table className="print-grade-table generic-print-grade-table">');
   const printEnd = portal.indexOf("</table>", printStart);
