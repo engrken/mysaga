@@ -6,7 +6,7 @@ import DemoPromo from "@/components/DemoPromo";
 import LandingPageAdPlacement from "@/components/ads/LandingPageAdPlacement";
 
 type SchoolOption = { id: string; name: string };
-const features = [
+const features: { icon: string; title: string; body: string; status?: string }[] = [
   { icon: "▦", title: "Electronic class record", body: "Keep student scores, attendance, and weighted results together in a familiar, spreadsheet-style workspace." },
   { icon: "％", title: "Grading that fits the course", body: "Build categories and subcategories, set their weights, and see clear checks when the totals need attention." },
   { icon: "◷", title: "Attendance by class day", body: "Record present, absent, and excused status against scheduled dates, with make-up class notes when needed." },
