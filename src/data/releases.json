@@ -8,7 +8,8 @@
       "Preserved original student-account and class-enrollment names; records without a matching structured directory name retain their saved name.",
       "Applied the display format to class roster, Record Scores, Final Grades, attendance, class analytics, Overview attendance watchlist, Smart Student Search, and class/grade exports.",
       "Student registration now confirms the official school-directory name after Student ID and registered email match."
-    ]
+    ],
+    "deploymentBuildId": null
   },
   {
     "version": "0.26.0-beta.13",
