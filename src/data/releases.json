@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.28.0-beta.1",
+    "date": "2026-12-04",
+    "kind": "feature",
+    "changes": [
+      "Added prefilled class-invitation registration links and a safe class preview that selects the correct school for students.",
+      "Remembered class invitations across pending Student Directory approval and automatically enrolled the student after account email verification when the invitation remains valid.",
+      "Reused existing same-school, DRAFT, duplicate, audit, and school-plan seat-limit checks; failed or expired invitations never block account creation."
+    ],
+    "deploymentBuildId": null
+  },
+  {
     "version": "0.27.0-beta.1",
     "date": "2026-12-04",
     "kind": "feature",

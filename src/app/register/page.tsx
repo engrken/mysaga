@@ -16,6 +16,9 @@ export default function RegisterPage() {
   const [schoolName, setSchoolName] = useState("");
   const [teacherSchoolChoice, setTeacherSchoolChoice] = useState("");
   const [studentNumber, setStudentNumber] = useState("");
+  const [classInviteCode, setClassInviteCode] = useState("");
+  const [classInviteStatus, setClassInviteStatus] = useState<"idle" | "checking" | "matched" | "invalid">("idle");
+  const [classInvitePreview, setClassInvitePreview] = useState<{ class: { code: string; title: string }; school: { id: string; name: string }; expiresAt: string } | null>(null);
   const [studentDirectoryName, setStudentDirectoryName] = useState("");
   const [studentDirectoryLookup, setStudentDirectoryLookup] = useState<"idle" | "loading" | "matched" | "not-found" | "error">("idle");
   const [facultyId, setFacultyId] = useState("");
@@ -24,6 +27,7 @@ export default function RegisterPage() {
   const [invitation, setInvitation] = useState<{ schoolId: string; schoolName: string; email: string; role: string } | null>(null);
   const [invitationLoading, setInvitationLoading] = useState(false);
   const [invitationError, setInvitationError] = useState("");
+  const [registrationComplete, setRegistrationComplete] = useState<{ classEnrollment: { class: { code: string; title: string }; created: boolean; linked: boolean } | null; inviteMessage: string | null; hadInvite: boolean } | null>(null);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -36,6 +40,11 @@ export default function RegisterPage() {
     setSchoolName(requestedName);
     setTeacherSchoolChoice(requestedName ? NEW_SCHOOL_OPTION : requestedSchoolId);
     setEmail(params.get("email") || "");
+    const classInvite = !token ? (params.get("classInvite") || window.localStorage.getItem("saga:pending-class-invite") || "").slice(0, 32) : "";
+    if (classInvite) {
+      setClassInviteCode(classInvite);
+      window.localStorage.setItem("saga:pending-class-invite", classInvite);
+    }
     if (token) {
       setRole("TEACHER");
       setInvitationLoading(true);
@@ -52,6 +61,48 @@ export default function RegisterPage() {
         .finally(() => setInvitationLoading(false));
     }
   }, []);
+
+  useEffect(() => {
+    if (role !== "STUDENT") return;
+    const code = classInviteCode.trim();
+    if (!code) {
+      setClassInviteStatus("idle");
+      setClassInvitePreview(null);
+      return;
+    }
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      setClassInviteStatus("checking");
+      fetch("/api/auth/class-invitation", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code }),
+        signal: controller.signal,
+        cache: "no-store"
+      }).then(async response => {
+        const data = await response.json().catch(() => null);
+        if (controller.signal.aborted) return;
+        if (!response.ok || !data?.school?.id || !data?.class?.title) {
+          setClassInvitePreview(null);
+          setClassInviteStatus("invalid");
+          return;
+        }
+        setClassInvitePreview({ class: data.class, school: data.school, expiresAt: data.expiresAt });
+        setSchoolId(data.school.id);
+        setChallengeId("");
+        setClassInviteStatus("matched");
+      }).catch(error => {
+        if (!controller.signal.aborted && error?.name !== "AbortError") {
+          setClassInvitePreview(null);
+          setClassInviteStatus("invalid");
+        }
+      });
+    }, 350);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [role, classInviteCode]);
 
   useEffect(() => {
     if (role !== "STUDENT") {
@@ -103,6 +154,12 @@ export default function RegisterPage() {
   const teacherCreatingSchool = teacherSchoolChoice === NEW_SCHOOL_OPTION;
   function chooseRole(nextRole: "STUDENT" | "TEACHER") {
     if (role === nextRole || invitationToken) return;
+    if (nextRole === "TEACHER") {
+      window.localStorage.removeItem("saga:pending-class-invite");
+      setClassInviteCode("");
+      setClassInvitePreview(null);
+      setClassInviteStatus("idle");
+    }
     setRole(nextRole);
     setChallengeId("");
     setError("");
@@ -129,6 +186,7 @@ export default function RegisterPage() {
           email: form.get("email"),
           password: form.get("password"),
           studentNumber: form.get("studentNumber") || undefined,
+          classInviteCode: role === "STUDENT" && classInviteStatus === "matched" ? classInviteCode.trim() : undefined,
           facultyId: role === "TEACHER" ? facultyId : undefined,
           inviteCode: form.get("inviteCode") || undefined,
           invitationToken: invitationToken || undefined,
@@ -143,6 +201,15 @@ export default function RegisterPage() {
       const data = await response.json();
       if (!response.ok) { setError(data.error || "Unable to create account."); return; }
       if (response.status === 202) { setChallengeId(data.challengeId); return; }
+      if (role === "STUDENT") {
+        window.localStorage.removeItem("saga:pending-class-invite");
+        setRegistrationComplete({
+          classEnrollment: data.classEnrollment?.class ? data.classEnrollment : null,
+          inviteMessage: typeof data.classInviteMessage === "string" ? data.classInviteMessage : null,
+          hadInvite: Boolean(classInviteCode.trim())
+        });
+        return;
+      }
       router.replace("/dashboard");
       router.refresh();
     } catch {
@@ -153,11 +220,30 @@ export default function RegisterPage() {
   }
 
   const canSubmit = !busy && (role === "STUDENT"
-    ? !!schoolId && studentDirectoryLookup === "matched"
+    ? !!schoolId && studentDirectoryLookup === "matched" && (!classInviteCode.trim() || classInviteStatus === "matched" || classInviteStatus === "invalid")
     : (invitationToken ? !!invitation && !invitationLoading : (teacherCreatingSchool ? schoolName.trim().length >= 2 : !!teacherSchoolChoice)) && facultyId.trim().length >= 3);
   const selectedSchoolId = role === "STUDENT" ? schoolId : teacherCreatingSchool ? "" : teacherSchoolChoice;
   const privacyHref = selectedSchoolId ? `/privacy?schoolId=${encodeURIComponent(selectedSchoolId)}` : "/privacy";
   const termsHref = selectedSchoolId ? `/terms?schoolId=${encodeURIComponent(selectedSchoolId)}` : "/terms";
+
+  if (registrationComplete) {
+    const joined = registrationComplete.classEnrollment;
+    return <main className="auth-shell">
+      <section className="auth-art"><div className="brand-mark">S</div><p className="eyebrow">SAGA · SCHOOL GRADE PORTAL</p><h1>Learn with<br/>confidence.</h1><p className="auth-caption">One workspace for class records, assessments, attendance, and student grade access.</p><div className="art-orbit orbit-one"/><div className="art-orbit orbit-two"/><div className="art-spark">✦</div><div className="auth-art-footer">School workspaces are kept separate</div></section>
+      <section className="auth-panel"><div className="auth-form-wrap">
+        <div className="mobile-brand"><span className="brand-mark small">S</span><span>SAGA Portal</span></div>
+        <p className="eyebrow text-primary">REGISTRATION COMPLETE</p>
+        <h2>Your student account is ready.</h2>
+        {joined ? <div className="alert alert-success" role="status">
+          <strong>{joined.class.code} — {joined.class.title}</strong>
+          <p className="small mb-0 mt-1">{joined.created ? "You have automatically joined this class." : joined.linked ? "Your existing class roster entry has been linked to your account without changing saved scores." : "You are already enrolled in this class."}</p>
+        </div> : registrationComplete.hadInvite ? <div className="alert alert-warning" role="status">
+          {registrationComplete.inviteMessage || "Your account was created, but the invitation could not be used. Ask your teacher for a current code, then join from Student Portal."}
+        </div> : <p className="muted">Your account was created successfully. Any existing class roster entries matching your Student ID were connected automatically.</p>}
+        <Link href="/dashboard" className="btn btn-primary w-100 mt-3">Continue to SAGA Portal</Link>
+      </div></section>
+    </main>;
+  }
 
   return <main className="auth-shell">
     <section className="auth-art"><div className="brand-mark">S</div><p className="eyebrow">SAGA · SCHOOL GRADE PORTAL</p><h1>Learn with<br/>confidence.</h1><p className="auth-caption">One workspace for class records, assessments, attendance, and student grade access.</p><div className="art-orbit orbit-one"/><div className="art-orbit orbit-two"/><div className="art-spark">✦</div><div className="auth-art-footer">School workspaces are kept separate</div></section>
@@ -166,9 +252,40 @@ export default function RegisterPage() {
         <label className="form-label">I am a</label>
         <div className="role-switch mb-3"><button type="button" className={role === "STUDENT" ? "active" : ""} onClick={() => chooseRole("STUDENT")} disabled={!!invitationToken}>Student</button><button type="button" className={role === "TEACHER" ? "active" : ""} onClick={() => chooseRole("TEACHER")} disabled={!!invitationToken}>Teacher</button></div>
         {role === "STUDENT" ? <>
-          <label className="form-label" htmlFor="schoolId">School</label>
-          <SchoolSelect id="schoolId" value={schoolId} onChange={value => { setSchoolId(value); setChallengeId(""); setError(""); }}/>
-          <div className="form-text mb-3">Only schools with a registered teacher appear here.</div>
+          <label className="form-label" htmlFor="student-class-invite">Class invitation code (optional)</label>
+          <input
+            className="form-control mb-1"
+            id="student-class-invite"
+            value={classInviteCode}
+            onChange={event => {
+              const next = event.target.value.toUpperCase().slice(0, 32);
+              setClassInviteCode(next);
+              setClassInvitePreview(null);
+              setClassInviteStatus(next.trim() ? "checking" : "idle");
+              if (next.trim()) window.localStorage.setItem("saga:pending-class-invite", next);
+              else window.localStorage.removeItem("saga:pending-class-invite");
+              setChallengeId("");
+              setError("");
+            }}
+            placeholder="XXXX-XXXX-XXXX"
+            autoComplete="off"
+            maxLength={32}
+          />
+          <div className="form-text mb-2">Enter the code shared by your teacher, or open the registration link. SAGA remembers it on this device while your school reviews your directory request.</div>
+          {classInviteStatus === "checking" && <p className="small text-secondary mb-2" role="status">Checking the class invitation…</p>}
+          {classInviteStatus === "invalid" && <p className="small text-warning-emphasis mb-2" role="status">This code is invalid, expired, or unavailable. You can still register normally; ask your teacher for a new code to join later.</p>}
+          {classInviteStatus === "matched" && classInvitePreview && <div className="alert alert-success py-2 mb-3" role="status">
+            <strong>{classInvitePreview.class.code} — {classInvitePreview.class.title}</strong>
+            <span className="d-block small">Invitation confirmed for {classInvitePreview.school.name}. After your school approves your directory request and you verify your SAGA account, the class will be joined automatically if the code is still active.</span>
+          </div>}
+          {classInviteStatus === "matched" && classInvitePreview ? <>
+            <label className="form-label" htmlFor="schoolId-invited">School</label>
+            <div id="schoolId-invited" className="form-control form-control-lg mb-3" aria-label="School selected by invitation">{classInvitePreview.school.name}</div>
+          </> : <>
+            <label className="form-label" htmlFor="schoolId">School</label>
+            <SchoolSelect id="schoolId" value={schoolId} onChange={value => { setSchoolId(value); setChallengeId(""); setError(""); }}/>
+            <div className="form-text mb-3">Only schools with a registered teacher appear here.</div>
+          </>}
           <label className="form-label" htmlFor="studentNumber">Student ID</label>
           <input className="form-control mb-3" id="studentNumber" name="studentNumber" value={studentNumber} onChange={event=>setStudentNumber(event.target.value)} required maxLength={40}/>
         </> : <>

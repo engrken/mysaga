@@ -112,11 +112,12 @@ export default function ClassRosterEnrollmentTools({
     <div className="col-12 col-xl-5">
       <div className="border rounded-3 p-3 h-100">
         <h3 className="h6 mb-1">Student invitation code</h3>
-        <p className="muted small">Let registered and verified students join this class themselves. Codes expire after 7 days and can be revoked at any time.</p>
+        <p className="muted small">Share the code or a prefilled registration link. Students can complete directory approval and account verification first; SAGA will then join them automatically while the code is active.</p>
         <div className="small mb-2">{loadingInvite ? "Checking invitation…" : invite.active && isDraft ? <span className="text-success">● Active until {invite.expiresAt ? new Date(invite.expiresAt).toLocaleString("en-PH") : "expiration"}</span> : "No active invitation"}</div>
         {newCode && <div className="mb-3">
           <label className="form-label small">Copy and share this code (shown once)</label>
-          <div className="input-group"><input className="form-control fw-bold" readOnly aria-label="New class invitation code" value={newCode}/><button className="btn btn-outline-primary" type="button" onClick={() => void navigator.clipboard.writeText(newCode).then(() => setSuccess("Invitation code copied."), () => setError("Copy the code manually."))}>Copy</button></div>
+          <div className="input-group"><input className="form-control fw-bold" readOnly aria-label="New class invitation code" value={newCode}/><button className="btn btn-outline-primary" type="button" onClick={() => void navigator.clipboard.writeText(newCode).then(() => setSuccess("Invitation code copied."), () => setError("Copy the code manually."))}>Copy code</button></div>
+          <button className="btn btn-outline-secondary btn-sm mt-2" type="button" onClick={() => void navigator.clipboard.writeText(window.location.origin + "/register?classInvite=" + encodeURIComponent(newCode)).then(() => setSuccess("Prefilled student registration link copied."), () => setError("Copy the registration link manually."))}>Copy registration link</button>
         </div>}
         <div className="d-flex flex-wrap gap-2"><button type="button" className="btn btn-outline-primary btn-sm" disabled={!isDraft || loadingInvite || workingInvite} onClick={() => void generateCode()}>{workingInvite ? "Saving…" : invite.active ? "Rotate code" : "Generate code"}</button>
           <button type="button" className="btn btn-outline-danger btn-sm" disabled={!invite.active || loadingInvite || workingInvite} onClick={() => void revokeCode()}>Disable code</button></div>

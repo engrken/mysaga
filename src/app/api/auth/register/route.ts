@@ -11,12 +11,14 @@ import { normalizeFacultyId } from "@/lib/account-identifiers";
 import type { School } from "@/generated/prisma/client";
 import { consumeEmailChallenge, emailVerificationFields, issueEmailChallenge } from "@/lib/email-verification";
 import { syncGoogleChatEnrollment } from "@/lib/google-chat";
+import { hashClassJoinCode, normalizeClassJoinCode } from "@/lib/class-invite-code";
+import { classEnrollmentError, enrollVerifiedStudent } from "@/lib/class-enrollment";
 
 const bodySchema = z.object({
   schoolId: z.string().min(1).optional(), schoolName: z.string().trim().min(2).max(160).optional(),
   fullName: z.string().trim().min(2).max(120).optional(), email: z.string().trim().email().max(200),
   password: z.string().min(12).max(100), role: z.enum(["TEACHER", "STUDENT"]),
-  studentNumber: z.string().trim().max(40).optional(), facultyId: z.string().trim().max(40).optional(), inviteCode: z.string().optional(),
+  studentNumber: z.string().trim().max(40).optional(), facultyId: z.string().trim().max(40).optional(), inviteCode: z.string().optional(), classInviteCode: z.string().trim().max(32).optional(),
   invitationToken: z.string().regex(/^[a-f0-9]{64}$/).optional(), acknowledgedPrivacyNotice: z.literal(true),
   acknowledgedTerms: z.literal(true), termsVersion: z.literal("2026-11-12"),
   ...emailVerificationFields
@@ -42,7 +44,12 @@ export async function POST(request: Request) {
       }
       return NextResponse.json({ error: "Check the required fields. Passwords must be at least 12 characters." }, { status: 400 });
     }
-    const { schoolId, schoolName, fullName, email, password, role, studentNumber, facultyId, inviteCode, invitationToken, termsVersion, challengeId, code } = parsed.data;
+    const { schoolId, schoolName, fullName, email, password, role, studentNumber, facultyId, inviteCode, invitationToken, classInviteCode, termsVersion, challengeId, code } = parsed.data;
+    const normalizedClassInviteCode = role === "STUDENT" && classInviteCode ? normalizeClassJoinCode(classInviteCode) : null;
+    if (role === "STUDENT" && classInviteCode && !normalizedClassInviteCode) {
+      return NextResponse.json({ error: "Enter a valid 12-character class invitation code." }, { status: 400 });
+    }
+    const classInviteHash = normalizedClassInviteCode ? hashClassJoinCode(normalizedClassInviteCode) : "";
     const normalizedEmail = email.toLowerCase();
     const normalizedFacultyId = role === "TEACHER" ? normalizeFacultyId(facultyId || "") : null;
     if (role === "TEACHER" && !normalizedFacultyId) return NextResponse.json({ error: "Enter a valid Faculty ID (3–40 letters, numbers or . _ / -)." }, { status: 400 });
@@ -118,7 +125,7 @@ export async function POST(request: Request) {
       teacherSchoolTarget?.kind === "existing" ? teacherSchoolTarget.schoolId : role === "STUDENT" ? schoolId || "" : "",
       teacherSchoolTarget?.kind === "new" ? teacherSchoolTarget.schoolName.toLowerCase() : "",
       normalizedStudentNumber || "", normalizedEmail, normalizedFacultyId || "",
-      invitation?.id || "", invitation?.tokenHash || ""
+      invitation?.id || "", invitation?.tokenHash || "", classInviteHash
     ];
     if (!challengeId || !code) {
       const id = await issueEmailChallenge(binding, normalizedEmail);
@@ -182,7 +189,7 @@ export async function POST(request: Request) {
         if (!school) throw new Error("SCHOOL_NOT_READY");
       }
       if (!school) throw new Error("SCHOOL_NOT_READY");
-      const created = await tx.user.create({ data: { schoolId: school.id, fullName: studentProfile?.fullName ?? fullName!, email: normalizedEmail, emailVerifiedAt: new Date(), passwordHash, role, isSchoolAdmin: invitation?.role === "SCHOOL_ADMIN", studentNumber: role === "STUDENT" ? studentProfile?.studentNumber : null, facultyId: role === "TEACHER" ? normalizedFacultyId : null, courseProgram: studentProfile?.courseProgram ?? null, yearLevel: studentProfile?.yearLevel ?? null, section: studentProfile?.section ?? "A", privacyNoticeAcceptedAt: new Date(), termsAcceptedAt: new Date(), termsOfServiceVersion: termsVersion }, select: { id: true, role: true, schoolId: true } });
+      const created = await tx.user.create({ data: { schoolId: school.id, fullName: studentProfile?.fullName ?? fullName!, email: normalizedEmail, emailVerifiedAt: new Date(), passwordHash, role, isSchoolAdmin: invitation?.role === "SCHOOL_ADMIN", studentNumber: role === "STUDENT" ? studentProfile?.studentNumber : null, facultyId: role === "TEACHER" ? normalizedFacultyId : null, courseProgram: studentProfile?.courseProgram ?? null, yearLevel: studentProfile?.yearLevel ?? null, section: studentProfile?.section ?? "A", privacyNoticeAcceptedAt: new Date(), termsAcceptedAt: new Date(), termsOfServiceVersion: termsVersion }, select: { id: true, role: true, schoolId: true, fullName: true, studentNumber: true, emailVerifiedAt: true } });
       if (studentProfile) await tx.enrollment.updateMany({ where: { studentNumber: studentProfile.studentNumber, studentUserId: null, subject: { schoolId: school.id } }, data: { studentUserId: created.id } });
       return created;
     });
@@ -191,8 +198,32 @@ export async function POST(request: Request) {
       const linked = await prisma.enrollment.findMany({ where: { studentUserId: user.id, subject: { schoolId: user.schoolId } }, select: { id: true } });
       for (const enrollment of linked) { try { await syncGoogleChatEnrollment(enrollment.id, user.schoolId); } catch { /* Optional integration; registration must still succeed. */ } }
     }
+    let classEnrollment: { enrollmentId: string; created: boolean; linked: boolean; class: { code: string; title: string } } | null = null;
+    let classInviteMessage: string | null = null;
+    if (user.role === "STUDENT" && classInviteHash) {
+      try {
+        const invitedSubject = await prisma.subject.findFirst({
+          where: {
+            schoolId: user.schoolId,
+            joinCodeHash: classInviteHash,
+            joinCodeExpiresAt: { gt: new Date() },
+            gradeStatus: "DRAFT"
+          },
+          select: { id: true, code: true, title: true }
+        });
+        if (!invitedSubject) {
+          classInviteMessage = "Your account was created, but this invitation has expired, was revoked, or is no longer accepting students. Ask your teacher for a new code, then join from Student Portal.";
+        } else {
+          const result = await enrollVerifiedStudent(invitedSubject.id, user.schoolId, user, user.id);
+          classEnrollment = { ...result, class: { code: invitedSubject.code, title: invitedSubject.title } };
+          try { await syncGoogleChatEnrollment(result.enrollmentId, user.schoolId); } catch { /* Optional integration; account creation must still succeed. */ }
+        }
+      } catch (error) {
+        classInviteMessage = classEnrollmentError(error).error;
+      }
+    }
     await createSession(user);
-    return NextResponse.json({ ok: true, role: user.role }, { status: 201 });
+    return NextResponse.json({ ok: true, role: user.role, classEnrollment, classInviteMessage }, { status: 201, headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     if (error instanceof Error && error.message.startsWith("PLAN_LIMIT_TEACHERS:")) return NextResponse.json({ error: `This school has reached its teacher limit (${error.message.split(":")[1]}). Contact SAGA to upgrade the school plan.` }, { status: 402 });
     if (error instanceof Error && error.message === "SCHOOL_INACTIVE") return NextResponse.json({ error: "This school workspace is currently inactive. Contact SAGA support to restore access." }, { status: 403 });

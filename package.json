@@ -1,6 +1,6 @@
 {
   "name": "fcu-student-portal",
-  "version": "0.27.0-beta.1",
+  "version": "0.28.0-beta.1",
   "private": true,
   "type": "module",
   "engines": {
@@ -27,7 +27,7 @@
     "version:feature": "node scripts/bump-release.mjs feature",
     "version:major": "node scripts/bump-release.mjs major",
     "test:release": "node --test tests/footer-version.test.cjs",
-    "test:invites": "node --test tests/class-invite-code.test.cjs",
+    "test:invites": "node --test tests/class-invite-code.test.cjs tests/student-class-invite-registration.test.cjs",
     "test:theme": "node --test tests/theme-palette.test.cjs",
     "test:demo": "node --test tests/demo-experience.test.cjs tests/authentic-demo-authorization.test.cjs",
     "test:department-logo": "node --test tests/department-logo-media.test.cjs",
