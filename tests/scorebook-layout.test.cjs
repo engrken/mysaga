@@ -455,7 +455,7 @@ test("Final Grades workspace and all grading-sheet exports display raw two-decim
   const printEnd = portal.indexOf("</table>", printStart);
   const printTable = portal.slice(printStart, printEnd);
   assert.match(printTable, /gradeSheetEnrollmentBreakdown\(detail,enrollment\)/, "print/PDF totals use the shared grade engine");
-  assert.match(printTable, /findEquivalentBand\(rawTotalPercent,detail\.gradeBands\)/, "Generic PDF selects FG from the raw percentage using the shared whole-number rule");
+  assert.match(printTable, /findEquivalentBand\(rawTotalPercent,\s*detail\.gradeBands\)/, "Generic PDF selects FG from the raw percentage using the shared whole-number rule");
   assert.match(printTable, /rawTotalPercent\.toFixed\(2\)/, "Generic and ISO PDFs display the raw two-decimal total");
 
   const isoRoute = fs.readFileSync(path.join(__dirname, "../src/app/api/teacher/subjects/[subjectId]/iso-export/route.ts"), "utf8");
