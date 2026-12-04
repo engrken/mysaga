@@ -181,11 +181,13 @@ export function convertRawPercent(rawPercent: number, conversionBase = 50) {
 }
 
 const roundPercent = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
-/** Shared one-decimal rounding for official totals and grade-equivalency lookups. */
+/** Round only the percentage used for final-grade equivalency to the nearest whole number. */
 export function roundGradeForEquivalency(rawGrade: number): number {
-  return Math.round((rawGrade + Number.EPSILON) * 10) / 10;
+  return Math.round(rawGrade + Number.EPSILON);
 }
-const roundTotalGrade = roundGradeForEquivalency;
+/** Retain one-decimal precision for compact summary displays, separately from FG equivalency. */
+const roundTotalGrade = (rawGrade: number): number =>
+  Math.round((rawGrade + Number.EPSILON) * 10) / 10;
 
 /** Normalize raw earned points before persisting an LMS assessment into the
  * official SAGA Score table. The assessment maximum is a hard upper bound;
@@ -313,8 +315,9 @@ export function calculateCategoryPercent(
  * 100-point parent score; deeper children divide their immediate parent's
  * configured allocation. Effective course weights are calculated recursively.
  *
- * Category contributions retain 2-decimal precision. The official course
- * total is rounded to 1 decimal before final-grade equivalency is evaluated.
+ * Category contributions and the raw course total retain 2-decimal precision.
+ * A separate one-decimal summary metric remains for compact displays; FG
+ * equivalency uses the raw total rounded directly to the nearest whole number.
  */
 export function calculateGradeBreakdown(categories: GradeCalculationCategory[]) {
   const allocationCategories = categories.map(category => ({ ...category }));
@@ -448,7 +451,7 @@ export function calculateGradeBreakdown(categories: GradeCalculationCategory[]) 
     items,
     domains,
     rawTotalPercent,
-    // Preserve the one-decimal value for existing grade-equivalency consumers.
+    // Keep the legacy one-decimal summary for compact displays; FG lookup uses rawTotalPercent.
     totalPercent: rawTotalPercent === null ? null : roundTotalGrade(rawTotalPercent)
   };
 }
@@ -543,14 +546,14 @@ export function calculateFinal(categories: GradeCalculationCategory[]) {
 
 export type GradeEquivalentBand = { minPercent: number; finalGrade: string; remarks: string };
 
-/** Finds a school's configured grade band after rounding the incoming percentage to one decimal. */
+/** Finds a school's configured grade band after rounding the raw percentage to the nearest whole number. */
 export function findEquivalentBand(percent: number | null, bands: GradeEquivalentBand[]): GradeEquivalentBand | null {
   if (percent === null) return null;
   const roundedGrade = roundGradeForEquivalency(percent);
   return [...bands].sort((a, b) => b.minPercent - a.minPercent).find(band => roundedGrade >= band.minPercent) ?? null;
 }
 
-/** Default 100-point transmutation scale. Thresholds are evaluated after one-decimal rounding. */
+/** Default 100-point transmutation scale. Thresholds are evaluated after nearest-whole-number rounding. */
 export function defaultEquivalent(percent: number | null) {
   if (percent === null) return { finalGrade: null, remarks: "Not yet graded" };
   const roundedGrade = roundGradeForEquivalency(percent);
@@ -560,7 +563,7 @@ export function defaultEquivalent(percent: number | null) {
   return { finalGrade: index < 0 ? "5.00" : grades[index], remarks: roundedGrade >= 75.0 ? "Passed" : "Failed" };
 }
 
-/** Applies configured school thresholds after one-decimal rounding of the raw percentage. */
+/** Applies configured school thresholds after nearest-whole-number rounding of the raw percentage. */
 export function equivalentFromBands(percent: number | null, bands: GradeEquivalentBand[]) {
   if (percent === null) return { finalGrade: null, remarks: "Not yet graded" };
   const roundedGrade = roundGradeForEquivalency(percent);
