@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.26.0-beta.12",
+    "date": "2026-12-04",
+    "kind": "fix",
+    "deploymentBuildId": null,
+    "changes": [
+      "Use standard nearest-whole-number rounding of the raw two-decimal course percentage for Final Grade equivalency lookup.",
+      "Keep the two-decimal raw Total Grade unchanged across teacher and student grade views and Generic/ISO XLSX and PDF exports.",
+      "Apply the same raw-percentage lookup rule in Quick Check and the what-if grade simulator."
+    ]
+  },
+  {
     "version": "0.26.0-beta.11",
     "date": "2026-12-04",
     "kind": "fix",
