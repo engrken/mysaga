@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { Fragment, useEffect, useState, type FormEvent } from "react";
 import AccountMenu, { type AccountTheme } from "./AccountMenu";
 import { saveSagaTheme } from "./ThemeSync";
+import StudentDirectoryRequestPanel from "./StudentDirectoryRequestPanel";
 
 const statusLabels = {
   VERIFIED: "Verified",
@@ -160,6 +161,8 @@ export default function TenantRoster({ school, schools, roster, managerName, man
           onTenantDashboard={() => router.push("/manage")}
         />
       </header>
+
+      {isStudentRoster && <StudentDirectoryRequestPanel schoolId={school.id} onChanged={() => setRevision(value => value + 1)} />}
 
       <section className="surface p-3 p-lg-4" aria-label={heading}>
         <div className="mb-3">

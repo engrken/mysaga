@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.27.0-beta.1",
+    "date": "2026-12-04",
+    "kind": "feature",
+    "changes": [
+      "Added email-verified student-directory addition requests with tenant-manager or school-admin approval, tenant-scoped review, audit logging, and duplicate protection.",
+      "Preserved existing student account registration and subject invitation enrollment; approvals create only the official directory record."
+    ],
+    "deploymentBuildId": null
+  },
+  {
     "version": "0.26.0-beta.16",
     "date": "2026-12-04",
     "kind": "improvement",
