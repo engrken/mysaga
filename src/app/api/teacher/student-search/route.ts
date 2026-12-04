@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
-import { calculateFinal, equivalentFromBands } from "@/lib/grades";
+import { calculateGradeBreakdown, equivalentFromBands } from "@/lib/grades";
 import { prisma } from "@/lib/prisma";
 import { checkAuthThrottle } from "@/lib/rate-limit";
 
@@ -83,8 +83,9 @@ export async function GET(request: Request) {
         scores: scoreByAssessment.has(item.id) ? [{ points: scoreByAssessment.get(item.id)!.points, remark: scoreByAssessment.get(item.id)!.remark }] : []
       }))
     }));
-    const percent = calculateFinal(categories);
-    const equivalent = equivalentFromBands(percent, subject.gradeBands);
+    const gradeBreakdown = calculateGradeBreakdown(categories);
+    const percent = gradeBreakdown.totalPercent;
+    const equivalent = equivalentFromBands(gradeBreakdown.rawTotalPercent, subject.gradeBands);
     return {
       enrollmentId: enrollment.id,
       studentName: enrollment.studentName,
