@@ -19,7 +19,7 @@ test("registration binds the class code hash to email verification and rechecks 
  assert.match(route,/const classInviteHash = normalizedClassInviteCode \? hashClassJoinCode\(normalizedClassInviteCode\) : ""/);
  assert.match(route,/invitation\?\.tokenHash \|\| "", classInviteHash/);
  assert.match(route,/schoolId: user\.schoolId/); assert.match(route,/joinCodeExpiresAt: \{ gt: new Date\(\) \}/);
- assert.match(route,/gradeStatus: "DRAFT"/); assert.match(route,/enrollVerifiedStudent\(invitedSubject\.id, user\.schoolId, user, user\.id\)/);
+ assert.match(route,/gradeStatus: "DRAFT"/); assert.match(route,/enrollVerifiedStudent\(invitedSubject\.id, user\.schoolId, user, user\.id, classInviteHash\)/);
  assert.match(route,/classEnrollmentError\(error\)\.error/); assert.match(route,/classInviteMessage/);
  assert.match(route,/studentDirectory\.findUnique/); assert.match(route,/studentProfile\.email\.toLowerCase\(\) !== normalizedEmail/);
 });
@@ -33,4 +33,13 @@ test("student registration preserves invitation state and never treats the invit
 test("teachers can share a prefilled student registration link without replacing the reusable class code", () => {
  const component=read("src/components/ClassRosterEnrollmentTools.tsx");
  assert.match(component,/Copy registration link/); assert.match(component,/\/register\?classInvite=/); assert.match(component,/Copy code/);
+});
+
+test("student portal invitation enrollment revalidates the hashed code inside the enrollment transaction", () => {
+ const route=read("src/app/api/student/classes/route.ts");
+ assert.match(route,/enrollVerifiedStudent\(subject\.id, student\.schoolId, verified, student\.id, hash\)/);
+ const enrollment=read("src/lib/class-enrollment.ts");
+ assert.match(enrollment,/requiredJoinCodeHash\?: string/);
+ assert.match(enrollment,/subject\.joinCodeHash !== requiredJoinCodeHash/);
+ assert.match(enrollment,/subject\.joinCodeExpiresAt <= new Date\(\)/);
 });
