@@ -70,40 +70,46 @@ test("class remarks use one unique canonical dictionary and normalize legacy val
   assert.equal(isNumericGradeSuppressedRemark("PASSED"), false);
 });
 
-test("grade-equivalency lookup rounds raw percentages to one decimal before default scale thresholds", () => {
-  assert.equal(roundGradeForEquivalency(82.96), 83.0);
-  assert.equal(defaultEquivalent(82.96).finalGrade, "2.25");
-  assert.equal(defaultEquivalent(82.94).finalGrade, "2.50");
-  assert.equal(defaultEquivalent(74.95).finalGrade, "3.00");
-  assert.equal(defaultEquivalent(74.94).finalGrade, "5.00");
+test("grade-equivalency lookup rounds raw percentages to the nearest whole number before default scale thresholds", () => {
+  assert.equal(roundGradeForEquivalency(82.96), 83);
+  assert.equal(roundGradeForEquivalency(82.49), 82);
+  assert.equal(roundGradeForEquivalency(82.5), 83);
+  assert.equal(roundGradeForEquivalency(74.49), 74);
+  assert.equal(roundGradeForEquivalency(74.5), 75);
+  assert.equal(defaultEquivalent(82.49).finalGrade, "2.50");
+  assert.equal(defaultEquivalent(82.5).finalGrade, "2.25");
+  assert.equal(defaultEquivalent(74.49).finalGrade, "5.00");
+  assert.equal(defaultEquivalent(74.5).finalGrade, "3.00");
 });
 
-test("raw course total retains two decimals while its equivalent uses the rounded one-decimal value", () => {
+test("raw course total remains two decimals while FG conversion rounds directly to a whole number", () => {
   const bands = [
-    { minPercent: 83.0, finalGrade: "2.25", remarks: "Passed" },
-    { minPercent: 80.0, finalGrade: "2.50", remarks: "Passed" },
-    { minPercent: 75.0, finalGrade: "3.00", remarks: "Passed" },
-    { minPercent: 0.0, finalGrade: "5.00", remarks: "Failed" }
+    { minPercent: 83, finalGrade: "2.25", remarks: "Passed" },
+    { minPercent: 80, finalGrade: "2.50", remarks: "Passed" },
+    { minPercent: 75, finalGrade: "3.00", remarks: "Passed" },
+    { minPercent: 0, finalGrade: "5.00", remarks: "Failed" }
   ];
-  const breakdown = calculateGradeBreakdown([cat("course", null, 100, [scored(82.96)], 100)]);
-  assert.equal(breakdown.rawTotalPercent, 82.96);
-  assert.equal(breakdown.totalPercent, 83.0);
-  assert.equal(findEquivalentBand(breakdown.rawTotalPercent, bands)?.finalGrade, "2.25");
-  assert.equal(equivalentFromBands(breakdown.rawTotalPercent, bands).finalGrade, "2.25");
+  const categories = [cat("course", null, 100, [scored(82.49)], 100)];
+  const breakdown = calculateGradeBreakdown(categories);
+  assert.equal(breakdown.rawTotalPercent, 82.49);
+  assert.equal(breakdown.totalPercent, 82.5, "the existing summary metric remains separate");
+  assert.equal(findEquivalentBand(breakdown.rawTotalPercent, bands)?.finalGrade, "2.50");
+  assert.equal(equivalentFromBands(breakdown.rawTotalPercent, bands).finalGrade, "2.50");
+  assert.equal(equivalentFromBands(82.5, bands).finalGrade, "2.25", "82.50 rounds to 83 for FG conversion");
 });
 
-test("configured school grade bands also compare against the one-decimal rounded percentage", () => {
+test("configured school grade bands compare against the nearest whole-number raw percentage", () => {
   const bands = [
-    { minPercent: 83.0, finalGrade: "2.25", remarks: "Passed" },
-    { minPercent: 80.0, finalGrade: "2.50", remarks: "Passed" },
-    { minPercent: 75.0, finalGrade: "3.00", remarks: "Passed" },
-    { minPercent: 0.0, finalGrade: "5.00", remarks: "Failed" }
+    { minPercent: 83, finalGrade: "2.25", remarks: "Passed" },
+    { minPercent: 80, finalGrade: "2.50", remarks: "Passed" },
+    { minPercent: 75, finalGrade: "3.00", remarks: "Passed" },
+    { minPercent: 0, finalGrade: "5.00", remarks: "Failed" }
   ];
   assert.equal(findEquivalentBand(82.96, bands)?.finalGrade, "2.25");
-  assert.equal(equivalentFromBands(82.96, bands).finalGrade, "2.25");
-  assert.equal(equivalentFromBands(82.94, bands).finalGrade, "2.50");
-  assert.equal(equivalentFromBands(74.95, bands).finalGrade, "3.00");
-  assert.equal(equivalentFromBands(74.94, bands).finalGrade, "5.00");
+  assert.equal(equivalentFromBands(82.49, bands).finalGrade, "2.50");
+  assert.equal(equivalentFromBands(82.5, bands).finalGrade, "2.25");
+  assert.equal(equivalentFromBands(74.49, bands).finalGrade, "5.00");
+  assert.equal(equivalentFromBands(74.5, bands).finalGrade, "3.00");
 });
 
 test("transmutation respects school passing base", () => {
