@@ -226,7 +226,7 @@ export async function POST(request: Request) {
   }
 
   try {
-    const enrollment = await enrollVerifiedStudent(stillActive.id, verified.schoolId, verified, verified.id);
+    const enrollment = await enrollVerifiedStudent(stillActive.id, verified.schoolId, verified, verified.id, invitationHash);
     try {
       await syncGoogleChatEnrollment(enrollment.enrollmentId, verified.schoolId);
     } catch {
