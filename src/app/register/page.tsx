@@ -220,7 +220,7 @@ export default function RegisterPage() {
   }
 
   const canSubmit = !busy && (role === "STUDENT"
-    ? !!schoolId && studentDirectoryLookup === "matched"
+    ? !!schoolId && studentDirectoryLookup === "matched" && (!classInviteCode.trim() || classInviteStatus === "matched" || classInviteStatus === "invalid")
     : (invitationToken ? !!invitation && !invitationLoading : (teacherCreatingSchool ? schoolName.trim().length >= 2 : !!teacherSchoolChoice)) && facultyId.trim().length >= 3);
   const selectedSchoolId = role === "STUDENT" ? schoolId : teacherCreatingSchool ? "" : teacherSchoolChoice;
   const privacyHref = selectedSchoolId ? `/privacy?schoolId=${encodeURIComponent(selectedSchoolId)}` : "/privacy";
