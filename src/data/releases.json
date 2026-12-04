@@ -1,5 +1,18 @@
 [
   {
+    "version": "0.29.0-beta.1",
+    "date": "2026-12-04",
+    "kind": "feature",
+    "changes": [
+      "Refined the tenant student roster filter bar and responsive Edit Student grid, including wider email and password fields.",
+      "Moved the sign-in form ahead of class invitation entry and aligned the authentication panel to the top on desktop and mobile.",
+      "Made sagaportal.online a domain-specific public landing page while preserving signed-in dashboard routing on the application domains.",
+      "Linked Get Started, Quick Check, and the interactive demo directly to my.sagaportal.online; marked OMR integration as planned rather than currently available.",
+      "Added an optional landing-page AdSense unit that renders only when a valid landing-page ad-slot ID is configured."
+    ],
+    "deploymentBuildId": null
+  },
+  {
     "version": "0.28.0-beta.2",
     "date": "2026-12-04",
     "kind": "feature",
