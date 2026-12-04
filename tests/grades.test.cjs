@@ -112,224 +112,87 @@ test("transmutation respects school passing base", () => {
   assert.equal(convertRawPercent(100, 70), 100);
 });
 
-test("absolute child budgets contribute their configured share of the parent", () => {
-  const categories = [
-    cat("lecture", null, 60),
-    cat("quizzes", "lecture", 15, [scored(70)]),
-    cat("other", "lecture", 45, [scored(0)])
-  ];
-  const breakdown = calculateGradeBreakdown(categories);
-  const quiz = breakdown.items.find(item => item.categoryId === "quizzes");
-  assert.equal(quiz.courseWeight, 15);
-  assert.equal(quiz.earnedCourse, 10.5);
-  assert.equal(quiz.withinRootWeight, 25);
-  assert.equal(quiz.earnedWithinRoot, 17.5);
-  assert.equal(calculateFinal(categories), 10.5);
+test("relative child input weights contribute their share of the parent's course allocation", () => {
+ const categories=[cat("lecture",null,60),cat("quizzes","lecture",25,[scored(70)]),cat("other","lecture",75,[scored(0)])];
+ const result=calculateGradeBreakdown(categories), quiz=result.items.find(x=>x.categoryId==="quizzes");
+ assert.equal(quiz.courseWeight,15);assert.equal(quiz.earnedCourse,10.5);assert.equal(quiz.withinRootWeight,25);assert.equal(quiz.earnedWithinRoot,17.5);assert.equal(calculateFinal(categories),10.5);
 });
 
-test("absolute category allocation validation requires each child group to equal its parent budget", () => {
-  const categories = [
-    { id: "lecture", parentId: null, weight: 60 },
-    { id: "laboratory", parentId: null, weight: 40 },
-    { id: "major", parentId: "lecture", weight: 30 },
-    { id: "self", parentId: "lecture", weight: 15 },
-    { id: "quizzes", parentId: "lecture", weight: 9 },
-    { id: "attendance", parentId: "lecture", weight: 6 },
-    { id: "midterm", parentId: "major", weight: 12 },
-    { id: "final", parentId: "major", weight: 18 },
-    { id: "lab-work", parentId: "laboratory", weight: 40 }
-  ];
-  assert.equal(categoryAllocationError(categories), null);
-  const under = categories.map(category => category.id === "final" ? { ...category, weight: 17.5 } : category);
-  assert.deepEqual(categoryAllocationError(under), { parentId: "major", allocated: 29.5, expected: 30 });
-  const over = categories.map(category => category.id === "final" ? { ...category, weight: 18.5 } : category);
-  assert.deepEqual(categoryAllocationError(over), { parentId: "major", allocated: 30.5, expected: 30 });
+test("every sibling group validates against 100 percent of its own parent",()=>{
+ const categories=[{id:"lecture",parentId:null,weight:60},{id:"laboratory",parentId:null,weight:40},{id:"major",parentId:"lecture",weight:50},{id:"self",parentId:"lecture",weight:25},{id:"quizzes",parentId:"lecture",weight:15},{id:"attendance",parentId:"lecture",weight:10},{id:"midterm",parentId:"major",weight:40},{id:"final",parentId:"major",weight:60},{id:"lab-work",parentId:"laboratory",weight:100}];
+ assert.equal(categoryAllocationError(categories),null);
+ assert.deepEqual(categoryAllocationError(categories.map(x=>x.id==="final"?{...x,weight:59.5}:x)),{parentId:"major",allocated:99.5,expected:100});
+ assert.deepEqual(categoryAllocationError(categories.map(x=>x.id==="final"?{...x,weight:60.5}:x)),{parentId:"major",allocated:100.5,expected:100});
 });
 
-test("hierarchical Lecture/Laboratory allocations roll up 75/83 to 79.80 without double-counting", () => {
-  const categories = [
-    cat("lecture", null, 60),
-    cat("major", "lecture", 30),
-    cat("midterm", "major", 12, [scored(75)]),
-    cat("final", "major", 18, [scored(83)]),
-    cat("self", "lecture", 15, [scored(92.2)]),
-    cat("quiz", "lecture", 9, [scored(92.2)]),
-    cat("attendance", "lecture", 6, [scored(92.2)]),
-    cat("laboratory", null, 40),
-    cat("lab-exam", "laboratory", 20, [scored(100)]),
-    cat("lab-exercise", "laboratory", 20, [scored(100)])
-  ];
-
-  const breakdown = calculateGradeBreakdown(categories);
-  const summaries = calculateCategoryHierarchySummaries(categories, breakdown);
-  const byId = new Map(summaries.map(item => [item.categoryId, item]));
-
-  assert.equal(byId.get("major").rawEquivalentPercent, 79.8);
-  assert.equal(byId.get("major").weight, 30);
-  assert.equal(byId.get("major").weightedEquivalent, 39.9);
-  assert.equal(byId.get("lecture").rawEquivalentPercent, 86);
-  assert.equal(byId.get("lecture").weightedEquivalent, 51.6);
-  assert.equal(byId.get("laboratory").rawEquivalentPercent, 100);
-  assert.equal(byId.get("laboratory").weightedEquivalent, 40);
-  assert.equal(breakdown.rawTotalPercent, 91.6);
-  assert.equal(breakdown.totalPercent, 91.6);
+test("hierarchical relative Lecture/Laboratory weights roll up without double-counting",()=>{
+ const categories=[cat("lecture",null,60),cat("major","lecture",50),cat("midterm","major",40,[scored(75)]),cat("final","major",60,[scored(83)]),cat("self","lecture",25,[scored(92.2)]),cat("quiz","lecture",15,[scored(92.2)]),cat("attendance","lecture",10,[scored(92.2)]),cat("laboratory",null,40),cat("lab-exam","laboratory",50,[scored(100)]),cat("lab-exercise","laboratory",50,[scored(100)])];
+ const breakdown=calculateGradeBreakdown(categories), byId=new Map(calculateCategoryHierarchySummaries(categories,breakdown).map(x=>[x.categoryId,x]));
+ assert.equal(byId.get("major").rawEquivalentPercent,79.8);assert.equal(byId.get("major").weight,50);assert.equal(byId.get("major").weightedEquivalent,39.9);
+ assert.equal(byId.get("lecture").rawEquivalentPercent,86);assert.equal(byId.get("lecture").weightedEquivalent,51.6);assert.equal(byId.get("laboratory").rawEquivalentPercent,100);assert.equal(byId.get("laboratory").weightedEquivalent,40);
+ assert.equal(breakdown.rawTotalPercent,91.6);assert.equal(breakdown.totalPercent,91.6);
 });
 
-test("Major Exam 50% accepts Midterm 20% plus Final 30% and applies the inherited 70% base", () => {
+test("Major Examinations relative inputs produce the intended course contributions",()=>{
+ const categories=[cat("lecture",null,60,[],70),cat("major","lecture",50,[],70),cat("midterm","major",40,[scored(80)]),cat("final","major",60,[scored(80)]),cat("other","lecture",50,[scored(80)],70)];
+ assert.equal(expectedChildAllocation("lecture",categories),100);assert.equal(expectedChildAllocation("major",categories),100);assert.equal(remainingChildAllocation("major",categories),0);assert.equal(firstOverallocatedCategoryGroup(categories),null);
+ const result=calculateGradeBreakdown(categories), mid=result.items.find(x=>x.categoryId==="midterm"), fin=result.items.find(x=>x.categoryId==="final");
+ assert.equal(mid.courseWeight,12);assert.equal(fin.courseWeight,18);assert.equal(mid.percent,86);assert.equal(fin.percent,86);assert.equal(mid.earnedCourse,10.32);assert.equal(fin.earnedCourse,15.48);assert.equal(result.rawTotalPercent,51.6);
+ assert.deepEqual({raw:result.domains[0].rawEquivalentPercent,weighted:result.domains[0].parentWeightedScore},{raw:86,weighted:51.6});
+});
+
+test("nested relative inputs preserve their effective course contributions",()=>{
+ const categories=[cat("course",null,100,[],70),cat("final-design","course",50,[],70),cat("design","final-design",40,[scored(80)]),cat("program-flow","final-design",60,[scored(70)]),cat("other-course-component","course",50,[scored(80)],70)];
+ assert.equal(expectedChildAllocation(null,categories),100);assert.equal(expectedChildAllocation("course",categories),100);assert.equal(expectedChildAllocation("final-design",categories),100);assert.equal(remainingChildAllocation("final-design",categories),0);assert.equal(firstOverallocatedCategoryGroup(categories),null);
+ const result=calculateGradeBreakdown(categories),design=result.items.find(x=>x.categoryId==="design"),flow=result.items.find(x=>x.categoryId==="program-flow");
+ assert.equal(design.courseWeight,20);assert.equal(flow.courseWeight,30);assert.equal(design.percent,86);assert.equal(flow.percent,79);assert.equal(design.earnedCourse,17.2);assert.equal(flow.earnedCourse,23.7);
+ assert.equal(result.domains[0].rawEquivalentPercent,83.9);assert.equal(result.domains[0].parentWeightedScore,83.9);assert.equal(result.rawTotalPercent,83.9);
+ const byId=new Map(calculateCategoryHierarchySummaries(categories,result).map(x=>[x.categoryId,x]));assert.equal(byId.get("design").weightedEquivalent,34.4);assert.equal(byId.get("program-flow").weightedEquivalent,47.4);assert.equal(byId.get("final-design").weightedEquivalent,40.9);
+});
+
+test("three-level relative inputs recursively produce course-point contributions",()=>{
+ const categories=[cat("lecture",null,60),cat("major","lecture",50),cat("prelim","major",20,[scored(100)]),cat("midterm","major",30,[scored(100)]),cat("finals","major",50,[scored(100)]),cat("self","lecture",25,[scored(100)]),cat("quiz","lecture",15,[scored(100)]),cat("attendance","lecture",10,[scored(null,1,"Attendance · 2026-11-01","PRESENT")])];
+ assert.equal(expectedChildAllocation("lecture",categories),100);assert.equal(expectedChildAllocation("major",categories),100);assert.equal(remainingChildAllocation("major",categories),0);
+ const result=calculateGradeBreakdown(categories);assert.equal(result.items.reduce((sum,x)=>sum+x.courseWeight,0),60);assert.equal(result.rawTotalPercent,60);assert.deepEqual(result.items.map(x=>x.courseWeight),[6,9,15,15,9,6]);
+});
+
+test("combined 60/40 template changes roots but preserves relative inputs",()=>{
+ const scaled=scaleGradingTemplateWeights(LECTURE_LAB_GRADING_TEMPLATE,{lecture:60,laboratory:40});
+ assert.deepEqual(scaled.map(x=>x.weight),[60,50,20,30,50,25,15,10,40,50,50]);
+ const weight=key=>scaled.find(x=>x.key===key).weight;
+ assert.equal(weight("major-examinations")+weight("self-evaluation")+weight("quizzes-assignments")+weight("attendance-participation"),100);
+ assert.equal(weight("prelim")+weight("midterm")+weight("finals"),100);
+ assert.equal(weight("laboratory-exam")+weight("laboratory-exercise"),100);
+});
+
+test("relative nested weights use 100-percent sibling groups at every depth",()=>{
+ const categories=[cat("lecture",null,60),cat("major","lecture",50),cat("self","lecture",50,[scored(90)]),cat("midterm","major",40,[scored(75)]),cat("final","major",60,[scored(83)])];
+ const result=calculateGradeBreakdown(categories),major=calculateCategoryHierarchySummaries(categories,result).find(x=>x.categoryId==="major");
+ assert.equal(major.rawEquivalentPercent,79.8);assert.equal(major.weight,50);assert.equal(major.weightedEquivalent,39.9);
+});
+
+test("pending subcategories retain their unearned share of relative parent weight",()=>{
+ const categories=[cat("course",null,100),cat("major","course",50),cat("quiz","course",50,[scored(90)]),cat("midterm","major",40,[scored(75)]),cat("final","major",60,[pending()])];
+ const result=calculateGradeBreakdown(categories),byId=new Map(calculateCategoryHierarchySummaries(categories,result).map(x=>[x.categoryId,x]));
+ assert.equal(byId.get("major").rawEquivalentPercent,30);assert.equal(byId.get("major").weightedEquivalent,15);assert.equal(byId.get("course").rawEquivalentPercent,60);
+ assert.equal(result.items.find(x=>x.categoryId==="midterm").courseWeight,20);assert.equal(result.rawTotalPercent,60);
+});
+
+test("relative Lecture/Laboratory weights preserve earned grades without runtime normalization",()=>{
+ const categories=[cat("lecture",null,60,[],70),cat("major","lecture",50,[],70),cat("prelim","major",20,[scored(80)],70),cat("midterm","major",30,[scored(80)],70),cat("finals","major",50,[scored(80)],70),cat("self","lecture",25,[scored(80)],70),cat("quiz","lecture",15,[scored(80)],70),cat("attendance","lecture",10,[scored(80)],70),cat("laboratory",null,40,[],70),cat("lab-exam","laboratory",50,[scored(80)],70),cat("lab-work","laboratory",50,[scored(80)],70)];
+ assert.equal(expectedChildAllocation("lecture",categories),100);assert.equal(expectedChildAllocation("major",categories),100);assert.equal(expectedChildAllocation("laboratory",categories),100);assert.equal(categoryAllocationError(categories),null);
+ const result=calculateGradeBreakdown(categories);assert.equal(result.items.reduce((sum,x)=>sum+x.courseWeight,0),100);assert.equal(result.rawTotalPercent,86);assert.equal(result.totalPercent,86);
+});
+
+test("Record Scores equivalent uses relative weight within root while final uses course weight", () => {
   const categories = [
     cat("lecture", null, 60, [], 70),
-    cat("major", "lecture", 30, [], 70),
-    cat("midterm", "major", 12, [scored(80)]),
-    cat("final", "major", 18, [scored(80)]),
-    cat("other", "lecture", 30, [scored(80)], 70)
-  ];
-  assert.equal(expectedChildAllocation("lecture", categories), 60);
-  assert.equal(expectedChildAllocation("major", categories), 30);
-  assert.equal(remainingChildAllocation("major", categories), 0);
-  assert.equal(firstOverallocatedCategoryGroup(categories), null);
-
-  const result = calculateGradeBreakdown(categories);
-  const midterm = result.items.find(item => item.categoryId === "midterm");
-  const final = result.items.find(item => item.categoryId === "final");
-  assert.equal(midterm.courseWeight, 12);
-  assert.equal(final.courseWeight, 18);
-  assert.equal(midterm.percent, 86);
-  assert.equal(final.percent, 86);
-  assert.equal(midterm.earnedCourse, 10.32);
-  assert.equal(final.earnedCourse, 15.48);
-  assert.equal(result.rawTotalPercent, 51.6);
-  assert.deepEqual(
-    { raw: result.domains[0].rawEquivalentPercent, weighted: result.domains[0].parentWeightedScore },
-    { raw: 86, weighted: 51.6 }
-  );
-});
-
-test("Final Design 50% allocates Design 20% and Program Flow 30% within its parent", () => {
-  const categories = [
-    cat("course", null, 100, [], 70),
-    cat("final-design", "course", 50, [], 70),
-    cat("design", "final-design", 20, [scored(80)]),
-    cat("program-flow", "final-design", 30, [scored(70)]),
-    cat("other-course-component", "course", 50, [scored(80)], 70)
-  ];
-
-  assert.equal(expectedChildAllocation(null, categories), 100);
-  assert.equal(expectedChildAllocation("course", categories), 100);
-  assert.equal(expectedChildAllocation("final-design", categories), 50);
-  assert.equal(remainingChildAllocation("final-design", categories), 0);
-  assert.equal(firstOverallocatedCategoryGroup(categories), null);
-
-  const breakdown = calculateGradeBreakdown(categories);
-  const design = breakdown.items.find(item => item.categoryId === "design");
-  const programFlow = breakdown.items.find(item => item.categoryId === "program-flow");
-  assert.equal(design.courseWeight, 20);
-  assert.equal(programFlow.courseWeight, 30);
-  assert.equal(design.percent, 86);
-  assert.equal(programFlow.percent, 79);
-  assert.equal(design.earnedCourse, 17.2);
-  assert.equal(programFlow.earnedCourse, 23.7);
-  assert.equal(breakdown.domains.find(item => item.categoryId === "course").rawEquivalentPercent, 83.9);
-  assert.equal(breakdown.domains.find(item => item.categoryId === "course").parentWeightedScore, 83.9);
-  assert.equal(breakdown.rawTotalPercent, 83.9);
-
-  const summaries = calculateCategoryHierarchySummaries(categories, breakdown);
-  const byId = new Map(summaries.map(item => [item.categoryId, item]));
-  assert.equal(byId.get("design").weightedEquivalent, 34.4);
-  assert.equal(byId.get("program-flow").weightedEquivalent, 47.4);
-  assert.equal(byId.get("final-design").weightedEquivalent, 40.9);
-});
-
-test("three-level course-point allocations total the direct parent at every level", () => {
-  const categories = [
-    cat("lecture", null, 60),
-    cat("major", "lecture", 30),
-    cat("prelim", "major", 6, [scored(100)]),
-    cat("midterm", "major", 9, [scored(100)]),
-    cat("finals", "major", 15, [scored(100)]),
-    cat("self", "lecture", 15, [scored(100)]),
-    cat("quiz", "lecture", 9, [scored(100)]),
-    cat("attendance", "lecture", 6, [scored(null, 1, "Attendance · 2026-11-01", "PRESENT")])
-  ];
-  assert.equal(expectedChildAllocation("lecture", categories), 60);
-  assert.equal(expectedChildAllocation("major", categories), 30);
-  assert.equal(remainingChildAllocation("major", categories), 0);
-  const result = calculateGradeBreakdown(categories);
-  assert.equal(result.items.reduce((sum, item) => sum + item.courseWeight, 0), 60);
-  assert.equal(result.rawTotalPercent, 60);
-  assert.deepEqual(result.items.map(item => item.courseWeight), [6, 9, 15, 15, 9, 6]);
-});
-
-test("combined 60/40 template scales every descendant to course-point weights", () => {
-  const scaled = scaleGradingTemplateWeights(LECTURE_LAB_GRADING_TEMPLATE, { lecture: 60, laboratory: 40 });
-  assert.deepEqual(scaled.map(category => category.weight), [60, 30, 6, 9, 15, 15, 9, 6, 40, 20, 20]);
-  const weight = key => scaled.find(category => category.key === key).weight;
-  assert.equal(weight("major-examinations") + weight("self-evaluation") + weight("quizzes-assignments") + weight("attendance-participation"), 60);
-  assert.equal(weight("prelim") + weight("midterm") + weight("finals"), 30);
-  assert.equal(weight("laboratory-exam") + weight("laboratory-exercise"), 40);
-});
-
-test("absolute nested budgets use each immediate parent weight at every depth", () => {
-  const categories = [
-    cat("lecture", null, 60),
-    cat("major", "lecture", 30),
-    cat("self", "lecture", 30, [scored(90)]),
-    cat("midterm", "major", 12, [scored(75)]),
-    cat("final", "major", 18, [scored(83)])
-  ];
-  const breakdown = calculateGradeBreakdown(categories);
-  const summaries = calculateCategoryHierarchySummaries(categories, breakdown);
-  const major = summaries.find(item => item.categoryId === "major");
-  assert.equal(major.rawEquivalentPercent, 79.8);
-  assert.equal(major.weight, 30);
-  assert.equal(major.weightedEquivalent, 39.9);
-});test("pending subcategories retain their unearned share of the absolute parent budget", () => {
-  const categories = [
-    cat("course", null, 100),
-    cat("major", "course", 50),
-    cat("quiz", "course", 50, [scored(90)]),
-    cat("midterm", "major", 20, [scored(75)]),
-    cat("final", "major", 30, [pending()])
-  ];
-  const breakdown = calculateGradeBreakdown(categories);
-  const summaries = calculateCategoryHierarchySummaries(categories, breakdown);
-  const byId = new Map(summaries.map(item => [item.categoryId, item]));
-  assert.equal(byId.get("major").rawEquivalentPercent, 30, "75 × 20 / 50; the pending 30-point share remains unearned");
-  assert.equal(byId.get("major").weightedEquivalent, 15);
-  assert.equal(byId.get("course").rawEquivalentPercent, 60);
-  assert.equal(breakdown.items.find(item => item.categoryId === "midterm").courseWeight, 20);
-  assert.equal(breakdown.rawTotalPercent, 60);
-});
-test("absolute Lecture/Laboratory budgets preserve earned grades without runtime normalization", () => {
-  const categories = [
-    cat("lecture", null, 60, [], 70),
-    cat("major", "lecture", 30, [], 70),
-    cat("prelim", "major", 6, [scored(80)], 70),
-    cat("midterm", "major", 9, [scored(80)], 70),
-    cat("finals", "major", 15, [scored(80)], 70),
-    cat("self", "lecture", 15, [scored(80)], 70),
-    cat("quiz", "lecture", 9, [scored(80)], 70),
-    cat("attendance", "lecture", 6, [scored(80)], 70),
-    cat("laboratory", null, 40, [], 70),
-    cat("lab-exam", "laboratory", 20, [scored(80)], 70),
-    cat("lab-work", "laboratory", 20, [scored(80)], 70)
-  ];
-  assert.equal(expectedChildAllocation("lecture", categories), 60);
-  assert.equal(expectedChildAllocation("major", categories), 30);
-  assert.equal(expectedChildAllocation("laboratory", categories), 40);
-  assert.equal(categoryAllocationError(categories), null);
-  const result = calculateGradeBreakdown(categories);
-  assert.equal(result.items.reduce((sum, item) => sum + item.courseWeight, 0), 100);
-  assert.equal(result.rawTotalPercent, 86);
-  assert.equal(result.totalPercent, 86);
-});test("Record Scores equivalent uses weight within root while final uses course weight", () => {
-  const categories = [
-    cat("lecture", null, 60, [], 70),
-    cat("major", "lecture", 30, [], 70),
-    cat("midterm", "major", 12, [scored(27, 50)]),
-    cat("final", "major", 18, [scored(0, 50)]),
-    cat("reporter", "lecture", 15, [scored(90, 100)]),
-    cat("quiz", "lecture", 9, [scored(30, 100)]),
-    cat("attendance", "lecture", 6, [scored(null, 1, "Attendance · 2026-11-01", "PRESENT")])
+    cat("major", "lecture", 50, [], 70),
+    cat("midterm", "major", 40, [scored(27, 50)]),
+    cat("final", "major", 60, [scored(0, 50)]),
+    cat("reporter", "lecture", 25, [scored(90, 100)]),
+    cat("quiz", "lecture", 15, [scored(30, 100)]),
+    cat("attendance", "lecture", 10, [scored(null, 1, "Attendance · 2026-11-01", "PRESENT")])
   ];
   const { items } = calculateGradeBreakdown(categories);
   const midterm = items.find(item => item.categoryId === "midterm");
@@ -441,16 +304,16 @@ test("all score cells blank: final is null rather than a failing zero", () => {
 test("displayed earned course parts add to displayed final percent", () => {
   const categories = [
     cat("lecture",null,60),
-    cat("major","lecture",30),
-    cat("prelim","major",6,[scored(72)]),
-    cat("midterm","major",9,[scored(78)]),
-    cat("finals","major",15,[scored(91)]),
-    cat("self","lecture",15,[scored(65)]),
-    cat("quiz","lecture",9,[scored(95)]),
-    cat("att","lecture",6,[scored(null,1,"Attendance · 2026-11-06","PRESENT"),scored(null,1,"Attendance · 2026-11-07","ABSENT")],70),
+    cat("major","lecture",50),
+    cat("prelim","major",20,[scored(72)]),
+    cat("midterm","major",30,[scored(78)]),
+    cat("finals","major",50,[scored(91)]),
+    cat("self","lecture",25,[scored(65)]),
+    cat("quiz","lecture",15,[scored(95)]),
+    cat("att","lecture",10,[scored(null,1,"Attendance · 2026-11-06","PRESENT"),scored(null,1,"Attendance · 2026-11-07","ABSENT")],70),
     cat("lab",null,40),
-    cat("labexam","lab",20,[scored(77)]),
-    cat("labwork","lab",20,[scored(83)])
+    cat("labexam","lab",50,[scored(77)]),
+    cat("labwork","lab",50,[scored(83)])
   ];
   const data = calculateGradeBreakdown(categories);
   assert.equal(data.items.reduce((sum,item)=>sum+item.courseWeight,0),100);
@@ -470,7 +333,7 @@ test("official total rounds to one decimal before final-grade equivalency is app
 });
 
 test("fully recorded perfect course returns 100 across nested categories", () => {
-  const c=[cat("lec",null,60),cat("exam","lec",15,[scored(100)]),cat("quiz","lec",45,[scored(100)]),cat("lab",null,40),cat("experiment","lab",40,[scored(100)])];
+  const c=[cat("lec",null,60),cat("exam","lec",25,[scored(100)]),cat("quiz","lec",75,[scored(100)]),cat("lab",null,40),cat("experiment","lab",100,[scored(100)])];
   assert.equal(calculateFinal(c),100);
 });
 
@@ -478,14 +341,14 @@ test("adding a subcategory uses pending edits, not stale saved category allocati
   const saved = [
     { id: "laboratory", parentId: null, weight: 100 },
     { id: "periodic", parentId: "laboratory", weight: 50 },
-    { id: "midterm", parentId: "periodic", weight: 20 },
-    { id: "output", parentId: "periodic", weight: 30 },
+    { id: "midterm", parentId: "periodic", weight: 40 },
+    { id: "output", parentId: "periodic", weight: 60 },
     { id: "exercises", parentId: "laboratory", weight: 50 }
   ];
   const edited = saved.map(category => category.id === "exercises" ? { ...category, weight: 15 } : category);
   assert.equal(remainingChildAllocation("laboratory", saved), 0);
   assert.equal(remainingChildAllocation("laboratory", edited), 35);
-  assert.equal(expectedChildAllocation("periodic", edited), 50);
+  assert.equal(expectedChildAllocation("periodic", edited), 100);
   assert.equal(remainingChildAllocation("periodic", edited), 0);
   const withAttendance = [...edited, { id: "attendance", parentId: "laboratory", weight: 10 }];
   assert.equal(remainingChildAllocation("laboratory", withAttendance), 25);
@@ -545,45 +408,18 @@ test("attendance risk excludes future marks and uses one cutoff for server and b
 });
 
 
-test("primary domain summaries return raw equivalents and rounded course-weighted contributions", () => {
-  const categories = [
-    cat("lecture", null, 60),
-    cat("lecture-assessment", "lecture", 60, [scored(71.39)]),
-    cat("laboratory", null, 40),
-    cat("lab-assessment", "laboratory", 40, [scored(89.5)])
-  ];
-  const result = calculateGradeBreakdown(categories);
-  const lecture = result.domains.find(item => item.categoryId === "lecture");
-  const laboratory = result.domains.find(item => item.categoryId === "laboratory");
-  assert.deepEqual(
-    { raw: lecture.rawEquivalentPercent, weighted: lecture.parentWeightedScore },
-    { raw: 71.39, weighted: 42.83 }
-  );
-  assert.deepEqual(
-    { raw: laboratory.rawEquivalentPercent, weighted: laboratory.parentWeightedScore },
-    { raw: 89.5, weighted: 35.8 }
-  );
-  assert.equal(result.totalPercent, 78.6);
-  assert.equal(
-    Number((lecture.parentWeightedScore + laboratory.parentWeightedScore).toFixed(1)),
-    result.totalPercent
-  );
+test("primary domain summaries use full relative weights before course weighting",()=>{
+ const categories=[cat("lecture",null,60),cat("lecture-assessment","lecture",100,[scored(71.39)]),cat("laboratory",null,40),cat("lab-assessment","laboratory",100,[scored(89.5)])];
+ const result=calculateGradeBreakdown(categories),lecture=result.domains.find(x=>x.categoryId==="lecture"),lab=result.domains.find(x=>x.categoryId==="laboratory");
+ assert.deepEqual({raw:lecture.rawEquivalentPercent,weighted:lecture.parentWeightedScore},{raw:71.39,weighted:42.83});assert.deepEqual({raw:lab.rawEquivalentPercent,weighted:lab.parentWeightedScore},{raw:89.5,weighted:35.8});
+ assert.equal(result.totalPercent,78.6);assert.equal(Number((lecture.parentWeightedScore+lab.parentWeightedScore).toFixed(1)),result.totalPercent);
 });
 
-test("domain summary is null until its primary component has at least one recorded score", () => {
-  const result = calculateGradeBreakdown([
-    cat("lecture", null, 60),
-    cat("lecture-assessment", "lecture", 60, [pending()]),
-    cat("lab", null, 40),
-    cat("lab-assessment", "lab", 40, [scored(80)])
-  ]);
-  assert.deepEqual(result.domains.find(item => item.categoryId === "lecture"), {
-    categoryId: "lecture", courseWeight: 60, rawEquivalentPercent: null,
-    parentWeightedScore: null, recordedItems: 0, pendingItems: 1
-  });
-  assert.equal(result.domains.find(item => item.categoryId === "lab").parentWeightedScore, 32);
+test("domain summary is null until its primary component has at least one recorded score",()=>{
+ const result=calculateGradeBreakdown([cat("lecture",null,60),cat("lecture-assessment","lecture",100,[pending()]),cat("lab",null,40),cat("lab-assessment","lab",100,[scored(80)])]);
+ assert.deepEqual(result.domains.find(x=>x.categoryId==="lecture"),{categoryId:"lecture",courseWeight:60,rawEquivalentPercent:null,parentWeightedScore:null,recordedItems:0,pendingItems:1});
+ assert.equal(result.domains.find(x=>x.categoryId==="lab").parentWeightedScore,32);
 });
-
 
 test("primary domains with direct assessments retain raw percent before course weighting", () => {
   const result = calculateGradeBreakdown([
@@ -645,87 +481,25 @@ test("assessment breakdown exposes raw percentages and weighted equivalents usin
 });
 
 
-test("course grade uses absolute child budgets and applies ancestors once", () => {
-  const categories = [
-    cat("lecture", null, 60),
-    cat("laboratory", null, 40),
-    cat("major", "lecture", 30),
-    cat("quizzes", "lecture", 15, [scored(100)]),
-    cat("activities", "lecture", 9, [scored(100)]),
-    cat("attendance", "lecture", 6, [scored(100)]),
-    cat("midterm", "major", 12, [scored(80)], 70),
-    cat("finals", "major", 18, [scored(60)], 70),
-    cat("lab-work", "laboratory", 40, [scored(100)])
-  ];
-
-  const byId = new Map(categories.map(category => [category.id, category]));
-  assert.equal(byId.get("major").weight, 30, "Major Examinations uses 30 of Lecture's 60-point allocation");
-  assert.equal(byId.get("midterm").weight, 12);
-  assert.equal(byId.get("finals").weight, 18);
-  assert.equal(byId.get("midterm").conversionBase, 70, "the existing equivalent base remains unchanged");
-  assert.equal(categoryAllocationError(categories), null);
-
-  const breakdown = calculateGradeBreakdown(categories);
-  const contributions = new Map(breakdown.items.map(item => [item.categoryId, item.courseWeight]));
-  assert.equal(contributions.get("midterm"), 12, "60% Lecture × 50% Major Examinations × 40% Midterm");
-  assert.equal(contributions.get("finals"), 18, "60% Lecture × 50% Major Examinations × 60% Finals");
-  assert.equal(contributions.get("quizzes"), 15);
-  assert.equal(contributions.get("activities"), 9);
-  assert.equal(contributions.get("attendance"), 6);
-  assert.equal(contributions.get("lab-work"), 40);
-  assert.equal(breakdown.totalPercent, 90.4);
-
-  const summaries = new Map(calculateCategoryHierarchySummaries(categories, breakdown).map(item => [item.categoryId, item]));
-  assert.equal(summaries.get("major").rawEquivalentPercent, 68);
-  assert.equal(summaries.get("major").weightedEquivalent, 34, "Major Examinations contributes 50% of Lecture's 60-point allocation");
-  assert.equal(summaries.get("lecture").rawEquivalentPercent, 84);
-  assert.equal(summaries.get("lecture").weightedEquivalent, 50.4, "Lecture contributes 60% to the course exactly once");
+test("course grade uses relative child inputs and applies ancestor weights once",()=>{
+ const categories=[cat("lecture",null,60),cat("laboratory",null,40),cat("major","lecture",50),cat("quizzes","lecture",25,[scored(100)]),cat("activities","lecture",15,[scored(100)]),cat("attendance","lecture",10,[scored(100)]),cat("midterm","major",40,[scored(80)],70),cat("finals","major",60,[scored(60)],70),cat("lab-work","laboratory",100,[scored(100)])];
+ assert.equal(categoryAllocationError(categories),null);
+ const result=calculateGradeBreakdown(categories),weights=new Map(result.items.map(x=>[x.categoryId,x.courseWeight]));
+ assert.equal(weights.get("midterm"),12);assert.equal(weights.get("finals"),18);assert.equal(weights.get("quizzes"),15);assert.equal(weights.get("activities"),9);assert.equal(weights.get("attendance"),6);assert.equal(weights.get("lab-work"),40);assert.equal(result.totalPercent,90.4);
+ const sums=new Map(calculateCategoryHierarchySummaries(categories,result).map(x=>[x.categoryId,x]));
+ assert.equal(sums.get("major").rawEquivalentPercent,68);assert.equal(sums.get("major").weightedEquivalent,34);assert.equal(sums.get("lecture").rawEquivalentPercent,84);assert.equal(sums.get("lecture").weightedEquivalent,50.4);
 });
 
-
-test("Final Design subcategories allocate the 50-point parent budget, not 100", () => {
-  const categories = [
-    cat("final-design", null, 50),
-    cat("design", "final-design", 20, [scored(80)]),
-    cat("program-flow", "final-design", 30, [scored(70)]),
-    cat("prototype", null, 25, [scored(90)]),
-    cat("activities", null, 15, [scored(90)]),
-    cat("attendance", null, 10, [scored(90)])
-  ];
-  assert.equal(expectedChildAllocation("final-design", categories), 50);
-  assert.equal(remainingChildAllocation("final-design", categories), 0);
-  assert.equal(categoryAllocationError(categories), null);
-  const breakdown = calculateGradeBreakdown(categories);
-  assert.deepEqual(
-    breakdown.items.filter(item => ["design", "program-flow"].includes(item.categoryId)).map(item => item.courseWeight),
-    [20, 30]
-  );
+test("Final Design subcategories use relative weights totaling 100, not its course weight",()=>{
+ const categories=[cat("final-design",null,50),cat("design","final-design",40,[scored(80)]),cat("program-flow","final-design",60,[scored(70)]),cat("prototype",null,25,[scored(90)]),cat("activities",null,15,[scored(90)]),cat("attendance",null,10,[scored(90)])];
+ assert.equal(expectedChildAllocation("final-design",categories),100);assert.equal(remainingChildAllocation("final-design",categories),0);assert.equal(categoryAllocationError(categories),null);
+ const result=calculateGradeBreakdown(categories);assert.deepEqual(result.items.filter(x=>["design","program-flow"].includes(x.categoryId)).map(x=>x.courseWeight),[20,30]);
 });
 
-test("intermediate category summaries roll up descendants exactly once using the configured allocation", () => {
-  const categories = [
-    { id: "lecture", parentId: null, weight: 60 },
-    { id: "major", parentId: "lecture", weight: 30 },
-    { id: "prelim", parentId: "major", weight: 6 },
-    { id: "midterm", parentId: "major", weight: 9 },
-    { id: "finals", parentId: "major", weight: 15 },
-    { id: "activities", parentId: "lecture", weight: 30 }
-  ];
-  const calculation = [
-    cat("lecture", null, 60),
-    cat("major", "lecture", 30),
-    cat("prelim", "major", 6, [scored(40, 50, "Prelim")]),
-    cat("midterm", "major", 9, [scored(30, 50, "Midterm")]),
-    cat("finals", "major", 15, [scored(45, 50, "Finals")]),
-    cat("activities", "lecture", 30, [scored(45, 50, "Activities")])
-  ];
-  const breakdown = calculateGradeBreakdown(calculation);
-  const summaries = calculateCategoryHierarchySummaries(categories, breakdown);
-  const byId = new Map(summaries.map(item => [item.categoryId, item]));
-  assert.equal(byId.get("major").rawEquivalentPercent, 79);
-  assert.equal(byId.get("major").weightedEquivalent, 39.5);
-  assert.equal(byId.get("lecture").rawEquivalentPercent, 84.5);
-  assert.equal(byId.get("lecture").weightedEquivalent, 50.7);
-  assert.equal(byId.get("prelim").rawEquivalentPercent, 80);
-  assert.equal(byId.get("prelim").weightedEquivalent, 16);
+test("intermediate category summaries roll up relative descendants exactly once",()=>{
+ const categories=[{id:"lecture",parentId:null,weight:60},{id:"major",parentId:"lecture",weight:50},{id:"prelim",parentId:"major",weight:20},{id:"midterm",parentId:"major",weight:30},{id:"finals",parentId:"major",weight:50},{id:"activities",parentId:"lecture",weight:50}];
+ const calculation=[cat("lecture",null,60),cat("major","lecture",50),cat("prelim","major",20,[scored(40,50,"Prelim")]),cat("midterm","major",30,[scored(30,50,"Midterm")]),cat("finals","major",50,[scored(45,50,"Finals")]),cat("activities","lecture",50,[scored(45,50,"Activities")])];
+ const result=calculateGradeBreakdown(calculation),byId=new Map(calculateCategoryHierarchySummaries(categories,result).map(x=>[x.categoryId,x]));
+ assert.equal(byId.get("major").rawEquivalentPercent,79);assert.equal(byId.get("major").weightedEquivalent,39.5);assert.equal(byId.get("lecture").rawEquivalentPercent,84.5);assert.equal(byId.get("lecture").weightedEquivalent,50.7);assert.equal(byId.get("prelim").rawEquivalentPercent,80);assert.equal(byId.get("prelim").weightedEquivalent,16);
 });
+
