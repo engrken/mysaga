@@ -20,6 +20,9 @@ type RosterEntry = {
   accountId: string | null;
   studentNumber: string | null;
   fullName: string;
+  firstName: string | null;
+  middleName: string | null;
+  lastName: string | null;
   email: string | null;
   courseProgram?: string | null;
   yearLevel?: string | null;
@@ -210,19 +213,19 @@ export default function TenantRoster({ school, schools, roster, managerName, man
           : entries.length === 0 ? <p className="mb-0 py-3 text-secondary">No {roster} match these filters.</p>
           : <div className="table-responsive">
             <table className="table align-middle mb-0">
-              <thead><tr><th scope="col">Name</th>{isStudentRoster && <th scope="col">Student ID</th>}<th scope="col">Program / Year / Section</th><th scope="col">Email</th><th scope="col">Verification</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
+              <thead><tr>{isStudentRoster ? <><th scope="col">Last Name</th><th scope="col">First Name</th><th scope="col">Middle Name</th></> : <th scope="col">Name</th>}{isStudentRoster && <th scope="col">Student ID</th>}<th scope="col">Program / Year / Section</th><th scope="col">Email</th><th scope="col">Verification</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
               <tbody>{entries.map(entry => (
                 <Fragment key={entry.key}>
                   <tr>
-                    <th scope="row">{entry.fullName}</th>
-                    {isStudentRoster && <td className="text-nowrap">{entry.studentNumber || "—"}</td>}
+                    <th scope="row">{isStudentRoster ? entry.lastName || "—" : entry.fullName}</th>
+                    {isStudentRoster && <><td>{entry.firstName || "—"}</td><td>{entry.middleName || "—"}</td><td className="text-nowrap">{entry.studentNumber || "—"}</td></>}
                     <td>{isStudentRoster ? [entry.courseProgram, entry.yearLevel, entry.section || "A"].filter(Boolean).join(" · ") : "—"}</td><td className="text-break">{entry.email || "—"}</td>
                     <td><span className={`badge ${entry.status === "VERIFIED" ? "text-bg-success" : entry.status === "UNVERIFIED" ? "text-bg-warning" : "text-bg-secondary"}`}>{statusLabels[entry.status]}</span></td>
                     <td>{entry.protected ? <span className="small text-secondary text-nowrap">Tenant manager</span> : (entry.updatedAt || entry.status === "CLASS_ONLY") && <button type="button" className="btn btn-sm btn-outline-primary"
                       aria-label={`Edit ${entry.fullName}`} aria-expanded={editing?.key === entry.key}
                       disabled={saving} onClick={() => beginEdit(entry)}>Edit</button>}</td>
                   </tr>
-                  {editing?.key === entry.key && <tr><td colSpan={isStudentRoster ? 6 : 4}>
+                  {editing?.key === entry.key && <tr><td colSpan={isStudentRoster ? 8 : 4}>
                     <form onSubmit={save} className="p-2 p-md-3">
                       <fieldset disabled={saving}>
                         <legend className="h6 fw-bold mb-3">Edit {entry.fullName}</legend>
