@@ -203,7 +203,7 @@ export default function LoginPage() {
             </button>
           </form>
         </div>
-        <div className="text-center small text-secondary mb-3">Or use your SAGA credentials</div>
+        <div className="text-center small text-secondary mb-3">Already have a SAGA account? Sign in below.</div>
         <form onSubmit={submit}>
           <FeedbackDialog open={Boolean(displayError || emailChanged)} variant={displayError ? "error" : "success"} title={displayError ? "Sign-in needs attention" : "Email address updated"} message={displayError || "Your email was updated. Sign in with your new email address."} onClose={() => { setError(""); setGoogleErrorOverride(""); setEmailChangedDismissed(true); }} />
           <label className="form-label" htmlFor="schoolId">School</label>
