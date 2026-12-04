@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.26.0-beta.15",
+    "date": "2026-12-04",
+    "kind": "improvement",
+    "changes": [
+      "Updated jose to 6.2.19, the current 6.2.x release, and refreshed the lockfile.",
+      "Upgraded build-time dotenv to 18.0.10 while preserving the existing dotenv/config usage in Prisma configuration.",
+      "Removed the deprecated @types/bcryptjs stub; bcryptjs 3.0.3 already supplies its own TypeScript declarations."
+    ],
+    "deploymentBuildId": null
+  },
+  {
     "version": "0.26.0-beta.14",
     "date": "2026-12-04",
     "kind": "fix",
