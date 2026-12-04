@@ -7,7 +7,7 @@ export class ClassEnrollmentError extends Error {
 
 type VerifiedStudent = { id: string; schoolId: string; studentNumber: string | null; fullName: string; role: string; emailVerifiedAt: Date | null };
 
-export async function enrollVerifiedStudent(subjectId: string, schoolId: string, student: VerifiedStudent, actorId: string) {
+export async function enrollVerifiedStudent(subjectId: string, schoolId: string, student: VerifiedStudent, actorId: string, requiredJoinCodeHash?: string) {
   if (student.role !== "STUDENT" || student.schoolId !== schoolId || !student.emailVerifiedAt || !student.studentNumber) {
     throw new ClassEnrollmentError("Only verified students with a Student ID from this school can be added.", 403);
   }
@@ -15,9 +15,12 @@ export async function enrollVerifiedStudent(subjectId: string, schoolId: string,
     return await prisma.$transaction(async tx => {
       const subject = await tx.subject.findFirst({
         where: { id: subjectId, schoolId },
-        select: { id: true, gradeStatus: true, academicYear: true, school: { select: { plan: true } } }
+        select: { id: true, gradeStatus: true, academicYear: true, joinCodeHash: true, joinCodeExpiresAt: true, school: { select: { plan: true } } }
       });
       if (!subject) throw new ClassEnrollmentError("Class not found.", 404);
+      if (requiredJoinCodeHash && (subject.joinCodeHash !== requiredJoinCodeHash || !subject.joinCodeExpiresAt || subject.joinCodeExpiresAt <= new Date())) {
+        throw new ClassEnrollmentError("This invitation is invalid, expired, or no longer accepting students.", 409);
+      }
       if (subject.gradeStatus !== "DRAFT") throw new ClassEnrollmentError("Class enrollment is closed. The teacher must recall the grades to draft first.", 409);
 
       const existing = await tx.enrollment.findFirst({
