@@ -121,7 +121,7 @@ export const LECTURE_LAB_GRADING_TEMPLATE = [
   { key: "laboratory-exercise", parentKey: "laboratory", name: "Laboratory Exercise", weight: 50 }
 ] as const;
 
-/** Lecture-only classes use the same parent-budget allocation, with Lecture at 100%. */
+/** Lecture-only classes use relative descendant inputs, with Lecture at 100% of the course. */
 export const LECTURE_ONLY_GRADING_TEMPLATE = LECTURE_LAB_GRADING_TEMPLATE
   .filter(category => category.key !== "laboratory" && category.parentKey !== "laboratory")
   .map(category => category.key === "lecture" ? { ...category, weight: 100 } : category);
@@ -459,7 +459,7 @@ export type GradeCategoryHierarchySummary = {
   rawEquivalentPercent: number | null;
   /** Root: course contribution. Nested: contribution within the immediate parent's allocation scale. */
   weightedEquivalent: number | null;
-  /** Root course weight or absolute allocation within its immediate parent's budget. */
+  /** Root course weight or relative input weight within its immediate parent. */
   weight: number;
 };
 
