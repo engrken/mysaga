@@ -21,7 +21,8 @@ test("public demo opens authentic SAGA screens, with a separately labeled practi
   assert.match(chooser, /read-only/i);
   assert.match(promo, /actual Teacher or Student portal/);
   assert.match(landing, /<DemoPromo\s*\/>/);
-  assert.match(landing, /href="\/demo"/);
+  assert.ok(landing.includes('const demo = `${portalBase}/demo`'));
+  assert.ok(landing.includes("href={demo}"));
 });
 
 test("older editable practice simulator remains local-only and is not mislabeled as actual SAGA", () => {
