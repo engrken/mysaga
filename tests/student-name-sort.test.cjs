@@ -9,7 +9,7 @@ const compiled = ts.transpileModule(helperSource, {
 }).outputText;
 const exportsObject = {};
 new Function("exports", compiled)(exportsObject);
-const { normalizeStudentNameSortKey, sortRosterBySurname, formatStudentDisplayName, addStudentDisplayNames } = exportsObject;
+const { normalizeStudentNameSortKey, sortRosterBySurname, formatStudentDisplayName, addStudentDisplayNames, parseStudentNameParts } = exportsObject;
 
 const entry = (id, studentName, studentNumber = id) => ({ id, studentName, studentNumber });
 const ids = rows => rows.map(row => row.id);
@@ -94,6 +94,44 @@ test("Class Workspace and its alternate list/export endpoints use shared surname
   assert.match(portal, /enrollmentOrder/);
 });
 
+
+
+test("splits tenant roster names into separate parts, including compound surnames", () => {
+  assert.deepEqual(parseStudentNameParts("Dela Cruz, Juan Aboy"), {
+    lastName: "Dela Cruz", firstName: "Juan", middleName: "Aboy", suffix: ""
+  });
+  assert.deepEqual(parseStudentNameParts("Juan Aboy Dela Cruz"), {
+    lastName: "Dela Cruz", firstName: "Juan", middleName: "Aboy", suffix: ""
+  });
+  assert.deepEqual(parseStudentNameParts("Santos, Maria"), {
+    lastName: "Santos", firstName: "Maria", middleName: "", suffix: ""
+  });
+});
+
+test("sorts tenant roster rows by structured last name, then first and middle name", () => {
+  const roster = [
+    { ...entry("1", "Juan Aboy Dela Cruz", "001"), lastName: "Dela Cruz", firstName: "Juan", middleName: "Aboy" },
+    { ...entry("2", "Ana B. Santos", "002"), lastName: "Santos", firstName: "Ana", middleName: "B." },
+    { ...entry("3", "Pedro M. Dela Cruz", "003"), lastName: "Dela Cruz", firstName: "Pedro", middleName: "M." }
+  ];
+  assert.deepEqual(ids(sortRosterBySurname(roster)), ["1", "3", "2"]);
+});
+
+test("tenant student roster API and table use separate name fields and surname pagination", () => {
+  const route = fs.readFileSync("src/app/api/tenant-management/schools/[schoolId]/[roster]/route.ts", "utf8");
+  const component = fs.readFileSync("src/components/TenantRoster.tsx", "utf8");
+  assert.match(route, /parseStudentNameParts/);
+  assert.match(route, /sortRosterBySurname/);
+  assert.match(route, /firstName/);
+  assert.match(route, /middleName/);
+  assert.match(route, /lastName/);
+  assert.match(component, /Last Name/);
+  assert.match(component, /First Name/);
+  assert.match(component, /Middle Name/);
+  assert.match(component, /entry\.lastName/);
+  assert.match(component, /entry\.firstName/);
+  assert.match(component, /entry\.middleName/);
+});
 
 test("formats official directory names as LAST NAME, FIRST NAME and excludes middle names", () => {
   assert.equal(formatStudentDisplayName(
