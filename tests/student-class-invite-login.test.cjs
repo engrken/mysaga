@@ -41,7 +41,7 @@ test("students without a portal account continue to registration with their invi
 
 test("login page exposes the join form and OTP step without replacing the regular sign-in form", () => {
   const page = read("src/app/login/page.tsx");
-  assert.match(page, /Join a Class/);
+  assert.match(page, /JOIN A CLASS/);
   assert.match(page, /Class invitation code/);
   assert.match(page, /Email address for this class/);
   assert.match(page, /\/api\/auth\/class-invitation\/join/);
