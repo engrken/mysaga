@@ -14,6 +14,10 @@ test("login invitation join requires a live draft invitation and validates the s
   assert.match(route, /schoolId_email: \{ schoolId: subject\.schoolId, email: normalizedEmail \}/);
   assert.match(route, /currentUser\.role !== "STUDENT"/);
   assert.match(route, /currentUser\.schoolId !== subject\.schoolId/);
+  const enrollment = read("src/lib/class-enrollment.ts");
+  assert.match(enrollment, /requiredJoinCodeHash\?: string/);
+  assert.match(enrollment, /subject\.joinCodeHash !== requiredJoinCodeHash/);
+  assert.match(enrollment, /subject\.joinCodeExpiresAt <= new Date\(\)/);
 });
 
 test("existing student accounts must complete an invitation-bound email OTP before enrollment and session creation", () => {
@@ -23,6 +27,7 @@ test("existing student accounts must complete an invitation-bound email OTP befo
   assert.match(route, /"class-invitation-login"/);
   assert.match(route, /enrollVerifiedStudent\(stillActive\.id, verified\.schoolId, verified, verified\.id\)/);
   assert.match(route, /createSession\(verified, false\)/);
+  assert.match(route, /enrollVerifiedStudent\(stillActive\.id, verified\.schoolId, verified, verified\.id, invitationHash\)/);
   assert.match(route, /syncGoogleChatEnrollment/);
 });
 
