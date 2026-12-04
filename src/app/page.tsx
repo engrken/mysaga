@@ -7,8 +7,7 @@ const MARKETING_HOSTS = new Set(["sagaportal.online", "www.sagaportal.online"]);
 
 export default async function Home() {
   const requestHeaders = await headers();
-  const forwardedHost = requestHeaders.get("x-forwarded-host");
-  const rawHost = (forwardedHost || requestHeaders.get("host") || "").split(",")[0].trim();
+  const rawHost = (requestHeaders.get("host") || requestHeaders.get("x-forwarded-host") || "").split(",")[0].trim();
   const hostname = rawHost.replace(/:\d+$/, "").toLowerCase();
   const isMarketingHost = MARKETING_HOSTS.has(hostname);
 
