@@ -78,6 +78,7 @@ test("the landing page ad unit is opt-in and requires a numeric ad-slot ID", () 
   const layout = read("src/app/layout.tsx");
   assert.ok(landing.includes("showLandingAd && <LandingPageAdPlacement />"));
   assert.ok(ad.includes("NEXT_PUBLIC_ADSENSE_LANDING_SLOT"));
+  assert.match(ad, /const isConfigured = \/\^\\d\+\$\/\.test\(slot\);/);
   assert.ok(ad.includes("if (!isConfigured) return null"));
   assert.ok(ad.includes('const PUBLISHER_ID = "ca-pub-7416698538862641"'));
   assert.ok(ad.includes("data-ad-slot={slot}"));
