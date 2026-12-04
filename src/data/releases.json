@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.26.0-beta.13",
+    "date": "2026-12-04",
+    "kind": "fix",
+    "deploymentBuildId": null,
+    "changes": [
+      "Verified standard nearest-whole-number Final Grade conversion directly from each student's two-decimal raw course percentage, including the .49/.50 rounding boundary.",
+      "Confirmed consistent Final Grade results across teacher and student views, Quick Check, the what-if simulator, Generic XLSX/PDF, and ISO XLSX exports.",
+      "Preserved the displayed two-decimal raw Total Grade, existing export layouts, and page orientation."
+    ]
+  },
+  {
     "version": "0.26.0-beta.12",
     "date": "2026-12-04",
     "kind": "fix",
