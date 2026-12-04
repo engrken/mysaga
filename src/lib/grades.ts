@@ -110,9 +110,9 @@ export const SAMPLE_CATEGORIES: GradeCategoryInput[] = [
 export const LECTURE_LAB_GRADING_TEMPLATE = [
   { key: "lecture", parentKey: null, name: "Lecture", weight: 60 },
   { key: "major-examinations", parentKey: "lecture", name: "Major Examinations", weight: 50 },
-  { key: "prelim", parentKey: "major-examinations", name: "Prelim", weight: 10 },
-  { key: "midterm", parentKey: "major-examinations", name: "Midterm", weight: 15 },
-  { key: "finals", parentKey: "major-examinations", name: "Finals", weight: 25 },
+  { key: "prelim", parentKey: "major-examinations", name: "Prelim", weight: 20 },
+  { key: "midterm", parentKey: "major-examinations", name: "Midterm", weight: 30 },
+  { key: "finals", parentKey: "major-examinations", name: "Finals", weight: 50 },
   { key: "self-evaluation", parentKey: "lecture", name: "Self-Evaluation Exercises", weight: 25 },
   { key: "quizzes-assignments", parentKey: "lecture", name: "Quizzes/Assignments", weight: 15 },
   { key: "attendance-participation", parentKey: "lecture", name: "Attendance/Class Participation", weight: 10 },
