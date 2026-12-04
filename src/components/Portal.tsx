@@ -3280,7 +3280,7 @@ export default function Portal({ user, initialPage = "overview", initialClassId 
                   {filteredEnrollments.map((en, studentIndex) => {
                     const breakdown = gradeSheetEnrollmentBreakdown(detail, en);
                     // Display the raw two-decimal course total; equivalency lookup
-                    // independently applies the official one-decimal rounding.
+                    // independently applies nearest-whole-number rounding to the raw total.
                     const total = breakdown.rawTotalPercent;
                     const band = findEquivalentBand(total, detail.gradeBands);
                     const currentRemark = resolvedGradeRemark(en.remarks, band?.remarks);
