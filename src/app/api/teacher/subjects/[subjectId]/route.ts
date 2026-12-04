@@ -31,8 +31,7 @@ export async function GET(_request: Request, context: Context) {
   const teacher = await requireRole("TEACHER"); if (!teacher) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const { subjectId } = await context.params; const subject = await ownedSubject(subjectId, teacher.id, teacher.schoolId);
   if (!subject) return NextResponse.json({ error: "Subject not found" }, { status: 404 });
-  // Every sibling group uses relative input weights totaling 100%.
-  // Return teacher-entered weights unchanged.
+  // Return teacher-entered allocations unchanged; validation is parent-budget aware.
   const categories = subject.categories;
   // Build the category tree once, then do O(1) score lookup by assessment.
   // Avoid scanning every score array for every category and assessment.
@@ -220,7 +219,7 @@ export async function PATCH(request: Request, context: Context) {
       const total = siblings.reduce((sum, category) => sum + category.weight, 0);
       if (Math.abs(total - expected) > 0.01) {
         return NextResponse.json({ error: parentId
-          ? `Subcategory relative input weights total ${total.toFixed(2)}%, but must equal 100% within their parent before submission.`
+          ? `Subcategory allocations total ${total.toFixed(2)}%, but must equal the parent allocation of ${expected}% before submission.`
           : `Top-level course groups total ${total.toFixed(2)}%, but must equal 100% before submission.` }, { status: 400 });
       }
     }
@@ -538,7 +537,7 @@ export async function PATCH(request: Request, context: Context) {
         const parent = parentId ? byId.get(parentId) : null;
         const message = !parentId
           ? `Top-level course groups total ${total.toFixed(2)}%, but must equal 100%.`
-          : `Children of ${parent?.name ?? "Parent"} total ${total.toFixed(2)}%, but relative input weights must total 100%.`;
+          : `Children of ${parent?.name ?? "Parent"} total ${total.toFixed(2)}%, but must equal the parent's configured allocation of ${expected}%.`;
         return NextResponse.json({ error: message }, { status: 400 });
       }
     }

@@ -1107,7 +1107,7 @@ test("Final Grades exposes a universal ISO export format picker and includes nes
   assert.ok(source.includes("calculateCategoryHierarchySummaries"), "nested component totals use the shared category hierarchy calculator");
 });
 
-test("Grade Setup displays relative input weights within each immediate parent", () => {
+test("Grade Setup displays allocated percentages and effective course weights", () => {
   const start = source.indexOf("function localCategoryWeight(");
   const end = source.indexOf("\nexport default function Portal", start);
   assert.ok(start > 0 && end > start, "category weight helpers are present");
@@ -1116,43 +1116,44 @@ test("Grade Setup displays relative input weights within each immediate parent",
   }).outputText;
   const context = {};
   vm.runInNewContext(compiledWeights + "\nthis.localCategoryWeight = localCategoryWeight; this.categoryWeightLabel = categoryWeightLabel; this.effectiveCategoryWeight = effectiveCategoryWeight;", context);
-
   const categories = [
     { id: "lecture", parentId: null, name: "Lecture", weight: 60, conversionBase: 50, sortOrder: 0 },
     { id: "major-exams", parentId: "lecture", name: "Major Examinations", weight: 50, conversionBase: 50, sortOrder: 0 },
-    { id: "midterm", parentId: "major-exams", name: "Midterm", weight: 40, conversionBase: 50, sortOrder: 0 },
-    { id: "finals", parentId: "major-exams", name: "Finals", weight: 60, conversionBase: 50, sortOrder: 1 },
+    { id: "midterm", parentId: "major-exams", name: "Midterm", weight: 20, conversionBase: 50, sortOrder: 0 },
+    { id: "finals", parentId: "major-exams", name: "Finals", weight: 30, conversionBase: 50, sortOrder: 1 },
     { id: "self", parentId: "lecture", name: "Self Evaluation", weight: 25, conversionBase: 50, sortOrder: 1 },
     { id: "quizzes", parentId: "lecture", name: "Quizzes", weight: 15, conversionBase: 50, sortOrder: 2 },
     { id: "attendance", parentId: "lecture", name: "Attendance", weight: 10, conversionBase: 50, sortOrder: 3 }
   ];
-
   assert.equal(context.localCategoryWeight(categories[0], categories), 60);
   assert.equal(context.localCategoryWeight(categories[1], categories), 50);
-  assert.equal(context.localCategoryWeight(categories[2], categories), 40);
-  assert.equal(context.localCategoryWeight(categories[3], categories), 60);
+  assert.equal(context.localCategoryWeight(categories[2], categories), 20);
+  assert.equal(context.localCategoryWeight(categories[3], categories), 30);
   assert.equal(context.categoryWeightLabel(categories[0], categories), "60.00% of course");
-  assert.equal(context.categoryWeightLabel(categories[1], categories), "50.00% relative input weight within Lecture");
-  assert.equal(context.categoryWeightLabel(categories[2], categories), "40.00% relative input weight within Major Examinations");
-  assert.equal(context.categoryWeightLabel(categories[3], categories), "60.00% relative input weight within Major Examinations");
+  assert.equal(context.categoryWeightLabel(categories[1], categories), "50.00% allocated within Lecture");
+  assert.equal(context.categoryWeightLabel(categories[2], categories), "20.00% allocated within Major Examinations");
+  assert.equal(context.categoryWeightLabel(categories[3], categories), "30.00% allocated within Major Examinations");
   assert.equal(context.effectiveCategoryWeight(categories[2], categories), 12);
   assert.equal(context.effectiveCategoryWeight(categories[3], categories), 18);
-  assert.doesNotMatch(source, /className="grading-effective-weight"/, "the category editor must not display a separate effective course contribution column");
-  assert.ok(source.includes("expected: expectedChildAllocation(parent?.id ?? null, detail.categories)"), "every sibling group expects 100% of its immediate parent");
-  assert.ok(source.includes("Current: {group.total.toFixed(2)}% / {group.expected.toFixed(2)}%"), "the allocation indicator displays current and parent budget");
-  assert.match(source, /const weight = Number\(categoryWeight\);/, "new child inputs are saved as relative input weights");
+  assert.doesNotMatch(source, /className="grading-effective-weight"/, "the category editor does not show a redundant effective-weight column");
+  assert.ok(source.includes("expected: expectedChildAllocation(parent?.id ?? null, detail.categories)"), "the allocation indicator uses the immediate parent's budget");
+  assert.ok(source.includes("Current: {group.total.toFixed(2)}% / {group.expected.toFixed(2)}%"), "the allocation indicator displays the current allocation and parent budget");
+  assert.match(source, /const weight = Number\(categoryWeight\);/, "new child inputs preserve the teacher-entered allocation");
   assert.ok(source.includes("allocation incomplete") && source.includes("✓ complete"), "the allocation indicator shows incomplete and complete states");
   assert.match(source, /percentage: Number\(localCategoryWeight\(category, categories\)\.toFixed\(2\)\)/);
-  assert.ok(source.includes("localCategoryWeight(category, detail.categories).toFixed(2)"), "the grading setup displays the configured relative input weight");
+  assert.ok(source.includes("localCategoryWeight(category, detail.categories).toFixed(2)"), "the grading setup displays the configured allocation");
+  assert.ok(source.includes("Midterm 20% + Final 30%"), "the instructions demonstrate allocations totaling the parent budget");
   assert.doesNotMatch(source.slice(source.indexOf("Add category or subcategory from Grading Setup")), /effectiveCategoryWeight/);
-});test("relative sibling allocation is enforced by the API and migration preserves effective weights and equivalent bases", () => {
+});
+test("parent allocation validation and migration preserve existing grade contributions", () => {
   const route = fs.readFileSync("src/app/api/teacher/subjects/[subjectId]/route.ts", "utf8");
-  assert.doesNotMatch(route, /normalizeLegacyCategoryWeights/, "API reads and saves configured category weights without silent normalization");
-  assert.ok(route.includes('Children of ${parent?.name ?? "Parent"} total ${total.toFixed(2)}%, but relative input weights must total 100%.'));
+  assert.doesNotMatch(route, /normalizeLegacyCategoryWeights/, "API reads and saves configured allocations without silent normalization");
+  assert.ok(route.includes('Children of ${parent?.name ?? "Parent"} total ${total.toFixed(2)}%, but must equal the parent\'s configured allocation of ${expected}%.'));
   assert.ok(route.includes('Top-level course groups total ${total.toFixed(2)}%, but must equal 100%.'));
-  const migration = fs.readFileSync("prisma/migrations/20261204000300_relative_sibling_weight_inputs/migration.sql", "utf8");
-  assert.match(migration, /GROUP BY "parentId"/);
-  assert.match(migration, /category\.weight::numeric \* 100 \/ sibling_totals\.total_weight/);
+  const migration = fs.readFileSync("prisma/migrations/20261204000400_parent_budget_grade_allocations/migration.sql", "utf8");
+  assert.match(migration, /WITH RECURSIVE/);
+  assert.match(migration, /parent_budget_weights\.new_weight/);
+  assert.match(migration, /category\.weight::numeric/);
   assert.doesNotMatch(migration, /SET\s+"?conversionBase/i, "existing equivalent bases are not migrated");
 });
 
