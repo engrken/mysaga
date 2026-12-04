@@ -1152,7 +1152,7 @@ test("parent allocation validation and migration preserve existing grade contrib
   assert.ok(route.includes('Top-level course groups total ${total.toFixed(2)}%, but must equal 100%.'));
   const migration = fs.readFileSync("prisma/migrations/20261204000400_parent_budget_grade_allocations/migration.sql", "utf8");
   assert.match(migration, /WITH RECURSIVE/);
-  assert.match(migration, /parent\.new_weight/);
+  assert.match(migration, /parent_budget_weights\\.new_weight/);
   assert.match(migration, /category\.weight::numeric/);
   assert.doesNotMatch(migration, /SET\s+"?conversionBase/i, "existing equivalent bases are not migrated");
 });
