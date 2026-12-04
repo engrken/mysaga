@@ -196,6 +196,11 @@ export default function LoginPage() {
               <input className="form-control" id="joinVerificationCode" name="joinVerificationCode"
                 inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required />
               <p className="form-text mb-0">The code expires in 10 minutes.</p>
+              <button type="button" className="btn btn-link btn-sm px-0 mt-2" onClick={() => {
+                setJoinChallengeId("");
+                setJoinClassLabel("");
+                setJoinError("");
+              }}>Request a new verification code</button>
             </div>}
             {joinError && <div className="alert alert-danger py-2 small" role="alert">{joinError}</div>}
             <button className="btn btn-outline-primary w-100" disabled={joinBusy || joinCode.trim().length < 12 || joinEmail.trim().length < 5}>
