@@ -214,7 +214,7 @@ export async function POST(request: Request) {
         if (!invitedSubject) {
           classInviteMessage = "Your account was created, but this invitation has expired, was revoked, or is no longer accepting students. Ask your teacher for a new code, then join from Student Portal.";
         } else {
-          const result = await enrollVerifiedStudent(invitedSubject.id, user.schoolId, user, user.id);
+          const result = await enrollVerifiedStudent(invitedSubject.id, user.schoolId, user, user.id, classInviteHash);
           classEnrollment = { ...result, class: { code: invitedSubject.code, title: invitedSubject.title } };
           try { await syncGoogleChatEnrollment(result.enrollmentId, user.schoolId); } catch { /* Optional integration; account creation must still succeed. */ }
         }
