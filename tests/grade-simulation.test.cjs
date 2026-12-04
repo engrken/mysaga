@@ -38,6 +38,27 @@ test("baseline simulator uses the exact grading engine and custom grade bands", 
   assert.equal(result.totalPercent, 73);
   assert.equal(result.equivalent.finalGrade, "5.00");
 });
+test("what-if FG conversion rounds the raw two-decimal total directly to a whole number", () => {
+  const boundaryGrade = {
+    ...sample,
+    categories: [{
+      id: "course", name: "Course", weight: 100, conversionBase: 100,
+      assessments: [{
+        id: "boundary-score", title: "Exam", dueDate: null, maxScore: 100,
+        weight: null, points: 82.49, remark: null
+      }]
+    }],
+    gradeBands: [
+      { minPercent: 83, finalGrade: "2.25", remarks: "Passed" },
+      { minPercent: 80, finalGrade: "2.50", remarks: "Passed" },
+      { minPercent: 0, finalGrade: "5.00", remarks: "Failed" }
+    ]
+  };
+  const result = sim.simulateStudentGrade(boundaryGrade);
+  assert.equal(result.rawTotalPercent, 82.49);
+  assert.equal(result.totalPercent, 82.5);
+  assert.equal(result.equivalent.finalGrade, "2.50");
+});
 test("hypothetical score changes only the simulated total, not teacher-owned grade data", () => {
   const before = JSON.stringify(sample);
   const result = sim.simulateStudentGrade(sample, { "quiz-2": "90" });

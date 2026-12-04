@@ -71,7 +71,7 @@ async function generate(categories, enrollments, components, gradeBands = [{ min
     },
     findEquivalentBand: (percent, bands) => {
       if (percent === null) return null;
-      const rounded = Math.round((percent + Number.EPSILON) * 10) / 10;
+      const rounded = Math.round(percent + Number.EPSILON);
       return [...bands].sort((a, b) => b.minPercent - a.minPercent).find(band => rounded >= band.minPercent) ?? null;
     },
     isNumericGradeSuppressedRemark: remark => ["INC", "INCOMPLETE", "DROPPED", "DRP", "DROP"].includes(String(remark ?? "").trim().toUpperCase())

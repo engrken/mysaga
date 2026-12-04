@@ -3,7 +3,7 @@ import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { attendanceDays, attendanceRiskSummary, consecutiveLateAbsences, droppingAbsenceStreak, HIGH_RISK_ABSENCE_PERCENT } from "@/lib/attendance";
 import { todayManila } from "@/lib/tenant-operations";
-import { calculateFinal, equivalentFromBands } from "@/lib/grades";
+import { calculateGradeBreakdown, equivalentFromBands } from "@/lib/grades";
 
 export async function GET(request: Request) {
   const student = await requireRole("STUDENT");
@@ -54,14 +54,15 @@ export async function GET(request: Request) {
     const gradingCategories = subject.categories;
     const categoryById = new Map(gradingCategories.map(category => [category.id, category]));
     const parents = new Set(gradingCategories.flatMap(category => category.parentId ? [category.parentId] : []));
-    const percent = calculateFinal(gradingCategories.map(category => ({
+    const gradeBreakdown = calculateGradeBreakdown(gradingCategories.map(category => ({
       id: category.id, parentId: category.parentId, weight: category.weight, conversionBase: category.conversionBase,
       assessments: category.assessments.map(assessment => ({
         title: assessment.title, dueDate: assessment.dueDate, maxScore: assessment.maxScore, weight: assessment.weight,
         scores: scoresByItem.has(assessment.id) ? [scoresByItem.get(assessment.id)!] : []
       }))
     })));
-    const equivalent = equivalentFromBands(percent, enrollment.subject.gradeBands);
+    const percent = gradeBreakdown.totalPercent;
+    const equivalent = equivalentFromBands(gradeBreakdown.rawTotalPercent, enrollment.subject.gradeBands);
     const pathFor = (categoryId: string): string => {
       const names: string[] = []; let current = categoryById.get(categoryId);
       const seen = new Set<string>();

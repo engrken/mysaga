@@ -4,7 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { checkAuthThrottle } from "@/lib/rate-limit";
 import { consumeEmailChallenge, emailVerificationFields, issueEmailChallenge, opaqueChallengeId } from "@/lib/email-verification";
 import { emailDeliveryConfigured } from "@/lib/mailer";
-import { calculateCategoryPercent, calculateFinal, equivalentFromBands } from "@/lib/grades";
+import { calculateCategoryPercent, calculateGradeBreakdown, equivalentFromBands } from "@/lib/grades";
 
 const schema = z.object({
   schoolId: z.string().min(1),
@@ -63,8 +63,9 @@ export async function POST(request: Request) {
     const { subject } = enrollment;
     const gradingCategories = subject.categories;
     const categories = gradingCategories.map(category => ({ id: category.id, parentId: category.parentId, weight: category.weight, conversionBase: category.conversionBase, assessments: category.assessments.map(item => ({ title: item.title, dueDate: item.dueDate, maxScore: item.maxScore, weight: item.weight, scores: item.scores.filter(score => score.enrollmentId === enrollment.id) })) }));
-    const percent = calculateFinal(categories);
-    const equivalent = equivalentFromBands(percent, subject.gradeBands);
+    const gradeBreakdown = calculateGradeBreakdown(categories);
+    const percent = gradeBreakdown.totalPercent;
+    const equivalent = equivalentFromBands(gradeBreakdown.rawTotalPercent, subject.gradeBands);
     const pathFor = (categoryId: string): string => {
       const names: string[] = []; let current = gradingCategories.find(category => category.id === categoryId);
       while (current) { names.unshift(current.name); current = current.parentId ? gradingCategories.find(category => category.id === current?.parentId) : undefined; }

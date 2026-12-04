@@ -440,13 +440,14 @@ test("Final Grades workspace and all grading-sheet exports display raw two-decim
   const finalEnd = portal.indexOf("</section>}", finalStart);
   const finalWorkspace = portal.slice(finalStart, finalEnd);
   assert.match(finalWorkspace, /const total = breakdown\.rawTotalPercent/, "the Final Grades workspace displays the raw total");
-  assert.match(finalWorkspace, /findEquivalentBand\(total, detail\.gradeBands\)/, "equivalency lookup rounds the raw total");
+  assert.match(finalWorkspace, /findEquivalentBand\(total, detail\.gradeBands\)/, "equivalency lookup applies the shared whole-number rule to the raw total");
   assert.match(finalWorkspace, /total\.toFixed\(2\)/, "the visible Final Grades total has two decimals");
 
   const genericStart = portal.indexOf("async function downloadFcuGradeXlsx(");
   const genericEnd = portal.indexOf("function categoryPercent(", genericStart);
   const generic = portal.slice(genericStart, genericEnd);
   assert.match(generic, /gradeSheetEnrollmentBreakdown\(detail, enrollment\)/, "Generic Final Grades Excel uses the shared grade engine");
+  assert.match(generic, /findEquivalentBand\(rawTotalPercent, detail\.gradeBands\)/, "Generic Excel selects FG from the raw percentage using the shared whole-number rule");
   assert.match(generic, /Number\(rawTotalPercent\.toFixed\(2\)\), style: 10/, "the Generic workbook stores the raw two-decimal total");
   assert.match(generic, /numFmtId="165" formatCode="0\.00/, "the Generic workbook displays Total Grade to two decimals");
 
@@ -454,12 +455,15 @@ test("Final Grades workspace and all grading-sheet exports display raw two-decim
   const printEnd = portal.indexOf("</table>", printStart);
   const printTable = portal.slice(printStart, printEnd);
   assert.match(printTable, /gradeSheetEnrollmentBreakdown\(detail,enrollment\)/, "print/PDF totals use the shared grade engine");
+  assert.match(printTable, /findEquivalentBand\(rawTotalPercent,\s*detail\.gradeBands\)/, "Generic PDF selects FG from the raw percentage using the shared whole-number rule");
   assert.match(printTable, /rawTotalPercent\.toFixed\(2\)/, "Generic and ISO PDFs display the raw two-decimal total");
 
   const isoRoute = fs.readFileSync(path.join(__dirname, "../src/app/api/teacher/subjects/[subjectId]/iso-export/route.ts"), "utf8");
   assert.match(isoRoute, /calculateGradeBreakdown\(subject\.categories\.map/, "ISO Excel uses the official grade engine");
   assert.match(isoRoute, /const totalPercent = breakdown\.rawTotalPercent/, "ISO Excel exports the two-decimal raw total");
-  assert.match(isoRoute, /equivalentFromBands\(totalPercent, subject\.gradeBands\)/, "ISO Excel equivalent lookup uses the rounded raw total");
+  assert.match(isoRoute, /equivalentFromBands\(totalPercent, subject\.gradeBands\)/, "ISO Excel FG lookup uses the raw total and shared whole-number rule");
+  const gradeLibrary = fs.readFileSync(path.join(__dirname, "../src/lib/grades.ts"), "utf8");
+  assert.match(gradeLibrary, /return Math\.round\(rawGrade \+ Number\.EPSILON\)/, "the shared equivalency helper rounds to a whole number");
   assert.match(isoRoute, /isNumericGradeSuppressedRemark\(enrollment\.remarks\)/, "ISO Excel suppresses numeric grades for INC and DROPPED");
 
   const isoPython = fs.readFileSync(path.join(__dirname, "../api/iso_export.py"), "utf8");

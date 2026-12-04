@@ -218,7 +218,7 @@ export async function POST(request: Request, context: Context) {
   }
 
   // Keep the raw two-decimal Total Grade for display; the equivalency helper
-  // independently rounds to one decimal before selecting the school's grade band.
+  // independently rounds that raw value to the nearest whole number for the school's grade band.
   const rows: unknown[][] = orderedEnrollments.map((enrollment, index) => {
     const scoresByAssessment = new Map<string, ScoreLike>(
       enrollment.scores.map(score => [score.assessmentId, score] as const)

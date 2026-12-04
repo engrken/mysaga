@@ -73,7 +73,7 @@ export function simulateStudentGrade(grade: StudentSimulationGrade, scenario: Sc
   const breakdown = calculateGradeBreakdown(categories);
   return {
     ...breakdown,
-    equivalent: equivalentFromBands(breakdown.totalPercent, grade.gradeBands)
+    equivalent: equivalentFromBands(breakdown.rawTotalPercent, grade.gradeBands)
   };
 }
 
