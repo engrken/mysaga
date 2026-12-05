@@ -306,6 +306,7 @@ export async function PATCH(request: Request, context: Context) {
     return NextResponse.json({ ok: true, studentUserId: matchingStudent?.id ?? null, displayName, enrollmentOrder });
   }
   if ("deleteEnrollmentId" in input) {
+    if (subject.gradeStatus !== "DRAFT") return NextResponse.json({ error: "Remove students from a class only while its grade record is in draft. Recall submitted or verified grades through the approved correction process first." }, { status: 409 });
     const enrollmentId = z.string().safeParse(input.deleteEnrollmentId); if (!enrollmentId.success) return NextResponse.json({ error: "Choose a student roster record to remove." }, { status: 400 });
     const enrollment = subject.enrollments.find(item => item.id === enrollmentId.data);
     if (!enrollment) return NextResponse.json({ error: "Student roster record not found." }, { status: 404 });

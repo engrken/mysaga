@@ -26,7 +26,11 @@ export async function POST(request: Request) {
   const networkThrottle = await checkAuthThrottle(request, `quick-check:${phase}:network`, 25);
   if (!throttle.allowed || !networkThrottle.allowed) return NextResponse.json({ error: "Too many quick-check attempts. Try again in 15 minutes." }, { status: 429 });
 
-  const profile = await prisma.studentDirectory.findUnique({ where: { schoolId_studentNumber: { schoolId, studentNumber } } });
+  const removed = await prisma.studentSchoolRemoval.findFirst({
+    where: { schoolId, studentNumber, restoredAt: null },
+    select: { id: true }
+  });
+  const profile = removed ? null : await prisma.studentDirectory.findUnique({ where: { schoolId_studentNumber: { schoolId, studentNumber } } });
   const existingAccount = profile ? await prisma.user.findFirst({
     where: { schoolId, role: "STUDENT", studentNumber: profile.studentNumber },
     select: { email: true, emailVerifiedAt: true, emailIdentityChangedAt: true }

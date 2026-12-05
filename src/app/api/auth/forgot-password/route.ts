@@ -22,7 +22,7 @@ export async function POST(request: Request) {
     // Serialize recovery requests with email changes before issuing a link.
     const [user] = await tx.$queryRaw<{ id: string }[]>`
       SELECT "id" FROM "User" WHERE "schoolId" = ${schoolId} AND "email" = ${email}
-        AND ("emailVerifiedAt" IS NOT NULL OR "emailIdentityChangedAt" IS NULL) FOR UPDATE
+        AND "disabledAt" IS NULL AND ("emailVerifiedAt" IS NOT NULL OR "emailIdentityChangedAt" IS NULL) FOR UPDATE
     `;
     if (!user) return false;
     await tx.passwordResetToken.deleteMany({ where: { userId: user.id, usedAt: null } });

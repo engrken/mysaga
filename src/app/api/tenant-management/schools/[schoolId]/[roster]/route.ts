@@ -20,7 +20,9 @@ type RosterEntry = {
   courseProgram?: string | null;
   yearLevel?: string | null;
   section?: string | null;
-  status: "VERIFIED" | "UNVERIFIED" | "NO_ACCOUNT" | "CLASS_ONLY";
+  status: "VERIFIED" | "UNVERIFIED" | "NO_ACCOUNT" | "CLASS_ONLY" | "ARCHIVED";
+  removalReason?: string | null;
+  restoredRequiresOtp?: boolean;
   updatedAt: Date | null;
   directoryUpdatedAt: Date | null;
   pendingActivation: boolean;
@@ -30,7 +32,7 @@ const pageSize = 25;
 const listSchema = z.object({
   page: z.coerce.number().int().min(1).max(10000).default(1),
   query: z.string().trim().max(100).default(""),
-  status: z.enum(["ALL", "VERIFIED", "UNVERIFIED", "NO_ACCOUNT", "CLASS_ONLY"]).default("ALL"),
+  status: z.enum(["ALL", "VERIFIED", "UNVERIFIED", "NO_ACCOUNT", "CLASS_ONLY", "ARCHIVED"]).default("ALL"),
   program: z.string().trim().max(120).default(""),
   yearLevel: z.string().trim().max(40).default(""),
   section: z.string().trim().max(40).default("")
@@ -49,7 +51,7 @@ export async function GET(request: Request, { params }: Context) {
   }
 
   if (roster === "teachers") {
-    if (status === "NO_ACCOUNT" || status === "CLASS_ONLY") {
+    if (status === "NO_ACCOUNT" || status === "CLASS_ONLY" || status === "ARCHIVED") {
       return NextResponse.json({ error: "Check your roster filters." }, { status: 400 });
     }
 
@@ -82,11 +84,15 @@ export async function GET(request: Request, { params }: Context) {
 
   const filterOptionsRows = await prisma.$queryRaw<{ programs: string[]; yearLevels: string[]; sections: string[] }[]>`
     WITH cohort_values AS (
-      SELECT "courseProgram", "yearLevel", COALESCE("section", 'A') AS "section"
-      FROM "User" WHERE "schoolId" = ${schoolId} AND "role" = 'STUDENT'
+      SELECT u."courseProgram", u."yearLevel", COALESCE(u."section", 'A') AS "section"
+      FROM "User" u
+      WHERE u."schoolId" = ${schoolId} AND u."role" = 'STUDENT'
+        AND NOT EXISTS (SELECT 1 FROM "StudentSchoolRemoval" r WHERE r."schoolId" = u."schoolId" AND upper(btrim(r."studentNumber")) = upper(btrim(u."studentNumber")) AND r."restoredAt" IS NULL)
       UNION ALL
-      SELECT "courseProgram", "yearLevel", COALESCE("section", 'A') AS "section"
-      FROM "StudentDirectory" WHERE "schoolId" = ${schoolId}
+      SELECT d."courseProgram", d."yearLevel", COALESCE(d."section", 'A') AS "section"
+      FROM "StudentDirectory" d
+      WHERE d."schoolId" = ${schoolId}
+        AND NOT EXISTS (SELECT 1 FROM "StudentSchoolRemoval" r WHERE r."schoolId" = d."schoolId" AND upper(btrim(r."studentNumber")) = upper(btrim(d."studentNumber")) AND r."restoredAt" IS NULL)
     )
     SELECT
       ARRAY(SELECT DISTINCT "courseProgram" FROM cohort_values WHERE NULLIF(btrim("courseProgram"), '') IS NOT NULL ORDER BY "courseProgram") AS programs,
@@ -95,46 +101,68 @@ export async function GET(request: Request, { params }: Context) {
   `;
   const filterOptions = filterOptionsRows[0] ?? { programs: [], yearLevels: [], sections: [] };
   const rows = await prisma.$queryRaw<RosterEntry[]>`
-    WITH accounts AS (
+    WITH removed AS (
+      SELECT 'removed:' || r."studentNumber" AS "key", a."id" AS "accountId", r."studentNumber",
+        COALESCE(a."fullName", d."fullName", r."fullName") AS "fullName",
+        d."firstName", d."middleName", d."lastName",
+        COALESCE(a."email", d."email", r."email") AS "email",
+        COALESCE(a."courseProgram", d."courseProgram") AS "courseProgram",
+        COALESCE(a."yearLevel", d."yearLevel") AS "yearLevel",
+        COALESCE(a."section", d."section") AS "section",
+        r."removedAt" AS "updatedAt", d."directoryUpdatedAt",
+        false AS "pendingActivation", 'ARCHIVED' AS "status", r."reason" AS "removalReason",
+        false AS "restoredRequiresOtp"
+      FROM "StudentSchoolRemoval" r
+      LEFT JOIN "User" a ON a."schoolId" = r."schoolId" AND a."role" = 'STUDENT'
+        AND upper(btrim(a."studentNumber")) = upper(btrim(r."studentNumber"))
+      LEFT JOIN LATERAL (
+        SELECT sd."fullName", sd."firstName", sd."middleName", sd."lastName", sd."email",
+          sd."courseProgram", sd."yearLevel", sd."section", sd."updatedAt" AS "directoryUpdatedAt"
+        FROM "StudentDirectory" sd
+        WHERE sd."schoolId" = r."schoolId" AND upper(btrim(sd."studentNumber")) = upper(btrim(r."studentNumber"))
+        ORDER BY sd."updatedAt" DESC, sd."studentNumber" ASC LIMIT 1
+      ) d ON true
+      WHERE r."schoolId" = ${schoolId} AND r."restoredAt" IS NULL
+    ), accounts AS (
       SELECT a."id", a."studentNumber", a."fullName", a."email", a."courseProgram", a."yearLevel", a."section", a."emailVerifiedAt", a."emailIdentityChangedAt", a."privacyNoticeAcceptedAt", a."termsAcceptedAt", a."termsOfServiceVersion", a."updatedAt",
+        EXISTS (SELECT 1 FROM "StudentSchoolRemoval" rr WHERE rr."schoolId" = a."schoolId" AND upper(btrim(rr."studentNumber")) = upper(btrim(a."studentNumber")) AND rr."restoredAt" IS NOT NULL) AS "restoredRequiresOtp",
         d."firstName", d."middleName", d."lastName", d."directoryUpdatedAt"
       FROM "User" a
       LEFT JOIN LATERAL (
         SELECT sd."firstName", sd."middleName", sd."lastName", sd."updatedAt" AS "directoryUpdatedAt"
         FROM "StudentDirectory" sd
-        WHERE sd."schoolId" = ${schoolId}
-          AND upper(btrim(sd."studentNumber")) = upper(btrim(a."studentNumber"))
-        ORDER BY sd."updatedAt" DESC, sd."studentNumber" ASC
-        LIMIT 1
+        WHERE sd."schoolId" = ${schoolId} AND upper(btrim(sd."studentNumber")) = upper(btrim(a."studentNumber"))
+        ORDER BY sd."updatedAt" DESC, sd."studentNumber" ASC LIMIT 1
       ) d ON true
       WHERE a."schoolId" = ${schoolId} AND a."role" = 'STUDENT'
+        AND NOT EXISTS (SELECT 1 FROM "StudentSchoolRemoval" r WHERE r."schoolId" = a."schoolId" AND upper(btrim(r."studentNumber")) = upper(btrim(a."studentNumber")) AND r."restoredAt" IS NULL)
     ), directory AS (
-      SELECT "studentNumber", "fullName", "firstName", "middleName", "lastName", "email", "courseProgram", "yearLevel", "section", "updatedAt"
-      FROM "StudentDirectory" WHERE "schoolId" = ${schoolId}
+      SELECT d."studentNumber", d."fullName", d."firstName", d."middleName", d."lastName", d."email", d."courseProgram", d."yearLevel", d."section", d."updatedAt"
+      FROM "StudentDirectory" d WHERE d."schoolId" = ${schoolId}
+        AND NOT EXISTS (SELECT 1 FROM "StudentSchoolRemoval" r WHERE r."schoolId" = d."schoolId" AND upper(btrim(r."studentNumber")) = upper(btrim(d."studentNumber")) AND r."restoredAt" IS NULL)
     ), class_students AS (
-      SELECT DISTINCT ON (upper(btrim(e."studentNumber")))
-        upper(btrim(e."studentNumber")) AS "studentNumber", e."studentName" AS "fullName"
+      SELECT DISTINCT ON (upper(btrim(e."studentNumber"))) upper(btrim(e."studentNumber")) AS "studentNumber", e."studentName" AS "fullName"
       FROM "Enrollment" e JOIN "Subject" s ON s."id" = e."subjectId"
       WHERE s."schoolId" = ${schoolId} AND btrim(e."studentNumber") <> ''
+        AND NOT EXISTS (SELECT 1 FROM "StudentSchoolRemoval" r WHERE r."schoolId" = s."schoolId" AND upper(btrim(r."studentNumber")) = upper(btrim(e."studentNumber")) AND r."restoredAt" IS NULL)
       ORDER BY upper(btrim(e."studentNumber")), e."createdAt" DESC, e."id"
     ), roster AS (
-      SELECT 'account:' || a."id" AS "key", a."id" AS "accountId", a."studentNumber",
-        a."fullName", a."firstName", a."middleName", a."lastName",
-        a."email", a."courseProgram", a."yearLevel", a."section", a."updatedAt", a."directoryUpdatedAt",
-        (a."emailVerifiedAt" IS NULL AND a."termsOfServiceVersion" = 'PENDING_STUDENT_ACTIVATION'
-          AND a."privacyNoticeAcceptedAt" IS NULL AND a."termsAcceptedAt" IS NULL) AS "pendingActivation",
-        CASE WHEN a."emailVerifiedAt" IS NULL THEN 'UNVERIFIED' ELSE 'VERIFIED' END AS "status"
+      SELECT * FROM removed
+      UNION ALL
+      SELECT 'account:' || a."id", a."id", a."studentNumber",
+        a."fullName", a."firstName", a."middleName", a."lastName", a."email", a."courseProgram", a."yearLevel", a."section",
+        a."updatedAt", a."directoryUpdatedAt",
+        (a."emailVerifiedAt" IS NULL AND a."termsOfServiceVersion" = 'PENDING_STUDENT_ACTIVATION' AND a."privacyNoticeAcceptedAt" IS NULL AND a."termsAcceptedAt" IS NULL),
+        CASE WHEN a."emailVerifiedAt" IS NULL THEN 'UNVERIFIED' ELSE 'VERIFIED' END,
+        NULL::text, a."restoredRequiresOtp"
       FROM accounts a
       UNION ALL
-      SELECT 'directory:' || d."studentNumber", NULL, d."studentNumber",
-        d."fullName", d."firstName", d."middleName", d."lastName",
-        d."email", d."courseProgram", d."yearLevel", d."section", d."updatedAt", d."updatedAt", false, 'NO_ACCOUNT'
-      FROM directory d WHERE NOT EXISTS (
-        SELECT 1 FROM accounts a WHERE upper(btrim(a."studentNumber")) = upper(btrim(d."studentNumber"))
-      )
+      SELECT 'directory:' || d."studentNumber", NULL, d."studentNumber", d."fullName", d."firstName", d."middleName", d."lastName",
+        d."email", d."courseProgram", d."yearLevel", d."section", d."updatedAt", d."updatedAt", false, 'NO_ACCOUNT', NULL::text, false
+      FROM directory d WHERE NOT EXISTS (SELECT 1 FROM accounts a WHERE upper(btrim(a."studentNumber")) = upper(btrim(d."studentNumber")))
       UNION ALL
       SELECT 'class:' || c."studentNumber", NULL, c."studentNumber", c."fullName",
-        NULL::text, NULL::text, NULL::text, NULL, NULL::text, NULL::text, NULL::text, NULL, NULL::timestamp, false, 'CLASS_ONLY'
+        NULL::text, NULL::text, NULL::text, NULL, NULL::text, NULL::text, NULL::text, NULL, NULL::timestamp, false, 'CLASS_ONLY', NULL::text, false
       FROM class_students c
       WHERE NOT EXISTS (SELECT 1 FROM directory d WHERE upper(btrim(d."studentNumber")) = c."studentNumber")
         AND NOT EXISTS (SELECT 1 FROM accounts a WHERE upper(btrim(a."studentNumber")) = c."studentNumber")
@@ -293,11 +321,13 @@ export async function PATCH(request: Request, { params }: Context) {
         const account = await tx.user.findUnique({
           where: { id: input.accountId, schoolId, role: "STUDENT", updatedAt: new Date(input.updatedAt) },
           select: {
-            id: true, email: true, emailVerifiedAt: true, emailIdentityChangedAt: true,
+            id: true, email: true, emailVerifiedAt: true, emailIdentityChangedAt: true, disabledAt: true, studentNumber: true,
             privacyNoticeAcceptedAt: true, termsAcceptedAt: true, termsOfServiceVersion: true
           }
         });
-        if (!account) return null;
+        if (!account || account.disabledAt) return null;
+        const restoredRecord = account.studentNumber ? await tx.studentSchoolRemoval.findFirst({ where: { schoolId, studentNumber: { equals: account.studentNumber, mode: "insensitive" }, restoredAt: { not: null } }, select: { id: true } }) : null;
+        if (restoredRecord) throw new Error("RESTORE_REQUIRES_EMAIL_OTP");
         if (account.termsOfServiceVersion === "PENDING_STUDENT_ACTIVATION" && !account.privacyNoticeAcceptedAt && !account.termsAcceptedAt) {
           throw new Error("PENDING_STUDENT_ACTIVATION");
         }
@@ -428,6 +458,7 @@ export async function PATCH(request: Request, { params }: Context) {
     }
     return NextResponse.json({ ok: true, changed: result.changed, manuallyVerified: input.kind === "VERIFY_MANUALLY" && result.changed });
   } catch (error) {
+    if (error instanceof Error && error.message === "RESTORE_REQUIRES_EMAIL_OTP") return NextResponse.json({ error: "After restoration, the student must verify their email through the normal OTP sign-in process. Manual verification is disabled for this restored account." }, { status: 409 });
     if (error instanceof Error && error.message === "PENDING_STUDENT_ACTIVATION") {
       return NextResponse.json({ error: "This account is awaiting email activation. Resend its activation link instead of manually verifying it." }, { status: 409 });
     }

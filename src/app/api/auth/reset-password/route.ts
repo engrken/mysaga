@@ -26,14 +26,14 @@ export async function POST(request: Request) {
       id: true, userId: true,
       user: {
         select: {
-          role: true, emailIdentityChangedAt: true, emailVerifiedAt: true,
+          role: true, emailIdentityChangedAt: true, emailVerifiedAt: true, disabledAt: true,
           privacyNoticeAcceptedAt: true, termsAcceptedAt: true, termsOfServiceVersion: true
         }
       }
     }
   });
   const invalid = () => NextResponse.json({ error: "This link is invalid or expired. Request a new link or ask your school administrator to resend activation." }, { status: 400 });
-  if (!reset) return invalid();
+  if (!reset || reset.user.disabledAt) return invalid();
 
   const activation = reset.user.role === "STUDENT"
     && reset.user.emailVerifiedAt === null
@@ -55,6 +55,7 @@ export async function POST(request: Request) {
       const updated = await tx.user.updateMany({
         where: {
           id: reset.userId,
+          disabledAt: null,
           emailIdentityChangedAt: reset.user.emailIdentityChangedAt,
           ...(activation ? {
             role: "STUDENT",

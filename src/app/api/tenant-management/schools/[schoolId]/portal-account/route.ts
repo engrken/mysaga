@@ -59,6 +59,12 @@ export async function POST(request: Request, { params }: Context) {
       });
       if (!school) throw new Error("SCHOOL_NOT_READY");
 
+      const removed = await tx.studentSchoolRemoval.findFirst({
+        where: { schoolId, studentNumber: parsed.data.studentNumber.trim().toUpperCase(), restoredAt: null },
+        select: { id: true }
+      });
+      if (removed) throw new Error("STUDENT_REMOVED");
+
       const [directory] = await tx.$queryRaw<{
         studentNumber: string; fullName: string; email: string;
         courseProgram: string; yearLevel: string; section: string | null; updatedAt: Date;
@@ -216,6 +222,7 @@ export async function POST(request: Request, { params }: Context) {
     if (error instanceof Error && error.message === "SCHOOL_NOT_READY") {
       return NextResponse.json({ error: "This school is inactive, expired, or not ready to accept student accounts." }, { status: 403 });
     }
+    if (error instanceof Error && error.message === "STUDENT_REMOVED") return NextResponse.json({ error: "This student record was removed from the active school roster. Restore it before creating or resending a portal account." }, { status: 409 });
     if (error instanceof Error && error.message === "STUDENT_DIRECTORY_NOT_FOUND") {
       return NextResponse.json({ error: "Register this class-roster entry in the Student Directory before creating its portal account." }, { status: 404 });
     }
