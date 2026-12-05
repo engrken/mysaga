@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import packageJson from "../../package.json";
 import { facultyManual, schoolAdminManual, studentManual, supportFaqs } from "@/data/support-guides";
 
 type GuideRole = "TEACHER" | "STUDENT";
@@ -104,7 +105,7 @@ export function SupportPageView() {
         <span className="guide-eyebrow">SAGA PORTAL SUPPORT</span>
         <h1>Help &amp; guides for every user</h1>
         <p>Step-by-step onboarding, account help, and practical guides for students, faculty, and authorized school administrators.</p>
-        <span className="saga-support-version">Documentation for the current SAGA Portal release</span>
+        <span className="saga-support-version">Current release: v{packageJson.version}</span>
       </header>
       <section className="saga-support-start-grid" aria-label="Choose your onboarding guide">
         <button type="button" onClick={() => setTab("student")}><span>STUDENT</span><strong>Set up your student account</strong><small>Registration, activation, class access, grades, and password recovery</small></button>
