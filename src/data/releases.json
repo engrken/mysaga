@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.33.0-beta.1",
+    "date": "2026-12-05",
+    "kind": "feature",
+    "deploymentBuildId": null,
+    "changes": [
+      "Added role-aware Minimal Clean mobile bottom navigation for teachers and students, with quick access to each role's primary portal destinations.",
+      "Moved less-frequent actions behind the existing More drawer while preserving desktop navigation, account controls, and existing route permissions.",
+      "Added safe-area spacing and adjusted the student glass dock and scorebook floating scrollbar to avoid overlap on mobile."
+    ]
+  },
+  {
     "version": "0.32.0-beta.1",
     "date": "2026-12-05",
     "kind": "feature",
