@@ -24,8 +24,8 @@ test("marketing navigation and school-first hero preserve application destinatio
   assert.ok(landing.includes('href={signIn}>Sign in'));
   assert.ok(landing.includes('href={register}>Create account'));
   assert.ok(landing.includes("Just checking a grade? Go to Quick Check →"));
-  assert.ok(landing.includes('const quickCheck = portalBase + "/quick-check"'));
-  assert.ok(landing.includes('const demo = portalBase + "/demo"'));
+  assert.ok(landing.includes("const quickCheck = `${portalBase}/quick-check`"));
+  assert.ok(landing.includes("const demo = `${portalBase}/demo`"));
   for (const label of ["Features", "Try Demo", "How it works", "Plans", "Privacy", "Terms"]) {
     assert.ok(landing.includes(">" + label + "</Link>"));
   }
