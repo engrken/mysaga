@@ -96,7 +96,7 @@ export async function GET(request: Request, { params }: Context) {
   const filterOptions = filterOptionsRows[0] ?? { programs: [], yearLevels: [], sections: [] };
   const rows = await prisma.$queryRaw<RosterEntry[]>`
     WITH accounts AS (
-      SELECT a."id", a."studentNumber", a."fullName", a."email", a."courseProgram", a."yearLevel", a."section", a."emailVerifiedAt", a."emailIdentityChangedAt", a."privacyNoticeAcceptedAt", a."termsAcceptedAt", a."updatedAt",
+      SELECT a."id", a."studentNumber", a."fullName", a."email", a."courseProgram", a."yearLevel", a."section", a."emailVerifiedAt", a."emailIdentityChangedAt", a."privacyNoticeAcceptedAt", a."termsAcceptedAt", a."termsOfServiceVersion", a."updatedAt",
         d."firstName", d."middleName", d."lastName", d."directoryUpdatedAt"
       FROM "User" a
       LEFT JOIN LATERAL (
