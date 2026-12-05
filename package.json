@@ -1,6 +1,6 @@
 {
   "name": "fcu-student-portal",
-  "version": "0.31.0-beta.2",
+  "version": "0.32.0-beta.1",
   "private": true,
   "type": "module",
   "engines": {
@@ -20,7 +20,7 @@
     "db:migrate": "prisma migrate deploy",
     "test:simulation": "node --test tests/grade-simulation.test.cjs",
     "test:scorebook-layout": "node --test tests/scorebook-layout.test.cjs tests/fcu-grade-format.test.cjs tests/export-filename.test.cjs",
-    "test:tenant": "node --test tests/tenant-operations.test.cjs tests/tenant-invitations.test.cjs",
+    "test:tenant": "node --test tests/tenant-operations.test.cjs tests/tenant-invitations.test.cjs tests/tenant-roster-manual-actions.test.cjs",
     "test:teacher-signup": "node --test tests/teacher-school-registration.test.cjs",
     "test:identity": "node --test tests/account-identity.test.cjs",
     "version:fix": "node scripts/bump-release.mjs fix",

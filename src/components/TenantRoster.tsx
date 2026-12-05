@@ -57,6 +57,9 @@ export default function TenantRoster({ school, schools, roster, managerName, man
   const [editSection, setEditSection] = useState("A");
   const [verified, setVerified] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [verifying, setVerifying] = useState<RosterEntry | null>(null);
+  const [verificationPassword, setVerificationPassword] = useState("");
+  const [verificationConfirmed, setVerificationConfirmed] = useState(false);
   const [saveError, setSaveError] = useState("");
   const [notice, setNotice] = useState("");
   const [revision, setRevision] = useState(0);
@@ -103,11 +106,13 @@ export default function TenantRoster({ school, schools, roster, managerName, man
     event.preventDefault();
     const data = new FormData(event.currentTarget);
     setEditing(null);
+    setVerifying(null);
     setNotice("");
     setFilters({ query: String(data.get("query") ?? "").trim(), status: String(data.get("status") ?? "ALL"), program: String(data.get("program") ?? ""), yearLevel: String(data.get("yearLevel") ?? ""), section: String(data.get("section") ?? ""), page: 1 });
   }
 
   function beginEdit(entry: RosterEntry) {
+    setVerifying(null);
     setEditing(entry);
     setEditEmail(entry.email ?? "");
     setEditFirstName(entry.firstName ?? "");
@@ -119,6 +124,49 @@ export default function TenantRoster({ school, schools, roster, managerName, man
     setVerified(entry.status === "VERIFIED");
     setSaveError("");
     setNotice("");
+  }
+
+  function beginManualVerification(entry: RosterEntry) {
+    if (!entry.accountId || entry.status !== "UNVERIFIED") return;
+    setEditing(null);
+    setVerifying(entry);
+    setVerificationPassword("");
+    setVerificationConfirmed(false);
+    setSaveError("");
+    setNotice("");
+  }
+
+  async function verifyManually(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!verifying?.accountId || !verifying.updatedAt || saving || !verificationConfirmed) return;
+    setSaving(true);
+    setSaveError("");
+    try {
+      const response = await fetch(endpoint, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          kind: "VERIFY_MANUALLY",
+          accountId: verifying.accountId,
+          updatedAt: verifying.updatedAt,
+          currentPassword: verificationPassword,
+          confirmedSchoolRecord: true
+        })
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Could not manually verify this student.");
+      setNotice(data.changed
+        ? `${verifying.fullName} has been manually verified. The student can now sign in using their existing password.`
+        : "This student account is already verified.");
+      setVerifying(null);
+      setVerificationPassword("");
+      setVerificationConfirmed(false);
+      setRevision(value => value + 1);
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : "Could not manually verify this student.");
+    } finally {
+      setSaving(false);
+    }
   }
 
   async function save(event: FormEvent<HTMLFormElement>) {
@@ -228,14 +276,19 @@ export default function TenantRoster({ school, schools, roster, managerName, man
                     {isStudentRoster && <><td>{entry.firstName || "—"}</td><td>{entry.middleName || "—"}</td><td className="text-nowrap">{entry.studentNumber || "—"}</td></>}
                     <td>{isStudentRoster ? [entry.courseProgram, entry.yearLevel, entry.section || "A"].filter(Boolean).join(" · ") : "—"}</td><td className="text-break">{entry.email || "—"}</td>
                     <td><span className={`badge ${entry.status === "VERIFIED" ? "text-bg-success" : entry.status === "UNVERIFIED" ? "text-bg-warning" : "text-bg-secondary"}`}>{statusLabels[entry.status]}</span></td>
-                    <td>{entry.protected ? <span className="small text-secondary text-nowrap">Tenant manager</span> : (entry.updatedAt || entry.status === "CLASS_ONLY") && <button type="button" className="btn btn-sm btn-outline-primary"
-                      aria-label={`Edit ${entry.fullName}`} aria-expanded={editing?.key === entry.key}
-                      disabled={saving} onClick={() => beginEdit(entry)}>Edit</button>}</td>
+                    <td>{entry.protected ? <span className="small text-secondary text-nowrap">Tenant manager</span> : <div className="d-flex flex-wrap gap-1">
+                      {(entry.updatedAt || entry.status === "CLASS_ONLY") && <button type="button" className="btn btn-sm btn-outline-primary"
+                        aria-label={entry.status === "CLASS_ONLY" ? `Register ${entry.fullName}` : `Edit ${entry.fullName}`} aria-expanded={editing?.key === entry.key}
+                        disabled={saving} onClick={() => beginEdit(entry)}>{entry.status === "CLASS_ONLY" ? "Register" : "Edit"}</button>}
+                      {isStudentRoster && entry.status === "UNVERIFIED" && <button type="button" className="btn btn-sm btn-outline-success"
+                        aria-label={`Verify ${entry.fullName} manually`} aria-expanded={verifying?.key === entry.key}
+                        disabled={saving} onClick={() => beginManualVerification(entry)}>Verify manually</button>}
+                    </div>}</td>
                   </tr>
                   {editing?.key === entry.key && <tr><td colSpan={isStudentRoster ? 8 : 4}>
                     <form onSubmit={save} className="p-2 p-md-3">
                       <fieldset disabled={saving}>
-                        <legend className="h6 fw-bold mb-3">Edit {entry.fullName}</legend>
+                        <legend className="h6 fw-bold mb-3">{entry.status === "CLASS_ONLY" ? "Register student in Student Directory" : `Edit ${entry.fullName}`}</legend>
                         <div className={isStudentRoster ? "roster-edit-grid" : "row g-3"}>
                           {isStudentRoster && <>
                             <div className="roster-edit-field roster-edit-field--name-part">
@@ -275,11 +328,36 @@ export default function TenantRoster({ school, schools, roster, managerName, man
                         </div>
                         <p className="form-text">{entry.accountId
                           ? "Account changes sign the user out. Mark an address verified only after confirming it belongs to the account holder."
-                          : entry.status === "CLASS_ONLY" ? "Saving creates the missing directory record. Existing class enrollments and grades are preserved; a directory email does not verify a portal account." : "Directory email is used for registration and Quick Check until the student creates a portal account."}</p>
+                          : entry.status === "CLASS_ONLY" ? "This registers the imported class-roster entry in the school's official Student Directory. It preserves existing class enrollments and grades but does not create a portal account; the student must still complete normal registration and email verification."
+                            : "Directory information is used for student registration and Quick Check until the student creates a portal account."}</p>
                         
                         <div className="d-flex flex-wrap gap-2">
-                          <button type="submit" className="btn btn-primary btn-sm">{saving ? "Saving…" : "Save changes"}</button>
+                          <button type="submit" className="btn btn-primary btn-sm">{saving ? "Saving…" : entry.status === "CLASS_ONLY" ? "Register student" : "Save changes"}</button>
                           <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => setEditing(null)}>Cancel</button>
+                        </div>
+                      </fieldset>
+                    </form>
+                  </td></tr>}
+                  {verifying?.key === entry.key && <tr><td colSpan={isStudentRoster ? 8 : 4}>
+                    <form onSubmit={verifyManually} className="p-2 p-md-3">
+                      <fieldset disabled={saving}>
+                        <legend className="h6 fw-bold mb-2">Manually verify {verifying.fullName}</legend>
+                        <p className="small text-secondary">Use this only after checking the student's identity and email address against official school records. This marks the existing portal account as verified; it does not create an account for a class-only or directory-only record.</p>
+                        <div className="row g-3 align-items-end">
+                          <div className="col-12 col-md-6">
+                            <label className="form-label" htmlFor="roster-verify-password">Your current password</label>
+                            <input id="roster-verify-password" className="form-control" type="password" autoComplete="current-password" maxLength={100} required value={verificationPassword} onChange={event => setVerificationPassword(event.target.value)} />
+                          </div>
+                          <div className="col-12">
+                            <label className="form-check d-flex align-items-start gap-2">
+                              <input className="form-check-input mt-1" type="checkbox" checked={verificationConfirmed} required onChange={event => setVerificationConfirmed(event.target.checked)} />
+                              <span className="form-check-label small">I confirm that I checked the student's identity and that this email address belongs to the student based on official school records. I understand this bypasses the student's email OTP verification.</span>
+                            </label>
+                          </div>
+                          <div className="col-12 d-flex flex-wrap gap-2">
+                            <button type="submit" className="btn btn-success btn-sm" disabled={saving || !verificationConfirmed}>{saving ? "Verifying…" : "Confirm manual verification"}</button>
+                            <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => { setVerifying(null); setVerificationPassword(""); setVerificationConfirmed(false); }}>Cancel</button>
+                          </div>
                         </div>
                       </fieldset>
                     </form>
