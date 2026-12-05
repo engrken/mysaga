@@ -28,6 +28,6 @@ test("risk-based OTP does not replace the existing manager or unverified-user OT
 test("failed password attempts are tracked only after resolving a same-school account", () => {
   const route = read("src/app/api/auth/login/route.ts");
   assert.ok(route.indexOf("const user = identity.type") < route.indexOf("login-fail:"));
-  assert.match(route, /user\.schoolId, user\.id/);
+  assert.match(route, /login-fail:\$\{user\.schoolId\}:\$\{user\.id\}/);
   assert.match(route, /identity\.type !== "STUDENT_ID" \|\| user\.role === "STUDENT"/);
 });
