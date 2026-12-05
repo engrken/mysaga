@@ -211,6 +211,7 @@ test("mobile bottom navigation exposes only role-appropriate primary destination
   assert.ok(nav.includes('{ label: "Grades", page: "simulator", icon: "grades" }'));
   assert.ok(nav.includes('aria-controls="portal-primary-navigation"'));
   assert.ok(nav.includes('aria-expanded={moreExpanded}'));
+  assert.ok(nav.includes('(!isTeacher && activePage === "profile") || moreExpanded'));
   assert.ok(nav.includes('aria-current={active ? "page" : undefined}'));
   assert.ok(nav.includes('onClick={onOpenMore}'));
   assert.ok(!nav.includes("teacher-summary"), "Separate teacher summary remains in More instead of navigating away from the portal shell.");
