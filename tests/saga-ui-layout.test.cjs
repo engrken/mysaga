@@ -84,7 +84,7 @@ test("login page uses the requested three-column top row and a full-width SAGA b
   const invitation = login.indexOf('className="auth-join-panel"');
   const partner = login.indexOf('className="auth-sponsor-placement"');
   const credentials = login.indexOf('className="auth-login-column"');
-  const branding = login.indexOf('className="auth-art"');
+  const branding = login.indexOf('className="auth-art auth-art--banner"');
   assert.ok(invitation >= 0 && invitation < partner);
   assert.ok(partner < credentials && credentials < branding);
   assert.ok(login.includes("WELCOME BACK"));
@@ -145,7 +145,7 @@ test("the landing page ad unit is opt-in and requires a numeric ad-slot ID", () 
 
 test("the UI regression tests run as part of build and the standard test suite", () => {
   const pkg = JSON.parse(read("package.json"));
-  assert.equal(pkg.version, "0.30.0-beta.3");
+  assert.equal(pkg.version, "0.30.0-beta.4");
   assert.ok(pkg.scripts.build.includes("npm run test:ui-layout"));
   assert.ok(pkg.scripts.test.includes("npm run test:ui-layout"));
   assert.equal(pkg.scripts["test:ui-layout"], "node --test tests/saga-ui-layout.test.cjs");
