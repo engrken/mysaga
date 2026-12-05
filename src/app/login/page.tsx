@@ -186,7 +186,8 @@ export default function LoginPage() {
                 autoComplete="off"
                 autoCapitalize="characters"
                 spellCheck={false}
-                placeholder="XXXX-XXXX-XXXX" style={{ textTransform: "uppercase" }}
+                placeholder="XXXX-XXXX-XXXX"
+                style={{ textTransform: "uppercase" }}
                 value={joinCode}
                 onChange={event => {
                   setJoinCode(event.target.value.toUpperCase());
