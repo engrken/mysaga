@@ -13,19 +13,35 @@ test("the apex domain always receives the marketing landing page while app hosts
   assert.ok(page.includes("if (!isMarketingHost)"));
   assert.ok(page.includes('if (user) redirect("/dashboard")'));
   assert.ok(page.includes("<LandingPage showLandingAd={isMarketingHost} />"));
-  assert.ok(!page.includes("redirect(\"https://my.sagaportal.online"));
+  assert.ok(!page.includes('redirect("https://my.sagaportal.online'));
 });
 
-test("marketing calls to action open the application portal and preserve the intended destinations", () => {
+test("marketing navigation and school-first hero preserve application destinations", () => {
   const landing = read("src/components/LandingPage.tsx");
   assert.ok(landing.includes('const portalBase = "https://my.sagaportal.online"'));
-  assert.ok(landing.includes('saga-primary-cta" href={signIn}>Get Started'));
-  assert.ok(landing.includes("Check grades with Student ID ↗"));
-  assert.ok(landing.includes("Try interactive demo ↗"));
+  assert.ok(landing.includes('id="features"'));
+  assert.ok(landing.includes('className="saga-school-panel saga-hero-school"'));
+  assert.ok(landing.includes('href={signIn}>Sign in'));
+  assert.ok(landing.includes('href={register}>Create account'));
+  assert.ok(landing.includes("Just checking a grade? Go to Quick Check →"));
   assert.ok(landing.includes("const quickCheck = `${portalBase}/quick-check`"));
   assert.ok(landing.includes("const demo = `${portalBase}/demo`"));
+  for (const label of ["Features", "Try Demo", "How it works", "Plans", "Privacy", "Terms"]) {
+    assert.ok(landing.includes(">" + label + "</Link>"));
+  }
   assert.ok(!landing.includes('href="/quick-check"'));
   assert.ok(!landing.includes('href="/demo"'));
+});
+
+test("the gradebook showcase displays the stated weights and live course preview", () => {
+  const landing = read("src/components/LandingPage.tsx");
+  for (const item of ["ECE 18 • Wireless Systems", "First Semester • 2026–2027", "Major Exams", "Exercises", "Quizzes &amp; Assignments", "Attendance", "100% total"]) {
+    assert.ok(landing.includes(item));
+  }
+  assert.ok(landing.includes('style={{ width: "50%" }}'));
+  assert.ok(landing.includes('style={{ width: "25%" }}'));
+  assert.ok(landing.includes('style={{ width: "15%" }}'));
+  assert.ok(landing.includes('style={{ width: "10%" }}'));
 });
 
 test("OMR is identified as a planned capability and is not advertised as already available", () => {
@@ -61,15 +77,56 @@ test("student roster filters use aligned labels, 40px controls and a blue keyboa
   assert.match(css, /data-bs-theme="dark"[\s\S]*?color: #cbd5e1/);
 });
 
-test("login form appears ahead of class invitation fields and the authentication panel starts at the top", () => {
+test("login page uses the dark navy split layout with invitation and partner cards on the left", () => {
   const login = read("src/app/login/page.tsx");
-  const css = read("src/app/ui-refactor.css");
-  assert.ok(login.includes('className="auth-signin-form"'));
-  assert.ok(login.includes('className="auth-join-panel'));
-  assert.ok(login.includes("auth-sponsor-placement"));
-  assert.ok(css.indexOf(".auth-form-wrap > .auth-signin-form { order: 4; }") <
-            css.indexOf(".auth-form-wrap > .auth-join-panel { order: 9; }"));
-  assert.match(css, /\.auth-panel\s*\{[^}]*place-items: start center/s);
+  const css = read("src/app/public-pages.css");
+  const sponsor = read("src/components/monetization/LoginSponsorPlacement.tsx");
+  const markup = login.slice(login.lastIndexOf("  return ("));
+  const left = markup.indexOf('className="auth-left-column"');
+  const join = markup.indexOf('className="auth-join-panel"');
+  const partner = markup.indexOf('className="auth-sponsor-placement"');
+  const hero = markup.indexOf('className="auth-hero-copy"');
+  const right = markup.indexOf('className="auth-right-column"');
+  const signIn = markup.indexOf('className="auth-login-column"');
+
+  assert.ok(left >= 0 && left < join);
+  assert.ok(join < partner && partner < hero && hero < right && right < signIn);
+  assert.ok(markup.includes('className="auth-shell auth-shell--split-layout"'));
+  assert.ok(markup.includes("Need to join a class instead? Use an invitation code below."));
+  assert.ok(markup.includes("SAGA · SCHOOL GRADE PORTAL"));
+  assert.ok(markup.includes("Your progress, in one place."));
+  assert.ok(markup.includes("A secure space to follow your classes and academic progress."));
+  assert.ok(markup.includes("Sign in to your account"));
+  assert.ok(markup.includes("Teachers and students can sign in with email."));
+  assert.ok(markup.includes("Continue with Google"));
+  assert.ok(markup.includes("auth-join-form-fields"));
+  assert.ok(markup.includes("auth-join-submit"));
+
+  assert.ok(css.includes(".auth-shell.auth-shell--split-layout"));
+  assert.ok(css.includes("background: #0b192c;"));
+  assert.ok(css.includes("grid-template-columns: repeat(12, minmax(0, 1fr))"));
+  assert.ok(css.includes(".auth-shell--split-layout .auth-left-column {\n  grid-column: span 7;"));
+  assert.ok(css.includes(".auth-shell--split-layout .auth-right-column {\n  grid-column: span 5;"));
+  assert.ok(css.includes("grid-template-columns: repeat(2, minmax(0, 1fr))"));
+  assert.ok(css.includes("@media (max-width: 1023px)"));
+  assert.ok(css.includes("min-height: 100svh;"));
+  assert.ok(css.includes("box-shadow: 0 24px 60px"));
+  assert.ok(css.includes(".auth-shell--split-layout .auth-hero-copy h1"));
+
+  assert.ok(sponsor.includes('alt="BahaySuite"'));
+  assert.ok(sponsor.includes("bahaysuite-logo.png"));
+  assert.ok(sponsor.includes("Explore BahaySuite"));
+  assert.ok(sponsor.includes("auth-sponsor-features"));
+});
+
+test("login authentication, invitation, and query-parameter handlers remain in place", () => {
+  const login = read("src/app/login/page.tsx");
+  assert.ok(login.includes('fetch("/api/auth/class-invitation/join"'));
+  assert.ok(login.includes('fetch("/api/auth/login"'));
+  assert.ok(login.includes('new URL("/api/auth/google"'));
+  assert.ok(login.includes('params.get("schoolId")'));
+  assert.ok(login.includes('params.get("studentNumber")'));
+  assert.ok(login.includes("/forgot-password?schoolId="));
 });
 
 test("the landing page ad unit is opt-in and requires a numeric ad-slot ID", () => {
@@ -78,7 +135,7 @@ test("the landing page ad unit is opt-in and requires a numeric ad-slot ID", () 
   const layout = read("src/app/layout.tsx");
   assert.ok(landing.includes("showLandingAd && <LandingPageAdPlacement />"));
   assert.ok(ad.includes("NEXT_PUBLIC_ADSENSE_LANDING_SLOT"));
-  assert.match(ad, /const isConfigured = \/\^\\d\+\$\/\.test\(slot\);/);
+  assert.ok(ad.includes('const isConfigured = /^\\d+$/.test(slot);'));
   assert.ok(ad.includes("if (!isConfigured) return null"));
   assert.ok(ad.includes('const PUBLISHER_ID = "ca-pub-7416698538862641"'));
   assert.ok(ad.includes("data-ad-slot={slot}"));
@@ -87,7 +144,7 @@ test("the landing page ad unit is opt-in and requires a numeric ad-slot ID", () 
 
 test("the UI regression tests run as part of build and the standard test suite", () => {
   const pkg = JSON.parse(read("package.json"));
-  assert.equal(pkg.version, "0.29.0-beta.1");
+  assert.equal(pkg.version, "0.30.0-beta.6");
   assert.ok(pkg.scripts.build.includes("npm run test:ui-layout"));
   assert.ok(pkg.scripts.test.includes("npm run test:ui-layout"));
   assert.equal(pkg.scripts["test:ui-layout"], "node --test tests/saga-ui-layout.test.cjs");

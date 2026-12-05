@@ -1,5 +1,72 @@
 [
   {
+    "version": "0.30.0-beta.6",
+    "date": "2026-12-05",
+    "kind": "improvement",
+    "deploymentBuildId": null,
+    "changes": [
+      "Redesigned the login page as a dark navy 7:5 desktop composition, with the class invitation and BahaySuite partner cards above SAGA branding on the left and a full-height sign-in card on the right.",
+      "Added a responsive single-column layout below 1024px while retaining the existing school selector, Google OAuth, email/Student ID sign-in, password reset, and class-invitation verification flows."
+    ]
+  },
+  {
+    "version": "0.30.0-beta.5",
+    "date": "2026-12-05",
+    "kind": "improvement",
+    "deploymentBuildId": null,
+    "changes": [
+      "Reordered the login page top row into three equal cards: sign-in, class invitation, and BahaySuite sponsored partner.",
+      "Kept the SAGA identity and 'Your progress, in one place' content in a separate full-width dark hero banner below the cards.",
+      "Changed the three-column breakpoint to 768px, with natural one-column stacking on smaller screens while retaining the viewport-fitted desktop presentation.",
+      "Preserved all existing email/Student ID sign-in, Google OAuth, password reset, and class-invitation verification behavior."
+    ]
+  },
+  {
+    "version": "0.30.0-beta.4",
+    "date": "2026-12-05",
+    "kind": "fix",
+    "deploymentBuildId": null,
+    "changes": [
+      "Refactored the desktop login content into a balanced 12-column layout with stretched class-join, BahaySuite partner, and authentication cards.",
+      "Pinned the class-invitation action below its form fields, with internal overflow protection for the verification step so the button remains visible.",
+      "Improved Google sign-in iconography, credential controls, tab switcher, loading feedback, labels, focus states, and the rounded gradient SAGA brand banner.",
+      "Preserved authentication and invitation API flows while retaining a fixed, non-scrollable desktop viewport and natural scrolling on smaller screens."
+    ]
+  },
+  {
+    "version": "0.30.0-beta.3",
+    "date": "2026-12-05",
+    "kind": "improvement",
+    "changes": [
+      "Made the desktop login page fit within one viewport, keeping class joining, the BahaySuite partner card, and account sign-in in a three-column top row with the SAGA brand row below.",
+      "Tightened spacing and control sizing for typical laptop heights while preserving the stacked, scroll-friendly layout on tablet and mobile screens."
+    ],
+    "deploymentBuildId": null
+  },
+  {
+    "version": "0.30.0-beta.2",
+    "date": "2026-12-05",
+    "kind": "fix",
+    "changes": [
+      "Reorganized the login page into a three-column desktop row for class invitations, the BahaySuite sponsored partner, and account sign-in, with the SAGA brand message in a full-width lower row.",
+      "Added the official BahaySuite logo to its sponsored partner card and improved mobile stacking and focus visibility.",
+      "Refined the landing page school-selection guidance and added subtle, reduced-motion-aware interaction feedback without changing its established section layout."
+    ],
+    "deploymentBuildId": null
+  },
+  {
+    "version": "0.30.0-beta.1",
+    "date": "2026-12-05",
+    "kind": "feature",
+    "changes": [
+      "Redesigned the public landing page with a school-first navy hero, registered-school selector, and class-gradebook assessment preview.",
+      "Reorganized the login page into a responsive branding panel, class invitation section, BahaySuite sponsored partner card, and credentials sign-in card.",
+      "Preserved existing school selection, class-invitation verification, email and Student ID sign-in, Google OAuth, password reset, and schoolId query handling.",
+      "Added page-scoped responsive styling and public-page layout regression coverage."
+    ],
+    "deploymentBuildId": null
+  },
+  {
     "version": "0.29.0-beta.1",
     "date": "2026-12-04",
     "kind": "feature",
