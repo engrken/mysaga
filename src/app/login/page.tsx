@@ -155,27 +155,9 @@ export default function LoginPage() {
   const validIdentity = loginType === "STUDENT_ID" ? studentId.trim().length > 0 : email.trim().length > 3;
 
   return (
-    <main className="auth-shell">
-      <section className="auth-art" aria-label="About SAGA Portal">
-        <div className="brand-mark">S</div>
-        <p className="eyebrow">SAGA • SCHOOL GRADE PORTAL</p>
-        <h1>Your progress,<br />in one place.</h1>
-        <p className="auth-caption">A secure space to follow your classes and academic progress.</p>
-        <div className="art-orbit orbit-one" aria-hidden="true" />
-        <div className="art-orbit orbit-two" aria-hidden="true" />
-        <div className="art-spark" aria-hidden="true">✦</div>
-        <div className="auth-art-footer">Independent school service</div>
-      </section>
-
+    <main className="auth-shell auth-shell--three-column">
       <section className="auth-panel">
         <div className="auth-form-wrap">
-          <div className="auth-top-notice">
-            <p className="eyebrow">WELCOME BACK</p>
-            <p className="auth-welcome-copy">
-              Need to join a class instead? Use an invitation code below.
-            </p>
-          </div>
-
           <div className="auth-join-panel">
             <p className="eyebrow text-primary mb-1">JOIN A CLASS</p>
             <h3>Have a class invitation code?</h3>
@@ -267,6 +249,14 @@ export default function LoginPage() {
           <div className="auth-sponsor-placement">
             <LoginSponsorPlacement />
           </div>
+
+          <div className="auth-login-column">
+            <div className="auth-top-notice">
+              <p className="eyebrow">WELCOME BACK</p>
+              <p className="auth-welcome-copy">
+                Sign in to continue to your classes and academic records.
+              </p>
+            </div>
 
           <div className="auth-credentials-card">
             <h2>Sign in to your account</h2>
@@ -454,7 +444,24 @@ export default function LoginPage() {
           <p className="privacy-note">
             Your academic record is visible only to you and authorized course teachers.
           </p>
+          </div>
         </div>
+      </section>
+      <section className="auth-art" aria-label="About SAGA Portal">
+        <div className="auth-brand-lockup">
+          <div className="brand-mark" aria-hidden="true">S</div>
+          <div>
+            <p className="eyebrow">SAGA • SCHOOL GRADE PORTAL</p>
+            <div className="auth-art-footer">Independent school service</div>
+          </div>
+        </div>
+        <div className="auth-brand-message">
+          <h1>Your progress,<br />in one place.</h1>
+          <p className="auth-caption">A secure space to follow your classes and academic progress.</p>
+        </div>
+        <div className="art-orbit orbit-one" aria-hidden="true" />
+        <div className="art-orbit orbit-two" aria-hidden="true" />
+        <div className="art-spark" aria-hidden="true">✦</div>
       </section>
     </main>
   );
