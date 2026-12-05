@@ -189,7 +189,9 @@ test("the landing page ad unit is opt-in and requires a numeric ad-slot ID", () 
 
 test("the UI regression tests run as part of build and the standard test suite", () => {
   const pkg = JSON.parse(read("package.json"));
-  assert.equal(pkg.version, "0.36.0-beta.1");
+  const releases = JSON.parse(read("src/data/releases.json"));
+  assert.equal(pkg.version, releases[0].version);
+  assert.match(pkg.version, /^\\d+\\.\\d+\\.\\d+-beta\\.\\d+$/);
   assert.ok(pkg.scripts.build.includes("npm run test:ui-layout"));
   assert.ok(pkg.scripts.test.includes("npm run test:ui-layout"));
   assert.equal(pkg.scripts["test:ui-layout"], "node --test tests/saga-ui-layout.test.cjs");
