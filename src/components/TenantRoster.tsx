@@ -7,6 +7,7 @@ import { Fragment, useEffect, useState, type FormEvent } from "react";
 import AccountMenu, { type AccountTheme } from "./AccountMenu";
 import { saveSagaTheme } from "./ThemeSync";
 import StudentDirectoryRequestPanel from "./StudentDirectoryRequestPanel";
+import CreatePortalAccountAction from "./CreatePortalAccountAction";
 
 const statusLabels = {
   VERIFIED: "Verified",
@@ -30,6 +31,8 @@ type RosterEntry = {
   section?: string | null;
   status: RosterStatus;
   updatedAt: string | null;
+  directoryUpdatedAt?: string | null;
+  pendingActivation?: boolean;
   protected?: boolean;
 };
 
@@ -275,12 +278,40 @@ export default function TenantRoster({ school, schools, roster, managerName, man
                     <th scope="row">{isStudentRoster ? entry.lastName || "—" : entry.fullName}</th>
                     {isStudentRoster && <><td>{entry.firstName || "—"}</td><td>{entry.middleName || "—"}</td><td className="text-nowrap">{entry.studentNumber || "—"}</td></>}
                     <td>{isStudentRoster ? [entry.courseProgram, entry.yearLevel, entry.section || "A"].filter(Boolean).join(" · ") : "—"}</td><td className="text-break">{entry.email || "—"}</td>
-                    <td><span className={`badge ${entry.status === "VERIFIED" ? "text-bg-success" : entry.status === "UNVERIFIED" ? "text-bg-warning" : "text-bg-secondary"}`}>{statusLabels[entry.status]}</span></td>
+                    <td>
+                      <div className="d-flex flex-column align-items-start gap-1">
+                        <span className={`badge ${entry.status === "VERIFIED" ? "text-bg-success" : entry.status === "UNVERIFIED" ? "text-bg-warning" : "text-bg-secondary"}`}>{statusLabels[entry.status]}</span>
+                        {isStudentRoster && entry.status === "NO_ACCOUNT" && entry.studentNumber && entry.email && (
+                          <CreatePortalAccountAction
+                            key={entry.key}
+                            schoolId={school.id}
+                            studentNumber={entry.studentNumber}
+                            updatedAt={entry.directoryUpdatedAt ?? entry.updatedAt}
+                            fullName={entry.fullName}
+                            email={entry.email}
+                            mode="create"
+                            onChanged={() => setRevision(value => value + 1)}
+                          />
+                        )}
+                        {isStudentRoster && entry.pendingActivation && entry.studentNumber && entry.email && (
+                          <CreatePortalAccountAction
+                            key={entry.key}
+                            schoolId={school.id}
+                            studentNumber={entry.studentNumber}
+                            updatedAt={entry.directoryUpdatedAt ?? entry.updatedAt}
+                            fullName={entry.fullName}
+                            email={entry.email}
+                            mode="resend"
+                            onChanged={() => setRevision(value => value + 1)}
+                          />
+                        )}
+                      </div>
+                    </td>
                     <td>{entry.protected ? <span className="small text-secondary text-nowrap">Tenant manager</span> : <div className="d-flex flex-wrap gap-1">
                       {(entry.updatedAt || entry.status === "CLASS_ONLY") && <button type="button" className="btn btn-sm btn-outline-primary"
                         aria-label={entry.status === "CLASS_ONLY" ? `Register ${entry.fullName}` : `Edit ${entry.fullName}`} aria-expanded={editing?.key === entry.key}
                         disabled={saving} onClick={() => beginEdit(entry)}>{entry.status === "CLASS_ONLY" ? "Register" : "Edit"}</button>}
-                      {isStudentRoster && entry.status === "UNVERIFIED" && <button type="button" className="btn btn-sm btn-outline-success"
+                      {isStudentRoster && entry.status === "UNVERIFIED" && !entry.pendingActivation && <button type="button" className="btn btn-sm btn-outline-success"
                         aria-label={`Verify ${entry.fullName} manually`} aria-expanded={verifying?.key === entry.key}
                         disabled={saving} onClick={() => beginManualVerification(entry)}>Verify manually</button>}
                     </div>}</td>
