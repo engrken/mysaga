@@ -97,6 +97,8 @@ test("login page renders sign-in, class join, and sponsor in row one with a full
   assert.ok(css.includes("grid-column: 1;"));
   assert.ok(css.includes("grid-column: 2;"));
   assert.ok(css.includes("grid-column: 3;"));
+  assert.ok(css.includes(".auth-shell--three-column .auth-login-column {\n  padding: clamp(18px, 2vw, 26px);"));
+  assert.ok(css.includes(".auth-shell--three-column .auth-login-column .auth-credentials-card"));
   assert.ok(css.includes("@media (min-width: 768px)"));
   assert.ok(css.includes("@media (max-width: 767px)"));
   assert.ok(css.includes("height: 100svh;"));
@@ -143,7 +145,7 @@ test("the landing page ad unit is opt-in and requires a numeric ad-slot ID", () 
 
 test("the UI regression tests run as part of build and the standard test suite", () => {
   const pkg = JSON.parse(read("package.json"));
-  assert.equal(pkg.version, "0.30.0-beta.4");
+  assert.equal(pkg.version, "0.30.0-beta.5");
   assert.ok(pkg.scripts.build.includes("npm run test:ui-layout"));
   assert.ok(pkg.scripts.test.includes("npm run test:ui-layout"));
   assert.equal(pkg.scripts["test:ui-layout"], "node --test tests/saga-ui-layout.test.cjs");
