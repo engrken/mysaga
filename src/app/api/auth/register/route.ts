@@ -111,6 +111,13 @@ export async function POST(request: Request) {
     if (role === "STUDENT" && (!schoolId || !studentNumber)) return NextResponse.json({ error: "Choose your school and enter your student ID." }, { status: 400 });
 
     const normalizedStudentNumber = studentNumber?.trim().toUpperCase();
+    if (role === "STUDENT" && schoolId && normalizedStudentNumber) {
+      const removed = await prisma.studentSchoolRemoval.findFirst({
+        where: { schoolId, studentNumber: normalizedStudentNumber, restoredAt: null },
+        select: { id: true }
+      });
+      if (removed) return NextResponse.json({ error: "This student record was removed from the school's active roster. Contact the school administrator to restore it." }, { status: 409 });
+    }
     const studentProfile = role === "STUDENT" ? await prisma.studentDirectory.findUnique({ where: { schoolId_studentNumber: { schoolId: schoolId!, studentNumber: normalizedStudentNumber! } } }) : null;
     if (role === "STUDENT") {
       const school = await prisma.school.findFirst({ where: { id: schoolId!, isActive: true, users: { some: { role: "TEACHER" } } }, select: { id: true } });

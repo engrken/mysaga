@@ -1,5 +1,17 @@
 [
   {
+    "version": "0.34.0-beta.1",
+    "date": "2026-12-05",
+    "kind": "feature",
+    "deploymentBuildId": null,
+    "changes": [
+      "Added an auditable Remove from School action for student records, including class-roster-only entries, with password reauthentication and standardized reasons.",
+      "Soft-removed students from the active school roster, disabled linked portal accounts, invalidated sessions and recovery tokens, and blocked registration, activation, class joining, Google sign-in, and Quick Check while archived.",
+      "Added a manager-only Restore action that returns the record to the active roster and requires students with accounts to verify their email through OTP before signing in.",
+      "Preserved existing class enrollments, scores, submissions, and grade history; tightened class-level roster removal so submitted or verified grades cannot be destructively removed."
+    ]
+  },
+  {
     "version": "0.33.0-beta.1",
     "date": "2026-12-05",
     "kind": "feature",

@@ -8,12 +8,14 @@ import AccountMenu, { type AccountTheme } from "./AccountMenu";
 import { saveSagaTheme } from "./ThemeSync";
 import StudentDirectoryRequestPanel from "./StudentDirectoryRequestPanel";
 import CreatePortalAccountAction from "./CreatePortalAccountAction";
+import StudentSchoolRemovalAction from "./StudentSchoolRemovalAction";
 
 const statusLabels = {
   VERIFIED: "Verified",
   UNVERIFIED: "Unverified",
   NO_ACCOUNT: "No portal account",
-  CLASS_ONLY: "Class roster only"
+  CLASS_ONLY: "Class roster only",
+  ARCHIVED: "Archived"
 };
 type RosterStatus = keyof typeof statusLabels;
 type School = { id: string; name: string };
@@ -34,6 +36,8 @@ type RosterEntry = {
   directoryUpdatedAt?: string | null;
   pendingActivation?: boolean;
   protected?: boolean;
+  removalReason?: string | null;
+  restoredRequiresOtp?: boolean;
 };
 
 export default function TenantRoster({ school, schools, roster, managerName, managerEmail, managerSchoolSlug, managerProfileImagePath }: {
@@ -280,7 +284,9 @@ export default function TenantRoster({ school, schools, roster, managerName, man
                     <td>{isStudentRoster ? [entry.courseProgram, entry.yearLevel, entry.section || "A"].filter(Boolean).join(" · ") : "—"}</td><td className="text-break">{entry.email || "—"}</td>
                     <td>
                       <div className="d-flex flex-column align-items-start gap-1">
-                        <span className={`badge ${entry.status === "VERIFIED" ? "text-bg-success" : entry.status === "UNVERIFIED" ? "text-bg-warning" : "text-bg-secondary"}`}>{statusLabels[entry.status]}</span>
+                        <span className={`badge ${entry.status === "VERIFIED" ? "text-bg-success" : entry.status === "UNVERIFIED" ? "text-bg-warning" : entry.status === "ARCHIVED" ? "text-bg-danger" : "text-bg-secondary"}`}>{statusLabels[entry.status]}</span>
+                        {entry.status === "ARCHIVED" && entry.removalReason && <span className="small text-secondary">Reason: {entry.removalReason.replaceAll("_", " ").toLowerCase()}</span>}
+                        {entry.restoredRequiresOtp && <span className="small text-warning-emphasis">Email OTP required after restoration</span>}
                         {isStudentRoster && entry.status === "NO_ACCOUNT" && entry.studentNumber && entry.email && (
                           <CreatePortalAccountAction
                             key={entry.key}
@@ -308,12 +314,13 @@ export default function TenantRoster({ school, schools, roster, managerName, man
                       </div>
                     </td>
                     <td>{entry.protected ? <span className="small text-secondary text-nowrap">Tenant manager</span> : <div className="d-flex flex-wrap gap-1">
-                      {(entry.updatedAt || entry.status === "CLASS_ONLY") && <button type="button" className="btn btn-sm btn-outline-primary"
+                      {entry.status !== "ARCHIVED" && (entry.updatedAt || entry.status === "CLASS_ONLY") && <button type="button" className="btn btn-sm btn-outline-primary"
                         aria-label={entry.status === "CLASS_ONLY" ? `Register ${entry.fullName}` : `Edit ${entry.fullName}`} aria-expanded={editing?.key === entry.key}
                         disabled={saving} onClick={() => beginEdit(entry)}>{entry.status === "CLASS_ONLY" ? "Register" : "Edit"}</button>}
-                      {isStudentRoster && entry.status === "UNVERIFIED" && !entry.pendingActivation && <button type="button" className="btn btn-sm btn-outline-success"
+                      {isStudentRoster && entry.status === "UNVERIFIED" && !entry.pendingActivation && !entry.restoredRequiresOtp && <button type="button" className="btn btn-sm btn-outline-success"
                         aria-label={`Verify ${entry.fullName} manually`} aria-expanded={verifying?.key === entry.key}
                         disabled={saving} onClick={() => beginManualVerification(entry)}>Verify manually</button>}
+                      {isStudentRoster && entry.studentNumber && <StudentSchoolRemovalAction endpoint={`/api/tenant-management/schools/${encodeURIComponent(school.id)}/student-removals`} entry={entry} onChanged={() => setRevision(value => value + 1)} />}
                     </div>}</td>
                   </tr>
                   {editing?.key === entry.key && <tr><td colSpan={isStudentRoster ? 8 : 4}>

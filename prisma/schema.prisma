@@ -82,6 +82,7 @@ model School {
   users                 User[]
   subjects              Subject[]
   studentDirectory      StudentDirectory[]
+  studentSchoolRemovals StudentSchoolRemoval[]
   studentDirectoryRequests StudentDirectoryRequest[]
   tenantPayments        TenantPayment[]
   invitations           TenantInvitation[]
@@ -119,6 +120,7 @@ model User {
   passwordChangedAt       DateTime?
   emailVerifiedAt          DateTime?
   emailIdentityChangedAt   DateTime?
+  disabledAt              DateTime?
   tenantManagerEmail       String?              @unique
   isSchoolAdmin          Boolean              @default(false)
   role                    Role
@@ -252,6 +254,25 @@ model StudentDirectory {
 
   @@id([schoolId, studentNumber])
   @@unique([schoolId, email])
+}
+
+model StudentSchoolRemoval {
+  id            String   @id @default(cuid())
+  schoolId      String
+  studentNumber String
+  fullName      String
+  email         String?
+  reason        String
+  notes         String?
+  removedAt     DateTime @default(now())
+  removedById   String
+  restoredAt    DateTime?
+  restoredById  String?
+  school        School   @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+
+  @@unique([schoolId, studentNumber])
+  @@index([schoolId, removedAt])
+  @@index([schoolId, restoredAt])
 }
 
 model Subject {

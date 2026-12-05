@@ -80,3 +80,35 @@ test("tenant managers can create a student portal account and send a secure acti
   assert.match(resetPage, /Privacy Notice/);
   assert.match(resetPage, /Activate student account/);
 });
+
+
+test("school-level student removal is reversible, audited, and preserves academic history", () => {
+  const schema = read("prisma/schema.prisma");
+  const auth = read("src/lib/auth.ts");
+  const login = read("src/app/api/auth/login/route.ts");
+  const google = read("src/lib/google-auth.ts");
+  const roster = read("src/app/api/tenant-management/schools/[schoolId]/[roster]/route.ts");
+  const action = read("src/components/StudentSchoolRemovalAction.tsx");
+  const removal = read("src/app/api/tenant-management/schools/[schoolId]/student-removals/route.ts");
+  const teacherRoute = read("src/app/api/teacher/subjects/[subjectId]/route.ts");
+  assert.match(schema, /model StudentSchoolRemoval/);
+  assert.match(schema, /disabledAt\s+DateTime\?/);
+  assert.match(auth, /if \(!user \|\| user\.disabledAt/);
+  assert.match(login, /user\.disabledAt/);
+  assert.match(google, /account-disabled/);
+  assert.match(roster, /'ARCHIVED' AS "status"/);
+  assert.match(roster, /restoredRequiresOtp/);
+  assert.match(action, /Remove from School/);
+  assert.match(action, /Restore student/);
+  assert.match(action, /Existing class records, scores, submissions, and grade history will remain intact/);
+  assert.match(removal, /export async function POST/);
+  assert.match(removal, /export async function PATCH/);
+  assert.match(removal, /studentSchoolRemoval\.upsert/);
+  assert.match(removal, /restoredAt:null/);
+  assert.match(removal, /emailVerifiedAt:null/);
+  assert.match(removal, /passwordResetToken\.deleteMany/);
+  assert.match(removal, /manually removed student from active school roster/);
+  assert.match(roster, /RESTORE_REQUIRES_EMAIL_OTP/);
+  assert.match(teacherRoute, /subject\.gradeStatus !== "DRAFT"/);
+  assert.doesNotMatch(removal, /enrollment\.delete\(/);
+});

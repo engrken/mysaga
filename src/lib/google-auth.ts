@@ -181,6 +181,7 @@ export async function completeGoogleSignInOAuth(code: string, state: string) {
       email: true,
       emailVerifiedAt: true,
       emailIdentityChangedAt: true,
+      disabledAt: true,
       tenantManagerEmail: true,
       school: {
         select: {
@@ -199,6 +200,7 @@ export async function completeGoogleSignInOAuth(code: string, state: string) {
       "This Google email is not registered for the selected school. Use the email linked to your SAGA account or contact your school administrator."
     );
   }
+  if (user.disabledAt) throw new GoogleSignInError("account-disabled", "This student account has been removed from the active school roster. Contact your school administrator.");
   if (!user.school.isActive || user.school.subscriptionStatus !== "ACTIVE" ||
       (user.school.subscriptionExpiresAt && user.school.subscriptionExpiresAt <= new Date())) {
     throw new GoogleSignInError("school-inactive", "This school workspace is inactive or its subscription has expired.");

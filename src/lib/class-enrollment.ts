@@ -18,6 +18,11 @@ export async function enrollVerifiedStudent(subjectId: string, schoolId: string,
         select: { id: true, gradeStatus: true, academicYear: true, joinCodeHash: true, joinCodeExpiresAt: true, school: { select: { plan: true } } }
       });
       if (!subject) throw new ClassEnrollmentError("Class not found.", 404);
+      const removed = await tx.studentSchoolRemoval.findFirst({
+        where: { schoolId, studentNumber: student.studentNumber!.trim().toUpperCase(), restoredAt: null },
+        select: { id: true }
+      });
+      if (removed) throw new ClassEnrollmentError("This student was removed from the active school roster. Ask the school administrator to restore the record first.", 409);
       if (requiredJoinCodeHash && (subject.joinCodeHash !== requiredJoinCodeHash || !subject.joinCodeExpiresAt || subject.joinCodeExpiresAt <= new Date())) {
         throw new ClassEnrollmentError("This invitation is invalid, expired, or no longer accepting students.", 409);
       }

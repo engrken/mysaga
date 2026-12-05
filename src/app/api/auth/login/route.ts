@@ -40,6 +40,7 @@ export async function POST(request: Request) {
       !(await bcrypt.compare(input.data.password, user.passwordHash))) {
     return NextResponse.json({ error: "Invalid sign-in credentials." }, { status: 401 });
   }
+  if (user.disabledAt) return NextResponse.json({ error: "This student account has been removed from the active school roster. Contact your school administrator." }, { status: 403 });
   const school = await prisma.school.findUnique({ where: { id: user.schoolId }, select: { isActive: true, subscriptionStatus: true, subscriptionExpiresAt: true } });
   if (!school?.isActive || school.subscriptionStatus !== "ACTIVE" || (school.subscriptionExpiresAt && school.subscriptionExpiresAt <= new Date())) return NextResponse.json({ error: "This school workspace is inactive or its subscription has expired. Contact SAGA support." }, { status: 403 });
   const { challengeId, code } = input.data;
