@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.33.0-beta.1",
+    "date": "2026-12-05",
+    "kind": "feature",
+    "deploymentBuildId": null,
+    "changes": [
+      "Added a Create Portal Account action beside student verification status for students with an official Student Directory record but no portal login.",
+      "Provisioned student accounts with a single-use, 24-hour email activation link; students verify mailbox ownership, set their own password, and accept the Privacy Notice and Terms before activation.",
+      "Linked existing unlinked class enrollments to the new portal account and added a resend-activation action for pending accounts."
+    ]
+  },
+  {
     "version": "0.32.0-beta.2",
     "date": "2026-12-05",
     "kind": "fix",
