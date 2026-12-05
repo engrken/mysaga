@@ -4,7 +4,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { createSession, tenantManagerIdentity } from "@/lib/auth";
 import { consumeEmailChallenge, emailVerificationFields, issueEmailChallenge } from "@/lib/email-verification";
-import { checkAuthThrottle, clearAuthThrottle } from "@/lib/rate-limit";
+import { checkAuthThrottle, clearAuthThrottle, getAuthThrottleState } from "@/lib/rate-limit";
 import { resolveLoginIdentifier } from "@/lib/account-identifiers";
 
 const schema = z.object({
@@ -38,11 +38,22 @@ export async function POST(request: Request) {
   // another school must never resolve a user in this tenant.
   if (!user || (identity.type === "STUDENT_ID" && user.role !== "STUDENT") ||
       !(await bcrypt.compare(input.data.password, user.passwordHash))) {
+    if (user && (identity.type !== "STUDENT_ID" || user.role === "STUDENT")) {
+      const failureThrottle = await checkAuthThrottle(
+        request,
+        `login-fail:${user.schoolId}:${user.id}`,
+        10,
+        undefined,
+        "identity"
+      );
+      if (!failureThrottle.allowed) console.warn("SECURITY_EVENT SAGA_LOGIN_RISK_STEP_UP");
+    }
     return NextResponse.json({ error: "Invalid sign-in credentials." }, { status: 401 });
   }
   if (user.disabledAt) return NextResponse.json({ error: "This student account has been removed from the active school roster. Contact your school administrator." }, { status: 403 });
   const school = await prisma.school.findUnique({ where: { id: user.schoolId }, select: { isActive: true, subscriptionStatus: true, subscriptionExpiresAt: true } });
   if (!school?.isActive || school.subscriptionStatus !== "ACTIVE" || (school.subscriptionExpiresAt && school.subscriptionExpiresAt <= new Date())) return NextResponse.json({ error: "This school workspace is inactive or its subscription has expired. Contact SAGA support." }, { status: 403 });
+  const failedLoginThrottle = await getAuthThrottleState(request, `login-fail:${user.schoolId}:${user.id}`, "identity");
   const { challengeId, code } = input.data;
   const manager = (await tenantManagerIdentity(user)) !== null;
   // A student may still have an OTP challenge open in another browser tab
@@ -50,7 +61,7 @@ export async function POST(request: Request) {
   // changes emailIdentityChangedAt, deliberately invalidating that old code.
   // A now-verified, non-manager student should be able to sign in with their
   // existing password instead of being trapped by the stale challenge ID.
-  const requiresFreshEmailVerification = !user.emailVerifiedAt || manager;
+  const requiresFreshEmailVerification = !user.emailVerifiedAt || manager || failedLoginThrottle.attempts >= 10;
   if (requiresFreshEmailVerification && Boolean(challengeId) !== Boolean(code)) {
     return NextResponse.json({ error: "Request a code and enter all six digits." }, { status: 400 });
   }
@@ -78,6 +89,7 @@ export async function POST(request: Request) {
     if (!verified) return NextResponse.json({ error: "The verification code is invalid, expired, or already used." }, { status: 400 });
   }
   await clearAuthThrottle(throttle.key);
+  await clearAuthThrottle(failedLoginThrottle.key);
   await createSession(user, manager);
   return NextResponse.json({ ok: true, role: user.role });
 }

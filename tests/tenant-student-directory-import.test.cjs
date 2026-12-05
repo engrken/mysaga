@@ -19,8 +19,12 @@ test("Student Directory import never creates portal accounts or overwrites exist
   const route = read("src/app/api/tenant-management/schools/[schoolId]/student-directory/import/route.ts");
   const component = read("src/components/StudentDirectoryCsvImport.tsx");
   assert.match(route, /studentDirectory\.createMany\(\{ data: inserts, skipDuplicates: true \}\)/);
-  assert.match(route, /studentDirectory\.findMany/);
-  assert.match(route, /studentSchoolRemoval\.findMany/);
+  assert.match(route, /pg_advisory_xact_lock/);
+  assert.match(route, /FROM "StudentDirectory"/);
+  assert.match(route, /FROM "User"/);
+  assert.match(route, /FROM "StudentSchoolRemoval"/);
+  assert.match(route, /upper\(btrim\("studentNumber"\)\)/);
+  assert.match(route, /lower\(btrim\("email"\)\)/);
   assert.match(route, /restoredAt: null/);
   assert.doesNotMatch(route, /user\.create|user\.upsert|enrollment\.delete|studentDirectory\.delete/);
   assert.match(component, /does not create portal accounts/);

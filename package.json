@@ -1,6 +1,6 @@
 {
   "name": "fcu-student-portal",
-  "version": "0.36.0-beta.1",
+  "version": "0.37.0-beta.1",
   "private": true,
   "type": "module",
   "engines": {
@@ -22,7 +22,7 @@
     "test:scorebook-layout": "node --test tests/scorebook-layout.test.cjs tests/fcu-grade-format.test.cjs tests/export-filename.test.cjs",
     "test:tenant": "node --test tests/tenant-operations.test.cjs tests/tenant-invitations.test.cjs tests/tenant-roster-manual-actions.test.cjs && node --experimental-strip-types --test tests/student-directory-csv.test.mjs tests/tenant-student-directory-import.test.cjs",
     "test:teacher-signup": "node --test tests/teacher-school-registration.test.cjs",
-    "test:identity": "node --test tests/account-identity.test.cjs",
+    "test:identity": "node --test tests/account-identity.test.cjs tests/auth-hardening.test.cjs",
     "version:fix": "node scripts/bump-release.mjs fix",
     "version:feature": "node scripts/bump-release.mjs feature",
     "version:major": "node scripts/bump-release.mjs major",

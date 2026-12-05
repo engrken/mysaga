@@ -1,5 +1,17 @@
 [
   {
+    "version": "0.37.0-beta.1",
+    "date": "2026-12-05",
+    "kind": "feature",
+    "deploymentBuildId": null,
+    "changes": [
+      "Added risk-based email OTP step-up after repeated failed sign-in attempts against a verified account. The account-bound failure counter is shared across networks, and successful sign-in clears it.",
+      "Hardened Student Directory import duplicate checks using trimmed, case-normalized student numbers and email addresses across the school directory, all same-school portal accounts, and active archived records.",
+      "Serialized concurrent CSV imports per school while preserving preview validation, skip-only duplicate handling, and existing academic records.",
+      "No Prisma schema migration or new npm dependency was added."
+    ]
+  },
+  {
     "version": "0.36.0-beta.1",
     "date": "2026-12-05",
     "kind": "feature",

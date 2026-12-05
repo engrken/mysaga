@@ -69,33 +69,41 @@ export async function POST(request: Request, { params }: Context) {
       seenNumbers.add(row.studentNumber); seenEmails.add(row.email); uniqueRows.push(row);
     }
 
+    // Serialize CSV imports within this school so parallel uploads cannot race each other.
+    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`student-directory-import:${schoolId}`}))`;
     const numbers = [...seenNumbers], emails = [...seenEmails];
     const [directoryMatches, accountMatches, activeRemovals] = await Promise.all([
-      tx.studentDirectory.findMany({
-        where: { schoolId, OR: [
-          { studentNumber: { in: numbers } },
-          { email: { in: emails, mode: "insensitive" } }
-        ] },
-        select: { studentNumber: true, email: true }
-      }),
-      tx.user.findMany({
-        where: { schoolId, role: "STUDENT", OR: [
-          { studentNumber: { in: numbers } },
-          { email: { in: emails, mode: "insensitive" } }
-        ] },
-        select: { studentNumber: true, email: true }
-      }),
-      tx.studentSchoolRemoval.findMany({
-        where: { schoolId, studentNumber: { in: numbers }, restoredAt: null },
-        select: { studentNumber: true }
-      })
+      tx.$queryRaw<{ studentNumber: string; email: string }[]>`
+        SELECT "studentNumber", "email" FROM "StudentDirectory"
+        WHERE "schoolId" = ${schoolId}
+          AND (
+            upper(btrim("studentNumber")) = ANY(${numbers}::text[])
+            OR lower(btrim("email")) = ANY(${emails}::text[])
+          )
+      `,
+      tx.$queryRaw<{ studentNumber: string | null; email: string; role: string }[]>`
+        SELECT "studentNumber", "email", "role" FROM "User"
+        WHERE "schoolId" = ${schoolId}
+          AND (
+            ("role" = 'STUDENT' AND upper(btrim("studentNumber")) = ANY(${numbers}::text[]))
+            OR lower(btrim("email")) = ANY(${emails}::text[])
+          )
+      `,
+      tx.$queryRaw<{ studentNumber: string }[]>`
+        SELECT "studentNumber" FROM "StudentSchoolRemoval"
+        WHERE "schoolId" = ${schoolId} AND "restoredAt" IS NULL
+          AND upper(btrim("studentNumber")) = ANY(${numbers}::text[])
+      `
     ]);
 
-    const directoryNumbers = new Set(directoryMatches.map(item => item.studentNumber.toUpperCase()));
-    const directoryEmails = new Set(directoryMatches.map(item => item.email.toLowerCase()));
-    const accountNumbers = new Set(accountMatches.map(item => item.studentNumber?.toUpperCase()).filter((value): value is string => Boolean(value)));
-    const accountEmails = new Set(accountMatches.map(item => item.email.toLowerCase()));
-    const archivedNumbers = new Set(activeRemovals.map(item => item.studentNumber.toUpperCase()));
+    const directoryNumbers = new Set(directoryMatches.map(item => item.studentNumber.trim().toUpperCase()));
+    const directoryEmails = new Set(directoryMatches.map(item => item.email.trim().toLowerCase()));
+    const accountNumbers = new Set(accountMatches
+      .filter(item => item.role === "STUDENT")
+      .map(item => item.studentNumber?.trim().toUpperCase())
+      .filter((value): value is string => Boolean(value)));
+    const accountEmails = new Set(accountMatches.map(item => item.email.trim().toLowerCase()));
+    const archivedNumbers = new Set(activeRemovals.map(item => item.studentNumber.trim().toUpperCase()));
     const inserts: {
       schoolId: string; studentNumber: string; firstName: string; middleName: string | null;
       lastName: string; fullName: string; email: string; courseProgram: string; yearLevel: string; section: string;
