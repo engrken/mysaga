@@ -19,6 +19,8 @@ export default function SiteFooter() {
       <p className="saga-site-footer-meta">
         <span>All rights reserved</span>
         <span className="saga-site-footer-dot" aria-hidden="true">·</span>
+        <Link href="/support">Help &amp; guides</Link>
+        <span className="saga-site-footer-dot" aria-hidden="true">·</span>
         <span>Designed &amp; Developed by <strong>Engr. Bulquerin</strong></span>
         <span className="saga-site-footer-dot" aria-hidden="true">·</span>
         <Link href="/privacy">Privacy Notice</Link>
