@@ -77,47 +77,46 @@ test("student roster filters use aligned labels, 40px controls and a blue keyboa
   assert.match(css, /data-bs-theme="dark"[\s\S]*?color: #cbd5e1/);
 });
 
-test("login page renders sign-in, class join, and sponsor in row one with a full-width hero in row two", () => {
+test("login page uses the dark navy split layout with invitation and partner cards on the left", () => {
   const login = read("src/app/login/page.tsx");
   const css = read("src/app/public-pages.css");
   const sponsor = read("src/components/monetization/LoginSponsorPlacement.tsx");
-  const signIn = login.indexOf('className="auth-login-column"');
-  const invitation = login.indexOf('className="auth-join-panel"');
-  const partner = login.indexOf('className="auth-sponsor-placement"');
-  const branding = login.indexOf('className="auth-art auth-art--banner"');
-  assert.ok(signIn >= 0 && signIn < invitation);
-  assert.ok(invitation < partner && partner < branding);
-  assert.ok(login.includes("WELCOME BACK"));
-  assert.ok(login.includes('className="auth-credentials-card"'));
-  assert.ok(login.includes('className="auth-signin-form"'));
-  assert.ok(login.includes("Continue with Google"));
-  assert.ok(login.includes("forgot-password?schoolId="));
-  assert.ok(login.includes("Your progress,"));
-  assert.ok(css.includes("grid-template-columns: repeat(3, minmax(0, 1fr))"));
-  assert.ok(css.includes("grid-column: 1;"));
-  assert.ok(css.includes("grid-column: 2;"));
-  assert.ok(css.includes("grid-column: 3;"));
-  assert.ok(css.includes(".auth-shell--three-column .auth-login-column {\n  padding: clamp(18px, 2vw, 26px);"));
-  assert.ok(css.includes(".auth-shell--three-column .auth-login-column .auth-credentials-card"));
-  assert.ok(css.includes("@media (min-width: 768px)"));
-  assert.ok(css.includes("@media (max-width: 767px)"));
-  assert.ok(css.includes("height: 100svh;"));
-  assert.ok(css.includes("overflow: hidden;"));
-  assert.ok(css.includes("overflow-y: auto;"));
-  assert.ok(css.includes("auth-join-submit"));
-  assert.ok(css.includes("auth-login-footer"));
-  assert.ok(css.includes(".auth-art.auth-art--banner"));
-  assert.ok(css.includes("border-radius: 22px;"));
-  assert.ok(css.includes("linear-gradient(105deg"));
-  assert.ok(css.includes("max-width: 1023px"));
+  const markup = login.slice(login.lastIndexOf("  return ("));
+  const left = markup.indexOf('className="auth-left-column"');
+  const join = markup.indexOf('className="auth-join-panel"');
+  const partner = markup.indexOf('className="auth-sponsor-placement"');
+  const hero = markup.indexOf('className="auth-hero-copy"');
+  const right = markup.indexOf('className="auth-right-column"');
+  const signIn = markup.indexOf('className="auth-login-column"');
+
+  assert.ok(left >= 0 && left < join);
+  assert.ok(join < partner && partner < hero && hero < right && right < signIn);
+  assert.ok(markup.includes('className="auth-shell auth-shell--split-layout"'));
+  assert.ok(markup.includes("Need to join a class instead? Use an invitation code below."));
+  assert.ok(markup.includes("SAGA · SCHOOL GRADE PORTAL"));
+  assert.ok(markup.includes("Your progress, in one place."));
+  assert.ok(markup.includes("A secure space to follow your classes and academic progress."));
+  assert.ok(markup.includes("Sign in to your account"));
+  assert.ok(markup.includes("Teachers and students can sign in with email."));
+  assert.ok(markup.includes("Continue with Google"));
+  assert.ok(markup.includes("auth-join-form-fields"));
+  assert.ok(markup.includes("auth-join-submit"));
+
+  assert.ok(css.includes(".auth-shell.auth-shell--split-layout"));
+  assert.ok(css.includes("background: #0b192c;"));
+  assert.ok(css.includes("grid-template-columns: repeat(12, minmax(0, 1fr))"));
+  assert.ok(css.includes(".auth-shell--split-layout .auth-left-column {\n  grid-column: span 7;"));
+  assert.ok(css.includes(".auth-shell--split-layout .auth-right-column {\n  grid-column: span 5;"));
+  assert.ok(css.includes("grid-template-columns: repeat(2, minmax(0, 1fr))"));
+  assert.ok(css.includes("@media (max-width: 1023px)"));
+  assert.ok(css.includes("min-height: 100svh;"));
+  assert.ok(css.includes("box-shadow: 0 24px 60px"));
+  assert.ok(css.includes(".auth-shell--split-layout .auth-hero-copy h1"));
+
   assert.ok(sponsor.includes('alt="BahaySuite"'));
   assert.ok(sponsor.includes("bahaysuite-logo.png"));
   assert.ok(sponsor.includes("Explore BahaySuite"));
   assert.ok(sponsor.includes("auth-sponsor-features"));
-  assert.ok(login.includes("auth-join-form-fields"));
-  assert.ok(login.includes("event.target.value.toUpperCase()"));
-  assert.ok(login.includes("auth-spinner"));
-  assert.ok(login.includes('viewBox="0 0 48 48"'));
 });
 
 test("login authentication, invitation, and query-parameter handlers remain in place", () => {
@@ -145,7 +144,7 @@ test("the landing page ad unit is opt-in and requires a numeric ad-slot ID", () 
 
 test("the UI regression tests run as part of build and the standard test suite", () => {
   const pkg = JSON.parse(read("package.json"));
-  assert.equal(pkg.version, "0.30.0-beta.5");
+  assert.equal(pkg.version, "0.30.0-beta.6");
   assert.ok(pkg.scripts.build.includes("npm run test:ui-layout"));
   assert.ok(pkg.scripts.test.includes("npm run test:ui-layout"));
   assert.equal(pkg.scripts["test:ui-layout"], "node --test tests/saga-ui-layout.test.cjs");
