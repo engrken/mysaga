@@ -157,7 +157,7 @@ export default function LoginPage() {
   return (
     <main className="auth-shell auth-shell--three-column">
       <section className="auth-panel">
-        <div className="auth-form-wrap" aria-label="Sign in, join a class, and sponsored partner">
+        <div className="auth-form-wrap" role="group" aria-label="Sign in, join a class, and sponsored partner">
           <div className="auth-login-column">
             <div className="auth-top-notice">
               <p className="eyebrow">WELCOME BACK</p>
