@@ -155,9 +155,129 @@ export default function LoginPage() {
   const validIdentity = loginType === "STUDENT_ID" ? studentId.trim().length > 0 : email.trim().length > 3;
 
   return (
-    <main className="auth-shell auth-shell--three-column">
-      <section className="auth-panel">
-        <div className="auth-form-wrap" role="group" aria-label="Sign in, join a class, and sponsored partner">
+    <main className="auth-shell auth-shell--split-layout">
+      <div className="auth-split-grid">
+        <section className="auth-left-column" aria-label="Join classes and sponsored partner">
+          <div className="auth-left-card-grid">
+            <div className="auth-join-card-wrap">
+              <p className="auth-join-helper">Need to join a class instead? Use an invitation code below.</p>
+              <div className="auth-join-panel">
+            <div className="auth-join-heading">
+              <span className="auth-join-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M15.5 7.5a4 4 0 1 0-7.8 1.2L3 13.4V17h3v2h3v-2h2l2.1-2.1a4 4 0 0 0 2.4-7.4Z" />
+                  <circle cx="13" cy="7" r=".7" fill="currentColor" stroke="none" />
+                </svg>
+              </span>
+              <div className="auth-join-heading-copy">
+                <p className="eyebrow text-primary mb-1">JOIN A CLASS</p>
+                <h3>Have a class invitation code?</h3>
+              </div>
+            </div>
+            <p className="auth-join-description">
+              Enter the code and the email address registered with your school. Existing student
+              accounts can join with an email verification code.
+            </p>
+            <form className="auth-join-form" onSubmit={submitClassInvitation}>
+              <div className="auth-join-form-fields">
+              <label className="form-label" htmlFor="classInviteCode">Class invitation code</label>
+              <input
+                className="form-control mb-3"
+                id="classInviteCode"
+                name="classInviteCode"
+                type="text"
+                autoComplete="off"
+                autoCapitalize="characters"
+                spellCheck={false}
+                placeholder="XXXX-XXXX-XXXX"
+                style={{ textTransform: "uppercase" }}
+                value={joinCode}
+                onChange={event => {
+                  setJoinCode(event.target.value.toUpperCase());
+                  setJoinChallengeId("");
+                  setJoinClassLabel("");
+                  setJoinError("");
+                }}
+                required
+                minLength={12}
+                maxLength={32}
+              />
+              <label className="form-label" htmlFor="joinEmail">Email address for this class</label>
+              <input
+                className="form-control mb-3"
+                id="joinEmail"
+                name="joinEmail"
+                type="email"
+                autoComplete="email"
+                placeholder="student@example.com"
+                value={joinEmail}
+                onChange={event => {
+                  setJoinEmail(event.target.value);
+                  setJoinChallengeId("");
+                  setJoinClassLabel("");
+                  setJoinError("");
+                }}
+                required
+                maxLength={200}
+              />
+
+              {joinChallengeId && (
+                <div className="mb-3">
+                  <p className="small text-success mb-2">
+                    Invitation verified for <strong>{joinClassLabel}</strong>. Enter the six-digit
+                    code sent to your email to sign in and join.
+                  </p>
+                  <label className="form-label" htmlFor="joinVerificationCode">Email verification code</label>
+                  <input
+                    className="form-control"
+                    id="joinVerificationCode"
+                    name="joinVerificationCode"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    pattern="[0-9]{6}"
+                    maxLength={6}
+                    required
+                  />
+                  <p className="form-text mb-0">The code expires in 10 minutes.</p>
+                  <button
+                    type="button"
+                    className="btn btn-link btn-sm px-0 mt-2"
+                    onClick={() => {
+                      setJoinChallengeId("");
+                      setJoinClassLabel("");
+                      setJoinError("");
+                    }}
+                  >
+                    Request a new verification code
+                  </button>
+                </div>
+              )}
+
+              {joinError && <div className="alert alert-danger py-2 small" role="alert">{joinError}</div>}
+              </div>
+              <button
+                type="submit"
+                className="btn btn-outline-primary w-100 auth-join-submit"
+                disabled={joinBusy || joinCode.trim().length < 12 || joinEmail.trim().length < 5}
+                aria-busy={joinBusy}
+              >
+                {joinBusy && <span className="auth-spinner" aria-hidden="true" />}
+                {joinBusy ? "Checking invitation…" : joinChallengeId ? "Verify and join class" : "Continue"}
+              </button>
+            </form>
+          </div>
+            </div>
+            <div className="auth-sponsor-placement">
+            <LoginSponsorPlacement />
+          </div>
+          </div>
+          <div className="auth-hero-copy">
+            <p className="auth-hero-kicker">SAGA · SCHOOL GRADE PORTAL</p>
+            <h1>Your progress, in one place.</h1>
+            <p>A secure space to follow your classes and academic progress.</p>
+          </div>
+        </section>
+        <section className="auth-right-column" aria-label="Account sign in">
           <div className="auth-login-column">
             <div className="auth-top-notice">
               <p className="eyebrow">WELCOME BACK</p>
@@ -364,134 +484,8 @@ export default function LoginPage() {
             </p>
           </div>
           </div>
-
-          <div className="auth-join-panel">
-            <div className="auth-join-heading">
-              <span className="auth-join-icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M15.5 7.5a4 4 0 1 0-7.8 1.2L3 13.4V17h3v2h3v-2h2l2.1-2.1a4 4 0 0 0 2.4-7.4Z" />
-                  <circle cx="13" cy="7" r=".7" fill="currentColor" stroke="none" />
-                </svg>
-              </span>
-              <div className="auth-join-heading-copy">
-                <p className="eyebrow text-primary mb-1">JOIN A CLASS</p>
-                <h3>Have a class invitation code?</h3>
-              </div>
-            </div>
-            <p className="auth-join-description">
-              Enter the code and the email address registered with your school. Existing student
-              accounts can join with an email verification code.
-            </p>
-            <form className="auth-join-form" onSubmit={submitClassInvitation}>
-              <div className="auth-join-form-fields">
-              <label className="form-label" htmlFor="classInviteCode">Class invitation code</label>
-              <input
-                className="form-control mb-3"
-                id="classInviteCode"
-                name="classInviteCode"
-                type="text"
-                autoComplete="off"
-                autoCapitalize="characters"
-                spellCheck={false}
-                placeholder="XXXX-XXXX-XXXX"
-                style={{ textTransform: "uppercase" }}
-                value={joinCode}
-                onChange={event => {
-                  setJoinCode(event.target.value.toUpperCase());
-                  setJoinChallengeId("");
-                  setJoinClassLabel("");
-                  setJoinError("");
-                }}
-                required
-                minLength={12}
-                maxLength={32}
-              />
-              <label className="form-label" htmlFor="joinEmail">Email address for this class</label>
-              <input
-                className="form-control mb-3"
-                id="joinEmail"
-                name="joinEmail"
-                type="email"
-                autoComplete="email"
-                placeholder="student@example.com"
-                value={joinEmail}
-                onChange={event => {
-                  setJoinEmail(event.target.value);
-                  setJoinChallengeId("");
-                  setJoinClassLabel("");
-                  setJoinError("");
-                }}
-                required
-                maxLength={200}
-              />
-
-              {joinChallengeId && (
-                <div className="mb-3">
-                  <p className="small text-success mb-2">
-                    Invitation verified for <strong>{joinClassLabel}</strong>. Enter the six-digit
-                    code sent to your email to sign in and join.
-                  </p>
-                  <label className="form-label" htmlFor="joinVerificationCode">Email verification code</label>
-                  <input
-                    className="form-control"
-                    id="joinVerificationCode"
-                    name="joinVerificationCode"
-                    inputMode="numeric"
-                    autoComplete="one-time-code"
-                    pattern="[0-9]{6}"
-                    maxLength={6}
-                    required
-                  />
-                  <p className="form-text mb-0">The code expires in 10 minutes.</p>
-                  <button
-                    type="button"
-                    className="btn btn-link btn-sm px-0 mt-2"
-                    onClick={() => {
-                      setJoinChallengeId("");
-                      setJoinClassLabel("");
-                      setJoinError("");
-                    }}
-                  >
-                    Request a new verification code
-                  </button>
-                </div>
-              )}
-
-              {joinError && <div className="alert alert-danger py-2 small" role="alert">{joinError}</div>}
-              </div>
-              <button
-                type="submit"
-                className="btn btn-outline-primary w-100 auth-join-submit"
-                disabled={joinBusy || joinCode.trim().length < 12 || joinEmail.trim().length < 5}
-                aria-busy={joinBusy}
-              >
-                {joinBusy && <span className="auth-spinner" aria-hidden="true" />}
-                {joinBusy ? "Checking invitation…" : joinChallengeId ? "Verify and join class" : "Continue"}
-              </button>
-            </form>
-          </div>
-
-          <div className="auth-sponsor-placement">
-            <LoginSponsorPlacement />
-          </div>
-        </div>
-      </section>
-      <section className="auth-art auth-art--banner" aria-label="About SAGA Portal">
-        <div className="auth-brand-lockup">
-          <div className="brand-mark" aria-hidden="true">S</div>
-          <div>
-            <p className="eyebrow">SAGA • SCHOOL GRADE PORTAL</p>
-            <div className="auth-art-footer">Independent school service</div>
-          </div>
-        </div>
-        <div className="auth-brand-message">
-          <h1>Your progress,<br />in one place.</h1>
-          <p className="auth-caption">A secure space to follow your classes and academic progress.</p>
-        </div>
-        <div className="art-orbit orbit-one" aria-hidden="true" />
-        <div className="art-orbit orbit-two" aria-hidden="true" />
-        <div className="art-spark" aria-hidden="true">✦</div>
-      </section>
+        </section>
+      </div>
     </main>
   );
 }
