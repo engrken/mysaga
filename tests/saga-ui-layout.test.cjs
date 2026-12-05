@@ -95,6 +95,11 @@ test("login page uses the requested three-column top row and a full-width SAGA b
   assert.ok(css.includes("grid-template-columns: minmax(0, 1fr) minmax(0, .94fr) minmax(0, 1.12fr)"));
   assert.ok(css.includes(".auth-shell--three-column .auth-art"));
   assert.ok(css.includes("@media (max-width: 1023px)"));
+  assert.ok(css.includes("height: 100svh;"));
+  assert.ok(css.includes("overflow: hidden;"));
+  assert.ok(css.includes("@media (min-width: 1024px)"));
+  assert.ok(css.includes("flex: 0 0 clamp(155px, 22vh, 190px);"));
+  assert.ok(css.includes("@media (min-width: 1024px) and (max-height: 700px)"));
   assert.ok(css.includes("grid-template-columns: minmax(0, 1fr)"));
   assert.ok(sponsor.includes('alt="BahaySuite"'));
   assert.ok(sponsor.includes("bahaysuite-logo.png"));
@@ -126,7 +131,7 @@ test("the landing page ad unit is opt-in and requires a numeric ad-slot ID", () 
 
 test("the UI regression tests run as part of build and the standard test suite", () => {
   const pkg = JSON.parse(read("package.json"));
-  assert.equal(pkg.version, "0.30.0-beta.2");
+  assert.equal(pkg.version, "0.30.0-beta.3");
   assert.ok(pkg.scripts.build.includes("npm run test:ui-layout"));
   assert.ok(pkg.scripts.test.includes("npm run test:ui-layout"));
   assert.equal(pkg.scripts["test:ui-layout"], "node --test tests/saga-ui-layout.test.cjs");
