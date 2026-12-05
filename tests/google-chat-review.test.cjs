@@ -90,7 +90,7 @@ test("reviewer seed creates an isolated, pre-verified teacher/student test works
   assert.ok(seed.includes("PrismaClient as PrismaClientType"));
   assert.ok(seed.includes("as PrismaClientType"));
   assert.match(seed, /subjectId_studentNumber/);
-  assert.match(login, /if \(!user\.emailVerifiedAt \|\| manager \|\| challengeId\)/);
+  assert.match(login, /const requiresFreshEmailVerification = !user\.emailVerifiedAt \|\| manager;/);
 });
 
 
