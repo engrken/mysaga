@@ -45,3 +45,38 @@ test("manual verification is separate from registration and cannot create a new 
   assert.match(route, /if \(input\.kind === "VERIFY_MANUALLY"\) \{[\s\S]*?tx\.user\.findUnique/);
   assert.match(route, /if \(input\.kind === "CLASS_ONLY"\)[\s\S]*?tx\.studentDirectory\.create/);
 });
+
+test("tenant managers can create a student portal account and send a secure activation link", () => {
+  const action = read("src/components/CreatePortalAccountAction.tsx");
+  const roster = read("src/components/TenantRoster.tsx");
+  const rosterRoute = read("src/app/api/tenant-management/schools/[schoolId]/[roster]/route.ts");
+  const provisionRoute = read("src/app/api/tenant-management/schools/[schoolId]/portal-account/route.ts");
+  const resetRoute = read("src/app/api/auth/reset-password/route.ts");
+  const resetPage = read("src/app/reset-password/page.tsx");
+
+  assert.match(roster, /CreatePortalAccountAction/);
+  assert.match(roster, /mode="create"/);
+  assert.match(roster, /mode="resend"/);
+  assert.match(rosterRoute, /pendingActivation/);
+  assert.match(rosterRoute, /PENDING_STUDENT_ACTIVATION/);
+  assert.match(action, /Create Portal Account/);
+  assert.match(action, /currentPassword: password/);
+  assert.match(action, /confirmedSchoolRecord: true/);
+  assert.match(provisionRoute, /requireSchoolAdmin/);
+  assert.match(provisionRoute, /bcrypt\.compare/);
+  assert.match(provisionRoute, /emailDeliveryConfigured/);
+  assert.match(provisionRoute, /temporaryPasswordHash/);
+  assert.match(provisionRoute, /emailIdentityChangedAt: now/);
+  assert.match(provisionRoute, /tx\.\$executeRaw/);
+  assert.match(provisionRoute, /upper\(btrim\(e\."studentNumber"\)\)/);
+  assert.match(provisionRoute, /tx\.passwordResetToken\.create/);
+  assert.match(provisionRoute, /created student portal account and issued activation link/);
+  assert.match(provisionRoute, /24 \* 60 \* 60 \* 1000/);
+  assert.match(resetRoute, /acknowledgedPrivacyNotice/);
+  assert.match(resetRoute, /acknowledgedTerms/);
+  assert.match(resetRoute, /privacyNoticeAcceptedAt: now/);
+  assert.match(resetRoute, /emailVerifiedAt: now/);
+  assert.match(resetPage, /Terms of Service/);
+  assert.match(resetPage, /Privacy Notice/);
+  assert.match(resetPage, /Activate student account/);
+});
