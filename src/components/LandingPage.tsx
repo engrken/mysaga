@@ -79,7 +79,7 @@ export default function LandingPage({ showLandingAd = false }: { showLandingAd?:
         </a>
         <nav aria-label="Main navigation">
           <Link href="#features">Features</Link>
-          <Link href="#demo">Try Demo</Link>
+          <Link href={demo}>Try Demo</Link>
           <Link href="#how-it-works">How it works</Link>
           <Link href="#plans">Plans</Link>
           <Link href={privacy}>Privacy</Link>
