@@ -11,26 +11,31 @@ type DirectoryRequest = {
 export default function StudentDirectoryRequestPanel({ schoolId, onChanged }: { schoolId: string; onChanged: () => void }) {
   const endpoint = "/api/tenant-management/schools/" + encodeURIComponent(schoolId) + "/student-directory-requests";
   const [requests, setRequests] = useState<DirectoryRequest[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loadedEndpoint, setLoadedEndpoint] = useState<string | null>(null);
+  const loading = loadedEndpoint !== endpoint;
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
-  async function load() {
-    setLoading(true);
-    setError("");
-    try {
-      const response = await fetch(endpoint, { cache: "no-store" });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(data.error || "Could not load student requests.");
-      setRequests(data.requests || []);
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not load student requests.");
-    } finally {
-      setLoading(false);
+  useEffect(() => {
+    const controller = new AbortController();
+    async function load() {
+      try {
+        const response = await fetch(endpoint, { cache: "no-store", signal: controller.signal });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(data.error || "Could not load student requests.");
+        if (controller.signal.aborted) return;
+        setRequests(data.requests || []);
+        setError("");
+      } catch (cause) {
+        if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : "Could not load student requests.");
+      } finally {
+        if (!controller.signal.aborted) setLoadedEndpoint(endpoint);
+      }
     }
-  }
-  useEffect(() => { void load(); }, [endpoint]);
+    void load();
+    return () => controller.abort();
+  }, [endpoint]);
 
   async function review(item: DirectoryRequest, decision: "APPROVE" | "REJECT") {
     if (busyId) return;
