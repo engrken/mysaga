@@ -22,6 +22,8 @@ type RosterEntry = {
   section?: string | null;
   status: "VERIFIED" | "UNVERIFIED" | "NO_ACCOUNT" | "CLASS_ONLY";
   updatedAt: Date | null;
+  directoryUpdatedAt: Date | null;
+  pendingActivation: boolean;
 };
 
 const pageSize = 25;
@@ -94,11 +96,11 @@ export async function GET(request: Request, { params }: Context) {
   const filterOptions = filterOptionsRows[0] ?? { programs: [], yearLevels: [], sections: [] };
   const rows = await prisma.$queryRaw<RosterEntry[]>`
     WITH accounts AS (
-      SELECT a."id", a."studentNumber", a."fullName", a."email", a."courseProgram", a."yearLevel", a."section", a."emailVerifiedAt", a."updatedAt",
-        d."firstName", d."middleName", d."lastName"
+      SELECT a."id", a."studentNumber", a."fullName", a."email", a."courseProgram", a."yearLevel", a."section", a."emailVerifiedAt", a."emailIdentityChangedAt", a."privacyNoticeAcceptedAt", a."termsAcceptedAt", a."termsOfServiceVersion", a."updatedAt",
+        d."firstName", d."middleName", d."lastName", d."directoryUpdatedAt"
       FROM "User" a
       LEFT JOIN LATERAL (
-        SELECT sd."firstName", sd."middleName", sd."lastName"
+        SELECT sd."firstName", sd."middleName", sd."lastName", sd."updatedAt" AS "directoryUpdatedAt"
         FROM "StudentDirectory" sd
         WHERE sd."schoolId" = ${schoolId}
           AND upper(btrim(sd."studentNumber")) = upper(btrim(a."studentNumber"))
@@ -118,19 +120,21 @@ export async function GET(request: Request, { params }: Context) {
     ), roster AS (
       SELECT 'account:' || a."id" AS "key", a."id" AS "accountId", a."studentNumber",
         a."fullName", a."firstName", a."middleName", a."lastName",
-        a."email", a."courseProgram", a."yearLevel", a."section", a."updatedAt",
+        a."email", a."courseProgram", a."yearLevel", a."section", a."updatedAt", a."directoryUpdatedAt",
+        (a."emailVerifiedAt" IS NULL AND a."termsOfServiceVersion" = 'PENDING_STUDENT_ACTIVATION'
+          AND a."privacyNoticeAcceptedAt" IS NULL AND a."termsAcceptedAt" IS NULL) AS "pendingActivation",
         CASE WHEN a."emailVerifiedAt" IS NULL THEN 'UNVERIFIED' ELSE 'VERIFIED' END AS "status"
       FROM accounts a
       UNION ALL
       SELECT 'directory:' || d."studentNumber", NULL, d."studentNumber",
         d."fullName", d."firstName", d."middleName", d."lastName",
-        d."email", d."courseProgram", d."yearLevel", d."section", d."updatedAt", 'NO_ACCOUNT'
+        d."email", d."courseProgram", d."yearLevel", d."section", d."updatedAt", d."updatedAt", false, 'NO_ACCOUNT'
       FROM directory d WHERE NOT EXISTS (
         SELECT 1 FROM accounts a WHERE upper(btrim(a."studentNumber")) = upper(btrim(d."studentNumber"))
       )
       UNION ALL
       SELECT 'class:' || c."studentNumber", NULL, c."studentNumber", c."fullName",
-        NULL::text, NULL::text, NULL::text, NULL, NULL::text, NULL::text, NULL::text, NULL, 'CLASS_ONLY'
+        NULL::text, NULL::text, NULL::text, NULL, NULL::text, NULL::text, NULL::text, NULL, NULL::timestamp, false, 'CLASS_ONLY'
       FROM class_students c
       WHERE NOT EXISTS (SELECT 1 FROM directory d WHERE upper(btrim(d."studentNumber")) = c."studentNumber")
         AND NOT EXISTS (SELECT 1 FROM accounts a WHERE upper(btrim(a."studentNumber")) = c."studentNumber")
@@ -288,9 +292,15 @@ export async function PATCH(request: Request, { params }: Context) {
       if (input.kind === "VERIFY_MANUALLY") {
         const account = await tx.user.findUnique({
           where: { id: input.accountId, schoolId, role: "STUDENT", updatedAt: new Date(input.updatedAt) },
-          select: { id: true, email: true, emailVerifiedAt: true }
+          select: {
+            id: true, email: true, emailVerifiedAt: true, emailIdentityChangedAt: true,
+            privacyNoticeAcceptedAt: true, termsAcceptedAt: true, termsOfServiceVersion: true
+          }
         });
         if (!account) return null;
+        if (account.termsOfServiceVersion === "PENDING_STUDENT_ACTIVATION" && !account.privacyNoticeAcceptedAt && !account.termsAcceptedAt) {
+          throw new Error("PENDING_STUDENT_ACTIVATION");
+        }
         if (account.emailVerifiedAt) return { changed: false, verifiedEmail: undefined, previousEmail: undefined };
         const now = new Date();
         const updated = await tx.user.updateMany({
@@ -351,10 +361,20 @@ export async function PATCH(request: Request, { params }: Context) {
 
       const account = await tx.user.findUnique({
         where: { id: input.accountId, schoolId, role, updatedAt: new Date(input.updatedAt) },
-        select: { id: true, studentNumber: true, email: true, emailVerifiedAt: true, tenantManagerEmail: true, isSchoolAdmin: true }
+        select: {
+          id: true, studentNumber: true, email: true, emailVerifiedAt: true,
+          emailIdentityChangedAt: true, privacyNoticeAcceptedAt: true, termsAcceptedAt: true,
+          termsOfServiceVersion: true, tenantManagerEmail: true, isSchoolAdmin: true
+        }
       });
       if (!account) return null;
-        if (account.isSchoolAdmin && !manager.isTenantManager) throw new Error("SCHOOL_ADMIN_PROTECTED");
+      const awaitingActivation = role === "STUDENT"
+        && account.emailVerifiedAt === null
+        && account.termsOfServiceVersion === "PENDING_STUDENT_ACTIVATION"
+        && account.privacyNoticeAcceptedAt === null
+        && account.termsAcceptedAt === null;
+      if (awaitingActivation && input.verified) throw new Error("PENDING_STUDENT_ACTIVATION");
+      if (account.isSchoolAdmin && !manager.isTenantManager) throw new Error("SCHOOL_ADMIN_PROTECTED");
       if (role === "TEACHER") {
         if (await tenantManagerIdentity({ ...account, role })) throw new Error("TENANT_MANAGER_PROTECTED");
         if (email === configuredTenantManagerEmail() && email !== account.email) throw new Error("TENANT_MANAGER_EMAIL_RESERVED");
@@ -374,7 +394,7 @@ export async function PATCH(request: Request, { params }: Context) {
       });
       if (updated.count !== 1) return null;
       if (role === "STUDENT" && account.studentNumber) {
-        await tx.studentDirectory.updateMany({ where: { schoolId, studentNumber: account.studentNumber }, data: { ...(nameData ?? {}), ...(input.courseProgram ? { courseProgram: input.courseProgram } : {}), ...(input.yearLevel ? { yearLevel: input.yearLevel } : {}), ...(input.section ? { section: input.section } : {}) } });
+        await tx.studentDirectory.updateMany({ where: { schoolId, studentNumber: account.studentNumber }, data: { ...(nameData ?? {}), ...(awaitingActivation && emailChanged ? { email } : {}), ...(input.courseProgram ? { courseProgram: input.courseProgram } : {}), ...(input.yearLevel ? { yearLevel: input.yearLevel } : {}), ...(input.section ? { section: input.section } : {}) } });
       }
       await tx.passwordResetToken.deleteMany({ where: { userId: account.id } });
       await tx.emailChangeToken.deleteMany({ where: { userId: account.id } });
@@ -408,6 +428,9 @@ export async function PATCH(request: Request, { params }: Context) {
     }
     return NextResponse.json({ ok: true, changed: result.changed, manuallyVerified: input.kind === "VERIFY_MANUALLY" && result.changed });
   } catch (error) {
+    if (error instanceof Error && error.message === "PENDING_STUDENT_ACTIVATION") {
+      return NextResponse.json({ error: "This account is awaiting email activation. Resend its activation link instead of manually verifying it." }, { status: 409 });
+    }
     if (error instanceof Error && error.message === "TENANT_MANAGER_PROTECTED") {
       return NextResponse.json({ error: "Tenant-manager email changes must be verified through the account’s Profile." }, { status: 409 });
     }
