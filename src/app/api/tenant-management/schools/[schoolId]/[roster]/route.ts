@@ -360,10 +360,20 @@ export async function PATCH(request: Request, { params }: Context) {
 
       const account = await tx.user.findUnique({
         where: { id: input.accountId, schoolId, role, updatedAt: new Date(input.updatedAt) },
-        select: { id: true, studentNumber: true, email: true, emailVerifiedAt: true, tenantManagerEmail: true, isSchoolAdmin: true }
+        select: {
+          id: true, studentNumber: true, email: true, emailVerifiedAt: true,
+          emailIdentityChangedAt: true, privacyNoticeAcceptedAt: true, termsAcceptedAt: true,
+          tenantManagerEmail: true, isSchoolAdmin: true
+        }
       });
       if (!account) return null;
-        if (account.isSchoolAdmin && !manager.isTenantManager) throw new Error("SCHOOL_ADMIN_PROTECTED");
+      const awaitingActivation = role === "STUDENT"
+        && account.emailVerifiedAt === null
+        && account.emailIdentityChangedAt !== null
+        && account.privacyNoticeAcceptedAt === null
+        && account.termsAcceptedAt === null;
+      if (awaitingActivation && input.verified) throw new Error("PENDING_STUDENT_ACTIVATION");
+      if (account.isSchoolAdmin && !manager.isTenantManager) throw new Error("SCHOOL_ADMIN_PROTECTED");
       if (role === "TEACHER") {
         if (await tenantManagerIdentity({ ...account, role })) throw new Error("TENANT_MANAGER_PROTECTED");
         if (email === configuredTenantManagerEmail() && email !== account.email) throw new Error("TENANT_MANAGER_EMAIL_RESERVED");
@@ -383,7 +393,7 @@ export async function PATCH(request: Request, { params }: Context) {
       });
       if (updated.count !== 1) return null;
       if (role === "STUDENT" && account.studentNumber) {
-        await tx.studentDirectory.updateMany({ where: { schoolId, studentNumber: account.studentNumber }, data: { ...(nameData ?? {}), ...(input.courseProgram ? { courseProgram: input.courseProgram } : {}), ...(input.yearLevel ? { yearLevel: input.yearLevel } : {}), ...(input.section ? { section: input.section } : {}) } });
+        await tx.studentDirectory.updateMany({ where: { schoolId, studentNumber: account.studentNumber }, data: { ...(nameData ?? {}), ...(awaitingActivation && emailChanged ? { email } : {}), ...(input.courseProgram ? { courseProgram: input.courseProgram } : {}), ...(input.yearLevel ? { yearLevel: input.yearLevel } : {}), ...(input.section ? { section: input.section } : {}) } });
       }
       await tx.passwordResetToken.deleteMany({ where: { userId: account.id } });
       await tx.emailChangeToken.deleteMany({ where: { userId: account.id } });
