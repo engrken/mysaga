@@ -1,5 +1,17 @@
 [
   {
+    "version": "0.30.0-beta.1",
+    "date": "2026-12-05",
+    "kind": "feature",
+    "changes": [
+      "Redesigned the public landing page with a school-first navy hero, registered-school selector, and class-gradebook assessment preview.",
+      "Reorganized the login page into a responsive branding panel, class invitation section, BahaySuite sponsored partner card, and credentials sign-in card.",
+      "Preserved existing school selection, class-invitation verification, email and Student ID sign-in, Google OAuth, password reset, and schoolId query handling.",
+      "Added page-scoped responsive styling and public-page layout regression coverage."
+    ],
+    "deploymentBuildId": null
+  },
+  {
     "version": "0.29.0-beta.1",
     "date": "2026-12-04",
     "kind": "feature",
