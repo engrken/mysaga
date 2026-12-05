@@ -194,3 +194,15 @@ test("the UI regression tests run as part of build and the standard test suite",
   assert.ok(pkg.scripts.test.includes("npm run test:ui-layout"));
   assert.equal(pkg.scripts["test:ui-layout"], "node --test tests/saga-ui-layout.test.cjs");
 });
+
+
+test("desktop login layout reserves footer space and compacts vertical spacing without clipping", () => {
+  const css = read("src/app/public-pages.css");
+  assert.match(css, /@media \\(min-width: 1024px\\)/);
+  assert.match(css, /body\\.saga-app-body \\.auth-shell\\.auth-shell--split-layout\\s*\\{[^}]*min-height: calc\\(100svh - 76px\\)/s);
+  assert.match(css, /\\.auth-shell--split-layout \\.auth-split-grid\\s*\\{[^}]*min-height: 0;/s);
+  assert.match(css, /\\.auth-shell--split-layout \\.auth-login-column\\s*\\{[^}]*padding: clamp\\(18px, 1\\.8vw, 24px\\)/s);
+  assert.match(css, /@media \\(min-width: 1024px\\) and \\(max-height: 760px\\)/);
+  assert.match(css, /@media \\(max-width: 1023px\\)[\\s\\S]*?grid-template-columns: minmax\\(0, 1fr\\)/);
+  assert.ok(css.includes("min-height: 48px;"), "Standard sign-in controls keep comfortable touch sizing.");
+});
