@@ -1,57 +1,34 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
+import { facultyManual, schoolAdminManual, studentManual, supportFaqs } from "@/data/support-guides";
 
 type GuideRole = "TEACHER" | "STUDENT";
-type GuideTab = "quick" | "faq" | "student" | "faculty";
+type GuideTab = "quick" | "faq" | "student" | "faculty" | "admin";
 
 const steps = {
   TEACHER: [
-    { title: "Start at Overview", text: "Use the date range, dashboard metrics, student lookup, and Upcoming Work to see what needs attention." },
-    { title: "Set up your classes", text: "Open My classes to choose a class. Add its schedule, roster, grading categories, and assessment items." },
-    { title: "Record scores and attendance", text: "Use Record Scores for assessment marks. Use Attendance for each meeting; choose Face-to-Face or Online and add a make-up reason when needed." },
-    { title: "Review and share grades", text: "Check totals, export or print records, then submit grades for review. Student visibility follows the record status shown in the portal." },
-    { title: "Get help any time", text: "Open Help & guides for FAQs, this tour, or the student and faculty manuals. You can revisit this guide whenever you need it." }
+    { title: "Welcome to your faculty workspace", text: "Start from Overview. Review your classes, student counts, upcoming assessments, attendance summaries, and items that need attention." },
+    { title: "Set up your classes", text: "Open My classes and confirm the course code, class ID, term, academic year, meeting schedule, and class details." },
+    { title: "Prepare the student roster", text: "Add or import the correct students. Check each Student ID and school email against the official Student Directory before recording grades." },
+    { title: "Configure your gradebook", text: "Set up course components, nested categories, their weights, and assessment items. Review the allocation preview before entering scores." },
+    { title: "Record class work", text: "Use Record Scores for assessment marks and Attendance for each class meeting. Review calculations and attendance summaries before submitting records." },
+    { title: "Review, share, and get support", text: "Check the displayed grade status and student visibility before sharing results. Reopen Help & guides any time for the Faculty Manual and full Support Center." }
   ],
   STUDENT: [
-    { title: "Open your Academic overview", text: "Your linked classes and released grade information appear here. If a class is missing, ask your instructor to confirm your roster details." },
-    { title: "Review a class grade", text: "Open a grade card to see the reported course result and any assessment details that your instructor has released." },
-    { title: "Understand grade status", text: "A provisional grade is awaiting final confirmation. A final grade has been verified. Draft records are not released to students." },
-    { title: "Use Quick Check", text: "If enabled by your school, Quick Check lets you look up released grades using your Student ID and the required matching details." },
-    { title: "Get help any time", text: "Open Help & guides for common questions and the Student Manual. You can close or skip this tour and return to it later." }
+    { title: "Welcome to your student portal", text: "Choose the school where you are enrolled and sign in with your registered email or Student ID and password." },
+    { title: "Complete account setup", text: "Use the registration OTP if you are creating your own account. If your school created an account for you, open its activation email and set your own password." },
+    { title: "Open your Academic overview", text: "Your linked classes and grade information made available by your instructors appear here. Ask your instructor if a class is missing." },
+    { title: "Review your grades", text: "Open a class or grade card to review the reported course result and the assessment details released to students. Check whether the record is Draft, Provisional, or Final." },
+    { title: "Keep your account secure", text: "Never share your password or email OTP. Use Forgot Password for an existing account when you no longer know its password." },
+    { title: "Get help whenever you need it", text: "Open Help & guides for FAQs and the Student Manual. You can close this tour and reopen it later from the portal." }
   ]
 } satisfies Record<GuideRole, Array<{ title: string; text: string }>>;
 
-const faqs = [
-  ["Why is a class missing from my account?", "Students only see classes linked to their account and grades released by the instructor. Ask your instructor to check the roster email and Student ID."],
-  ["What does Provisional mean?", "The grade has been submitted but is awaiting final confirmation. A verified Final grade is the official result shown by the portal."],
-  ["Can students see another student’s grades?", "No. Student accounts can access only their own released academic records."],
-  ["Why can’t I see assessment details?", "The instructor may not have released the record yet, or the specific assessment information may not be available for student viewing."],
-  ["How is attendance counted?", "Attendance is recorded by class meeting. Present, absent, and excused totals are shown; excused meetings are excluded from the absence rate."],
-  ["How do I correct a wrong score or attendance mark?", "Contact the instructor responsible for the class. Instructors can review and update records while the class record is editable."],
-  ["What should I do if I cannot sign in?", "Check that you are using the correct email and school. Use the account recovery option if available, or contact your school portal administrator."],
-  ["Where can I find instructions?", "Open Help & guides from the sidebar or top bar. It contains this quick guide, FAQs, and separate student and faculty manuals."]
-];
-
-const studentManual = [
-  ["1. Sign in or register", "Choose your school and use the email associated with your student account. If registration or verification is required, follow the on-screen instructions."],
-  ["2. Check your Academic overview", "Your overview lists classes linked to your account and grade information released by your instructors. Use Quick Check when your school has enabled it."],
-  ["3. Review grades", "Open a class or grade card to see the course result and available itemized assessment details. A blank or hidden record may not have been released."],
-  ["4. Read the status", "Draft records are not released. Provisional records are submitted and awaiting final confirmation. Verified records are final."],
-  ["5. Protect your account", "Keep your sign-in details private and sign out on shared devices. You can view only the academic records linked to your account."],
-  ["6. Ask for help", "For a missing class, incorrect Student ID, or score question, contact the instructor or school portal administrator. Include the class code and a clear description."]
-];
-
-const facultyManual = [
-  ["1. Create a class", "Open My classes and add a subject. Enter the class ID, course code, description, term, school year, and scheduled meeting days."],
-  ["2. Build the roster", "Add students individually or import a roster. Use each student’s correct name, Student ID, and email so records can be linked accurately."],
-  ["3. Configure grading", "Create grading categories and subcategories, assign their weights, and confirm the overall grading path totals 100% before entering scores."],
-  ["4. Add assessment items", "Create items under the correct category with a title, date, and perfect score. Grouped categories help keep large gradebooks readable."],
-  ["5. Record scores", "Open Record Scores, enter marks or a supported remark, and review the calculated results. Export or print the record when needed."],
-  ["6. Record attendance", "Add an attendance day, choose Face-to-Face or Online, and use a make-up class reason for off-schedule meetings. Mark students Present, Absent, or Excused."],
-  ["7. Review and submit", "Check the roster, weighting, and results. Submit the class record when ready; follow the displayed status for review and final confirmation."],
-  ["8. Use student lookup and reports", "Use Smart student search and Overview filters to review linked class records and activity. Limit access to authorized school accounts."]
-];
+function ArticleList({ articles }: { articles: typeof studentManual }) {
+  return <div className="help-manual">{articles.map(article => <article key={article.title}><h3>{article.title}</h3><p>{article.text}</p></article>)}</div>;
+}
 
 export function OnboardingGuide({ role, open, onClose, onOpenHelp }: { role: GuideRole; open: boolean; onClose: () => void; onOpenHelp: () => void }) {
   const [step, setStep] = useState(0);
@@ -78,9 +55,13 @@ export function OnboardingGuide({ role, open, onClose, onOpenHelp }: { role: Gui
   </div>;
 }
 
-export function HelpCenter({ role, open, initialTab = "quick", pageContext, onClose, onStartTour }: { role: GuideRole; open: boolean; initialTab?: GuideTab; pageContext: string; onClose: () => void; onStartTour: () => void }) {
+export function HelpCenter({ role, open, initialTab = "quick", pageContext, onClose, onStartTour, canManageSchool = false }: {
+  role: GuideRole; open: boolean; initialTab?: GuideTab; pageContext: string; onClose: () => void; onStartTour: () => void; canManageSchool?: boolean;
+}) {
   const [tab, setTab] = useState<GuideTab>(initialTab);
-  useEffect(() => { if (open) setTab(initialTab); }, [open, initialTab]);
+  useEffect(() => {
+    if (open) setTab(initialTab === "admin" && !canManageSchool ? "quick" : initialTab);
+  }, [open, initialTab, canManageSchool]);
   if (!open) return null;
   return <div className="guide-overlay" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}>
     <section className="guide-dialog help-dialog" role="dialog" aria-modal="true" aria-labelledby="help-title">
@@ -90,14 +71,71 @@ export function HelpCenter({ role, open, initialTab = "quick", pageContext, onCl
         <button type="button" className={tab === "faq" ? "active" : ""} onClick={() => setTab("faq")}>FAQs</button>
         <button type="button" className={tab === "student" ? "active" : ""} onClick={() => setTab("student")}>Student manual</button>
         <button type="button" className={tab === "faculty" ? "active" : ""} onClick={() => setTab("faculty")}>Faculty manual</button>
+        {canManageSchool && <button type="button" className={tab === "admin" ? "active" : ""} onClick={() => setTab("admin")}>School admin</button>}
       </nav>
       <div className="help-content">
-        {tab === "quick" && <div className="help-quick-guide"><h3>{pageContext}</h3><p>{role === "TEACHER" ? "Use the sidebar to move between Overview, My classes, profile, and Help. Open a class to access its setup, roster, grading, assessment, score, and attendance tools." : "Use Academic overview to view your linked classes and any grade records your instructors have released. Your student manual explains each step."}</p><button type="button" className="btn btn-primary btn-sm" onClick={onStartTour}>Start the guided tour</button></div>}
-        {tab === "faq" && <div className="help-faq-list">{faqs.map(([question, answer]) => <details key={question}><summary>{question}</summary><p>{answer}</p></details>)}</div>}
-        {tab === "student" && <div className="help-manual"><p className="help-intro">Student instructions for using SAGA Portal to access released academic records.</p>{studentManual.map(([title, text]) => <article key={title}><h3>{title}</h3><p>{text}</p></article>)}</div>}
-        {tab === "faculty" && <div className="help-manual"><p className="help-intro">Faculty instructions for setting up classes, maintaining records, and sharing results.</p>{facultyManual.map(([title, text]) => <article key={title}><h3>{title}</h3><p>{text}</p></article>)}</div>}
+        {tab === "quick" && <div className="help-quick-guide">
+          <h3>{role === "TEACHER" ? "Faculty quick start" : "Student quick start"}</h3>
+          <p>{role === "TEACHER"
+            ? "Begin with Overview, confirm your classes and roster, configure grading categories and assessment items, then record scores and attendance. Review the record status before sharing results."
+            : "Use the correct school and the email or Student ID registered by your school. Complete account activation or email verification when prompted, then open Academic overview to review your linked classes and released grade information."}</p>
+          <div className="help-quick-actions">
+            <button type="button" className="btn btn-primary btn-sm" onClick={onStartTour}>Start the guided tour</button>
+            <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => setTab(role === "TEACHER" ? "faculty" : "student")}>Open {role === "TEACHER" ? "Faculty" : "Student"} Manual</button>
+            <Link href="/support" className="btn btn-link btn-sm">Open full Support Center</Link>
+          </div>
+        </div>}
+        {tab === "faq" && <div className="help-faq-list">{supportFaqs.map(({ question, answer }) => <details key={question}><summary>{question}</summary><p>{answer}</p></details>)}</div>}
+        {tab === "student" && <><p className="help-intro">Student instructions for account setup, class access, grades, and account security.</p><ArticleList articles={studentManual}/></>}
+        {tab === "faculty" && <><p className="help-intro">Faculty instructions for class setup, roster maintenance, grading, attendance, and learning tools.</p><ArticleList articles={facultyManual}/></>}
+        {tab === "admin" && canManageSchool && <><p className="help-intro">For authorized school administrators and tenant managers. Always verify school records before changing an account or roster status.</p><ArticleList articles={schoolAdminManual}/></>}
       </div>
-      <footer className="help-footer"><span>Need assistance? Contact your school portal administrator.</span><button type="button" className="btn btn-outline-secondary btn-sm" onClick={onClose}>Close</button></footer>
+      <footer className="help-footer"><span>Need assistance? Contact your school portal administrator.</span><Link href="/support">Full Support Center</Link><button type="button" className="btn btn-outline-secondary btn-sm" onClick={onClose}>Close</button></footer>
     </section>
   </div>;
+}
+
+export function SupportPageView() {
+  const [tab, setTab] = useState<GuideTab>("quick");
+  return <main className="saga-support-page">
+    <div className="saga-support-content">
+      <nav className="saga-support-back"><Link href="/">← SAGA Portal</Link></nav>
+      <header className="saga-support-header">
+        <span className="guide-eyebrow">SAGA PORTAL SUPPORT</span>
+        <h1>Help &amp; guides for every user</h1>
+        <p>Step-by-step onboarding, account help, and practical guides for students, faculty, and authorized school administrators.</p>
+        <span className="saga-support-version">Documentation for the current SAGA Portal release</span>
+      </header>
+      <section className="saga-support-start-grid" aria-label="Choose your onboarding guide">
+        <button type="button" onClick={() => setTab("student")}><span>STUDENT</span><strong>Set up your student account</strong><small>Registration, activation, class access, grades, and password recovery</small></button>
+        <button type="button" onClick={() => setTab("faculty")}><span>FACULTY</span><strong>Start teaching with SAGA</strong><small>Faculty registration, classes, student rosters, grading, and attendance</small></button>
+        <button type="button" onClick={() => setTab("admin")}><span>SCHOOL ADMIN</span><strong>Manage school accounts</strong><small>Directory records, account creation, verification, removal, and restoration</small></button>
+      </section>
+      <nav className="help-tabs saga-support-tabs" aria-label="Support center sections">
+        <button type="button" className={tab === "quick" ? "active" : ""} onClick={() => setTab("quick")}>Start here</button>
+        <button type="button" className={tab === "faq" ? "active" : ""} onClick={() => setTab("faq")}>FAQs</button>
+        <button type="button" className={tab === "student" ? "active" : ""} onClick={() => setTab("student")}>Student manual</button>
+        <button type="button" className={tab === "faculty" ? "active" : ""} onClick={() => setTab("faculty")}>Faculty manual</button>
+        <button type="button" className={tab === "admin" ? "active" : ""} onClick={() => setTab("admin")}>School admin</button>
+      </nav>
+      <section className="saga-support-panel" aria-live="polite">
+        {tab === "quick" && <div className="saga-support-start">
+          <h2>Choose the guide for your role</h2>
+          <p>New students should start with the Student Manual. Teachers should follow the Faculty Manual. School administrators and tenant managers should use the School Admin guide for sensitive roster and account actions.</p>
+          <div className="saga-support-links">
+            <Link href="/register">Create an account</Link>
+            <Link href="/login">Sign in</Link>
+            <Link href="/forgot-password">Forgot password</Link>
+            <Link href="/privacy">Privacy Notice</Link>
+            <Link href="/terms">Terms of Service</Link>
+          </div>
+        </div>}
+        {tab === "faq" && <div className="help-faq-list">{supportFaqs.map(({ question, answer }) => <details key={question}><summary>{question}</summary><p>{answer}</p></details>)}</div>}
+        {tab === "student" && <><h2>Student Manual</h2><p className="help-intro">From first-time registration to reviewing your academic progress.</p><ArticleList articles={studentManual}/></>}
+        {tab === "faculty" && <><h2>Faculty Manual</h2><p className="help-intro">From faculty onboarding to class setup, grading, attendance, and student communication.</p><ArticleList articles={facultyManual}/></>}
+        {tab === "admin" && <><h2>School Administrator Manual</h2><p className="help-intro">For authorized school administrators and tenant managers. These procedures can affect access to student accounts and academic records.</p><ArticleList articles={schoolAdminManual}/></>}
+      </section>
+      <footer className="saga-support-footer"><span>For school-specific directory, enrollment, or grade corrections, contact your school's authorized portal administrator.</span><Link href="/login">Return to SAGA Portal</Link></footer>
+    </div>
+  </main>;
 }
