@@ -221,6 +221,13 @@ function buildStudentName(input: StudentNameInput) {
 }
 
 const changeSchema = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("VERIFY_MANUALLY"),
+    accountId: z.string().min(1).max(100),
+    updatedAt: z.iso.datetime(),
+    currentPassword: z.string().min(1).max(100),
+    confirmedSchoolRecord: z.literal(true)
+  }),
   changeDetails.extend({ kind: z.literal("ACCOUNT"), accountId: z.string().min(1).max(100), verified: z.boolean() }),
   changeDetails.extend({ kind: z.literal("DIRECTORY"), studentNumber: z.string().min(1).max(40) }),
   z.object({
@@ -249,14 +256,18 @@ export async function PATCH(request: Request, { params }: Context) {
   if (roster === "teachers" && input.kind === "DIRECTORY") {
     return NextResponse.json({ error: "Choose a teacher account to edit." }, { status: 400 });
   }
+  if (input.kind === "VERIFY_MANUALLY" && roster !== "students") {
+    return NextResponse.json({ error: "Manual student verification is only available in the student roster." }, { status: 400 });
+  }
   const role = roster === "teachers" ? "TEACHER" : "STUDENT";
   const accountType = roster === "teachers" ? "teacher" : "student";
-  const email = input.email.toLowerCase();
-  const hasStructuredName = input.firstName !== undefined || input.middleName !== undefined || input.lastName !== undefined;
-  if (role === "STUDENT" && hasStructuredName && (!input.firstName?.trim() || !input.lastName?.trim())) {
+  const email = "email" in input ? input.email.toLowerCase() : "";
+  const nameInput = input.kind === "VERIFY_MANUALLY" ? null : input;
+  const hasStructuredName = Boolean(nameInput && (nameInput.firstName !== undefined || nameInput.middleName !== undefined || nameInput.lastName !== undefined));
+  if (role === "STUDENT" && hasStructuredName && (!nameInput?.firstName?.trim() || !nameInput?.lastName?.trim())) {
     return NextResponse.json({ error: "First Name and Last Name are required." }, { status: 400 });
   }
-  const nameData = role === "STUDENT" ? buildStudentName(input) : null;
+  const nameData = role === "STUDENT" && nameInput ? buildStudentName(nameInput) : null;
   if (input.kind === "CLASS_ONLY" && !nameData) {
     return NextResponse.json({ error: "Enter a valid First Name and Last Name." }, { status: 400 });
   }
@@ -274,6 +285,32 @@ export async function PATCH(request: Request, { params }: Context) {
 
   try {
     const result = await prisma.$transaction(async tx => {
+      if (input.kind === "VERIFY_MANUALLY") {
+        const account = await tx.user.findUnique({
+          where: { id: input.accountId, schoolId, role: "STUDENT", updatedAt: new Date(input.updatedAt) },
+          select: { id: true, email: true, emailVerifiedAt: true }
+        });
+        if (!account) return null;
+        if (account.emailVerifiedAt) return { changed: false, verifiedEmail: undefined, previousEmail: undefined };
+        const now = new Date();
+        const updated = await tx.user.updateMany({
+          where: { id: account.id, schoolId, role: "STUDENT", updatedAt: new Date(input.updatedAt), emailVerifiedAt: null },
+          data: { emailVerifiedAt: now, emailIdentityChangedAt: now }
+        });
+        if (updated.count !== 1) return null;
+        await tx.passwordResetToken.deleteMany({ where: { userId: account.id } });
+        await tx.emailChangeToken.deleteMany({ where: { userId: account.id } });
+        await tx.auditEvent.create({
+          data: {
+            actorId: manager.id,
+            action: "manually verified student email after school-record confirmation",
+            entity: "user",
+            entityId: account.id
+          }
+        });
+        return { changed: true, verifiedEmail: account.email, previousEmail: undefined };
+      }
+
       if (input.kind === "CLASS_ONLY") {
         if (roster !== "students") return null;
         const number = input.studentNumber.trim();
@@ -349,7 +386,17 @@ export async function PATCH(request: Request, { params }: Context) {
     });
 
     if (!result) return NextResponse.json({ error: `The ${accountType} record changed or is unavailable. Refresh the roster and try again.` }, { status: 409 });
-    if (result.previousEmail) {
+    if ("verifiedEmail" in result && result.verifiedEmail) {
+      const verifiedEmail = result.verifiedEmail;
+      after(async () => {
+        await sendPortalEmail({
+          to: verifiedEmail,
+          subject: "Your SAGA student account has been manually verified",
+          text: "Your school administrator has manually verified the email address on your SAGA student account after checking school records. You may now sign in using your existing password. If you need to set or recover your password, use Forgot password on the SAGA sign-in page. Contact your school administrator if you did not expect this change."
+        }).catch(() => console.error("SECURITY_EVENT SAGA_MANUAL_STUDENT_VERIFICATION_NOTICE_FAILED"));
+      });
+    }
+    if ("previousEmail" in result && result.previousEmail) {
       const previousEmail = result.previousEmail;
       after(async () => {
         await sendPortalEmail({
@@ -359,7 +406,7 @@ export async function PATCH(request: Request, { params }: Context) {
         }).catch(() => console.error("SECURITY_EVENT SAGA_ROSTER_EMAIL_NOTICE_FAILED"));
       });
     }
-    return NextResponse.json({ ok: true, changed: result.changed });
+    return NextResponse.json({ ok: true, changed: result.changed, manuallyVerified: input.kind === "VERIFY_MANUALLY" && result.changed });
   } catch (error) {
     if (error instanceof Error && error.message === "TENANT_MANAGER_PROTECTED") {
       return NextResponse.json({ error: "Tenant-manager email changes must be verified through the account’s Profile." }, { status: 409 });
