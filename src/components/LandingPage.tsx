@@ -59,11 +59,11 @@ export default function LandingPage({ showLandingAd = false }: { showLandingAd?:
   }
 
   const portalBase = "https://my.sagaportal.online";
-  const signIn = portalBase + "/login" + (schoolId ? "?schoolId=" + encodeURIComponent(schoolId) : "");
-  const register = portalBase + "/register" + (schoolId ? "?schoolId=" + encodeURIComponent(schoolId) : "");
-  const quickCheck = portalBase + "/quick-check";
-  const demo = portalBase + "/demo";
-  const privacy = schoolId ? "/privacy?schoolId=" + encodeURIComponent(schoolId) : "/privacy";
+  const signIn = `${portalBase}/login${schoolId ? `?schoolId=${encodeURIComponent(schoolId)}` : ""}`;
+  const register = `${portalBase}/register${schoolId ? `?schoolId=${encodeURIComponent(schoolId)}` : ""}`;
+  const quickCheck = `${portalBase}/quick-check`;
+  const demo = `${portalBase}/demo`;
+  const privacy = schoolId ? `/privacy?schoolId=${encodeURIComponent(schoolId)}` : "/privacy";
 
   return (
     <main className="saga-site saga-public-refresh">
