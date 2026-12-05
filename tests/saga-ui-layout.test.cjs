@@ -56,13 +56,27 @@ test("student Edit Student fields use the responsive grid, explicit spans and ov
   const roster = read("src/components/TenantRoster.tsx");
   const css = read("src/app/ui-refactor.css");
   assert.ok(roster.includes('isStudentRoster ? "roster-edit-grid" : "row g-3"'));
-  for (const name of ["name", "single", "wide"]) {
+  for (const name of ["name-part", "single", "wide"]) {
     assert.ok(roster.includes("roster-edit-field--" + name));
   }
+  for (const [id, label] of [
+    ["roster-edit-first-name", "First Name"],
+    ["roster-edit-middle-name", "Middle Name"],
+    ["roster-edit-last-name", "Last Name"]
+  ]) {
+    assert.ok(roster.includes('id="' + id + '"'), "Missing " + label + " input.");
+  }
+  const middleNameStart = roster.indexOf('id="roster-edit-middle-name"');
+  const middleNameInput = roster.slice(middleNameStart, roster.indexOf("/>", middleNameStart));
+  assert.doesNotMatch(middleNameInput, /\\brequired\\b/);
+  assert.ok(roster.includes("middleName: editMiddleName.trim() || null"));
+  const api = read("src/app/api/tenant-management/schools/[schoolId]/[roster]/route.ts");
+  assert.ok(api.includes("firstName: z.string().trim().min(1).max(120).optional()"));
+  assert.ok(api.includes("...(nameData ?? {})"));
   assert.ok(css.includes("grid-template-columns: repeat(2, minmax(0, 1fr))"));
   assert.ok(css.includes("grid-template-columns: repeat(6, minmax(0, 1fr))"));
   assert.match(css, /\.roster-edit-field\s*\{[^}]*min-width: 0/s);
-  assert.match(css, /\.roster-edit-field--name\s*\{[^}]*grid-column: 1 \/ -1/s);
+  assert.match(css, /\.roster-edit-field--name-part\s*\{[^}]*grid-column: 1 \/ -1/s);
   assert.match(css, /\.roster-edit-field--wide\s*\{[^}]*grid-column: span 2/s);
 });
 
@@ -144,7 +158,7 @@ test("the landing page ad unit is opt-in and requires a numeric ad-slot ID", () 
 
 test("the UI regression tests run as part of build and the standard test suite", () => {
   const pkg = JSON.parse(read("package.json"));
-  assert.equal(pkg.version, "0.30.0-beta.6");
+  assert.equal(pkg.version, "0.31.0-beta.1");
   assert.ok(pkg.scripts.build.includes("npm run test:ui-layout"));
   assert.ok(pkg.scripts.test.includes("npm run test:ui-layout"));
   assert.equal(pkg.scripts["test:ui-layout"], "node --test tests/saga-ui-layout.test.cjs");
