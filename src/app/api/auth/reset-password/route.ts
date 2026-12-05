@@ -59,6 +59,7 @@ export async function POST(request: Request) {
           ...(activation ? {
             role: "STUDENT",
             emailVerifiedAt: null,
+            termsOfServiceVersion: "PENDING_STUDENT_ACTIVATION",
             privacyNoticeAcceptedAt: null,
             termsAcceptedAt: null
           } : {})
