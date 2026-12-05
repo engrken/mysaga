@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.30.0-beta.6",
+    "date": "2026-12-05",
+    "kind": "improvement",
+    "deploymentBuildId": null,
+    "changes": [
+      "Redesigned the login page as a dark navy 7:5 desktop composition, with the class invitation and BahaySuite partner cards above SAGA branding on the left and a full-height sign-in card on the right.",
+      "Added a responsive single-column layout below 1024px while retaining the existing school selector, Google OAuth, email/Student ID sign-in, password reset, and class-invitation verification flows."
+    ]
+  },
+  {
     "version": "0.30.0-beta.5",
     "date": "2026-12-05",
     "kind": "improvement",
