@@ -174,6 +174,9 @@ const changeDetails = z.object({
   email: z.string().trim().email().max(200),
   updatedAt: z.iso.datetime(),
   fullName: z.string().trim().min(2).max(200).optional(),
+  firstName: z.string().trim().min(1).max(120).optional(),
+  middleName: z.string().trim().max(120).nullable().optional(),
+  lastName: z.string().trim().min(1).max(120).optional(),
   courseProgram: z.string().trim().min(1).max(120).optional(),
   yearLevel: z.string().trim().min(1).max(40).optional(),
   section: z.string().trim().min(1).max(40).optional(),
@@ -188,10 +191,51 @@ function studentNameParts(fullName: string) {
   return { firstName: firstParts[0], middleName: firstParts.length > 1 ? firstParts.slice(1).join(" ") : null, lastName };
 }
 
+type StudentNameInput = {
+  fullName?: string;
+  firstName?: string;
+  middleName?: string | null;
+  lastName?: string;
+};
+
+function buildStudentName(input: StudentNameInput) {
+  const hasStructuredName = input.firstName !== undefined || input.middleName !== undefined || input.lastName !== undefined;
+  if (hasStructuredName) {
+    const firstName = input.firstName?.trim() ?? "";
+    const lastName = input.lastName?.trim() ?? "";
+    if (!firstName || !lastName) return null;
+    const middleName = input.middleName?.trim() || null;
+    return {
+      firstName,
+      middleName,
+      lastName,
+      fullName: [firstName, middleName, lastName].filter(Boolean).join(" ")
+    };
+  }
+  if (!input.fullName?.trim()) return null;
+  const parts = studentNameParts(input.fullName.trim());
+  return {
+    ...parts,
+    fullName: [parts.firstName, parts.middleName, parts.lastName].filter(Boolean).join(" ")
+  };
+}
+
 const changeSchema = z.discriminatedUnion("kind", [
   changeDetails.extend({ kind: z.literal("ACCOUNT"), accountId: z.string().min(1).max(100), verified: z.boolean() }),
   changeDetails.extend({ kind: z.literal("DIRECTORY"), studentNumber: z.string().min(1).max(40) }),
-  z.object({ kind: z.literal("CLASS_ONLY"), studentNumber: z.string().trim().min(1).max(40), email: z.string().trim().email().max(200), fullName: z.string().trim().min(2).max(200), courseProgram: z.string().trim().min(1).max(120), yearLevel: z.string().trim().min(1).max(40), section: z.string().trim().min(1).max(40).optional(), currentPassword: z.string().min(1).max(100) })
+  z.object({
+    kind: z.literal("CLASS_ONLY"),
+    studentNumber: z.string().trim().min(1).max(40),
+    email: z.string().trim().email().max(200),
+    fullName: z.string().trim().min(2).max(200).optional(),
+    firstName: z.string().trim().min(1).max(120).optional(),
+    middleName: z.string().trim().max(120).nullable().optional(),
+    lastName: z.string().trim().min(1).max(120).optional(),
+    courseProgram: z.string().trim().min(1).max(120),
+    yearLevel: z.string().trim().min(1).max(40),
+    section: z.string().trim().min(1).max(40).optional(),
+    currentPassword: z.string().min(1).max(100)
+  }).refine(value => Boolean((value.firstName && value.lastName) || value.fullName), { message: "Enter the student's first and last name." })
 ]);
 
 export async function PATCH(request: Request, { params }: Context) {
@@ -208,6 +252,14 @@ export async function PATCH(request: Request, { params }: Context) {
   const role = roster === "teachers" ? "TEACHER" : "STUDENT";
   const accountType = roster === "teachers" ? "teacher" : "student";
   const email = input.email.toLowerCase();
+  const hasStructuredName = input.firstName !== undefined || input.middleName !== undefined || input.lastName !== undefined;
+  if (role === "STUDENT" && hasStructuredName && (!input.firstName?.trim() || !input.lastName?.trim())) {
+    return NextResponse.json({ error: "First Name and Last Name are required." }, { status: 400 });
+  }
+  const nameData = role === "STUDENT" ? buildStudentName(input) : null;
+  if (input.kind === "CLASS_ONLY" && !nameData) {
+    return NextResponse.json({ error: "Enter a valid First Name and Last Name." }, { status: 400 });
+  }
 
   const throttle = await checkAuthThrottle(request, `tenant-account-edit:${manager.id}`, 5, undefined, "identity");
   if (!throttle.allowed) return NextResponse.json({ error: "Too many password attempts. Try again in 15 minutes." }, { status: 429 });
@@ -235,8 +287,8 @@ export async function PATCH(request: Request, { params }: Context) {
         if (await tx.user.findFirst({ where: { schoolId, email: { equals: email, mode: "insensitive" } }, select: { id: true } })
           || await tx.studentDirectory.findFirst({ where: { schoolId, email: { equals: email, mode: "insensitive" } }, select: { studentNumber: true } })) throw new Error("EMAIL_IN_USE");
         await tx.studentDirectory.create({ data: {
-          schoolId, studentNumber: number, ...studentNameParts(input.fullName),
-          fullName: input.fullName, email,
+          schoolId, studentNumber: number, ...nameData!,
+          email,
           courseProgram: input.courseProgram, yearLevel: input.yearLevel, section: input.section ?? "A"
         }});
         await tx.auditEvent.create({ data: { actorId: manager.id, action: "created student directory record from class roster", entity: "student-directory", entityId: schoolId + "/" + number } });
@@ -250,11 +302,11 @@ export async function PATCH(request: Request, { params }: Context) {
             AND "updatedAt" = ${new Date(input.updatedAt)} FOR UPDATE
         `;
         if (!entry || await tx.user.findFirst({ where: { schoolId, studentNumber: input.studentNumber }, select: { id: true } })) return null;
-        if (entry.email === email && !input.fullName && !input.courseProgram && !input.yearLevel && !input.section) return { changed: false };
+        if (entry.email === email && !nameData && !input.courseProgram && !input.yearLevel && !input.section) return { changed: false };
         if (await tx.user.findFirst({ where: { schoolId, email: { equals: email, mode: "insensitive" } }, select: { id: true } })) throw new Error("EMAIL_IN_USE");
         await tx.studentDirectory.update({
           where: { schoolId_studentNumber: { schoolId, studentNumber: input.studentNumber } },
-          data: { email, ...(input.fullName ? { fullName: input.fullName, ...studentNameParts(input.fullName) } : {}), ...(input.courseProgram ? { courseProgram: input.courseProgram } : {}), ...(input.yearLevel ? { yearLevel: input.yearLevel } : {}), ...(input.section ? { section: input.section } : {}) }
+          data: { email, ...(nameData ?? {}), ...(input.courseProgram ? { courseProgram: input.courseProgram } : {}), ...(input.yearLevel ? { yearLevel: input.yearLevel } : {}), ...(input.section ? { section: input.section } : {}) }
         });
         await tx.auditEvent.create({ data: { actorId: manager.id, action: "updated student directory details", entity: "student-directory", entityId: `${schoolId}/${input.studentNumber}` } });
         return { changed: true };
@@ -272,7 +324,7 @@ export async function PATCH(request: Request, { params }: Context) {
       }
       const emailChanged = account.email !== email;
       const verificationChanged = (account.emailVerifiedAt !== null) !== input.verified;
-      if (!emailChanged && !verificationChanged && !(role === "STUDENT" && (input.fullName || input.courseProgram || input.yearLevel || input.section))) return { changed: false };
+      if (!emailChanged && !verificationChanged && !(role === "STUDENT" && (nameData || input.courseProgram || input.yearLevel || input.section))) return { changed: false };
       if (emailChanged && await tx.user.findFirst({
         where: { schoolId, id: { not: account.id }, email: { equals: email, mode: "insensitive" } },
         select: { id: true }
@@ -281,11 +333,11 @@ export async function PATCH(request: Request, { params }: Context) {
       const now = new Date();
       const updated = await tx.user.updateMany({
         where: { id: account.id, schoolId, role, updatedAt: new Date(input.updatedAt) },
-        data: { email, emailVerifiedAt: input.verified ? now : null, emailIdentityChangedAt: now, ...(role === "STUDENT" ? { ...(input.fullName ? { fullName: input.fullName } : {}), ...(input.courseProgram ? { courseProgram: input.courseProgram } : {}), ...(input.yearLevel ? { yearLevel: input.yearLevel } : {}), ...(input.section ? { section: input.section } : {}) } : {}) }
+        data: { email, emailVerifiedAt: input.verified ? now : null, emailIdentityChangedAt: now, ...(role === "STUDENT" ? { ...(nameData ? { fullName: nameData.fullName } : {}), ...(input.courseProgram ? { courseProgram: input.courseProgram } : {}), ...(input.yearLevel ? { yearLevel: input.yearLevel } : {}), ...(input.section ? { section: input.section } : {}) } : {}) }
       });
       if (updated.count !== 1) return null;
       if (role === "STUDENT" && account.studentNumber) {
-        await tx.studentDirectory.updateMany({ where: { schoolId, studentNumber: account.studentNumber }, data: { ...(input.fullName ? { fullName: input.fullName, ...studentNameParts(input.fullName) } : {}), ...(input.courseProgram ? { courseProgram: input.courseProgram } : {}), ...(input.yearLevel ? { yearLevel: input.yearLevel } : {}), ...(input.section ? { section: input.section } : {}) } });
+        await tx.studentDirectory.updateMany({ where: { schoolId, studentNumber: account.studentNumber }, data: { ...(nameData ?? {}), ...(input.courseProgram ? { courseProgram: input.courseProgram } : {}), ...(input.yearLevel ? { yearLevel: input.yearLevel } : {}), ...(input.section ? { section: input.section } : {}) } });
       }
       await tx.passwordResetToken.deleteMany({ where: { userId: account.id } });
       await tx.emailChangeToken.deleteMany({ where: { userId: account.id } });
