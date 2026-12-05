@@ -31,6 +31,7 @@ type RosterEntry = {
   section?: string | null;
   status: RosterStatus;
   updatedAt: string | null;
+  directoryUpdatedAt?: string | null;
   pendingActivation?: boolean;
   protected?: boolean;
 };
@@ -285,7 +286,7 @@ export default function TenantRoster({ school, schools, roster, managerName, man
                             key={entry.key}
                             schoolId={school.id}
                             studentNumber={entry.studentNumber}
-                            updatedAt={entry.updatedAt}
+                            updatedAt={entry.directoryUpdatedAt ?? entry.updatedAt}
                             fullName={entry.fullName}
                             email={entry.email}
                             mode="create"
@@ -297,7 +298,7 @@ export default function TenantRoster({ school, schools, roster, managerName, man
                             key={entry.key}
                             schoolId={school.id}
                             studentNumber={entry.studentNumber}
-                            updatedAt={entry.updatedAt}
+                            updatedAt={entry.directoryUpdatedAt ?? entry.updatedAt}
                             fullName={entry.fullName}
                             email={entry.email}
                             mode="resend"
