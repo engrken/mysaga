@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.32.0-beta.1",
+    "date": "2026-12-05",
+    "kind": "feature",
+    "deploymentBuildId": null,
+    "changes": [
+      "Made imported Class roster-only entries explicitly registerable in the school's official Student Directory from Tenant Management while preserving their class enrollments and grades.",
+      "Added a dedicated manual-verification action for existing unverified student portal accounts, requiring current-password reauthentication and an explicit school-record attestation.",
+      "Recorded manual verification in the audit log and notified the student; kept directory registration separate from normal student portal registration and email OTP."
+    ]
+  },
+  {
     "version": "0.31.0-beta.2",
     "date": "2026-12-05",
     "kind": "improvement",
