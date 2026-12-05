@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.30.0-beta.3",
+    "date": "2026-12-05",
+    "kind": "improvement",
+    "changes": [
+      "Made the desktop login page fit within one viewport, keeping class joining, the BahaySuite partner card, and account sign-in in a three-column top row with the SAGA brand row below.",
+      "Tightened spacing and control sizing for typical laptop heights while preserving the stacked, scroll-friendly layout on tablet and mobile screens."
+    ],
+    "deploymentBuildId": null
+  },
+  {
     "version": "0.30.0-beta.2",
     "date": "2026-12-05",
     "kind": "fix",
