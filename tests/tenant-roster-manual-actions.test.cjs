@@ -112,3 +112,13 @@ test("school-level student removal is reversible, audited, and preserves academi
   assert.match(teacherRoute, /subject\.gradeStatus !== "DRAFT"/);
   assert.doesNotMatch(removal, /enrollment\.delete\(/);
 });
+
+
+test("a manually verified student can sign in despite a stale pre-verification OTP challenge", () => {
+  const login = read("src/app/api/auth/login/route.ts");
+  assert.match(login, /const requiresFreshEmailVerification = !user\.emailVerifiedAt \|\| manager;/);
+  assert.match(login, /if \(requiresFreshEmailVerification && Boolean\(challengeId\) !== Boolean\(code\)\)/);
+  assert.match(login, /if \(requiresFreshEmailVerification\) \{/);
+  assert.doesNotMatch(login, /!user\.emailVerifiedAt \|\| manager \|\| challengeId/);
+  assert.match(login, /await createSession\(user, manager\)/);
+});

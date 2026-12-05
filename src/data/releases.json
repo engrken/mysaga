@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.34.0-beta.2",
+    "date": "2026-12-05",
+    "kind": "fix",
+    "deploymentBuildId": null,
+    "changes": [
+      "Fixed student sign-in after manual school verification: an already-verified non-manager student can sign in with their existing password even if their browser still submits a now-invalid OTP challenge issued before the administrator verified the account.",
+      "Kept fresh email OTP verification mandatory for unverified accounts and tenant managers; password and school-account checks remain unchanged."
+    ]
+  },
+  {
     "version": "0.34.0-beta.1",
     "date": "2026-12-05",
     "kind": "feature",

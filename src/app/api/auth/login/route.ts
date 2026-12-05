@@ -45,8 +45,16 @@ export async function POST(request: Request) {
   if (!school?.isActive || school.subscriptionStatus !== "ACTIVE" || (school.subscriptionExpiresAt && school.subscriptionExpiresAt <= new Date())) return NextResponse.json({ error: "This school workspace is inactive or its subscription has expired. Contact SAGA support." }, { status: 403 });
   const { challengeId, code } = input.data;
   const manager = (await tenantManagerIdentity(user)) !== null;
-  if (Boolean(challengeId) !== Boolean(code)) return NextResponse.json({ error: "Request a code and enter all six digits." }, { status: 400 });
-  if (!user.emailVerifiedAt || manager || challengeId) {
+  // A student may still have an OTP challenge open in another browser tab
+  // when an administrator manually verifies the account. Manual verification
+  // changes emailIdentityChangedAt, deliberately invalidating that old code.
+  // A now-verified, non-manager student should be able to sign in with their
+  // existing password instead of being trapped by the stale challenge ID.
+  const requiresFreshEmailVerification = !user.emailVerifiedAt || manager;
+  if (requiresFreshEmailVerification && Boolean(challengeId) !== Boolean(code)) {
+    return NextResponse.json({ error: "Request a code and enter all six digits." }, { status: 400 });
+  }
+  if (requiresFreshEmailVerification) {
     const binding = ["sign-in", user.id, user.schoolId, user.email.toLowerCase(), user.passwordHash];
     if (user.emailIdentityChangedAt) binding.push(user.emailIdentityChangedAt.toISOString());
     if (!challengeId || !code) {
