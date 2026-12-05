@@ -1,5 +1,17 @@
 [
   {
+    "version": "0.30.0-beta.4",
+    "date": "2026-12-05",
+    "kind": "fix",
+    "deploymentBuildId": null,
+    "changes": [
+      "Refactored the desktop login content into a balanced 12-column layout with stretched class-join, BahaySuite partner, and authentication cards.",
+      "Pinned the class-invitation action below its form fields, with internal overflow protection for the verification step so the button remains visible.",
+      "Improved Google sign-in iconography, credential controls, tab switcher, loading feedback, labels, focus states, and the rounded gradient SAGA brand banner.",
+      "Preserved authentication and invitation API flows while retaining a fixed, non-scrollable desktop viewport and natural scrolling on smaller screens."
+    ]
+  },
+  {
     "version": "0.30.0-beta.3",
     "date": "2026-12-05",
     "kind": "improvement",
