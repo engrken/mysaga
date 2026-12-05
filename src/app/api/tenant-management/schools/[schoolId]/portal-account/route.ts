@@ -62,12 +62,12 @@ export async function POST(request: Request, { params }: Context) {
       const [directory] = await tx.$queryRaw<{
         studentNumber: string; fullName: string; email: string;
         courseProgram: string; yearLevel: string; section: string | null; updatedAt: Date;
-      }[]>\`
+      }[]>`
         SELECT "studentNumber", "fullName", "email", "courseProgram", "yearLevel", "section", "updatedAt"
         FROM "StudentDirectory"
-        WHERE "schoolId" = \${schoolId} AND "studentNumber" = \${parsed.data.studentNumber}
+        WHERE "schoolId" = ${schoolId} AND "studentNumber" = ${parsed.data.studentNumber}
         FOR UPDATE
-      \`;
+      `;
       if (!directory) throw new Error("STUDENT_DIRECTORY_NOT_FOUND");
 
       const existing = await tx.user.findFirst({
