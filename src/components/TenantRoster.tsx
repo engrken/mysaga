@@ -9,6 +9,7 @@ import { saveSagaTheme } from "./ThemeSync";
 import StudentDirectoryRequestPanel from "./StudentDirectoryRequestPanel";
 import CreatePortalAccountAction from "./CreatePortalAccountAction";
 import StudentSchoolRemovalAction from "./StudentSchoolRemovalAction";
+import StudentDirectoryCsvImport from "./StudentDirectoryCsvImport";
 
 const statusLabels = {
   VERIFIED: "Verified",
@@ -222,6 +223,8 @@ export default function TenantRoster({ school, schools, roster, managerName, man
       </header>
 
       {isStudentRoster && <StudentDirectoryRequestPanel schoolId={school.id} onChanged={() => setRevision(value => value + 1)} />}
+
+      {isStudentRoster && <StudentDirectoryCsvImport schoolId={school.id} onImported={() => setRevision(value => value + 1)} />}
 
       <section className="surface p-3 p-lg-4" aria-label={heading}>
         <div className="mb-3">
