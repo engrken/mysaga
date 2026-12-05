@@ -3282,3 +3282,45 @@ body:has(.portal-layout[data-bs-theme="dark"]) .saga-feedback-secondary:hover{ba
 .earned-course-component>span{min-width:0;overflow-wrap:anywhere}
 .earned-course-component>span small{display:block;color:var(--bs-secondary-color,#67778d);font-size:.63rem}
 .earned-course-component>b{white-space:nowrap;font-size:.69rem;color:var(--bs-body-color,#172c4d)}
+
+
+/* Public SAGA Portal Support Center */
+.saga-support-page{min-height:calc(100dvh - 76px);background:#f6f8fc;padding:32px 20px 56px}
+.saga-support-content{width:min(100%,1000px);margin:0 auto}
+.saga-support-back a{font-size:.8rem;font-weight:750;text-decoration:none;color:#315fae}
+.saga-support-back a:hover{text-decoration:underline}
+.saga-support-header{padding:28px 0 20px}
+.saga-support-header .guide-eyebrow{display:block;margin-bottom:9px}
+.saga-support-header h1{margin:0;color:#14294b;font-size:clamp(1.75rem,4vw,2.7rem);font-weight:850;letter-spacing:-.045em}
+.saga-support-header p{max-width:760px;margin:11px 0;color:#5e718a;font-size:.92rem;line-height:1.65}
+.saga-support-version{display:inline-flex;align-items:center;margin-top:3px;padding:6px 10px;border:1px solid #d6e2f5;border-radius:999px;background:#edf4ff;color:#315fae;font-size:.7rem;font-weight:750}
+.saga-support-start-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:12px 0 18px}
+.saga-support-start-grid button{display:flex;min-width:0;flex-direction:column;align-items:flex-start;gap:7px;padding:17px 18px;border:1px solid #dfe7f2;border-radius:13px;background:#fff;text-align:left;box-shadow:0 5px 16px rgba(27,48,78,.045);transition:border-color .16s ease,transform .16s ease}
+.saga-support-start-grid button:hover{transform:translateY(-2px);border-color:#9eb9e8}
+.saga-support-start-grid button span{color:#4772b7;font-size:.62rem;font-weight:850;letter-spacing:.12em}
+.saga-support-start-grid button strong{color:#203858;font-size:.95rem;font-weight:800}
+.saga-support-start-grid button small{color:#677991;font-size:.72rem;line-height:1.55}
+.saga-support-tabs{margin-top:8px;padding:9px 10px;border:1px solid #e1e8f1;border-radius:12px;background:#fff}
+.saga-support-panel{min-height:260px;margin-top:12px;padding:22px 24px;border:1px solid #e1e8f1;border-radius:14px;background:#fff;box-shadow:0 8px 25px rgba(27,48,78,.04)}
+.saga-support-panel>h2,.saga-support-start h2{margin:0 0 8px;color:#203858;font-size:1.2rem;font-weight:850}
+.saga-support-panel>p,.saga-support-start>p{color:#66758b;font-size:.82rem;line-height:1.7}
+.saga-support-start{max-width:760px}
+.saga-support-links{display:flex;flex-wrap:wrap;gap:9px;margin-top:18px}
+.saga-support-links a{display:inline-flex;align-items:center;padding:9px 13px;border:1px solid #d7e2f3;border-radius:9px;background:#f7faff;color:#315fae;font-size:.75rem;font-weight:750;text-decoration:none}
+.saga-support-links a:hover{background:#edf4ff;border-color:#a9c1e8}
+.saga-support-footer{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-top:18px;padding:15px 2px;color:#728198;font-size:.72rem}
+.saga-support-footer a{color:#315fae;font-weight:750;text-decoration:none}
+.saga-support-footer a:hover{text-decoration:underline}
+.saga-support-page .help-manual article{padding:14px 2px}
+.saga-support-page .help-manual h3{font-size:.86rem}
+.saga-support-page .help-manual article p{font-size:.79rem}
+.saga-support-page .help-faq-list summary{font-size:.8rem}
+.saga-support-page .help-faq-list details p{font-size:.77rem}
+@media(max-width:760px){
+  .saga-support-page{padding:22px 14px 42px}
+  .saga-support-start-grid{grid-template-columns:1fr}
+  .saga-support-start-grid button{padding:15px}
+  .saga-support-panel{padding:18px 16px}
+  .saga-support-tabs{padding:7px}
+  .saga-support-footer{align-items:flex-start;flex-direction:column}
+}

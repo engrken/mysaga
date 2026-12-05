@@ -189,7 +189,7 @@ test("the landing page ad unit is opt-in and requires a numeric ad-slot ID", () 
 
 test("the UI regression tests run as part of build and the standard test suite", () => {
   const pkg = JSON.parse(read("package.json"));
-  assert.equal(pkg.version, "0.34.0-beta.2");
+  assert.equal(pkg.version, "0.35.0-beta.1");
   assert.ok(pkg.scripts.build.includes("npm run test:ui-layout"));
   assert.ok(pkg.scripts.test.includes("npm run test:ui-layout"));
   assert.equal(pkg.scripts["test:ui-layout"], "node --test tests/saga-ui-layout.test.cjs");
@@ -206,4 +206,31 @@ test("desktop login layout reserves footer space and compacts vertical spacing w
   assert.match(css, /@media \(min-width: 1024px\) and \(max-height: 760px\)/);
   assert.ok(css.includes("@media (max-width: 1023px)"), "Responsive stacked layout remains in place.");
   assert.ok(css.includes("min-height: 48px;"), "Standard sign-in controls keep comfortable touch sizing.");
+});
+
+
+test("SAGA Support Center documents current onboarding and the student account lifecycle for every audience", () => {
+  const guides = read("src/components/PortalGuides.tsx");
+  const docs = read("src/data/support-guides.ts");
+  const supportPage = read("src/app/support/page.tsx");
+  const footer = read("src/components/SiteFooter.tsx");
+  const portal = read("src/components/Portal.tsx");
+
+  assert.ok(supportPage.includes("SupportPageView"));
+  assert.ok(footer.includes('href="/support">Help &amp; guides'));
+  assert.ok(guides.includes('SAGA PORTAL SUPPORT'));
+  assert.ok(guides.includes('canManageSchool &&'));
+  assert.ok(portal.includes("canManageSchool={Boolean(user.isSchoolAdmin || user.isTenantManager)}"));
+
+  for (const phrase of [
+    "24 hours", "Create Portal Account", "Resend activation", "manual verification",
+    "Forgot Password", "30 minutes", "fresh email OTP", "Remove from School",
+    "Restore student", "class-only roster entry", "Student Directory"
+  ]) {
+    assert.ok(docs.toLowerCase().includes(phrase.toLowerCase()), "Support documentation is missing: " + phrase);
+  }
+  for (const label of ["Student Manual", "Faculty Manual", "School Administrator Manual", "FAQs"]) {
+    assert.ok(guides.includes(label) || docs.includes(label), "Support Center is missing " + label);
+  }
+  assert.ok(guides.includes("packageJson.version"), "Support page should display the committed footer release version.");
 });
