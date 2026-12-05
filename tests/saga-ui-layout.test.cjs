@@ -77,28 +77,38 @@ test("student roster filters use aligned labels, 40px controls and a blue keyboa
   assert.match(css, /data-bs-theme="dark"[\s\S]*?color: #cbd5e1/);
 });
 
-test("login page order is welcome notice, class invitation, sponsor, then credentials", () => {
+test("login page uses the requested three-column top row and a full-width SAGA branding row", () => {
   const login = read("src/app/login/page.tsx");
   const css = read("src/app/public-pages.css");
-  const welcome = login.indexOf("WELCOME BACK");
+  const sponsor = read("src/components/monetization/LoginSponsorPlacement.tsx");
   const invitation = login.indexOf('className="auth-join-panel"');
-  const sponsor = login.indexOf('className="auth-sponsor-placement"');
-  const credentials = login.indexOf('className="auth-credentials-card"');
-  assert.ok(welcome >= 0 && welcome < invitation);
-  assert.ok(invitation < sponsor && sponsor < credentials);
+  const partner = login.indexOf('className="auth-sponsor-placement"');
+  const credentials = login.indexOf('className="auth-login-column"');
+  const branding = login.indexOf('className="auth-art"');
+  assert.ok(invitation >= 0 && invitation < partner);
+  assert.ok(partner < credentials && credentials < branding);
+  assert.ok(login.includes("WELCOME BACK"));
+  assert.ok(login.includes('className="auth-credentials-card"'));
   assert.ok(login.includes('className="auth-signin-form"'));
   assert.ok(login.includes("Continue with Google"));
   assert.ok(login.includes("forgot-password?schoolId="));
-  assert.ok(css.includes(".auth-join-panel"));
-  assert.ok(css.includes(".auth-credentials-card"));
+  assert.ok(css.includes("grid-template-columns: minmax(0, 1fr) minmax(0, .94fr) minmax(0, 1.12fr)"));
+  assert.ok(css.includes(".auth-shell--three-column .auth-art"));
+  assert.ok(css.includes("@media (max-width: 1023px)"));
+  assert.ok(css.includes("grid-template-columns: minmax(0, 1fr)"));
+  assert.ok(sponsor.includes('alt="BahaySuite"'));
+  assert.ok(sponsor.includes("bahaysuite-logo.png"));
+  assert.ok(sponsor.includes("Explore BahaySuite"));
 });
 
-test("public split-screen authentication layout stacks below 1024px and remains visible on mobile", () => {
-  const css = read("src/app/public-pages.css");
-  assert.match(css, /\.auth-shell\s*\{[^}]*grid-template-columns: minmax\(0, 1fr\) minmax\(0, 1fr\)/s);
-  assert.match(css, /@media \(max-width: 1023px\)[\s\S]*?\.auth-shell\s*\{[^}]*grid-template-columns: minmax\(0, 1fr\)/s);
-  assert.match(css, /@media \(max-width: 1023px\)[\s\S]*?\.auth-art\s*\{[^}]*min-height: 300px/s);
-  assert.match(css, /@media \(max-width: 620px\)[\s\S]*?\.auth-panel\s*\{[^}]*padding:/s);
+test("login authentication, invitation, and query-parameter handlers remain in place", () => {
+  const login = read("src/app/login/page.tsx");
+  assert.ok(login.includes('fetch("/api/auth/class-invitation/join"'));
+  assert.ok(login.includes('fetch("/api/auth/login"'));
+  assert.ok(login.includes('new URL("/api/auth/google"'));
+  assert.ok(login.includes('params.get("schoolId")'));
+  assert.ok(login.includes('params.get("studentNumber")'));
+  assert.ok(login.includes("/forgot-password?schoolId="));
 });
 
 test("the landing page ad unit is opt-in and requires a numeric ad-slot ID", () => {
@@ -116,7 +126,7 @@ test("the landing page ad unit is opt-in and requires a numeric ad-slot ID", () 
 
 test("the UI regression tests run as part of build and the standard test suite", () => {
   const pkg = JSON.parse(read("package.json"));
-  assert.equal(pkg.version, "0.30.0-beta.1");
+  assert.equal(pkg.version, "0.30.0-beta.2");
   assert.ok(pkg.scripts.build.includes("npm run test:ui-layout"));
   assert.ok(pkg.scripts.test.includes("npm run test:ui-layout"));
   assert.equal(pkg.scripts["test:ui-layout"], "node --test tests/saga-ui-layout.test.cjs");
