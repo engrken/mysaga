@@ -101,8 +101,12 @@ export default function LandingPage({ showLandingAd = false }: { showLandingAd?:
         <div className="saga-school-panel saga-hero-school">
           <label className="form-label" htmlFor="landing-school">School</label>
           <SchoolSelect id="landing-school" value={schoolId} onChange={chooseSchool} />
+          <p className="saga-school-help">
+            Choose the school where your SAGA account is registered. Your selection will carry
+            through to sign in or account creation.
+          </p>
           {schoolName && (
-            <small className="saga-selected-school">Selected school: {schoolName}</small>
+            <small className="saga-selected-school">School selected: {schoolName}</small>
           )}
           <div className="saga-start-actions">
             <Link className="btn btn-primary" href={signIn}>Sign in</Link>
