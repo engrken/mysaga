@@ -143,10 +143,15 @@ export async function POST(request: Request, { params }: Context) {
       await tx.passwordResetToken.create({
         data: { userId, tokenHash, expiresAt: new Date(now.getTime() + 24 * 60 * 60 * 1000) }
       });
-      const linked = await tx.enrollment.updateMany({
-        where: { studentNumber: directory.studentNumber, studentUserId: null, subject: { schoolId } },
-        data: { studentUserId: userId }
-      });
+      const linked = await tx.$executeRaw`
+        UPDATE "Enrollment" e
+        SET "studentUserId" = ${userId}
+        FROM "Subject" s
+        WHERE e."subjectId" = s."id"
+          AND s."schoolId" = ${schoolId}
+          AND e."studentUserId" IS NULL
+          AND upper(btrim(e."studentNumber")) = upper(btrim(${directory.studentNumber}))
+      `;
       await tx.auditEvent.create({
         data: {
           actorId: manager.id,
