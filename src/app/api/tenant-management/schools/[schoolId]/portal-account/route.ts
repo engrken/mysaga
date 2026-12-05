@@ -69,12 +69,15 @@ export async function POST(request: Request, { params }: Context) {
         FOR UPDATE
       `;
       if (!directory) throw new Error("STUDENT_DIRECTORY_NOT_FOUND");
+      if (directory.updatedAt.getTime() !== new Date(parsed.data.updatedAt).getTime()) {
+        throw new Error("DIRECTORY_CHANGED");
+      }
 
       const existing = await tx.user.findFirst({
         where: { schoolId, role: "STUDENT", studentNumber: directory.studentNumber },
         select: {
           id: true, email: true, emailVerifiedAt: true, emailIdentityChangedAt: true,
-          privacyNoticeAcceptedAt: true, termsAcceptedAt: true, updatedAt: true
+          privacyNoticeAcceptedAt: true, termsAcceptedAt: true, termsOfServiceVersion: true
         }
       });
 
@@ -85,7 +88,8 @@ export async function POST(request: Request, { params }: Context) {
         const pendingActivation = existing.emailVerifiedAt === null
           && existing.emailIdentityChangedAt !== null
           && existing.privacyNoticeAcceptedAt === null
-          && existing.termsAcceptedAt === null;
+          && existing.termsAcceptedAt === null
+          && existing.termsOfServiceVersion === "PENDING_STUDENT_ACTIVATION";
         if (!pendingActivation) throw new Error("ACCOUNT_ALREADY_EXISTS");
         if (existing.email.toLowerCase() !== normalizedEmail) throw new Error("DIRECTORY_EMAIL_CHANGED");
 
@@ -107,9 +111,6 @@ export async function POST(request: Request, { params }: Context) {
         userId = existing.id;
         resentActivation = true;
       } else {
-        if (directory.updatedAt.getTime() !== new Date(parsed.data.updatedAt).getTime()) {
-          throw new Error("DIRECTORY_CHANGED");
-        }
         const emailOwner = await tx.user.findFirst({
           where: { schoolId, email: { equals: normalizedEmail, mode: "insensitive" } },
           select: { id: true }
@@ -131,7 +132,7 @@ export async function POST(request: Request, { params }: Context) {
             section: directory.section ?? "A",
             privacyNoticeAcceptedAt: null,
             termsAcceptedAt: null,
-            termsOfServiceVersion: null
+            termsOfServiceVersion: "PENDING_STUDENT_ACTIVATION"
           },
           select: { id: true }
         });
