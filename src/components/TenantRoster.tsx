@@ -311,7 +311,7 @@ export default function TenantRoster({ school, schools, roster, managerName, man
                         aria-label={entry.status === "CLASS_ONLY" ? `Register ${entry.fullName}` : `Edit ${entry.fullName}`} title={entry.status === "CLASS_ONLY" ? "Register in Student Directory" : "Edit student record"} aria-expanded={editing?.key === entry.key}
                         disabled={saving} onClick={() => beginEdit(entry)}>{entry.status === "CLASS_ONLY" ? "Register" : "Edit"}</button>}
                       {isStudentRoster && entry.status === "UNVERIFIED" && !entry.pendingActivation && !entry.restoredRequiresOtp && <button type="button" className="btn btn-sm btn-outline-success roster-action-btn"
-                        aria-label={`Verify ${entry.fullName} manually`} title="Manually verify student" aria-expanded={verifying?.key === entry.key}
+                        aria-label={`Verify ${entry.fullName} manually`} title="Verify manually" aria-expanded={verifying?.key === entry.key}
                         disabled={saving} onClick={() => beginManualVerification(entry)}>Verify</button>}
                       {isStudentRoster && entry.studentNumber && <StudentSchoolRemovalAction endpoint={`/api/tenant-management/schools/${encodeURIComponent(school.id)}/student-removals`} entry={entry} onChanged={() => setRevision(value => value + 1)} />}
                     </div>}</td>
