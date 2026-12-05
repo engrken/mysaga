@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.36.0-beta.1",
+    "date": "2026-12-05",
+    "kind": "feature",
+    "deploymentBuildId": null,
+    "changes": [
+      "Added a preview-first bulk CSV import for the tenant Student Directory, including a downloadable template, row validation, duplicate detection, and manager-password confirmation.",
+      "Imported only official directory records; existing accounts, directory entries, archived students, classes, scores, and academic history are preserved, and portal accounts are not automatically created.",
+      "Consolidated role-aware mobile bottom navigation for Teacher and Student portals with safe-area spacing, More drawer integration, and mobile footer clearance."
+    ]
+  },
+  {
     "version": "0.35.0-beta.1",
     "date": "2026-12-05",
     "kind": "feature",
