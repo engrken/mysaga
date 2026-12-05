@@ -1,5 +1,17 @@
 [
   {
+    "version": "0.30.0-beta.5",
+    "date": "2026-12-05",
+    "kind": "improvement",
+    "deploymentBuildId": null,
+    "changes": [
+      "Reordered the login page top row into three equal cards: sign-in, class invitation, and BahaySuite sponsored partner.",
+      "Kept the SAGA identity and 'Your progress, in one place' content in a separate full-width dark hero banner below the cards.",
+      "Changed the three-column breakpoint to 768px, with natural one-column stacking on smaller screens while retaining the viewport-fitted desktop presentation.",
+      "Preserved all existing email/Student ID sign-in, Google OAuth, password reset, and class-invitation verification behavior."
+    ]
+  },
+  {
     "version": "0.30.0-beta.4",
     "date": "2026-12-05",
     "kind": "fix",
