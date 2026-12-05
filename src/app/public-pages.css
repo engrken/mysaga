@@ -861,19 +861,25 @@
 
 /* Login UI/UX refinement: balanced 12-column cards with a clear hierarchy. */
 .auth-shell.auth-shell--three-column {
+  align-items: center;
+  width: 100%;
   background: #f8fafc;
 }
 
 .auth-shell--three-column .auth-panel {
+  width: 100%;
+  max-width: 1280px;
   min-width: 0;
+  box-sizing: border-box;
 }
 
 .auth-shell--three-column .auth-form-wrap {
   display: grid;
-  grid-template-columns: repeat(12, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-areas: none;
   gap: clamp(14px, 1.5vw, 22px);
   align-items: stretch;
-  width: min(100%, 1580px);
+  width: min(100%, 1240px);
 }
 
 .auth-shell--three-column .auth-join-panel,
@@ -885,7 +891,8 @@
 }
 
 .auth-shell--three-column .auth-join-panel {
-  grid-column: span 3;
+  grid-column: 2;
+  grid-row: 1;
   justify-content: space-between;
   padding: clamp(20px, 2vw, 26px) !important;
   border: 1px solid #dbeafe !important;
@@ -1033,7 +1040,8 @@
 }
 
 .auth-shell--three-column .auth-sponsor-placement {
-  grid-column: span 4;
+  grid-column: 3;
+  grid-row: 1;
   display: flex;
   margin: 0 !important;
 }
@@ -1157,7 +1165,8 @@
 }
 
 .auth-shell--three-column .auth-login-column {
-  grid-column: span 5;
+  grid-column: 1;
+  grid-row: 1;
   display: flex;
   flex-direction: column;
   gap: 9px;
@@ -1360,9 +1369,9 @@
 
 .auth-shell--three-column .auth-art.auth-art--banner {
   flex: 0 0 clamp(156px, 21vh, 188px);
-  width: auto;
+  width: min(calc(100% - 44px), 1236px);
   min-height: 0;
-  margin: 0 clamp(14px, 2vw, 28px) clamp(12px, 1.8vh, 18px);
+  margin: 0 auto clamp(12px, 1.8vh, 18px);
   padding: clamp(22px, 3vh, 32px) clamp(22px, 4vw, 58px);
   border: 1px solid rgba(148, 163, 184, .17);
   border-radius: 22px;
@@ -1422,7 +1431,7 @@
   outline-offset: 2px;
 }
 
-@media (min-width: 1024px) {
+@media (min-width: 768px) {
   .auth-shell.auth-shell--three-column {
     height: 100vh;
     height: 100svh;
@@ -1500,7 +1509,7 @@
   }
 }
 
-@media (min-width: 1024px) and (max-height: 700px) {
+@media (min-width: 768px) and (max-height: 700px) {
   .auth-shell--three-column .auth-art.auth-art--banner {
     flex-basis: 136px;
     padding-top: 14px;
@@ -1561,7 +1570,7 @@
   }
 }
 
-@media (max-width: 1023px) {
+@media (max-width: 767px) {
   .auth-shell.auth-shell--three-column {
     height: auto;
     min-height: 100vh;
@@ -1690,5 +1699,163 @@
   .auth-shell--three-column .auth-sponsor-cta:hover,
   .auth-shell--three-column .auth-join-submit:hover {
     transform: none;
+  }
+}
+
+
+/* Three-card row order: Sign in, Join a Class, BahaySuite. */
+@media (min-width: 768px) {
+  .auth-shell--three-column .auth-login-column,
+  .auth-shell--three-column .auth-join-panel,
+  .auth-shell--three-column .auth-sponsor-placement {
+    grid-row: 1;
+  }
+
+  .auth-shell--three-column .auth-login-column {
+    grid-column: 1;
+  }
+
+  .auth-shell--three-column .auth-join-panel {
+    grid-column: 2;
+  }
+
+  .auth-shell--three-column .auth-sponsor-placement {
+    grid-column: 3;
+  }
+
+  .auth-shell--three-column .auth-sponsor-features {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+  }
+}
+
+@media (min-width: 768px) and (max-width: 1023px) {
+  .auth-shell--three-column > .auth-panel {
+    padding: 10px 14px 12px;
+  }
+
+  .auth-shell--three-column .auth-form-wrap {
+    gap: 10px;
+  }
+
+  .auth-shell--three-column .auth-join-panel,
+  .auth-shell--three-column .auth-sponsor-card,
+  .auth-shell--three-column .auth-credentials-card {
+    padding: 13px !important;
+  }
+
+  .auth-shell--three-column .auth-join-heading {
+    gap: 8px;
+    margin-bottom: 9px;
+  }
+
+  .auth-shell--three-column .auth-join-icon {
+    flex-basis: 32px;
+    width: 32px;
+    height: 32px;
+  }
+
+  .auth-shell--three-column .auth-join-heading .eyebrow,
+  .auth-shell--three-column .auth-sponsor-kicker,
+  .auth-shell--three-column .auth-top-notice .eyebrow {
+    font-size: .58rem;
+  }
+
+  .auth-shell--three-column .auth-join-panel h3 {
+    font-size: .88rem;
+  }
+
+  .auth-shell--three-column .auth-join-description,
+  .auth-shell--three-column .auth-sponsor-description {
+    font-size: .66rem !important;
+    line-height: 1.42;
+  }
+
+  .auth-shell--three-column .auth-join-panel .form-control,
+  .auth-shell--three-column .auth-credentials-card .form-control,
+  .auth-shell--three-column .auth-credentials-card .form-select {
+    height: 38px;
+    min-height: 38px;
+    padding: 6px 8px;
+    font-size: .7rem;
+  }
+
+  .auth-shell--three-column .auth-join-panel .form-label,
+  .auth-shell--three-column .auth-credentials-card .form-label {
+    font-size: .64rem;
+  }
+
+  .auth-shell--three-column .auth-join-submit,
+  .auth-shell--three-column .google-signin-button,
+  .auth-shell--three-column .auth-signin-submit {
+    min-height: 36px;
+    height: 36px;
+    font-size: .68rem;
+  }
+
+  .auth-shell--three-column .auth-sponsor-logo-wrap {
+    min-height: 52px;
+    padding: 8px;
+    margin-bottom: 9px;
+  }
+
+  .auth-shell--three-column .auth-sponsor-logo-wrap img {
+    max-height: 34px;
+  }
+
+  .auth-shell--three-column .auth-sponsor-subtitle {
+    font-size: .78rem !important;
+  }
+
+  .auth-shell--three-column .auth-sponsor-features li {
+    padding-left: 15px;
+    font-size: .63rem;
+  }
+
+  .auth-shell--three-column .auth-credentials-card h2 {
+    font-size: 1.03rem;
+  }
+
+  .auth-shell--three-column .auth-credentials-copy,
+  .auth-shell--three-column .auth-welcome-copy {
+    font-size: .64rem;
+  }
+
+  .auth-shell--three-column .auth-signin-divider {
+    gap: 6px;
+    font-size: .54rem;
+  }
+
+  .auth-shell--three-column .auth-credentials-card .role-switch button {
+    min-height: 29px;
+    font-size: .66rem;
+  }
+
+  .auth-shell--three-column .auth-bottom {
+    font-size: .64rem;
+  }
+
+  .auth-shell--three-column .auth-art.auth-art--banner {
+    flex-basis: 136px;
+    padding: 18px 24px;
+  }
+
+  .auth-shell--three-column .auth-brand-message h1 {
+    font-size: 2rem;
+  }
+}
+
+@media (max-width: 767px) {
+  .auth-shell.auth-shell--three-column {
+    align-items: stretch;
+  }
+
+  .auth-shell--three-column .auth-panel {
+    max-width: none;
+  }
+
+  .auth-shell--three-column .auth-art.auth-art--banner {
+    width: calc(100% - 36px);
   }
 }
