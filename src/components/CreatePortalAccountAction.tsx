@@ -104,7 +104,7 @@ export default function CreatePortalAccountAction({
               required
             />
             <span className="form-check-label small">
-              I confirm that {fullName}'s identity, student number, and email address match official school records.
+              I confirm that {fullName}&apos;s identity, student number, and email address match official school records.
             </span>
           </label>
           <div className="d-flex flex-wrap gap-2">
