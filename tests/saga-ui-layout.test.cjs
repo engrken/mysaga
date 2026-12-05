@@ -68,10 +68,13 @@ test("student Edit Student fields use the responsive grid, explicit spans and ov
   }
   const middleNameStart = roster.indexOf('id="roster-edit-middle-name"');
   const middleNameInput = roster.slice(middleNameStart, roster.indexOf("/>", middleNameStart));
-  assert.doesNotMatch(middleNameInput, /\\brequired\\b/);
+  assert.ok(!middleNameInput.includes("required"), "Middle Name must remain optional.");
   assert.ok(roster.includes("middleName: editMiddleName.trim() || null"));
+  assert.ok(roster.includes("value={editFirstName} maxLength={120} required"));
+  assert.ok(roster.includes("value={editLastName} maxLength={120} required"));
   const api = read("src/app/api/tenant-management/schools/[schoolId]/[roster]/route.ts");
   assert.ok(api.includes("firstName: z.string().trim().min(1).max(120).optional()"));
+  assert.ok(api.includes(String.raw`split(/\s+/)`), "Legacy full-name parsing must split on whitespace.");
   assert.ok(api.includes("...(nameData ?? {})"));
   assert.ok(css.includes("grid-template-columns: repeat(2, minmax(0, 1fr))"));
   assert.ok(css.includes("grid-template-columns: repeat(6, minmax(0, 1fr))"));
