@@ -277,7 +277,7 @@ export default function TenantRoster({ school, schools, roster, managerName, man
           : listError ? null
           : entries.length === 0 ? <p className="mb-0 py-3 text-secondary">No {roster} match these filters.</p>
           : <div className="table-responsive">
-            <table className="table align-middle mb-0">
+            <table className="table align-middle mb-0 roster-data-table">
               <thead><tr>{isStudentRoster ? <><th scope="col">Last Name</th><th scope="col">First Name</th><th scope="col">Middle Name</th></> : <th scope="col">Name</th>}{isStudentRoster && <th scope="col">Student ID</th>}<th scope="col">Program / Year / Section</th><th scope="col">Email</th><th scope="col">Verification</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
               <tbody>{entries.map(entry => (
                 <Fragment key={entry.key}>
@@ -285,44 +285,34 @@ export default function TenantRoster({ school, schools, roster, managerName, man
                     <th scope="row">{isStudentRoster ? entry.lastName || "—" : entry.fullName}</th>
                     {isStudentRoster && <><td>{entry.firstName || "—"}</td><td>{entry.middleName || "—"}</td><td className="text-nowrap">{entry.studentNumber || "—"}</td></>}
                     <td>{isStudentRoster ? [entry.courseProgram, entry.yearLevel, entry.section || "A"].filter(Boolean).join(" · ") : "—"}</td><td className="text-break">{entry.email || "—"}</td>
-                    <td>
-                      <div className="d-flex flex-column align-items-start gap-1">
-                        <span className={`badge ${entry.status === "VERIFIED" ? "text-bg-success" : entry.status === "UNVERIFIED" ? "text-bg-warning" : entry.status === "ARCHIVED" ? "text-bg-danger" : "text-bg-secondary"}`}>{statusLabels[entry.status]}</span>
+                    <td className="roster-status-cell">
+                      <div className="roster-status-stack">
+                        <span className={`badge roster-status-badge ${entry.status === "VERIFIED" ? "text-bg-success" : entry.status === "UNVERIFIED" ? "text-bg-warning" : entry.status === "ARCHIVED" ? "text-bg-danger" : "text-bg-secondary"}`}>{statusLabels[entry.status]}</span>
                         {entry.status === "ARCHIVED" && entry.removalReason && <span className="small text-secondary">Reason: {entry.removalReason.replaceAll("_", " ").toLowerCase()}</span>}
                         {entry.restoredRequiresOtp && <span className="small text-warning-emphasis">Email OTP required after restoration</span>}
-                        {isStudentRoster && entry.status === "NO_ACCOUNT" && entry.studentNumber && entry.email && (
-                          <CreatePortalAccountAction
-                            key={entry.key}
-                            schoolId={school.id}
-                            studentNumber={entry.studentNumber}
-                            updatedAt={entry.directoryUpdatedAt ?? entry.updatedAt}
-                            fullName={entry.fullName}
-                            email={entry.email}
-                            mode="create"
-                            onChanged={() => setRevision(value => value + 1)}
-                          />
-                        )}
-                        {isStudentRoster && entry.pendingActivation && entry.studentNumber && entry.email && (
-                          <CreatePortalAccountAction
-                            key={entry.key}
-                            schoolId={school.id}
-                            studentNumber={entry.studentNumber}
-                            updatedAt={entry.directoryUpdatedAt ?? entry.updatedAt}
-                            fullName={entry.fullName}
-                            email={entry.email}
-                            mode="resend"
-                            onChanged={() => setRevision(value => value + 1)}
-                          />
-                        )}
                       </div>
                     </td>
-                    <td>{entry.protected ? <span className="small text-secondary text-nowrap">Tenant manager</span> : <div className="d-flex flex-wrap gap-1">
-                      {entry.status !== "ARCHIVED" && (entry.updatedAt || entry.status === "CLASS_ONLY") && <button type="button" className="btn btn-sm btn-outline-primary"
-                        aria-label={entry.status === "CLASS_ONLY" ? `Register ${entry.fullName}` : `Edit ${entry.fullName}`} aria-expanded={editing?.key === entry.key}
+                    <td className="roster-actions-cell">{entry.protected ? <span className="small text-secondary text-nowrap">Tenant manager</span> : <div className="roster-row-actions">
+                      {isStudentRoster && entry.status === "NO_ACCOUNT" && entry.studentNumber && entry.email && (
+                        <CreatePortalAccountAction
+                          key={entry.key} schoolId={school.id} studentNumber={entry.studentNumber}
+                          updatedAt={entry.directoryUpdatedAt ?? entry.updatedAt} fullName={entry.fullName} email={entry.email}
+                          mode="create" onChanged={() => setRevision(value => value + 1)}
+                        />
+                      )}
+                      {isStudentRoster && entry.pendingActivation && entry.studentNumber && entry.email && (
+                        <CreatePortalAccountAction
+                          key={entry.key} schoolId={school.id} studentNumber={entry.studentNumber}
+                          updatedAt={entry.directoryUpdatedAt ?? entry.updatedAt} fullName={entry.fullName} email={entry.email}
+                          mode="resend" onChanged={() => setRevision(value => value + 1)}
+                        />
+                      )}
+                      {entry.status !== "ARCHIVED" && (entry.updatedAt || entry.status === "CLASS_ONLY") && <button type="button" className="btn btn-sm btn-outline-primary roster-action-btn"
+                        aria-label={entry.status === "CLASS_ONLY" ? `Register ${entry.fullName}` : `Edit ${entry.fullName}`} title={entry.status === "CLASS_ONLY" ? "Register in Student Directory" : "Edit student record"} aria-expanded={editing?.key === entry.key}
                         disabled={saving} onClick={() => beginEdit(entry)}>{entry.status === "CLASS_ONLY" ? "Register" : "Edit"}</button>}
-                      {isStudentRoster && entry.status === "UNVERIFIED" && !entry.pendingActivation && !entry.restoredRequiresOtp && <button type="button" className="btn btn-sm btn-outline-success"
-                        aria-label={`Verify ${entry.fullName} manually`} aria-expanded={verifying?.key === entry.key}
-                        disabled={saving} onClick={() => beginManualVerification(entry)}>Verify manually</button>}
+                      {isStudentRoster && entry.status === "UNVERIFIED" && !entry.pendingActivation && !entry.restoredRequiresOtp && <button type="button" className="btn btn-sm btn-outline-success roster-action-btn"
+                        aria-label={`Verify ${entry.fullName} manually`} title="Manually verify student" aria-expanded={verifying?.key === entry.key}
+                        disabled={saving} onClick={() => beginManualVerification(entry)}>Verify</button>}
                       {isStudentRoster && entry.studentNumber && <StudentSchoolRemovalAction endpoint={`/api/tenant-management/schools/${encodeURIComponent(school.id)}/student-removals`} entry={entry} onChanged={() => setRevision(value => value + 1)} />}
                     </div>}</td>
                   </tr>

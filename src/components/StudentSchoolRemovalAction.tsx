@@ -20,10 +20,10 @@ export default function StudentSchoolRemovalAction({endpoint,entry,onChanged}:{e
     } catch(reason){setError(reason instanceof Error?reason.message:"The student record could not be updated.");}
     finally{setBusy(false);}
   }
-  return <div className="d-flex flex-column align-items-start gap-1">
-    <button type="button" className={archived?"btn btn-sm btn-outline-success":"btn btn-sm btn-outline-danger"} aria-expanded={open} disabled={busy} onClick={()=>{setOpen(v=>!v);setError("");setSuccess("");}}>{archived?"Restore student":"Remove from School"}</button>
+  return <div className="roster-action-control roster-remove-control">
+    <button type="button" className={archived?"btn btn-sm btn-outline-success roster-action-btn":"btn btn-sm btn-outline-danger roster-action-btn"} aria-label={archived?"Restore student: "+entry.fullName:"Remove from School: "+entry.fullName} title={archived?"Restore student to school":"Remove student from school"} aria-expanded={open} disabled={busy} onClick={()=>{setOpen(v=>!v);setError("");setSuccess("");}}>{archived?"Restore":"Remove"}</button>
     {success&&<span className="small text-success">{success}</span>}{error&&!open&&<span className="small text-danger">{error}</span>}
-    {open&&<form onSubmit={submit} className="border rounded p-3 mt-1 w-100" style={{minWidth:"min(280px, 75vw)"}}>
+    {open&&<form onSubmit={submit} className="border rounded p-3 mt-1 roster-action-form roster-removal-form">
       <h3 className="h6 fw-semibold">{archived?"Restore student to school":"Remove student from school"}</h3>
       <p className="small text-secondary mb-2">{archived?"Restoring returns the student to the active roster. A linked portal account will require fresh email OTP verification.":"This removes the student from the active school roster and disables their portal account. It does not permanently delete the account or academic history."}</p>
       {!archived&&<>

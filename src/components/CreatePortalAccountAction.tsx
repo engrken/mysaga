@@ -63,20 +63,22 @@ export default function CreatePortalAccountAction({
   }
 
   return (
-    <div className="d-inline-flex flex-column align-items-start gap-1">
+    <div className="roster-action-control roster-create-account-control">
       <button
         type="button"
-        className={"btn btn-sm " + (actionMode === "create" ? "btn-outline-primary" : "btn-outline-secondary")}
+        className={"btn btn-sm roster-action-btn " + (actionMode === "create" ? "btn-outline-primary" : "btn-outline-secondary")}
+        aria-label={actionMode === "create" ? "Create Portal Account for " + fullName : "Resend activation for " + fullName}
+        title={actionMode === "create" ? "Create a portal account and send an activation link" : "Resend the activation link"}
         aria-expanded={expanded}
         onClick={() => { setExpanded(value => !value); setError(""); }}
         disabled={busy}
       >
-        {actionMode === "create" ? "Create Portal Account" : "Resend activation"}
+        {actionMode === "create" ? "Create account" : "Resend link"}
       </button>
       {message && <span className="small text-success" role="status">{message}</span>}
       {error && <span className="small text-danger" role="alert">{error}</span>}
       {expanded && (
-        <form onSubmit={submit} className="border rounded-3 p-3 mt-1 bg-body-tertiary" style={{ minWidth: "min(320px, 75vw)", maxWidth: 380 }}>
+        <form onSubmit={submit} className="border rounded-3 p-3 mt-1 bg-body-tertiary roster-action-form roster-create-account-form">
           <p className="small mb-2">
             SAGA will email a one-time activation link to <strong>{email}</strong>. The student will set their own password and accept the Privacy Notice and Terms of Service before signing in.
           </p>

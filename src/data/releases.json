@@ -1,5 +1,17 @@
 [
   {
+    "version": "0.37.0-beta.2",
+    "date": "2026-12-05",
+    "kind": "improvement",
+    "deploymentBuildId": null,
+    "changes": [
+      "Refined the Student Directory and School Administration request-review cards with tighter hierarchy, clearer student details, compact approve/reject controls, and responsive stacking.",
+      "Consolidated Student Roster actions into one compact action group, shortened visible action labels, and retained full accessible names, keyboard focus states, and existing confirmation flows.",
+      "Moved Create Portal Account and activation resend controls beside the other row actions to reduce visual clutter beneath the verification status.",
+      "Preserved all school permissions, API calls, student-record protections, and confirmation requirements; no database schema or dependency change."
+    ]
+  },
+  {
     "version": "0.37.0-beta.1",
     "date": "2026-12-05",
     "kind": "feature",

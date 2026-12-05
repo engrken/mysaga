@@ -94,6 +94,38 @@ test("student roster filters use aligned labels, 40px controls and a blue keyboa
   assert.match(css, /data-bs-theme="dark"[\s\S]*?color: #cbd5e1/);
 });
 
+
+test("student roster row actions and School Administration requests use compact responsive controls", () => {
+  const roster = read("src/components/TenantRoster.tsx");
+  const requests = read("src/components/StudentDirectoryRequestPanel.tsx");
+  const createAccount = read("src/components/CreatePortalAccountAction.tsx");
+  const removal = read("src/components/StudentSchoolRemovalAction.tsx");
+  const css = read("src/app/ui-refactor.css");
+
+  assert.ok(roster.includes("roster-data-table"));
+  assert.ok(roster.includes("roster-status-stack"));
+  assert.ok(roster.includes("roster-row-actions"));
+  assert.ok(roster.includes("roster-actions-cell"));
+
+  assert.ok(requests.includes("student-directory-requests-panel"));
+  assert.ok(requests.includes("student-directory-request-card"));
+  assert.ok(requests.includes("student-directory-request-actions"));
+  assert.ok(requests.includes("Approve request for "));
+  assert.ok(requests.includes("Reject request for "));
+
+  assert.ok(createAccount.includes('"Create Portal Account for " + fullName'));
+  assert.ok(createAccount.includes('"Create account"'));
+  assert.ok(removal.includes('"Remove from School: "+entry.fullName'));
+  assert.ok(removal.includes('archived?"Restore":"Remove"'));
+
+  assert.match(css, /\.roster-action-btn\s*\{[^}]*min-height: 29px/s);
+  assert.match(css, /\.roster-row-actions\s*\{[^}]*flex-wrap: wrap/s);
+  assert.match(css, /\.student-directory-request-action\s*\{[^}]*min-height: 29px/s);
+  assert.match(css, /@media \(max-width: 520px\)[\s\S]*?\.student-directory-request-card\s*\{[^}]*flex-direction: column/s);
+  assert.match(css, /data-bs-theme="dark" \.student-directory-request-card/);
+  assert.ok(css.includes("prefers-reduced-motion: reduce"));
+});
+
 test("login page uses the dark navy split layout with invitation and partner cards on the left", () => {
   const login = read("src/app/login/page.tsx");
   const css = read("src/app/public-pages.css");
