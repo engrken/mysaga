@@ -16,6 +16,7 @@ export default function CreatePortalAccountAction({
   schoolId, studentNumber, updatedAt, fullName, email, mode, onChanged
 }: Props) {
   const [expanded, setExpanded] = useState(false);
+  const [actionMode, setActionMode] = useState(mode);
   const [password, setPassword] = useState("");
   const [confirmed, setConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -44,7 +45,7 @@ export default function CreatePortalAccountAction({
       );
       const data = await response.json();
       if (!response.ok) {
-        if (data.accountPending) onChanged();
+        if (data.accountPending) setActionMode("resend");
         throw new Error(data.error || "Could not create the student portal account.");
       }
       setPassword("");
@@ -65,12 +66,12 @@ export default function CreatePortalAccountAction({
     <div className="d-inline-flex flex-column align-items-start gap-1">
       <button
         type="button"
-        className={"btn btn-sm " + (mode === "create" ? "btn-outline-primary" : "btn-outline-secondary")}
+        className={"btn btn-sm " + (actionMode === "create" ? "btn-outline-primary" : "btn-outline-secondary")}
         aria-expanded={expanded}
         onClick={() => { setExpanded(value => !value); setError(""); }}
         disabled={busy}
       >
-        {mode === "create" ? "Create Portal Account" : "Resend activation"}
+        {actionMode === "create" ? "Create Portal Account" : "Resend activation"}
       </button>
       {message && <span className="small text-success" role="status">{message}</span>}
       {error && <span className="small text-danger" role="alert">{error}</span>}
@@ -106,7 +107,7 @@ export default function CreatePortalAccountAction({
           </label>
           <div className="d-flex flex-wrap gap-2">
             <button type="submit" className="btn btn-primary btn-sm" disabled={busy || !confirmed || !password}>
-              {busy ? "Sending…" : mode === "create" ? "Create and send activation" : "Resend activation link"}
+              {busy ? "Sending…" : actionMode === "create" ? "Create and send activation" : "Resend activation link"}
             </button>
             <button type="button" className="btn btn-outline-secondary btn-sm" disabled={busy} onClick={() => setExpanded(false)}>
               Cancel
