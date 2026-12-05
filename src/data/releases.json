@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.32.0-beta.2",
+    "date": "2026-12-05",
+    "kind": "fix",
+    "deploymentBuildId": null,
+    "changes": [
+      "Reduced desktop login-page spacing and corrected its viewport height budget so the sign-in card, class invitation, partner card, and SAGA branding fit more comfortably above the global footer while preserving responsive scrolling on smaller or short screens."
+    ]
+  },
+  {
     "version": "0.32.0-beta.1",
     "date": "2026-12-05",
     "kind": "feature",
