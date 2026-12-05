@@ -92,18 +92,32 @@ test("login page uses the requested three-column top row and a full-width SAGA b
   assert.ok(login.includes('className="auth-signin-form"'));
   assert.ok(login.includes("Continue with Google"));
   assert.ok(login.includes("forgot-password?schoolId="));
-  assert.ok(css.includes("grid-template-columns: minmax(0, 1fr) minmax(0, .94fr) minmax(0, 1.12fr)"));
+  assert.ok(css.includes("grid-template-columns: repeat(12, minmax(0, 1fr))"));
+  assert.ok(css.includes("grid-column: span 3;"));
+  assert.ok(css.includes("grid-column: span 4;"));
+  assert.ok(css.includes("grid-column: span 5;"));
   assert.ok(css.includes(".auth-shell--three-column .auth-art"));
   assert.ok(css.includes("@media (max-width: 1023px)"));
   assert.ok(css.includes("height: 100svh;"));
   assert.ok(css.includes("overflow: hidden;"));
   assert.ok(css.includes("@media (min-width: 1024px)"));
-  assert.ok(css.includes("flex: 0 0 clamp(155px, 22vh, 190px);"));
+  assert.ok(css.includes("overflow-y: auto;"));
+  assert.ok(css.includes("auth-join-submit"));
+  assert.ok(css.includes("auth-login-footer"));
+  assert.ok(css.includes(".auth-art.auth-art--banner"));
+  assert.ok(css.includes("border-radius: 22px;"));
+  assert.ok(css.includes("linear-gradient(105deg"));
   assert.ok(css.includes("@media (min-width: 1024px) and (max-height: 700px)"));
   assert.ok(css.includes("grid-template-columns: minmax(0, 1fr)"));
   assert.ok(sponsor.includes('alt="BahaySuite"'));
   assert.ok(sponsor.includes("bahaysuite-logo.png"));
   assert.ok(sponsor.includes("Explore BahaySuite"));
+  assert.ok(sponsor.includes("auth-sponsor-features"));
+  assert.ok(sponsor.includes("Bring booking calendars together"));
+  assert.ok(login.includes("auth-join-form-fields"));
+  assert.ok(login.includes("event.target.value.toUpperCase()"));
+  assert.ok(login.includes("auth-spinner"));
+  assert.ok(login.includes("viewBox=\"0 0 48 48\""));
 });
 
 test("login authentication, invitation, and query-parameter handlers remain in place", () => {
