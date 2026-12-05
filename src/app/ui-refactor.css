@@ -36,7 +36,7 @@
   width: 100%;
   min-width: 0;
 }
-.roster-edit-field--name {
+.roster-edit-field--name-part {
   grid-column: 1 / -1;
 }
 .roster-edit-field--single {
@@ -59,6 +59,9 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 1rem;
   }
+  .roster-edit-field--name-part {
+    grid-column: span 1;
+  }
   .roster-edit-field--wide {
     grid-column: span 2;
   }
@@ -66,6 +69,9 @@
 @media (min-width: 992px) {
   .roster-edit-grid {
     grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .roster-edit-field--name-part {
+    grid-column: span 2;
   }
   .roster-edit-field--wide {
     grid-column: span 2;

@@ -49,7 +49,9 @@ export default function TenantRoster({ school, schools, roster, managerName, man
   const [listError, setListError] = useState("");
   const [editing, setEditing] = useState<RosterEntry | null>(null);
   const [editEmail, setEditEmail] = useState("");
-  const [editName, setEditName] = useState("");
+  const [editFirstName, setEditFirstName] = useState("");
+  const [editMiddleName, setEditMiddleName] = useState("");
+  const [editLastName, setEditLastName] = useState("");
   const [editProgram, setEditProgram] = useState("");
   const [editYear, setEditYear] = useState("");
   const [editSection, setEditSection] = useState("A");
@@ -108,7 +110,9 @@ export default function TenantRoster({ school, schools, roster, managerName, man
   function beginEdit(entry: RosterEntry) {
     setEditing(entry);
     setEditEmail(entry.email ?? "");
-    setEditName(entry.fullName);
+    setEditFirstName(entry.firstName ?? "");
+    setEditMiddleName(entry.middleName ?? "");
+    setEditLastName(entry.lastName ?? "");
     setEditProgram(entry.courseProgram ?? "");
     setEditYear(entry.yearLevel ?? "");
     setEditSection(entry.section || "A");
@@ -122,7 +126,7 @@ export default function TenantRoster({ school, schools, roster, managerName, man
     if (!editing || saving) return;
     const fields = new FormData(event.currentTarget);
     const common = { email: editEmail, updatedAt: editing.updatedAt, currentPassword: fields.get("currentPassword") };
-    const details = { fullName: editName.trim(), courseProgram: editProgram.trim(), yearLevel: editYear.trim(), section: editSection.trim() || "A" };
+    const details = { firstName: editFirstName.trim(), middleName: editMiddleName.trim() || null, lastName: editLastName.trim(), courseProgram: editProgram.trim(), yearLevel: editYear.trim(), section: editSection.trim() || "A" };
     const payload = editing.accountId
       ? { ...common, ...(isStudentRoster ? details : {}), kind: "ACCOUNT", accountId: editing.accountId, verified }
       : { ...common, ...details, kind: editing.status === "CLASS_ONLY" ? "CLASS_ONLY" : "DIRECTORY", studentNumber: editing.studentNumber };
@@ -234,7 +238,18 @@ export default function TenantRoster({ school, schools, roster, managerName, man
                         <legend className="h6 fw-bold mb-3">Edit {entry.fullName}</legend>
                         <div className={isStudentRoster ? "roster-edit-grid" : "row g-3"}>
                           {isStudentRoster && <>
-                            <div className="roster-edit-field roster-edit-field--name"><label className="form-label" htmlFor="roster-edit-name">Student name</label><input id="roster-edit-name" className="form-control" value={editName} maxLength={200} required onChange={event => setEditName(event.target.value)} /></div>
+                            <div className="roster-edit-field roster-edit-field--name-part">
+                              <label className="form-label" htmlFor="roster-edit-first-name">First Name</label>
+                              <input id="roster-edit-first-name" className="form-control" value={editFirstName} maxLength={120} required onChange={event => setEditFirstName(event.target.value)} />
+                            </div>
+                            <div className="roster-edit-field roster-edit-field--name-part">
+                              <label className="form-label" htmlFor="roster-edit-middle-name">Middle Name <span className="text-secondary">(Optional)</span></label>
+                              <input id="roster-edit-middle-name" className="form-control" value={editMiddleName} maxLength={120} placeholder="Leave blank if none" onChange={event => setEditMiddleName(event.target.value)} />
+                            </div>
+                            <div className="roster-edit-field roster-edit-field--name-part">
+                              <label className="form-label" htmlFor="roster-edit-last-name">Last Name</label>
+                              <input id="roster-edit-last-name" className="form-control" value={editLastName} maxLength={120} required onChange={event => setEditLastName(event.target.value)} />
+                            </div>
                             <div className={isStudentRoster ? "roster-edit-field roster-edit-field--single" : "col-12 col-md"}><label className="form-label" htmlFor="roster-edit-program">Course / program</label><input id="roster-edit-program" className="form-control" list="saga-program-options" value={editProgram} maxLength={120} required placeholder="e.g. BS Information Technology" onChange={event => setEditProgram(event.target.value)} /><datalist id="saga-program-options">{[...new Set(entries.map(item => item.courseProgram).filter(Boolean))].map(value => <option key={value} value={value!} />)}</datalist></div>
                             <div className={isStudentRoster ? "roster-edit-field roster-edit-field--single" : "col-12 col-md-3"}><label className="form-label" htmlFor="roster-edit-year">Year level</label><input id="roster-edit-year" className="form-control" list="saga-year-options" value={editYear} maxLength={40} required placeholder="e.g. 1st Year" onChange={event => setEditYear(event.target.value)} /><datalist id="saga-year-options">{[...new Set(entries.map(item => item.yearLevel).filter(Boolean))].map(value => <option key={value} value={value!} />)}</datalist></div><div className={isStudentRoster ? "roster-edit-field roster-edit-field--single" : "col-12 col-md-3"}><label className="form-label" htmlFor="roster-edit-section">Section</label><input id="roster-edit-section" className="form-control" list="saga-section-options" value={editSection} maxLength={40} placeholder="A" onChange={event => setEditSection(event.target.value)} /><datalist id="saga-section-options">{[...new Set(entries.map(item => item.section || "A"))].map(value => <option key={value} value={value} />)}</datalist></div>
                           </>}

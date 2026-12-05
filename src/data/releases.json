@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.31.0-beta.1",
+    "date": "2026-12-05",
+    "kind": "feature",
+    "deploymentBuildId": null,
+    "changes": [
+      "Replaced the single Student Name field in tenant student editing with separate required First Name and Last Name fields and an optional Middle Name field.",
+      "Save structured name parts directly to Student Directory and synchronize generated full names to student portal accounts while preserving legacy API payload compatibility.",
+      "Applied responsive name-field layout and added regression checks for the editor and API storage behavior."
+    ]
+  },
+  {
     "version": "0.30.0-beta.6",
     "date": "2026-12-05",
     "kind": "improvement",
