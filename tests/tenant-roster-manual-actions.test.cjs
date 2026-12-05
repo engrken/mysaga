@@ -67,7 +67,8 @@ test("tenant managers can create a student portal account and send a secure acti
   assert.match(provisionRoute, /emailDeliveryConfigured/);
   assert.match(provisionRoute, /temporaryPasswordHash/);
   assert.match(provisionRoute, /emailIdentityChangedAt: now/);
-  assert.match(provisionRoute, /tx\.enrollment\.updateMany/);
+  assert.match(provisionRoute, /tx\.\$executeRaw/);
+  assert.match(provisionRoute, /upper\(btrim\(e\."studentNumber"\)\)/);
   assert.match(provisionRoute, /tx\.passwordResetToken\.create/);
   assert.match(provisionRoute, /created student portal account and issued activation link/);
   assert.match(provisionRoute, /24 \* 60 \* 60 \* 1000/);
