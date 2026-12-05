@@ -116,7 +116,7 @@ test("school-level student removal is reversible, audited, and preserves academi
 
 test("a manually verified student can sign in despite a stale pre-verification OTP challenge", () => {
   const login = read("src/app/api/auth/login/route.ts");
-  assert.match(login, /const requiresFreshEmailVerification = !user\.emailVerifiedAt \|\| manager;/);
+  assert.match(login, /const requiresFreshEmailVerification = !user\.emailVerifiedAt \|\| manager \|\| failedLoginThrottle\.attempts >= 10;/);
   assert.match(login, /if \(requiresFreshEmailVerification && Boolean\(challengeId\) !== Boolean\(code\)\)/);
   assert.match(login, /if \(requiresFreshEmailVerification\) \{/);
   assert.doesNotMatch(login, /!user\.emailVerifiedAt \|\| manager \|\| challengeId/);

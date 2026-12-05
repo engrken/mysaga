@@ -25,7 +25,7 @@ test("Student Directory import never creates portal accounts or overwrites exist
   assert.match(route, /FROM "StudentSchoolRemoval"/);
   assert.match(route, /upper\(btrim\("studentNumber"\)\)/);
   assert.match(route, /lower\(btrim\("email"\)\)/);
-  assert.match(route, /restoredAt: null/);
+  assert.match(route, /"restoredAt"\s+IS NULL/);
   assert.doesNotMatch(route, /user\.create|user\.upsert|enrollment\.delete|studentDirectory\.delete/);
   assert.match(component, /does not create portal accounts/);
   assert.match(component, /Existing records are skipped, never overwritten/);
