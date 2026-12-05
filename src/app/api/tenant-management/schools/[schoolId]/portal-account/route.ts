@@ -167,7 +167,7 @@ export async function POST(request: Request, { params }: Context) {
         email: normalizedEmail,
         fullName: directory.fullName,
         schoolName: school.name,
-        linkedEnrollments: linked.count,
+        linkedEnrollments: linked,
         resentActivation
       };
     });
