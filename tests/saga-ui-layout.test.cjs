@@ -146,6 +146,34 @@ test("login authentication, invitation, and query-parameter handlers remain in p
   assert.ok(login.includes("/forgot-password?schoolId="));
 });
 
+
+test("student registration hides the read-only directory name while retaining server-backed verification", () => {
+  const registration = read("src/app/register/page.tsx");
+  assert.ok(!registration.includes("studentOfficialName"));
+  assert.ok(!registration.includes("Official name (school directory)"));
+  assert.ok(!registration.includes("Your official name is retrieved from your school's Student Directory"));
+  assert.ok(!registration.includes("studentDirectoryName"));
+  assert.ok(registration.includes('fetch("/api/auth/student-registration-name"'));
+  assert.ok(registration.includes('typeof data?.fullName === "string" && data.fullName.trim()'));
+  assert.ok(registration.includes('studentDirectoryLookup === "matched"'));
+  assert.ok(registration.includes("Student Directory record verified."));
+  assert.ok(registration.includes("StudentDirectoryRequestForm"));
+});
+
+test("login form fields use consistent spacing and keep password recovery aligned with its label", () => {
+  const login = read("src/app/login/page.tsx");
+  const css = read("src/app/public-pages.css");
+  assert.ok(login.includes('className="auth-signin-title"'));
+  assert.ok(login.includes('className="auth-method-label"'));
+  assert.ok(login.includes('className="auth-password-label-row"'));
+  assert.ok(login.includes('className="auth-forgot-password"'));
+  assert.ok(!login.includes('className="text-end mt-2"'));
+  assert.ok(css.includes(".auth-shell--split-layout .auth-signin-form"));
+  assert.ok(css.includes("min-height: 48px;"));
+  assert.ok(css.includes(".auth-password-label-row"));
+  assert.ok(css.includes(".auth-directory-status--matched"));
+});
+
 test("the landing page ad unit is opt-in and requires a numeric ad-slot ID", () => {
   const landing = read("src/components/LandingPage.tsx");
   const ad = read("src/components/ads/LandingPageAdPlacement.tsx");
@@ -161,7 +189,7 @@ test("the landing page ad unit is opt-in and requires a numeric ad-slot ID", () 
 
 test("the UI regression tests run as part of build and the standard test suite", () => {
   const pkg = JSON.parse(read("package.json"));
-  assert.equal(pkg.version, "0.31.0-beta.1");
+  assert.equal(pkg.version, "0.31.0-beta.2");
   assert.ok(pkg.scripts.build.includes("npm run test:ui-layout"));
   assert.ok(pkg.scripts.test.includes("npm run test:ui-layout"));
   assert.equal(pkg.scripts["test:ui-layout"], "node --test tests/saga-ui-layout.test.cjs");
