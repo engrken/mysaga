@@ -159,13 +159,24 @@ export default function LoginPage() {
       <section className="auth-panel">
         <div className="auth-form-wrap">
           <div className="auth-join-panel">
-            <p className="eyebrow text-primary mb-1">JOIN A CLASS</p>
-            <h3>Have a class invitation code?</h3>
+            <div className="auth-join-heading">
+              <span className="auth-join-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M15.5 7.5a4 4 0 1 0-7.8 1.2L3 13.4V17h3v2h3v-2h2l2.1-2.1a4 4 0 0 0 2.4-7.4Z" />
+                  <circle cx="13" cy="7" r=".7" fill="currentColor" stroke="none" />
+                </svg>
+              </span>
+              <div className="auth-join-heading-copy">
+                <p className="eyebrow text-primary mb-1">JOIN A CLASS</p>
+                <h3>Have a class invitation code?</h3>
+              </div>
+            </div>
             <p className="auth-join-description">
               Enter the code and the email address registered with your school. Existing student
               accounts can join with an email verification code.
             </p>
-            <form onSubmit={submitClassInvitation}>
+            <form className="auth-join-form" onSubmit={submitClassInvitation}>
+              <div className="auth-join-form-fields">
               <label className="form-label" htmlFor="classInviteCode">Class invitation code</label>
               <input
                 className="form-control mb-3"
@@ -173,10 +184,12 @@ export default function LoginPage() {
                 name="classInviteCode"
                 type="text"
                 autoComplete="off"
-                placeholder="XXXX-XXXX-XXXX"
+                autoCapitalize="characters"
+                spellCheck={false}
+                placeholder="XXXX-XXXX-XXXX" style={{ textTransform: "uppercase" }}
                 value={joinCode}
                 onChange={event => {
-                  setJoinCode(event.target.value);
+                  setJoinCode(event.target.value.toUpperCase());
                   setJoinChallengeId("");
                   setJoinClassLabel("");
                   setJoinError("");
@@ -237,10 +250,14 @@ export default function LoginPage() {
               )}
 
               {joinError && <div className="alert alert-danger py-2 small" role="alert">{joinError}</div>}
+              </div>
               <button
-                className="btn btn-outline-primary w-100"
+                type="submit"
+                className="btn btn-outline-primary w-100 auth-join-submit"
                 disabled={joinBusy || joinCode.trim().length < 12 || joinEmail.trim().length < 5}
+                aria-busy={joinBusy}
               >
+                {joinBusy && <span className="auth-spinner" aria-hidden="true" />}
                 {joinBusy ? "Checking invitation…" : joinChallengeId ? "Verify and join class" : "Continue"}
               </button>
             </form>
@@ -303,7 +320,12 @@ export default function LoginPage() {
                   window.location.assign(target.toString());
                 }}
               >
-                <span className="google-g-mark" aria-hidden="true">G</span>
+                <svg className="google-g-mark" viewBox="0 0 48 48" aria-hidden="true" focusable="false">
+                  <path fill="#4285F4" d="M43.6 24.5c0-1.4-.1-2.8-.4-4.1H24v7.8h11a9.4 9.4 0 0 1-4.1 6.2v5.1h6.6c3.9-3.6 6.1-8.8 6.1-15Z" />
+                  <path fill="#34A853" d="M24 44c5.5 0 10.1-1.8 13.5-4.9l-6.6-5.1c-1.8 1.2-4.1 2-6.9 2-5.3 0-9.8-3.6-11.4-8.4H5.8v5.3A20 20 0 0 0 24 44Z" />
+                  <path fill="#FBBC05" d="M12.6 27.6a12 12 0 0 1 0-7.2v-5.3H5.8a20 20 0 0 0 0 17.8l6.8-5.3Z" />
+                  <path fill="#EA4335" d="M24 11.9c3 0 5.7 1 7.8 3.1l5.9-5.9C34.1 5.7 29.5 4 24 4A20 20 0 0 0 5.8 15.1l6.8 5.3c1.6-4.9 6.1-8.5 11.4-8.5Z" />
+                </svg>
                 Continue with Google
               </button>
 
@@ -427,27 +449,33 @@ export default function LoginPage() {
               )}
 
               <button
-                className="btn btn-primary btn-lg w-100 mt-4"
+                type="submit"
+                className="btn btn-primary btn-lg w-100 mt-4 auth-signin-submit"
                 disabled={busy || !schoolId || !validIdentity}
+                aria-busy={busy}
+                aria-live="polite"
               >
+                {busy && <span className="auth-spinner" aria-hidden="true" />}
                 {busy ? "Signing in…" : challengeId ? "Verify and sign in" : "Sign in"}
               </button>
             </form>
           </div>
 
-          <p className="auth-bottom auth-create-account">
-            New to the portal? <Link href={"/register?schoolId=" + encodeURIComponent(schoolId)}>Create an account</Link>
-          </p>
-          <p className="auth-bottom auth-quick-check">
-            Just checking a grade? <Link href={"/quick-check?schoolId=" + encodeURIComponent(schoolId)}>Use Quick Check</Link>
-          </p>
-          <p className="privacy-note">
-            Your academic record is visible only to you and authorized course teachers.
-          </p>
+          <div className="auth-login-footer">
+            <p className="auth-bottom auth-create-account">
+              New to the portal? <Link href={"/register?schoolId=" + encodeURIComponent(schoolId)}>Create an account</Link>
+            </p>
+            <p className="auth-bottom auth-quick-check">
+              Just checking a grade? <Link href={"/quick-check?schoolId=" + encodeURIComponent(schoolId)}>Use Quick Check</Link>
+            </p>
+            <p className="privacy-note">
+              Your academic record is visible only to you and authorized course teachers.
+            </p>
+          </div>
           </div>
         </div>
       </section>
-      <section className="auth-art" aria-label="About SAGA Portal">
+      <section className="auth-art auth-art--banner" aria-label="About SAGA Portal">
         <div className="auth-brand-lockup">
           <div className="brand-mark" aria-hidden="true">S</div>
           <div>
