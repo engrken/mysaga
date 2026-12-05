@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.30.0-beta.2",
+    "date": "2026-12-05",
+    "kind": "fix",
+    "changes": [
+      "Reorganized the login page into a three-column desktop row for class invitations, the BahaySuite sponsored partner, and account sign-in, with the SAGA brand message in a full-width lower row.",
+      "Added the official BahaySuite logo to its sponsored partner card and improved mobile stacking and focus visibility.",
+      "Refined the landing page school-selection guidance and added subtle, reduced-motion-aware interaction feedback without changing its established section layout."
+    ],
+    "deploymentBuildId": null
+  },
+  {
     "version": "0.30.0-beta.1",
     "date": "2026-12-05",
     "kind": "feature",
