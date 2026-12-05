@@ -122,7 +122,7 @@ test("student roster row actions and School Administration requests use compact 
   assert.match(css, /\.roster-row-actions\s*\{[^}]*flex-wrap: wrap/s);
   assert.match(css, /\.student-directory-request-action\s*\{[^}]*min-height: 29px/s);
   assert.match(css, /@media \(max-width: 520px\)[\s\S]*?\.student-directory-request-card\s*\{[^}]*flex-direction: column/s);
-  assert.match(css, /data-bs-theme="dark" \.student-directory-request-card/);
+  assert.match(css, /\.tenant-roster-page\[data-bs-theme="dark"\] \.student-directory-request-card/);
   assert.ok(css.includes("prefers-reduced-motion: reduce"));
 });
 
