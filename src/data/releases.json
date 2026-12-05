@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.31.0-beta.2",
+    "date": "2026-12-05",
+    "kind": "improvement",
+    "deploymentBuildId": null,
+    "changes": [
+      "Refined login form hierarchy and alignment with a unified sign-in heading, consistent school/credential controls, improved segmented switcher spacing, and password recovery aligned beside its label.",
+      "Removed the non-editable Official name display from student registration while retaining Student Directory lookup, eligibility checks, and concise live verification feedback."
+    ]
+  },
+  {
     "version": "0.31.0-beta.1",
     "date": "2026-12-05",
     "kind": "feature",
