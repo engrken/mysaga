@@ -9,6 +9,7 @@ import ChangeEmailForm from "./ChangeEmailForm";
 import RealDemoBanner from "./RealDemoBanner";
 import LoginAdPlacement from "./ads/LoginAdPlacement";
 import AccountMenu, { type AccountTheme } from "./AccountMenu";
+import MobileBottomNavigation from "./MobileBottomNavigation";
 import { saveSagaTheme } from "./ThemeSync";
 import GradeVisibilityManager from "./GradeVisibilityManager";
 import GradeContributionPanel from "./GradeContributionPanel";
@@ -3616,5 +3617,19 @@ export default function Portal({ user, initialPage = "overview", initialClassId 
       <OnboardingGuide role={teacher ? "TEACHER" : "STUDENT"} open={onboardingOpen} onClose={closeOnboarding} onOpenHelp={openHelpFromTour}/>
       <HelpCenter role={teacher ? "TEACHER" : "STUDENT"} open={helpOpen} initialTab={helpInitialTab} pageContext={tab === "classes" ? selectedTitle + " · " + classSection : tab === "simulator" ? "Student grade simulation" : tab === "profile" ? "Profile and account settings" : tab === "chats" ? "Class chats" : teacher ? "Teaching overview" : "Academic overview"} onClose={()=>setHelpOpen(false)} onStartTour={()=>{setHelpOpen(false);setOnboardingOpen(true);}}/>
       {(err || gradeHistoryError || activeStudentGradeError || notice) && <FeedbackDialog open={Boolean(err || gradeHistoryError || activeStudentGradeError || notice)} variant={err || gradeHistoryError || activeStudentGradeError ? "error" : "success"} title={err ? "This action needs attention" : gradeHistoryError ? "Grade history could not be loaded" : activeStudentGradeError ? "Assessment details could not be loaded" : "Changes saved successfully"} message={err || gradeHistoryError || activeStudentGradeError?.[1] || notice} onClose={() => { if (err) setErr(""); else if (gradeHistoryError) { setGradeHistoryError(""); setGradeHistoryRevision(value => value + 1); } else if (activeStudentGradeError) { setStudentGradeErrors(current => ({ ...current, [activeStudentGradeError[0]]: "" })); void ensureStudentGradeDetail(activeStudentGradeError[0]); } else setNotice(""); }} dismissLabel={gradeHistoryError ? "Retry grade history" : activeStudentGradeError ? "Retry loading details" : "Got it"} actionLabel={err && notificationTarget(err) ? "Review affected section" : undefined} onAction={err && notificationTarget(err) ? goToNotificationTarget : undefined} />}
+      <MobileBottomNavigation
+        isTeacher={teacher}
+        activePage={tab}
+        moreExpanded={isMobileMenuOpen}
+        onNavigate={page => {
+          setClassesMenuOpen(false);
+          setIsMobileMenuOpen(false);
+          navigatePage(page);
+        }}
+        onOpenMore={() => {
+          setClassesMenuOpen(false);
+          setIsMobileMenuOpen(true);
+        }}
+      />
     </div>;
 }
