@@ -1859,3 +1859,54 @@
     width: calc(100% - 36px);
   }
 }
+
+
+/* Keep the complete sign-in column visually aligned as one of the three row-one cards. */
+.auth-shell--three-column .auth-login-column {
+  padding: clamp(18px, 2vw, 26px);
+  border: 1px solid #e2e8f0;
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 12px 30px rgba(15, 23, 42, .055);
+}
+
+.auth-shell--three-column .auth-login-column .auth-credentials-card {
+  flex: 0 0 auto;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.auth-shell--three-column .auth-login-column .auth-login-footer {
+  margin-top: auto;
+}
+
+@media (min-width: 768px) and (max-width: 1023px) {
+  .auth-shell--three-column .auth-login-column {
+    padding: 13px;
+  }
+}
+
+@media (max-width: 767px) {
+  .auth-shell--three-column .auth-login-column {
+    padding: 22px;
+    border: 1px solid #e2e8f0;
+    border-radius: 18px;
+    background: #fff;
+    box-shadow: 0 12px 30px rgba(15, 23, 42, .055);
+  }
+
+  .auth-shell--three-column .auth-login-column .auth-credentials-card {
+    padding: 0;
+    border: 0;
+    box-shadow: none;
+  }
+}
+
+@media (max-width: 620px) {
+  .auth-shell--three-column .auth-login-column {
+    padding: 18px;
+  }
+}
