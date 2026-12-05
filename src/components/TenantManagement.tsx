@@ -480,10 +480,11 @@ export default function TenantManagement({ managerName, managerEmail, managerSch
 
   return <main className="tenant-operations container-fluid py-4 px-3 px-lg-5" data-bs-theme={theme}>
     <header className="tenant-operations-header">
-      <div><Link href="/dashboard" className="small text-decoration-none">← Back to SAGA</Link>
-        <p className="text-primary fw-bold small text-uppercase mt-3 mb-1">SAGA PLATFORM ADMINISTRATION</p>
-        <h1 className="h2 fw-bold mb-2">Tenant operations</h1>
-        <p className="text-secondary mb-0">Schools, access, subscriptions, adoption, and audit-ready records.</p>
+      <div className="tenant-admin-intro">
+        <Link href="/dashboard" className="tenant-admin-back-link">← Back to SAGA</Link>
+        <p className="tenant-admin-eyebrow">SAGA PLATFORM ADMINISTRATION</p>
+        <h1 className="tenant-admin-title">Tenant operations</h1>
+        <p className="tenant-admin-description text-secondary mb-0">Schools, access, subscriptions, adoption, and audit-ready records.</p>
       </div>
       <div className="tenant-admin-controls">
         <button type="button" className="btn btn-primary btn-sm" onClick={() => { setCreateOpen(open => !open); setError(""); setNotice(""); }} disabled={busy}>
@@ -495,7 +496,7 @@ export default function TenantManagement({ managerName, managerEmail, managerSch
         <AccountMenu
           fullName={managerName}
           email={managerEmail}
-          role="Teacher"
+          role="Tenant manager"
           profileImagePath={managerProfileImagePath}
           theme={theme}
           onThemeChange={setAppearance}
@@ -509,6 +510,12 @@ export default function TenantManagement({ managerName, managerEmail, managerSch
       Freemium is free; Premium is currently listed at <b>₱499 per school/month</b>; Pro / Enterprise pricing is by agreement.
       Invoices and payments are manual records; no customer is charged automatically. Email reminders go out 7 and 1 day before, on the due date, and 1 and 7 days after.
     </div>
+
+    <nav className="tenant-admin-nav" aria-label="Tenant administration sections">
+      <a href="#tenant-school-directory">School directory</a>
+      {active && <a href="#tenant-selected-workspace">Selected workspace</a>}
+      {active && <a href="#tenant-accountability">Activity &amp; accountability</a>}
+    </nav>
 
     <FeedbackDialog open={Boolean(error || notice || activityError)} variant={error || activityError ? "error" : "success"} title={error ? "School workspace action failed" : activityError ? "Activity history could not be loaded" : "School workspace updated"} message={error || activityError || notice} onClose={() => { if (error) setError(""); else if (activityError) setActivityError(""); else setNotice(""); }} actionLabel={activityError ? "Retry loading activity" : undefined} onAction={activityError ? () => setActivityRevision(value => value + 1) : undefined} />
     {invitationUrl && <div className="surface tenant-invitation-created" role="status">
@@ -545,7 +552,7 @@ export default function TenantManagement({ managerName, managerEmail, managerSch
 
     {loading ? <div className="surface p-5 text-center" role="status"><span className="spinner-border spinner-border-sm me-2" aria-hidden="true"/> Loading school workspaces…</div> :
       <div className="tenant-workspace-grid">
-        <section className="surface tenant-school-list" aria-label="School directory">
+        <section id="tenant-school-directory" className="surface tenant-school-list" aria-label="School directory">
           <div className="tenant-panel-header">
             <div><h2 className="h5 mb-1">School directory</h2><small className="text-secondary">{filtered.length} of {tenants.length} schools</small></div>
             <div className="tenant-export-actions">
@@ -594,7 +601,7 @@ export default function TenantManagement({ managerName, managerEmail, managerSch
           <p className="tenant-data-hint">Class seats count class-enrollment records; a student appearing in multiple classes counts more than once. Registered student accounts are counted separately.</p>
         </section>
 
-        <section className="tenant-settings-column" aria-label="Selected school operations">
+        <section id="tenant-selected-workspace" className="tenant-settings-column" aria-label="Selected school operations">
           {active ? <>
             <div className="surface tenant-settings-panel">
               <div className="tenant-panel-header">
@@ -652,7 +659,7 @@ export default function TenantManagement({ managerName, managerEmail, managerSch
               </div>)}</div> : <p className="small text-secondary mb-0">No payments recorded for this school.</p>}
               {active.paymentCount > active.tenantPayments.length && <p className="tenant-data-hint">Showing 5 recent payments; export CSV for the full ledger.</p>}
             </div>
-            <div className="surface tenant-operations-detail">
+            <div id="tenant-accountability" className="surface tenant-operations-detail">
               <div className="tenant-panel-header"><div><h3>Activity and accountability</h3><small>Audit events from this school and its tenant settings</small></div>
                 <button type="button" className="btn btn-outline-primary btn-sm" onClick={() => { setActivityOpen(open => !open); setActivityPage(1); }}>{activityOpen ? "Hide activity" : "View activity"}</button></div>
               {activityOpen && <>

@@ -8,7 +8,7 @@ export type AccountTheme = "light" | "dark";
 type Props = {
   fullName: string;
   email: string;
-  role: "Teacher" | "Student";
+  role: "Teacher" | "Student" | "Tenant manager";
   profileImagePath?: string | null;
   theme: AccountTheme;
   onThemeChange: (next: AccountTheme) => void;

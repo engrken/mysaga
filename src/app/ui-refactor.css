@@ -534,3 +534,59 @@
 @media (prefers-reduced-motion: reduce) {
   .tenant-roster-page .student-directory-request-card { transition: none; }
 }
+
+
+
+/* SAGA Platform Administration: clearer hierarchy, navigation and touch targets. */
+.tenant-admin-intro{display:grid;align-content:start;justify-items:start;gap:4px;min-width:0}
+.tenant-admin-back-link{display:inline-flex;align-items:center;width:max-content;min-height:28px;padding:2px 4px;border-radius:6px;color:var(--bs-secondary-color,#65758d);font-size:.73rem;font-weight:750;text-decoration:none;transition:background .16s ease,color .16s ease}
+.tenant-admin-back-link:hover{background:var(--bs-tertiary-bg,#f2f5fa);color:var(--bs-primary,#2458d3)}
+.tenant-admin-back-link:focus-visible,.tenant-admin-nav a:focus-visible{outline:2px solid var(--bs-primary,#2458d3);outline-offset:3px}
+.tenant-admin-eyebrow{display:flex;align-items:center;gap:9px;margin:10px 0 1px!important;font-size:.64rem!important;font-weight:850!important;letter-spacing:.13em;line-height:1.4}
+.tenant-admin-eyebrow:before{content:"";display:inline-block;width:7px;height:7px;flex:none;border-radius:50%;background:var(--bs-primary,#2458d3);box-shadow:0 0 0 4px rgba(36,87,214,.1)}
+.tenant-admin-title{margin:0!important;color:var(--bs-emphasis-color,#172b49);font-size:clamp(1.6rem,2.25vw,2.05rem)!important;font-weight:850!important;letter-spacing:-.045em;line-height:1.08}
+.tenant-admin-description{max-width:720px;margin-top:5px!important;font-size:.84rem;line-height:1.55}
+.tenant-admin-controls{gap:8px}
+.tenant-admin-controls>.btn{min-height:38px;padding-inline:13px;border-radius:9px;font-size:.72rem;font-weight:750}
+.tenant-admin-nav{display:flex;align-items:center;flex-wrap:wrap;gap:7px;margin:0 0 18px;padding:0 0 13px;border-bottom:1px solid var(--bs-border-color,#e3eaf2)}
+.tenant-admin-nav a{display:inline-flex;align-items:center;min-height:34px;padding:6px 11px;border:1px solid transparent;border-radius:9px;background:var(--bs-tertiary-bg,#f3f6fa);color:var(--bs-secondary-color,#60718a);font-size:.69rem;font-weight:750;text-decoration:none;white-space:nowrap;transition:background .16s ease,border-color .16s ease,color .16s ease}
+.tenant-admin-nav a:hover{border-color:var(--bs-border-color,#d9e2ee);background:var(--bs-body-bg,#fff);color:var(--bs-primary,#2458d3)}
+.tenant-operations #tenant-school-directory,.tenant-operations #tenant-selected-workspace,.tenant-operations #tenant-accountability{scroll-margin-top:18px}
+.tenant-operations .tenant-kpi{border:1px solid var(--bs-border-color,#e4eaf2);background:var(--bs-body-bg,#fff);box-shadow:0 7px 22px rgba(22,42,74,.045);transition:border-color .16s ease,box-shadow .16s ease,transform .16s ease}
+.tenant-operations .tenant-kpi:hover{border-color:#cbd8eb;box-shadow:0 10px 26px rgba(22,42,74,.075);transform:translateY(-1px)}
+.tenant-operations .tenant-kpi>small{font-size:.67rem;letter-spacing:.035em}
+.tenant-operations .tenant-kpi>strong{font-weight:850;line-height:1.2}
+.tenant-operations .tenant-school-list,.tenant-operations .tenant-settings-panel,.tenant-operations .tenant-operations-detail{border:1px solid var(--bs-border-color,#e1e8f1);box-shadow:0 8px 28px rgba(24,45,78,.045)}
+.tenant-operations .tenant-school-list,.tenant-operations .tenant-settings-panel{padding:clamp(15px,1.45vw,22px)!important}
+.tenant-operations .tenant-operations-detail{padding:17px clamp(15px,1.4vw,21px)!important}
+.tenant-operations .tenant-filter-grid input,.tenant-operations .tenant-filter-grid select{min-height:40px;border-radius:9px}
+.tenant-operations .tenant-workspace-table th{padding-block:11px;border-bottom-color:var(--bs-border-color,#e2e9f2)}
+.tenant-operations .tenant-workspace-table tbody tr{transition:background .14s ease}
+.tenant-operations .tenant-school-button{border-radius:7px}
+.tenant-operations .tenant-school-button:focus-visible{outline:2px solid var(--bs-primary,#2458d3);outline-offset:3px}
+.tenant-operations .tenant-panel-header{row-gap:9px}
+.tenant-operations .tenant-section-header{scroll-margin-top:16px}
+.tenant-operations .form-control,.tenant-operations .form-select{border-radius:9px}
+.tenant-operations .form-control:focus,.tenant-operations .form-select:focus{border-color:#6c96e6;box-shadow:0 0 0 .2rem rgba(59,130,246,.14)}
+.tenant-operations .btn{border-radius:9px}
+.tenant-operations .btn:focus-visible{outline:2px solid var(--bs-primary,#2458d3);outline-offset:2px;box-shadow:none}
+.tenant-operations[data-bs-theme="dark"] .tenant-admin-title{color:#edf3ff}
+.tenant-operations[data-bs-theme="dark"] .tenant-admin-back-link{color:#a9b8ce}
+.tenant-operations[data-bs-theme="dark"] .tenant-admin-back-link:hover{background:#22314a;color:#d5e4ff}
+.tenant-operations[data-bs-theme="dark"] .tenant-admin-nav{border-bottom-color:#34445c}
+.tenant-operations[data-bs-theme="dark"] .tenant-admin-nav a{background:#22314a;color:#c1cde0}
+.tenant-operations[data-bs-theme="dark"] .tenant-admin-nav a:hover{background:#293d5c;border-color:#425a7e;color:#e1ebff}
+.tenant-operations[data-bs-theme="dark"] .tenant-kpi{background:#172235;border-color:#34425a;box-shadow:0 8px 24px rgba(0,0,0,.12)}
+.tenant-operations[data-bs-theme="dark"] .tenant-kpi:hover{border-color:#496184;box-shadow:0 10px 26px rgba(0,0,0,.2)}
+.tenant-operations[data-bs-theme="dark"] .tenant-school-list,.tenant-operations[data-bs-theme="dark"] .tenant-settings-panel,.tenant-operations[data-bs-theme="dark"] .tenant-operations-detail{border-color:#34425a;box-shadow:0 8px 28px rgba(0,0,0,.12)}
+@media(max-width:680px){
+  .tenant-admin-intro{width:100%}
+  .tenant-admin-title{font-size:1.62rem!important}
+  .tenant-admin-controls{width:100%;justify-content:flex-start}
+  .tenant-admin-nav{flex-wrap:nowrap;max-width:100%;overflow-x:auto;overscroll-behavior-x:contain;padding-bottom:10px;scrollbar-width:thin}
+  .tenant-admin-nav a{flex:none}
+}
+@media(prefers-reduced-motion:reduce){
+  .tenant-admin-back-link,.tenant-admin-nav a,.tenant-operations .tenant-kpi,.tenant-operations .tenant-workspace-table tbody tr{transition:none}
+  .tenant-operations .tenant-kpi:hover{transform:none}
+}

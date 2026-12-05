@@ -315,3 +315,30 @@ test("mobile portal footer clears the fixed bottom navigation at the end of the 
   assert.match(css, /body\.saga-app-body:has\(\.portal-layout\)>\.saga-app-content\s*\{[^}]*position:\s*relative;[^}]*z-index:\s*5/s);
   assert.match(css, /body\.saga-app-body:has\(\.portal-layout\)>\.saga-site-footer\s*\{[^}]*padding-bottom:\s*calc\(104px \+ env\(safe-area-inset-bottom,0px\)\)/s);
 });
+
+
+test("SAGA Platform Administration has a clear responsive hierarchy and section navigation while retaining role protection", () => {
+  const admin = read("src/components/TenantManagement.tsx");
+  const account = read("src/components/AccountMenu.tsx");
+  const route = read("src/app/manage/page.tsx");
+  const css = read("src/app/ui-refactor.css");
+
+  assert.ok(admin.includes("tenant-admin-intro"));
+  assert.ok(admin.includes("tenant-admin-eyebrow"));
+  assert.ok(admin.includes("tenant-admin-title"));
+  assert.ok(admin.includes('className="tenant-admin-nav"'));
+  assert.ok(admin.includes('href="#tenant-school-directory"'));
+  assert.ok(admin.includes('href="#tenant-selected-workspace"'));
+  assert.ok(admin.includes('href="#tenant-accountability"'));
+  assert.ok(admin.includes('id="tenant-accountability"'));
+  assert.ok(admin.includes('role="Tenant manager"'));
+  assert.ok(account.includes('"Tenant manager"'));
+  assert.ok(route.includes("if (!user.isTenantManager) redirect"));
+
+  assert.match(css, /\.tenant-admin-intro\s*\{/);
+  assert.match(css, /\.tenant-admin-nav\s*\{/);
+  assert.match(css, /\.tenant-admin-nav a:focus-visible/);
+  assert.match(css, /@media\(max-width:680px\)/);
+  assert.match(css, /data-bs-theme="dark"\] \.tenant-admin-nav a/);
+  assert.ok(css.includes("prefers-reduced-motion:reduce"));
+});

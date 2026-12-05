@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.37.0-beta.3",
+    "date": "2026-12-05",
+    "kind": "improvement",
+    "deploymentBuildId": null,
+    "changes": [
+      "Refined SAGA Platform Administration with a clearer page hierarchy, section shortcuts, more consistent dashboard panels, and improved responsive controls.",
+      "Corrected the account menu label for tenant managers while retaining the existing server-side route and permission checks.",
+      "Retired stale Preview-only settings for merged relative-grade, LMS, and Student Portal feature branches; cleared obsolete branch-scoped database credentials and renamed temporary flags. Production and the active mobile-navigation Preview database connection were left unchanged."
+    ]
+  },
+  {
     "version": "0.37.0-beta.2",
     "date": "2026-12-05",
     "kind": "improvement",
