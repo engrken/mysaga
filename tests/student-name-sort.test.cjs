@@ -180,6 +180,9 @@ test("resolves class display names from the school directory across class worksp
   assert.match(isoRoute, /enrollment\.displayName/);
   assert.match(portal, /function displayStudentName/);
   assert.match(portal, /displayStudentName\(enrollment\)/);
-  assert.match(registration, /studentOfficialName/);
+  assert.doesNotMatch(registration, /studentOfficialName/);
+  assert.match(registration, /auth-directory-status/);
+  assert.match(registration, /Student Directory record verified\./);
+  assert.match(registration, /studentDirectoryLookup === "matched"/);
   assert.match(lookupRoute, /studentDirectory\.findUnique/);
 });
