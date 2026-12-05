@@ -1,5 +1,3 @@
-"use client";
-
 const SPONSOR = {
   name: "BahaySuite",
   description:
