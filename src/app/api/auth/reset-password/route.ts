@@ -27,7 +27,7 @@ export async function POST(request: Request) {
       user: {
         select: {
           role: true, emailIdentityChangedAt: true, emailVerifiedAt: true,
-          privacyNoticeAcceptedAt: true, termsAcceptedAt: true
+          privacyNoticeAcceptedAt: true, termsAcceptedAt: true, termsOfServiceVersion: true
         }
       }
     }
@@ -37,7 +37,7 @@ export async function POST(request: Request) {
 
   const activation = reset.user.role === "STUDENT"
     && reset.user.emailVerifiedAt === null
-    && reset.user.emailIdentityChangedAt !== null
+    && reset.user.termsOfServiceVersion === "PENDING_STUDENT_ACTIVATION"
     && reset.user.privacyNoticeAcceptedAt === null
     && reset.user.termsAcceptedAt === null;
   if (activation && (
