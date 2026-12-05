@@ -194,3 +194,41 @@ test("the UI regression tests run as part of build and the standard test suite",
   assert.ok(pkg.scripts.test.includes("npm run test:ui-layout"));
   assert.equal(pkg.scripts["test:ui-layout"], "node --test tests/saga-ui-layout.test.cjs");
 });
+
+
+test("mobile bottom navigation exposes only role-appropriate primary destinations and routes More to the existing drawer", () => {
+  const nav = read("src/components/MobileBottomNavigation.tsx");
+  const portal = read("src/components/Portal.tsx");
+  assert.ok(portal.includes('import MobileBottomNavigation from "./MobileBottomNavigation";'));
+  assert.ok(portal.includes("<MobileBottomNavigation"));
+  assert.ok(portal.includes("activePage={tab}"));
+  assert.ok(portal.includes("moreExpanded={isMobileMenuOpen}"));
+  assert.ok(portal.includes("onOpenMore={() => {"));
+  assert.ok(nav.includes('aria-label={isTeacher ? "Teacher mobile navigation" : "Student mobile navigation"}'));
+  assert.ok(nav.includes('{ label: "Classes", page: "classes", icon: "classes" }'));
+  assert.ok(nav.includes('{ label: "Profile", page: "profile", icon: "profile" }'));
+  assert.ok(nav.includes('{ label: "Updates", page: "announcements", icon: "updates" }'));
+  assert.ok(nav.includes('{ label: "Grades", page: "simulator", icon: "grades" }'));
+  assert.ok(nav.includes('aria-controls="portal-primary-navigation"'));
+  assert.ok(nav.includes('aria-expanded={moreExpanded}'));
+  assert.ok(nav.includes('aria-current={active ? "page" : undefined}'));
+  assert.ok(nav.includes('onClick={onOpenMore}'));
+  assert.ok(!nav.includes("teacher-summary"), "Separate teacher summary remains in More instead of navigating away from the portal shell.");
+});
+
+test("mobile bottom navigation is responsive, safe-area aware, theme aware and does not cover floating student or scorebook tools", () => {
+  const css = read("src/app/ui-refactor.css");
+  assert.ok(css.includes(".mobile-bottom-nav{display:none}"));
+  assert.ok(css.includes("@media(max-width:767px)"));
+  assert.ok(css.includes("position:fixed"));
+  assert.ok(css.includes("grid-template-columns:repeat(5,minmax(0,1fr))"));
+  assert.ok(css.includes("env(safe-area-inset-bottom,0px)"));
+  assert.ok(css.includes("backdrop-filter:blur(18px)"));
+  assert.ok(css.includes('.portal-layout[data-bs-theme="dark"] .mobile-bottom-nav'));
+  assert.ok(css.includes('.portal-layout[data-saga-role="student"] .mobile-bottom-nav'));
+  assert.ok(css.includes(".portal-layout .student-glass-dock-pill"));
+  assert.ok(css.includes(".score-sheet-floating-scroll"));
+  assert.ok(css.includes("prefers-reduced-motion:reduce"));
+  assert.ok(css.includes(".portal-mobile-menu-toggle{display:none!important}"));
+  assert.ok(css.includes(".portal-layout .content-wrap"));
+});
