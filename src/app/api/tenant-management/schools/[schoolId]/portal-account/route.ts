@@ -1,0 +1,236 @@
+import { createHash, randomBytes } from "node:crypto";
+import { NextResponse } from "next/server";
+import bcrypt from "bcryptjs";
+import { z } from "zod";
+import { requireSchoolAdmin } from "@/lib/auth";
+import { emailDeliveryConfigured, sendPortalEmail } from "@/lib/mailer";
+import { prisma } from "@/lib/prisma";
+import { checkAuthThrottle, clearAuthThrottle } from "@/lib/rate-limit";
+
+type Context = { params: Promise<{ schoolId: string }> };
+
+const schema = z.object({
+  studentNumber: z.string().trim().min(1).max(40),
+  updatedAt: z.iso.datetime(),
+  currentPassword: z.string().min(1).max(100),
+  confirmedSchoolRecord: z.literal(true)
+});
+
+export async function POST(request: Request, { params }: Context) {
+  const { schoolId } = await params;
+  const manager = await requireSchoolAdmin(schoolId);
+  if (!manager) return NextResponse.json({ error: "School administrator access is required." }, { status: 403 });
+
+  const parsed = schema.safeParse(await request.json().catch(() => null));
+  if (!parsed.success) return NextResponse.json({ error: "Confirm the student record and enter your current password." }, { status: 400 });
+  if (!emailDeliveryConfigured()) {
+    return NextResponse.json({ error: "Student activation email is not configured. Contact the portal administrator." }, { status: 503 });
+  }
+
+  const throttle = await checkAuthThrottle(request, "tenant-student-provision:" + manager.id, 5, undefined, "identity");
+  if (!throttle.allowed) return NextResponse.json({ error: "Too many password attempts. Try again in 15 minutes." }, { status: 429 });
+
+  const credentials = await prisma.user.findUnique({
+    where: { id: manager.id, email: manager.email, role: "TEACHER" },
+    select: { passwordHash: true }
+  });
+  if (!credentials || !(await bcrypt.compare(parsed.data.currentPassword, credentials.passwordHash))) {
+    return NextResponse.json({ error: "Your current password is incorrect." }, { status: 401 });
+  }
+  await clearAuthThrottle(throttle.key);
+
+  const token = randomBytes(32).toString("base64url");
+  const tokenHash = createHash("sha256").update(token).digest("hex");
+  const now = new Date();
+  const temporaryPassword = randomBytes(48).toString("base64url");
+  const temporaryPasswordHash = await bcrypt.hash(temporaryPassword, 12);
+
+  try {
+    const result = await prisma.$transaction(async tx => {
+      const school = await tx.school.findFirst({
+        where: {
+          id: schoolId,
+          isActive: true,
+          subscriptionStatus: "ACTIVE",
+          OR: [{ subscriptionExpiresAt: null }, { subscriptionExpiresAt: { gt: now } }],
+          users: { some: { role: "TEACHER" } }
+        },
+        select: { id: true, name: true }
+      });
+      if (!school) throw new Error("SCHOOL_NOT_READY");
+
+      const [directory] = await tx.$queryRaw<{
+        studentNumber: string; fullName: string; email: string;
+        courseProgram: string; yearLevel: string; section: string | null; updatedAt: Date;
+      }[]>\`
+        SELECT "studentNumber", "fullName", "email", "courseProgram", "yearLevel", "section", "updatedAt"
+        FROM "StudentDirectory"
+        WHERE "schoolId" = \${schoolId} AND "studentNumber" = \${parsed.data.studentNumber}
+        FOR UPDATE
+      \`;
+      if (!directory) throw new Error("STUDENT_DIRECTORY_NOT_FOUND");
+
+      const existing = await tx.user.findFirst({
+        where: { schoolId, role: "STUDENT", studentNumber: directory.studentNumber },
+        select: {
+          id: true, email: true, emailVerifiedAt: true, emailIdentityChangedAt: true,
+          privacyNoticeAcceptedAt: true, termsAcceptedAt: true, updatedAt: true
+        }
+      });
+
+      let userId: string;
+      let resentActivation = false;
+      const normalizedEmail = directory.email.trim().toLowerCase();
+      if (existing) {
+        const pendingActivation = existing.emailVerifiedAt === null
+          && existing.emailIdentityChangedAt !== null
+          && existing.privacyNoticeAcceptedAt === null
+          && existing.termsAcceptedAt === null;
+        if (!pendingActivation) throw new Error("ACCOUNT_ALREADY_EXISTS");
+        if (existing.email.toLowerCase() !== normalizedEmail) throw new Error("DIRECTORY_EMAIL_CHANGED");
+
+        const updated = await tx.user.updateMany({
+          where: {
+            id: existing.id, schoolId, role: "STUDENT", emailVerifiedAt: null,
+            emailIdentityChangedAt: existing.emailIdentityChangedAt,
+            privacyNoticeAcceptedAt: null, termsAcceptedAt: null
+          },
+          data: {
+            fullName: directory.fullName,
+            courseProgram: directory.courseProgram,
+            yearLevel: directory.yearLevel,
+            section: directory.section ?? "A",
+            emailIdentityChangedAt: now
+          }
+        });
+        if (updated.count !== 1) throw new Error("ACCOUNT_CHANGED");
+        userId = existing.id;
+        resentActivation = true;
+      } else {
+        if (directory.updatedAt.getTime() !== new Date(parsed.data.updatedAt).getTime()) {
+          throw new Error("DIRECTORY_CHANGED");
+        }
+        const emailOwner = await tx.user.findFirst({
+          where: { schoolId, email: { equals: normalizedEmail, mode: "insensitive" } },
+          select: { id: true }
+        });
+        if (emailOwner) throw new Error("EMAIL_IN_USE");
+
+        const account = await tx.user.create({
+          data: {
+            schoolId,
+            fullName: directory.fullName,
+            email: normalizedEmail,
+            passwordHash: temporaryPasswordHash,
+            emailVerifiedAt: null,
+            emailIdentityChangedAt: now,
+            role: "STUDENT",
+            studentNumber: directory.studentNumber,
+            courseProgram: directory.courseProgram,
+            yearLevel: directory.yearLevel,
+            section: directory.section ?? "A",
+            privacyNoticeAcceptedAt: null,
+            termsAcceptedAt: null,
+            termsOfServiceVersion: null
+          },
+          select: { id: true }
+        });
+        userId = account.id;
+      }
+
+      await tx.passwordResetToken.deleteMany({ where: { userId } });
+      await tx.passwordResetToken.create({
+        data: { userId, tokenHash, expiresAt: new Date(now.getTime() + 24 * 60 * 60 * 1000) }
+      });
+      const linked = await tx.enrollment.updateMany({
+        where: { studentNumber: directory.studentNumber, studentUserId: null, subject: { schoolId } },
+        data: { studentUserId: userId }
+      });
+      await tx.auditEvent.create({
+        data: {
+          actorId: manager.id,
+          action: resentActivation
+            ? "resent student portal account activation link"
+            : "created student portal account and issued activation link",
+          entity: "user",
+          entityId: userId
+        }
+      });
+      return {
+        userId,
+        email: normalizedEmail,
+        fullName: directory.fullName,
+        schoolName: school.name,
+        linkedEnrollments: linked.count,
+        resentActivation
+      };
+    });
+
+    const origin = process.env.APP_URL || new URL(request.url).origin;
+    const activationUrl = new URL("/reset-password", origin);
+    activationUrl.searchParams.set("mode", "activate");
+    activationUrl.searchParams.set("token", token);
+    activationUrl.searchParams.set("schoolId", schoolId);
+    try {
+      await sendPortalEmail({
+        to: result.email,
+        subject: "Activate your SAGA student portal account",
+        text: "Hello " + result.fullName + ",\n\n"
+          + "Your " + result.schoolName + " administrator has prepared your SAGA student portal account. "
+          + "Open this secure link within 24 hours to verify this email address, choose your own password, "
+          + "and acknowledge the Privacy Notice and Terms of Service:\n\n"
+          + activationUrl.toString() + "\n\n"
+          + "The link can only be used once. No password has been assigned or shared by your school. "
+          + "If you were not expecting this message, contact your school administrator."
+      });
+    } catch {
+      await prisma.passwordResetToken.deleteMany({ where: { tokenHash } });
+      await prisma.auditEvent.create({
+        data: {
+          actorId: manager.id,
+          action: "student portal account activation email delivery failed",
+          entity: "user",
+          entityId: result.userId
+        }
+      }).catch(() => undefined);
+      console.error("SECURITY_EVENT SAGA_STUDENT_ACTIVATION_EMAIL_FAILED");
+      return NextResponse.json({
+        error: "The account is prepared, but the activation email could not be delivered. Check the student's email address, then use Resend activation.",
+        accountPending: true
+      }, { status: 503 });
+    }
+
+    return NextResponse.json({
+      ok: true,
+      email: result.email,
+      resentActivation: result.resentActivation,
+      linkedEnrollments: result.linkedEnrollments
+    }, { status: 200, headers: { "Cache-Control": "no-store" } });
+  } catch (error) {
+    if (error instanceof Error && error.message === "SCHOOL_NOT_READY") {
+      return NextResponse.json({ error: "This school is inactive, expired, or not ready to accept student accounts." }, { status: 403 });
+    }
+    if (error instanceof Error && error.message === "STUDENT_DIRECTORY_NOT_FOUND") {
+      return NextResponse.json({ error: "Register this class-roster entry in the Student Directory before creating its portal account." }, { status: 404 });
+    }
+    if (error instanceof Error && error.message === "DIRECTORY_CHANGED") {
+      return NextResponse.json({ error: "The Student Directory record changed. Refresh the roster and try again." }, { status: 409 });
+    }
+    if (error instanceof Error && error.message === "DIRECTORY_EMAIL_CHANGED") {
+      return NextResponse.json({ error: "The email in the Student Directory no longer matches this pending account. Update the directory record before resending activation." }, { status: 409 });
+    }
+    if (error instanceof Error && error.message === "ACCOUNT_CHANGED") {
+      return NextResponse.json({ error: "The pending account changed. Refresh the roster and try again." }, { status: 409 });
+    }
+    if (error instanceof Error && error.message === "ACCOUNT_ALREADY_EXISTS") {
+      return NextResponse.json({ error: "This student already has a portal account. Use the existing verification or password-recovery workflow." }, { status: 409 });
+    }
+    if (error instanceof Error && error.message === "EMAIL_IN_USE") {
+      return NextResponse.json({ error: "This email address is already assigned to another account in this school." }, { status: 409 });
+    }
+    if (error && typeof error === "object" && "code" in error && error.code === "P2002") {
+      return NextResponse.json({ error: "A portal account already uses this student number or email address." }, { status: 409 });
+    }
+    throw error;
+  }
+}
