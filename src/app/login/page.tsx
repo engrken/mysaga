@@ -280,18 +280,14 @@ export default function LoginPage() {
         <section className="auth-right-column" aria-label="Account sign in">
           <div className="auth-login-column">
             <div className="auth-top-notice">
-              <p className="eyebrow">WELCOME BACK</p>
+              <p className="eyebrow">SAGA PORTAL · SECURE ACCESS</p>
+              <h2 className="auth-signin-title">Sign in to your account</h2>
               <p className="auth-welcome-copy">
-                Sign in to continue to your classes and academic records.
+                Teachers and students can sign in with email. Students may also use their registered Student ID.
               </p>
             </div>
 
           <div className="auth-credentials-card">
-            <h2>Sign in to your account</h2>
-            <p className="muted auth-credentials-copy">
-              Teachers and students can sign in with email. Students may also use their registered Student ID.
-            </p>
-
             <form className="auth-signin-form" onSubmit={submit}>
               <FeedbackDialog
                 open={Boolean(displayError || emailChanged)}
@@ -342,7 +338,7 @@ export default function LoginPage() {
 
               <div className="auth-signin-divider">Or use your SAGA credentials</div>
 
-              <div className="form-label">Sign in using</div>
+              <p className="auth-method-label">Sign in using</p>
               <div className="role-switch mb-3" role="group" aria-label="Choose sign-in method">
                 <button
                   type="button"
@@ -409,7 +405,16 @@ export default function LoginPage() {
                 </>
               )}
 
-              <label className="form-label" htmlFor="password">Password</label>
+              <div className="auth-password-label-row">
+                <label className="form-label" htmlFor="password">Password</label>
+                <Link
+                  href={"/forgot-password?schoolId=" + encodeURIComponent(schoolId) +
+                    (loginType === "EMAIL" && email ? "&email=" + encodeURIComponent(email) : "")}
+                  className="auth-forgot-password"
+                >
+                  Forgot password?
+                </Link>
+              </div>
               <input
                 className="form-control form-control-lg"
                 id="password"
@@ -419,16 +424,6 @@ export default function LoginPage() {
                 placeholder="Enter your password"
                 required
               />
-
-              <div className="text-end mt-2">
-                <Link
-                  href={"/forgot-password?schoolId=" + encodeURIComponent(schoolId) +
-                    (loginType === "EMAIL" && email ? "&email=" + encodeURIComponent(email) : "")}
-                  className="small"
-                >
-                  Forgot password?
-                </Link>
-              </div>
 
               {challengeId && (
                 <div className="mt-3">
