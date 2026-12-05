@@ -184,10 +184,10 @@ const changeDetails = z.object({
 });
 function studentNameParts(fullName: string) {
   const comma = fullName.split(",");
-  const words = fullName.trim().split(/\\s+/);
+  const words = fullName.trim().split(/\s+/);
   const lastName = comma.length > 1 ? comma[0].trim() : words[words.length - 1];
   const firstAndMiddle = comma.length > 1 ? comma.slice(1).join(",").trim() : words.slice(0, -1).join(" ") || fullName.trim();
-  const firstParts = firstAndMiddle.split(/\\s+/);
+  const firstParts = firstAndMiddle.split(/\s+/);
   return { firstName: firstParts[0], middleName: firstParts.length > 1 ? firstParts.slice(1).join(" ") : null, lastName };
 }
 
