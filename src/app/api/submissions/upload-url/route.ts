@@ -54,8 +54,8 @@ export async function POST(request: Request) {
     }
   });
   if (!activity || !isPublicationDue(activity.publishAt, now)) return error("Assignment not found or not yet published.", 404);
-  if ((activity.availableAt && activity.availableAt > now) || (activity.dueAt && activity.dueAt <= now)) {
-    return error("This assignment is not currently accepting uploads.", 409);
+  if (activity.availableAt && activity.availableAt > now) {
+    return error("This assignment is not open for submissions yet.", 409);
   }
   if (!activity.practice && activity.subject.gradeStatus !== "DRAFT") {
     return error("The class record is locked for grading.", 409);
