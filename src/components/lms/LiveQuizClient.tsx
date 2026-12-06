@@ -275,7 +275,8 @@ function LiveQuizHostLauncherEnabled({ quizId, disabled = false }: { quizId: str
           if (event.type === "PARTICIPANT_JOINED" || event.type === "PARTICIPANT_RECONNECTED" || event.type === "PARTICIPANT_COUNT") {
             if (typeof payload.participantCount === "number") setParticipantCount(payload.participantCount);
             if (typeof payload.connectedParticipantCount === "number") setConnectedParticipantCount(payload.connectedParticipantCount);
-          } else if (event.type === "ANSWER_COUNT" && typeof payload.acceptedCount === "number") {
+          } else if (event.type === "ANSWER_COUNT" && typeof payload.acceptedCount === "number" &&
+              payload.questionIndex === hostSessionRef.current?.currentQuestionIndex) {
             setAcceptedAnswerCount(payload.acceptedCount);
           } else if (event.type === "SESSION_STARTED") {
             setSession(current => current ? { ...current, status: "IN_PROGRESS" } : current);
