@@ -63,7 +63,7 @@ test("public demo simulates Google Chat and Class Chats without live integration
   assert.match(sandbox, /sessionStorage/);
   assert.match(sandbox, /Create sample Space/);
   assert.match(sandbox, /Sync sample class roster/);
-  assert.match(sandbox, /Add sample announcement/);
+  assert.doesNotMatch(sandbox, /Add sample announcement|Send a class announcement|announcement:\s*true/);
   assert.match(sandbox, /Accept sample invitation/);
   assert.match(sandbox, /example\.test/);
   assert.doesNotMatch(sandbox, /\bfetch\s*\(/);
