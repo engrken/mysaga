@@ -104,7 +104,7 @@ test("teachers can edit published and draft items, then explicitly republish wit
   assert.ok(activityListItem.includes("editDisabled"));
   assert.ok(activityListItem.includes(">Edit</button>"));
   assert.ok(!workspace.includes("if (activity.isPublished && !previewOnly) return"));
-  assert.ok(workspace.includes('editDisabled={activity.status === "CLOSED"}'));
+  assert.ok(workspace.includes('editDisabled={activity.status === "CLOSED" || (activity.kind === "QUIZ" && (activity._count?.quizAttempts ?? 0) > 0)}'));
   assert.ok(teacherApi.includes('activity?.status === "CLOSED"'));
   assert.ok(teacherApi.includes('status: "DRAFT" as const, openedAt: null, publishAt: null'));
   assert.ok(teacherApi.includes("let assessmentId: string | null = activity.assessmentId"));
