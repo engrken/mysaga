@@ -130,3 +130,25 @@ test("interactive Live Quiz host and student components remain behind the indepe
   assert.match(teacher, /LiveQuizHostLauncher quizId=\{activity\.quiz\.id\}/);
   assert.match(student, /LiveQuizStudentPanel disabled=\{readOnly \|\| busy\}/);
 });
+
+
+test("host recovery returns an active session only to its owning teacher and sanitizes the current question", () => {
+  const route = read("src/app/api/lms/quizzes/[id]/live-sessions/route.ts");
+  const getRoute = route.slice(route.indexOf("export async function GET"));
+  assert.match(getRoute, /requireRole\("TEACHER"\)/);
+  assert.match(getRoute, /schoolId: teacher\.schoolId/);
+  assert.match(getRoute, /hostTeacherId: teacher\.id/);
+  assert.match(getRoute, /status: \{ in: \["WAITING", "IN_PROGRESS", "PAUSED"\] \}/);
+  assert.match(getRoute, /buildStudentQuestionPayload\(current, undefined, false\)/);
+  assert.doesNotMatch(getRoute, /joinCodeHash|joinCode:/);
+  assert.match(route, /activeForQuiz/);
+});
+
+test("host tab restores the current session and retains the one-time PIN only in session storage", () => {
+  const ui = read("src/components/lms/LiveQuizClient.tsx");
+  assert.match(ui, /sessionStorage\.getItem\(hostStorageKey\)/);
+  assert.match(ui, /sessionStorage\.setItem\(hostStorageKey/);
+  assert.match(ui, /sessionStorage\.removeItem\(hostStorageKey\)/);
+  assert.match(ui, /Active Live Quiz session restored in this tab/);
+  assert.match(ui, /one-time PIN was not saved in this tab/);
+});
