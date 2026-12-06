@@ -32,6 +32,7 @@ Live Quiz session records and points are separate from academic attempts, assess
 - Uses server receipt time for answer eligibility. Ordered question-window events let the server preserve an answer received before a host advance even if the transaction commits afterward; the browser's queued timestamp is diagnostic only and cannot make a late answer appear on time.
 - Applies bounded grace-period handling; grace answers receive no speed bonus.
 - Calculates game-only points on the server. A client cannot submit its own correctness, score, or speed bonus.
+- Ranks participants by game points, then correct answers, then join order. Hosts see full names; students see only their own label and anonymized peer labels, plus their own rank.
 - The first player slice supports Single Choice, Multiple Choice, True/False, and Image Choice questions. Fill-in-the-blank, Matching, Ordering, Image Marking, Range Slider, Short Answer, and Essay remain available in regular LMS quizzes but are excluded from Live Quiz until corresponding answer controls and review behavior are implemented.
 
 ## Development API surface
@@ -44,7 +45,8 @@ Live Quiz session records and points are separate from academic attempts, assess
 | `POST /api/lms/live-quiz/sessions/:sessionId/control` | Host starts, pauses, resumes, advances, completes, or cancels a session |
 | `POST /api/lms/live-quiz/sessions/:sessionId/answers` | Student submits an idempotent answer receipt |
 | `GET /api/lms/live-quiz/sessions/:sessionId/events?after=:sequence` | Host or enrolled participant replays durable session events after a sequence cursor |
-| `POST /api/lms/live-quiz/sessions/:sessionId/heartbeat` | Enrolled student refreshes presence; stale reconnects are recorded in the event log |\n| `GET /api/lms/live-quiz/sessions/:sessionId/leaderboard` | Host sees named game leaderboard; students see anonymized peers and their own rank |
+| `POST /api/lms/live-quiz/sessions/:sessionId/heartbeat` | Enrolled student refreshes presence; stale reconnects are recorded in the event log |
+| `GET /api/lms/live-quiz/sessions/:sessionId/leaderboard` | Host sees names; students see anonymized peers and their own rank, using game points only |\n| `GET /api/lms/live-quiz/sessions/:sessionId/leaderboard` | Host sees named game leaderboard; students see anonymized peers and their own rank |
 
 Every route above requires `SAGA_LIVE_QUIZ_ENABLED=true`. The flag defaults to false in the example environment and remains false in Production. The student/teacher client UI has a separate public gate, `NEXT_PUBLIC_SAGA_LIVE_QUIZ_UI_ENABLED`, which also defaults to false.
 
