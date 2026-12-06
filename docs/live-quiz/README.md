@@ -128,3 +128,12 @@ The branch's automated tests cover the deterministic state-transition/deadline h
 - HMAC-protected six-digit join PIN generation and constant-time digest verification. The plaintext PIN is shown to the host once; the database stores only its HMAC digest. The HMAC key is server-only and must be at least 32 random bytes.
 - Deterministic game-only scoring. Correctness points and optional speed bonuses remain separate from SAGA academic grades. Grace-period answers can receive correctness points but never speed bonuses; late-rejected or incorrect responses receive zero game points.
 - These are isolated primitives, not session APIs. PIN rate limits, transactional unique-code collision handling, authorization, and durable event persistence must be implemented in the service/API layer before use.
+
+
+## First server-side session endpoints (runtime remains gated)
+
+- `POST /api/lms/quizzes/:id/live-sessions` creates a teacher-owned session from a published LMS quiz, takes a private question/settings snapshot, emits a durable `SESSION_CREATED` event, and returns the PIN once to the host. It limits each teacher to three active sessions and retries unique-PIN collisions.
+- `POST /api/lms/live-quiz/join` authenticates the student, validates the PIN, applies network and identity rate limits, verifies the student's school and enrollment, upserts their participant record, and records join/reconnect events.
+- The student join response uses the existing LMS student-question serializer; the raw answer-key snapshot is never returned to the browser.
+- Both endpoints require `SAGA_LIVE_QUIZ_ENABLED=true`. This flag remains false in Production, and no endpoints are active there.
+- Real-time transport, host controls, question advancement/closing, answer receipts, replay, timer coordination, and end-to-end reconnect coverage are still pending.
