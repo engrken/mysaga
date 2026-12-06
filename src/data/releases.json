@@ -1,5 +1,17 @@
 [
   {
+    "version": "0.38.0-beta.8",
+    "date": "2026-12-06",
+    "kind": "improvement",
+    "deploymentBuildId": null,
+    "changes": [
+      "Assessment Items now synchronize with their linked Learning Management record by assessment ID, including title, category, perfect score, item weight, and due date.",
+      "Legacy Assignments update in both directions, so gradebook edits are reflected in the Learning Management item without matching by a changeable name.",
+      "LMS quiz perfect-score edits proportionally update all question points only before the first student attempt; randomized question pools are protected from unsafe score changes.",
+      "Linked assessments are labeled in the Assessment Items list, and linked items cannot be deleted out of the gradebook while their Learning Management record remains."
+    ]
+  },
+  {
     "version": "0.38.0-beta.7",
     "date": "2026-12-06",
     "kind": "fix",

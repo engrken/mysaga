@@ -22,7 +22,7 @@ async function ownedSubjectForMutation(subjectId: string, teacherId: string, sch
     include: {
       categories: { orderBy: { sortOrder: "asc" } },
       gradeBands: { orderBy: { sortOrder: "asc" } },
-      assessments: { orderBy: [{ categoryId: "asc" }, { sortOrder: "asc" }, { createdAt: "asc" }], include: { activity: { select: { id: true } } } },
+      assessments: { orderBy: [{ categoryId: "asc" }, { sortOrder: "asc" }, { createdAt: "asc" }], include: { activity: { select: { id: true } }, lmsActivity: { select: { id: true, type: true } } } },
       enrollments: { select: {
         id: true, studentName: true, studentNumber: true, remarks: true, finalGradeOverride: true,
         scores: { select: { assessmentId: true, points: true, remark: true } }
@@ -433,7 +433,7 @@ export async function PATCH(request: Request, context: Context) {
     const assessmentId = z.string().safeParse(input.deleteAssessmentId); if (!assessmentId.success) return NextResponse.json({ error: "Choose an assessment to remove." }, { status: 400 });
     const assessment = subject.assessments.find(item => item.id === assessmentId.data);
     if (!assessment) return NextResponse.json({ error: "Assessment not found." }, { status: 404 });
-    if (assessment.activity) return NextResponse.json({ error: "This assessment is linked to an activity and its submissions." }, { status: 409 });
+    if (assessment.activity || assessment.lmsActivity) return NextResponse.json({ error: "This assessment is linked to a Learning Management item. Remove the learning item first so its submissions and gradebook scores remain consistent." }, { status: 409 });
     await prisma.assessment.delete({ where: { id: assessment.id } });
     await prisma.auditEvent.create({ data: { actorId: teacher.id, action: "deleted assessment and its associated score records", entity: "assessment", entityId: assessment.id } });
     return NextResponse.json({ ok: true });
@@ -477,25 +477,126 @@ export async function PATCH(request: Request, context: Context) {
         (item.attendanceType || null) !== (previous.attendanceType || null) ||
         (item.sortOrder !== undefined && item.sortOrder !== previous.sortOrder);
     });
-    if (changed.some(item => {
-      const previous = existingById.get(item.id)!;
-      return previous.activity && (item.title !== previous.title || item.maxScore !== previous.maxScore ||
-        item.categoryId !== previous.categoryId || (item.dueDate?.slice(0, 10) || null) !== (previous.dueDate?.toISOString().slice(0, 10) || null));
-    })) return NextResponse.json({ error: "The linked activity sets this assessment’s name, points, category, and deadline. You can still adjust its weight." }, { status: 409 });
     if (changed.length) {
-      await prisma.$transaction([
-        ...changed.map(item => prisma.assessment.update({
-          where: { id: item.id },
-          data: {
-            categoryId: item.categoryId, title: item.title, maxScore: item.maxScore, weight: item.weight,
-            dueDate: existingById.get(item.id)?.activity ? undefined : item.dueDate ? new Date(item.dueDate) : null,
-            scheduleOverrideReason: item.scheduleOverrideReason || null,
-            attendanceType: item.attendanceType || null,
-            sortOrder: item.sortOrder ?? existingById.get(item.id)!.sortOrder
+      const synchronized = await prisma.$transaction(async tx => {
+        // Validate LMS quiz score changes before writing anything. Assessment ID
+        // is the stable one-to-one link; titles are editable display labels.
+        const quizQuestionUpdates = new Map<string, Array<{ id: string; points: number }>>();
+        for (const item of changed) {
+          const previous = existingById.get(item.id)!;
+          if (previous.lmsActivity?.type !== "QUIZ" || item.maxScore === previous.maxScore) continue;
+
+          const quiz = await tx.lmsQuiz.findUnique({
+            where: { activityId: previous.lmsActivity.id },
+            select: {
+              questionPoolSize: true,
+              questions: { orderBy: { orderIndex: "asc" }, select: { id: true, points: true } },
+              // Every attempt stores a scoreMax snapshot. Keep historical grades immutable.
+              attempts: { select: { id: true }, take: 1 }
+            }
+          });
+          if (!quiz || !quiz.questions.length) {
+            return { error: "The linked LMS quiz has no editable questions. Update its questions in Learning Management before changing its perfect score." };
           }
-        })),
-        prisma.auditEvent.create({ data: { actorId: teacher.id, action: `updated ${changed.length} assessment item(s)`, entity: "subject", entityId: subjectId } })
-      ]);
+          if (quiz.attempts.length) {
+            return { error: "The linked LMS quiz already has a student attempt. Its perfect score can only be changed before the first attempt so previously recorded grades remain accurate." };
+          }
+          if (quiz.questionPoolSize !== null && quiz.questionPoolSize < quiz.questions.length) {
+            return { error: "This LMS quiz uses a randomized question pool. Change its question points in Learning Management so every possible question set retains the intended perfect score." };
+          }
+
+          const currentTotal = quiz.questions.reduce((sum, question) => sum + question.points, 0);
+          if (!Number.isFinite(currentTotal) || currentTotal <= 0) {
+            return { error: "The linked LMS quiz has an invalid question-point total. Correct its question points before changing the perfect score." };
+          }
+
+          let allocated = 0;
+          const scaled = quiz.questions.map((question, index) => {
+            const points = index === quiz.questions.length - 1
+              ? Number((item.maxScore - allocated).toFixed(6))
+              : Number(((question.points / currentTotal) * item.maxScore).toFixed(6));
+            if (index < quiz.questions.length - 1) allocated = Number((allocated + points).toFixed(6));
+            return { id: question.id, points };
+          });
+          if (scaled.some(question => !Number.isFinite(question.points) || question.points < 0)) {
+            return { error: "The requested perfect score cannot be distributed across the linked LMS quiz questions." };
+          }
+          quizQuestionUpdates.set(item.id, scaled);
+        }
+
+        for (const item of changed) {
+          const previous = existingById.get(item.id)!;
+          const nextDueDate = item.dueDate ? new Date(item.dueDate) : null;
+          // The gradebook date input has no time control. Preserve the LMS time.
+          if (nextDueDate && /^\\d{4}-\\d{2}-\\d{2}$/.test(item.dueDate ?? "") && previous.dueDate) {
+            nextDueDate.setUTCHours(
+              previous.dueDate.getUTCHours(),
+              previous.dueDate.getUTCMinutes(),
+              previous.dueDate.getUTCSeconds(),
+              previous.dueDate.getUTCMilliseconds()
+            );
+          }
+
+          await tx.assessment.update({
+            where: { id: item.id },
+            data: {
+              categoryId: item.categoryId,
+              title: item.title,
+              maxScore: item.maxScore,
+              weight: item.weight,
+              dueDate: nextDueDate,
+              scheduleOverrideReason: item.scheduleOverrideReason || null,
+              attendanceType: item.attendanceType || null,
+              sortOrder: item.sortOrder ?? existingById.get(item.id)!.sortOrder
+            }
+          });
+
+          if (previous.activity) {
+            await tx.classActivity.update({
+              where: { id: previous.activity.id },
+              data: {
+                title: item.title,
+                categoryId: item.categoryId,
+                maxScore: item.maxScore,
+                itemWeight: item.weight,
+                dueAt: nextDueDate
+              }
+            });
+          }
+
+          if (previous.lmsActivity) {
+            await tx.lmsActivity.update({
+              where: { id: previous.lmsActivity.id },
+              data: {
+                title: item.title,
+                categoryId: item.categoryId,
+                itemWeight: item.weight,
+                dueAt: nextDueDate
+              }
+            });
+            for (const question of quizQuestionUpdates.get(item.id) ?? []) {
+              await tx.lmsQuizQuestion.update({
+                where: { id: question.id },
+                data: { points: question.points }
+              });
+            }
+          }
+        }
+
+        await tx.auditEvent.create({
+          data: {
+            actorId: teacher.id,
+            action: "updated " + changed.length + " assessment item(s) and synchronized linked Learning Management items",
+            entity: "subject",
+            entityId: subjectId
+          }
+        });
+        return { ok: true as const };
+      });
+
+      if ("error" in synchronized) {
+        return NextResponse.json({ error: synchronized.error }, { status: 409 });
+      }
     }
     return NextResponse.json({ ok: true });
   }
