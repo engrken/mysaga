@@ -11,6 +11,170 @@ export const dynamic = "force-dynamic";
 const headers = { "Cache-Control": "private, no-store" };
 const reply = (body: unknown, status = 200) => NextResponse.json(body, { status, headers });
 const error = (message: string, status = 400) => reply({ error: message }, status);
+export const maxDuration = 25;
+
+const STREAM_WINDOW_MS = 22_000;
+const STREAM_POLL_MS = 1_500;
+const PRESENCE_REFRESH_MS = 5_000;
+const STREAM_TERMINAL_STATUSES = new Set(["COMPLETED", "CANCELLED"]);
+
+type StreamSessionSnapshot = {
+  id: string;
+  status: string;
+  currentQuestionIndex: number;
+  eventSequence: number;
+  participantCount: number;
+  connectedParticipantCount: number;
+};
+
+async function createEventStreamResponse(
+  request: Request,
+  input: {
+    sessionId: string;
+    schoolId: string;
+    initialSession: { status: string; currentQuestionIndex: number; eventSequence: number };
+    initialAfter: number;
+  }
+) {
+  const headers = {
+    "Content-Type": "text/event-stream; charset=utf-8",
+    "Cache-Control": "private, no-cache, no-transform",
+    "Connection": "keep-alive",
+    "X-Accel-Buffering": "no"
+  };
+
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      const encoder = new TextEncoder();
+      let cancelled = false;
+      let lastHeartbeatAt = Date.now();
+      const emit = (value: string) => {
+        if (cancelled || request.signal.aborted) return;
+        controller.enqueue(encoder.encode(value));
+      };
+      const emitSnapshot = (snapshot: StreamSessionSnapshot) => {
+        emit(`id: ${snapshot.eventSequence}\ndata: ${JSON.stringify({
+          session: snapshot,
+          serverNow: new Date().toISOString()
+        })}\n\n`);
+        lastHeartbeatAt = Date.now();
+      };
+
+      const run = async () => {
+        try {
+          emit("retry: 2000\n\n");
+          const presenceCutoff = () => new Date(Date.now() - 45_000);
+          const [participantCount, connectedParticipantCount] = await Promise.all([
+            prisma.lmsLiveQuizParticipant.count({
+              where: { sessionId: input.sessionId, status: { not: "LEFT" } }
+            }),
+            prisma.lmsLiveQuizParticipant.count({
+              where: {
+                sessionId: input.sessionId,
+                status: "CONNECTED",
+                lastSeenAt: { gte: presenceCutoff() }
+              }
+            })
+          ]);
+
+          let lastSnapshot: StreamSessionSnapshot = {
+            id: input.sessionId,
+            status: input.initialSession.status,
+            currentQuestionIndex: input.initialSession.currentQuestionIndex,
+            eventSequence: input.initialSession.eventSequence,
+            participantCount,
+            connectedParticipantCount
+          };
+          emitSnapshot(lastSnapshot);
+
+          if (STREAM_TERMINAL_STATUSES.has(lastSnapshot.status)) {
+            controller.close();
+            return;
+          }
+
+          const deadline = Date.now() + STREAM_WINDOW_MS;
+          let nextPresenceRefreshAt = Date.now() + PRESENCE_REFRESH_MS;
+
+          while (!cancelled && !request.signal.aborted && Date.now() < deadline) {
+            await new Promise(resolve => setTimeout(resolve, STREAM_POLL_MS));
+            if (cancelled || request.signal.aborted) break;
+
+            const current = await prisma.lmsLiveQuizSession.findFirst({
+              where: { id: input.sessionId, schoolId: input.schoolId },
+              select: {
+                id: true,
+                status: true,
+                currentQuestionIndex: true,
+                eventSequence: true
+              }
+            });
+            if (!current) break;
+
+            let nextParticipantCount = lastSnapshot.participantCount;
+            let nextConnectedParticipantCount = lastSnapshot.connectedParticipantCount;
+            if (Date.now() >= nextPresenceRefreshAt) {
+              const [total, connected] = await Promise.all([
+                prisma.lmsLiveQuizParticipant.count({
+                  where: { sessionId: input.sessionId, status: { not: "LEFT" } }
+                }),
+                prisma.lmsLiveQuizParticipant.count({
+                  where: {
+                    sessionId: input.sessionId,
+                    status: "CONNECTED",
+                    lastSeenAt: { gte: presenceCutoff() }
+                  }
+                })
+              ]);
+              nextParticipantCount = total;
+              nextConnectedParticipantCount = connected;
+              nextPresenceRefreshAt = Date.now() + PRESENCE_REFRESH_MS;
+            }
+
+            const nextSnapshot: StreamSessionSnapshot = {
+              id: current.id,
+              status: current.status,
+              currentQuestionIndex: current.currentQuestionIndex,
+              eventSequence: current.eventSequence,
+              participantCount: nextParticipantCount,
+              connectedParticipantCount: nextConnectedParticipantCount
+            };
+            const changed =
+              nextSnapshot.eventSequence !== lastSnapshot.eventSequence ||
+              nextSnapshot.status !== lastSnapshot.status ||
+              nextSnapshot.currentQuestionIndex !== lastSnapshot.currentQuestionIndex ||
+              nextSnapshot.participantCount !== lastSnapshot.participantCount ||
+              nextSnapshot.connectedParticipantCount !== lastSnapshot.connectedParticipantCount;
+
+            if (changed) {
+              emitSnapshot(nextSnapshot);
+              lastSnapshot = nextSnapshot;
+            } else if (Date.now() - lastHeartbeatAt >= 10_000) {
+              emit(": keep-alive\n\n");
+              lastHeartbeatAt = Date.now();
+            }
+
+            if (STREAM_TERMINAL_STATUSES.has(nextSnapshot.status)) break;
+          }
+        } catch {
+          emit(": stream-reconnect\n\n");
+        } finally {
+          if (!cancelled) {
+            try { controller.close(); } catch {}
+          }
+        }
+      };
+
+      void run();
+    },
+    cancel() {
+      // Ending the response releases this short-lived stream; the browser reconnects
+      // with Last-Event-ID and the regular JSON endpoint remains the durable replay path.
+    }
+  });
+
+  return new Response(stream, { status: 200, headers });
+}
+
 type RawLiveQuizEvent = {
   id: string;
   sequence: number;
@@ -140,7 +304,7 @@ export async function GET(
   if (!sessionId || sessionId.length > 128) return error("Choose a valid Live Quiz session.", 400);
 
   const url = new URL(request.url);
-  const afterRaw = url.searchParams.get("after") ?? "0";
+  const afterRaw = request.headers.get("last-event-id") ?? url.searchParams.get("after") ?? "0";
   const limitRaw = url.searchParams.get("limit") ?? "50";
   if (!/^\d+$/.test(afterRaw) || !/^\d+$/.test(limitRaw)) {
     return error("The event replay cursor is invalid.", 400);
@@ -219,6 +383,19 @@ export async function GET(
     }
 
     if (after > session.eventSequence) return error("The event cursor is ahead of the current session.", 409);
+
+    if (request.headers.get("accept")?.includes("text/event-stream")) {
+      return createEventStreamResponse(request, {
+        sessionId: session.id,
+        schoolId: session.schoolId,
+        initialSession: {
+          status: session.status,
+          currentQuestionIndex: session.currentQuestionIndex,
+          eventSequence: session.eventSequence
+        },
+        initialAfter: after
+      });
+    }
 
     const presenceCutoff = new Date(Date.now() - 45_000);
     const [events, participantCount, connectedParticipantCount] = await Promise.all([
