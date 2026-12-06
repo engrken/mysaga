@@ -61,7 +61,8 @@ test("Google Chat teacher can create text messages and manage own message text",
 test("Google Chat reactions can be listed, added, and removed only by the connected teacher identity", () => {
   const route = read("src/app/api/class-chats/[subjectId]/google-messages/route.ts");
   const component = read("src/components/GoogleChatMessages.tsx");
-  assert.match(route, /reactionsFor/);
+  assert.match(route, /pageSize: "100"/);
+  assert.match(route, /reactionPageToken/);
   assert.match(route, /\/reactions\?pageSize=100/);
   assert.match(route, /action: z\.literal\("react"\)/);
   assert.match(route, /method: "POST"/);
