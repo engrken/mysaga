@@ -49,7 +49,7 @@ test("Google Chat teacher can create text messages and manage own message text",
   assert.match(route, /updateMask=text/);
   assert.match(route, /sender\.name !== context\.currentGoogleUser/);
   assert.match(route, /method: "DELETE"/);
-  assert.match(component, /Send Google Chat message/);
+  assert.match(component, /google-chat-composer/);
   assert.match(component, /Save changes/);
   assert.match(component, /Delete/);
   assert.match(component, /editingName/);
@@ -113,7 +113,7 @@ test("Class Chats uses Google Chat as its only conversation source", () => {
   assert.match(inbox, /<GoogleChatMessages/);
   assert.match(component, /eventsSince/);
   assert.match(component, /pollEvents/);
-  assert.match(component, /window\.setTimeout\(\(\) => void runPoll\(\), 5000\)/);
+  assert.match(component, /schedule\(failures \? Math\.min\(5000 \* Math\.pow\(2, failures\), 30_000\) : 5000\)/);
   assert.match(component, /document\.visibilityState !== "visible"/);
   assert.doesNotMatch(component, />Refresh</);
   assert.doesNotMatch(api, /addChatSummaries|ClassChatMessage|lastMessageSender|unreadCount/);
@@ -133,7 +133,7 @@ test("Google Chat thread has separate incoming and outgoing bubbles, grouping, s
   assert.match(component, /google-chat-emoji-picker/);
   assert.match(component, /aria-live="polite"/);
   assert.match(component, /google-chat-student-composer/);
-  assert.match(component, /Typing indicators and peer read receipts are not exposed/);
+  assert.match(component, /Typing and peer read receipts are not exposed by this user-authorized Chat API integration/);
   assert.match(css, /\.google-chat-message-row\.is-incoming/);
   assert.match(css, /\.google-chat-message-row\.is-outgoing/);
   assert.match(css, /\.google-chat-composer\{/);
