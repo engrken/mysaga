@@ -7,6 +7,7 @@ type GoogleChatReaction = {
   name: string;
   emoji: string;
   user: { name: string; displayName: string | null };
+  ownedByCurrentUser: boolean;
 };
 type GoogleChatMessage = {
   name: string;
@@ -98,7 +99,6 @@ export default function GoogleChatMessages({ subjectId, role, spaceLinked, space
   spaceUri: string | null;
 }) {
   const [messages, setMessages] = useState<GoogleChatMessage[]>([]);
-  const [currentGoogleUser, setCurrentGoogleUser] = useState("");
   const [nextPageToken, setNextPageToken] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [loadingOlder, setLoadingOlder] = useState(false);
@@ -126,7 +126,6 @@ export default function GoogleChatMessages({ subjectId, role, spaceLinked, space
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Could not load Google Chat messages.");
       setMessages(Array.isArray(data.messages) ? data.messages : []);
-      setCurrentGoogleUser(typeof data.currentGoogleUser === "string" ? data.currentGoogleUser : "");
       setNextPageToken(data.nextPageToken ?? null);
       setError("");
     } catch (reason) {
@@ -317,7 +316,7 @@ export default function GoogleChatMessages({ subjectId, role, spaceLinked, space
         {reactionsOpen[message.name] && <div className="google-chat-reaction-list">
           {reactionLoading[message.name] && <span>Loading reactions…</span>}
           {(reactions[message.name] ?? []).map(reaction => {
-            const own = role === "TEACHER" && reaction.user.name === currentGoogleUser && currentGoogleUser !== "";
+            const own = role === "TEACHER" && reaction.ownedByCurrentUser;
             return <button type="button" key={reaction.name} className={own ? "is-own-reaction" : ""} disabled={!own || busy} title={own ? "Remove your reaction" : (reaction.user.displayName || "Google Chat member")} onClick={() => void removeReaction(message, reaction)}>
               {reaction.emoji} <small>{reaction.user.displayName || (own ? "You" : "Member")}</small>
             </button>;
