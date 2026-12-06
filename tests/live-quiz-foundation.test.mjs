@@ -215,3 +215,10 @@ test("Live Quiz game scoring rejects unsafe point settings", () => {
   assert.throws(() => calculateLiveQuizGameScore({ ...valid, basePoints: -1 }));
   assert.throws(() => calculateLiveQuizGameScore({ ...valid, maxSpeedBonusPoints: 1001 }));
 });
+
+
+test("Live Quiz HMAC key is documented as server-only and is not exposed as a public variable", () => {
+  const env = read("../.env.example");
+  assert.match(env, /^SAGA_LIVE_QUIZ_JOIN_CODE_SECRET=/m);
+  assert.doesNotMatch(env, /NEXT_PUBLIC_SAGA_LIVE_QUIZ_JOIN_CODE_SECRET/);
+});
