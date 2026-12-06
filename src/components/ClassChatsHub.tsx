@@ -1,5 +1,6 @@
 "use client";
 import FeedbackDialog from "./FeedbackDialog";
+import { createPortal } from "react-dom";
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { CLASS_CHAT_ATTACHMENT_ACCEPT } from "@/lib/class-chat-files";
@@ -118,6 +119,9 @@ function LiveClassChatsHub({ role, academicYear, term, periodReady }: { role: "T
   const [selectedFiles, setSelectedFiles] = useState<Record<string, File | null>>({});
   const [mobileThreadOpen, setMobileThreadOpen] = useState(false);
   const [spaceToolsOpen, setSpaceToolsOpen] = useState(false);
+  const manageSpaceTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const spaceToolsDialogRef = useRef<HTMLElement | null>(null);
+  const spaceToolsCloseButtonRef = useRef<HTMLButtonElement | null>(null);
   const [error, setError] = useState("");
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const threadListRef = useRef<HTMLDivElement | null>(null);
@@ -259,6 +263,48 @@ function LiveClassChatsHub({ role, academicYear, term, periodReady }: { role: "T
       controller.abort();
     };
   }, [activeSubjectId, periodReady, loadClasses, loadThread, sendingSubjectIds, syncing, threadLoading]);
+
+  useEffect(() => {
+    if (!spaceToolsOpen) return;
+    const previousBodyOverflow = document.body.style.overflow;
+    const returnFocusTarget = manageSpaceTriggerRef.current;
+    document.body.style.overflow = "hidden";
+    spaceToolsCloseButtonRef.current?.focus();
+
+    const handleDialogKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setSpaceToolsOpen(false);
+        return;
+      }
+      if (event.key !== "Tab") return;
+      const dialog = spaceToolsDialogRef.current;
+      if (!dialog) return;
+      const focusable = Array.from(dialog.querySelectorAll<HTMLElement>(
+        'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+      ));
+      if (focusable.length === 0) {
+        event.preventDefault();
+        return;
+      }
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (event.shiftKey && (document.activeElement === first || !dialog.contains(document.activeElement))) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && (document.activeElement === last || !dialog.contains(document.activeElement))) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+
+    document.addEventListener("keydown", handleDialogKeyDown);
+    return () => {
+      document.removeEventListener("keydown", handleDialogKeyDown);
+      document.body.style.overflow = previousBodyOverflow;
+      returnFocusTarget?.focus();
+    };
+  }, [spaceToolsOpen]);
 
   useLayoutEffect(() => {
     const composer = composerInputRef.current;
@@ -447,8 +493,7 @@ function LiveClassChatsHub({ role, academicYear, term, periodReady }: { role: "T
     <div className="class-chats-page-heading">
       <div>
         <span className="eyebrow">CLASS COMMUNICATION</span>
-        <h2>Class Chats</h2>
-        <p className="muted">A shared conversation space for your classes in {term} · {academicYear}.</p>
+        <p className="muted">Your class conversations for {term} · {academicYear}.</p>
       </div>
       <span className="class-chat-period-pill">{classes.length} class{classes.length === 1 ? "" : "es"}</span>
     </div>
@@ -521,8 +566,8 @@ function LiveClassChatsHub({ role, academicYear, term, periodReady }: { role: "T
               <span className="class-chat-roster"><ChatIcon name="users" size={14}/>{activeClass.rosterCount ?? 0} enrolled students</span>
             </div>
             <div className="class-chat-header-actions">
-              <button type="button" className="btn btn-outline-secondary btn-sm class-chat-sync" onClick={() => void syncActiveThread()} disabled={syncing || threadLoading || sending} title="Messages refresh automatically every 12 seconds. Google Chat message history is not imported.">
-                <ChatIcon name="refresh" size={15}/><span>{syncing ? "Syncing…" : "Sync Messages"}</span>
+              <button type="button" className="btn btn-outline-secondary btn-sm class-chat-sync" onClick={() => void syncActiveThread()} disabled={syncing || threadLoading || sending} title="Refresh the SAGA conversation. Google Chat history remains in Google Chat.">
+                <ChatIcon name="refresh" size={15}/><span>{syncing ? "Refreshing…" : "Refresh conversation"}</span>
               </button>
               {role === "TEACHER" && <button
                 type="button"
@@ -530,21 +575,50 @@ function LiveClassChatsHub({ role, academicYear, term, periodReady }: { role: "T
                 onClick={() => setSpaceToolsOpen(open => !open)}
                 aria-expanded={spaceToolsOpen}
                 aria-controls="class-chat-space-tools"
-                aria-label={spaceToolsOpen ? "Close Google Chat Space settings" : "Manage Google Chat Space"}
-              ><ChatIcon name="users" size={14}/>{spaceToolsOpen ? "Close Space settings" : "Manage Space"}</button>}
+                aria-label="Manage Google Chat Space"
+                ref={manageSpaceTriggerRef}
+              ><ChatIcon name="users" size={14}/>Manage Space</button>}
               {activeClass.spaceUri
                 ? <a className="btn btn-primary btn-sm class-chat-open-google" href={activeClass.spaceUri} target="_blank" rel="noopener noreferrer">Open in Google Chat <ChatIcon name="external" size={14}/></a>
                 : <span className="class-chat-google-status">{activeClass.spaceLinked ? "Space link unavailable" : "No Google Space linked"}</span>}
             </div>
           </header>
 
-          {role === "TEACHER" && spaceToolsOpen && <div className="class-chat-tools-panel" id="class-chat-space-tools">
-            <div className="class-chat-tools-panel-heading">
-              <div><strong>Google Chat Space management</strong><span>Manage the external Space and synchronize this class roster</span></div>
-              <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => setSpaceToolsOpen(false)}>Close</button>
-            </div>
-            <GoogleChatControls key={activeClass.subjectId} subjectId={activeClass.subjectId} onSpaceChanged={refreshClassSpaces}/>
-          </div>}
+          {role === "TEACHER" && spaceToolsOpen && activeClass && typeof document !== "undefined" && createPortal(
+            <div
+              className="class-chat-tools-backdrop"
+              onClick={event => { if (event.target === event.currentTarget) setSpaceToolsOpen(false); }}
+            >
+              <section
+                className="class-chat-tools-dialog"
+                id="class-chat-space-tools"
+                ref={spaceToolsDialogRef}
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="class-chat-tools-dialog-title"
+                aria-describedby="class-chat-tools-dialog-description"
+              >
+                <header className="class-chat-tools-dialog-heading">
+                  <div>
+                    <span className="eyebrow">CLASS INTEGRATION</span>
+                    <h2 id="class-chat-tools-dialog-title">Google Chat Space settings</h2>
+                    <p id="class-chat-tools-dialog-description">{activeClass.code} · {activeClass.title}</p>
+                  </div>
+                  <button
+                    ref={spaceToolsCloseButtonRef}
+                    type="button"
+                    className="class-chat-tools-dialog-close"
+                    onClick={() => setSpaceToolsOpen(false)}
+                    aria-label="Close Google Chat Space settings"
+                  ><ChatIcon name="close" size={19}/></button>
+                </header>
+                <div className="class-chat-tools-dialog-content">
+                  <GoogleChatControls key={activeClass.subjectId} subjectId={activeClass.subjectId} onSpaceChanged={refreshClassSpaces}/>
+                </div>
+              </section>
+            </div>,
+            document.body
+          )}
 
           <div className="class-chat-thread" ref={threadListRef} aria-busy={threadLoading}>
             {hasOlderMessages && <div className="class-chat-load-older-wrap">
@@ -554,8 +628,8 @@ function LiveClassChatsHub({ role, academicYear, term, periodReady }: { role: "T
             </div>}
             <div className="class-chat-thread-intro">
               <span className="class-chat-thread-icon"><ChatIcon name="chat" size={19}/></span>
-              <strong>{activeClass.code} conversation</strong>
-              <span>Messages are visible to members of this class</span>
+              <strong>{activeClass.code} · SAGA conversation</strong>
+              <span>SAGA messages are separate from the linked Google Chat Space.</span>
               <small>{activeClass.term} · {activeClass.academicYear}</small>
             </div>
             {threadLoading && messages.length === 0 && <div className="class-chat-thread-loading"><span className="spinner-border spinner-border-sm me-2" aria-hidden="true"/>Loading messages…</div>}

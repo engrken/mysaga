@@ -206,30 +206,60 @@ export default function GoogleChatControls({ subjectId, onSpaceChanged }: { subj
     finally { setBusy(false); }
   }
 
-  return <section className="surface gradebook-card mt-3" aria-label="Google Chat class integration">
-    <div className="section-heading">
-      <div><span className="eyebrow">CLASS SPACE MANAGEMENT</span><h2>Google Chat Space</h2>
-        <p className="muted">Connect your Google account and keep this class Space aligned with the SAGA roster. Students are invited using their verified SAGA email, which must be the Google account email they use in Chat. External Gmail and Workspace invitations also depend on both organizations’ Chat policies; invited students may need to accept.</p>
+  return <section className="surface class-chat-google-controls" aria-label="Google Chat class integration">
+    <div className="section-heading class-chat-google-controls-heading">
+      <div>
+        <span className="eyebrow">LINKED CLASS SPACE</span>
+        <h2>Google Chat</h2>
+        <p className="muted">Manage the external Space, keep class membership aligned, and send announcements. SAGA conversations remain separate from Google Chat.</p>
       </div>
+      {space && <span className={`badge ${spaceInaccessible ? "text-bg-warning" : "text-bg-success"}`}>{spaceInaccessible ? "Access unavailable" : "Space linked"}</span>}
     </div>
-    <details className="small mt-2">
-      <summary className="fw-semibold">What Google Chat permissions does SAGA use?</summary>
-      <ul className="mt-2 mb-0">
-        <li><code>chat.spaces.readonly</code> lists available Spaces so you can link an existing class Space.</li>
-        <li><code>chat.spaces.create</code> creates a new dedicated Space for this class.</li>
-        <li><code>chat.memberships</code> invites enrolled students and removes their class membership when they leave the class.</li>
-        <li><code>chat.messages.create</code> posts announcements that you write. SAGA does not read existing Chat messages.</li>
-      </ul>
+
+    <details className="class-chat-permissions">
+      <summary>Google Chat permissions used by SAGA</summary>
+      <div className="class-chat-permissions-content">
+        <p>These permissions support the class Space management features currently available in SAGA:</p>
+        <ul>
+          <li><code>chat.spaces.readonly</code> lists available Spaces so you can link an existing class Space.</li>
+          <li><code>chat.spaces.create</code> creates a new dedicated Space for this class.</li>
+          <li><code>chat.memberships</code> invites enrolled students and removes their class membership when they leave the class.</li>
+          <li><code>chat.messages.create</code> posts announcements that you write. SAGA does not read existing Chat messages.</li>
+        </ul>
+      </div>
     </details>
-    {!connection?.connected ? <div className="d-flex flex-wrap align-items-center gap-2">
+
+    {!connection?.connected ? <div className="class-chat-google-account-row">
+      <div className="class-chat-google-account-copy">
+        <span className="eyebrow">GOOGLE ACCOUNT</span>
+        <strong>Not connected</strong>
+        <small>Connect a Google account to manage the linked class Space.</small>
+      </div>
       <button type="button" className="btn btn-outline-primary" onClick={connectGoogleAccount}>Connect Google account</button>
-      <span className="muted small">Connect once; you can use the same account for your other classes.</span>
-    </div> : <div className="d-flex flex-wrap align-items-center gap-2">
-      <span className="small">Connected as <b>{connection.connection?.googleEmail}</b></span> <button type="button" className="btn btn-outline-secondary btn-sm" onClick={connectGoogleAccount}>Reconnect Google account</button> <button type="button" className="btn btn-outline-danger btn-sm" title="Disconnect the shared Google Chat connection for all your classes." onClick={() => void disconnectGoogleAccount()} disabled={busy}>Disconnect account</button>
-      {!space ? <><button className="btn btn-primary btn-sm" onClick={() => void createSpace()} disabled={busy}>Create class Space</button>
-        <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => void refreshSpaces()} disabled={busy || spacesLoading}>{spacesLoading ? "Loading Spaces…" : "Refresh existing Spaces"}</button>
-        {spaces.filter(item => item.externalUserAllowed).length > 0 && <><select className="form-select form-select-sm" style={{maxWidth: "280px"}} value={selectedSpaceName} onChange={event => setSelectedSpaceName(event.target.value)}><option value="">Or choose an existing Space…</option>{spaces.filter(item => item.externalUserAllowed).map(item => <option key={item.name} value={item.name}>{item.displayName}</option>)}</select><button className="btn btn-outline-primary btn-sm" onClick={() => void linkExistingSpace()} disabled={busy || !selectedSpaceName}>Link selected Space</button></>}</> :
-        <><span className={`badge ${spaceInaccessible ? "text-bg-warning" : "text-bg-success"}`}>{spaceInaccessible ? "Space access unavailable" : "Space linked"}</span><span className="small">{space.displayName}</span>
+    </div> : <div className="class-chat-google-account-row is-connected">
+      <div className="class-chat-google-account-copy">
+        <span className="eyebrow">CONNECTED GOOGLE ACCOUNT</span>
+        <strong>{connection.connection?.googleEmail || "Google account connected"}</strong>
+        <small>This account is shared across your linked class Spaces.</small>
+      </div>
+      <div className="class-chat-google-account-actions">
+        <button type="button" className="btn btn-outline-secondary btn-sm" onClick={connectGoogleAccount}>Reconnect Google account</button>
+        <button type="button" className="btn btn-outline-danger btn-sm" title="Disconnect the shared Google Chat connection for all your classes." onClick={() => void disconnectGoogleAccount()} disabled={busy}>Disconnect account</button>
+      </div>
+    </div>}
+
+    {connection?.connected && <div className="class-chat-google-space-row">
+      <div className="class-chat-google-space-summary">
+        <span className={`class-chat-google-space-state ${space ? (spaceInaccessible ? "is-warning" : "is-linked") : "is-unlinked"}`}>
+          {space ? (spaceInaccessible ? "SPACE ACCESS UNAVAILABLE" : "LINKED CLASS SPACE") : "NO SPACE LINKED"}
+        </span>
+        <strong>{space?.displayName || "Create or link a Google Chat Space"}</strong>
+        <p>{space
+          ? "This Google Chat Space is associated with the selected SAGA class."
+          : "Create a dedicated Space or link one that you already manage."}</p>
+      </div>
+      <div className="class-chat-google-space-actions">
+        {space ? <>
           <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => {
             setBusy(true); setError(""); setMessage("");
             void refreshSpaceStatus(true).catch(e => setError(e instanceof Error ? e.message : "Could not verify the linked Google Chat Space."))
@@ -237,18 +267,41 @@ export default function GoogleChatControls({ subjectId, onSpaceChanged }: { subj
           }} disabled={busy}>Refresh Space status</button>
           {spaceInaccessible
             ? <button type="button" className="btn btn-outline-danger btn-sm" onClick={() => void createSpace()} disabled={busy}>Replace inaccessible Space</button>
-            : <button className="btn btn-outline-primary btn-sm" onClick={() => void syncMembers()} disabled={busy}>Sync class members</button>}</>}
+            : <button type="button" className="btn btn-primary btn-sm" onClick={() => void syncMembers()} disabled={busy}>Sync class members</button>}
+        </> : <>
+          <button type="button" className="btn btn-primary btn-sm" onClick={() => void createSpace()} disabled={busy}>Create class Space</button>
+          <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => void refreshSpaces()} disabled={busy || spacesLoading}>{spacesLoading ? "Loading Spaces…" : "Refresh existing Spaces"}</button>
+        </>}
+        {!space && spaces.filter(item => item.externalUserAllowed).length > 0 && <>
+          <select className="form-select form-select-sm class-chat-existing-space-select" value={selectedSpaceName} onChange={event => setSelectedSpaceName(event.target.value)} aria-label="Choose an existing Google Chat Space">
+            <option value="">Choose an existing Space…</option>
+            {spaces.filter(item => item.externalUserAllowed).map(item => <option key={item.name} value={item.name}>{item.displayName}</option>)}
+          </select>
+          <button type="button" className="btn btn-outline-primary btn-sm" onClick={() => void linkExistingSpace()} disabled={busy || !selectedSpaceName}>Link selected Space</button>
+        </>}
+      </div>
     </div>}
-    {space && spaceInaccessible && <p className="text-warning small mt-2 mb-0">Google Chat no longer lets this account access the linked Space. It may still exist in Google Chat. Replacing it removes only SAGA’s link; the old Space and its participants remain untouched.</p>}
-    {space && !spaceInaccessible && !space.externalUserAllowed && <p className="text-warning small mt-2">This Space does not allow external Google accounts.</p>}
-    {space && !connection?.connected && <p className="muted small mt-2">This class still has a linked Google Chat Space. Reconnect the Google account to manage its membership or send announcements.</p>}
-    {space && !spaceInaccessible && connection?.connected && <p className="muted small mt-2 mb-0">Roster sync invites verified enrolled students using their SAGA email. When a student is removed from this class roster, SAGA removes the corresponding tracked membership from the linked Space.</p>}
-    {space && !spaceInaccessible && connection?.connected && <div className="mt-3">
-      <label className="form-label small" htmlFor={`chat-announcement-${subjectId}`}>Send a class announcement</label>
-      <p className="muted small mb-2">This announcement is sent to the linked Google Chat Space. It is not added to the SAGA conversation.</p>
-      <textarea id={`chat-announcement-${subjectId}`} className="form-control mb-2" rows={3} maxLength={4000} value={announcement} onChange={event => setAnnouncement(event.target.value)} placeholder="Write an announcement for this class…" />
-      <button className="btn btn-outline-primary btn-sm" onClick={() => void sendAnnouncement()} disabled={busy || !announcement.trim()}>Send announcement</button>
+
+    {space && spaceInaccessible && <p className="class-chat-google-notice is-warning">Google Chat no longer lets this account access the linked Space. It may still exist. Replacing it removes only SAGA’s link; the old Space and its participants remain untouched.</p>}
+    {space && !spaceInaccessible && !space.externalUserAllowed && <p className="class-chat-google-notice is-warning">This Space does not allow external Google accounts.</p>}
+    {space && !connection?.connected && <p className="class-chat-google-notice">This class still has a linked Google Chat Space. Reconnect the Google account to manage its membership or send announcements.</p>}
+    {space && !spaceInaccessible && connection?.connected && <p className="class-chat-google-notice">Roster sync invites verified enrolled students using their SAGA email. When a student is removed from this class roster, SAGA removes the corresponding tracked membership from the linked Space.</p>}
+
+    {space && !spaceInaccessible && connection?.connected && <div className="class-chat-announcement-composer">
+      <div className="class-chat-announcement-heading">
+        <div>
+          <label className="form-label" htmlFor={"chat-announcement-" + subjectId}>Send a class announcement</label>
+          <p>Posts to the linked Google Chat Space, not to the SAGA conversation.</p>
+        </div>
+        <span>{announcement.length}/4000</span>
+      </div>
+      <textarea id={"chat-announcement-" + subjectId} className="form-control" rows={3} maxLength={4000} value={announcement} onChange={event => setAnnouncement(event.target.value)} placeholder="Write an announcement for this class…"/>
+      <div className="class-chat-announcement-actions">
+        <span>Sent directly to the linked Google Chat Space</span>
+        <button type="button" className="btn btn-primary btn-sm" onClick={() => void sendAnnouncement()} disabled={busy || !announcement.trim()}>Send announcement</button>
+      </div>
     </div>}
+
     <FeedbackDialog open={Boolean(error || message)} variant={error ? "error" : "success"} title={error ? "Google Chat action failed" : "Google Chat updated"} message={error || message} onClose={() => { setError(""); setMessage(""); }} />
   </section>;
 }
