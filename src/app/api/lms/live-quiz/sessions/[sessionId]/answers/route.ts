@@ -315,7 +315,7 @@ export async function POST(
       };
     });
 
-    if ("failure" in result) return error(result.failure, result.status);
+    if ("failure" in result && typeof result.failure === "string") return error(result.failure, result.status);
     return reply(result);
   } catch (cause) {
     if (cause instanceof LmsQuizEngineError) return error(cause.message, cause.statusCode);
