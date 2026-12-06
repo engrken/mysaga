@@ -340,6 +340,7 @@ function LiveClassChatsHub({ role, academicYear, term, periodReady }: { role: "T
     setSelectedFiles(current => ({ ...current, [subjectId]: null }));
 
     let attachment: { fileKey: string; fileName: string; fileSize: number; mimeType: string } | undefined;
+    let shouldDiscardAttachment = false;
     try {
       if (file) {
         const uploadResponse = await fetch("/api/class-chats/" + encodeURIComponent(subjectId) + "/attachments/upload-url", {
@@ -355,6 +356,7 @@ function LiveClassChatsHub({ role, academicYear, term, periodReady }: { role: "T
           throw new Error(uploadData.error || "Could not prepare this attachment.");
         }
         attachment = uploadData.attachment;
+        shouldDiscardAttachment = true;
         const upload = await fetch(uploadData.uploadUrl, {
           method: "PUT",
           headers: uploadData.uploadHeaders,
@@ -363,13 +365,18 @@ function LiveClassChatsHub({ role, academicYear, term, periodReady }: { role: "T
         if (!upload.ok) throw new Error("The attachment upload failed. Please try again.");
       }
 
+      shouldDiscardAttachment = false;
       const response = await fetch("/api/class-chats/" + encodeURIComponent(subjectId) + "/messages", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ text, ...(attachment ? { attachment } : {}) })
       });
       const data = await response.json() as { error?: string; message?: ChatMessage };
-      if (!response.ok || !data.message) throw new Error(data.error || "Your message could not be sent.");
+      if (!response.ok) {
+        shouldDiscardAttachment = true;
+        throw new Error(data.error || "Your message could not be sent.");
+      }
+      if (!data.message) throw new Error("The server response could not be confirmed. Refresh this conversation before retrying.");
       if (activeSubjectIdRef.current === subjectId) {
         setMessages(current => current.map(item => item.id === optimisticId ? data.message! : item));
       }
@@ -377,7 +384,7 @@ function LiveClassChatsHub({ role, academicYear, term, periodReady }: { role: "T
         if (activeSubjectIdRef.current === subjectId) setError("Your message was sent, but the class list could not refresh. Select Sync Messages to update it.");
       }
     } catch (reason) {
-      if (attachment) {
+      if (attachment && shouldDiscardAttachment) {
         void fetch(`/api/class-chats/${encodeURIComponent(subjectId)}/attachments/discard`, {
           method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ fileKey: attachment.fileKey })
