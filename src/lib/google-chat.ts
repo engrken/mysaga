@@ -9,7 +9,7 @@ const GOOGLE_SCOPES = [
   "https://www.googleapis.com/auth/chat.spaces.readonly",
   "https://www.googleapis.com/auth/chat.spaces.create",
   "https://www.googleapis.com/auth/chat.memberships",
-  "https://www.googleapis.com/auth/chat.messages.create"
+  "https://www.googleapis.com/auth/chat.messages"
 ];
 
 function requiredEnv(name: string) {
