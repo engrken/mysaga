@@ -106,7 +106,7 @@ test("Privacy Notice and Terms describe the active Google Chat messages and reac
   assert.match(terms, /Version 2026-12-06\.3/);
   assert.match(terms, /Current Class Chats experience/);
   assert.match(terms, /sole conversation source/);
-  assert.match(terms, /Students\\s+reply, send files, or use other Google Chat features/);
+  assert.match(terms, /Students\s+reply, send files, or use other Google Chat features/);
   assert.match(terms, /does not provide other participants’ typing indicators/);
   assert.match(terms, /Historical SAGA-native messages/);
   assert.match(terms, /Anyone with the link · Viewer/);
