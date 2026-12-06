@@ -521,7 +521,8 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
             setSession(current => current ? {
               ...current,
               status: "IN_PROGRESS",
-              currentQuestionEndsAt: typeof payload.deadlineAt === "string" ? payload.deadlineAt : current.currentQuestionEndsAt
+              currentQuestionEndsAt: typeof payload.deadlineAt === "string" ? payload.deadlineAt : current.currentQuestionEndsAt,
+              currentQuestion: questionFromPayload(payload.question) ?? current.currentQuestion
             } : current);
           } else if (event.type === "SESSION_COMPLETED") {
             setSession(current => current ? { ...current, status: "COMPLETED", currentQuestionEndsAt: null, currentQuestion: null } : current);
