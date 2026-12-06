@@ -278,8 +278,8 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
           The teacher's Google authorization is used to read linked Space feeds,
           verify class membership, and perform teacher-authorized Space and reaction
           actions. Students can view a feed only when enrolled in that exact class
-          and Google Chat confirms that their own Google account is an active,
-          joined member; a pending invitation is not enough. A student may also
+          and Google Chat confirms that their own account is an active, joined member;
+          a pending invitation is not enough. A student may also
           connect their own Google account in SAGA. The student connection must use
           the same verified email as the SAGA account and is used to send text
           messages and edit or delete only messages that the student originally
