@@ -125,9 +125,7 @@ test("interactive Live Quiz host and student components remain behind the indepe
   assert.match(ui, /const currentStillQueued = currentQuestionId/);
   assert.match(ui, /currentQuestionId, syncPending/);
   assert.match(ui, /questionFromPayload\(payload\.question\) \?\? current\.currentQuestion/);
-  const studentResume = ui.slice(ui.indexOf("function LiveQuizStudentPanelEnabled"));
-  assert.match(studentResume, /SESSION_RESUMED[\s\S]*?questionFromPayload\(payload\.question\) \?\? current\.currentQuestion/);
-  assert.match(teacher, /LiveQuizHostLauncher quizId=\{activity\.quiz\.id\}/);
+  assert.match(ui, /function LiveQuizStudentPanelEnabled[\\s\\S]*?SESSION_RESUMED[\\s\\S]*?questionFromPayload\\(payload\\.question\\) \\?\\? current\\.currentQuestion/);\n  assert.match(teacher, /LiveQuizHostLauncher quizId=\{activity\.quiz\.id\}/);
   assert.match(student, /LiveQuizStudentPanel disabled=\{readOnly \|\| busy\}/);
 });
 
