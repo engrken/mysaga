@@ -336,8 +336,8 @@ function LiveClassChatsHub({ role, academicYear, term, periodReady }: { role: "T
     setDrafts(current => ({ ...current, [subjectId]: "" }));
     setSelectedFiles(current => ({ ...current, [subjectId]: null }));
 
+    let attachment: { fileKey: string; fileName: string; fileSize: number; mimeType: string } | undefined;
     try {
-      let attachment: { fileKey: string; fileName: string; fileSize: number; mimeType: string } | undefined;
       if (file) {
         const uploadResponse = await fetch("/api/class-chats/" + encodeURIComponent(subjectId) + "/attachments/upload-url", {
           method: "POST",
