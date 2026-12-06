@@ -5,8 +5,13 @@ import Portal from "@/components/Portal";
 import GoogleSignInBanner from "@/components/GoogleSignInBanner";
 import { classWorkspaceHref, parseClassWorkspaceQuery } from "@/lib/class-navigation";
 
-type PageName = "overview" | "classes" | "profile" | "simulator" | "chats" | "announcements";
-type RouteProps = { params: Promise<{ schoolId: string; page: string }>; searchParams: Promise<{ class?: string | string[]; section?: string | string[]; student?: string | string[]; attendanceToday?: string | string[] }> };
+type PageName = "overview" | "classes" | "profile" | "simulator" | "chats" | "announcements" | "submissions";
+type RouteProps = { params: Promise<{ schoolId: string; page: string }>; searchParams: Promise<{
+  class?: string | string[]; section?: string | string[]; student?: string | string[];
+  attendanceToday?: string | string[]; activityId?: string | string[]; submissionId?: string | string[];
+  quizAttemptId?: string | string[]; lmsAttemptId?: string | string[];
+  classId?: string | string[]; academicYear?: string | string[]; term?: string | string[]; status?: string | string[];
+}> };
 
 export default async function SchoolPage({ params, searchParams }: RouteProps) {
   const { schoolId, page } = await params;
@@ -16,11 +21,13 @@ export default async function SchoolPage({ params, searchParams }: RouteProps) {
   if (!user) redirect(`/login?schoolId=${encodeURIComponent(school.id)}`);
   if (user.schoolId !== school.id) redirect(`/${encodeURIComponent(user.school.slug)}/overview`);
   if (schoolId !== user.school.slug) redirect(`/${encodeURIComponent(user.school.slug)}/overview`);
-  if (page !== "overview" && page !== "classes" && page !== "profile" && page !== "simulator" && page !== "chats" && page !== "announcements") notFound();
-  if (page === "classes" && user.role !== "TEACHER") redirect(`/${encodeURIComponent(user.school.slug)}/overview`);
+  if (page !== "overview" && page !== "classes" && page !== "profile" && page !== "simulator" && page !== "chats" && page !== "announcements" && page !== "submissions") notFound();
+  if ((page === "classes" || page === "submissions") && user.role !== "TEACHER") redirect(`/${encodeURIComponent(user.school.slug)}/overview`);
   if (page === "simulator" && user.role !== "STUDENT") redirect(`/${encodeURIComponent(user.school.slug)}/overview`);
   if (page === "announcements" && user.role !== "STUDENT") redirect(`/${encodeURIComponent(user.school.slug)}/overview`);
-  const classWorkspace = page === "classes" ? parseClassWorkspaceQuery(await searchParams) : null;
+  const query = await searchParams;
+  const classWorkspace = page === "classes" ? parseClassWorkspaceQuery(query) : null;
+  const one = (value: string | string[] | undefined) => typeof value === "string" ? value : Array.isArray(value) ? value[0] ?? "" : "";
   // Old URLs with ?class=<id> remain valid and redirect to the readable
   // /school/classes/course-code path, after checking teacher ownership.
   if (classWorkspace?.classId) {
@@ -30,7 +37,9 @@ export default async function SchoolPage({ params, searchParams }: RouteProps) {
     });
     if (catalog.some(item => item.id === classWorkspace.classId)) {
       redirect(classWorkspaceHref(user.school.slug, classWorkspace.classId, classWorkspace.section, {
-        student: classWorkspace.student, attendanceToday: classWorkspace.attendanceToday
+        student: classWorkspace.student, attendanceToday: classWorkspace.attendanceToday,
+        activityId: classWorkspace.activityId, submissionId: classWorkspace.submissionId,
+        quizAttemptId: classWorkspace.quizAttemptId, lmsAttemptId: classWorkspace.lmsAttemptId
       }, catalog));
     }
   }
@@ -38,7 +47,13 @@ export default async function SchoolPage({ params, searchParams }: RouteProps) {
   return (
     <>
       <GoogleSignInBanner />
-      <Portal user={portalUser} initialPage={page as PageName} initialClassId={classWorkspace?.classId || ""} initialClassSection={classWorkspace?.section || "setup"} initialClassStudent={classWorkspace?.student || ""} initialAttendanceToday={classWorkspace?.attendanceToday || false} />
+      <Portal user={portalUser} initialPage={page as PageName}
+        initialClassId={classWorkspace?.classId || ""} initialClassSection={classWorkspace?.section || "setup"}
+        initialClassStudent={classWorkspace?.student || ""} initialAttendanceToday={classWorkspace?.attendanceToday || false}
+        initialActivityId={classWorkspace?.activityId || ""} initialSubmissionId={classWorkspace?.submissionId || ""}
+        initialQuizAttemptId={classWorkspace?.quizAttemptId || ""} initialLmsAttemptId={classWorkspace?.lmsAttemptId || ""}
+        initialSubmissionsClassId={one(query.classId)} initialSubmissionsAcademicYear={one(query.academicYear)}
+        initialSubmissionsTerm={one(query.term)} initialSubmissionsStatus={one(query.status) || "ALL"} />
     </>
   );
 }

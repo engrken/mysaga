@@ -619,6 +619,7 @@ model ActivitySubmission {
   points       Float?
   feedback     String?
   submittedAt  DateTime      @default(now())
+  submissionCount Int        @default(1)
   gradedAt     DateTime?
   updatedAt    DateTime      @updatedAt
   activity     ClassActivity @relation(fields: [activityId], references: [id], onDelete: Cascade)

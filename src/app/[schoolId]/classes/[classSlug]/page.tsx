@@ -6,7 +6,8 @@ import { classRouteKey, classWorkspaceHref, parseClassWorkspaceQuery, resolveCla
 
 type RouteProps = {
   params: Promise<{ schoolId: string; classSlug: string }>;
-  searchParams: Promise<{ section?: string | string[]; student?: string | string[]; attendanceToday?: string | string[] }>;
+  searchParams: Promise<{ section?: string | string[]; student?: string | string[]; attendanceToday?: string | string[];
+    activityId?: string | string[]; submissionId?: string | string[]; quizAttemptId?: string | string[]; lmsAttemptId?: string | string[] }>;
 };
 
 /** Deep-link entrypoint: /fcu/classes/ece-18 */
@@ -35,7 +36,9 @@ export default async function ClassWorkspacePage({ params, searchParams }: Route
   if (!selected) notFound();
   const options = parseClassWorkspaceQuery(await searchParams);
   const canonical = classWorkspaceHref(user.school.slug, selected.id, options.section, {
-    student: options.student, attendanceToday: options.attendanceToday
+    student: options.student, attendanceToday: options.attendanceToday,
+    activityId: options.activityId, submissionId: options.submissionId,
+    quizAttemptId: options.quizAttemptId, lmsAttemptId: options.lmsAttemptId
   }, catalog);
   if (schoolId !== user.school.slug || classSlug !== classRouteKey(selected, catalog)) redirect(canonical);
 
@@ -45,7 +48,8 @@ export default async function ClassWorkspacePage({ params, searchParams }: Route
     initialPage="classes"
     initialClassId={selected.id}
     initialClassSection={options.section}
-    initialClassStudent={options.student}
-    initialAttendanceToday={options.attendanceToday}
+    initialClassStudent={options.student} initialAttendanceToday={options.attendanceToday}
+    initialActivityId={options.activityId} initialSubmissionId={options.submissionId}
+    initialQuizAttemptId={options.quizAttemptId} initialLmsAttemptId={options.lmsAttemptId}
   />;
 }

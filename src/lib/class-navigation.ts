@@ -65,7 +65,7 @@ export function classWorkspaceHref(
   schoolSlug: string,
   selectedId?: string | null,
   section: ClassSection = "setup",
-  options?: { student?: string; attendanceToday?: boolean },
+  options?: { student?: string; attendanceToday?: boolean; activityId?: string; submissionId?: string; quizAttemptId?: string; lmsAttemptId?: string },
   catalog: ClassListItem[] = []
 ) {
   const base = `/${encodeURIComponent(schoolSlug)}/classes`;
@@ -78,6 +78,10 @@ export function classWorkspaceHref(
   if (selectedId && section !== "setup") params.set("section", section);
   if (selectedId && options?.student) params.set("student", options.student);
   if (selectedId && options?.attendanceToday) params.set("attendanceToday", "1");
+  if (selectedId && options?.activityId) params.set("activityId", options.activityId);
+  if (selectedId && options?.submissionId) params.set("submissionId", options.submissionId);
+  if (selectedId && options?.quizAttemptId) params.set("quizAttemptId", options.quizAttemptId);
+  if (selectedId && options?.lmsAttemptId) params.set("lmsAttemptId", options.lmsAttemptId);
   const query = params.toString();
   return `${path}${query ? `?${query}` : ""}`;
 }
@@ -102,6 +106,10 @@ export function parseClassWorkspaceQuery(query: {
   section?: string | string[];
   student?: string | string[];
   attendanceToday?: string | string[];
+  activityId?: string | string[];
+  submissionId?: string | string[];
+  quizAttemptId?: string | string[];
+  lmsAttemptId?: string | string[];
 }) {
   const one = (value: string | string[] | undefined) => typeof value === "string" ? value : "";
   const classId = one(query.class).slice(0, 160);
@@ -110,6 +118,10 @@ export function parseClassWorkspaceQuery(query: {
     classId,
     section: normalizeClassSection(section) ?? "setup",
     student: one(query.student).slice(0, 120),
-    attendanceToday: one(query.attendanceToday) === "1"
+    attendanceToday: one(query.attendanceToday) === "1",
+    activityId: one(query.activityId).slice(0, 160),
+    submissionId: one(query.submissionId).slice(0, 160),
+    quizAttemptId: one(query.quizAttemptId).slice(0, 160),
+    lmsAttemptId: one(query.lmsAttemptId).slice(0, 160)
   };
 }

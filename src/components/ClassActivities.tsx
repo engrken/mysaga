@@ -144,6 +144,11 @@ type LmsManualGradingTarget = {
   attempt: LmsPersistedAttempt;
   questions: LmsPersistedQuestion[];
 };
+type LmsAttemptReviewTarget = {
+  activityTitle: string;
+  attempt: LmsPersistedAttempt;
+  questions: LmsPersistedQuestion[];
+};
 
 type Activity = {
   id: string; title: string; kind: "QUIZ" | "ASSIGNMENT" | "RESOURCE" | "LESSON"; topic?: string | null;
@@ -302,9 +307,14 @@ function persistedLessonDocument(activity: LmsPersistedActivity): LessonDocument
   };
 }
 
-export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly, initialActivityId, onRecordChange, onOpenFinalGrades }: {
+export function TeacherActivities({
+  subjectId, categories, gradeStatus, readOnly, initialActivityId,
+  initialSubmissionId, initialQuizAttemptId, initialLmsAttemptId,
+  onRecordChange, onOpenFinalGrades
+}: {
   subjectId: string; categories: CategoryOption[]; gradeStatus: string; readOnly?: boolean;
-  initialActivityId?: string; onRecordChange: () => Promise<void>; onOpenFinalGrades?: () => void;
+  initialActivityId?: string; initialSubmissionId?: string; initialQuizAttemptId?: string;
+  initialLmsAttemptId?: string; onRecordChange: () => Promise<void>; onOpenFinalGrades?: () => void;
 }) {
   const [activities, setActivities] = useState<Activity[]>([]);
   const [bank, setBank] = useState<BankQuestionItem[]>([]);
@@ -322,6 +332,8 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
   const [editingLms, setEditingLms] = useState<LmsPersistedActivity | null>(null);
   const [lmsPreviewOnly, setLmsPreviewOnly] = useState(false);
   const [manualGrading, setManualGrading] = useState<LmsManualGradingTarget | null>(null);
+  const [lmsAttemptReview, setLmsAttemptReview] = useState<LmsAttemptReviewTarget | null>(null);
+  const handledInitialLmsAttempt = useRef<string | null>(null);
   const [manualScores, setManualScores] = useState<Record<string, string>>({});
   const [manualFeedback, setManualFeedback] = useState<Record<string, string>>({});
   const [draft, setDraft] = useState(baseDraft);
@@ -387,13 +399,14 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
 
   useEffect(() => {
     const controller = new AbortController();
-    request(`/api/lms/classes/${encodeURIComponent(subjectId)}/activities`, undefined, controller.signal)
+    const attemptQuery = initialLmsAttemptId ? `?attemptId=${encodeURIComponent(initialLmsAttemptId)}` : "";
+    request(`/api/lms/classes/${encodeURIComponent(subjectId)}/activities${attemptQuery}`, undefined, controller.signal)
       .then(data => setLmsModules(data.modules ?? []))
       .catch(error => {
         if (!controller.signal.aborted) setFailure(error.message);
       });
     return () => controller.abort();
-  }, [subjectId, revision]);
+  }, [subjectId, revision, initialLmsAttemptId]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -409,7 +422,8 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
   useEffect(() => {
     if (!active) return;
     const controller = new AbortController();
-    request(`${query}&activityId=${encodeURIComponent(active)}`, undefined, controller.signal).then(data => {
+    const selectedSubmission = initialSubmissionId ? `&submissionId=${encodeURIComponent(initialSubmissionId)}` : "";
+    request(`${query}&activityId=${encodeURIComponent(active)}${selectedSubmission}`, undefined, controller.signal).then(data => {
       setRows(data.submissions);
       setRoster(data.roster ?? []);
       setQuizAttempts(data.quizAttempts ?? []);
@@ -418,7 +432,7 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
     }).catch(error => { if (!controller.signal.aborted) setFailure(error.message); })
       .finally(() => { if (!controller.signal.aborted) setSubmissionLoading(false); });
     return () => controller.abort();
-  }, [query, active, revision]);
+  }, [query, active, revision, initialSubmissionId]);
 
   async function save(body: object, done: string, refreshRecord = false) {
     setBusy(true); setFailure(""); setMessage("");
@@ -560,6 +574,39 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
     setManualScores(Object.fromEntries(questions.map(question => [question.id, ""])));
     setManualFeedback({});
   }
+
+  function reviewLmsAttempt(activity: LmsPersistedActivity, attempt: LmsPersistedAttempt) {
+    if (!activity.quiz) return;
+    if (attempt.status === "NEEDS_MANUAL_GRADING") {
+      setLmsAttemptReview(null);
+      openManualGrading(activity, attempt);
+      return;
+    }
+    setManualGrading(null);
+    setLmsAttemptReview({ activityTitle: activity.title, attempt, questions: activity.quiz.questions });
+  }
+
+  useEffect(() => {
+    if (!initialLmsAttemptId || !lmsModules.length || handledInitialLmsAttempt.current === initialLmsAttemptId) return;
+    for (const module of lmsModules) {
+      for (const activity of module.activities) {
+        const attempt = activity.quiz?.attempts.find(item => item.id === initialLmsAttemptId);
+        if (attempt) {
+          handledInitialLmsAttempt.current = initialLmsAttemptId;
+          reviewLmsAttempt(activity, attempt);
+          return;
+        }
+      }
+    }
+  }, [lmsModules, initialLmsAttemptId]);
+
+  useEffect(() => {
+    const targetId = initialSubmissionId ? `monitor-submission-${initialSubmissionId}`
+      : initialQuizAttemptId ? `monitor-quiz-${initialQuizAttemptId}`
+        : initialLmsAttemptId ? `monitor-lms-quiz-${initialLmsAttemptId}` : "";
+    if (targetId) document.getElementById(targetId)?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [rows, quizAttempts, lmsModules, manualGrading, lmsAttemptReview,
+    initialSubmissionId, initialQuizAttemptId, initialLmsAttemptId]);
 
   function responseText(value: unknown) {
     if (typeof value === "string") return value;
@@ -1171,6 +1218,9 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
           <ul className="list-group list-unstyled">
             {module.activities.map(activity => {
               const pending = activity.quiz?.attempts.filter(attempt => attempt.status === "NEEDS_MANUAL_GRADING") ?? [];
+              const completedAttempts = activity.quiz?.attempts.filter(attempt =>
+                attempt.submittedAt && attempt.status === "SUBMITTED"
+              ).slice(0, 6) ?? [];
               const assessedScoreCount = activity.assessedScoreCount ?? 0;
               const studentAttemptCount = activity.studentAttemptCount ?? 0;
               const lessonProgressCount = activity.lessonProgressCount ?? 0;
@@ -1213,13 +1263,56 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
                       disabled={disabled} onClick={() => openManualGrading(activity, attempt)}>Grade written answers</button>
                   </div>)}
                 </div>}
+                {completedAttempts.length > 0 && <div className="d-grid gap-1 mt-2">
+                  {completedAttempts.map(attempt => <div key={attempt.id} className="d-flex flex-wrap justify-content-between align-items-center gap-2 small">
+                    <span>{attempt.enrollment?.studentName || attempt.student.fullName} · Attempt {attempt.attemptNumber} · Submitted</span>
+                    <button type="button" className="btn btn-sm btn-outline-primary"
+                      onClick={() => reviewLmsAttempt(activity, attempt)}>Review attempt</button>
+                  </div>)}
+                </div>}
               </ActivityListItem>;
             })}
           </ul>
         </section>)}
       </div>
     </section>}
-    {manualGrading && <form className="border rounded p-3 mb-3 d-grid gap-3" onSubmit={submitManualGrading}>
+    {lmsAttemptReview && <section className="border border-primary rounded p-3 mb-3 d-grid gap-3"
+      id={initialLmsAttemptId === lmsAttemptReview.attempt.id ? `monitor-lms-quiz-${lmsAttemptReview.attempt.id}` : undefined}>
+      <div className="d-flex flex-wrap justify-content-between align-items-start gap-2">
+        <div>
+          <h3 className="h6 mb-1">Quiz attempt review</h3>
+          <p className="small text-secondary mb-0">
+            {lmsAttemptReview.activityTitle} · {lmsAttemptReview.attempt.enrollment?.studentName || lmsAttemptReview.attempt.student.fullName}
+            {" · "}Attempt {lmsAttemptReview.attempt.attemptNumber}
+            {lmsAttemptReview.attempt.submittedAt ? ` · ${formatDate(lmsAttemptReview.attempt.submittedAt)}` : ""}
+          </p>
+        </div>
+        <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => setLmsAttemptReview(null)}>Close review</button>
+      </div>
+      {lmsAttemptReview.questions.map((question, index) => {
+        const response = lmsAttemptReview.attempt.responses.find(item => item.questionId === question.id);
+        return <article className="border rounded p-3 d-grid gap-2" key={question.id}>
+          <div><strong>{index + 1}. {question.prompt}</strong>
+            <small className="d-block text-secondary">{question.questionType.replace(/_/g, " ")} · {question.points} max points</small>
+          </div>
+          <div className="rounded p-2 bg-body-tertiary">
+            <small className="text-secondary d-block mb-1">Student response</small>
+            <div className="text-break" style={{ whiteSpace: "pre-wrap" }}>{responseText(response?.studentAnswerJson)}</div>
+            {responseAttachments(response?.studentAnswerJson).map(file => <a key={file.fileKey}
+              className="small d-block text-break mt-1"
+              href={"/api/lms/quiz-responses/download?attemptId=" + encodeURIComponent(lmsAttemptReview.attempt.id) +
+                "&questionId=" + encodeURIComponent(question.id) + "&fileKey=" + encodeURIComponent(file.fileKey)}
+              target="_blank" rel="noreferrer">Download securely · {file.fileName}</a>)}
+          </div>
+          {response?.pointsEarned !== null && response?.pointsEarned !== undefined &&
+            <small className="text-secondary">Earned: {response.pointsEarned} / {question.points}</small>}
+          {response?.instructorFeedback && <p className="small mb-0">Feedback: {response.instructorFeedback}</p>}
+        </article>;
+      })}
+    </section>}
+    {manualGrading && <form
+      id={initialLmsAttemptId === manualGrading.attempt.id ? `monitor-lms-quiz-${manualGrading.attempt.id}` : undefined}
+      className="border rounded p-3 mb-3 d-grid gap-3" onSubmit={submitManualGrading}>
       <div className="d-flex flex-wrap justify-content-between align-items-start gap-2">
         <div><h3 className="h6 mb-1">Review written answers</h3>
           <p className="small text-secondary mb-0">{manualGrading.activityTitle} · {manualGrading.attempt.student.fullName} · Attempt {manualGrading.attempt.attemptNumber}</p>
@@ -1605,7 +1698,10 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
       </article>)}
       {submissionLoading ? <p role="status">Loading submissions…</p> : !rows.length && selected?.kind !== "LESSON" && <p className="mb-0">No submissions yet.</p>}
       {rows.length > 0 && <TeacherSubmissionViewer activityId={active} submissions={rows}/>}
-      {rows.map(row => <article className="border-top py-3 text-break" key={row.id}>
+      {rows.map(row => <article
+        id={initialSubmissionId === row.id ? `monitor-submission-${row.id}` : undefined}
+        className={`border-top py-3 text-break ${initialSubmissionId === row.id ? "border border-primary rounded p-3" : ""}`}
+        key={row.id}>
         <b>{row.enrollment.studentName}</b><p className="small text-secondary mb-1">{formatDate(row.submittedAt)} · {row.gradedAt ? "Graded" : "Submitted"}</p>
         {row.text && <p style={{ whiteSpace: "pre-wrap" }}>{row.text}</p>}
         {row.offline && <p className="small text-secondary">Offline work recorded by the teacher</p>}
@@ -1661,7 +1757,10 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
       </>}
       {selected?.kind === "QUIZ" && quizAttempts.filter(attempt => attempt.submittedAt).map(attempt => {
         const essays = selected.questions?.filter(question => question.type === "ESSAY") ?? [];
-        return <article className="border-top py-3" key={attempt.id}>
+        return <article
+          id={initialQuizAttemptId === attempt.id ? `monitor-quiz-${attempt.id}` : undefined}
+          className={`border-top py-3 ${initialQuizAttemptId === attempt.id ? "border border-primary rounded p-3" : ""}`}
+          key={attempt.id}>
           <strong>{attempt.enrollment.studentName} · Attempt {attempt.attemptNumber}</strong>
           <p className="small text-secondary mb-2">{attempt.submittedAt ? formatDate(attempt.submittedAt) : "In progress"} · {attempt.gradedAt ? "Graded" : "Awaiting grading"}</p>
           {selected.questions?.map(question => {

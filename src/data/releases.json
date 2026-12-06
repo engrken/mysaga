@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.38.0-beta.1",
+    "date": "2026-12-06",
+    "kind": "feature",
+    "deploymentBuildId": null,
+    "changes": [
+      "Unified legacy assignment submissions, legacy quiz attempts, and LMS quiz attempts in a teacher-scoped Submission Monitoring workspace with class, academic-year, semester/term, and status filters.",
+      "Added a paginated View All Submissions page and exact-submission navigation into the matching Class Workspace record or quiz attempt.",
+      "Sorted the feed by actual submission time, added Awaiting review, Graded, Resubmitted, and Closed states, and persisted assignment revision counts for reliable resubmission detection."
+    ]
+  },
+  {
     "version": "0.37.0-beta.7",
     "date": "2026-12-06",
     "kind": "improvement",

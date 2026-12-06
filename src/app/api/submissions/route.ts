@@ -240,6 +240,7 @@ export async function POST(request: Request) {
         submittedAt: now
       },
       update: {
+        submissionCount: { increment: 1 },
         text: input.text === undefined && preserveFiles ? undefined : input.text || null,
         ...(preserveFiles ? {} : {
           driveUrl: null,

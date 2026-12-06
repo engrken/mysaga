@@ -217,11 +217,14 @@ export async function GET(request: Request) {
     });
     if (!activity) return error("Activity not found.", 404);
     const cursor = searchParams.get("cursor");
+    const submissionId = searchParams.get("submissionId");
     if (cursor && !await prisma.activitySubmission.findFirst({ where: { id: cursor, activityId }, select: { id: true } })) {
       return error("Invalid submission page.");
     }
-    const rows = await prisma.activitySubmission.findMany({ where: { activityId }, orderBy: { id: "asc" }, take: 31,
-      ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+    const rows = await prisma.activitySubmission.findMany({
+      where: { activityId, ...(submissionId ? { id: submissionId } : {}) },
+      orderBy: { id: "asc" }, take: submissionId ? 1 : 31,
+      ...(!submissionId && cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
       select: { id: true, text: true, driveUrl: true, files: true, storageProvider: true, fileUrl: true,
         fileName: true, fileSize: true, mimeType: true, points: true, feedback: true,
         submittedAt: true, gradedAt: true,
@@ -243,7 +246,7 @@ export async function GET(request: Request) {
         fileUrl: file.storageProvider === "CLOUDFLARE_R2" ? null : file.fileUrl,
         fileSize: Number(file.fileSize)
       }))
-    })), nextCursor: rows.length > 30 ? rows[29].id : null, roster, quizAttempts });
+    })), nextCursor: !submissionId && rows.length > 30 ? rows[29].id : null, roster, quizAttempts });
   }
   const topic = searchParams.get("topic");
   if (topic && topic.length > 100) return error("Invalid topic.");

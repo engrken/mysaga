@@ -113,6 +113,23 @@ test("legacy and updated section query values normalize to the same workspace de
   assert.equal(parseClassWorkspaceQuery({ section: "unknown-section" }).section, "setup");
 });
 
+test("submission monitor links retain exact assignment and quiz-attempt identifiers", () => {
+  const decoded = parseClassWorkspaceQuery({
+    class: "class-a", section: "activities", activityId: "activity-1", submissionId: "submission-1"
+  });
+  assert.equal(decoded.activityId, "activity-1");
+  assert.equal(decoded.submissionId, "submission-1");
+  assert.equal(classWorkspaceHref("fcu", "class-a", "activities", {
+    activityId: decoded.activityId, submissionId: decoded.submissionId
+  }, subjects), "/fcu/classes/ece-18?section=activities&activityId=activity-1&submissionId=submission-1");
+  assert.equal(classWorkspaceHref("fcu", "class-a", "activities", {
+    activityId: "legacy-quiz-1", quizAttemptId: "attempt-1"
+  }, subjects), "/fcu/classes/ece-18?section=activities&activityId=legacy-quiz-1&quizAttemptId=attempt-1");
+  assert.equal(classWorkspaceHref("fcu", "class-a", "activities", {
+    activityId: "lms-quiz-1", lmsAttemptId: "lms-attempt-1"
+  }, subjects), "/fcu/classes/ece-18?section=activities&activityId=lms-quiz-1&lmsAttemptId=lms-attempt-1");
+});
+
 test("CLASS_SECTIONS follows the nine-tab Class Workspace navigation order", () => {
   assert.deepEqual(CLASS_SECTIONS, [
     "roster", "activities", "setup", "items", "attendance",

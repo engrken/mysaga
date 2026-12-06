@@ -260,10 +260,12 @@ async function verifyLessonAttachments(
   return verified;
 }
 
-export async function GET(_request: Request, context: { params: Promise<{ classId: string }> }) {
+export async function GET(request: Request, context: { params: Promise<{ classId: string }> }) {
   const teacher = await requireRole("TEACHER");
   if (!teacher) return error("Unauthorized.", 401);
   const { classId } = await context.params;
+  const attemptId = new URL(request.url).searchParams.get("attemptId")?.trim() || "";
+  if (attemptId.length > 160) return error("Invalid quiz attempt.");
   const subject = await prisma.subject.findFirst({
     where: { id: classId, teacherId: teacher.id, schoolId: teacher.schoolId },
     select: { id: true, gradeStatus: true }
@@ -282,8 +284,9 @@ export async function GET(_request: Request, context: { params: Promise<{ classI
               _count: { select: { attempts: true } },
               questions: { orderBy: [{ orderIndex: "asc" }, { id: "asc" }] },
               attempts: {
+                ...(attemptId ? { where: { id: attemptId } } : {}),
                 orderBy: [{ startedAt: "desc" }],
-                take: 200,
+                take: attemptId ? 1 : 200,
                 include: {
                   student: { select: { id: true, fullName: true, studentNumber: true } },
                   enrollment: { select: { id: true, studentName: true, studentNumber: true } },

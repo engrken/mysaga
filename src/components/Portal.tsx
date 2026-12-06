@@ -23,6 +23,7 @@ import { DemoGoogleChatControls } from "./DemoClassChats";
 import StudentClassEnrollment from "./StudentClassEnrollment";
 import OverviewDashboard from "./student-portal/OverviewDashboard";
 import StudentAppearanceWindow from "./student-portal/StudentAppearanceWindow";
+import type { SubmissionMonitoringEntry } from "./SubmissionMonitoring";
 import { STUDENT_PORTAL_ACCENTS, STUDENT_PORTAL_DEFAULTS, mergeStudentPortalPreferences, safeStudentBackgroundUrl, type StudentPortalPreferences, type StudentAttendanceSummary, type StudentAttendanceWarning } from "./student-portal/types";
 // These large interactive tools are only downloaded when opened.
 const GradeWhatIfSimulator = dynamic(() => import("./GradeWhatIfSimulator"));
@@ -30,7 +31,7 @@ const HelpCenter = dynamic(() => import("./PortalGuides").then(module => module.
 const OnboardingGuide = dynamic(() => import("./PortalGuides").then(module => module.OnboardingGuide));
 const PhilippineHolidayCalendar = dynamic(() => import("./PhilippineHolidayCalendar").then(module => module.PhilippineHolidayCalendar));
 const TeacherActivities = dynamic(() => import("./ClassActivities").then(module => module.TeacherActivities));
-const RecentActivitySubmissions = dynamic(() => import("./ClassActivities").then(module => module.RecentActivitySubmissions));
+const SubmissionMonitoring = dynamic(() => import("./SubmissionMonitoring").then(module => module.SubmissionMonitoring));
 const StudentActivities = dynamic(() => import("./ClassActivities").then(module => module.StudentActivities));
 const ClassChatsHub = dynamic(() => import("./ClassChatsHub"));
 const TeacherClassAnnouncements = dynamic(() => import("./SagaAnnouncements").then(module => module.TeacherClassAnnouncements));
@@ -1287,13 +1288,17 @@ function withinRootAllocationWeight(category: Category, categories: Category[]) 
   }
   return Math.round(weight * 100) / 100;
 }
-export default function Portal({ user, initialPage = "overview", initialClassId = "", initialClassSection = "setup", initialClassStudent = "", initialAttendanceToday = false }: {
+export default function Portal({
+  user, initialPage = "overview", initialClassId = "", initialClassSection = "setup", initialClassStudent = "",
+  initialAttendanceToday = false, initialActivityId = "", initialSubmissionId = "", initialQuizAttemptId = "",
+  initialLmsAttemptId = "", initialSubmissionsClassId = "", initialSubmissionsAcademicYear = "",
+  initialSubmissionsTerm = "", initialSubmissionsStatus = "ALL"
+}: {
   user: User;
-  initialPage?: "overview" | "classes" | "profile" | "simulator" | "chats" | "announcements";
-  initialClassId?: string;
-  initialClassSection?: ClassSection;
-  initialClassStudent?: string;
-  initialAttendanceToday?: boolean;
+  initialPage?: "overview" | "classes" | "profile" | "simulator" | "chats" | "announcements" | "submissions";
+  initialClassId?: string; initialClassSection?: ClassSection; initialClassStudent?: string; initialAttendanceToday?: boolean;
+  initialActivityId?: string; initialSubmissionId?: string; initialQuizAttemptId?: string; initialLmsAttemptId?: string;
+  initialSubmissionsClassId?: string; initialSubmissionsAcademicYear?: string; initialSubmissionsTerm?: string; initialSubmissionsStatus?: string;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -1446,7 +1451,13 @@ export default function Portal({ user, initialPage = "overview", initialClassId 
   const [profileName, setProfileName] = useState(user.fullName); const [passwordCurrent, setPasswordCurrent] = useState(""); const [passwordNew, setPasswordNew] = useState(""); const [passwordConfirm, setPasswordConfirm] = useState(""); const [passwordOtp, setPasswordOtp] = useState(""); const [passwordOtpSent, setPasswordOtpSent] = useState(false);
   const [profileImagePath, setProfileImagePath] = useState(user.profileImagePath); const [schoolLogoPath, setSchoolLogoPath] = useState(user.school.logoPath); const [departmentLogoPath, setDepartmentLogoPath] = useState(user.school.departmentLogoPath);
   const [overviewData, setOverviewData] = useState<OverviewData | null>(null); const [overviewLoading, setOverviewLoading] = useState(false); const [overviewRefresh, setOverviewRefresh] = useState(0);
-  const [recentActivity, setRecentActivity] = useState<{ subjectId: string; activityId: string } | null>(null);
+  const [recentActivity, setRecentActivity] = useState<{
+    subjectId: string; activityId: string; submissionId?: string; quizAttemptId?: string; lmsAttemptId?: string;
+  } | null>(() => initialClassId && initialActivityId ? {
+    subjectId: initialClassId, activityId: initialActivityId,
+    submissionId: initialSubmissionId || undefined, quizAttemptId: initialQuizAttemptId || undefined,
+    lmsAttemptId: initialLmsAttemptId || undefined
+  } : null);
   const [overviewTo, setOverviewTo] = useState(todayDateInput); const [overviewFrom, setOverviewFrom] = useState(() => shiftDateInput(todayDateInput(), -29));
   const [bulkScoresOpen, setBulkScoresOpen] = useState(false); const [bulkFileName, setBulkFileName] = useState(""); const [bulkOperations, setBulkOperations] = useState<Array<{enrollmentId:string;assessmentId:string;points:number|null;remark:"EXCUSED"|"ABSENT"|"DID_NOT_SUBMIT"|null}>>([]); const [bulkRowsPreview, setBulkRowsPreview] = useState<Array<{row:number;student:string;cells:number;errors:string[]}>>([]); const [bulkErrors, setBulkErrors] = useState<string[]>([]);
   const [gradeChangeEnrollmentId, setGradeChangeEnrollmentId] = useState(""); const [gradeChangeGrade, setGradeChangeGrade] = useState("AUTO"); const [gradeChangeRemark, setGradeChangeRemark] = useState("AUTO"); const [gradeChangeReason, setGradeChangeReason] = useState("");
@@ -1509,7 +1520,7 @@ export default function Portal({ user, initialPage = "overview", initialClassId 
   function closeOnboarding() { window.localStorage.setItem(onboardingStorageKey, "done"); setOnboardingOpen(false); }
   function openHelp(tab: "quick" | "faq" | "student" | "faculty" = "quick") { setHelpInitialTab(tab); setHelpOpen(true); }
   function openHelpFromTour() { closeOnboarding(); openHelp("quick"); }
-  function navigatePage(page: "overview" | "classes" | "profile" | "simulator" | "chats" | "announcements") {
+  function navigatePage(page: "overview" | "classes" | "profile" | "simulator" | "chats" | "announcements" | "submissions") {
     if (page === "simulator" && teacher) return;
     if (page === "announcements" && teacher) return;
     setStudentCustomizerRequestedRoute(null);
@@ -1535,10 +1546,21 @@ export default function Portal({ user, initialPage = "overview", initialClassId 
       if (window.location.pathname !== href) window.history.pushState(null, "", href);
     } else router.push(href);
   }
-  function openClass(subjectId: string, section: ClassSection = "setup", options: { student?: string; attendanceToday?: boolean } = {}, replace = false) {
+  function openClass(subjectId: string, section: ClassSection = "setup", options: {
+    student?: string; attendanceToday?: boolean; activityId?: string; submissionId?: string; quizAttemptId?: string; lmsAttemptId?: string;
+  } = {}, replace = false) {
     const subject = subjects.find(item => item.id === subjectId);
     if (!subject) {
-      navigatePage("classes");
+      if (!teacher) return;
+      const params = new URLSearchParams({ class: subjectId });
+      if (section !== "setup") params.set("section", section);
+      if (options.student) params.set("student", options.student);
+      if (options.attendanceToday) params.set("attendanceToday", "1");
+      if (options.activityId) params.set("activityId", options.activityId);
+      if (options.submissionId) params.set("submissionId", options.submissionId);
+      if (options.quizAttemptId) params.set("quizAttemptId", options.quizAttemptId);
+      if (options.lmsAttemptId) params.set("lmsAttemptId", options.lmsAttemptId);
+      router.push(`/${encodeURIComponent(user.school.slug)}/classes?${params.toString()}`, { scroll: false });
       return;
     }
     setClassStudentFilter(options.student || "");
@@ -1565,7 +1587,12 @@ export default function Portal({ user, initialPage = "overview", initialClassId 
     setClassSection(initialClassSection);
     setClassStudentFilter(initialClassStudent);
     if (initialAttendanceToday && initialClassId) setAttendanceQuickOpenId(initialClassId);
-  }, [teacher, initialPage, initialClassId, initialClassSection, initialClassStudent, initialAttendanceToday]);
+    if (initialClassId && initialActivityId) setRecentActivity({
+      subjectId: initialClassId, activityId: initialActivityId, submissionId: initialSubmissionId || undefined,
+      quizAttemptId: initialQuizAttemptId || undefined, lmsAttemptId: initialLmsAttemptId || undefined
+    });
+  }, [teacher, initialPage, initialClassId, initialClassSection, initialClassStudent, initialAttendanceToday,
+    initialActivityId, initialSubmissionId, initialQuizAttemptId, initialLmsAttemptId]);
   // Restore a class or the Overview when navigating Back/Forward from
   // a fast client-side class shortcut. Deep links remain checked on the server.
   useEffect(() => {
@@ -1576,6 +1603,7 @@ export default function Portal({ user, initialPage = "overview", initialClassId 
       if (pathname === `${root}/overview`) { setTab("overview"); return; }
       if (pathname === `${root}/profile`) { setTab("profile"); return; }
       if (pathname === `${root}/chats`) { setTab("chats"); return; }
+      if (pathname === `${root}/submissions`) { setTab("submissions"); return; }
       if (!teacher && pathname === `${root}/announcements`) { setTab("announcements"); return; }
       if (!teacher && pathname === `${root}/simulator`) { setTab("simulator"); return; }
       if (!teacher) return;
@@ -2926,7 +2954,7 @@ export default function Portal({ user, initialPage = "overview", initialClassId 
 
   const activeStudentGradeError = Object.entries(studentGradeErrors).find(([, message]) => Boolean(message));
 
-  return <div className="portal-layout" data-bs-theme={theme} data-saga-role={teacher ? "teacher" : "student"} data-student-glass-theme={!teacher ? studentPortalPreferences.theme : undefined} data-student-wallpaper={!teacher ? studentPortalPreferences.wallpaper : undefined} data-student-layout={!teacher ? (isCompactOrTouchViewport || tab !== "overview" ? "snapped" : studentPortalPreferences.layout) : undefined} data-student-page={!teacher ? tab : undefined} data-student-demo={!teacher && user.isDemo ? "true" : undefined} style={{"--school-primary": user.school.primaryColor, "--student-accent": !teacher ? STUDENT_PORTAL_ACCENTS[studentPortalPreferences.accent].color : undefined, "--student-wallpaper-image": !teacher && studentPortalPreferences.wallpaper === "custom" && safeStudentBackgroundUrl(studentPortalPreferences.customBackgroundUrl) ? `url("${safeStudentBackgroundUrl(studentPortalPreferences.customBackgroundUrl)}")` : "none"} as import("react").CSSProperties}><main className="main-area"><header className="portal-top-nav"><div className="portal-top-nav-inner"><a className="portal-top-brand" href={`/${encodeURIComponent(user.school.slug)}/overview`} aria-label={`${user.school.shortName} SAGA Portal overview`}><img className="sidebar-app-mark" src="/favicon.svg" alt="" width="38" height="38"/><span><strong>{user.school.shortName}</strong><small>SAGA PORTAL</small></span></a><button type="button" className="portal-mobile-menu-toggle" aria-label="Toggle navigation menu" aria-expanded={isMobileMenuOpen} aria-controls="portal-primary-navigation" onClick={() => setIsMobileMenuOpen(open => !open)}><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button><button type="button" className={`portal-mobile-menu-overlay ${isMobileMenuOpen ? "is-open" : ""}`} aria-label="Close navigation menu" aria-hidden={!isMobileMenuOpen} tabIndex={-1} onClick={() => setIsMobileMenuOpen(false)}/><div id="portal-primary-navigation" className="portal-mobile-navigation" data-mobile-open={isMobileMenuOpen} onClickCapture={event => { if ((event.target as HTMLElement).closest(".portal-top-class-toggle")) return; setIsMobileMenuOpen(false); }}><nav className="portal-top-links" aria-label="Primary navigation"><button type="button" className={`portal-top-link ${tab === "overview" ? "selected" : ""}`} aria-current={tab === "overview" ? "page" : undefined} onClick={() => { setClassesMenuOpen(false); navigatePage("overview"); }}><span aria-hidden="true">▦</span>Overview</button>{teacher && tab === "classes" && activeId && <a className="portal-top-link" href={`/${encodeURIComponent(user.school.slug)}/academic-assistant?class=${encodeURIComponent(activeId)}`}><span aria-hidden="true">✦</span>Virtual Assistant</a>}{teacher && <a className="portal-top-link" href={`/${encodeURIComponent(user.school.slug)}/teacher-summary`}><span aria-hidden="true">▤</span>Teacher Summary</a>}{!teacher && <button type="button" className={`portal-top-link ${tab === "announcements" ? "selected" : ""}`} aria-current={tab === "announcements" ? "page" : undefined} onClick={() => { setClassesMenuOpen(false); navigatePage("announcements"); }}><span aria-hidden="true">▤</span>Announcements</button>}<button type="button" className={`portal-top-link ${tab === "chats" ? "selected" : ""}`} aria-current={tab === "chats" ? "page" : undefined} onClick={() => { setClassesMenuOpen(false); navigatePage("chats"); }}><span aria-hidden="true">▣</span>Class chats</button>{teacher && <div className={`portal-nav-class-menu ${classesMenuOpen ? "is-open" : ""}`}><button type="button" className={`portal-top-link portal-top-class-toggle ${tab === "classes" ? "selected" : ""}`} aria-haspopup="true" aria-expanded={classesMenuOpen} aria-controls="portal-active-classes" onClick={() => setClassesMenuOpen(open => !open)}><span aria-hidden="true">▤</span>My classes<span className="portal-top-caret" aria-hidden="true">⌄</span></button><div className="sidebar-class-list portal-top-class-list" id="portal-active-classes" role="group" aria-label={`Classes for ${activeTerm}, ${academicYear}`}><div className="sidebar-class-period"><span>ACTIVE PERIOD</span><strong>{activeTerm} · {academicYear}</strong></div>{subjects.length ? subjects.map(subject => <button key={subject.id} type="button" className={`sidebar-class-link ${activeId === subject.id ? "selected" : ""}`} onClick={() => { setClassesMenuOpen(false); openClass(subject.id); }} aria-current={activeId === subject.id ? "page" : undefined}><span className="sidebar-class-link-copy"><b>{subject.code}</b><small>{subject.title}</small></span><em>{subject.classId || subject.courseYear || "Open class"}</em></button>) : <div className="sidebar-class-empty">No classes for this active period.</div>}</div></div>}{teacher && (user.isTenantManager || user.isSchoolAdmin) && <a className="portal-top-link" href="/manage"><span aria-hidden="true">⚙</span>{user.isTenantManager ? "Tenant management" : "School administration"}</a>}{!teacher && <button type="button" className={`portal-top-link ${tab === "simulator" ? "selected" : ""}`} aria-current={tab === "simulator" ? "page" : undefined} onClick={() => { setClassesMenuOpen(false); navigatePage("simulator"); }}><span aria-hidden="true">▤</span>Grade Simulator</button>}<button type="button" className="portal-top-link" title="FAQs, onboarding tour, and manuals" onClick={() => { setClassesMenuOpen(false); openHelp("quick"); }}><span aria-hidden="true">?</span>Help &amp; guides</button>{!teacher && <button type="button" className={`portal-top-link student-customize-trigger ${studentCustomizerRequested ? "selected" : ""}`} aria-expanded={studentCustomizerRequested} aria-controls="student-appearance-window-host" onClick={() => { setClassesMenuOpen(false); const targetPage = tab === "overview" || tab === "chats" || tab === "announcements" ? tab : "overview"; if (targetPage !== tab) navigatePage(targetPage); setStudentCustomizerRequestedRoute(targetPage); }}><span aria-hidden="true">✧</span>Customize</button>}</nav></div><div className="portal-top-actions"><AccountMenu fullName={user.fullName} email={user.email} role={teacher ? "Teacher" : "Student"} profileImagePath={profileImagePath} theme={theme} onThemeChange={setAppearance} onEditProfile={() => navigatePage("profile")} onLogout={logout} onHelp={() => openHelp("quick")} onTenantDashboard={teacher && (user.isTenantManager || user.isSchoolAdmin) ? () => router.push("/manage") : undefined}/></div></div></header>{user.isDemo && <RealDemoBanner />}<header className={`topbar${!teacher ? " student-portal-topbar" : ""}`}><div className={!teacher ? "student-portal-topbar-inner" : undefined}><div><div className="crumb">{teacher ? "TEACHER SPACE" : "STUDENT SPACE"}<span>/</span>{tab === "profile" ? "PROFILE" : tab === "classes" ? selectedTitle.toUpperCase() : tab === "simulator" ? "GRADE SIMULATOR" : tab === "chats" ? "CLASS CHATS" : tab === "announcements" ? "ANNOUNCEMENTS" : "OVERVIEW"}</div><h1>{tab === "profile" ? "Account settings" : tab === "classes" && teacher ? selectedTitle : tab === "simulator" ? "Grade Simulator" : tab === "chats" ? "Class Chats" : tab === "announcements" ? "Announcements" : teacher ? "Teaching overview" : "Academic overview"}</h1></div><div className="topbar-right"><span className="term-pill">Academic records <i>·</i> Private</span></div></div></header>
+  return <div className="portal-layout" data-bs-theme={theme} data-saga-role={teacher ? "teacher" : "student"} data-student-glass-theme={!teacher ? studentPortalPreferences.theme : undefined} data-student-wallpaper={!teacher ? studentPortalPreferences.wallpaper : undefined} data-student-layout={!teacher ? (isCompactOrTouchViewport || tab !== "overview" ? "snapped" : studentPortalPreferences.layout) : undefined} data-student-page={!teacher ? tab : undefined} data-student-demo={!teacher && user.isDemo ? "true" : undefined} style={{"--school-primary": user.school.primaryColor, "--student-accent": !teacher ? STUDENT_PORTAL_ACCENTS[studentPortalPreferences.accent].color : undefined, "--student-wallpaper-image": !teacher && studentPortalPreferences.wallpaper === "custom" && safeStudentBackgroundUrl(studentPortalPreferences.customBackgroundUrl) ? `url("${safeStudentBackgroundUrl(studentPortalPreferences.customBackgroundUrl)}")` : "none"} as import("react").CSSProperties}><main className="main-area"><header className="portal-top-nav"><div className="portal-top-nav-inner"><a className="portal-top-brand" href={`/${encodeURIComponent(user.school.slug)}/overview`} aria-label={`${user.school.shortName} SAGA Portal overview`}><img className="sidebar-app-mark" src="/favicon.svg" alt="" width="38" height="38"/><span><strong>{user.school.shortName}</strong><small>SAGA PORTAL</small></span></a><button type="button" className="portal-mobile-menu-toggle" aria-label="Toggle navigation menu" aria-expanded={isMobileMenuOpen} aria-controls="portal-primary-navigation" onClick={() => setIsMobileMenuOpen(open => !open)}><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button><button type="button" className={`portal-mobile-menu-overlay ${isMobileMenuOpen ? "is-open" : ""}`} aria-label="Close navigation menu" aria-hidden={!isMobileMenuOpen} tabIndex={-1} onClick={() => setIsMobileMenuOpen(false)}/><div id="portal-primary-navigation" className="portal-mobile-navigation" data-mobile-open={isMobileMenuOpen} onClickCapture={event => { if ((event.target as HTMLElement).closest(".portal-top-class-toggle")) return; setIsMobileMenuOpen(false); }}><nav className="portal-top-links" aria-label="Primary navigation"><button type="button" className={`portal-top-link ${tab === "overview" ? "selected" : ""}`} aria-current={tab === "overview" ? "page" : undefined} onClick={() => { setClassesMenuOpen(false); navigatePage("overview"); }}><span aria-hidden="true">▦</span>Overview</button>{teacher && tab === "classes" && activeId && <a className="portal-top-link" href={`/${encodeURIComponent(user.school.slug)}/academic-assistant?class=${encodeURIComponent(activeId)}`}><span aria-hidden="true">✦</span>Virtual Assistant</a>}{teacher && <a className="portal-top-link" href={`/${encodeURIComponent(user.school.slug)}/teacher-summary`}><span aria-hidden="true">▤</span>Teacher Summary</a>}{teacher && <button type="button" className={`portal-top-link ${tab === "submissions" ? "selected" : ""}`} onClick={() => { setClassesMenuOpen(false); navigatePage("submissions"); }}><span aria-hidden="true">↥</span>Submissions</button>}{!teacher && <button type="button" className={`portal-top-link ${tab === "announcements" ? "selected" : ""}`} aria-current={tab === "announcements" ? "page" : undefined} onClick={() => { setClassesMenuOpen(false); navigatePage("announcements"); }}><span aria-hidden="true">▤</span>Announcements</button>}<button type="button" className={`portal-top-link ${tab === "chats" ? "selected" : ""}`} aria-current={tab === "chats" ? "page" : undefined} onClick={() => { setClassesMenuOpen(false); navigatePage("chats"); }}><span aria-hidden="true">▣</span>Class chats</button>{teacher && <div className={`portal-nav-class-menu ${classesMenuOpen ? "is-open" : ""}`}><button type="button" className={`portal-top-link portal-top-class-toggle ${tab === "classes" ? "selected" : ""}`} aria-haspopup="true" aria-expanded={classesMenuOpen} aria-controls="portal-active-classes" onClick={() => setClassesMenuOpen(open => !open)}><span aria-hidden="true">▤</span>My classes<span className="portal-top-caret" aria-hidden="true">⌄</span></button><div className="sidebar-class-list portal-top-class-list" id="portal-active-classes" role="group" aria-label={`Classes for ${activeTerm}, ${academicYear}`}><div className="sidebar-class-period"><span>ACTIVE PERIOD</span><strong>{activeTerm} · {academicYear}</strong></div>{subjects.length ? subjects.map(subject => <button key={subject.id} type="button" className={`sidebar-class-link ${activeId === subject.id ? "selected" : ""}`} onClick={() => { setClassesMenuOpen(false); openClass(subject.id); }} aria-current={activeId === subject.id ? "page" : undefined}><span className="sidebar-class-link-copy"><b>{subject.code}</b><small>{subject.title}</small></span><em>{subject.classId || subject.courseYear || "Open class"}</em></button>) : <div className="sidebar-class-empty">No classes for this active period.</div>}</div></div>}{teacher && (user.isTenantManager || user.isSchoolAdmin) && <a className="portal-top-link" href="/manage"><span aria-hidden="true">⚙</span>{user.isTenantManager ? "Tenant management" : "School administration"}</a>}{!teacher && <button type="button" className={`portal-top-link ${tab === "simulator" ? "selected" : ""}`} aria-current={tab === "simulator" ? "page" : undefined} onClick={() => { setClassesMenuOpen(false); navigatePage("simulator"); }}><span aria-hidden="true">▤</span>Grade Simulator</button>}<button type="button" className="portal-top-link" title="FAQs, onboarding tour, and manuals" onClick={() => { setClassesMenuOpen(false); openHelp("quick"); }}><span aria-hidden="true">?</span>Help &amp; guides</button>{!teacher && <button type="button" className={`portal-top-link student-customize-trigger ${studentCustomizerRequested ? "selected" : ""}`} aria-expanded={studentCustomizerRequested} aria-controls="student-appearance-window-host" onClick={() => { setClassesMenuOpen(false); const targetPage = tab === "overview" || tab === "chats" || tab === "announcements" ? tab : "overview"; if (targetPage !== tab) navigatePage(targetPage); setStudentCustomizerRequestedRoute(targetPage); }}><span aria-hidden="true">✧</span>Customize</button>}</nav></div><div className="portal-top-actions"><AccountMenu fullName={user.fullName} email={user.email} role={teacher ? "Teacher" : "Student"} profileImagePath={profileImagePath} theme={theme} onThemeChange={setAppearance} onEditProfile={() => navigatePage("profile")} onLogout={logout} onHelp={() => openHelp("quick")} onTenantDashboard={teacher && (user.isTenantManager || user.isSchoolAdmin) ? () => router.push("/manage") : undefined}/></div></div></header>{user.isDemo && <RealDemoBanner />}<header className={`topbar${!teacher ? " student-portal-topbar" : ""}`}><div className={!teacher ? "student-portal-topbar-inner" : undefined}><div><div className="crumb">{teacher ? "TEACHER SPACE" : "STUDENT SPACE"}<span>/</span>{tab === "profile" ? "PROFILE" : tab === "classes" ? selectedTitle.toUpperCase() : tab === "simulator" ? "GRADE SIMULATOR" : tab === "chats" ? "CLASS CHATS" : tab === "announcements" ? "ANNOUNCEMENTS" : "OVERVIEW"}</div><h1>{tab === "profile" ? "Account settings" : tab === "classes" && teacher ? selectedTitle : tab === "simulator" ? "Grade Simulator" : tab === "chats" ? "Class Chats" : tab === "announcements" ? "Announcements" : teacher ? "Teaching overview" : "Academic overview"}</h1></div><div className="topbar-right"><span className="term-pill">Academic records <i>·</i> Private</span></div></div></header>
       <div className="content-wrap">{!user.isDemo && user.authSessionId && <LoginAdPlacement sessionId={user.authSessionId} /> }
       {tab === "profile" ? <section className="surface profile-surface"><div className="section-heading"><div><span className="eyebrow">PERSONAL DETAILS</span><h2>Profile information</h2><p className="muted">Manage your personal details and the school letterhead used on grading sheets.</p></div><span className="profile-avatar">{profileImagePath ? <img src={`/api/media?pathname=${encodeURIComponent(profileImagePath)}`} alt="Profile"/> : initials(user.fullName)}</span></div><div className="profile-media-grid"><div className="profile-media-card"><label className="form-label">Profile picture</label><p className="muted small">Private to your account. JPG, PNG, or WebP up to 3 MB.</p><input className="form-control" type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>{void uploadProfileImage("profile",e.currentTarget.files?.[0]);e.currentTarget.value=""}}/></div>{teacher && <div className="profile-media-card"><label className="form-label">School / Institution logo</label><p className="muted small">Official institution mark, displayed at the left of the portrait grading-sheet header.</p>{schoolLogoPath && <img className="school-logo-preview" src={`/api/media?pathname=${encodeURIComponent(schoolLogoPath)}`} alt="Current school logo"/>}<input className="form-control mb-3" type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>{void uploadProfileImage("school-logo",e.currentTarget.files?.[0]);e.currentTarget.value=""}}/><label className="form-label">College / Department logo</label><p className="muted small">Separate college or department mark, displayed at the right of the institution header.</p>{departmentLogoPath && <img className="school-logo-preview" src={`/api/media?pathname=${encodeURIComponent(departmentLogoPath)}`} alt="Current college or department logo"/>}<input className="form-control" type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>{void uploadProfileImage("department-logo",e.currentTarget.files?.[0]);e.currentTarget.value=""}}/></div>}</div><form className="profile-form mt-4" onSubmit={saveProfile}><label className="form-label">Full name</label><input className="form-control" value={profileName} onChange={e => setProfileName(e.target.value)} required maxLength={120}/><label className="form-label mt-3">Sign-in email</label><input className="form-control" value={user.email} readOnly/><label className="form-label mt-3">Role</label><input className="form-control" readOnly value={teacher ? "Teacher" : "Student"}/>
         {teacher && <>
@@ -3028,11 +3056,26 @@ export default function Portal({ user, initialPage = "overview", initialClassId 
 </div>
 {overviewLoading && <div className="overview-refresh-note" role="status">Updating report…</div>}
 </>}
-<div className="overview-recent-wrap"><RecentActivitySubmissions onOpen={(subjectId, activityId) => {
-  setRecentActivity({ subjectId, activityId });
-  openClass(subjectId, "activities");
-}}/></div>
+<div className="overview-recent-wrap"><SubmissionMonitoring schoolSlug={user.school.slug} mode="compact"
+  initialAcademicYear={academicYear} initialTerm={activeTerm}
+  onOpen={(entry: SubmissionMonitoringEntry) => {
+    const selected = { subjectId: entry.classId, activityId: entry.activityId,
+      submissionId: entry.source === "ACTIVITY_SUBMISSION" ? entry.id : undefined,
+      quizAttemptId: entry.source === "LEGACY_QUIZ_ATTEMPT" ? entry.id : undefined,
+      lmsAttemptId: entry.source === "LMS_QUIZ_ATTEMPT" ? entry.id : undefined };
+    setRecentActivity(selected);
+    openClass(entry.classId, "activities", { activityId: entry.activityId, submissionId: selected.submissionId,
+      quizAttemptId: selected.quizAttemptId, lmsAttemptId: selected.lmsAttemptId });
+  }}
+/></div>
 </>}
+      {tab === "submissions" && teacher && <section className="portal-section">
+        <SubmissionMonitoring schoolSlug={user.school.slug} mode="all"
+          initialClassId={initialSubmissionsClassId === "ALL" ? "" : initialSubmissionsClassId}
+          initialAcademicYear={initialSubmissionsAcademicYear === "ALL" ? "" : initialSubmissionsAcademicYear || academicYear}
+          initialTerm={initialSubmissionsTerm === "ALL" ? "" : initialSubmissionsTerm || activeTerm}
+          initialStatus={initialSubmissionsStatus || "ALL"} />
+      </section>}
       {tab === "classes" && <>
         {!activeId ? <>
           <section className="class-directory">
@@ -3094,12 +3137,15 @@ export default function Portal({ user, initialPage = "overview", initialClassId 
             <button className={classSection === "announcements" ? "active" : ""} onClick={() => openClassSection("announcements")}>Announcements</button>
           </nav>
           {classSection === "activities" && <TeacherActivities
-            key={detail.id + (recentActivity?.subjectId === detail.id ? recentActivity.activityId : "")}
-            subjectId={detail.id}
-            categories={leafCategories(detail.categories).map(category => ({ id: category.id, label: categoryPath(category, detail.categories) }))}
-            gradeStatus={detail.gradeStatus}
-            readOnly={user.isDemo}
-            initialActivityId={recentActivity?.subjectId === detail.id ? recentActivity.activityId : undefined}
+            key={detail.id + (recentActivity?.subjectId === detail.id
+              ? [recentActivity.activityId, recentActivity.submissionId, recentActivity.quizAttemptId, recentActivity.lmsAttemptId].join(":") : "")}
+            subjectId={detail.id} categories={leafCategories(detail.categories).map(category => ({ id: category.id, label: categoryPath(category, detail.categories) }))}
+            gradeStatus={detail.gradeStatus} readOnly={user.isDemo}
+            initialActivityId={recentActivity?.subjectId === detail.id ? (recentActivity.lmsAttemptId ? undefined : recentActivity.activityId)
+              : initialClassId === detail.id ? (initialLmsAttemptId ? undefined : initialActivityId) : undefined}
+            initialSubmissionId={recentActivity?.subjectId === detail.id ? recentActivity.submissionId : initialClassId === detail.id ? initialSubmissionId : undefined}
+            initialQuizAttemptId={recentActivity?.subjectId === detail.id ? recentActivity.quizAttemptId : initialClassId === detail.id ? initialQuizAttemptId : undefined}
+            initialLmsAttemptId={recentActivity?.subjectId === detail.id ? recentActivity.lmsAttemptId : initialClassId === detail.id ? initialLmsAttemptId : undefined}
             onRecordChange={() => loadDetail(detail.id)}
             onOpenFinalGrades={() => openClassSection("final")}
           />}
