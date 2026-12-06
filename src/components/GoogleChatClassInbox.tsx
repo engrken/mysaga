@@ -52,11 +52,6 @@ function ChatIcon({ name, size = 18 }: { name: "search" | "back" | "users" | "ex
   }
 }
 
-function initials(value: string) {
-  const parts = value.trim().split(/\s+/).filter(Boolean);
-  return (parts.length > 1 ? parts[0][0] + parts[parts.length - 1][0] : (parts[0] ?? "GC").slice(0, 2)).toUpperCase();
-}
-
 export default function GoogleChatClassInbox({ role, academicYear, term, periodReady }: Props) {
   const [classes, setClasses] = useState<ChatClass[]>([]);
   const [activeSubjectId, setActiveSubjectId] = useState("");
