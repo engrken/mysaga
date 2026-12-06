@@ -203,6 +203,19 @@ export default function GoogleChatMessages({
   const optimisticMessagePrefix = useId();
 
   const endpoint = "/api/class-chats/" + encodeURIComponent(subjectId) + "/google-messages";
+
+  useEffect(() => {
+    if (role !== "STUDENT") return;
+    const url = new URL(window.location.href);
+    const status = url.searchParams.get("studentGoogleChat");
+    if (!status) return;
+    setNotice(status === "connected"
+      ? "Your Google Chat account is connected. You can now send and manage your own messages in SAGA."
+      : "Google Chat could not be connected. Confirm that you used the same verified email as your SAGA student account.");
+    url.searchParams.delete("studentGoogleChat");
+    url.searchParams.delete("reason");
+    window.history.replaceState(window.history.state, "", url.toString());
+  }, [role]);
   const threadRef = useRef<HTMLDivElement | null>(null);
   const composerRef = useRef<HTMLTextAreaElement | null>(null);
   const messagesRef = useRef<GoogleChatMessage[]>([]);
@@ -445,6 +458,28 @@ export default function GoogleChatMessages({
       setReactionsOpen(current => ({ ...current, [key]: false }));
     } finally {
       setReactionLoading(current => ({ ...current, [key]: false }));
+    }
+  }
+
+  async function disconnectStudentChat() {
+    if (role !== "STUDENT" || !canSendMessages || busy) return;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const response = await fetch("/api/student/google-chat/connection", {
+        method: "DELETE",
+        cache: "no-store"
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || "Could not disconnect your Google Chat account.");
+      setCanSendMessages(false);
+      setThreadMessages(current => current.map(message => ({ ...message, canManage: false })));
+      setNotice("Your Google Chat account has been disconnected from SAGA.");
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Could not disconnect your Google Chat account.");
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -692,6 +727,10 @@ export default function GoogleChatMessages({
       {newMessagesCount} new {newMessagesCount === 1 ? "message" : "messages"} · Jump to latest
     </button>}
 
+    {role === "STUDENT" && canSendMessages && <div className="google-chat-student-composer google-chat-student-connection-status">
+      <span><strong>Google Chat connected.</strong> Messages you send here use your own Google account.</span>
+      <button type="button" onClick={() => void disconnectStudentChat()} disabled={busy}>Disconnect</button>
+    </div>}
     {canSendMessages ? <form className="google-chat-composer" onSubmit={createMessage} aria-label="Send a Google Chat message">
       {emojiOpen && <div className="google-chat-emoji-picker" aria-label="Choose an emoji">
         {QUICK_EMOJIS.map(emoji => <button type="button" key={emoji} onClick={() => { setDraft(current => current + emoji); setEmojiOpen(false); composerRef.current?.focus(); }}>{emoji}</button>)}
