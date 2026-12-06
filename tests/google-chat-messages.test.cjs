@@ -18,7 +18,8 @@ test("Google Chat message API is limited to the linked class Space and current s
   const route = read("src/app/api/class-chats/[subjectId]/google-messages/route.ts");
   assert.match(route, /where: user\.role === "TEACHER"/);
   assert.match(route, /teacherId: user\.id/);
-  assert.match(route, /enrollments: \{ some: \{ studentUserId: user\.id \} \}/);
+  assert.match(route, /studentUserId: user[.]id/);
+  assert.match(route, /studentNumber: [{] equals: user[.]studentNumber[.]trim[(][)], mode: "insensitive" as const [}]/);
   assert.match(route, /googleChatSpace: \{ select: \{ spaceName: true/);
   assert.match(route, /messageBelongsToSpace/);
   assert.match(route, /resolved\.spaceName/);
