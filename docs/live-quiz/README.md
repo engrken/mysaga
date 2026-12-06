@@ -26,6 +26,7 @@ Live Quiz session records and points are separate from academic attempts, assess
 - Adds separate session, participant, answer receipt, and ordered event tables in a proposed migration.
 - Generates six-digit join PINs using cryptographic randomness. Only a keyed HMAC digest is stored; the plaintext PIN is returned once to the authenticated host.
 - Verifies school tenancy, teacher ownership, and student enrollment.
+- Refreshes student presence with authenticated heartbeats; the host receives total joined and recently connected counts, with a 45-second freshness window.
 - Adds an IndexedDB answer outbox for local persistence while a student device is offline or reconnecting.
 - Uses monotonically increasing event sequence numbers for durable replay.
 - Uses server receipt time for answer eligibility. The browser's queued timestamp is diagnostic only and cannot make a late answer appear on time.
@@ -76,7 +77,7 @@ The current engine and player UI are not yet a complete Kahoot-like product. The
 - Expanded teacher host dashboard with full participant list, individual connection/presence detail, and leaderboard presentation.
 - Expanded student answer controls for the remaining LMS question types and richer connection-quality / retry guidance.
 - Real-time message transport and shared Pub/Sub for low-latency updates across Vercel instances. The event replay endpoint is the durable recovery path, not a replacement for push delivery.
-- Participant heartbeats, disconnect detection, lobby expiry, and server-side participant leave handling. The current “Close player panel” action closes only the local panel and does not remove the participant from the session.
+- Server-side participant leave handling and automatic finalization/expiry of abandoned sessions. Stale browsers are excluded from the connected count after 45 seconds; their persisted participant rows remain until a future leave/cleanup flow. The current “Close player panel” action closes only the local panel and does not remove the participant from the session.
 - Leaderboard retrieval and privacy-safe participant labels.
 - Multi-device integration tests, concurrent answer tests, race-condition checks, load tests, and accessibility/mobile tests.
 - Optional teacher-reviewed import to an existing assessment item, with correctness-only values and explicit confirmation. No automatic grade import.
