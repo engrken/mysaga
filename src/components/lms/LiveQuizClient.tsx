@@ -514,7 +514,7 @@ function LiveQuizHostLauncherEnabled({ quizId, disabled = false }: { quizId: str
             <span className="fw-semibold text-nowrap">{entry.gamePoints} pts</span>
           </li>)}
         </ol>
-        {participantCount > leaderboard.length && <small className="text-secondary d-block mt-2">Showing the top {leaderboard.length} of {participantCount} joined players.</small>}
+        {participantCount > 10 && <small className="text-secondary d-block mt-2">Showing the top 10 of {participantCount} joined players.</small>}
       </div>}
       {session.currentQuestion && <div className="border rounded p-3">
         <div className="small text-secondary mb-2">Current question · {session.currentQuestion.questionType.replace(/_/g, " ")}</div>
