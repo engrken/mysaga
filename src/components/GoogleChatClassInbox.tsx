@@ -21,6 +21,31 @@ type ChatClass = {
   rosterCount: number;
   membershipCounts?: Record<string, number>;
   membershipStatus?: string | null;
+  lastMessageName?: string | null;
+  lastMessagePreview?: string | null;
+  lastMessageSender?: string | null;
+  lastMessageAt?: string | null;
+  unreadCount?: number;
+};
+
+type LiveCursor = { since: string; pageToken?: string };
+type LiveUpdate = {
+  subjectId: string;
+  events: Array<{
+    type: "created" | "updated" | "deleted";
+    name: string;
+    eventTime: string | null;
+    text: string;
+    senderName: string;
+    senderDisplayName: string;
+    createTime: string | null;
+  }>;
+  checkedAt: string;
+  nextPageToken?: string | null;
+  currentGoogleUser?: string;
+  membershipRequired?: boolean;
+  cursorExpired?: boolean;
+  error?: string;
 };
 
 type HubResponse = {
@@ -65,6 +90,11 @@ export default function GoogleChatClassInbox({ role, academicYear, term, periodR
   const spaceToolsDialogRef = useRef<HTMLElement | null>(null);
   const spaceToolsCloseButtonRef = useRef<HTMLButtonElement | null>(null);
   const activeSubjectIdRef = useRef("");
+  const classesRef = useRef<ChatClass[]>([]);
+  const liveCursorsRef = useRef<Record<string, LiveCursor>>({});
+  const livePollInFlightRef = useRef(false);
+  const [liveSyncState, setLiveSyncState] = useState<"connecting" | "live" | "reconnecting">("connecting");
+  classesRef.current = classes;
 
   const activeClass = classes.find(item => item.subjectId === activeSubjectId) ?? null;
   const visibleClasses = classes.filter(item =>
@@ -79,7 +109,17 @@ export default function GoogleChatClassInbox({ role, academicYear, term, periodR
     if (!response.ok) throw new Error(data.error || "Could not load your class Google Chat Spaces.");
     const items = (Array.isArray(data.classes) ? data.classes : [])
       .filter(item => isSameAcademicPeriod(item, academicYear, term));
-    setClasses(items);
+    setClasses(current => items.map(item => {
+      const previous = current.find(existing => existing.subjectId === item.subjectId);
+      return {
+        ...item,
+        lastMessageName: previous?.lastMessageName ?? null,
+        lastMessagePreview: previous?.lastMessagePreview ?? null,
+        lastMessageSender: previous?.lastMessageSender ?? null,
+        lastMessageAt: previous?.lastMessageAt ?? null,
+        unreadCount: previous?.unreadCount ?? 0
+      };
+    }));
     const nextId = items.some(item => item.subjectId === activeSubjectIdRef.current)
       ? activeSubjectIdRef.current
       : items[0]?.subjectId ?? "";
@@ -141,6 +181,156 @@ export default function GoogleChatClassInbox({ role, academicYear, term, periodR
   }, [loadClasses, periodReady]);
 
   useEffect(() => {
+    if (!periodReady) return;
+    let active = true;
+    let timer: number | null = null;
+
+    const schedule = (delay: number) => {
+      if (timer !== null) window.clearTimeout(timer);
+      timer = window.setTimeout(() => void synchronizeUnselectedSpaces(), delay);
+    };
+
+    const synchronizeUnselectedSpaces = async () => {
+      if (!active || livePollInFlightRef.current) {
+        if (active) schedule(1000);
+        return;
+      }
+      if (document.visibilityState !== "visible") {
+        schedule(15_000);
+        return;
+      }
+
+      const targets = classesRef.current.filter(item =>
+        item.spaceLinked && item.subjectId !== activeSubjectIdRef.current
+      );
+      if (!targets.length) {
+        setLiveSyncState("live");
+        schedule(5000);
+        return;
+      }
+
+      livePollInFlightRef.current = true;
+      try {
+        for (let offset = 0; offset < targets.length; offset += 50) {
+          if (!active) return;
+          const batch = targets.slice(offset, offset + 50);
+          const cursors = Object.fromEntries(batch.map(item => {
+            const existing = liveCursorsRef.current[item.subjectId];
+            return [item.subjectId, existing ?? {
+              since: new Date(Date.now() - 30_000).toISOString()
+            }];
+          }));
+          const response = await fetch("/api/class-chats/live-updates", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              subjectIds: batch.map(item => item.subjectId),
+              cursors
+            }),
+            cache: "no-store"
+          });
+          const data = await response.json().catch(() => ({}));
+          if (!response.ok) throw new Error(data.error || "Class Chat updates are temporarily unavailable.");
+
+          const updates = Array.isArray(data.updates) ? data.updates as LiveUpdate[] : [];
+          const updateMap = new Map(updates.map(item => [item.subjectId, item]));
+          setClasses(current => current.map(item => {
+            const update = updateMap.get(item.subjectId);
+            if (!update) return item;
+
+            if (update.membershipRequired) {
+              return {
+                ...item,
+                lastMessageName: null,
+                lastMessagePreview: null,
+                lastMessageSender: null,
+                lastMessageAt: null,
+                unreadCount: 0,
+                membershipStatus: update.membershipState ?? "NOT_A_MEMBER"
+              };
+            }
+            if (update.error) return item;
+
+            let lastMessageName = item.lastMessageName ?? null;
+            let lastMessagePreview = item.lastMessagePreview ?? null;
+            let lastMessageSender = item.lastMessageSender ?? null;
+            let lastMessageAt = item.lastMessageAt ?? null;
+            let unreadCount = item.unreadCount ?? 0;
+
+            for (const event of update.events ?? []) {
+              if (event.type === "deleted") {
+                if (event.name === lastMessageName) {
+                  lastMessagePreview = "Message deleted";
+                  lastMessageSender = null;
+                  lastMessageAt = event.eventTime ?? lastMessageAt;
+                }
+                continue;
+              }
+
+              lastMessageName = event.name;
+              lastMessagePreview = event.text?.trim() || "Attachment or card";
+              lastMessageSender = event.senderDisplayName || "Google Chat member";
+              lastMessageAt = event.createTime ?? event.eventTime ?? lastMessageAt;
+              if (
+                event.type === "created" &&
+                event.senderName &&
+                event.senderName !== update.currentGoogleUser &&
+                item.subjectId !== activeSubjectIdRef.current
+              ) {
+                unreadCount += 1;
+              }
+            }
+
+            return {
+              ...item,
+              lastMessageName,
+              lastMessagePreview,
+              lastMessageSender,
+              lastMessageAt,
+              unreadCount
+            };
+          }));
+
+          for (const update of updates) {
+            if (update.cursorExpired) {
+              delete liveCursorsRef.current[update.subjectId];
+            } else if (update.nextPageToken) {
+              const previous = liveCursorsRef.current[update.subjectId];
+              liveCursorsRef.current[update.subjectId] = {
+                since: previous?.since ?? new Date(Date.now() - 30_000).toISOString(),
+                pageToken: update.nextPageToken
+              };
+            } else if (update.checkedAt) {
+              liveCursorsRef.current[update.subjectId] = { since: update.checkedAt };
+            }
+          }
+        }
+        setLiveSyncState("live");
+      } catch {
+        setLiveSyncState("reconnecting");
+      } finally {
+        livePollInFlightRef.current = false;
+        if (active) schedule(5000);
+      }
+    };
+
+    const handleVisibility = () => {
+      if (document.visibilityState === "visible") {
+        if (timer !== null) window.clearTimeout(timer);
+        void synchronizeUnselectedSpaces();
+      }
+    };
+
+    schedule(1000);
+    document.addEventListener("visibilitychange", handleVisibility);
+    return () => {
+      active = false;
+      if (timer !== null) window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", handleVisibility);
+    };
+  }, [periodReady, role]);
+
+  useEffect(() => {
     if (!spaceToolsOpen) return;
     const previousBodyOverflow = document.body.style.overflow;
     const returnFocusTarget = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -183,6 +373,10 @@ export default function GoogleChatClassInbox({ role, academicYear, term, periodR
 
   function selectClass(item: ChatClass) {
     activeSubjectIdRef.current = item.subjectId;
+    liveCursorsRef.current[item.subjectId] = { since: new Date().toISOString() };
+    setClasses(current => current.map(existing =>
+      existing.subjectId === item.subjectId ? { ...existing, unreadCount: 0 } : existing
+    ));
     setActiveSubjectId(item.subjectId);
     setSpaceToolsOpen(false);
     setMobileThreadOpen(true);
@@ -220,17 +414,24 @@ export default function GoogleChatClassInbox({ role, academicYear, term, periodR
           <div className="class-chat-space-main">
             <span className="class-chat-space-code">{item.classId ? item.classId + " · " : ""}{item.code}</span>
             <span className={"google-chat-space-state" + (item.spaceLinked ? " is-linked" : "")}>{item.spaceLinked ? "LINKED" : "SETUP"}</span>
+            {(item.unreadCount ?? 0) > 0 && <span className="class-chat-unread-badge">{item.unreadCount! > 99 ? "99+" : item.unreadCount + " new"}</span>}
           </div>
           <strong>{item.title}</strong>
           <div className="class-chat-space-foot">
-            <span>{item.spaceLinked ? item.displayName : "Google Chat Space not linked"}</span>
+            <span className="class-chat-space-preview" title={item.lastMessagePreview ?? item.displayName}>
+              {item.lastMessagePreview
+                ? (item.lastMessageSender ? item.lastMessageSender + ": " : "") + item.lastMessagePreview
+                : item.spaceLinked ? item.displayName : "Google Chat Space not linked"}
+            </span>
             <span className="google-chat-inbox-count">{item.rosterCount} members</span>
           </div>
         </button>)}
       </nav>
       <footer className="class-chat-sidebar-footer">
-        <span className="google-chat-live-indicator" aria-hidden="true"/>
-        Google Chat is the class conversation source
+        <span className={"google-chat-live-indicator" + (liveSyncState === "live" ? " is-live" : "")} aria-hidden="true"/>
+        {liveSyncState === "live"
+          ? "Live · monitoring " + classes.filter(item => item.spaceLinked).length + " linked class Spaces"
+          : liveSyncState === "reconnecting" ? "Reconnecting class Space updates…" : "Connecting class Space updates…"}
       </footer>
     </aside>
 
