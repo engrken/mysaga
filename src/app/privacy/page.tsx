@@ -31,7 +31,7 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
         <p className="eyebrow text-primary mt-4">SAGA PORTAL · PRIVACY</p>
         <h1>Privacy Notice</h1>
         <p className="privacy-updated">
-          Effective November 30, 2026 · Version 2.5
+          Effective December 6, 2026 · Version 2.6
           {school ? ` · ${school.name} workspace` : ""}
         </p>
 
@@ -139,7 +139,10 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
             encrypted access/refresh tokens. For roster synchronization, it also
             processes the verified email addresses of students enrolled in the linked
             class and the Google membership identifiers and statuses needed to track
-            invitations and removals.
+            invitations and removals. When the teacher separately authorizes
+            <code>chat.messages.readonly</code>, SAGA also accesses the content,
+            timestamps, sender metadata, and linked-Space details returned for the
+            messages requested for the class workspace display.
           </li>
           <li>
             <strong>Optional Google Drive Learning connection details:</strong> when
@@ -159,7 +162,7 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
           <li>record attendance, assessments, submissions, scores, grade calculations, and teacher feedback;</li>
           <li>show students the class content and results that their school or teacher makes available to them;</li>
           <li>send verification, invitation, account-recovery, and necessary service emails;</li>
-          <li>operate optional class integrations requested by a teacher, including Google Chat and Google Drive Learning uploads;</li>
+          <li>operate optional class integrations requested by a teacher, including displaying read-only Google Chat messages in the linked class workspace and handling Google Drive Learning uploads;</li>
           <li>maintain system security, investigate suspected misuse, troubleshoot errors, and keep appropriate audit records; and</li>
           <li>meet applicable legal, regulatory, school-record, and service-administration requirements.</li>
         </ul>
@@ -207,12 +210,39 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
             <strong><code>chat.messages.create</code>:</strong> send a class
             announcement written and submitted by the teacher to the linked Space.
           </li>
+          <li>
+            <strong><code>chat.messages.readonly</code>:</strong> read the messages
+            in the class Space linked to the SAGA class, solely to display past class
+            messages, teacher announcements, and active discussions in the embedded
+            class workspace. This permission is read-only and does not authorize SAGA
+            to create, edit, or delete Google Chat messages.
+          </li>
         </ul>
+        <h3>Google Chat message access and purpose</h3>
         <p>
-          SAGA does not use this connection to read Google Chat message history or
-          conversations. Announcement text is sent to the selected Space; SAGA does
-          not provide an archive of Google Chat messages. The integration does not request access
-          to Gmail mailbox content or Google Drive file content.
+          When an authenticated user with access to a SAGA class opens its embedded
+          Google Chat Space, SAGA uses the connected teacher's separately authorized
+          Google account to request the messages for that linked Space through the
+          Google Chat API <code>spaces.messages.list</code> endpoint. The response
+          can include message content, creation timestamps, sender identity and
+          metadata, thread information, and details identifying the linked Space.
+          SAGA accesses and displays this information only so authorized class users
+          can view past class messages, announcements, and active discussions inside
+          the SAGA Portal workspace. SAGA does not use this permission to access
+          Gmail mailbox content or Google Drive file content.
+        </p>
+        <p>
+          Google Chat message payloads obtained for this display are processed
+          transiently in transit and in application/browser memory for the active
+          user interface session. Message content, message timestamps, sender
+          metadata, and message-response details are not written to SAGA's permanent
+          database, file storage, or a persistent message cache. SAGA does not
+          maintain a Google Chat message archive, mine this message data, or sell it.
+          The display is limited to the linked class Space and authenticated users
+          who are authorized to access that SAGA class. This transient-message
+          handling is separate from the storage of the teacher's encrypted OAuth
+          tokens and the linked-Space and membership records needed to administer
+          the existing integration.
         </p>
         <p>
           SAGA also provides a separate class conversation inside the portal. Messages
@@ -220,8 +250,9 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
           assigned to the class and students enrolled in that same school and class.
           A message may include one file attachment up to 5 MB. Attachments are stored
           in private Cloudflare R2 storage and are delivered through an authenticated
-          class-membership check. These SAGA messages are separate from Google Chat:
-          SAGA does not import or display Google Chat conversation history.
+          class-membership check. These SAGA-native messages remain separate from
+          Google Chat messages returned for the embedded read-only view and are not
+          copied into SAGA-native message records.
         </p>
         <p>
           To operate the integration, SAGA processes the connecting teacher's Google
@@ -329,19 +360,28 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
           education records for targeted advertising.
         </p>
         <p>
+          <strong>AI and machine learning restriction.</strong> Google user data,
+          including Google Chat messages and metadata, is never used to train, retrain,
+          or improve machine learning or AI models.
+        </p>
+        <p>
           <strong>Google API Services User Data Policy.</strong> SAGA Portal&apos;s use and
-          transfer to any other app of information received from Google APIs will adhere
+          transfer of information received from Google APIs to any other app will adhere
           to the{" "}
           <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noreferrer">
             Google API Services User Data Policy
           </a>
-          , including the Limited Use requirements. Information obtained through Google
-          permissions is used only to provide the user-facing features described in this
-          notice, is not used for advertising, is not sold or transferred to third
-          parties except as needed to provide those features, to comply with law, or to
-          protect the security of the service, and is not read by people unless the user
-          gives consent, it is needed for security or support of a specific request, or
-          the law requires it.
+          , including the Limited Use requirements. Google user data is used only to
+          provide or improve user-facing features that are prominent in SAGA Portal.
+          SAGA does not sell Google user data, use it for advertising, or transfer it
+          to another app or third party except where permitted by the Policy: to provide
+          a user-facing feature visible in the interface with the user's consent, for
+          security purposes, to comply with applicable law, or as part of a merger,
+          acquisition, or sale of assets after obtaining the user's explicit prior
+          consent. People do not read Google user data unless the user affirmatively
+          agrees to a specific review, access is necessary for security or abuse
+          investigation, applicable law requires it, or the data is aggregated for
+          permitted internal operations in accordance with applicable privacy law.
         </p>
 
         <h2>7. Storage location and international processing</h2>
