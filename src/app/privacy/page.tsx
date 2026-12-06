@@ -133,6 +133,13 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
             account from a Google sign-in.
           </li>
           <li>
+            <strong>Virtual Assistant requests:</strong> typed questions and
+            responses for the teacher-only SAGA Virtual Assistant, processed to
+            classify the request and answer approved class-level questions. The
+            assistant conversation is kept in the active page session and is not
+            saved as a persistent assistant history.
+          </li>
+          <li>
             <strong>Optional Google Chat connection details:</strong> when a teacher
             chooses to connect Google, the service processes the teacher's Google
             account identifier and verified email, approved OAuth permissions, and
@@ -146,12 +153,13 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
             only as described in Section 4.
           </li>
           <li>
-            <strong>Optional Google Drive Learning connection details:</strong> when
-            a teacher separately connects Drive, SAGA processes the verified Google
-            account email, the approved <code>drive.file</code> permission, encrypted
-            access and refresh tokens, Drive file identifiers and links, upload
-            metadata, and the verified email addresses of enrolled students who are
-            granted reader access to a SAGA-created class attachment.
+            <strong>Optional Google Drive connection details:</strong> when
+            a teacher or student separately connects Drive, SAGA processes the
+            verified Google account email, the approved <code>drive.file</code>
+            permission, encrypted access and refresh tokens, Drive file identifiers
+            and links, upload metadata, and information needed to associate a
+            teacher's class material or a student's assignment submission with the
+            relevant SAGA class or activity.
           </li>
         </ul>
 
