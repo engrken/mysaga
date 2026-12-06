@@ -7,6 +7,7 @@ import { activityEnrollmentIdentity } from "@/lib/class-activities";
 import { isLiveQuizRuntimeEnabled } from "@/lib/live-quiz/feature-flags";
 import { classifyLiveQuizAnswerReceipt, resolveLiveQuizAnswerTimeline } from "@/lib/live-quiz/session-state";
 import { calculateLiveQuizGameScore } from "@/lib/live-quiz/scoring";
+import { publishLiveQuizWakeup } from "@/lib/live-quiz/upstash-redis-transport";
 import {
   gradeLmsQuestion,
   LmsQuizEngineError,
@@ -337,12 +338,16 @@ export async function POST(
       });
 
       return {
-        receipt: toReceipt(answer, false)
+        receipt: toReceipt(answer, false),
+        wakeupSequence: leaderboardEventSequence
       };
     });
 
     if ("failure" in result && typeof result.failure === "string") return error(result.failure, result.status);
-    return reply(result);
+    if ("wakeupSequence" in result && typeof result.wakeupSequence === "number") {
+      await publishLiveQuizWakeup(sessionId, result.wakeupSequence);
+    }
+    return reply({ receipt: result.receipt });
   } catch (cause) {
     if (cause instanceof LmsQuizEngineError) return error(cause.message, cause.statusCode);
     if (isUniqueConflict(cause)) {

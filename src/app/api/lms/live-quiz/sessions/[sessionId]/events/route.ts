@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { activityEnrollmentIdentity } from "@/lib/class-activities";
 import { isLiveQuizRuntimeEnabled } from "@/lib/live-quiz/feature-flags";
 import { createLiveQuizEventStreamResponse } from "@/lib/live-quiz/event-stream";
+import { createUpstashLiveQuizTransport } from "@/lib/live-quiz/upstash-redis-transport";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -224,6 +225,7 @@ export async function GET(
     if (after > session.eventSequence) return error("The event cursor is ahead of the current session.", 409);
 
     if (request.headers.get("accept")?.includes("text/event-stream")) {
+      const realtime = createUpstashLiveQuizTransport();
       return createLiveQuizEventStreamResponse(request, {
         sessionId: session.id,
         schoolId: session.schoolId,
@@ -255,8 +257,15 @@ export async function GET(
               }
             });
             return current;
-          }
-        }
+          },
+          ...(realtime.configured ? {
+            subscribe: (currentSessionId: string, signal: AbortSignal, onHint: () => void) =>
+              realtime.subscribe(currentSessionId, signal, onHint)
+          } : {})
+        },
+        // The provider speeds up cross-instance wake-ups. A slower database
+        // poll remains active so a provider outage cannot block synchronization.
+        timing: { pollMs: realtime.configured ? 5_000 : 1_500 }
       });
     }
 

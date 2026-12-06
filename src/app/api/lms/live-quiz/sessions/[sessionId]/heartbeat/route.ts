@@ -4,6 +4,7 @@ import { checkAuthThrottle } from "@/lib/rate-limit";
 import { prisma } from "@/lib/prisma";
 import { activityEnrollmentIdentity } from "@/lib/class-activities";
 import { isLiveQuizRuntimeEnabled } from "@/lib/live-quiz/feature-flags";
+import { publishLiveQuizWakeup } from "@/lib/live-quiz/upstash-redis-transport";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -136,12 +137,16 @@ export async function POST(
       return {
         status: "CONNECTED" as const,
         eventSequence,
+        wakeupSequence: wasDisconnected ? eventSequence : null,
         serverNow: now.toISOString()
       };
     });
 
     if ("failure" in result && typeof result.failure === "string") return error(result.failure, result.status);
-    return reply(result);
+    if ("wakeupSequence" in result && typeof result.wakeupSequence === "number") {
+      await publishLiveQuizWakeup(sessionId, result.wakeupSequence);
+    }
+    return reply({ status: result.status, eventSequence: result.eventSequence, serverNow: result.serverNow });
   } catch {
     return error("Could not refresh Live Quiz presence. Keep your saved answers and retry.", 503);
   }

@@ -14,6 +14,7 @@ export type LiveQuizStreamStore = {
   countParticipants(sessionId: string): Promise<number>;
   countConnectedParticipants(sessionId: string, presenceCutoff: Date): Promise<number>;
   findSession(sessionId: string, schoolId: string): Promise<LiveQuizStreamSession | null>;
+  subscribe?(sessionId: string, signal: AbortSignal, onHint: () => void): Promise<void>;
 };
 
 type StreamTiming = {
@@ -79,12 +80,16 @@ export function createLiveQuizEventStreamResponse(
 
   let cancelled = false;
   let wakeCurrentPoll: (() => void) | null = null;
+  const streamAbort = new AbortController();
+  const abortFromRequest = () => streamAbort.abort();
+  if (request.signal.aborted) streamAbort.abort();
+  else request.signal.addEventListener("abort", abortFromRequest, { once: true });
   const stream = new ReadableStream<Uint8Array>({
     start(controller) {
       const encoder = new TextEncoder();
       let lastHeartbeatAt = Date.now();
       const emit = (value: string) => {
-        if (cancelled || request.signal.aborted) return;
+        if (cancelled || streamAbort.signal.aborted) return;
         controller.enqueue(encoder.encode(value));
       };
       const emitSnapshot = (snapshot: LiveQuizStreamSnapshot) => {
@@ -113,14 +118,24 @@ export function createLiveQuizEventStreamResponse(
 
           if (TERMINAL_STATUSES.has(lastSnapshot.status)) return;
 
+          // Pub/Sub is an optional wake-up hint only. PostgreSQL remains the
+          // source of truth and the polling loop remains active as a fallback.
+          if (input.store.subscribe) {
+            void input.store.subscribe(input.sessionId, streamAbort.signal, () => {
+              wakeCurrentPoll?.();
+            }).catch(() => {
+              // Provider failures deliberately fall back to database polling.
+            });
+          }
+
           const deadline = Date.now() + timing.windowMs;
           let nextPresenceRefreshAt = Date.now() + timing.presenceRefreshMs;
 
-          while (!cancelled && !request.signal.aborted && Date.now() < deadline) {
-            await waitForPoll(timing.pollMs, request.signal, wake => {
+          while (!cancelled && !streamAbort.signal.aborted && Date.now() < deadline) {
+            await waitForPoll(timing.pollMs, streamAbort.signal, wake => {
               wakeCurrentPoll = wake;
             });
-            if (cancelled || request.signal.aborted) break;
+            if (cancelled || streamAbort.signal.aborted) break;
 
             const current = await input.store.findSession(input.sessionId, input.schoolId);
             if (!current) break;
@@ -162,6 +177,8 @@ export function createLiveQuizEventStreamResponse(
         } catch {
           emit(": stream-reconnect\n\n");
         } finally {
+          streamAbort.abort();
+          request.signal.removeEventListener("abort", abortFromRequest);
           if (!cancelled) {
             try { controller.close(); } catch {}
           }
@@ -172,6 +189,7 @@ export function createLiveQuizEventStreamResponse(
     },
     cancel() {
       cancelled = true;
+      streamAbort.abort();
       wakeCurrentPoll?.();
     }
   });

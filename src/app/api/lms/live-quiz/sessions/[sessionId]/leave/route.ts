@@ -3,6 +3,7 @@ import { requireRole } from "@/lib/auth";
 import { checkAuthThrottle } from "@/lib/rate-limit";
 import { prisma } from "@/lib/prisma";
 import { isLiveQuizRuntimeEnabled } from "@/lib/live-quiz/feature-flags";
+import { publishLiveQuizWakeup } from "@/lib/live-quiz/upstash-redis-transport";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -94,10 +95,13 @@ export async function POST(
         }
       });
 
-      return { left: true, alreadyLeft: false, participantCount, connectedParticipantCount, serverNow: now.toISOString() };
+      return { left: true, alreadyLeft: false, participantCount, connectedParticipantCount, eventSequence, serverNow: now.toISOString() };
     });
 
     if ("failure" in result && typeof result.failure === "string") return error(result.failure, result.status);
+    if ("eventSequence" in result && typeof result.eventSequence === "number") {
+      await publishLiveQuizWakeup(sessionId, result.eventSequence);
+    }
     return reply(result);
   } catch {
     return error("Could not confirm that you left the Live Quiz session.", 503);

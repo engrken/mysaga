@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { activityEnrollmentIdentity } from "@/lib/class-activities";
 import { isLiveQuizRuntimeEnabled } from "@/lib/live-quiz/feature-flags";
 import { digestLiveQuizJoinCode } from "@/lib/live-quiz/join-code";
+import { publishLiveQuizWakeup } from "@/lib/live-quiz/upstash-redis-transport";
 import {
   buildStudentQuestionPayload,
   validateQuizQuestion,
@@ -215,6 +216,7 @@ export async function POST(request: Request) {
           currentQuestionEndsAt: session.currentQuestionEndsAt,
           gracePeriodSeconds: session.gracePeriodSeconds,
           eventSequence: session.eventSequence + (wasDisconnected ? 1 : 0),
+          wakeupSequence: wasDisconnected ? session.eventSequence + 1 : null,
           serverNow: now.toISOString(),
           class: {
             id: subject.id,
@@ -239,7 +241,11 @@ export async function POST(request: Request) {
     });
 
     if (!joined) return error("No active Live Quiz session was found for this PIN and account.", 404);
-    return reply(joined);
+    if (typeof joined.session.wakeupSequence === "number") {
+      await publishLiveQuizWakeup(joined.session.id, joined.session.wakeupSequence);
+    }
+    const { wakeupSequence: _wakeupSequence, ...session } = joined.session;
+    return reply({ ...joined, session });
   } catch (cause) {
     if (cause instanceof LmsQuizEngineError) return error(cause.message, cause.statusCode);
     return error("Could not join this Live Quiz session. Check your connection and try again.", 500);

@@ -128,13 +128,21 @@ Ably is the fallback candidate if the POC shows that a fully managed realtime pr
 
 **Decision:** recommend Upstash Realtime for a controlled GitHub-only proof-of-concept. This is not a production provider adoption. No dependency, Upstash account, environment variable, Vercel configuration, Neon migration, or feature gate is changed by this evaluation. Keep the current bounded SSE bridge and PostgreSQL replay as the fallback until the proof-of-concept passes the exit criteria.
 
+## Optional Upstash Redis REST Pub/Sub wake-up POC
+
+The development branch includes an optional server-only Redis REST Pub/Sub adapter. When `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` are configured in a non-production test environment, committed session mutations send an ephemeral `{sessionId,eventSequence}` wake-up hint to the session channel. Authenticated SSE subscribers listen only after the existing events route has verified the owning teacher or enrolled participant. The subscriber accepts only an exact same-session, sequence-only payload, then wakes the stream to re-read the durable session row from PostgreSQL.
+
+The SSE bridge keeps a slower PostgreSQL poll active while Pub/Sub is configured. If the provider is unavailable, malformed, or drops a message, the poll and authenticated JSON replay path still synchronize the client. The provider token remains server-only; it is never sent to a browser. The adapter adds no third-party package dependency.
+
+**POC limitation:** publishers run best-effort after the PostgreSQL transaction commits. A transactional outbox and retrying publisher worker are still required before production adoption. The current POC does not claim durable Pub/Sub delivery, cross-Vercel-instance load capacity, quota suitability, or a passing 50+ connection test. Do not configure production credentials or enable the runtime based on this integration alone.
+
 ## Not yet implemented
 
 The current engine and player UI are not yet a complete Kahoot-like product. The next work still includes:
 
 - Expanded teacher host dashboard with full participant list, individual connection/presence detail, and leaderboard presentation.
 - Expanded student answer controls for the remaining LMS question types and richer connection-quality / retry guidance.
-- Shared Pub/Sub provider integration. The provider evaluation and recommended controlled proof-of-concept are recorded below; no provider is configured in this branch yet.
+- Transactional outbox and retrying publisher worker. The optional Upstash Redis REST Pub/Sub adapter is present for controlled development evaluation only; no provider credentials are configured here.
 - Automatic finalization/expiry of abandoned sessions. Stale browsers are excluded from the connected count after 45 seconds; their persisted participant rows remain until the student leaves or a future cleanup flow runs.
 - Full leaderboard beyond the first 100 ranked entries in the host view, and richer student leaderboard paging.
 - Authenticated HTTP/API end-to-end tests with real teacher/student authorization and enrollment fixtures; real browser/device testing; a larger concurrent connection and load/quota test; and accessibility/mobile checks. The disposable PostgreSQL suite exercises persistence races and the production SSE stream factory, but does not replace those higher-level tests.

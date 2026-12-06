@@ -6,6 +6,7 @@ import { checkAuthThrottle } from "@/lib/rate-limit";
 import { prisma } from "@/lib/prisma";
 import { isLiveQuizRuntimeEnabled } from "@/lib/live-quiz/feature-flags";
 import { canTransitionLiveQuizSession } from "@/lib/live-quiz/session-state";
+import { publishLiveQuizWakeup } from "@/lib/live-quiz/upstash-redis-transport";
 import {
   buildStudentQuestionPayload,
   validateQuizQuestion,
@@ -312,6 +313,7 @@ export async function POST(
     });
 
     if ("failure" in result && typeof result.failure === "string") return error(result.failure, result.status);
+    await publishLiveQuizWakeup(result.session.id, result.session.eventSequence);
     return reply(result);
   } catch {
     return error("Could not apply this Live Quiz session action. Refresh the session and try again.", 500);
