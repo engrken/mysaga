@@ -130,6 +130,7 @@ function LiveClassChatsHub({ role, academicYear, term, periodReady }: { role: "T
     }
     const controller = new AbortController();
     setThreadLoading(true);
+    setMessages([]);
     loadThread(activeSubjectId, controller.signal)
       .then(() => loadClasses(controller.signal))
       .catch(reason => {
@@ -223,7 +224,7 @@ function LiveClassChatsHub({ role, academicYear, term, periodReady }: { role: "T
       const data = await response.json() as { error?: string; message?: ChatMessage };
       if (!response.ok || !data.message) throw new Error(data.error || "Your message could not be sent.");
       setMessages(current => current.map(item => item.id === optimisticId ? data.message! : item));
-      await loadClasses();
+      try { await loadClasses(); } catch { setError("Your message was sent, but the class list could not refresh. Select Sync Messages to update it."); }
     } catch (reason) {
       setMessages(current => current.filter(item => item.id !== optimisticId));
       setDraft(text);
@@ -281,7 +282,7 @@ function LiveClassChatsHub({ role, academicYear, term, periodReady }: { role: "T
             type="button"
             key={item.subjectId}
             className={`class-chat-space ${item.subjectId === activeSubjectId ? "active" : ""}`}
-            onClick={() => { setActiveSubjectId(item.subjectId); setMobileThreadOpen(true); }}
+            onClick={() => { setMessages([]); setActiveSubjectId(item.subjectId); setMobileThreadOpen(true); }}
             aria-current={item.subjectId === activeSubjectId ? "page" : undefined}
           >
             <div className="class-chat-space-main">
@@ -309,7 +310,7 @@ function LiveClassChatsHub({ role, academicYear, term, periodReady }: { role: "T
               <span className="class-chat-roster"><ChatIcon name="users" size={14}/>{activeClass.rosterCount ?? 0} enrolled students</span>
             </div>
             <div className="class-chat-header-actions">
-              <button type="button" className="btn btn-outline-secondary btn-sm class-chat-sync" onClick={() => void syncActiveThread()} disabled={syncing || threadLoading}>
+              <button type="button" className="btn btn-outline-secondary btn-sm class-chat-sync" onClick={() => void syncActiveThread()} disabled={syncing || threadLoading} title="Refresh SAGA messages. Google Chat message history is not imported.">
                 <ChatIcon name="refresh" size={15}/><span>{syncing ? "Syncing…" : "Sync Messages"}</span>
               </button>
               {activeClass.spaceUri
