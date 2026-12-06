@@ -528,7 +528,7 @@ export async function PATCH(request: Request, context: Context) {
           const previous = existingById.get(item.id)!;
           const nextDueDate = item.dueDate ? new Date(item.dueDate) : null;
           // The gradebook date input has no time control. Preserve the LMS time.
-          if (nextDueDate && /^\\d{4}-\\d{2}-\\d{2}$/.test(item.dueDate ?? "") && previous.dueDate) {
+          if (nextDueDate && /^\d{4}-\d{2}-\d{2}$/.test(item.dueDate ?? "") && previous.dueDate) {
             nextDueDate.setUTCHours(
               previous.dueDate.getUTCHours(),
               previous.dueDate.getUTCMinutes(),
