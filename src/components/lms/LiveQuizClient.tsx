@@ -33,6 +33,8 @@ type HostSession = {
   currentQuestionEndsAt?: string | null;
   currentQuestion?: LiveQuestion | null;
   eventSequence?: number;
+  serverNow?: string;
+  questionSeconds?: number;
 };
 
 type StudentSession = {
@@ -196,6 +198,55 @@ function LiveQuizHostLauncherEnabled({ quizId, disabled = false }: { quizId: str
   const sequenceRef = useRef(1);
   const pollingRef = useRef(false);
   const hostSessionRef = useRef<HostSession | null>(null);
+  const hostStorageKey = `saga-live-quiz-host:${quizId}`;
+
+  useEffect(() => {
+    let cancelled = false;
+    const restore = async () => {
+      let stored: { sessionId: string; joinCode: string } | null = null;
+      try {
+        const raw = window.sessionStorage.getItem(hostStorageKey);
+        if (raw) {
+          const parsed = JSON.parse(raw) as Record<string, unknown>;
+          if (typeof parsed.sessionId === "string" && typeof parsed.joinCode === "string" && /^\\d{6}$/.test(parsed.joinCode)) {
+            stored = { sessionId: parsed.sessionId, joinCode: parsed.joinCode };
+          } else {
+            window.sessionStorage.removeItem(hostStorageKey);
+          }
+        }
+      } catch {
+        setMessage("This browser could not read the tab's saved Live Quiz PIN. You can still recover the session controls.");
+      }
+
+      try {
+        const result = await requestJson<{ session: HostSession | null }>(
+          `/api/lms/quizzes/${encodeURIComponent(quizId)}/live-sessions`
+        );
+        if (cancelled) return;
+        if (!result.session) {
+          try { window.sessionStorage.removeItem(hostStorageKey); } catch {}
+          return;
+        }
+        setSession(result.session);
+        setJoinCode(stored?.sessionId === result.session.id ? stored.joinCode : "");
+        setParticipantCount(0);
+        setAcceptedAnswerCount(0);
+        sequenceRef.current = result.session.eventSequence ?? 1;
+        if (result.session.serverNow) {
+          setServerOffsetMs(Date.parse(result.session.serverNow) - Date.now());
+        }
+        if (stored?.sessionId === result.session.id) {
+          setMessage("Active Live Quiz session restored in this tab.");
+        } else {
+          setMessage("Active session restored. Its one-time PIN was not saved in this tab; existing students can continue, but new students cannot join with a recovered PIN.");
+        }
+      } catch (cause) {
+        if (!cancelled) setMessage(cause instanceof Error ? cause.message : "Could not restore the active Live Quiz session.");
+      }
+    };
+    void restore();
+    return () => { cancelled = true; };
+  }, [hostStorageKey, quizId]);
 
   useEffect(() => {
     hostSessionRef.current = session;
@@ -297,6 +348,14 @@ function LiveQuizHostLauncherEnabled({ quizId, disabled = false }: { quizId: str
       );
       setSession(result.session);
       setJoinCode(result.joinCode);
+      try {
+        window.sessionStorage.setItem(hostStorageKey, JSON.stringify({
+          sessionId: result.session.id,
+          joinCode: result.joinCode
+        }));
+      } catch {
+        setMessage("The session started, but this browser could not retain the one-time PIN across a refresh. Keep the PIN displayed here.");
+      }
       setParticipantCount(0);
       setAcceptedAnswerCount(0);
       sequenceRef.current = result.session.eventSequence ?? 1;
@@ -319,7 +378,10 @@ function LiveQuizHostLauncherEnabled({ quizId, disabled = false }: { quizId: str
       setServerOffsetMs(Date.parse(result.session.serverNow) - Date.now());
       setSession(current => current ? { ...current, ...result.session } : current);
       if (action === "advance") setAcceptedAnswerCount(0);
-      if (action === "close" || action === "cancel") setJoinCode("");
+      if (result.session.status === "COMPLETED" || result.session.status === "CANCELLED") {
+        setJoinCode("");
+        try { window.sessionStorage.removeItem(hostStorageKey); } catch {}
+      }
       // Keep the replay cursor where it is; polling will consume every control event in sequence.
     } catch (cause) {
       setMessage(cause instanceof Error ? cause.message : "Could not update the session.");
@@ -402,7 +464,7 @@ function LiveQuizHostLauncherEnabled({ quizId, disabled = false }: { quizId: str
         <button type="button" className="btn btn-sm btn-outline-danger" disabled={busy} onClick={() => void control("close")}>End quiz</button>
       </div>}
       {(session.status === "COMPLETED" || session.status === "CANCELLED") && <button type="button" className="btn btn-sm btn-outline-secondary align-self-start"
-        onClick={() => { setSession(null); setJoinCode(""); setParticipantCount(0); setAcceptedAnswerCount(0); }}>
+        onClick={() => { setSession(null); setJoinCode(""); setParticipantCount(0); setAcceptedAnswerCount(0); try { window.sessionStorage.removeItem(hostStorageKey); } catch {} }}>
         Close host panel
       </button>}
     </>}
