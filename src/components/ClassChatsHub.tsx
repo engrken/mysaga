@@ -120,7 +120,7 @@ function LiveClassChatsHub({ role, academicYear, term, periodReady }: { role: "T
   const [selectedFiles, setSelectedFiles] = useState<Record<string, File | null>>({});
   const [mobileThreadOpen, setMobileThreadOpen] = useState(false);
   const [spaceToolsOpen, setSpaceToolsOpen] = useState(false);
-  const [chatSource, setChatSource] = useState<"saga" | "google">("saga");
+  const [chatSourceSelection, setChatSourceSelection] = useState<{ subjectId: string; source: "saga" | "google" } | null>(null);
   const manageSpaceTriggerRef = useRef<HTMLButtonElement | null>(null);
   const spaceToolsDialogRef = useRef<HTMLElement | null>(null);
   const spaceToolsCloseButtonRef = useRef<HTMLButtonElement | null>(null);
@@ -134,7 +134,7 @@ function LiveClassChatsHub({ role, academicYear, term, periodReady }: { role: "T
   const shouldAutoScrollRef = useRef(true);
   const knownMessageIdsBySubjectRef = useRef<Record<string, Set<string>>>({});
   const activeClass = classes.find(item => item.subjectId === activeSubjectId) ?? null;
-  useEffect(() => { setChatSource("saga"); }, [activeSubjectId]);
+  const chatSource = chatSourceSelection?.subjectId === activeSubjectId ? chatSourceSelection.source : "saga";
   const draft = activeSubjectId ? drafts[activeSubjectId] ?? "" : "";
   const selectedFile = activeSubjectId ? selectedFiles[activeSubjectId] ?? null : null;
   const sending = Boolean(activeSubjectId && sendingSubjectIds.includes(activeSubjectId));
@@ -616,7 +616,7 @@ function LiveClassChatsHub({ role, academicYear, term, periodReady }: { role: "T
                   ><ChatIcon name="close" size={19}/></button>
                 </header>
                 <div className="class-chat-tools-dialog-content">
-                  <GoogleChatControls key={activeClass.subjectId} subjectId={activeClass.subjectId} onSpaceChanged={refreshClassSpaces}/>
+                  <GoogleChatControls key={`${activeClass.subjectId}:${activeClass.spaceUri ?? "no-space"}`} subjectId={activeClass.subjectId} onSpaceChanged={refreshClassSpaces}/>
                 </div>
               </section>
             </div>,
@@ -624,8 +624,8 @@ function LiveClassChatsHub({ role, academicYear, term, periodReady }: { role: "T
           )}
 
           <nav className="class-chat-source-tabs" aria-label="Conversation source">
-            <button type="button" className={chatSource === "saga" ? "active" : ""} aria-pressed={chatSource === "saga"} onClick={() => setChatSource("saga")}>SAGA Messages</button>
-            <button type="button" className={chatSource === "google" ? "active" : ""} aria-pressed={chatSource === "google"} onClick={() => setChatSource("google")}>Google Chat Space</button>
+            <button type="button" className={chatSource === "saga" ? "active" : ""} aria-pressed={chatSource === "saga"} onClick={() => setChatSourceSelection({ subjectId: activeSubjectId, source: "saga" })}>SAGA Messages</button>
+            <button type="button" className={chatSource === "google" ? "active" : ""} aria-pressed={chatSource === "google"} onClick={() => setChatSourceSelection({ subjectId: activeSubjectId, source: "google" })}>Google Chat Space</button>
           </nav>
           {chatSource === "google" ? <GoogleChatMessages
             key={activeClass.subjectId}
