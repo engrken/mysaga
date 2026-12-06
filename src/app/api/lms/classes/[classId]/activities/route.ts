@@ -427,6 +427,9 @@ export async function POST(request: Request, context: { params: Promise<{ classI
       if (activity && activity.type !== input.type) {
         return { failure: "The learning-item type cannot be changed after the item is created.", status: 409 as const };
       }
+      if (activity?.quiz?.attempts.length) {
+        return { failure: "This quiz already has student attempts. Its questions are locked to protect existing responses and grades; create a new quiz for revised questions.", status: 409 as const };
+      }
 
       let courseModule = input.moduleId
         ? await tx.lmsModule.findFirst({ where: { id: input.moduleId, classId }, select: { id: true, isPublished: true } })
