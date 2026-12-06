@@ -31,7 +31,7 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
         <p className="eyebrow text-primary mt-4">SAGA PORTAL · PRIVACY</p>
         <h1>Privacy Notice</h1>
         <p className="privacy-updated">
-          Effective December 6, 2026 · Version 2.7
+          Effective December 6, 2026 · Version 2.8
           {school ? ` · ${school.name} workspace` : ""}
         </p>
 
