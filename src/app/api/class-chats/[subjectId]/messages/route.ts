@@ -125,6 +125,7 @@ export async function POST(request: Request, context: Context) {
     }
   }
 
+  const readBoundary = new Date();
   const created = await prisma.classChatMessage.create({
     data: {
       subjectId,
@@ -144,8 +145,8 @@ export async function POST(request: Request, context: Context) {
   });
   await prisma.classChatReadReceipt.upsert({
     where: { subjectId_userId: { subjectId, userId: access.user.id } },
-    create: { subjectId, userId: access.user.id, lastReadAt: created.createdAt },
-    update: { lastReadAt: created.createdAt }
+    create: { subjectId, userId: access.user.id, lastReadAt: readBoundary },
+    update: { lastReadAt: readBoundary }
   });
   return reply({ message: serializeMessage(created) }, 201);
 }
