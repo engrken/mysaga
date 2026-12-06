@@ -134,6 +134,9 @@ test("students may edit or resubmit assignments past the due date until the teac
   assert.ok(studentUploader.includes("Keep my existing attachments"));
   assert.ok(studentUploader.includes("Save changes & resubmit"));
   assert.ok(submissionApi.includes("if (!input.text && !verifiedAttachments.length"));
+  assert.ok(submissionApi.includes("await tx.score.deleteMany"));
+  assert.ok(studentUploader.includes("useState(hasExistingAttachments)"));
+  assert.ok(studentUploader.includes("{hasExistingAttachments && <div className="));
   for (const endpoint of submissionUploadEndpoints) {
     assert.ok(endpoint.includes("activity.availableAt && activity.availableAt > now"));
     assert.ok(!endpoint.includes("activity.dueAt && activity.dueAt <= now"));
