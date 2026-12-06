@@ -192,7 +192,8 @@ function legacyQuizQuestionFromEditor(question: QuizQuestion): InlineQuestion {
   }
   if (question.type === "SHORT_ANSWER") {
     const accepted = question.acceptedAnswers.map(value => value.trim()).filter(Boolean);
-    if (!accepted.length) throw new Error(`Add at least one accepted answer for “${question.prompt}”.`);
+    if (!accepted.length) throw new Error(`Add an accepted answer for “${question.prompt}”.`);
+    if (accepted.length > 1) throw new Error("Legacy quizzes support one expected short answer per question. Use an LMS Quiz for multiple accepted answers.");
     return { type: "SHORT_ANSWER", prompt: question.prompt, choices: "", answer: "1", answerText: accepted[0], points: String(question.points) };
   }
   if (question.type === "TRUE_FALSE" || question.type === "SINGLE_CHOICE" || question.type === "MULTIPLE_CHOICE") {
@@ -201,7 +202,7 @@ function legacyQuizQuestionFromEditor(question: QuizQuestion): InlineQuestion {
     return {
       type: question.type === "TRUE_FALSE" ? "TRUE_FALSE" : "MULTIPLE_CHOICE",
       prompt: question.prompt,
-      choices: options.join("\\n"),
+      choices: options.join("\n"),
       answer: String(Math.max(1, answerIndex + 1)),
       answerText: "",
       points: String(question.points)
