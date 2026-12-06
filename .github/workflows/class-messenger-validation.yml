@@ -15,7 +15,6 @@ on:
       - "src/components/GoogleChatMessages.tsx"
       - "src/components/GoogleChatControls.tsx"
       - "src/components/DemoClassChats.tsx"
-      - "src/components/GoogleChatControls.tsx"
       - "src/components/Portal.tsx"
       - "docs/google-chat-oauth-reviewer-guide.md"
       - "tests/demo-experience.test.cjs"
