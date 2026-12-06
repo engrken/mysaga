@@ -1,7 +1,7 @@
 "use client";
 import FeedbackDialog from "./FeedbackDialog";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 type Connection = { connected: boolean; connection: { googleEmail: string } | null; messageScopeGranted?: boolean };
 type Space = { spaceName: string; displayName: string; externalUserAllowed: boolean } | null;
@@ -19,7 +19,7 @@ export default function GoogleChatControls({ subjectId, onSpaceChanged }: { subj
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
-  async function loadSpaces() {
+  const loadSpaces = useCallback(async () => {
     setSpacesLoading(true);
     try {
       const response = await fetch("/api/teacher/google-chat/spaces", { cache: "no-store" });
@@ -31,9 +31,9 @@ export default function GoogleChatControls({ subjectId, onSpaceChanged }: { subj
     } finally {
       setSpacesLoading(false);
     }
-  }
+  }, []);
 
-  async function refreshSpaceStatus(notify = false) {
+  const refreshSpaceStatus = useCallback(async (notify = false) => {
     const response = await fetch(
       `/api/teacher/google-chat/subjects/${encodeURIComponent(subjectId)}/space`,
       { cache: "no-store" }
@@ -53,9 +53,9 @@ export default function GoogleChatControls({ subjectId, onSpaceChanged }: { subj
       setError("");
       setMessage("The linked Google Chat Space is still available in Google Chat.");
     }
-  }
+  }, [subjectId, onSpaceChanged]);
 
-  async function refresh() {
+  const refresh = useCallback(async () => {
     const [connectionResponse, spaceResponse] = await Promise.all([
       fetch("/api/teacher/google-chat/connection", { cache: "no-store" }),
       fetch(`/api/teacher/google-chat/subjects/${encodeURIComponent(subjectId)}/space`, { cache: "no-store" })
@@ -80,10 +80,14 @@ export default function GoogleChatControls({ subjectId, onSpaceChanged }: { subj
         setMessage("The linked Google Chat Space was deleted or is no longer available. SAGA removed the stale link; create or link a replacement Space to resume member sync.");
       }
     }
-  }
+  }, [subjectId, loadSpaces]);
 
   useEffect(() => {
-    void refresh();
+    const initialLoad = window.setTimeout(() => {
+      void refresh().catch(error => {
+        setError(error instanceof Error ? error.message : "Could not load the Google Chat connection.");
+      });
+    }, 0);
     const checkSpace = () => {
       if (document.visibilityState === "visible") void refreshSpaceStatus().catch(() => undefined);
     };
@@ -91,11 +95,12 @@ export default function GoogleChatControls({ subjectId, onSpaceChanged }: { subj
     window.addEventListener("focus", checkSpace);
     document.addEventListener("visibilitychange", checkSpace);
     return () => {
+      window.clearTimeout(initialLoad);
       window.clearInterval(interval);
       window.removeEventListener("focus", checkSpace);
       document.removeEventListener("visibilitychange", checkSpace);
     };
-  }, [subjectId, onSpaceChanged]);
+  }, [refresh, refreshSpaceStatus]);
 
   function connectGoogleAccount() {
     const returnTo = window.location.pathname + window.location.search;
@@ -224,7 +229,7 @@ export default function GoogleChatControls({ subjectId, onSpaceChanged }: { subj
           <li><code>chat.spaces.readonly</code> lists available Spaces so you can link an existing class Space.</li>
           <li><code>chat.spaces.create</code> creates a new dedicated Space for this class.</li>
           <li><code>chat.memberships</code> invites enrolled students and removes their class membership when they leave the class.</li>
-          <li><code>chat.messages</code> loads messages, visible card content and reactions from the linked class Space, sends text messages, updates or deletes messages sent by this connected account, and adds, lists or removes reactions made by this account. Existing card payloads are displayed read-only. SAGA does not use Google's separate Developer Preview for user-authored cards, and asynchronous card replacement requires Chat app authentication.</li>
+          <li><code>chat.messages</code> loads messages, visible card content and reactions from the linked class Space, sends text messages, updates or deletes messages sent by this connected account, and adds, lists or removes reactions made by this account. Existing card payloads are displayed read-only. SAGA does not use Google&apos;s separate Developer Preview for user-authored cards, and asynchronous card replacement requires Chat app authentication.</li>
         </ul>
       </div>
     </details>
