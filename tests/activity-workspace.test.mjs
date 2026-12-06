@@ -198,7 +198,8 @@ test("Class Learning cards keep a fixed flex action rail, semantic metadata badg
   assert.match(css, /@media \(max-width: 767\.98px\)\s*\{[\s\S]*?flex-direction: column;/);
   assert.ok(workspace.includes("activityMetaTag"));
 });
-\ntest("Learning Items list and Record Scores disclose the actual assessment category target", () => {
+
+test("Learning Items list and Record Scores disclose the actual assessment category target", () => {
   assert.ok(workspace.includes("function learningAssessmentTarget"));
   assert.ok(workspace.includes("Record Scores in"));
   assert.ok(workspace.includes("Assessment target not selected"));
