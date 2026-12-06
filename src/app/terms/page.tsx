@@ -170,8 +170,12 @@ export default async function TermsOfServicePage({ searchParams }: { searchParam
           selected academic period about every five seconds when the Class Chats
           screen is open and the browser tab is visible. New, updated, and deleted
           messages therefore do not depend on selecting each class. Google Chat
-          messages are processed transiently; SAGA does not maintain a permanent
-          archive of Google Chat message contents.
+          messages and thread replies are processed transiently; SAGA does not maintain
+          a permanent archive of Google Chat message contents. Native in-SAGA threaded
+          replies are available only when Google reports that the linked named Space
+          supports message threading. Legacy or otherwise unthreaded Spaces cannot be
+          converted to threaded mode through the current user-authorized API; the
+          teacher must link a threaded class Space instead.
         </p>
         <p>
           <strong>Student access and posting.</strong> A student may view the linked
