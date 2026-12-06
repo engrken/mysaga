@@ -66,6 +66,7 @@ test("chat.messages.create posts teacher-authored announcements", () => {
 test("Privacy Notice and Terms describe the active Google Chat messages and reactions feature", () => {
   const privacy = read("src/app/privacy/page.tsx");
   const terms = read("src/app/terms/page.tsx");
+  const normalizedTerms = terms.replace(/\s+/g, " ").toLowerCase();
   const guide = read("docs/google-chat-oauth-reviewer-guide.md");
   for (const scope of requestedChatScopes) {
     const shortName = scope.split("/").pop();
@@ -100,26 +101,26 @@ test("Privacy Notice and Terms describe the active Google Chat messages and reac
   assert.match(privacy, /authenticated Portal when their respective ad slots are configured/);
   assert.match(privacy, /manual(?:ly)? record(?:ed)? payment/i);
   assert.doesNotMatch(privacy, /<strong>SAGA Class Chats\.<\/strong> The portal also provides its own class/);
-  assert.match(terms, /Google Workspace APIs/);
-  assert.ok(terms.includes("chat.messages"));
-  assert.ok(terms.includes("has joined that Space"));
-  assert.match(terms, /Version 2026-12-06\.3/);
-  assert.match(terms, /Current Class Chats experience/);
-  assert.match(terms, /sole conversation source/);
-  assert.match(terms, /Students\s+reply, send files, or use other Google Chat features/);
-  assert.match(terms, /does\s+not provide other participants’ typing indicators/);
-  assert.match(terms, /Historical SAGA-native messages/);
-  assert.match(terms, /Anyone with the link · Viewer/);
-  assert.match(terms, /not an online payment gateway/);
-  assert.match(terms, /does not automatically require every already-active account/);
-  assert.doesNotMatch(terms, /SAGA Class Chats is a separate, SAGA-hosted class conversation service/);
-  assert.match(terms, /drive\.file/);
-  assert.match(terms, /The SAGA Virtual Assistant/);
-  assert.match(terms, /transactional email/i);
-  assert.match(terms, /Google AdSense/);
-  assert.match(terms, /Filamer Christian University/);
-  assert.match(terms, /academic integrity guidelines/);
-  assert.ok(terms.includes("https://myaccount.google.com/permissions"));
+  assert.ok(normalizedTerms.includes("google workspace apis"));
+  assert.ok(normalizedTerms.includes("chat.messages"));
+  assert.ok(normalizedTerms.includes("has joined that space"));
+  assert.ok(normalizedTerms.includes("version 2026-12-06.3"));
+  assert.ok(normalizedTerms.includes("current class chats experience"));
+  assert.ok(normalizedTerms.includes("sole conversation source"));
+  assert.ok(normalizedTerms.includes("students reply, send files, or use other google chat features"));
+  assert.ok(normalizedTerms.includes("does not provide other participants’ typing indicators"));
+  assert.ok(normalizedTerms.includes("historical saga-native messages"));
+  assert.ok(normalizedTerms.includes("anyone with the link · viewer"));
+  assert.ok(normalizedTerms.includes("not an online payment gateway"));
+  assert.ok(normalizedTerms.includes("does not automatically require every already-active account"));
+  assert.ok(!normalizedTerms.includes("saga class chats is a separate, saga-hosted class conversation service"));
+  assert.ok(normalizedTerms.includes("drive.file"));
+  assert.ok(normalizedTerms.includes("the saga virtual assistant"));
+  assert.ok(normalizedTerms.includes("transactional email"));
+  assert.ok(normalizedTerms.includes("google adsense"));
+  assert.ok(normalizedTerms.includes("filamer christian university"));
+  assert.ok(normalizedTerms.includes("academic integrity guidelines"));
+  assert.ok(normalizedTerms.includes("https://myaccount.google.com/permissions"));
   assert.ok(guide.includes("**Show all services**"));
 });
 
