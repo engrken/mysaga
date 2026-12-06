@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 
 type GoogleChatReaction = {
   name: string;
@@ -97,6 +97,7 @@ export default function GoogleChatMessages({ subjectId, role, spaceLinked, space
   spaceUri: string | null;
 }) {
   const [messages, setMessages] = useState<GoogleChatMessage[]>([]);
+  const [currentGoogleUser, setCurrentGoogleUser] = useState("");
   const [nextPageToken, setNextPageToken] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [loadingOlder, setLoadingOlder] = useState(false);
@@ -124,6 +125,7 @@ export default function GoogleChatMessages({ subjectId, role, spaceLinked, space
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Could not load Google Chat messages.");
       setMessages(Array.isArray(data.messages) ? data.messages : []);
+      setCurrentGoogleUser(typeof data.currentGoogleUser === "string" ? data.currentGoogleUser : "");
       setNextPageToken(data.nextPageToken ?? null);
       setError("");
     } catch (reason) {
@@ -210,7 +212,7 @@ export default function GoogleChatMessages({ subjectId, role, spaceLinked, space
     } finally { setBusy(false); }
   }
 
-  async function createMessage(event: React.FormEvent<HTMLFormElement>) {
+  async function createMessage(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const text = draft.trim();
     if (!text || busy) return;
@@ -314,7 +316,7 @@ export default function GoogleChatMessages({ subjectId, role, spaceLinked, space
         {reactionsOpen[message.name] && <div className="google-chat-reaction-list">
           {reactionLoading[message.name] && <span>Loading reactions…</span>}
           {(reactions[message.name] ?? []).map(reaction => {
-            const own = role === "TEACHER" && message.canManage && reaction.user.name === message.sender.name && reaction.user.name !== "";
+            const own = role === "TEACHER" && reaction.user.name === currentGoogleUser && currentGoogleUser !== "";
             return <button type="button" key={reaction.name} className={own ? "is-own-reaction" : ""} disabled={!own || busy} title={own ? "Remove your reaction" : (reaction.user.displayName || "Google Chat member")} onClick={() => void removeReaction(message, reaction)}>
               {reaction.emoji} <small>{reaction.user.displayName || (own ? "You" : "Member")}</small>
             </button>;
