@@ -402,7 +402,45 @@ export function TeacherActivities({
     const controller = new AbortController();
     const attemptQuery = initialLmsAttemptId ? `?attemptId=${encodeURIComponent(initialLmsAttemptId)}` : "";
     request(`/api/lms/classes/${encodeURIComponent(subjectId)}/activities${attemptQuery}`, undefined, controller.signal)
-      .then(data => setLmsModules(data.modules ?? []))
+      .then(data => {
+        const modules = (data.modules ?? []) as LmsPersistedModule[];
+        setLmsModules(modules);
+        if (!initialLmsAttemptId || handledInitialLmsAttempt.current === initialLmsAttemptId) return;
+
+        for (const lmsModule of modules) {
+          for (const activity of lmsModule.activities) {
+            const attempt = activity.quiz?.attempts.find(item => item.id === initialLmsAttemptId);
+            if (!attempt || !activity.quiz) continue;
+
+            handledInitialLmsAttempt.current = initialLmsAttemptId;
+            if (attempt.status === "NEEDS_MANUAL_GRADING") {
+              const answerByQuestion = new Map(attempt.responses.map(response =>
+                [response.questionId, response.studentAnswerJson]
+              ));
+              const questions = activity.quiz.questions.filter(question => {
+                if (question.questionType !== "SHORT_ANSWER" && question.questionType !== "ESSAY") return false;
+                const answer = answerByQuestion.get(question.id);
+                if (typeof answer === "string") return answer.trim().length > 0;
+                if (Array.isArray(answer)) return answer.length > 0;
+                if (answer && typeof answer === "object") return Object.keys(answer).length > 0;
+                return false;
+              });
+              if (!questions.length) {
+                setFailure("This attempt has no written answers requiring manual grading.");
+              } else {
+                setLmsAttemptReview(null);
+                setManualGrading({ quizId: activity.quiz.id, activityTitle: activity.title, attempt, questions });
+                setManualScores(Object.fromEntries(questions.map(question => [question.id, ""])));
+                setManualFeedback({});
+              }
+            } else {
+              setManualGrading(null);
+              setLmsAttemptReview({ activityTitle: activity.title, attempt, questions: activity.quiz.questions });
+            }
+            return;
+          }
+        }
+      })
       .catch(error => {
         if (!controller.signal.aborted) setFailure(error.message);
       });
@@ -586,20 +624,6 @@ export function TeacherActivities({
     setManualGrading(null);
     setLmsAttemptReview({ activityTitle: activity.title, attempt, questions: activity.quiz.questions });
   }
-
-  useEffect(() => {
-    if (!initialLmsAttemptId || !lmsModules.length || handledInitialLmsAttempt.current === initialLmsAttemptId) return;
-    for (const module of lmsModules) {
-      for (const activity of module.activities) {
-        const attempt = activity.quiz?.attempts.find(item => item.id === initialLmsAttemptId);
-        if (attempt) {
-          handledInitialLmsAttempt.current = initialLmsAttemptId;
-          reviewLmsAttempt(activity, attempt);
-          return;
-        }
-      }
-    }
-  }, [lmsModules, initialLmsAttemptId]);
 
   useEffect(() => {
     const targetId = initialSubmissionId ? `monitor-submission-${initialSubmissionId}`

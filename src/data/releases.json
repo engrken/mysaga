@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.38.0-beta.3",
+    "date": "2026-12-06",
+    "kind": "fix",
+    "deploymentBuildId": null,
+    "changes": [
+      "Fixed the teacher submission-monitoring LMS deep link so the selected quiz attempt opens after its authorized attempt data is loaded.",
+      "Kept the established ESLint scope for the legacy Portal component; Portal changes remain covered by the production TypeScript and Next.js build checks."
+    ]
+  },
+  {
     "version": "0.38.0-beta.2",
     "date": "2026-12-06",
     "kind": "improvement",
