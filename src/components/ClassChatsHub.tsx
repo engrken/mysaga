@@ -3,6 +3,7 @@ import FeedbackDialog from "./FeedbackDialog";
 
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { DemoClassChatsHub } from "./DemoClassChats";
+import GoogleChatControls from "./GoogleChatControls";
 import { isSameAcademicPeriod } from "@/lib/academic-period";
 
 type ChatClass = {
@@ -14,6 +15,7 @@ type ChatClass = {
   academicYear: string;
   displayName: string;
   spaceUri: string | null;
+  spaceLinked?: boolean;
   externalUserAllowed: boolean;
   rosterCount?: number;
   unreadCount?: number;
@@ -84,6 +86,7 @@ function LiveClassChatsHub({ role, academicYear, term, periodReady }: { role: "T
   const [draft, setDraft] = useState("");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [mobileThreadOpen, setMobileThreadOpen] = useState(false);
+  const [spaceToolsOpen, setSpaceToolsOpen] = useState(false);
   const [error, setError] = useState("");
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -282,7 +285,7 @@ function LiveClassChatsHub({ role, academicYear, term, periodReady }: { role: "T
             type="button"
             key={item.subjectId}
             className={`class-chat-space ${item.subjectId === activeSubjectId ? "active" : ""}`}
-            onClick={() => { setMessages([]); setActiveSubjectId(item.subjectId); setMobileThreadOpen(true); }}
+            onClick={() => { setMessages([]); setSpaceToolsOpen(false); setActiveSubjectId(item.subjectId); setMobileThreadOpen(true); }}
             aria-current={item.subjectId === activeSubjectId ? "page" : undefined}
           >
             <div className="class-chat-space-main">
@@ -313,11 +316,28 @@ function LiveClassChatsHub({ role, academicYear, term, periodReady }: { role: "T
               <button type="button" className="btn btn-outline-secondary btn-sm class-chat-sync" onClick={() => void syncActiveThread()} disabled={syncing || threadLoading} title="Refresh SAGA messages. Google Chat message history is not imported.">
                 <ChatIcon name="refresh" size={15}/><span>{syncing ? "Syncing…" : "Sync Messages"}</span>
               </button>
+              {role === "TEACHER" && <button
+                type="button"
+                className={`btn btn-outline-primary btn-sm class-chat-manage-space ${spaceToolsOpen ? "active" : ""}`}
+                onClick={() => setSpaceToolsOpen(open => !open)}
+                aria-expanded={spaceToolsOpen}
+                aria-controls="class-chat-space-tools"
+              >{spaceToolsOpen ? "Close Space settings" : "Manage Space"}</button>}
               {activeClass.spaceUri
                 ? <a className="btn btn-primary btn-sm class-chat-open-google" href={activeClass.spaceUri} target="_blank" rel="noopener noreferrer">Open in Google Chat <ChatIcon name="external" size={14}/></a>
-                : <button type="button" className="btn btn-outline-secondary btn-sm" disabled title="The instructor needs to refresh the Google Chat Space link.">Google Chat unavailable</button>}
+                : <span className="class-chat-google-status">{activeClass.spaceLinked ? "Space link unavailable" : "No Google Space linked"}</span>}
             </div>
           </header>
+
+          {role === "TEACHER" && spaceToolsOpen && <div className="class-chat-tools-panel" id="class-chat-space-tools">
+            <div className="class-chat-tools-panel-heading">
+              <div><strong>Google Chat Space management</strong><span>Manage the external Space and synchronize this class roster</span></div>
+              <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => setSpaceToolsOpen(false)}>Close</button>
+            </div>
+            <GoogleChatControls key={activeClass.subjectId} subjectId={activeClass.subjectId} onSpaceChanged={() => {
+              void loadClasses().catch(reason => setError(reason instanceof Error ? reason.message : "Could not refresh your class spaces."));
+            }}/>
+          </div>}
 
           <div className="class-chat-thread" aria-live="polite" aria-busy={threadLoading}>
             <div className="class-chat-thread-intro">
