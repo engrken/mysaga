@@ -215,7 +215,8 @@ function LiveQuizHostLauncherEnabled({ quizId, disabled = false }: { quizId: str
             setSession(current => current ? {
               ...current,
               status: "IN_PROGRESS",
-              currentQuestionEndsAt: typeof payload.deadlineAt === "string" ? payload.deadlineAt : current.currentQuestionEndsAt
+              currentQuestionEndsAt: typeof payload.deadlineAt === "string" ? payload.deadlineAt : current.currentQuestionEndsAt,
+              currentQuestion: questionFromPayload(payload.question) ?? current.currentQuestion
             } : current);
           } else if (event.type === "SESSION_COMPLETED") {
             setSession(current => current ? { ...current, status: "COMPLETED", currentQuestionEndsAt: null } : current);
@@ -529,19 +530,23 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
     }
   }, []);
 
+  const currentQuestionId = session?.currentQuestion?.id;
+  const sessionIsActive = session ? ["WAITING", "IN_PROGRESS", "PAUSED"].includes(session.status) : false;
+
   useEffect(() => {
     if (!session?.id) return;
     const sync = () => {
-      void pollEvents(session.id).then(() => syncPending(session.id, session.currentQuestion?.id));
+      const replay = sessionIsActive ? pollEvents(session.id) : Promise.resolve();
+      void replay.then(() => syncPending(session.id, currentQuestionId));
     };
     sync();
-    const handle = window.setInterval(sync, 2500);
+    const handle = sessionIsActive ? window.setInterval(sync, 2500) : null;
     window.addEventListener("online", sync);
     return () => {
-      window.clearInterval(handle);
+      if (handle !== null) window.clearInterval(handle);
       window.removeEventListener("online", sync);
     };
-  }, [pollEvents, session?.id, syncPending]);
+  }, [pollEvents, session?.id, sessionIsActive, currentQuestionId, syncPending]);
 
   useEffect(() => {
     if (!session?.currentQuestionEndsAt || session.status !== "IN_PROGRESS") {
