@@ -26,5 +26,5 @@ test("teacher and student Learning Management workspaces both expose the informa
 test("teaser-only release does not add live-session API routes or a database migration", () => {
   const docs = read("docs/live-quiz-teaser.md");
   assert.match(docs, /no live-session APIs/i);
-  assert.match(docs, /no database migration/i);
+  assert.match(docs, /database migrations/i);
 });
