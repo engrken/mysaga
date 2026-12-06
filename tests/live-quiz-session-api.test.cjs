@@ -155,3 +155,24 @@ test("student player sends bounded heartbeats while a session is active", () => 
   assert.match(ui, /sendHeartbeat, 15_000/);
   assert.match(ui, /window\.addEventListener\("online", sendHeartbeat\)/);
 });
+
+
+test("host recovery is teacher-owned, tenant-scoped, and does not reissue the one-time PIN", () => {
+  const route = read("src/app/api/lms/quizzes/[id]/live-sessions/route.ts");
+  const getRoute = route.slice(route.indexOf("export async function GET"));
+  assert.match(getRoute, /requireRole\("TEACHER"\)/);
+  assert.match(getRoute, /schoolId: teacher\.schoolId,[\s\S]*?teacherId: teacher\.id/);
+  assert.match(getRoute, /hostTeacherId: teacher\.id/);
+  assert.match(getRoute, /status: \{ in: \["WAITING", "IN_PROGRESS", "PAUSED"\] \}/);
+  assert.match(getRoute, /buildStudentQuestionPayload\(current, undefined, false\)/);
+  const response = getRoute.slice(getRoute.indexOf("return reply({"));
+  assert.doesNotMatch(response, /joinCodeHash|joinCode:/);
+});
+
+test("host tab restores only a valid six-digit one-time PIN and keeps the UI flags independent", () => {
+  const ui = read("src/components/lms/LiveQuizClient.tsx");
+  assert.ok(ui.includes(String.raw`/^\d{6}$/.test(parsed.joinCode)`));
+  assert.match(ui, /sessionStorage\.getItem\(hostStorageKey\)/);
+  assert.match(ui, /sessionStorage\.setItem\(hostStorageKey/);
+  assert.match(ui, /NEXT_PUBLIC_SAGA_LIVE_QUIZ_UI_ENABLED !== "true"/);
+});
