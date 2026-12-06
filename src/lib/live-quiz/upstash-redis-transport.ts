@@ -75,7 +75,8 @@ export function createUpstashLiveQuizTransport(options: TransportOptions = {}) {
               Authorization: "Bearer " + config.token,
               Accept: "application/json"
             },
-            cache: "no-store"
+            cache: "no-store",
+            signal: AbortSignal.timeout(1_000)
           }
         );
         if (!response.ok) return false;

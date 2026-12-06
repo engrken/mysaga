@@ -11,6 +11,7 @@ on:
       - "src/app/api/lms/live-quiz/**"
       - "src/lib/live-quiz/**"
       - "tests/live-quiz-postgres.integration.test.mjs"
+      - "tests/live-quiz-provider.test.mjs"
       - "package.json"
       - "package-lock.json"
   push:
@@ -64,4 +65,4 @@ jobs:
       - name: Validate Prisma schema
         run: npx prisma validate
       - name: Exercise Live Quiz migration and concurrent persistence behavior
-        run: npm run test:live-quiz-postgres
+        run: npm run test:live-quiz-postgres && npm run test:live-quiz-provider

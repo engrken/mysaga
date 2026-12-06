@@ -80,6 +80,7 @@ export function createLiveQuizEventStreamResponse(
 
   let cancelled = false;
   let wakeCurrentPoll: (() => void) | null = null;
+  let wakePending = false;
   const streamAbort = new AbortController();
   const abortFromRequest = () => streamAbort.abort();
   if (request.signal.aborted) streamAbort.abort();
@@ -122,7 +123,8 @@ export function createLiveQuizEventStreamResponse(
           // source of truth and the polling loop remains active as a fallback.
           if (input.store.subscribe) {
             void input.store.subscribe(input.sessionId, streamAbort.signal, () => {
-              wakeCurrentPoll?.();
+              if (wakeCurrentPoll) wakeCurrentPoll();
+              else wakePending = true;
             }).catch(() => {
               // Provider failures deliberately fall back to database polling.
             });
@@ -132,7 +134,9 @@ export function createLiveQuizEventStreamResponse(
           let nextPresenceRefreshAt = Date.now() + timing.presenceRefreshMs;
 
           while (!cancelled && !streamAbort.signal.aborted && Date.now() < deadline) {
-            await waitForPoll(timing.pollMs, streamAbort.signal, wake => {
+            const pollDelay = wakePending ? 0 : timing.pollMs;
+            wakePending = false;
+            await waitForPoll(pollDelay, streamAbort.signal, wake => {
               wakeCurrentPoll = wake;
             });
             if (cancelled || streamAbort.signal.aborted) break;
