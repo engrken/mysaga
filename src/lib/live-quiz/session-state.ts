@@ -140,14 +140,14 @@ export function resolveLiveQuizAnswerTimeline(input: {
       continue;
     }
 
-    if (event.eventType === "SESSION_COMPLETED") {
-      const completedAt = readTime(payload, "completedAt");
-      if (completedAt === null || completedAt > receivedAt) continue;
+    if (event.eventType === "SESSION_COMPLETED" || event.eventType === "SESSION_CANCELLED") {
+      const terminalAt = readTime(payload, event.eventType === "SESSION_COMPLETED" ? "completedAt" : "cancelledAt");
+      if (terminalAt === null || terminalAt > receivedAt) continue;
       if (activeStartedAt !== null) {
-        totalActiveMs += Math.max(0, completedAt - activeStartedAt);
+        totalActiveMs += Math.max(0, terminalAt - activeStartedAt);
       }
       activeStartedAt = null;
-      closedAt = new Date(completedAt);
+      closedAt = new Date(terminalAt);
     }
   }
 
