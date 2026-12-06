@@ -182,7 +182,7 @@ export async function POST(request: Request) {
       }
     },
     select: {
-      id: true, subjectId: true, publishAt: true, dueAt: true, availableAt: true, practice: true
+      id: true, subjectId: true, assessmentId: true, publishAt: true, dueAt: true, availableAt: true, practice: true
     }
   });
   if (!activity || !isPublicationDue(activity.publishAt, now)) return error("Assignment not found or not yet published.", 404);
