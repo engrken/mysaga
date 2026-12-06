@@ -41,7 +41,7 @@ type ChatMessageResource = {
   text?: string;
   createTime?: string;
   lastUpdateTime?: string;
-  sender?: { name?: string; displayName?: string; type?: string };
+  sender?: { name?: string; displayName?: string; type?: string; email?: string };
   thread?: { name?: string };
   cards?: unknown[];
   cardsV2?: unknown[];
@@ -52,7 +52,7 @@ function messageBelongsToSpace(name: string, spaceName: string) {
   return name.startsWith(spaceName + "/messages/") && isMessageResourceName(name);
 }
 
-function serializeMessage(message: ChatMessageResource, currentGoogleUser: string, role: "TEACHER" | "STUDENT") {
+function serializeMessage(message: ChatMessageResource, currentGoogleUser: string, currentGoogleEmail: string, role: "TEACHER" | "STUDENT") {
   const senderName = message.sender?.name ?? "";
   return {
     name: message.name ?? "",
@@ -71,7 +71,7 @@ function serializeMessage(message: ChatMessageResource, currentGoogleUser: strin
       name: item.name ?? null,
       contentName: item.contentName ?? "Google Chat attachment"
     })) : [],
-    canManage: role === "TEACHER" && Boolean(senderName) && senderName === currentGoogleUser
+    canManage: role === "TEACHER" && Boolean(senderName) && (senderName === currentGoogleUser || message.sender?.email?.toLowerCase() === currentGoogleEmail.toLowerCase())
   };
 }
 
@@ -163,6 +163,7 @@ async function resolveContext(request: Request, subjectId: string, write = false
     token,
     spaceName,
     currentGoogleUser: "users/" + connection.googleSubject,
+    currentGoogleEmail: connection.googleEmail.toLowerCase(),
     space: subject.googleChatSpace
   } as const;
 }
@@ -189,7 +190,7 @@ async function verifyTeacherOwnsMessage(context: {
     return { ok: false as const, response: reply({ error: "The message does not belong to this class Space." }, 400) };
   }
   const message = await googleChatRequest<ChatMessageResource>(context.token, name);
-  if (!message.sender?.name || message.sender.name !== context.currentGoogleUser) {
+  if (!message.sender?.name || (message.sender.name !== context.currentGoogleUser && message.sender.email?.toLowerCase() !== context.currentGoogleEmail)) {
     return { ok: false as const, response: reply({
       error: "For safety, SAGA only lets this connected teacher account edit or delete messages it originally sent. Google Chat Space Managers may manage other messages directly in Google Chat."
     }, 403) };
@@ -210,13 +211,13 @@ export async function GET(request: Request, context: Context) {
       if (!parsedName.success || !messageBelongsToSpace(parsedName.data, resolved.spaceName)) {
         return reply({ error: "The selected message is not part of this class Space." }, 400);
       }
-      const allReactions: Array<{ name?: string; user?: { name?: string; displayName?: string }; emoji?: { unicode?: string } }> = [];
+      const allReactions: Array<{ name?: string; user?: { name?: string; displayName?: string; email?: string }; emoji?: { unicode?: string } }> = [];
       let reactionPageToken: string | null = null;
       for (let page = 0; page < 5; page++) {
         const params = new URLSearchParams({ pageSize: "100" });
         if (reactionPageToken) params.set("pageToken", reactionPageToken);
         const pageData = await googleChatRequest<{
-          reactions?: Array<{ name?: string; user?: { name?: string; displayName?: string }; emoji?: { unicode?: string } }>;
+          reactions?: Array<{ name?: string; user?: { name?: string; displayName?: string; email?: string }; emoji?: { unicode?: string } }>;
           nextPageToken?: string;
         }>(resolved.token, parsedName.data + "/reactions?" + params.toString());
         allReactions.push(...(pageData.reactions ?? []));
@@ -227,7 +228,8 @@ export async function GET(request: Request, context: Context) {
         reactions: allReactions.map(reaction => ({
           name: reaction.name ?? "",
           user: { name: reaction.user?.name ?? "", displayName: reaction.user?.displayName ?? null },
-          emoji: reaction.emoji?.unicode ?? ""
+          emoji: reaction.emoji?.unicode ?? "",
+          ownedByCurrentUser: reaction.user?.name === resolved.currentGoogleUser || reaction.user?.email?.toLowerCase() === resolved.currentGoogleEmail
         })),
         currentGoogleUser: resolved.currentGoogleUser
       });
@@ -246,6 +248,7 @@ export async function GET(request: Request, context: Context) {
     const messages = (data.messages ?? []).map(message => serializeMessage(
       message,
       resolved.currentGoogleUser,
+      resolved.currentGoogleEmail,
       resolved.user.role
     )).reverse();
     return reply({
@@ -253,7 +256,8 @@ export async function GET(request: Request, context: Context) {
       nextPageToken: data.nextPageToken ?? null,
       space: { displayName: resolved.space.displayName, spaceUri: resolved.space.spaceUri },
       currentUserRole: resolved.user.role,
-      currentGoogleUser: resolved.currentGoogleUser
+      currentGoogleUser: resolved.currentGoogleUser,
+      currentGoogleEmail: resolved.currentGoogleEmail
     });
   } catch (error) {
     return googleError(error, "Could not load messages from the linked Google Chat Space.");
@@ -273,7 +277,7 @@ export async function POST(request: Request, context: Context) {
         resolved.spaceName + "/messages",
         { method: "POST", body: JSON.stringify({ text: create.data.text }) }
       );
-      return reply({ message: serializeMessage(result, resolved.currentGoogleUser, "TEACHER") }, 201);
+      return reply({ message: serializeMessage(result, resolved.currentGoogleUser, resolved.currentGoogleEmail, "TEACHER") }, 201);
     }
     const reaction = reactSchema.safeParse(body);
     if (reaction.success) {
@@ -289,7 +293,8 @@ export async function POST(request: Request, context: Context) {
         reaction: {
           name: result.name ?? "",
           emoji: result.emoji?.unicode ?? reaction.data.emoji,
-          user: { name: result.user?.name ?? resolved.currentGoogleUser, displayName: null }
+          user: { name: result.user?.name ?? resolved.currentGoogleUser, displayName: null },
+          ownedByCurrentUser: true
         }
       }, 201);
     }
