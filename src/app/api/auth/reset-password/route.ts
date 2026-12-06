@@ -5,7 +5,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { checkAuthThrottle } from "@/lib/rate-limit";
 
-const TERMS_VERSION = "2026-11-12";
+const TERMS_VERSION = "2026-12-06";
 const schema = z.object({
   token: z.string().min(32).max(200),
   password: z.string().min(12).max(100),

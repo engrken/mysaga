@@ -107,7 +107,9 @@ test("privacy notice separates SAGA-hosted class conversations from Google Chat 
   const privacy = read("src/app/privacy/page.tsx");
   assert.match(privacy, /SAGA also provides a separate class conversation inside the portal/);
   assert.match(privacy, /private Cloudflare R2 storage/);
-  assert.match(privacy, /SAGA does not import or display Google Chat conversation history/);
+  assert.match(privacy, /does not retrieve or import\s+Google Chat conversation history into SAGA-native message records/);
+  assert.match(privacy, /SAGA Class Chats/);
+  assert.match(privacy, /up to 5 MB/);
 });
 
 test("Class Chats paginates older messages without advancing the read receipt", () => {
