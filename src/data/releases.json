@@ -7,7 +7,7 @@
     "changes": [
       "Students can optionally connect their own verified Google Chat account to send text messages, reply within native Google Chat message threads, and edit or delete only messages they authored; teacher Space and reaction controls remain teacher-only.",
       "Class Chats now checks live message events for every linked class Space in the selected academic period about every five seconds while the inbox is open and visible, independent of which class is selected.",
-      "Added native threaded replies: users can open a specific parent message, read its replies, and continue the conversation in a nested composer without filling the main class timeline.",
+      "Added native threaded replies: users can open a specific parent message, read its replies, and continue the conversation in a nested composer without filling the main class timeline; unsupported unthreaded Spaces are detected and explained.",
       "Added separate encrypted student Google Chat credentials and updated Privacy Notice v2.12 and Terms of Service 2026-12-06.6."
     ]
   },
