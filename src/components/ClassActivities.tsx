@@ -402,7 +402,6 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
   }
 
   function openLmsActivityWorkspace(activity: LmsPersistedActivity, moduleTitle: string, previewOnly = false) {
-    if (activity.isPublished && !previewOnly) return;
     setChoosing(false);
     setFormOpen(true);
     setEditing(null);
@@ -1316,12 +1315,10 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
       {visibleActivities.map(activity => {
         const statusLabel = isScheduled(activity)
           ? `Scheduled · Publishes ${formatDate(activity.publishAt!)} Manila time`
-          : activity.status === "OPEN" && activity.dueAt && Date.parse(activity.dueAt) <= clockNow
-            ? "Deadline passed"
-            : activity.status === "OPEN" ? "Published" : activity.status === "CLOSED" ? "Closed" : "Draft";
+          : activity.status === "OPEN" ? "Published" : activity.status === "CLOSED" ? "Closed" : "Draft";
         const description = `${activityLabels[activity.kind]} · ${activity.topic ? activity.topic + " · " : ""}${activity.kind === "RESOURCE"
           ? "Read only" : activity.practice ? "Practice" : `${activity.maxScore} points`}${activity.availableAt && Date.parse(activity.availableAt) > clockNow
-          ? ` · Opens ${formatDate(activity.availableAt)}` : ""}${activity.dueAt ? ` · Due ${formatDate(activity.dueAt)}` : ""}`;
+          ? ` · Opens ${formatDate(activity.availableAt)}` : ""}${activity.dueAt ? ` · Due ${formatDate(activity.dueAt)}` : ""}${activity.status === "OPEN" && activity.kind === "ASSIGNMENT" && activity.dueAt && Date.parse(activity.dueAt) <= clockNow ? " · Late work accepted until submissions close" : ""}`;
         const extraActions = activity.status === "OPEN"
           ? activity.publishAt && Date.parse(activity.publishAt) > clockNow
             ? <button type="button" className="btn btn-sm btn-outline-primary" disabled={actionDisabled}
@@ -1338,6 +1335,7 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
           description={description}
           statusLabel={statusLabel}
           isDraft={activity.status === "DRAFT"}
+          editDisabled={activity.status === "CLOSED"}
           disabled={disabled || busy}
           publishDisabled={explorationOnly || !activitiesPublishEnabled}
           previewDisabled={busy}
@@ -1609,7 +1607,7 @@ export function StudentActivities({ readOnly, subjectId, academicYear, term }: {
     groups.set(topic, [...(groups.get(topic) ?? []), item]);
   }
   const deadlinePassed = active?.dueAt ? Date.parse(active.dueAt) <= clockNow : false;
-  const canSubmit = active && active.status === "OPEN" && !deadlinePassed && !featureReadOnly &&
+  const canSubmit = active && active.status === "OPEN" && (!deadlinePassed || active.kind === "ASSIGNMENT") && !featureReadOnly &&
     (active.practice || active.subject?.gradeStatus === "DRAFT") &&
     (active.kind !== "QUIZ" || !!quizAttemptId);
 
@@ -1629,9 +1627,12 @@ export function StudentActivities({ readOnly, subjectId, academicYear, term }: {
       <ul className="list-group list-group-flush">
         {items.map(item => {
           const upcoming = !!item.availableAt && Date.parse(item.availableAt) > clockNow;
-          const closed = item.status === "CLOSED" || (!!item.dueAt && Date.parse(item.dueAt) <= clockNow);
+          const deadlinePassed = !!item.dueAt && Date.parse(item.dueAt) <= clockNow;
+          const closed = item.status === "CLOSED" || (deadlinePassed && item.kind !== "ASSIGNMENT");
           const status = item.submission ? item.submission.graded ? "Graded" : "Submitted"
-            : closed ? "Closed" : upcoming ? "Upcoming" : item.kind === "RESOURCE" ? "Available" : "Open";
+            : closed ? "Closed" : upcoming ? "Upcoming"
+              : deadlinePassed && item.kind === "ASSIGNMENT" ? "Past due · accepting late work"
+                : item.kind === "RESOURCE" ? "Available" : "Open";
           return <li key={item.id} className="list-group-item px-0 text-break">
             {upcoming ? <strong>{item.title}</strong> : <button className="btn btn-link text-start p-0" type="button" disabled={busy} onClick={() => void open(item.id)}>{item.title}</button>}
             <div className="small text-secondary">
@@ -1649,7 +1650,8 @@ export function StudentActivities({ readOnly, subjectId, academicYear, term }: {
         <button className="btn btn-sm btn-outline-secondary" type="button" disabled={busy} onClick={() => { setActive(null); setQuizAttemptId(null); setQuizStartedAt(null); setTimeLeft(null); }}>Close details</button>
       </div>
       <p className="small text-secondary">{active.subject?.code} · {activityLabels[active.kind]}{active.kind !== "RESOURCE" && active.kind !== "LESSON" ? " · " + active.maxScore + " points" + (active.practice ? " · Practice" : "") : ""}</p>
-      {active.dueAt && <p className="small text-secondary">Deadline: {formatDate(active.dueAt)} Manila time</p>}
+      {active.dueAt && <p className="small text-secondary">Deadline: {formatDate(active.dueAt)} Manila time
+        {deadlinePassed && active.kind === "ASSIGNMENT" && active.status === "OPEN" ? " · Late submissions remain open until the teacher closes submissions." : ""}</p>}
       {active.instructions && <div className="lesson-content" dangerouslySetInnerHTML={{ __html: active.instructions }} />}
       {active.materialUrl && <p><a href={active.materialUrl} target="_blank" rel="noreferrer">Open learning material</a></p>}
       {active.attachments?.map(file => <p key={file.id} className="text-break">
@@ -1713,9 +1715,11 @@ export function StudentActivities({ readOnly, subjectId, academicYear, term }: {
         {active.submission.files?.map(file => <p key={file.pathname}><a href={"/api/activities/files?activityId=" + encodeURIComponent(active.id) + "&pathname=" + encodeURIComponent(file.pathname)}>{file.filename}</a> <small className="text-secondary">({Math.ceil(file.size / 1024)} KB)</small></p>)}
         {active.submission.points !== null ? <p>Score · <strong>{active.submission.points} / {active.maxScore}</strong></p> : <p>{active.submission.graded ? "Your grade has not been released." : "Waiting for grading."}</p>}
         {active.submission.feedback && <div className="border-start border-3 ps-3"><strong>Teacher feedback</strong><p className="mb-0" style={{ whiteSpace: "pre-wrap" }}>{active.submission.feedback}</p></div>}
-        {canSubmit && <div className="border-top pt-3 mt-3"><p className="mb-2"><strong>Replace or resubmit your work</strong></p><StudentR2Uploader assignmentId={active.id} disabled={busy || featureReadOnly}
+        {canSubmit && <div className="border-top pt-3 mt-3"><p className="mb-2"><strong>Replace or resubmit your work</strong></p><StudentR2Uploader key={active.id} assignmentId={active.id} initialText={active.submission.text}
+          hasExistingSubmission hasExistingAttachments={Boolean(active.submission.attachments?.length || active.submission.files?.length || active.submission.fileName || active.submission.driveUrl)}
+          disabled={busy || featureReadOnly}
           onSubmitted={() => { setActive(null); setRevision(current => current + 1); }}/></div>}
-      </section> : canSubmit ? <StudentR2Uploader assignmentId={active.id} disabled={busy || featureReadOnly}
+      </section> : canSubmit ? <StudentR2Uploader key={active.id} assignmentId={active.id} disabled={busy || featureReadOnly}
           onSubmitted={() => { setActive(null); setRevision(current => current + 1); }}/> : <p className="mb-0">Submissions are closed.</p>)}
     </article>}
 
