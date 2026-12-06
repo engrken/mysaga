@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { Prisma } from "@/generated/prisma/client";
 import { googleChatAccessToken, googleChatRequest } from "@/lib/google-chat";
 
 export const runtime = "nodejs";
@@ -21,33 +22,53 @@ function trustedSpaceUri(value: string | null | undefined) {
 
 
 async function addChatSummaries<T extends { subjectId: string }>(classes: T[], userId: string) {
-  return Promise.all(classes.map(async item => {
-    const read = await prisma.classChatReadReceipt.findUnique({
-      where: { subjectId_userId: { subjectId: item.subjectId, userId } },
-      select: { lastReadAt: true }
-    });
-    const [latest, unreadCount] = await Promise.all([
-      prisma.classChatMessage.findFirst({
-        where: { subjectId: item.subjectId },
-        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-        select: { text: true, fileName: true, createdAt: true }
-      }),
-      prisma.classChatMessage.count({
-        where: {
-          subjectId: item.subjectId,
-          authorId: { not: userId },
-          ...(read?.lastReadAt ? { createdAt: { gt: read.lastReadAt } } : {})
-        }
-      })
-    ]);
+  const subjectIds = [...new Set(classes.map(item => item.subjectId))];
+  if (!subjectIds.length) return classes;
+
+  const receipts = await prisma.classChatReadReceipt.findMany({
+    where: { subjectId: { in: subjectIds }, userId },
+    select: { subjectId: true, lastReadAt: true }
+  });
+  const receiptBySubject = new Map(receipts.map(item => [item.subjectId, item.lastReadAt]));
+
+  const latestRows = await prisma.$queryRaw<Array<{
+    subjectId: string; text: string; fileName: string | null; createdAt: Date; authorName: string;
+  }>>(Prisma.sql`
+    SELECT DISTINCT ON (message."subjectId")
+      message."subjectId", message."text", message."fileName", message."createdAt",
+      author."fullName" AS "authorName"
+    FROM "ClassChatMessage" AS message
+    JOIN "User" AS author ON author."id" = message."authorId"
+    WHERE message."subjectId" IN (${Prisma.join(subjectIds)})
+    ORDER BY message."subjectId" ASC, message."createdAt" DESC, message."id" DESC
+  `);
+
+  const unreadFilters = subjectIds.map(subjectId => {
+    const lastReadAt = receiptBySubject.get(subjectId);
+    return lastReadAt
+      ? Prisma.sql`("subjectId" = ${subjectId} AND "authorId" <> ${userId} AND "createdAt" > ${lastReadAt})`
+      : Prisma.sql`("subjectId" = ${subjectId} AND "authorId" <> ${userId})`;
+  });
+  const unreadRows = await prisma.$queryRaw<Array<{ subjectId: string; count: bigint }>>(Prisma.sql`
+    SELECT "subjectId", COUNT(*) AS "count"
+    FROM "ClassChatMessage"
+    WHERE ${Prisma.join(unreadFilters, " OR ")}
+    GROUP BY "subjectId"
+  `);
+
+  const latestBySubject = new Map(latestRows.map(item => [item.subjectId, item]));
+  const unreadBySubject = new Map(unreadRows.map(item => [item.subjectId, Number(item.count)]));
+  return classes.map(item => {
+    const latest = latestBySubject.get(item.subjectId);
     const preview = latest?.text?.trim() || (latest?.fileName ? "📎 Attachment" : "No messages yet");
     return {
       ...item,
       lastMessage: preview.length > 96 ? preview.slice(0, 93) + "…" : preview,
       lastMessageAt: latest?.createdAt.toISOString() ?? null,
-      unreadCount
+      lastMessageSender: latest?.authorName ?? null,
+      unreadCount: unreadBySubject.get(item.subjectId) ?? 0
     };
-  }));
+  });
 }
 
 function summarizeMemberships(statuses: Array<{ status: string }>) {

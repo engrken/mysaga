@@ -26,6 +26,7 @@ on:
   push:
     branches:
       - feat/saga-class-messenger-20261206
+      - feat/class-chat-phase1-20261206
     paths:
       - ".github/workflows/class-messenger-validation.yml"
       - "prisma/schema.prisma"
