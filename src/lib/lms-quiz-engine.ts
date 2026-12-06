@@ -324,19 +324,11 @@ function validateAnswer(question: LmsQuestionRecord, answer: unknown): LmsStuden
         const fileName = typeof item.fileName === "string" ? item.fileName : invalid();
         const fileSize = typeof item.fileSize === "number" ? item.fileSize : invalid();
         const mimeType = typeof item.mimeType === "string" ? item.mimeType : invalid();
-        if (!fileKey.startsWith("quiz-responses/") ||
-            fileKey.length > 1024 || fileKey.includes("..") || fileKey.includes("\\") ||
-            !fileName.trim() || fileName.length > 180 ||
-            !Number.isSafeInteger(fileSize) || fileSize < 1 || fileSize > 3 * 1024 * 1024 ||
-            mimeType.length > 255 || mimeType.split("/").length !== 2 ||
-            mimeType.split("/").some(part => !/^[a-z0-9][a-z0-9!#$&^_.+-]*$/i.test(part)) ||
-            seenKeys.has(fileKey)) invalid();
-        seenKeys.add(fileKey);
-        return { fileKey, fileName, fileSize, mimeType };
-      });
-      if (!textValue.trim() && attachments.length === 0) invalid();
-      return { text: textValue, attachments } as LmsEssayResponse;^_.+-]*$/i.test(part)) ||
-            seenKeys.has(fileKey)) invalid();
+        const mimeParts = mimeType.split("/");
+        if (!fileKey.startsWith("quiz-responses/") || fileKey.length > 1024 || fileKey.includes("..") ||
+            !fileName.trim() || fileName.length > 180 || !Number.isSafeInteger(fileSize) ||
+            fileSize < 1 || fileSize > 3 * 1024 * 1024 || mimeType.length > 255 || mimeParts.length !== 2 ||
+            mimeParts.some(part => !/^[a-z0-9][a-z0-9!#$&^_.+-]*$/i.test(part)) || seenKeys.has(fileKey)) invalid();
         seenKeys.add(fileKey);
         return { fileKey, fileName, fileSize, mimeType };
       });
