@@ -3,6 +3,7 @@ import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { NextResponse } from "next/server";
 import { findClassChatAccess } from "@/lib/class-chat-access";
 import { checkAuthThrottle } from "@/lib/rate-limit";
+import { isAllowedClassChatMimeType } from "@/lib/class-chat-files";
 import { getR2BucketName, getR2Client, sanitizeR2FileName } from "@/lib/r2";
 import { prisma } from "@/lib/prisma";
 
@@ -11,7 +12,7 @@ const json = (message: string, status: number) => NextResponse.json(
   { error: message }, { status, headers: { "Cache-Control": "private, no-store" } }
 );
 
-export async function GET(_request: Request, context: { params: Promise<{ subjectId: string; messageId: string }> }) {
+export async function GET(request: Request, context: { params: Promise<{ subjectId: string; messageId: string }> }) {
   const { subjectId, messageId } = await context.params;
   const access = await findClassChatAccess(subjectId);
   if (!access) return json("File not found.", 404);
@@ -32,7 +33,7 @@ export async function GET(_request: Request, context: { params: Promise<{ subjec
     const command = new GetObjectCommand({
       Bucket: getR2BucketName(),
       Key: message.fileKey,
-      ResponseContentType: message.mimeType || "application/octet-stream",
+      ResponseContentType: isAllowedClassChatMimeType(message.mimeType) ? message.mimeType : "application/octet-stream",
       ResponseContentDisposition: 'attachment; filename="' + safeName + '"',
       ResponseCacheControl: "private, no-store"
     });
