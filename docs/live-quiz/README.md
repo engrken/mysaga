@@ -44,7 +44,7 @@ Live Quiz session records and points are separate from academic attempts, assess
 | `POST /api/lms/live-quiz/sessions/:sessionId/control` | Host starts, pauses, resumes, advances, completes, or cancels a session |
 | `POST /api/lms/live-quiz/sessions/:sessionId/answers` | Student submits an idempotent answer receipt |
 | `GET /api/lms/live-quiz/sessions/:sessionId/events?after=:sequence` | Host or enrolled participant replays durable session events after a sequence cursor |
-| `POST /api/lms/live-quiz/sessions/:sessionId/heartbeat` | Enrolled student refreshes presence; stale reconnects are recorded in the event log |
+| `POST /api/lms/live-quiz/sessions/:sessionId/heartbeat` | Enrolled student refreshes presence; stale reconnects are recorded in the event log |\n| `GET /api/lms/live-quiz/sessions/:sessionId/leaderboard` | Host sees named game leaderboard; students see anonymized peers and their own rank |
 
 Every route above requires `SAGA_LIVE_QUIZ_ENABLED=true`. The flag defaults to false in the example environment and remains false in Production. The student/teacher client UI has a separate public gate, `NEXT_PUBLIC_SAGA_LIVE_QUIZ_UI_ENABLED`, which also defaults to false.
 
@@ -70,7 +70,7 @@ Every route above requires `SAGA_LIVE_QUIZ_ENABLED=true`. The flag defaults to f
 
 ## Current interactive UI slice
 
-The development-only teacher launcher and student PIN player are integrated into the teacher Class Learning list and student Lessons and Quizzes workspace. They are gated by the public `NEXT_PUBLIC_SAGA_LIVE_QUIZ_UI_ENABLED` flag, which defaults to false. The server-side `SAGA_LIVE_QUIZ_ENABLED` gate is independently required. The teacher can create a session, share the one-time PIN, and start, pause, resume, advance, complete, or cancel. Students can join with a PIN and answer supported choice questions. The client stores selected answers in IndexedDB before sending them, retries with the same idempotency key, and polls the durable event replay endpoint. This is near-live polling, not a WebSocket transport; keep both gates disabled in Production until push delivery, load, and full-device testing are complete.
+The development-only teacher launcher and student PIN player are integrated into the teacher Class Learning list and student Lessons and Quizzes workspace. They are gated by the public `NEXT_PUBLIC_SAGA_LIVE_QUIZ_UI_ENABLED` flag, which defaults to false. The server-side `SAGA_LIVE_QUIZ_ENABLED` gate is independently required. The teacher can create a session, share the one-time PIN, and start, pause, resume, advance, complete, or cancel. The host panel shows a named game leaderboard and connected counts. Students can join with a PIN, answer supported choice questions, and view an anonymized class leaderboard with their own rank. The client stores selected answers in IndexedDB before sending them, retries with the same idempotency key, and polls the durable event replay endpoint. This is near-live polling, not a WebSocket transport; keep both gates disabled in Production until push delivery, load, and full-device testing are complete.
 
 ## Not yet implemented
 
@@ -80,7 +80,7 @@ The current engine and player UI are not yet a complete Kahoot-like product. The
 - Expanded student answer controls for the remaining LMS question types and richer connection-quality / retry guidance.
 - Real-time message transport and shared Pub/Sub for low-latency updates across Vercel instances. The event replay endpoint is the durable recovery path, not a replacement for push delivery.
 - Server-side participant leave handling and automatic finalization/expiry of abandoned sessions. Stale browsers are excluded from the connected count after 45 seconds; their persisted participant rows remain until a future leave/cleanup flow. The current “Close player panel” action closes only the local panel and does not remove the participant from the session.
-- Leaderboard retrieval and privacy-safe participant labels.
+- Full leaderboard beyond the first 100 ranked entries in the host view, and richer student leaderboard paging.
 - Multi-device integration tests, concurrent answer tests, race-condition checks, load tests, and accessibility/mobile tests.
 - Optional teacher-reviewed import to an existing assessment item, with correctness-only values and explicit confirmation. No automatic grade import.
 
