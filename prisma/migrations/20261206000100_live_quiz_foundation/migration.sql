@@ -53,6 +53,7 @@ CREATE TABLE "LmsLiveQuizAnswer" (
   "status" "LmsLiveQuizAnswerStatus" NOT NULL DEFAULT 'ACCEPTED',
   "clientQueuedAt" TIMESTAMP(3),
   "serverReceivedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "eventSequence" INTEGER NOT NULL DEFAULT 0,
   "isCorrect" BOOLEAN,
   "gamePoints" INTEGER NOT NULL DEFAULT 0,
   "speedBonusPoints" INTEGER NOT NULL DEFAULT 0,
