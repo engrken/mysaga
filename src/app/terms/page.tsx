@@ -4,12 +4,16 @@ import { prisma } from "@/lib/prisma";
 export default async function TermsOfServicePage({ searchParams }: { searchParams: Promise<{ schoolId?: string }> }) {
   const { schoolId } = await searchParams;
   const school = schoolId ? await prisma.school.findFirst({ where: { id: schoolId, isActive: true }, select: { name: true } }) : null;
-  return <main className="privacy-page"><article className="privacy-document">
-    <Link href="/" className="privacy-back">← Back to SAGA Portal</Link>
-    <p className="eyebrow text-primary mt-4">SAGA PORTAL</p>
-    <h1>Terms of Service</h1>
-    <p className="privacy-updated">Effective December 6, 2026 · Version 2026-12-06.2{school ? ` · ${school.name} workspace` : ""}</p>
-    <div className="alert alert-primary small">Please read these terms before creating an account. Your acceptance is recorded with your account. The Privacy Notice is provided separately and explains personal information handling.</div>
+  return (
+    <main className="privacy-page legal-page legal-page--terms">
+      <article className="privacy-document legal-document">
+        <header className="legal-header">
+          <Link href="/" className="privacy-back legal-back">← Back to SAGA Portal</Link>
+          <p className="legal-eyebrow">SAGA PORTAL <span aria-hidden="true">·</span> SERVICE TERMS</p>
+          <h1 className="legal-title">Terms of Service</h1>
+          <p className="privacy-updated legal-meta">Effective December 6, 2026 · Version 2026-12-06.2{school ? ` · ${school.name} workspace` : ""}</p>
+        </header>
+        <div className="alert alert-primary small legal-callout legal-callout--info">Please read these terms before creating an account. Your acceptance is recorded with your account. The Privacy Notice is provided separately and explains personal information handling.</div>
 
     <h2>1. Agreement and scope</h2>
     <p>These Terms of Service (“Terms”) apply when you create or use an account on SAGA Portal. By selecting “I agree to the Terms of Service” during registration, you accept these Terms. If you do not agree, do not create or use an account.</p>
@@ -62,7 +66,9 @@ export default async function TermsOfServicePage({ searchParams }: { searchParam
     <h2>10. Updates and contact</h2>
     <p>These Terms may be updated as the service changes. If an update requires renewed acceptance, the portal will request it before the affected account continues using the applicable service. For questions about an account or school records, contact the school portal administrator. For service questions, use the contact channel provided by the SAGA Portal operator.</p>
 
-    <div className="privacy-footer">These Terms are a service agreement template for SAGA Portal. A participating school may need to adopt or supplement them for its own use. The Privacy Notice remains a separate document.</div>
-    <div className="mt-4"><Link className="btn btn-primary" href="/register">Create an account</Link></div>
-  </article></main>;
+        <div className="privacy-footer legal-footer">These Terms are a service agreement template for SAGA Portal. A participating school may need to adopt or supplement them for its own use. The Privacy Notice remains a separate document.</div>
+        <div className="mt-4 legal-actions"><Link className="btn btn-primary" href="/register">Create an account</Link></div>
+      </article>
+    </main>
+  );
 }
