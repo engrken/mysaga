@@ -14,6 +14,7 @@ const activityListItem = read("../src/components/lms/ActivityListItem.tsx");
 const assignmentWorkspace = read("../src/components/lms/AssignmentEditorWorkspace.tsx");
 const resourceWorkspace = read("../src/components/lms/ResourceEditorWorkspace.tsx");
 const activityStudio = read("../src/components/lms/ActivityStudioWorkspace.tsx");
+const portalSubjectDetail = read("../src/app/api/teacher/subjects/[subjectId]/route.ts");
 const recordScoreApi = read("../src/app/api/teacher/subjects/[subjectId]/route.ts");
 const studentActivitiesApi = read("../src/app/api/student/activities/route.ts");
 const submissionApi = read("../src/app/api/submissions/route.ts");
@@ -144,4 +145,33 @@ test("students may edit or resubmit assignments past the due date until the teac
     assert.ok(!endpoint.includes("activity.dueAt && activity.dueAt <= now"));
     assert.ok(endpoint.includes('status: "OPEN"'));
   }
+});
+
+
+test("Learning Items list and Record Scores disclose the actual assessment category target", () => {
+  assert.ok(workspace.includes("function learningAssessmentTarget"));
+  assert.ok(workspace.includes("Record Scores in"));
+  assert.ok(workspace.includes("Assessment target not selected"));
+  assert.ok(workspace.includes("learningAssessmentTarget(activity.categoryId, activity.practice, categories)"));
+  assert.ok(workspace.includes("learningAssessmentTarget(activity.categoryId, activity.practice, categories)"));
+  assert.ok(portal.includes("function learningItemRecordMeta(item: Assessment, categories: Category[])"));
+  assert.ok(portal.includes("categoryPath(targetCategory, categories)"));
+  assert.ok(portal.includes("learningItemRecordMeta(column.item, detail.categories)"));
+  assert.ok(portal.includes("learningItemRecordMeta(item, detail.categories)"));
+  assert.ok(portalSubjectDetail.includes("categoryId: true"));
+});
+
+test("Learning Item list actions are wired and explain grade-state locks; legacy quiz and lesson edits stay on the legacy save path", () => {
+  assert.ok(activityListItem.includes("onPreview"));
+  assert.ok(activityListItem.includes("onClick={onPreview}"));
+  assert.ok(activityListItem.includes("onClick={onEdit}"));
+  assert.ok(activityListItem.includes("onClick={onPublish}"));
+  assert.ok(activityListItem.includes("onClick={onRemove}"));
+  assert.ok(activityListItem.includes("disabledReason"));
+  assert.ok(workspace.includes("disabledReason={actionDisabledReason}"));
+  assert.ok(workspace.includes('if (draft.kind === "QUIZ" && (quizStudioOpen || !editing)'));
+  assert.ok(workspace.includes('if (draft.kind === "LESSON" && (!editing || lessonStudioOpen)'));
+  assert.ok(workspace.includes('draft.kind === "QUIZ" && !quizStudioOpen && !editing'));
+  assert.ok(workspace.includes('draft.kind === "LESSON" && !lessonStudioOpen && !editing'));
+  assert.ok(workspace.includes('action: "draft", subjectId, activityId: editing ?? undefined'));
 });
