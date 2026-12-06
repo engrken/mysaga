@@ -1,6 +1,5 @@
 "use client";
 
-import Image from "next/image";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 
 type GoogleChatReaction = {
@@ -116,7 +115,7 @@ function GoogleCardPreview({ value }: { value: unknown }) {
   const image = safeExternalUrl(header.imageUrl);
   return <article className="google-chat-card-preview">
     {(title || subtitle || image) && <header>
-      {image && <Image src={image} alt="" width={96} height={96} unoptimized/>}
+      {image && <a className="google-chat-card-image-link" href={image} target="_blank" rel="noopener noreferrer">Open card image</a>}
       {title && <strong>{title}</strong>}
       {subtitle && <small>{subtitle}</small>}
     </header>}
@@ -139,7 +138,7 @@ function GoogleCardPreview({ value }: { value: unknown }) {
           return <div className="google-chat-card-widget" key={widgetIndex}>
             {paragraph && <p>{paragraph}</p>}
             {decorated && <p>{decorated}</p>}
-            {imageUrl && <Image src={imageUrl} alt="" width={160} height={100} unoptimized/>}
+            {imageUrl && <a className="google-chat-card-image-link" href={imageUrl} target="_blank" rel="noopener noreferrer">Open image</a>}
             {buttons.map((buttonValue, buttonIndex) => {
               const button = asObject(buttonValue);
               const onClick = asObject(button.onClick);
