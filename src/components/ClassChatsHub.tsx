@@ -637,6 +637,12 @@ function LiveClassChatsHub({ role, academicYear, term, periodReady }: { role: "T
               <div><ChatIcon name="chat" size={24}/></div>
               <strong>Start the conversation</strong>
               <span>Share a class update, ask a question, or attach a file.</span>
+              <button
+                type="button"
+                className="class-chat-start-message"
+                onClick={() => composerInputRef.current?.focus()}
+              ><ChatIcon name="send" size={15}/>Write the first message</button>
+              <small>Your message will appear here for this class.</small>
             </div>}
             {messages.map((message, index) => {
               const instructor = message.author.role === "TEACHER";
@@ -677,7 +683,7 @@ function LiveClassChatsHub({ role, academicYear, term, periodReady }: { role: "T
           </div>
           <div className="visually-hidden" role="status" aria-live="polite">{liveAnnouncement || (sending ? "Sending message" : "")}</div>
 
-          <form className="class-chat-composer" onSubmit={event => { event.preventDefault(); void sendMessage(); }}>
+          <form className="class-chat-composer" aria-label="Send a message to this class" onSubmit={event => { event.preventDefault(); void sendMessage(); }}>
             {selectedFile && <div className="class-chat-selected-file">
               <ChatIcon name="paperclip" size={14}/><span>{selectedFile.name}</span><small>{chatFileSize(selectedFile.size)}</small>
               <button type="button" onClick={() => { setSelectedFiles(current => ({ ...current, [activeSubjectId]: null })); if (fileInputRef.current) fileInputRef.current.value = ""; }} aria-label="Remove attachment"><ChatIcon name="close" size={14}/></button>
@@ -689,7 +695,7 @@ function LiveClassChatsHub({ role, academicYear, term, periodReady }: { role: "T
                 ref={composerInputRef}
                 rows={1}
                 className="class-chat-message-input"
-                placeholder={role === "TEACHER" ? "Message your class…" : "Write a message…"}
+                placeholder={messages.length === 0 ? (role === "TEACHER" ? "Start the conversation with your class…" : "Send the first message…") : (role === "TEACHER" ? "Message your class…" : "Write a message…")}
                 value={draft}
                 onChange={event => {
                   setDrafts(current => ({ ...current, [activeSubjectId]: event.target.value }));
