@@ -78,19 +78,24 @@ function LiveClassChatsHub({ role, academicYear, term, periodReady }: { role: "T
   const [loading, setLoading] = useState(true);
   const [threadLoading, setThreadLoading] = useState(false);
   const [syncing, setSyncing] = useState(false);
-  const [sending, setSending] = useState(false);
+  const [sendingSubjectIds, setSendingSubjectIds] = useState<string[]>([]);
   const [activeSubjectId, setActiveSubjectId] = useState("");
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [currentUser, setCurrentUser] = useState<ChatCurrentUser | null>(null);
   const [search, setSearch] = useState("");
-  const [draft, setDraft] = useState("");
-  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [selectedFiles, setSelectedFiles] = useState<Record<string, File | null>>({});
   const [mobileThreadOpen, setMobileThreadOpen] = useState(false);
   const [spaceToolsOpen, setSpaceToolsOpen] = useState(false);
   const [error, setError] = useState("");
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const activeSubjectIdRef = useRef("");
+  const shouldAutoScrollRef = useRef(true);
   const activeClass = classes.find(item => item.subjectId === activeSubjectId) ?? null;
+  const draft = activeSubjectId ? drafts[activeSubjectId] ?? "" : "";
+  const selectedFile = activeSubjectId ? selectedFiles[activeSubjectId] ?? null : null;
+  const sending = Boolean(activeSubjectId && sendingSubjectIds.includes(activeSubjectId));
   const visibleClasses = classes.filter(item => [item.classId, item.code, item.title, item.displayName]
     .filter(Boolean).join(" ").toLowerCase().includes(search.trim().toLowerCase()));
 
@@ -98,24 +103,34 @@ function LiveClassChatsHub({ role, academicYear, term, periodReady }: { role: "T
     if (showLoading) setLoading(true);
     const response = await fetch("/api/class-chats", { cache: "no-store", signal });
     const data = await response.json() as HubResponse;
+    if (signal?.aborted) return;
     if (!response.ok) throw new Error(data.error || "Could not load your class conversations.");
     const items = (Array.isArray(data.classes) ? data.classes : [])
       .filter(item => isSameAcademicPeriod(item, academicYear, term)) as ChatClass[];
     setClasses(items);
     if (items.length === 0) setMessages([]);
-    setActiveSubjectId(current => items.some(item => item.subjectId === current) ? current : items[0]?.subjectId ?? "");
+    const nextSubjectId = items.some(item => item.subjectId === activeSubjectIdRef.current)
+      ? activeSubjectIdRef.current
+      : items[0]?.subjectId ?? "";
+    activeSubjectIdRef.current = nextSubjectId;
+    setActiveSubjectId(nextSubjectId);
   }, [academicYear, term]);
 
   const loadThread = useCallback(async (subjectId: string, signal?: AbortSignal, showLoading = false) => {
     if (showLoading) {
       setThreadLoading(true);
-      setMessages([]);
+      if (activeSubjectIdRef.current === subjectId) setMessages([]);
     }
     const response = await fetch(`/api/class-chats/${encodeURIComponent(subjectId)}/messages`, { cache: "no-store", signal });
     const data = await response.json() as { error?: string; messages?: ChatMessage[]; currentUser?: ChatCurrentUser };
+    if (signal?.aborted) return;
     if (!response.ok) throw new Error(data.error || "Could not load this class conversation.");
-    setMessages(Array.isArray(data.messages) ? data.messages : []);
-    if (data.currentUser) setCurrentUser(data.currentUser);
+    if (activeSubjectIdRef.current === subjectId) {
+      const nextMessages = Array.isArray(data.messages) ? data.messages : [];
+      setMessages(current => current.length === nextMessages.length &&
+        current.every((message, index) => message.id === nextMessages[index]?.id) ? current : nextMessages);
+      if (data.currentUser) setCurrentUser(data.currentUser);
+    }
   }, []);
 
   const refreshClassSpaces = useCallback(() => {
@@ -162,8 +177,46 @@ function LiveClassChatsHub({ role, academicYear, term, periodReady }: { role: "T
   }, [activeSubjectId, periodReady, loadThreadForEffect]);
 
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-  }, [messages, activeSubjectId]);
+    if (!activeSubjectId || !periodReady) return;
+    const controller = new AbortController();
+    let inFlight = false;
+    const refresh = async () => {
+      if (inFlight || document.visibilityState !== "visible" || threadLoading || syncing || sendingSubjectIds.includes(activeSubjectId)) return;
+      inFlight = true;
+      try {
+        await loadThread(activeSubjectId, controller.signal);
+        await loadClasses(controller.signal);
+      } catch {
+        // Background refresh is intentionally quiet; manual refresh remains available.
+      } finally {
+        inFlight = false;
+      }
+    };
+    const intervalId = window.setInterval(() => { void refresh(); }, 12_000);
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") void refresh();
+    };
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    return () => {
+      window.clearInterval(intervalId);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      controller.abort();
+    };
+  }, [activeSubjectId, periodReady, loadClasses, loadThread, sendingSubjectIds, syncing, threadLoading]);
+
+  useEffect(() => {
+    if (threadLoading) {
+      shouldAutoScrollRef.current = true;
+      return;
+    }
+    const threadElement = messagesEndRef.current?.parentElement;
+    if (!threadElement) return;
+    const distanceFromBottom = threadElement.scrollHeight - threadElement.scrollTop - threadElement.clientHeight;
+    if (shouldAutoScrollRef.current || distanceFromBottom <= 120) {
+      messagesEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+      shouldAutoScrollRef.current = false;
+    }
+  }, [messages, activeSubjectId, threadLoading]);
 
   async function syncActiveThread() {
     if (!activeSubjectId) return;
@@ -184,13 +237,15 @@ function LiveClassChatsHub({ role, academicYear, term, periodReady }: { role: "T
       if (fileInputRef.current) fileInputRef.current.value = "";
       return;
     }
-    setSelectedFile(file);
+    if (activeSubjectId) setSelectedFiles(current => ({ ...current, [activeSubjectId]: file }));
   }
 
   async function sendMessage() {
-    const text = draft.trim();
-    const file = selectedFile;
-    if ((!text && !file) || sending || !activeClass) return;
+    if (!activeClass) return;
+    const subjectId = activeClass.subjectId;
+    const text = (drafts[subjectId] ?? "").trim();
+    const file = selectedFiles[subjectId] ?? null;
+    if ((!text && !file) || sendingSubjectIds.includes(subjectId)) return;
 
     const optimisticId = `local-${Date.now()}`;
     const author = currentUser ?? {
@@ -206,15 +261,15 @@ function LiveClassChatsHub({ role, academicYear, term, periodReady }: { role: "T
       attachment: file ? { fileName: file.name, fileSize: file.size, mimeType: file.type || null } : null,
       optimistic: true
     };
-    setMessages(current => [...current, optimistic]);
-    setSending(true);
-    setDraft("");
-    setSelectedFile(null);
+    if (activeSubjectIdRef.current === subjectId) setMessages(current => [...current, optimistic]);
+    setSendingSubjectIds(current => current.includes(subjectId) ? current : [...current, subjectId]);
+    setDrafts(current => ({ ...current, [subjectId]: "" }));
+    setSelectedFiles(current => ({ ...current, [subjectId]: null }));
 
     try {
       let attachment: { fileKey: string; fileName: string; fileSize: number; mimeType: string } | undefined;
       if (file) {
-        const uploadResponse = await fetch(`/api/class-chats/${encodeURIComponent(activeClass.subjectId)}/attachments/upload-url`, {
+        const uploadResponse = await fetch("/api/class-chats/" + encodeURIComponent(subjectId) + "/attachments/upload-url", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ fileName: file.name, fileType: file.type || "application/octet-stream", fileSize: file.size })
@@ -235,26 +290,29 @@ function LiveClassChatsHub({ role, academicYear, term, periodReady }: { role: "T
         attachment = uploadData.attachment;
       }
 
-      const response = await fetch(`/api/class-chats/${encodeURIComponent(activeClass.subjectId)}/messages`, {
+      const response = await fetch("/api/class-chats/" + encodeURIComponent(subjectId) + "/messages", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ text, ...(attachment ? { attachment } : {}) })
       });
       const data = await response.json() as { error?: string; message?: ChatMessage };
       if (!response.ok || !data.message) throw new Error(data.error || "Your message could not be sent.");
-      setMessages(current => current.map(item => item.id === optimisticId ? data.message! : item));
-      try { await loadClasses(); } catch { setError("Your message was sent, but the class list could not refresh. Select Sync Messages to update it."); }
+      if (activeSubjectIdRef.current === subjectId) {
+        setMessages(current => current.map(item => item.id === optimisticId ? data.message! : item));
+      }
+      try { await loadClasses(); } catch {
+        if (activeSubjectIdRef.current === subjectId) setError("Your message was sent, but the class list could not refresh. Select Sync Messages to update it.");
+      }
     } catch (reason) {
-      setMessages(current => current.filter(item => item.id !== optimisticId));
-      setDraft(text);
-      if (file) setSelectedFile(file);
+      if (activeSubjectIdRef.current === subjectId) setMessages(current => current.filter(item => item.id !== optimisticId));
+      setDrafts(current => ({ ...current, [subjectId]: current[subjectId] ?? text }));
+      if (file) setSelectedFiles(current => ({ ...current, [subjectId]: current[subjectId] ?? file }));
       setError(reason instanceof Error ? reason.message : "Your message could not be sent.");
     } finally {
-      setSending(false);
-      if (fileInputRef.current) fileInputRef.current.value = "";
+      setSendingSubjectIds(current => current.filter(id => id !== subjectId));
+      if (activeSubjectIdRef.current === subjectId && fileInputRef.current) fileInputRef.current.value = "";
     }
   }
-
   function handleComposerKeyDown(event: KeyboardEvent<HTMLInputElement>) {
     if (event.key === "Enter" && !event.shiftKey) {
       event.preventDefault();
@@ -301,7 +359,14 @@ function LiveClassChatsHub({ role, academicYear, term, periodReady }: { role: "T
             type="button"
             key={item.subjectId}
             className={`class-chat-space ${item.subjectId === activeSubjectId ? "active" : ""}`}
-            onClick={() => { setMessages([]); setSpaceToolsOpen(false); setActiveSubjectId(item.subjectId); setMobileThreadOpen(true); }}
+            onClick={() => {
+              setMessages([]);
+              setSpaceToolsOpen(false);
+              activeSubjectIdRef.current = item.subjectId;
+              setActiveSubjectId(item.subjectId);
+              setMobileThreadOpen(true);
+              if (fileInputRef.current) fileInputRef.current.value = "";
+            }}
             aria-current={item.subjectId === activeSubjectId ? "page" : undefined}
           >
             <div className="class-chat-space-main">
@@ -329,7 +394,7 @@ function LiveClassChatsHub({ role, academicYear, term, periodReady }: { role: "T
               <span className="class-chat-roster"><ChatIcon name="users" size={14}/>{activeClass.rosterCount ?? 0} enrolled students</span>
             </div>
             <div className="class-chat-header-actions">
-              <button type="button" className="btn btn-outline-secondary btn-sm class-chat-sync" onClick={() => void syncActiveThread()} disabled={syncing || threadLoading} title="Refresh SAGA messages. Google Chat message history is not imported.">
+              <button type="button" className="btn btn-outline-secondary btn-sm class-chat-sync" onClick={() => void syncActiveThread()} disabled={syncing || threadLoading || sending} title="Messages refresh automatically every 12 seconds. Google Chat message history is not imported.">
                 <ChatIcon name="refresh" size={15}/><span>{syncing ? "Syncing…" : "Sync Messages"}</span>
               </button>
               {role === "TEACHER" && <button
@@ -398,7 +463,7 @@ function LiveClassChatsHub({ role, academicYear, term, periodReady }: { role: "T
           <form className="class-chat-composer" onSubmit={event => { event.preventDefault(); void sendMessage(); }}>
             {selectedFile && <div className="class-chat-selected-file">
               <ChatIcon name="paperclip" size={14}/><span>{selectedFile.name}</span><small>{chatFileSize(selectedFile.size)}</small>
-              <button type="button" onClick={() => { setSelectedFile(null); if (fileInputRef.current) fileInputRef.current.value = ""; }} aria-label="Remove attachment"><ChatIcon name="close" size={14}/></button>
+              <button type="button" onClick={() => { setSelectedFiles(current => ({ ...current, [activeSubjectId]: null })); if (fileInputRef.current) fileInputRef.current.value = ""; }} aria-label="Remove attachment"><ChatIcon name="close" size={14}/></button>
             </div>}
             <div className="class-chat-composer-row">
               <input ref={fileInputRef} className="class-chat-file-input" type="file" onChange={event => chooseFile(event.target.files?.[0])} aria-label="Attach a file"/>
@@ -408,7 +473,7 @@ function LiveClassChatsHub({ role, academicYear, term, periodReady }: { role: "T
                 className="class-chat-message-input"
                 placeholder={role === "TEACHER" ? "Message your class…" : "Write a message…"}
                 value={draft}
-                onChange={event => setDraft(event.target.value)}
+                onChange={event => setDrafts(current => ({ ...current, [activeSubjectId]: event.target.value }))}
                 onKeyDown={handleComposerKeyDown}
                 maxLength={4000}
                 disabled={sending}
