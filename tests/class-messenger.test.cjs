@@ -94,7 +94,7 @@ test("Google Chat conversation loads paginated history and checks live events au
   assert.match(route, /eventsSince/);
   assert.match(route, /spaceEvents/);
   assert.match(route, /messageBatchCreatedEventData/);
-  assert.match(inbox, /window\.setTimeout[\s\S]*30000/);
+  assert.match(inbox, /window\.setTimeout[\s\S]*30_000/);
 });
 test("Privacy Notice identifies Google Chat as the current Class Chats conversation source", () => {
   const privacy = read("src/app/privacy/page.tsx");
