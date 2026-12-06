@@ -332,11 +332,11 @@ export function DemoClassChatsHub({ role, academicYear, term, periodReady }: {
         <span className="eyebrow">CLASS COMMUNICATION · FICTIONAL DATA</span>
         <h2>Class Chats</h2>
         <p className="muted">{role === "TEACHER"
-          ? "A sample launchpad for Google Chat Spaces connected to subjects in the active academic period."
+          ? "Manage sample class conversations and connect, create, or link a sample Google Chat Space for each class."
           : "Explore sample Google Chat Spaces for your enrolled classes in the active academic period."}</p>
       </div>
       <div className="d-flex flex-wrap gap-2 align-items-center">
-        <span className="badge text-bg-light">{spaces.length} active sample Space{spaces.length === 1 ? "" : "s"}</span>
+        <span className="badge text-bg-light">{spaces.length} {role === "TEACHER" ? "sample class" : "active sample Space"}{spaces.length === 1 ? "" : "s"}</span>
         <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => { reset(); setOpenCode(""); }}>Reset simulation</button>
       </div>
     </div>
@@ -406,7 +406,7 @@ export function DemoClassChatsHub({ role, academicYear, term, periodReady }: {
                   </div>
                 </details>}
                 <div className="mt-auto d-flex flex-wrap align-items-center justify-content-between gap-2">
-                  <span className="muted small">Google Chat Space · demo preview</span>
+                  <span className="muted small">SAGA conversation · demo preview</span>
                   <button type="button" className="btn btn-primary btn-sm" onClick={() => setOpenCode(expanded ? "" : item.code)}>{expanded ? "Close conversation" : "Open sample conversation"}</button>
                 </div>
                 {role === "STUDENT" && item.studentStatus === "INVITED" && <button type="button" className="btn btn-outline-success btn-sm align-self-start" onClick={() => acceptInvitation(item.code, item.title, item.rosterCount)}>Accept sample invitation</button>}
