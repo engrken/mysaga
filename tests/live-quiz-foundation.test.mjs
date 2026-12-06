@@ -8,7 +8,8 @@ import {
 } from "../src/lib/live-quiz/feature-flags.ts";
 import {
   canTransitionLiveQuizSession,
-  classifyLiveQuizAnswerReceipt
+  classifyLiveQuizAnswerReceipt,
+  resolveLiveQuizAnswerTimeline
 } from "../src/lib/live-quiz/session-state.ts";
 import {
   digestLiveQuizJoinCode,
@@ -221,4 +222,91 @@ test("Live Quiz HMAC key is documented as server-only and is not exposed as a pu
   const env = read("../.env.example");
   assert.match(env, /^SAGA_LIVE_QUIZ_JOIN_CODE_SECRET=/m);
   assert.doesNotMatch(env, /NEXT_PUBLIC_SAGA_LIVE_QUIZ_JOIN_CODE_SECRET/);
+});
+
+
+test("answer captured before a host advance remains eligible even if the host-close event commits first", () => {
+  const events = [
+    {
+      eventType: "QUESTION_OPENED",
+      sequence: 2,
+      payload: {
+        questionKey: "q-1",
+        openedAt: "2026-12-06T10:00:00.000Z",
+        deadlineAt: "2026-12-06T10:00:20.000Z"
+      }
+    },
+    {
+      eventType: "QUESTION_CLOSED",
+      sequence: 5,
+      payload: {
+        questionKey: "q-1",
+        closedAt: "2026-12-06T10:00:21.000Z",
+        reason: "HOST_ADVANCE"
+      }
+    }
+  ];
+
+  const timely = resolveLiveQuizAnswerTimeline({
+    questionKey: "q-1",
+    serverReceivedAt: "2026-12-06T10:00:20.500Z",
+    events
+  });
+  assert.equal(timely.isOpenAtReceipt, true);
+  assert.equal(timely.deadlineAt?.toISOString(), "2026-12-06T10:00:20.000Z");
+  assert.equal(timely.closedAt, null);
+  assert.equal(classifyLiveQuizAnswerReceipt({
+    sessionStatus: "IN_PROGRESS",
+    serverReceivedAt: "2026-12-06T10:00:20.500Z",
+    deadlineAt: timely.deadlineAt,
+    gracePeriodSeconds: 15
+  }), "ACCEPTED_GRACE");
+
+  const afterClose = resolveLiveQuizAnswerTimeline({
+    questionKey: "q-1",
+    serverReceivedAt: "2026-12-06T10:00:21.001Z",
+    events
+  });
+  assert.equal(afterClose.isOpenAtReceipt, false);
+  assert.equal(afterClose.closedAt?.toISOString(), "2026-12-06T10:00:21.000Z");
+});
+
+test("answer timing excludes paused time when calculating active duration after resume", () => {
+  const events = [
+    {
+      eventType: "QUESTION_OPENED",
+      sequence: 2,
+      payload: {
+        questionKey: "q-2",
+        openedAt: "2026-12-06T10:00:00.000Z",
+        deadlineAt: "2026-12-06T10:00:20.000Z"
+      }
+    },
+    {
+      eventType: "SESSION_PAUSED",
+      sequence: 3,
+      payload: {
+        questionKey: "q-2",
+        pausedAt: "2026-12-06T10:00:10.000Z"
+      }
+    },
+    {
+      eventType: "SESSION_RESUMED",
+      sequence: 4,
+      payload: {
+        questionKey: "q-2",
+        resumedAt: "2026-12-06T10:00:15.000Z",
+        deadlineAt: "2026-12-06T10:00:25.000Z"
+      }
+    }
+  ];
+
+  const timeline = resolveLiveQuizAnswerTimeline({
+    questionKey: "q-2",
+    serverReceivedAt: "2026-12-06T10:00:16.000Z",
+    events
+  });
+  assert.equal(timeline.isOpenAtReceipt, true);
+  assert.equal(timeline.deadlineAt?.toISOString(), "2026-12-06T10:00:25.000Z");
+  assert.equal(timeline.activeElapsedMs, 11_000);
 });
