@@ -454,9 +454,20 @@ export async function GET(request: Request, context: Context) {
       resolved.currentGoogleEmail,
       resolved.canManageMessages
     )).reverse();
+    const spaceDetails = !pageToken
+      ? await googleChatRequest<{ spaceThreadingState?: string; threaded?: boolean }>(
+          resolved.teacherToken,
+          resolved.spaceName
+        )
+      : null;
+    const threadingState = spaceDetails?.spaceThreadingState ??
+      (spaceDetails?.threaded === true ? "THREADED_MESSAGES" : spaceDetails ? "UNTHREADED_MESSAGES" : null);
+    const threadingEnabled = threadingState === "THREADED_MESSAGES" || threadingState === "GROUPED_MESSAGES";
     return reply({
       messages: serializedMessages,
       nextPageToken,
+      threadingEnabled,
+      threadingState,
       space: { displayName: resolved.space.displayName, spaceUri: resolved.space.spaceUri },
       currentUserRole: resolved.user.role,
       currentGoogleUser: resolved.currentGoogleUser,
