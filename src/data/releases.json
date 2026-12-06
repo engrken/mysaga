@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.38.0-beta.2",
+    "date": "2026-12-06",
+    "kind": "improvement",
+    "deploymentBuildId": null,
+    "changes": [
+      "Refactored Class Learning items into a stable responsive flex card with a fixed action rail, consistent controls, and a keyboard-accessible overflow disclosure.",
+      "Moved publish/unpublish, schedule/close, and remove actions into the secondary menu; published items display a green status badge and an Unpublish action.",
+      "Separated item type, topic, assessment category, points, opening/deadline, scheduled publication, and status into independent metadata badges."
+    ]
+  },
+  {
     "version": "0.38.0-beta.1",
     "date": "2026-12-06",
     "kind": "feature",

@@ -58,7 +58,7 @@ test("Learning chooser and teacher workspace retain the requested labels and act
   assert.match(workspace, /value="ALL">All learning/);
   assert.match(workspace, />Add learning<\/button>/);
   assert.match(workspace, /import \{ ActivityListItem \}/);
-  for (const action of ["Preview", "Edit", "Publish activity", "Move to Draft", "Remove"]) {
+  for (const action of ["Preview", "Edit", "Publish activity", "Unpublish", "Remove"]) {
     assert.ok(activityListItem.includes(`>${action}</button>`), `Missing ${action} action from the shared learning card.`);
   }
   assert.match(workspace, /const studioActive = formOpen/);
@@ -161,7 +161,11 @@ test("assessed-student deletion counts use real gradebook marks and exclude PEND
 });
 
 test("teachers can move published Learning Items to Draft and cannot delete items with student assessment history", () => {
-  assert.ok(activityListItem.includes(">Move to Draft</button>"));
+  assert.ok(activityListItem.includes(">Unpublish</button>"));
+  assert.ok(activityListItem.includes("activityOverflow"));
+  assert.ok(activityListItem.includes("activityMenu"));
+  assert.ok(activityListItem.includes("activityButtonPrimary"));
+  assert.ok(activityListItem.includes("activityButtonSecondary"));
   assert.ok(activityListItem.includes("removeDisabledReason"));
   assert.ok(workspace.includes("async function moveLegacyToDraft"));
   assert.ok(workspace.includes("async function moveLmsToDraft"));
@@ -181,7 +185,20 @@ test("teachers can move published Learning Items to Draft and cannot delete item
   assert.ok(workspace.includes("lessonProgressCount"));
 });
 
-test("Learning Items list and Record Scores disclose the actual assessment category target", () => {
+test("Class Learning cards keep a fixed flex action rail, semantic metadata badges, and mobile overflow controls", () => {
+  assert.ok(activityListItem.includes("metadata?: ReactNode"));
+  assert.ok(activityListItem.includes("isPublished: boolean"));
+  assert.ok(activityListItem.includes("activityStatusPublished"));
+  assert.ok(activityListItem.includes("aria-label={`More actions for ${title}`}"));
+  assert.ok(activityListItem.includes(">Unpublish</button>"));
+  const css = read("../src/components/lms/lms-workspace.module.css");
+  assert.match(css, /\.activityRow\s*\{[\s\S]*?display: flex;[\s\S]*?justify-content: space-between;[\s\S]*?align-items: flex-start;[\s\S]*?gap: 16px;[\s\S]*?width: 100%;/);
+  assert.match(css, /\.activityContent\s*\{[\s\S]*?flex: 1 1 auto;[\s\S]*?min-width: 0;/);
+  assert.match(css, /\.activityActions\s*\{[\s\S]*?flex: 0 0 auto;[\s\S]*?display: flex;[\s\S]*?align-items: center;[\s\S]*?gap: 8px;/);
+  assert.match(css, /@media \(max-width: 767\.98px\)\s*\{[\s\S]*?flex-direction: column;/);
+  assert.ok(workspace.includes("activityMetaTag"));
+});
+\ntest("Learning Items list and Record Scores disclose the actual assessment category target", () => {
   assert.ok(workspace.includes("function learningAssessmentTarget"));
   assert.ok(workspace.includes("Record Scores in"));
   assert.ok(workspace.includes("Assessment target not selected"));

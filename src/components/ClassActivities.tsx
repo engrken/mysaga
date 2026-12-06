@@ -1235,9 +1235,17 @@ export function TeacherActivities({
               return <ActivityListItem
                 key={activity.id}
                 title={activity.title}
-                description={`${activity.type === "QUIZ" ? "Quiz" : "Lesson"}${activity.quiz ? " · " + activity.quiz.questions.length + " question(s)" : ""}${activity.type === "QUIZ" ? " · " + learningAssessmentTarget(activity.categoryId, activity.practice, categories) : ""}`}
+                description={activity.type === "QUIZ" ? "Quiz" : "Lesson"}
+                metadata={<>
+                  {activity.quiz && <span className={styles.activityMetaTag}>{activity.quiz.questions.length} question(s)</span>}
+                  {activity.type === "QUIZ" && <span className={styles.activityMetaTag}>{learningAssessmentTarget(activity.categoryId, activity.practice, categories)}</span>}
+                  {activity.type === "QUIZ" && activity.quiz && <span className={styles.activityMetaTag}>{activity.quiz.questions.reduce((sum, question) => sum + question.points, 0)} points</span>}
+                  {activity.availableAt && <span className={styles.activityMetaTag}>Opens {formatDate(activity.availableAt)}</span>}
+                  {activity.dueAt && <span className={styles.activityMetaTag}>Due {formatDate(activity.dueAt)}</span>}
+                </>}
                 statusLabel={activity.isPublished ? "Published" : "Draft"}
                 isDraft={!activity.isPublished}
+                isPublished={activity.isPublished}
                 disabled={disabled || busy}
                 disabledReason={actionDisabledReason}
                 editDisabled={activity.type === "QUIZ" && Boolean(activity.quiz?.attempts.length)}
@@ -1630,14 +1638,13 @@ export function TeacherActivities({
       : !visibleActivities.length ? <p className="text-secondary">No learning items match the selected filters.</p> : null}
     <ul className="list-group mb-3">
       {visibleActivities.map(activity => {
-        const statusLabel = isScheduled(activity)
-          ? `Scheduled · Publishes ${formatDate(activity.publishAt!)} Manila time`
+        const scheduled = isScheduled(activity);
+        const statusLabel = scheduled ? "Scheduled"
           : activity.status === "OPEN" ? "Published" : activity.status === "CLOSED" ? "Closed" : "Draft";
         const assessmentTarget = ["ASSIGNMENT", "QUIZ"].includes(activity.kind)
           ? learningAssessmentTarget(activity.categoryId, activity.practice, categories) : "";
-        const description = `${activityLabels[activity.kind]} · ${activity.topic ? activity.topic + " · " : ""}${activity.kind === "RESOURCE"
-          ? "Read only" : activity.practice ? "Practice" : `${activity.maxScore} points`}${assessmentTarget ? ` · ${assessmentTarget}` : ""}${activity.availableAt && Date.parse(activity.availableAt) > clockNow
-          ? ` · Opens ${formatDate(activity.availableAt)}` : ""}${activity.dueAt ? ` · Due ${formatDate(activity.dueAt)}` : ""}${activity.status === "OPEN" && activity.kind === "ASSIGNMENT" && activity.dueAt && Date.parse(activity.dueAt) <= clockNow ? " · Late work accepted until submissions close" : ""}`;
+        const description = activityLabels[activity.kind];
+        const lateWorkOpen = activity.status === "OPEN" && activity.kind === "ASSIGNMENT" && activity.dueAt && Date.parse(activity.dueAt) <= clockNow;
         const assessedScoreCount = activity.assessedScoreCount ?? 0;
         const submissionCount = activity._count?.submissions ?? 0;
         const quizAttemptCount = activity._count?.quizAttempts ?? 0;
@@ -1660,8 +1667,22 @@ export function TeacherActivities({
           key={activity.id}
           title={activity.title}
           description={description}
+          metadata={<>
+            {activity.topic && <span className={styles.activityMetaTag}>{activity.topic}</span>}
+            {activity.kind === "RESOURCE"
+              ? <span className={styles.activityMetaTag}>Read only</span>
+              : activity.practice
+                ? <span className={styles.activityMetaTag}>Practice only</span>
+                : <span className={styles.activityMetaTag}>{activity.maxScore} points</span>}
+            {assessmentTarget && <span className={styles.activityMetaTag}>{assessmentTarget}</span>}
+            {activity.availableAt && <span className={styles.activityMetaTag}>Opens {formatDate(activity.availableAt)}</span>}
+            {activity.dueAt && <span className={styles.activityMetaTag}>Due {formatDate(activity.dueAt)}</span>}
+            {scheduled && activity.publishAt && <span className={styles.activityMetaTag}>Publishes {formatDate(activity.publishAt)} Manila time</span>}
+            {lateWorkOpen && <span className={styles.activityMetaTag}>Late work accepted until submissions close</span>}
+          </>}
           statusLabel={statusLabel}
           isDraft={activity.status === "DRAFT"}
+          isPublished={activity.status === "OPEN"}
           editDisabled={activity.status === "CLOSED" || (activity.kind === "QUIZ" && (activity._count?.quizAttempts ?? 0) > 0)}
           editDisabledReason={activity.status === "CLOSED"
             ? "The teacher closed this item; its content cannot be edited."
