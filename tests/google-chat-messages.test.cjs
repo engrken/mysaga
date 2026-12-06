@@ -63,7 +63,7 @@ test("Google Chat reactions can be listed, added, and removed only by the connec
   const component = read("src/components/GoogleChatMessages.tsx");
   assert.match(route, /pageSize: "100"/);
   assert.match(route, /reactionPageToken/);
-  assert.match(route, /\/reactions\?pageSize=100/);
+  assert.ok(route.includes('parsedName.data + "/reactions?" + params.toString()'));
   assert.match(route, /action: z\.literal\("react"\)/);
   assert.match(route, /method: "POST"/);
   assert.match(route, /action: z\.literal\("delete-reaction"\)/);
