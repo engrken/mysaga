@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import styles from "./lms-workspace.module.css";
 
 export function ActivityListItem({
-  title, description, statusLabel, isDraft, disabled = false, publishDisabled = false,
+  title, description, statusLabel, isDraft, disabled = false, editDisabled = false, publishDisabled = false,
   previewDisabled = false, onPreview, onEdit, onPublish, onRemove, extraActions, children
 }: {
   title: string;
@@ -12,6 +12,7 @@ export function ActivityListItem({
   statusLabel: string;
   isDraft: boolean;
   disabled?: boolean;
+  editDisabled?: boolean;
   publishDisabled?: boolean;
   previewDisabled?: boolean;
   onPreview: () => void;
@@ -32,7 +33,7 @@ export function ActivityListItem({
           <button type="button" className="btn btn-secondary btn-sm px-3 py-1"
             disabled={previewDisabled} onClick={onPreview}>Preview</button>
           <button type="button" className="btn btn-secondary btn-sm px-3 py-1"
-            disabled={disabled || !isDraft} onClick={onEdit}>Edit draft</button>
+            disabled={disabled || editDisabled} onClick={onEdit}>Edit</button>
           <button type="button" className="btn btn-primary btn-sm px-3 py-1"
             disabled={disabled || !isDraft || publishDisabled} onClick={onPublish}>Publish activity</button>
           <button type="button" className={`btn btn-sm ${styles.activityRemove}`}
