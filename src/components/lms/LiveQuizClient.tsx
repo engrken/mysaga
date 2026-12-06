@@ -437,7 +437,8 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
     try {
       const pending = await getPendingLiveQuizAnswers(sessionId);
       for (const item of pending) {
-        setAnswerState("sending");
+        const isCurrentQuestion = currentQuestionId === item.questionKey;
+        if (isCurrentQuestion) setAnswerState("sending");
         try {
           const result = await requestJson<{ receipt: AnswerReceipt }>(
             `/api/lms/live-quiz/sessions/${encodeURIComponent(sessionId)}/answers`,
@@ -452,27 +453,40 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
             }
           );
           await acknowledgeLiveQuizAnswer(item.idempotencyKey);
-          if (currentQuestionId === item.questionKey) {
+          if (isCurrentQuestion) {
             setReceipt(result.receipt);
             setAnswerState(result.receipt.status === "LATE_REJECTED" ? "rejected" : "confirmed");
             setMessage(eventText(result.receipt.status));
-          } else {
-            setAnswerState("idle");
           }
         } catch (cause) {
           const status = cause && typeof cause === "object" ? (cause as { status?: number }).status : undefined;
           if (isRetryableStatus(status)) {
-            setAnswerState("queued");
-            setMessage("Saved on this device — waiting to sync. SAGA has not confirmed receipt yet.");
+            if (isCurrentQuestion) {
+              setAnswerState("queued");
+              setMessage("Saved on this device — waiting to sync. SAGA has not confirmed receipt yet.");
+            }
             break;
           }
           await acknowledgeLiveQuizAnswer(item.idempotencyKey);
-          setAnswerState("rejected");
-          setMessage(cause instanceof Error ? cause.message : "SAGA could not accept this answer.");
+          if (isCurrentQuestion) {
+            setAnswerState("rejected");
+            setMessage(cause instanceof Error ? cause.message : "SAGA could not accept this answer.");
+          }
         }
       }
+
+      const remaining = await getPendingLiveQuizAnswers(sessionId);
+      const currentStillQueued = currentQuestionId
+        ? remaining.some(item => item.questionKey === currentQuestionId)
+        : false;
+      if (currentStillQueued) {
+        setAnswerState(current => current === "confirmed" || current === "rejected" ? current : "queued");
+        setMessage(current => current || "Saved on this device — waiting to sync. SAGA has not confirmed receipt yet.");
+      } else {
+        setAnswerState(current => current === "sending" || current === "queued" ? "idle" : current);
+      }
     } catch {
-      setAnswerState("queued");
+      setAnswerState(current => current === "confirmed" || current === "rejected" ? current : "queued");
       setMessage("Offline answer storage is not available. Reconnect and try again before leaving this page.");
     } finally {
       syncingRef.current = false;
@@ -722,7 +736,7 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
       {(session.status === "COMPLETED" || session.status === "CANCELLED") && <p className="alert alert-secondary small mb-0">This Live Quiz session has ended.</p>}
       <div className="d-flex flex-wrap justify-content-between align-items-center gap-2">
         <small className="text-secondary">Connection recovery uses saved answers and event replay. The teacher’s server timer decides whether a retry is on time.</small>
-        <button type="button" className="btn btn-sm btn-outline-secondary" onClick={leavePanel}>Leave panel</button>
+        <button type="button" className="btn btn-sm btn-outline-secondary" onClick={leavePanel}>Close player panel</button>
       </div>
     </>}
 
