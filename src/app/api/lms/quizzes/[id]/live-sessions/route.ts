@@ -252,7 +252,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       secret: joinCodeSecret
     });
 
-    if ("failure" in created) return error(created.failure, 409);
+    if ("failure" in created && typeof created.failure === "string") return error(created.failure, 409);
     return reply({
       session: {
         id: created.session.id,
