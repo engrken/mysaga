@@ -44,6 +44,9 @@ export async function GET(_request: Request, context: Context) {
   const access = await findClassChatAccess(subjectId);
   if (!access) return reply({ error: "This class conversation is not available to your account." }, 404);
 
+  // Capture the read boundary before fetching. Messages created after this point stay unread
+  // even if they arrive while the query or receipt update is in flight.
+  const readBoundary = new Date();
   const rows = await prisma.classChatMessage.findMany({
     where: { subjectId },
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
@@ -55,8 +58,8 @@ export async function GET(_request: Request, context: Context) {
   });
   await prisma.classChatReadReceipt.upsert({
     where: { subjectId_userId: { subjectId, userId: access.user.id } },
-    create: { subjectId, userId: access.user.id, lastReadAt: new Date() },
-    update: { lastReadAt: new Date() }
+    create: { subjectId, userId: access.user.id, lastReadAt: readBoundary },
+    update: { lastReadAt: readBoundary }
   });
 
   return reply({
