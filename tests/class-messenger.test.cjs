@@ -31,7 +31,9 @@ test("message API bounds history and validates class-specific private attachment
   const upload = read("src/app/api/class-chats/[subjectId]/attachments/upload-url/route.ts");
   const download = read("src/app/api/class-chats/[subjectId]/messages/[messageId]/attachment/route.ts");
   assert.match(route, /findClassChatAccess\(subjectId\)/);
-  assert.match(route, /take: 100/);
+  assert.match(route, /PAGE_SIZE = 50/);
+  assert.match(route, /cursor, skip: 1/);
+  assert.match(route, /nextCursor/);
   assert.match(route, /classChatReadReceipt\.upsert/);
   assert.match(route, /HeadObjectCommand/);
   assert.match(route, /class-chat-messages\/\$\{subjectId\}\/\$\{access\.user\.id\}\//);
