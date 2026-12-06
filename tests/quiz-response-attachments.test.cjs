@@ -10,7 +10,7 @@ test("essay quiz responses support bounded attachment metadata without a databas
   const engine = read("src/lib/lms-quiz-engine.ts");
   const workspace = read("src/lib/lms-workspace.ts");
   assert.match(engine, /export type LmsEssayResponse/);
-  assert.match(engine, /attachmentValues\\.length > 5/);
+  assert.ok(engine.includes("attachmentValues.length > 5"), "essay attachment count must be capped at five");
   assert.match(engine, /fileSize > 3 \* 1024 \* 1024/);
   assert.match(engine, /fileKey\.startsWith\("quiz-responses\//);
   assert.match(workspace, /export type QuizResponseAttachment/);
