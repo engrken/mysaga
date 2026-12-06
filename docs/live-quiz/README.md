@@ -38,13 +38,13 @@ Live Quiz session records and points are separate from academic attempts, assess
 
 | Method and path | Purpose |
 |---|---|
-| `POST /api/lms/quizzes/:id/live-sessions` | Teacher creates a session from a published LMS quiz and receives the six-digit PIN once |
+| `POST /api/lms/quizzes/:id/live-sessions` | Teacher creates a session from a published LMS quiz and receives the six-digit PIN once |\n| `GET /api/lms/quizzes/:id/live-sessions` | Authenticated owner restores the active session without reissuing the one-time PIN |
 | `POST /api/lms/live-quiz/join` | Enrolled student joins using the PIN |
 | `POST /api/lms/live-quiz/sessions/:sessionId/control` | Host starts, pauses, resumes, advances, completes, or cancels a session |
 | `POST /api/lms/live-quiz/sessions/:sessionId/answers` | Student submits an idempotent answer receipt |
-| `GET /api/lms/live-quiz/sessions/:sessionId/events?after=:sequence` | Host or enrolled participant replays durable session events after a sequence cursor |
+| `GET /api/lms/live-quiz/sessions/:sessionId/events?after=:sequence` | Host or enrolled participant replays durable session events after a sequence cursor |\n| `POST /api/lms/live-quiz/sessions/:sessionId/heartbeat` | Enrolled student refreshes presence; stale reconnects are recorded in the event log |
 
-Every API requires `SAGA_LIVE_QUIZ_ENABLED=true`. The flag defaults to false in the example environment and remains false in Production.
+Every route above requires `SAGA_LIVE_QUIZ_ENABLED=true`. The flag defaults to false in the example environment and remains false in Production. The student/teacher client UI has a separate public gate, `NEXT_PUBLIC_SAGA_LIVE_QUIZ_UI_ENABLED`, which also defaults to false.
 
 ## Session lifecycle and scoring rules
 
