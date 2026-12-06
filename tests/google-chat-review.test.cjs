@@ -115,7 +115,8 @@ test("Privacy Notice and Terms describe the active Google Chat messages and reac
   assert.doesNotMatch(terms, /SAGA Class Chats is a separate, SAGA-hosted class conversation service/);
   assert.match(terms, /drive\\.file/);
   assert.match(terms, /The SAGA Virtual Assistant/);
-  assert.match(terms, /Transactional email/);\n  assert.match(terms, /Google AdSense/);
+  assert.match(terms, /Transactional email/);
+  assert.match(terms, /Google AdSense/);
   assert.match(terms, /Filamer Christian University/);
   assert.match(terms, /academic integrity guidelines/);
   assert.ok(terms.includes("https://myaccount.google.com/permissions"));
