@@ -29,7 +29,7 @@ Live Quiz session records and points are separate from academic attempts, assess
 - Refreshes student presence with authenticated heartbeats; the host receives total joined and recently connected counts, with a 45-second freshness window.
 - Adds an IndexedDB answer outbox for local persistence while a student device is offline or reconnecting.
 - Uses monotonically increasing event sequence numbers for durable replay.
-- Uses server receipt time for answer eligibility. The browser's queued timestamp is diagnostic only and cannot make a late answer appear on time.
+- Uses server receipt time for answer eligibility. Ordered question-window events let the server preserve an answer received before a host advance even if the transaction commits afterward; the browser's queued timestamp is diagnostic only and cannot make a late answer appear on time.
 - Applies bounded grace-period handling; grace answers receive no speed bonus.
 - Calculates game-only points on the server. A client cannot submit its own correctness, score, or speed bonus.
 - The first player slice supports Single Choice, Multiple Choice, True/False, and Image Choice questions. Fill-in-the-blank, Matching, Ordering, Image Marking, Range Slider, Short Answer, and Essay remain available in regular LMS quizzes but are excluded from Live Quiz until corresponding answer controls and review behavior are implemented.
