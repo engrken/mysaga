@@ -13,7 +13,7 @@ export default async function TermsOfServicePage({ searchParams }: { searchParam
           <p className="legal-eyebrow">SAGA PORTAL <span aria-hidden="true">·</span> SERVICE TERMS</p>
           <h1 className="legal-title">Terms of Service</h1>
           <p className="privacy-updated legal-meta">
-            Effective December 6, 2026 · Version 2026-12-06.3{school ? ` · ${school.name} workspace` : ""}
+            Effective December 6, 2026 · Version 2026-12-06.4{school ? ` · ${school.name} workspace` : ""}
           </p>
         </header>
 
@@ -102,8 +102,10 @@ export default async function TermsOfServicePage({ searchParams }: { searchParam
           including drafts, publication and scheduling, pinning, expiry, archiving,
           and deletion. Students can view published, currently available announcements
           for their enrolled classes; the service may record a student’s read status.
-          These SAGA announcements are stored in SAGA and are separate from teacher
-          announcements sent to a Google Chat Space.
+          These notices are created and maintained in SAGA's dedicated Announcements
+          area. Google Chat is a separate conversation tool for ordinary class messages;
+          the integration does not provide another SAGA announcement composer or send
+          SAGA class notices to a linked Space.
         </p>
         <p>
           Depending on school and service configuration, teachers may publish lessons,
@@ -129,8 +131,9 @@ export default async function TermsOfServicePage({ searchParams }: { searchParam
           and authorized by a teacher. It is not required to use the SAGA gradebook,
           attendance, Announcements, Learning activities, or student portal. The teacher may
           list available Google Chat Spaces, create a class Space, link an existing
-          Space, synchronize verified class members, and send a teacher-authored
-          announcement to the linked Space. The teacher must select the correct
+          Space, synchronize verified class members, and support teacher-authorized
+          text messaging and message or reaction management in the linked Space. The
+          teacher must select the correct
           Space and ensure that its membership and content are appropriate for the
           class. Google Chat use must follow Google's applicable Acceptable Use
           Policy and participating-school rules. For Filamer Christian University
