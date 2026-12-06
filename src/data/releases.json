@@ -5,7 +5,7 @@
     "kind": "fix",
     "deploymentBuildId": null,
     "changes": [
-      "Highlighted the mobile More navigation item while a teacher is viewing Submission Monitoring, matching the mobile navigation regression test."
+      "Activated the mobile More navigation entry while teachers are viewing Submission Monitoring, matching the updated navigation regression test."
     ]
   },
   {
