@@ -138,7 +138,7 @@ test("SSE bridge re-reads PostgreSQL on provider hints and tolerates provider fa
 });
 
 
-test("Live Quiz event writers publish only committed sequence wake-up hints", () => {
+test("Live Quiz event writers enqueue same-transaction sequence hints", () => {
   const creation = source("src/app/api/lms/quizzes/[id]/live-sessions/route.ts");
   const join = source("src/app/api/lms/live-quiz/join/route.ts");
   const control = source("src/app/api/lms/live-quiz/sessions/[sessionId]/control/route.ts");
@@ -147,17 +147,15 @@ test("Live Quiz event writers publish only committed sequence wake-up hints", ()
   const heartbeat = source("src/app/api/lms/live-quiz/sessions/[sessionId]/heartbeat/route.ts");
 
   for (const route of [creation, join, control, answers, leave, heartbeat]) {
-    assert.match(route, /publishLiveQuizWakeup/);
+    assert.match(route, /enqueueLiveQuizWakeup\(tx,/);
+    assert.match(route, /dispatchPendingLiveQuizOutbox/);
   }
-  assert.match(creation, /await publishLiveQuizWakeup\(subject\.schoolId, created\.session\.id, 1\)/);
-  assert.match(join, /wakeupSequence: wasDisconnected \? session\.eventSequence \+ 1 : null/);
-  assert.match(join, /publishLiveQuizWakeup\(student\.schoolId, joined\.session\.id, wakeupSequence\)/);
-  assert.match(join, /const \{ wakeupSequence, \.\.\.session \} = joined\.session/);
-  assert.match(control, /publishLiveQuizWakeup\(teacher\.schoolId, result\.session\.id, result\.session\.eventSequence\)/);
-  assert.match(answers, /wakeupSequence: leaderboardEventSequence/);
-  assert.match(answers, /publishLiveQuizWakeup\(student\.schoolId, sessionId, result\.wakeupSequence\)/);
-  assert.match(leave, /publishLiveQuizWakeup\(student\.schoolId, sessionId, result\.eventSequence\)/);
+  assert.match(creation, /enqueueLiveQuizWakeup\(tx, created\.id, 1\)/);
+  assert.match(join, /enqueueLiveQuizWakeup\(tx, session\.id, sequence\)/);
+  assert.match(control, /if \(sequence > session\.eventSequence\)\s*\{\s*await enqueueLiveQuizWakeup\(tx, session\.id, sequence\)/);
+  assert.match(answers, /enqueueLiveQuizWakeup\(tx, session\.id, leaderboardEventSequence\)/);
+  assert.match(leave, /enqueueLiveQuizWakeup\(tx, session\.id, eventSequence\)/);
+  assert.match(heartbeat, /if \(wasDisconnected\)[\s\S]*?enqueueLiveQuizWakeup\(tx, session\.id, eventSequence\)/);
   assert.match(heartbeat, /wakeupSequence: wasDisconnected \? eventSequence : null/);
-  assert.match(heartbeat, /publishLiveQuizWakeup\(student\.schoolId, sessionId, result\.wakeupSequence\)/);
-  assert.doesNotMatch(heartbeat, /publishLiveQuizWakeup\(sessionId, result\.eventSequence\)/);
 });
+

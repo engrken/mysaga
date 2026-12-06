@@ -4,7 +4,7 @@ import { requireRole } from "@/lib/auth";
 import { checkAuthThrottle } from "@/lib/rate-limit";
 import { prisma } from "@/lib/prisma";
 import { isLiveQuizRuntimeEnabled } from "@/lib/live-quiz/feature-flags";
-import { publishLiveQuizWakeup } from "@/lib/live-quiz/upstash-redis-transport";
+import { enqueueLiveQuizWakeup, dispatchPendingLiveQuizOutbox } from "@/lib/live-quiz/outbox";
 import { isLiveQuizSupportedQuestionType } from "@/lib/live-quiz/contracts";
 import { digestLiveQuizJoinCode, generateLiveQuizJoinCode } from "@/lib/live-quiz/join-code";
 import {
@@ -132,6 +132,7 @@ async function createSessionWithUniqueCode(input: {
             })
           }
         });
+        await enqueueLiveQuizWakeup(tx, created.id, 1);
 
         return { session: created };
       });
@@ -273,7 +274,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
         : "Could not reserve a live quiz session. Please try again.";
       return error(failure, 409);
     }
-    await publishLiveQuizWakeup(subject.schoolId, created.session.id, 1);
+    await dispatchPendingLiveQuizOutbox().catch(() => undefined);
     return reply({
       session: {
         id: created.session.id,

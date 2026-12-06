@@ -126,7 +126,7 @@ Ably is the fallback candidate if the POC shows that a fully managed realtime pr
 - Measure p50/p95 notification latency, provider command usage, PostgreSQL query reduction, Vercel function duration, and reconnect behavior.
 - Verify that realtime messages contain only session/sequence hints and no student identity, answer, question-key, join-code, or grade data.
 
-**Decision:** recommend Upstash Realtime for a controlled GitHub-only proof-of-concept. This is not a production provider adoption. No dependency, Upstash account, environment variable, Vercel configuration, Neon migration, or feature gate is changed by this evaluation. Keep the current bounded SSE bridge and PostgreSQL replay as the fallback until the proof-of-concept passes the exit criteria.
+**Decision:** continue with the lightweight Redis REST Pub/Sub adapter for a controlled development proof-of-concept. This is not a production provider adoption. No dependency, Upstash account, environment variable, Vercel cron, Neon migration, or feature gate is configured by this work. Keep the bounded SSE bridge and PostgreSQL replay as the fallback until the proof-of-concept passes the exit criteria.
 
 ## Optional Upstash Redis REST Pub/Sub wake-up POC
 
@@ -134,7 +134,7 @@ The development branch includes an optional server-only Redis REST Pub/Sub adapt
 
 The SSE bridge keeps a slower PostgreSQL poll active while Pub/Sub is configured. If the provider is unavailable, malformed, or drops a message, the poll and authenticated JSON replay path still synchronize the client. The provider token remains server-only; it is never sent to a browser. The adapter adds no third-party package dependency.
 
-**POC limitation:** publishers run best-effort after the PostgreSQL transaction commits. A transactional outbox and retrying publisher worker are still required before production adoption. The current POC does not claim durable Pub/Sub delivery, cross-Vercel-instance load capacity, quota suitability, or a passing 50+ connection test. Do not configure production credentials or enable the runtime based on this integration alone.
+**POC limitation:** session mutations now create an outbox row in the same PostgreSQL transaction as their event when the provider is configured. A lease-based dispatcher claims rows with `FOR UPDATE SKIP LOCKED`, publishes only the tenant/session/sequence hint, marks successful delivery, and releases failed rows with bounded exponential backoff. A protected `GET /api/cron/live-quiz-outbox` endpoint can drain due rows using `CRON_SECRET`; it is intentionally not added to `vercel.json` because the current Hobby schedule is not suitable for classroom realtime retries. Route requests also attempt a small immediate batch. The provider is still unconfigured and has not been exercised against a live Upstash account. The current POC does not claim cross-Vercel-instance load capacity, quota suitability, or a passing 50+ connection test. Do not configure production credentials or enable the runtime based on this integration alone.
 
 ## Not yet implemented
 
@@ -142,7 +142,7 @@ The current engine and player UI are not yet a complete Kahoot-like product. The
 
 - Expanded teacher host dashboard with full participant list, individual connection/presence detail, and leaderboard presentation.
 - Expanded student answer controls for the remaining LMS question types and richer connection-quality / retry guidance.
-- Transactional outbox and retrying publisher worker. The optional Upstash Redis REST Pub/Sub adapter is present for controlled development evaluation only; no provider credentials are configured here.
+- External scheduling and operational monitoring for the protected outbox dispatcher. The database outbox and retry dispatcher are implemented but have not been activated with a provider account.
 - Automatic finalization/expiry of abandoned sessions. Stale browsers are excluded from the connected count after 45 seconds; their persisted participant rows remain until the student leaves or a future cleanup flow runs.
 - Full leaderboard beyond the first 100 ranked entries in the host view, and richer student leaderboard paging.
 - Authenticated HTTP/API end-to-end tests with real teacher/student authorization and enrollment fixtures; real browser/device testing; a larger concurrent connection and load/quota test; and accessibility/mobile checks. The disposable PostgreSQL suite exercises persistence races and the production SSE stream factory, but does not replace those higher-level tests.
@@ -151,6 +151,8 @@ The current engine and player UI are not yet a complete Kahoot-like product. The
 ## PostgreSQL integration checks
 
 The dedicated GitHub Actions workflow `.github/workflows/live-quiz-postgres-integration.yml` starts a disposable PostgreSQL 16 service named `saga_live_quiz_ci`. It creates only the parent-table primary keys needed by the proposed Live Quiz migration, applies that migration to this throwaway database, and runs `npm run test:live-quiz-postgres`.
+
+The database suite checks the migration, PostgreSQL locking, and durable outbox claim/retry SQL, including concurrent worker claims, tenant-scoped session metadata, safe retry scheduling, and idempotent acknowledgement. The deterministic dispatcher suite separately checks delivery success, retry backoff, and lost claims.
 
 The database suite checks:
 - School-scoped session reads and participant/session ownership boundaries

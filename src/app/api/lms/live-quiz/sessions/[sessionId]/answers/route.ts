@@ -7,7 +7,7 @@ import { activityEnrollmentIdentity } from "@/lib/class-activities";
 import { isLiveQuizRuntimeEnabled } from "@/lib/live-quiz/feature-flags";
 import { classifyLiveQuizAnswerReceipt, resolveLiveQuizAnswerTimeline } from "@/lib/live-quiz/session-state";
 import { calculateLiveQuizGameScore } from "@/lib/live-quiz/scoring";
-import { publishLiveQuizWakeup } from "@/lib/live-quiz/upstash-redis-transport";
+import { enqueueLiveQuizWakeup, dispatchPendingLiveQuizOutbox } from "@/lib/live-quiz/outbox";
 import {
   gradeLmsQuestion,
   LmsQuizEngineError,
@@ -336,6 +336,7 @@ export async function POST(
           payload: jsonValue({ questionIndex: session.currentQuestionIndex })
         }
       });
+      await enqueueLiveQuizWakeup(tx, session.id, leaderboardEventSequence);
 
       return {
         receipt: toReceipt(answer, false),
@@ -344,9 +345,7 @@ export async function POST(
     });
 
     if ("failure" in result && typeof result.failure === "string") return error(result.failure, result.status);
-    if ("wakeupSequence" in result && typeof result.wakeupSequence === "number") {
-      await publishLiveQuizWakeup(student.schoolId, sessionId, result.wakeupSequence);
-    }
+    await dispatchPendingLiveQuizOutbox().catch(() => undefined);
     return reply({ receipt: result.receipt });
   } catch (cause) {
     if (cause instanceof LmsQuizEngineError) return error(cause.message, cause.statusCode);

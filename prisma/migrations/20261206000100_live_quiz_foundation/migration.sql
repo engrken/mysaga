@@ -72,6 +72,21 @@ CREATE TABLE "LmsLiveQuizEvent" (
   CONSTRAINT "LmsLiveQuizEvent_pkey" PRIMARY KEY ("id")
 );
 
+CREATE TABLE "LmsLiveQuizOutbox" (
+  "id" TEXT NOT NULL,
+  "sessionId" TEXT NOT NULL,
+  "sequence" INTEGER NOT NULL,
+  "attemptCount" INTEGER NOT NULL DEFAULT 0,
+  "availableAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "claimedAt" TIMESTAMP(3),
+  "claimToken" VARCHAR(64),
+  "publishedAt" TIMESTAMP(3),
+  "lastErrorCode" VARCHAR(64),
+  "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT "LmsLiveQuizOutbox_pkey" PRIMARY KEY ("id")
+);
+
+
 CREATE UNIQUE INDEX "LmsLiveQuizSession_joinCodeHash_key"
   ON "LmsLiveQuizSession"("joinCodeHash");
 CREATE INDEX "LmsLiveQuizSession_schoolId_status_createdAt_idx"
@@ -99,6 +114,11 @@ CREATE UNIQUE INDEX "LmsLiveQuizEvent_sessionId_sequence_key"
   ON "LmsLiveQuizEvent"("sessionId", "sequence");
 CREATE INDEX "LmsLiveQuizEvent_sessionId_createdAt_idx"
   ON "LmsLiveQuizEvent"("sessionId", "createdAt");
+CREATE UNIQUE INDEX "LmsLiveQuizOutbox_sessionId_sequence_key"
+  ON "LmsLiveQuizOutbox"("sessionId", "sequence");
+CREATE INDEX "LmsLiveQuizOutbox_pending_idx"
+  ON "LmsLiveQuizOutbox"("publishedAt", "availableAt", "claimedAt", "createdAt");
+
 
 ALTER TABLE "LmsLiveQuizSession"
   ADD CONSTRAINT "LmsLiveQuizSession_quizId_fkey"
@@ -127,3 +147,7 @@ ALTER TABLE "LmsLiveQuizAnswer"
 ALTER TABLE "LmsLiveQuizEvent"
   ADD CONSTRAINT "LmsLiveQuizEvent_sessionId_fkey"
   FOREIGN KEY ("sessionId") REFERENCES "LmsLiveQuizSession"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "LmsLiveQuizOutbox"
+  ADD CONSTRAINT "LmsLiveQuizOutbox_sessionId_fkey"
+  FOREIGN KEY ("sessionId") REFERENCES "LmsLiveQuizSession"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+

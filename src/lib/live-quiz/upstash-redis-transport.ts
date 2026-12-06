@@ -127,6 +127,7 @@ export function createUpstashLiveQuizTransport(options: TransportOptions = {}) {
   };
 }
 
-export async function publishLiveQuizWakeup(schoolId: string, sessionId: string, eventSequence: number): Promise<boolean> {
-  return createUpstashLiveQuizTransport().publish(schoolId, sessionId, eventSequence);
+export function isUpstashLiveQuizTransportConfigured(): boolean {
+  return Boolean(readConfig({}));
 }
+

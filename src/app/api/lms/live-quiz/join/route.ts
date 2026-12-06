@@ -6,7 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { activityEnrollmentIdentity } from "@/lib/class-activities";
 import { isLiveQuizRuntimeEnabled } from "@/lib/live-quiz/feature-flags";
 import { digestLiveQuizJoinCode } from "@/lib/live-quiz/join-code";
-import { publishLiveQuizWakeup } from "@/lib/live-quiz/upstash-redis-transport";
+import { enqueueLiveQuizWakeup, dispatchPendingLiveQuizOutbox } from "@/lib/live-quiz/outbox";
 import {
   buildStudentQuestionPayload,
   validateQuizQuestion,
@@ -179,6 +179,7 @@ export async function POST(request: Request) {
             }
           }
         });
+        await enqueueLiveQuizWakeup(tx, session.id, sequence);
       }
 
       const questionSnapshot = parseQuestionSnapshot(session.questionSnapshot);
@@ -243,7 +244,7 @@ export async function POST(request: Request) {
     if (!joined) return error("No active Live Quiz session was found for this PIN and account.", 404);
     const { wakeupSequence, ...session } = joined.session;
     if (typeof wakeupSequence === "number") {
-      await publishLiveQuizWakeup(student.schoolId, joined.session.id, wakeupSequence);
+      await dispatchPendingLiveQuizOutbox().catch(() => undefined);
     }
     return reply({ ...joined, session });
   } catch (cause) {

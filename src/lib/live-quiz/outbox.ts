@@ -1,0 +1,84 @@
+import type { Prisma } from "@/generated/prisma/client";
+import { prisma } from "@/lib/prisma";
+import {
+  createUpstashLiveQuizTransport,
+  isUpstashLiveQuizTransportConfigured
+} from "@/lib/live-quiz/upstash-redis-transport";
+import { createLiveQuizOutboxDispatcher } from "@/lib/live-quiz/outbox-dispatcher";
+import {
+  LIVE_QUIZ_OUTBOX_CLAIM_SQL,
+  LIVE_QUIZ_OUTBOX_MARK_PUBLISHED_SQL,
+  LIVE_QUIZ_OUTBOX_SCHEDULE_RETRY_SQL
+} from "@/lib/live-quiz/outbox-sql";
+
+type ClaimedRow = {
+  id: string;
+  sessionId: string;
+  sequence: number;
+  attemptCount: number;
+  schoolId: string;
+};
+
+export async function enqueueLiveQuizWakeup(
+  tx: Prisma.TransactionClient,
+  sessionId: string,
+  sequence: number
+): Promise<void> {
+  if (!isUpstashLiveQuizTransportConfigured()) return;
+  await tx.lmsLiveQuizOutbox.create({
+    data: { sessionId, sequence }
+  });
+}
+
+export async function dispatchPendingLiveQuizOutbox(limit = 10) {
+  const transport = createUpstashLiveQuizTransport();
+  if (!transport.configured) {
+    return { configured: false, claimed: 0, published: 0, retried: 0, lostClaims: 0 };
+  }
+
+  const store = {
+    async claimDue(input: {
+      limit: number;
+      leaseExpiredBefore: Date;
+      claimToken: string;
+    }) {
+      const rows = await prisma.$queryRawUnsafe<ClaimedRow[]>(
+        LIVE_QUIZ_OUTBOX_CLAIM_SQL,
+        input.limit,
+        input.claimToken,
+        input.leaseExpiredBefore
+      );
+      return rows.map(row => ({ ...row, claimToken: input.claimToken }));
+    },
+    async markPublished(item: { id: string; claimToken: string }, publishedAt: Date) {
+      const changed = await prisma.$executeRawUnsafe(
+        LIVE_QUIZ_OUTBOX_MARK_PUBLISHED_SQL,
+        item.id,
+        item.claimToken,
+        publishedAt
+      );
+      return changed === 1;
+    },
+    async scheduleRetry(
+      item: { id: string; claimToken: string },
+      availableAt: Date,
+      errorCode: string
+    ) {
+      const changed = await prisma.$executeRawUnsafe(
+        LIVE_QUIZ_OUTBOX_SCHEDULE_RETRY_SQL,
+        item.id,
+        item.claimToken,
+        availableAt,
+        errorCode
+      );
+      return changed === 1;
+    }
+  };
+
+  const dispatcher = createLiveQuizOutboxDispatcher({
+    store,
+    publish: (schoolId, sessionId, sequence) =>
+      transport.publish(schoolId, sessionId, sequence)
+  });
+  return { configured: true, ...(await dispatcher.dispatchBatch(limit)) };
+}

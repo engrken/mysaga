@@ -5,6 +5,11 @@ import { fileURLToPath } from "node:url";
 import { Pool } from "pg";
 import { test } from "node:test";
 import { createLiveQuizEventStreamResponse } from "../src/lib/live-quiz/event-stream.ts";
+import {
+  LIVE_QUIZ_OUTBOX_CLAIM_SQL,
+  LIVE_QUIZ_OUTBOX_MARK_PUBLISHED_SQL,
+  LIVE_QUIZ_OUTBOX_SCHEDULE_RETRY_SQL
+} from "../src/lib/live-quiz/outbox-sql.ts";
 
 const migrationPath = new URL("../prisma/migrations/20261206000100_live_quiz_foundation/migration.sql", import.meta.url);
 const migrationSql = readFileSync(fileURLToPath(migrationPath), "utf8");
@@ -517,6 +522,136 @@ test("Live Quiz PostgreSQL multi-device, tenant, idempotency, and concurrency in
       assert.deepEqual(replayAfterReconnect.rows, [{ sequence: 45, eventType: "LEADERBOARD_UPDATED" }]);
       await reconnectReader.cancel();
     });
+    await t.test("transactional outbox claims are exclusive, tenant-aware, and retry safely", async () => {
+      const outboxSessionA = "session-outbox-a";
+      const outboxSessionB = "session-outbox-b";
+      await insertSession(pool, {
+        id: outboxSessionA, quizId: quizA, schoolId: schoolA, hostTeacherId: teacherA
+      });
+      await insertSession(pool, {
+        id: outboxSessionB, quizId: quizB, schoolId: schoolB, hostTeacherId: teacherB
+      });
+
+      const rollbackClient = await pool.connect();
+      try {
+        await rollbackClient.query("BEGIN");
+        await rollbackClient.query(
+          `INSERT INTO "LmsLiveQuizEvent" ("id", "sessionId", "sequence", "eventType", "payload")
+           VALUES ($1, $2, 1, 'SESSION_CREATED', $3::jsonb)`,
+          [id("outbox-event"), outboxSessionA, JSON.stringify({ status: "WAITING" })]
+        );
+        await rollbackClient.query(
+          `INSERT INTO "LmsLiveQuizOutbox" ("id", "sessionId", "sequence")
+           VALUES ($1, $2, 1)`,
+          [id("outbox"), outboxSessionA]
+        );
+        await rollbackClient.query("ROLLBACK");
+      } finally {
+        rollbackClient.release();
+      }
+      const rolledBack = await pool.query(
+        'SELECT (SELECT COUNT(*)::int FROM "LmsLiveQuizEvent" WHERE "sessionId" = $1) AS "events", (SELECT COUNT(*)::int FROM "LmsLiveQuizOutbox" WHERE "sessionId" = $1) AS "outbox"',
+        [outboxSessionA]
+      );
+      assert.deepEqual(rolledBack.rows[0], { events: 0, outbox: 0 });
+
+      const commitClient = await pool.connect();
+      try {
+        await commitClient.query("BEGIN");
+        await commitClient.query(
+          'UPDATE "LmsLiveQuizSession" SET "eventSequence" = 1 WHERE "id" = $1',
+          [outboxSessionA]
+        );
+        await commitClient.query(
+          `INSERT INTO "LmsLiveQuizEvent" ("id", "sessionId", "sequence", "eventType", "payload")
+           VALUES ($1, $2, 1, 'SESSION_CREATED', $3::jsonb)`,
+          [id("outbox-event"), outboxSessionA, JSON.stringify({ status: "WAITING" })]
+        );
+        await commitClient.query(
+          `INSERT INTO "LmsLiveQuizOutbox" ("id", "sessionId", "sequence")
+           VALUES ($1, $2, 1)`,
+          [id("outbox"), outboxSessionA]
+        );
+        await commitClient.query("COMMIT");
+      } catch (error) {
+        await commitClient.query("ROLLBACK").catch(() => undefined);
+        throw error;
+      } finally {
+        commitClient.release();
+      }
+
+      await pool.query('UPDATE "LmsLiveQuizSession" SET "eventSequence" = 1 WHERE "id" = $1', [outboxSessionB]);
+      await pool.query(
+        `INSERT INTO "LmsLiveQuizEvent" ("id", "sessionId", "sequence", "eventType", "payload")
+         VALUES ($1, $2, 1, 'SESSION_CREATED', $3::jsonb)`,
+        [id("outbox-event"), outboxSessionB, JSON.stringify({ status: "WAITING" })]
+      );
+      await pool.query(
+        `INSERT INTO "LmsLiveQuizOutbox" ("id", "sessionId", "sequence")
+         VALUES ($1, $2, 1)`,
+        [id("outbox"), outboxSessionB]
+      );
+
+      const leaseExpiredBefore = new Date(Date.now() - 30_000);
+      const [workerA, workerB] = await Promise.all([
+        pool.query(LIVE_QUIZ_OUTBOX_CLAIM_SQL, [1, "claim-worker-a", leaseExpiredBefore]),
+        pool.query(LIVE_QUIZ_OUTBOX_CLAIM_SQL, [1, "claim-worker-b", leaseExpiredBefore])
+      ]);
+      const claimed = [...workerA.rows, ...workerB.rows];
+      assert.equal(claimed.length, 2);
+      assert.equal(new Set(claimed.map(row => row.id)).size, 2);
+      assert.deepEqual(new Set(claimed.map(row => row.schoolId)), new Set([schoolA, schoolB]));
+      assert.deepEqual(claimed.map(row => row.attemptCount).sort(), [1, 1]);
+
+      const failedItem = claimed[0];
+      const successfulItem = claimed[1];
+      const failedClaimToken = workerA.rows[0]?.id === failedItem.id ? "claim-worker-a" : "claim-worker-b";
+      const scheduled = await pool.query(LIVE_QUIZ_OUTBOX_SCHEDULE_RETRY_SQL, [
+        failedItem.id, failedClaimToken, new Date(Date.now() + 60_000), "PROVIDER_UNAVAILABLE"
+      ]);
+      assert.equal(scheduled.rowCount, 1);
+      const unavailable = await pool.query(
+        'SELECT "attemptCount", "lastErrorCode", "claimedAt" FROM "LmsLiveQuizOutbox" WHERE "id" = $1',
+        [failedItem.id]
+      );
+      assert.equal(unavailable.rows[0].attemptCount, 1);
+      assert.equal(unavailable.rows[0].lastErrorCode, "PROVIDER_UNAVAILABLE");
+      assert.equal(unavailable.rows[0].claimedAt, null);
+
+      const noEarlyRetry = await pool.query(
+        LIVE_QUIZ_OUTBOX_CLAIM_SQL,
+        [5, "claim-too-early", new Date(Date.now() - 30_000)]
+      );
+      assert.equal(noEarlyRetry.rowCount, 0);
+
+      await pool.query(
+        'UPDATE "LmsLiveQuizOutbox" SET "availableAt" = NOW() - INTERVAL \\'1 second\\' WHERE "id" = $1',
+        [failedItem.id]
+      );
+      const retried = await pool.query(
+        LIVE_QUIZ_OUTBOX_CLAIM_SQL,
+        [1, "claim-retry", new Date(Date.now() - 30_000)]
+      );
+      assert.equal(retried.rowCount, 1);
+      assert.equal(retried.rows[0].id, failedItem.id);
+      assert.equal(retried.rows[0].attemptCount, 2);
+
+      const markedFailedItem = await pool.query(LIVE_QUIZ_OUTBOX_MARK_PUBLISHED_SQL, [
+        failedItem.id, "claim-retry", new Date()
+      ]);
+      const markedSuccessfulItem = await pool.query(LIVE_QUIZ_OUTBOX_MARK_PUBLISHED_SQL, [
+        successfulItem.id, successfulClaimToken, new Date()
+      ]);
+      assert.equal(markedFailedItem.rowCount, 1);
+      assert.equal(markedSuccessfulItem.rowCount, 1);
+
+      const exhausted = await pool.query(
+        LIVE_QUIZ_OUTBOX_CLAIM_SQL,
+        [5, "claim-after-delivery", new Date(Date.now() - 30_000)]
+      );
+      assert.equal(exhausted.rowCount, 0);
+    });
+
   } finally {
     await pool.end();
   }

@@ -1130,6 +1130,7 @@ model LmsLiveQuizSession {
   participants             LmsLiveQuizParticipant[]
   answers                  LmsLiveQuizAnswer[]
   events                   LmsLiveQuizEvent[]
+  outboxEvents              LmsLiveQuizOutbox[]
 
   @@index([schoolId, status, createdAt])
   @@index([quizId, status])
@@ -1192,4 +1193,21 @@ model LmsLiveQuizEvent {
 
   @@unique([sessionId, sequence])
   @@index([sessionId, createdAt])
+}
+
+model LmsLiveQuizOutbox {
+  id           String             @id @default(cuid())
+  sessionId    String
+  sequence     Int
+  attemptCount Int                @default(0)
+  availableAt  DateTime           @default(now())
+  claimedAt    DateTime?
+  claimToken   String?            @db.VarChar(64)
+  publishedAt  DateTime?
+  lastErrorCode String?           @db.VarChar(64)
+  createdAt    DateTime           @default(now())
+  session      LmsLiveQuizSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@unique([sessionId, sequence])
+  @@index([publishedAt, availableAt, claimedAt, createdAt], map: "LmsLiveQuizOutbox_pending_idx")
 }

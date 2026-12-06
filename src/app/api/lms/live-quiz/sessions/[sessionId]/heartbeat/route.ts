@@ -4,7 +4,7 @@ import { checkAuthThrottle } from "@/lib/rate-limit";
 import { prisma } from "@/lib/prisma";
 import { activityEnrollmentIdentity } from "@/lib/class-activities";
 import { isLiveQuizRuntimeEnabled } from "@/lib/live-quiz/feature-flags";
-import { publishLiveQuizWakeup } from "@/lib/live-quiz/upstash-redis-transport";
+import { enqueueLiveQuizWakeup, dispatchPendingLiveQuizOutbox } from "@/lib/live-quiz/outbox";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -132,6 +132,7 @@ export async function POST(
             payload: { participantCount, connectedParticipantCount }
           }
         });
+        await enqueueLiveQuizWakeup(tx, session.id, eventSequence);
       }
 
       return {
@@ -144,7 +145,7 @@ export async function POST(
 
     if ("failure" in result && typeof result.failure === "string") return error(result.failure, result.status);
     if ("wakeupSequence" in result && typeof result.wakeupSequence === "number") {
-      await publishLiveQuizWakeup(student.schoolId, sessionId, result.wakeupSequence);
+      await dispatchPendingLiveQuizOutbox().catch(() => undefined);
     }
     return reply({ status: result.status, eventSequence: result.eventSequence, serverNow: result.serverNow });
   } catch {

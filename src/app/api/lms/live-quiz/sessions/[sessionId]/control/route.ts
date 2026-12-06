@@ -6,7 +6,7 @@ import { checkAuthThrottle } from "@/lib/rate-limit";
 import { prisma } from "@/lib/prisma";
 import { isLiveQuizRuntimeEnabled } from "@/lib/live-quiz/feature-flags";
 import { canTransitionLiveQuizSession } from "@/lib/live-quiz/session-state";
-import { publishLiveQuizWakeup } from "@/lib/live-quiz/upstash-redis-transport";
+import { enqueueLiveQuizWakeup, dispatchPendingLiveQuizOutbox } from "@/lib/live-quiz/outbox";
 import {
   buildStudentQuestionPayload,
   validateQuizQuestion,
@@ -292,6 +292,9 @@ export async function POST(
         where: { id: session.id },
         data: { ...updateData, eventSequence: sequence }
       });
+      if (sequence > session.eventSequence) {
+        await enqueueLiveQuizWakeup(tx, session.id, sequence);
+      }
 
       if (currentQuestionIndex >= 0 && !currentQuestion &&
           (status === "IN_PROGRESS" || status === "PAUSED")) {
@@ -313,7 +316,7 @@ export async function POST(
     });
 
     if ("failure" in result && typeof result.failure === "string") return error(result.failure, result.status);
-    await publishLiveQuizWakeup(teacher.schoolId, result.session.id, result.session.eventSequence);
+    await dispatchPendingLiveQuizOutbox().catch(() => undefined);
     return reply(result);
   } catch {
     return error("Could not apply this Live Quiz session action. Refresh the session and try again.", 500);

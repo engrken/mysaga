@@ -3,7 +3,7 @@ import { requireRole } from "@/lib/auth";
 import { checkAuthThrottle } from "@/lib/rate-limit";
 import { prisma } from "@/lib/prisma";
 import { isLiveQuizRuntimeEnabled } from "@/lib/live-quiz/feature-flags";
-import { publishLiveQuizWakeup } from "@/lib/live-quiz/upstash-redis-transport";
+import { enqueueLiveQuizWakeup, dispatchPendingLiveQuizOutbox } from "@/lib/live-quiz/outbox";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -94,14 +94,13 @@ export async function POST(
           payload: { participantCount, connectedParticipantCount }
         }
       });
+      await enqueueLiveQuizWakeup(tx, session.id, eventSequence);
 
       return { left: true, alreadyLeft: false, participantCount, connectedParticipantCount, eventSequence, serverNow: now.toISOString() };
     });
 
     if ("failure" in result && typeof result.failure === "string") return error(result.failure, result.status);
-    if ("eventSequence" in result && typeof result.eventSequence === "number") {
-      await publishLiveQuizWakeup(student.schoolId, sessionId, result.eventSequence);
-    }
+    await dispatchPendingLiveQuizOutbox().catch(() => undefined);
     return reply(result);
   } catch {
     return error("Could not confirm that you left the Live Quiz session.", 503);
