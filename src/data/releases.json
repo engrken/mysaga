@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.40.0-beta.1",
+    "date": "2026-12-06",
+    "kind": "feature",
+    "deploymentBuildId": null,
+    "changes": [
+      "Replaced the Class Chats card grid with a responsive two-pane SAGA messenger for connected class Spaces, including search, unread counts, recent message history, optimistic sends, keyboard submission, and mobile navigation.",
+      "Added tenant- and enrollment-scoped class messages, per-user read receipts, and private Cloudflare R2 file attachments while keeping Google Chat as an external destination without requesting message-history permissions."
+    ]
+  },
+  {
     "version": "0.39.0-beta.2",
     "date": "2026-12-06",
     "kind": "fix",
