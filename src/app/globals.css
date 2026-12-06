@@ -5452,6 +5452,32 @@ body:has(.portal-layout[data-bs-theme="dark"]) .saga-feedback-secondary:hover{ba
   font-weight:780;
   text-decoration:none;
 }
+.google-chat-student-connection-status{
+  justify-content:flex-end;
+  padding-top:5px;
+  padding-bottom:5px;
+  border-top:0;
+  background:var(--bs-body-bg,#fff);
+}
+.google-chat-student-connection-status>span{
+  margin-right:auto;
+}
+.google-chat-student-connection-status button{
+  flex:none;
+  border:0;
+  padding:3px 7px;
+  background:transparent;
+  color:#728197;
+  font:inherit;
+  font-weight:750;
+  text-decoration:underline;
+  text-underline-offset:2px;
+}
+.google-chat-student-connection-status button:disabled{
+  opacity:.5;
+  cursor:not-allowed;
+}
+
 .google-chat-feed-disclaimer{
   flex:0 0 auto;
   margin:0;
