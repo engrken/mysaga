@@ -73,6 +73,10 @@ test("answer receipts are server-timed, idempotent, throttled, and isolated from
   assert.match(route, /checkAuthThrottle/);
   assert.match(route, /serverReceivedAt = new Date\(\)/);
   assert.match(route, /classifyLiveQuizAnswerReceipt/);
+  assert.match(route, /if \(!session\.currentQuestionEndsAt\)/);
+  assert.match(route, /Validate the submitted answer shape even when it is late/);
+  assert.match(route, /gradeLmsQuestion\(question, parsed\.data\.answer, 0, false\)/);
+  assert.match(route, /cause instanceof LmsQuizEngineError/);
   assert.match(route, /idempotencyKey/);
   assert.match(route, /participantId_questionKey/);
   assert.match(route, /gradeLmsQuestion/);
