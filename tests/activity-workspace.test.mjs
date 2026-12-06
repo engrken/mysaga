@@ -14,6 +14,15 @@ const activityListItem = read("../src/components/lms/ActivityListItem.tsx");
 const assignmentWorkspace = read("../src/components/lms/AssignmentEditorWorkspace.tsx");
 const resourceWorkspace = read("../src/components/lms/ResourceEditorWorkspace.tsx");
 const activityStudio = read("../src/components/lms/ActivityStudioWorkspace.tsx");
+const recordScoreApi = read("../src/app/api/teacher/subjects/[subjectId]/route.ts");
+const studentActivitiesApi = read("../src/app/api/student/activities/route.ts");
+const submissionApi = read("../src/app/api/submissions/route.ts");
+const studentUploader = read("../src/components/StudentR2Uploader.tsx");
+const submissionUploadEndpoints = [
+  read("../src/app/api/submissions/upload-url/route.ts"),
+  read("../src/app/api/submissions/drive-upload-session/route.ts"),
+  read("../src/app/api/submissions/drive-attachment/route.ts")
+];
 
 test("teacher Activities explains the grade-submission lock and offers a route to Recall grades", () => {
   assert.match(workspace, /const locked = gradeStatus !== "DRAFT"/);
@@ -48,7 +57,7 @@ test("Learning chooser and teacher workspace retain the requested labels and act
   assert.match(workspace, /value="ALL">All learning/);
   assert.match(workspace, />Add learning<\/button>/);
   assert.match(workspace, /import \{ ActivityListItem \}/);
-  for (const action of ["Preview", "Edit draft", "Publish activity", "Remove"]) {
+  for (const action of ["Preview", "Edit", "Publish activity", "Remove"]) {
     assert.ok(activityListItem.includes(`>${action}</button>`), `Missing ${action} action from the shared learning card.`);
   }
   assert.match(workspace, /const studioActive = formOpen/);
@@ -86,4 +95,48 @@ test("persisted LMS API scopes total-score validation and question rules to quiz
   assert.match(lmsApi, /validateLessonDraft\(\s*input\.title/);
   assert.match(teacherApi, /validateActivityTotalPoints\(input\.kind, snapshot\)/);
   assert.match(teacherApi, /input\.kind === "LESSON"/);
+});
+
+
+test("teachers can edit published and draft items, then explicitly republish without duplicating scorebook items", () => {
+  assert.match(activityListItem, /editDisabled/);
+  assert.match(activityListItem, />Edit<\\/button>/);
+  assert.doesNotMatch(workspace, /if \\(activity\\.isPublished && !previewOnly\\) return/);
+  assert.match(workspace, /editDisabled=\\{activity\\.status === "CLOSED"\\}/);
+  assert.match(teacherApi, /activity\\?\\.status === "CLOSED"/);
+  assert.match(teacherApi, /status: "DRAFT" as const, openedAt: null, publishAt: null/);
+  assert.match(teacherApi, /if \\(activity\\.assessmentId\\)[\\s\\S]*?tx\\.assessment\\.update/);
+  assert.match(teacherApi, /let assessmentId: string \\| null = activity\\.assessmentId/);
+  assert.match(teacherApi, /activity\\.assessmentId\\)[\\s\\S]*?tx\\.assessment\\.update/);
+  assert.doesNotMatch(lmsApi, /Published LMS activities are locked/);
+  assert.match(lmsApi, /let assessmentId: string \\| null = activity\\?\\.assessmentId/);
+  assert.match(lmsApi, /if \\(assessmentId\\)[\\s\\S]*?tx\\.assessment\\.update/);
+});
+
+test("Record Scores identifies its linked learning item with type, topic, points, deadline, and publication status", () => {
+  assert.match(recordScoreApi, /activity: \\{ select: \\{ kind: true, topic: true, status: true, dueAt: true \\} \\}/);
+  assert.match(recordScoreApi, /lmsActivity: \\{ select: \\{ type: true, isPublished: true/);
+  assert.match(portal, /function learningItemRecordMeta/);
+  assert.match(portal, /kindLabel/);
+  assert.match(portal, /"Published"/);
+  assert.match(portal, /"Draft"/);
+  assert.match(portal, /timeZone: "Asia\\/Manila"/);
+  assert.match(portal, /Maximum score: \\$\\{item\\.maxScore\\}/);
+});
+
+test("students may edit or resubmit assignments past the due date until the teacher closes them", () => {
+  assert.match(workspace, /!deadlinePassed \\|\\| active\\.kind === "ASSIGNMENT"/);
+  assert.match(workspace, /Late submissions remain open until the teacher closes submissions/);
+  assert.match(studentActivitiesApi, /status: \\{ in: \\["OPEN", "CLOSED"\\] \\}/);
+  assert.match(submissionApi, /preserveExistingAttachments/);
+  assert.match(submissionApi, /if \\(!preserveFiles\\)/);
+  assert.match(studentUploader, /initialText/);
+  assert.match(studentUploader, /Keep my existing attachments/);
+  assert.match(studentUploader, /Save changes & resubmit/);
+  assert.match(submissionApi, /if \\(!input\\.text && !verifiedAttachments\\.length/);
+  for (const endpoint of submissionUploadEndpoints) {
+    assert.match(endpoint, /activity\\.availableAt && activity\\.availableAt > now/);
+    assert.doesNotMatch(endpoint, /activity\\.dueAt && activity\\.dueAt <= now/);
+    assert.match(endpoint, /activity\\.status: "OPEN"|status: "OPEN"/);
+  }
 });
