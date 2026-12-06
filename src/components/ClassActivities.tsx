@@ -987,7 +987,7 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
             quiz: { questions, settings }
           }, publish);
         }}
-      />
+      />}
       {editing && !editingLms && <section className="border rounded p-3 d-grid gap-3">
         <div><h3 className="h6 mb-1">Assessment and availability</h3><p className="small text-secondary mb-0">These settings remain linked to the same Record Scores item when this quiz is saved or republished.</p></div>
         <label className="form-check">
