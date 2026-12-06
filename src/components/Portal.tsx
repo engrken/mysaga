@@ -3525,7 +3525,6 @@ export default function Portal({
         </section>
       </>}</>}
       {tab === "my-submissions" && !teacher && <div className="student-theme-page">
-        <StudentAppearanceWindow preferences={studentPortalPreferences} onChange={setStudentPortalPreferences} onReset={() => resetStudentPortalPreferences(true)} requested={studentCustomizerRequested} onRequestHandled={() => setStudentCustomizerRequestedRoute(null)} demoMode={user.isDemo}/>
         <StudentSubmissionMonitoring key={`student-all-submissions-${academicYear}-${activeTerm}`} schoolSlug={user.school.slug} academicYear={academicYear} term={activeTerm} mode="all"/>
       </div>}
       {tab === "chats" && (teacher

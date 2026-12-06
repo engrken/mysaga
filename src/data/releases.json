@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.38.0-beta.11",
+    "date": "2026-12-06",
+    "kind": "fix",
+    "deploymentBuildId": null,
+    "changes": [
+      "Kept the student submission-history page focused on submissions rather than mounting a third appearance customizer; the existing Overview, Announcements, and Class Chats customization remains unchanged."
+    ]
+  },
+  {
     "version": "0.38.0-beta.10",
     "date": "2026-12-06",
     "kind": "fix",
