@@ -252,10 +252,12 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
         </p>
         <p>
           Existing card content returned with a message can be shown as a read-only
-          preview. Under Google's user-authorized Chat API flow, SAGA can create
-          text messages and update the text field, but it cannot create or modify
-          interactive card payloads; card creation and card updates require a
-          Chat-app authentication flow, which SAGA does not use for this integration.
+          preview. SAGA uses the generally available user-authorized Chat API
+          operations to create text messages and update the text field. Google also
+          documents user-authorized card creation as a separate Developer Preview;
+          SAGA does not invoke that preview. Asynchronous card replacement requires
+          Chat-app authentication, which SAGA does not use for this integration.
+          SAGA therefore does not create or modify card payloads in this release.
           Message attachments remain associated with Google Chat and are not copied
           into SAGA's private class-chat file storage.
         </p>
