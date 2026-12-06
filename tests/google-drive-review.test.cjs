@@ -112,7 +112,7 @@ test("privacy and reviewer documentation disclose public link sharing and size l
   assert.ok(privacy.includes("drive.file"));
   assert.match(privacy, /Anyone with the[\s\S]*link/);
   assert.match(privacy, /5 TB per-file limit/);
-  assert.match(privacy, /confidential[\s\S]*restricted material/);
+  assert.match(privacy, /Do not upload\s+confidential or restricted\s+materials/);
   assert.ok(guide.includes(DRIVE_SCOPE));
   assert.match(guide, /Anyone with the link · Viewer/);
   assert.match(guide, /3 MB/);

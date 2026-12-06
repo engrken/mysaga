@@ -1,5 +1,17 @@
 [
   {
+    "version": "0.42.0-beta.2",
+    "date": "2026-12-06",
+    "kind": "fix",
+    "deploymentBuildId": null,
+    "changes": [
+      "Reconciled the Privacy Notice and Terms of Service with the current school, gradebook, attendance, SAGA Announcements, Learning, quiz and submission workflows, manual school billing, and configured storage and provider integrations.",
+      "Corrected Class Chats disclosures: Google Chat is the sole current conversation source; historical SAGA-native messages and private attachments may remain separately under school retention rules and are not migrated or automatically deleted.",
+      "Clarified private Cloudflare R2 uploads up to 3 MB, larger Google Drive uploads with Anyone-with-the-link Viewer sharing, private Vercel Blob profile/logo and legacy activity storage, supported external links, and the distinction between SAGA announcements and Google Chat announcements.",
+      "Updated Terms version and acceptance checks to 2026-12-06.3 for new registration and pending student activation; existing active accounts are not automatically forced to re-accept by the current application."
+    ]
+  },
+  {
     "version": "0.42.0-beta.1",
     "date": "2026-12-06",
     "kind": "feature",
