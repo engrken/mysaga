@@ -55,12 +55,15 @@ test("chat.memberships adds verified class members and removes tracked members o
   assert.match(read("src/components/GoogleChatClassInbox.tsx"), /GoogleChatControls key=\{activeClass\.subjectId\}/);
 });
 
-test("chat.messages.create posts teacher-authored announcements", () => {
-  const route = read("src/app/api/teacher/google-chat/subjects/[subjectId]/announcements/route.ts");
+test("SAGA class announcements stay in SAGA and are not posted through Google Chat controls", () => {
   const controls = read("src/components/GoogleChatControls.tsx");
-  assert.match(route, /\/messages/);
-  assert.match(route, /method:\s*"POST"/);
-  assert.match(controls, /Send announcement/);
+  const privacy = read("src/app/privacy/page.tsx");
+  const terms = read("src/app/terms/page.tsx");
+  const chatAnnouncementRoute = path.join(root, "src/app/api/teacher/google-chat/subjects/[subjectId]/announcements/route.ts");
+  assert.doesNotMatch(controls, /sendAnnouncement|Send a class announcement|\/announcements/);
+  assert.equal(fs.existsSync(chatAnnouncementRoute), false);
+  assert.match(privacy, /does not provide a second announcement/);
+  assert.match(terms, /does not provide another SAGA announcement composer/);
 });
 
 test("Privacy Notice and Terms describe the active Google Chat messages and reactions feature", () => {
@@ -91,7 +94,7 @@ test("Privacy Notice and Terms describe the active Google Chat messages and reac
   assert.ok(privacy.includes("will") && privacy.includes("adhere to the"));
   assert.match(privacy, /Google API Services User Data Policy/);
   assert.match(privacy, /including the Limited Use requirements/);
-  assert.match(privacy, /Version 2\.9/);
+  assert.match(privacy, /Version 2\.10/);
   assert.match(privacy, /private Vercel/);
   assert.match(privacy, /private Cloudflare R2/);
   assert.match(privacy, /Files larger than 3 MB/);
@@ -104,7 +107,7 @@ test("Privacy Notice and Terms describe the active Google Chat messages and reac
   assert.ok(normalizedTerms.includes("google workspace apis"));
   assert.ok(normalizedTerms.includes("chat.messages"));
   assert.ok(normalizedTerms.includes("has joined that space"));
-  assert.ok(normalizedTerms.includes("version 2026-12-06.3"));
+  assert.ok(normalizedTerms.includes("version 2026-12-06.4"));
   assert.ok(normalizedTerms.includes("current class chats experience"));
   assert.ok(normalizedTerms.includes("sole conversation source"));
   assert.ok(normalizedTerms.includes("students reply, send files, or use other google chat features"));
@@ -130,11 +133,11 @@ test("updated Terms version is synchronized across registration and student acti
   const registerPage = read("src/app/register/page.tsx");
   const activationApi = read("src/app/api/auth/reset-password/route.ts");
   const activationPage = read("src/app/reset-password/page.tsx");
-  assert.match(terms, /Version 2026-12-06\.3/);
-  assert.match(registerApi, /termsVersion: z\.literal\("2026-12-06\.3"\)/);
-  assert.match(registerPage, /termsVersion: "2026-12-06\.3"/);
-  assert.match(activationApi, /const TERMS_VERSION = "2026-12-06\.3"/);
-  assert.match(activationPage, /termsVersion: "2026-12-06\.3" as const/);
+  assert.match(terms, /Version 2026-12-06\.4/);
+  assert.match(registerApi, /termsVersion: z\.literal\("2026-12-06\.4"\)/);
+  assert.match(registerPage, /termsVersion: "2026-12-06\.4"/);
+  assert.match(activationApi, /const TERMS_VERSION = "2026-12-06\.4"/);
+  assert.match(activationPage, /termsVersion: "2026-12-06\.4" as const/);
 });
 
 test("reviewer seed creates an isolated, pre-verified teacher/student test workspace safely", () => {
@@ -209,13 +212,6 @@ test("member sync reconciles a deleted Space instead of leaving failed invitatio
   assert.match(library, /reason: "space-deleted"/);
   assert.match(controls, /if \(data\.spaceDeleted\)/);
   assert.match(controls, /setSpace\(null\)/);
-});
-
-test("sending a Chat announcement also unlinks a definitively deleted Space", () => {
-  const route = read("src/app/api/teacher/google-chat/subjects/[subjectId]/announcements/route.ts");
-  assert.match(route, /getLiveGoogleChatSpace\(/);
-  assert.match(route, /spaceDeleted: true/);
-  assert.match(route, /status === 404 \|\| status === 410/);
 });
 
 
