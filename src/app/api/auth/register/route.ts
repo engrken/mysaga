@@ -20,7 +20,7 @@ const bodySchema = z.object({
   password: z.string().min(12).max(100), role: z.enum(["TEACHER", "STUDENT"]),
   studentNumber: z.string().trim().max(40).optional(), facultyId: z.string().trim().max(40).optional(), inviteCode: z.string().optional(), classInviteCode: z.string().trim().max(32).optional(),
   invitationToken: z.string().regex(/^[a-f0-9]{64}$/).optional(), acknowledgedPrivacyNotice: z.literal(true),
-  acknowledgedTerms: z.literal(true), termsVersion: z.literal("2026-12-06"),
+  acknowledgedTerms: z.literal(true), termsVersion: z.literal("2026-12-06.1"),
   ...emailVerificationFields
 });
 
