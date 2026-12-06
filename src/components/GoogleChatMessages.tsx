@@ -12,14 +12,13 @@ type GoogleChatReaction = {
 type GoogleChatMessage = {
   name: string;
   text: string;
-  formattedText: string;
   createTime: string | null;
   lastUpdateTime: string | null;
-  sender: { name: string; displayName: string; type: string; email: string | null };
+  sender: { name: string; displayName: string; type: string };
   thread: { name: string } | null;
   cards: unknown[];
   cardsV2: unknown[];
-  attachments: Array<{ name: string | null; contentName: string; thumbnailUri: string | null; source: string | null }>;
+  attachments: Array<{ name: string | null; contentName: string }>;
   canManage: boolean;
 };
 
