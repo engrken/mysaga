@@ -153,7 +153,7 @@ function GoogleCardPreview({ value }: { value: unknown }) {
   </article>;
 }
 
-function ChatIcon({ name, size = 18 }: { name: "search" | "back" | "external" | "send" | "info" | "close" | "emoji" | "attachment" | "users"; size?: number }) {
+function ChatIcon({ name, size = 18 }: { name: "search" | "back" | "external" | "send" | "info" | "close" | "emoji" | "attachment" | "users" | "chat"; size?: number }) {
   const common = {
     width: size, height: size, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor",
     strokeWidth: 1.8, strokeLinecap: "round" as const, strokeLinejoin: "round" as const,
@@ -169,6 +169,7 @@ function ChatIcon({ name, size = 18 }: { name: "search" | "back" | "external" | 
     case "emoji": return <svg {...common}><circle cx="12" cy="12" r="9"/><path d="M8 14s1.5 2 4 2 4-2 4-2M9 9h.01M15 9h.01"/></svg>;
     case "attachment": return <svg {...common}><path d="m21.4 11.1-8.9 8.9a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5"/></svg>;
     case "users": return <svg {...common}><path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="10" cy="7" r="4"/><path d="M20 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>;
+    case "chat": return <svg {...common}><path d="M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8A8.5 8.5 0 0 1 8.7 3.9a8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8z"/></svg>;
   }
 }
 
