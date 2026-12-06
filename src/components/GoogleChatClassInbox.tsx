@@ -212,6 +212,7 @@ export default function GoogleChatClassInbox({ role, academicYear, term, periodR
       }
 
       livePollInFlightRef.current = true;
+      let hasSyncErrors = false;
       try {
         for (let offset = 0; offset < targets.length; offset += 50) {
           if (!active) return;
@@ -251,7 +252,10 @@ export default function GoogleChatClassInbox({ role, academicYear, term, periodR
                 membershipStatus: update.membershipState ?? "NOT_A_MEMBER"
               };
             }
-            if (update.error) return item;
+            if (update.error) {
+              hasSyncErrors = true;
+              return item;
+            }
 
             let lastMessageName = item.lastMessageName ?? null;
             let lastMessagePreview = item.lastMessagePreview ?? null;
@@ -308,7 +312,7 @@ export default function GoogleChatClassInbox({ role, academicYear, term, periodR
             }
           }
         }
-        setLiveSyncState("live");
+        setLiveSyncState(hasSyncErrors ? "reconnecting" : "live");
       } catch {
         setLiveSyncState("reconnecting");
       } finally {
