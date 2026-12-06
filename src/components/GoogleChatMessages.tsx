@@ -181,6 +181,7 @@ export default function GoogleChatMessages({
   const [messages, setMessages] = useState<GoogleChatMessage[]>([]);
   const [currentGoogleUser, setCurrentGoogleUser] = useState("");
   const [canSendMessages, setCanSendMessages] = useState(role === "TEACHER");
+  const [threadingEnabled, setThreadingEnabled] = useState<boolean | null>(null);
   const [nextPageToken, setNextPageToken] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [loadingOlder, setLoadingOlder] = useState(false);
@@ -291,6 +292,7 @@ export default function GoogleChatMessages({
       setThreadMessages(incoming);
       setCurrentGoogleUser(typeof data.currentGoogleUser === "string" ? data.currentGoogleUser : "");
       setCanSendMessages(data.canSendMessages === true || role === "TEACHER");
+      setThreadingEnabled(data.threadingEnabled === true);
       setNextPageToken(data.nextPageToken ?? null);
       eventCursorRef.current = typeof data.checkedAt === "string" ? data.checkedAt : new Date().toISOString();
       eventPollSinceRef.current = null;
@@ -784,6 +786,9 @@ export default function GoogleChatMessages({
 
     {error && <div className="google-chat-inline-error" role="alert">{error}{role === "TEACHER" && error.includes("Reconnect Google Chat") && <form action="/api/teacher/google-chat/connect" method="get"><input type="hidden" name="returnTo" value="/dashboard"/><button type="submit" className="google-chat-reconnect-link">Reconnect Google Chat</button></form>}{role === "STUDENT" && /reconnect your (own )?Google Chat account/i.test(error) && <form action="/api/student/google-chat/connect" method="get"><input type="hidden" name="returnTo" value="/dashboard"/><button type="submit" className="google-chat-reconnect-link">Reconnect Google Chat</button></form>}</div>}
     {notice && <div className="google-chat-inline-notice" role="status">{notice}</div>}
+    {threadingEnabled === false && <div className="google-chat-inline-notice" role="note">
+      This Google Chat Space does not expose native message threads. Replying to a specific message inside SAGA is unavailable for this Space; use a threaded class Space to enable grouped replies.
+    </div>}
 
     <div className="visually-hidden" role="status" aria-live="polite">{announcement}</div>
     <div className="google-chat-thread" ref={threadRef} onScroll={handleThreadScroll} aria-busy={loading}>
@@ -833,7 +838,7 @@ export default function GoogleChatMessages({
                 </div>
               </div>
               <div className={"google-chat-reactions-row " + (outgoing ? "is-outgoing" : "")}>
-                {message.thread?.name && !message.threadReply && <button
+                {threadingEnabled && message.thread?.name && !message.threadReply && <button
                   type="button"
                   className="google-chat-reply-toggle"
                   onClick={() => void openThread(message)}
