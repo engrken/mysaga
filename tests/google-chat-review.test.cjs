@@ -72,12 +72,15 @@ test("privacy notice and reviewer guide disclose every requested scope purpose",
     assert.ok(guide.includes(scope), `Reviewer guide must document ${scope}.`);
   }
   assert.match(privacy, /chat\.messages\.readonly/);
-  assert.match(privacy, /spaces\.messages\.list/);
-  assert.match(privacy, /The current production Chat integration does not request[\s\S]*does not call the Google Chat API[\s\S]*spaces\.messages\.list/);
-  assert.match(privacy, /When enabled in a future release[\s\S]*separately authorizes the read-only message scope/);
-  assert.match(privacy, /Once that future capability is active,[\s\S]*transiently in transit/);
-  assert.doesNotMatch(read("src/lib/google-chat.ts"), /chat\.messages\.readonly|spaces\.messages\.list/);
-  assert.match(privacy, /Google user data,\s+including Google Chat messages and metadata, is never used to train, retrain,/i);
+  assert.match(privacy, /https:\/\/www\.googleapis\.com\/auth\/chat\.messages/);
+  assert.match(privacy, /chat\.messages<\/code> \(planned; restricted\)/);
+  assert.match(privacy, /Google Chat message history and message\/reaction management — planned, not currently active/);
+  assert.match(privacy, /does not request[\s\S]*chat\.messages\.readonly[\s\S]*chat\.messages[\s\S]*spaces\.messages\.list/);
+  assert.match(privacy, /view,[\s\S]*compose, send, update, and delete messages[\s\S]*attached cards[\s\S]*add, view, and delete reactions/);
+  assert.match(privacy, /A future read-only history feature[\s\S]*separately authorized[\s\S]*chat\.messages\.readonly/);
+  assert.match(privacy, /message and reaction payloads are[\s\S]*handled transiently in transit/);
+  assert.doesNotMatch(read("src/lib/google-chat.ts"), /https:\/\/www\.googleapis\.com\/auth\/chat\.messages["']/);
+  assert.match(privacy, /Google user data,\s+including Google Chat messages, attached cards, reactions, and associated\s+metadata, is never used to train, retrain,/i);
   assert.ok(privacy.includes("SAGA Portal&apos;s use"));
   assert.ok(privacy.includes("transfer of information received from Google APIs to any other app will"));
   assert.match(privacy, /will\s+adhere to the/);
@@ -85,7 +88,8 @@ test("privacy notice and reviewer guide disclose every requested scope purpose",
   assert.match(privacy, /including the Limited Use requirements/);
   const terms = read("src/app/terms/page.tsx");
   assert.match(terms, /Google Workspace APIs/);
-  assert.match(terms, /current production implementation does not request[\s\S]*chat\.messages\.readonly/);
+  assert.match(terms, /current production implementation does not request[\s\S]*chat\.messages\.readonly[\s\S]*chat\.messages/);
+  assert.match(terms, /attached cards[\s\S]*adding, viewing, and deleting reactions/);
   assert.match(terms, /Google Drive uploads and shared links/);
   assert.match(terms, /Virtual Assistant and COGNIX/);
   assert.match(terms, /Transactional email, advertisements, and sponsored links/);
@@ -101,11 +105,11 @@ test("updated Terms version is synchronized across registration and student acti
   const registerPage = read("src/app/register/page.tsx");
   const activationApi = read("src/app/api/auth/reset-password/route.ts");
   const activationPage = read("src/app/reset-password/page.tsx");
-  assert.match(terms, /Version 2026-12-06/);
-  assert.match(registerApi, /termsVersion: z\.literal\("2026-12-06"\)/);
-  assert.match(registerPage, /termsVersion: "2026-12-06"/);
-  assert.match(activationApi, /const TERMS_VERSION = "2026-12-06"/);
-  assert.match(activationPage, /termsVersion: "2026-12-06" as const/);
+  assert.match(terms, /Version 2026-12-06\.1/);
+  assert.match(registerApi, /termsVersion: z\.literal\("2026-12-06\.1"\)/);
+  assert.match(registerPage, /termsVersion: "2026-12-06\.1"/);
+  assert.match(activationApi, /const TERMS_VERSION = "2026-12-06\.1"/);
+  assert.match(activationPage, /termsVersion: "2026-12-06\.1" as const/);
 });
 
 test("reviewer seed creates an isolated, pre-verified teacher/student test workspace safely", () => {
