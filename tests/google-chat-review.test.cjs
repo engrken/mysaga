@@ -113,7 +113,7 @@ test("Privacy Notice and Terms describe the active Google Chat messages and reac
   assert.match(terms, /not an online payment gateway/);
   assert.match(terms, /does not automatically require every already-active account/);
   assert.doesNotMatch(terms, /SAGA Class Chats is a separate, SAGA-hosted class conversation service/);
-  assert.match(terms, /drive\\.file/);
+  assert.match(terms, /drive\.file/);
   assert.match(terms, /The SAGA Virtual Assistant/);
   assert.match(terms, /Transactional email/);
   assert.match(terms, /Google AdSense/);
