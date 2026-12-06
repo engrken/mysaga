@@ -7,7 +7,7 @@ type Connection = { connected: boolean; connection: { googleEmail: string } | nu
 type Space = { spaceName: string; displayName: string; externalUserAllowed: boolean } | null;
 type SpaceOption = { name: string; displayName: string; externalUserAllowed: boolean };
 
-export default function GoogleChatControls({ subjectId }: { subjectId: string }) {
+export default function GoogleChatControls({ subjectId, onSpaceChanged }: { subjectId: string; onSpaceChanged?: () => void }) {
   const [connection, setConnection] = useState<Connection | null>(null);
   const [space, setSpace] = useState<Space>(null);
   const [spaceInaccessible, setSpaceInaccessible] = useState(false);
@@ -42,6 +42,7 @@ export default function GoogleChatControls({ subjectId }: { subjectId: string })
     if (!response.ok) throw new Error(data.error || "Could not verify the linked Google Chat Space.");
     setSpace(data.space ?? null);
     setSpaceInaccessible(data.inaccessible === true);
+    onSpaceChanged?.();
     if (data.inaccessible) {
       setError("");
       setMessage(data.error || "This Google account can no longer access the linked Space. You can explicitly replace the SAGA link.");
@@ -130,6 +131,7 @@ export default function GoogleChatControls({ subjectId }: { subjectId: string })
       if (!result.response.ok) throw new Error(result.data.error || "Could not create the class Space.");
       setSpace(result.data.space);
       setSpaceInaccessible(false);
+      onSpaceChanged?.();
       setMessage("Google Chat Space created and linked to this class. Sync class members to invite the current roster.");
     } catch (e) { setError(e instanceof Error ? e.message : "Could not create the class Space."); }
     finally { setBusy(false); }
@@ -144,6 +146,7 @@ export default function GoogleChatControls({ subjectId }: { subjectId: string })
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Could not link this Space.");
       setSpace(data.space);
+      onSpaceChanged?.();
       setMessage("Existing Google Chat Space linked to this class.");
     } catch (e) { setError(e instanceof Error ? e.message : "Could not link this Space."); }
     finally { setBusy(false); }
@@ -197,6 +200,7 @@ export default function GoogleChatControls({ subjectId }: { subjectId: string })
       if (!response.ok) throw new Error(data.error || "Could not disconnect Google.");
       setConnection({ connected: false, connection: null });
       setSpaces([]);
+      onSpaceChanged?.();
       setMessage("Google account disconnected. SAGA removed its stored connection tokens; existing Spaces and memberships remain in Google Chat.");
     } catch (e) { setError(e instanceof Error ? e.message : "Could not disconnect Google."); }
     finally { setBusy(false); }
