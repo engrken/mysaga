@@ -65,7 +65,6 @@ export default function GoogleChatClassInbox({ role, academicYear, term, periodR
   const [error, setError] = useState("");
   const [mobileThreadOpen, setMobileThreadOpen] = useState(false);
   const [spaceToolsOpen, setSpaceToolsOpen] = useState(false);
-  const manageSpaceTriggerRef = useRef<HTMLButtonElement | null>(null);
   const spaceToolsDialogRef = useRef<HTMLElement | null>(null);
   const spaceToolsCloseButtonRef = useRef<HTMLButtonElement | null>(null);
   const activeSubjectIdRef = useRef("");
@@ -143,7 +142,7 @@ export default function GoogleChatClassInbox({ role, academicYear, term, periodR
   useEffect(() => {
     if (!spaceToolsOpen) return;
     const previousBodyOverflow = document.body.style.overflow;
-    const returnFocusTarget = manageSpaceTriggerRef.current;
+    const returnFocusTarget = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     document.body.style.overflow = "hidden";
     spaceToolsCloseButtonRef.current?.focus();
 
