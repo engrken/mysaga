@@ -283,7 +283,7 @@ test("Live Quiz PostgreSQL multi-device, tenant, idempotency, and concurrency in
       assert.equal(session.rows[0].eventSequence, 40);
 
       const participantTotals = await pool.query(
-        'SELECT COUNT(*)::int AS "answers", SUM("gamePoints")::int AS "points" FROM "LmsLiveQuizParticipant" WHERE "sessionId" = $1',
+        'SELECT SUM("answerCount")::int AS "answers", SUM("gamePoints")::int AS "points" FROM "LmsLiveQuizParticipant" WHERE "sessionId" = $1',
         [sessionA]
       );
       assert.equal(participantTotals.rows[0].answers, 20);
