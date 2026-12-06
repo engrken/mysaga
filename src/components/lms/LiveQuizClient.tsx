@@ -445,6 +445,8 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
             setReceipt(result.receipt);
             setAnswerState(result.receipt.status === "LATE_REJECTED" ? "rejected" : "confirmed");
             setMessage(eventText(result.receipt.status));
+          } else {
+            setAnswerState("idle");
           }
         } catch (cause) {
           const status = cause && typeof cause === "object" ? (cause as { status?: number }).status : undefined;
@@ -670,10 +672,13 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
           <div className="small text-secondary mb-1">{session.currentQuestion.questionType.replace(/_/g, " ")} · {session.currentQuestion.points} game points</div>
           <h3 className="h5 mb-0">{session.currentQuestion.prompt}</h3>
         </div>
-        {session.currentQuestion.config.media?.kind === "IMAGE" && <img
-          src={session.currentQuestion.config.media.url}
-          alt={session.currentQuestion.config.media.alt ?? "Question image"}
-          className="img-fluid rounded" />}
+        {session.currentQuestion.config.media?.kind === "IMAGE" && <>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={session.currentQuestion.config.media.url}
+            alt={session.currentQuestion.config.media.alt ?? "Question image"} className="img-fluid rounded" />
+        </>}
+        {session.currentQuestion.config.media?.kind === "AUDIO" && <audio controls className="w-100" src={session.currentQuestion.config.media.url}>Your browser does not support audio playback.</audio>}
+        {session.currentQuestion.config.media?.kind === "VIDEO" && <video controls className="w-100 rounded" src={session.currentQuestion.config.media.url}>Your browser does not support video playback.</video>}
         {session.currentQuestion.config.options?.map(option => {
           const checked = Array.isArray(selectedAnswer)
             ? selectedAnswer.includes(option.id)
@@ -685,7 +690,10 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
               disabled={!canAnswer || disabled}
               onChange={() => isMultipleChoice ? toggleMultipleChoice(option.id) : setSelectedAnswer(option.id)} />
             <span className="flex-grow-1">{option.label}</span>
-            {option.imageUrl && <img src={option.imageUrl} alt="" className="rounded" style={{ width: 64, height: 48, objectFit: "cover" }} />}
+            {option.imageUrl && <>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={option.imageUrl} alt="" width={64} height={48} className="rounded" style={{ objectFit: "cover" }} />
+            </>}
           </label>;
         })}
         {canAnswer && <button type="button" className="btn btn-primary" disabled={disabled || selectedAnswer === null ||
@@ -693,6 +701,7 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
           {answerState === "sending" ? "Sending…" : "Submit answer"}
         </button>}
         {answerState === "queued" && <p className="alert alert-warning small mb-0" role="status">Saved on this device — waiting to sync. It is not yet confirmed by SAGA.</p>}
+        {answerState === "sending" && <p className="alert alert-info small mb-0" role="status">Sending your saved answer to SAGA…</p>}
         {receipt && <div className={`alert ${receipt.status === "LATE_REJECTED" ? "alert-warning" : "alert-success"} small mb-0`} role="status">
           {eventText(receipt.status)} · {receipt.gamePoints} game point(s)
         </div>}
