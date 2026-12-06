@@ -139,7 +139,7 @@ async function resolveContext(request: Request, subjectId: string, write = false
         where: { schoolId_studentId: { schoolId: user.schoolId, studentId: user.id } }
       })
     : null;
-  const studentScopes = new Set((studentConnection?.scopes ?? "").split(/\\s+/).filter(Boolean));
+  const studentScopes = new Set((studentConnection?.scopes ?? "").split(/\s+/).filter(Boolean));
   const studentChatConnected = Boolean(
     studentConnection &&
     studentScopes.has(CHAT_MESSAGES_SCOPE) &&
