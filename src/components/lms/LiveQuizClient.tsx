@@ -562,6 +562,7 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
   const [clockNow, setClockNow] = useState(0);
   const [serverOffsetMs, setServerOffsetMs] = useState(0);
   const [joining, setJoining] = useState(false);
+  const [leaving, setLeaving] = useState(false);
   const sequenceRef = useRef(0);
   const pollingRef = useRef(false);
   const syncingRef = useRef(false);
@@ -831,7 +832,25 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
     }
   };
 
-  const leavePanel = () => {
+  const leavePanel = async () => {
+    if (leaving) return;
+    const activeSessionId = session?.id;
+    setLeaving(true);
+    if (activeSessionId && navigator.onLine) {
+      try {
+        await requestJson<{ left: boolean }>(
+          `/api/lms/live-quiz/sessions/${encodeURIComponent(activeSessionId)}/leave`,
+          { method: "POST", body: JSON.stringify({}) }
+        );
+      } catch (cause) {
+        setMessage(cause instanceof Error
+          ? `The player panel will close, but SAGA could not confirm the leave: ${cause.message}`
+          : "The player panel will close, but SAGA could not confirm the leave. Presence will expire automatically.");
+      }
+    } else if (activeSessionId) {
+      setMessage("The player panel was closed while offline. SAGA will mark this connection stale after 45 seconds.");
+    }
+
     setSession(null);
     setLeaderboard([]);
     setSelfRank(null);
@@ -839,9 +858,9 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
     setSelectedAnswer(null);
     setReceipt(null);
     setAnswerState("idle");
-    setMessage("");
     setJoinCode("");
     sequenceRef.current = 0;
+    setLeaving(false);
   };
 
   const isMultipleChoice = session?.currentQuestion?.questionType === "MULTIPLE_CHOICE";
@@ -940,7 +959,7 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
       {(session.status === "COMPLETED" || session.status === "CANCELLED") && <p className="alert alert-secondary small mb-0">This Live Quiz session has ended.</p>}
       <div className="d-flex flex-wrap justify-content-between align-items-center gap-2">
         <small className="text-secondary">Connection recovery uses saved answers and event replay. The teacher’s server timer decides whether a retry is on time.</small>
-        <button type="button" className="btn btn-sm btn-outline-secondary" onClick={leavePanel}>Close player panel</button>
+        <button type="button" className="btn btn-sm btn-outline-secondary" disabled={leaving} onClick={() => void leavePanel()}>{leaving ? "Leaving…" : "Leave session"}</button>
       </div>
     </>}
 
