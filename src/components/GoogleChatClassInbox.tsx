@@ -3,6 +3,7 @@
 import { createPortal } from "react-dom";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { isSameAcademicPeriod } from "@/lib/academic-period";
+import FeedbackDialog, { type FeedbackVariant } from "./FeedbackDialog";
 import GoogleChatControls from "./GoogleChatControls";
 import GoogleChatMessages from "./GoogleChatMessages";
 
@@ -58,6 +59,7 @@ export default function GoogleChatClassInbox({ role, academicYear, term, periodR
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [feedback, setFeedback] = useState<{ variant: FeedbackVariant; title: string; message: string } | null>(null);
   const [mobileThreadOpen, setMobileThreadOpen] = useState(false);
   const [spaceToolsOpen, setSpaceToolsOpen] = useState(false);
   const spaceToolsDialogRef = useRef<HTMLElement | null>(null);
@@ -91,7 +93,11 @@ export default function GoogleChatClassInbox({ role, academicYear, term, periodR
     const controller = new AbortController();
     const start = window.setTimeout(() => {
       void loadClasses(controller.signal, true).catch(reason => {
-        if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : "Could not load your class Google Chat Spaces.");
+        if (!controller.signal.aborted) {
+          const message = reason instanceof Error ? reason.message : "Could not load your class Google Chat Spaces.";
+          setError(message);
+          setFeedback({ variant: "error", title: "Could not load Class Chats", message });
+        }
       }).finally(() => {
         if (!controller.signal.aborted) setLoading(false);
       });
@@ -271,7 +277,11 @@ export default function GoogleChatClassInbox({ role, academicYear, term, periodR
             </header>
             <div className="class-chat-tools-dialog-content">
               <GoogleChatControls key={activeClass.subjectId} subjectId={activeClass.subjectId} onSpaceChanged={() => {
-                void loadClasses().catch(reason => setError(reason instanceof Error ? reason.message : "Could not refresh class Spaces."));
+                void loadClasses().catch(reason => {
+                  const message = reason instanceof Error ? reason.message : "Could not refresh class Spaces.";
+                  setError(message);
+                  setFeedback({ variant: "error", title: "Could not refresh Class Chats", message });
+                });
               }}/>
             </div>
           </section>
@@ -279,5 +289,12 @@ export default function GoogleChatClassInbox({ role, academicYear, term, periodR
         document.body
       )}
     </main>
+    <FeedbackDialog
+      open={Boolean(feedback)}
+      variant={feedback?.variant ?? "error"}
+      title={feedback?.title ?? "Class Chats"}
+      message={feedback?.message ?? ""}
+      onClose={() => setFeedback(null)}
+    />
   </div>;
 }
