@@ -42,8 +42,9 @@ export function isAllowedClassChatMimeType(value: string | null | undefined): va
 
 export function resolveClassChatMimeType(fileName: string, contentType: string | null | undefined): string | null {
   const normalized = contentType?.trim().toLowerCase() || "";
-  if (isAllowedClassChatMimeType(normalized)) return normalized;
-  if (normalized && normalized !== "application/octet-stream") return null;
   const extension = fileName.toLowerCase().match(/\.[a-z0-9]+$/)?.[0] ?? "";
-  return extensionMimeTypes[extension] ?? null;
+  const expectedType = extensionMimeTypes[extension];
+  if (!expectedType) return null;
+  if (normalized && normalized !== "application/octet-stream" && normalized !== expectedType) return null;
+  return expectedType;
 }
