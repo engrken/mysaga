@@ -65,7 +65,6 @@ export default function GoogleChatClassInbox({ role, academicYear, term, periodR
   const [error, setError] = useState("");
   const [mobileThreadOpen, setMobileThreadOpen] = useState(false);
   const [spaceToolsOpen, setSpaceToolsOpen] = useState(false);
-  const [lastClassSync, setLastClassSync] = useState<Date | null>(null);
   const manageSpaceTriggerRef = useRef<HTMLButtonElement | null>(null);
   const spaceToolsDialogRef = useRef<HTMLElement | null>(null);
   const spaceToolsCloseButtonRef = useRef<HTMLButtonElement | null>(null);
@@ -90,7 +89,6 @@ export default function GoogleChatClassInbox({ role, academicYear, term, periodR
       : items[0]?.subjectId ?? "";
     activeSubjectIdRef.current = nextId;
     setActiveSubjectId(nextId);
-    setLastClassSync(new Date());
     setError("");
   }, [academicYear, term]);
 
@@ -190,8 +188,6 @@ export default function GoogleChatClassInbox({ role, academicYear, term, periodR
     setMobileThreadOpen(true);
   }
 
-  const linkedCount = classes.filter(item => item.spaceLinked).length;
-
   return <div className="class-chats-messenger google-chat-only-inbox">
     <aside className={"class-chat-sidebar" + (mobileThreadOpen ? " mobile-hidden" : "")} aria-label="Class Google Chat inbox">
       <div className="class-chat-sidebar-top">
@@ -212,6 +208,7 @@ export default function GoogleChatClassInbox({ role, academicYear, term, periodR
       {!loading && classes.length === 0 && <div className="class-chat-list-empty">
         No classes found for {academicYear} · {term}.
       </div>}
+      {error && <div className="google-chat-inbox-error" role="alert">{error}</div>}
       <nav className="class-chat-space-list" aria-label="Select a class Space">
         {visibleClasses.map(item => <button
           type="button"
