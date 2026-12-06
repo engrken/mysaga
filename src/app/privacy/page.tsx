@@ -32,7 +32,7 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
           <p className="legal-eyebrow">SAGA PORTAL <span aria-hidden="true">·</span> PRIVACY &amp; DATA PROTECTION</p>
           <h1 className="legal-title">Privacy Notice</h1>
           <p className="privacy-updated legal-meta">
-            Effective December 6, 2026 · Version 2.8
+            Effective December 6, 2026 · Version 2.9
             {school ? ` · ${school.name} workspace` : ""}
           </p>
 
@@ -109,15 +109,30 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
             publication and submission status, and related audit history.
           </li>
           <li>
-            <strong>Activities and submissions:</strong> quiz answers and attempts,
-            assignment text, uploaded file names and metadata, resource links,
-            submitted work, teacher feedback, marks, and timestamps.
+            <strong>Activities and submissions:</strong> lesson and resource
+            progress, quiz answers and attempts, assignment text, uploaded file names
+            and metadata, external resource links, submitted work, teacher feedback,
+            marks, and related timestamps.
+          </li>
+          <li>
+            <strong>Announcements and school administration:</strong> SAGA class
+            announcement text, publication and expiry settings, pin status, and
+            student read timestamps; school profile and contact settings; student
+            directory requests and roster changes; school invitations; and, where
+            platform billing is used, invoice and manually recorded payment details
+            such as amount, currency, method, reference, date, and administrative
+            notes.
           </li>
           <li>
             <strong>Account communications:</strong> email verification codes,
             invitations, password-reset and email-change requests, and service or
             billing notifications. Authentication codes and reset tokens are handled
             for the limited purpose of verifying or securing an account.
+          </li>
+          <li>
+            <strong>Profile and school imagery:</strong> profile photographs and
+            school or department logos uploaded by authorized users, together with
+            their private storage identifiers and file metadata.
           </li>
           <li>
             <strong>Security and technical information:</strong> session and
@@ -173,8 +188,10 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
         <ul>
           <li>create and verify teacher and student accounts, authenticate users, and manage access;</li>
           <li>match students to the correct school directory, class, and enrollment;</li>
-          <li>record attendance, assessments, submissions, scores, grade calculations, and teacher feedback;</li>
-          <li>show students the class content and results that their school or teacher makes available to them;</li>
+          <li>record attendance, assessments, quiz attempts, lesson progress, submissions, scores, grade calculations, and teacher feedback;</li>
+          <li>create, publish, schedule, pin, expire, archive, and display class announcements, including student read status;</li>
+          <li>show students the class content and academic results that their school or teacher makes available to them;</li>
+          <li>administer school workspaces, student directories, invitations, platform invoices, and manually recorded payments;</li>
           <li>send verification, invitation, account-recovery, and necessary service emails;</li>
           <li>operate optional class integrations requested by a teacher, including managing linked Google Chat class Spaces and memberships, displaying the linked Space's messages and reactions to authorized class users, sending and managing teacher-authored Google Chat text messages, and handling Google Drive Learning uploads;</li>
           <li>maintain system security, investigate suspected misuse, troubleshoot errors, and keep appropriate audit records; and</li>
@@ -303,7 +320,7 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
           content and membership activity under its own terms and privacy notices.
         </p>
 
-        <h2>5. Assignments, uploaded files, and Google Drive links</h2>
+        <h2>5. Learning files, profile images, Google Drive, and external links</h2>
         <p>
           Teachers and students may separately connect Google Drive from their respective
           Learning or assignment workspaces. Each teacher or student has an independent
@@ -312,28 +329,43 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
           Google Chat authorization and credentials remain separate.
         </p>
         <p>
-          Files up to 3 MB use private Cloudflare R2 storage. Larger files of any file
-          type are uploaded directly to the connected user&apos;s own Google Drive, subject
-          to Google&apos;s 5 TB per-file limit, available storage, and account upload quotas.
-          SAGA verifies that the file was created for the signed-in teacher/class or
-          student/assignment, stores the file identifier, share URL, and basic metadata,
-          then automatically creates an <strong>Anyone with the link · Viewer</strong>
-          permission. Anyone who obtains that URL can view or download the file without
-          signing in, not just the class members. Students and teachers may also add
-          HTTPS share/download links from supported external storage services without
-          uploading a local copy.
+          Supported Learning class materials and student assignment submissions up to
+          3 MB are uploaded to private Cloudflare R2 storage and retrieved through
+          authenticated class, teacher, or submission access checks. Files larger than
+          3 MB are uploaded to the connected teacher&apos;s or student&apos;s own Google Drive
+          through a separate <code>drive.file</code> connection, subject to Google Drive
+          storage, account quotas, and provider limits. SAGA verifies the file metadata
+          and its relationship to the relevant class or assignment before attaching it
+          to the record.
         </p>
         <p>
-          The <code>drive.file</code> grant is limited to files created through the SAGA
-          upload workflow; it does not list or read unrelated files in the user&apos;s Drive.
-          SAGA encrypts Drive tokens before storage. Anyone-with-the-link sharing makes
-          uploaded files accessible to people beyond the class if a URL is forwarded,
-          and a school or organization policy may block public links. Do not upload
-          confidential or restricted materials through this public-link workflow.
-          Removing an attachment or disconnecting Drive does not delete the original
-          Drive file or revoke its public permission; the person who connected that
-          Drive account remains responsible for reviewing and removing sharing
-          permissions directly in Google Drive when appropriate.
+          Profile images and school or department logos are stored as private Vercel
+          Blob objects. Older activity materials that were uploaded through an earlier
+          Vercel Blob workflow may still be served through authenticated access routes
+          while referenced by existing records. Earlier SAGA-native class-chat
+          attachments may remain in private Cloudflare R2 storage as described above.
+        </p>
+        <p>
+          For Google Drive uploads, SAGA creates an
+          <strong>Anyone with the link · Viewer</strong> permission so an intended class
+          recipient can open the file. Anyone who obtains that URL may be able to view
+          or download it without signing in; access is not restricted to enrolled class
+          members. A school or Google Workspace administrator may prevent this
+          permission from being created. Do not upload confidential or restricted
+          materials through this public-link workflow. Teachers and students may also
+          add HTTPS share or download links from supported external storage services
+          without uploading a local copy.
+        </p>
+        <p>
+          The <code>drive.file</code> grant is scoped to files created or opened through
+          the SAGA Drive integration; it does not provide SAGA with general access to
+          unrelated files in the user&apos;s Drive. SAGA encrypts stored Drive tokens.
+          Anyone-with-the-link sharing can make an uploaded file accessible beyond the
+          class if its URL is forwarded, and a school or Workspace policy may block
+          public links. Removing an attachment from a SAGA record or disconnecting
+          Drive does not delete the original Drive file or automatically revoke its
+          sharing permission. The account owner must review and manage those controls
+          in Google Drive.
         </p>
 
         <p>
@@ -349,15 +381,15 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
           make sure their teacher can access the link.
         </p>
         <p>
-          <strong>SAGA Class Chats.</strong> The portal also provides its own class
-          conversation feature, separate from Google Chat. Native class messages,
-          authors, timestamps, and read receipts are stored in SAGA&apos;s database
-          and are available only to the assigned teacher and students enrolled in
-          the same school and class. A class-chat message may include one attachment
-          of up to 5 MB. These attachments use private Cloudflare R2 storage and are
-          served only after the requester passes the same class-membership check;
-          download links are short-lived. This class-chat content is not copied to
-          Google Chat.
+          <strong>Historical SAGA-native class conversations.</strong> The current
+          Class Chats interface uses the linked Google Chat Space as its only
+          conversation source. Message records, read receipts, and private
+          attachments created by the older SAGA-native conversation feature may
+          remain in SAGA&apos;s database and file storage under the applicable school
+          retention arrangements. Those historical records are separate from the
+          current Google Chat feed, are not synchronized with Google Chat, and are
+          not automatically migrated or deleted by the interface change. The current
+          Class Chats composer does not upload new SAGA-native chat attachments.
         </p>
 
         <h2>6. Who may receive or access information</h2>
@@ -373,10 +405,12 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
           </li>
           <li>
             <strong>Hosting, database, and file-storage providers:</strong> Vercel
-            hosts and serves the application, Neon hosts the PostgreSQL database,
-            and Cloudflare R2 stores private uploaded files and class-chat
-            attachments. These providers process technical information or stored
-            records as needed to operate their services for SAGA.
+            hosts and serves the application and provides private Blob storage for
+            profile images, school logos, and legacy activity files; Neon hosts the
+            PostgreSQL database; and Cloudflare R2 stores private Learning materials,
+            assignment submissions, and historical SAGA-native chat attachments.
+            These providers process technical information or stored records as needed
+            to operate their services for SAGA.
           </li>
           <li>
             <strong>Google services:</strong> Google processes identity and
@@ -407,9 +441,10 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
           </li>
           <li>
             <strong>Advertising providers:</strong> SAGA integrates Google AdSense.
-            The script is currently loaded by the shared site layout across SAGA
-            pages, while the visible AdSense unit is placed on the public marketing
-            landing page when an ad slot is configured. An ad-script request may
+            The script is loaded by the shared site layout across SAGA pages. Visible
+            AdSense placements may appear on the public landing page and in the
+            authenticated Portal when their respective ad slots are configured. An
+            ad-script request may
             disclose the page URL, IP address, browser/device information, and
             cookie or advertising identifiers to Google. Google and its advertising
             partners may use cookies or similar technologies for ad delivery,
@@ -518,11 +553,15 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
         <h2>8. How long information is kept</h2>
         <p>
           SAGA Portal does not apply one universal retention period to every school
-          record. The school should set retention and disposal rules based on its
-          educational purpose, records policies, and legal obligations. Records may
-          remain while the school workspace and account are active or while they are
-          needed for class administration, grade verification, security, dispute
-          handling, or legal compliance.
+          record, and the application does not impose a single automatic deletion
+          date across all categories. Schools should set and document retention and
+          disposal rules based on educational purposes, their records policies, and
+          legal obligations. Account, directory, class, attendance, grade, lesson,
+          quiz, submission, announcement, invoice, payment, and audit records may
+          remain while the workspace is active or while they are needed for class
+          administration, grade verification, security, dispute handling, legitimate
+          service administration, or legal compliance. Some temporary verification,
+          invitation, session, and recovery items expire under their own workflows.
         </p>
         <p>
           When a school authorizes deletion, the operator will handle eligible
@@ -548,9 +587,10 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
           The Google AdSense script is included by the shared site layout, including
           pages where no ad unit is displayed. Google may therefore receive an
           ad-script request containing the current page URL, IP address, browser or
-          device details, and cookie or advertising identifiers. The visible AdSense
-          placement is on the public marketing landing page when its slot is
-          configured. Google and its advertising partners may read or set cookies
+          device details, and cookie or advertising identifiers. Visible AdSense
+          placements may appear on the public landing page and in the authenticated
+          Portal when the relevant slots are configured. Google and its advertising
+          partners may read or set cookies
           and use similar technologies for ad delivery, frequency capping,
           measurement, fraud prevention, and personalization where enabled by
           account, regional, and user settings. You can manage personalized ads in
