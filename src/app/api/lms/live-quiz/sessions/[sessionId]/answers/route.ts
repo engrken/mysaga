@@ -248,19 +248,14 @@ export async function POST(
       if (answerStatus !== "LATE_REJECTED") {
         isCorrect = grade.isCorrect;
         const settings = toRecord(session.settingsSnapshot);
-        const configuredQuestionSeconds = Number(settings.questionSeconds ?? 20);
-        const questionSeconds = Number.isInteger(configuredQuestionSeconds)
-          ? Math.max(5, Math.min(300, configuredQuestionSeconds))
-          : 20;
         const effectiveOpenedAt = new Date(serverReceivedAt.getTime() - timeline.activeElapsedMs);
-        const effectiveDeadline = new Date(effectiveOpenedAt.getTime() + questionSeconds * 1000);
         const score = calculateLiveQuizGameScore({
           isCorrect,
           basePoints: Math.max(1, Math.min(10_000, Math.round(question.points))),
           answerStatus,
           serverReceivedAt,
           questionOpenedAt: effectiveOpenedAt,
-          questionDeadlineAt: effectiveDeadline,
+          questionDeadlineAt: timeline.deadlineAt,
           speedBonusEnabled: settings.speedBonusEnabled === true,
           maxSpeedBonusPoints: Number.isSafeInteger(settings.maxSpeedBonusPoints)
             ? Number(settings.maxSpeedBonusPoints)
@@ -327,7 +322,7 @@ export async function POST(
           sequence: answerReceiptSequence,
           eventType: "ANSWER_COUNT",
           payload: jsonValue({
-            questionIndex: session.currentQuestionIndex,
+            questionIndex,
             acceptedCount
           })
         }
