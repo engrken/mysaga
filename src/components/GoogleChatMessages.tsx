@@ -704,10 +704,10 @@ export default function GoogleChatMessages({
         maxLength={4000}
         placeholder="Write a message…"
         aria-label="Write a message to this Google Chat Space"
-        disabled={busy || syncState === "reconnecting"}
+        disabled={busy || syncState !== "live"}
       />
       {spaceUri && <a className="google-chat-composer-tool" href={spaceUri} target="_blank" rel="noopener noreferrer" aria-label="Open Google Chat to attach files or record media" title="Attach files or record media in Google Chat"><ChatIcon name="attachment"/></a>}
-      <button type="submit" className="google-chat-send-button" disabled={busy || !draft.trim()} aria-label="Send message" title="Send message">
+      <button type="submit" className="google-chat-send-button" disabled={busy || syncState !== "live" || !draft.trim()} aria-label="Send message" title="Send message">
         <ChatIcon name="send" size={18}/>
       </button>
     </form> : <div className="google-chat-student-composer">
