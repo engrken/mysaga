@@ -55,7 +55,9 @@ test("public demo simulates Google Chat and Class Chats without live integration
   const sandbox = read("src/components/DemoClassChats.tsx");
   const entry = read("src/components/ActualDemoEntry.tsx");
   assert.match(portal, /isDemo=\{user\.isDemo\}/);
-  assert.match(portal, /DemoGoogleChatControls/);
+  assert.doesNotMatch(portal, /DemoGoogleChatControls/);
+  assert.match(sandbox, /Manage sample Google Chat Space/);
+  assert.match(sandbox, /DemoGoogleChatControls/);
   assert.match(hub, /isDemo \? <DemoClassChatsHub/);
   assert.match(sandbox, /sessionStorage/);
   assert.match(sandbox, /Create sample Space/);
