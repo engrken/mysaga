@@ -102,13 +102,13 @@ export async function POST(request: Request) {
       if (!session) return null;
 
       const activity = session.quiz.activity;
-      const module = activity.module;
-      const subject = module.subject;
+      const courseModule = activity.module;
+      const subject = courseModule.subject;
       const now = new Date();
       if (subject.schoolId !== student.schoolId ||
           activity.type !== "QUIZ" ||
           !activity.isPublished ||
-          !module.isPublished ||
+          !courseModule.isPublished ||
           (activity.availableAt && activity.availableAt > now) ||
           (activity.dueAt && activity.dueAt <= now) ||
           (!activity.practice && subject.gradeStatus !== "DRAFT")) {
