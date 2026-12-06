@@ -8,7 +8,7 @@ export default async function TermsOfServicePage({ searchParams }: { searchParam
     <Link href="/" className="privacy-back">← Back to SAGA Portal</Link>
     <p className="eyebrow text-primary mt-4">SAGA PORTAL</p>
     <h1>Terms of Service</h1>
-    <p className="privacy-updated">Effective November 12, 2026 · Version 2026-11-12{school ? ` · ${school.name} workspace` : ""}</p>
+    <p className="privacy-updated">Effective December 6, 2026 · Version 2026-12-06{school ? ` · ${school.name} workspace` : ""}</p>
     <div className="alert alert-primary small">Please read these terms before creating an account. Your acceptance is recorded with your account. The Privacy Notice is provided separately and explains personal information handling.</div>
 
     <h2>1. Agreement and scope</h2>
@@ -25,6 +25,11 @@ export default async function TermsOfServicePage({ searchParams }: { searchParam
 
     <h2>4. Acceptable use</h2>
     <p>You agree not to misuse the service, bypass access controls, submit false information, upload malicious content, interfere with its operation, or use it to violate another person’s rights or applicable policies. Do not use the portal to publish student records publicly or for unrelated commercial purposes.</p>
+
+    <h3>Google Workspace and Google Chat integration</h3>
+    <p>Embedded Google Chat features in SAGA Portal operate through Google Workspace APIs. When an authorized teacher connects a Google account and links a Google Chat Space to a class, the integration may display Space details and, when the read-only message feature is enabled and separately authorized, retrieve messages from that linked Space through the Google Chat API. Message access is limited to displaying past class messages, announcements, and active discussions within the SAGA Portal class workspace; it is not permission to use those messages for unrelated purposes.</p>
+    <p>Use of the embedded Google Chat integration must comply with Google's applicable <a href="https://workspace.google.com/terms/use_policy/" target="_blank" rel="noreferrer">Acceptable Use Policy</a> and, for Filamer Christian University workspaces, Filamer Christian University's academic integrity guidelines. Users must also follow the rules and academic policies of their participating school and may not use the integration to disclose student or class information to people who are not authorized to receive it.</p>
+    <p><strong>Disconnecting and revoking Google access.</strong> A user may disconnect the Google integration from its controls in SAGA Portal and may revoke SAGA Portal's Google account access at any time through <a href="https://myaccount.google.com/permissions" target="_blank" rel="noreferrer">Google Account Security Settings</a>. Revocation prevents future Google API access after Google applies the change. It does not delete messages or Spaces in Google Chat, remove existing Google Chat memberships, or automatically delete SAGA records needed to administer the class integration; those items may require separate action in Google Chat or SAGA Portal.</p>
 
     <h2>5. Information and privacy</h2>
     <p>Use of the service may involve account details and education records needed to provide its functions. The <Link href={schoolId ? `/privacy?schoolId=${encodeURIComponent(schoolId)}` : "/privacy"}>Privacy Notice</Link> describes the information handled for a school workspace and how to direct questions or requests. School users must follow their school’s privacy instructions when handling student information.</p>
