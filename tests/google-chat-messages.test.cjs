@@ -53,7 +53,7 @@ test("Google Chat teacher can create text messages and manage own message text",
   assert.match(component, /Save changes/);
   assert.match(component, /Delete/);
   assert.match(component, /editingName/);
-  assert.ok(component.includes('message.canManage && role === "TEACHER" && <div className="google-chat-message-actions">'));
+  assert.ok(component.includes('message.canManage && role === "TEACHER" && !message.optimistic && <div className="google-chat-message-actions">'));
   assert.ok(component.includes("message.text && <button type=\"button\""));
   assert.ok(component.includes("deleteMessage(message)"));
 });
