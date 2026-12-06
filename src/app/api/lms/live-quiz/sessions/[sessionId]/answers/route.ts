@@ -5,7 +5,7 @@ import { checkAuthThrottle } from "@/lib/rate-limit";
 import { prisma } from "@/lib/prisma";
 import { activityEnrollmentIdentity } from "@/lib/class-activities";
 import { isLiveQuizRuntimeEnabled } from "@/lib/live-quiz/feature-flags";
-import { classifyLiveQuizAnswerReceipt } from "@/lib/live-quiz/session-state";
+import { classifyLiveQuizAnswerReceipt, resolveLiveQuizAnswerTimeline } from "@/lib/live-quiz/session-state";
 import { calculateLiveQuizGameScore } from "@/lib/live-quiz/scoring";
 import {
   gradeLmsQuestion,
@@ -188,32 +188,50 @@ export async function POST(
         return { failure: "An answer for this question was already received. Re-sync the saved receipt instead of creating another answer.", status: 409 as const };
       }
 
-      if (session.status !== "IN_PROGRESS" ||
-          session.currentQuestionIndex < 0 ||
-          !session.currentQuestionStartedAt) {
+      if (session.status === "WAITING" || session.status === "CANCELLED" ||
+          session.currentQuestionIndex < 0) {
         return { failure: "The Live Quiz is not accepting answers right now.", status: 409 as const };
       }
 
       const questions = parseQuestions(session.questionSnapshot);
-      const question = questions[session.currentQuestionIndex];
-      if (!question || question.id !== parsed.data.questionKey) {
-        return { failure: "This question is no longer open. Sync the latest session state.", status: 409 as const };
+      const questionIndex = questions.findIndex(item => item.id === parsed.data.questionKey);
+      if (questionIndex < 0 || questionIndex > session.currentQuestionIndex) {
+        return { failure: "This question is not part of the active Live Quiz session.", status: 409 as const };
       }
+      const question = questions[questionIndex];
       validateQuizQuestion(question);
 
-      if (!session.currentQuestionEndsAt) {
-        return { failure: "The current question timer is unavailable. Ask the host to resynchronize the session.", status: 409 as const };
+      // The host may advance while this request waits for the session lock.
+      // Reconstruct whether the answer arrived before the actual close time.
+      const timelineEvents = await tx.lmsLiveQuizEvent.findMany({
+        where: {
+          sessionId: session.id,
+          eventType: {
+            in: ["QUESTION_OPENED", "SESSION_PAUSED", "SESSION_RESUMED", "QUESTION_CLOSED", "SESSION_COMPLETED"]
+          }
+        },
+        orderBy: { sequence: "asc" },
+        select: { eventType: true, sequence: true, payload: true }
+      });
+      const timeline = resolveLiveQuizAnswerTimeline({
+        questionKey: question.id,
+        serverReceivedAt,
+        events: timelineEvents
+      });
+      if (!timeline.deadlineAt) {
+        return { failure: "The question timing history is unavailable. Ask the host to resynchronize the session.", status: 409 as const };
       }
 
-      const answerStatus = classifyLiveQuizAnswerReceipt({
-        sessionStatus: session.status,
-        serverReceivedAt,
-        deadlineAt: session.currentQuestionEndsAt,
-        gracePeriodSeconds: session.gracePeriodSeconds
-      });
-      if (answerStatus === "SESSION_NOT_ACTIVE") {
-        return { failure: "The answer arrived outside an active question.", status: 409 as const };
-      }
+      const answerStatus = timeline.isOpenAtReceipt
+        ? classifyLiveQuizAnswerReceipt({
+            // Timeline replay decides whether the question was open at receipt time,
+            // independent of the session's state when this transaction acquired its lock.
+            sessionStatus: "IN_PROGRESS",
+            serverReceivedAt,
+            deadlineAt: timeline.deadlineAt,
+            gracePeriodSeconds: session.gracePeriodSeconds
+          })
+        : "LATE_REJECTED";
 
       // Validate the submitted answer shape even when it is late; late payloads
       // are still stored as audit receipts and must not become an arbitrary JSON sink.
@@ -228,17 +246,19 @@ export async function POST(
       if (answerStatus !== "LATE_REJECTED") {
         isCorrect = grade.isCorrect;
         const settings = toRecord(session.settingsSnapshot);
-        const activeElapsedMs = Number(settings.activeElapsedMs ?? 0);
-        const effectiveOpenedAt = new Date(
-          session.currentQuestionStartedAt.getTime() - (Number.isFinite(activeElapsedMs) ? Math.max(0, activeElapsedMs) : 0)
-        );
+        const configuredQuestionSeconds = Number(settings.questionSeconds ?? 20);
+        const questionSeconds = Number.isInteger(configuredQuestionSeconds)
+          ? Math.max(5, Math.min(300, configuredQuestionSeconds))
+          : 20;
+        const effectiveOpenedAt = new Date(serverReceivedAt.getTime() - timeline.activeElapsedMs);
+        const effectiveDeadline = new Date(effectiveOpenedAt.getTime() + questionSeconds * 1000);
         const score = calculateLiveQuizGameScore({
           isCorrect,
           basePoints: Math.max(1, Math.min(10_000, Math.round(question.points))),
           answerStatus,
           serverReceivedAt,
           questionOpenedAt: effectiveOpenedAt,
-          questionDeadlineAt: session.currentQuestionEndsAt,
+          questionDeadlineAt: effectiveDeadline,
           speedBonusEnabled: settings.speedBonusEnabled === true,
           maxSpeedBonusPoints: Number.isSafeInteger(settings.maxSpeedBonusPoints)
             ? Number(settings.maxSpeedBonusPoints)
