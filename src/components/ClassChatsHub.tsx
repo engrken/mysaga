@@ -112,6 +112,10 @@ function LiveClassChatsHub({ role, academicYear, term, periodReady }: { role: "T
     if (data.currentUser) setCurrentUser(data.currentUser);
   }, []);
 
+  const refreshClassSpaces = useCallback(() => {
+    void loadClasses().catch(reason => setError(reason instanceof Error ? reason.message : "Could not refresh your class spaces."));
+  }, [loadClasses]);
+
   useEffect(() => {
     if (!periodReady) return;
     const controller = new AbortController();
@@ -334,9 +338,7 @@ function LiveClassChatsHub({ role, academicYear, term, periodReady }: { role: "T
               <div><strong>Google Chat Space management</strong><span>Manage the external Space and synchronize this class roster</span></div>
               <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => setSpaceToolsOpen(false)}>Close</button>
             </div>
-            <GoogleChatControls key={activeClass.subjectId} subjectId={activeClass.subjectId} onSpaceChanged={() => {
-              void loadClasses().catch(reason => setError(reason instanceof Error ? reason.message : "Could not refresh your class spaces."));
-            }}/>
+            <GoogleChatControls key={activeClass.subjectId} subjectId={activeClass.subjectId} onSpaceChanged={refreshClassSpaces}/>
           </div>}
 
           <div className="class-chat-thread" aria-live="polite" aria-busy={threadLoading}>
