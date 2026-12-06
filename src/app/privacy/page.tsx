@@ -172,7 +172,9 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
             to send text messages, reply inside an existing Google Chat message thread,
             and edit or delete only messages the student originally sent, including
             their own thread replies; it is not used to manage Spaces, memberships,
-            or reactions. Class Chats checks message events for every linked class
+            or reactions. Native in-SAGA threaded replies are available only when
+            the linked Google Chat Space supports message threading; unthreaded legacy
+            Spaces cannot be converted through the current API. Class Chats checks message events for every linked class
             Space in the selected academic period about every five seconds while
             the inbox is open and the browser tab is visible, even when a class
             conversation is not selected. Google Chat message payloads are processed
