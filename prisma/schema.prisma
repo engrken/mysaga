@@ -93,8 +93,6 @@ model School {
   googleChatSpaces      GoogleChatSpace[]
   googleChatMemberships GoogleChatMembershipSync[]
   announcements         Announcement[]
-  classChatMessages      ClassChatMessage[]
-  classChatReadReceipts  ClassChatReadReceipt[]
 }
 
 model TenantPayment {
@@ -313,6 +311,8 @@ model Subject {
   googleChatSpace GoogleChatSpace?
   googleChatMemberships GoogleChatMembershipSync[]
   announcements         Announcement[]
+  classChatMessages      ClassChatMessage[]
+  classChatReadReceipts  ClassChatReadReceipt[]
   gradeEmailDeliveries  GradeVerificationEmailDelivery[]
 
   @@unique([schoolId, classId])
