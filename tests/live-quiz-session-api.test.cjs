@@ -79,6 +79,9 @@ test("answer receipts are server-timed, idempotent, throttled, and isolated from
   assert.match(route, /checkAuthThrottle/);
   assert.match(route, /serverReceivedAt = new Date\(\)/);
   assert.match(route, /classifyLiveQuizAnswerReceipt/);
+  assert.match(route, /resolveLiveQuizAnswerTimeline/);
+  assert.match(route, /questionIndex > session\.currentQuestionIndex/);
+  assert.match(route, /The host may advance while this request waits for the session lock/);
   assert.match(route, /if \(!session\.currentQuestionEndsAt\)/);
   assert.match(route, /Validate the submitted answer shape even when it is late/);
   assert.match(route, /gradeLmsQuestion\(question, parsed\.data\.answer, 0, false\)/);
@@ -89,6 +92,7 @@ test("answer receipts are server-timed, idempotent, throttled, and isolated from
   assert.match(route, /eventSequence: answer\.eventSequence/);
   assert.match(route, /gradeLmsQuestion/);
   assert.match(route, /calculateLiveQuizGameScore/);
+  assert.match(route, /timeline\.activeElapsedMs/);
   assert.match(route, /answerJson: jsonValue\(parsed\.data\.answer\)/);
   assert.match(route, /eventSequence: true/);
   assert.doesNotMatch(route, /lmsQuizAttempt\.create|lmsQuizResponse\.create|assessment\.update/);
