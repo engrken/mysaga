@@ -135,26 +135,39 @@ async function resolveContext(request: Request, subjectId: string, write = false
   const token = await googleChatAccessToken(connection);
   const spaceName = subject.googleChatSpace.spaceName;
 
-  if (user.role === "STUDENT") {
-    try {
-      const membership = await googleChatRequest<{ state?: string }>(
-        token,
-        spaceName + "/members/" + encodeURIComponent(user.email.toLowerCase())
-      );
-      if (membership.state !== "JOINED") {
-        return { response: reply({
-          error: membership.state === "INVITED"
+  const chatAccountEmail = (user.role === "STUDENT" ? user.email : connection.googleEmail).trim().toLowerCase();
+  let currentGoogleUser = "";
+  try {
+    const membership = await googleChatRequest<{
+      state?: string;
+      member?: { name?: string };
+    }>(
+      token,
+      spaceName + "/members/" + encodeURIComponent(chatAccountEmail)
+    );
+    if (membership.state !== "JOINED") {
+      return { response: reply({
+        error: user.role === "STUDENT"
+          ? membership.state === "INVITED"
             ? "Accept the Google Chat invitation for this class before viewing its Google Chat messages in SAGA."
             : "Your Google account is not an active member of this class Space."
-        }, 403) } as const;
-      }
-    } catch (error) {
-      const status = error && typeof error === "object" && "status" in error ? Number(error.status) : 0;
-      if (status === 404 || status === 403) {
-        return { response: reply({ error: "Your Google account must join the linked class Space before its messages can be shown here." }, 403) } as const;
-      }
-      throw error;
+          : "The connected teacher Google account must be a joined member of the linked Space to load its messages."
+      }, 403) } as const;
     }
+    currentGoogleUser = membership.member?.name ?? "";
+    if (!currentGoogleUser.startsWith("users/")) {
+      return { response: reply({ error: "Google Chat did not return the connected member's identity. Reconnect the teacher's Google account and try again." }, 502) } as const;
+    }
+  } catch (error) {
+    const status = error && typeof error === "object" && "status" in error ? Number(error.status) : 0;
+    if (status === 404 || status === 403) {
+      return { response: reply({
+        error: user.role === "STUDENT"
+          ? "Your Google account must join the linked class Space before its messages can be shown here."
+          : "The connected teacher Google account must join the linked class Space before its messages can be shown here."
+      }, 403) } as const;
+    }
+    throw error;
   }
 
   return {
@@ -162,7 +175,7 @@ async function resolveContext(request: Request, subjectId: string, write = false
     connection,
     token,
     spaceName,
-    currentGoogleUser: "users/" + connection.googleSubject,
+    currentGoogleUser,
     currentGoogleEmail: connection.googleEmail.toLowerCase(),
     space: subject.googleChatSpace
   } as const;
