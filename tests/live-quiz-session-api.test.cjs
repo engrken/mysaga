@@ -60,7 +60,7 @@ test("host lifecycle controls are teacher-owned, runtime-gated, and emit sanitiz
   const route = read("src/app/api/lms/live-quiz/sessions/[sessionId]/control/route.ts");
   assert.match(route, /requireRole\("TEACHER"\)/);
   assert.match(route, /isLiveQuizRuntimeEnabled\(\)/);
-  assert.match(route, /hostTeacherId: teacher\.id/);
+  assert.match(route, /session\.hostTeacherId !== teacher\.id/);
   assert.match(route, /FOR UPDATE/);
   assert.match(route, /SESSION_STARTED/);
   assert.match(route, /SESSION_PAUSED/);
