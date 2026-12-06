@@ -182,7 +182,8 @@ export async function POST(
         await appendEvent("SESSION_RESUMED", {
           resumedAt: now.toISOString(),
           deadlineAt: deadline.toISOString(),
-          remainingMs: boundedRemaining
+          remainingMs: boundedRemaining,
+          question: buildStudentQuestionPayload(question, undefined, false)
         });
         currentQuestion = buildStudentQuestionPayload(question, undefined, false);
       } else if (parsed.data.action === "advance") {
