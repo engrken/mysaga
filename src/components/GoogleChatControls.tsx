@@ -3,7 +3,7 @@ import FeedbackDialog from "./FeedbackDialog";
 
 import { useEffect, useState } from "react";
 
-type Connection = { connected: boolean; connection: { googleEmail: string } | null };
+type Connection = { connected: boolean; connection: { googleEmail: string } | null; messageScopeGranted?: boolean };
 type Space = { spaceName: string; displayName: string; externalUserAllowed: boolean } | null;
 type SpaceOption = { name: string; displayName: string; externalUserAllowed: boolean };
 
@@ -224,7 +224,7 @@ export default function GoogleChatControls({ subjectId, onSpaceChanged }: { subj
           <li><code>chat.spaces.readonly</code> lists available Spaces so you can link an existing class Space.</li>
           <li><code>chat.spaces.create</code> creates a new dedicated Space for this class.</li>
           <li><code>chat.memberships</code> invites enrolled students and removes their class membership when they leave the class.</li>
-          <li><code>chat.messages.create</code> posts announcements that you write. SAGA does not read existing Chat messages.</li>
+          <li><code>chat.messages</code> loads messages, visible card content and reactions from the linked class Space, sends text messages, updates or deletes messages sent by this connected account, and adds, lists or removes reactions made by this account. Google Chat card payloads are displayed read-only in SAGA; editing or creating card content requires a Chat app authentication flow that this user-authorized integration does not use.</li>
         </ul>
       </div>
     </details>
@@ -247,6 +247,8 @@ export default function GoogleChatControls({ subjectId, onSpaceChanged }: { subj
         <button type="button" className="btn btn-outline-danger btn-sm" title="Disconnect the shared Google Chat connection for all your classes." onClick={() => void disconnectGoogleAccount()} disabled={busy}>Disconnect account</button>
       </div>
     </div>}
+
+    {connection?.connected && connection.messageScopeGranted === false && <p className="class-chat-google-notice is-warning">Reconnect this Google account and approve the <code>chat.messages</code> permission to enable the linked Google Chat message feed, message controls, and reactions. Existing Spaces and memberships will be preserved.</p>}
 
     {connection?.connected && <div className="class-chat-google-space-row">
       <div className="class-chat-google-space-summary">
