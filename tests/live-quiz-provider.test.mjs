@@ -1,9 +1,16 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { createUpstashLiveQuizTransport } from "../src/lib/live-quiz/upstash-redis-transport.ts";
 import { createLiveQuizEventStreamResponse } from "../src/lib/live-quiz/event-stream.ts";
 
 const env = { url: "https://test-live-quiz.upstash.io", token: "test-server-token" };
+
+const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
+const source = relative => readFileSync(resolve(root, relative), "utf8");
+
 
 test("Upstash publish sends only a session and sequence hint with server credentials", async () => {
   let captured;
@@ -127,4 +134,28 @@ test("SSE bridge re-reads PostgreSQL on provider hints and tolerates provider fa
   }
   await fallbackReader.cancel();
   assert.equal(sawFallbackSequence, true);
+});
+
+
+test("Live Quiz event writers publish only committed sequence wake-up hints", () => {
+  const creation = source("src/app/api/lms/quizzes/[id]/live-sessions/route.ts");
+  const join = source("src/app/api/lms/live-quiz/join/route.ts");
+  const control = source("src/app/api/lms/live-quiz/sessions/[sessionId]/control/route.ts");
+  const answers = source("src/app/api/lms/live-quiz/sessions/[sessionId]/answers/route.ts");
+  const leave = source("src/app/api/lms/live-quiz/sessions/[sessionId]/leave/route.ts");
+  const heartbeat = source("src/app/api/lms/live-quiz/sessions/[sessionId]/heartbeat/route.ts");
+
+  for (const route of [creation, join, control, answers, leave, heartbeat]) {
+    assert.match(route, /publishLiveQuizWakeup/);
+  }
+  assert.match(creation, /await publishLiveQuizWakeup\(created\.session\.id, 1\)/);
+  assert.match(join, /wakeupSequence: wasDisconnected \? session\.eventSequence \+ 1 : null/);
+  assert.match(join, /publishLiveQuizWakeup\(joined\.session\.id, joined\.session\.wakeupSequence\)/);
+  assert.match(control, /publishLiveQuizWakeup\(result\.session\.id, result\.session\.eventSequence\)/);
+  assert.match(answers, /wakeupSequence: leaderboardEventSequence/);
+  assert.match(answers, /publishLiveQuizWakeup\(sessionId, result\.wakeupSequence\)/);
+  assert.match(leave, /publishLiveQuizWakeup\(sessionId, result\.eventSequence\)/);
+  assert.match(heartbeat, /wakeupSequence: wasDisconnected \? eventSequence : null/);
+  assert.match(heartbeat, /publishLiveQuizWakeup\(sessionId, result\.wakeupSequence\)/);
+  assert.doesNotMatch(heartbeat, /publishLiveQuizWakeup\(sessionId, result\.eventSequence\)/);
 });
