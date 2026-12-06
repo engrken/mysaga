@@ -83,8 +83,21 @@ The current engine and player UI are not yet a complete Kahoot-like product. The
 - A true shared Pub/Sub or database push notification provider for lower-latency event delivery across Vercel instances. The current short-lived SSE bridge detects changes by polling the durable database sequence; it improves client delivery/reconnect behavior but does not remove database polling or provide push fan-out.
 - Automatic finalization/expiry of abandoned sessions. Stale browsers are excluded from the connected count after 45 seconds; their persisted participant rows remain until the student leaves or a future cleanup flow runs.
 - Full leaderboard beyond the first 100 ranked entries in the host view, and richer student leaderboard paging.
-- Multi-device integration tests, concurrent answer tests, race-condition checks, load tests, and accessibility/mobile tests.
+- Authenticated HTTP/API end-to-end tests with real teacher/student authorization and enrollment fixtures; real multi-browser/device testing, load/quota testing, and accessibility/mobile checks. The disposable PostgreSQL suite now covers the foundational persistence constraints and lock/sequence races, but it does not replace those higher-level tests.
 - Optional teacher-reviewed import to an existing assessment item, with correctness-only values and explicit confirmation. No automatic grade import.
+
+## PostgreSQL integration checks
+
+The dedicated GitHub Actions workflow `.github/workflows/live-quiz-postgres-integration.yml` starts a disposable PostgreSQL 16 service named `saga_live_quiz_ci`. It creates only the parent-table primary keys needed by the proposed Live Quiz migration, applies that migration to this throwaway database, and runs `npm run test:live-quiz-postgres`.
+
+The database suite checks:
+- School-scoped session reads and participant/session ownership boundaries
+- Concurrent device joins resolving to one participant per student/session
+- Session-row locking serializing concurrent answer receipts and event sequence increments
+- Same-key retries returning the original receipt, and different-key duplicate answers being rejected
+- Atomic participant counter updates and ordered, cursor-paginated event replay
+
+This is a persistence/concurrency integration suite, not a full authenticated HTTP end-to-end test. It does not connect to Neon, use production credentials, or apply the migration to a shared database. Authenticated route tests, actual multi-browser/device tests, broad load/quota tests, and accessibility/mobile tests remain required.
 
 ## Verification required before release
 
