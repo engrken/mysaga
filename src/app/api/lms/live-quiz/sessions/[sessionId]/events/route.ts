@@ -11,6 +11,122 @@ export const dynamic = "force-dynamic";
 const headers = { "Cache-Control": "private, no-store" };
 const reply = (body: unknown, status = 200) => NextResponse.json(body, { status, headers });
 const error = (message: string, status = 400) => reply({ error: message }, status);
+type RawLiveQuizEvent = {
+  id: string;
+  sequence: number;
+  eventType: string;
+  payload: unknown;
+  createdAt: Date;
+};
+
+const PUBLIC_EVENT_FIELDS: Record<string, readonly string[]> = {
+  SESSION_CREATED: ["questionCount", "createdAt"],
+  SESSION_STARTED: ["questionCount", "startedAt"],
+  QUESTION_OPENED: ["questionIndex", "questionKey", "openedAt", "deadlineAt", "question"],
+  SESSION_PAUSED: ["questionIndex", "questionKey", "pausedAt", "remainingMs"],
+  SESSION_RESUMED: ["questionIndex", "questionKey", "resumedAt", "deadlineAt", "remainingMs", "question"],
+  QUESTION_CLOSED: ["questionIndex", "questionKey", "closedAt", "reason"],
+  SESSION_COMPLETED: ["questionIndex", "questionKey", "completedAt", "questionCount"],
+  SESSION_CANCELLED: ["questionIndex", "questionKey", "cancelledAt", "questionCount"],
+  ANSWER_COUNT: ["questionIndex", "acceptedCount"],
+  LEADERBOARD_UPDATED: ["questionIndex"],
+  PARTICIPANT_JOINED: ["participantCount", "connectedParticipantCount"],
+  PARTICIPANT_RECONNECTED: ["participantCount", "connectedParticipantCount"],
+  PARTICIPANT_LEFT: ["participantCount", "connectedParticipantCount"]
+};
+
+function projectStudentQuestion(value: unknown): Record<string, unknown> | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const question = value as Record<string, unknown>;
+  if (typeof question.id !== "string" || question.id.length > 128 ||
+      typeof question.questionType !== "string" || question.questionType.length > 80 ||
+      typeof question.prompt !== "string" || question.prompt.length > 8_000 ||
+      typeof question.points !== "number" || !Number.isFinite(question.points)) return null;
+
+  const rawConfig = question.config;
+  const config = rawConfig && typeof rawConfig === "object" && !Array.isArray(rawConfig)
+    ? rawConfig as Record<string, unknown>
+    : {};
+  const options = Array.isArray(config.options)
+    ? config.options.flatMap(option => {
+        if (!option || typeof option !== "object" || Array.isArray(option)) return [];
+        const row = option as Record<string, unknown>;
+        if (typeof row.id !== "string" || typeof row.label !== "string") return [];
+        return [{
+          id: row.id.slice(0, 128),
+          label: row.label.slice(0, 800),
+          ...(typeof row.imageUrl === "string" && row.imageUrl.length <= 2_048
+            ? { imageUrl: row.imageUrl }
+            : {})
+        }];
+      }).slice(0, 100)
+    : undefined;
+
+  let media: Record<string, unknown> | undefined;
+  if (config.media && typeof config.media === "object" && !Array.isArray(config.media)) {
+    const rawMedia = config.media as Record<string, unknown>;
+    if (["IMAGE", "AUDIO", "VIDEO"].includes(String(rawMedia.kind)) &&
+        typeof rawMedia.url === "string" && rawMedia.url.length <= 2_048) {
+      media = {
+        kind: rawMedia.kind,
+        url: rawMedia.url,
+        ...(typeof rawMedia.alt === "string" ? { alt: rawMedia.alt.slice(0, 500) } : {})
+      };
+    }
+  }
+
+  return {
+    id: question.id,
+    questionType: question.questionType,
+    prompt: question.prompt,
+    points: question.points,
+    config: {
+      ...(options ? { options } : {}),
+      ...(media ? { media } : {})
+    }
+  };
+}
+
+function projectPublicEventPayload(eventType: string, value: unknown): Record<string, unknown> | null {
+  const allowedFields = PUBLIC_EVENT_FIELDS[eventType];
+  if (!allowedFields) return null;
+  const raw = value && typeof value === "object" && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : {};
+  const result: Record<string, unknown> = {};
+
+  for (const field of allowedFields) {
+    const candidate = raw[field];
+    if (field === "question") {
+      const question = projectStudentQuestion(candidate);
+      if (question) result.question = question;
+    } else if (["questionIndex", "questionCount", "acceptedCount", "participantCount",
+      "connectedParticipantCount", "remainingMs"].includes(field)) {
+      if (typeof candidate === "number" && Number.isFinite(candidate) && candidate >= 0) {
+        result[field] = candidate;
+      }
+    } else if (field === "reason") {
+      if (candidate === "HOST_ADVANCE") result.reason = candidate;
+    } else if (typeof candidate === "string" && candidate.length <= 2_048) {
+      result[field] = candidate;
+    }
+  }
+
+  return result;
+}
+
+function serializeLiveQuizEvent(event: RawLiveQuizEvent) {
+  const payload = projectPublicEventPayload(event.eventType, event.payload);
+  if (!payload) return null;
+  return {
+    eventId: event.id,
+    sequence: event.sequence,
+    type: event.eventType,
+    payload,
+    occurredAt: event.createdAt.toISOString()
+  };
+}
+
 
 export async function GET(
   request: Request,
@@ -143,13 +259,10 @@ export async function GET(
         participantCount,
         connectedParticipantCount
       },
-      events: events.map(event => ({
-        eventId: event.id,
-        sequence: event.sequence,
-        type: event.eventType,
-        payload: event.payload,
-        occurredAt: event.createdAt.toISOString()
-      })),
+      events: events.flatMap(event => {
+        const serialized = serializeLiveQuizEvent(event);
+        return serialized ? [serialized] : [];
+      }),
       nextAfterSequence: lastSequence,
       hasMore: lastSequence < session.eventSequence,
       serverNow: new Date().toISOString()
