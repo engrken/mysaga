@@ -119,7 +119,9 @@ export default function GoogleChatControls({ subjectId, onSpaceChanged }: { subj
       let result = await requestCreate(false);
       if (!result.response.ok && result.data.replacementConfirmationRequired) {
         const confirmed = window.confirm(
-          "Google Chat has denied this account access to the Space currently linked to this class. The old Space may still exist, or this account may no longer be a member.\n\nReplace the saved SAGA class link and create a new Space? This does NOT delete the old Google Chat Space or remove its participants. SAGA will reset its membership tracking so the class roster can be synced to the new Space."
+          "Google Chat has denied this account access to the Space currently linked to this class. The old Space may still exist, or this account may no longer be a member.
+
+Replace the saved SAGA class link and create a new Space? This does NOT delete the old Google Chat Space or remove its participants. SAGA will reset its membership tracking so the class roster can be synced to the new Space."
         );
         if (!confirmed) {
           setMessage("No changes were made. The existing SAGA link was kept.");
