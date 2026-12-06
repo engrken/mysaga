@@ -606,6 +606,7 @@ test("Live Quiz PostgreSQL multi-device, tenant, idempotency, and concurrency in
       const failedItem = claimed[0];
       const successfulItem = claimed[1];
       const failedClaimToken = workerA.rows[0]?.id === failedItem.id ? "claim-worker-a" : "claim-worker-b";
+      const successfulClaimToken = workerA.rows[0]?.id === successfulItem.id ? "claim-worker-a" : "claim-worker-b";
       const scheduled = await pool.query(LIVE_QUIZ_OUTBOX_SCHEDULE_RETRY_SQL, [
         failedItem.id, failedClaimToken, new Date(Date.now() + 60_000), "PROVIDER_UNAVAILABLE"
       ]);

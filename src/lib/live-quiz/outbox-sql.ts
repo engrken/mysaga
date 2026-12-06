@@ -13,15 +13,15 @@ UPDATE "LmsLiveQuizOutbox" AS outbox
 SET "claimedAt" = NOW(),
     "claimToken" = $2,
     "attemptCount" = outbox."attemptCount" + 1
-FROM due, "LmsLiveQuizSession" AS session
+FROM due, "LmsLiveQuizSession" AS liveSession
 WHERE outbox."id" = due."id"
-  AND session."id" = outbox."sessionId"
+  AND liveSession."id" = outbox."sessionId"
 RETURNING
   outbox."id",
   outbox."sessionId",
   outbox."sequence",
   outbox."attemptCount",
-  session."schoolId";
+  liveSession."schoolId";
 `;
 
 export const LIVE_QUIZ_OUTBOX_MARK_PUBLISHED_SQL = `
