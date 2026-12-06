@@ -4,6 +4,7 @@ import { randomUUID, createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { Pool } from "pg";
 import { test } from "node:test";
+import { createLiveQuizEventStreamResponse } from "../src/lib/live-quiz/event-stream.ts";
 
 const migrationPath = new URL("../prisma/migrations/20261206000100_live_quiz_foundation/migration.sql", import.meta.url);
 const migrationSql = readFileSync(fileURLToPath(migrationPath), "utf8");
@@ -55,6 +56,49 @@ async function insertParticipant(pool, participantId, sessionId, studentId) {
      VALUES ($1, $2, $3, NOW())`,
     [participantId, sessionId, studentId]
   );
+}
+
+function createPostgresStreamStore(pool) {
+  return {
+    async countParticipants(sessionId) {
+      const result = await pool.query(
+        'SELECT COUNT(*)::int AS "count" FROM "LmsLiveQuizParticipant" WHERE "sessionId" = $1 AND "status" <> \'LEFT\'',
+        [sessionId]
+      );
+      return result.rows[0].count;
+    },
+    async countConnectedParticipants(sessionId, presenceCutoff) {
+      const result = await pool.query(
+        'SELECT COUNT(*)::int AS "count" FROM "LmsLiveQuizParticipant" WHERE "sessionId" = $1 AND "status" = \'CONNECTED\' AND "lastSeenAt" >= $2',
+        [sessionId, presenceCutoff]
+      );
+      return result.rows[0].count;
+    },
+    async findSession(sessionId, schoolId) {
+      const result = await pool.query(
+        'SELECT "id", "status", "currentQuestionIndex", "eventSequence" FROM "LmsLiveQuizSession" WHERE "id" = $1 AND "schoolId" = $2',
+        [sessionId, schoolId]
+      );
+      return result.rows[0] ?? null;
+    }
+  };
+}
+
+async function readSseSnapshot(reader, expectedSequence) {
+  const decoder = new TextDecoder();
+  let buffer = "";
+  while (true) {
+    const { done, value } = await reader.read();
+    assert.equal(done, false, `SSE stream closed before sequence ${expectedSequence} arrived.`);
+    buffer += decoder.decode(value, { stream: true });
+    for (const block of buffer.split(/\\r?\\n\\r?\\n/)) {
+      const idLine = block.split(/\\r?\\n/).find(line => line.startsWith("id: "));
+      if (idLine !== `id: ${expectedSequence}`) continue;
+      const dataLine = block.split(/\\r?\\n/).find(line => line.startsWith("data: "));
+      assert.ok(dataLine, "SSE snapshot must contain a data line.");
+      return JSON.parse(dataLine.slice(6));
+    }
+  }
 }
 
 /**
@@ -380,6 +424,93 @@ test("Live Quiz PostgreSQL multi-device, tenant, idempotency, and concurrency in
         [sessionA]
       );
       assert.equal(otherSessionEvents.rowCount, 44);
+    });
+
+    await t.test("database-polled SSE supports concurrent devices, reconnect cursors, and tenant isolation", async () => {
+      const store = createPostgresStreamStore(pool);
+      const initialSession = await store.findSession(sessionA, schoolA);
+      assert.ok(initialSession);
+      assert.equal(initialSession.eventSequence, 44);
+      assert.equal(await store.findSession(sessionA, schoolB), null);
+
+      // A different school's sequence must not be visible to streams bound to sessionA.
+      await pool.query(
+        'UPDATE "LmsLiveQuizSession" SET "eventSequence" = 1 WHERE "id" = $1 AND "schoolId" = $2',
+        [sessionB, schoolB]
+      );
+
+      const readers = Array.from({ length: 12 }, () => {
+        const request = new Request("http://localhost/api/lms/live-quiz/sessions/session-a/events", {
+          headers: {
+            accept: "text/event-stream",
+            "last-event-id": "43"
+          }
+        });
+        const response = createLiveQuizEventStreamResponse(request, {
+          sessionId: sessionA,
+          schoolId: schoolA,
+          initialSession,
+          store,
+          timing: {
+            windowMs: 1_200,
+            pollMs: 20,
+            presenceRefreshMs: 200,
+            heartbeatMs: 100
+          }
+        });
+        assert.equal(response.status, 200);
+        assert.match(response.headers.get("content-type") ?? "", /text\\/event-stream/);
+        return response.body.getReader();
+      });
+
+      const initialSnapshots = await Promise.all(readers.map(reader => readSseSnapshot(reader, 44)));
+      for (const snapshot of initialSnapshots) {
+        assert.equal(snapshot.session.id, sessionA);
+        assert.equal(snapshot.session.eventSequence, 44);
+        assert.deepEqual(Object.keys(snapshot).sort(), ["serverNow", "session"]);
+      }
+
+      await new Promise(resolve => setTimeout(resolve, 100));
+      assert.equal((await store.findSession(sessionA, schoolA)).eventSequence, 44);
+      await pool.query(
+        'UPDATE "LmsLiveQuizSession" SET "eventSequence" = 45 WHERE "id" = $1 AND "schoolId" = $2',
+        [sessionA, schoolA]
+      );
+      await pool.query(
+        `INSERT INTO "LmsLiveQuizEvent" ("id", "sessionId", "sequence", "eventType", "payload")
+         VALUES ($1, $2, 45, 'LEADERBOARD_UPDATED', $3::jsonb)`,
+        [id("sse-event"), sessionA, JSON.stringify({ questionIndex: 2, studentName: "must-not-be-streamed" })]
+      );
+
+      const updates = await Promise.all(readers.map(reader => readSseSnapshot(reader, 45)));
+      assert.equal(updates.length, 12);
+      for (const update of updates) {
+        assert.equal(update.session.id, sessionA);
+        assert.equal(update.session.eventSequence, 45);
+        assert.doesNotMatch(JSON.stringify(update), /must-not-be-streamed|studentName|questionSnapshot|answerJson/);
+      }
+      await Promise.all(readers.map(reader => reader.cancel()));
+
+      // A reconnect carrying the last successfully processed cursor receives the latest
+      // durable sequence snapshot; the JSON replay endpoint remains responsible for events.
+      const latest = await store.findSession(sessionA, schoolA);
+      const reconnectRequest = new Request("http://localhost/api/lms/live-quiz/sessions/session-a/events", {
+        headers: {
+          accept: "text/event-stream",
+          "last-event-id": "44"
+        }
+      });
+      const reconnectResponse = createLiveQuizEventStreamResponse(reconnectRequest, {
+        sessionId: sessionA,
+        schoolId: schoolA,
+        initialSession: latest,
+        store,
+        timing: { windowMs: 250, pollMs: 20, presenceRefreshMs: 100, heartbeatMs: 100 }
+      });
+      const reconnectReader = reconnectResponse.body.getReader();
+      const reconnectSnapshot = await readSseSnapshot(reconnectReader, 45);
+      assert.equal(reconnectSnapshot.session.eventSequence, 45);
+      await reconnectReader.cancel();
     });
   } finally {
     await pool.end();

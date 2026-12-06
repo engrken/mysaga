@@ -96,8 +96,9 @@ The database suite checks:
 - Session-row locking serializing concurrent answer receipts and event sequence increments
 - Same-key retries returning the original receipt, and different-key duplicate answers being rejected
 - Atomic participant counter updates and ordered, cursor-paginated event replay
+- Twelve concurrent SSE clients observing the same database sequence transition, scoped session polling across tenants, stream cancellation, and reconnect snapshots from the latest durable cursor
 
-This is a persistence/concurrency integration suite, not a full authenticated HTTP end-to-end test. It does not connect to Neon, use production credentials, or apply the migration to a shared database. Authenticated route tests, actual multi-browser/device tests, broad load/quota tests, and accessibility/mobile tests remain required.
+This now includes a PostgreSQL-backed exercise of the production SSE stream factory with twelve simultaneous client streams. It verifies that all connected clients observe a durable sequence advance, that a foreign school's session is not visible through the tenant-scoped store, that the SSE payload carries only a sequence/session snapshot, that clients can cancel streams, and that a reconnect receives the latest durable sequence. It is still not a full authenticated HTTP end-to-end suite: route authentication, real teacher/student sessions, browser execution, broad load/quota testing, and accessibility/mobile checks remain required. The suite uses only the disposable CI PostgreSQL service; it does not connect to Neon or apply the migration to a shared database.
 
 ## Verification required before release
 
