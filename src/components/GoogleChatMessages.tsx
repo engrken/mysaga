@@ -317,7 +317,7 @@ export default function GoogleChatMessages({ subjectId, role, spaceLinked, space
         </div> : message.text && <p className="google-chat-message-text">{message.text}</p>}
 
         {[...message.cardsV2, ...message.cards].map((card, index) => <GoogleCardPreview value={card} key={index}/>)}
-        {message.attachments.map((attachment, index) => <div className="google-chat-message-attachment" key={attachment.name ?? index}>📎 {attachment.contentName}</div>}
+        {message.attachments.map((attachment, index) => <div className="google-chat-message-attachment" key={attachment.name ?? index}>📎 {attachment.contentName}</div>)}
         {message.thread && <small className="google-chat-thread-label">Threaded conversation</small>}
 
         <div className="google-chat-reaction-toolbar">
