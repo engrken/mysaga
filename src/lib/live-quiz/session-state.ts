@@ -45,3 +45,115 @@ export function classifyLiveQuizAnswerReceipt(input: {
   if (receivedAt <= deadline + graceSeconds * 1000) return "ACCEPTED_GRACE";
   return "LATE_REJECTED";
 }
+
+export type LiveQuizTimelineEvent = {
+  eventType: string;
+  sequence: number;
+  payload: unknown;
+};
+
+export type LiveQuizAnswerTimeline = {
+  isOpenAtReceipt: boolean;
+  deadlineAt: Date | null;
+  closedAt: Date | null;
+  activeElapsedMs: number;
+};
+
+/**
+ * Reconstructs the active answer window as it existed at server receipt time.
+ * This handles the race where a timely answer waits on the session row lock
+ * while the host advances, pauses, or completes the session.
+ */
+export function resolveLiveQuizAnswerTimeline(input: {
+  questionKey: string;
+  serverReceivedAt: Date | string;
+  events: LiveQuizTimelineEvent[];
+}): LiveQuizAnswerTimeline {
+  const receivedAt = new Date(input.serverReceivedAt).getTime();
+  if (!Number.isFinite(receivedAt) || !input.questionKey) {
+    return { isOpenAtReceipt: false, deadlineAt: null, closedAt: null, activeElapsedMs: 0 };
+  }
+
+  const matching = input.events
+    .filter(event => {
+      if (!event.payload || typeof event.payload !== "object" || Array.isArray(event.payload)) return false;
+      return (event.payload as Record<string, unknown>).questionKey === input.questionKey;
+    })
+    .sort((left, right) => left.sequence - right.sequence);
+
+  let activeStartedAt: number | null = null;
+  let totalActiveMs = 0;
+  let deadlineAt: Date | null = null;
+  let closedAt: Date | null = null;
+  let sawOpen = false;
+
+  const readTime = (payload: Record<string, unknown>, key: string) => {
+    const value = payload[key];
+    if (typeof value !== "string" && !(value instanceof Date)) return null;
+    const parsed = new Date(value).getTime();
+    return Number.isFinite(parsed) ? parsed : null;
+  };
+
+  for (const event of matching) {
+    const payload = event.payload as Record<string, unknown>;
+
+    if (event.eventType === "QUESTION_OPENED" || event.eventType === "SESSION_RESUMED") {
+      const startedAt = readTime(payload, event.eventType === "QUESTION_OPENED" ? "openedAt" : "resumedAt");
+      const nextDeadline = readTime(payload, "deadlineAt");
+      if (startedAt === null || startedAt > receivedAt) continue;
+
+      if (activeStartedAt !== null) {
+        totalActiveMs += Math.max(0, startedAt - activeStartedAt);
+      }
+      activeStartedAt = startedAt;
+      deadlineAt = nextDeadline === null ? null : new Date(nextDeadline);
+      closedAt = null;
+      sawOpen = true;
+      continue;
+    }
+
+    if (event.eventType === "SESSION_PAUSED") {
+      const pausedAt = readTime(payload, "pausedAt");
+      if (pausedAt === null || pausedAt > receivedAt) continue;
+      if (activeStartedAt !== null) {
+        totalActiveMs += Math.max(0, pausedAt - activeStartedAt);
+      }
+      activeStartedAt = null;
+      closedAt = new Date(pausedAt);
+      continue;
+    }
+
+    if (event.eventType === "QUESTION_CLOSED") {
+      const questionClosedAt = readTime(payload, "closedAt");
+      if (questionClosedAt === null || questionClosedAt > receivedAt) continue;
+      if (activeStartedAt !== null) {
+        totalActiveMs += Math.max(0, questionClosedAt - activeStartedAt);
+      }
+      activeStartedAt = null;
+      closedAt = new Date(questionClosedAt);
+      continue;
+    }
+
+    if (event.eventType === "SESSION_COMPLETED") {
+      const completedAt = readTime(payload, "completedAt");
+      if (completedAt === null || completedAt > receivedAt) continue;
+      if (activeStartedAt !== null) {
+        totalActiveMs += Math.max(0, completedAt - activeStartedAt);
+      }
+      activeStartedAt = null;
+      closedAt = new Date(completedAt);
+    }
+  }
+
+  if (activeStartedAt !== null) {
+    totalActiveMs += Math.max(0, receivedAt - activeStartedAt);
+  }
+
+  return {
+    isOpenAtReceipt: sawOpen && activeStartedAt !== null,
+    deadlineAt,
+    closedAt,
+    activeElapsedMs: Math.max(0, totalActiveMs)
+  };
+}
+
