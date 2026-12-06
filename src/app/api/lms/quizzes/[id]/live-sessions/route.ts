@@ -4,6 +4,7 @@ import { requireRole } from "@/lib/auth";
 import { checkAuthThrottle } from "@/lib/rate-limit";
 import { prisma } from "@/lib/prisma";
 import { isLiveQuizRuntimeEnabled } from "@/lib/live-quiz/feature-flags";
+import { isLiveQuizSupportedQuestionType } from "@/lib/live-quiz/contracts";
 import { digestLiveQuizJoinCode, generateLiveQuizJoinCode } from "@/lib/live-quiz/join-code";
 import {
   makeAttemptChoiceOrders,
@@ -206,8 +207,9 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       configJson: question.configJson
     }));
     questionRecords.forEach(validateQuizQuestion);
-    if (questionRecords.some(question => question.questionType === "SHORT_ANSWER" || question.questionType === "ESSAY")) {
-      return error("Live Quiz currently supports auto-graded question types only. Use the regular LMS Quiz for Short Answer and Essay questions.", 409);
+    const unsupportedTypes = [...new Set(questionRecords.filter(question => !isLiveQuizSupportedQuestionType(question.questionType)).map(question => question.questionType))];
+    if (unsupportedTypes.length) {
+      return error("This Live Quiz player currently supports Single Choice, Multiple Choice, True/False, and Image Choice questions. Keep other question types in the regular LMS Quiz.", 409);
     }
 
     const questionOrder = makeAttemptQuestionOrder(questionRecords, {
