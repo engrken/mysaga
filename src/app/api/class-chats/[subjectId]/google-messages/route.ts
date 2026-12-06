@@ -11,10 +11,23 @@ export const dynamic = "force-dynamic";
 const headers = { "Cache-Control": "private, no-store" };
 const reply = (body: unknown, status = 200) => NextResponse.json(body, { status, headers });
 const CHAT_MESSAGES_SCOPE = "https://www.googleapis.com/auth/chat.messages";
-const messageNameSchema = z.string().trim().min(1).max(500).regex(/^spaces\/[^/]+\/messages\/[^/]+$/);
-const reactionNameSchema = z.string().trim().min(1).max(700).regex(/^spaces\/[^/]+\/messages\/[^/]+\/reactions\/[^/]+$/);
+
+function isMessageResourceName(value: string) {
+  const parts = value.split("/");
+  return parts.length === 4 && parts[0] === "spaces" && Boolean(parts[1]) &&
+    parts[2] === "messages" && Boolean(parts[3]);
+}
+
+function isReactionResourceName(value: string) {
+  const parts = value.split("/");
+  return parts.length === 6 && parts[0] === "spaces" && Boolean(parts[1]) &&
+    parts[2] === "messages" && Boolean(parts[3]) && parts[4] === "reactions" && Boolean(parts[5]);
+}
+
+const messageNameSchema = z.string().trim().min(1).max(500).refine(isMessageResourceName);
+const reactionNameSchema = z.string().trim().min(1).max(700).refine(isReactionResourceName);
 const textSchema = z.string().trim().min(1).max(4000);
-const emojiSchema = z.string().min(1).max(16).refine(value => !/[\\u0000-\\u001f\\u007f]/u.test(value), "Choose a valid emoji.");
+const emojiSchema = z.string().trim().min(1).max(16);
 
 const createSchema = z.object({ action: z.literal("create"), text: textSchema });
 const reactSchema = z.object({ action: z.literal("react"), messageName: messageNameSchema, emoji: emojiSchema });
@@ -26,18 +39,17 @@ type Context = { params: Promise<{ subjectId: string }> };
 type ChatMessageResource = {
   name?: string;
   text?: string;
-  formattedText?: string;
   createTime?: string;
   lastUpdateTime?: string;
-  sender?: { name?: string; displayName?: string; type?: string; email?: string };
+  sender?: { name?: string; displayName?: string; type?: string };
   thread?: { name?: string };
   cards?: unknown[];
   cardsV2?: unknown[];
-  attachments?: Array<{ name?: string; contentName?: string; thumbnailUri?: string; source?: string }>;
+  attachments?: Array<{ name?: string; contentName?: string }>;
 };
 
 function messageBelongsToSpace(name: string, spaceName: string) {
-  return name.startsWith(spaceName + "/messages/") && messageNameSchema.safeParse(name).success;
+  return name.startsWith(spaceName + "/messages/") && isMessageResourceName(name);
 }
 
 function serializeMessage(message: ChatMessageResource, currentGoogleUser: string, role: "TEACHER" | "STUDENT") {
@@ -45,23 +57,19 @@ function serializeMessage(message: ChatMessageResource, currentGoogleUser: strin
   return {
     name: message.name ?? "",
     text: message.text ?? "",
-    formattedText: message.formattedText ?? "",
     createTime: message.createTime ?? null,
     lastUpdateTime: message.lastUpdateTime ?? null,
     sender: {
       name: senderName,
-      displayName: message.sender?.displayName ?? senderName.replace(/^users\//, ""),
-      type: message.sender?.type ?? "HUMAN",
-      email: message.sender?.email ?? null
+      displayName: message.sender?.displayName ?? senderName.replace("users/", ""),
+      type: message.sender?.type ?? "HUMAN"
     },
     thread: message.thread?.name ? { name: message.thread.name } : null,
     cards: Array.isArray(message.cards) ? message.cards : [],
     cardsV2: Array.isArray(message.cardsV2) ? message.cardsV2 : [],
     attachments: Array.isArray(message.attachments) ? message.attachments.map(item => ({
       name: item.name ?? null,
-      contentName: item.contentName ?? "Google Chat attachment",
-      thumbnailUri: item.thumbnailUri ?? null,
-      source: item.source ?? null
+      contentName: item.contentName ?? "Google Chat attachment"
     })) : [],
     canManage: role === "TEACHER" && Boolean(senderName) && senderName === currentGoogleUser
   };
@@ -97,7 +105,7 @@ async function resolveContext(request: Request, subjectId: string, write = false
   });
   if (!connection) return { response: reply({ error: "The class teacher must connect Google Chat before this Space can be shown in SAGA." }, 409) } as const;
 
-  const grantedScopes = new Set((connection.scopes ?? "").split(/\\s+/).filter(Boolean));
+  const grantedScopes = new Set((connection.scopes ?? "").split(" ").filter(Boolean));
   if (!grantedScopes.has(CHAT_MESSAGES_SCOPE)) {
     return { response: reply({
       error: "Reconnect Google Chat and approve the new Google Chat messages permission before using this feed.",
@@ -107,7 +115,7 @@ async function resolveContext(request: Request, subjectId: string, write = false
 
   const throttle = await checkAuthThrottle(
     request,
-    `google-chat-messages:${write ? "write" : "read"}:${user.id}`,
+    "google-chat-messages:" + (write ? "write:" : "read:") + user.id,
     write ? 60 : 120,
     60_000,
     "identity"
@@ -121,7 +129,7 @@ async function resolveContext(request: Request, subjectId: string, write = false
     try {
       const membership = await googleChatRequest<{ state?: string }>(
         token,
-        `${spaceName}/members/${encodeURIComponent(user.email.toLowerCase())}`
+        spaceName + "/members/" + encodeURIComponent(user.email.toLowerCase())
       );
       if (membership.state !== "JOINED") {
         return { response: reply({
@@ -144,7 +152,7 @@ async function resolveContext(request: Request, subjectId: string, write = false
     connection,
     token,
     spaceName,
-    currentGoogleUser: `users/${connection.googleSubject}`,
+    currentGoogleUser: "users/" + connection.googleSubject,
     space: subject.googleChatSpace
   } as const;
 }
@@ -167,10 +175,14 @@ async function verifyTeacherOwnsMessage(context: {
   spaceName: string;
   currentGoogleUser: string;
 }, name: string) {
-  if (!messageBelongsToSpace(name, context.spaceName)) return { ok: false as const, response: reply({ error: "The message does not belong to this class Space." }, 400) };
+  if (!messageBelongsToSpace(name, context.spaceName)) {
+    return { ok: false as const, response: reply({ error: "The message does not belong to this class Space." }, 400) };
+  }
   const message = await googleChatRequest<ChatMessageResource>(context.token, name);
   if (!message.sender?.name || message.sender.name !== context.currentGoogleUser) {
-    return { ok: false as const, response: reply({ error: "For safety, SAGA only lets this connected teacher account edit or delete messages it originally sent. Google Chat Space Managers may manage other messages directly in Google Chat." }, 403) };
+    return { ok: false as const, response: reply({
+      error: "For safety, SAGA only lets this connected teacher account edit or delete messages it originally sent. Google Chat Space Managers may manage other messages directly in Google Chat."
+    }, 403) };
   }
   return { ok: true as const, message };
 }
@@ -188,12 +200,21 @@ export async function GET(request: Request, context: Context) {
       if (!parsedName.success || !messageBelongsToSpace(parsedName.data, resolved.spaceName)) {
         return reply({ error: "The selected message is not part of this class Space." }, 400);
       }
-      const reactions = await googleChatRequest<{ reactions?: Array<{ name?: string; user?: { name?: string; displayName?: string }; emoji?: { unicode?: string } }>; nextPageToken?: string>(
-        resolved.token,
-        `${parsedName.data}/reactions?pageSize=100`
-      );
+      const allReactions: Array<{ name?: string; user?: { name?: string; displayName?: string }; emoji?: { unicode?: string } }> = [];
+      let reactionPageToken: string | null = null;
+      for (let page = 0; page < 5; page++) {
+        const params = new URLSearchParams({ pageSize: "100" });
+        if (reactionPageToken) params.set("pageToken", reactionPageToken);
+        const pageData = await googleChatRequest<{
+          reactions?: Array<{ name?: string; user?: { name?: string; displayName?: string }; emoji?: { unicode?: string } }>;
+          nextPageToken?: string;
+        }>(resolved.token, parsedName.data + "/reactions?" + params.toString());
+        allReactions.push(...(pageData.reactions ?? []));
+        reactionPageToken = pageData.nextPageToken ?? null;
+        if (!reactionPageToken) break;
+      }
       return reply({
-        reactions: (reactions.reactions ?? []).map(reaction => ({
+        reactions: allReactions.map(reaction => ({
           name: reaction.name ?? "",
           user: { name: reaction.user?.name ?? "", displayName: reaction.user?.displayName ?? null },
           emoji: reaction.emoji?.unicode ?? ""
@@ -203,14 +224,14 @@ export async function GET(request: Request, context: Context) {
     }
 
     const pageToken = url.searchParams.get("pageToken");
-    if (pageToken && (pageToken.length > 2000 || /[\\r\\n]/.test(pageToken))) {
+    if (pageToken && (pageToken.length > 2000 || pageToken.includes("\r") || pageToken.includes("\n"))) {
       return reply({ error: "The Google Chat history cursor is invalid." }, 400);
     }
     const params = new URLSearchParams({ pageSize: "25", orderBy: "createTime DESC" });
     if (pageToken) params.set("pageToken", pageToken);
     const data = await googleChatRequest<{ messages?: ChatMessageResource[]; nextPageToken?: string }>(
       resolved.token,
-      `${resolved.spaceName}/messages?${params.toString()}`
+      resolved.spaceName + "/messages?" + params.toString()
     );
     const messages = (data.messages ?? []).map(message => serializeMessage(
       message,
@@ -239,7 +260,7 @@ export async function POST(request: Request, context: Context) {
     if (create.success) {
       const result = await googleChatRequest<ChatMessageResource>(
         resolved.token,
-        `${resolved.spaceName}/messages`,
+        resolved.spaceName + "/messages",
         { method: "POST", body: JSON.stringify({ text: create.data.text }) }
       );
       return reply({ message: serializeMessage(result, resolved.currentGoogleUser, "TEACHER") }, 201);
@@ -251,14 +272,14 @@ export async function POST(request: Request, context: Context) {
       }
       const result = await googleChatRequest<{ name?: string; emoji?: { unicode?: string }; user?: { name?: string } }>(
         resolved.token,
-        `${reaction.data.messageName}/reactions`,
+        reaction.data.messageName + "/reactions",
         { method: "POST", body: JSON.stringify({ emoji: { unicode: reaction.data.emoji } }) }
       );
       return reply({
         reaction: {
           name: result.name ?? "",
           emoji: result.emoji?.unicode ?? reaction.data.emoji,
-          user: result.user?.name ?? resolved.currentGoogleUser
+          user: { name: result.user?.name ?? resolved.currentGoogleUser, displayName: null }
         }
       }, 201);
     }
@@ -279,7 +300,7 @@ export async function PATCH(request: Request, context: Context) {
     if (!verified.ok) return verified.response;
     const updated = await googleChatRequest<ChatMessageResource>(
       resolved.token,
-      `${parsed.data.messageName}?updateMask=text`,
+      parsed.data.messageName + "?updateMask=text",
       { method: "PATCH", body: JSON.stringify({ name: parsed.data.messageName, text: parsed.data.text }) }
     );
     return reply({ message: serializeMessage(updated, resolved.currentGoogleUser, "TEACHER") });
@@ -305,25 +326,24 @@ export async function DELETE(request: Request, context: Context) {
     const deleteReaction = deleteReactionSchema.safeParse(body);
     if (deleteReaction.success) {
       const reactionName = deleteReaction.data.reactionName;
-      const nameParts = reactionName.split("/reactions/");
-      const messageName = nameParts[0];
+      const messageName = reactionName.split("/reactions/")[0];
       if (!messageBelongsToSpace(messageName, resolved.spaceName)) {
         return reply({ error: "The reaction does not belong to this class Space." }, 400);
       }
-      let pageToken: string | null = null;
+      let reactionPageToken: string | null = null;
       let ownedReaction = false;
       for (let page = 0; page < 5; page++) {
         const params = new URLSearchParams({ pageSize: "100" });
-        if (pageToken) params.set("pageToken", pageToken);
-        const listed = await googleChatRequest<{ reactions?: Array<{ name?: string; user?: { name?: string } }>; nextPageToken?: string }>(
-          resolved.token,
-          `${messageName}/reactions?${params.toString()}`
-        );
+        if (reactionPageToken) params.set("pageToken", reactionPageToken);
+        const listed = await googleChatRequest<{
+          reactions?: Array<{ name?: string; user?: { name?: string } }>;
+          nextPageToken?: string;
+        }>(resolved.token, messageName + "/reactions?" + params.toString());
         ownedReaction = (listed.reactions ?? []).some(item =>
           item.name === reactionName && item.user?.name === resolved.currentGoogleUser
         );
-        if (ownedReaction || !listed.nextPageToken) break;
-        pageToken = listed.nextPageToken;
+        reactionPageToken = listed.nextPageToken ?? null;
+        if (ownedReaction || !reactionPageToken) break;
       }
       if (!ownedReaction) {
         return reply({ error: "SAGA can remove only reactions created by the connected teacher account. Other participants can remove their own reactions in Google Chat." }, 403);
