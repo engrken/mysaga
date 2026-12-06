@@ -3791,7 +3791,7 @@ body:has(.portal-layout[data-bs-theme="dark"]) .saga-feedback-secondary:hover{ba
   line-height:1.5;
 }
 .class-chat-google-notice.is-warning{color:#a76a18}
-
+.class-chat-tools-dialog :focus-visible{
   outline:3px solid rgba(37,99,235,.55);
   outline-offset:2px;
 }
