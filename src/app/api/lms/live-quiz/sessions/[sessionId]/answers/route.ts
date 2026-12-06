@@ -270,7 +270,7 @@ export async function POST(
         speedBonusPoints = score.speedBonusPoints;
       }
 
-      const eventSequence = session.eventSequence + 1;
+      const answerReceiptSequence = session.eventSequence + 1;
       const answer = await tx.lmsLiveQuizAnswer.create({
         data: {
           sessionId: session.id,
@@ -281,7 +281,7 @@ export async function POST(
           status: answerStatus,
           clientQueuedAt,
           serverReceivedAt,
-          eventSequence,
+          eventSequence: answerReceiptSequence,
           isCorrect,
           gamePoints,
           speedBonusPoints
@@ -316,19 +316,28 @@ export async function POST(
         }
       });
 
+      const leaderboardEventSequence = answerReceiptSequence + 1;
       await tx.lmsLiveQuizSession.update({
         where: { id: session.id },
-        data: { eventSequence }
+        data: { eventSequence: leaderboardEventSequence }
       });
       await tx.lmsLiveQuizEvent.create({
         data: {
           sessionId: session.id,
-          sequence: eventSequence,
+          sequence: answerReceiptSequence,
           eventType: "ANSWER_COUNT",
           payload: jsonValue({
             questionIndex: session.currentQuestionIndex,
             acceptedCount
           })
+        }
+      });
+      await tx.lmsLiveQuizEvent.create({
+        data: {
+          sessionId: session.id,
+          sequence: leaderboardEventSequence,
+          eventType: "LEADERBOARD_UPDATED",
+          payload: jsonValue({ questionIndex: session.currentQuestionIndex })
         }
       });
 
