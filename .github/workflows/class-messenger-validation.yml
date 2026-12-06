@@ -72,5 +72,7 @@ jobs:
         run: npx prisma validate
       - name: Run class and messenger regression tests
         run: npm run test:classes
+      - name: Type-check the application
+        run: npm run type-check
       - name: Lint affected messenger files
         run: npm run lint
