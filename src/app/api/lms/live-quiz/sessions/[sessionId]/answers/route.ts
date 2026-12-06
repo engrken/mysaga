@@ -188,8 +188,7 @@ export async function POST(
         return { failure: "An answer for this question was already received. Re-sync the saved receipt instead of creating another answer.", status: 409 as const };
       }
 
-      if (session.status === "WAITING" || session.status === "CANCELLED" ||
-          session.currentQuestionIndex < 0) {
+      if (session.status === "WAITING" || session.currentQuestionIndex < 0) {
         return { failure: "The Live Quiz is not accepting answers right now.", status: 409 as const };
       }
 
@@ -207,7 +206,7 @@ export async function POST(
         where: {
           sessionId: session.id,
           eventType: {
-            in: ["QUESTION_OPENED", "SESSION_PAUSED", "SESSION_RESUMED", "QUESTION_CLOSED", "SESSION_COMPLETED"]
+            in: ["QUESTION_OPENED", "SESSION_PAUSED", "SESSION_RESUMED", "QUESTION_CLOSED", "SESSION_COMPLETED", "SESSION_CANCELLED"]
           }
         },
         orderBy: { sequence: "asc" },
