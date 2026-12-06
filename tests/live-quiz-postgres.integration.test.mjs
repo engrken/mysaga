@@ -626,7 +626,7 @@ test("Live Quiz PostgreSQL multi-device, tenant, idempotency, and concurrency in
       assert.equal(noEarlyRetry.rowCount, 0);
 
       await pool.query(
-        'UPDATE "LmsLiveQuizOutbox" SET "availableAt" = NOW() - INTERVAL \\'1 second\\' WHERE "id" = $1',
+        `UPDATE "LmsLiveQuizOutbox" SET "availableAt" = NOW() - INTERVAL '1 second' WHERE "id" = $1`,
         [failedItem.id]
       );
       const retried = await pool.query(
