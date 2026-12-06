@@ -257,7 +257,7 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
           documents user-authorized card creation as a separate Developer Preview;
           SAGA does not invoke that preview. Asynchronous card replacement requires
           Chat-app authentication, which SAGA does not use for this integration.
-          SAGA therefore does not create or modify card payloads in this release.
+          SAGA therefore does not create or edit card payloads through this user-authorized integration in this release.
           Message attachments remain associated with Google Chat and are not copied
           into SAGA's private class-chat file storage.
         </p>
