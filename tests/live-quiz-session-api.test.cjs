@@ -213,7 +213,7 @@ test("leaderboard is tenant- and participant-gated, uses game points, and hides 
   const route = read("src/app/api/lms/live-quiz/sessions/[sessionId]/leaderboard/route.ts");
   assert.match(route, /requireRole\("TEACHER"\)/);
   assert.match(route, /requireRole\("STUDENT"\)/);
-  assert.match(route, /hostTeacherId: teacher\.id/);
+  assert.match(route, /session\.hostTeacherId !== teacher\.id/);
   assert.match(route, /activityEnrollmentIdentity\(student!\)/);
   assert.match(route, /participant\.student\.fullName/);
   assert.match(route, /"Player " \+ String\(index \+ 1\)/);
