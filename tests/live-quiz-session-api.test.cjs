@@ -231,3 +231,23 @@ test("host and student player render leaderboard with host names and anonymous s
   assert.match(ui, /Your rank:/);
   assert.match(ui, /Game points only/);
 });
+
+
+test("student leave marks the participant LEFT and publishes fresh lobby counts", () => {
+  const route = read("src/app/api/lms/live-quiz/sessions/[sessionId]/leave/route.ts");
+  assert.match(route, /requireRole\("STUDENT"\)/);
+  assert.match(route, /isLiveQuizRuntimeEnabled\(\)/);
+  assert.match(route, /student\.schoolId/);
+  assert.match(route, /sessionId_studentId/);
+  assert.match(route, /status: "LEFT"/);
+  assert.match(route, /eventType: "PARTICIPANT_LEFT"/);
+  assert.match(route, /connectedParticipantCount/);
+});
+
+test("student close action confirms leave when online and preserves local offline answer data", () => {
+  const ui = read("src/components/lms/LiveQuizClient.tsx");
+  assert.match(ui, /\/leave/);
+  assert.match(ui, /Leave session/);
+  assert.match(ui, /SAGA will mark this connection stale after 45 seconds/);
+  assert.doesNotMatch(ui.slice(ui.indexOf("const leavePanel"), ui.indexOf("const isMultipleChoice")), /clearPendingLiveQuizAnswers/);
+});
