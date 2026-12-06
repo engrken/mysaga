@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.39.0-beta.1",
+    "date": "2026-12-06",
+    "kind": "feature",
+    "deploymentBuildId": null,
+    "changes": [
+      "Introduced an informational SAGA Live Quiz teaser in the teacher and student Learning Management workspaces; live sessions, PIN joining, and session APIs remain unavailable while the feature is under development."
+    ]
+  },
+  {
     "version": "0.38.0-beta.14",
     "date": "2026-12-06",
     "kind": "fix",
