@@ -474,7 +474,7 @@ export default function GoogleChatMessages({
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error || "Could not disconnect your Google Chat account.");
       setCanSendMessages(false);
-      setThreadMessages(current => current.map(message => ({ ...message, canManage: false })));
+      setThreadMessages(messagesRef.current.map(message => ({ ...message, canManage: false })));
       setNotice("Your Google Chat account has been disconnected from SAGA.");
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Could not disconnect your Google Chat account.");
