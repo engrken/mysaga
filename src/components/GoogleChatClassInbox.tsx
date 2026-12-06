@@ -28,7 +28,7 @@ type ChatClass = {
   unreadCount?: number;
 };
 
-type LiveCursor = { since: string; pageToken?: string };
+type LiveCursor = { since: string; endTime?: string; pageToken?: string };
 type LiveUpdate = {
   subjectId: string;
   events: Array<{
@@ -42,6 +42,7 @@ type LiveUpdate = {
   }>;
   checkedAt: string;
   nextPageToken?: string | null;
+  cursorTime?: string;
   currentGoogleUser?: string;
   membershipRequired?: boolean;
   membershipState?: string;
@@ -299,10 +300,11 @@ export default function GoogleChatClassInbox({ role, academicYear, term, periodR
               const previous = liveCursorsRef.current[update.subjectId];
               liveCursorsRef.current[update.subjectId] = {
                 since: previous?.since ?? new Date(Date.now() - 30_000).toISOString(),
+                endTime: update.cursorTime,
                 pageToken: update.nextPageToken
               };
-            } else if (!update.error && update.checkedAt) {
-              liveCursorsRef.current[update.subjectId] = { since: update.checkedAt };
+            } else if (!update.error && (update.cursorTime || update.checkedAt)) {
+              liveCursorsRef.current[update.subjectId] = { since: update.cursorTime ?? update.checkedAt };
             }
           }
         }
