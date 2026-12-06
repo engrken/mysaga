@@ -41,7 +41,7 @@ type ChatMessageResource = {
   text?: string;
   createTime?: string;
   lastUpdateTime?: string;
-  sender?: { name?: string; displayName?: string; type?: string; email?: string };
+  sender?: { name?: string; displayName?: string; type?: string; email?: string; avatarUrl?: string };
   thread?: { name?: string };
   cards?: unknown[];
   cardsV2?: unknown[];
@@ -62,7 +62,8 @@ function serializeMessage(message: ChatMessageResource, currentGoogleUser: strin
     sender: {
       name: senderName,
       displayName: message.sender?.displayName ?? senderName.replace("users/", ""),
-      type: message.sender?.type ?? "HUMAN"
+      type: message.sender?.type ?? "HUMAN",
+      avatarUrl: message.sender?.avatarUrl ?? null
     },
     thread: message.thread?.name ? { name: message.thread.name } : null,
     cards: Array.isArray(message.cards) ? message.cards : [],
@@ -248,12 +249,99 @@ export async function GET(request: Request, context: Context) {
       });
     }
 
+    const eventsSince = url.searchParams.get("eventsSince");
+    if (eventsSince) {
+      const since = new Date(eventsSince);
+      const now = new Date();
+      if (
+        Number.isNaN(since.getTime()) ||
+        since.getTime() < now.getTime() - 28 * 24 * 60 * 60 * 1000 ||
+        since.getTime() > now.getTime() + 60_000
+      ) {
+        return reply({ error: "The live-update cursor is invalid or has expired. Reload the conversation." }, 400);
+      }
+      const checkedAt = now.toISOString();
+      const eventParams = new URLSearchParams({
+        pageSize: "100",
+        filter: 'startTime="' + since.toISOString() + '" AND (' +
+          'eventTypes:"google.workspace.chat.message.v1.created" OR ' +
+          'eventTypes:"google.workspace.chat.message.v1.updated" OR ' +
+          'eventTypes:"google.workspace.chat.message.v1.deleted")'
+      });
+      const eventsPageToken = url.searchParams.get("eventsPageToken");
+      if (eventsPageToken) {
+        if (eventsPageToken.length > 2000 || eventsPageToken.includes("\\r") || eventsPageToken.includes("\\n")) {
+          return reply({ error: "The live-update page token is invalid." }, 400);
+        }
+        eventParams.set("pageToken", eventsPageToken);
+      }
+      const page = await googleChatRequest<{
+        spaceEvents?: Array<{
+          eventTime?: string;
+          eventType?: string;
+          messageCreatedEventData?: { message?: ChatMessageResource };
+          messageUpdatedEventData?: { message?: ChatMessageResource };
+          messageDeletedEventData?: { message?: ChatMessageResource };
+          messageBatchCreatedEventData?: { messages?: Array<{ message?: ChatMessageResource }> };
+          messageBatchUpdatedEventData?: { messages?: Array<{ message?: ChatMessageResource }> };
+          messageBatchDeletedEventData?: { messages?: Array<{ message?: ChatMessageResource }> };
+        }>;
+        nextPageToken?: string;
+      }>(resolved.token, resolved.spaceName + "/spaceEvents?" + eventParams.toString());
+
+      const changes: Array<{
+        type: "created" | "updated" | "deleted";
+        name: string;
+        eventTime: string | null;
+        message: ReturnType<typeof serializeMessage> | null;
+      }> = [];
+      for (const event of page.spaceEvents ?? []) {
+        const eventType = event.eventType ?? "";
+        const type: "created" | "updated" | "deleted" =
+          eventType.includes("deleted") ? "deleted" : eventType.includes("updated") ? "updated" : "created";
+        const data = type === "created"
+          ? event.messageCreatedEventData?.message
+          : type === "updated"
+            ? event.messageUpdatedEventData?.message
+            : event.messageDeletedEventData?.message;
+        const batch = type === "created"
+          ? event.messageBatchCreatedEventData?.messages
+          : type === "updated"
+            ? event.messageBatchUpdatedEventData?.messages
+            : event.messageBatchDeletedEventData?.messages;
+        const resources = [data, ...(batch ?? []).map(item => item.message)].filter(
+          (message): message is ChatMessageResource => Boolean(message?.name && messageBelongsToSpace(message.name, resolved.spaceName))
+        );
+        for (const message of resources) {
+          changes.push({
+            type,
+            name: message.name ?? "",
+            eventTime: event.eventTime ?? null,
+            message: type === "deleted" ? null : serializeMessage(
+              message,
+              resolved.currentGoogleUser,
+              resolved.currentGoogleEmail,
+              resolved.user.role
+            )
+          });
+        }
+      }
+
+      return reply({
+        events: changes,
+        nextPageToken: page.nextPageToken ?? null,
+        checkedAt,
+        currentGoogleUser: resolved.currentGoogleUser
+      });
+    }
+
     const pageToken = url.searchParams.get("pageToken");
     if (pageToken && (pageToken.length > 2000 || pageToken.includes("\r") || pageToken.includes("\n"))) {
       return reply({ error: "The Google Chat history cursor is invalid." }, 400);
     }
     const params = new URLSearchParams({ pageSize: "25", orderBy: "createTime DESC" });
     if (pageToken) params.set("pageToken", pageToken);
+    const checkedAt = new Date().toISOString();
     const data = await googleChatRequest<{ messages?: ChatMessageResource[]; nextPageToken?: string }>(
       resolved.token,
       resolved.spaceName + "/messages?" + params.toString()
@@ -269,6 +357,8 @@ export async function GET(request: Request, context: Context) {
       nextPageToken: data.nextPageToken ?? null,
       space: { displayName: resolved.space.displayName, spaceUri: resolved.space.spaceUri },
       currentUserRole: resolved.user.role,
+      currentGoogleUser: resolved.currentGoogleUser,
+      checkedAt,
     });
   } catch (error) {
     return googleError(error, "Could not load messages from the linked Google Chat Space.");
