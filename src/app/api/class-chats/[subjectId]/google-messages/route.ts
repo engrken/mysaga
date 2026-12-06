@@ -185,6 +185,7 @@ async function verifyTeacherOwnsMessage(context: {
   token: string;
   spaceName: string;
   currentGoogleUser: string;
+  currentGoogleEmail: string;
 }, name: string) {
   if (!messageBelongsToSpace(name, context.spaceName)) {
     return { ok: false as const, response: reply({ error: "The message does not belong to this class Space." }, 400) };
@@ -231,7 +232,6 @@ export async function GET(request: Request, context: Context) {
           emoji: reaction.emoji?.unicode ?? "",
           ownedByCurrentUser: reaction.user?.name === resolved.currentGoogleUser || reaction.user?.email?.toLowerCase() === resolved.currentGoogleEmail
         })),
-        currentGoogleUser: resolved.currentGoogleUser
       });
     }
 
@@ -256,8 +256,6 @@ export async function GET(request: Request, context: Context) {
       nextPageToken: data.nextPageToken ?? null,
       space: { displayName: resolved.space.displayName, spaceUri: resolved.space.spaceUri },
       currentUserRole: resolved.user.role,
-      currentGoogleUser: resolved.currentGoogleUser,
-      currentGoogleEmail: resolved.currentGoogleEmail
     });
   } catch (error) {
     return googleError(error, "Could not load messages from the linked Google Chat Space.");
@@ -318,7 +316,7 @@ export async function PATCH(request: Request, context: Context) {
       parsed.data.messageName + "?updateMask=text",
       { method: "PATCH", body: JSON.stringify({ name: parsed.data.messageName, text: parsed.data.text }) }
     );
-    return reply({ message: serializeMessage(updated, resolved.currentGoogleUser, "TEACHER") });
+    return reply({ message: serializeMessage(updated, resolved.currentGoogleUser, resolved.currentGoogleEmail, "TEACHER") });
   } catch (error) {
     return googleError(error, "Could not update the Google Chat message.");
   }
@@ -351,11 +349,11 @@ export async function DELETE(request: Request, context: Context) {
         const params = new URLSearchParams({ pageSize: "100" });
         if (reactionPageToken) params.set("pageToken", reactionPageToken);
         const listed = await googleChatRequest<{
-          reactions?: Array<{ name?: string; user?: { name?: string } }>;
+          reactions?: Array<{ name?: string; user?: { name?: string; email?: string } }>;
           nextPageToken?: string;
         }>(resolved.token, messageName + "/reactions?" + params.toString());
         ownedReaction = (listed.reactions ?? []).some(item =>
-          item.name === reactionName && item.user?.name === resolved.currentGoogleUser
+          item.name === reactionName && (item.user?.name === resolved.currentGoogleUser || item.user?.email?.toLowerCase() === resolved.currentGoogleEmail)
         );
         reactionPageToken = listed.nextPageToken ?? null;
         if (ownedReaction || !reactionPageToken) break;
