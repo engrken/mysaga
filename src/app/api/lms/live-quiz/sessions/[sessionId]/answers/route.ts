@@ -222,7 +222,7 @@ export async function POST(
         return { failure: "The question timing history is unavailable. Ask the host to resynchronize the session.", status: 409 as const };
       }
 
-      const answerStatus = timeline.isOpenAtReceipt
+      const classifiedStatus = timeline.isOpenAtReceipt
         ? classifyLiveQuizAnswerReceipt({
             // Timeline replay decides whether the question was open at receipt time,
             // independent of the session's state when this transaction acquired its lock.
@@ -232,6 +232,9 @@ export async function POST(
             gracePeriodSeconds: session.gracePeriodSeconds
           })
         : "LATE_REJECTED";
+      const answerStatus = classifiedStatus === "SESSION_NOT_ACTIVE"
+        ? "LATE_REJECTED"
+        : classifiedStatus;
 
       // Validate the submitted answer shape even when it is late; late payloads
       // are still stored as audit receipts and must not become an arbitrary JSON sink.
