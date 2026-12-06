@@ -94,17 +94,23 @@ function LiveClassChatsHub({ role, academicYear, term, periodReady }: { role: "T
   const visibleClasses = classes.filter(item => [item.classId, item.code, item.title, item.displayName]
     .filter(Boolean).join(" ").toLowerCase().includes(search.trim().toLowerCase()));
 
-  const loadClasses = useCallback(async (signal?: AbortSignal) => {
+  const loadClasses = useCallback(async (signal?: AbortSignal, showLoading = false) => {
+    if (showLoading) setLoading(true);
     const response = await fetch("/api/class-chats", { cache: "no-store", signal });
     const data = await response.json() as HubResponse;
     if (!response.ok) throw new Error(data.error || "Could not load your class conversations.");
     const items = (Array.isArray(data.classes) ? data.classes : [])
       .filter(item => isSameAcademicPeriod(item, academicYear, term)) as ChatClass[];
     setClasses(items);
+    if (items.length === 0) setMessages([]);
     setActiveSubjectId(current => items.some(item => item.subjectId === current) ? current : items[0]?.subjectId ?? "");
   }, [academicYear, term]);
 
-  const loadThread = useCallback(async (subjectId: string, signal?: AbortSignal) => {
+  const loadThread = useCallback(async (subjectId: string, signal?: AbortSignal, showLoading = false) => {
+    if (showLoading) {
+      setThreadLoading(true);
+      setMessages([]);
+    }
     const response = await fetch(`/api/class-chats/${encodeURIComponent(subjectId)}/messages`, { cache: "no-store", signal });
     const data = await response.json() as { error?: string; messages?: ChatMessage[]; currentUser?: ChatCurrentUser };
     if (!response.ok) throw new Error(data.error || "Could not load this class conversation.");
@@ -119,8 +125,7 @@ function LiveClassChatsHub({ role, academicYear, term, periodReady }: { role: "T
   useEffect(() => {
     if (!periodReady) return;
     const controller = new AbortController();
-    setLoading(true);
-    loadClasses(controller.signal)
+    loadClasses(controller.signal, true)
       .catch(reason => {
         if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : "Could not load your class conversations.");
       })
@@ -131,14 +136,9 @@ function LiveClassChatsHub({ role, academicYear, term, periodReady }: { role: "T
   }, [loadClasses, periodReady]);
 
   useEffect(() => {
-    if (!activeSubjectId || !periodReady) {
-      setMessages([]);
-      return;
-    }
+    if (!activeSubjectId || !periodReady) return;
     const controller = new AbortController();
-    setThreadLoading(true);
-    setMessages([]);
-    loadThread(activeSubjectId, controller.signal)
+    loadThread(activeSubjectId, controller.signal, true)
       .then(() => loadClasses(controller.signal))
       .catch(reason => {
         if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : "Could not load this class conversation.");
