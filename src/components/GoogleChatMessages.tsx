@@ -179,6 +179,7 @@ export default function GoogleChatMessages({
 }: Props) {
   const [messages, setMessages] = useState<GoogleChatMessage[]>([]);
   const [currentGoogleUser, setCurrentGoogleUser] = useState("");
+  const [canSendMessages, setCanSendMessages] = useState(role === "TEACHER");
   const [nextPageToken, setNextPageToken] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [loadingOlder, setLoadingOlder] = useState(false);
@@ -232,6 +233,7 @@ export default function GoogleChatMessages({
       const incoming = Array.isArray(data.messages) ? data.messages as GoogleChatMessage[] : [];
       setThreadMessages(incoming);
       setCurrentGoogleUser(typeof data.currentGoogleUser === "string" ? data.currentGoogleUser : "");
+      setCanSendMessages(data.canSendMessages === true || role === "TEACHER");
       setNextPageToken(data.nextPageToken ?? null);
       eventCursorRef.current = typeof data.checkedAt === "string" ? data.checkedAt : new Date().toISOString();
       eventPollSinceRef.current = null;
@@ -247,7 +249,7 @@ export default function GoogleChatMessages({
     } finally {
       setLoading(false);
     }
-  }, [endpoint, setThreadMessages, spaceLinked]);
+  }, [endpoint, role, setThreadMessages, spaceLinked]);
 
   const applyEvents = useCallback((events: GoogleChatEvent[]) => {
     if (!events.length) return;
@@ -613,7 +615,7 @@ export default function GoogleChatMessages({
       <small>Messages are read from Google Chat and are not copied into SAGA message records.</small>
     </div>}
 
-    {error && <div className="google-chat-inline-error" role="alert">{error}{role === "TEACHER" && error.includes("Reconnect Google Chat") && <form action="/api/teacher/google-chat/connect" method="get"><input type="hidden" name="returnTo" value="/dashboard"/><button type="submit" className="google-chat-reconnect-link">Reconnect Google Chat</button></form>}</div>}
+    {error && <div className="google-chat-inline-error" role="alert">{error}{role === "TEACHER" && error.includes("Reconnect Google Chat") && <form action="/api/teacher/google-chat/connect" method="get"><input type="hidden" name="returnTo" value="/dashboard"/><button type="submit" className="google-chat-reconnect-link">Reconnect Google Chat</button></form>}{role === "STUDENT" && /reconnect your (own )?Google Chat account/i.test(error) && <a className="google-chat-reconnect-link" href="/api/student/google-chat/connect?returnTo=%2Fdashboard">Reconnect Google Chat</a>}</div>}
     {notice && <div className="google-chat-inline-notice" role="status">{notice}</div>}
 
     <div className="visually-hidden" role="status" aria-live="polite">{announcement}</div>
@@ -657,7 +659,7 @@ export default function GoogleChatMessages({
                 <div className="google-chat-message-foot">
                   <time>{messageTime(message.createTime, message.lastUpdateTime)}</time>
                   {outgoing && <span className="google-chat-sent-state">{message.optimistic ? "Sending…" : "Sent"}</span>}
-                  {message.canManage && role === "TEACHER" && !message.optimistic && <div className="google-chat-message-actions">
+                  {message.canManage && !message.optimistic && <div className="google-chat-message-actions">
                     {message.text && <button type="button" onClick={() => { setEditingName(message.name); setEditDraft(message.text); }} disabled={busy || editingName === message.name}>Edit</button>}
                     <button type="button" onClick={() => void deleteMessage(message)} disabled={busy}>Delete</button>
                   </div>}
@@ -690,7 +692,7 @@ export default function GoogleChatMessages({
       {newMessagesCount} new {newMessagesCount === 1 ? "message" : "messages"} · Jump to latest
     </button>}
 
-    {role === "TEACHER" ? <form className="google-chat-composer" onSubmit={createMessage} aria-label="Send a Google Chat message">
+    {canSendMessages ? <form className="google-chat-composer" onSubmit={createMessage} aria-label="Send a Google Chat message">
       {emojiOpen && <div className="google-chat-emoji-picker" aria-label="Choose an emoji">
         {QUICK_EMOJIS.map(emoji => <button type="button" key={emoji} onClick={() => { setDraft(current => current + emoji); setEmojiOpen(false); composerRef.current?.focus(); }}>{emoji}</button>)}
       </div>}
@@ -711,10 +713,11 @@ export default function GoogleChatMessages({
         <ChatIcon name="send" size={18}/>
       </button>
     </form> : <div className="google-chat-student-composer">
-      <span>Reply with your own Google account in Google Chat.</span>
+      <span>Connect the Google account that matches your verified SAGA email to send, edit, and delete your own messages directly in SAGA.</span>
+      <a className="btn btn-primary btn-sm" href="/api/student/google-chat/connect?returnTo=%2Fdashboard">Connect Google Chat account</a>
       {spaceUri && <a href={spaceUri} target="_blank" rel="noopener noreferrer">Open Google Chat <ChatIcon name="external" size={14}/></a>}
     </div>}
 
-    <p className="google-chat-feed-disclaimer">Live message changes are checked automatically while this conversation is open. Typing and peer read receipts are not exposed by this user-authorized Chat API integration. File uploads and voice/media recording open in Google Chat. Existing cards remain read-only previews.</p>
+    <p className="google-chat-feed-disclaimer">The selected conversation checks Google Chat events automatically. The Class Chats inbox also monitors every other linked class Space in the selected academic period, even when it is not open. Typing and peer read receipts are not exposed by this integration. File uploads and voice/media recording open in Google Chat. Existing cards remain read-only previews.</p>
   </section>;
 }
