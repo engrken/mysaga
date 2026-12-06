@@ -294,8 +294,8 @@ export default function GoogleChatMessages({ subjectId, role, spaceLinked, space
       {messages.map(message => <article className="google-chat-feed-message" key={message.name}>
         <header>
           <div><strong>{message.sender.displayName || "Google Chat member"}</strong><time>{messageDate(message.createTime, message.lastUpdateTime)}</time></div>
-          {message.canManage && role === "TEACHER" && message.text && <div className="google-chat-message-actions">
-            <button type="button" onClick={() => { setEditingName(message.name); setEditDraft(message.text); }} disabled={busy || editingName === message.name}>Edit</button>
+          {message.canManage && role === "TEACHER" && <div className="google-chat-message-actions">
+            {message.text && <button type="button" onClick={() => { setEditingName(message.name); setEditDraft(message.text); }} disabled={busy || editingName === message.name}>Edit</button>}
             <button type="button" onClick={() => void deleteMessage(message)} disabled={busy}>Delete</button>
           </div>}
         </header>
