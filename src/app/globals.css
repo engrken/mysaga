@@ -3463,3 +3463,28 @@ body:has(.portal-layout[data-bs-theme="dark"]) .saga-feedback-secondary:hover{ba
 @media(prefers-reduced-motion:reduce){
   .class-chat-space{transition:none}
 }
+
+
+/* Teacher-only Google Chat management panel inside Class Chats. */
+.class-chat-manage-space{white-space:nowrap}
+.class-chat-manage-space.active{background:var(--bs-primary-bg-subtle,#eaf1ff);border-color:var(--bs-primary-border-subtle,#b4c9ef);color:var(--bs-primary-text-emphasis,#2457a5)}
+.class-chat-google-status{font-size:.64rem;font-weight:650;color:var(--bs-secondary-color,#8b96a6);white-space:nowrap}
+.class-chat-tools-panel{flex:none;max-height:43%;min-height:0;overflow-y:auto;overscroll-behavior:contain;border-bottom:1px solid var(--bs-border-color,#e2e7ef);background:var(--bs-tertiary-bg,#f8f9fc)}
+.class-chat-tools-panel-heading{position:sticky;top:0;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 17px;background:var(--bs-tertiary-bg,#f8f9fc);border-bottom:1px solid var(--bs-border-color,#e2e7ef)}
+.class-chat-tools-panel-heading>div{display:flex;flex-direction:column;gap:2px;min-width:0}
+.class-chat-tools-panel-heading strong{font-size:.72rem;color:var(--bs-emphasis-color,#2a3b54)}
+.class-chat-tools-panel-heading span{font-size:.61rem;color:var(--bs-secondary-color,#8793a4)}
+.class-chat-tools-panel-heading .btn{flex:none;font-size:.63rem}
+.class-chat-tools-panel>.class-chat-tools-panel-heading+section{margin:0!important;border:0!important;border-radius:0!important;box-shadow:none!important;padding:12px 17px 15px!important;background:transparent!important}
+.class-chat-tools-panel>.class-chat-tools-panel-heading+section>.section-heading{margin-bottom:8px}
+.class-chat-tools-panel>.class-chat-tools-panel-heading+section>.section-heading h2{font-size:.85rem}
+.class-chat-tools-panel>.class-chat-tools-panel-heading+section>.section-heading p{font-size:.67rem;line-height:1.45}
+.class-chat-tools-panel>.class-chat-tools-panel-heading+section details{font-size:.67rem}
+@media(max-width:760px){
+  .class-chat-tools-panel{max-height:48%}
+  .class-chat-tools-panel-heading{padding:8px 11px}
+  .class-chat-tools-panel>.class-chat-tools-panel-heading+section{padding:10px 11px 12px!important}
+  .class-chat-google-status{font-size:0;max-width:40px;overflow:hidden}
+  .class-chat-manage-space{font-size:0!important;width:34px;padding:0!important}
+  .class-chat-manage-space:before{content:"⚙";font-size:15px}
+}
