@@ -211,7 +211,7 @@ function LiveQuizHostLauncherEnabled({ quizId, disabled = false }: { quizId: str
         const raw = window.sessionStorage.getItem(hostStorageKey);
         if (raw) {
           const parsed = JSON.parse(raw) as Record<string, unknown>;
-          if (typeof parsed.sessionId === "string" && typeof parsed.joinCode === "string" && /^\\d{6}$/.test(parsed.joinCode)) {
+          if (typeof parsed.sessionId === "string" && typeof parsed.joinCode === "string" && /^\d{6}$/.test(parsed.joinCode)) {
             stored = { sessionId: parsed.sessionId, joinCode: parsed.joinCode };
           } else {
             window.sessionStorage.removeItem(hostStorageKey);
