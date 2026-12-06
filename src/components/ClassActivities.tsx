@@ -11,6 +11,7 @@ import { LessonEditorWorkspace } from "@/components/lms/LessonEditorWorkspace";
 import { AssignmentEditorWorkspace } from "@/components/lms/AssignmentEditorWorkspace";
 import { ResourceEditorWorkspace } from "@/components/lms/ResourceEditorWorkspace";
 import { ActivityListItem } from "@/components/lms/ActivityListItem";
+import styles from "./lms/lms-workspace.module.css";
 import type { ActivityStudioDraft } from "@/components/lms/ActivityStudioWorkspace";
 import type { LessonAttachment } from "@/lib/lms-workspace";
 import { LmsStudentActivities } from "@/components/lms/LmsStudentActivities";
