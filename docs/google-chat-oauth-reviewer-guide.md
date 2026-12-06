@@ -71,7 +71,7 @@ Complete this before submitting the verification response. Never place passwords
 
 ## Live functionality review steps
 
-### Google Chat (teacher)
+### Google Chat (teacher and enrolled student)
 
 1. Open https://my.sagaportal.online and sign in using the SAGA teacher test credentials entered privately in Google's verification form.
 2. From the teacher portal, open **My Classes** and select the prepared test class for the active academic period.
@@ -80,10 +80,12 @@ Complete this before submitting the verification response. Never place passwords
 5. Approve the access request and return to SAGA. The Class Chats management panel should show the connected Google email. Existing connections must reconnect and grant the new `chat.messages` permission before the Google Chat feed is available.
 6. To demonstrate `chat.spaces.readonly`, select **Refresh existing Spaces**. Show the available Spaces in the existing-Space selector.
 7. To demonstrate `chat.spaces.create`, select **Create class Space**. Show the newly created and linked class Space in the card.
-8. To demonstrate `chat.memberships` (add), select **Sync class members**. Sign in to Google Chat with the separate test-student Google account and show the new invitation or membership.
-9. To demonstrate `chat.messages.create`, type a short test notice in **Send a class announcement**, then select **Send announcement**. Show the posted message in the linked Google Chat Space.
-10. To demonstrate `chat.memberships` (remove), return to the SAGA class roster and use **Remove** for the prepared test student. The server removes that student's tracked Google Chat membership before deleting the SAGA enrollment. Show the resulting membership state in Google Chat.
-13. Return to **Class Chats** and confirm the class remains listed, SAGA-native messages remain separate from the Google Chat feed, and **Open in Google Chat** opens the linked external Space.
+8. To demonstrate `chat.memberships` (add), select **Sync class members**. Sign in to Google Chat with the separate test-student Google account and show the new invitation.
+9. To demonstrate `chat.messages`, select the **Google Chat Space** tab. Show existing messages and an existing card preview. Send a new text message from the Google Chat feed.
+10. Edit that new message and save the change. Delete the same teacher-authored test message. Show that edit and delete controls are offered only for messages sent by the connected teacher account.
+11. Expand a message's **Reactions**. Show existing reactions, add one of the quick emoji reactions, and remove the reaction created by the connected teacher account.
+12. Sign in to SAGA as the enrolled test student. Before accepting the Google Chat invitation, show that the embedded Google Chat feed is unavailable. Accept the invitation in Google Chat, return to SAGA, and show that the student can now view the linked Space messages. The student's SAGA view is read-only for Google Chat; student messages and reactions remain in Google Chat itself.
+13. To demonstrate `chat.memberships` (remove), return to the SAGA class roster and use **Remove** for the prepared test student. The server removes that student's tracked Google Chat membership before deleting the SAGA enrollment. Return to **Class Chats** and confirm that SAGA-native messages remain separate from the Google Chat feed and **Open in Google Chat** opens the linked external Space.
 
 ### Google Drive (teacher or student)
 
@@ -112,4 +114,4 @@ Use fictional test data only. Do not use real student information in the recordi
 
 ## Privacy and data use
 
-The public privacy notice is https://my.sagaportal.online/privacy. It explains that Google Chat and Google Drive use separate optional OAuth grants and encrypted token records. The Chat connection does not read message history or grant Drive access. The Drive connection is limited to SAGA-created Learning attachments and is not used for Google Sign-In.
+The public privacy notice is https://my.sagaportal.online/privacy. It explains the optional `chat.messages` scope, live Google Chat message and reaction handling, accepted-membership access for students, transient message processing, and the separate Google Drive and Google Sign-In grants. Google Chat messages are not stored in a SAGA message archive.
