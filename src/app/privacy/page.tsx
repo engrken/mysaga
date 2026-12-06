@@ -219,10 +219,6 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
             student's tracked membership when the student is removed from that class.
           </li>
           <li>
-            <strong><code>chat.messages.create</code>:</strong> send a class
-            announcement written and submitted by the teacher to the linked Space.
-          </li>
-          <li>
             <strong><code>chat.messages</code>:</strong> fetch messages, visible card content, and reactions from the Google Chat Space linked to a class; send teacher-authored text messages; update and delete messages sent by the connected teacher account; and add, list, and remove reactions created by that account. SAGA displays existing card content but does not create or edit card payloads through this user-authorized integration.
           </li>
         </ul>
@@ -282,8 +278,8 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
           A message may include one file attachment up to 5 MB. Attachments are stored
           in private Cloudflare R2 storage and are delivered through an authenticated
           class-membership check. These SAGA-native messages are separate from
-          Google Chat. The current production integration does not retrieve or import
-          Google Chat conversation history into SAGA-native message records.
+          Google Chat. Google Chat messages are displayed in the separate external
+          feed and are not copied into SAGA-native message records.
         </p>
         <p>
           To operate the integration, SAGA processes the connecting teacher's Google
