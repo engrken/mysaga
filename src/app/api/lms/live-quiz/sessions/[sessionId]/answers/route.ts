@@ -52,9 +52,10 @@ function toReceipt(answer: {
   questionKey: string;
   status: "ACCEPTED" | "ACCEPTED_GRACE" | "LATE_REJECTED";
   serverReceivedAt: Date;
+  eventSequence: number;
   gamePoints: number;
   speedBonusPoints: number;
-}, eventSequence: number, alreadyReceived: boolean) {
+}, alreadyReceived: boolean) {
   return {
     idempotencyKey: answer.idempotencyKey,
     questionKey: answer.questionKey,
@@ -62,7 +63,7 @@ function toReceipt(answer: {
     receivedAt: answer.serverReceivedAt.toISOString(),
     gamePoints: answer.gamePoints,
     speedBonusPoints: answer.speedBonusPoints,
-    eventSequence,
+    eventSequence: answer.eventSequence,
     alreadyReceived
   };
 }
@@ -171,7 +172,7 @@ export async function POST(
           return { failure: "This answer key was already used for a different submission.", status: 409 as const };
         }
         return {
-          receipt: toReceipt(existingByKey, session.eventSequence, true)
+          receipt: toReceipt(existingByKey, true)
         };
       }
 
@@ -247,6 +248,7 @@ export async function POST(
         speedBonusPoints = score.speedBonusPoints;
       }
 
+      const eventSequence = session.eventSequence + 1;
       const answer = await tx.lmsLiveQuizAnswer.create({
         data: {
           sessionId: session.id,
@@ -257,6 +259,7 @@ export async function POST(
           status: answerStatus,
           clientQueuedAt,
           serverReceivedAt,
+          eventSequence,
           isCorrect,
           gamePoints,
           speedBonusPoints
@@ -266,6 +269,7 @@ export async function POST(
           questionKey: true,
           status: true,
           serverReceivedAt: true,
+          eventSequence: true,
           gamePoints: true,
           speedBonusPoints: true
         }
@@ -290,7 +294,6 @@ export async function POST(
         }
       });
 
-      const eventSequence = session.eventSequence + 1;
       await tx.lmsLiveQuizSession.update({
         where: { id: session.id },
         data: { eventSequence }
@@ -308,7 +311,7 @@ export async function POST(
       });
 
       return {
-        receipt: toReceipt(answer, eventSequence, false)
+        receipt: toReceipt(answer, false)
       };
     });
 
