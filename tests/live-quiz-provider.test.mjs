@@ -151,7 +151,8 @@ test("Live Quiz event writers publish only committed sequence wake-up hints", ()
   }
   assert.match(creation, /await publishLiveQuizWakeup\(subject\.schoolId, created\.session\.id, 1\)/);
   assert.match(join, /wakeupSequence: wasDisconnected \? session\.eventSequence \+ 1 : null/);
-  assert.match(join, /publishLiveQuizWakeup\(student\.schoolId, joined\.session\.id, joined\.session\.wakeupSequence\)/);
+  assert.match(join, /publishLiveQuizWakeup\(student\.schoolId, joined\.session\.id, wakeupSequence\)/);
+  assert.match(join, /const \{ wakeupSequence, \.\.\.session \} = joined\.session/);
   assert.match(control, /publishLiveQuizWakeup\(teacher\.schoolId, result\.session\.id, result\.session\.eventSequence\)/);
   assert.match(answers, /wakeupSequence: leaderboardEventSequence/);
   assert.match(answers, /publishLiveQuizWakeup\(student\.schoolId, sessionId, result\.wakeupSequence\)/);
