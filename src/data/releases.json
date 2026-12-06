@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.38.0-beta.5",
+    "date": "2026-12-06",
+    "kind": "fix",
+    "deploymentBuildId": null,
+    "changes": [
+      "Added the teacher-only Submissions page to the shared mobile navigation page type and highlighted More while the teacher is viewing that page."
+    ]
+  },
+  {
     "version": "0.38.0-beta.4",
     "date": "2026-12-06",
     "kind": "fix",
