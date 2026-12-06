@@ -121,3 +121,10 @@ npm run lint
 ```
 
 The branch's automated tests cover the deterministic state-transition/deadline helpers, flag defaults, model/migration contracts, and teaser integration. They do not prove end-to-end WebSocket or multi-device behavior; that requires the later runtime phase.
+
+
+## Additional engine primitives committed
+
+- HMAC-protected six-digit join PIN generation and constant-time digest verification. The plaintext PIN is shown to the host once; the database stores only its HMAC digest. The HMAC key is server-only and must be at least 32 random bytes.
+- Deterministic game-only scoring. Correctness points and optional speed bonuses remain separate from SAGA academic grades. Grace-period answers can receive correctness points but never speed bonuses; late-rejected or incorrect responses receive zero game points.
+- These are isolated primitives, not session APIs. PIN rate limits, transactional unique-code collision handling, authorization, and durable event persistence must be implemented in the service/API layer before use.
