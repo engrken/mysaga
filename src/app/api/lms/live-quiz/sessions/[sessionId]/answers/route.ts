@@ -345,7 +345,7 @@ export async function POST(
 
     if ("failure" in result && typeof result.failure === "string") return error(result.failure, result.status);
     if ("wakeupSequence" in result && typeof result.wakeupSequence === "number") {
-      await publishLiveQuizWakeup(sessionId, result.wakeupSequence);
+      await publishLiveQuizWakeup(student.schoolId, sessionId, result.wakeupSequence);
     }
     return reply({ receipt: result.receipt });
   } catch (cause) {

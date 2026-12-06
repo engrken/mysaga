@@ -313,7 +313,7 @@ export async function POST(
     });
 
     if ("failure" in result && typeof result.failure === "string") return error(result.failure, result.status);
-    await publishLiveQuizWakeup(result.session.id, result.session.eventSequence);
+    await publishLiveQuizWakeup(teacher.schoolId, result.session.id, result.session.eventSequence);
     return reply(result);
   } catch {
     return error("Could not apply this Live Quiz session action. Refresh the session and try again.", 500);

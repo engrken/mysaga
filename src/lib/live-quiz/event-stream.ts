@@ -14,7 +14,7 @@ export type LiveQuizStreamStore = {
   countParticipants(sessionId: string): Promise<number>;
   countConnectedParticipants(sessionId: string, presenceCutoff: Date): Promise<number>;
   findSession(sessionId: string, schoolId: string): Promise<LiveQuizStreamSession | null>;
-  subscribe?(sessionId: string, signal: AbortSignal, onHint: () => void): Promise<void>;
+  subscribe?(sessionId: string, schoolId: string, signal: AbortSignal, onHint: () => void): Promise<void>;
 };
 
 type StreamTiming = {
@@ -122,7 +122,7 @@ export function createLiveQuizEventStreamResponse(
           // Pub/Sub is an optional wake-up hint only. PostgreSQL remains the
           // source of truth and the polling loop remains active as a fallback.
           if (input.store.subscribe) {
-            void input.store.subscribe(input.sessionId, streamAbort.signal, () => {
+            void input.store.subscribe(input.sessionId, input.schoolId, streamAbort.signal, () => {
               if (wakeCurrentPoll) wakeCurrentPoll();
               else wakePending = true;
             }).catch(() => {

@@ -56,15 +56,15 @@ function readMessage(line: string, channel: string, sessionId: string): number |
 export function createUpstashLiveQuizTransport(options: TransportOptions = {}) {
   const config = readConfig(options);
   const fetcher = options.fetcher ?? fetch;
-  const channelFor = (sessionId: string) => "saga:live-quiz:" + sessionId;
+  const channelFor = (schoolId: string, sessionId: string) => "saga:live-quiz:" + schoolId + ":" + sessionId;
 
   return {
     configured: Boolean(config),
 
-    async publish(sessionId: string, eventSequence: number): Promise<boolean> {
-      if (!config || !sessionId || sessionId.length > 128 ||
+    async publish(schoolId: string, sessionId: string, eventSequence: number): Promise<boolean> {
+      if (!config || !schoolId || schoolId.length > 128 || !sessionId || sessionId.length > 128 ||
           !Number.isSafeInteger(eventSequence) || eventSequence < 0) return false;
-      const channel = channelFor(sessionId);
+      const channel = channelFor(schoolId, sessionId);
       const payload = JSON.stringify({ sessionId, eventSequence });
       try {
         const response = await fetcher(
@@ -87,9 +87,9 @@ export function createUpstashLiveQuizTransport(options: TransportOptions = {}) {
       }
     },
 
-    async subscribe(sessionId: string, signal: AbortSignal, onHint: () => void): Promise<void> {
-      if (!config || !sessionId || sessionId.length > 128 || signal.aborted) return;
-      const channel = channelFor(sessionId);
+    async subscribe(schoolId: string, sessionId: string, signal: AbortSignal, onHint: () => void): Promise<void> {
+      if (!config || !schoolId || schoolId.length > 128 || !sessionId || sessionId.length > 128 || signal.aborted) return;
+      const channel = channelFor(schoolId, sessionId);
       let reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
       try {
         const response = await fetcher(config.url + "/subscribe/" + encodeURIComponent(channel), {
@@ -127,6 +127,6 @@ export function createUpstashLiveQuizTransport(options: TransportOptions = {}) {
   };
 }
 
-export async function publishLiveQuizWakeup(sessionId: string, eventSequence: number): Promise<boolean> {
-  return createUpstashLiveQuizTransport().publish(sessionId, eventSequence);
+export async function publishLiveQuizWakeup(schoolId: string, sessionId: string, eventSequence: number): Promise<boolean> {
+  return createUpstashLiveQuizTransport().publish(schoolId, sessionId, eventSequence);
 }

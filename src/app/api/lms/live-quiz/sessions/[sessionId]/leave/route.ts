@@ -100,7 +100,7 @@ export async function POST(
 
     if ("failure" in result && typeof result.failure === "string") return error(result.failure, result.status);
     if ("eventSequence" in result && typeof result.eventSequence === "number") {
-      await publishLiveQuizWakeup(sessionId, result.eventSequence);
+      await publishLiveQuizWakeup(student.schoolId, sessionId, result.eventSequence);
     }
     return reply(result);
   } catch {

@@ -87,17 +87,17 @@ The current SSE bridge is a bounded serverless fallback. Each open stream polls 
 | Option | Fit for SAGA | Trade-off |
 |---|---|---|
 | Database-polled SSE | Keep as correctness fallback | No extra provider and PostgreSQL remains authoritative, but every open connection repeatedly queries the database and cross-instance notification is achieved by polling |
-| Upstash Realtime (Redis Streams + Pub/Sub + SSE) | **Preferred proof-of-concept** | Designed for Next.js and Vercel, uses HTTP-based SSE, has channel scoping, server-side auth middleware, and reconnect/history support. It introduces a second service and command/bandwidth limits that need measurement |
+| Upstash Redis REST Pub/Sub | **Chosen first development POC** | HTTP `PUBLISH` and `SUBSCRIBE` commands; `SUBSCRIBE` streams updates through SSE. Lightweight session wake-ups fit the current one-way notification path. It does not provide durable replay or per-channel auth middleware by itself |
+| Upstash Realtime (Redis Streams + Pub/Sub + SSE) | Alternative if richer realtime features are needed | Adds channel middleware and stream history/reconnect features, but is more than the current sequence-hint transport requires |
 | Ably Pub/Sub | Viable alternative | Managed realtime network and client SDKs. Its Free package currently includes 500 MAUs, 6 million messages/month, and 500 concurrent connections/channels; exceeding a free allowance can restrict service until the next month |
 | Vercel Functions WebSockets | Not selected for this one-way update path | WebSockets are generally available on Vercel Functions, but each connection is pinned to one Function instance and shared room/pub-sub state still requires an external store. Live Quiz currently sends answers over HTTP and needs server-to-client notifications, so SSE remains a simpler protocol |
 | Neon Postgres LISTEN/NOTIFY | Not selected as the cross-instance broker | Notifications are session-scoped; Neon documents that listeners are lost when compute suspends. A serverless listener therefore cannot be treated as a durable subscriber |
 
 Provider references:
+- Upstash Redis REST API and Pub/Sub command documentation: https://upstash.com/docs/redis/features/restapi
 - Upstash Realtime quickstart: https://upstash.com/docs/realtime/overall/quickstart
 - Upstash Realtime channel authorization: https://upstash.com/docs/realtime/features/middleware
 - Upstash Realtime reconnect/history: https://upstash.com/docs/realtime/features/history
-- Upstash Realtime command pricing: https://upstash.com/docs/realtime/overall/pricing
-- Upstash Redis pricing: https://upstash.com/pricing/redis
 - Ably Free package: https://ably.com/docs/platform/pricing/free
 - Vercel WebSockets: https://vercel.com/docs/functions/websockets
 - Vercel WebSocket GA announcement: https://vercel.com/changelog/websocket-support-is-now-generally-available
@@ -106,13 +106,13 @@ Provider references:
 ### Recommended proof-of-concept architecture
 
 1. PostgreSQL remains the source of truth for the session state, answer receipts, and ordered event history. Do not move correctness, scoring, or academic-grade data into Redis or the realtime provider.
-2. Publish only a small wake-up message such as `{ sessionId, eventSequence }` to a channel namespaced by school and session. Do not broadcast student names, answer bodies, correct answers, join PINs, or question snapshots through Pub/Sub.
-3. Authenticate realtime channel subscriptions on the server. Resolve the session from PostgreSQL and verify either the owning teacher or a joined, currently enrolled student in the same school before authorizing the channel. Channel names are not authorization.
+2. Publish only a small wake-up message such as `{ sessionId, eventSequence }` to a channel namespaced by school and session. Do not broadcast student names, answer bodies, correct answers, join PINs, or question snapshots through Pub/Sub. The optional adapter now uses the school ID and session ID in its server-side channel name.
+3. Authenticate realtime subscriptions in the SAGA events route before opening the server-side Redis subscription. Resolve the session from PostgreSQL and verify either the owning teacher or a joined, currently enrolled student in the same school. Channel names are not authorization; the Redis token never reaches the browser.
 4. On a wake-up, the client calls the existing authenticated JSON event-replay endpoint with its last processed sequence. The endpoint remains responsible for role authorization, tenant isolation, payload allowlisting, and gap-free durable replay.
 5. Use a transactional outbox written in the same database transaction as event sequence changes before relying on Pub/Sub for production delivery. The publisher can retry undelivered outbox rows. Keep the database-polled SSE path available as a fallback while the provider or outbox publisher is unavailable.
 6. Keep provider credentials server-only. The browser receives no Redis REST token or unrestricted publisher credential.
 
-Upstash Realtime is the preferred first POC because it is purpose-built for Next.js/Vercel, provides HTTP-based Redis Streams and SSE, and includes channel middleware for request authentication. Its pricing documentation lists two Redis commands for an initial client connection, three for its periodic reconnect, one ping command per 60 seconds, and two commands for each server-side event emission. The current Upstash Redis Free tier lists 250 MB, 10 GB monthly bandwidth, and 500,000 commands; the Pay-as-you-go tier lists $0.20 per 100,000 commands. These limits make a measured test essential rather than assuming that a free tier will support a full class.
+The development adapter uses Upstash Redis REST `PUBLISH` and `SUBSCRIBE`; Upstash documents the REST API for serverless/HTTP environments and its `SUBSCRIBE` response is Server-Sent Events. SAGA authorizes the teacher/student request before opening the server-side subscription and keeps the standard Redis token server-only. Unlike Upstash Realtime, this lightweight Pub/Sub path does not provide stream history or channel middleware. PostgreSQL remains authoritative, and reconnect recovery uses the existing JSON replay endpoint. A provider account and measured multi-instance test are still required before deciding whether this path is suitable for a classroom workload.
 
 Ably is the fallback candidate if the POC shows that a fully managed realtime provider is worth its additional vendor dependency. Vercel WebSockets can be revisited if Live Quiz later needs sustained bidirectional messaging, but they do not remove the need for shared external state. Neon LISTEN/NOTIFY should not be used as the only notification path for serverless connections.
 

@@ -273,7 +273,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
         : "Could not reserve a live quiz session. Please try again.";
       return error(failure, 409);
     }
-    await publishLiveQuizWakeup(created.session.id, 1);
+    await publishLiveQuizWakeup(subject.schoolId, created.session.id, 1);
     return reply({
       session: {
         id: created.session.id,

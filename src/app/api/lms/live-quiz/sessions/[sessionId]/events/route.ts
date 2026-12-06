@@ -259,8 +259,8 @@ export async function GET(
             return current;
           },
           ...(realtime.configured ? {
-            subscribe: (currentSessionId: string, signal: AbortSignal, onHint: () => void) =>
-              realtime.subscribe(currentSessionId, signal, onHint)
+            subscribe: (currentSessionId: string, schoolId: string, signal: AbortSignal, onHint: () => void) =>
+              realtime.subscribe(schoolId, currentSessionId, signal, onHint)
           } : {})
         },
         // The provider speeds up cross-instance wake-ups. A slower database

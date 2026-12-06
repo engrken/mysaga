@@ -21,9 +21,9 @@ test("Upstash publish sends only a session and sequence hint with server credent
       return new Response(JSON.stringify({ result: 1 }), { status: 200 });
     }
   });
-  assert.equal(await transport.publish("session_123", 42), true);
+  assert.equal(await transport.publish("school_1", "session_123", 42), true);
   const url = new URL(captured.url);
-  assert.equal(url.pathname, "/publish/saga%3Alive-quiz%3Asession_123/%7B%22sessionId%22%3A%22session_123%22%2C%22eventSequence%22%3A42%7D");
+  assert.equal(url.pathname, "/publish/saga%3Alive-quiz%3Aschool_1%3Asession_123/%7B%22sessionId%22%3A%22session_123%22%2C%22eventSequence%22%3A42%7D");
   assert.equal(captured.init.headers.Authorization, "Bearer test-server-token");
   assert.equal(captured.init.method, "POST");
   assert.equal(captured.init.body, undefined);
@@ -37,14 +37,14 @@ test("invalid configuration and invalid wake-up input fail closed without networ
   assert.equal(disabled.configured, false);
   assert.equal(await disabled.publish("session_123", 1), false);
   const enabled = createUpstashLiveQuizTransport({ ...env, fetcher });
-  assert.equal(await enabled.publish("session_123", -1), false);
-  assert.equal(await enabled.publish("session_123", 1.25), false);
+  assert.equal(await enabled.publish("school_1", "session_123", -1), false);
+  assert.equal(await enabled.publish("school_1", "session_123", 1.25), false);
   assert.equal(calls, 0);
 });
 
 test("subscription accepts only same-session sequence-only messages", async () => {
   const seen = [];
-  const channel = "saga:live-quiz:session_123";
+  const channel = "saga:live-quiz:school_1:session_123";
   const body = [
     "data: subscribe," + channel + ",1",
     "data: message," + channel + ",{\"sessionId\":\"session_123\",\"eventSequence\":7}",
@@ -60,7 +60,7 @@ test("subscription accepts only same-session sequence-only messages", async () =
       return new Response(body, { status: 200, headers: { "Content-Type": "text/event-stream" } });
     }
   });
-  await transport.subscribe("session_123", new AbortController().signal, () => seen.push("wake"));
+  await transport.subscribe("school_1", "session_123", new AbortController().signal, () => seen.push("wake"));
   assert.deepEqual(seen, ["wake", "wake"]);
 });
 
@@ -76,7 +76,7 @@ test("SSE bridge re-reads PostgreSQL on provider hints and tolerates provider fa
       currentQuestionIndex: 0,
       eventSequence: currentSequence
     }),
-    subscribe: async (_sessionId, _signal, onHint) => {
+    subscribe: async (_sessionId, _schoolId, _signal, onHint) => {
       currentSequence = 2;
       onHint();
     }
@@ -148,14 +148,14 @@ test("Live Quiz event writers publish only committed sequence wake-up hints", ()
   for (const route of [creation, join, control, answers, leave, heartbeat]) {
     assert.match(route, /publishLiveQuizWakeup/);
   }
-  assert.match(creation, /await publishLiveQuizWakeup\(created\.session\.id, 1\)/);
+  assert.match(creation, /await publishLiveQuizWakeup\(subject\.schoolId, created\.session\.id, 1\)/);
   assert.match(join, /wakeupSequence: wasDisconnected \? session\.eventSequence \+ 1 : null/);
-  assert.match(join, /publishLiveQuizWakeup\(joined\.session\.id, joined\.session\.wakeupSequence\)/);
-  assert.match(control, /publishLiveQuizWakeup\(result\.session\.id, result\.session\.eventSequence\)/);
+  assert.match(join, /publishLiveQuizWakeup\(student\.schoolId, joined\.session\.id, joined\.session\.wakeupSequence\)/);
+  assert.match(control, /publishLiveQuizWakeup\(teacher\.schoolId, result\.session\.id, result\.session\.eventSequence\)/);
   assert.match(answers, /wakeupSequence: leaderboardEventSequence/);
-  assert.match(answers, /publishLiveQuizWakeup\(sessionId, result\.wakeupSequence\)/);
-  assert.match(leave, /publishLiveQuizWakeup\(sessionId, result\.eventSequence\)/);
+  assert.match(answers, /publishLiveQuizWakeup\(student\.schoolId, sessionId, result\.wakeupSequence\)/);
+  assert.match(leave, /publishLiveQuizWakeup\(student\.schoolId, sessionId, result\.eventSequence\)/);
   assert.match(heartbeat, /wakeupSequence: wasDisconnected \? eventSequence : null/);
-  assert.match(heartbeat, /publishLiveQuizWakeup\(sessionId, result\.wakeupSequence\)/);
+  assert.match(heartbeat, /publishLiveQuizWakeup\(student\.schoolId, sessionId, result\.wakeupSequence\)/);
   assert.doesNotMatch(heartbeat, /publishLiveQuizWakeup\(sessionId, result\.eventSequence\)/);
 });

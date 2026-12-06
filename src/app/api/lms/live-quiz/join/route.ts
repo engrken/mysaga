@@ -242,7 +242,7 @@ export async function POST(request: Request) {
 
     if (!joined) return error("No active Live Quiz session was found for this PIN and account.", 404);
     if (typeof joined.session.wakeupSequence === "number") {
-      await publishLiveQuizWakeup(joined.session.id, joined.session.wakeupSequence);
+      await publishLiveQuizWakeup(student.schoolId, joined.session.id, joined.session.wakeupSequence);
     }
     const { wakeupSequence: _wakeupSequence, ...session } = joined.session;
     return reply({ ...joined, session });
