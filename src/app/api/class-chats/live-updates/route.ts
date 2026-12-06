@@ -16,6 +16,7 @@ const bodySchema = z.object({
   subjectIds: z.array(z.string().trim().min(1).max(128)).min(1).max(50),
   cursors: z.record(z.string(), z.object({
     since: z.string().min(20).max(40),
+    endTime: z.string().min(20).max(40).optional(),
     pageToken: z.string().max(2000).optional()
   })).optional().default({})
 });
@@ -184,18 +185,22 @@ export async function POST(request: Request) {
       const defaultSince = new Date(Date.now() - 30_000).toISOString();
       const since = cursor?.since ?? defaultSince;
       const sinceDate = new Date(since);
-      const nowDate = new Date(checkedAt);
+      const endTime = cursor?.pageToken && cursor.endTime ? cursor.endTime : new Date().toISOString();
+      const endDate = new Date(endTime);
+      const nowDate = new Date();
       if (
         Number.isNaN(sinceDate.getTime()) ||
+        Number.isNaN(endDate.getTime()) ||
         sinceDate.getTime() < nowDate.getTime() - 28 * 24 * 60 * 60 * 1000 ||
-        sinceDate.getTime() > nowDate.getTime() + 60_000
+        sinceDate.getTime() >= endDate.getTime() ||
+        endDate.getTime() > nowDate.getTime() + 60_000
       ) {
         return { subjectId: subject.id, events: [], checkedAt, cursorExpired: true };
       }
 
       const params = new URLSearchParams({
         pageSize: "100",
-        filter: 'startTime="' + sinceDate.toISOString() + '" AND (' +
+        filter: 'startTime="' + sinceDate.toISOString() + '" AND endTime="' + endDate.toISOString() + '" AND (' +
           'eventTypes:"google.workspace.chat.message.v1.created" OR ' +
           'eventTypes:"google.workspace.chat.message.v1.updated" OR ' +
           'eventTypes:"google.workspace.chat.message.v1.deleted")'
@@ -210,6 +215,7 @@ export async function POST(request: Request) {
         events: extractEvents(page, spaceName),
         nextPageToken: page.nextPageToken ?? null,
         checkedAt,
+        cursorTime: endDate.toISOString(),
         currentGoogleUser: membership.member.name
       };
     } catch (error) {
