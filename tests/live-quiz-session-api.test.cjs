@@ -128,3 +128,30 @@ test("interactive Live Quiz host and student components remain behind the indepe
   assert.match(teacher, /LiveQuizHostLauncher quizId=\{activity\.quiz\.id\}/);
   assert.match(student, /LiveQuizStudentPanel disabled=\{readOnly \|\| busy\}/);
 });
+
+
+test("student heartbeat refreshes tenant-scoped participant presence and logs stale reconnects", () => {
+  const route = read("src/app/api/lms/live-quiz/sessions/[sessionId]/heartbeat/route.ts");
+  assert.match(route, /requireRole\("STUDENT"\)/);
+  assert.match(route, /isLiveQuizRuntimeEnabled\(\)/);
+  assert.match(route, /activityEnrollmentIdentity\(student\)/);
+  assert.match(route, /lastSeenAt: now/);
+  assert.match(route, /PRESENCE_WINDOW_MS/);
+  assert.match(route, /PARTICIPANT_RECONNECTED/);
+  assert.match(route, /status: "CONNECTED"/);
+});
+
+test("host event replay reports total and fresh connected participant counts", () => {
+  const route = read("src/app/api/lms/live-quiz/sessions/[sessionId]/events/route.ts");
+  assert.match(route, /connectedParticipantCount/);
+  assert.match(route, /lastSeenAt: \{ gte: presenceCutoff \}/);
+  assert.match(route, /participantCount/);
+  assert.match(route, /live-quiz-events:" \+ actorId,[\s\S]*?1800/);
+});
+
+test("student player sends bounded heartbeats while a session is active", () => {
+  const ui = read("src/components/lms/LiveQuizClient.tsx");
+  assert.match(ui, /\/heartbeat/);
+  assert.match(ui, /sendHeartbeat, 15_000/);
+  assert.match(ui, /window\.addEventListener\("online", sendHeartbeat\)/);
+});
