@@ -76,7 +76,8 @@ test("Privacy Notice and Terms describe the active Google Chat messages and reac
   assert.ok(privacy.includes("spaces.messages.list"));
   assert.ok(privacy.includes("active, joined member"));
   assert.ok(privacy.includes("not written to SAGA") && privacy.includes("permanent database"));
-  assert.ok(privacy.includes("does not create or modify") && privacy.includes("interactive card payloads"));
+  assert.ok(privacy.includes("does not create or edit card payloads"));
+  assert.ok(privacy.includes("read-only"));
   assert.ok(read("src/lib/google-chat.ts").includes("chat.messages"));
   assert.ok(!read("src/lib/google-chat.ts").includes("chat.messages.readonly"));
   assert.ok(!read("src/lib/google-chat.ts").includes("chat.messages.create"));
