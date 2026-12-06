@@ -93,6 +93,7 @@ model School {
   googleChatSpaces      GoogleChatSpace[]
   googleChatMemberships GoogleChatMembershipSync[]
   announcements         Announcement[]
+  liveQuizSessions       LmsLiveQuizSession[]
 }
 
 model TenantPayment {
@@ -159,6 +160,8 @@ model User {
   announcementReads       AnnouncementRead[] @relation("StudentAnnouncementReads")
   lmsQuizAttempts         LmsQuizAttempt[] @relation("LmsQuizStudent")
   lmsLessonProgress       LmsLessonProgress[] @relation("LmsLessonProgressStudent")
+  hostedLiveQuizSessions  LmsLiveQuizSession[] @relation("LmsLiveQuizHost")
+  liveQuizParticipations  LmsLiveQuizParticipant[] @relation("LmsLiveQuizStudent")
 
   @@unique([schoolId, email])
   @@unique([schoolId, studentNumber])
@@ -714,6 +717,31 @@ enum LmsQuizAttemptStatus {
   NEEDS_MANUAL_GRADING
 }
 
+enum LmsLiveQuizSessionStatus {
+  WAITING
+  IN_PROGRESS
+  PAUSED
+  COMPLETED
+  CANCELLED
+}
+
+enum LmsLiveQuizMode {
+  STANDARD
+  RESILIENT
+}
+
+enum LmsLiveQuizParticipantStatus {
+  CONNECTED
+  DISCONNECTED
+  LEFT
+}
+
+enum LmsLiveQuizAnswerStatus {
+  ACCEPTED
+  ACCEPTED_GRACE
+  LATE_REJECTED
+}
+
 model LmsModule {
   id          String        @id @default(cuid())
   classId     String
@@ -830,6 +858,7 @@ model LmsQuiz {
   activity              LmsActivity         @relation(fields: [activityId], references: [id], onDelete: Cascade)
   questions             LmsQuizQuestion[]
   attempts              LmsQuizAttempt[]
+  liveSessions          LmsLiveQuizSession[]
 
   @@index([feedbackMode])
 }
@@ -1039,4 +1068,93 @@ model AnnouncementRead {
 
   @@unique([announcementId, studentId])
   @@index([studentId, readAt])
+}
+
+
+model LmsLiveQuizSession {
+  id                       String                   @id @default(cuid())
+  quizId                   String
+  schoolId                 String
+  hostTeacherId            String
+  joinCodeHash             String                   @unique @db.VarChar(64)
+  status                   LmsLiveQuizSessionStatus @default(WAITING)
+  mode                     LmsLiveQuizMode          @default(RESILIENT)
+  currentQuestionIndex     Int                      @default(-1)
+  gracePeriodSeconds       Int                      @default(15)
+  settingsSnapshot         Json
+  questionSnapshot         Json
+  eventSequence            Int                      @default(0)
+  currentQuestionStartedAt DateTime?
+  currentQuestionEndsAt    DateTime?
+  openedAt                 DateTime?
+  completedAt              DateTime?
+  createdAt                DateTime                 @default(now())
+  updatedAt                DateTime                 @updatedAt
+  quiz                     LmsQuiz                  @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  school                   School                   @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  hostTeacher              User                     @relation("LmsLiveQuizHost", fields: [hostTeacherId], references: [id], onDelete: Cascade)
+  participants             LmsLiveQuizParticipant[]
+  answers                  LmsLiveQuizAnswer[]
+  events                   LmsLiveQuizEvent[]
+
+  @@index([schoolId, status, createdAt])
+  @@index([quizId, status])
+  @@index([hostTeacherId, status])
+}
+
+model LmsLiveQuizParticipant {
+  id                       String                       @id @default(cuid())
+  sessionId                String
+  studentId                String
+  status                   LmsLiveQuizParticipantStatus @default(CONNECTED)
+  joinedAt                 DateTime                     @default(now())
+  lastSeenAt               DateTime                     @default(now())
+  lastAcknowledgedSequence Int                          @default(0)
+  answerCount              Int                          @default(0)
+  correctCount             Int                          @default(0)
+  gamePoints               Int                          @default(0)
+  createdAt                DateTime                     @default(now())
+  updatedAt                DateTime                     @updatedAt
+  session                  LmsLiveQuizSession           @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  student                  User                         @relation("LmsLiveQuizStudent", fields: [studentId], references: [id], onDelete: Cascade)
+  answers                  LmsLiveQuizAnswer[]
+
+  @@unique([sessionId, studentId])
+  @@index([sessionId, status])
+  @@index([studentId, lastSeenAt])
+}
+
+model LmsLiveQuizAnswer {
+  id              String                  @id @default(cuid())
+  sessionId       String
+  participantId   String
+  questionKey     String                  @db.VarChar(128)
+  idempotencyKey  String                  @unique @db.VarChar(96)
+  answerJson      Json
+  status          LmsLiveQuizAnswerStatus @default(ACCEPTED)
+  clientQueuedAt  DateTime?
+  serverReceivedAt DateTime               @default(now())
+  isCorrect       Boolean?
+  gamePoints      Int                     @default(0)
+  speedBonusPoints Int                    @default(0)
+  createdAt       DateTime                @default(now())
+  updatedAt       DateTime                @updatedAt
+  session         LmsLiveQuizSession      @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  participant     LmsLiveQuizParticipant  @relation(fields: [participantId], references: [id], onDelete: Cascade)
+
+  @@unique([participantId, questionKey])
+  @@index([sessionId, questionKey, status])
+}
+
+model LmsLiveQuizEvent {
+  id        String             @id @default(cuid())
+  sessionId String
+  sequence  Int
+  eventType String             @db.VarChar(48)
+  payload   Json
+  createdAt DateTime           @default(now())
+  session   LmsLiveQuizSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@unique([sessionId, sequence])
+  @@index([sessionId, createdAt])
 }
