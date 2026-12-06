@@ -270,7 +270,7 @@ export async function GET(request: Request, context: Context) {
       });
       const eventsPageToken = url.searchParams.get("eventsPageToken");
       if (eventsPageToken) {
-        if (eventsPageToken.length > 2000 || eventsPageToken.includes("\\r") || eventsPageToken.includes("\\n")) {
+        if (eventsPageToken.length > 2000 || eventsPageToken.includes("\r") || eventsPageToken.includes("\n")) {
           return reply({ error: "The live-update page token is invalid." }, 400);
         }
         eventParams.set("pageToken", eventsPageToken);
