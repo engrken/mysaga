@@ -87,6 +87,19 @@ function extractEvents(page: { spaceEvents?: SpaceEvent[] }, spaceName: string) 
   return events;
 }
 
+async function mapInBatches<T, R>(
+  items: T[],
+  batchSize: number,
+  mapItem: (item: T) => Promise<R>
+): Promise<R[]> {
+  const results: R[] = [];
+  for (let offset = 0; offset < items.length; offset += batchSize) {
+    const batch = await Promise.all(items.slice(offset, offset + batchSize).map(mapItem));
+    results.push(...batch);
+  }
+  return results;
+}
+
 export async function POST(request: Request) {
   const user = await getSession();
   if (!user || user.isDemo || (user.role !== "TEACHER" && user.role !== "STUDENT")) {
@@ -153,7 +166,7 @@ export async function POST(request: Request) {
   };
   const checkedAt = new Date().toISOString();
 
-  const updates = await Promise.all(linkedSubjects.map(async subject => {
+  const updates = await mapInBatches(linkedSubjects, 6, async subject => {
     const spaceName = subject.googleChatSpace?.spaceName;
     if (!spaceName) return null;
     const connection = connectionByTeacher.get(subject.teacherId);
@@ -243,7 +256,7 @@ export async function POST(request: Request) {
           : "This class Space could not be synchronized just now."
       };
     }
-  }));
+  });
 
   return reply({
     updates: updates.filter((item): item is NonNullable<typeof item> => Boolean(item)),
