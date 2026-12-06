@@ -16,6 +16,7 @@ type GoogleChatMessage = {
   lastUpdateTime: string | null;
   sender: { name: string; displayName: string; type: string; avatarUrl?: string | null };
   thread: { name: string } | null;
+  threadReply: boolean;
   cards: unknown[];
   cardsV2: unknown[];
   attachments: Array<{ name: string | null; contentName: string }>;
@@ -200,6 +201,11 @@ export default function GoogleChatMessages({
   const [lastSyncAt, setLastSyncAt] = useState<Date | null>(null);
   const [newMessagesCount, setNewMessagesCount] = useState(0);
   const [announcement, setAnnouncement] = useState("");
+  const [activeThreadParent, setActiveThreadParent] = useState<GoogleChatMessage | null>(null);
+  const [threadReplies, setThreadReplies] = useState<GoogleChatMessage[]>([]);
+  const [threadDraft, setThreadDraft] = useState("");
+  const [threadLoading, setThreadLoading] = useState(false);
+  const [threadNextPageToken, setThreadNextPageToken] = useState<string | null>(null);
   const optimisticMessagePrefix = useId();
 
   const endpoint = "/api/class-chats/" + encodeURIComponent(subjectId) + "/google-messages";
@@ -238,6 +244,40 @@ export default function GoogleChatMessages({
     setMessages(next);
   }, []);
 
+  const loadThreadReplies = useCallback(async (
+    parent: GoogleChatMessage,
+    options?: { pageToken?: string | null; append?: boolean; quiet?: boolean }
+  ) => {
+    const threadName = parent.thread?.name;
+    if (!threadName) return;
+    if (!options?.quiet) setThreadLoading(true);
+    try {
+      const params = new URLSearchParams({
+        threadName,
+        parentMessageName: parent.name
+      });
+      if (options?.pageToken) params.set("pageToken", options.pageToken);
+      const response = await fetch(endpoint + "?" + params.toString(), { cache: "no-store" });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Could not load this Google Chat thread.");
+      const incoming = Array.isArray(data.messages) ? data.messages as GoogleChatMessage[] : [];
+      setThreadReplies(current => {
+        const merged = new Map(
+          (options?.append || options?.quiet ? current : []).map(message => [message.name, message])
+        );
+        for (const message of incoming) merged.set(message.name, message);
+        return [...merged.values()].sort((left, right) =>
+          new Date(left.createTime ?? 0).getTime() - new Date(right.createTime ?? 0).getTime()
+        );
+      });
+      setThreadNextPageToken(data.nextPageToken ?? null);
+    } catch (reason) {
+      if (!options?.quiet) setError(reason instanceof Error ? reason.message : "Could not load this Google Chat thread.");
+    } finally {
+      if (!options?.quiet) setThreadLoading(false);
+    }
+  }, [endpoint]);
+
   const loadInitial = useCallback(async () => {
     if (!spaceLinked) return;
     setLoading(true);
@@ -275,9 +315,27 @@ export default function GoogleChatMessages({
     for (const event of events) {
       if (event.type === "deleted") {
         next.delete(event.name);
+        setThreadReplies(current => current.filter(message => message.name !== event.name));
+        if (activeThreadParent?.name === event.name) {
+          setActiveThreadParent(null);
+          setThreadReplies([]);
+          setThreadNextPageToken(null);
+        }
         continue;
       }
       if (!event.message?.name) continue;
+      if (event.message.threadReply) {
+        if (event.message.thread?.name && event.message.thread.name === activeThreadParent?.thread?.name) {
+          setThreadReplies(current => {
+            const merged = new Map(current.map(message => [message.name, message]));
+            merged.set(event.message!.name, event.message!);
+            return [...merged.values()].sort((left, right) =>
+              new Date(left.createTime ?? 0).getTime() - new Date(right.createTime ?? 0).getTime()
+            );
+          });
+        }
+        continue;
+      }
       const alreadyKnown = next.has(event.message.name);
       next.set(event.message.name, event.message);
       if (event.type === "created" && !alreadyKnown && event.message.sender.name !== currentGoogleUser) {
@@ -291,7 +349,7 @@ export default function GoogleChatMessages({
     );
     setThreadMessages(sorted);
     if (incomingWhileAway) setNewMessagesCount(count => count + incomingWhileAway);
-  }, [currentGoogleUser, setThreadMessages]);
+  }, [activeThreadParent, currentGoogleUser, setThreadMessages]);
 
   const pollEvents = useCallback(async () => {
     if (!spaceLinked || eventPollInFlightRef.current || document.visibilityState !== "visible") return;
@@ -331,6 +389,17 @@ export default function GoogleChatMessages({
       eventPollInFlightRef.current = false;
     }
   }, [applyEvents, endpoint, loadInitial, spaceLinked]);
+
+  useEffect(() => {
+    if (!activeThreadParent?.thread?.name || !spaceLinked) return;
+    const refresh = () => {
+      if (document.visibilityState === "visible") {
+        void loadThreadReplies(activeThreadParent, { quiet: true });
+      }
+    };
+    const timer = window.setInterval(refresh, 5000);
+    return () => window.clearInterval(timer);
+  }, [activeThreadParent, loadThreadReplies, spaceLinked]);
 
   useEffect(() => {
     if (!spaceLinked) return;
@@ -444,6 +513,53 @@ export default function GoogleChatMessages({
     }
   }
 
+  async function openThread(message: GoogleChatMessage) {
+    if (!message.thread?.name || message.threadReply) return;
+    if (activeThreadParent?.name === message.name) {
+      setActiveThreadParent(null);
+      setThreadReplies([]);
+      setThreadDraft("");
+      setThreadNextPageToken(null);
+      return;
+    }
+    setActiveThreadParent(message);
+    setThreadReplies([]);
+    setThreadDraft("");
+    setThreadNextPageToken(null);
+    setError("");
+    await loadThreadReplies(message);
+  }
+
+  async function loadOlderThreadReplies() {
+    if (!activeThreadParent || !threadNextPageToken || threadLoading) return;
+    await loadThreadReplies(activeThreadParent, { pageToken: threadNextPageToken, append: true });
+  }
+
+  async function createThreadReply(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const parent = activeThreadParent;
+    const threadName = parent?.thread?.name;
+    const text = threadDraft.trim();
+    if (!parent || !threadName || !text || busy) return;
+    const result = await sendAction("POST", {
+      action: "create",
+      text,
+      threadName,
+      parentMessageName: parent.name
+    });
+    if (result?.message) {
+      setThreadReplies(current => {
+        const merged = new Map(current.map(message => [message.name, message]));
+        merged.set(result.message!.name, result.message!);
+        return [...merged.values()].sort((left, right) =>
+          new Date(left.createTime ?? 0).getTime() - new Date(right.createTime ?? 0).getTime()
+        );
+      });
+      setThreadDraft("");
+      setNotice("Reply sent in the Google Chat thread.");
+    }
+  }
+
   async function loadReactions(message: GoogleChatMessage) {
     const key = message.name;
     const nextOpen = !reactionsOpen[key];
@@ -501,9 +617,17 @@ export default function GoogleChatMessages({
       if (method === "DELETE" && body.messageName) {
         const filtered = messagesRef.current.filter(message => message.name !== body.messageName);
         setThreadMessages(filtered);
+        setThreadReplies(current => current.filter(message => message.name !== body.messageName));
+        if (activeThreadParent?.name === body.messageName) {
+          setActiveThreadParent(null);
+          setThreadReplies([]);
+          setThreadNextPageToken(null);
+        }
       } else if (method === "PATCH" && data.message?.name) {
         const updated = messagesRef.current.map(message => message.name === data.message.name ? data.message as GoogleChatMessage : message);
         setThreadMessages(updated);
+        setThreadReplies(current => current.map(message => message.name === data.message.name ? data.message as GoogleChatMessage : message));
+        if (activeThreadParent?.name === data.message.name) setActiveThreadParent(data.message as GoogleChatMessage);
       }
       if (body.messageName) {
         setReactions(current => {
@@ -534,6 +658,7 @@ export default function GoogleChatMessages({
       lastUpdateTime: null,
       sender: { name: currentGoogleUser, displayName: "You", type: "HUMAN" },
       thread: null,
+      threadReply: false,
       cards: [],
       cardsV2: [],
       attachments: [],
@@ -704,6 +829,14 @@ export default function GoogleChatMessages({
                 </div>
               </div>
               <div className={"google-chat-reactions-row " + (outgoing ? "is-outgoing" : "")}>
+                {message.thread?.name && !message.threadReply && <button
+                  type="button"
+                  className="google-chat-reply-toggle"
+                  onClick={() => void openThread(message)}
+                  aria-expanded={activeThreadParent?.name === message.name}
+                >
+                  {activeThreadParent?.name === message.name ? "Hide replies" : "Reply"}
+                </button>}
                 <button type="button" className="google-chat-reaction-toggle" onClick={() => void loadReactions(message)} disabled={reactionLoading[message.name]}>
                   {reactionLoading[message.name] ? "Loading…" : reactionsOpen[message.name] ? "Hide reactions" : "Reactions"}
                 </button>
@@ -721,6 +854,59 @@ export default function GoogleChatMessages({
               </div>}
             </div>
           </article>
+          {activeThreadParent?.name === message.name && <section className="google-chat-inline-thread" aria-label={"Replies to " + (message.sender.displayName || "message")}>
+            <header className="google-chat-inline-thread-header">
+              <div>
+                <strong>Thread replies</strong>
+                <small>Responses stay grouped under this message.</small>
+              </div>
+              <button type="button" onClick={() => {
+                setActiveThreadParent(null);
+                setThreadReplies([]);
+                setThreadDraft("");
+                setThreadNextPageToken(null);
+              }} aria-label="Close thread">×</button>
+            </header>
+            <div className="google-chat-inline-thread-replies" aria-live="polite">
+              {threadLoading && threadReplies.length === 0 && <p className="google-chat-thread-empty">Loading replies…</p>}
+              {!threadLoading && threadReplies.length === 0 && <p className="google-chat-thread-empty">No replies yet. Start the discussion below.</p>}
+              {threadReplies.map(threadReply => {
+                const replyOutgoing = Boolean(currentGoogleUser && threadReply.sender.name === currentGoogleUser);
+                return <article className={"google-chat-inline-reply " + (replyOutgoing ? "is-outgoing" : "")} key={threadReply.name}>
+                  <div className="google-chat-inline-reply-meta">
+                    <strong>{replyOutgoing ? "You" : (threadReply.sender.displayName || "Google Chat member")}</strong>
+                    <time>{messageTime(threadReply.createTime, threadReply.lastUpdateTime)}</time>
+                  </div>
+                  {editingName === threadReply.name ? <div className="google-chat-edit-message">
+                    <textarea value={editDraft} onChange={event => setEditDraft(event.target.value)} maxLength={4000} rows={2} aria-label="Edit thread reply"/>
+                    <div>
+                      <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => setEditingName("")} disabled={busy}>Cancel</button>
+                      <button type="button" className="btn btn-primary btn-sm" onClick={() => void saveEdit(threadReply)} disabled={busy || !editDraft.trim()}>Save changes</button>
+                    </div>
+                  </div> : <p>{threadReply.text}</p>}
+                  {threadReply.canManage && !threadReply.optimistic && <div className="google-chat-inline-reply-actions">
+                    {threadReply.text && <button type="button" onClick={() => { setEditingName(threadReply.name); setEditDraft(threadReply.text); }} disabled={busy || editingName === threadReply.name}>Edit</button>}
+                    <button type="button" onClick={() => void deleteMessage(threadReply)} disabled={busy}>Delete</button>
+                  </div>}
+                </article>;
+              })}
+              {threadNextPageToken && <button type="button" className="google-chat-load-older" onClick={() => void loadOlderThreadReplies()} disabled={threadLoading}>
+                {threadLoading ? "Loading…" : "Load older replies"}
+              </button>}
+            </div>
+            {canSendMessages ? <form className="google-chat-thread-reply-composer" onSubmit={createThreadReply}>
+              <textarea
+                value={threadDraft}
+                onChange={event => setThreadDraft(event.target.value)}
+                maxLength={4000}
+                rows={2}
+                placeholder="Reply in this thread…"
+                aria-label="Reply in this Google Chat thread"
+                disabled={busy || syncState !== "live"}
+              />
+              <button type="submit" className="google-chat-send-button" disabled={busy || syncState !== "live" || !threadDraft.trim()} aria-label="Send thread reply">Send</button>
+            </form> : <p className="google-chat-thread-connect-note">Connect your own Google Chat account to reply directly from SAGA.</p>}
+          </section>}
         </div>;
       })}
       <div className="google-chat-thread-bottom"/>
