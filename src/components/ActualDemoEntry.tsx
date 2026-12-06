@@ -15,7 +15,7 @@ const roles = [
   {
     key: "TEACHER" as Role, icon: "▤", title: "Teacher",
     subtitle: "Open the real faculty portal",
-    description: "Explore the actual teaching dashboard, My Classes, electronic workbook, attendance records, grade summaries, and the Class Chats hub. Try the fictional Google Chat Space connection, roster sync, invitations, and class announcements."
+    description: "Explore the actual teaching dashboard, My Classes, electronic workbook, attendance records, grade summaries, and the Class Chats hub. Try the fictional Google Chat Space connection, roster sync, invitations, and sample conversations."
   },
   {
     key: "STUDENT" as Role, icon: "✦", title: "Student",
