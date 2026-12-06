@@ -345,8 +345,19 @@ function LiveQuizHostLauncherEnabled({ quizId, disabled = false }: { quizId: str
   useEffect(() => {
     if (!session?.id || !["WAITING", "IN_PROGRESS", "PAUSED"].includes(session.status)) return;
     void pollEvents();
-    const handle = window.setInterval(() => { void pollEvents(); }, 2000);
-    return () => window.clearInterval(handle);
+    const source = new EventSource(
+      `/api/lms/live-quiz/sessions/${encodeURIComponent(session.id)}/events?after=${sequenceRef.current}`
+    );
+    source.onmessage = () => { void pollEvents(); };
+    // The durable JSON replay endpoint remains a low-frequency safety net if streaming is blocked.
+    const fallback = window.setInterval(() => { void pollEvents(); }, 15_000);
+    const onOnline = () => { void pollEvents(); };
+    window.addEventListener("online", onOnline);
+    return () => {
+      source.close();
+      window.clearInterval(fallback);
+      window.removeEventListener("online", onOnline);
+    };
   }, [pollEvents, session?.id, session?.status]);
 
   useEffect(() => {
@@ -724,10 +735,20 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
       void replay.then(() => syncPending(session.id, currentQuestionId));
     };
     sync();
-    const handle = sessionIsActive ? window.setInterval(sync, 2500) : null;
+    const source = sessionIsActive
+      ? new EventSource(
+          `/api/lms/live-quiz/sessions/${encodeURIComponent(session.id)}/events?after=${sequenceRef.current}`
+        )
+      : null;
+    if (source) source.onmessage = sync;
+    // Keep answer-outbox retries and durable replay working if the stream is unavailable.
+    const fallback = sessionIsActive
+      ? window.setInterval(sync, 15_000)
+      : null;
     window.addEventListener("online", sync);
     return () => {
-      if (handle !== null) window.clearInterval(handle);
+      source?.close();
+      if (fallback !== null) window.clearInterval(fallback);
       window.removeEventListener("online", sync);
     };
   }, [pollEvents, session?.id, sessionIsActive, currentQuestionId, syncPending]);
