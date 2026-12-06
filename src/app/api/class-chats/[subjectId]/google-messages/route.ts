@@ -87,7 +87,17 @@ async function resolveContext(request: Request, subjectId: string, write = false
       : {
           id: subjectId,
           schoolId: user.schoolId,
-          enrollments: { some: { studentUserId: user.id } }
+          enrollments: {
+            some: {
+              OR: [
+                { studentUserId: user.id },
+                ...(user.studentNumber?.trim() ? [{
+                  studentUserId: null,
+                  studentNumber: { equals: user.studentNumber.trim(), mode: "insensitive" as const }
+                }] : [])
+              ]
+            }
+          }
         },
     select: {
       id: true,
