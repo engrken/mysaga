@@ -132,7 +132,10 @@ export default async function TermsOfServicePage({ searchParams }: { searchParam
           Space, synchronize verified class members, and send a teacher-authored
           announcement to the linked Space. The teacher must select the correct
           Space and ensure that its membership and content are appropriate for the
-          class.
+          class. Google Chat use must follow Google's applicable Acceptable Use
+          Policy and participating-school rules. For Filamer Christian University
+          workspaces, users must also follow the University's academic integrity
+          guidelines.
         </p>
         <p>
           <strong>Google Chat permissions.</strong> The teacher’s separate Google
