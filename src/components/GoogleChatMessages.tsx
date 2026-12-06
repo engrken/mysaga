@@ -209,12 +209,15 @@ export default function GoogleChatMessages({
     const url = new URL(window.location.href);
     const status = url.searchParams.get("studentGoogleChat");
     if (!status) return;
-    setNotice(status === "connected"
-      ? "Your Google Chat account is connected. You can now send and manage your own messages in SAGA."
-      : "Google Chat could not be connected. Confirm that you used the same verified email as your SAGA student account.");
+    const timer = window.setTimeout(() => {
+      setNotice(status === "connected"
+        ? "Your Google Chat account is connected. You can now send and manage your own messages in SAGA."
+        : "Google Chat could not be connected. Confirm that you used the same verified email as your SAGA student account.");
+    }, 0);
     url.searchParams.delete("studentGoogleChat");
     url.searchParams.delete("reason");
     window.history.replaceState(window.history.state, "", url.toString());
+    return () => window.clearTimeout(timer);
   }, [role]);
   const threadRef = useRef<HTMLDivElement | null>(null);
   const composerRef = useRef<HTMLTextAreaElement | null>(null);
@@ -650,7 +653,7 @@ export default function GoogleChatMessages({
       <small>Messages are read from Google Chat and are not copied into SAGA message records.</small>
     </div>}
 
-    {error && <div className="google-chat-inline-error" role="alert">{error}{role === "TEACHER" && error.includes("Reconnect Google Chat") && <form action="/api/teacher/google-chat/connect" method="get"><input type="hidden" name="returnTo" value="/dashboard"/><button type="submit" className="google-chat-reconnect-link">Reconnect Google Chat</button></form>}{role === "STUDENT" && /reconnect your (own )?Google Chat account/i.test(error) && <a className="google-chat-reconnect-link" href="/api/student/google-chat/connect?returnTo=%2Fdashboard">Reconnect Google Chat</a>}</div>}
+    {error && <div className="google-chat-inline-error" role="alert">{error}{role === "TEACHER" && error.includes("Reconnect Google Chat") && <form action="/api/teacher/google-chat/connect" method="get"><input type="hidden" name="returnTo" value="/dashboard"/><button type="submit" className="google-chat-reconnect-link">Reconnect Google Chat</button></form>}{role === "STUDENT" && /reconnect your (own )?Google Chat account/i.test(error) && <form action="/api/student/google-chat/connect" method="get"><input type="hidden" name="returnTo" value="/dashboard"/><button type="submit" className="google-chat-reconnect-link">Reconnect Google Chat</button></form>}</div>}
     {notice && <div className="google-chat-inline-notice" role="status">{notice}</div>}
 
     <div className="visually-hidden" role="status" aria-live="polite">{announcement}</div>
@@ -753,7 +756,10 @@ export default function GoogleChatMessages({
       </button>
     </form> : <div className="google-chat-student-composer">
       <span>Connect the Google account that matches your verified SAGA email to send, edit, and delete your own messages directly in SAGA.</span>
-      <a className="btn btn-primary btn-sm" href="/api/student/google-chat/connect?returnTo=%2Fdashboard">Connect Google Chat account</a>
+      <form action="/api/student/google-chat/connect" method="get">
+        <input type="hidden" name="returnTo" value="/dashboard"/>
+        <button type="submit" className="btn btn-primary btn-sm">Connect Google Chat account</button>
+      </form>
       {spaceUri && <a href={spaceUri} target="_blank" rel="noopener noreferrer">Open Google Chat <ChatIcon name="external" size={14}/></a>}
     </div>}
 
