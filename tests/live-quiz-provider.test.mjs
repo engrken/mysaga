@@ -35,10 +35,11 @@ test("invalid configuration and invalid wake-up input fail closed without networ
   const fetcher = async () => { calls += 1; return new Response("{}", { status: 200 }); };
   const disabled = createUpstashLiveQuizTransport({ url: "http://insecure.example", token: "secret", fetcher });
   assert.equal(disabled.configured, false);
-  assert.equal(await disabled.publish("session_123", 1), false);
+  assert.equal(await disabled.publish("school_1", "session_123", 1), false);
   const enabled = createUpstashLiveQuizTransport({ ...env, fetcher });
   assert.equal(await enabled.publish("school_1", "session_123", -1), false);
   assert.equal(await enabled.publish("school_1", "session_123", 1.25), false);
+  assert.equal(await enabled.publish("", "session_123", 1), false);
   assert.equal(calls, 0);
 });
 
