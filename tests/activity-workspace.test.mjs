@@ -152,13 +152,13 @@ test("Learning Items list and Record Scores disclose the actual assessment categ
   assert.ok(workspace.includes("function learningAssessmentTarget"));
   assert.ok(workspace.includes("Record Scores in"));
   assert.ok(workspace.includes("Assessment target not selected"));
-  assert.ok(workspace.includes("learningAssessmentTarget(activity.categoryId, activity.practice, categories)"));
-  assert.ok(workspace.includes("learningAssessmentTarget(activity.categoryId, activity.practice, categories)"));
+  assert.ok(workspace.includes('activity.type === "QUIZ" ? " · " + learningAssessmentTarget(activity.categoryId, activity.practice, categories)'));
+  assert.ok(workspace.includes('learningAssessmentTarget(activity.categoryId, activity.practice, categories)'));
   assert.ok(portal.includes("function learningItemRecordMeta(item: Assessment, categories: Category[])"));
   assert.ok(portal.includes("categoryPath(targetCategory, categories)"));
   assert.ok(portal.includes("learningItemRecordMeta(column.item, detail.categories)"));
   assert.ok(portal.includes("learningItemRecordMeta(item, detail.categories)"));
-  assert.ok(portalSubjectDetail.includes("categoryId: true"));
+  assert.ok(portalSubjectDetail.includes("assessments: { orderBy"));
 });
 
 test("Learning Item list actions are wired and explain grade-state locks; legacy quiz and lesson edits stay on the legacy save path", () => {
