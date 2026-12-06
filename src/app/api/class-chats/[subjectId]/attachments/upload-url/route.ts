@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
 const headers = { "Cache-Control": "private, no-store" };
 const schema = z.object({
   fileName: z.string().trim().min(1).max(180),
-  fileType: z.string().trim().max(255).regex(/^[a-z0-9][a-z0-9!#fileType: z.string().trim().max(255).default("application/octet-stream"),^_.+-]*\/[a-z0-9][a-z0-9!#fileType: z.string().trim().max(255).default("application/octet-stream"),^_.+-]*$/i).default("application/octet-stream"),
+  fileType: z.string().trim().max(255).regex(/^[a-z0-9][a-z0-9.+_\-]*\/[a-z0-9][a-z0-9.+_\-]*$/i).default("application/octet-stream"),
   fileSize: z.number().int().min(1).max(5 * 1024 * 1024)
 });
 const reply = (body: unknown, status = 200) => NextResponse.json(body, { status, headers });
