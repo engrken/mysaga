@@ -49,3 +49,50 @@ test("Live Quiz runtime remains independently disabled in the example environmen
   assert.match(env, /^SAGA_LIVE_QUIZ_ENABLED=false$/m);
   assert.match(env, /^NEXT_PUBLIC_SAGA_LIVE_QUIZ_TEASER=false$/m);
 });
+
+
+test("host lifecycle controls are teacher-owned, runtime-gated, and emit sanitized question events", () => {
+  const route = read("src/app/api/lms/live-quiz/sessions/[sessionId]/control/route.ts");
+  assert.match(route, /requireRole\("TEACHER"\)/);
+  assert.match(route, /isLiveQuizRuntimeEnabled\(\)/);
+  assert.match(route, /hostTeacherId: teacher\.id/);
+  assert.match(route, /FOR UPDATE/);
+  assert.match(route, /SESSION_STARTED/);
+  assert.match(route, /SESSION_PAUSED/);
+  assert.match(route, /SESSION_RESUMED/);
+  assert.match(route, /SESSION_COMPLETED/);
+  assert.match(route, /SESSION_CANCELLED/);
+  assert.match(route, /QUESTION_OPENED/);
+  assert.match(route, /buildStudentQuestionPayload\(question, undefined, false\)/);
+  assert.doesNotMatch(route, /return reply\(session\.questionSnapshot/);
+});
+
+test("answer receipts are server-timed, idempotent, throttled, and isolated from academic grades", () => {
+  const route = read("src/app/api/lms/live-quiz/sessions/[sessionId]/answers/route.ts");
+  assert.match(route, /requireRole\("STUDENT"\)/);
+  assert.match(route, /checkAuthThrottle/);
+  assert.match(route, /serverReceivedAt = new Date\(\)/);
+  assert.match(route, /classifyLiveQuizAnswerReceipt/);
+  assert.match(route, /idempotencyKey/);
+  assert.match(route, /participantId_questionKey/);
+  assert.match(route, /gradeLmsQuestion/);
+  assert.match(route, /calculateLiveQuizGameScore/);
+  assert.match(route, /answerJson: jsonValue\(parsed\.data\.answer\)/);
+  assert.doesNotMatch(route, /lmsQuizAttempt\.create|lmsQuizResponse\.create|assessment\.update/);
+});
+
+test("event replay is cursor-based and enforces host or enrolled-participant access", () => {
+  const route = read("src/app/api/lms/live-quiz/sessions/[sessionId]/events/route.ts");
+  assert.match(route, /requireRole\("TEACHER"\)/);
+  assert.match(route, /requireRole\("STUDENT"\)/);
+  assert.match(route, /activityEnrollmentIdentity/);
+  assert.match(route, /sequence: \{ gt: after \}/);
+  assert.match(route, /take: limit/);
+  assert.doesNotMatch(route, /questionSnapshot|answerJson|correctOptionIds/);
+});
+
+test("live-session creation blocks manual-answer question types until instant grading is supported", () => {
+  const route = read("src/app/api/lms/quizzes/[id]/live-sessions/route.ts");
+  assert.match(route, /questionType === "SHORT_ANSWER"/);
+  assert.match(route, /questionType === "ESSAY"/);
+});
