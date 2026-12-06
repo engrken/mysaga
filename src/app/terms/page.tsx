@@ -8,7 +8,7 @@ export default async function TermsOfServicePage({ searchParams }: { searchParam
     <Link href="/" className="privacy-back">← Back to SAGA Portal</Link>
     <p className="eyebrow text-primary mt-4">SAGA PORTAL</p>
     <h1>Terms of Service</h1>
-    <p className="privacy-updated">Effective December 6, 2026 · Version 2026-12-06.1{school ? ` · ${school.name} workspace` : ""}</p>
+    <p className="privacy-updated">Effective December 6, 2026 · Version 2026-12-06.2{school ? ` · ${school.name} workspace` : ""}</p>
     <div className="alert alert-primary small">Please read these terms before creating an account. Your acceptance is recorded with your account. The Privacy Notice is provided separately and explains personal information handling.</div>
 
     <h2>1. Agreement and scope</h2>
