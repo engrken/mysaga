@@ -46,6 +46,7 @@ test("Class Chats presents the two-pane thread with unread search, refresh, and 
   const component = read("src/components/ClassChatsHub.tsx");
   const api = read("src/app/api/class-chats/route.ts");
   const roster = read("src/components/Portal.tsx");
+  const demo = read("src/components/DemoClassChats.tsx");
   const controls = read("src/components/GoogleChatControls.tsx");
   const css = read("src/app/globals.css");
   assert.match(component, /class-chats-messenger/);
@@ -56,6 +57,9 @@ test("Class Chats presents the two-pane thread with unread search, refresh, and 
   assert.match(component, /GoogleChatControls key=\{activeClass\.subjectId\}/);
   assert.match(component, /role === "TEACHER" && spaceToolsOpen/);
   assert.doesNotMatch(roster, /GoogleChatControls subjectId=\{detail\.id\}/);
+  assert.doesNotMatch(roster, /DemoGoogleChatControls/);
+  assert.match(demo, /Manage sample Google Chat Space/);
+  assert.match(demo, /setState=\{setState\}/);
   assert.match(controls, /onSpaceChanged\?\.\(\)/);
   assert.match(api, /prisma\.subject\.findMany/);
   assert.match(api, /spaceLinked: Boolean\(space\)/);
