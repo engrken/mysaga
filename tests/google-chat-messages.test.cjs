@@ -97,6 +97,7 @@ test("Google Chat message event API supports automatic created, updated, and del
   assert.match(route, /messageBatchCreatedEventData/);
   assert.match(route, /messageBatchUpdatedEventData/);
   assert.match(route, /messageBatchDeletedEventData/);
+  assert.match(route, /eventType = \(event\.eventType \?\? ""\)\.toLowerCase\(\)/);
   assert.match(route, /nextPageToken/);
   assert.match(route, /checkedAt/);
   assert.match(route, /28 \* 24 \* 60 \* 60 \* 1000/);
