@@ -433,34 +433,66 @@ test("Live Quiz PostgreSQL multi-device, tenant, idempotency, and concurrency in
       assert.equal(otherSessionEvents.rowCount, 44);
     });
 
-    await t.test("database-polled SSE supports concurrent devices, reconnect cursors, and tenant isolation", async () => {
+    await t.test("PostgreSQL SSE supports 50 concurrent readers across sessions and tenants with reconnect cursors", async () => {
       const store = createPostgresStreamStore(pool);
-      const initialSession = await store.findSession(sessionA, schoolA);
-      assert.ok(initialSession);
-      assert.equal(initialSession.eventSequence, 44);
-      assert.equal(await store.findSession(sessionA, schoolB), null);
+      const sessionC = "session-sse-c";
+      const sessionD = "session-sse-d";
+      await insertSession(pool, {
+        id: sessionC, quizId: quizA, schoolId: schoolA, hostTeacherId: teacherA
+      });
+      await insertSession(pool, {
+        id: sessionD, quizId: quizB, schoolId: schoolB, hostTeacherId: teacherB
+      });
 
-      // A different school's sequence must not be visible to streams bound to sessionA.
-      await pool.query(
-        'UPDATE "LmsLiveQuizSession" SET "eventSequence" = 1 WHERE "id" = $1 AND "schoolId" = $2',
-        [sessionB, schoolB]
+      const streamTargets = [
+        { sessionId: sessionA, schoolId: schoolA },
+        { sessionId: sessionB, schoolId: schoolB },
+        { sessionId: sessionC, schoolId: schoolA },
+        { sessionId: sessionD, schoolId: schoolB }
+      ];
+      await Promise.all(streamTargets.map(target => pool.query(
+        'UPDATE "LmsLiveQuizSession" SET "eventSequence" = 44 WHERE "id" = $1 AND "schoolId" = $2',
+        [target.sessionId, target.schoolId]
+      )));
+
+      const initialSessions = await Promise.all(
+        streamTargets.map(target => store.findSession(target.sessionId, target.schoolId))
       );
+      const initialBySession = new Map();
+      initialSessions.forEach((session, index) => {
+        assert.ok(session);
+        assert.equal(session.eventSequence, 44);
+        initialBySession.set(streamTargets[index].sessionId, session);
+      });
 
-      const readers = Array.from({ length: 12 }, () => {
-        const request = new Request("http://localhost/api/lms/live-quiz/sessions/session-a/events", {
-          headers: {
-            accept: "text/event-stream",
-            "last-event-id": "43"
+      // Tenant-scoped lookup must not reveal any of the four sessions to the other school.
+      assert.equal(await store.findSession(sessionA, schoolB), null);
+      assert.equal(await store.findSession(sessionB, schoolA), null);
+      assert.equal(await store.findSession(sessionC, schoolB), null);
+      assert.equal(await store.findSession(sessionD, schoolA), null);
+
+      const readerTargets = Array.from(
+        { length: 50 },
+        (_, index) => streamTargets[index % streamTargets.length]
+      );
+      const readers = readerTargets.map(target => {
+        const request = new Request(
+          "http://localhost/api/lms/live-quiz/sessions/" + target.sessionId + "/events",
+          {
+            headers: {
+              accept: "text/event-stream",
+              "last-event-id": "43"
+            }
           }
-        });
+        );
         const response = createLiveQuizEventStreamResponse(request, {
-          sessionId: sessionA,
-          schoolId: schoolA,
-          initialSession,
+          sessionId: target.sessionId,
+          schoolId: target.schoolId,
+          initialSession: initialBySession.get(target.sessionId),
           store,
           timing: {
-            windowMs: 1_200,
-            pollMs: 20,
+            windowMs: 4_000,
+            pollMs: 40,
             presenceRefreshMs: 200,
             heartbeatMs: 100
           }
@@ -471,35 +503,35 @@ test("Live Quiz PostgreSQL multi-device, tenant, idempotency, and concurrency in
       });
 
       const initialSnapshots = await Promise.all(readers.map(reader => readSseSnapshot(reader, 44)));
-      for (const snapshot of initialSnapshots) {
-        assert.equal(snapshot.session.id, sessionA);
-        assert.equal(snapshot.session.eventSequence, 44);
-        assert.deepEqual(Object.keys(snapshot).sort(), ["serverNow", "session"]);
+      for (let index = 0; index < initialSnapshots.length; index += 1) {
+        assert.equal(initialSnapshots[index].session.id, readerTargets[index].sessionId);
+        assert.equal(initialSnapshots[index].session.eventSequence, 44);
+        assert.deepEqual(Object.keys(initialSnapshots[index]).sort(), ["serverNow", "session"]);
       }
 
-      await new Promise(resolve => setTimeout(resolve, 100));
-      assert.equal((await store.findSession(sessionA, schoolA)).eventSequence, 44);
-      await pool.query(
-        'UPDATE "LmsLiveQuizSession" SET "eventSequence" = 45 WHERE "id" = $1 AND "schoolId" = $2',
-        [sessionA, schoolA]
-      );
-      await pool.query(
-        `INSERT INTO "LmsLiveQuizEvent" ("id", "sessionId", "sequence", "eventType", "payload")
-         VALUES ($1, $2, 45, 'LEADERBOARD_UPDATED', $3::jsonb)`,
-        [id("sse-event"), sessionA, JSON.stringify({ questionIndex: 2, studentName: "must-not-be-streamed" })]
-      );
+      await Promise.all(streamTargets.map(async target => {
+        await pool.query(
+          'UPDATE "LmsLiveQuizSession" SET "eventSequence" = 45 WHERE "id" = $1 AND "schoolId" = $2',
+          [target.sessionId, target.schoolId]
+        );
+        await pool.query(
+          `INSERT INTO "LmsLiveQuizEvent" ("id", "sessionId", "sequence", "eventType", "payload")
+           VALUES ($1, $2, 45, 'LEADERBOARD_UPDATED', $3::jsonb)`,
+          [id("sse-event"), target.sessionId, JSON.stringify({ questionIndex: 2, studentName: "must-not-be-streamed" })]
+        );
+      }));
 
       const updates = await Promise.all(readers.map(reader => readSseSnapshot(reader, 45)));
-      assert.equal(updates.length, 12);
-      for (const update of updates) {
-        assert.equal(update.session.id, sessionA);
-        assert.equal(update.session.eventSequence, 45);
-        assert.doesNotMatch(JSON.stringify(update), /must-not-be-streamed|studentName|questionSnapshot|answerJson/);
+      assert.equal(updates.length, 50);
+      for (let index = 0; index < updates.length; index += 1) {
+        assert.equal(updates[index].session.id, readerTargets[index].sessionId);
+        assert.equal(updates[index].session.eventSequence, 45);
+        assert.doesNotMatch(JSON.stringify(updates[index]), /must-not-be-streamed|studentName|questionSnapshot|answerJson/);
       }
       await Promise.all(readers.map(reader => reader.cancel()));
 
-      // A reconnect carrying the last successfully processed cursor receives the latest
-      // durable sequence snapshot; the JSON replay endpoint remains responsible for events.
+      // Reconnect to one session at its last successfully processed cursor.
+      // JSON event replay remains responsible for fetching the durable event payload.
       const latest = await store.findSession(sessionA, schoolA);
       const reconnectRequest = new Request("http://localhost/api/lms/live-quiz/sessions/session-a/events", {
         headers: {
@@ -512,7 +544,7 @@ test("Live Quiz PostgreSQL multi-device, tenant, idempotency, and concurrency in
         schoolId: schoolA,
         initialSession: latest,
         store,
-        timing: { windowMs: 250, pollMs: 20, presenceRefreshMs: 100, heartbeatMs: 100 }
+        timing: { windowMs: 500, pollMs: 40, presenceRefreshMs: 100, heartbeatMs: 100 }
       });
       const reconnectReader = reconnectResponse.body.getReader();
       const reconnectSnapshot = await readSseSnapshot(reconnectReader, 45);
