@@ -73,11 +73,18 @@ test("privacy notice and reviewer guide disclose every requested scope purpose",
   }
   assert.match(privacy, /chat\.messages\.readonly/);
   assert.match(privacy, /spaces\.messages\.list/);
-  assert.match(privacy, /Google Chat message payloads obtained for this display are processed\s+transiently/i);
+  assert.match(privacy, /The current production Chat integration does not request[\s\S]*does not call the Google Chat API[\s\S]*spaces\.messages\.list/);
+  assert.match(privacy, /When enabled in a future release[\s\S]*separately authorizes the read-only message scope/);
+  assert.match(privacy, /Once that future capability is active,[\s\S]*transiently in transit/);
+  assert.doesNotMatch(read("src/lib/google-chat.ts"), /chat\.messages\.readonly|spaces\.messages\.list/);
   assert.match(privacy, /Google user data,\s+including Google Chat messages and metadata, is never used to train, retrain,/i);
   assert.match(privacy, /SAGA Portal&apos;s use and[\s\S]*transfer of information received from Google APIs to any other app will adhere/i);
   const terms = read("src/app/terms/page.tsx");
   assert.match(terms, /Google Workspace APIs/);
+  assert.match(terms, /current production implementation does not request[\s\S]*chat\.messages\.readonly/);
+  assert.match(terms, /Google Drive uploads and shared links/);
+  assert.match(terms, /Virtual Assistant and COGNIX/);
+  assert.match(terms, /Transactional email, advertisements, and sponsored links/);
   assert.match(terms, /Filamer Christian University/);
   assert.match(terms, /academic integrity guidelines/);
   assert.match(terms, /https:\/\/myaccount\.google\.com\/permissions/);
