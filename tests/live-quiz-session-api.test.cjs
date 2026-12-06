@@ -79,9 +79,12 @@ test("answer receipts are server-timed, idempotent, throttled, and isolated from
   assert.match(route, /cause instanceof LmsQuizEngineError/);
   assert.match(route, /idempotencyKey/);
   assert.match(route, /participantId_questionKey/);
+  assert.match(route, /eventSequence: session\.eventSequence \+ 1/);
+  assert.match(route, /eventSequence: answer\.eventSequence/);
   assert.match(route, /gradeLmsQuestion/);
   assert.match(route, /calculateLiveQuizGameScore/);
   assert.match(route, /answerJson: jsonValue\(parsed\.data\.answer\)/);
+  assert.match(route, /eventSequence: true/);
   assert.doesNotMatch(route, /lmsQuizAttempt\.create|lmsQuizResponse\.create|assessment\.update/);
 });
 
