@@ -252,7 +252,12 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       secret: joinCodeSecret
     });
 
-    if ("failure" in created && typeof created.failure === "string") return error(created.failure, 409);
+    if (!("session" in created) || !created.session) {
+      const failure = "failure" in created && typeof created.failure === "string"
+        ? created.failure
+        : "Could not reserve a live quiz session. Please try again.";
+      return error(failure, 409);
+    }
     return reply({
       session: {
         id: created.session.id,
