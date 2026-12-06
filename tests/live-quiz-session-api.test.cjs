@@ -105,3 +105,18 @@ test("live-session creation blocks manual-answer question types until instant gr
   assert.match(route, /isLiveQuizSupportedQuestionType\(question\.questionType\)/);
   assert.match(route, /Single Choice, Multiple Choice, True\/False, and Image Choice/);
 });
+
+
+test("interactive Live Quiz host and student components remain behind the independent public UI gate", () => {
+  const ui = read("src/components/lms/LiveQuizClient.tsx");
+  const teacher = read("src/components/ClassActivities.tsx");
+  const student = read("src/components/lms/LmsStudentActivities.tsx");
+  assert.match(ui, /NEXT_PUBLIC_SAGA_LIVE_QUIZ_UI_ENABLED !== "true"/);
+  assert.match(ui, /queueLiveQuizAnswer\(pending\)/);
+  assert.match(ui, /getPendingLiveQuizAnswers\(sessionId\)/);
+  assert.match(ui, /acknowledgeLiveQuizAnswer\(item\.idempotencyKey\)/);
+  assert.match(ui, /eventSequence/);
+  assert.match(ui, /SAGA has not confirmed receipt yet/);
+  assert.match(teacher, /LiveQuizHostLauncher quizId=\{activity\.quiz\.id\}/);
+  assert.match(student, /LiveQuizStudentPanel disabled=\{readOnly \|\| busy\}/);
+});
