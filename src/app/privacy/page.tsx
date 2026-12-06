@@ -216,52 +216,56 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
             student's tracked membership when the student is removed from that class.
           </li>
           <li>
-            <strong><code>chat.messages.create</code>:</strong> send a class
-            announcement written and submitted by the teacher to the linked Space.
-          </li>
-          <li>
-            <strong><code>https://www.googleapis.com/auth/chat.messages.readonly</code> (planned):</strong>
-            this separately authorized read-only permission is intended to request
-            messages from the Space linked to a SAGA class, solely for display to
-            authorized class users. It is not requested by the current production
-            OAuth flow and is not active.
+            <strong><code>chat.messages</code>:</strong> fetch messages, visible card content, and reactions from the Google Chat Space linked to a class; send teacher-authored text messages; update and delete messages sent by the connected teacher account; and add, list, and remove reactions created by that account. SAGA displays existing card content but does not create or edit card payloads through this user-authorized integration.
           </li>
         </ul>
-        <h3>Google Chat message history — planned, not currently active</h3>
+        <h3>Google Chat messages and reactions</h3>
         <p>
-          The current production Chat integration does not request
-          <code>https://www.googleapis.com/auth/chat.messages.readonly</code> and
-          does not call the Google Chat API <code>spaces.messages.list</code>
-          endpoint. It therefore does not retrieve or display past Google Chat
-          messages. The current connection is used for Space selection and creation,
-          class membership synchronization, and teacher-authored announcements.
-          SAGA will not enable message-history access until the API feature, class
-          access checks, in-product disclosure, and a separate Google authorization
-          step are implemented.
+          When the teacher connects Google Chat and approves the <code>chat.messages</code>
+          permission, SAGA can retrieve the current messages and reaction metadata from
+          the Google Chat Space linked to a class by calling the Chat API
+          <code>spaces.messages.list</code>. The feed is loaded on demand when an
+          authorized user selects the Google Chat tab in that class workspace. SAGA
+          does not import these messages into its own class-chat records or keep a
+          permanent Google Chat message archive.
         </p>
         <p>
-          When enabled in a future release, and only after the connected teacher
-          separately authorizes the read-only message scope, SAGA will request
-          messages from the Google Chat Space linked to the selected SAGA class
-          through <code>spaces.messages.list</code>. The response may include
-          message content, timestamps, sender identity and metadata, thread
-          information, and details identifying the linked Space. The sole purpose
-          will be to display past class messages, announcements, and active
-          discussions to authenticated users who are authorized for that class.
-          The permission will be read-only and will not authorize SAGA to create,
-          edit, or delete Google Chat messages. It will not provide access to Gmail
-          mailbox content or unrelated Google Drive file content.
+          The connected teacher's Google authorization is used for the server-side
+          Chat API request. Students can view the linked Space feed inside SAGA only
+          when they are enrolled in that exact school class and Google Chat confirms
+          that their Google account is an active, joined member of the linked Space.
+          An invitation that has not been accepted is not enough. Students cannot use
+          the teacher's connection to send, edit, delete, or react as the teacher;
+          those controls are available only to the teacher using the connected
+          Google account.
         </p>
         <p>
-          Once that future capability is active, message payloads will be processed
-          transiently in transit and in application/browser memory for the active
-          user-interface session. Message content, timestamps, sender metadata,
-          and message-response details will not be written to SAGA's permanent
-          database, file storage, or a persistent message cache. SAGA will not
-          maintain a Google Chat message archive, mine the message data, or sell it.
-          This planned transient-message handling is separate from the encrypted
-          OAuth tokens and linked-Space and membership records stored to administer
-          the existing Chat integration.
+          Teachers may send text messages to the linked Space. They may edit or
+          delete messages only when Google identifies the connected teacher account
+          as the original sender; Google Chat Space Managers may have additional
+          management capabilities directly in Google Chat. The teacher may add,
+          view, and remove reactions created by that connected account. Google Chat
+          enforces these author and membership rules when each operation is made.
+        </p>
+        <p>
+          Existing card content returned with a message can be shown as a read-only
+          preview. Under Google's user-authorized Chat API flow, SAGA can create
+          text messages and update the text field, but it cannot create or modify
+          interactive card payloads; card creation and card updates require a
+          Chat-app authentication flow, which SAGA does not use for this integration.
+          Message attachments remain associated with Google Chat and are not copied
+          into SAGA's private class-chat file storage.
+        </p>
+        <p>
+          Google Chat message text, visible card data, sender metadata, timestamps,
+          thread identifiers, and reaction details are fetched from Google for the
+          active feed and processed transiently by the SAGA server and browser to
+          render that user-facing feature. These message and reaction payloads are
+          not written to SAGA's permanent database, file storage, or a persistent
+          message cache. The separately encrypted teacher OAuth tokens and linked
+          Space and membership administration records remain stored to operate the
+          integration. SAGA does not use Google Chat user data to train, retrain, or
+          improve machine-learning or AI models.
         </p>
 
         <p>
