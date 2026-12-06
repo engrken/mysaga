@@ -20,6 +20,8 @@ const headers = { "Cache-Control": "private, no-store" };
 const reply = (body: unknown, status = 200) => NextResponse.json(body, { status, headers });
 const error = (message: string, status = 400) => reply({ error: message }, status);
 
+const PRESENCE_WINDOW_MS = 45_000;
+
 const inputSchema = z.object({
   joinCode: z.string().regex(/^\d{6}$/)
 }).strict();
@@ -127,7 +129,7 @@ export async function POST(request: Request) {
 
       const existing = await tx.lmsLiveQuizParticipant.findUnique({
         where: { sessionId_studentId: { sessionId: session.id, studentId: student.id } },
-        select: { id: true, status: true }
+        select: { id: true, status: true, lastSeenAt: true }
       });
       const participant = await tx.lmsLiveQuizParticipant.upsert({
         where: { sessionId_studentId: { sessionId: session.id, studentId: student.id } },
@@ -144,11 +146,23 @@ export async function POST(request: Request) {
         select: { id: true, status: true, lastAcknowledgedSequence: true, joinedAt: true }
       });
 
-      if (!existing || existing.status !== "CONNECTED") {
+      const wasDisconnected = !existing || existing.status !== "CONNECTED" ||
+        existing.lastSeenAt < new Date(now.getTime() - PRESENCE_WINDOW_MS);
+
+      if (wasDisconnected) {
         const sequence = session.eventSequence + 1;
-        const participantCount = await tx.lmsLiveQuizParticipant.count({
-          where: { sessionId: session.id, status: { not: "LEFT" } }
-        });
+        const [participantCount, connectedParticipantCount] = await Promise.all([
+          tx.lmsLiveQuizParticipant.count({
+            where: { sessionId: session.id, status: { not: "LEFT" } }
+          }),
+          tx.lmsLiveQuizParticipant.count({
+            where: {
+              sessionId: session.id,
+              status: "CONNECTED",
+              lastSeenAt: { gte: new Date(now.getTime() - PRESENCE_WINDOW_MS) }
+            }
+          })
+        ]);
         await tx.lmsLiveQuizSession.update({
           where: { id: session.id },
           data: { eventSequence: sequence }
@@ -159,7 +173,8 @@ export async function POST(request: Request) {
             sequence,
             eventType: existing ? "PARTICIPANT_RECONNECTED" : "PARTICIPANT_JOINED",
             payload: {
-              participantCount
+              participantCount,
+              connectedParticipantCount
             }
           }
         });
@@ -176,9 +191,18 @@ export async function POST(request: Request) {
         currentQuestion = buildStudentQuestionPayload(question, undefined, false);
       }
 
-      const participantCount = await tx.lmsLiveQuizParticipant.count({
-        where: { sessionId: session.id, status: { not: "LEFT" } }
-      });
+      const [participantCount, connectedParticipantCount] = await Promise.all([
+        tx.lmsLiveQuizParticipant.count({
+          where: { sessionId: session.id, status: { not: "LEFT" } }
+        }),
+        tx.lmsLiveQuizParticipant.count({
+          where: {
+            sessionId: session.id,
+            status: "CONNECTED",
+            lastSeenAt: { gte: new Date(now.getTime() - PRESENCE_WINDOW_MS) }
+          }
+        })
+      ]);
 
       return {
         session: {
@@ -190,7 +214,7 @@ export async function POST(request: Request) {
           currentQuestionStartedAt: session.currentQuestionStartedAt,
           currentQuestionEndsAt: session.currentQuestionEndsAt,
           gracePeriodSeconds: session.gracePeriodSeconds,
-          eventSequence: session.eventSequence + ((!existing || existing.status !== "CONNECTED") ? 1 : 0),
+          eventSequence: session.eventSequence + (wasDisconnected ? 1 : 0),
           serverNow: now.toISOString(),
           class: {
             id: subject.id,
@@ -201,6 +225,7 @@ export async function POST(request: Request) {
             teacherName: subject.teacher.fullName
           },
           participantCount,
+          connectedParticipantCount,
           currentQuestion
         },
         participant: {
