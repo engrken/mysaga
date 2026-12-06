@@ -234,6 +234,7 @@ export default function GoogleChatMessages({
   const eventPageTokenRef = useRef<string | null>(null);
   const eventPollCheckedAtRef = useRef<string | null>(null);
   const eventPollInFlightRef = useRef(false);
+  const threadPollInFlightRef = useRef(false);
   const followLatestRef = useRef(true);
   const prependScrollHeightRef = useRef<number | null>(null);
   const prependScrollTopRef = useRef(0);
@@ -270,7 +271,7 @@ export default function GoogleChatMessages({
           new Date(left.createTime ?? 0).getTime() - new Date(right.createTime ?? 0).getTime()
         );
       });
-      setThreadNextPageToken(data.nextPageToken ?? null);
+      if (!options?.quiet) setThreadNextPageToken(data.nextPageToken ?? null);
     } catch (reason) {
       if (!options?.quiet) setError(reason instanceof Error ? reason.message : "Could not load this Google Chat thread.");
     } finally {
@@ -338,6 +339,7 @@ export default function GoogleChatMessages({
       }
       const alreadyKnown = next.has(event.message.name);
       next.set(event.message.name, event.message);
+      if (activeThreadParent?.name === event.message.name) setActiveThreadParent(event.message);
       if (event.type === "created" && !alreadyKnown && event.message.sender.name !== currentGoogleUser) {
         latestAnnouncement = "New message from " + (event.message.sender.displayName || "a class member");
         if (!followLatestRef.current) incomingWhileAway += 1;
@@ -393,9 +395,11 @@ export default function GoogleChatMessages({
   useEffect(() => {
     if (!activeThreadParent?.thread?.name || !spaceLinked) return;
     const refresh = () => {
-      if (document.visibilityState === "visible") {
-        void loadThreadReplies(activeThreadParent, { quiet: true });
-      }
+      if (document.visibilityState !== "visible" || threadPollInFlightRef.current) return;
+      threadPollInFlightRef.current = true;
+      void loadThreadReplies(activeThreadParent, { quiet: true }).finally(() => {
+        threadPollInFlightRef.current = false;
+      });
     };
     const timer = window.setInterval(refresh, 5000);
     return () => window.clearInterval(timer);
