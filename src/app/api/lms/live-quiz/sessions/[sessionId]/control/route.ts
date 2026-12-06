@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import type { Prisma } from "@prisma/client";
+import type { Prisma } from "@/generated/prisma/client";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { checkAuthThrottle } from "@/lib/rate-limit";
@@ -215,7 +215,7 @@ export async function POST(
         } else {
           const question = questions[nextIndex];
           const deadline = new Date(now.getTime() + questionSeconds * 1000);
-          const nextSettings = { ...settings, activeElapsedMs: 0 };
+          const nextSettings: Record<string, unknown> = { ...settings, activeElapsedMs: 0 };
           delete nextSettings.pausedRemainingMs;
           status = "IN_PROGRESS";
           currentQuestionIndex = nextIndex;
@@ -294,7 +294,7 @@ export async function POST(
       };
     });
 
-    if ("failure" in result) return error(result.failure, result.status);
+    if ("failure" in result && typeof result.failure === "string") return error(result.failure, result.status);
     return reply(result);
   } catch {
     return error("Could not apply this Live Quiz session action. Refresh the session and try again.", 500);
