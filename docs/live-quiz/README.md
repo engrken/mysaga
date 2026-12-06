@@ -1,6 +1,6 @@
 # SAGA Live Quiz — Development Engine
 
-**Status:** Development-only engine APIs · not playable yet · no deployment performed  
+**Status:** Development-only interactive host/player UI and APIs · runtime disabled · no deployment performed  
 **Development branch:** `feature/live-quiz-engine-clean-20261206`  
 **Release version:** `0.39.0-beta.2` (unchanged from the Production teaser)
 
@@ -66,12 +66,12 @@ Every API requires `SAGA_LIVE_QUIZ_ENABLED=true`. The flag defaults to false in 
 
 ## Current interactive UI slice\n\nThe development-only teacher launcher and student PIN player are integrated into the teacher Class Learning list and student Lessons and Quizzes workspace. They are gated by the public `NEXT_PUBLIC_SAGA_LIVE_QUIZ_UI_ENABLED` flag, which defaults to false. The server-side `SAGA_LIVE_QUIZ_ENABLED` gate is independently required. The teacher can create a session, share the one-time PIN, and start, pause, resume, advance, complete, or cancel. Students can join with a PIN and answer supported choice questions. The client stores selected answers in IndexedDB before sending them, retries with the same idempotency key, and polls the durable event replay endpoint. This is near-live polling, not a WebSocket transport; keep both gates disabled in Production until push delivery, load, and full-device testing are complete.\n\n## Not yet implemented
 
-The engine endpoints are not a complete Kahoot-like product. The next work still includes:
+The current engine and player UI are not yet a complete Kahoot-like product. The next work still includes:
 
 - Expanded teacher host dashboard with full participant list, individual connection/presence detail, and leaderboard presentation.
 - Expanded student answer controls for the remaining LMS question types and richer connection-quality / retry guidance.
 - Real-time message transport and shared Pub/Sub for low-latency updates across Vercel instances. The event replay endpoint is the durable recovery path, not a replacement for push delivery.
-- Participant heartbeats, disconnect detection, lobby expiry, and explicit leave handling.
+- Participant heartbeats, disconnect detection, lobby expiry, and server-side participant leave handling. The current “Close player panel” action closes only the local panel and does not remove the participant from the session.
 - Leaderboard retrieval and privacy-safe participant labels.
 - Multi-device integration tests, concurrent answer tests, race-condition checks, load tests, and accessibility/mobile tests.
 - Optional teacher-reviewed import to an existing assessment item, with correctness-only values and explicit confirmation. No automatic grade import.
