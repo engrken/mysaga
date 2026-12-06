@@ -7,6 +7,19 @@
 
 export type LiveQuizMode = "STANDARD" | "RESILIENT";
 
+export const LIVE_QUIZ_SUPPORTED_QUESTION_TYPES = [
+  "SINGLE_CHOICE",
+  "MULTIPLE_CHOICE",
+  "TRUE_FALSE",
+  "IMAGE_CHOICE"
+] as const;
+
+export type LiveQuizSupportedQuestionType = (typeof LIVE_QUIZ_SUPPORTED_QUESTION_TYPES)[number];
+
+export function isLiveQuizSupportedQuestionType(value: string): value is LiveQuizSupportedQuestionType {
+  return (LIVE_QUIZ_SUPPORTED_QUESTION_TYPES as readonly string[]).includes(value);
+}
+
 export type LiveQuizSessionStatus =
   | "WAITING"
   | "IN_PROGRESS"
