@@ -279,6 +279,7 @@ export async function GET(_request: Request, context: { params: Promise<{ classI
         include: {
           quiz: {
             include: {
+              _count: { select: { attempts: true } },
               questions: { orderBy: [{ orderIndex: "asc" }, { id: "asc" }] },
               attempts: {
                 orderBy: [{ startedAt: "desc" }],
@@ -291,15 +292,27 @@ export async function GET(_request: Request, context: { params: Promise<{ classI
               }
             }
           },
-          lesson: { include: { attachments: { orderBy: [{ createdAt: "asc" }] } } }
+          lesson: { include: {
+            _count: { select: { progress: true } },
+            attachments: { orderBy: [{ createdAt: "asc" }] }
+          } },
+          assessment: { select: {
+            scores: {
+              where: { OR: [{ points: { not: null } }, { remark: { not: null } }] },
+              select: { id: true }
+            }
+          } }
         }
       }
     }
   });
   const serializableModules = modules.map(module => ({
     ...module,
-    activities: module.activities.map(activity => ({
+    activities: module.activities.map(({ assessment, ...activity }) => ({
       ...activity,
+      assessedScoreCount: assessment?.scores.length ?? 0,
+      studentAttemptCount: activity.quiz?._count.attempts ?? 0,
+      lessonProgressCount: activity.lesson?._count.progress ?? 0,
       lesson: activity.lesson ? {
         ...activity.lesson,
         attachments: activity.lesson.attachments.map(file => ({
@@ -603,6 +616,63 @@ export async function PUT(request: Request, context: { params: Promise<{ classId
   return POST(request, context);
 }
 
+
+export async function PATCH(request: Request, context: { params: Promise<{ classId: string }> }) {
+  const teacher = await requireRole("TEACHER");
+  if (!teacher) return error("Unauthorized.", 401);
+  if (teacher.isDemo) return error("Demo teacher accounts are read-only.", 423);
+  if (!assertActivitiesWritable("teacher")) {
+    return error("LMS editing is disabled while Activities are in read-only mode.", 423);
+  }
+  if (!assertActivitiesActionAllowed("unpublish")) {
+    return error("Moving published LMS items to Draft is disabled in the current Activities mode.", 423);
+  }
+
+  const parsed = z.object({ activityId: id }).safeParse(await request.json().catch(() => null));
+  if (!parsed.success) return error("Choose a valid published LMS item to move to Draft.");
+  const { classId } = await context.params;
+
+  try {
+    const result = await prisma.$transaction(async tx => {
+      const locked = await tx.$queryRaw<Array<{ gradeStatus: string }>>`
+        SELECT "gradeStatus" FROM "Subject"
+        WHERE id = ${classId} AND "teacherId" = ${teacher.id} AND "schoolId" = ${teacher.schoolId}
+        FOR UPDATE`;
+      if (!locked.length) return { failure: "Class not found.", status: 404 as const };
+      if (locked[0].gradeStatus !== "DRAFT") {
+        return { failure: "Recall the class record to Draft before changing LMS items.", status: 409 as const };
+      }
+
+      const activity = await tx.lmsActivity.findFirst({
+        where: { id: parsed.data.activityId, module: { classId } },
+        select: { id: true, isPublished: true }
+      });
+      if (!activity) return { failure: "LMS activity not found.", status: 404 as const };
+      if (!activity.isPublished) return { failure: "This learning item is already in Draft.", status: 409 as const };
+
+      await tx.lmsActivity.update({ where: { id: activity.id }, data: { isPublished: false } });
+      await tx.auditEvent.create({
+        data: {
+          actorId: teacher.id,
+          entity: "lms-activity",
+          entityId: activity.id,
+          action: "returned published LMS activity to draft"
+        }
+      });
+      return { success: true as const, activityId: activity.id };
+    });
+
+    if (!("success" in result) || !result.success) {
+      return error(result.failure, result.status);
+    }
+    return reply({ ok: true, activityId: result.activityId });
+  } catch (cause) {
+    const message = cause instanceof Error ? cause.message : "";
+    console.error("LMS move-to-draft failed:", message);
+    return error("The LMS learning item could not be moved to Draft. Try again or contact your school administrator.", 500);
+  }
+}
+
 export async function DELETE(request: Request, context: { params: Promise<{ classId: string }> }) {
   const teacher = await requireRole("TEACHER");
   if (!teacher) return error("Unauthorized.", 401);
@@ -635,12 +705,48 @@ export async function DELETE(request: Request, context: { params: Promise<{ clas
         select: {
           id: true,
           isPublished: true,
-          lesson: { select: { attachments: { select: { fileKey: true, storageProvider: true } } } }
+          assessmentId: true,
+          quiz: { select: { _count: { select: { attempts: true } } } },
+          lesson: { select: {
+            _count: { select: { progress: true } },
+            attachments: { select: { fileKey: true, storageProvider: true } }
+          } }
         }
       });
       if (!activity) return { failure: "LMS activity not found.", status: 404 as const };
       if (activity.isPublished) {
-        return { success: false as const, failure: "Published activities cannot be removed from this workspace. Close or archive them instead.", status: 409 };
+        return { success: false as const, failure: "Move this published learning item to Draft before removing it.", status: 409 };
+      }
+      const assessedScoreCount = activity.assessmentId
+        ? await tx.score.count({
+            where: {
+              assessmentId: activity.assessmentId,
+              OR: [{ points: { not: null } }, { remark: { not: null } }]
+            }
+          })
+        : 0;
+      if (assessedScoreCount > 0) {
+        return {
+          success: false as const,
+          failure: `Cannot delete this learning item: ${assessedScoreCount} student(s) already have recorded assessment scores. Keep it as Draft to preserve its Record Scores history.`,
+          status: 409
+        };
+      }
+      const attemptCount = activity.quiz?._count.attempts ?? 0;
+      if (attemptCount > 0) {
+        return {
+          success: false as const,
+          failure: `Cannot delete this learning item: ${attemptCount} student quiz attempt(s) already exist. Keep it as Draft to preserve student responses and attempt history.`,
+          status: 409
+        };
+      }
+      const lessonProgressCount = activity.lesson?._count.progress ?? 0;
+      if (lessonProgressCount > 0) {
+        return {
+          success: false as const,
+          failure: `Cannot delete this learning item: ${lessonProgressCount} student lesson progress record(s) already exist. Keep it as Draft to preserve learning history.`,
+          status: 409
+        };
       }
 
       await tx.lmsActivity.delete({ where: { id: activity.id } });

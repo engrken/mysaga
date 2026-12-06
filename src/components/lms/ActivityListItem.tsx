@@ -5,7 +5,8 @@ import styles from "./lms-workspace.module.css";
 
 export function ActivityListItem({
   title, description, statusLabel, isDraft, disabled = false, disabledReason, editDisabled = false, editDisabledReason,
-  publishDisabled = false, previewDisabled = false, onPreview, onEdit, onPublish, onRemove, extraActions, children
+  publishDisabled = false, previewDisabled = false, moveToDraftDisabled = false, moveToDraftDisabledReason,
+  removeDisabled = false, removeDisabledReason, onPreview, onEdit, onPublish, onMoveToDraft, onRemove, extraActions, children
 }: {
   title: string;
   description: string;
@@ -17,9 +18,14 @@ export function ActivityListItem({
   editDisabledReason?: string;
   publishDisabled?: boolean;
   previewDisabled?: boolean;
+  moveToDraftDisabled?: boolean;
+  moveToDraftDisabledReason?: string;
+  removeDisabled?: boolean;
+  removeDisabledReason?: string;
   onPreview: () => void;
   onEdit: () => void;
   onPublish: () => void;
+  onMoveToDraft?: () => void;
   onRemove: () => void;
   extraActions?: ReactNode;
   children?: ReactNode;
@@ -38,11 +44,18 @@ export function ActivityListItem({
             disabled={disabled || editDisabled} title={disabled ? disabledReason ?? "Editing is unavailable in the current class state." : editDisabled ? editDisabledReason ?? "This item cannot be edited in its current state." : undefined} onClick={onEdit}>Edit</button>
           <button type="button" className="btn btn-primary btn-sm px-3 py-1"
             disabled={disabled || !isDraft || publishDisabled} title={disabled || publishDisabled ? disabledReason ?? "Publishing is unavailable in the current state." : !isDraft ? statusLabel === "Closed" ? "The teacher closed this item; it cannot be republished." : "Edit the published item and save it as a draft before republishing." : undefined} onClick={onPublish}>Publish activity</button>
+          {onMoveToDraft && <button type="button" className="btn btn-outline-primary btn-sm px-3 py-1"
+            disabled={disabled || moveToDraftDisabled}
+            title={disabled ? disabledReason : moveToDraftDisabled ? moveToDraftDisabledReason ?? "Moving this item to Draft is unavailable." : "Hide this item from students and preserve all existing student work."}
+            onClick={onMoveToDraft}>Move to Draft</button>}
           <button type="button" className={`btn btn-sm ${styles.activityRemove}`}
-            disabled={disabled || !isDraft} title={disabled ? disabledReason : !isDraft ? "Only draft learning items can be removed." : undefined} onClick={onRemove}>Remove</button>
+            disabled={disabled || !isDraft || removeDisabled}
+            title={disabled ? disabledReason : !isDraft ? "Only draft learning items can be removed." : removeDisabled ? removeDisabledReason : undefined}
+            onClick={onRemove}>Remove</button>
           {extraActions}
         </div>
       </div>
+      {removeDisabled && removeDisabledReason && <small className="text-warning" role="status">{removeDisabledReason}</small>}
       {children}
     </li>
   );

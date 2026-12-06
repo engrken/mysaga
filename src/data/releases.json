@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.37.0-beta.7",
+    "date": "2026-12-06",
+    "kind": "improvement",
+    "deploymentBuildId": null,
+    "changes": [
+      "Added a Move to Draft action for published and scheduled Learning Items, hiding them from students while preserving submissions, quiz attempts, lesson progress, and Record Scores links.",
+      "Blocked deletion when students already have recorded assessment scores, submissions, quiz attempts, or lesson progress, with a clear teacher-facing explanation.",
+      "Applied the same server-side student-work deletion safeguards to legacy Class Activities and persisted LMS lessons/quizzes."
+    ]
+  },
+  {
     "version": "0.37.0-beta.6",
     "date": "2026-12-06",
     "kind": "improvement",

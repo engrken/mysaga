@@ -55,6 +55,7 @@ const inputSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("reschedule"), subjectId: id, activityId: id,
     publishAt: z.iso.datetime({ offset: true }).nullable() }),
   z.object({ action: z.literal("close"), subjectId: id, activityId: id }),
+  z.object({ action: z.literal("unpublish"), subjectId: id, activityId: id }),
   z.object({ action: z.literal("grade"), subjectId: id, activityId: id, submissionId: id,
     points: z.number().min(0).max(100000), feedback: z.string().trim().max(4000) }),
   z.object({ action: z.literal("offline-grade"), subjectId: id, activityId: id, enrollmentId: id,
@@ -94,6 +95,12 @@ const activityFields = {
   status: true, questions: true, materialUrl: true, publishAt: true, availableAt: true, practice: true, maxScore: true, itemWeight: true, dueAt: true,
   timeLimitMinutes: true, attemptsAllowed: true, gradingMethod: true, releaseGrade: true, releaseAnswers: true, lessonPages: true,
   attachments: { select: { id: true, storageProvider: true, fileKey: true, fileUrl: true, driveFileId: true, fileName: true, fileSize: true, mimeType: true, createdAt: true } },
+  assessment: { select: {
+    scores: {
+      where: { OR: [{ points: { not: null } }, { remark: { not: null } }] },
+      select: { id: true }
+    }
+  } },
   _count: { select: { submissions: true, quizAttempts: true } }
 } as const;
 
@@ -252,7 +259,12 @@ export async function GET(request: Request) {
       select: { id: true, prompt: true, topic: true, type: true, answerText: true, points: true } }),
     prisma.bankQuestion.groupBy({ by: ["topic"], where: { teacherId: teacher.id, topic: { not: null } }, orderBy: { topic: "asc" } })
   ]);
-  return reply({ activities: activities.map(activity => ({ ...activity, instructions: sanitizeLessonHtml(activity.instructions), attachments: activity.attachments.map(serializeClassActivityAttachment) })), bank,
+  return reply({ activities: activities.map(({ assessment, ...activity }) => ({
+    ...activity,
+    assessedScoreCount: assessment?.scores.length ?? 0,
+    instructions: sanitizeLessonHtml(activity.instructions),
+    attachments: activity.attachments.map(serializeClassActivityAttachment)
+  })), bank,
     topics: [...new Map(topics.map(({topic}) => [topic!.toLowerCase(), topic])).values()] });
 }
 
@@ -314,6 +326,26 @@ export async function POST(request: Request) {
       if (attempts > 0) {
         return error("This quiz already has student attempts. Its questions are locked to protect the existing responses and grades; create a new quiz for revised questions.", 409);
       }
+    }
+
+    if (input.action === "unpublish") {
+      if (locked[0].gradeStatus !== "DRAFT") {
+        return error("Recall the class record to Draft before moving learning items to Draft.", 409);
+      }
+      if (activity?.status !== "OPEN") return error("Only published learning items can be moved to Draft.", 409);
+      await tx.classActivity.update({
+        where: { id: activity.id },
+        data: { status: "DRAFT", openedAt: null, publishAt: null }
+      });
+      await tx.auditEvent.create({
+        data: {
+          actorId: teacher.id,
+          entity: "activity",
+          entityId: activity.id,
+          action: "returned published class activity to draft"
+        }
+      });
+      return reply({ ok: true });
     }
 
     if (input.action === "close") {
@@ -618,6 +650,7 @@ export async function DELETE(request: Request) {
       select: {
         id: true,
         status: true,
+        assessmentId: true,
         attachments: {
           where: { storageProvider: "CLOUDFLARE_R2", fileKey: { not: null } },
           select: { fileKey: true }
@@ -627,8 +660,19 @@ export async function DELETE(request: Request) {
     });
     if (!activity) return error("Learning item not found.", 404);
     if (activity.status !== "DRAFT") return error("Only draft learning items can be removed.", 409);
+    const assessedScoreCount = activity.assessmentId
+      ? await tx.score.count({
+          where: {
+            assessmentId: activity.assessmentId,
+            OR: [{ points: { not: null } }, { remark: { not: null } }]
+          }
+        })
+      : 0;
+    if (assessedScoreCount > 0) {
+      return error(`Cannot delete this learning item: ${assessedScoreCount} student(s) already have recorded assessment scores. Keep it as Draft to preserve its Record Scores history.`, 409);
+    }
     if (activity._count.submissions || activity._count.quizAttempts) {
-      return error("This draft already has student work and cannot be removed.", 409);
+      return error("Cannot delete this learning item because students have already submitted work or attempted its quiz. Keep it as Draft to preserve those records.", 409);
     }
 
     deletedR2Keys = activity.attachments

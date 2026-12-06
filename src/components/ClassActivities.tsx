@@ -78,6 +78,9 @@ type LmsPersistedActivity = {
   id: string;
   type: "QUIZ" | "LESSON";
   title: string;
+  assessedScoreCount?: number;
+  studentAttemptCount?: number;
+  lessonProgressCount?: number;
   orderIndex: number;
   isPublished: boolean;
   practice: boolean;
@@ -151,6 +154,7 @@ type Activity = {
   releaseAnswers?: boolean; attempts?: { id: string; attemptNumber: number; startedAt: string;
     submittedAt: string | null; points: number | null; graded: boolean; feedback?: string | null }[];
   attemptsRemaining?: number; submission?: Submission | null; subject?: ClassInfo;
+  assessedScoreCount?: number;
   _count?: { submissions: number; quizAttempts?: number };
 };
 const activityLabels = { ASSIGNMENT: "Assignment", QUIZ: "Quiz", RESOURCE: "Resource", LESSON: "Lesson" };
@@ -839,6 +843,33 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
     }
   }
 
+
+  async function moveLmsToDraft(activity: LmsPersistedActivity) {
+    if (!activity.isPublished || busy) return;
+    if (!window.confirm(`Move “${activity.title}” to Draft? Students will no longer see or open it. Existing attempts, lesson progress, and Record Scores entries will be preserved.`)) return;
+    setBusy(true);
+    setFailure("");
+    setMessage("");
+    try {
+      const response = await fetch(`/api/lms/classes/${encodeURIComponent(subjectId)}/activities`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ activityId: activity.id }),
+        cache: "no-store"
+      });
+      const data = await response.json().catch(() => null);
+      if (!response.ok || !data?.ok) {
+        throw new Error(data?.error || "The learning item could not be moved to Draft.");
+      }
+      setRevision(current => current + 1);
+      setMessage("Learning item moved to Draft. Student work and Record Scores history were preserved.");
+    } catch (cause) {
+      setFailure(cause instanceof Error ? cause.message : "The learning item could not be moved to Draft.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function saveDraft(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if ((draft.kind === "QUIZ" && (quizStudioOpen || !editing)) || (draft.kind === "LESSON" && (!editing || lessonStudioOpen))) {
@@ -930,6 +961,16 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
     } finally {
       setBusy(false);
     }
+  }
+
+
+  async function moveLegacyToDraft(activity: Activity) {
+    if (activity.status !== "OPEN" || busy) return;
+    if (!window.confirm(`Move “${activity.title}” to Draft? Students will no longer see or open it. Existing submissions, quiz attempts, and Record Scores entries will be preserved.`)) return;
+    await save(
+      { action: "unpublish", subjectId, activityId: activity.id },
+      "Learning item moved to Draft. Student work and Record Scores history were preserved."
+    );
   }
 
   function closeStudio() {
@@ -1130,6 +1171,17 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
           <ul className="list-group list-unstyled">
             {module.activities.map(activity => {
               const pending = activity.quiz?.attempts.filter(attempt => attempt.status === "NEEDS_MANUAL_GRADING") ?? [];
+              const assessedScoreCount = activity.assessedScoreCount ?? 0;
+              const studentAttemptCount = activity.studentAttemptCount ?? 0;
+              const lessonProgressCount = activity.lessonProgressCount ?? 0;
+              const removeDisabled = assessedScoreCount > 0 || studentAttemptCount > 0 || lessonProgressCount > 0;
+              const removeDisabledReason = assessedScoreCount > 0
+                ? `Cannot delete: ${assessedScoreCount} student(s) already have recorded assessment scores. Keep this item as Draft to preserve its Record Scores history.`
+                : studentAttemptCount > 0
+                  ? `Cannot delete: ${studentAttemptCount} student quiz attempt(s) already exist. Keep this item as Draft to preserve responses and grades.`
+                  : lessonProgressCount > 0
+                    ? `Cannot delete: ${lessonProgressCount} student lesson progress record(s) already exist. Keep this item as Draft to preserve learning history.`
+                    : undefined;
               return <ActivityListItem
                 key={activity.id}
                 title={activity.title}
@@ -1147,6 +1199,11 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
                 onPreview={() => previewLmsActivity(activity, module.title)}
                 onEdit={() => editLmsDraft(activity, module.title)}
                 onPublish={() => void publishLmsDraft(activity, module.title)}
+                onMoveToDraft={activity.isPublished ? () => void moveLmsToDraft(activity) : undefined}
+                moveToDraftDisabled={explorationOnly}
+                moveToDraftDisabledReason="Moving published LMS items to Draft is disabled in exploration mode."
+                removeDisabled={removeDisabled}
+                removeDisabledReason={removeDisabledReason}
                 onRemove={() => void removeLmsDraft(activity)}
               >
                 {pending.length > 0 && <div className="d-grid gap-1 mt-2">
@@ -1488,15 +1545,23 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
         const description = `${activityLabels[activity.kind]} · ${activity.topic ? activity.topic + " · " : ""}${activity.kind === "RESOURCE"
           ? "Read only" : activity.practice ? "Practice" : `${activity.maxScore} points`}${assessmentTarget ? ` · ${assessmentTarget}` : ""}${activity.availableAt && Date.parse(activity.availableAt) > clockNow
           ? ` · Opens ${formatDate(activity.availableAt)}` : ""}${activity.dueAt ? ` · Due ${formatDate(activity.dueAt)}` : ""}${activity.status === "OPEN" && activity.kind === "ASSIGNMENT" && activity.dueAt && Date.parse(activity.dueAt) <= clockNow ? " · Late work accepted until submissions close" : ""}`;
+        const assessedScoreCount = activity.assessedScoreCount ?? 0;
+        const submissionCount = activity._count?.submissions ?? 0;
+        const quizAttemptCount = activity._count?.quizAttempts ?? 0;
+        const removeDisabled = assessedScoreCount > 0 || submissionCount > 0 || quizAttemptCount > 0;
+        const removeDisabledReason = assessedScoreCount > 0
+          ? `Cannot delete: ${assessedScoreCount} student(s) already have recorded assessment scores. Keep this item as Draft to preserve its Record Scores history.`
+          : submissionCount > 0 || quizAttemptCount > 0
+            ? `Cannot delete: students already have ${submissionCount} submission(s) and ${quizAttemptCount} quiz attempt(s). Keep this item as Draft to preserve their work.`
+            : undefined;
         const extraActions = activity.status === "OPEN"
           ? activity.publishAt && Date.parse(activity.publishAt) > clockNow
             ? <button type="button" className="btn btn-sm btn-outline-primary" disabled={actionDisabled}
                 onClick={() => openPublicationDialog(activity)}>Change schedule</button>
-            : <button type="button" className="btn btn-sm btn-outline-secondary" disabled={actionDisabled}
-                onClick={() => void save({ action: "close", subjectId, activityId: activity.id },
-                  activity.kind === "RESOURCE" ? "Resource unpublished." : "Submissions closed.")}>
-                {activity.kind === "RESOURCE" ? "Unpublish" : "Close submissions"}
-              </button>
+            : activity.kind === "RESOURCE" ? null
+              : <button type="button" className="btn btn-sm btn-outline-secondary" disabled={actionDisabled}
+                  onClick={() => void save({ action: "close", subjectId, activityId: activity.id },
+                    "Submissions closed.")}>Close submissions</button>
           : null;
         return <ActivityListItem
           key={activity.id}
@@ -1517,6 +1582,11 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
           onPreview={() => setLegacyPreview(activity)}
           onEdit={() => edit(activity)}
           onPublish={() => openPublicationDialog(activity)}
+          onMoveToDraft={activity.status === "OPEN" ? () => void moveLegacyToDraft(activity) : undefined}
+          moveToDraftDisabled={explorationOnly}
+          moveToDraftDisabledReason="Moving published items to Draft is disabled in exploration mode."
+          removeDisabled={removeDisabled}
+          removeDisabledReason={removeDisabledReason}
           onRemove={() => void removeLegacyDraft(activity)}
           extraActions={extraActions}
         />;

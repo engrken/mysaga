@@ -58,7 +58,7 @@ test("Learning chooser and teacher workspace retain the requested labels and act
   assert.match(workspace, /value="ALL">All learning/);
   assert.match(workspace, />Add learning<\/button>/);
   assert.match(workspace, /import \{ ActivityListItem \}/);
-  for (const action of ["Preview", "Edit", "Publish activity", "Remove"]) {
+  for (const action of ["Preview", "Edit", "Publish activity", "Move to Draft", "Remove"]) {
     assert.ok(activityListItem.includes(`>${action}</button>`), `Missing ${action} action from the shared learning card.`);
   }
   assert.match(workspace, /const studioActive = formOpen/);
@@ -147,6 +147,28 @@ test("students may edit or resubmit assignments past the due date until the teac
   }
 });
 
+
+
+test("teachers can move published Learning Items to Draft and cannot delete items with student assessment history", () => {
+  assert.ok(activityListItem.includes(">Move to Draft</button>"));
+  assert.ok(activityListItem.includes("removeDisabledReason"));
+  assert.ok(workspace.includes("async function moveLegacyToDraft"));
+  assert.ok(workspace.includes("async function moveLmsToDraft"));
+  assert.ok(workspace.includes('method: "PATCH"'));
+  assert.ok(workspace.includes('action: "unpublish"'));
+  assert.ok(workspace.includes("Student work and Record Scores history were preserved."));
+  assert.ok(teacherApi.includes('z.literal("unpublish")'));
+  assert.ok(teacherApi.includes('data: { status: "DRAFT", openedAt: null, publishAt: null }'));
+  assert.ok(teacherApi.includes("tx.score.count"));
+  assert.ok(teacherApi.includes("recorded assessment scores"));
+  assert.ok(lmsApi.includes("export async function PATCH"));
+  assert.ok(lmsApi.includes("isPublished: false"));
+  assert.ok(lmsApi.includes("tx.score.count"));
+  assert.ok(lmsApi.includes("student quiz attempt(s)"));
+  assert.ok(lmsApi.includes("student lesson progress record(s)"));
+  assert.ok(workspace.includes("assessedScoreCount"));
+  assert.ok(workspace.includes("lessonProgressCount"));
+});
 
 test("Learning Items list and Record Scores disclose the actual assessment category target", () => {
   assert.ok(workspace.includes("function learningAssessmentTarget"));
