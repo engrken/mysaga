@@ -25,25 +25,27 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
   const platformContact = platformPrivacyEmail;
 
   return (
-    <main className="privacy-page">
-      <article className="privacy-document">
-        <Link href="/" className="privacy-back">← Back to SAGA Portal</Link>
-        <p className="eyebrow text-primary mt-4">SAGA PORTAL · PRIVACY</p>
-        <h1>Privacy Notice</h1>
-        <p className="privacy-updated">
-          Effective November 30, 2026 · Version 2.5
-          {school ? ` · ${school.name} workspace` : ""}
-        </p>
+    <main className="privacy-page legal-page legal-page--privacy">
+      <article className="privacy-document legal-document">
+        <header className="legal-header">
+          <Link href="/" className="privacy-back legal-back">← Back to SAGA Portal</Link>
+          <p className="legal-eyebrow">SAGA PORTAL <span aria-hidden="true">·</span> PRIVACY &amp; DATA PROTECTION</p>
+          <h1 className="legal-title">Privacy Notice</h1>
+          <p className="privacy-updated legal-meta">
+            Effective December 6, 2026 · Version 2.10
+            {school ? ` · ${school.name} workspace` : ""}
+          </p>
 
-        <p>
-          SAGA Portal (School Assessment, Grading &amp; Analytics) provides tools for
-          schools and teachers to manage classes, attendance, assessments, learning
-          activities, grades, and student access to academic information. This notice
-          explains what information the service handles, why it is used, how it may
-          be shared, and how privacy requests can be made.
-        </p>
+          <p className="legal-lead">
+            SAGA Portal (School Assessment, Grading &amp; Analytics) provides tools for
+            schools and teachers to manage classes, attendance, assessments, learning
+            activities, grades, and student access to academic information. This notice
+            explains what information the service handles, why it is used, how it may
+            be shared, and how privacy requests can be made.
+          </p>
+        </header>
 
-        <div className="alert alert-warning small" role="note">
+        <div className="alert alert-warning small legal-callout legal-callout--caution" role="note">
           <strong>School responsibility.</strong> SAGA Portal is an independently
           operated service and is not an official system of a school unless that
           school has separately authorized or adopted it. A participating school
@@ -107,15 +109,30 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
             publication and submission status, and related audit history.
           </li>
           <li>
-            <strong>Activities and submissions:</strong> quiz answers and attempts,
-            assignment text, uploaded file names and metadata, resource links,
-            submitted work, teacher feedback, marks, and timestamps.
+            <strong>Activities and submissions:</strong> lesson and resource
+            progress, quiz answers and attempts, assignment text, uploaded file names
+            and metadata, external resource links, submitted work, teacher feedback,
+            marks, and related timestamps.
+          </li>
+          <li>
+            <strong>Announcements and school administration:</strong> SAGA class
+            announcement text, publication and expiry settings, pin status, and
+            student read timestamps; school profile and contact settings; student
+            directory requests and roster changes; school invitations; and, where
+            platform billing is used, invoice and manually recorded payment details
+            such as amount, currency, method, reference, date, and administrative
+            notes.
           </li>
           <li>
             <strong>Account communications:</strong> email verification codes,
             invitations, password-reset and email-change requests, and service or
             billing notifications. Authentication codes and reset tokens are handled
             for the limited purpose of verifying or securing an account.
+          </li>
+          <li>
+            <strong>Profile and school imagery:</strong> profile photographs and
+            school or department logos uploaded by authorized users, together with
+            their private storage identifiers and file metadata.
           </li>
           <li>
             <strong>Security and technical information:</strong> session and
@@ -133,21 +150,38 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
             account from a Google sign-in.
           </li>
           <li>
+            <strong>Virtual Assistant requests:</strong> typed questions and
+            responses for the teacher-only SAGA Virtual Assistant, processed to
+            classify the request and answer approved class-level questions. The
+            assistant conversation is kept in the active page session and is not
+            saved as a persistent assistant history.
+          </li>
+          <li>
             <strong>Optional Google Chat connection details:</strong> when a teacher
             chooses to connect Google, the service processes the teacher's Google
             account identifier and verified email, approved OAuth permissions, and
             encrypted access/refresh tokens. For roster synchronization, it also
             processes the verified email addresses of students enrolled in the linked
             class and the Google membership identifiers and statuses needed to track
-            invitations and removals.
+            invitations and removals. The optional teacher-authorized
+            <code>chat.messages</code> permission is used to fetch the linked class
+            Space's messages, visible card content, and reactions on demand, send
+            text messages, and manage messages and reactions made by the connected
+            teacher account. Students may view the feed only while enrolled in the
+            class and joined to the linked Google Chat Space. The feed loads
+            messages when an authorized user opens the class conversation and checks
+            for message changes automatically while that conversation remains open
+            and visible. Google Chat message payloads are processed transiently and
+            are not stored as SAGA message records, as described in Section 4.
           </li>
           <li>
-            <strong>Optional Google Drive Learning connection details:</strong> when
-            a teacher separately connects Drive, SAGA processes the verified Google
-            account email, the approved <code>drive.file</code> permission, encrypted
-            access and refresh tokens, Drive file identifiers and links, upload
-            metadata, and the verified email addresses of enrolled students who are
-            granted reader access to a SAGA-created class attachment.
+            <strong>Optional Google Drive connection details:</strong> when
+            a teacher or student separately connects Drive, SAGA processes the
+            verified Google account email, the approved <code>drive.file</code>
+            permission, encrypted access and refresh tokens, Drive file identifiers
+            and links, upload metadata, and information needed to associate a
+            teacher's class material or a student's assignment submission with the
+            relevant SAGA class or activity.
           </li>
         </ul>
 
@@ -156,10 +190,12 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
         <ul>
           <li>create and verify teacher and student accounts, authenticate users, and manage access;</li>
           <li>match students to the correct school directory, class, and enrollment;</li>
-          <li>record attendance, assessments, submissions, scores, grade calculations, and teacher feedback;</li>
-          <li>show students the class content and results that their school or teacher makes available to them;</li>
+          <li>record attendance, assessments, quiz attempts, lesson progress, submissions, scores, grade calculations, and teacher feedback;</li>
+          <li>create, publish, schedule, pin, expire, archive, and display class announcements, including student read status;</li>
+          <li>show students the class content and academic results that their school or teacher makes available to them;</li>
+          <li>administer school workspaces, student directories, invitations, platform invoices, and manually recorded payments;</li>
           <li>send verification, invitation, account-recovery, and necessary service emails;</li>
-          <li>operate optional class integrations requested by a teacher, including Google Chat and Google Drive Learning uploads;</li>
+          <li>operate optional class integrations requested by a teacher, including managing linked Google Chat class Spaces and memberships, displaying the linked Space's messages and reactions to authorized class users, sending and managing teacher-authored Google Chat text messages, and handling Google Drive Learning uploads;</li>
           <li>maintain system security, investigate suspected misuse, troubleshoot errors, and keep appropriate audit records; and</li>
           <li>meet applicable legal, regulatory, school-record, and service-administration requirements.</li>
         </ul>
@@ -188,6 +224,13 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
           authorization screen. SAGA uses the following Google Chat permissions only
           for the class-space workflow:
         </p>
+        <p>
+          SAGA class notices are created and maintained in the separate SAGA
+          Announcements area. The Google Chat integration supports class conversations,
+          teacher-authorized message and reaction actions, Space setup, and class
+          membership synchronization. It does not provide a second announcement
+          composer or send SAGA class notices to a Google Chat Space.
+        </p>
         <ul>
           <li>
             <strong><code>chat.spaces.readonly</code>:</strong> list and view the
@@ -204,24 +247,68 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
             student's tracked membership when the student is removed from that class.
           </li>
           <li>
-            <strong><code>chat.messages.create</code>:</strong> send a class
-            announcement written and submitted by the teacher to the linked Space.
+            <strong><code>chat.messages</code>:</strong> fetch messages, visible card content, and reactions from the Google Chat Space linked to a class; send teacher-authored text messages; update and delete messages sent by the connected teacher account; and add, list, and remove reactions created by that account. SAGA displays existing card content but does not create or edit card payloads through this user-authorized integration.
           </li>
         </ul>
+        <h3>Google Chat messages and reactions</h3>
         <p>
-          SAGA does not use this connection to read Google Chat message history or
-          conversations. Announcement text is sent to the selected Space; SAGA does
-          not provide an archive of Google Chat messages. The integration does not request access
-          to Gmail mailbox content or Google Drive file content.
+          When the teacher connects Google Chat and approves the <code>chat.messages</code>
+          permission, SAGA retrieves the latest messages and reaction metadata from
+          the Google Chat Space linked to a class using <code>spaces.messages.list</code>.
+          The selected conversation checks <code>spaces.spaceEvents.list</code> for new,
+          updated, and deleted messages automatically while it is open and visible;
+          older history is loaded when requested. SAGA does not import these messages
+          into its own database or keep a permanent Google Chat message archive.
         </p>
         <p>
-          SAGA also provides a separate class conversation inside the portal. Messages
-          and their authors are stored by SAGA and are available only to the teacher
-          assigned to the class and students enrolled in that same school and class.
-          A message may include one file attachment up to 5 MB. Attachments are stored
-          in private Cloudflare R2 storage and are delivered through an authenticated
-          class-membership check. These SAGA messages are separate from Google Chat:
-          SAGA does not import or display Google Chat conversation history.
+          The connected teacher's Google authorization is used for the server-side
+          Chat API request. Students can view the linked Space feed inside SAGA only
+          when they are enrolled in that exact school class and Google Chat confirms
+          that their Google account is an active, joined member of the linked Space.
+          An invitation that has not been accepted is not enough. Students cannot use
+          the teacher's connection to send, edit, delete, or react as the teacher;
+          those controls are available only to the teacher using the connected
+          Google account.
+        </p>
+        <p>
+          Teachers may send text messages to the linked Space. They may edit or
+          delete messages only when Google identifies the connected teacher account
+          as the original sender; Google Chat Space Managers may have additional
+          management capabilities directly in Google Chat. The teacher may add,
+          view, and remove reactions created by that connected account. Google Chat
+          enforces these author and membership rules when each operation is made.
+        </p>
+        <p>
+          Existing card content returned with a message can be shown as a read-only
+          preview. SAGA uses the generally available user-authorized Chat API
+          operations to create text messages and update the text field. Google also
+          documents user-authorized card creation as a separate Developer Preview;
+          SAGA does not invoke that preview. Asynchronous card replacement requires
+          Chat-app authentication, which SAGA does not use for this integration.
+          SAGA therefore does not create or edit card payloads through this user-authorized integration in this release.
+          Message attachments remain associated with Google Chat and are not copied
+          into SAGA's private class-chat file storage.
+        </p>
+        <p>
+          Google Chat message text, visible card data, sender metadata, timestamps,
+          thread identifiers, and reaction details are fetched from Google for the
+          active feed and processed transiently by the SAGA server and browser to
+          render that user-facing feature. These message and reaction payloads are
+          not written to SAGA's permanent database, file storage, or a persistent
+          message cache. The separately encrypted teacher OAuth tokens and linked
+          Space and membership administration records remain stored to operate the
+          integration. SAGA does not use Google Chat user data to train, retrain, or
+          improve machine-learning or AI models.
+        </p>
+
+        <p>
+          The current Class Chats interface uses the linked Google Chat Space as its
+          sole conversation source; it no longer presents a separate SAGA Messages
+          conversation. Historical SAGA-native message records and their private
+          attachments may remain in SAGA storage from earlier versions of the portal.
+          They are not synchronized with Google Chat, and Google Chat messages are
+          not copied into those historical records. Existing historical records are
+          retained separately rather than deleted as part of this interface change.
         </p>
         <p>
           To operate the integration, SAGA processes the connecting teacher's Google
@@ -242,7 +329,7 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
           content and membership activity under its own terms and privacy notices.
         </p>
 
-        <h2>5. Assignments, uploaded files, and Google Drive links</h2>
+        <h2>5. Learning files, profile images, Google Drive, and external links</h2>
         <p>
           Teachers and students may separately connect Google Drive from their respective
           Learning or assignment workspaces. Each teacher or student has an independent
@@ -251,28 +338,44 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
           Google Chat authorization and credentials remain separate.
         </p>
         <p>
-          Files up to 3 MB use private Cloudflare R2 storage. Larger files of any file
-          type are uploaded directly to the connected user&apos;s own Google Drive, subject
-          to Google&apos;s 5 TB per-file limit, available storage, and account upload quotas.
-          SAGA verifies that the file was created for the signed-in teacher/class or
-          student/assignment, stores the file identifier, share URL, and basic metadata,
-          then automatically creates an <strong>Anyone with the link · Viewer</strong>
-          permission. Anyone who obtains that URL can view or download the file without
-          signing in, not just the class members. Students and teachers may also add
-          HTTPS share/download links from supported external storage services without
-          uploading a local copy.
+          Supported Learning class materials and student assignment submissions up to
+          3 MB are uploaded to private Cloudflare R2 storage and retrieved through
+          authenticated class, teacher, or submission access checks. Files larger than
+          3 MB are uploaded to the connected teacher&apos;s or student&apos;s own Google Drive
+          through a separate <code>drive.file</code> connection, subject to Google's
+          5 TB per-file limit, available Drive storage, account upload quotas, and
+          school Workspace policy. SAGA verifies the file metadata and its
+          relationship to the relevant class or assignment before attaching it to
+          the record.
         </p>
         <p>
-          The <code>drive.file</code> grant is limited to files created through the SAGA
-          upload workflow; it does not list or read unrelated files in the user&apos;s Drive.
-          SAGA encrypts Drive tokens before storage. Anyone-with-the-link sharing makes
-          uploaded files accessible to people beyond the class if a URL is forwarded,
-          and a school or organization policy may block public links. Do not upload
-          confidential or restricted materials through this public-link workflow.
-          Removing an attachment or disconnecting Drive does not delete the original
-          Drive file or revoke its public permission; the person who connected that
-          Drive account remains responsible for reviewing and removing sharing
-          permissions directly in Google Drive when appropriate.
+          Profile images and school or department logos are stored as private Vercel
+          Blob objects. Older activity materials that were uploaded through an earlier
+          Vercel Blob workflow may still be served through authenticated access routes
+          while referenced by existing records. Earlier SAGA-native class-chat
+          attachments may remain in private Cloudflare R2 storage as described above.
+        </p>
+        <p>
+          For Google Drive uploads, SAGA creates an
+          <strong>Anyone with the link · Viewer</strong> permission so an intended class
+          recipient can open the file. Anyone who obtains that URL may be able to view
+          or download it without signing in; access is not restricted to enrolled class
+          members. A school or Google Workspace administrator may prevent this
+          permission from being created. Do not upload confidential or restricted
+          materials through this public-link workflow. Teachers and students may also
+          add HTTPS share or download links from supported external storage services
+          without uploading a local copy.
+        </p>
+        <p>
+          The <code>drive.file</code> grant is scoped to files created or opened through
+          the SAGA Drive integration; it does not provide SAGA with general access to
+          unrelated files in the user&apos;s Drive. SAGA encrypts stored Drive tokens.
+          Anyone-with-the-link sharing can make an uploaded file accessible beyond the
+          class if its URL is forwarded, and a school or Workspace policy may block
+          public links. Removing an attachment from a SAGA record or disconnecting
+          Drive does not delete the original Drive file or automatically revoke its
+          sharing permission. The account owner must review and manage those controls
+          in Google Drive.
         </p>
 
         <p>
@@ -287,6 +390,17 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
           provider host but cannot verify external sharing permissions; students must
           make sure their teacher can access the link.
         </p>
+        <p>
+          <strong>Historical SAGA-native class conversations.</strong> The current
+          Class Chats interface uses the linked Google Chat Space as its only
+          conversation source. Message records, read receipts, and private
+          attachments created by the older SAGA-native conversation feature may
+          remain in SAGA&apos;s database and file storage under the applicable school
+          retention arrangements. Those historical records are separate from the
+          current Google Chat feed, are not synchronized with Google Chat, and are
+          not automatically migrated or deleted by the interface change. The current
+          Class Chats composer does not upload new SAGA-native chat attachments.
+        </p>
 
         <h2>6. Who may receive or access information</h2>
         <ul>
@@ -300,16 +414,62 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
             the class information or results made available to their account.
           </li>
           <li>
-            <strong>Service providers:</strong> infrastructure and communications
-            providers may process information on behalf of the service to host the
-            application, maintain the database, store submitted files, or deliver
-            transactional emails.
+            <strong>Hosting, database, and file-storage providers:</strong> Vercel
+            hosts and serves the application and provides private Blob storage for
+            profile images, school logos, and legacy activity files; Neon hosts the
+            PostgreSQL database; and Cloudflare R2 stores private Learning materials,
+            assignment submissions, and historical SAGA-native chat attachments.
+            These providers process technical information or stored records as needed
+            to operate their services for SAGA.
           </li>
           <li>
-            <strong>Connected services:</strong> Google receives information required for separately authorized Google Chat and
-            Google Drive integrations. Drive receives files that teachers upload through Learning and files that students
-            upload for assignment submissions. SAGA applies the Anyone with the link · Viewer
-            permission requested by the corresponding workspace.
+            <strong>Google services:</strong> Google processes identity and
+            authorization information for Google Sign-In, Chat, and Drive. Google
+            Chat receives the requests needed to select or create class Spaces,
+            synchronize class memberships, display linked-Space messages and
+            reactions, and perform teacher-authorized messaging actions. SAGA does
+            not send standalone class-announcement posts through Google Chat. Google
+            Drive receives files that teachers upload through Learning and files
+            that students upload for assignment submissions. SAGA creates or adjusts
+            an <em>Anyone with the link · Viewer</em> permission for those uploaded
+            files, so any person who obtains the URL may be able to access them.
+          </li>
+          <li>
+            <strong>Email delivery provider:</strong> the SMTP service configured
+            by the operator (Gmail SMTP by default unless another host is configured)
+            receives recipient addresses and the contents of transactional messages.
+            These may include verification codes, password-reset links, account and
+            security notices, invitations, grade-verification notices, and invoice
+            or billing reminders.
+          </li>
+          <li>
+            <strong>COGNIX support service:</strong> for general SAGA system-help
+            requests, SAGA sends COGNIX only a fixed, allowlisted help-topic code
+            and a random request identifier. The typed question, class identifier,
+            workspace data, teacher/student identifiers, and academic records are
+            not sent to COGNIX. Class-level assistant answers are generated inside
+            SAGA from authorized class metadata and aggregate counts.
+          </li>
+          <li>
+            <strong>Advertising providers:</strong> SAGA integrates Google AdSense.
+            The script is loaded by the shared site layout across SAGA pages. Visible
+            AdSense placements may appear on the public landing page and in the
+            authenticated Portal when their respective ad slots are configured. An
+            ad-script request may
+            disclose the page URL, IP address, browser/device information, and
+            cookie or advertising identifiers to Google. Google and its advertising
+            partners may use cookies or similar technologies for ad delivery,
+            frequency capping, measurement, fraud prevention, and, depending on
+            user settings, ad personalization.
+          </li>
+          <li>
+            <strong>External file and sponsored destinations:</strong> when a user
+            follows a shared OneDrive, Dropbox, Box, MEGA, or other supported
+            external file link, or opens a sponsored-partner link, the browser
+            connects directly to that provider. SAGA may retain the external URL
+            and attachment metadata but does not control the destination&apos;s
+            hosting, access permissions, cookies, or privacy practices. The sponsored
+            partner&apos;s logo is also loaded from its own website.
           </li>
           <li>
             <strong>Legal and safety disclosures:</strong> information may be
@@ -318,30 +478,77 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
           </li>
         </ul>
         <p>
-          The service's current technical providers may include Vercel for application
-          hosting, Neon for the PostgreSQL database, Cloudflare R2 for assignment
-          file storage, the SMTP provider configured by the operator for email
-          delivery, and Google for the optional Google integrations. Provider
-          services and configurations may change as the platform evolves.
+          Provider services, subprocessors, infrastructure regions, and
+          configurations may change as the platform evolves. Depending on provider
+          routing and configuration, information may be processed or stored outside
+          the Philippines.
         </p>
         <p>
           SAGA Portal is not designed to sell personal information or use student
-          education records for targeted advertising.
+          education records or Google API user data for advertising or ad targeting.
+          The AdSense integration is separate from SAGA&apos;s school records and Google
+          API integrations; student grades, attendance, submissions, Google Chat
+          data, and Google Drive content are not provided to advertising providers
+          for ad selection.
         </p>
         <p>
-          <strong>Google API Services User Data Policy.</strong> SAGA Portal&apos;s use and
-          transfer to any other app of information received from Google APIs will adhere
-          to the{" "}
-          <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noreferrer">
-            Google API Services User Data Policy
-          </a>
-          , including the Limited Use requirements. Information obtained through Google
-          permissions is used only to provide the user-facing features described in this
-          notice, is not used for advertising, is not sold or transferred to third
-          parties except as needed to provide those features, to comply with law, or to
-          protect the security of the service, and is not read by people unless the user
-          gives consent, it is needed for security or support of a specific request, or
-          the law requires it.
+          <strong>COGNIX and assistant processing.</strong> The SAGA Virtual
+          Assistant is available to authenticated, non-demo teachers. The typed
+          question is sent to SAGA&apos;s own class-workspace endpoint for intent
+          classification and is not saved as assistant conversation history.
+          Class-level counts, schedules, course metadata, and activity summaries
+          are queried and answered within SAGA. Only general SAGA system-help
+          requests trigger an outbound COGNIX request, and that request contains a
+          fixed help-topic code and random request identifier—not the typed
+          question, class ID, teacher or student identifiers, or academic records.
+          The separate COGNIX teacher-summary capability is disabled.
+        </p>
+        <p>
+          <strong>Transactional email.</strong> SAGA sends account verification,
+          password recovery and security codes, email-change notices, school
+          invitations and activation links, grade-verification notices, and
+          billing reminders. The configured SMTP provider may process recipient
+          addresses and message contents to deliver these notices. Verification
+          challenges and reset tokens are time-limited in SAGA; the recipient&apos;s
+          email provider may retain the delivered email under its own retention
+          practices.
+        </p>
+        <p>
+          <strong>Advertising and cookie choices.</strong> Google&apos;s AdSense
+          documentation explains that advertising cookies may be used to select
+          relevant ads, measure campaign performance, and limit repeated ad
+          impressions. Depending on the user&apos;s settings, Google may personalize
+          ads using information associated with activity across websites and apps.
+          Users can manage Google&apos;s personalized advertising at
+          <a href="https://adssettings.google.com/" target="_blank" rel="noreferrer">Google Ads Settings</a>.
+          Users may also manage or block cookies through their browser. More
+          information is available in Google&apos;s
+          <a href="https://policies.google.com/technologies/partner-sites" target="_blank" rel="noreferrer">site and app partner privacy explanation</a>
+          and <a href="https://support.google.com/adsense/answer/7549925?hl=en" target="_blank" rel="noreferrer">AdSense cookie guidance</a>.
+        </p>
+
+        <p>
+          <strong>AI and machine learning restriction.</strong> Google user data,
+          including Google Chat messages, attached cards, reactions, and associated
+          metadata, is never used to train, retrain, or improve machine learning or
+          AI models.
+        </p>
+        <p>
+          <strong>Google API Services User Data Policy.</strong> SAGA Portal&apos;s use
+          and transfer of information received from Google APIs to any other app will
+          adhere to the <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noreferrer">Google API Services User Data Policy</a>,
+          including the Limited Use requirements. Google user data is used only to
+          provide or improve user-facing features that are prominent in SAGA Portal.
+          SAGA does not sell Google user data, use it for advertising, or transfer it
+          to another app or third party except where permitted by that Policy: to
+          provide a user-facing feature visible in the interface with the user&apos;s
+          consent, for security purposes, to comply with applicable law, or as part
+          of a merger, acquisition, or sale of assets after obtaining the user&apos;s
+          explicit prior consent. People do not read Google user data unless the user
+          affirmatively agrees to a specific review, access is necessary for security
+          or abuse investigation, applicable law requires it, or the data is
+          aggregated for permitted internal operations in accordance with applicable
+          privacy law.
         </p>
 
         <h2>7. Storage location and international processing</h2>
@@ -357,11 +564,15 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
         <h2>8. How long information is kept</h2>
         <p>
           SAGA Portal does not apply one universal retention period to every school
-          record. The school should set retention and disposal rules based on its
-          educational purpose, records policies, and legal obligations. Records may
-          remain while the school workspace and account are active or while they are
-          needed for class administration, grade verification, security, dispute
-          handling, or legal compliance.
+          record, and the application does not impose a single automatic deletion
+          date across all categories. Schools should set and document retention and
+          disposal rules based on educational purposes, their records policies, and
+          legal obligations. Account, directory, class, attendance, grade, lesson,
+          quiz, submission, announcement, invoice, payment, and audit records may
+          remain while the workspace is active or while they are needed for class
+          administration, grade verification, security, dispute handling, legitimate
+          service administration, or legal compliance. Some temporary verification,
+          invitation, session, and recovery items expire under their own workflows.
         </p>
         <p>
           When a school authorizes deletion, the operator will handle eligible
@@ -378,9 +589,24 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
           SAGA Portal uses an essential session cookie to keep a user signed in and
           enforce account permissions. The session cookie is configured as
           HttpOnly, uses Secure in production, and uses the SameSite=Lax setting.
-          The service may also use strictly necessary technical mechanisms for
-          security and application operation. Blocking cookies in the browser may
-          prevent sign-in or other authenticated features from working.
+          Google Sign-In also uses short-lived nonce and PKCE-verifier cookies during
+          authorization and may set a short-lived display cookie for the Google
+          account name and picture after sign-in; that display cookie is temporary
+          and is not stored as a profile record in SAGA&apos;s database.
+        </p>
+        <p>
+          The Google AdSense script is included by the shared site layout, including
+          pages where no ad unit is displayed. Google may therefore receive an
+          ad-script request containing the current page URL, IP address, browser or
+          device details, and cookie or advertising identifiers. Visible AdSense
+          placements may appear on the public landing page and in the authenticated
+          Portal when the relevant slots are configured. Google and its advertising
+          partners may read or set cookies
+          and use similar technologies for ad delivery, frequency capping,
+          measurement, fraud prevention, and personalization where enabled by
+          account, regional, and user settings. You can manage personalized ads in
+          <a href="https://adssettings.google.com/" target="_blank" rel="noreferrer">Google Ads Settings</a>
+          and manage cookies in your browser.
         </p>
         <p>
           Security measures include password hashing, signed session tokens,

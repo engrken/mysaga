@@ -1,5 +1,53 @@
 [
   {
+    "version": "0.42.0-beta.3",
+    "date": "2026-12-06",
+    "kind": "fix",
+    "deploymentBuildId": null,
+    "changes": [
+      "Removed the duplicate class-announcement composer and endpoint from Google Chat management; SAGA class notices remain in the dedicated Announcements area.",
+      "Kept Google Chat focused on class conversations, teacher-authorized messages and reactions, Space management, and roster synchronization.",
+      "Revised Privacy Notice v2.10 and Terms of Service 2026-12-06.4 to distinguish SAGA announcements from Google Chat messaging.",
+      "Updated demo and assistant guidance; existing active accounts are not automatically required to re-accept revised Terms."
+    ]
+  },
+  {
+    "version": "0.42.0-beta.2",
+    "date": "2026-12-06",
+    "kind": "fix",
+    "deploymentBuildId": null,
+    "changes": [
+      "Reconciled the Privacy Notice and Terms of Service with the current school, gradebook, attendance, SAGA Announcements, Learning, quiz and submission workflows, manual school billing, and configured storage and provider integrations.",
+      "Corrected Class Chats disclosures: Google Chat is the sole current conversation source; historical SAGA-native messages and private attachments may remain separately under school retention rules and are not migrated or automatically deleted.",
+      "Clarified private Cloudflare R2 uploads up to 3 MB, larger Google Drive uploads with Anyone-with-the-link Viewer sharing, private Vercel Blob profile/logo and legacy activity storage, supported external links, and the distinction between SAGA announcements and Google Chat announcements.",
+      "Updated Terms version and acceptance checks to 2026-12-06.3 for new registration and pending student activation; existing active accounts are not automatically forced to re-accept by the current application."
+    ]
+  },
+  {
+    "version": "0.42.0-beta.1",
+    "date": "2026-12-06",
+    "kind": "feature",
+    "deploymentBuildId": null,
+    "changes": [
+      "Made Google Chat Space the only conversation source in the Class Chats workspace and removed the SAGA Messages tab and its native-message inbox previews and unread counts. Historical SAGA-native records are retained separately and are not migrated or deleted.",
+      "Rebuilt Class Chats with a responsive two-column class inbox and Google Chat conversation thread, including incoming/outgoing bubbles, sender grouping and avatars, date dividers, message search, reactions, emoji insertion, and a bottom-anchored expanding composer.",
+      "Added automatic message created, updated, and deleted event checks while a conversation is open, with cursor pagination, hidden-tab pause, reconnect backoff, and automatic catch-up. Manual refresh is no longer required.",
+      "Kept Google Chat content transient in SAGA. Teacher message management remains limited to the connected teacher account; students can open the Space to reply using their own Google account. Typing indicators, peer read receipts, and in-SAGA voice/file uploads are not provided by the current user-authorized integration."
+    ]
+  },
+  {
+    "version": "0.41.0-beta.1",
+    "date": "2026-12-06",
+    "kind": "feature",
+    "deploymentBuildId": null,
+    "changes": [
+      "Added a separate live Google Chat Space feed inside Class Chats using the full user-authorized chat.messages scope, with paginated message history and read-only previews of existing card content.",
+      "Enabled teacher text-message sending, editing and deletion of messages sent by the connected teacher account, plus listing, adding and removing reactions created by that account.",
+      "Restricted student feed access to same-school enrolled students whose Google accounts have joined the class Space, while keeping Google Chat history separate from SAGA-native messages and transient rather than archived in SAGA.",
+      "Updated Google Chat permission guidance, Privacy Notice, Terms of Service, and OAuth reviewer instructions; existing teacher Google Chat connections must reconnect and approve the new scope."
+    ]
+  },
+  {
     "version": "0.40.0-beta.1",
     "date": "2026-12-06",
     "kind": "feature",
