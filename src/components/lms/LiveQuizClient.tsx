@@ -367,7 +367,7 @@ function LiveQuizHostLauncherEnabled({ quizId, disabled = false }: { quizId: str
       </div>}
       {session.status === "WAITING" && <div className="d-flex flex-wrap gap-2">
         <button type="button" className="btn btn-sm btn-primary" disabled={busy || disabled} onClick={() => void control("start")}>Start quiz</button>
-        <button type="button" className="btn btn-sm btn-outline-danger" disabled={busy} disabled={busy || disabled} onClick={() => void control("cancel")}>Cancel session</button>
+        <button type="button" className="btn btn-sm btn-outline-danger" disabled={busy || disabled} onClick={() => void control("cancel")}>Cancel session</button>
       </div>}
       {session.status === "IN_PROGRESS" && <div className="d-flex flex-wrap gap-2">
         <button type="button" className="btn btn-sm btn-outline-secondary" disabled={busy} onClick={() => void control("pause")}>Pause</button>
@@ -703,7 +703,7 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
         })}
         {canAnswer && <button type="button" className="btn btn-primary" disabled={disabled || selectedAnswer === null ||
           (Array.isArray(selectedAnswer) && selectedAnswer.length === 0)} onClick={() => void submitAnswer()}>
-          {answerState === "sending" ? "Sending…" : "Submit answer"}
+          Submit answer
         </button>}
         {answerState === "queued" && <p className="alert alert-warning small mb-0" role="status">Saved on this device — waiting to sync. It is not yet confirmed by SAGA.</p>}
         {answerState === "sending" && <p className="alert alert-info small mb-0" role="status">Sending your saved answer to SAGA…</p>}
