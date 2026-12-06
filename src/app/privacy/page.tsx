@@ -25,25 +25,27 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
   const platformContact = platformPrivacyEmail;
 
   return (
-    <main className="privacy-page">
-      <article className="privacy-document">
-        <Link href="/" className="privacy-back">← Back to SAGA Portal</Link>
-        <p className="eyebrow text-primary mt-4">SAGA PORTAL · PRIVACY</p>
-        <h1>Privacy Notice</h1>
-        <p className="privacy-updated">
-          Effective December 6, 2026 · Version 2.8
-          {school ? ` · ${school.name} workspace` : ""}
-        </p>
+    <main className="privacy-page legal-page legal-page--privacy">
+      <article className="privacy-document legal-document">
+        <header className="legal-header">
+          <Link href="/" className="privacy-back legal-back">← Back to SAGA Portal</Link>
+          <p className="legal-eyebrow">SAGA PORTAL <span aria-hidden="true">·</span> PRIVACY &amp; DATA PROTECTION</p>
+          <h1 className="legal-title">Privacy Notice</h1>
+          <p className="privacy-updated legal-meta">
+            Effective December 6, 2026 · Version 2.8
+            {school ? ` · ${school.name} workspace` : ""}
+          </p>
 
-        <p>
-          SAGA Portal (School Assessment, Grading &amp; Analytics) provides tools for
-          schools and teachers to manage classes, attendance, assessments, learning
-          activities, grades, and student access to academic information. This notice
-          explains what information the service handles, why it is used, how it may
-          be shared, and how privacy requests can be made.
-        </p>
+          <p className="legal-lead">
+            SAGA Portal (School Assessment, Grading &amp; Analytics) provides tools for
+            schools and teachers to manage classes, attendance, assessments, learning
+            activities, grades, and student access to academic information. This notice
+            explains what information the service handles, why it is used, how it may
+            be shared, and how privacy requests can be made.
+          </p>
+        </header>
 
-        <div className="alert alert-warning small" role="note">
+        <div className="alert alert-warning small legal-callout legal-callout--caution" role="note">
           <strong>School responsibility.</strong> SAGA Portal is an independently
           operated service and is not an official system of a school unless that
           school has separately authorized or adopted it. A participating school
