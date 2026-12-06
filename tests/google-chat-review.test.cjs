@@ -71,13 +71,14 @@ test("privacy notice and reviewer guide disclose every requested scope purpose",
     assert.ok(privacy.includes(shortName), `Privacy notice must describe ${shortName}.`);
     assert.ok(guide.includes(scope), `Reviewer guide must document ${scope}.`);
   }
-  assert.match(privacy, /chat\\.messages/);
-  assert.match(privacy, /spaces\\.messages\\.list/);
-  assert.match(privacy, /student[\\s\\S]*active, joined member/i);
+  assert.ok(privacy.includes("chat.messages"));
+  assert.ok(privacy.includes("spaces.messages.list"));
+  assert.ok(privacy.includes("active, joined member"));
   assert.match(privacy, /not be written to SAGA's permanent database/);
   assert.match(privacy, /does not create or edit card payloads/);
-  assert.match(read("src/lib/google-chat.ts"), /chat\\.messages/);
-  assert.doesNotMatch(read("src/lib/google-chat.ts"), /chat\\.messages\\.readonly|chat\\.messages\\.create/);
+  assert.ok(read("src/lib/google-chat.ts").includes("chat.messages"));
+  assert.ok(!read("src/lib/google-chat.ts").includes("chat.messages.readonly"));
+  assert.ok(!read("src/lib/google-chat.ts").includes("chat.messages.create"));
   assert.match(privacy, /Google user data,\s+including Google Chat messages and metadata, is never used to train, retrain,/i);
   assert.ok(privacy.includes("SAGA Portal&apos;s use"));
   assert.ok(privacy.includes("transfer of information received from Google APIs to any other app will"));
