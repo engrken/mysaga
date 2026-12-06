@@ -1,0 +1,224 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+import {
+  isLiveQuizRuntimeEnabled,
+  isLiveQuizTeaserEnabled
+} from "../src/lib/live-quiz/feature-flags.ts";
+import {
+  canTransitionLiveQuizSession,
+  classifyLiveQuizAnswerReceipt
+} from "../src/lib/live-quiz/session-state.ts";
+import {
+  digestLiveQuizJoinCode,
+  generateLiveQuizJoinCode,
+  isValidLiveQuizJoinCode,
+  verifyLiveQuizJoinCode
+} from "../src/lib/live-quiz/join-code.ts";
+import { calculateLiveQuizGameScore } from "../src/lib/live-quiz/scoring.ts";
+
+const read = path => readFileSync(new URL(path, import.meta.url), "utf8");
+
+test("Live Quiz is disabled by default and teaser/runtime switches are independent", () => {
+  assert.equal(isLiveQuizTeaserEnabled(undefined), false);
+  assert.equal(isLiveQuizRuntimeEnabled(undefined), false);
+  assert.equal(isLiveQuizTeaserEnabled("true"), true);
+  assert.equal(isLiveQuizRuntimeEnabled("false"), false);
+  assert.equal(isLiveQuizTeaserEnabled("TRUE"), false);
+});
+
+test("session state machine allows only explicitly supported transitions", () => {
+  assert.equal(canTransitionLiveQuizSession("WAITING", "IN_PROGRESS"), true);
+  assert.equal(canTransitionLiveQuizSession("WAITING", "CANCELLED"), true);
+  assert.equal(canTransitionLiveQuizSession("IN_PROGRESS", "PAUSED"), true);
+  assert.equal(canTransitionLiveQuizSession("PAUSED", "IN_PROGRESS"), true);
+  assert.equal(canTransitionLiveQuizSession("COMPLETED", "IN_PROGRESS"), false);
+  assert.equal(canTransitionLiveQuizSession("CANCELLED", "WAITING"), false);
+});
+
+test("server receipt time controls normal, grace-period, and late answer classification", () => {
+  const deadlineAt = "2026-12-06T10:00:00.000Z";
+  const classify = serverReceivedAt => classifyLiveQuizAnswerReceipt({
+    sessionStatus: "IN_PROGRESS",
+    serverReceivedAt,
+    deadlineAt,
+    gracePeriodSeconds: 15
+  });
+
+  assert.equal(classify("2026-12-06T09:59:59.000Z"), "ACCEPTED");
+  assert.equal(classify("2026-12-06T10:00:00.000Z"), "ACCEPTED");
+  assert.equal(classify("2026-12-06T10:00:15.000Z"), "ACCEPTED_GRACE");
+  assert.equal(classify("2026-12-06T10:00:15.001Z"), "LATE_REJECTED");
+  assert.equal(classifyLiveQuizAnswerReceipt({
+    sessionStatus: "WAITING",
+    serverReceivedAt: "2026-12-06T09:59:00.000Z",
+    deadlineAt,
+    gracePeriodSeconds: 15
+  }), "SESSION_NOT_ACTIVE");
+});
+
+test("grace-period input is bounded and malformed server times are rejected", () => {
+  assert.equal(classifyLiveQuizAnswerReceipt({
+    sessionStatus: "IN_PROGRESS",
+    serverReceivedAt: "2026-12-06T10:00:30.000Z",
+    deadlineAt: "2026-12-06T10:00:00.000Z",
+    gracePeriodSeconds: 999
+  }), "ACCEPTED_GRACE");
+  assert.equal(classifyLiveQuizAnswerReceipt({
+    sessionStatus: "IN_PROGRESS",
+    serverReceivedAt: "not-a-date",
+    deadlineAt: null,
+    gracePeriodSeconds: 15
+  }), "SESSION_NOT_ACTIVE");
+});
+
+test("teaser is role-aware, feature-flagged, and has no interactive live-session action", () => {
+  const teaser = read("../src/components/lms/LiveQuizTeaser.tsx");
+  const teacherWorkspace = read("../src/components/ClassActivities.tsx");
+  const studentWorkspace = read("../src/components/lms/LmsStudentActivities.tsx");
+
+  assert.match(teaser, /isLiveQuizTeaserEnabled/);
+  assert.match(teaser, /audience: "teacher" \| "student"/);
+  assert.match(teaser, /Coming soon/);
+  assert.doesNotMatch(teaser, /onClick=|<button|<form/);
+  assert.match(teacherWorkspace, /<LiveQuizTeaser audience="teacher"\s*\/>/);
+  assert.match(studentWorkspace, /<LiveQuizTeaser audience="student"\s*\/>/);
+});
+
+test("Prisma schema and migration define separate session, participant, answer, and event records", () => {
+  const schema = read("../prisma/schema.prisma");
+  const migration = read("../prisma/migrations/20261206000100_live_quiz_foundation/migration.sql");
+
+  for (const model of ["LmsLiveQuizSession", "LmsLiveQuizParticipant", "LmsLiveQuizAnswer", "LmsLiveQuizEvent"]) {
+    assert.match(schema, new RegExp("model " + model + " \\{"));
+    assert.match(migration, new RegExp('CREATE TABLE "' + model + '"'));
+  }
+  assert.match(schema, /joinCodeHash\s+String\s+@unique/);
+  assert.match(schema, /@@unique\(\[participantId, questionKey\]\)/);
+  assert.match(migration, /"LmsLiveQuizAnswer_participantId_questionKey_key"/);
+  assert.match(schema, /questionSnapshot\s+Json/);
+  assert.match(schema, /eventSequence\s+Int/);
+});
+
+test("offline answer outbox uses IndexedDB and exposes explicit acknowledgement cleanup", () => {
+  const queue = read("../src/lib/live-quiz/offline-answer-queue.ts");
+  assert.match(queue, /indexedDB\.open/);
+  assert.match(queue, /queueLiveQuizAnswer/);
+  assert.match(queue, /getPendingLiveQuizAnswers/);
+  assert.match(queue, /acknowledgeLiveQuizAnswer/);
+  assert.match(queue, /clearPendingLiveQuizAnswers/);
+  assert.doesNotMatch(queue, /localStorage/);
+});
+
+
+test("Live Quiz PINs are uniformly formatted and stored as keyed digests", () => {
+  const secret = "saga-live-quiz-test-secret-with-at-least-32-bytes";
+  for (let index = 0; index < 100; index += 1) {
+    const code = generateLiveQuizJoinCode();
+    assert.match(code, /^\d{6}$/);
+    assert.equal(isValidLiveQuizJoinCode(code), true);
+  }
+
+  const digest = digestLiveQuizJoinCode("004219", secret);
+  assert.match(digest, /^[a-f0-9]{64}$/);
+  assert.equal(verifyLiveQuizJoinCode("004219", digest, secret), true);
+  assert.equal(verifyLiveQuizJoinCode("004218", digest, secret), false);
+  assert.equal(verifyLiveQuizJoinCode("004219", digest, secret + "-different"), false);
+  assert.equal(verifyLiveQuizJoinCode("42", digest, secret), false);
+  assert.equal(verifyLiveQuizJoinCode("004219", "not-a-digest", secret), false);
+});
+
+test("Live Quiz PIN digest requires a high-entropy server secret and six-digit code", () => {
+  assert.throws(() => digestLiveQuizJoinCode("123456", "short"));
+  assert.throws(() => digestLiveQuizJoinCode("12345", "saga-live-quiz-test-secret-with-at-least-32-bytes"));
+  assert.equal(isValidLiveQuizJoinCode(123456), false);
+  assert.equal(isValidLiveQuizJoinCode("12 456"), false);
+});
+
+test("Live Quiz game scoring separates correctness points from optional speed bonus", () => {
+  const score = calculateLiveQuizGameScore({
+    isCorrect: true,
+    basePoints: 100,
+    answerStatus: "ACCEPTED",
+    serverReceivedAt: "2026-12-06T10:00:20.000Z",
+    questionOpenedAt: "2026-12-06T10:00:00.000Z",
+    questionDeadlineAt: "2026-12-06T10:01:00.000Z",
+    speedBonusEnabled: true,
+    maxSpeedBonusPoints: 50
+  });
+  assert.deepEqual(score, { gamePoints: 133, speedBonusPoints: 33 });
+});
+
+test("grace-period answers receive correctness points but never speed bonus", () => {
+  const score = calculateLiveQuizGameScore({
+    isCorrect: true,
+    basePoints: 100,
+    answerStatus: "ACCEPTED_GRACE",
+    serverReceivedAt: "2026-12-06T10:01:05.000Z",
+    questionOpenedAt: "2026-12-06T10:00:00.000Z",
+    questionDeadlineAt: "2026-12-06T10:01:00.000Z",
+    speedBonusEnabled: true,
+    maxSpeedBonusPoints: 50
+  });
+  assert.deepEqual(score, { gamePoints: 100, speedBonusPoints: 0 });
+});
+
+test("incorrect and late-rejected answers cannot earn live game or speed points", () => {
+  const base = {
+    basePoints: 100,
+    answerStatus: "ACCEPTED",
+    serverReceivedAt: "2026-12-06T10:00:20.000Z",
+    questionOpenedAt: "2026-12-06T10:00:00.000Z",
+    questionDeadlineAt: "2026-12-06T10:01:00.000Z",
+    speedBonusEnabled: true,
+    maxSpeedBonusPoints: 50
+  };
+  assert.deepEqual(calculateLiveQuizGameScore({ ...base, isCorrect: false }), {
+    gamePoints: 0, speedBonusPoints: 0
+  });
+  assert.deepEqual(calculateLiveQuizGameScore({
+    ...base, isCorrect: true, answerStatus: "LATE_REJECTED"
+  }), { gamePoints: 0, speedBonusPoints: 0 });
+});
+
+test("speed bonus is zero for invalid timing and disabled speed mode", () => {
+  const base = {
+    isCorrect: true,
+    basePoints: 80,
+    answerStatus: "ACCEPTED",
+    serverReceivedAt: "not-a-date",
+    questionOpenedAt: "2026-12-06T10:00:00.000Z",
+    questionDeadlineAt: "2026-12-06T10:01:00.000Z",
+    speedBonusEnabled: true,
+    maxSpeedBonusPoints: 50
+  };
+  assert.deepEqual(calculateLiveQuizGameScore(base), { gamePoints: 80, speedBonusPoints: 0 });
+  assert.deepEqual(calculateLiveQuizGameScore({
+    ...base,
+    serverReceivedAt: "2026-12-06T10:00:10.000Z",
+    speedBonusEnabled: false
+  }), { gamePoints: 80, speedBonusPoints: 0 });
+});
+
+test("Live Quiz game scoring rejects unsafe point settings", () => {
+  const valid = {
+    isCorrect: true,
+    basePoints: 80,
+    answerStatus: "ACCEPTED",
+    serverReceivedAt: "2026-12-06T10:00:10.000Z",
+    questionOpenedAt: "2026-12-06T10:00:00.000Z",
+    questionDeadlineAt: "2026-12-06T10:01:00.000Z",
+    speedBonusEnabled: true,
+    maxSpeedBonusPoints: 50
+  };
+  assert.throws(() => calculateLiveQuizGameScore({ ...valid, basePoints: -1 }));
+  assert.throws(() => calculateLiveQuizGameScore({ ...valid, maxSpeedBonusPoints: 1001 }));
+});
+
+
+test("Live Quiz HMAC key is documented as server-only and is not exposed as a public variable", () => {
+  const env = read("../.env.example");
+  assert.match(env, /^SAGA_LIVE_QUIZ_JOIN_CODE_SECRET=/m);
+  assert.doesNotMatch(env, /NEXT_PUBLIC_SAGA_LIVE_QUIZ_JOIN_CODE_SECRET/);
+});
