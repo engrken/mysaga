@@ -4,6 +4,7 @@ import { requireRole } from "@/lib/auth";
 import { checkAuthThrottle } from "@/lib/rate-limit";
 import { prisma } from "@/lib/prisma";
 import { isLiveQuizRuntimeEnabled } from "@/lib/live-quiz/feature-flags";
+import { canTeacherHostLiveQuizSession } from "@/lib/live-quiz/access-control";
 import { enqueueLiveQuizWakeup, dispatchPendingLiveQuizOutbox } from "@/lib/live-quiz/outbox";
 import { isLiveQuizSupportedQuestionType } from "@/lib/live-quiz/contracts";
 import { digestLiveQuizJoinCode, generateLiveQuizJoinCode } from "@/lib/live-quiz/join-code";
@@ -197,7 +198,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     const activity = quiz.activity;
     const courseModule = activity.module;
     const subject = courseModule.subject;
-    if (subject.schoolId !== teacher.schoolId || subject.teacherId !== teacher.id) {
+    if (!canTeacherHostLiveQuizSession(teacher, { schoolId: subject.schoolId, hostTeacherId: subject.teacherId })) {
       return error("Quiz not found.", 404);
     }
 

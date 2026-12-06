@@ -10,8 +10,7 @@ test("teacher session creation is runtime-gated, teacher-owned, and tenant-scope
   const route = read("src/app/api/lms/quizzes/[id]/live-sessions/route.ts");
   assert.match(route, /requireRole\("TEACHER"\)/);
   assert.match(route, /isLiveQuizRuntimeEnabled\(\)/);
-  assert.match(route, /subject\.schoolId !== teacher\.schoolId/);
-  assert.match(route, /subject\.teacherId !== teacher\.id/);
+  assert.match(route, /canTeacherHostLiveQuizSession\(teacher, \{ schoolId: subject\.schoolId, hostTeacherId: subject\.teacherId \}\)/);
   assert.match(route, /digestLiveQuizJoinCode/);
   assert.match(route, /joinCodeHash/);
   assert.match(route, /eventType: "SESSION_CREATED"/);
@@ -213,7 +212,8 @@ test("leaderboard is tenant- and participant-gated, uses game points, and hides 
   const route = read("src/app/api/lms/live-quiz/sessions/[sessionId]/leaderboard/route.ts");
   assert.match(route, /requireRole\("TEACHER"\)/);
   assert.match(route, /requireRole\("STUDENT"\)/);
-  assert.match(route, /session\.hostTeacherId !== teacher\.id/);
+  assert.match(route, /canTeacherHostLiveQuizSession\(teacher, \{/);
+  assert.match(route, /hostTeacherId: session\.hostTeacherId/);
   assert.match(route, /activityEnrollmentIdentity\(student!\)/);
   assert.match(route, /participant\.student\.fullName/);
   assert.match(route, /"Player " \+ String\(index \+ 1\)/);

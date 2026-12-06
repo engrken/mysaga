@@ -3,6 +3,7 @@ import { requireRole } from "@/lib/auth";
 import { checkAuthThrottle } from "@/lib/rate-limit";
 import { prisma } from "@/lib/prisma";
 import { isLiveQuizRuntimeEnabled } from "@/lib/live-quiz/feature-flags";
+import { authorizeLiveQuizStudentSession } from "@/lib/live-quiz/access-control";
 import { enqueueLiveQuizWakeup, dispatchPendingLiveQuizOutbox } from "@/lib/live-quiz/outbox";
 
 export const runtime = "nodejs";
@@ -54,7 +55,21 @@ export async function POST(
         },
         select: { id: true, status: true }
       });
-      if (!participant) return { failure: "You have not joined this Live Quiz session.", status: 404 as const };
+      if (!participant) {
+        return { failure: "You have not joined this Live Quiz session.", status: 404 as const };
+      }
+      const access = authorizeLiveQuizStudentSession({
+        student,
+        sessionSchoolId: session.schoolId,
+        subjectSchoolId: session.schoolId,
+        enrolled: true,
+        participantStatus: participant.status,
+        requireEnrollment: false,
+        participantAccess: "existing"
+      });
+      if (!access.allowed) {
+        return { failure: "You have not joined this Live Quiz session.", status: access.status as 403 | 404 };
+      }
       if (participant.status === "LEFT") {
         return { left: true, alreadyLeft: true, participantCount: await tx.lmsLiveQuizParticipant.count({
           where: { sessionId: session.id, status: { not: "LEFT" } }

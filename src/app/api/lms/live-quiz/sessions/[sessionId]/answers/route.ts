@@ -5,6 +5,7 @@ import { checkAuthThrottle } from "@/lib/rate-limit";
 import { prisma } from "@/lib/prisma";
 import { activityEnrollmentIdentity } from "@/lib/class-activities";
 import { isLiveQuizRuntimeEnabled } from "@/lib/live-quiz/feature-flags";
+import { authorizeLiveQuizStudentSession } from "@/lib/live-quiz/access-control";
 import { classifyLiveQuizAnswerReceipt, resolveLiveQuizAnswerTimeline } from "@/lib/live-quiz/session-state";
 import { calculateLiveQuizGameScore } from "@/lib/live-quiz/scoring";
 import { enqueueLiveQuizWakeup, dispatchPendingLiveQuizOutbox } from "@/lib/live-quiz/outbox";
@@ -140,10 +141,6 @@ export async function POST(
       if (!session) return { failure: "Live Quiz session not found.", status: 404 as const };
 
       const subject = session.quiz.activity.module.subject;
-      if (subject.schoolId !== student.schoolId) {
-        return { failure: "Live Quiz session not found.", status: 404 as const };
-      }
-
       const enrollments = await tx.enrollment.findMany({
         where: {
           subjectId: subject.id,
@@ -153,13 +150,28 @@ export async function POST(
         select: { id: true, studentUserId: true }
       });
       const enrollment = enrollments.find(row => row.studentUserId === student.id) ?? enrollments[0] ?? null;
-      if (!enrollment) return { failure: "You are no longer enrolled in this class.", status: 403 as const };
 
       const participant = await tx.lmsLiveQuizParticipant.findUnique({
         where: { sessionId_studentId: { sessionId, studentId: student.id } },
         select: { id: true, status: true }
       });
-      if (!participant || participant.status === "LEFT") {
+      if (!participant) {
+        return { failure: "Join this Live Quiz session before submitting an answer.", status: 403 as const };
+      }
+      const access = authorizeLiveQuizStudentSession({
+        student,
+        sessionSchoolId: session.schoolId,
+        subjectSchoolId: subject.schoolId,
+        enrolled: Boolean(enrollment),
+        participantStatus: participant.status
+      });
+      if (!access.allowed) {
+        if (access.reason === "TENANT_MISMATCH") {
+          return { failure: "Live Quiz session not found.", status: 404 as const };
+        }
+        if (access.reason === "NOT_ENROLLED") {
+          return { failure: "You are no longer enrolled in this class.", status: 403 as const };
+        }
         return { failure: "Join this Live Quiz session before submitting an answer.", status: 403 as const };
       }
 

@@ -5,6 +5,7 @@ import { requireRole } from "@/lib/auth";
 import { checkAuthThrottle } from "@/lib/rate-limit";
 import { prisma } from "@/lib/prisma";
 import { isLiveQuizRuntimeEnabled } from "@/lib/live-quiz/feature-flags";
+import { canTeacherHostLiveQuizSession } from "@/lib/live-quiz/access-control";
 import { canTransitionLiveQuizSession } from "@/lib/live-quiz/session-state";
 import { enqueueLiveQuizWakeup, dispatchPendingLiveQuizOutbox } from "@/lib/live-quiz/outbox";
 import {
@@ -75,7 +76,9 @@ export async function POST(
           hostTeacherId: teacher.id
         }
       });
-      if (!session) return { failure: "Live Quiz session not found." as const, status: 404 as const };
+      if (!session || !canTeacherHostLiveQuizSession(teacher, session)) {
+        return { failure: "Live Quiz session not found." as const, status: 404 as const };
+      }
 
       const questions = parseQuestions(session.questionSnapshot);
       const settings = toRecord(session.settingsSnapshot);

@@ -5,6 +5,7 @@ import { checkAuthThrottle } from "@/lib/rate-limit";
 import { prisma } from "@/lib/prisma";
 import { activityEnrollmentIdentity } from "@/lib/class-activities";
 import { isLiveQuizRuntimeEnabled } from "@/lib/live-quiz/feature-flags";
+import { authorizeLiveQuizStudentSession } from "@/lib/live-quiz/access-control";
 import { digestLiveQuizJoinCode } from "@/lib/live-quiz/join-code";
 import { enqueueLiveQuizWakeup, dispatchPendingLiveQuizOutbox } from "@/lib/live-quiz/outbox";
 import {
@@ -107,8 +108,7 @@ export async function POST(request: Request) {
       const courseModule = activity.module;
       const subject = courseModule.subject;
       const now = new Date();
-      if (subject.schoolId !== student.schoolId ||
-          activity.type !== "QUIZ" ||
+      if (activity.type !== "QUIZ" ||
           !activity.isPublished ||
           !courseModule.isPublished ||
           (activity.availableAt && activity.availableAt > now) ||
@@ -126,7 +126,14 @@ export async function POST(request: Request) {
         select: { id: true, studentUserId: true }
       });
       const enrollment = enrollments.find(row => row.studentUserId === student.id) ?? enrollments[0] ?? null;
-      if (!enrollment) return null;
+      const access = authorizeLiveQuizStudentSession({
+        student,
+        sessionSchoolId: session.schoolId,
+        subjectSchoolId: subject.schoolId,
+        enrolled: Boolean(enrollment),
+        participantAccess: "none"
+      });
+      if (!access.allowed) return null;
 
       const existing = await tx.lmsLiveQuizParticipant.findUnique({
         where: { sessionId_studentId: { sessionId: session.id, studentId: student.id } },

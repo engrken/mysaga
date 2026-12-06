@@ -4,6 +4,7 @@ import { checkAuthThrottle } from "@/lib/rate-limit";
 import { prisma } from "@/lib/prisma";
 import { activityEnrollmentIdentity } from "@/lib/class-activities";
 import { isLiveQuizRuntimeEnabled } from "@/lib/live-quiz/feature-flags";
+import { authorizeLiveQuizStudentSession, canTeacherHostLiveQuizSession } from "@/lib/live-quiz/access-control";
 import { createLiveQuizEventStreamResponse } from "@/lib/live-quiz/event-stream";
 import { createUpstashLiveQuizTransport } from "@/lib/live-quiz/upstash-redis-transport";
 
@@ -196,10 +197,14 @@ export async function GET(
     if (!session) return error("Live Quiz session not found.", 404);
 
     if (teacher) {
-      if (session.hostTeacherId !== teacher.id) return error("Live Quiz session not found.", 404);
+      const subject = session.quiz.activity.module.subject;
+      if (!canTeacherHostLiveQuizSession(teacher, {
+        schoolId: session.schoolId,
+        hostTeacherId: session.hostTeacherId,
+        subjectSchoolId: subject.schoolId
+      })) return error("Live Quiz session not found.", 404);
     } else {
       const subject = session.quiz.activity.module.subject;
-      if (subject.schoolId !== student!.schoolId) return error("Live Quiz session not found.", 404);
       const [participant, enrollments] = await Promise.all([
         prisma.lmsLiveQuizParticipant.findUnique({
           where: {
@@ -217,7 +222,15 @@ export async function GET(
         })
       ]);
       const enrollment = enrollments.find(row => row.studentUserId === student!.id) ?? enrollments[0] ?? null;
-      if (!participant || participant.status === "LEFT" || !enrollment) {
+      const access = authorizeLiveQuizStudentSession({
+        student: student!,
+        sessionSchoolId: session.schoolId,
+        subjectSchoolId: subject.schoolId,
+        enrolled: Boolean(enrollment),
+        participantStatus: participant?.status
+      });
+      if (!access.allowed) {
+        if (access.reason === "TENANT_MISMATCH") return error("Live Quiz session not found.", 404);
         return error("Join this Live Quiz session before syncing its events.", 403);
       }
     }
