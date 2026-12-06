@@ -19,6 +19,37 @@ function trustedSpaceUri(value: string | null | undefined) {
   }
 }
 
+
+async function addChatSummaries<T extends { subjectId: string }>(classes: T[], userId: string) {
+  return Promise.all(classes.map(async item => {
+    const read = await prisma.classChatReadReceipt.findUnique({
+      where: { subjectId_userId: { subjectId: item.subjectId, userId } },
+      select: { lastReadAt: true }
+    });
+    const [latest, unreadCount] = await Promise.all([
+      prisma.classChatMessage.findFirst({
+        where: { subjectId: item.subjectId },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        select: { text: true, fileName: true, createdAt: true }
+      }),
+      prisma.classChatMessage.count({
+        where: {
+          subjectId: item.subjectId,
+          authorId: { not: userId },
+          ...(read?.lastReadAt ? { createdAt: { gt: read.lastReadAt } } : {})
+        }
+      })
+    ]);
+    const preview = latest?.text?.trim() || (latest?.fileName ? "📎 Attachment" : "No messages yet");
+    return {
+      ...item,
+      lastMessage: preview.length > 96 ? preview.slice(0, 93) + "…" : preview,
+      lastMessageAt: latest?.createdAt.toISOString() ?? null,
+      unreadCount
+    };
+  }));
+}
+
 function summarizeMemberships(statuses: Array<{ status: string }>) {
   return statuses.reduce<Record<string, number>>((summary, item) => {
     summary[item.status] = (summary[item.status] || 0) + 1;
@@ -109,9 +140,7 @@ export async function GET() {
       }
     }
 
-    return NextResponse.json({
-      role: "TEACHER",
-      classes: spaces.map(item => ({
+    const teacherClasses = spaces.map(item => ({
         subjectId: item.subject.id,
         classId: item.subject.classId,
         code: item.subject.code,
@@ -123,7 +152,10 @@ export async function GET() {
         externalUserAllowed: item.externalUserAllowed,
         rosterCount: item.subject._count.enrollments,
         membershipCounts: summarizeMemberships(item.subject.googleChatMemberships)
-      }))
+      }));
+    return NextResponse.json({
+      role: "TEACHER",
+      classes: await addChatSummaries(teacherClasses, user.id)
     }, { headers: cacheHeaders });
   }
 
@@ -153,6 +185,7 @@ export async function GET() {
             title: true,
             term: true,
             academicYear: true,
+            _count: { select: { enrollments: true } },
             googleChatSpace: {
               select: {
                 displayName: true,
@@ -176,6 +209,7 @@ export async function GET() {
       spaceUri: string | null;
       externalUserAllowed: boolean;
       membershipStatus: string | null;
+      rosterCount: number;
     }>();
     for (const record of records) {
       const space = record.subject.googleChatSpace;
@@ -190,11 +224,12 @@ export async function GET() {
         displayName: space.displayName,
         spaceUri: trustedSpaceUri(space.spaceUri),
         externalUserAllowed: space.externalUserAllowed,
-        membershipStatus: record.googleChatMembership?.status ?? null
+        membershipStatus: record.googleChatMembership?.status ?? null,
+        rosterCount: record.subject._count.enrollments
       });
     }
 
-    return NextResponse.json({ role: "STUDENT", classes: [...uniqueClasses.values()] }, { headers: cacheHeaders });
+    return NextResponse.json({ role: "STUDENT", classes: await addChatSummaries([...uniqueClasses.values()], user.id) }, { headers: cacheHeaders });
   }
 
   return NextResponse.json({ error: "Unauthorized" }, { status: 403, headers: cacheHeaders });
