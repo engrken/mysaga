@@ -162,13 +162,20 @@ function membershipLabel(status: DemoMembership) {
 export function DemoGoogleChatControls({
   classCode,
   classTitle,
-  rosterCount
+  rosterCount,
+  state,
+  setState,
+  ready,
+  reset
 }: {
   classCode: string;
   classTitle: string;
   rosterCount: number;
+  state: DemoChatState | null;
+  setState: Dispatch<SetStateAction<DemoChatState | null>>;
+  ready: boolean;
+  reset: () => void;
 }) {
-  const { state, setState, ready, reset } = useDemoChatSandbox();
   const [announcement, setAnnouncement] = useState("");
   const [notice, setNotice] = useState("");
 
@@ -301,7 +308,7 @@ export function DemoClassChatsHub({ role, academicYear, term, periodReady }: {
 
   if (!ready || !state || !periodReady) return <section className="section-block class-chats-page"><p className="muted">Loading fictional class Spaces…</p></section>;
 
-  const allSpaces = state.classes.filter(item => item.connected);
+  const allSpaces = state.classes.filter(item => role === "TEACHER" || item.connected);
   const spaces = allSpaces.filter(item => isSameAcademicPeriod(item, academicYear, term));
 
   function acceptInvitation(code: string, title: string, rosterCount: number) {
@@ -325,11 +332,11 @@ export function DemoClassChatsHub({ role, academicYear, term, periodReady }: {
         <span className="eyebrow">CLASS COMMUNICATION · FICTIONAL DATA</span>
         <h2>Class Chats</h2>
         <p className="muted">{role === "TEACHER"
-          ? "A sample launchpad for Google Chat Spaces connected to subjects in the active academic period."
+          ? "Manage sample class conversations and connect, create, or link a sample Google Chat Space for each class."
           : "Explore sample Google Chat Spaces for your enrolled classes in the active academic period."}</p>
       </div>
       <div className="d-flex flex-wrap gap-2 align-items-center">
-        <span className="badge text-bg-light">{spaces.length} active sample Space{spaces.length === 1 ? "" : "s"}</span>
+        <span className="badge text-bg-light">{spaces.length} {role === "TEACHER" ? "sample class" : "active sample Space"}{spaces.length === 1 ? "" : "s"}</span>
         <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => { reset(); setOpenCode(""); }}>Reset simulation</button>
       </div>
     </div>
@@ -363,7 +370,7 @@ export function DemoClassChatsHub({ role, academicYear, term, periodReady }: {
                     <h3 className="h5 mb-1">{item.title}</h3>
                     <p className="muted small mb-0">{item.term} · {item.academicYear}</p>
                   </div>
-                  <span className="badge text-bg-success flex-shrink-0">Connected</span>
+                  <span className={"badge flex-shrink-0 " + (item.connected ? "text-bg-success" : "text-bg-secondary")}>{item.connected ? "Connected" : "Not linked"}</span>
                 </div>
                 <div className="border-top pt-3">
                   <div className="d-flex flex-wrap align-items-center gap-2">
@@ -384,8 +391,22 @@ export function DemoClassChatsHub({ role, academicYear, term, periodReady }: {
                             ? "This sample invitation needs a teacher to retry the sync."
                             : "Your teacher has not sent a sample Chat invitation yet."}</p>}
                 </div>
+                {role === "TEACHER" && <details className="demo-class-chat-manager border rounded-3 p-2">
+                  <summary className="small fw-semibold">Manage sample Google Chat Space</summary>
+                  <div className="pt-2">
+                    <DemoGoogleChatControls
+                      classCode={item.code}
+                      classTitle={item.title}
+                      rosterCount={item.rosterCount}
+                      state={state}
+                      setState={setState}
+                      ready={ready}
+                      reset={reset}
+                    />
+                  </div>
+                </details>}
                 <div className="mt-auto d-flex flex-wrap align-items-center justify-content-between gap-2">
-                  <span className="muted small">Google Chat Space · demo preview</span>
+                  <span className="muted small">SAGA conversation · demo preview</span>
                   <button type="button" className="btn btn-primary btn-sm" onClick={() => setOpenCode(expanded ? "" : item.code)}>{expanded ? "Close conversation" : "Open sample conversation"}</button>
                 </div>
                 {role === "STUDENT" && item.studentStatus === "INVITED" && <button type="button" className="btn btn-outline-success btn-sm align-self-start" onClick={() => acceptInvitation(item.code, item.title, item.rosterCount)}>Accept sample invitation</button>}

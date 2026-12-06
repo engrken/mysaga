@@ -211,8 +211,17 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
         <p>
           SAGA does not use this connection to read Google Chat message history or
           conversations. Announcement text is sent to the selected Space; SAGA does
-          not provide a Chat message archive. The integration does not request access
+          not provide an archive of Google Chat messages. The integration does not request access
           to Gmail mailbox content or Google Drive file content.
+        </p>
+        <p>
+          SAGA also provides a separate class conversation inside the portal. Messages
+          and their authors are stored by SAGA and are available only to the teacher
+          assigned to the class and students enrolled in that same school and class.
+          A message may include one file attachment up to 5 MB. Attachments are stored
+          in private Cloudflare R2 storage and are delivered through an authenticated
+          class-membership check. These SAGA messages are separate from Google Chat:
+          SAGA does not import or display Google Chat conversation history.
         </p>
         <p>
           To operate the integration, SAGA processes the connecting teacher's Google

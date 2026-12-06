@@ -7,7 +7,7 @@ type Connection = { connected: boolean; connection: { googleEmail: string } | nu
 type Space = { spaceName: string; displayName: string; externalUserAllowed: boolean } | null;
 type SpaceOption = { name: string; displayName: string; externalUserAllowed: boolean };
 
-export default function GoogleChatControls({ subjectId }: { subjectId: string }) {
+export default function GoogleChatControls({ subjectId, onSpaceChanged }: { subjectId: string; onSpaceChanged?: () => void }) {
   const [connection, setConnection] = useState<Connection | null>(null);
   const [space, setSpace] = useState<Space>(null);
   const [spaceInaccessible, setSpaceInaccessible] = useState(false);
@@ -42,6 +42,7 @@ export default function GoogleChatControls({ subjectId }: { subjectId: string })
     if (!response.ok) throw new Error(data.error || "Could not verify the linked Google Chat Space.");
     setSpace(data.space ?? null);
     setSpaceInaccessible(data.inaccessible === true);
+    onSpaceChanged?.();
     if (data.inaccessible) {
       setError("");
       setMessage(data.error || "This Google account can no longer access the linked Space. You can explicitly replace the SAGA link.");
@@ -94,7 +95,7 @@ export default function GoogleChatControls({ subjectId }: { subjectId: string })
       window.removeEventListener("focus", checkSpace);
       document.removeEventListener("visibilitychange", checkSpace);
     };
-  }, [subjectId]);
+  }, [subjectId, onSpaceChanged]);
 
   function connectGoogleAccount() {
     const returnTo = window.location.pathname + window.location.search;
@@ -130,6 +131,7 @@ export default function GoogleChatControls({ subjectId }: { subjectId: string })
       if (!result.response.ok) throw new Error(result.data.error || "Could not create the class Space.");
       setSpace(result.data.space);
       setSpaceInaccessible(false);
+      onSpaceChanged?.();
       setMessage("Google Chat Space created and linked to this class. Sync class members to invite the current roster.");
     } catch (e) { setError(e instanceof Error ? e.message : "Could not create the class Space."); }
     finally { setBusy(false); }
@@ -144,6 +146,7 @@ export default function GoogleChatControls({ subjectId }: { subjectId: string })
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Could not link this Space.");
       setSpace(data.space);
+      onSpaceChanged?.();
       setMessage("Existing Google Chat Space linked to this class.");
     } catch (e) { setError(e instanceof Error ? e.message : "Could not link this Space."); }
     finally { setBusy(false); }
@@ -189,7 +192,7 @@ export default function GoogleChatControls({ subjectId }: { subjectId: string })
   }
 
   async function disconnectGoogleAccount() {
-    if (!window.confirm("Disconnect this Google account from SAGA? Existing Google Chat Spaces and memberships will remain in Google Chat.")) return;
+    if (!window.confirm("Disconnect this shared Google account from SAGA for all your classes? Existing Google Chat Spaces and memberships will remain in Google Chat.")) return;
     setBusy(true); setError(""); setMessage("");
     try {
       const response = await fetch("/api/teacher/google-chat/connection", { method: "DELETE" });
@@ -197,6 +200,7 @@ export default function GoogleChatControls({ subjectId }: { subjectId: string })
       if (!response.ok) throw new Error(data.error || "Could not disconnect Google.");
       setConnection({ connected: false, connection: null });
       setSpaces([]);
+      onSpaceChanged?.();
       setMessage("Google account disconnected. SAGA removed its stored connection tokens; existing Spaces and memberships remain in Google Chat.");
     } catch (e) { setError(e instanceof Error ? e.message : "Could not disconnect Google."); }
     finally { setBusy(false); }
@@ -204,7 +208,7 @@ export default function GoogleChatControls({ subjectId }: { subjectId: string })
 
   return <section className="surface gradebook-card mt-3" aria-label="Google Chat class integration">
     <div className="section-heading">
-      <div><span className="eyebrow">OPTIONAL CLASS TOOL</span><h2>Google Chat Space</h2>
+      <div><span className="eyebrow">CLASS SPACE MANAGEMENT</span><h2>Google Chat Space</h2>
         <p className="muted">Connect your Google account and keep this class Space aligned with the SAGA roster. Students are invited using their verified SAGA email, which must be the Google account email they use in Chat. External Gmail and Workspace invitations also depend on both organizations’ Chat policies; invited students may need to accept.</p>
       </div>
     </div>
@@ -221,7 +225,7 @@ export default function GoogleChatControls({ subjectId }: { subjectId: string })
       <button type="button" className="btn btn-outline-primary" onClick={connectGoogleAccount}>Connect Google account</button>
       <span className="muted small">Connect once; you can use the same account for your other classes.</span>
     </div> : <div className="d-flex flex-wrap align-items-center gap-2">
-      <span className="small">Connected as <b>{connection.connection?.googleEmail}</b></span> <button type="button" className="btn btn-outline-secondary btn-sm" onClick={connectGoogleAccount}>Reconnect Google account</button> <button type="button" className="btn btn-outline-danger btn-sm" onClick={() => void disconnectGoogleAccount()} disabled={busy}>Disconnect Google account</button>
+      <span className="small">Connected as <b>{connection.connection?.googleEmail}</b></span> <button type="button" className="btn btn-outline-secondary btn-sm" onClick={connectGoogleAccount}>Reconnect Google account</button> <button type="button" className="btn btn-outline-danger btn-sm" title="Disconnect the shared Google Chat connection for all your classes." onClick={() => void disconnectGoogleAccount()} disabled={busy}>Disconnect account</button>
       {!space ? <><button className="btn btn-primary btn-sm" onClick={() => void createSpace()} disabled={busy}>Create class Space</button>
         <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => void refreshSpaces()} disabled={busy || spacesLoading}>{spacesLoading ? "Loading Spaces…" : "Refresh existing Spaces"}</button>
         {spaces.filter(item => item.externalUserAllowed).length > 0 && <><select className="form-select form-select-sm" style={{maxWidth: "280px"}} value={selectedSpaceName} onChange={event => setSelectedSpaceName(event.target.value)}><option value="">Or choose an existing Space…</option>{spaces.filter(item => item.externalUserAllowed).map(item => <option key={item.name} value={item.name}>{item.displayName}</option>)}</select><button className="btn btn-outline-primary btn-sm" onClick={() => void linkExistingSpace()} disabled={busy || !selectedSpaceName}>Link selected Space</button></>}</> :
@@ -241,6 +245,7 @@ export default function GoogleChatControls({ subjectId }: { subjectId: string })
     {space && !spaceInaccessible && connection?.connected && <p className="muted small mt-2 mb-0">Roster sync invites verified enrolled students using their SAGA email. When a student is removed from this class roster, SAGA removes the corresponding tracked membership from the linked Space.</p>}
     {space && !spaceInaccessible && connection?.connected && <div className="mt-3">
       <label className="form-label small" htmlFor={`chat-announcement-${subjectId}`}>Send a class announcement</label>
+      <p className="muted small mb-2">This announcement is sent to the linked Google Chat Space. It is not added to the SAGA conversation.</p>
       <textarea id={`chat-announcement-${subjectId}`} className="form-control mb-2" rows={3} maxLength={4000} value={announcement} onChange={event => setAnnouncement(event.target.value)} placeholder="Write an announcement for this class…" />
       <button className="btn btn-outline-primary btn-sm" onClick={() => void sendAnnouncement()} disabled={busy || !announcement.trim()}>Send announcement</button>
     </div>}

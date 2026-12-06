@@ -1,0 +1,94 @@
+name: SAGA class messenger validation
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/class-messenger-validation.yml"
+      - "prisma/schema.prisma"
+      - "prisma/migrations/**"
+      - "src/app/api/class-chats/**"
+      - "src/lib/class-chat-access.ts"
+      - "src/components/ClassChatsHub.tsx"
+      - "src/components/DemoClassChats.tsx"
+      - "src/components/GoogleChatControls.tsx"
+      - "src/components/Portal.tsx"
+      - "docs/google-chat-oauth-reviewer-guide.md"
+      - "tests/demo-experience.test.cjs"
+      - "tests/google-chat-review.test.cjs"
+      - "src/app/globals.css"
+      - "src/app/privacy/page.tsx"
+      - "src/lib/virtual-assistant.ts"
+      - "tests/class-messenger.test.cjs"
+      - "package.json"
+      - "package-lock.json"
+  push:
+    branches:
+      - feat/saga-class-messenger-20261206
+    paths:
+      - ".github/workflows/class-messenger-validation.yml"
+      - "prisma/schema.prisma"
+      - "prisma/migrations/**"
+      - "src/app/api/class-chats/**"
+      - "src/lib/class-chat-access.ts"
+      - "src/components/ClassChatsHub.tsx"
+      - "src/components/DemoClassChats.tsx"
+      - "src/components/GoogleChatControls.tsx"
+      - "src/components/Portal.tsx"
+      - "docs/google-chat-oauth-reviewer-guide.md"
+      - "tests/demo-experience.test.cjs"
+      - "tests/google-chat-review.test.cjs"
+      - "src/app/globals.css"
+      - "src/app/privacy/page.tsx"
+      - "src/lib/virtual-assistant.ts"
+      - "tests/class-messenger.test.cjs"
+      - "package.json"
+      - "package-lock.json"
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: saga_chat_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d saga_chat_ci"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/saga_chat_ci
+      DIRECT_URL: postgresql://postgres:postgres@127.0.0.1:5432/saga_chat_ci
+      AUTH_SECRET: ci-only-secret-value-with-at-least-32-characters
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "24"
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Validate Prisma schema
+        run: npx prisma validate
+      - name: Run class and messenger regression tests
+        run: npm run test:classes
+      - name: Validate public demo simulation
+        run: npm run test:demo
+      - name: Validate Google Chat integration regression
+        run: npm run test:google-chat
+      - name: Type-check the application
+        run: npm run type-check
+      - name: Lint affected messenger files
+        run: npm run lint

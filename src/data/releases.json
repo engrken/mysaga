@@ -1,5 +1,17 @@
 [
   {
+    "version": "0.40.0-beta.1",
+    "date": "2026-12-06",
+    "kind": "feature",
+    "deploymentBuildId": null,
+    "changes": [
+      "Replaced the Class Chats card grid with a responsive two-pane SAGA messenger for connected class Spaces, including search, unread counts, recent message history, optimistic sends, keyboard submission, and mobile navigation.",
+      "Added tenant- and enrollment-scoped class messages, per-user read receipts, and private Cloudflare R2 file attachments while keeping Google Chat as an external destination without requesting message-history permissions.",
+      "Moved the existing teacher Google Chat Space manager from Class roster into a teacher-only Manage Space panel in Class Chats; the same OAuth connection, Space create/link, roster-sync, and announcement APIs are reused.",
+      "Class Chats now lists all teacher-owned and student-enrolled classes for the selected academic period, even when no Google Chat Space is linked; the public demo's fictional controls now live in its Class Chats workspace too."
+    ]
+  },
+  {
     "version": "0.39.0-beta.2",
     "date": "2026-12-06",
     "kind": "fix",

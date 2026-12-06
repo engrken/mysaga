@@ -19,6 +19,37 @@ function trustedSpaceUri(value: string | null | undefined) {
   }
 }
 
+
+async function addChatSummaries<T extends { subjectId: string }>(classes: T[], userId: string) {
+  return Promise.all(classes.map(async item => {
+    const read = await prisma.classChatReadReceipt.findUnique({
+      where: { subjectId_userId: { subjectId: item.subjectId, userId } },
+      select: { lastReadAt: true }
+    });
+    const [latest, unreadCount] = await Promise.all([
+      prisma.classChatMessage.findFirst({
+        where: { subjectId: item.subjectId },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        select: { text: true, fileName: true, createdAt: true }
+      }),
+      prisma.classChatMessage.count({
+        where: {
+          subjectId: item.subjectId,
+          authorId: { not: userId },
+          ...(read?.lastReadAt ? { createdAt: { gt: read.lastReadAt } } : {})
+        }
+      })
+    ]);
+    const preview = latest?.text?.trim() || (latest?.fileName ? "📎 Attachment" : "No messages yet");
+    return {
+      ...item,
+      lastMessage: preview.length > 96 ? preview.slice(0, 93) + "…" : preview,
+      lastMessageAt: latest?.createdAt.toISOString() ?? null,
+      unreadCount
+    };
+  }));
+}
+
 function summarizeMemberships(statuses: Array<{ status: string }>) {
   return statuses.reduce<Record<string, number>>((summary, item) => {
     summary[item.status] = (summary[item.status] || 0) + 1;
@@ -31,38 +62,34 @@ export async function GET() {
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401, headers: cacheHeaders });
 
   if (user.role === "TEACHER") {
-    const where = {
-      schoolId: user.schoolId,
-      teacherId: user.id,
-      subject: { is: { schoolId: user.schoolId, teacherId: user.id } }
-    };
-    let spaces = await prisma.googleChatSpace.findMany({
-      where,
-      orderBy: [{ createdAt: "desc" }],
-      select: {
-        id: true,
-        spaceName: true,
-        spaceUri: true,
-        displayName: true,
-        externalUserAllowed: true,
-        subject: {
-          select: {
-            id: true,
-            classId: true,
-            code: true,
-            title: true,
-            term: true,
-            academicYear: true,
-            _count: { select: { enrollments: true } },
-            googleChatMemberships: { select: { status: true } }
-          }
+    const subjectSelect = {
+      id: true,
+      classId: true,
+      code: true,
+      title: true,
+      term: true,
+      academicYear: true,
+      _count: { select: { enrollments: true } },
+      googleChatMemberships: { select: { status: true } },
+      googleChatSpace: {
+        select: {
+          id: true,
+          spaceName: true,
+          spaceUri: true,
+          displayName: true,
+          externalUserAllowed: true
         }
       }
+    } as const;
+
+    let subjects = await prisma.subject.findMany({
+      where: { schoolId: user.schoolId, teacherId: user.id },
+      orderBy: [{ academicYear: "desc" }, { term: "desc" }, { code: "asc" }],
+      select: subjectSelect
     });
 
-    // Existing Spaces were linked before SAGA stored Google's canonical
-    // spaceUri. Resolve those once using the owning teacher's existing token.
-    const missingUris = spaces.filter(item => !trustedSpaceUri(item.spaceUri));
+    // Resolve older linked Spaces whose canonical URI has not yet been stored.
+    const missingUris = subjects.filter(item => item.googleChatSpace && !trustedSpaceUri(item.googleChatSpace.spaceUri));
     if (missingUris.length) {
       const connection = await prisma.googleChatConnection.findUnique({
         where: { schoolId_teacherId: { schoolId: user.schoolId, teacherId: user.id } }
@@ -71,59 +98,48 @@ export async function GET() {
         try {
           const token = await googleChatAccessToken(connection);
           await Promise.allSettled(missingUris.map(async item => {
-            const remote = await googleChatRequest<{ spaceUri?: string }>(token, item.spaceName);
+            const space = item.googleChatSpace;
+            if (!space) return;
+            const remote = await googleChatRequest<{ spaceUri?: string }>(token, space.spaceName);
             const spaceUri = trustedSpaceUri(remote.spaceUri);
             if (spaceUri) {
               await prisma.googleChatSpace.update({
-                where: { id: item.id },
+                where: { id: space.id },
                 data: { spaceUri }
               });
             }
           }));
-          spaces = await prisma.googleChatSpace.findMany({
-            where,
-            orderBy: [{ createdAt: "desc" }],
-            select: {
-              id: true,
-              spaceName: true,
-              spaceUri: true,
-              displayName: true,
-              externalUserAllowed: true,
-              subject: {
-                select: {
-                  id: true,
-                  classId: true,
-                  code: true,
-                  title: true,
-                  term: true,
-                  academicYear: true,
-                  _count: { select: { enrollments: true } },
-                  googleChatMemberships: { select: { status: true } }
-                }
-              }
-            }
+          subjects = await prisma.subject.findMany({
+            where: { schoolId: user.schoolId, teacherId: user.id },
+            orderBy: [{ academicYear: "desc" }, { term: "desc" }, { code: "asc" }],
+            select: subjectSelect
           });
         } catch {
-          // A temporarily unavailable Google token should not hide linked classes.
+          // A temporarily unavailable Google token should not hide SAGA class conversations.
         }
       }
     }
 
+    const teacherClasses = subjects.map(item => {
+      const space = item.googleChatSpace;
+      return {
+        subjectId: item.id,
+        classId: item.classId,
+        code: item.code,
+        title: item.title,
+        term: item.term,
+        academicYear: item.academicYear,
+        displayName: space?.displayName ?? "SAGA class conversation",
+        spaceUri: trustedSpaceUri(space?.spaceUri),
+        spaceLinked: Boolean(space),
+        externalUserAllowed: space?.externalUserAllowed ?? true,
+        rosterCount: item._count.enrollments,
+        membershipCounts: summarizeMemberships(space ? item.googleChatMemberships : [])
+      };
+    });
     return NextResponse.json({
       role: "TEACHER",
-      classes: spaces.map(item => ({
-        subjectId: item.subject.id,
-        classId: item.subject.classId,
-        code: item.subject.code,
-        title: item.subject.title,
-        term: item.subject.term,
-        academicYear: item.subject.academicYear,
-        displayName: item.displayName,
-        spaceUri: trustedSpaceUri(item.spaceUri),
-        externalUserAllowed: item.externalUserAllowed,
-        rosterCount: item.subject._count.enrollments,
-        membershipCounts: summarizeMemberships(item.subject.googleChatMemberships)
-      }))
+      classes: await addChatSummaries(teacherClasses, user.id)
     }, { headers: cacheHeaders });
   }
 
@@ -131,8 +147,7 @@ export async function GET() {
     const records = await prisma.enrollment.findMany({
       where: {
         subject: {
-          schoolId: user.schoolId,
-          googleChatSpace: { isNot: null }
+          schoolId: user.schoolId
         },
         OR: [
           { studentUserId: user.id },
@@ -153,6 +168,7 @@ export async function GET() {
             title: true,
             term: true,
             academicYear: true,
+            _count: { select: { enrollments: true } },
             googleChatSpace: {
               select: {
                 displayName: true,
@@ -174,12 +190,14 @@ export async function GET() {
       academicYear: string;
       displayName: string;
       spaceUri: string | null;
+      spaceLinked: boolean;
       externalUserAllowed: boolean;
       membershipStatus: string | null;
+      rosterCount: number;
     }>();
     for (const record of records) {
       const space = record.subject.googleChatSpace;
-      if (!space || uniqueClasses.has(record.subject.id)) continue;
+      if (uniqueClasses.has(record.subject.id)) continue;
       uniqueClasses.set(record.subject.id, {
         subjectId: record.subject.id,
         classId: record.subject.classId,
@@ -187,14 +205,16 @@ export async function GET() {
         title: record.subject.title,
         term: record.subject.term,
         academicYear: record.subject.academicYear,
-        displayName: space.displayName,
-        spaceUri: trustedSpaceUri(space.spaceUri),
-        externalUserAllowed: space.externalUserAllowed,
-        membershipStatus: record.googleChatMembership?.status ?? null
+        displayName: space?.displayName ?? "SAGA class conversation",
+        spaceUri: trustedSpaceUri(space?.spaceUri),
+        spaceLinked: Boolean(space),
+        externalUserAllowed: space?.externalUserAllowed ?? true,
+        membershipStatus: record.googleChatMembership?.status ?? null,
+        rosterCount: record.subject._count.enrollments
       });
     }
 
-    return NextResponse.json({ role: "STUDENT", classes: [...uniqueClasses.values()] }, { headers: cacheHeaders });
+    return NextResponse.json({ role: "STUDENT", classes: await addChatSummaries([...uniqueClasses.values()], user.id) }, { headers: cacheHeaders });
   }
 
   return NextResponse.json({ error: "Unauthorized" }, { status: 403, headers: cacheHeaders });

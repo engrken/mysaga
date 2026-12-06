@@ -51,7 +51,8 @@ test("chat.memberships adds verified class members and removes tracked members o
   const rosterRoute = read("src/app/api/teacher/subjects/[subjectId]/route.ts");
   assert.match(rosterRoute, /removeGoogleChatEnrollment\(enrollment\.id, teacher\.schoolId\)/);
   assert.match(rosterRoute, /chatRemoval\.ok/);
-  assert.match(read("src/components/Portal.tsx"), /GoogleChatControls/);
+  assert.doesNotMatch(read("src/components/Portal.tsx"), /GoogleChatControls/);
+  assert.match(read("src/components/ClassChatsHub.tsx"), /GoogleChatControls key=\{activeClass\.subjectId\}/);
 });
 
 test("chat.messages.create posts teacher-authored announcements", () => {
@@ -103,7 +104,7 @@ test("consumer Google credentials can create a Chat Space without externalUserAl
   assert.match(route, /consumerAccountDefaultSharing && space\.externalUserAllowed == null/);
 });
 
-test("Google Chat OAuth returns to the originating Class Roll page", () => {
+test("Google Chat OAuth returns to the originating SAGA page", () => {
   const oauth = read("src/lib/google-chat.ts");
   const connect = read("src/app/api/teacher/google-chat/connect/route.ts");
   const callback = read("src/app/api/integrations/google/callback/route.ts");

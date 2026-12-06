@@ -2,7 +2,7 @@
 
 **Status:** Development-only interactive host/player UI and APIs · runtime disabled · no deployment performed  
 **Development branch:** `feature/live-quiz-engine-clean-20261206`  
-**Release version:** `0.39.0-beta.2` (unchanged from the Production teaser)
+**Release version:** `0.40.0-beta.1` (unchanged from the Production teaser)
 
 ## Purpose and integration
 

@@ -75,15 +75,15 @@ Complete this before submitting the verification response. Never place passwords
 
 1. Open https://my.sagaportal.online and sign in using the SAGA teacher test credentials entered privately in Google's verification form.
 2. From the teacher portal, open **My Classes** and select the prepared test class for the active academic period.
-3. Open the class **Class Roll / Roster** section. The **Google Chat Space** integration card appears above the student roster.
-4. Select **Connect Google account**. Complete Google's OAuth flow. On the consent screen, select **Show all services** so all four Chat permissions are expanded and readable. Keep the browser address bar visible for the OAuth client ID.
-5. Approve the access request and return to SAGA. The integration card should show the connected Google email.
+3. Open **Class Chats** from the SAGA top navigation, select the prepared class, and choose **Manage Space** in the conversation header.
+4. In the Google Chat Space management panel, select **Connect Google account**. Complete Google's OAuth flow. On the consent screen, select **Show all services** so all four Chat permissions are expanded and readable. Keep the browser address bar visible for the OAuth client ID.
+5. Approve the access request and return to SAGA. The Class Chats management panel should show the connected Google email.
 6. To demonstrate `chat.spaces.readonly`, select **Refresh existing Spaces**. Show the available Spaces in the existing-Space selector.
 7. To demonstrate `chat.spaces.create`, select **Create class Space**. Show the newly created and linked class Space in the card.
 8. To demonstrate `chat.memberships` (add), select **Sync class members**. Sign in to Google Chat with the separate test-student Google account and show the new invitation or membership.
 9. To demonstrate `chat.messages.create`, type a short test notice in **Send a class announcement**, then select **Send announcement**. Show the posted message in the linked Google Chat Space.
 10. To demonstrate `chat.memberships` (remove), return to the SAGA class roster and use **Remove** for the prepared test student. The server removes that student's tracked Google Chat membership before deleting the SAGA enrollment. Show the resulting membership state in Google Chat.
-11. Optionally open **Class chats** from SAGA's top navigation to show the overview of connected class Spaces.
+11. Return to **Class Chats** and confirm the class remains listed, its SAGA-native conversation is available, and **Open in Google Chat** opens the linked external Space. The SAGA conversation does not import Google Chat history.
 
 ### Google Drive (teacher or student)
 

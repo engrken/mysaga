@@ -93,7 +93,7 @@ model School {
   googleChatSpaces      GoogleChatSpace[]
   googleChatMemberships GoogleChatMembershipSync[]
   announcements         Announcement[]
-  liveQuizSessions       LmsLiveQuizSession[]
+  liveQuizSessions      LmsLiveQuizSession[]
 }
 
 model TenantPayment {
@@ -157,6 +157,8 @@ model User {
   googleDriveStudentConnections GoogleDriveStudentConnection[]
   googleChatSpaces        GoogleChatSpace[] @relation("GoogleChatSpaceTeacher")
   authoredAnnouncements   Announcement[] @relation("AnnouncementAuthor")
+  classChatMessages       ClassChatMessage[] @relation("ClassChatMessageAuthor")
+  classChatReadReceipts   ClassChatReadReceipt[]
   announcementReads       AnnouncementRead[] @relation("StudentAnnouncementReads")
   lmsQuizAttempts         LmsQuizAttempt[] @relation("LmsQuizStudent")
   lmsLessonProgress       LmsLessonProgress[] @relation("LmsLessonProgressStudent")
@@ -312,6 +314,8 @@ model Subject {
   googleChatSpace GoogleChatSpace?
   googleChatMemberships GoogleChatMembershipSync[]
   announcements         Announcement[]
+  classChatMessages      ClassChatMessage[]
+  classChatReadReceipts  ClassChatReadReceipt[]
   gradeEmailDeliveries  GradeVerificationEmailDelivery[]
 
   @@unique([schoolId, classId])
@@ -1070,6 +1074,36 @@ model AnnouncementRead {
   @@index([studentId, readAt])
 }
 
+
+model ClassChatMessage {
+  id        String   @id @default(cuid())
+  subjectId String
+  authorId  String
+  text      String   @default("")
+  fileKey   String?  @unique
+  fileName  String?
+  fileSize  BigInt?
+  mimeType  String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  subject   Subject  @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  author    User     @relation("ClassChatMessageAuthor", fields: [authorId], references: [id], onDelete: Cascade)
+
+  @@index([subjectId, createdAt])
+  @@index([authorId, createdAt])
+}
+
+model ClassChatReadReceipt {
+  id         String   @id @default(cuid())
+  subjectId  String
+  userId     String
+  lastReadAt DateTime @default(now())
+  subject    Subject  @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([subjectId, userId])
+  @@index([userId, lastReadAt])
+}
 
 model LmsLiveQuizSession {
   id                       String                   @id @default(cuid())
