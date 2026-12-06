@@ -370,10 +370,13 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
           </li>
           <li>
             <strong>Google services:</strong> Google processes identity and
-            authorization information for Google Sign-In, Chat, and Drive. Drive
-            receives files that teachers upload through Learning and files that
-            students upload for assignment submissions. SAGA creates or adjusts an
-            <em>Anyone with the link · Viewer</em> permission for those uploaded
+            authorization information for Google Sign-In, Chat, and Drive. Google
+            Chat receives the requests needed to select or create class Spaces,
+            synchronize class memberships, and deliver the teacher-authored
+            announcement text that the teacher submits to a linked Space. Google
+            Drive receives files that teachers upload through Learning and files
+            that students upload for assignment submissions. SAGA creates or adjusts
+            an <em>Anyone with the link · Viewer</em> permission for those uploaded
             files, so any person who obtains the URL may be able to access them.
           </li>
           <li>
