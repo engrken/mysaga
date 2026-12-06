@@ -190,7 +190,7 @@ test("OAuth, Privacy, Terms, and reviewer instructions describe the same message
   assert.match(privacy, /active, joined member/);
   assert.match(privacy, /transiently/);
   assert.match(privacy, /threaded replies/);
-  assert.match(privacy, /cannot be converted through the current API/);
+  assert.match(privacy, /cannot be\\s+converted through the current API/);
   assert.match(terms, /has joined that Space/);
   assert.match(terms, /reply within an existing Google Chat message thread/);
   assert.match(terms, /cannot be converted/);
