@@ -116,7 +116,10 @@ export async function completeGoogleChatStudentOAuth(code: string, state: string
     throw new Error("Google authorization did not return the required Chat access.");
   }
 
-  const scopes = new Set((tokens.scope || [...IDENTITY_SCOPES, CHAT_MESSAGES_SCOPE].join(" ")).split(/\s+/));
+  if (typeof tokens.scope !== "string" || !tokens.scope.trim()) {
+    throw new Error("Google did not return the granted Chat permissions.");
+  }
+  const scopes = new Set(tokens.scope.split(/\s+/));
   if (!scopes.has(CHAT_MESSAGES_SCOPE)) {
     throw new Error("Google did not grant the Chat messages permission.");
   }
@@ -159,7 +162,7 @@ export async function completeGoogleChatStudentOAuth(code: string, state: string
       encryptedAccessToken: encryptGoogleToken(tokens.access_token),
       encryptedRefreshToken: tokens.refresh_token ? encryptGoogleToken(tokens.refresh_token) : existing!.encryptedRefreshToken,
       accessTokenExpiresAt: new Date(Date.now() + Math.max(60, tokens.expires_in ?? 3600) * 1000),
-      scopes: tokens.scope ?? [...IDENTITY_SCOPES, CHAT_MESSAGES_SCOPE].join(" ")
+      scopes: tokens.scope
     },
     update: {
       googleEmail,
