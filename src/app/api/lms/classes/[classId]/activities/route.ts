@@ -424,8 +424,9 @@ export async function POST(request: Request, context: { params: Promise<{ classI
           })
         : null;
       if (input.activityId && !activity) return { success: false as const, failure: "LMS activity not found.", status: 404 };
-      if (activity?.isPublished) return { failure: "Published LMS activities are locked. Create a new draft to avoid changing active student work.", status: 409 as const };
-      if (activity?.quiz?.attempts.length) return { failure: "This quiz already has attempts and can no longer be edited.", status: 409 as const };
+      if (activity && activity.type !== input.type) {
+        return { failure: "The learning-item type cannot be changed after the item is created.", status: 409 as const };
+      }
 
       let courseModule = input.moduleId
         ? await tx.lmsModule.findFirst({ where: { id: input.moduleId, classId }, select: { id: true, isPublished: true } })
@@ -449,30 +450,36 @@ export async function POST(request: Request, context: { params: Promise<{ classI
         await tx.lmsModule.update({ where: { id: courseModule.id }, data: { isPublished: true } });
       }
 
-      let assessmentId: string | null = null;
       const practice = input.type === "LESSON" || input.practice;
-      if (input.publish && input.type === "QUIZ" && !practice) {
+      if (activity?.assessmentId && activity.practice !== practice) {
+        return { failure: "Practice status cannot be changed on an existing Record Scores item. Create a new learning item instead.", status: 409 as const };
+      }
+      let assessmentId: string | null = activity?.assessmentId ?? null;
+      if (input.type === "QUIZ" && !practice && (input.publish || assessmentId)) {
         if (!input.categoryId) return { failure: "Choose an assessment category before publishing a graded quiz.", status: 400 as const };
         const category = await tx.gradeCategory.findFirst({
           where: { id: input.categoryId, subjectId: classId, children: { none: {} } },
-          select: { id: true, assessments: { select: { weight: true } } }
+          select: { id: true, assessments: { select: { id: true, weight: true } } }
         });
         if (!category) return { failure: "Choose a valid leaf assessment category from this class.", status: 400 as const };
-        if (category.assessments.some(item => (item.weight === null) !== ((input.itemWeight ?? null) === null))) {
+        if (category.assessments.filter(item => item.id !== assessmentId)
+          .some(item => (item.weight === null) !== ((input.itemWeight ?? null) === null))) {
           return { failure: "Match this quiz's item weighting to the existing assessments in the selected category.", status: 400 as const };
         }
-        const assessment = await tx.assessment.create({
-          data: {
-            subjectId: classId,
-            categoryId: category.id,
-            title: input.title,
-            maxScore,
-            weight: input.itemWeight ?? null,
-            dueDate: input.dueAt ? new Date(input.dueAt) : null
-          },
-          select: { id: true }
-        });
-        assessmentId = assessment.id;
+        const assessmentData = {
+          subjectId: classId,
+          categoryId: category.id,
+          title: input.title,
+          maxScore,
+          weight: input.itemWeight ?? null,
+          dueDate: input.dueAt ? new Date(input.dueAt) : null
+        };
+        if (assessmentId) {
+          await tx.assessment.update({ where: { id: assessmentId }, data: assessmentData });
+        } else if (input.publish) {
+          const assessment = await tx.assessment.create({ data: assessmentData, select: { id: true } });
+          assessmentId = assessment.id;
+        }
       }
 
       const activityData = {
