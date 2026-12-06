@@ -90,6 +90,7 @@ model School {
   googleChatConnections GoogleChatConnection[]
   googleDriveConnections GoogleDriveConnection[]
   googleDriveStudentConnections GoogleDriveStudentConnection[]
+  googleChatStudentConnections GoogleChatStudentConnection[]
   googleChatSpaces      GoogleChatSpace[]
   googleChatMemberships GoogleChatMembershipSync[]
   announcements         Announcement[]
@@ -155,6 +156,7 @@ model User {
   googleChatConnections   GoogleChatConnection[]
   googleDriveConnections  GoogleDriveConnection[]
   googleDriveStudentConnections GoogleDriveStudentConnection[]
+  googleChatStudentConnections GoogleChatStudentConnection[]
   googleChatSpaces        GoogleChatSpace[] @relation("GoogleChatSpaceTeacher")
   authoredAnnouncements   Announcement[] @relation("AnnouncementAuthor")
   classChatMessages       ClassChatMessage[] @relation("ClassChatMessageAuthor")
@@ -981,6 +983,25 @@ model GoogleDriveConnection {
 }
 
 model GoogleDriveStudentConnection {
+  id                    String   @id @default(cuid())
+  schoolId              String
+  studentId             String
+  googleSubject         String
+  googleEmail           String
+  encryptedAccessToken  String
+  encryptedRefreshToken String
+  accessTokenExpiresAt  DateTime
+  scopes                String
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+  school                School   @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  student               User     @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([schoolId, studentId])
+  @@index([schoolId, googleEmail])
+}
+
+model GoogleChatStudentConnection {
   id                    String   @id @default(cuid())
   schoolId              String
   studentId             String

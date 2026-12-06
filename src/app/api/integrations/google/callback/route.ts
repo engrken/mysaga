@@ -6,6 +6,10 @@ import {
   completeGoogleDriveStudentOAuth,
   getGoogleDriveStudentOAuthReturnTarget
 } from "@/lib/google-drive-student";
+import {
+  completeGoogleChatStudentOAuth,
+  getGoogleChatStudentOAuthReturnTarget
+} from "@/lib/google-chat-student";
 
 export const runtime = "nodejs";
 
@@ -93,6 +97,32 @@ export async function GET(request: Request) {
   }
 
   const callbackOrigin = new URL(process.env.GOOGLE_REDIRECT_URI || url.origin).origin;
+
+  if (purpose === "google-chat-student-oauth") {
+    let returnTarget = { returnOrigin: callbackOrigin, returnTo: "/" };
+    if (state) {
+      try { returnTarget = await getGoogleChatStudentOAuthReturnTarget(state); }
+      catch { /* Invalid state is never allowed to choose a redirect destination. */ }
+    }
+    const destination = () => new URL(returnTarget.returnTo, returnTarget.returnOrigin);
+    if (providerError || !code || !state) {
+      const target = destination();
+      target.searchParams.set("studentGoogleChat", "error");
+      target.searchParams.set("reason", "authorization");
+      return NextResponse.redirect(target);
+    }
+    try {
+      const result = await completeGoogleChatStudentOAuth(code, state);
+      const target = new URL(result.returnTo, result.returnOrigin);
+      target.searchParams.set("studentGoogleChat", "connected");
+      return NextResponse.redirect(target);
+    } catch {
+      const target = destination();
+      target.searchParams.set("studentGoogleChat", "error");
+      target.searchParams.set("reason", "connection");
+      return NextResponse.redirect(target);
+    }
+  }
 
   if (purpose === "google-drive-student-oauth") {
     let returnTarget = { returnOrigin: callbackOrigin, returnTo: "/" };

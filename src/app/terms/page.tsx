@@ -13,7 +13,7 @@ export default async function TermsOfServicePage({ searchParams }: { searchParam
           <p className="legal-eyebrow">SAGA PORTAL <span aria-hidden="true">·</span> SERVICE TERMS</p>
           <h1 className="legal-title">Terms of Service</h1>
           <p className="privacy-updated legal-meta">
-            Effective December 6, 2026 · Version 2026-12-06.4{school ? ` · ${school.name} workspace` : ""}
+            Effective December 6, 2026 · Version 2026-12-06.6{school ? ` · ${school.name} workspace` : ""}
           </p>
         </header>
 
@@ -131,35 +131,51 @@ export default async function TermsOfServicePage({ searchParams }: { searchParam
           and authorized by a teacher. It is not required to use the SAGA gradebook,
           attendance, Announcements, Learning activities, or student portal. The teacher may
           list available Google Chat Spaces, create a class Space, link an existing
-          Space, synchronize verified class members, and support teacher-authorized
-          text messaging and message or reaction management in the linked Space. The
-          teacher must select the correct
-          Space and ensure that its membership and content are appropriate for the
-          class. Google Chat use must follow Google's applicable Acceptable Use
+          Space, synchronize verified class members, and use teacher-authorized
+          text messaging and reaction management in the linked Space. Students who
+          separately connect their own verified Google account may send text
+          messages, reply within an existing Google Chat message thread, and edit
+          or delete only messages that they authored, including their own thread
+          replies. Each reply stays associated with its parent message. The teacher
+          must select the correct Space and ensure that its membership and content
+          are appropriate for the class. Google Chat use must follow Google's applicable Acceptable Use
           Policy and participating-school rules. For Filamer Christian University
           workspaces, users must also follow the University's academic integrity
           guidelines.
         </p>
         <p>
           <strong>Google Chat permissions.</strong> The teacher’s separate Google
-          authorization requests the Chat permissions used by the integration:
-          <code>chat.spaces.readonly</code> to list Spaces;
-          <code>chat.spaces.create</code> to create a Space;
+          authorization requests <code>chat.spaces.readonly</code> to list Spaces,
+          <code>chat.spaces.create</code> to create a Space,
           <code>chat.memberships</code> to invite, inspect, and remove tracked class
-          memberships; and <code>chat.messages</code> to read message history and
-          reactions, send teacher-authored text messages, edit or delete messages
-          sent by the connected teacher account, and list, add, or remove reactions
-          created by that account. Google enforces the permissions and author
+          memberships, and <code>chat.messages</code> to read messages and reactions,
+          send teacher-authored text messages, edit or delete messages sent by that
+          connected teacher account, and manage that account's reactions. A student
+          who chooses to enable in-SAGA messaging separately authorizes only
+          <code>openid</code>, <code>userinfo.email</code>, and
+          <code>chat.messages</code>. SAGA verifies that the student's Google email
+          matches the student's verified SAGA email and stores the student's tokens
+          separately. The student connection can send text messages, reply within existing Google
+          Chat message threads, and edit or delete only messages that the student
+          sent, including their own thread replies; it cannot manage Spaces,
+          memberships, or reactions. Google enforces the permissions and author
           restrictions for each operation.
         </p>
         <p>
           <strong>Current Class Chats experience.</strong> The current Class Chats
-          interface uses the linked Google Chat Space as its sole conversation source. It displays an initial page of message history, can load older
-          history when requested, and checks Google Chat Space events automatically
-          while the selected conversation is open and the browser tab is visible.
-          It can reflect message creation, updates, and deletions. Google Chat
-          messages are fetched for the active feed and processed transiently; SAGA
-          does not maintain a permanent archive of Google Chat message contents.
+          interface uses the linked Google Chat Space as its sole conversation source.
+          It displays message history for the selected class and can load older
+          history when requested. The selected thread checks its own updates, while
+          the inbox independently checks every other linked class Space in the
+          selected academic period about every five seconds when the Class Chats
+          screen is open and the browser tab is visible. New, updated, and deleted
+          messages therefore do not depend on selecting each class. Google Chat
+          messages and thread replies are processed transiently; SAGA does not maintain
+          a permanent archive of Google Chat message contents. Native in-SAGA threaded
+          replies are available only when Google reports that the linked named Space
+          supports message threading. Legacy or otherwise unthreaded Spaces cannot be
+          converted to threaded mode through the current user-authorized API; the
+          teacher must link a threaded class Space instead.
         </p>
         <p>
           <strong>Student access and posting.</strong> A student may view the linked
@@ -168,11 +184,17 @@ export default async function TermsOfServicePage({ searchParams }: { searchParam
           has joined the linked Space. An invitation that is still pending is not
           sufficient. Google Chat must confirm that the student's own Google
           account has joined that Space before the feed is available. The embedded
-          SAGA feed uses the teacher’s authorized connection for its read operations;
-          it does not give the student the teacher’s identity or authority. Students
-          reply, send files, or use other Google Chat features by opening the Space
-          in Google Chat with their own Google account. They cannot use SAGA to send,
-          edit, delete, or react as the teacher.
+          SAGA feed uses the teacher’s authorized connection for reading and class
+          membership verification; it does not give the student the teacher’s
+          identity or authority. A student may separately connect their own Google
+          account in SAGA, but its verified email must match the student's verified
+          SAGA email. With that connection, the student can send text messages, reply to a specific
+          parent message in its Google Chat thread, and edit or delete only their
+          own messages and thread replies from the embedded SAGA interface.
+          Without that connection, the student can still open the Space in Google
+          Chat and reply there using their own account. Students cannot send as the
+          teacher, edit or delete another member's messages, manage Spaces or
+          memberships, or manage reactions through the embedded SAGA interface.
         </p>
         <p>
           <strong>Message and card limits.</strong> Through this user-authorized

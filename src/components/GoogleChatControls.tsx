@@ -214,7 +214,7 @@ export default function GoogleChatControls({ subjectId, onSpaceChanged }: { subj
           <li><code>chat.spaces.readonly</code> lists available Spaces so you can link an existing class Space.</li>
           <li><code>chat.spaces.create</code> creates a new dedicated Space for this class.</li>
           <li><code>chat.memberships</code> invites enrolled students and removes their class membership when they leave the class.</li>
-          <li><code>chat.messages</code> loads messages, visible card content and reactions from the linked class Space, sends text messages, updates or deletes messages sent by this connected account, and adds, lists or removes reactions made by this account. Existing card payloads are displayed read-only. SAGA does not use Google&apos;s separate Developer Preview for user-authored cards, and asynchronous card replacement requires Chat app authentication.</li>
+          <li><code>chat.messages</code> loads messages, visible card content and reactions from the linked class Space, sends text messages, replies within existing message threads, updates or deletes messages sent by this connected account, and adds, lists or removes reactions made by this account. Existing card payloads are displayed read-only. SAGA does not use Google&apos;s separate Developer Preview for user-authored cards, and asynchronous card replacement requires Chat app authentication.</li>
         </ul>
       </div>
     </details>
