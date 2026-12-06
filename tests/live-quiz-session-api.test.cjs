@@ -82,9 +82,10 @@ test("answer receipts are server-timed, idempotent, throttled, and isolated from
   assert.match(route, /serverReceivedAt = new Date\(\)/);
   assert.match(route, /classifyLiveQuizAnswerReceipt/);
   assert.match(route, /resolveLiveQuizAnswerTimeline/);
-  assert.match(route, /QUESTION_OPENED.*SESSION_PAUSED.*SESSION_RESUMED.*QUESTION_CLOSED.*SESSION_COMPLETED/);
+  assert.match(route, /QUESTION_OPENED.*SESSION_PAUSED.*SESSION_RESUMED.*QUESTION_CLOSED.*SESSION_COMPLETED.*SESSION_CANCELLED/);
   assert.match(route, /resolveLiveQuizAnswerTimeline/);
   assert.match(route, /questionIndex > session\.currentQuestionIndex/);
+  assert.doesNotMatch(route, /session\.status === "CANCELLED"/);
   assert.match(route, /The host may advance while this request waits for the session lock/);
   assert.match(route, /resolveLiveQuizAnswerTimeline/);
   assert.match(route, /The question timing history is unavailable/);
@@ -184,4 +185,13 @@ test("host tab restores only a valid six-digit one-time PIN and keeps the UI fla
   assert.match(ui, /sessionStorage\.getItem\(hostStorageKey\)/);
   assert.match(ui, /sessionStorage\.setItem\(hostStorageKey/);
   assert.match(ui, /NEXT_PUBLIC_SAGA_LIVE_QUIZ_UI_ENABLED !== "true"/);
+});
+
+
+test("answer timeline closes windows on early completion and cancellation events", () => {
+  const state = read("src/lib/live-quiz/session-state.ts");
+  const control = read("src/app/api/lms/live-quiz/sessions/[sessionId]/control/route.ts");
+  assert.match(state, /event\.eventType === "SESSION_COMPLETED" \|\| event\.eventType === "SESSION_CANCELLED"/);
+  assert.match(control, /questionKey: completedQuestion\?\.id \?\? null/);
+  assert.match(control, /questionKey: cancelledQuestion\?\.id \?\? null/);
 });
