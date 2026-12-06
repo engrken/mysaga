@@ -31,7 +31,8 @@ export type LiveQuizEventType =
   | "LEADERBOARD_UPDATED"
   | "SESSION_PAUSED"
   | "SESSION_RESUMED"
-  | "SESSION_COMPLETED";
+  | "SESSION_COMPLETED"
+  | "SESSION_CANCELLED";
 
 export type JsonValue =
   | string
