@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { checkAuthThrottle } from "@/lib/rate-limit";
@@ -95,7 +96,7 @@ export async function POST(
         });
       };
 
-      let updateData: Record<string, unknown> = { eventSequence: sequence };
+      let updateData: Prisma.LmsLiveQuizSessionUpdateInput = { eventSequence: sequence };
       let currentQuestion: ReturnType<typeof buildStudentQuestionPayload> | null = null;
       let status = session.status;
       let currentQuestionIndex = session.currentQuestionIndex;
@@ -165,14 +166,14 @@ export async function POST(
         }
         const boundedRemaining = Math.max(0, Math.min(questionSeconds * 1000, remaining));
         const deadline = new Date(now.getTime() + boundedRemaining);
-        const effectiveStart = new Date(now.getTime() - Math.max(0, activeElapsedMs));
+        const resumedAt = now;
         const nextSettings = { ...settings };
         delete nextSettings.pausedRemainingMs;
         status = "IN_PROGRESS";
         currentQuestionEndsAt = deadline;
         updateData = {
           status,
-          currentQuestionStartedAt: effectiveStart,
+          currentQuestionStartedAt: resumedAt,
           currentQuestionEndsAt: deadline,
           settingsSnapshot: jsonValue(nextSettings)
         };
@@ -185,8 +186,7 @@ export async function POST(
         });
         currentQuestion = buildStudentQuestionPayload(question, undefined, false);
       } else if (parsed.data.action === "advance") {
-        if (!["IN_PROGRESS", "PAUSED"].includes(session.status) ||
-            !canTransitionLiveQuizSession(session.status, "COMPLETED") && session.status === "PAUSED") {
+        if (!["IN_PROGRESS", "PAUSED"].includes(session.status)) {
           return { failure: "Only an active or paused session can advance.", status: 409 as const };
         }
         const previousQuestion = questions[session.currentQuestionIndex];
