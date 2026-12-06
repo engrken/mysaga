@@ -148,6 +148,9 @@ test("Class Chats polls every linked class Space without persisting Google Chat 
   assert.match(live, /spaceEvents/);
   assert.match(live, /membership\.state !== "JOINED"/);
   assert.match(live, /studentNumber/);
+  assert.match(live, /endTime=/);
+  assert.match(live, /cursor\?\.pageToken && !cursor\.endTime/);
+  assert.match(live, /mapInBatches\(linkedSubjects, 6/);
   assert.match(inbox, /synchronizeUnselectedSpaces/);
   assert.match(inbox, /activeSubjectIdRef\.current/);
   assert.match(inbox, /schedule\(5000\)/);
