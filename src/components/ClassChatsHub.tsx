@@ -351,13 +351,13 @@ function LiveClassChatsHub({ role, academicYear, term, periodReady }: { role: "T
         if (!uploadResponse.ok || !uploadData.uploadUrl || !uploadData.attachment) {
           throw new Error(uploadData.error || "Could not prepare this attachment.");
         }
+        attachment = uploadData.attachment;
         const upload = await fetch(uploadData.uploadUrl, {
           method: "PUT",
           headers: uploadData.uploadHeaders,
           body: file
         });
         if (!upload.ok) throw new Error("The attachment upload failed. Please try again.");
-        attachment = uploadData.attachment;
       }
 
       const response = await fetch("/api/class-chats/" + encodeURIComponent(subjectId) + "/messages", {
@@ -374,6 +374,12 @@ function LiveClassChatsHub({ role, academicYear, term, periodReady }: { role: "T
         if (activeSubjectIdRef.current === subjectId) setError("Your message was sent, but the class list could not refresh. Select Sync Messages to update it.");
       }
     } catch (reason) {
+      if (attachment) {
+        void fetch(`/api/class-chats/${encodeURIComponent(subjectId)}/attachments/discard`, {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ fileKey: attachment.fileKey })
+        }).catch(() => undefined);
+      }
       if (activeSubjectIdRef.current === subjectId) setMessages(current => current.filter(item => item.id !== optimisticId));
       setDrafts(current => ({ ...current, [subjectId]: current[subjectId] ?? text }));
       if (file) setSelectedFiles(current => ({ ...current, [subjectId]: current[subjectId] ?? file }));
@@ -385,22 +391,25 @@ function LiveClassChatsHub({ role, academicYear, term, periodReady }: { role: "T
   }
   async function loadOlderMessages() {
     if (!activeSubjectId || !olderCursor || loadingOlderMessages || !hasOlderMessages) return;
+    const subjectId = activeSubjectId;
+    const cursor = olderCursor;
     setLoadingOlderMessages(true);
     try {
       const response = await fetch(
-        `/api/class-chats/${encodeURIComponent(activeSubjectId)}/messages?before=${encodeURIComponent(olderCursor)}`,
+        `/api/class-chats/${encodeURIComponent(subjectId)}/messages?before=${encodeURIComponent(cursor)}`,
         { cache: "no-store" }
       );
       const data = await response.json() as {
         error?: string; messages?: ChatMessage[]; hasMore?: boolean; nextCursor?: string | null;
       };
       if (!response.ok) throw new Error(data.error || "Could not load older messages.");
+      if (activeSubjectIdRef.current !== subjectId) return;
       const older = Array.isArray(data.messages) ? data.messages : [];
       if (threadListRef.current) pendingScrollHeightRef.current = threadListRef.current.scrollHeight;
       older.forEach(message => {
-        const known = knownMessageIdsBySubjectRef.current[activeSubjectId] ?? new Set<string>();
+        const known = knownMessageIdsBySubjectRef.current[subjectId] ?? new Set<string>();
         known.add(message.id);
-        knownMessageIdsBySubjectRef.current[activeSubjectId] = known;
+        knownMessageIdsBySubjectRef.current[subjectId] = known;
       });
       setMessages(current => {
         const merged = new Map(current.map(message => [message.id, message]));
@@ -468,6 +477,7 @@ function LiveClassChatsHub({ role, academicYear, term, periodReady }: { role: "T
               setHasOlderMessages(false);
               setOlderCursor(null);
               setLiveAnnouncement("");
+              shouldAutoScrollRef.current = true;
               setSpaceToolsOpen(false);
               activeSubjectIdRef.current = item.subjectId;
               setActiveSubjectId(item.subjectId);
@@ -578,7 +588,6 @@ function LiveClassChatsHub({ role, academicYear, term, periodReady }: { role: "T
                 </article>
               </div>;
             })}
-            <div ref={messagesEndRef}/>
             <div ref={messagesEndRef}/>
           </div>
           <div className="visually-hidden" role="status" aria-live="polite">{liveAnnouncement || (sending ? "Sending message" : "")}</div>
