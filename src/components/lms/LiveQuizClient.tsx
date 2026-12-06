@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { FormEvent } from "react";
 import type { JsonValue, LiveQuizAnswerStatus, PendingLiveQuizAnswer } from "@/lib/live-quiz/contracts";
 import {
@@ -88,6 +88,23 @@ type AnswerReceipt = {
   alreadyReceived: boolean;
 };
 
+function subscribeOnlineStatus(onChange: () => void) {
+  window.addEventListener("online", onChange);
+  window.addEventListener("offline", onChange);
+  return () => {
+    window.removeEventListener("online", onChange);
+    window.removeEventListener("offline", onChange);
+  };
+}
+
+function getOnlineStatusSnapshot() {
+  return navigator.onLine;
+}
+
+function getOnlineStatusServerSnapshot() {
+  return true;
+}
+
 async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
   const response = await fetch(url, {
     ...init,
@@ -174,20 +191,26 @@ function LiveQuizHostLauncherEnabled({ quizId, disabled = false }: { quizId: str
   const [acceptedAnswerCount, setAcceptedAnswerCount] = useState(0);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
-  const [secondsLeft, setSecondsLeft] = useState<number | null>(null);
+  const [clockNow, setClockNow] = useState(0);
   const sequenceRef = useRef(1);
   const pollingRef = useRef(false);
   const serverOffsetRef = useRef(0);
+  const hostSessionRef = useRef<HostSession | null>(null);
+
+  useEffect(() => {
+    hostSessionRef.current = session;
+  }, [session]);
 
   const pollEvents = useCallback(async () => {
-    if (!session?.id || pollingRef.current || !["WAITING", "IN_PROGRESS", "PAUSED"].includes(session.status)) return;
+    const activeSession = hostSessionRef.current;
+    if (!activeSession?.id || pollingRef.current || !["WAITING", "IN_PROGRESS", "PAUSED"].includes(activeSession.status)) return;
     pollingRef.current = true;
     try {
       let hasMore = true;
       let pages = 0;
       while (hasMore && pages < 4) {
         const data = await requestJson<EventResponse>(
-          `/api/lms/live-quiz/sessions/${encodeURIComponent(session.id)}/events?after=${sequenceRef.current}&limit=100`
+          `/api/lms/live-quiz/sessions/${encodeURIComponent(activeSession.id)}/events?after=${sequenceRef.current}&limit=100`
         );
         serverOffsetRef.current = Date.parse(data.serverNow) - Date.now();
         for (const event of data.events) {
@@ -236,7 +259,7 @@ function LiveQuizHostLauncherEnabled({ quizId, disabled = false }: { quizId: str
     } finally {
       pollingRef.current = false;
     }
-  }, [session?.id, session?.status]);
+  }, []);
 
   useEffect(() => {
     if (!session?.id || !["WAITING", "IN_PROGRESS", "PAUSED"].includes(session.status)) return;
@@ -246,15 +269,14 @@ function LiveQuizHostLauncherEnabled({ quizId, disabled = false }: { quizId: str
   }, [pollEvents, session?.id, session?.status]);
 
   useEffect(() => {
-    if (!session?.currentQuestionEndsAt || session.status !== "IN_PROGRESS") {
-      setSecondsLeft(null);
-      return;
-    }
-    const tick = () => setSecondsLeft(Math.max(0, Math.ceil((Date.parse(session.currentQuestionEndsAt!) - (Date.now() + serverOffsetRef.current)) / 1000)));
-    tick();
-    const handle = window.setInterval(tick, 500);
+    if (!session?.currentQuestionEndsAt || session.status !== "IN_PROGRESS") return;
+    const handle = window.setInterval(() => setClockNow(Date.now()), 500);
     return () => window.clearInterval(handle);
   }, [session?.currentQuestionEndsAt, session?.status]);
+
+  const secondsLeft = session?.currentQuestionEndsAt && clockNow > 0
+    ? Math.max(0, Math.ceil((Date.parse(session.currentQuestionEndsAt) - (clockNow + serverOffsetRef.current)) / 1000))
+    : null;
 
   const createSession = async () => {
     setBusy(true);
@@ -401,25 +423,13 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
   const [answerState, setAnswerState] = useState<"idle" | "queued" | "sending" | "confirmed" | "rejected">("idle");
   const [receipt, setReceipt] = useState<AnswerReceipt | null>(null);
   const [message, setMessage] = useState("");
-  const [isOnline, setIsOnline] = useState(true);
-  const [secondsLeft, setSecondsLeft] = useState<number | null>(null);
+  const isOnline = useSyncExternalStore(subscribeOnlineStatus, getOnlineStatusSnapshot, getOnlineStatusServerSnapshot);
+  const [clockNow, setClockNow] = useState(0);
   const [joining, setJoining] = useState(false);
   const sequenceRef = useRef(0);
   const serverOffsetRef = useRef(0);
   const pollingRef = useRef(false);
   const syncingRef = useRef(false);
-
-  useEffect(() => {
-    setIsOnline(navigator.onLine);
-    const online = () => setIsOnline(true);
-    const offline = () => setIsOnline(false);
-    window.addEventListener("online", online);
-    window.addEventListener("offline", offline);
-    return () => {
-      window.removeEventListener("online", online);
-      window.removeEventListener("offline", offline);
-    };
-  }, []);
 
   const syncPending = useCallback(async (sessionId: string, currentQuestionId?: string) => {
     if (syncingRef.current || !navigator.onLine) return;
@@ -549,18 +559,14 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
   }, [pollEvents, session?.id, sessionIsActive, currentQuestionId, syncPending]);
 
   useEffect(() => {
-    if (!session?.currentQuestionEndsAt || session.status !== "IN_PROGRESS") {
-      setSecondsLeft(null);
-      return;
-    }
-    const tick = () => {
-      const serverNow = Date.now() + serverOffsetRef.current;
-      setSecondsLeft(Math.max(0, Math.ceil((Date.parse(session.currentQuestionEndsAt!) - serverNow) / 1000)));
-    };
-    tick();
-    const handle = window.setInterval(tick, 500);
+    if (!session?.currentQuestionEndsAt || session.status !== "IN_PROGRESS") return;
+    const handle = window.setInterval(() => setClockNow(Date.now()), 500);
     return () => window.clearInterval(handle);
   }, [session?.currentQuestionEndsAt, session?.status]);
+
+  const secondsLeft = session?.currentQuestionEndsAt && clockNow > 0
+    ? Math.max(0, Math.ceil((Date.parse(session.currentQuestionEndsAt) - (clockNow + serverOffsetRef.current)) / 1000))
+    : null;
 
   const join = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
