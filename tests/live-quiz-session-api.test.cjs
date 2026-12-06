@@ -49,6 +49,7 @@ test("Live Quiz runtime remains independently disabled in the example environmen
   const env = read(".env.example");
   assert.match(env, /^SAGA_LIVE_QUIZ_ENABLED=false$/m);
   assert.match(env, /^NEXT_PUBLIC_SAGA_LIVE_QUIZ_TEASER=false$/m);
+  assert.match(env, /^NEXT_PUBLIC_SAGA_LIVE_QUIZ_UI_ENABLED=false$/m);
 });
 
 
@@ -101,6 +102,6 @@ test("event replay is cursor-based and enforces host or enrolled-participant acc
 
 test("live-session creation blocks manual-answer question types until instant grading is supported", () => {
   const route = read("src/app/api/lms/quizzes/[id]/live-sessions/route.ts");
-  assert.match(route, /questionType === "SHORT_ANSWER"/);
-  assert.match(route, /questionType === "ESSAY"/);
+  assert.match(route, /isLiveQuizSupportedQuestionType\(question\.questionType\)/);
+  assert.match(route, /Single Choice, Multiple Choice, True\/False, and Image Choice/);
 });
