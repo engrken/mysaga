@@ -95,7 +95,7 @@ export default function GoogleChatControls({ subjectId, onSpaceChanged }: { subj
       window.removeEventListener("focus", checkSpace);
       document.removeEventListener("visibilitychange", checkSpace);
     };
-  }, [subjectId]);
+  }, [subjectId, onSpaceChanged]);
 
   function connectGoogleAccount() {
     const returnTo = window.location.pathname + window.location.search;
