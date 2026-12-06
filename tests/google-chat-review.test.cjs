@@ -91,7 +91,7 @@ test("updated Terms version is synchronized across registration and student acti
   const activationApi = read("src/app/api/auth/reset-password/route.ts");
   const activationPage = read("src/app/reset-password/page.tsx");
   assert.match(terms, /Version 2026-12-06/);
-  assert.match(registerApi, /termsVersion: z\\.literal\\("2026-12-06"\\)/);
+  assert.match(registerApi, /termsVersion: z\.literal\("2026-12-06"\)/);
   assert.match(registerPage, /termsVersion: "2026-12-06"/);
   assert.match(activationApi, /const TERMS_VERSION = "2026-12-06"/);
   assert.match(activationPage, /termsVersion: "2026-12-06" as const/);
