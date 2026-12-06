@@ -81,6 +81,7 @@ CREATE TABLE "LmsLiveQuizOutbox" (
   "claimedAt" TIMESTAMP(3),
   "claimToken" VARCHAR(64),
   "publishedAt" TIMESTAMP(3),
+  "deadAt" TIMESTAMP(3),
   "lastErrorCode" VARCHAR(64),
   "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
   CONSTRAINT "LmsLiveQuizOutbox_pkey" PRIMARY KEY ("id")

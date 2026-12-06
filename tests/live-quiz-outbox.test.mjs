@@ -38,7 +38,7 @@ test("outbox dispatcher marks a wake-up published only after provider success", 
   });
 
   assert.deepEqual(await dispatcher.dispatchBatch(), {
-    claimed: 1, published: 1, retried: 0, lostClaims: 0
+    claimed: 1, published: 1, retried: 0, deadLettered: 0, lostClaims: 0
   });
   assert.deepEqual(published, [["school_1", "session_1", 12]]);
   assert.equal(marked.length, 1);
@@ -70,7 +70,7 @@ test("provider failure releases the claim with exponential retry and a safe erro
   });
 
   assert.deepEqual(await dispatcher.dispatchBatch(100), {
-    claimed: 1, published: 0, retried: 1, lostClaims: 0
+    claimed: 1, published: 0, retried: 1, deadLettered: 0, lostClaims: 0
   });
   assert.equal(retries.length, 1);
   assert.equal(retries[0].availableAt.toISOString(), "2026-12-06T12:00:04.000Z");
@@ -130,6 +130,24 @@ test("lost claim does not report a row as delivered", async () => {
     publish: async () => true
   });
   assert.deepEqual(await dispatcher.dispatchBatch(1), {
-    claimed: 1, published: 0, retried: 0, lostClaims: 1
+    claimed: 1, published: 0, retried: 0, deadLettered: 0, lostClaims: 1
   });
+});
+
+test("a repeatedly failing provider message is dead-lettered after twelve attempts", async () => {
+  const schedules = [];
+  const item = { id: "outbox_dead", sessionId: "session_dead", schoolId: "school_9", sequence: 32, attemptCount: 12, claimToken: "claim_dead" };
+  const now = () => new Date("2026-12-06T13:00:00.000Z");
+  const dispatcher = createLiveQuizOutboxDispatcher({
+    now,
+    store: {
+      claimDue: async () => [item],
+      markPublished: async () => true,
+      scheduleRetry: async (claimed, availableAt, code, deadAt) => { schedules.push({ claimed, availableAt, code, deadAt }); return true; }
+    },
+    publish: async () => false
+  });
+  assert.deepEqual(await dispatcher.dispatchBatch(), { claimed: 1, published: 0, retried: 0, deadLettered: 1, lostClaims: 0 });
+  assert.equal(schedules[0].code, "MAX_ATTEMPTS_REACHED");
+  assert.equal(schedules[0].deadAt.toISOString(), now().toISOString());
 });

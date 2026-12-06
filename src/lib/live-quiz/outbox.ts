@@ -8,7 +8,9 @@ import { createLiveQuizOutboxDispatcher } from "@/lib/live-quiz/outbox-dispatche
 import {
   LIVE_QUIZ_OUTBOX_CLAIM_SQL,
   LIVE_QUIZ_OUTBOX_MARK_PUBLISHED_SQL,
-  LIVE_QUIZ_OUTBOX_SCHEDULE_RETRY_SQL
+  LIVE_QUIZ_OUTBOX_SCHEDULE_RETRY_SQL,
+  LIVE_QUIZ_OUTBOX_CLEANUP_SQL,
+  LIVE_QUIZ_OUTBOX_DEAD_COUNT_SQL
 } from "@/lib/live-quiz/outbox-sql";
 
 type ClaimedRow = {
@@ -33,8 +35,15 @@ export async function enqueueLiveQuizWakeup(
 export async function dispatchPendingLiveQuizOutbox(limit = 10) {
   const transport = createUpstashLiveQuizTransport();
   if (!transport.configured) {
-    return { configured: false, claimed: 0, published: 0, retried: 0, lostClaims: 0 };
+    return { configured: false, cleaned: 0, deadLetterCount: 0, claimed: 0, published: 0, retried: 0, lostClaims: 0 };
   }
+
+  const retentionCutoff = new Date(Date.now() - 7 * 24 * 60 * 60 * 1_000);
+  const cleaned = await prisma.$executeRawUnsafe(
+    LIVE_QUIZ_OUTBOX_CLEANUP_SQL,
+    retentionCutoff,
+    500
+  );
 
   const store = {
     async claimDue(input: {
@@ -62,14 +71,16 @@ export async function dispatchPendingLiveQuizOutbox(limit = 10) {
     async scheduleRetry(
       item: { id: string; claimToken: string },
       availableAt: Date,
-      errorCode: string
+      errorCode: string,
+      deadAt: Date | null
     ) {
       const changed = await prisma.$executeRawUnsafe(
         LIVE_QUIZ_OUTBOX_SCHEDULE_RETRY_SQL,
         item.id,
         item.claimToken,
         availableAt,
-        errorCode
+        errorCode,
+        deadAt
       );
       return changed === 1;
     }
@@ -80,5 +91,7 @@ export async function dispatchPendingLiveQuizOutbox(limit = 10) {
     publish: (schoolId, sessionId, sequence) =>
       transport.publish(schoolId, sessionId, sequence)
   });
-  return { configured: true, ...(await dispatcher.dispatchBatch(limit)) };
+  const result = await dispatcher.dispatchBatch(limit);
+  const deadRows = await prisma.$queryRawUnsafe<Array<{ count: number }>>(LIVE_QUIZ_OUTBOX_DEAD_COUNT_SQL);
+  return { configured: true, cleaned, deadLetterCount: deadRows[0]?.count ?? 0, ...result };
 }

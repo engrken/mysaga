@@ -3,6 +3,7 @@ WITH due AS (
   SELECT outbox."id"
   FROM "LmsLiveQuizOutbox" AS outbox
   WHERE outbox."publishedAt" IS NULL
+    AND outbox."deadAt" IS NULL
     AND outbox."availableAt" <= NOW()
     AND (outbox."claimedAt" IS NULL OR outbox."claimedAt" < $3)
   ORDER BY outbox."availableAt" ASC, outbox."createdAt" ASC
@@ -40,8 +41,28 @@ UPDATE "LmsLiveQuizOutbox"
 SET "availableAt" = $3,
     "claimedAt" = NULL,
     "claimToken" = NULL,
-    "lastErrorCode" = $4
+    "lastErrorCode" = $4,
+    "deadAt" = $5
 WHERE "id" = $1
   AND "claimToken" = $2
   AND "publishedAt" IS NULL;
+`;
+export const LIVE_QUIZ_OUTBOX_CLEANUP_SQL = `
+WITH expired AS (
+  SELECT "id"
+  FROM "LmsLiveQuizOutbox"
+  WHERE "publishedAt" IS NOT NULL
+    AND "publishedAt" < $1
+  ORDER BY "publishedAt" ASC
+  LIMIT $2
+)
+DELETE FROM "LmsLiveQuizOutbox" AS outbox
+USING expired
+WHERE outbox."id" = expired."id";
+`;
+
+export const LIVE_QUIZ_OUTBOX_DEAD_COUNT_SQL = `
+SELECT COUNT(*)::int AS "count"
+FROM "LmsLiveQuizOutbox"
+WHERE "deadAt" IS NOT NULL;
 `;

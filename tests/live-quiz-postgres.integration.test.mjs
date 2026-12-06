@@ -8,7 +8,9 @@ import { createLiveQuizEventStreamResponse } from "../src/lib/live-quiz/event-st
 import {
   LIVE_QUIZ_OUTBOX_CLAIM_SQL,
   LIVE_QUIZ_OUTBOX_MARK_PUBLISHED_SQL,
-  LIVE_QUIZ_OUTBOX_SCHEDULE_RETRY_SQL
+  LIVE_QUIZ_OUTBOX_SCHEDULE_RETRY_SQL,
+  LIVE_QUIZ_OUTBOX_CLEANUP_SQL,
+  LIVE_QUIZ_OUTBOX_DEAD_COUNT_SQL
 } from "../src/lib/live-quiz/outbox-sql.ts";
 
 const migrationPath = new URL("../prisma/migrations/20261206000100_live_quiz_foundation/migration.sql", import.meta.url);
@@ -608,7 +610,7 @@ test("Live Quiz PostgreSQL multi-device, tenant, idempotency, and concurrency in
       const failedClaimToken = workerA.rows[0]?.id === failedItem.id ? "claim-worker-a" : "claim-worker-b";
       const successfulClaimToken = workerA.rows[0]?.id === successfulItem.id ? "claim-worker-a" : "claim-worker-b";
       const scheduled = await pool.query(LIVE_QUIZ_OUTBOX_SCHEDULE_RETRY_SQL, [
-        failedItem.id, failedClaimToken, new Date(Date.now() + 60_000), "PROVIDER_UNAVAILABLE"
+        failedItem.id, failedClaimToken, new Date(Date.now() + 60_000), "PROVIDER_UNAVAILABLE", null
       ]);
       assert.equal(scheduled.rowCount, 1);
       const unavailable = await pool.query(
@@ -651,6 +653,35 @@ test("Live Quiz PostgreSQL multi-device, tenant, idempotency, and concurrency in
         [5, "claim-after-delivery", new Date(Date.now() - 30_000)]
       );
       assert.equal(exhausted.rowCount, 0);
+
+      // A terminal failure is excluded from future claims and stays inspectable.
+      await pool.query(
+        'INSERT INTO "LmsLiveQuizOutbox" ("id", "sessionId", "sequence", "attemptCount") VALUES ($1, $2, 2, 11)',
+        [id("outbox-dead"), outboxSessionA]
+      );
+      const deadClaim = await pool.query(LIVE_QUIZ_OUTBOX_CLAIM_SQL, [1, "claim-dead", new Date(Date.now() - 30_000)]);
+      assert.equal(deadClaim.rowCount, 1);
+      const deadLetterAt = new Date();
+      const deadLetter = await pool.query(LIVE_QUIZ_OUTBOX_SCHEDULE_RETRY_SQL, [
+        deadClaim.rows[0].id, "claim-dead", new Date(Date.now() + 300_000), "MAX_ATTEMPTS_REACHED", deadLetterAt
+      ]);
+      assert.equal(deadLetter.rowCount, 1);
+      const noDeadReclaim = await pool.query(LIVE_QUIZ_OUTBOX_CLAIM_SQL, [5, "claim-dead-again", new Date(Date.now() - 30_000)]);
+      assert.equal(noDeadReclaim.rowCount, 0);
+      const deadCount = await pool.query(LIVE_QUIZ_OUTBOX_DEAD_COUNT_SQL);
+      assert.equal(deadCount.rows[0].count, 1);
+
+      // Cleanup is bounded and only deletes successfully published rows outside retention.
+      await pool.query(
+        'INSERT INTO "LmsLiveQuizOutbox" ("id", "sessionId", "sequence", "publishedAt") VALUES ($1, $2, 3, NOW() - INTERVAL \'8 days\'), ($3, $2, 4, NOW() - INTERVAL \'1 day\'), ($4, $2, 5, NULL)',
+        [id("outbox-old-published"), outboxSessionA, id("outbox-recent-published"), id("outbox-pending")]
+      );
+      const deleted = await pool.query(LIVE_QUIZ_OUTBOX_CLEANUP_SQL, [new Date(Date.now() - 7 * 24 * 60 * 60 * 1_000), 1]);
+      assert.equal(deleted.rowCount, 1);
+      const retained = await pool.query('SELECT COUNT(*)::int AS "count" FROM "LmsLiveQuizOutbox" WHERE "id" = ANY($1::text[])',
+        [[id("outbox-recent-published"), id("outbox-pending"), deadClaim.rows[0].id]]
+      );
+      assert.equal(retained.rows[0].count, 3);
     });
 
   } finally {
