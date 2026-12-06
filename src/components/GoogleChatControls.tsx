@@ -119,9 +119,7 @@ export default function GoogleChatControls({ subjectId, onSpaceChanged }: { subj
       let result = await requestCreate(false);
       if (!result.response.ok && result.data.replacementConfirmationRequired) {
         const confirmed = window.confirm(
-          "Google Chat has denied this account access to the Space currently linked to this class. The old Space may still exist, or this account may no longer be a member.
-
-Replace the saved SAGA class link and create a new Space? This does NOT delete the old Google Chat Space or remove its participants. SAGA will reset its membership tracking so the class roster can be synced to the new Space."
+          "Google Chat has denied this account access to the Space currently linked to this class. The old Space may still exist, or this account may no longer be a member.\n\nReplace the saved SAGA class link and create a new Space? This does NOT delete the old Google Chat Space or remove its participants. SAGA will reset its membership tracking so the class roster can be synced to the new Space."
         );
         if (!confirmed) {
           setMessage("No changes were made. The existing SAGA link was kept.");
@@ -250,7 +248,9 @@ Replace the saved SAGA class link and create a new Space? This does NOT delete t
       </div>
     </div>}
 
-    {connection?.connected && connection.messageScopeGranted === false && <p className="class-chat-google-notice is-warning">Reconnect this Google account and approve the <code>chat.messages</code> permission to enable the linked Google Chat message feed, message controls, and reactions. Existing Spaces and memberships will be preserved.</p>}\n\n    {connection?.connected && <div className="class-chat-google-space-row">
+    {connection?.connected && connection.messageScopeGranted === false && <p className="class-chat-google-notice is-warning">Reconnect this Google account and approve the <code>chat.messages</code> permission to enable the linked Google Chat message feed, message controls, and reactions. Existing Spaces and memberships will be preserved.</p>}
+
+    {connection?.connected && <div className="class-chat-google-space-row">
       <div className="class-chat-google-space-summary">
         <span className={`class-chat-google-space-state ${space ? (spaceInaccessible ? "is-warning" : "is-linked") : "is-unlinked"}`}>
           {space ? (spaceInaccessible ? "SPACE ACCESS UNAVAILABLE" : "LINKED CLASS SPACE") : "NO SPACE LINKED"}
