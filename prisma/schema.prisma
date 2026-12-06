@@ -1134,6 +1134,7 @@ model LmsLiveQuizAnswer {
   status          LmsLiveQuizAnswerStatus @default(ACCEPTED)
   clientQueuedAt  DateTime?
   serverReceivedAt DateTime               @default(now())
+  eventSequence   Int                     @default(0)
   isCorrect       Boolean?
   gamePoints      Int                     @default(0)
   speedBonusPoints Int                    @default(0)
