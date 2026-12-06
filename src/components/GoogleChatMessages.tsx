@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 
 type GoogleChatReaction = {
   name: string;
@@ -199,11 +199,13 @@ export default function GoogleChatMessages({
   const [lastSyncAt, setLastSyncAt] = useState<Date | null>(null);
   const [newMessagesCount, setNewMessagesCount] = useState(0);
   const [announcement, setAnnouncement] = useState("");
+  const optimisticMessagePrefix = useId();
 
   const endpoint = "/api/class-chats/" + encodeURIComponent(subjectId) + "/google-messages";
   const threadRef = useRef<HTMLDivElement | null>(null);
   const composerRef = useRef<HTMLTextAreaElement | null>(null);
   const messagesRef = useRef<GoogleChatMessage[]>([]);
+  const optimisticMessageSequenceRef = useRef(0);
   const eventCursorRef = useRef<string | null>(null);
   const eventPollSinceRef = useRef<string | null>(null);
   const eventPageTokenRef = useRef<string | null>(null);
@@ -483,11 +485,12 @@ export default function GoogleChatMessages({
     event.preventDefault();
     const text = draft.trim();
     if (!text || busy) return;
-    const temporaryName = "local-" + Date.now();
+    const temporaryName = "local-" + optimisticMessagePrefix + "-" + (++optimisticMessageSequenceRef.current);
+    const optimisticTime = lastSyncAt?.toISOString() ?? messagesRef.current.at(-1)?.createTime ?? "1970-01-01T00:00:00.000Z";
     const optimistic: GoogleChatMessage = {
       name: temporaryName,
       text,
-      createTime: new Date().toISOString(),
+      createTime: optimisticTime,
       lastUpdateTime: null,
       sender: { name: currentGoogleUser, displayName: "You", type: "HUMAN" },
       thread: null,
@@ -610,7 +613,7 @@ export default function GoogleChatMessages({
       <small>Messages are read from Google Chat and are not copied into SAGA message records.</small>
     </div>}
 
-    {error && <div className="google-chat-inline-error" role="alert">{error}{role === "TEACHER" && error.includes("Reconnect Google Chat") && <a href="/api/teacher/google-chat/connect?returnTo=%2Fdashboard">Reconnect Google Chat</a>}</div>}
+    {error && <div className="google-chat-inline-error" role="alert">{error}{role === "TEACHER" && error.includes("Reconnect Google Chat") && <form action="/api/teacher/google-chat/connect" method="get"><input type="hidden" name="returnTo" value="/dashboard"/><button type="submit" className="google-chat-reconnect-link">Reconnect Google Chat</button></form>}</div>}
     {notice && <div className="google-chat-inline-notice" role="status">{notice}</div>}
 
     <div className="visually-hidden" role="status" aria-live="polite">{announcement}</div>
