@@ -89,7 +89,7 @@ export default function MobileBottomNavigation({
       })}
       <button
         type="button"
-        className={`mobile-bottom-nav__item mobile-bottom-nav__more${(!isTeacher && activePage === "profile") || (isTeacher && activePage === "submissions") || moreExpanded ? " is-active" : ""}`}
+        className={`mobile-bottom-nav__item mobile-bottom-nav__more${(!isTeacher && activePage === "profile") || moreExpanded ? " is-active" : ""}`}
         aria-label="More navigation options"
         aria-controls="portal-primary-navigation"
         aria-expanded={moreExpanded}

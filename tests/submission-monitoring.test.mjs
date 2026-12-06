@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import testCase from "node:test";
 import { deriveSubmissionStatus, submissionStatusLabel } from "../src/lib/submission-monitoring.ts";
+import { readFileSync } from "node:fs";
 
 testCase("new assignments and quiz attempts await review", () => {
   assert.equal(deriveSubmissionStatus({ revision: 1 }), "AWAITING_REVIEW");
@@ -19,4 +20,11 @@ testCase("teacher-facing status labels are explicit", () => {
   assert.equal(submissionStatusLabel("GRADED"), "Graded");
   assert.equal(submissionStatusLabel("RESUBMITTED"), "Resubmitted");
   assert.equal(submissionStatusLabel("CLOSED"), "Closed");
+});
+
+testCase("mobile navigation accepts every portal page, including Submission Monitoring", () => {
+  const navigation = readFileSync(new URL("../src/components/MobileBottomNavigation.tsx", import.meta.url), "utf8");
+  const portal = readFileSync(new URL("../src/components/Portal.tsx", import.meta.url), "utf8");
+  assert.match(navigation, /type PortalPage = [^;]*"submissions"/);
+  assert.ok(portal.includes('activePage={tab}'));
 });
