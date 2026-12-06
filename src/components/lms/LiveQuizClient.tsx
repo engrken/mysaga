@@ -320,7 +320,7 @@ function LiveQuizHostLauncherEnabled({ quizId, disabled = false }: { quizId: str
     } finally {
       pollingRef.current = false;
     }
-  }, []);
+  }, [hostStorageKey]);
 
   useEffect(() => {
     if (!session?.id || !["WAITING", "IN_PROGRESS", "PAUSED"].includes(session.status)) return;
