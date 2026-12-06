@@ -1,0 +1,323 @@
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { requireRole } from "@/lib/auth";
+import { checkAuthThrottle } from "@/lib/rate-limit";
+import { prisma } from "@/lib/prisma";
+import { activityEnrollmentIdentity } from "@/lib/class-activities";
+import { isLiveQuizRuntimeEnabled } from "@/lib/live-quiz/feature-flags";
+import { classifyLiveQuizAnswerReceipt } from "@/lib/live-quiz/session-state";
+import { calculateLiveQuizGameScore } from "@/lib/live-quiz/scoring";
+import {
+  gradeLmsQuestion,
+  validateQuizQuestion,
+  type LmsQuestionRecord
+} from "@/lib/lms-quiz-engine";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+const headers = { "Cache-Control": "private, no-store" };
+const reply = (body: unknown, status = 200) => NextResponse.json(body, { status, headers });
+const error = (message: string, status = 400) => reply({ error: message }, status);
+
+const inputSchema = z.object({
+  questionKey: z.string().min(1).max(128),
+  idempotencyKey: z.string().min(16).max(96).regex(/^[A-Za-z0-9_-]+$/),
+  answer: z.unknown(),
+  clientQueuedAt: z.string().datetime().optional()
+}).strict();
+
+function jsonValue(value: unknown) {
+  return JSON.parse(JSON.stringify(value));
+}
+
+function parseQuestions(value: unknown): LmsQuestionRecord[] {
+  if (!Array.isArray(value)) throw new Error("The stored Live Quiz question snapshot is invalid.");
+  return value as LmsQuestionRecord[];
+}
+
+function toRecord(value: unknown): Record<string, unknown> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+  return value as Record<string, unknown>;
+}
+
+function isUniqueConflict(cause: unknown) {
+  return Boolean(cause && typeof cause === "object" &&
+    (cause as { code?: unknown }).code === "P2002");
+}
+
+function toReceipt(answer: {
+  idempotencyKey: string;
+  questionKey: string;
+  status: "ACCEPTED" | "ACCEPTED_GRACE" | "LATE_REJECTED";
+  serverReceivedAt: Date;
+  gamePoints: number;
+  speedBonusPoints: number;
+}, eventSequence: number, alreadyReceived: boolean) {
+  return {
+    idempotencyKey: answer.idempotencyKey,
+    questionKey: answer.questionKey,
+    status: answer.status,
+    receivedAt: answer.serverReceivedAt.toISOString(),
+    gamePoints: answer.gamePoints,
+    speedBonusPoints: answer.speedBonusPoints,
+    eventSequence,
+    alreadyReceived
+  };
+}
+
+export async function POST(
+  request: Request,
+  context: { params: Promise<{ sessionId: string }> }
+) {
+  const student = await requireRole("STUDENT");
+  if (!student) return error("Unauthorized.", 401);
+  if (student.isDemo) return error("Demo student accounts cannot submit live quiz answers.", 423);
+  if (!isLiveQuizRuntimeEnabled()) return error("SAGA Live Quiz sessions are not enabled in this environment.", 423);
+
+  const { sessionId } = await context.params;
+  if (!sessionId || sessionId.length > 128) return error("Choose a valid Live Quiz session.", 400);
+
+  const bodyText = await request.text().catch(() => "");
+  if (!bodyText || Buffer.byteLength(bodyText, "utf8") > 16_384) {
+    return error("The answer payload is empty or too large.", 413);
+  }
+
+  let body: unknown;
+  try {
+    body = JSON.parse(bodyText);
+  } catch {
+    return error("The answer payload is not valid JSON.", 400);
+  }
+  const parsed = inputSchema.safeParse(body);
+  if (!parsed.success || !body || typeof body !== "object" ||
+      !Object.prototype.hasOwnProperty.call(body, "answer")) {
+    return error("Check the answer and try submitting again.", 400);
+  }
+
+  const throttle = await checkAuthThrottle(
+    request,
+    "live-quiz-answer:" + student.id + ":" + sessionId,
+    240,
+    undefined,
+    "identity"
+  );
+  if (!throttle.allowed) return error("Too many answer retries. Your saved answer remains on this device; try again shortly.", 429);
+
+  // Capture receipt time before waiting for the session row lock. ClientQueuedAt is audit-only.
+  const serverReceivedAt = new Date();
+  const clientQueuedAt = parsed.data.clientQueuedAt ? new Date(parsed.data.clientQueuedAt) : null;
+
+  try {
+    const result = await prisma.$transaction(async tx => {
+      await tx.$queryRawUnsafe<Array<{ id: string }>>(
+        'SELECT "id" FROM "LmsLiveQuizSession" WHERE "id" = $1 AND "schoolId" = $2 FOR UPDATE',
+        sessionId,
+        student.schoolId
+      );
+
+      const session = await tx.lmsLiveQuizSession.findFirst({
+        where: { id: sessionId, schoolId: student.schoolId },
+        include: {
+          quiz: {
+            include: {
+              activity: {
+                include: {
+                  module: {
+                    include: {
+                      subject: { select: { id: true, schoolId: true } }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      });
+      if (!session) return { failure: "Live Quiz session not found.", status: 404 as const };
+
+      const subject = session.quiz.activity.module.subject;
+      if (subject.schoolId !== student.schoolId) {
+        return { failure: "Live Quiz session not found.", status: 404 as const };
+      }
+
+      const enrollments = await tx.enrollment.findMany({
+        where: {
+          subjectId: subject.id,
+          OR: activityEnrollmentIdentity(student)
+        },
+        orderBy: { id: "asc" },
+        select: { id: true, studentUserId: true }
+      });
+      const enrollment = enrollments.find(row => row.studentUserId === student.id) ?? enrollments[0] ?? null;
+      if (!enrollment) return { failure: "You are no longer enrolled in this class.", status: 403 as const };
+
+      const participant = await tx.lmsLiveQuizParticipant.findUnique({
+        where: { sessionId_studentId: { sessionId, studentId: student.id } },
+        select: { id: true, status: true }
+      });
+      if (!participant || participant.status === "LEFT") {
+        return { failure: "Join this Live Quiz session before submitting an answer.", status: 403 as const };
+      }
+
+      const existingByKey = await tx.lmsLiveQuizAnswer.findUnique({
+        where: { idempotencyKey: parsed.data.idempotencyKey }
+      });
+      if (existingByKey) {
+        if (existingByKey.sessionId !== session.id ||
+            existingByKey.participantId !== participant.id ||
+            existingByKey.questionKey !== parsed.data.questionKey) {
+          return { failure: "This answer key was already used for a different submission.", status: 409 as const };
+        }
+        return {
+          receipt: toReceipt(existingByKey, session.eventSequence, true)
+        };
+      }
+
+      const existingForQuestion = await tx.lmsLiveQuizAnswer.findUnique({
+        where: {
+          participantId_questionKey: {
+            participantId: participant.id,
+            questionKey: parsed.data.questionKey
+          }
+        }
+      });
+      if (existingForQuestion) {
+        return { failure: "An answer for this question was already received. Re-sync the saved receipt instead of creating another answer.", status: 409 as const };
+      }
+
+      if (session.status !== "IN_PROGRESS" ||
+          session.currentQuestionIndex < 0 ||
+          !session.currentQuestionStartedAt) {
+        return { failure: "The Live Quiz is not accepting answers right now.", status: 409 as const };
+      }
+
+      const questions = parseQuestions(session.questionSnapshot);
+      const question = questions[session.currentQuestionIndex];
+      if (!question || question.id !== parsed.data.questionKey) {
+        return { failure: "This question is no longer open. Sync the latest session state.", status: 409 as const };
+      }
+      validateQuizQuestion(question);
+
+      const answerStatus = classifyLiveQuizAnswerReceipt({
+        sessionStatus: session.status,
+        serverReceivedAt,
+        deadlineAt: session.currentQuestionEndsAt,
+        gracePeriodSeconds: session.gracePeriodSeconds
+      });
+      if (answerStatus === "SESSION_NOT_ACTIVE") {
+        return { failure: "The answer arrived outside an active question.", status: 409 as const };
+      }
+
+      let isCorrect: boolean | null = null;
+      let gamePoints = 0;
+      let speedBonusPoints = 0;
+      if (answerStatus !== "LATE_REJECTED") {
+        const grade = gradeLmsQuestion(question, parsed.data.answer, 0, false);
+        if (grade.needsManualGrading || grade.isCorrect === null) {
+          return { failure: "This question type is not supported in Live Quiz yet. Use the regular LMS Quiz for manual-response questions.", status: 409 as const };
+        }
+        isCorrect = grade.isCorrect;
+        const settings = toRecord(session.settingsSnapshot);
+        const activeElapsedMs = Number(settings.activeElapsedMs ?? 0);
+        const effectiveOpenedAt = new Date(
+          session.currentQuestionStartedAt.getTime() - (Number.isFinite(activeElapsedMs) ? Math.max(0, activeElapsedMs) : 0)
+        );
+        const score = calculateLiveQuizGameScore({
+          isCorrect,
+          basePoints: Math.max(1, Math.min(10_000, Math.round(question.points))),
+          answerStatus,
+          serverReceivedAt,
+          questionOpenedAt: effectiveOpenedAt,
+          questionDeadlineAt: session.currentQuestionEndsAt,
+          speedBonusEnabled: settings.speedBonusEnabled === true,
+          maxSpeedBonusPoints: Number.isSafeInteger(settings.maxSpeedBonusPoints)
+            ? Number(settings.maxSpeedBonusPoints)
+            : 0
+        });
+        gamePoints = score.gamePoints;
+        speedBonusPoints = score.speedBonusPoints;
+      }
+
+      const answer = await tx.lmsLiveQuizAnswer.create({
+        data: {
+          sessionId: session.id,
+          participantId: participant.id,
+          questionKey: question.id,
+          idempotencyKey: parsed.data.idempotencyKey,
+          answerJson: jsonValue(parsed.data.answer),
+          status: answerStatus,
+          clientQueuedAt,
+          serverReceivedAt,
+          isCorrect,
+          gamePoints,
+          speedBonusPoints
+        },
+        select: {
+          idempotencyKey: true,
+          questionKey: true,
+          status: true,
+          serverReceivedAt: true,
+          gamePoints: true,
+          speedBonusPoints: true
+        }
+      });
+
+      const accepted = answerStatus !== "LATE_REJECTED";
+      await tx.lmsLiveQuizParticipant.update({
+        where: { id: participant.id },
+        data: {
+          lastSeenAt: serverReceivedAt,
+          answerCount: { increment: accepted ? 1 : 0 },
+          correctCount: { increment: isCorrect === true ? 1 : 0 },
+          gamePoints: { increment: gamePoints }
+        }
+      });
+
+      const acceptedCount = accepted
+        ? await tx.lmsLiveQuizAnswer.count({
+            where: {
+              sessionId: session.id,
+              questionKey: question.id,
+              status: { in: ["ACCEPTED", "ACCEPTED_GRACE"] }
+            }
+          })
+        : await tx.lmsLiveQuizAnswer.count({
+            where: {
+              sessionId: session.id,
+              questionKey: question.id,
+              status: { in: ["ACCEPTED", "ACCEPTED_GRACE"] }
+            }
+          });
+
+      const eventSequence = session.eventSequence + 1;
+      await tx.lmsLiveQuizSession.update({
+        where: { id: session.id },
+        data: { eventSequence }
+      });
+      await tx.lmsLiveQuizEvent.create({
+        data: {
+          sessionId: session.id,
+          sequence: eventSequence,
+          eventType: "ANSWER_COUNT",
+          payload: jsonValue({
+            questionIndex: session.currentQuestionIndex,
+            acceptedCount
+          })
+        }
+      });
+
+      return {
+        receipt: toReceipt(answer, eventSequence, false)
+      };
+    });
+
+    if ("failure" in result) return error(result.failure, result.status);
+    return reply(result);
+  } catch (cause) {
+    if (isUniqueConflict(cause)) {
+      return error("This answer has already been submitted. Re-sync the original receipt; a second answer was not created.", 409);
+    }
+    return error("Could not save your Live Quiz answer. It remains queued on this device until SAGA confirms receipt.", 503);
+  }
+}
