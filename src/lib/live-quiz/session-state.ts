@@ -36,7 +36,9 @@ export function classifyLiveQuizAnswerReceipt(input: {
 
   if (input.deadlineAt === null) return "ACCEPTED";
 
-  const deadline = new Date(input.deadlineAt).getTime();
+  const deadline = input.deadlineAt instanceof Date
+    ? input.deadlineAt.getTime()
+    : Date.parse(input.deadlineAt);
   if (!Number.isFinite(deadline)) return "SESSION_NOT_ACTIVE";
 
   const graceSeconds = Number.isFinite(input.gracePeriodSeconds)
@@ -71,7 +73,9 @@ export function resolveLiveQuizAnswerTimeline(input: {
   serverReceivedAt: Date | string;
   events: LiveQuizTimelineEvent[];
 }): LiveQuizAnswerTimeline {
-  const receivedAt = new Date(input.serverReceivedAt).getTime();
+  const receivedAt = input.serverReceivedAt instanceof Date
+    ? input.serverReceivedAt.getTime()
+    : Date.parse(input.serverReceivedAt);
   if (!Number.isFinite(receivedAt) || !input.questionKey) {
     return { isOpenAtReceipt: false, deadlineAt: null, closedAt: null, activeElapsedMs: 0 };
   }
