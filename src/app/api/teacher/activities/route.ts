@@ -95,12 +95,6 @@ const activityFields = {
   status: true, questions: true, materialUrl: true, publishAt: true, availableAt: true, practice: true, maxScore: true, itemWeight: true, dueAt: true,
   timeLimitMinutes: true, attemptsAllowed: true, gradingMethod: true, releaseGrade: true, releaseAnswers: true, lessonPages: true,
   attachments: { select: { id: true, storageProvider: true, fileKey: true, fileUrl: true, driveFileId: true, fileName: true, fileSize: true, mimeType: true, createdAt: true } },
-  assessment: { select: {
-    scores: {
-      where: { OR: [{ points: { not: null } }, { remark: { not: null } }] },
-      select: { id: true }
-    }
-  } },
   _count: { select: { submissions: true, quizAttempts: true } }
 } as const;
 
@@ -259,9 +253,19 @@ export async function GET(request: Request) {
       select: { id: true, prompt: true, topic: true, type: true, answerText: true, points: true } }),
     prisma.bankQuestion.groupBy({ by: ["topic"], where: { teacherId: teacher.id, topic: { not: null } }, orderBy: { topic: "asc" } })
   ]);
-  return reply({ activities: activities.map(({ assessment, ...activity }) => ({
+  const assessmentIds = activities.flatMap(activity => activity.assessmentId ? [activity.assessmentId] : []);
+  const scoredRows = assessmentIds.length ? await prisma.score.groupBy({
+    by: ["assessmentId"],
+    where: {
+      assessmentId: { in: assessmentIds },
+      OR: [{ points: { not: null } }, { remark: { not: null } }]
+    },
+    _count: { _all: true }
+  }) : [];
+  const scoreCountByAssessment = new Map(scoredRows.map(row => [row.assessmentId, row._count._all]));
+  return reply({ activities: activities.map(activity => ({
     ...activity,
-    assessedScoreCount: assessment?.scores.length ?? 0,
+    assessedScoreCount: activity.assessmentId ? scoreCountByAssessment.get(activity.assessmentId) ?? 0 : 0,
     instructions: sanitizeLessonHtml(activity.instructions),
     attachments: activity.attachments.map(serializeClassActivityAttachment)
   })), bank,
