@@ -261,10 +261,10 @@ function LiveClassChatsHub({ role, academicYear, term, periodReady }: { role: "T
 
     {!loading && periodReady && classes.length === 0 && <div className="empty-state class-chat-no-spaces">
       <div className="empty-icon"><ChatIcon name="chat" size={22}/></div>
-      <h3>{role === "TEACHER" ? "No class Spaces linked yet" : "No class conversations available"}</h3>
+      <h3>{role === "TEACHER" ? "No classes assigned yet" : "No enrolled classes available"}</h3>
       <p>{role === "TEACHER"
-        ? "Open a class roster to create or link a Google Chat Space. The class will appear here once connected."
-        : "When an instructor connects a Google Chat Space to one of your enrolled classes, it will appear here."}</p>
+        ? "Create or open a class from My Classes first. Its conversation will appear here even before you link a Google Chat Space."
+        : "Your enrolled classes will appear here when your instructor has added you to the class roster."}</p>
     </div>}
 
     {!loading && periodReady && classes.length > 0 && <div className={`class-chats-messenger ${mobileThreadOpen ? "mobile-thread-open" : ""}`}>
