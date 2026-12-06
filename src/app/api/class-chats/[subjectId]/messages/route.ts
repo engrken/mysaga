@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { findClassChatAccess } from "@/lib/class-chat-access";
 import { checkAuthThrottle } from "@/lib/rate-limit";
-import { isAllowedClassChatMimeType } from "@/lib/class-chat-files";
+import { isAllowedClassChatMimeType, resolveClassChatMimeType } from "@/lib/class-chat-files";
 import { getR2BucketName, getR2Client } from "@/lib/r2";
 import { prisma } from "@/lib/prisma";
 
@@ -109,7 +109,8 @@ export async function POST(request: Request, context: Context) {
 
   if (attachment) {
     const expectedPrefix = `class-chat-messages/${subjectId}/${access.user.id}/`;
-    if (!attachment.fileKey.startsWith(expectedPrefix) || attachment.fileKey.includes("..") || attachment.fileKey.includes("\\")) {
+    if (!attachment.fileKey.startsWith(expectedPrefix) || attachment.fileKey.includes("..") || attachment.fileKey.includes("\\") ||
+        resolveClassChatMimeType(attachment.fileName, attachment.mimeType) !== attachment.mimeType) {
       return reply({ error: "The selected attachment is not valid for this conversation." }, 400);
     }
     try {
