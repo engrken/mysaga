@@ -161,6 +161,22 @@ test("Learning Items list and Record Scores disclose the actual assessment categ
   assert.ok(portalSubjectDetail.includes("assessments: { orderBy"));
 });
 
+test("legacy quiz edits save to the original Class Activities item and protect quizzes with attempts", () => {
+  assert.ok(workspace.includes("function legacyQuizQuestionToEditor"));
+  assert.ok(workspace.includes("function legacyQuizQuestionFromEditor"));
+  assert.ok(workspace.includes("async function persistLegacyQuizStudio"));
+  assert.ok(workspace.includes("if (editing && !editingLms)"));
+  assert.ok(workspace.includes("await persistLegacyQuizStudio(questions, settings, publish)"));
+  assert.ok(workspace.includes('action: "draft",'));
+  assert.ok(workspace.includes("activityId: editing,"));
+  assert.ok(workspace.includes("quizAttempts"));
+  assert.ok(teacherApi.includes("tx.quizAttempt.count({ where: { activityId: activity.id } })"));
+  assert.ok(lmsApi.includes("activity?.quiz?.attempts.length"));
+  assert.ok(workspace.includes('editDisabled={activity.type === "QUIZ" && Boolean(activity.quiz?.attempts.length)}'));
+  assert.ok(workspace.includes('activity._count?.quizAttempts ?? 0'));
+  assert.ok(workspace.includes("editDisabledReason"));
+});
+
 test("Learning Item list actions are wired and explain grade-state locks; legacy quiz and lesson edits stay on the legacy save path", () => {
   assert.ok(activityListItem.includes("onPreview"));
   assert.ok(activityListItem.includes("onClick={onPreview}"));
