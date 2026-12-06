@@ -277,7 +277,7 @@ function LiveClassChatsHub({ role, academicYear, term, periodReady }: { role: "T
       pendingScrollHeightRef.current = null;
       return;
     }
-    if (threadLoading) {
+    if (threadLoading || messages.length === 0) {
       shouldAutoScrollRef.current = true;
       return;
     }
@@ -331,7 +331,10 @@ function LiveClassChatsHub({ role, academicYear, term, periodReady }: { role: "T
       attachment: file ? { fileName: file.name, fileSize: file.size, mimeType: file.type || null } : null,
       optimistic: true
     };
-    if (activeSubjectIdRef.current === subjectId) setMessages(current => [...current, optimistic]);
+    if (activeSubjectIdRef.current === subjectId) {
+      shouldAutoScrollRef.current = true;
+      setMessages(current => [...current, optimistic]);
+    }
     setSendingSubjectIds(current => current.includes(subjectId) ? current : [...current, subjectId]);
     setDrafts(current => ({ ...current, [subjectId]: "" }));
     setSelectedFiles(current => ({ ...current, [subjectId]: null }));
