@@ -150,7 +150,8 @@ type Activity = {
   timeLimitMinutes?: number | null; attemptsAllowed?: number; gradingMethod?: string; releaseGrade?: boolean;
   releaseAnswers?: boolean; attempts?: { id: string; attemptNumber: number; startedAt: string;
     submittedAt: string | null; points: number | null; graded: boolean; feedback?: string | null }[];
-  attemptsRemaining?: number; submission?: Submission | null; subject?: ClassInfo; _count?: { submissions: number };
+  attemptsRemaining?: number; submission?: Submission | null; subject?: ClassInfo;
+  _count?: { submissions: number; quizAttempts?: number };
 };
 const activityLabels = { ASSIGNMENT: "Assignment", QUIZ: "Quiz", RESOURCE: "Resource", LESSON: "Lesson" };
 const teacherPath = "/api/teacher/activities";
@@ -167,6 +168,56 @@ function learningAssessmentTarget(categoryId: string | null | undefined, practic
   const category = categories.find(item => item.id === categoryId);
   return category ? `Record Scores in ${category.label}` : "Assessment category unavailable";
 }
+
+function legacyQuizQuestionToEditor(question: Question): QuizQuestion {
+  const base = { id: question.id, prompt: question.prompt, points: question.points };
+  if (question.type === "ESSAY") return { ...base, type: "ESSAY" };
+  if (question.type === "SHORT_ANSWER") {
+    return { ...base, type: "SHORT_ANSWER", acceptedAnswers: [question.answerText ?? ""] };
+  }
+  const labels = question.type === "TRUE_FALSE" ? ["True", "False"] : question.options;
+  const options = labels.map((label, index) => ({ id: `${question.id}-option-${index + 1}`, label }));
+  const correctOption = options[question.answer ?? 0];
+  return {
+    ...base,
+    type: question.type === "TRUE_FALSE" ? "TRUE_FALSE" : "MULTIPLE_CHOICE",
+    options,
+    correctOptionIds: correctOption ? [correctOption.id] : []
+  };
+}
+
+function legacyQuizQuestionFromEditor(question: QuizQuestion): InlineQuestion {
+  if (question.type === "ESSAY") {
+    return { type: "ESSAY", prompt: question.prompt, choices: "", answer: "1", answerText: "", points: String(question.points) };
+  }
+  if (question.type === "SHORT_ANSWER") {
+    const accepted = question.acceptedAnswers.map(value => value.trim()).filter(Boolean);
+    if (!accepted.length) throw new Error(`Add at least one accepted answer for “${question.prompt}”.`);
+    return { type: "SHORT_ANSWER", prompt: question.prompt, choices: "", answer: "1", answerText: accepted[0], points: String(question.points) };
+  }
+  if (question.type === "TRUE_FALSE" || question.type === "SINGLE_CHOICE" || question.type === "MULTIPLE_CHOICE") {
+    const options = question.type === "TRUE_FALSE" ? ["True", "False"] : question.options.map(option => option.label);
+    const answerIndex = options.findIndex((_, index) => question.correctOptionIds.includes(question.options[index]?.id ?? ""));
+    return {
+      type: question.type === "TRUE_FALSE" ? "TRUE_FALSE" : "MULTIPLE_CHOICE",
+      prompt: question.prompt,
+      choices: options.join("\\n"),
+      answer: String(Math.max(1, answerIndex + 1)),
+      answerText: "",
+      points: String(question.points)
+    };
+  }
+  throw new Error(`The legacy quiz format cannot store the “${question.type}” question type. Convert this quiz to a new LMS Quiz to use that question type.`);
+}
+
+function legacyQuizSettings(activity?: Activity): QuizSettings {
+  return {
+    ...DEFAULT_QUIZ_SETTINGS,
+    timeLimitSeconds: activity?.timeLimitMinutes ? activity.timeLimitMinutes * 60 : null,
+    maxAttempts: activity?.attemptsAllowed ?? 1
+  };
+}
+
 
 async function request(url: string, body?: unknown, signal?: AbortSignal) {
   const response = await fetch(url, { signal, cache: "no-store", ...(body ? {
@@ -383,7 +434,7 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
 
   function edit(activity?: Activity, kind = baseDraft.kind) {
     setChoosing(false);
-    setQuizStudioOpen(!activity && kind === "QUIZ");
+    setQuizStudioOpen((activity?.kind ?? kind) === "QUIZ");
     setLessonStudioOpen(!activity && kind === "LESSON");
     setAssignmentStudioOpen((activity?.kind ?? kind) === "ASSIGNMENT");
     setResourceStudioOpen((activity?.kind ?? kind) === "RESOURCE");
@@ -595,6 +646,52 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
       if (publish) {
         try { await onRecordChange(); }
         catch { setFailure("The LMS learning item was saved, but the gradebook view needs to be refreshed."); }
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function persistLegacyQuizStudio(questions: QuizQuestion[], settings: QuizSettings, publish: boolean) {
+    if (!editing) throw new Error("The existing legacy quiz could not be identified.");
+    const inlineQuestions = questions.map(legacyQuizQuestionFromEditor);
+    setBusy(true);
+    setFailure("");
+    setMessage("");
+    try {
+      const saved = await request(teacherPath, {
+        action: "draft",
+        subjectId,
+        activityId: editing,
+        kind: "QUIZ",
+        title: draft.title.trim(),
+        instructions: draft.instructions,
+        topic: draft.topic,
+        practice: draft.practice,
+        categoryId: draft.practice ? null : draft.categoryId || null,
+        dueAt: draft.due ? new Date(`${draft.due}:00+08:00`).toISOString() : null,
+        maxScore: inlineQuestions.reduce((sum, question) => sum + Number(question.points), 0),
+        itemWeight: draft.practice || !draft.itemWeight ? null : Number(draft.itemWeight),
+        materialUrl: null,
+        attachments: [],
+        availableAt: draft.opens ? new Date(`${draft.opens}:00+08:00`).toISOString() : null,
+        questionIds: [],
+        inlineQuestions,
+        timeLimitMinutes: settings.timeLimitSeconds ? Math.ceil(settings.timeLimitSeconds / 60) : null,
+        attemptsAllowed: settings.maxAttempts,
+        gradingMethod: draft.gradingMethod,
+        releaseGrade: draft.releaseGrade,
+        releaseAnswers: draft.releaseAnswers
+      });
+      const savedId = saved.activity?.id as string | undefined;
+      if (!savedId) throw new Error("The quiz draft was saved without an activity ID.");
+      setEditing(savedId);
+      if (publish) await request(teacherPath, { action: "open", subjectId, activityId: savedId });
+      setRevision(current => current + 1);
+      setMessage(publish ? "Legacy quiz updated and republished." : "Legacy quiz draft saved.");
+      if (publish) {
+        try { await onRecordChange(); }
+        catch { setFailure("The quiz was saved, but refresh Record Scores to see its updated assessment entry."); }
       }
     } finally {
       setBusy(false);
@@ -857,17 +954,23 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
         title={failure ? "Learning action could not be completed" : "Learning updated"}
         message={failure || message} onClose={() => { setFailure(""); setMessage(""); }} />
       {draft.kind === "QUIZ" && <QuizBuilderWorkspace
-        key={editingLms?.id ?? "new-quiz"}
+        key={editingLms?.id ?? editing ?? "new-quiz"}
         title={draft.title}
         onTitleChange={title => setDraft(current => ({ ...current, title }))}
-        initialQuestions={editingLms?.quiz?.questions.map(persistedQuizQuestion)}
-        initialSettings={editingLms?.quiz ? persistedQuizSettings(editingLms.quiz) : DEFAULT_QUIZ_SETTINGS}
-        isEditing={Boolean(editingLms)}
+        initialQuestions={editingLms?.quiz?.questions.map(persistedQuizQuestion) ??
+          (editing ? activities.find(item => item.id === editing)?.questions?.map(legacyQuizQuestionToEditor) : undefined)}
+        initialSettings={editingLms?.quiz ? persistedQuizSettings(editingLms.quiz) :
+          editing ? legacyQuizSettings(activities.find(item => item.id === editing)) : DEFAULT_QUIZ_SETTINGS}
+        isEditing={Boolean(editingLms || editing)}
         initialPreview={lmsPreviewOnly}
         previewOnly={lmsPreviewOnly}
         onClose={closeStudio}
         onSave={async ({ questions, settings, publish }) => {
           if (!draft.title.trim()) throw new Error("Enter a quiz title before saving.");
+          if (editing && !editingLms) {
+            await persistLegacyQuizStudio(questions, settings, publish);
+            return;
+          }
           await persistLmsStudio({
             type: "QUIZ",
             title: draft.title,
@@ -883,7 +986,53 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
             quiz: { questions, settings }
           }, publish);
         }}
-      />}
+      />
+      {editing && !editingLms && <section className="border rounded p-3 d-grid gap-3">
+        <div><h3 className="h6 mb-1">Assessment and availability</h3><p className="small text-secondary mb-0">These settings remain linked to the same Record Scores item when this quiz is saved or republished.</p></div>
+        <label className="form-check">
+          <input type="checkbox" className="form-check-input me-2" checked={draft.practice}
+            disabled={disabled || busy}
+            onChange={event => setDraft(current => ({ ...current, practice: event.target.checked }))}/>
+          Practice only (do not include in Record Scores)
+        </label>
+        {!draft.practice && <>
+          <label>Record Scores in
+            <select className="form-select" value={draft.categoryId} disabled={disabled || busy}
+              onChange={event => setDraft(current => ({ ...current, categoryId: event.target.value }))}>
+              <option value="">Choose an assessment category</option>
+              {categories.map(category => <option key={category.id} value={category.id}>{category.label}</option>)}
+            </select>
+          </label>
+          <label>Item weight (%)
+            <input className="form-control" type="number" min="0.01" max="100" step="0.01" value={draft.itemWeight}
+              disabled={disabled || busy} onChange={event => setDraft(current => ({ ...current, itemWeight: event.target.value }))}/>
+          </label>
+        </>}
+        <div className="row g-2">
+          <div className="col-md-6"><label>Opens (Manila time)
+            <input type="datetime-local" className="form-control" value={draft.opens} disabled={disabled || busy}
+              onChange={event => setDraft(current => ({ ...current, opens: event.target.value }))}/>
+          </label></div>
+          <div className="col-md-6"><label>Deadline (Manila time)
+            <input type="datetime-local" className="form-control" value={draft.due} disabled={disabled || busy}
+              onChange={event => setDraft(current => ({ ...current, due: event.target.value }))}/>
+          </label></div>
+        </div>
+        <div className="row g-2">
+          <div className="col-md-6"><label>Release grade
+            <select className="form-select" value={draft.releaseGrade ? "YES" : "NO"} disabled={disabled || busy}
+              onChange={event => setDraft(current => ({ ...current, releaseGrade: event.target.value === "YES" }))}>
+              <option value="YES">Immediately after grading</option><option value="NO">When teacher releases</option>
+            </select>
+          </label></div>
+          <div className="col-md-6"><label>Release answers
+            <select className="form-select" value={draft.releaseAnswers ? "YES" : "NO"} disabled={disabled || busy}
+              onChange={event => setDraft(current => ({ ...current, releaseAnswers: event.target.value === "YES" }))}>
+              <option value="NO">Keep answers hidden</option><option value="YES">Release answer key</option>
+            </select>
+          </label></div>
+        </div>
+      </section>}
       {draft.kind === "LESSON" && <LessonEditorWorkspace
         key={editingLms?.id ?? "new-lesson"}
         classId={subjectId}
