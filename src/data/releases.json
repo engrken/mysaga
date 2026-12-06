@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.39.0-beta.2",
+    "date": "2026-12-06",
+    "kind": "fix",
+    "deploymentBuildId": null,
+    "changes": [
+      "Corrected the Live Quiz teaser release-scope regression assertion to match the plural migration wording in its documentation, allowing the Production build validation to complete."
+    ]
+  },
+  {
     "version": "0.39.0-beta.1",
     "date": "2026-12-06",
     "kind": "feature",
