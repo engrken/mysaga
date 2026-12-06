@@ -68,5 +68,7 @@ export default async function TermsOfServicePage({ searchParams }: { searchParam
 
     <div className="privacy-footer legal-footer">These Terms are a service agreement template for SAGA Portal. A participating school may need to adopt or supplement them for its own use. The Privacy Notice remains a separate document.</div>
     <div className="mt-4 legal-actions"><Link className="btn btn-primary" href="/register">Create an account</Link></div>
-  </article></main>;
+      </article>
+    </main>
+  );
 }
