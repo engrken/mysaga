@@ -12,6 +12,7 @@ on:
       - "src/lib/google-chat.ts"
       - "src/lib/class-chat-access.ts"
       - "src/components/ClassChatsHub.tsx"
+      - "src/components/GoogleChatClassInbox.tsx"
       - "src/components/GoogleChatMessages.tsx"
       - "src/components/GoogleChatControls.tsx"
       - "src/components/DemoClassChats.tsx"
