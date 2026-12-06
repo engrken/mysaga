@@ -3347,7 +3347,7 @@ body:has(.portal-layout[data-bs-theme="dark"]) .saga-feedback-secondary:hover{ba
 .class-chat-space-list{min-height:0;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;padding:0 0 8px}
 .class-chat-space{position:relative;width:100%;min-width:0;text-align:left;border:0;border-left:4px solid transparent;background:transparent;padding:12px 14px 12px 13px;color:var(--bs-body-color,#293950);transition:background .15s,border-color .15s}
 .class-chat-space:hover{background:var(--bs-secondary-bg,#edf1f7)}
-.class-chat-space.active{border-left-color:#2563eb;background:var(--bs-primary-bg-subtle,#eaf1ff)}
+.class-chat-space.active{border-left:4px solid #2563eb;background:var(--bs-primary-bg-subtle,#eaf1ff)}
 .class-chat-space-main{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:4px}
 .class-chat-space-code{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.64rem;font-weight:800;letter-spacing:.025em;color:var(--bs-primary-text-emphasis,#315ca9)}
 .class-chat-space-time{flex:none;font-size:.6rem;color:var(--bs-secondary-color,#98a2b1)}
