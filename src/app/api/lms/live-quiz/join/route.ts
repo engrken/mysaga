@@ -44,16 +44,15 @@ export async function POST(request: Request) {
   }
 
   const joinCodeHash = digestLiveQuizJoinCode(parsed.data.joinCode, secret);
-  const networkThrottle = await checkAuthThrottle(request, "live-quiz-join-network:" + joinCodeHash, 6);
-  const identityThrottle = await checkAuthThrottle(
-    request,
-    "live-quiz-join-identity:" + joinCodeHash,
-    20,
-    undefined,
-    "identity"
-  );
+  const [networkThrottle, identityThrottle] = await Promise.all([
+    // This key is intentionally independent of the PIN digest so changing guesses
+    // cannot reset the per-network attempt counter. Allow classroom join bursts.
+    checkAuthThrottle(request, "live-quiz-join:network", 300, 60_000),
+    // Authenticated accounts have a separate cross-network guessing limit.
+    checkAuthThrottle(request, "live-quiz-join:student:" + student.id, 10, 15 * 60_000, "identity")
+  ]);
   if (!networkThrottle.allowed || !identityThrottle.allowed) {
-    return error("Too many PIN attempts. Wait 15 minutes before trying again.", 429);
+    return error("Too many PIN attempts. Wait before trying again.", 429);
   }
 
   try {
