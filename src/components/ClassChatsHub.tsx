@@ -257,7 +257,7 @@ function LiveClassChatsHub({ role, academicYear, term, periodReady }: { role: "T
         <h2>Class Chats</h2>
         <p className="muted">A shared conversation space for your classes in {term} · {academicYear}.</p>
       </div>
-      <span className="class-chat-period-pill">{classes.length} class space{classes.length === 1 ? "" : "s"}</span>
+      <span className="class-chat-period-pill">{classes.length} class{classes.length === 1 ? "" : "es"}</span>
     </div>
 
     {(loading || !periodReady) && <div className="inline-empty" role="status"><span className="spinner-border spinner-border-sm me-2" aria-hidden="true"/>Loading your class conversations…</div>}
@@ -275,7 +275,7 @@ function LiveClassChatsHub({ role, academicYear, term, periodReady }: { role: "T
       <aside className="class-chat-sidebar" aria-label="Class conversations">
         <div className="class-chat-sidebar-top">
           <div className="class-chat-sidebar-title">
-            <div><span className="eyebrow">YOUR WORKSPACE</span><h3>Class spaces</h3></div>
+            <div><span className="eyebrow">YOUR WORKSPACE</span><h3>Class conversations</h3></div>
             <span className="class-chat-count">{classes.length}</span>
           </div>
           <label className="class-chat-search">
