@@ -45,7 +45,7 @@ export async function GET(
   const throttle = await checkAuthThrottle(
     request,
     "live-quiz-events:" + actorId,
-    180,
+    1800,
     undefined,
     "identity"
   );
@@ -104,21 +104,34 @@ export async function GET(
 
     if (after > session.eventSequence) return error("The event cursor is ahead of the current session.", 409);
 
-    const events = await prisma.lmsLiveQuizEvent.findMany({
-      where: {
-        sessionId: session.id,
-        sequence: { gt: after }
-      },
-      orderBy: { sequence: "asc" },
-      take: limit,
-      select: {
-        id: true,
-        sequence: true,
-        eventType: true,
-        payload: true,
-        createdAt: true
-      }
-    });
+    const presenceCutoff = new Date(Date.now() - 45_000);
+    const [events, participantCount, connectedParticipantCount] = await Promise.all([
+      prisma.lmsLiveQuizEvent.findMany({
+        where: {
+          sessionId: session.id,
+          sequence: { gt: after }
+        },
+        orderBy: { sequence: "asc" },
+        take: limit,
+        select: {
+          id: true,
+          sequence: true,
+          eventType: true,
+          payload: true,
+          createdAt: true
+        }
+      }),
+      prisma.lmsLiveQuizParticipant.count({
+        where: { sessionId: session.id, status: { not: "LEFT" } }
+      }),
+      prisma.lmsLiveQuizParticipant.count({
+        where: {
+          sessionId: session.id,
+          status: "CONNECTED",
+          lastSeenAt: { gte: presenceCutoff }
+        }
+      })
+    ]);
     const lastSequence = events.length ? events[events.length - 1].sequence : after;
 
     return reply({
@@ -126,7 +139,9 @@ export async function GET(
         id: session.id,
         status: session.status,
         currentQuestionIndex: session.currentQuestionIndex,
-        eventSequence: session.eventSequence
+        eventSequence: session.eventSequence,
+        participantCount,
+        connectedParticipantCount
       },
       events: events.map(event => ({
         eventId: event.id,
