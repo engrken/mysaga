@@ -36,4 +36,7 @@ test("Class Chat attachment type falls back to known file extensions when browse
   assert.equal(resolveClassChatMimeType("project.docx", ""), "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
   assert.equal(resolveClassChatMimeType("unknown.bin", "application/octet-stream"), null);
   assert.equal(resolveClassChatMimeType("report.csv", "text/html"), null);
+  assert.equal(resolveClassChatMimeType("malware.exe", "application/pdf"), null);
+  assert.equal(resolveClassChatMimeType("malware.exe", "application/octet-stream"), null);
+  assert.equal(resolveClassChatMimeType("renamed.exe", "application/pdf"), null);
 });
