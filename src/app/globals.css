@@ -4776,8 +4776,16 @@ body:has(.portal-layout[data-bs-theme="dark"]) .saga-feedback-secondary:hover{ba
   height:7px;
   flex:none;
   border-radius:50%;
+  background:#d49a39;
+  box-shadow:0 0 0 3px rgba(212,154,57,.12);
+}
+.google-chat-live-indicator.is-live{
   background:#21a36c;
   box-shadow:0 0 0 3px rgba(33,163,108,.12);
+}
+.google-chat-live-indicator.is-reconnecting{
+  background:#d49a39;
+  box-shadow:0 0 0 3px rgba(212,154,57,.12);
 }
 .google-chat-inbox-error{
   margin:8px 12px;
