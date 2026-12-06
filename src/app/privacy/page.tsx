@@ -140,7 +140,7 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
             processes the verified email addresses of students enrolled in the linked
             class and the Google membership identifiers and statuses needed to track
             invitations and removals. When the teacher separately authorizes
-            <code>chat.messages.readonly</code>, SAGA also accesses the content,
+            <code>https://www.googleapis.com/auth/chat.messages.readonly</code>, SAGA also accesses the content,
             timestamps, sender metadata, and linked-Space details returned for the
             messages requested for the class workspace display.
           </li>
@@ -211,7 +211,7 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
             announcement written and submitted by the teacher to the linked Space.
           </li>
           <li>
-            <strong><code>chat.messages.readonly</code>:</strong> read the messages
+            <strong><code>https://www.googleapis.com/auth/chat.messages.readonly</code>:</strong> read the messages
             in the class Space linked to the SAGA class, solely to display past class
             messages, teacher announcements, and active discussions in the embedded
             class workspace. This permission is read-only and does not authorize SAGA
@@ -367,7 +367,7 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
         <p>
           <strong>Google API Services User Data Policy.</strong> SAGA Portal&apos;s use and
           transfer of information received from Google APIs to any other app will adhere
-          to the{" "}
+          to{" "}
           <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noreferrer">
             Google API Services User Data Policy
           </a>
