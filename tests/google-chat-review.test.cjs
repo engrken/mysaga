@@ -9,10 +9,10 @@ const requestedChatScopes = [
   "https://www.googleapis.com/auth/chat.spaces.readonly",
   "https://www.googleapis.com/auth/chat.spaces.create",
   "https://www.googleapis.com/auth/chat.memberships",
-  "https://www.googleapis.com/auth/chat.messages.create"
+  "https://www.googleapis.com/auth/chat.messages"
 ];
 
-test("OAuth requests the four reviewed Chat scopes and the expected identity scope", () => {
+test("OAuth requests the complete reviewed Chat message scope and expected identity scope", () => {
   const source = read("src/lib/google-chat.ts");
   const scopesBlock = source.match(/const GOOGLE_SCOPES = \[([\s\S]*?)\];/);
   assert.ok(scopesBlock, "Google Chat scope list must be declared in one place.");
@@ -55,7 +55,7 @@ test("chat.memberships adds verified class members and removes tracked members o
   assert.match(read("src/components/ClassChatsHub.tsx"), /GoogleChatControls key=\{activeClass\.subjectId\}/);
 });
 
-test("chat.messages.create posts teacher-authored announcements", () => {
+test("chat.messages supports teacher-authored Google Chat text announcements", () => {
   const route = read("src/app/api/teacher/google-chat/subjects/[subjectId]/announcements/route.ts");
   const controls = read("src/components/GoogleChatControls.tsx");
   assert.match(route, /\/messages/);
@@ -71,12 +71,13 @@ test("privacy notice and reviewer guide disclose every requested scope purpose",
     assert.ok(privacy.includes(shortName), `Privacy notice must describe ${shortName}.`);
     assert.ok(guide.includes(scope), `Reviewer guide must document ${scope}.`);
   }
-  assert.match(privacy, /chat\.messages\.readonly/);
-  assert.match(privacy, /spaces\.messages\.list/);
-  assert.match(privacy, /The current production Chat integration does not request[\s\S]*does not call the Google Chat API[\s\S]*spaces\.messages\.list/);
-  assert.match(privacy, /When enabled in a future release[\s\S]*separately authorizes the read-only message scope/);
-  assert.match(privacy, /Once that future capability is active,[\s\S]*transiently in transit/);
-  assert.doesNotMatch(read("src/lib/google-chat.ts"), /chat\.messages\.readonly|spaces\.messages\.list/);
+  assert.match(privacy, /chat\\.messages/);
+  assert.match(privacy, /spaces\\.messages\\.list/);
+  assert.match(privacy, /student[\\s\\S]*active, joined member/i);
+  assert.match(privacy, /not be written to SAGA's permanent database/);
+  assert.match(privacy, /does not create or edit card payloads/);
+  assert.match(read("src/lib/google-chat.ts"), /chat\\.messages/);
+  assert.doesNotMatch(read("src/lib/google-chat.ts"), /chat\\.messages\\.readonly|chat\\.messages\\.create/);
   assert.match(privacy, /Google user data,\s+including Google Chat messages and metadata, is never used to train, retrain,/i);
   assert.ok(privacy.includes("SAGA Portal&apos;s use"));
   assert.ok(privacy.includes("transfer of information received from Google APIs to any other app will"));
