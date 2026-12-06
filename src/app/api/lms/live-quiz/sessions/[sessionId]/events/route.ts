@@ -27,7 +27,7 @@ type StreamSessionSnapshot = {
   connectedParticipantCount: number;
 };
 
-async function createEventStreamResponse(
+function createEventStreamResponse(
   request: Request,
   input: {
     sessionId: string;
