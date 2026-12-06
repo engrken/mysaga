@@ -88,16 +88,16 @@ export function createLiveQuizEventStreamResponse(
         controller.enqueue(encoder.encode(value));
       };
       const emitSnapshot = (snapshot: LiveQuizStreamSnapshot) => {
-        emit(`id: ${snapshot.eventSequence}\\ndata: ${JSON.stringify({
+        emit(`id: ${snapshot.eventSequence}\ndata: ${JSON.stringify({
           session: snapshot,
           serverNow: new Date().toISOString()
-        })}\\n\\n`);
+        })}\n\n`);
         lastHeartbeatAt = Date.now();
       };
 
       const run = async () => {
         try {
-          emit("retry: 2000\\n\\n");
+          emit("retry: 2000\n\n");
           const presenceCutoff = () => new Date(Date.now() - 45_000);
           const [participantCount, connectedParticipantCount] = await Promise.all([
             input.store.countParticipants(input.sessionId),
@@ -153,14 +153,14 @@ export function createLiveQuizEventStreamResponse(
               emitSnapshot(nextSnapshot);
               lastSnapshot = nextSnapshot;
             } else if (Date.now() - lastHeartbeatAt >= timing.heartbeatMs) {
-              emit(": keep-alive\\n\\n");
+              emit(": keep-alive\n\n");
               lastHeartbeatAt = Date.now();
             }
 
             if (TERMINAL_STATUSES.has(nextSnapshot.status)) break;
           }
         } catch {
-          emit(": stream-reconnect\\n\\n");
+          emit(": stream-reconnect\n\n");
         } finally {
           if (!cancelled) {
             try { controller.close(); } catch {}

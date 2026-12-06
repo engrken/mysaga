@@ -91,10 +91,10 @@ async function readSseSnapshot(reader, expectedSequence) {
     const { done, value } = await reader.read();
     assert.equal(done, false, `SSE stream closed before sequence ${expectedSequence} arrived.`);
     buffer += decoder.decode(value, { stream: true });
-    for (const block of buffer.split(/\\r?\\n\\r?\\n/)) {
-      const idLine = block.split(/\\r?\\n/).find(line => line.startsWith("id: "));
+    for (const block of buffer.split(/\r?\n\r?\n/)) {
+      const idLine = block.split(/\r?\n/).find(line => line.startsWith("id: "));
       if (idLine !== `id: ${expectedSequence}`) continue;
-      const dataLine = block.split(/\\r?\\n/).find(line => line.startsWith("data: "));
+      const dataLine = block.split(/\r?\n/).find(line => line.startsWith("data: "));
       assert.ok(dataLine, "SSE snapshot must contain a data line.");
       return JSON.parse(dataLine.slice(6));
     }
@@ -459,7 +459,7 @@ test("Live Quiz PostgreSQL multi-device, tenant, idempotency, and concurrency in
           }
         });
         assert.equal(response.status, 200);
-        assert.match(response.headers.get("content-type") ?? "", /text\\/event-stream/);
+        assert.match(response.headers.get("content-type") ?? "", /text\/event-stream/);
         return response.body.getReader();
       });
 
@@ -510,6 +510,11 @@ test("Live Quiz PostgreSQL multi-device, tenant, idempotency, and concurrency in
       const reconnectReader = reconnectResponse.body.getReader();
       const reconnectSnapshot = await readSseSnapshot(reconnectReader, 45);
       assert.equal(reconnectSnapshot.session.eventSequence, 45);
+      const replayAfterReconnect = await pool.query(
+        'SELECT "sequence", "eventType" FROM "LmsLiveQuizEvent" WHERE "sessionId" = $1 AND "sequence" > $2 ORDER BY "sequence"',
+        [sessionA, 44]
+      );
+      assert.deepEqual(replayAfterReconnect.rows, [{ sequence: 45, eventType: "LEADERBOARD_UPDATED" }]);
       await reconnectReader.cancel();
     });
   } finally {
