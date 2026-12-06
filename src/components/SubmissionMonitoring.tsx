@@ -182,13 +182,14 @@ export function SubmissionMonitoring({
         </h2>
         <p className="small text-secondary mb-0">
           {mode === "compact"
-            ? "Latest student work across your classes. Select an entry to review the exact submission."
+            ? `Latest student work for ${term || "all terms"} · ${academicYear || "all school years"}. Select an entry to review the exact submission.`
             : "Review assignment submissions and quiz attempts across your classes and academic periods."}
         </p>
       </div>
       {mode === "compact" && <a className="btn btn-sm btn-outline-primary" href={viewAllHref}>View all submissions</a>}
     </div>
 
+    {mode === "all" && <>
     <div className="row g-2 mb-3" aria-label="Submission filters">
       <div className="col-12 col-md-3">
         <label className="form-label small mb-1" htmlFor={`submission-filter-class-${mode}`}>Class</label>
@@ -231,6 +232,7 @@ export function SubmissionMonitoring({
         </select>
       </div>
     </div>
+    </>}
 
     {failure && <div className="alert alert-danger py-2" role="alert">{failure}</div>}
     {loading ? <p className="text-secondary mb-0" role="status">Loading submissions…</p>

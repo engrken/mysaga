@@ -5,7 +5,7 @@ import Portal from "@/components/Portal";
 import GoogleSignInBanner from "@/components/GoogleSignInBanner";
 import { classWorkspaceHref, parseClassWorkspaceQuery } from "@/lib/class-navigation";
 
-type PageName = "overview" | "classes" | "profile" | "simulator" | "chats" | "announcements" | "submissions";
+type PageName = "overview" | "classes" | "profile" | "simulator" | "chats" | "announcements" | "submissions" | "my-submissions";
 type RouteProps = { params: Promise<{ schoolId: string; page: string }>; searchParams: Promise<{
   class?: string | string[]; section?: string | string[]; student?: string | string[];
   attendanceToday?: string | string[]; activityId?: string | string[]; submissionId?: string | string[];
@@ -21,8 +21,9 @@ export default async function SchoolPage({ params, searchParams }: RouteProps) {
   if (!user) redirect(`/login?schoolId=${encodeURIComponent(school.id)}`);
   if (user.schoolId !== school.id) redirect(`/${encodeURIComponent(user.school.slug)}/overview`);
   if (schoolId !== user.school.slug) redirect(`/${encodeURIComponent(user.school.slug)}/overview`);
-  if (page !== "overview" && page !== "classes" && page !== "profile" && page !== "simulator" && page !== "chats" && page !== "announcements" && page !== "submissions") notFound();
+  if (page !== "overview" && page !== "classes" && page !== "profile" && page !== "simulator" && page !== "chats" && page !== "announcements" && page !== "submissions" && page !== "my-submissions") notFound();
   if ((page === "classes" || page === "submissions") && user.role !== "TEACHER") redirect(`/${encodeURIComponent(user.school.slug)}/overview`);
+  if (page === "my-submissions" && user.role !== "STUDENT") redirect(`/${encodeURIComponent(user.school.slug)}/overview`);
   if (page === "simulator" && user.role !== "STUDENT") redirect(`/${encodeURIComponent(user.school.slug)}/overview`);
   if (page === "announcements" && user.role !== "STUDENT") redirect(`/${encodeURIComponent(user.school.slug)}/overview`);
   const query = await searchParams;

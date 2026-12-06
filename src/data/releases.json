@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.38.0-beta.9",
+    "date": "2026-12-06",
+    "kind": "feature",
+    "deploymentBuildId": null,
+    "changes": [
+      "Aligned teacher Recent Submissions with the teacher's own Overview academic-period selection and removed duplicate period filters from the compact feed.",
+      "Added a student Recent Submissions feed and a paginated My Submissions history covering assignment submissions, legacy quizzes, and LMS quiz attempts.",
+      "Kept academic-year and semester preferences personal to each account while synchronizing those preferences across that user's workspace."
+    ]
+  },
+  {
     "version": "0.38.0-beta.8",
     "date": "2026-12-06",
     "kind": "improvement",

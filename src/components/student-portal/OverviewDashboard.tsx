@@ -8,11 +8,15 @@ import DraggableGlassModule from "./DraggableGlassModule";
 import PortalCustomizer from "./PortalCustomizer";
 import ClassInsightsPanel, { scheduleLabel } from "./ClassInsightsPanel";
 import { useStudentAccentBridge } from "./useStudentAccentBridge";
+import StudentSubmissionMonitoring from "./StudentSubmissionMonitoring";
 
 type ChecklistItem = { title: string; detail: string; state: "done" | "pending" | "attention" };
 
 export default function OverviewDashboard({
   fullName,
+  schoolSlug,
+  academicYear,
+  term,
   grades,
   attendanceWarnings,
   preferences,
@@ -24,6 +28,9 @@ export default function OverviewDashboard({
   demoMode = false
 }: {
   fullName: string;
+  schoolSlug: string;
+  academicYear: string;
+  term: string;
   grades: StudentGradeSummary[];
   attendanceWarnings: StudentGradeSummary[];
   preferences: StudentPortalPreferences;
@@ -99,7 +106,7 @@ export default function OverviewDashboard({
   return <div className="student-spatial-dashboard" data-student-glass-theme={preferences.theme} data-student-wallpaper={preferences.wallpaper} data-student-layout={activeLayoutMode} style={{ "--student-accent": accentColor, "--student-panel-z": panelFront ? 48 : 42 } as CSSProperties}>
     <div className="student-spatial-heading">
       <div><span className="student-spatial-eyebrow">YOUR LEARNING SPACE</span><h2>Good day, {fullName.split(" ")[0]}.</h2><p>Your academic overview, course progress, and class updates in one place.</p></div>
-      <span className="student-spatial-period">{grades[0]?.term || "Current term"} · {grades[0]?.academicYear || "Academic records"}</span>
+      <span className="student-spatial-period">{term} · {academicYear}</span>
     </div>
 
     {preferences.modules.metrics && <DraggableGlassModule
@@ -145,6 +152,14 @@ export default function OverviewDashboard({
       <b>Your overview is empty.</b>{" "}
       <button type="button" className="student-customizer-text-button" onClick={() => onPreferencesChange({ ...preferences, modules: { metrics: true, insights: true, courses: true } })}>Show all modules</button>
     </section>}
+
+    <StudentSubmissionMonitoring
+      key={`student-recent-submissions-${academicYear}-${term}`}
+      schoolSlug={schoolSlug}
+      academicYear={academicYear}
+      term={term}
+      mode="compact"
+    />
 
     <div id="student-appearance-window-host" className="student-appearance-window-host">
     <DraggableGlassWindow

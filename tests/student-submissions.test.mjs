@@ -1,0 +1,58 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import test from "node:test";
+
+const root = path.resolve(import.meta.dirname, "..");
+const read = relative => fs.readFileSync(path.join(root, relative), "utf8");
+
+test("student submissions endpoint is authenticated and limited to the student's own enrolled classes", () => {
+  const route = read("src/app/api/student/submission-monitoring/route.ts");
+  assert.match(route, /requireRole\("STUDENT"\)/);
+  assert.match(route, /activityEnrollmentIdentity\(student\)/);
+  assert.match(route, /subject: \{ schoolId: student\.schoolId \}/);
+  assert.match(route, /prisma\.activitySubmission\.findMany/);
+  assert.match(route, /prisma\.quizAttempt\.findMany/);
+  assert.match(route, /prisma\.lmsQuizAttempt\.findMany/);
+  assert.match(route, /studentId: student\.id/);
+  assert.match(route, /deriveSubmissionStatus/);
+  assert.match(route, /offline: false/);
+  assert.match(route, /Cache-Control/);
+});
+
+test("student dashboard has period-filtered recent submissions and a full paginated history", () => {
+  const dashboard = read("src/components/student-portal/OverviewDashboard.tsx");
+  const component = read("src/components/student-portal/StudentSubmissionMonitoring.tsx");
+  const portal = read("src/components/Portal.tsx");
+  const route = read("src/app/[schoolId]/[page]/page.tsx");
+  assert.match(dashboard, /StudentSubmissionMonitoring/);
+  assert.match(dashboard, /schoolSlug/);
+  assert.match(dashboard, /academicYear/);
+  assert.match(dashboard, /term/);
+  assert.match(component, /My recent submissions/);
+  assert.match(component, /View all submissions/);
+  assert.match(component, /Load more/);
+  assert.match(component, /Awaiting review/);
+  assert.match(component, /Resubmitted/);
+  assert.match(portal, /my-submissions/);
+  assert.match(portal, /student-recent-submissions-\$\{academicYear\}-\$\{term\}/);
+  assert.match(route, /page === "my-submissions"/);
+});
+
+test("teacher recent submissions use Overview's selected period and reserve local filters for View All", () => {
+  const portal = read("src/components/Portal.tsx");
+  const component = read("src/components/SubmissionMonitoring.tsx");
+  assert.match(portal, /teacher-recent-submissions-\$\{academicYear\}-\$\{activeTerm\}/);
+  assert.match(portal, /initialAcademicYear=\{academicYear\} initialTerm=\{activeTerm\}/);
+  assert.match(component, /mode === "all" &&/);
+  assert.match(component, /Latest student work for/);
+});
+
+test("academic-period preference stays personal but is reused across the same user's portal workspace", () => {
+  const portal = read("src/components/Portal.tsx");
+  assert.match(portal, /saga-academic-period:\$\{user\.id\}/);
+  assert.match(portal, /academicPeriodReady/);
+  assert.match(portal, /calendarSystem/);
+  assert.doesNotMatch(portal, /api\("\/api\/academic-period"/);
+  assert.doesNotMatch(portal, /schoolActiveAcademicYear/);
+});
