@@ -146,6 +146,8 @@ function LiveClassChatsHub({ role, academicYear, term, periodReady }: { role: "T
   useEffect(() => {
     if (!periodReady) return;
     const controller = new AbortController();
+    // This effect starts an abortable request; the loader updates request state and handles its async result.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     void loadClassesForEffect(controller.signal);
     return () => controller.abort();
   }, [loadClassesForEffect, periodReady]);
@@ -153,6 +155,8 @@ function LiveClassChatsHub({ role, academicYear, term, periodReady }: { role: "T
   useEffect(() => {
     if (!activeSubjectId || !periodReady) return;
     const controller = new AbortController();
+    // This effect starts an abortable request for the selected class; the loader owns its async state updates.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     void loadThreadForEffect(activeSubjectId, controller.signal);
     return () => controller.abort();
   }, [activeSubjectId, periodReady, loadThreadForEffect]);
