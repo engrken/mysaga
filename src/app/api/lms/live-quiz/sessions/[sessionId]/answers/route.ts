@@ -274,21 +274,13 @@ export async function POST(
         }
       });
 
-      const acceptedCount = accepted
-        ? await tx.lmsLiveQuizAnswer.count({
-            where: {
-              sessionId: session.id,
-              questionKey: question.id,
-              status: { in: ["ACCEPTED", "ACCEPTED_GRACE"] }
-            }
-          })
-        : await tx.lmsLiveQuizAnswer.count({
-            where: {
-              sessionId: session.id,
-              questionKey: question.id,
-              status: { in: ["ACCEPTED", "ACCEPTED_GRACE"] }
-            }
-          });
+      const acceptedCount = await tx.lmsLiveQuizAnswer.count({
+        where: {
+          sessionId: session.id,
+          questionKey: question.id,
+          status: { in: ["ACCEPTED", "ACCEPTED_GRACE"] }
+        }
+      });
 
       const eventSequence = session.eventSequence + 1;
       await tx.lmsLiveQuizSession.update({
