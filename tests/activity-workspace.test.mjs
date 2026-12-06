@@ -149,6 +149,17 @@ test("students may edit or resubmit assignments past the due date until the teac
 
 
 
+test("assessed-student deletion counts use real gradebook marks and exclude PENDING and EXCUSED placeholders", () => {
+  for (const source of [teacherApi, lmsApi]) {
+    assert.ok(source.includes('remark: { in: ["PRESENT", "LATE", "ABSENT", "DID_NOT_SUBMIT"] }'));
+    assert.ok(source.includes('remark: { not: "EXCUSED" }'));
+    assert.ok(!source.includes("remark: { not: null }"));
+  }
+  assert.ok(teacherApi.includes("prisma.score.groupBy"));
+  assert.ok(teacherApi.includes("tx.score.count"));
+  assert.ok(lmsApi.includes("tx.score.count"));
+});
+
 test("teachers can move published Learning Items to Draft and cannot delete items with student assessment history", () => {
   assert.ok(activityListItem.includes(">Move to Draft</button>"));
   assert.ok(activityListItem.includes("removeDisabledReason"));

@@ -258,7 +258,11 @@ export async function GET(request: Request) {
     by: ["assessmentId"],
     where: {
       assessmentId: { in: assessmentIds },
-      OR: [{ points: { not: null } }, { remark: { not: null } }]
+      OR: [
+  { points: { not: null }, remark: null },
+  { points: { not: null }, remark: { not: "EXCUSED" } },
+  { remark: { in: ["PRESENT", "LATE", "ABSENT", "DID_NOT_SUBMIT"] } }
+]
     },
     _count: { _all: true }
   }) : [];
@@ -668,7 +672,11 @@ export async function DELETE(request: Request) {
       ? await tx.score.count({
           where: {
             assessmentId: activity.assessmentId,
-            OR: [{ points: { not: null } }, { remark: { not: null } }]
+            OR: [
+  { points: { not: null }, remark: null },
+  { points: { not: null }, remark: { not: "EXCUSED" } },
+  { remark: { in: ["PRESENT", "LATE", "ABSENT", "DID_NOT_SUBMIT"] } }
+]
           }
         })
       : 0;

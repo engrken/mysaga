@@ -298,7 +298,11 @@ export async function GET(_request: Request, context: { params: Promise<{ classI
           } },
           assessment: { select: {
             scores: {
-              where: { OR: [{ points: { not: null } }, { remark: { not: null } }] },
+              where: { OR: [
+  { points: { not: null }, remark: null },
+  { points: { not: null }, remark: { not: "EXCUSED" } },
+  { remark: { in: ["PRESENT", "LATE", "ABSENT", "DID_NOT_SUBMIT"] } }
+] },
               select: { id: true }
             }
           } }
@@ -721,7 +725,11 @@ export async function DELETE(request: Request, context: { params: Promise<{ clas
         ? await tx.score.count({
             where: {
               assessmentId: activity.assessmentId,
-              OR: [{ points: { not: null } }, { remark: { not: null } }]
+              OR: [
+  { points: { not: null }, remark: null },
+  { points: { not: null }, remark: { not: "EXCUSED" } },
+  { remark: { in: ["PRESENT", "LATE", "ABSENT", "DID_NOT_SUBMIT"] } }
+]
             }
           })
         : 0;
