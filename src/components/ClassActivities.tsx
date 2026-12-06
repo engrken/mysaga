@@ -15,6 +15,7 @@ import styles from "./lms/lms-workspace.module.css";
 import type { ActivityStudioDraft } from "@/components/lms/ActivityStudioWorkspace";
 import type { LessonAttachment } from "@/lib/lms-workspace";
 import { LmsStudentActivities } from "@/components/lms/LmsStudentActivities";
+import { LiveQuizTeaser } from "@/components/lms/LiveQuizTeaser";
 import {
   DEFAULT_QUIZ_SETTINGS,
   estimateReadMinutes,
@@ -1218,6 +1219,7 @@ export function TeacherActivities({
           onClick={() => { setFormOpen(false); setChoosing(current => !current); }}>Add learning</button>
       </div>
     </div>
+    <LiveQuizTeaser audience="teacher" />
     {locked && <div className="alert alert-warning d-flex flex-wrap justify-content-between align-items-center gap-2" role="status">
       <div><strong>Learning authoring is locked.</strong> This class&apos;s grade record is {gradeStatusLabel}. To protect submitted grades, new learning items and edits are unavailable until the class returns to Draft.</div>
       <button type="button" className="btn btn-sm btn-outline-dark" onClick={() => setLockNoticeOpen(true)}>How do I unlock it?</button>
