@@ -628,6 +628,7 @@ function LiveClassChatsHub({ role, academicYear, term, periodReady }: { role: "T
             <button type="button" className={chatSource === "google" ? "active" : ""} aria-pressed={chatSource === "google"} onClick={() => setChatSource("google")}>Google Chat Space</button>
           </nav>
           {chatSource === "google" ? <GoogleChatMessages
+            key={activeClass.subjectId}
             subjectId={activeClass.subjectId}
             role={role}
             spaceLinked={Boolean(activeClass.spaceLinked)}
