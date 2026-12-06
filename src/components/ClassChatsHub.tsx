@@ -122,32 +122,40 @@ function LiveClassChatsHub({ role, academicYear, term, periodReady }: { role: "T
     void loadClasses().catch(reason => setError(reason instanceof Error ? reason.message : "Could not refresh your class spaces."));
   }, [loadClasses]);
 
+  const loadClassesForEffect = useCallback(async (signal: AbortSignal) => {
+    try {
+      await loadClasses(signal, true);
+    } catch (reason) {
+      if (!signal.aborted) setError(reason instanceof Error ? reason.message : "Could not load your class conversations.");
+    } finally {
+      if (!signal.aborted) setLoading(false);
+    }
+  }, [loadClasses]);
+
+  const loadThreadForEffect = useCallback(async (subjectId: string, signal: AbortSignal) => {
+    try {
+      await loadThread(subjectId, signal, true);
+      await loadClasses(signal);
+    } catch (reason) {
+      if (!signal.aborted) setError(reason instanceof Error ? reason.message : "Could not load this class conversation.");
+    } finally {
+      if (!signal.aborted) setThreadLoading(false);
+    }
+  }, [loadClasses, loadThread]);
+
   useEffect(() => {
     if (!periodReady) return;
     const controller = new AbortController();
-    loadClasses(controller.signal, true)
-      .catch(reason => {
-        if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : "Could not load your class conversations.");
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setLoading(false);
-      });
+    void loadClassesForEffect(controller.signal);
     return () => controller.abort();
-  }, [loadClasses, periodReady]);
+  }, [loadClassesForEffect, periodReady]);
 
   useEffect(() => {
     if (!activeSubjectId || !periodReady) return;
     const controller = new AbortController();
-    loadThread(activeSubjectId, controller.signal, true)
-      .then(() => loadClasses(controller.signal))
-      .catch(reason => {
-        if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : "Could not load this class conversation.");
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setThreadLoading(false);
-      });
+    void loadThreadForEffect(activeSubjectId, controller.signal);
     return () => controller.abort();
-  }, [activeSubjectId, periodReady, loadClasses, loadThread]);
+  }, [activeSubjectId, periodReady, loadThreadForEffect]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
