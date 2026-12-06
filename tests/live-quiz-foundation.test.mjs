@@ -310,3 +310,44 @@ test("answer timing excludes paused time when calculating active duration after 
   assert.equal(timeline.deadlineAt?.toISOString(), "2026-12-06T10:00:25.000Z");
   assert.equal(timeline.activeElapsedMs, 11_000);
 });
+
+
+test("answers received before early completion or cancellation remain eligible despite transaction ordering", () => {
+  const openedAt = "2026-12-06T10:00:00.000Z";
+  const deadlineAt = "2026-12-06T10:00:30.000Z";
+  const completedEvents = [
+    { eventType: "QUESTION_OPENED", sequence: 1, payload: { questionKey: "q-close", openedAt, deadlineAt } },
+    { eventType: "SESSION_COMPLETED", sequence: 2, payload: { questionKey: "q-close", completedAt: "2026-12-06T10:00:12.000Z" } }
+  ];
+  const beforeComplete = resolveLiveQuizAnswerTimeline({
+    questionKey: "q-close",
+    serverReceivedAt: "2026-12-06T10:00:11.000Z",
+    events: completedEvents
+  });
+  assert.equal(beforeComplete.isOpenAtReceipt, true);
+  const afterComplete = resolveLiveQuizAnswerTimeline({
+    questionKey: "q-close",
+    serverReceivedAt: "2026-12-06T10:00:13.000Z",
+    events: completedEvents
+  });
+  assert.equal(afterComplete.isOpenAtReceipt, false);
+  assert.equal(afterComplete.closedAt?.toISOString(), "2026-12-06T10:00:12.000Z");
+
+  const cancelledEvents = [
+    { eventType: "QUESTION_OPENED", sequence: 1, payload: { questionKey: "q-cancel", openedAt, deadlineAt } },
+    { eventType: "SESSION_CANCELLED", sequence: 2, payload: { questionKey: "q-cancel", cancelledAt: "2026-12-06T10:00:14.000Z" } }
+  ];
+  const beforeCancel = resolveLiveQuizAnswerTimeline({
+    questionKey: "q-cancel",
+    serverReceivedAt: "2026-12-06T10:00:13.000Z",
+    events: cancelledEvents
+  });
+  assert.equal(beforeCancel.isOpenAtReceipt, true);
+  const afterCancel = resolveLiveQuizAnswerTimeline({
+    questionKey: "q-cancel",
+    serverReceivedAt: "2026-12-06T10:00:15.000Z",
+    events: cancelledEvents
+  });
+  assert.equal(afterCancel.isOpenAtReceipt, false);
+  assert.equal(afterCancel.closedAt?.toISOString(), "2026-12-06T10:00:14.000Z");
+});
