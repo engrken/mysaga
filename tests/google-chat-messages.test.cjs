@@ -86,12 +86,58 @@ test("Google Chat card previews are rendered as text and safe HTTPS links only",
   assert.match(component, /read-only/);
 });
 
-test("Class Chats presents separate SAGA and Google Chat feeds", () => {
+test("Google Chat message event API supports automatic created, updated, and deleted changes", () => {
+  const route = read("src/app/api/class-chats/[subjectId]/google-messages/route.ts");
+  assert.match(route, /eventsSince/);
+  assert.match(route, /spaceEvents/);
+  assert.match(route, /startTime/);
+  assert.match(route, /google\.workspace\.chat\.message\.v1\.created/);
+  assert.match(route, /google\.workspace\.chat\.message\.v1\.updated/);
+  assert.match(route, /google\.workspace\.chat\.message\.v1\.deleted/);
+  assert.match(route, /messageBatchCreatedEventData/);
+  assert.match(route, /messageBatchUpdatedEventData/);
+  assert.match(route, /messageBatchDeletedEventData/);
+  assert.match(route, /nextPageToken/);
+  assert.match(route, /checkedAt/);
+  assert.match(route, /28 \* 24 \* 60 \* 60 \* 1000/);
+});
+
+test("Class Chats uses Google Chat as its only conversation source", () => {
   const hub = read("src/components/ClassChatsHub.tsx");
-  assert.match(hub, /SAGA Messages/);
-  assert.match(hub, /Google Chat Space/);
-  assert.match(hub, /<GoogleChatMessages/);
-  assert.match(hub, /chatSource === "google"/);
+  const inbox = read("src/components/GoogleChatClassInbox.tsx");
+  const component = read("src/components/GoogleChatMessages.tsx");
+  const api = read("src/app/api/class-chats/route.ts");
+  assert.match(hub, /GoogleChatClassInbox/);
+  assert.doesNotMatch(hub, /SAGA Messages|class-chat-source-tabs/);
+  assert.match(inbox, /Google Chat Spaces/);
+  assert.match(inbox, /<GoogleChatMessages/);
+  assert.match(component, /eventsSince/);
+  assert.match(component, /pollEvents/);
+  assert.match(component, /window\.setTimeout\(\(\) => void runPoll\(\), 5000\)/);
+  assert.match(component, /document\.visibilityState !== "visible"/);
+  assert.doesNotMatch(component, />Refresh</);
+  assert.doesNotMatch(api, /addChatSummaries|ClassChatMessage|lastMessageSender|unreadCount/);
+});
+
+test("Google Chat thread has separate incoming and outgoing bubbles, grouping, search, and anchored composer", () => {
+  const component = read("src/components/GoogleChatMessages.tsx");
+  const css = read("src/app/globals.css");
+  assert.match(component, /message\.sender\.name === currentGoogleUser/);
+  assert.match(component, /is-incoming/);
+  assert.match(component, /is-outgoing/);
+  assert.match(component, /groupedWith/);
+  assert.match(component, /google-chat-date-divider/);
+  assert.match(component, /google-chat-sender-avatar/);
+  assert.match(component, /google-chat-search-row/);
+  assert.match(component, /google-chat-composer/);
+  assert.match(component, /google-chat-emoji-picker/);
+  assert.match(component, /aria-live="polite"/);
+  assert.match(component, /google-chat-student-composer/);
+  assert.match(component, /Typing indicators and peer read receipts are not exposed/);
+  assert.match(css, /\.google-chat-message-row\.is-incoming/);
+  assert.match(css, /\.google-chat-message-row\.is-outgoing/);
+  assert.match(css, /\.google-chat-composer\{/);
+  assert.match(css, /@media\(max-width:760px\)/);
 });
 
 test("OAuth, Privacy, Terms, and reviewer instructions describe the same messages capability", () => {
