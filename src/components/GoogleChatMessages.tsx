@@ -285,16 +285,16 @@ export default function GoogleChatMessages({ subjectId, role, spaceLinked, space
 
     {role === "STUDENT" && <p className="google-chat-readonly-note">You are viewing the linked Space as an enrolled class member. Use Google Chat to post, edit, delete, or react with your own Google account.</p>}
 
-    {error && <div className="alert alert-danger py-2" role="alert">{error}{error.includes("Reconnect Google Chat") && <button type="button" className="btn btn-link btn-sm ms-2" onClick={() => window.location.assign(`/api/teacher/google-chat/connect?returnTo=${encodeURIComponent(window.location.pathname + window.location.search)}`)}>Reconnect</button>}</div>}
+    {error && <div className="alert alert-danger py-2" role="alert">{error}{role === "TEACHER" && error.includes("Reconnect Google Chat") && <button type="button" className="btn btn-link btn-sm ms-2" onClick={() => window.location.assign(`/api/teacher/google-chat/connect?returnTo=${encodeURIComponent(window.location.pathname + window.location.search)}`)}>Reconnect Google Chat</button>}</div>}
     {notice && <div className="alert alert-success py-2" role="status">{notice}</div>}
 
     <div className="google-chat-feed-list" aria-live="polite" aria-busy={loading}>
       {loading && messages.length === 0 && <div className="google-chat-feed-state">Loading messages from Google Chat…</div>}
-      {!loading && messages.length === 0 && !error && <div className="google-chat-feed-state"><strong>No messages in this Space yet.</strong><span>Start a conversation by sending the first Google Chat message.</span></div>}
+      {!loading && messages.length === 0 && !error && <div className="google-chat-feed-state"><strong>No messages are visible in this Space yet.</strong><span>{role === "TEACHER" ? "Send the first Google Chat text message above." : "New messages will appear here when posted in Google Chat."}</span></div>}
       {messages.map(message => <article className="google-chat-feed-message" key={message.name}>
         <header>
           <div><strong>{message.sender.displayName || "Google Chat member"}</strong><time>{messageDate(message.createTime, message.lastUpdateTime)}</time></div>
-          {message.canManage && role === "TEACHER" && <div className="google-chat-message-actions">
+          {message.canManage && role === "TEACHER" && message.text && <div className="google-chat-message-actions">
             <button type="button" onClick={() => { setEditingName(message.name); setEditDraft(message.text); }} disabled={busy || editingName === message.name}>Edit</button>
             <button type="button" onClick={() => void deleteMessage(message)} disabled={busy}>Delete</button>
           </div>}
