@@ -293,8 +293,8 @@ export default async function TermsOfServicePage({ searchParams }: { searchParam
           Where platform billing is used, invoices and payment entries are
           administrative records maintained by SAGA. A platform administrator
           issues invoices and may manually record that a payment was received or
-          void an invoice, including the payment method and reference. This is not
-          an online payment gateway or automatic card/bank collection feature.
+          void an invoice, including the payment method and reference. This is not an online
+          payment gateway or automatic card/bank collection feature.
           Invoice reminders may be sent to the school’s configured billing contact
           or designated administrator.
         </p>
