@@ -203,7 +203,8 @@ test("Learning Items list and Record Scores disclose the actual assessment categ
   assert.ok(workspace.includes("function learningAssessmentTarget"));
   assert.ok(workspace.includes("Record Scores in"));
   assert.ok(workspace.includes("Assessment target not selected"));
-  assert.ok(workspace.includes('activity.type === "QUIZ" ? " · " + learningAssessmentTarget(activity.categoryId, activity.practice, categories)'));
+  assert.ok(workspace.includes('<span className={styles.activityMetaTag}>{learningAssessmentTarget(activity.categoryId, activity.practice, categories)}</span>'));
+  assert.ok(workspace.includes('description={activity.type === "QUIZ" ? "Quiz" : "Lesson"}'));
   assert.ok(workspace.includes('learningAssessmentTarget(activity.categoryId, activity.practice, categories)'));
   assert.ok(portal.includes("function learningItemRecordMeta(item: Assessment, categories: Category[])"));
   assert.ok(portal.includes("categoryPath(targetCategory, categories)"));
@@ -232,8 +233,10 @@ test("Learning Item list actions are wired and explain grade-state locks; legacy
   assert.ok(activityListItem.includes("onPreview"));
   assert.ok(activityListItem.includes("onClick={onPreview}"));
   assert.ok(activityListItem.includes("onClick={onEdit}"));
-  assert.ok(activityListItem.includes("onClick={onPublish}"));
-  assert.ok(activityListItem.includes("onClick={onRemove}"));
+  assert.ok(activityListItem.includes("onClick={runMenuAction(onPublish)}"));
+  assert.ok(activityListItem.includes("onClick={runMenuAction(onRemove)}"));
+  assert.ok(activityListItem.includes("onClick={runMenuAction(onMoveToDraft)}"));
+  assert.ok(activityListItem.includes("activityOverflow"));
   assert.ok(activityListItem.includes("disabledReason"));
   assert.ok(workspace.includes("disabledReason={actionDisabledReason}"));
   assert.ok(workspace.includes('draft.kind === "QUIZ" && (quizStudioOpen || !editing)'));
