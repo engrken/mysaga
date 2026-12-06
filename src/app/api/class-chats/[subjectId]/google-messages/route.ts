@@ -296,7 +296,7 @@ export async function GET(request: Request, context: Context) {
         message: ReturnType<typeof serializeMessage> | null;
       }> = [];
       for (const event of page.spaceEvents ?? []) {
-        const eventType = event.eventType ?? "";
+        const eventType = (event.eventType ?? "").toLowerCase();
         const type: "created" | "updated" | "deleted" =
           eventType.includes("deleted") ? "deleted" : eventType.includes("updated") ? "updated" : "created";
         const data = type === "created"
