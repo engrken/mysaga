@@ -3,7 +3,7 @@ import type { LiveQuizSessionStatus } from "./contracts";
 const transitions: Record<LiveQuizSessionStatus, readonly LiveQuizSessionStatus[]> = {
   WAITING: ["IN_PROGRESS", "CANCELLED"],
   IN_PROGRESS: ["PAUSED", "COMPLETED", "CANCELLED"],
-  PAUSED: ["IN_PROGRESS", "CANCELLED"],
+  PAUSED: ["IN_PROGRESS", "COMPLETED", "CANCELLED"],
   COMPLETED: [],
   CANCELLED: []
 };
