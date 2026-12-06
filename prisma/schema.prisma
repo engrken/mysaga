@@ -73,6 +73,7 @@ model School {
   privacyContactEmail   String?
   privacyPolicyUrl      String?
   billingEmail          String?
+  studyAiEnabled        Boolean            @default(false)
   isActive              Boolean            @default(true)
   plan                  SchoolPlan         @default(FREE)
   subscriptionStatus    String             @default("ACTIVE")
@@ -93,6 +94,7 @@ model School {
   googleChatSpaces      GoogleChatSpace[]
   googleChatMemberships GoogleChatMembershipSync[]
   announcements         Announcement[]
+  studySets             StudySet[]
 }
 
 model TenantPayment {
@@ -159,6 +161,9 @@ model User {
   announcementReads       AnnouncementRead[] @relation("StudentAnnouncementReads")
   lmsQuizAttempts         LmsQuizAttempt[] @relation("LmsQuizStudent")
   lmsLessonProgress       LmsLessonProgress[] @relation("LmsLessonProgressStudent")
+  studySets               StudySet[]
+  studyProgress           StudyProgress[]
+  studyUsage              StudyUsage[]
 
   @@unique([schoolId, email])
   @@unique([schoolId, studentNumber])
@@ -1039,4 +1044,73 @@ model AnnouncementRead {
 
   @@unique([announcementId, studentId])
   @@index([studentId, readAt])
+}
+
+enum StudySourceType {
+  LESSON
+  NOTES
+  FILE
+  DRIVE
+}
+
+model StudySet {
+  id         String          @id @default(cuid())
+  schoolId   String
+  studentId  String
+  lessonId   String?
+  title      String          @db.VarChar(160)
+  sourceType StudySourceType
+  sourceHash String          @db.VarChar(64)
+  createdAt  DateTime        @default(now())
+  updatedAt  DateTime        @updatedAt
+  school     School          @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  student    User            @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  items      StudyItem[]
+
+  @@index([studentId, createdAt])
+  @@index([schoolId, lessonId, sourceHash])
+}
+
+model StudyItem {
+  id          String          @id @default(cuid())
+  setId       String
+  question    String          @db.Text
+  answer      String          @db.Text
+  distractors Json
+  explanation String?         @db.Text
+  difficulty  String          @default("medium") @db.VarChar(16)
+  position    Int             @default(0)
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+  studySet    StudySet        @relation(fields: [setId], references: [id], onDelete: Cascade)
+  progress    StudyProgress[]
+
+  @@index([setId, position])
+}
+
+model StudyProgress {
+  id             String    @id @default(cuid())
+  studentId      String
+  itemId         String
+  box            Int       @default(1)
+  dueAt          DateTime  @default(now())
+  lastReviewedAt DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  student        User      @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  item           StudyItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+
+  @@unique([studentId, itemId])
+  @@index([studentId, dueAt])
+}
+
+model StudyUsage {
+  studentId String
+  day       String   @db.VarChar(10)
+  kind      String   @db.VarChar(24)
+  count     Int      @default(0)
+  updatedAt DateTime @updatedAt
+  student   User     @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@id([studentId, day, kind])
 }
