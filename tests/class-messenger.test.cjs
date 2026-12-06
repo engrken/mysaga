@@ -112,7 +112,8 @@ test("legacy SAGA message routes remain membership-scoped while active inbox use
   assert.match(legacy, /PAGE_SIZE = 50/);
   assert.match(legacy, /findClassChatAccess\(subjectId\)/);
   assert.match(legacy, /classChatReadReceipt\.upsert/);
-  assert.match(google, /pageSize: "25"/);
+  assert.match(google, /pageSize: "100"/);
+  assert.match(google, /message.threadReply !== true/);
   assert.match(google, /pageToken/);
   assert.match(component, /loadOlder/);
   assert.match(component, /prependScrollHeightRef/);
