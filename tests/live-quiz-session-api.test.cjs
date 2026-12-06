@@ -82,6 +82,9 @@ test("answer receipts are server-timed, idempotent, throttled, and isolated from
   assert.match(route, /serverReceivedAt = new Date\(\)/);
   assert.match(route, /classifyLiveQuizAnswerReceipt/);
   assert.match(route, /resolveLiveQuizAnswerTimeline/);
+  assert.match(route, /SESSION_CANCELLED/);
+  assert.match(route, /questionIndex,\s*acceptedCount/);
+  assert.match(route, /questionDeadlineAt: timeline\.deadlineAt/);
   assert.match(route, /QUESTION_OPENED.*SESSION_PAUSED.*SESSION_RESUMED.*QUESTION_CLOSED.*SESSION_COMPLETED.*SESSION_CANCELLED/);
   assert.match(route, /resolveLiveQuizAnswerTimeline/);
   assert.match(route, /questionIndex > session\.currentQuestionIndex/);
