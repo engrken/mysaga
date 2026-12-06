@@ -460,6 +460,29 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
           and <a href="https://support.google.com/adsense/answer/7549925?hl=en" target="_blank" rel="noreferrer">AdSense cookie guidance</a>.
         </p>
 
+        <p>
+          <strong>AI and machine learning restriction.</strong> Google user data,
+          including Google Chat messages and metadata, is never used to train, retrain,
+          or improve machine learning or AI models.
+        </p>
+        <p>
+          <strong>Google API Services User Data Policy.</strong> SAGA Portal&apos;s use
+          and transfer of information received from Google APIs to any other app will
+          adhere to the <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noreferrer">Google API Services User Data Policy</a>,
+          including the Limited Use requirements. Google user data is used only to
+          provide or improve user-facing features that are prominent in SAGA Portal.
+          SAGA does not sell Google user data, use it for advertising, or transfer it
+          to another app or third party except where permitted by that Policy: to
+          provide a user-facing feature visible in the interface with the user&apos;s
+          consent, for security purposes, to comply with applicable law, or as part
+          of a merger, acquisition, or sale of assets after obtaining the user&apos;s
+          explicit prior consent. People do not read Google user data unless the user
+          affirmatively agrees to a specific review, access is necessary for security
+          or abuse investigation, applicable law requires it, or the data is
+          aggregated for permitted internal operations in accordance with applicable
+          privacy law.
+        </p>
+
         <h2>7. Storage location and international processing</h2>
         <p>
           The application, database, email, file-storage, and optional integration
