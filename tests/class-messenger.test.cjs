@@ -124,6 +124,7 @@ test("Class Chat server limits uploads to safe document and image types and rate
   assert.match(messages, /class-chat-send/);
   assert.match(upload, /checkAuthThrottle/);
   assert.match(upload, /resolveClassChatMimeType/);
+  assert.match(messages, /resolveClassChatMimeType\(attachment\.fileName, attachment\.mimeType\)/);
   assert.match(discard, /findClassChatAccess/);
   assert.match(discard, /linkedMessage/);
   assert.match(discard, /DeleteObjectCommand/);
