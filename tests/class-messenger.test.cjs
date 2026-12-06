@@ -95,3 +95,58 @@ test("privacy notice separates SAGA-hosted class conversations from Google Chat 
   assert.match(privacy, /private Cloudflare R2 storage/);
   assert.match(privacy, /SAGA does not import or display Google Chat conversation history/);
 });
+
+test("Class Chats paginates older messages without advancing the read receipt", () => {
+  const route = read("src/app/api/class-chats/[subjectId]/messages/route.ts");
+  const component = read("src/components/ClassChatsHub.tsx");
+  assert.match(route, /PAGE_SIZE = 50/);
+  assert.match(route, /searchParams\.get\("before"\)/);
+  assert.match(route, /cursor, skip: 1/);
+  assert.match(route, /if \(!cursor\)/);
+  assert.match(route, /hasMore/);
+  assert.match(route, /nextCursor/);
+  assert.match(component, /loadOlderMessages/);
+  assert.match(component, /pendingScrollHeightRef\.current = threadListRef\.current\.scrollHeight/);
+  assert.match(component, /activeSubjectIdRef\.current !== subjectId/);
+});
+
+test("Class Chat server limits uploads to safe document and image types and rate limits abuse", () => {
+  const files = read("src/lib/class-chat-files.ts");
+  const messages = read("src/app/api/class-chats/[subjectId]/messages/route.ts");
+  const upload = read("src/app/api/class-chats/[subjectId]/attachments/upload-url/route.ts");
+  const discard = read("src/app/api/class-chats/[subjectId]/attachments/discard/route.ts");
+  assert.match(files, /allowedMimeTypes/);
+  assert.match(files, /resolveClassChatMimeType/);
+  assert.doesNotMatch(files, /image\/svg\+xml|text\/html/);
+  assert.match(messages, /checkAuthThrottle/);
+  assert.match(messages, /class-chat-send/);
+  assert.match(upload, /checkAuthThrottle/);
+  assert.match(upload, /resolveClassChatMimeType/);
+  assert.match(discard, /findClassChatAccess/);
+  assert.match(discard, /linkedMessage/);
+  assert.match(discard, /DeleteObjectCommand/);
+});
+
+test("Class Chat class summaries batch latest-message and unread-count queries", () => {
+  const route = read("src/app/api/class-chats/route.ts");
+  assert.match(route, /Prisma\.sql/);
+  assert.match(route, /DISTINCT ON \(message\."subjectId"\)/);
+  assert.match(route, /GROUP BY "subjectId"/);
+  assert.match(route, /lastMessageSender/);
+  assert.doesNotMatch(route, /classes\.map\(async item/);
+});
+
+test("Class Chats Phase 3 improves message readability, multiline composing, and accessibility", () => {
+  const component = read("src/components/ClassChatsHub.tsx");
+  const css = read("src/app/globals.css");
+  assert.match(component, /class-chat-date-separator/);
+  assert.match(component, /isGroupedChatMessage/);
+  assert.match(component, /<textarea/);
+  assert.match(component, /event\.shiftKey/);
+  assert.match(component, /aria-live="polite"/);
+  assert.doesNotMatch(component, /class-chat-thread"[^>]*aria-live/);
+  assert.match(component, /lastMessageSender/);
+  assert.match(css, /class-chat-load-older/);
+  assert.match(css, /class-chat-message-row\.grouped/);
+  assert.match(css, /:focus-visible/);
+});
