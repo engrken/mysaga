@@ -11,7 +11,10 @@ import { addStudentDisplayNames, sortRosterBySurname } from "@/lib/student-name-
 
 type Context = { params: Promise<{ subjectId: string }> };
 async function ownedSubject(subjectId: string, teacherId: string, schoolId: string) {
-  return prisma.subject.findFirst({ where: { id: subjectId, teacherId, schoolId }, include: { categories: { orderBy: { sortOrder: "asc" } }, gradeBands: { orderBy: { sortOrder: "asc" } }, assessments: { orderBy: [{ categoryId: "asc" }, { sortOrder: "asc" }, { createdAt: "asc" }] }, enrollments: { orderBy: { studentName: "asc" }, include: { scores: { select: { assessmentId: true, points: true, remark: true } }, _count: { select: { gradeChangeHistory: true } } } } } });
+  return prisma.subject.findFirst({ where: { id: subjectId, teacherId, schoolId }, include: { categories: { orderBy: { sortOrder: "asc" } }, gradeBands: { orderBy: { sortOrder: "asc" } }, assessments: { orderBy: [{ categoryId: "asc" }, { sortOrder: "asc" }, { createdAt: "asc" }], include: {
+      activity: { select: { kind: true, topic: true, status: true, dueAt: true } },
+      lmsActivity: { select: { type: true, isPublished: true, dueAt: true, module: { select: { title: true } } } }
+    } }, enrollments: { orderBy: { studentName: "asc" }, include: { scores: { select: { assessmentId: true, points: true, remark: true } }, _count: { select: { gradeChangeHistory: true } } } } } });
 }
 async function ownedSubjectForMutation(subjectId: string, teacherId: string, schoolId: string) {
   return prisma.subject.findFirst({
