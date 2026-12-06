@@ -609,7 +609,7 @@ export default function GoogleChatMessages({
       <small>Messages are read from Google Chat and are not copied into SAGA message records.</small>
     </div>}
 
-    {error && <div className="google-chat-inline-error" role="alert">{error}{role === "TEACHER" && error.includes("Reconnect Google Chat") && <a href={"/api/teacher/google-chat/connect?returnTo=" + encodeURIComponent(window.location.pathname + window.location.search)}>Reconnect Google Chat</a>}</div>}
+    {error && <div className="google-chat-inline-error" role="alert">{error}{role === "TEACHER" && error.includes("Reconnect Google Chat") && <a href="/api/teacher/google-chat/connect?returnTo=%2Fdashboard">Reconnect Google Chat</a>}</div>}
     {notice && <div className="google-chat-inline-notice" role="status">{notice}</div>}
 
     <div className="visually-hidden" role="status" aria-live="polite">{announcement}</div>
