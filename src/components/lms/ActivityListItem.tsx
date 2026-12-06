@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import styles from "./lms-workspace.module.css";
 
 export function ActivityListItem({
-  title, description, statusLabel, isDraft, disabled = false, editDisabled = false, publishDisabled = false,
+  title, description, statusLabel, isDraft, disabled = false, disabledReason, editDisabled = false, publishDisabled = false,
   previewDisabled = false, onPreview, onEdit, onPublish, onRemove, extraActions, children
 }: {
   title: string;
@@ -12,6 +12,7 @@ export function ActivityListItem({
   statusLabel: string;
   isDraft: boolean;
   disabled?: boolean;
+  disabledReason?: string;
   editDisabled?: boolean;
   publishDisabled?: boolean;
   previewDisabled?: boolean;
@@ -33,11 +34,11 @@ export function ActivityListItem({
           <button type="button" className="btn btn-secondary btn-sm px-3 py-1"
             disabled={previewDisabled} onClick={onPreview}>Preview</button>
           <button type="button" className="btn btn-secondary btn-sm px-3 py-1"
-            disabled={disabled || editDisabled} onClick={onEdit}>Edit</button>
+            disabled={disabled || editDisabled} title={disabled || editDisabled ? disabledReason ?? "This item cannot be edited in its current state." : undefined} onClick={onEdit}>Edit</button>
           <button type="button" className="btn btn-primary btn-sm px-3 py-1"
-            disabled={disabled || !isDraft || publishDisabled} onClick={onPublish}>Publish activity</button>
+            disabled={disabled || !isDraft || publishDisabled} title={disabled || publishDisabled ? disabledReason ?? "Publishing is unavailable in the current state." : !isDraft ? "Edit the published item and save it as a draft before republishing." : undefined} onClick={onPublish}>Publish activity</button>
           <button type="button" className={`btn btn-sm ${styles.activityRemove}`}
-            disabled={disabled || !isDraft} onClick={onRemove}>Remove</button>
+            disabled={disabled || !isDraft} title={disabled ? disabledReason : !isDraft ? "Only draft learning items can be removed." : undefined} onClick={onRemove}>Remove</button>
           {extraActions}
         </div>
       </div>
