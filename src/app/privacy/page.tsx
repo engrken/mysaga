@@ -32,7 +32,7 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
           <p className="legal-eyebrow">SAGA PORTAL <span aria-hidden="true">·</span> PRIVACY &amp; DATA PROTECTION</p>
           <h1 className="legal-title">Privacy Notice</h1>
           <p className="privacy-updated legal-meta">
-            Effective December 6, 2026 · Version 2.11
+            Effective December 6, 2026 · Version 2.12
             {school ? ` · ${school.name} workspace` : ""}
           </p>
 
@@ -169,9 +169,10 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
             <code>chat.messages</code> plus identity scopes. SAGA verifies that this
             Google email matches the student's verified SAGA email and stores that
             student's encrypted tokens separately. The student's grant is used only
-            to send text messages and edit or delete messages that the student
-            originally sent; it is not used to manage Spaces, memberships, or
-            reactions. Class Chats checks message events for every linked class
+            to send text messages, reply inside an existing Google Chat message thread,
+            and edit or delete only messages the student originally sent, including
+            their own thread replies; it is not used to manage Spaces, memberships,
+            or reactions. Class Chats checks message events for every linked class
             Space in the selected academic period about every five seconds while
             the inbox is open and the browser tab is visible, even when a class
             conversation is not selected. Google Chat message payloads are processed
@@ -199,7 +200,7 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
           <li>show students the class content and academic results that their school or teacher makes available to them;</li>
           <li>administer school workspaces, student directories, invitations, platform invoices, and manually recorded payments;</li>
           <li>send verification, invitation, account-recovery, and necessary service emails;</li>
-          <li>operate optional class integrations requested by a teacher, including managing linked Google Chat class Spaces and memberships, displaying the linked Space's messages and reactions to authorized class users, sending and managing teacher-authored and student-authored Google Chat text messages according to each connected account's identity, and handling Google Drive Learning uploads;</li>
+          <li>operate optional class integrations requested by a teacher, including managing linked Google Chat class Spaces and memberships, displaying the linked Space's messages and reactions to authorized class users, sending and managing teacher-authored and student-authored Google Chat text messages and threaded replies according to each connected account's identity, and handling Google Drive Learning uploads;</li>
           <li>maintain system security, investigate suspected misuse, troubleshoot errors, and keep appropriate audit records; and</li>
           <li>meet applicable legal, regulatory, school-record, and service-administration requirements.</li>
         </ul>
@@ -257,7 +258,7 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
             student's tracked membership when the student is removed from that class.
           </li>
           <li>
-            <strong><code>chat.messages</code>:</strong> read messages, visible card content, and reactions from linked class Spaces; send teacher-authored messages; update and delete messages sent by the connected teacher account; and add, list, and remove reactions created by that account. A separate student grant using the same scope allows the student to send text messages and update or delete only messages sent by that student's own connected Google account. SAGA displays existing card content but does not create or edit card payloads through this user-authorized integration.
+            <strong><code>chat.messages</code>:</strong> read messages, visible card content, and reactions from linked class Spaces; send teacher-authored messages; update and delete messages sent by the connected teacher account; and add, list, and remove reactions created by that account. A separate student grant using the same scope allows the student to send text messages, reply within existing message threads, and update or delete only messages sent by that student's own connected Google account, including their own thread replies. SAGA displays existing card content but does not create or edit card payloads through this user-authorized integration.
           </li>
         </ul>
         <h3>Google Chat messages and reactions</h3>
