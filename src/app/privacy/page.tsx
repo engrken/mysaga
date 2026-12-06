@@ -228,8 +228,9 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
         <p>
           When the teacher connects Google Chat and approves the <code>chat.messages</code>
           permission, SAGA retrieves the latest messages and reaction metadata from
-          the Google Chat Space linked to a class. The selected conversation checks
-          Google Chat message events automatically while it is open and visible;
+          the Google Chat Space linked to a class using <code>spaces.messages.list</code>.
+          The selected conversation checks <code>spaces.spaceEvents.list</code> for new,
+          updated, and deleted messages automatically while it is open and visible;
           older history is loaded when requested. SAGA does not import these messages
           into its own database or keep a permanent Google Chat message archive.
         </p>
