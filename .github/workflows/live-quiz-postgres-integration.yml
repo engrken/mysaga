@@ -11,6 +11,8 @@ on:
       - "src/app/api/lms/live-quiz/**"
       - "src/app/api/cron/live-quiz-outbox/route.ts"
       - "src/lib/live-quiz/**"
+      - "tests/live-quiz-foundation.test.mjs"
+      - "tests/live-quiz-session-api.test.cjs"
       - "tests/live-quiz-postgres.integration.test.mjs"
       - "tests/live-quiz-provider.test.mjs"
       - "tests/live-quiz-outbox.test.mjs"
@@ -26,7 +28,11 @@ on:
       - "src/app/api/lms/live-quiz/**"
       - "src/app/api/cron/live-quiz-outbox/route.ts"
       - "src/lib/live-quiz/**"
+      - "tests/live-quiz-foundation.test.mjs"
+      - "tests/live-quiz-session-api.test.cjs"
       - "tests/live-quiz-postgres.integration.test.mjs"
+      - "tests/live-quiz-provider.test.mjs"
+      - "tests/live-quiz-outbox.test.mjs"
       - "package.json"
       - "package-lock.json"
 
@@ -67,5 +73,5 @@ jobs:
         run: npm ci
       - name: Validate Prisma schema
         run: npx prisma validate
-      - name: Exercise Live Quiz migration and concurrent persistence behavior
-        run: npm run test:live-quiz-postgres && npm run test:live-quiz-provider && npm run test:live-quiz-outbox
+      - name: Exercise Live Quiz contracts, migration, and persistence invariants
+        run: npm run test:live-quiz && npm run test:live-quiz-api && npm run test:live-quiz-postgres && npm run test:live-quiz-provider && npm run test:live-quiz-outbox

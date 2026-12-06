@@ -283,3 +283,33 @@ test("Live Quiz event transport uses bounded SSE notifications with durable repl
   assert.match(ui, /source\.close\(\)/);
   assert.match(ui, /source\?\.close\(\)/);
 });
+
+test("outbox scheduler is server-only and requires constant-time CRON_SECRET authorization", () => {
+  const route = read("src/app/api/cron/live-quiz-outbox/route.ts");
+  const config = read("vercel.json");
+  assert.match(route, /process\.env\.CRON_SECRET/);
+  assert.match(route, /request\.headers\.get\("authorization"\)/);
+  assert.match(route, /Buffer\.byteLength/);
+  assert.match(route, /timingSafeEqual\(Buffer\.from\(supplied\), Buffer\.from\(expected\)\)/);
+  assert.match(route, /return NextResponse\.json\(\{ error: "Unauthorized\." \}, \{ status: 401/);
+  assert.match(route, /export const maxDuration = 10/);
+  assert.match(route, /dispatchPendingLiveQuizOutbox\(25\)/);
+  assert.doesNotMatch(route, /NEXT_PUBLIC_/);
+  assert.doesNotMatch(config, /live-quiz-outbox/);
+});
+
+test("outbox uses transactional enqueue, bounded retries, dead-letter protection, and published-only retention", () => {
+  const outbox = read("src/lib/live-quiz/outbox.ts");
+  const sql = read("src/lib/live-quiz/outbox-sql.ts");
+  const dispatcher = read("src/lib/live-quiz/outbox-dispatcher.ts");
+  assert.match(outbox, /tx: Prisma\.TransactionClient/);
+  assert.match(outbox, /isUpstashLiveQuizTransportConfigured\(\)/);
+  assert.match(outbox, /tx\.lmsLiveQuizOutbox\.create/);
+  assert.match(sql, /FOR UPDATE SKIP LOCKED/);
+  assert.match(sql, /outbox\."deadAt" IS NULL/);
+  assert.match(sql, /"deadAt" = \$5/);
+  assert.match(sql, /WHERE "publishedAt" IS NOT NULL/);
+  assert.match(dispatcher, /item\.attemptCount >= 12/);
+  assert.match(dispatcher, /MAX_ATTEMPTS_REACHED/);
+  assert.match(dispatcher, /Math\.min\(50, Math\.floor\(requestedLimit\)\)/);
+});
