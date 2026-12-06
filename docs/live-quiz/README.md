@@ -65,7 +65,11 @@ Every API requires `SAGA_LIVE_QUIZ_ENABLED=true`. The flag defaults to false in 
 5. A fully offline device cannot receive the next question or live classroom state.
 6. A browser timestamp is not trusted as proof that an answer arrived before the deadline. The configured grace window gives short disruptions a bounded recovery period; a longer outage can still result in a late receipt. The current student player displays this distinction and keeps queued answers in IndexedDB until SAGA returns a receipt.
 
-## Current interactive UI slice\n\nThe development-only teacher launcher and student PIN player are integrated into the teacher Class Learning list and student Lessons and Quizzes workspace. They are gated by the public `NEXT_PUBLIC_SAGA_LIVE_QUIZ_UI_ENABLED` flag, which defaults to false. The server-side `SAGA_LIVE_QUIZ_ENABLED` gate is independently required. The teacher can create a session, share the one-time PIN, and start, pause, resume, advance, complete, or cancel. Students can join with a PIN and answer supported choice questions. The client stores selected answers in IndexedDB before sending them, retries with the same idempotency key, and polls the durable event replay endpoint. This is near-live polling, not a WebSocket transport; keep both gates disabled in Production until push delivery, load, and full-device testing are complete.\n\n## Not yet implemented
+## Current interactive UI slice
+
+The development-only teacher launcher and student PIN player are integrated into the teacher Class Learning list and student Lessons and Quizzes workspace. They are gated by the public `NEXT_PUBLIC_SAGA_LIVE_QUIZ_UI_ENABLED` flag, which defaults to false. The server-side `SAGA_LIVE_QUIZ_ENABLED` gate is independently required. The teacher can create a session, share the one-time PIN, and start, pause, resume, advance, complete, or cancel. Students can join with a PIN and answer supported choice questions. The client stores selected answers in IndexedDB before sending them, retries with the same idempotency key, and polls the durable event replay endpoint. This is near-live polling, not a WebSocket transport; keep both gates disabled in Production until push delivery, load, and full-device testing are complete.
+
+## Not yet implemented
 
 The current engine and player UI are not yet a complete Kahoot-like product. The next work still includes:
 
