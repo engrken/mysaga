@@ -335,10 +335,11 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
           3 MB are uploaded to private Cloudflare R2 storage and retrieved through
           authenticated class, teacher, or submission access checks. Files larger than
           3 MB are uploaded to the connected teacher&apos;s or student&apos;s own Google Drive
-          through a separate <code>drive.file</code> connection, subject to Google Drive
-          storage, account quotas, and provider limits. SAGA verifies the file metadata
-          and its relationship to the relevant class or assignment before attaching it
-          to the record.
+          through a separate <code>drive.file</code> connection, subject to Google's
+          5 TB per-file limit, available Drive storage, account upload quotas, and
+          school Workspace policy. SAGA verifies the file metadata and its
+          relationship to the relevant class or assignment before attaching it to
+          the record.
         </p>
         <p>
           Profile images and school or department logos are stored as private Vercel
