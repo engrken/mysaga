@@ -6,6 +6,10 @@ import {
   completeGoogleDriveStudentOAuth,
   getGoogleDriveStudentOAuthReturnTarget
 } from "@/lib/google-drive-student";
+import {
+  completeGoogleChatStudentOAuth,
+  getGoogleChatStudentOAuthReturnTarget
+} from "@/lib/google-chat-student";
 
 export const runtime = "nodejs";
 
