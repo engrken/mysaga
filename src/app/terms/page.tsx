@@ -148,8 +148,7 @@ export default async function TermsOfServicePage({ searchParams }: { searchParam
         </p>
         <p>
           <strong>Current Class Chats experience.</strong> The current Class Chats
-          interface uses the linked Google Chat Space as its sole conversation
-          source. It displays an initial page of message history, can load older
+          interface uses the linked Google Chat Space as its sole conversation source. It displays an initial page of message history, can load older
           history when requested, and checks Google Chat Space events automatically
           while the selected conversation is open and the browser tab is visible.
           It can reflect message creation, updates, and deletions. Google Chat
