@@ -192,9 +192,9 @@ function LiveQuizHostLauncherEnabled({ quizId, disabled = false }: { quizId: str
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [clockNow, setClockNow] = useState(0);
+  const [serverOffsetMs, setServerOffsetMs] = useState(0);
   const sequenceRef = useRef(1);
   const pollingRef = useRef(false);
-  const serverOffsetRef = useRef(0);
   const hostSessionRef = useRef<HostSession | null>(null);
 
   useEffect(() => {
@@ -212,7 +212,7 @@ function LiveQuizHostLauncherEnabled({ quizId, disabled = false }: { quizId: str
         const data = await requestJson<EventResponse>(
           `/api/lms/live-quiz/sessions/${encodeURIComponent(activeSession.id)}/events?after=${sequenceRef.current}&limit=100`
         );
-        serverOffsetRef.current = Date.parse(data.serverNow) - Date.now();
+        setServerOffsetMs(Date.parse(data.serverNow) - Date.now());
         for (const event of data.events) {
           sequenceRef.current = Math.max(sequenceRef.current, event.sequence);
           const payload = event.payload ?? {};
@@ -275,7 +275,7 @@ function LiveQuizHostLauncherEnabled({ quizId, disabled = false }: { quizId: str
   }, [session?.currentQuestionEndsAt, session?.status]);
 
   const secondsLeft = session?.currentQuestionEndsAt && clockNow > 0
-    ? Math.max(0, Math.ceil((Date.parse(session.currentQuestionEndsAt) - (clockNow + serverOffsetRef.current)) / 1000))
+    ? Math.max(0, Math.ceil((Date.parse(session.currentQuestionEndsAt) - (clockNow + serverOffsetMs)) / 1000))
     : null;
 
   const createSession = async () => {
@@ -316,7 +316,7 @@ function LiveQuizHostLauncherEnabled({ quizId, disabled = false }: { quizId: str
         `/api/lms/live-quiz/sessions/${encodeURIComponent(session.id)}/control`,
         { method: "POST", body: JSON.stringify({ action }) }
       );
-      serverOffsetRef.current = Date.parse(result.session.serverNow) - Date.now();
+      setServerOffsetMs(Date.parse(result.session.serverNow) - Date.now());
       setSession(current => current ? { ...current, ...result.session } : current);
       if (action === "advance") setAcceptedAnswerCount(0);
       if (action === "close" || action === "cancel") setJoinCode("");
@@ -425,9 +425,9 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
   const [message, setMessage] = useState("");
   const isOnline = useSyncExternalStore(subscribeOnlineStatus, getOnlineStatusSnapshot, getOnlineStatusServerSnapshot);
   const [clockNow, setClockNow] = useState(0);
+  const [serverOffsetMs, setServerOffsetMs] = useState(0);
   const [joining, setJoining] = useState(false);
   const sequenceRef = useRef(0);
-  const serverOffsetRef = useRef(0);
   const pollingRef = useRef(false);
   const syncingRef = useRef(false);
 
@@ -489,7 +489,7 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
         const data = await requestJson<EventResponse>(
           `/api/lms/live-quiz/sessions/${encodeURIComponent(sessionId)}/events?after=${sequenceRef.current}&limit=100`
         );
-        serverOffsetRef.current = Date.parse(data.serverNow) - Date.now();
+        setServerOffsetMs(Date.parse(data.serverNow) - Date.now());
         setSession(current => current ? {
           ...current,
           status: data.session.status,
@@ -565,7 +565,7 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
   }, [session?.currentQuestionEndsAt, session?.status]);
 
   const secondsLeft = session?.currentQuestionEndsAt && clockNow > 0
-    ? Math.max(0, Math.ceil((Date.parse(session.currentQuestionEndsAt) - (clockNow + serverOffsetRef.current)) / 1000))
+    ? Math.max(0, Math.ceil((Date.parse(session.currentQuestionEndsAt) - (clockNow + serverOffsetMs)) / 1000))
     : null;
 
   const join = async (event: FormEvent<HTMLFormElement>) => {
@@ -587,7 +587,7 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
       setReceipt(null);
       setAnswerState("idle");
       sequenceRef.current = result.session.eventSequence;
-      serverOffsetRef.current = Date.parse(result.session.serverNow) - Date.now();
+      setServerOffsetMs(Date.parse(result.session.serverNow) - Date.now());
       setMessage(result.alreadyJoined ? "Reconnected to your Live Quiz session." : "You joined the Live Quiz. Waiting for your teacher.");
       void syncPending(result.session.id, result.session.currentQuestion?.id);
     } catch (cause) {
