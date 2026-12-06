@@ -185,8 +185,8 @@ test("Learning Item list actions are wired and explain grade-state locks; legacy
   assert.ok(activityListItem.includes("onClick={onRemove}"));
   assert.ok(activityListItem.includes("disabledReason"));
   assert.ok(workspace.includes("disabledReason={actionDisabledReason}"));
-  assert.ok(workspace.includes('if (draft.kind === "QUIZ" && (quizStudioOpen || !editing)'));
-  assert.ok(workspace.includes('if (draft.kind === "LESSON" && (!editing || lessonStudioOpen)'));
+  assert.ok(workspace.includes('draft.kind === "QUIZ" && (quizStudioOpen || !editing)'));
+  assert.ok(workspace.includes('draft.kind === "LESSON" && (!editing || lessonStudioOpen)'));
   assert.ok(workspace.includes('draft.kind === "QUIZ" && !quizStudioOpen && !editing'));
   assert.ok(workspace.includes('draft.kind === "LESSON" && !lessonStudioOpen && !editing'));
   assert.ok(workspace.includes('action: "draft", subjectId, activityId: editing ?? undefined'));
