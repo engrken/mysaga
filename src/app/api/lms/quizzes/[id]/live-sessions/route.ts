@@ -71,6 +71,17 @@ async function createSessionWithUniqueCode(input: {
           input.schoolId
         );
 
+        const activeForQuiz = await tx.lmsLiveQuizSession.findFirst({
+          where: {
+            quizId: input.quizId,
+            hostTeacherId: input.teacherId,
+            schoolId: input.schoolId,
+            status: { in: ["WAITING", "IN_PROGRESS", "PAUSED"] }
+          },
+          select: { id: true }
+        });
+        if (activeForQuiz) return { failure: "A live session for this quiz is already active. Restore its host panel instead of creating a duplicate." as const };
+
         const activeSessions = await tx.lmsLiveQuizSession.count({
           where: {
             hostTeacherId: input.teacherId,
