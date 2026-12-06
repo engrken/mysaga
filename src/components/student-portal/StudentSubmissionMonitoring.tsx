@@ -105,7 +105,7 @@ export default function StudentSubmissionMonitoring({ schoolSlug, academicYear, 
       setRows([]);
       setNextCursor(null);
       try {
-        const response = await fetch(\`/api/student/submission-monitoring?\${queryString(mode, classId, yearFilter, termFilter, status)}\`, {
+        const response = await fetch(`/api/student/submission-monitoring?${queryString(mode, classId, yearFilter, termFilter, status)}`, {
           cache: "no-store", signal: controller.signal
         });
         const data = await response.json().catch(() => null);
@@ -130,7 +130,7 @@ export default function StudentSubmissionMonitoring({ schoolSlug, academicYear, 
     setLoadingMore(true);
     setFailure("");
     try {
-      const response = await fetch(\`/api/student/submission-monitoring?\${queryString(mode, classId, yearFilter, termFilter, status, nextCursor)}\`, {
+      const response = await fetch(`/api/student/submission-monitoring?${queryString(mode, classId, yearFilter, termFilter, status, nextCursor)}`, {
         cache: "no-store"
       });
       const data = await response.json().catch(() => null);
@@ -148,21 +148,21 @@ export default function StudentSubmissionMonitoring({ schoolSlug, academicYear, 
     }
   }
 
-  const viewAllHref = \`/\${encodeURIComponent(schoolSlug)}/my-submissions\`;
-  return <section className="surface mb-3 student-submission-monitoring" aria-labelledby={\`student-submissions-heading-\${mode}\`}>
+  const viewAllHref = `/${encodeURIComponent(schoolSlug)}/my-submissions`;
+  return <section className="surface mb-3 student-submission-monitoring" aria-labelledby={`student-submissions-heading-${mode}`}>
     <div className="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
       <div>
         <span className="eyebrow">{mode === "compact" ? "YOUR ACTIVITY" : "SUBMISSION HISTORY"}</span>
-        <h2 id={\`student-submissions-heading-\${mode}\`} className="mb-1">{mode === "compact" ? "My recent submissions" : "My submissions"}</h2>
+        <h2 id={`student-submissions-heading-${mode}`} className="mb-1">{mode === "compact" ? "My recent submissions" : "My submissions"}</h2>
         <p className="small text-secondary mb-0">
           {mode === "compact"
-            ? \`Your latest assignment and quiz submissions for \${term} · \${academicYear}.\`
+            ? `Your latest assignment and quiz submissions for ${term} · ${academicYear}.`
             : "Track assignment submissions and quiz attempts across your enrolled classes."}
         </p>
       </div>
       {mode === "compact"
         ? <a className="btn btn-sm btn-outline-primary" href={viewAllHref}>View all submissions</a>
-        : <a className="btn btn-sm btn-outline-secondary" href={\`/\${encodeURIComponent(schoolSlug)}/overview\`}>Back to overview</a>}
+        : <a className="btn btn-sm btn-outline-secondary" href={`/${encodeURIComponent(schoolSlug)}/overview`}>Back to overview</a>}
     </div>
 
     {mode === "all" && <div className="row g-2 mb-3" aria-label="Submission history filters">
@@ -221,20 +221,20 @@ export default function StudentSubmissionMonitoring({ schoolSlug, academicYear, 
             <div className="flex-grow-1 min-w-0">
               <div className="d-flex flex-wrap align-items-center gap-2 mb-1">
                 <strong className="text-break">{entry.activityTitle}</strong>
-                <span className={\`badge \${statusClass(entry.status)}\`}>{submissionStatusLabel(entry.status)}</span>
+                <span className={`badge ${statusClass(entry.status)}`}>{submissionStatusLabel(entry.status)}</span>
                 {entry.isLate && <span className="badge text-bg-warning">Late</span>}
               </div>
               <div className="small text-secondary">{entry.classCode} · {entry.classTitle}</div>
               <div className="small text-secondary">
                 {activityTypeLabel(entry.activityType)} · {entry.term} · {entry.academicYear}
                 {entry.revision > 1
-                  ? \` · \${entry.source === "ACTIVITY_SUBMISSION" ? "Revision" : "Attempt"} \${entry.revision}\`
+                  ? ` · ${entry.source === "ACTIVITY_SUBMISSION" ? "Revision" : "Attempt"} ${entry.revision}`
                   : ""}
                 {" · Submitted "}{formatDate(entry.submittedAt)}
               </div>
             </div>
             <a className="btn btn-sm btn-outline-primary flex-shrink-0"
-              href={\`/student/classes/\${encodeURIComponent(entry.classId)}/activities\`}>Open class</a>
+              href={`/student/classes/${encodeURIComponent(entry.classId)}/activities`}>Open class</a>
           </div>
         </article>)}
       </div>}

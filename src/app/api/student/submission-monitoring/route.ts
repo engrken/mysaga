@@ -271,7 +271,7 @@ export async function GET(request: Request) {
 
   return reply({
     submissions: page,
-    nextCursor: hasMore && last ? \`\${last.submittedAt}|\${last.id}|\${last.source}\` : null,
+    nextCursor: hasMore && last ? `${last.submittedAt}|${last.id}|${last.source}` : null,
     classes
   });
 }

@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.38.0-beta.12",
+    "date": "2026-12-06",
+    "kind": "fix",
+    "deploymentBuildId": null,
+    "changes": [
+      "Corrected escaped template-literal delimiters in the student submission history component and API so the new TypeScript files parse and lint normally."
+    ]
+  },
+  {
     "version": "0.38.0-beta.11",
     "date": "2026-12-06",
     "kind": "fix",
