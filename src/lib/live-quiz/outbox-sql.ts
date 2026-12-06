@@ -6,8 +6,8 @@ WITH due AS (
     AND outbox."availableAt" <= NOW()
     AND (outbox."claimedAt" IS NULL OR outbox."claimedAt" < $3)
   ORDER BY outbox."availableAt" ASC, outbox."createdAt" ASC
-  FOR UPDATE SKIP LOCKED
   LIMIT $1
+  FOR UPDATE SKIP LOCKED
 )
 UPDATE "LmsLiveQuizOutbox" AS outbox
 SET "claimedAt" = NOW(),
