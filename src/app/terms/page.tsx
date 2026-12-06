@@ -13,7 +13,7 @@ export default async function TermsOfServicePage({ searchParams }: { searchParam
           <p className="legal-eyebrow">SAGA PORTAL <span aria-hidden="true">·</span> SERVICE TERMS</p>
           <h1 className="legal-title">Terms of Service</h1>
           <p className="privacy-updated legal-meta">
-            Effective December 6, 2026 · Version 2026-12-06.5{school ? ` · ${school.name} workspace` : ""}
+            Effective December 6, 2026 · Version 2026-12-06.6{school ? ` · ${school.name} workspace` : ""}
           </p>
         </header>
 
@@ -134,7 +134,9 @@ export default async function TermsOfServicePage({ searchParams }: { searchParam
           Space, synchronize verified class members, and use teacher-authorized
           text messaging and reaction management in the linked Space. Students who
           separately connect their own verified Google account may send text
-          messages and edit or delete only messages that they authored. The teacher
+          messages, reply within an existing Google Chat message thread, and edit
+          or delete only messages that they authored, including their own thread
+          replies. Each reply stays associated with its parent message. The teacher
           must select the correct Space and ensure that its membership and content
           are appropriate for the class. Google Chat use must follow Google's applicable Acceptable Use
           Policy and participating-school rules. For Filamer Christian University
@@ -153,8 +155,9 @@ export default async function TermsOfServicePage({ searchParams }: { searchParam
           <code>openid</code>, <code>userinfo.email</code>, and
           <code>chat.messages</code>. SAGA verifies that the student's Google email
           matches the student's verified SAGA email and stores the student's tokens
-          separately. The student connection can send text messages and edit or
-          delete only messages that the student sent; it cannot manage Spaces,
+          separately. The student connection can send text messages, reply within existing Google
+          Chat message threads, and edit or delete only messages that the student
+          sent, including their own thread replies; it cannot manage Spaces,
           memberships, or reactions. Google enforces the permissions and author
           restrictions for each operation.
         </p>
@@ -181,8 +184,9 @@ export default async function TermsOfServicePage({ searchParams }: { searchParam
           membership verification; it does not give the student the teacher’s
           identity or authority. A student may separately connect their own Google
           account in SAGA, but its verified email must match the student's verified
-          SAGA email. With that connection, the student can send text messages and
-          edit or delete only their own messages from the embedded SAGA composer.
+          SAGA email. With that connection, the student can send text messages, reply to a specific
+          parent message in its Google Chat thread, and edit or delete only their
+          own messages and thread replies from the embedded SAGA interface.
           Without that connection, the student can still open the Space in Google
           Chat and reply there using their own account. Students cannot send as the
           teacher, edit or delete another member's messages, manage Spaces or
