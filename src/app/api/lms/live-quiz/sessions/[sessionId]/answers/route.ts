@@ -9,6 +9,7 @@ import { classifyLiveQuizAnswerReceipt } from "@/lib/live-quiz/session-state";
 import { calculateLiveQuizGameScore } from "@/lib/live-quiz/scoring";
 import {
   gradeLmsQuestion,
+  LmsQuizEngineError,
   validateQuizQuestion,
   type LmsQuestionRecord
 } from "@/lib/lms-quiz-engine";
@@ -199,6 +200,10 @@ export async function POST(
       }
       validateQuizQuestion(question);
 
+      if (!session.currentQuestionEndsAt) {
+        return { failure: "The current question timer is unavailable. Ask the host to resynchronize the session.", status: 409 as const };
+      }
+
       const answerStatus = classifyLiveQuizAnswerReceipt({
         sessionStatus: session.status,
         serverReceivedAt,
@@ -209,14 +214,17 @@ export async function POST(
         return { failure: "The answer arrived outside an active question.", status: 409 as const };
       }
 
+      // Validate the submitted answer shape even when it is late; late payloads
+      // are still stored as audit receipts and must not become an arbitrary JSON sink.
+      const grade = gradeLmsQuestion(question, parsed.data.answer, 0, false);
+      if (grade.needsManualGrading || grade.isCorrect === null) {
+        return { failure: "This question type is not supported in Live Quiz yet. Use the regular LMS Quiz for manual-response questions.", status: 409 as const };
+      }
+
       let isCorrect: boolean | null = null;
       let gamePoints = 0;
       let speedBonusPoints = 0;
       if (answerStatus !== "LATE_REJECTED") {
-        const grade = gradeLmsQuestion(question, parsed.data.answer, 0, false);
-        if (grade.needsManualGrading || grade.isCorrect === null) {
-          return { failure: "This question type is not supported in Live Quiz yet. Use the regular LMS Quiz for manual-response questions.", status: 409 as const };
-        }
         isCorrect = grade.isCorrect;
         const settings = toRecord(session.settingsSnapshot);
         const activeElapsedMs = Number(settings.activeElapsedMs ?? 0);
@@ -307,6 +315,7 @@ export async function POST(
     if ("failure" in result) return error(result.failure, result.status);
     return reply(result);
   } catch (cause) {
+    if (cause instanceof LmsQuizEngineError) return error(cause.message, cause.statusCode);
     if (isUniqueConflict(cause)) {
       return error("This answer has already been submitted. Re-sync the original receipt; a second answer was not created.", 409);
     }
