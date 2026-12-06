@@ -137,13 +137,24 @@ test("Class Chat server limits uploads to safe document and image types and rate
   assert.match(discard, /DeleteObjectCommand/);
 });
 
-test("Google Chat inbox summaries do not use SAGA-native messages or read receipts", () => {
+test("Class Chats polls every linked class Space without persisting Google Chat messages", () => {
   const route = read("src/app/api/class-chats/route.ts");
+  const live = read("src/app/api/class-chats/live-updates/route.ts");
   const inbox = read("src/components/GoogleChatClassInbox.tsx");
   assert.match(route, /prisma\.subject\.findMany/);
   assert.match(route, /spaceLinked: Boolean\(space\)/);
-  assert.doesNotMatch(route, /ClassChatMessage|ClassChatReadReceipt|lastMessageSender|unreadCount|addChatSummaries/);
-  assert.doesNotMatch(inbox, /lastMessage|unreadCount|SAGA Messages/);
+  assert.doesNotMatch(route, /ClassChatMessage|ClassChatReadReceipt|addChatSummaries/);
+  assert.match(live, /subjectIds: z\.array/);
+  assert.match(live, /spaceEvents/);
+  assert.match(live, /membership\.state !== "JOINED"/);
+  assert.match(live, /studentNumber/);
+  assert.match(inbox, /synchronizeUnselectedSpaces/);
+  assert.match(inbox, /activeSubjectIdRef\.current/);
+  assert.match(inbox, /schedule\(5000\)/);
+  assert.match(inbox, /lastMessagePreview/);
+  assert.match(inbox, /unreadCount/);
+  assert.doesNotMatch(live, /prisma\.[a-zA-Z]*Message\.(create|upsert)/);
+  assert.doesNotMatch(inbox, /SAGA Messages/);
 });
 
 test("Google Chat thread groups messages by sender and date with accessible responsive bubbles", () => {
