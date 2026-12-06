@@ -31,6 +31,9 @@ test("student PIN join is rate-limited and verifies school plus class enrollment
   const route = read("src/app/api/lms/live-quiz/join/route.ts");
   assert.match(route, /requireRole\("STUDENT"\)/);
   assert.match(route, /checkAuthThrottle/);
+  assert.match(route, /live-quiz-join:network/);
+  assert.match(route, /live-quiz-join:student:/);
+  assert.doesNotMatch(route, /live-quiz-join-network:\\" \+ joinCodeHash/);
   assert.match(route, /schoolId: student\.schoolId/);
   assert.match(route, /activityEnrollmentIdentity\(student\)/);
   assert.match(route, /PARTICIPANT_JOINED/);
