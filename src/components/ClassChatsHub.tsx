@@ -5,7 +5,6 @@ import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "re
 import { DemoClassChatsHub } from "./DemoClassChats";
 import { isSameAcademicPeriod } from "@/lib/academic-period";
 
-type MembershipStatus = "PENDING" | "INVITED" | "MEMBER" | "REMOVED" | "FAILED";
 type ChatClass = {
   subjectId: string;
   classId: string | null;
@@ -17,24 +16,11 @@ type ChatClass = {
   spaceUri: string | null;
   externalUserAllowed: boolean;
   rosterCount?: number;
-  membershipCounts?: Record<string, number>;
-  membershipStatus?: MembershipStatus | null;
   unreadCount?: number;
   lastMessage?: string;
   lastMessageAt?: string | null;
 };
 type HubResponse = { role: "TEACHER" | "STUDENT"; classes: ChatClass[]; error?: string };
-
-function studentStatus(status: MembershipStatus | null | undefined) {
-  switch (status) {
-    case "MEMBER": return { label: "Member", tone: "success" };
-    case "INVITED": return { label: "Invitation sent", tone: "info" };
-    case "PENDING": return { label: "Sync pending", tone: "warning" };
-    case "FAILED": return { label: "Needs attention", tone: "danger" };
-    case "REMOVED": return { label: "Removed from Space", tone: "secondary" };
-    default: return { label: "Not yet invited", tone: "secondary" };
-  }
-}
 
 type ClassChatsPeriodProps = { academicYear: string; term: string; periodReady: boolean };
 
