@@ -1,139 +1,81 @@
-# SAGA Live Quiz — Development Foundation
+# SAGA Live Quiz — Development Engine
 
-**Status:** Foundation only · not production-ready · no deployment performed  
-**Branch:** `feature/live-quiz-foundation-20261206`
+**Status:** Development-only engine APIs · not playable yet · no deployment performed  
+**Development branch:** `feature/live-quiz-engine-clean-20261206`  
+**Release version:** `0.39.0-beta.2` (unchanged from the Production teaser)
 
-## Purpose
+## Purpose and integration
 
-Add a Kahoot-style, teacher-hosted synchronous quiz mode to the existing SAGA Learning Management feature. Live Quiz reuses the existing `LmsQuiz` and `LmsQuizQuestion` bank. It must not create a second question bank or bypass SAGA's existing assessment and gradebook rules.
+SAGA Live Quiz adds a teacher-hosted, Kahoot-style synchronous mode to the existing Learning Management feature. It reuses `LmsQuiz` and `LmsQuizQuestion`; it does not create a second question bank or replace the normal LMS attempt flow.
 
-This branch establishes domain contracts, persistence structures, offline answer-queue utilities, state-transition rules, test coverage, and feature-flagged teaser surfaces. It does **not** implement a working WebSocket host, PIN join endpoint, live quiz controller, or production-ready session workflow.
+Live Quiz session records and points are separate from academic attempts, assessment items, grade calculations, and Record Scores. Live-game points, speed bonuses, streaks, and rank must never be written to academic grade fields.
 
-## Non-negotiable release boundaries
+## Release and database guardrails
 
-- Do not merge this branch or deploy it to Preview or Production as part of this work.
-- `NEXT_PUBLIC_SAGA_LIVE_QUIZ_TEASER` defaults to `false`.
-- `SAGA_LIVE_QUIZ_ENABLED` defaults to `false`.
-- The teaser has no join, host, or start action. It is informational only.
-- No Vercel environment variables, domains, project settings, Neon branches, or databases were changed.
-- The Prisma migration is committed for review only. It has not been applied to any database.
-- Keep the existing package/footer release version unchanged until an approved release is prepared.
+- This branch and its draft PR are for GitHub development only. Do not merge, deploy to Preview, or deploy to Production as part of this work.
+- Production teaser release is separate and informational only.
+- `NEXT_PUBLIC_SAGA_LIVE_QUIZ_TEASER` controls the teaser. `SAGA_LIVE_QUIZ_ENABLED` is a separate server-only runtime gate and remains disabled in Production.
+- The committed Prisma migration is a review proposal only. It has not been applied to Neon or any other database.
+- Do not configure the join-code secret in Production until the complete engine has passed review and an approved deployment is prepared.
+- Keep the SAGA release/footer version unchanged during this development phase.
 
-## Existing SAGA integration points
+## Implemented development foundation
 
-- Teacher class workspace: `TeacherActivities` in `src/components/ClassActivities.tsx`.
-- Student class-learning view: `LmsStudentActivities` in `src/components/lms/LmsStudentActivities.tsx`.
-- Existing quiz definitions: `LmsQuiz` and `LmsQuizQuestion`.
-- Existing individual graded attempts and responses: `LmsQuizAttempt` and `LmsQuizResponse`.
-- Existing quiz grading: `src/lib/lms-quiz-engine.ts`.
+- Reuses the existing LMS quiz question bank and snapshots question/settings data at session creation.
+- Adds separate session, participant, answer receipt, and ordered event tables in a proposed migration.
+- Generates six-digit join PINs using cryptographic randomness. Only a keyed HMAC digest is stored; the plaintext PIN is returned once to the authenticated host.
+- Verifies school tenancy, teacher ownership, and student enrollment.
+- Adds an IndexedDB answer outbox for local persistence while a student device is offline or reconnecting.
+- Uses monotonically increasing event sequence numbers for durable replay.
+- Uses server receipt time for answer eligibility. The browser's queued timestamp is diagnostic only and cannot make a late answer appear on time.
+- Applies bounded grace-period handling; grace answers receive no speed bonus.
+- Calculates game-only points on the server. A client cannot submit its own correctness, score, or speed bonus.
+- Short Answer and Essay question types are currently excluded from Live Quiz hosting because the LMS grades those manually. They remain available in the normal LMS Quiz.
 
-The Live Quiz tables are a separate session/game layer. Academic grading remains in the existing assessment workflow. Live game points, response speed, streaks, and leaderboard position must never be written as academic grade points.
+## Development API surface
 
-## Intended modes
+| Method and path | Purpose |
+|---|---|
+| `POST /api/lms/quizzes/:id/live-sessions` | Teacher creates a session from a published LMS quiz and receives the six-digit PIN once |
+| `POST /api/lms/live-quiz/join` | Enrolled student joins using the PIN |
+| `POST /api/lms/live-quiz/sessions/:sessionId/control` | Host starts, pauses, resumes, advances, completes, or cancels a session |
+| `POST /api/lms/live-quiz/sessions/:sessionId/answers` | Student submits an idempotent answer receipt |
+| `GET /api/lms/live-quiz/sessions/:sessionId/events?after=:sequence` | Host or enrolled participant replays durable session events after a sequence cursor |
 
-1. **Live Standard** — synchronized host-led classroom play where normal connectivity is expected.
-2. **Live Resilient** — same live session with local answer queuing, automatic reconnection, event replay, and an explicit synchronization state.
-3. **Self-Paced** — continue using the existing SAGA LMS quiz attempt workflow. It is not a live-session variant.
+Every API requires `SAGA_LIVE_QUIZ_ENABLED=true`. The flag defaults to false in the example environment and remains false in Production.
 
-Live Resilient is the intended default for new live sessions. A fully offline device cannot receive new questions or current session state; local storage protects only the answer already visible/selected on the device until the connection returns.
+## Session lifecycle and scoring rules
 
-## Proposed runtime architecture
+- The host can start only a waiting session.
+- Pause stores the remaining timer and accumulated active time; resume restores the remaining time without counting the paused interval against the player's speed score.
+- A host can advance the current question, finish the final question, complete early, or cancel the session.
+- Students may submit one final answer per question. Retries with the same idempotency key return the original receipt; a second key cannot create a second answer for the same participant/question.
+- The server records receipt time before taking the session row lock. An answer is accepted before the question deadline, accepted during the configured grace interval without a speed bonus, or marked late.
+- The server revalidates participant enrollment before accepting answers.
+- Student question events are built through the existing LMS safe-question serializer; answer-key fields never go to students.
+- The answer API stores only game points and answer receipt metadata. It does not create `LmsQuizAttempt`, `LmsQuizResponse`, assessment, or gradebook records.
 
-- **Next.js / Vercel:** authenticated session and quiz APIs, host/student screens, and the real-time transport endpoint.
-- **Neon PostgreSQL:** durable session state, participant identity, answer receipts, and ordered replay events.
-- **Realtime adapter:** a provider-neutral interface. The first implementation can evaluate Vercel WebSocket support with a shared Pub/Sub service (for example Redis/Upstash) so participants connected to different function instances observe the same room state. Do not store room presence only in one function's memory.
-- **Browser IndexedDB:** pending answer outbox for transient connectivity loss. No answer is considered server-confirmed until the server returns an idempotent receipt.
+## Intermittent connectivity behavior
 
-The provider choice, quotas, regional placement, message-size limits, connection lifetime, and cost must be verified before production implementation. The adapter should make transport replacement possible without changing quiz grading or the client event contract.
+1. The student client must save a selected answer to IndexedDB before attempting the network request.
+2. It must display **Saved on this device — waiting to sync** until a server receipt is confirmed.
+3. It retries with the same idempotency key and uses the event replay cursor after reconnecting.
+4. The IndexedDB entry is removed only after the original answer receipt is confirmed.
+5. A fully offline device cannot receive the next question or live classroom state.
+6. A browser timestamp is not trusted as proof that an answer arrived before the deadline. The configured grace window gives short disruptions a bounded recovery period; a longer outage can still result in a late receipt. The future UI must say this clearly and must never show a locally queued answer as teacher-confirmed.
 
-## Session and event rules
+## Not yet implemented
 
-- Generate a cryptographically random six-digit join PIN; persist only a one-way hash of the PIN. Apply rate limits to PIN lookup and join attempts.
-- Scope every session to the quiz, class, school/tenant, and authenticated teacher who owns the class.
-- Student membership must be verified against the class enrollment. Never trust a submitted school ID, student ID, role, score, or client timestamp.
-- Snapshot quiz questions and settings at session creation so later edits cannot mutate an active session.
-- The snapshot may contain correct-answer keys and must remain server-only. Student question events must be built from a sanitized projection, never by serializing the private snapshot.
-- Persist a monotonically increasing event sequence per session. On reconnect, the client requests a snapshot and/or events after its last acknowledged sequence.
-- Persist answer receipts with an idempotency key. A retry must not create a second answer or award points twice.
-- The initial model permits one final answer per participant/question; if answer revisions are later desired, define an explicit revision policy and audit history first.
-- Use the server receipt time to decide deadline eligibility. Client time is diagnostic only and must never prove that an answer arrived before the deadline.
-- During a configured grace period, answers received after the ordinary deadline may be accepted as `ACCEPTED_GRACE`; they receive no speed bonus. After the grace period, record or reject them as late according to the final audit policy.
-- Teacher pause/resume and class-wide incident recovery must be explicit state transitions, not client-side timer changes.
+The engine endpoints are not a complete Kahoot-like product. The next work still includes:
 
-## Intermittent-connectivity requirements
+- Teacher host dashboard, PIN display and copy controls, participant lobby, timer, question presentation, answer-count display, and session-control UI.
+- Student join form, connection-quality indicator, game player, local answer status, retry/backoff loop, and reconnect UX.
+- Real-time message transport and shared Pub/Sub for low-latency updates across Vercel instances. The event replay endpoint is the durable recovery path, not a replacement for push delivery.
+- Participant heartbeats, disconnect detection, lobby expiry, and explicit leave handling.
+- Leaderboard retrieval and privacy-safe participant labels.
+- Multi-device integration tests, concurrent answer tests, race-condition checks, load tests, and accessibility/mobile tests.
+- Optional teacher-reviewed import to an existing assessment item, with correctness-only values and explicit confirmation. No automatic grade import.
 
-1. Save a selected answer to IndexedDB immediately, before network submission.
-2. Send the answer with a unique idempotency key.
-3. Show **Saved on this device — waiting to sync** until the server confirms receipt.
-4. Retry with backoff and flush the queue after reconnect.
-5. Fetch missed session events using the last acknowledged sequence.
-6. Resolve duplicate retries to the original answer receipt.
-7. Clear local queued answers after confirmed synchronization, session completion, logout, and a defined retention timeout.
-8. Never imply that a locally queued answer is already included in the teacher's results.
-9. If the student reconnects after a grace period, preserve the local answer for an explicit teacher review/reopen flow; do not silently add it to the speed leaderboard.
-10. If the student is fully offline, preserve the current screen and selected answer but explain that future questions cannot arrive until connectivity returns.
+## Verification required before release
 
-## Persistence foundation
-
-The proposed migration adds:
-
-- `LmsLiveQuizSession`: quiz/class tenant context, hashed join PIN, state, timing, and private question/settings snapshots.
-- `LmsLiveQuizParticipant`: authenticated student membership, presence timestamps, last acknowledged event sequence, and separate game totals.
-- `LmsLiveQuizAnswer`: idempotent answer receipt, server receive time, grace status, and game points.
-- `LmsLiveQuizEvent`: ordered replay events. Its payload must contain only fields safe for the intended recipient.
-
-The database schema alone does not enforce all tenant and participant/session invariants. The future service layer must verify them inside transactions.
-
-## Scoring and gradebook separation
-
-- Correctness-based live game points are separate from gradebook raw scores.
-- Speed bonuses are optional and disabled for grace-period answers.
-- Leaderboard totals are game-only.
-- A teacher may explicitly export/import finalized correctness-based results to an existing assessment item after review.
-- Never auto-create assessment items, auto-submit grades, or update Record Scores merely because a live session ends.
-- Never import speed points, streak bonuses, team bonuses, or podium placements as academic scores.
-
-## Teaser behavior
-
-The shared `LiveQuizTeaser` component appears in both teacher and student Learning Management views only when `NEXT_PUBLIC_SAGA_LIVE_QUIZ_TEASER=true`. It says the feature is in development and has no interactive action. The runtime flag remains server-only and independently defaults off. Enabling the teaser must not enable live-session APIs.
-
-## Implementation phases after foundation review
-
-1. Review contracts, data model, tenant boundaries, and migration.
-2. Build host session lifecycle and PIN rate limiting.
-3. Build authenticated student join and lobby presence.
-4. Add WebSocket transport adapter, durable event sequence, snapshots, and replay.
-5. Add answer receipt transactions, server-side deadline/grace logic, and duplicate protection.
-6. Add IndexedDB outbox, reconnection/backoff, queue expiry, and visible receipt states.
-7. Add game leaderboard and class statistics, keeping them separate from gradebook points.
-8. Add explicit teacher review and optional assessment import.
-9. Perform multi-tenant security, accessibility, load, reconnect, browser-storage, and data-retention tests.
-10. Only after approval, prepare a separate deployment PR and release plan.
-
-## Validation in this branch
-
-Run:
-
-```sh
-npm run test:live-quiz
-npm run type-check
-npm run lint
-```
-
-The branch's automated tests cover the deterministic state-transition/deadline helpers, flag defaults, model/migration contracts, and teaser integration. They do not prove end-to-end WebSocket or multi-device behavior; that requires the later runtime phase.
-
-
-## Additional engine primitives committed
-
-- HMAC-protected six-digit join PIN generation and constant-time digest verification. The plaintext PIN is shown to the host once; the database stores only its HMAC digest. The HMAC key is server-only and must be at least 32 random bytes.
-- Deterministic game-only scoring. Correctness points and optional speed bonuses remain separate from SAGA academic grades. Grace-period answers can receive correctness points but never speed bonuses; late-rejected or incorrect responses receive zero game points.
-- These are isolated primitives, not session APIs. PIN rate limits, transactional unique-code collision handling, authorization, and durable event persistence must be implemented in the service/API layer before use.
-
-
-## First server-side session endpoints (runtime remains gated)
-
-- `POST /api/lms/quizzes/:id/live-sessions` creates a teacher-owned session from a published LMS quiz, takes a private question/settings snapshot, emits a durable `SESSION_CREATED` event, and returns the PIN once to the host. It limits each teacher to three active sessions and retries unique-PIN collisions.
-- `POST /api/lms/live-quiz/join` authenticates the student, validates the PIN, applies network and identity rate limits, verifies the student's school and enrollment, upserts their participant record, and records join/reconnect events.
-- The student join response uses the existing LMS student-question serializer; the raw answer-key snapshot is never returned to the browser.
-- Both endpoints require `SAGA_LIVE_QUIZ_ENABLED=true`. This flag remains false in Production, and no endpoints are active there.
-- Real-time transport, host controls, question advancement/closing, answer receipts, replay, timer coordination, and end-to-end reconnect coverage are still pending.
+Run the Live Quiz tests, full type-check, Prisma validation, ESLint, full application build, and existing regression suites on GitHub Actions. The database migration must be reviewed against a disposable CI database and must not be applied to Production during this development phase. Complete multi-tenant authorization, event-payload, idempotency, offline-retry, and multi-device tests before enabling any runtime flag.
