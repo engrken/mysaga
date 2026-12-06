@@ -142,10 +142,6 @@ export default function GoogleChatMessages({ subjectId, role, spaceLinked, space
   }, [endpoint, spaceLinked]);
 
   useEffect(() => {
-    setMessages([]);
-    setNextPageToken(null);
-    setReactions({});
-    setReactionsOpen({});
     void loadLatest();
     if (!spaceLinked) return;
     const timer = window.setInterval(() => {
