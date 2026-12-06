@@ -188,7 +188,7 @@ export async function GET(request: Request, context: Context) {
       if (!parsedName.success || !messageBelongsToSpace(parsedName.data, resolved.spaceName)) {
         return reply({ error: "The selected message is not part of this class Space." }, 400);
       }
-      const reactions = await googleChatRequest<{ reactions?: Array<{ name?: string; user?: { name?: string; displayName?: string }; emoji?: { unicode?: string }>; nextPageToken?: string }>(
+      const reactions = await googleChatRequest<{ reactions?: Array<{ name?: string; user?: { name?: string; displayName?: string }; emoji?: { unicode?: string } }>; nextPageToken?: string>(
         resolved.token,
         `${parsedName.data}/reactions?pageSize=100`
       );
@@ -221,7 +221,8 @@ export async function GET(request: Request, context: Context) {
       messages,
       nextPageToken: data.nextPageToken ?? null,
       space: { displayName: resolved.space.displayName, spaceUri: resolved.space.spaceUri },
-      currentUserRole: resolved.user.role
+      currentUserRole: resolved.user.role,
+      currentGoogleUser: resolved.currentGoogleUser
     });
   } catch (error) {
     return googleError(error, "Could not load messages from the linked Google Chat Space.");
