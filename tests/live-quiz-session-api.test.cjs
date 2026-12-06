@@ -251,3 +251,17 @@ test("student close action confirms leave when online and preserves local offlin
   assert.match(ui, /SAGA will mark this connection stale after 45 seconds/);
   assert.doesNotMatch(ui.slice(ui.indexOf("const leavePanel"), ui.indexOf("const isMultipleChoice")), /clearPendingLiveQuizAnswers/);
 });
+
+
+test("event replay serializes a public allowlist and strips private payload fields", () => {
+  const route = read("src/app/api/lms/live-quiz/sessions/[sessionId]/events/route.ts");
+  assert.match(route, /PUBLIC_EVENT_FIELDS/);
+  assert.match(route, /projectPublicEventPayload/);
+  assert.match(route, /projectStudentQuestion/);
+  assert.match(route, /serializeLiveQuizEvent/);
+  assert.match(route, /events\.flatMap\(event =>/);
+  assert.doesNotMatch(route, /payload:\s*event\.payload/);
+  assert.doesNotMatch(route, /answerJson|correctOptionIds|correctAnswer|joinCodeHash/);
+  assert.match(route, /PARTICIPANT_LEFT/);
+  assert.match(route, /LEADERBOARD_UPDATED/);
+});
