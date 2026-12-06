@@ -10,6 +10,13 @@ import {
   canTransitionLiveQuizSession,
   classifyLiveQuizAnswerReceipt
 } from "../src/lib/live-quiz/session-state.ts";
+import {
+  digestLiveQuizJoinCode,
+  generateLiveQuizJoinCode,
+  isValidLiveQuizJoinCode,
+  verifyLiveQuizJoinCode
+} from "../src/lib/live-quiz/join-code.ts";
+import { calculateLiveQuizGameScore } from "../src/lib/live-quiz/scoring.ts";
 
 const read = path => readFileSync(new URL(path, import.meta.url), "utf8");
 
@@ -109,7 +116,7 @@ test("Live Quiz PINs are uniformly formatted and stored as keyed digests", () =>
   const secret = "saga-live-quiz-test-secret-with-at-least-32-bytes";
   for (let index = 0; index < 100; index += 1) {
     const code = generateLiveQuizJoinCode();
-    assert.match(code, /^\\d{6}$/);
+    assert.match(code, /^\d{6}$/);
     assert.equal(isValidLiveQuizJoinCode(code), true);
   }
 
