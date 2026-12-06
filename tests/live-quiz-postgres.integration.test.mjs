@@ -674,6 +674,9 @@ test("Live Quiz PostgreSQL multi-device, tenant, idempotency, and concurrency in
       // Cleanup is bounded and only deletes successfully published rows outside retention.
       await pool.query(
         'INSERT INTO "LmsLiveQuizOutbox" ("id", "sessionId", "sequence", "publishedAt") VALUES ($1, $2, 3, NOW() - INTERVAL \'8 days\'), ($3, $2, 4, NOW() - INTERVAL \'1 day\'), ($4, $2, 5, NULL)',
+        [oldPublishedId, outboxSessionA, recentPublishedId, pendingId]
+        [[recentPublishedId, pendingId, deadClaim.rows[0].id]]
+      const pendingId = id("outbox-pending");
         [id("outbox-old-published"), outboxSessionA, id("outbox-recent-published"), id("outbox-pending")]
       );
       const deleted = await pool.query(LIVE_QUIZ_OUTBOX_CLEANUP_SQL, [new Date(Date.now() - 7 * 24 * 60 * 60 * 1_000), 1]);
