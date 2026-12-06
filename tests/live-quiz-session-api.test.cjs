@@ -265,3 +265,21 @@ test("event replay serializes a public allowlist and strips private payload fiel
   assert.match(route, /PARTICIPANT_LEFT/);
   assert.match(route, /LEADERBOARD_UPDATED/);
 });
+
+
+test("Live Quiz event transport uses bounded SSE notifications with durable replay fallback", () => {
+  const route = read("src/app/api/lms/live-quiz/sessions/[sessionId]/events/route.ts");
+  const ui = read("src/components/lms/LiveQuizClient.tsx");
+  assert.match(route, /request\.headers\.get\("accept"\)\?\.includes\("text\/event-stream"\)/);
+  assert.match(route, /request\.headers\.get\("last-event-id"\)/);
+  assert.match(route, /export const maxDuration = 30/);
+  assert.match(route, /STREAM_WINDOW_MS = 22_000/);
+  assert.match(route, /STREAM_POLL_MS = 1_500/);
+  assert.match(route, /id: \$\{snapshot\.eventSequence\}/);
+  assert.match(route, /controller\.close\(\)/);
+  assert.match(ui, /new EventSource/);
+  assert.match(ui, /source\.onmessage/);
+  assert.match(ui, /15_000/);
+  assert.match(ui, /source\.close\(\)/);
+  assert.match(ui, /source\?\.close\(\)/);
+});
