@@ -236,6 +236,7 @@ export default function GoogleChatClassInbox({ role, academicYear, term, periodR
           if (!response.ok) throw new Error(data.error || "Class Chat updates are temporarily unavailable.");
 
           const updates = Array.isArray(data.updates) ? data.updates as LiveUpdate[] : [];
+          if (updates.some(item => Boolean(item.error))) hasSyncErrors = true;
           const updateMap = new Map(updates.map(item => [item.subjectId, item]));
           setClasses(current => current.map(item => {
             const update = updateMap.get(item.subjectId);
@@ -252,10 +253,7 @@ export default function GoogleChatClassInbox({ role, academicYear, term, periodR
                 membershipStatus: update.membershipState ?? "NOT_A_MEMBER"
               };
             }
-            if (update.error) {
-              hasSyncErrors = true;
-              return item;
-            }
+            if (update.error) return item;
 
             let lastMessageName = item.lastMessageName ?? null;
             let lastMessagePreview = item.lastMessagePreview ?? null;
