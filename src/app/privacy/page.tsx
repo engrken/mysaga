@@ -32,7 +32,7 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
           <p className="legal-eyebrow">SAGA PORTAL <span aria-hidden="true">·</span> PRIVACY &amp; DATA PROTECTION</p>
           <h1 className="legal-title">Privacy Notice</h1>
           <p className="privacy-updated legal-meta">
-            Effective December 6, 2026 · Version 2.9
+            Effective December 6, 2026 · Version 2.10
             {school ? ` · ${school.name} workspace` : ""}
           </p>
 
@@ -223,6 +223,13 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
           A teacher initiates the connection and approves the permissions on Google's
           authorization screen. SAGA uses the following Google Chat permissions only
           for the class-space workflow:
+        </p>
+        <p>
+          SAGA class notices are created and maintained in the separate SAGA
+          Announcements area. The Google Chat integration supports class conversations,
+          teacher-authorized message and reaction actions, Space setup, and class
+          membership synchronization. It does not provide a second announcement
+          composer or send SAGA class notices to a Google Chat Space.
         </p>
         <ul>
           <li>
@@ -419,8 +426,9 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
             <strong>Google services:</strong> Google processes identity and
             authorization information for Google Sign-In, Chat, and Drive. Google
             Chat receives the requests needed to select or create class Spaces,
-            synchronize class memberships, and deliver the teacher-authored
-            announcement text that the teacher submits to a linked Space. Google
+            synchronize class memberships, display linked-Space messages and
+            reactions, and perform teacher-authorized messaging actions. SAGA does
+            not send standalone class-announcement posts through Google Chat. Google
             Drive receives files that teachers upload through Learning and files
             that students upload for assignment submissions. SAGA creates or adjusts
             an <em>Anyone with the link · Viewer</em> permission for those uploaded
