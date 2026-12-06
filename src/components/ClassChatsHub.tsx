@@ -520,7 +520,8 @@ function LiveClassChatsHub({ role, academicYear, term, periodReady }: { role: "T
                 onClick={() => setSpaceToolsOpen(open => !open)}
                 aria-expanded={spaceToolsOpen}
                 aria-controls="class-chat-space-tools"
-              >{spaceToolsOpen ? "Close Space settings" : "Manage Space"}</button>}
+                aria-label={spaceToolsOpen ? "Close Google Chat Space settings" : "Manage Google Chat Space"}
+              ><ChatIcon name="users" size={14}/>{spaceToolsOpen ? "Close Space settings" : "Manage Space"}</button>}
               {activeClass.spaceUri
                 ? <a className="btn btn-primary btn-sm class-chat-open-google" href={activeClass.spaceUri} target="_blank" rel="noopener noreferrer">Open in Google Chat <ChatIcon name="external" size={14}/></a>
                 : <span className="class-chat-google-status">{activeClass.spaceLinked ? "Space link unavailable" : "No Google Space linked"}</span>}
@@ -615,13 +616,14 @@ function LiveClassChatsHub({ role, academicYear, term, periodReady }: { role: "T
                 maxLength={4000}
                 disabled={sending}
                 aria-label="Message"
+                aria-describedby="class-chat-composer-hint"
               />
               <button type="submit" className="class-chat-send-button" disabled={sending || (!draft.trim() && !selectedFile)} aria-label="Send message" title="Send message">
                 {sending ? <span className="spinner-border spinner-border-sm" aria-hidden="true"/> : <ChatIcon name="send" size={17}/>}
                 <span>{sending ? "Sending" : "Send"}</span>
               </button>
             </div>
-            <div className="class-chat-composer-hint">Enter to send · Shift + Enter for a new line · Attachments up to 5 MB</div>
+            <div className="class-chat-composer-hint" id="class-chat-composer-hint">Enter to send · Shift + Enter for a new line · Attachments up to 5 MB. Supported: PDF, Office, images, TXT, RTF, CSV.</div>
           </form>
         </> : <div className="class-chat-select-prompt">Select a class space to view its conversation.</div>}
       </main>
