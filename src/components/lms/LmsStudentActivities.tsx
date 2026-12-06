@@ -14,6 +14,7 @@ import type {
 } from "@/lib/lms-workspace";
 import { QuizStudentTemplate } from "@/components/lms/QuizStudentTemplate";
 import { LessonStudentViewer } from "@/components/lms/LessonStudentViewer";
+import { LiveQuizTeaser } from "@/components/lms/LiveQuizTeaser";
 import FeedbackDialog from "@/components/FeedbackDialog";
 
 type ListedLesson = LessonDocument & {
@@ -406,6 +407,7 @@ export function LmsStudentActivities({
       <h2 id="lms-student-activities-heading" className="h5 mb-0">Lessons and quizzes</h2>
       <span className="small text-secondary">{allActivities.length} LMS item(s)</span>
     </div>
+    <LiveQuizTeaser audience="student" />
     {loading ? <p className="small text-secondary mb-0" role="status">Loading lessons and quizzes…</p>
       : !allActivities.length ? <p className="small text-secondary mb-0">No published LMS lessons or quizzes are available in this class yet.</p>
       : <div className="d-grid gap-3">
