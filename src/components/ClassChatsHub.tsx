@@ -616,7 +616,7 @@ function LiveClassChatsHub({ role, academicYear, term, periodReady }: { role: "T
                   ><ChatIcon name="close" size={19}/></button>
                 </header>
                 <div className="class-chat-tools-dialog-content">
-                  <GoogleChatControls key={`${activeClass.subjectId}:${activeClass.spaceUri ?? "no-space"}`} subjectId={activeClass.subjectId} onSpaceChanged={refreshClassSpaces}/>
+                  <GoogleChatControls key={activeClass.subjectId} subjectId={activeClass.subjectId} onSpaceChanged={refreshClassSpaces}/>
                 </div>
               </section>
             </div>,
@@ -628,7 +628,7 @@ function LiveClassChatsHub({ role, academicYear, term, periodReady }: { role: "T
             <button type="button" className={chatSource === "google" ? "active" : ""} aria-pressed={chatSource === "google"} onClick={() => setChatSourceSelection({ subjectId: activeSubjectId, source: "google" })}>Google Chat Space</button>
           </nav>
           {chatSource === "google" ? <GoogleChatMessages
-            key={activeClass.subjectId}
+            key={`${activeClass.subjectId}:${activeClass.spaceUri ?? "no-space"}`}
             subjectId={activeClass.subjectId}
             role={role}
             spaceLinked={Boolean(activeClass.spaceLinked)}
