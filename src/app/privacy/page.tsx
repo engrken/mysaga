@@ -168,9 +168,11 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
             Space's messages, visible card content, and reactions on demand, send
             text messages, and manage messages and reactions made by the connected
             teacher account. Students may view the feed only while enrolled in the
-            class and joined to the linked Google Chat Space. Google Chat message
-            payloads are processed transiently and are not stored as SAGA message
-            records, as described in Section 4.
+            class and joined to the linked Google Chat Space. The feed loads
+            messages when an authorized user opens the class conversation and checks
+            for message changes automatically while that conversation remains open
+            and visible. Google Chat message payloads are processed transiently and
+            are not stored as SAGA message records, as described in Section 4.
           </li>
           <li>
             <strong>Optional Google Drive connection details:</strong> when
