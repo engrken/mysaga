@@ -44,6 +44,7 @@ type LiveUpdate = {
   nextPageToken?: string | null;
   currentGoogleUser?: string;
   membershipRequired?: boolean;
+  membershipState?: string;
   cursorExpired?: boolean;
   error?: string;
 };
@@ -300,7 +301,7 @@ export default function GoogleChatClassInbox({ role, academicYear, term, periodR
                 since: previous?.since ?? new Date(Date.now() - 30_000).toISOString(),
                 pageToken: update.nextPageToken
               };
-            } else if (update.checkedAt) {
+            } else if (!update.error && update.checkedAt) {
               liveCursorsRef.current[update.subjectId] = { since: update.checkedAt };
             }
           }
@@ -414,7 +415,7 @@ export default function GoogleChatClassInbox({ role, academicYear, term, periodR
           <div className="class-chat-space-main">
             <span className="class-chat-space-code">{item.classId ? item.classId + " · " : ""}{item.code}</span>
             <span className={"google-chat-space-state" + (item.spaceLinked ? " is-linked" : "")}>{item.spaceLinked ? "LINKED" : "SETUP"}</span>
-            {(item.unreadCount ?? 0) > 0 && <span className="class-chat-unread-badge">{item.unreadCount! > 99 ? "99+" : item.unreadCount + " new"}</span>}
+            {(item.unreadCount ?? 0) > 0 && <span className="class-chat-unread">{item.unreadCount! > 99 ? "99+" : item.unreadCount + " new"}</span>}
           </div>
           <strong>{item.title}</strong>
           <div className="class-chat-space-foot">
