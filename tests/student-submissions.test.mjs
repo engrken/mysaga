@@ -35,7 +35,7 @@ test("student dashboard has period-filtered recent submissions and a full pagina
   assert.match(component, /Awaiting review/);
   assert.match(component, /Resubmitted/);
   assert.match(portal, /my-submissions/);
-  assert.match(portal, /student-recent-submissions-\$\{academicYear\}-\$\{term\}/);
+  assert.match(dashboard, /student-recent-submissions-\$\{academicYear\}-\$\{term\}/);
   assert.match(route, /page === "my-submissions"/);
 });
 

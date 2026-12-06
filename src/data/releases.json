@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.38.0-beta.10",
+    "date": "2026-12-06",
+    "kind": "fix",
+    "deploymentBuildId": null,
+    "changes": [
+      "Corrected the student-submissions regression test to check the period-keyed feed in OverviewDashboard, where the student recent-submissions widget is rendered."
+    ]
+  },
+  {
     "version": "0.38.0-beta.9",
     "date": "2026-12-06",
     "kind": "feature",
