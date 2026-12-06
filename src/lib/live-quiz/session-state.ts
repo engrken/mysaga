@@ -29,7 +29,9 @@ export function classifyLiveQuizAnswerReceipt(input: {
 }): LiveQuizAnswerWindowResult {
   if (input.sessionStatus !== "IN_PROGRESS") return "SESSION_NOT_ACTIVE";
 
-  const receivedAt = new Date(input.serverReceivedAt).getTime();
+  const receivedAt = input.serverReceivedAt instanceof Date
+    ? input.serverReceivedAt.getTime()
+    : Date.parse(input.serverReceivedAt);
   if (!Number.isFinite(receivedAt)) return "SESSION_NOT_ACTIVE";
 
   if (input.deadlineAt === null) return "ACCEPTED";
@@ -90,7 +92,7 @@ export function resolveLiveQuizAnswerTimeline(input: {
   const readTime = (payload: Record<string, unknown>, key: string) => {
     const value = payload[key];
     if (typeof value !== "string" && !(value instanceof Date)) return null;
-    const parsed = new Date(value).getTime();
+    const parsed = value instanceof Date ? value.getTime() : Date.parse(value);
     return Number.isFinite(parsed) ? parsed : null;
   };
 
