@@ -8,7 +8,7 @@
       "Added Published, Draft, and Closed status indicators to Learning Items, including clear publication state and due-date context.",
       "Teachers can edit existing published or draft activities, save changes back to Draft, and republish while preserving the linked Record Scores assessment and existing score column.",
       "Record Scores now shows each linked learning item's type, topic, maximum points, due date, and Published or Draft status.",
-      "Students can edit or resubmit assignments, including text-only revisions and attachment-preserving updates, until the teacher explicitly closes submissions; late work is clearly identified."
+      "Students can edit or resubmit assignments, including text-only revisions and attachment-preserving updates, until the teacher explicitly closes submissions; late work is clearly identified and a prior grade is cleared for regrading."
     ]
   },
   {
