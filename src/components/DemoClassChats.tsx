@@ -246,6 +246,7 @@ export function DemoGoogleChatControls({
         </div>}
 
 
+    {current.connected && <div className="border-top mt-3 pt-3">
       <div className="small fw-semibold mb-2">Sample roster status</div>
       <div className="d-flex flex-wrap gap-3 small">
         <span>{current.memberCount} members</span><span>{current.invitedCount} invitations</span><span>{current.pendingCount} syncing</span><span>{current.failedCount} need attention</span>
