@@ -270,9 +270,8 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
           period about every five seconds while the inbox is open and the browser
           tab is visible; this background check does not depend on opening each
           class. Older history is loaded when a conversation is selected or when
-          requested. Message payloads are processed transiently. SAGA does not
-          import these messages into its own database or keep a permanent Google
-          Chat message archive.
+          requested. Message payloads are processed transiently. It does not import these messages
+          into its own database or keep a permanent Google Chat message archive.
         </p>
         <p>
           The teacher's Google authorization is used to read linked Space feeds,
