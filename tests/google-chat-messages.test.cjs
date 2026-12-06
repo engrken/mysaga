@@ -60,6 +60,10 @@ test("Teachers and connected students can create text messages and manage only t
   assert.match(route, /canManageMessages: user\.role === "TEACHER" \|\| studentChatConnected/);
   assert.match(component, /canSendMessages \? <form className="google-chat-composer"/);
   assert.match(component, /Connect Google Chat account/);
+  assert.match(component, /disconnectStudentChat/);
+  assert.match(component, /studentGoogleChat/);
+  assert.match(component, /Google Chat connected/);
+  assert.match(component, /method: "DELETE"/);
   assert.ok(component.includes("message.text && <button type=\"button\""));
   assert.ok(component.includes("deleteMessage(message)"));
 });
