@@ -27,15 +27,16 @@ test("Student Google Chat authorization is separate, identity-matched, and limit
   const connection = read("src/app/api/student/google-chat/connection/route.ts");
   const callback = read("src/app/api/integrations/google/callback/route.ts");
   assert.match(studentOAuth, /CHAT_MESSAGES_SCOPE/);
-  assert.match(studentOAuth, /googleEmail !== student\\.email\\.trim\\(\\)\\.toLowerCase\\(\\)/);
-  assert.match(studentOAuth, /purpose: "google-chat-student-oauth"/);
-  assert.match(studentOAuth, /encryptGoogleToken/);
-  assert.match(studentOAuth, /decryptGoogleToken/);
-  assert.match(connect, /requireRole\\("STUDENT"\\)/);
-  assert.match(connection, /googleChatStudentConnection/);
-  assert.match(callback, /completeGoogleChatStudentOAuth/);
-  assert.match(studentOAuth, /chat\\.messages/);
-  assert.doesNotMatch(studentOAuth, /chat\\.spaces\\.create|chat\\.memberships/);
+  assert.ok(studentOAuth.includes("googleEmail !== student.email.trim().toLowerCase()"));
+  assert.ok(studentOAuth.includes('purpose: "google-chat-student-oauth"'));
+  assert.ok(studentOAuth.includes("encryptGoogleToken"));
+  assert.ok(studentOAuth.includes("decryptGoogleToken"));
+  assert.ok(connect.includes('requireRole("STUDENT")'));
+  assert.ok(connection.includes("googleChatStudentConnection"));
+  assert.ok(callback.includes("completeGoogleChatStudentOAuth"));
+  assert.ok(studentOAuth.includes("https://www.googleapis.com/auth/chat.messages"));
+  assert.ok(!studentOAuth.includes("chat.spaces.create"));
+  assert.ok(!studentOAuth.includes("chat.memberships"));
 });
 
 test("chat.spaces.readonly lists actual Spaces for the teacher's selector", () => {
