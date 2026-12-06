@@ -371,10 +371,7 @@ function LiveQuizHostLauncherEnabled({ quizId, disabled = false }: { quizId: str
   }, []);
 
   useEffect(() => {
-    if (!session?.id) {
-      setLeaderboard([]);
-      return;
-    }
+    if (!session?.id) return;
     const refresh = () => void refreshLeaderboard(session.id);
     refresh();
     const active = ["WAITING", "IN_PROGRESS", "PAUSED"].includes(session.status);
@@ -537,7 +534,7 @@ function LiveQuizHostLauncherEnabled({ quizId, disabled = false }: { quizId: str
         <button type="button" className="btn btn-sm btn-outline-danger" disabled={busy} onClick={() => void control("close")}>End quiz</button>
       </div>}
       {(session.status === "COMPLETED" || session.status === "CANCELLED") && <button type="button" className="btn btn-sm btn-outline-secondary align-self-start"
-        onClick={() => { setSession(null); setJoinCode(""); setParticipantCount(0); setAcceptedAnswerCount(0); try { window.sessionStorage.removeItem(hostStorageKey); } catch {} }}>
+        onClick={() => { setSession(null); setJoinCode(""); setParticipantCount(0); setConnectedParticipantCount(0); setAcceptedAnswerCount(0); setLeaderboard([]); try { window.sessionStorage.removeItem(hostStorageKey); } catch {} }}>
         Close host panel
       </button>}
     </>}
@@ -710,12 +707,7 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
   }, []);
 
   useEffect(() => {
-    if (!session?.id) {
-      setLeaderboard([]);
-      setSelfRank(null);
-      setSelfGamePoints(0);
-      return;
-    }
+    if (!session?.id) return;
     const refresh = () => void refreshLeaderboard(session.id);
     refresh();
     const handle = sessionIsActive ? window.setInterval(refresh, 5000) : null;
@@ -789,6 +781,9 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
         body: JSON.stringify({ joinCode })
       });
       setSession(result.session);
+      setLeaderboard([]);
+      setSelfRank(null);
+      setSelfGamePoints(0);
       setSelectedAnswer(null);
       setReceipt(null);
       setAnswerState("idle");
@@ -838,6 +833,9 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
 
   const leavePanel = () => {
     setSession(null);
+    setLeaderboard([]);
+    setSelfRank(null);
+    setSelfGamePoints(0);
     setSelectedAnswer(null);
     setReceipt(null);
     setAnswerState("idle");
