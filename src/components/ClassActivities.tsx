@@ -1137,6 +1137,10 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
                 isDraft={!activity.isPublished}
                 disabled={disabled || busy}
                 disabledReason={actionDisabledReason}
+                editDisabled={activity.type === "QUIZ" && Boolean(activity.quiz?.attempts.length)}
+                editDisabledReason={activity.type === "QUIZ" && Boolean(activity.quiz?.attempts.length)
+                  ? "This quiz already has student attempts. Create a new quiz to change its questions."
+                  : undefined}
                 publishDisabled={explorationOnly || !activitiesPublishEnabled}
                 previewDisabled={busy}
                 onPreview={() => previewLmsActivity(activity, module.title)}
@@ -1499,7 +1503,12 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
           description={description}
           statusLabel={statusLabel}
           isDraft={activity.status === "DRAFT"}
-          editDisabled={activity.status === "CLOSED"}
+          editDisabled={activity.status === "CLOSED" || (activity.kind === "QUIZ" && (activity._count?.quizAttempts ?? 0) > 0)}
+          editDisabledReason={activity.status === "CLOSED"
+            ? "The teacher closed this item; its content cannot be edited."
+            : activity.kind === "QUIZ" && (activity._count?.quizAttempts ?? 0) > 0
+              ? "This quiz already has student attempts. Create a new quiz to change its questions."
+              : undefined}
           disabled={disabled || busy}
           disabledReason={actionDisabledReason}
           publishDisabled={explorationOnly || !activitiesPublishEnabled}
