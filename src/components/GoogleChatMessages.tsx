@@ -207,6 +207,7 @@ export default function GoogleChatMessages({
   const eventCursorRef = useRef<string | null>(null);
   const eventPollSinceRef = useRef<string | null>(null);
   const eventPageTokenRef = useRef<string | null>(null);
+  const eventPollCheckedAtRef = useRef<string | null>(null);
   const eventPollInFlightRef = useRef(false);
   const followLatestRef = useRef(true);
   const prependScrollHeightRef = useRef<number | null>(null);
@@ -233,6 +234,7 @@ export default function GoogleChatMessages({
       eventCursorRef.current = typeof data.checkedAt === "string" ? data.checkedAt : new Date().toISOString();
       eventPollSinceRef.current = null;
       eventPageTokenRef.current = null;
+      eventPollCheckedAtRef.current = null;
       followLatestRef.current = true;
       setSyncState("live");
       setLastSyncAt(new Date());
@@ -292,10 +294,15 @@ export default function GoogleChatMessages({
       if (data.nextPageToken) {
         eventPollSinceRef.current = since;
         eventPageTokenRef.current = data.nextPageToken;
+        if (!eventPollCheckedAtRef.current) {
+          eventPollCheckedAtRef.current = typeof data.checkedAt === "string" ? data.checkedAt : new Date().toISOString();
+        }
       } else {
         eventPollSinceRef.current = null;
         eventPageTokenRef.current = null;
-        eventCursorRef.current = typeof data.checkedAt === "string" ? data.checkedAt : new Date().toISOString();
+        eventCursorRef.current = eventPollCheckedAtRef.current ??
+          (typeof data.checkedAt === "string" ? data.checkedAt : new Date().toISOString());
+        eventPollCheckedAtRef.current = null;
       }
       setSyncState("live");
       setLastSyncAt(new Date());
