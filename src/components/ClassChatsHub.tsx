@@ -6,6 +6,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Keyboar
 import { CLASS_CHAT_ATTACHMENT_ACCEPT } from "@/lib/class-chat-files";
 import { DemoClassChatsHub } from "./DemoClassChats";
 import GoogleChatControls from "./GoogleChatControls";
+import GoogleChatMessages from "./GoogleChatMessages";
 import { isSameAcademicPeriod } from "@/lib/academic-period";
 
 type ChatClass = {
@@ -119,6 +120,7 @@ function LiveClassChatsHub({ role, academicYear, term, periodReady }: { role: "T
   const [selectedFiles, setSelectedFiles] = useState<Record<string, File | null>>({});
   const [mobileThreadOpen, setMobileThreadOpen] = useState(false);
   const [spaceToolsOpen, setSpaceToolsOpen] = useState(false);
+  const [chatSourceSelection, setChatSourceSelection] = useState<{ subjectId: string; source: "saga" | "google" } | null>(null);
   const manageSpaceTriggerRef = useRef<HTMLButtonElement | null>(null);
   const spaceToolsDialogRef = useRef<HTMLElement | null>(null);
   const spaceToolsCloseButtonRef = useRef<HTMLButtonElement | null>(null);
@@ -132,6 +134,7 @@ function LiveClassChatsHub({ role, academicYear, term, periodReady }: { role: "T
   const shouldAutoScrollRef = useRef(true);
   const knownMessageIdsBySubjectRef = useRef<Record<string, Set<string>>>({});
   const activeClass = classes.find(item => item.subjectId === activeSubjectId) ?? null;
+  const chatSource = chatSourceSelection?.subjectId === activeSubjectId ? chatSourceSelection.source : "saga";
   const draft = activeSubjectId ? drafts[activeSubjectId] ?? "" : "";
   const selectedFile = activeSubjectId ? selectedFiles[activeSubjectId] ?? null : null;
   const sending = Boolean(activeSubjectId && sendingSubjectIds.includes(activeSubjectId));
@@ -620,6 +623,17 @@ function LiveClassChatsHub({ role, academicYear, term, periodReady }: { role: "T
             document.body
           )}
 
+          <nav className="class-chat-source-tabs" aria-label="Conversation source">
+            <button type="button" className={chatSource === "saga" ? "active" : ""} aria-pressed={chatSource === "saga"} onClick={() => setChatSourceSelection({ subjectId: activeSubjectId, source: "saga" })}>SAGA Messages</button>
+            <button type="button" className={chatSource === "google" ? "active" : ""} aria-pressed={chatSource === "google"} onClick={() => setChatSourceSelection({ subjectId: activeSubjectId, source: "google" })}>Google Chat Space</button>
+          </nav>
+          {chatSource === "google" ? <GoogleChatMessages
+            key={`${activeClass.subjectId}:${activeClass.spaceUri ?? "no-space"}`}
+            subjectId={activeClass.subjectId}
+            role={role}
+            spaceLinked={Boolean(activeClass.spaceLinked)}
+            spaceUri={activeClass.spaceUri}
+          /> : <>
           <div className="class-chat-thread" ref={threadListRef} aria-busy={threadLoading}>
             {hasOlderMessages && <div className="class-chat-load-older-wrap">
               <button type="button" className="class-chat-load-older" onClick={() => void loadOlderMessages()} disabled={loadingOlderMessages}>
@@ -715,6 +729,7 @@ function LiveClassChatsHub({ role, academicYear, term, periodReady }: { role: "T
             </div>
             <div className="class-chat-composer-hint" id="class-chat-composer-hint">Enter to send · Shift + Enter for a new line · Attachments up to 5 MB. Supported: PDF, Office, images, TXT, RTF, CSV.</div>
           </form>
+          </>}
         </> : <div className="class-chat-select-prompt">Select a class space to view its conversation.</div>}
       </main>
     </div>}

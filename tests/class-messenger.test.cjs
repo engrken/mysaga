@@ -107,7 +107,7 @@ test("privacy notice separates SAGA-hosted class conversations from Google Chat 
   const privacy = read("src/app/privacy/page.tsx");
   assert.match(privacy, /SAGA also provides a separate class conversation inside the portal/);
   assert.match(privacy, /private Cloudflare R2 storage/);
-  assert.match(privacy, /does not retrieve or import\s+Google Chat conversation history into SAGA-native message records/);
+  assert.ok(privacy.includes("Google Chat messages are displayed in the separate external") && privacy.includes("feed and are not copied into SAGA-native message records."));
   assert.match(privacy, /SAGA Class Chats/);
   assert.match(privacy, /up to 5 MB/);
 });

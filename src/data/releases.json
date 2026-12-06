@@ -1,5 +1,17 @@
 [
   {
+    "version": "0.41.0-beta.1",
+    "date": "2026-12-06",
+    "kind": "feature",
+    "deploymentBuildId": null,
+    "changes": [
+      "Added a separate live Google Chat Space feed inside Class Chats using the full user-authorized chat.messages scope, with paginated message history and read-only previews of existing card content.",
+      "Enabled teacher text-message sending, editing and deletion of messages sent by the connected teacher account, plus listing, adding and removing reactions created by that account.",
+      "Restricted student feed access to same-school enrolled students whose Google accounts have joined the class Space, while keeping Google Chat history separate from SAGA-native messages and transient rather than archived in SAGA.",
+      "Updated Google Chat permission guidance, Privacy Notice, Terms of Service, and OAuth reviewer instructions; existing teacher Google Chat connections must reconnect and approve the new scope."
+    ]
+  },
+  {
     "version": "0.40.0-beta.1",
     "date": "2026-12-06",
     "kind": "feature",

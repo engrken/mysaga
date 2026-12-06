@@ -9,7 +9,7 @@ const requestedChatScopes = [
   "https://www.googleapis.com/auth/chat.spaces.readonly",
   "https://www.googleapis.com/auth/chat.spaces.create",
   "https://www.googleapis.com/auth/chat.memberships",
-  "https://www.googleapis.com/auth/chat.messages.create"
+  "https://www.googleapis.com/auth/chat.messages"
 ];
 
 test("OAuth requests the four reviewed Chat scopes and the expected identity scope", () => {
@@ -63,40 +63,41 @@ test("chat.messages.create posts teacher-authored announcements", () => {
   assert.match(controls, /Send announcement/);
 });
 
-test("privacy notice and reviewer guide disclose every requested scope purpose", () => {
+test("Privacy Notice and Terms describe the active Google Chat messages and reactions feature", () => {
   const privacy = read("src/app/privacy/page.tsx");
+  const terms = read("src/app/terms/page.tsx");
   const guide = read("docs/google-chat-oauth-reviewer-guide.md");
   for (const scope of requestedChatScopes) {
     const shortName = scope.split("/").pop();
     assert.ok(privacy.includes(shortName), `Privacy notice must describe ${shortName}.`);
     assert.ok(guide.includes(scope), `Reviewer guide must document ${scope}.`);
   }
-  assert.match(privacy, /chat\.messages\.readonly/);
-  assert.match(privacy, /https:\/\/www\.googleapis\.com\/auth\/chat\.messages/);
-  assert.match(privacy, /chat\.messages<\/code> \(planned; restricted\)/);
-  assert.match(privacy, /Google Chat message history and message\/reaction management — planned, not currently active/);
-  assert.match(privacy, /does not request[\s\S]*chat\.messages\.readonly[\s\S]*chat\.messages[\s\S]*spaces\.messages\.list/);
-  assert.match(privacy, /view,[\s\S]*compose, send, update, and delete messages[\s\S]*attached cards[\s\S]*add, view, and delete reactions/);
-  assert.match(privacy, /A future read-only history feature[\s\S]*separately authorized[\s\S]*chat\.messages\.readonly/);
-  assert.match(privacy, /message and reaction payloads are[\s\S]*handled transiently in transit/);
-  assert.doesNotMatch(read("src/lib/google-chat.ts"), /https:\/\/www\.googleapis\.com\/auth\/chat\.messages["']/);
-  assert.match(privacy, /Google user data,\s+including Google Chat messages, attached cards, reactions, and associated\s+metadata, is never used to train, retrain,/i);
+  assert.ok(privacy.includes("chat.messages"));
+  assert.ok(privacy.includes("spaces.messages.list"));
+  assert.ok(privacy.includes("active, joined member"));
+  assert.ok(privacy.includes("not written to SAGA") && privacy.includes("permanent database"));
+  assert.ok(privacy.includes("does not create or edit card payloads"));
+  assert.ok(privacy.includes("read-only"));
+  assert.ok(read("src/lib/google-chat.ts").includes("chat.messages"));
+  assert.ok(!read("src/lib/google-chat.ts").includes("chat.messages.readonly"));
+  assert.ok(!read("src/lib/google-chat.ts").includes("chat.messages.create"));
+  assert.ok(privacy.includes("Google Chat messages, attached cards, reactions, and associated"));
+  assert.ok(privacy.includes("metadata, is never used to train, retrain,"));
   assert.ok(privacy.includes("SAGA Portal&apos;s use"));
   assert.ok(privacy.includes("transfer of information received from Google APIs to any other app will"));
-  assert.match(privacy, /will\s+adhere to the/);
+  assert.ok(privacy.includes("will") && privacy.includes("adhere to the"));
   assert.match(privacy, /Google API Services User Data Policy/);
   assert.match(privacy, /including the Limited Use requirements/);
-  const terms = read("src/app/terms/page.tsx");
   assert.match(terms, /Google Workspace APIs/);
-  assert.match(terms, /current production implementation does not request[\s\S]*chat\.messages\.readonly[\s\S]*chat\.messages/);
-  assert.match(terms, /attached cards[\s\S]*adding, viewing, and deleting reactions/);
+  assert.ok(terms.includes("chat.messages"));
+  assert.ok(terms.includes("has joined that Space"));
   assert.match(terms, /Google Drive uploads and shared links/);
   assert.match(terms, /Virtual Assistant and COGNIX/);
   assert.match(terms, /Transactional email, advertisements, and sponsored links/);
   assert.match(terms, /Filamer Christian University/);
   assert.match(terms, /academic integrity guidelines/);
-  assert.match(terms, /https:\/\/myaccount\.google\.com\/permissions/);
-  assert.match(guide, /\\*\\*Show all services\\*\\*/);
+  assert.ok(terms.includes("https://myaccount.google.com/permissions"));
+  assert.ok(guide.includes("**Show all services**"));
 });
 
 test("updated Terms version is synchronized across registration and student activation", () => {
@@ -105,11 +106,11 @@ test("updated Terms version is synchronized across registration and student acti
   const registerPage = read("src/app/register/page.tsx");
   const activationApi = read("src/app/api/auth/reset-password/route.ts");
   const activationPage = read("src/app/reset-password/page.tsx");
-  assert.match(terms, /Version 2026-12-06\.1/);
-  assert.match(registerApi, /termsVersion: z\.literal\("2026-12-06\.1"\)/);
-  assert.match(registerPage, /termsVersion: "2026-12-06\.1"/);
-  assert.match(activationApi, /const TERMS_VERSION = "2026-12-06\.1"/);
-  assert.match(activationPage, /termsVersion: "2026-12-06\.1" as const/);
+  assert.match(terms, /Version 2026-12-06\.2/);
+  assert.match(registerApi, /termsVersion: z\.literal\("2026-12-06\.2"\)/);
+  assert.match(registerPage, /termsVersion: "2026-12-06\.2"/);
+  assert.match(activationApi, /const TERMS_VERSION = "2026-12-06\.2"/);
+  assert.match(activationPage, /termsVersion: "2026-12-06\.2" as const/);
 });
 
 test("reviewer seed creates an isolated, pre-verified teacher/student test workspace safely", () => {
