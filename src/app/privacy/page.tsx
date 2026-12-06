@@ -311,10 +311,12 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
           active feed and processed transiently by the SAGA server and browser to
           render that user-facing feature. These message and reaction payloads are
           not written to SAGA's permanent database, file storage, or a persistent
-          message cache. The separately encrypted teacher OAuth tokens and linked
-          Space and membership administration records remain stored to operate the
-          integration. SAGA does not use Google Chat user data to train, retrain, or
-          improve machine-learning or AI models.
+          message cache. The separately encrypted teacher OAuth tokens, optional
+          student OAuth tokens, and linked Space and membership administration records
+          remain stored to operate the integration. Each student may remove their own
+          stored Chat connection from the conversation controls. SAGA does not use
+          Google Chat user data to train, retrain, or improve machine-learning or AI
+          models.
         </p>
 
         <p>
@@ -329,20 +331,27 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
         <p>
           To operate the integration, SAGA processes the connecting teacher's Google
           account identifier and verified email, the approved permission list, and
-          encrypted access and refresh tokens. It also processes the verified email
-          addresses of students enrolled in the connected class and the Google
-          membership identifiers and statuses needed to track invitations and
-          removals. Google OAuth tokens are encrypted by the application before
+          encrypted access and refresh tokens. For a student who separately enables
+          in-SAGA messaging, SAGA also processes the student's Google account
+          identifier, verified matching email, approved identity and message scopes,
+          and separately encrypted access and refresh tokens. It also processes the
+          verified email addresses of students enrolled in the connected class and
+          the Google membership identifiers and statuses needed to track invitations
+          and removals. Google OAuth tokens are encrypted by the application before
           storage and are used only to make the Google Chat API requests described
           above.
         </p>
         <p>
           A teacher can disconnect Google from the class integration controls. This
-          deletes the stored Google connection and encrypted tokens from SAGA; it
-          does not delete the Google Chat Space or automatically erase existing
-          Google Chat memberships. The teacher can also revoke SAGA's access from
-          their Google Account security settings. Google separately processes Chat
-          content and membership activity under its own terms and privacy notices.
+          deletes the stored teacher Google connection and encrypted tokens from
+          SAGA; it does not delete the Google Chat Space or automatically erase
+          existing Google Chat memberships. A student can disconnect their own
+          student Google Chat connection from the SAGA conversation controls, which
+          deletes that student's stored encrypted tokens without affecting the
+          teacher's connection or the class Space. Each user can also revoke SAGA's
+          access from their own Google Account security settings. Google separately
+          processes Chat content and membership activity under its own terms and
+          privacy notices.
         </p>
 
         <h2>5. Learning files, profile images, Google Drive, and external links</h2>
