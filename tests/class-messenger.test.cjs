@@ -79,8 +79,8 @@ test("Class Chats presents the two-pane thread with unread search, refresh, and 
 test("Class Chats isolates drafts and attachments by subject and refreshes active conversations safely", () => {
   const component = read("src/components/ClassChatsHub.tsx");
   const route = read("src/app/api/class-chats/[subjectId]/messages/route.ts");
-  assert.match(component, /drafts:\s*Record<string, string>/);
-  assert.match(component, /selectedFiles:\s*Record<string, File \| null>/);
+  assert.match(component, /const \\[drafts, setDrafts\\] = useState<Record<string, string>>/);
+  assert.match(component, /const \\[selectedFiles, setSelectedFiles\\] = useState<Record<string, File \\| null>>/);
   assert.match(component, /activeSubjectIdRef\.current = item\.subjectId/);
   assert.match(component, /setSendingSubjectIds/);
   assert.match(component, /window\.setInterval[\s\S]*12_000/);
