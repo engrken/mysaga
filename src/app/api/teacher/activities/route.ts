@@ -336,8 +336,12 @@ export async function POST(request: Request) {
     if (locked[0].gradeStatus !== "DRAFT") return error("Recall the class record to draft before making this change.", 409);
 
     if (input.action === "draft") {
-      if (activity && activity.status !== "DRAFT") return error("Only draft activities can be edited.", 409);
+      if (activity?.status === "CLOSED") return error("Submissions were closed by the teacher. Closed learning items cannot be edited.", 409);
+      if (activity && activity.kind !== input.kind) return error("The learning-item type cannot be changed after the item is created.", 409);
       const practice = input.kind === "RESOURCE" || input.kind === "LESSON" || input.practice;
+      if (activity?.assessmentId && activity.practice !== practice) {
+        return error("Practice status cannot be changed on an existing Record Scores item. Create a new learning item instead.", 409);
+      }
       const lessonPages = input.kind === "LESSON"
         ? lessonPagesSchema.parse(input.lessonPages).map(page => ({ ...page, content: sanitizeLessonHtml(page.content) }))
         : null;
@@ -369,9 +373,33 @@ export async function POST(request: Request) {
       ] : [];
       const scoreValidation = validateActivityTotalPoints(input.kind, snapshot);
       if (!scoreValidation.valid) return error("The quiz must have a positive total score.");
+      if (activity?.assessmentId && !practice) {
+        if (!input.categoryId) return error("Choose an assessment category for this Record Scores item.");
+        const linkedCategory = await tx.gradeCategory.findFirst({
+          where: { id: input.categoryId, subjectId: input.subjectId, children: { none: {} } },
+          select: { id: true, assessments: { select: { id: true, weight: true } } }
+        });
+        if (!linkedCategory) return error("Choose an existing assessment category in this class.");
+        if (linkedCategory.assessments.filter(item => item.id !== activity.assessmentId)
+          .some(item => (item.weight === null) !== ((input.itemWeight ?? null) === null))) {
+          return error("Match the class category's item weighting before saving this learning item.");
+        }
+        await tx.assessment.update({
+          where: { id: activity.assessmentId },
+          data: {
+            categoryId: linkedCategory.id,
+            title: input.title,
+            maxScore: input.kind === "QUIZ" ? snapshot.reduce((sum, question) => sum + question.points, 0) : input.maxScore,
+            weight: input.itemWeight ?? null,
+            dueDate: ["RESOURCE", "LESSON"].includes(input.kind) ? null : dueAt
+          }
+        });
+      }
+
       const data = {
         subjectId: input.subjectId, kind: input.kind, title: input.title, instructions: sanitizeLessonHtml(input.instructions),
         practice, categoryId: practice ? null : input.categoryId, topic: input.topic || null,
+        status: "DRAFT" as const, openedAt: null, publishAt: null,
         dueAt: ["RESOURCE", "LESSON"].includes(input.kind) ? null : dueAt, availableAt,
         materialUrl: input.kind !== "QUIZ" ? input.materialUrl || null : null,
         itemWeight: !practice && input.categoryId ? input.itemWeight : null,
@@ -384,6 +412,12 @@ export async function POST(request: Request) {
         releaseGrade: input.kind === "QUIZ" ? input.releaseGrade ?? true : true,
         releaseAnswers: input.kind === "QUIZ" ? input.releaseAnswers ?? false : false
       };
+      if (activity?.status === "OPEN") {
+        await tx.auditEvent.create({ data: {
+          actorId: teacher.id, entity: "activity", entityId: activity.id,
+          action: "returned published class activity to draft for editing"
+        } });
+      }
       const saved = activity
         ? await tx.classActivity.update({ where: { id: activity.id }, data, select: { id: true } })
         : await tx.classActivity.create({ data, select: { id: true } });
@@ -431,22 +465,28 @@ export async function POST(request: Request) {
         const lessonError = validateLessonDraft(activity.title, pages.data.map(page => page.content).join(" "));
         if (lessonError) return error(lessonError);
       }
-      let assessmentId: string | null = null;
+      let assessmentId: string | null = activity.assessmentId;
       if (!activity.practice) {
         if (!activity.categoryId) return error("Choose an assessment category before opening a graded activity.");
         const category = await tx.gradeCategory.findFirst({
           where: { id: activity.categoryId, subjectId: input.subjectId, children: { none: {} } },
-          select: { id: true, assessments: { select: { weight: true } } }
+          select: { id: true, assessments: { select: { id: true, weight: true } } }
         });
         if (!category) return error("Choose an existing assessment category in the activity’s draft.", 409);
-        if (category.assessments.some(item => (item.weight === null) !== (activity.itemWeight === null))) {
+        if (category.assessments.filter(item => item.id !== activity.assessmentId)
+          .some(item => (item.weight === null) !== (activity.itemWeight === null))) {
           return error("Match the class category’s item weighting before opening this activity.");
         }
-        const assessment = await tx.assessment.create({ data: {
+        const assessmentData = {
           subjectId: input.subjectId, categoryId: category.id, title: activity.title,
           maxScore: activity.maxScore, weight: activity.itemWeight, dueDate: activity.dueAt
-        }, select: { id: true } });
-        assessmentId = assessment.id;
+        };
+        if (activity.assessmentId) {
+          await tx.assessment.update({ where: { id: activity.assessmentId }, data: assessmentData });
+        } else {
+          const assessment = await tx.assessment.create({ data: assessmentData, select: { id: true } });
+          assessmentId = assessment.id;
+        }
       }
       await tx.classActivity.update({ where: { id: activity.id },
         data: { status: "OPEN", openedAt: now, publishAt, assessmentId } });
