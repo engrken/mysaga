@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.38.0-beta.14",
+    "date": "2026-12-06",
+    "kind": "fix",
+    "deploymentBuildId": null,
+    "changes": [
+      "Updated the mobile-navigation regression test to validate the student My Submissions route as well as the existing teacher Submission Monitoring and student Profile More states."
+    ]
+  },
+  {
     "version": "0.38.0-beta.13",
     "date": "2026-12-06",
     "kind": "fix",
