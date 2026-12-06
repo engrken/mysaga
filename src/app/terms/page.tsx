@@ -125,9 +125,9 @@ export default async function TermsOfServicePage({ searchParams }: { searchParam
 
         <h2>5. Google Chat integration and Class Chats</h2>
         <p>
-          Google Chat is an optional integration initiated and authorized by a
-          teacher. It is not required to use the SAGA gradebook, attendance,
-          Announcements, Learning activities, or student portal. The teacher may
+          Google Chat is an optional Google Workspace API integration initiated
+          and authorized by a teacher. It is not required to use the SAGA gradebook,
+          attendance, Announcements, Learning activities, or student portal. The teacher may
           list available Google Chat Spaces, create a class Space, link an existing
           Space, synchronize verified class members, and send a teacher-authored
           announcement to the linked Space. The teacher must select the correct
@@ -161,12 +161,13 @@ export default async function TermsOfServicePage({ searchParams }: { searchParam
           Space feed inside SAGA only when the student is enrolled in that exact
           school class and Google Chat confirms that the student’s own Google account
           has joined the linked Space. An invitation that is still pending is not
-          sufficient. The embedded SAGA feed uses the teacher’s authorized
-          connection for its read operations; it does not give the student the
-          teacher’s identity or authority. Students reply, send files, or use other
-          Google Chat features by opening the Space in Google Chat with their own
-          Google account. They cannot use SAGA to send, edit, delete, or react as
-          the teacher.
+          sufficient. Google Chat must confirm that the student's own Google
+          account has joined that Space before the feed is available. The embedded
+          SAGA feed uses the teacher’s authorized connection for its read operations;
+          it does not give the student the teacher’s identity or authority. Students
+          reply, send files, or use other Google Chat features by opening the Space
+          in Google Chat with their own Google account. They cannot use SAGA to send,
+          edit, delete, or react as the teacher.
         </p>
         <p>
           <strong>Message and card limits.</strong> Through this user-authorized
