@@ -279,6 +279,6 @@ export default function GoogleChatControls({ subjectId, onSpaceChanged }: { subj
     {space && !connection?.connected && <p className="class-chat-google-notice">This class still has a linked Google Chat Space. Reconnect the Google account to manage its membership.</p>}
     {space && !spaceInaccessible && connection?.connected && <p className="class-chat-google-notice">Roster sync invites verified enrolled students using their SAGA email. When a student is removed from this class roster, SAGA removes the corresponding tracked membership from the linked Space.</p>}
 
- open={Boolean(error || message)} variant={error ? "error" : "success"} title={error ? "Google Chat action failed" : "Google Chat updated"} message={error || message} onClose={() => { setError(""); setMessage(""); }} />
+    <FeedbackDialog open={Boolean(error || message)} variant={error ? "error" : "success"} title={error ? "Google Chat action failed" : "Google Chat updated"} message={error || message} onClose={() => { setError(""); setMessage(""); }} />
   </section>;
 }
