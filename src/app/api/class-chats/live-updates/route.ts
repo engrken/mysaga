@@ -164,6 +164,7 @@ export async function POST(request: Request) {
       return { subjectId: subject.id, events: [], checkedAt, error: "The class teacher must reconnect Google Chat to approve message access." };
     }
 
+    let membershipVerified = false;
     try {
       const token = await getTeacherToken(subject.teacherId, connection);
       const memberEmail = (user.role === "STUDENT" ? user.email : connection.googleEmail).trim().toLowerCase();
@@ -180,12 +181,16 @@ export async function POST(request: Request) {
           membershipState: membership.state ?? "NOT_A_MEMBER"
         };
       }
+      membershipVerified = true;
 
       const cursor = cursors[subject.id];
       const defaultSince = new Date(Date.now() - 30_000).toISOString();
       const since = cursor?.since ?? defaultSince;
       const sinceDate = new Date(since);
-      const endTime = cursor?.pageToken && cursor.endTime ? cursor.endTime : new Date().toISOString();
+      if (cursor?.pageToken && !cursor.endTime) {
+        return { subjectId: subject.id, events: [], checkedAt, cursorExpired: true };
+      }
+      const endTime = cursor?.pageToken ? cursor.endTime! : new Date().toISOString();
       const endDate = new Date(endTime);
       const nowDate = new Date();
       if (
@@ -220,7 +225,7 @@ export async function POST(request: Request) {
       };
     } catch (error) {
       const status = error && typeof error === "object" && "status" in error ? Number(error.status) : 0;
-      if (status === 403 || status === 404) {
+      if (!membershipVerified && (status === 403 || status === 404)) {
         return {
           subjectId: subject.id,
           events: [],
