@@ -161,6 +161,12 @@ const formatDate = (value: string) => new Intl.DateTimeFormat("en-PH", {
 function dateInput(value?: string | null) {
   return value ? new Date(new Date(value).getTime() + 8 * 3600000).toISOString().slice(0, 16) : "";
 }
+function learningAssessmentTarget(categoryId: string | null | undefined, practice: boolean, categories: CategoryOption[]) {
+  if (practice) return "Practice only";
+  if (!categoryId) return "Assessment target not selected";
+  const category = categories.find(item => item.id === categoryId);
+  return category ? `Record Scores in ${category.label}` : "Assessment category unavailable";
+}
 
 async function request(url: string, body?: unknown, signal?: AbortSignal) {
   const response = await fetch(url, { signal, cache: "no-store", ...(body ? {
@@ -294,7 +300,8 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
   const activityStage = (activity: Activity) =>
     isScheduled(activity) ? "SCHEDULED" : activity.status === "OPEN" ? "PUBLISHED" : activity.status;
   const visibleActivities = activities.filter(activity => {
-    const matchesText = !searchTerm || `${activity.title} ${activity.topic ?? ""}`.toLocaleLowerCase().includes(searchTerm);
+    const categoryLabel = categories.find(category => category.id === activity.categoryId)?.label ?? "";
+    const matchesText = !searchTerm || `${activity.title} ${activity.topic ?? ""} ${categoryLabel}`.toLocaleLowerCase().includes(searchTerm);
     const matchesStatus = activityStatus === "ALL" || activityStage(activity) === activityStatus;
     return matchesText && matchesStatus;
   });
@@ -310,6 +317,11 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
       ? "Learning-item editing is currently disabled by the Production read-only setting. The workspace can be reviewed, but teachers cannot make changes."
       : `This class's grade record is ${gradeStatusLabel}. SAGA disables learning creation, editing, publication, and grade changes after grades are submitted or verified, so new assessments cannot alter an official grade record. Open Final grades & submit and choose Recall grades to return this class to Draft. The Add learning button will become available again after the class is back in Draft.`;
   const actionDisabled = disabled || explorationOnly;
+  const actionDisabledReason = locked
+    ? "Recall the class record to Draft before editing or publishing learning items."
+    : featureReadOnly
+      ? readOnly ? "This demo account is view-only." : "Learning-item editing is disabled by the Production read-only setting."
+      : undefined;
 
   useEffect(() => {
     const firstTick = setTimeout(() => setClockNow(Date.now()), 0);
@@ -971,10 +983,11 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
               return <ActivityListItem
                 key={activity.id}
                 title={activity.title}
-                description={`${activity.type === "QUIZ" ? "Quiz" : "Lesson"}${activity.quiz ? " · " + activity.quiz.questions.length + " question(s)" : ""}`}
+                description={`${activity.type === "QUIZ" ? "Quiz" : "Lesson"}${activity.quiz ? " · " + activity.quiz.questions.length + " question(s)" : ""}${activity.type === "QUIZ" ? " · " + learningAssessmentTarget(activity.categoryId, activity.practice, categories) : ""}`}
                 statusLabel={activity.isPublished ? "Published" : "Draft"}
                 isDraft={!activity.isPublished}
                 disabled={disabled || busy}
+                disabledReason={actionDisabledReason}
                 publishDisabled={explorationOnly || !activitiesPublishEnabled}
                 previewDisabled={busy}
                 onPreview={() => previewLmsActivity(activity, module.title)}
@@ -1045,7 +1058,7 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
         : draft.kind === "LESSON"
           ? (editingLms || editing ? "Edit Lesson" : "Create Lesson")
           : `${editing ? "Edit" : "New"} ${activityLabels[draft.kind].toLowerCase()}`}</h3>
-      {draft.kind === "QUIZ" && !quizStudioOpen && <div className="lms-builder-preview d-flex flex-wrap justify-content-between align-items-center gap-2">
+      {draft.kind === "QUIZ" && !quizStudioOpen && !editing && <div className="lms-builder-preview d-flex flex-wrap justify-content-between align-items-center gap-2">
         <div><strong className="d-block">{editing ? "Edit Quiz" : "Create Quiz"}</strong><small className="text-secondary">Use the full question builder for all supported question types.</small></div>
         <button type="button" className="btn btn-sm btn-outline-primary" onClick={() => setQuizStudioOpen(true)}>
           {editing ? "Open Edit Quiz" : "Open Create Quiz"}
@@ -1087,7 +1100,7 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
           }, publish);
         }}
       />}
-      {draft.kind === "LESSON" && !lessonStudioOpen && <div className="lms-builder-preview d-flex flex-wrap justify-content-between align-items-center gap-2">
+      {draft.kind === "LESSON" && !lessonStudioOpen && !editing && <div className="lms-builder-preview d-flex flex-wrap justify-content-between align-items-center gap-2">
         <div><strong className="d-block">{editing ? "Edit Lesson" : "Create Lesson"}</strong><small className="text-secondary">Open the lesson editor for content, media, attachments, and access settings.</small></div>
         <button type="button" className="btn btn-sm btn-outline-primary" onClick={() => setLessonStudioOpen(true)}>
           {editing ? "Open Edit Lesson" : "Open Create Lesson"}
@@ -1316,8 +1329,10 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
         const statusLabel = isScheduled(activity)
           ? `Scheduled · Publishes ${formatDate(activity.publishAt!)} Manila time`
           : activity.status === "OPEN" ? "Published" : activity.status === "CLOSED" ? "Closed" : "Draft";
+        const assessmentTarget = ["ASSIGNMENT", "QUIZ"].includes(activity.kind)
+          ? learningAssessmentTarget(activity.categoryId, activity.practice, categories) : "";
         const description = `${activityLabels[activity.kind]} · ${activity.topic ? activity.topic + " · " : ""}${activity.kind === "RESOURCE"
-          ? "Read only" : activity.practice ? "Practice" : `${activity.maxScore} points`}${activity.availableAt && Date.parse(activity.availableAt) > clockNow
+          ? "Read only" : activity.practice ? "Practice" : `${activity.maxScore} points`}${assessmentTarget ? ` · ${assessmentTarget}` : ""}${activity.availableAt && Date.parse(activity.availableAt) > clockNow
           ? ` · Opens ${formatDate(activity.availableAt)}` : ""}${activity.dueAt ? ` · Due ${formatDate(activity.dueAt)}` : ""}${activity.status === "OPEN" && activity.kind === "ASSIGNMENT" && activity.dueAt && Date.parse(activity.dueAt) <= clockNow ? " · Late work accepted until submissions close" : ""}`;
         const extraActions = activity.status === "OPEN"
           ? activity.publishAt && Date.parse(activity.publishAt) > clockNow
@@ -1337,6 +1352,7 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
           isDraft={activity.status === "DRAFT"}
           editDisabled={activity.status === "CLOSED"}
           disabled={disabled || busy}
+          disabledReason={actionDisabledReason}
           publishDisabled={explorationOnly || !activitiesPublishEnabled}
           previewDisabled={busy}
           onPreview={() => setLegacyPreview(activity)}
