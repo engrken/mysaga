@@ -112,7 +112,7 @@ test("Privacy Notice and Terms describe the active Google Chat messages and reac
   assert.ok(privacy.includes("will") && privacy.includes("adhere to the"));
   assert.match(privacy, /Google API Services User Data Policy/);
   assert.match(privacy, /including the Limited Use requirements/);
-  assert.match(privacy, /Version 2\.11/);
+  assert.match(privacy, /Version 2\.12/);
   assert.match(privacy, /private Vercel/);
   assert.match(privacy, /private Cloudflare R2/);
   assert.match(privacy, /Files larger than 3 MB/);
@@ -125,7 +125,7 @@ test("Privacy Notice and Terms describe the active Google Chat messages and reac
   assert.ok(normalizedTerms.includes("google workspace apis"));
   assert.ok(normalizedTerms.includes("chat.messages"));
   assert.ok(normalizedTerms.includes("has joined that space"));
-  assert.ok(normalizedTerms.includes("version 2026-12-06.5"));
+  assert.ok(normalizedTerms.includes("version 2026-12-06.6"));
   assert.ok(normalizedTerms.includes("current class chats experience"));
   assert.ok(normalizedTerms.includes("sole conversation source"));
   assert.ok(normalizedTerms.includes("student can send text messages"));
@@ -151,11 +151,11 @@ test("updated Terms version is synchronized across registration and student acti
   const registerPage = read("src/app/register/page.tsx");
   const activationApi = read("src/app/api/auth/reset-password/route.ts");
   const activationPage = read("src/app/reset-password/page.tsx");
-  assert.match(terms, /Version 2026-12-06\.5/);
-  assert.match(registerApi, /termsVersion: z\.literal\("2026-12-06\.5"\)/);
-  assert.match(registerPage, /termsVersion: "2026-12-06\.5"/);
-  assert.match(activationApi, /const TERMS_VERSION = "2026-12-06\.5"/);
-  assert.match(activationPage, /termsVersion: "2026-12-06\.5" as const/);
+  assert.match(terms, /Version 2026-12-06\.6/);
+  assert.match(registerApi, /termsVersion: z\.literal\("2026-12-06\.6"\)/);
+  assert.match(registerPage, /termsVersion: "2026-12-06\.6"/);
+  assert.match(activationApi, /const TERMS_VERSION = "2026-12-06\.6"/);
+  assert.match(activationPage, /termsVersion: "2026-12-06\.6" as const/);
 });
 
 test("reviewer seed creates an isolated, pre-verified teacher/student test workspace safely", () => {
