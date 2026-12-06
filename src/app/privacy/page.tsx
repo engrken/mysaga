@@ -211,7 +211,7 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
         <p>
           SAGA does not use this connection to read Google Chat message history or
           conversations. Announcement text is sent to the selected Space; SAGA does
-          not provide a Chat message archive. The integration does not request access
+          not provide an archive of Google Chat messages. The integration does not request access
           to Gmail mailbox content or Google Drive file content.
         </p>
         <p>
