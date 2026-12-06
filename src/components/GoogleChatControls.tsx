@@ -270,7 +270,7 @@ export default function GoogleChatControls({ subjectId, onSpaceChanged }: { subj
             : <button type="button" className="btn btn-primary btn-sm" onClick={() => void syncMembers()} disabled={busy}>Sync class members</button>}
         </> : <>
           <button type="button" className="btn btn-primary btn-sm" onClick={() => void createSpace()} disabled={busy}>Create class Space</button>
-          <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => void refreshSpaces()} disabled={busy || spacesLoading}>{spacesLoading ? "Loading Spaces…" : "Find existing Spaces"}</button>
+          <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => void refreshSpaces()} disabled={busy || spacesLoading}>{spacesLoading ? "Loading Spaces…" : "Refresh existing Spaces"}</button>
         </>}
         {!space && spaces.filter(item => item.externalUserAllowed).length > 0 && <>
           <select className="form-select form-select-sm class-chat-existing-space-select" value={selectedSpaceName} onChange={event => setSelectedSpaceName(event.target.value)} aria-label="Choose an existing Google Chat Space">
