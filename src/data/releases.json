@@ -1,5 +1,17 @@
 [
   {
+    "version": "0.42.0-beta.1",
+    "date": "2026-12-06",
+    "kind": "feature",
+    "deploymentBuildId": null,
+    "changes": [
+      "Made Google Chat Space the only conversation source in the Class Chats workspace and removed the SAGA Messages tab and its native-message inbox previews and unread counts. Historical SAGA-native records are retained separately and are not migrated or deleted.",
+      "Rebuilt Class Chats with a responsive two-column class inbox and Google Chat conversation thread, including incoming/outgoing bubbles, sender grouping and avatars, date dividers, message search, reactions, emoji insertion, and a bottom-anchored expanding composer.",
+      "Added automatic message created, updated, and deleted event checks while a conversation is open, with cursor pagination, hidden-tab pause, reconnect backoff, and automatic catch-up. Manual refresh is no longer required.",
+      "Kept Google Chat content transient in SAGA. Teacher message management remains limited to the connected teacher account; students can open the Space to reply using their own Google account. Typing indicators, peer read receipts, and in-SAGA voice/file uploads are not provided by the current user-authorized integration."
+    ]
+  },
+  {
     "version": "0.41.0-beta.1",
     "date": "2026-12-06",
     "kind": "feature",
