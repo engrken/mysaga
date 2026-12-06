@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.42.0-beta.4",
+    "date": "2026-12-06",
+    "kind": "feature",
+    "deploymentBuildId": null,
+    "changes": [
+      "Students can optionally connect their own verified Google Chat account to send text messages in SAGA and edit or delete only messages they authored; teacher Space and reaction controls remain teacher-only.",
+      "Class Chats now checks live message events for every linked class Space in the selected academic period about every five seconds while the inbox is open and visible, independent of which class is selected.",
+      "Added separate encrypted student Google Chat credentials and updated Privacy Notice v2.11 and Terms of Service 2026-12-06.5."
+    ]
+  },
+  {
     "version": "0.42.0-beta.3",
     "date": "2026-12-06",
     "kind": "fix",
