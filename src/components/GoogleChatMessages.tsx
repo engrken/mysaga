@@ -198,6 +198,7 @@ export default function GoogleChatMessages({
   const [syncState, setSyncState] = useState<"connecting" | "live" | "reconnecting" | "paused">("connecting");
   const [lastSyncAt, setLastSyncAt] = useState<Date | null>(null);
   const [newMessagesCount, setNewMessagesCount] = useState(0);
+  const [announcement, setAnnouncement] = useState("");
 
   const endpoint = "/api/class-chats/" + encodeURIComponent(subjectId) + "/google-messages";
   const threadRef = useRef<HTMLDivElement | null>(null);
@@ -248,6 +249,7 @@ export default function GoogleChatMessages({
     if (!events.length) return;
     const next = new Map(messagesRef.current.map(message => [message.name, message]));
     let incomingWhileAway = 0;
+    let latestAnnouncement = "";
     for (const event of events) {
       if (event.type === "deleted") {
         next.delete(event.name);
@@ -256,10 +258,12 @@ export default function GoogleChatMessages({
       if (!event.message?.name) continue;
       const alreadyKnown = next.has(event.message.name);
       next.set(event.message.name, event.message);
-      if (event.type === "created" && !alreadyKnown && event.message.sender.name !== currentGoogleUser && !followLatestRef.current) {
-        incomingWhileAway += 1;
+      if (event.type === "created" && !alreadyKnown && event.message.sender.name !== currentGoogleUser) {
+        latestAnnouncement = "New message from " + (event.message.sender.displayName || "a class member");
+        if (!followLatestRef.current) incomingWhileAway += 1;
       }
     }
+    if (latestAnnouncement) setAnnouncement(latestAnnouncement);
     const sorted = [...next.values()].sort((left, right) =>
       new Date(left.createTime ?? 0).getTime() - new Date(right.createTime ?? 0).getTime()
     );
@@ -277,7 +281,13 @@ export default function GoogleChatMessages({
       if (eventPageTokenRef.current) params.set("eventsPageToken", eventPageTokenRef.current);
       const response = await fetch(endpoint + "?" + params.toString(), { cache: "no-store" });
       const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Live updates are temporarily unavailable.");
+      if (!response.ok) {
+        if (response.status === 400 && String(data.error ?? "").includes("cursor")) {
+          await loadInitial();
+          return;
+        }
+        throw new Error(data.error || "Live updates are temporarily unavailable.");
+      }
       applyEvents(Array.isArray(data.events) ? data.events as GoogleChatEvent[] : []);
       if (data.nextPageToken) {
         eventPollSinceRef.current = since;
@@ -293,7 +303,7 @@ export default function GoogleChatMessages({
     } finally {
       eventPollInFlightRef.current = false;
     }
-  }, [applyEvents, endpoint, spaceLinked]);
+  }, [applyEvents, endpoint, loadInitial, spaceLinked]);
 
   useEffect(() => {
     if (!spaceLinked) return;
@@ -596,6 +606,7 @@ export default function GoogleChatMessages({
     {error && <div className="google-chat-inline-error" role="alert">{error}{role === "TEACHER" && error.includes("Reconnect Google Chat") && <a href={"/api/teacher/google-chat/connect?returnTo=" + encodeURIComponent(window.location.pathname + window.location.search)}>Reconnect Google Chat</a>}</div>}
     {notice && <div className="google-chat-inline-notice" role="status">{notice}</div>}
 
+    <div className="visually-hidden" role="status" aria-live="polite">{announcement}</div>
     <div className="google-chat-thread" ref={threadRef} onScroll={handleThreadScroll} aria-busy={loading}>
       {nextPageToken && <div className="google-chat-older-wrap">
         <button type="button" className="google-chat-load-older" onClick={() => void loadOlder()} disabled={loadingOlder}>
