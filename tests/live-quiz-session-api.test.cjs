@@ -195,3 +195,36 @@ test("answer timeline closes windows on early completion and cancellation events
   assert.match(control, /questionKey: completedQuestion\?\.id \?\? null/);
   assert.match(control, /questionKey: cancelledQuestion\?\.id \?\? null/);
 });
+
+
+test("answer submissions publish a sequenced leaderboard refresh without touching academic grades", () => {
+  const route = read("src/app/api/lms/live-quiz/sessions/[sessionId]/answers/route.ts");
+  assert.match(route, /eventType: "ANSWER_COUNT"/);
+  assert.match(route, /eventType: "LEADERBOARD_UPDATED"/);
+  assert.match(route, /leaderboardEventSequence = answerReceiptSequence \+ 1/);
+  assert.match(route, /eventSequence: answerReceiptSequence/);
+  assert.doesNotMatch(route, /lmsQuizAttempt\.create|lmsQuizResponse\.create|assessment\.update/);
+});
+
+test("leaderboard is tenant- and participant-gated, uses game points, and hides peer identities from students", () => {
+  const route = read("src/app/api/lms/live-quiz/sessions/[sessionId]/leaderboard/route.ts");
+  assert.match(route, /requireRole\("TEACHER"\)/);
+  assert.match(route, /requireRole\("STUDENT"\)/);
+  assert.match(route, /hostTeacherId: teacher\.id/);
+  assert.match(route, /activityEnrollmentIdentity\(student!\)/);
+  assert.match(route, /participant\.student\.fullName/);
+  assert.match(route, /"Player " \+ String\(index \+ 1\)/);
+  assert.match(route, /gamePoints: "desc"/);
+  assert.match(route, /selfRank/);
+  assert.doesNotMatch(route, /scoreRaw|scorePercent|assessment|gradebook/);
+});
+
+test("host and student player render leaderboard with host names and anonymous student labels", () => {
+  const ui = read("src/components/lms/LiveQuizClient.tsx");
+  assert.match(ui, /\/leaderboard/);
+  assert.match(ui, /Live Quiz leaderboard/);
+  assert.match(ui, /Class leaderboard/);
+  assert.match(ui, /Names hidden/);
+  assert.match(ui, /Your rank:/);
+  assert.match(ui, /Game points only/);
+});
