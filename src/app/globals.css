@@ -5056,6 +5056,20 @@ body:has(.portal-layout[data-bs-theme="dark"]) .saga-feedback-secondary:hover{ba
   color:#8d3030;
   font-weight:750;
 }
+.google-chat-inline-error form{
+  flex:none;
+  margin:0;
+}
+.google-chat-reconnect-link{
+  border:0;
+  padding:0;
+  background:transparent;
+  color:#8d3030;
+  font-size:inherit;
+  font-weight:750;
+  text-decoration:underline;
+  cursor:pointer;
+}
 .google-chat-inline-notice{
   border:1px solid #d7ebdf;
   background:#f3faf5;
