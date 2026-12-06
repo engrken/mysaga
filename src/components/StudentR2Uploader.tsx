@@ -60,7 +60,7 @@ export function StudentR2Uploader({
   const [files, setFiles] = useState<SelectedFile[]>([]);
   const [externalLinks, setExternalLinks] = useState<ExternalLink[]>([]);
   const [text, setText] = useState(initialText ?? "");
-  const [preserveExistingAttachments, setPreserveExistingAttachments] = useState(hasExistingSubmission);
+  const [preserveExistingAttachments, setPreserveExistingAttachments] = useState(hasExistingAttachments);
   const [stage, setStage] = useState<UploadStage>("idle");
   const [statusText, setStatusText] = useState("");
   const [error, setError] = useState("");
@@ -364,7 +364,7 @@ export function StudentR2Uploader({
         }} disabled={disabled || busy}/>
     </label>
 
-    {hasExistingSubmission && <div className="border rounded p-3">
+    {hasExistingAttachments && <div className="border rounded p-3">
       <label className="form-check d-flex align-items-start gap-2 mb-1">
         <input className="form-check-input mt-1" type="checkbox" checked={preserveExistingAttachments}
           onChange={event => setPreserveExistingAttachments(event.target.checked)} disabled={disabled || busy}/>
