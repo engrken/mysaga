@@ -13,7 +13,7 @@ const attachmentSchema = z.object({
   fileKey: z.string().trim().min(1).max(900),
   fileName: z.string().trim().min(1).max(180),
   fileSize: z.number().int().min(1).max(5 * 1024 * 1024),
-  mimeType: z.string().trim().min(1).max(255)
+  mimeType: z.string().trim().min(1).max(255).regex(/^[a-z0-9][a-z0-9!#mimeType: z.string().trim().min(1).max(255)^_.+-]*\/[a-z0-9][a-z0-9!#mimeType: z.string().trim().min(1).max(255)^_.+-]*$/i)
 });
 const inputSchema = z.object({
   text: z.string().trim().max(4000).default(""),
