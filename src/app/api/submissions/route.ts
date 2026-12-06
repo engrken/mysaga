@@ -214,6 +214,11 @@ export async function POST(request: Request) {
       }
     });
     if (existing?.offline) return null;
+    if (existing && activity.assessmentId) {
+      await tx.score.deleteMany({
+        where: { enrollmentId: enrollment.id, assessmentId: activity.assessmentId }
+      });
+    }
     const preserveFiles = input.preserveExistingAttachments && !!existing;
     const hasExistingStoredFiles = !!(existing?.fileKey || existing?.fileUrl || existing?.fileName || existing?.driveUrl) ||
       (Array.isArray(existing?.files) && existing.files.length > 0) || (existing?.attachments.length ?? 0) > 0;
