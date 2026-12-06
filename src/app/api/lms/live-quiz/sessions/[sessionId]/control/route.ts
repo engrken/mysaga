@@ -151,7 +151,11 @@ export async function POST(
           currentQuestionEndsAt: null,
           settingsSnapshot: jsonValue(nextSettings)
         };
+        const pausedQuestion = questions[session.currentQuestionIndex];
+        if (!pausedQuestion) return { failure: "The current question no longer exists.", status: 409 as const };
         await appendEvent("SESSION_PAUSED", {
+          questionIndex: session.currentQuestionIndex,
+          questionKey: pausedQuestion.id,
           pausedAt: now.toISOString(),
           remainingMs: pausedRemainingMs
         });
@@ -180,6 +184,8 @@ export async function POST(
         const question = questions[session.currentQuestionIndex];
         if (!question) return { failure: "The current question no longer exists.", status: 409 as const };
         await appendEvent("SESSION_RESUMED", {
+          questionIndex: session.currentQuestionIndex,
+          questionKey: question.id,
           resumedAt: now.toISOString(),
           deadlineAt: deadline.toISOString(),
           remainingMs: boundedRemaining,
@@ -250,7 +256,12 @@ export async function POST(
           completedAt: now,
           eventSequence: sequence
         };
+        const completedQuestion = session.currentQuestionIndex >= 0
+          ? questions[session.currentQuestionIndex]
+          : null;
         await appendEvent("SESSION_COMPLETED", {
+          questionIndex: session.currentQuestionIndex,
+          questionKey: completedQuestion?.id ?? null,
           completedAt: now.toISOString(),
           closedEarly: session.currentQuestionIndex < questions.length - 1
         });
