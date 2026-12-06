@@ -44,86 +44,79 @@ test("message API bounds history and validates class-specific private attachment
   assert.match(download, /expiresIn: 180/);
 });
 
-test("Class Chats presents the two-pane thread with unread search, refresh, and optimistic send", () => {
-  const component = read("src/components/ClassChatsHub.tsx");
+test("Class Chats uses a Google Chat-only two-column inbox and teacher Space controls", () => {
+  const hub = read("src/components/ClassChatsHub.tsx");
+  const inbox = read("src/components/GoogleChatClassInbox.tsx");
   const api = read("src/app/api/class-chats/route.ts");
   const roster = read("src/components/Portal.tsx");
   const demo = read("src/components/DemoClassChats.tsx");
   const controls = read("src/components/GoogleChatControls.tsx");
   const css = read("src/app/globals.css");
-  assert.match(component, /class-chats-messenger/);
-  assert.match(component, /class-chat-sidebar/);
-  assert.match(component, /class-chat-unread/);
-  assert.match(component, /Refresh conversation/);
-  assert.match(component, /Manage Space/);
-  assert.match(component, /GoogleChatControls key=\{activeClass\.subjectId\}/);
-  assert.match(component, /role === "TEACHER" && spaceToolsOpen/);
+  assert.match(hub, /GoogleChatClassInbox/);
+  assert.doesNotMatch(hub, /SAGA Messages|class-chat-source-tabs/);
+  assert.match(inbox, /class-chats-messenger google-chat-only-inbox/);
+  assert.match(inbox, /class-chat-sidebar/);
+  assert.match(inbox, /Search classes/);
+  assert.match(inbox, /<GoogleChatMessages/);
+  assert.match(inbox, /onManageSpace/);
+  assert.match(inbox, /role === "TEACHER" && spaceToolsOpen/);
+  assert.doesNotMatch(inbox, /SAGA Messages|class-chat-source-tabs|classChatMessage/);
   assert.doesNotMatch(roster, /GoogleChatControls subjectId=\{detail\.id\}/);
   assert.doesNotMatch(roster, /DemoGoogleChatControls/);
   assert.match(demo, /Manage sample Google Chat Space/);
-  assert.match(demo, /setState=\{setState\}/);
   assert.match(controls, /onSpaceChanged\?\.\(\)/);
   assert.match(api, /prisma\.subject\.findMany/);
   assert.match(api, /spaceLinked: Boolean\(space\)/);
-  assert.match(api, /if \(uniqueClasses\.has\(record\.subject\.id\)\) continue;/);
-  assert.match(component, /Open in Google Chat/);
-  assert.match(component, /onKeyDown=\{handleComposerKeyDown\}/);
-  assert.match(component, /optimistic: true/);
-  assert.match(component, /uploadData\.uploadUrl/);
-  assert.match(css, /grid-template-columns:20rem minmax\(0,1fr\)/);
-  assert.match(css, /border-left:4px solid #2563eb/);
-  assert.match(css, /class-chat-message-row\.instructor/);
-  assert.match(css, /class-chat-message-row\.student/);
-  assert.match(css, /@media\(max-width:760px\)/);
-  assert.match(css, /class-chat-tools-panel/);
-  assert.match(component, /createPortal/);
-  assert.match(component, /role="dialog"/);
-  assert.match(component, /aria-modal="true"/);
-  assert.match(component, /Escape/);
-  assert.match(component, /focusable/);
-  assert.match(component, /SAGA messages are separate from the linked Google Chat Space/);
-  assert.match(controls, /class-chat-google-account-row/);
-  assert.match(controls, /class-chat-google-space-row/);
-  assert.match(controls, /class-chat-announcement-composer/);
-  assert.match(css, /class-chat-tools-backdrop/);
-  assert.match(css, /class-chat-tools-dialog-content/);
-  assert.match(css, /height:clamp\(430px,calc\(100dvh - 330px\),760px\)/);
+  assert.doesNotMatch(api, /addChatSummaries|ClassChatMessage|lastMessageSender|unreadCount/);
+  assert.match(css, /grid-template-columns:minmax\(250px,19\.5rem\) minmax\(0,1fr\)/);
+  assert.match(css, /\.google-chat-only-inbox/);
+  assert.match(css, /\.class-chat-tools-backdrop/);
+  assert.match(css, /\.class-chat-tools-dialog-content/);
+  assert.match(inbox, /role="dialog"/);
+  assert.match(inbox, /aria-modal="true"/);
+  assert.match(inbox, /Escape/);
+  assert.match(inbox, /focusable/);
 });
 
-test("Class Chats isolates drafts and attachments by subject and refreshes active conversations safely", () => {
-  const component = read("src/components/ClassChatsHub.tsx");
-  const route = read("src/app/api/class-chats/[subjectId]/messages/route.ts");
-  assert.match(component, /const \[drafts, setDrafts\] = useState<Record<string, string>>/);
-  assert.match(component, /const \[selectedFiles, setSelectedFiles\] = useState<Record<string, File \| null>>/);
-  assert.match(component, /activeSubjectIdRef\.current = item\.subjectId/);
-  assert.match(component, /setSendingSubjectIds/);
-  assert.match(component, /window\.setInterval[\s\S]*12_000/);
+test("Google Chat conversation loads paginated history and checks live events automatically", () => {
+  const component = read("src/components/GoogleChatMessages.tsx");
+  const route = read("src/app/api/class-chats/[subjectId]/google-messages/route.ts");
+  const inbox = read("src/components/GoogleChatClassInbox.tsx");
+  assert.match(component, /loadInitial/);
+  assert.match(component, /loadOlder/);
+  assert.match(component, /nextPageToken/);
+  assert.match(component, /prependScrollHeightRef/);
+  assert.match(component, /pollEvents/);
+  assert.match(component, /window\.setTimeout[\s\S]*5000/);
   assert.match(component, /document\.visibilityState !== "visible"/);
-  assert.match(component, /shouldAutoScrollRef/);
-  assert.match(route, /const readBoundary = new Date\(\)/);
-  assert.match(route, /lastReadAt: readBoundary/);
+  assert.match(component, /eventPageTokenRef/);
+  assert.match(component, /followLatestRef/);
+  assert.match(route, /eventsSince/);
+  assert.match(route, /spaceEvents/);
+  assert.match(route, /messageBatchCreatedEventData/);
+  assert.match(inbox, /window\.setTimeout[\s\S]*30_000/);
 });
-test("privacy notice separates SAGA-hosted class conversations from Google Chat history", () => {
+test("Privacy Notice identifies Google Chat as the current Class Chats conversation source", () => {
   const privacy = read("src/app/privacy/page.tsx");
-  assert.match(privacy, /SAGA also provides a separate class conversation inside the portal/);
-  assert.match(privacy, /private Cloudflare R2 storage/);
-  assert.ok(privacy.includes("Google Chat messages are displayed in the separate external") && privacy.includes("feed and are not copied into SAGA-native message records."));
-  assert.match(privacy, /SAGA Class Chats/);
-  assert.match(privacy, /up to 5 MB/);
+  assert.match(privacy, /current Class Chats interface uses the linked Google Chat Space as its/);
+  assert.match(privacy, /sole conversation source/);
+  assert.match(privacy, /Historical SAGA-native message records/);
+  assert.match(privacy, /not synchronized with Google Chat/);
+  assert.match(privacy, /chat\.messages/);
 });
 
-test("Class Chats paginates older messages without advancing the read receipt", () => {
-  const route = read("src/app/api/class-chats/[subjectId]/messages/route.ts");
-  const component = read("src/components/ClassChatsHub.tsx");
-  assert.match(route, /PAGE_SIZE = 50/);
-  assert.match(route, /searchParams\.get\("before"\)/);
-  assert.match(route, /cursor, skip: 1/);
-  assert.match(route, /if \(!cursor\)/);
-  assert.match(route, /hasMore/);
-  assert.match(route, /nextCursor/);
-  assert.match(component, /loadOlderMessages/);
-  assert.match(component, /pendingScrollHeightRef\.current = threadListRef\.current\.scrollHeight/);
-  assert.match(component, /activeSubjectIdRef\.current !== subjectId/);
+test("legacy SAGA message routes remain membership-scoped while active inbox uses Google pagination", () => {
+  const legacy = read("src/app/api/class-chats/[subjectId]/messages/route.ts");
+  const google = read("src/app/api/class-chats/[subjectId]/google-messages/route.ts");
+  const component = read("src/components/GoogleChatMessages.tsx");
+  assert.match(legacy, /PAGE_SIZE = 50/);
+  assert.match(legacy, /findClassChatAccess\(subjectId\)/);
+  assert.match(legacy, /classChatReadReceipt\.upsert/);
+  assert.match(google, /pageSize: "25"/);
+  assert.match(google, /pageToken/);
+  assert.match(component, /loadOlder/);
+  assert.match(component, /prependScrollHeightRef/);
+  assert.doesNotMatch(component, /api\/class-chats\/.*\/messages(?!\/)/);
 });
 
 test("Class Chat server limits uploads to safe document and image types and rate limits abuse", () => {
@@ -144,39 +137,42 @@ test("Class Chat server limits uploads to safe document and image types and rate
   assert.match(discard, /DeleteObjectCommand/);
 });
 
-test("Class Chat class summaries batch latest-message and unread-count queries", () => {
+test("Google Chat inbox summaries do not use SAGA-native messages or read receipts", () => {
   const route = read("src/app/api/class-chats/route.ts");
-  assert.match(route, /Prisma\.sql/);
-  assert.match(route, /DISTINCT ON \(message\."subjectId"\)/);
-  assert.match(route, /GROUP BY "subjectId"/);
-  assert.match(route, /lastMessageSender/);
-  assert.doesNotMatch(route, /classes\.map\(async item/);
+  const inbox = read("src/components/GoogleChatClassInbox.tsx");
+  assert.match(route, /prisma\.subject\.findMany/);
+  assert.match(route, /spaceLinked: Boolean\(space\)/);
+  assert.doesNotMatch(route, /ClassChatMessage|ClassChatReadReceipt|lastMessageSender|unreadCount|addChatSummaries/);
+  assert.doesNotMatch(inbox, /lastMessage|unreadCount|SAGA Messages/);
 });
 
-test("Class Chats Phase 3 improves message readability, multiline composing, and accessibility", () => {
-  const component = read("src/components/ClassChatsHub.tsx");
+test("Google Chat thread groups messages by sender and date with accessible responsive bubbles", () => {
+  const component = read("src/components/GoogleChatMessages.tsx");
   const css = read("src/app/globals.css");
-  assert.match(component, /class-chat-date-separator/);
-  assert.match(component, /isGroupedChatMessage/);
+  assert.match(component, /dateDivider/);
+  assert.match(component, /groupedWith/);
   assert.match(component, /<textarea/);
   assert.match(component, /event\.shiftKey/);
   assert.match(component, /aria-live="polite"/);
-  assert.doesNotMatch(component, /class-chat-thread"[^>]*aria-live/);
-  assert.match(component, /lastMessageSender/);
-  assert.match(css, /class-chat-load-older/);
-  assert.match(css, /class-chat-message-row\.grouped/);
+  assert.match(component, /google-chat-message-row/);
+  assert.match(component, /google-chat-sender-avatar/);
+  assert.match(css, /\.google-chat-message-row\.is-grouped/);
+  assert.match(css, /\.google-chat-message-row\.is-outgoing/);
   assert.match(css, /:focus-visible/);
 });
 
-test("Class Chats keeps the message composer discoverable and the class list navigable", () => {
-  const component = read("src/components/ClassChatsHub.tsx");
+test("Google Chat composer stays visible, expands for multiline text, and exposes quick actions", () => {
+  const component = read("src/components/GoogleChatMessages.tsx");
   const css = read("src/app/globals.css");
-  assert.match(component, /class-chat-start-message/);
-  assert.match(component, /composerInputRef\.current\?\.focus\(\)/);
-  assert.match(component, /placeholder=\{messages\.length === 0/);
-  assert.match(component, /aria-label="Send a message to this class"/);
-  assert.match(css, /height:clamp\(500px,calc\(100dvh - 270px\),820px\)/);
-  assert.match(css, /class-chat-space-list::-webkit-scrollbar/);
-  assert.match(css, /class-chat-composer\{[\s\S]*flex:0 0 auto/);
-  assert.match(css, /class-chat-start-message:focus-visible/);
+  assert.match(component, /aria-label="Send a Google Chat message"/);
+  assert.match(component, /Write a message/);
+  assert.match(component, /google-chat-emoji-picker/);
+  assert.match(component, /google-chat-composer-tool/);
+  assert.match(component, /Open Google Chat to attach files or record media/);
+  assert.match(component, /google-chat-send-button/);
+  assert.match(css, /\.google-chat-composer\{/);
+  assert.match(css, /max-height:132px/);
+  assert.match(css, /\.google-chat-send-button:disabled/);
+  assert.match(css, /safe-area-inset-bottom/);
+  assert.match(css, /\.google-chat-only-inbox/);
 });

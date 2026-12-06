@@ -58,7 +58,8 @@ test("public demo simulates Google Chat and Class Chats without live integration
   assert.doesNotMatch(portal, /DemoGoogleChatControls/);
   assert.match(sandbox, /Manage sample Google Chat Space/);
   assert.match(sandbox, /DemoGoogleChatControls/);
-  assert.match(hub, /isDemo \? <DemoClassChatsHub/);
+  assert.match(hub, /return isDemo[\s\S]*\? <DemoClassChatsHub/);
+  assert.match(hub, /: <GoogleChatClassInbox/);
   assert.match(sandbox, /sessionStorage/);
   assert.match(sandbox, /Create sample Space/);
   assert.match(sandbox, /Sync sample class roster/);

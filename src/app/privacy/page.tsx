@@ -227,12 +227,12 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
         <h3>Google Chat messages and reactions</h3>
         <p>
           When the teacher connects Google Chat and approves the <code>chat.messages</code>
-          permission, SAGA can retrieve the current messages and reaction metadata from
-          the Google Chat Space linked to a class by calling the Chat API
-          <code>spaces.messages.list</code>. The feed is loaded on demand when an
-          authorized user selects the Google Chat tab in that class workspace. SAGA
-          does not import these messages into its own class-chat records or keep a
-          permanent Google Chat message archive.
+          permission, SAGA retrieves the latest messages and reaction metadata from
+          the Google Chat Space linked to a class using <code>spaces.messages.list</code>.
+          The selected conversation checks <code>spaces.spaceEvents.list</code> for new,
+          updated, and deleted messages automatically while it is open and visible;
+          older history is loaded when requested. SAGA does not import these messages
+          into its own database or keep a permanent Google Chat message archive.
         </p>
         <p>
           The connected teacher's Google authorization is used for the server-side
@@ -276,14 +276,13 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
         </p>
 
         <p>
-          SAGA also provides a separate class conversation inside the portal. Messages
-          and their authors are stored by SAGA and are available only to the teacher
-          assigned to the class and students enrolled in that same school and class.
-          A message may include one file attachment up to 5 MB. Attachments are stored
-          in private Cloudflare R2 storage and are delivered through an authenticated
-          class-membership check. These SAGA-native messages are separate from
-          Google Chat. Google Chat messages are displayed in the separate external
-          feed and are not copied into SAGA-native message records.
+          The current Class Chats interface uses the linked Google Chat Space as its
+          sole conversation source; it no longer presents a separate SAGA Messages
+          conversation. Historical SAGA-native message records and their private
+          attachments may remain in SAGA storage from earlier versions of the portal.
+          They are not synchronized with Google Chat, and Google Chat messages are
+          not copied into those historical records. Existing historical records are
+          retained separately rather than deleted as part of this interface change.
         </p>
         <p>
           To operate the integration, SAGA processes the connecting teacher's Google
