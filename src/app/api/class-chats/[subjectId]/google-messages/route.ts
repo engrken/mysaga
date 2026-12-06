@@ -3,6 +3,7 @@ import { z } from "zod";
 import { getSession } from "@/lib/auth";
 import { checkAuthThrottle } from "@/lib/rate-limit";
 import { googleChatAccessToken, googleChatRequest } from "@/lib/google-chat";
+import { googleChatStudentAccessToken } from "@/lib/google-chat-student";
 import { prisma } from "@/lib/prisma";
 
 export const runtime = "nodejs";
@@ -52,7 +53,7 @@ function messageBelongsToSpace(name: string, spaceName: string) {
   return name.startsWith(spaceName + "/messages/") && isMessageResourceName(name);
 }
 
-function serializeMessage(message: ChatMessageResource, currentGoogleUser: string, currentGoogleEmail: string, role: "TEACHER" | "STUDENT") {
+function serializeMessage(message: ChatMessageResource, currentGoogleUser: string, currentGoogleEmail: string, canManageMessages: boolean) {
   const senderName = message.sender?.name ?? "";
   return {
     name: message.name ?? "",
@@ -72,7 +73,7 @@ function serializeMessage(message: ChatMessageResource, currentGoogleUser: strin
       name: item.name ?? null,
       contentName: item.contentName ?? "Google Chat attachment"
     })) : [],
-    canManage: role === "TEACHER" && Boolean(senderName) && (senderName === currentGoogleUser || message.sender?.email?.toLowerCase() === currentGoogleEmail.toLowerCase())
+    canManage: canManageMessages && Boolean(senderName) && (senderName === currentGoogleUser || message.sender?.email?.toLowerCase() === currentGoogleEmail.toLowerCase())
   };
 }
 
@@ -109,8 +110,6 @@ async function resolveContext(request: Request, subjectId: string, write = false
   });
   if (!subject) return { response: reply({ error: "This class Space is not available to your account." }, 404) } as const;
   if (!subject.googleChatSpace) return { response: reply({ error: "No Google Chat Space is linked to this class yet." }, 409) } as const;
-  if (write && user.role !== "TEACHER") return { response: reply({ error: "Only the class teacher can manage messages through the connected Google Chat account." }, 403) } as const;
-
   const connection = await prisma.googleChatConnection.findUnique({
     where: { schoolId_teacherId: { schoolId: user.schoolId, teacherId: subject.teacherId } }
   });
@@ -133,9 +132,28 @@ async function resolveContext(request: Request, subjectId: string, write = false
   );
   if (!throttle.allowed) return { response: reply({ error: "Google Chat is being accessed too frequently. Please try again shortly." }, 429) } as const;
 
-  const token = await googleChatAccessToken(connection);
+  const teacherToken = await googleChatAccessToken(connection);
   const spaceName = subject.googleChatSpace.spaceName;
-
+  const studentConnection = user.role === "STUDENT"
+    ? await prisma.googleChatStudentConnection.findUnique({
+        where: { schoolId_studentId: { schoolId: user.schoolId, studentId: user.id } }
+      })
+    : null;
+  const studentScopes = new Set((studentConnection?.scopes ?? "").split(/\\s+/).filter(Boolean));
+  const studentChatConnected = Boolean(
+    studentConnection &&
+    studentScopes.has(CHAT_MESSAGES_SCOPE) &&
+    studentConnection.googleEmail.trim().toLowerCase() === user.email.trim().toLowerCase()
+  );
+  if (write && user.role === "STUDENT" && !studentChatConnected) {
+    return { response: reply({
+      error: "Connect your own verified Google Chat account in SAGA before sending, editing, or deleting messages.",
+      studentConnectionRequired: true
+    }, 409) } as const;
+  }
+  const token = write && user.role === "STUDENT" && studentConnection
+    ? await googleChatStudentAccessToken(studentConnection)
+    : teacherToken;
   const chatAccountEmail = (user.role === "STUDENT" ? user.email : connection.googleEmail).trim().toLowerCase();
   let currentGoogleUser = "";
   try {
@@ -143,7 +161,7 @@ async function resolveContext(request: Request, subjectId: string, write = false
       state?: string;
       member?: { name?: string };
     }>(
-      token,
+      teacherToken,
       spaceName + "/members/" + encodeURIComponent(chatAccountEmail)
     );
     if (membership.state !== "JOINED") {
@@ -157,7 +175,9 @@ async function resolveContext(request: Request, subjectId: string, write = false
     }
     currentGoogleUser = membership.member?.name ?? "";
     if (!currentGoogleUser.startsWith("users/")) {
-      return { response: reply({ error: "Google Chat did not return the connected member's identity. Reconnect the teacher's Google account and try again." }, 502) } as const;
+      return { response: reply({ error: user.role === "STUDENT"
+        ? "Google Chat did not return your member identity. Reconnect your Google Chat account and try again."
+        : "Google Chat did not return the connected member's identity. Reconnect the teacher's Google account and try again." }, 502) } as const;
     }
   } catch (error) {
     const status = error && typeof error === "object" && "status" in error ? Number(error.status) : 0;
@@ -175,18 +195,23 @@ async function resolveContext(request: Request, subjectId: string, write = false
     user,
     connection,
     token,
+    teacherToken,
     spaceName,
     currentGoogleUser,
-    currentGoogleEmail: connection.googleEmail.toLowerCase(),
+    currentGoogleEmail: user.role === "STUDENT" ? user.email.trim().toLowerCase() : connection.googleEmail.toLowerCase(),
+    canManageMessages: user.role === "TEACHER" || studentChatConnected,
+    canSendMessages: user.role === "TEACHER" || studentChatConnected,
     space: subject.googleChatSpace
   } as const;
 }
 
-function googleError(error: unknown, fallback: string) {
+function googleError(error: unknown, fallback: string, role?: "TEACHER" | "STUDENT") {
   const status = error && typeof error === "object" && "status" in error ? Number(error.status) : 0;
   const message = error instanceof Error ? error.message : fallback;
   if (status === 401 || status === 403) {
-    return reply({ error: "Google Chat did not authorize this operation. Reconnect the teacher's Google account and confirm that the account can access this Space." }, 502);
+    return reply({ error: role === "STUDENT"
+      ? "Google Chat did not authorize this operation. Reconnect your own Google Chat account and confirm that it can access this Space."
+      : "Google Chat did not authorize this operation. Reconnect the teacher's Google account and confirm that the account can access this Space." }, 502);
   }
   if (status === 404 || status === 410) {
     return reply({ error: "The Google Chat message or linked Space is no longer available. Refresh the Space link and try again." }, 404);
@@ -195,7 +220,7 @@ function googleError(error: unknown, fallback: string) {
   return reply({ error: message || fallback }, 502);
 }
 
-async function verifyTeacherOwnsMessage(context: {
+async function verifyOwnsMessage(context: {
   token: string;
   spaceName: string;
   currentGoogleUser: string;
@@ -207,7 +232,7 @@ async function verifyTeacherOwnsMessage(context: {
   const message = await googleChatRequest<ChatMessageResource>(context.token, name);
   if (!message.sender?.name || (message.sender.name !== context.currentGoogleUser && message.sender.email?.toLowerCase() !== context.currentGoogleEmail)) {
     return { ok: false as const, response: reply({
-      error: "For safety, SAGA only lets this connected teacher account edit or delete messages it originally sent. Google Chat Space Managers may manage other messages directly in Google Chat."
+      error: "For safety, SAGA only lets you edit or delete messages sent by your own connected Google account. Other participants' messages must be managed by their author."
     }, 403) };
   }
   return { ok: true as const, message };
@@ -321,7 +346,7 @@ export async function GET(request: Request, context: Context) {
               message,
               resolved.currentGoogleUser,
               resolved.currentGoogleEmail,
-              resolved.user.role
+              resolved.canManageMessages
             )
           });
         }
@@ -350,7 +375,7 @@ export async function GET(request: Request, context: Context) {
       message,
       resolved.currentGoogleUser,
       resolved.currentGoogleEmail,
-      resolved.user.role
+      resolved.canManageMessages
     )).reverse();
     return reply({
       messages,
@@ -358,10 +383,12 @@ export async function GET(request: Request, context: Context) {
       space: { displayName: resolved.space.displayName, spaceUri: resolved.space.spaceUri },
       currentUserRole: resolved.user.role,
       currentGoogleUser: resolved.currentGoogleUser,
+      canSendMessages: resolved.canSendMessages,
       checkedAt,
     });
   } catch (error) {
-    return googleError(error, "Could not load messages from the linked Google Chat Space.");
+    const user = await getSession();
+    return googleError(error, "Could not load messages from the linked Google Chat Space.", user?.role);
   }
 }
 
@@ -378,10 +405,13 @@ export async function POST(request: Request, context: Context) {
         resolved.spaceName + "/messages",
         { method: "POST", body: JSON.stringify({ text: create.data.text }) }
       );
-      return reply({ message: serializeMessage(result, resolved.currentGoogleUser, resolved.currentGoogleEmail, "TEACHER") }, 201);
+      return reply({ message: serializeMessage(result, resolved.currentGoogleUser, resolved.currentGoogleEmail, resolved.canManageMessages) }, 201);
     }
     const reaction = reactSchema.safeParse(body);
     if (reaction.success) {
+      if (resolved.user.role !== "TEACHER") {
+        return reply({ error: "Message reactions can be managed by the class teacher in SAGA." }, 403);
+      }
       if (!messageBelongsToSpace(reaction.data.messageName, resolved.spaceName)) {
         return reply({ error: "The selected message is not part of this class Space." }, 400);
       }
@@ -401,7 +431,8 @@ export async function POST(request: Request, context: Context) {
     }
     return reply({ error: "Choose a valid text-message or reaction action." }, 400);
   } catch (error) {
-    return googleError(error, "Could not complete the Google Chat action.");
+    const user = await getSession();
+    return googleError(error, "Could not complete the Google Chat action.", user?.role);
   }
 }
 
@@ -412,16 +443,17 @@ export async function PATCH(request: Request, context: Context) {
     if ("response" in resolved) return resolved.response;
     const parsed = updateSchema.safeParse(await request.json().catch(() => null));
     if (!parsed.success) return reply({ error: "Write an updated message of up to 4,000 characters." }, 400);
-    const verified = await verifyTeacherOwnsMessage(resolved, parsed.data.messageName);
+    const verified = await verifyOwnsMessage(resolved, parsed.data.messageName);
     if (!verified.ok) return verified.response;
     const updated = await googleChatRequest<ChatMessageResource>(
       resolved.token,
       parsed.data.messageName + "?updateMask=text",
       { method: "PATCH", body: JSON.stringify({ name: parsed.data.messageName, text: parsed.data.text }) }
     );
-    return reply({ message: serializeMessage(updated, resolved.currentGoogleUser, resolved.currentGoogleEmail, "TEACHER") });
+    return reply({ message: serializeMessage(updated, resolved.currentGoogleUser, resolved.currentGoogleEmail, resolved.canManageMessages) });
   } catch (error) {
-    return googleError(error, "Could not update the Google Chat message.");
+    const user = await getSession();
+    return googleError(error, "Could not update the Google Chat message.", user?.role);
   }
 }
 
@@ -433,7 +465,7 @@ export async function DELETE(request: Request, context: Context) {
     const body = await request.json().catch(() => null);
     const deleteMessage = deleteMessageSchema.safeParse(body);
     if (deleteMessage.success) {
-      const verified = await verifyTeacherOwnsMessage(resolved, deleteMessage.data.messageName);
+      const verified = await verifyOwnsMessage(resolved, deleteMessage.data.messageName);
       if (!verified.ok) return verified.response;
       await googleChatRequest<unknown>(resolved.token, deleteMessage.data.messageName, { method: "DELETE" });
       return reply({ ok: true, deleted: "message" });
@@ -441,6 +473,9 @@ export async function DELETE(request: Request, context: Context) {
 
     const deleteReaction = deleteReactionSchema.safeParse(body);
     if (deleteReaction.success) {
+      if (resolved.user.role !== "TEACHER") {
+        return reply({ error: "Message reactions can be managed by the class teacher in SAGA." }, 403);
+      }
       const reactionName = deleteReaction.data.reactionName;
       const messageName = reactionName.split("/reactions/")[0];
       if (!messageBelongsToSpace(messageName, resolved.spaceName)) {
@@ -470,6 +505,7 @@ export async function DELETE(request: Request, context: Context) {
 
     return reply({ error: "Choose a valid message or reaction to delete." }, 400);
   } catch (error) {
-    return googleError(error, "Could not delete the Google Chat resource.");
+    const user = await getSession();
+    return googleError(error, "Could not delete the Google Chat resource.", user?.role);
   }
 }
