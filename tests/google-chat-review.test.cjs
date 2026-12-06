@@ -77,10 +77,10 @@ test("privacy notice and reviewer guide disclose every requested scope purpose",
   assert.match(privacy, /Google Chat message history and message\/reaction management — planned, not currently active/);
   assert.match(privacy, /does not request[\s\S]*chat\.messages\.readonly[\s\S]*chat\.messages[\s\S]*spaces\.messages\.list/);
   assert.match(privacy, /view, compose, send, update, and delete messages[\s\S]*attached cards[\s\S]*add, view, and delete reactions/);
-  assert.match(privacy, /When enabled in a future release[\s\S]*separately authorizes the read-only message scope/);
+  assert.match(privacy, /A future read-only history feature[\s\S]*separately authorized[\s\S]*chat\.messages\.readonly/);
   assert.match(privacy, /message and reaction payloads are[\s\S]*handled transiently in transit/);
   assert.doesNotMatch(read("src/lib/google-chat.ts"), /https:\/\/www\.googleapis\.com\/auth\/chat\.messages["']/);
-  assert.match(privacy, /Google user data,\s+including Google Chat messages and metadata, is never used to train, retrain,/i);
+  assert.match(privacy, /Google user data,\s+including Google Chat messages, attached cards, reactions, and associated\s+metadata, is never used to train, retrain,/i);
   assert.ok(privacy.includes("SAGA Portal&apos;s use"));
   assert.ok(privacy.includes("transfer of information received from Google APIs to any other app will"));
   assert.match(privacy, /will\s+adhere to the/);
