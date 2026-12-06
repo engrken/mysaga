@@ -70,7 +70,7 @@ test("Google Chat reactions can be listed, added, and removed only by the connec
   assert.match(route, /method: "DELETE"/);
   assert.match(component, /QUICK_REACTIONS/);
   assert.match(component, /Reactions/);
-  assert.match(component, /currentGoogleUser/);
+  assert.match(component, /reaction\\.ownedByCurrentUser/);
   assert.match(component, /Remove your reaction/);
 });
 
