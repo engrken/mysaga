@@ -53,9 +53,9 @@ test("Google Chat teacher can create text messages and manage own message text",
   assert.match(component, /Save changes/);
   assert.match(component, /Delete/);
   assert.match(component, /editingName/);
-  assert.match(component, /message\\.canManage && role === "TEACHER" && <div className="google-chat-message-actions">/);
-  assert.match(component, /message\\.text && <button[^>]*>Edit<\\/button>/);
-  assert.match(component, /deleteMessage\\(message\\)/);
+  assert.ok(component.includes('message.canManage && role === "TEACHER" && <div className="google-chat-message-actions">'));
+  assert.ok(component.includes("message.text && <button type=\"button\""));
+  assert.ok(component.includes("deleteMessage(message)"));
 });
 
 test("Google Chat reactions can be listed, added, and removed only by the connected teacher identity", () => {
@@ -71,7 +71,7 @@ test("Google Chat reactions can be listed, added, and removed only by the connec
   assert.match(route, /method: "DELETE"/);
   assert.match(component, /QUICK_REACTIONS/);
   assert.match(component, /Reactions/);
-  assert.match(component, /reaction\\.ownedByCurrentUser/);
+  assert.ok(component.includes("reaction.ownedByCurrentUser"));
   assert.match(component, /Remove your reaction/);
 });
 
