@@ -1,5 +1,17 @@
 [
   {
+    "version": "0.37.0-beta.6",
+    "date": "2026-12-06",
+    "kind": "improvement",
+    "deploymentBuildId": null,
+    "changes": [
+      "Learning Items now show the target Record Scores category for graded assignments and quizzes, such as Record Scores in Lecture / Major Exam; Record Scores headers also identify the linked category.",
+      "Restored full editing for older Class Activities quizzes through their original save workflow, with supported question types, assessment settings, and republishing while preserving the linked scorebook item.",
+      "Added clear explanations to disabled item actions and protected legacy and LMS quiz questions after students have started attempts, preserving existing responses and grades.",
+      "Published and draft learning items continue to support explicit editing and republishing; teacher-closed items remain locked."
+    ]
+  },
+  {
     "version": "0.37.0-beta.5",
     "date": "2026-12-06",
     "kind": "improvement",
