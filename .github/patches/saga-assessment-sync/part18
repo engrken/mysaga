@@ -1,0 +1,19 @@
+category’s direct course-point allocation, without multiplying by its parent weight a second time.",
++      "Require overall course groups to total 100.00% and every subcategory group to total its immediate parent\u2019s configured weight.",
++      "Display effective course contribution using each subcategory\u2019s direct course-point allocation, without multiplying by its parent weight a second time.",
+       "Align teacher grading, grade calculations, student views, Quick Check, and grading exports with the same parent-weighted allocation model while preserving legacy grading results."
+     ]
+   },
+@@ -370,7 +382,7 @@
+     "kind": "fix",
+     "deploymentBuildId": null,
+     "changes": [
+-      "Align grading subcategory allocations with each parent category’s configured course weight and calculate descendant contributions on the same course-point scale.",
++      "Align grading subcategory allocations with each parent category\u2019s configured course weight and calculate descendant contributions on the same course-point scale.",
+       "Preserve existing Lecture/Laboratory grading results by normalizing legacy percentage-of-root allocations, and clarify the Grading Setup allocation preview."
+     ]
+   },
+@@ -452,7 +464,7 @@
+     "kind": "fix",
+     "changes": [
+       "Rou

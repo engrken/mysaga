@@ -1,0 +1,28 @@
+  dueDate: existingById.get(item.id)?.activity ? undefined : item.dueDate ? new Date(item.dueDate) : null,
+-            scheduleOverrideReason: item.scheduleOverrideReason || null,
+-            attendanceType: item.attendanceType || null,
+-            sortOrder: item.sortOrder ?? existingById.get(item.id)!.sortOrder
++            actorId: teacher.id,
++            action: "updated " + changed.length + " assessment item(s) and synchronized linked Learning Management items",
++            entity: "subject",
++            entityId: subjectId
+           }
+-        })),
+-        prisma.auditEvent.create({ data: { actorId: teacher.id, action: `updated ${changed.length} assessment item(s)`, entity: "subject", entityId: subjectId } })
+-      ]);
++        });
++        return { ok: true as const };
++      });
++
++      if ("error" in synchronized) {
++        return NextResponse.json({ error: synchronized.error }, { status: 409 });
++      }
+     }
+     return NextResponse.json({ ok: true });
+   }
+diff --git a/src/components/Portal.tsx b/src/components/Portal.tsx
+index cf91041..690cd00 100644
+--- a/src/components/Portal.tsx
++++ b/src/components/Portal.tsx
+@@ -3123,7 +3123,7 @@ export default function Portal({ user, initialPage = "overview", initialClassId
+   ? <DemoGoogleChatControls classCode={d

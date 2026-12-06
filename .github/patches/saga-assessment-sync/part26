@@ -1,0 +1,47 @@
+onst api = route([previous], {
++    quiz: {
++      id: "active-lms-quiz",
++      questions: [{ id: "question-1", points: 20 }],
++      attempts: [{ id: "attempt-1" }]
++    }
++  });
++  const response = await api.PATCH(request({
++    assessmentItems: [{
++      id: previous.id,
++      title: "Quiz 1",
++      categoryId: "quizzes",
++      maxScore: 30,
++      weight: null,
++      dueDate: null
++    }]
++  }), context);
++
++  assert.equal(response.status, 409);
++  assert.match(response.body.error, /already has a student attempt/i);
++  assert.equal(api.writes.length, 0);
++});
++
++test("submitted LMS quiz attempts also prevent perfect-score rescaling", async () => {
++  const previous = {
++    ...assessment("submitted-lms-quiz-assessment"),
++    lmsActivity: { id: "submitted-lms-activity", type: "QUIZ" }
++  };
++  const api = route([previous], {
++    quiz: {
++      id: "submitted-lms-quiz",
++      questions: [{ id: "question-1", points: 20 }],
++      attempts: [{ id: "submitted-attempt", status: "SUBMITTED" }]
++    }
++  });
++  const response = await api.PATCH(request({
++    assessmentItems: [{
++      id: previous.id,
++      title: "Quiz 1",
++      categoryId: "quizzes",
++      maxScore: 30,
++      weight: null,
++      dueDate: null
++    }]
++  }), context);
++
++  assert.equal(response.status, 

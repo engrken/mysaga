@@ -1,0 +1,16 @@
+ teacher Assignment and Resource workspaces, including private R2, connected Google Drive uploads, and supported external download links.",
+       "Added a separate student Drive OAuth connection, class-material attachment records, and enrollment-checked downloads for teacher-uploaded private R2 materials."
+@@ -527,7 +539,7 @@
+     "kind": "feature",
+     "changes": [
+       "Limited private Cloudflare R2 lesson uploads to 3 MB and routed larger files of any type to the teacher's connected Google Drive, within Google Drive's 5 TB per-file limit.",
+-      "Automatically enabled Anyone with the link · Viewer for SAGA-uploaded Drive files and filled the editable lesson download-link field with the returned share URL.",
++      "Automatically enabled Anyone with the link \u00b7 Viewer for SAGA-uploaded Drive files and filled the editable lesson download-link field with the returned share URL.",
+       "Added manual link-only lesson attachments so teachers can paste an HTTPS download/share URL from Google Drive, OneDrive/SharePoint, Dropbox, Box, MEGA, MediaFire, pCloud, iCloud, or WeTransfer without uploading a local copy."
+     ],
+     "deploymentBuildId": null
+@@ -577,7 +589,7 @@
+     "date": "2026-11-29",
+     "kind": "feature",
+     "changes": [
+-      "Connected Quiz and Lesson 

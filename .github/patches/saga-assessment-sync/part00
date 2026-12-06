@@ -1,0 +1,40 @@
+diff --git a/package-lock.json b/package-lock.json
+index 16c356b..71324f7 100644
+--- a/package-lock.json
++++ b/package-lock.json
+@@ -1,12 +1,12 @@
+ {
+   "name": "fcu-student-portal",
+-  "version": "0.37.0-beta.7",
++  "version": "0.37.0-beta.8",
+   "lockfileVersion": 3,
+   "requires": true,
+   "packages": {
+     "": {
+       "name": "fcu-student-portal",
+-      "version": "0.37.0-beta.7",
++      "version": "0.37.0-beta.8",
+       "hasInstallScript": true,
+       "dependencies": {
+         "@aws-sdk/client-s3": "^3.1177.0",
+diff --git a/package.json b/package.json
+index e85095b..2fc783f 100644
+--- a/package.json
++++ b/package.json
+@@ -1,6 +1,6 @@
+ {
+   "name": "fcu-student-portal",
+-  "version": "0.37.0-beta.7",
++  "version": "0.37.0-beta.8",
+   "private": true,
+   "type": "module",
+   "engines": {
+diff --git a/src/app/api/teacher/subjects/[subjectId]/route.ts b/src/app/api/teacher/subjects/[subjectId]/route.ts
+index 17bd57d..2113f74 100644
+--- a/src/app/api/teacher/subjects/[subjectId]/route.ts
++++ b/src/app/api/teacher/subjects/[subjectId]/route.ts
+@@ -22,7 +22,10 @@ async function ownedSubjectForMutation(subjectId: string, teacherId: string, sch
+     include: {
+       categories: { orderBy: { sortOrder: "asc" } },
+       gradeBands: { orderBy: { sortOrder: "asc" } },
+-      asse

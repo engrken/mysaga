@@ -1,0 +1,19 @@
+Studio to the persisted LMS, including private lesson attachments, student lesson progress, server-graded quiz attempts, written-answer review, and raw-score synchronization with SAGA’s gradebook.",
++      "Connected Quiz and Lesson Studio to the persisted LMS, including private lesson attachments, student lesson progress, server-graded quiz attempts, written-answer review, and raw-score synchronization with SAGA\u2019s gradebook.",
+       "Added type-specific validation and a focused full-screen authoring experience, with clearer Learning workspace terminology and executive-only release notes."
+     ],
+     "deploymentBuildId": null
+diff --git a/tests/assessment-setup.test.cjs b/tests/assessment-setup.test.cjs
+index f461bf4..9b2dd73 100644
+--- a/tests/assessment-setup.test.cjs
++++ b/tests/assessment-setup.test.cjs
+@@ -9,20 +9,43 @@ const assessment = (id, weight = null) => ({
+   scheduleOverrideReason: null, attendanceType: null
+ });
+ const context = { params: Promise.resolve({ subjectId: "subject" }) };
+-function route(assessments) {
++function route(assessments, options = {}) {
+   const writes = [];
+-  const subject = { id: "subject", gradeStatus: "DRAFT", enrollments: [], categories: [{ id: "quizzes", parentId: null }], assessments };
++  const subject = {
++    id: "subject",

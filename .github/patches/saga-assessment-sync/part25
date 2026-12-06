@@ -1,0 +1,38 @@
+previous], {
++    quiz: {
++      id: "lms-quiz-1",
++      questions: [
++        { id: "question-1", points: 10 },
++        { id: "question-2", points: 10 }
++      ],
++      attempts: []
++    }
++  });
++  const response = await api.PATCH(request({
++    assessmentItems: [{
++      id: previous.id,
++      title: "Midterm Quiz",
++      categoryId: "labs",
++      maxScore: 40,
++      weight: 25,
++      dueDate: "2026-12-07"
++    }]
++  }), context);
++
++  assert.equal(response.status, 200);
++  const activityWrite = api.writes.find(write => write.model === "lmsActivity");
++  assert.equal(activityWrite.where.id, "lms-activity-1");
++  assert.equal(activityWrite.data.title, "Midterm Quiz");
++  assert.equal(activityWrite.data.categoryId, "labs");
++  assert.equal(activityWrite.data.itemWeight, 25);
++  const questionWrites = api.writes.filter(write => write.model === "lmsQuizQuestion");
++  assert.deepEqual(questionWrites.map(write => write.data.points), [20, 20]);
++  assert.equal(questionWrites.reduce((sum, write) => sum + write.data.points, 0), 40);
++});
++
++test("LMS quiz perfect-score changes are blocked once any student attempt exists", async () => {
++  const previous = {
++    ...assessment("active-lms-quiz-assessment"),
++    lmsActivity: { id: "active-lms-activity", type: "QUIZ" }
++  };
++  c

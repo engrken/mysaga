@@ -1,0 +1,30 @@
+
++    gradeStatus: "DRAFT",
++    enrollments: [],
++    categories: options.categories ?? [
++      { id: "quizzes", parentId: null },
++      { id: "labs", parentId: null }
++    ],
++    assessments
++  };
++  const prisma = {
++    subject: { findFirst: async () => subject },
++    assessment: {
++      create: async ({ data }) => { writes.push({ model: "assessment", data }); return data; },
++      update: async ({ where, data }) => { writes.push({ model: "assessment", where, data }); return { where, data }; }
++    },
++    classActivity: {
++      update: async ({ where, data }) => { writes.push({ model: "classActivity", where, data }); return { where, data }; }
++    },
++    lmsActivity: {
++      update: async ({ where, data }) => { writes.push({ model: "lmsActivity", where, data }); return { where, data }; }
++    },
++    lmsQuiz: { findUnique: async () => options.quiz ?? null },
++    lmsQuizQuestion: {
++      update: async ({ where, data }) => { writes.push({ model: "lmsQuizQuestion", where, data }); return { where, data }; }
++    },
++    auditEvent: { create: async ({ data }) => { writes.push({ model: "auditEvent", data }); return {}; } },
++    $transaction: async operations => typeof operations === "function"
++      ? operations(prisma) : writes.push(...operations)
++  };
+   const impo

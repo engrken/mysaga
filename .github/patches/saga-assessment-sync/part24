@@ -1,0 +1,33 @@
+dueDate: new Date("2026-12-06T09:30:00.000Z"),
++    activity: { id: "legacy-activity-1" }
++  };
++  const api = route([previous]);
++  const response = await api.PATCH(request({
++    assessmentItems: [{
++      id: previous.id,
++      title: "Assignment 1 - Revised",
++      categoryId: "labs",
++      maxScore: 35,
++      weight: 15,
++      dueDate: "2026-12-07"
++    }]
++  }), context);
++
++  assert.equal(response.status, 200);
++  const assessmentWrite = api.writes.find(write => write.model === "assessment");
++  const activityWrite = api.writes.find(write => write.model === "classActivity");
++  assert.equal(assessmentWrite.where.id, previous.id);
++  assert.equal(activityWrite.where.id, "legacy-activity-1");
++  assert.equal(activityWrite.data.title, "Assignment 1 - Revised");
++  assert.equal(activityWrite.data.categoryId, "labs");
++  assert.equal(activityWrite.data.maxScore, 35);
++  assert.equal(activityWrite.data.itemWeight, 15);
++  assert.equal(activityWrite.data.dueAt.toISOString(), "2026-12-07T09:30:00.000Z");
++});
++
++test("Assessment Items edits synchronize LMS quiz metadata and proportionally rescale question points", async () => {
++  const previous = {
++    ...assessment("lms-quiz-assessment"),
++    lmsActivity: { id: "lms-activity-1", type: "QUIZ" }
++  };
++  const api = route([

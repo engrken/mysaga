@@ -1,0 +1,22 @@
+       ...changed.map(item => prisma.assessment.update({
+-          where: { id: item.id },
++      const synchronized = await prisma.$transaction(async tx => {
++        // Validate and prepare LMS quiz score changes before writing anything.
++        // Assessment ID is the stable relationship key; titles are editable labels.
++        const quizQuestionUpdates = new Map<string, Array<{ id: string; points: number }>>();
++        for (const item of changed) {
++          const previous = existingById.get(item.id)!;
++          if (previous.lmsActivity?.type !== "QUIZ" || item.maxScore === previous.maxScore) continue;
++
++          const quiz = await tx.lmsQuiz.findUnique({
++            where: { activityId: previous.lmsActivity.id },
++            select: {
++              id: true,
++              questions: { orderBy: { orderIndex: "asc" }, select: { id: true, points: true } },
++              // Attempts store scoreMax snapshots; changing question points after
++              // the first attempt would reinterpret previously recorded grades.
++              attempts: { select: { id: true }, take: 1 }
++            }
++          });
++          if (!quiz || !quiz.questions.length) {
++            return { error: "The linked LMS quiz has no editable questions. Update its questions in Learning Ma

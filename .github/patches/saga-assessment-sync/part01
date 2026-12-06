@@ -1,0 +1,14 @@
+ssments: { orderBy: [{ categoryId: "asc" }, { sortOrder: "asc" }, { createdAt: "asc" }], include: { activity: { select: { id: true } } } },
++      assessments: { orderBy: [{ categoryId: "asc" }, { sortOrder: "asc" }, { createdAt: "asc" }], include: {
++        activity: { select: { id: true } },
++        lmsActivity: { select: { id: true, type: true } }
++      } },
+       enrollments: { select: {
+         id: true, studentName: true, studentNumber: true, remarks: true, finalGradeOverride: true,
+         scores: { select: { assessmentId: true, points: true, remark: true } }
+@@ -433,7 +436,7 @@ export async function PATCH(request: Request, context: Context) {
+     const assessmentId = z.string().safeParse(input.deleteAssessmentId); if (!assessmentId.success) return NextResponse.json({ error: "Choose an assessment to remove." }, { status: 400 });
+     const assessment = subject.assessments.find(item => item.id === assessmentId.data);
+     if (!assessment) return NextResponse.json({ error: "Assessment not found." }, { status: 404 });
+-    if (assessment.activity) return NextResponse.json({ error: "This assessment is linked to an activity and its submissions." }, { status: 409 });
++    if (assessment.activity || assessment.lmsActivity) return NextResponse.json({ error: "This assessment

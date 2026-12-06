@@ -1,0 +1,21 @@
+nagement before changing its perfect score." };
++          }
++          if (quiz.attempts.length) {
++            return { error: "The linked LMS quiz already has a student attempt. Its perfect score can only be changed before the first attempt so previously recorded grades remain accurate." };
++          }
++
++          const currentTotal = quiz.questions.reduce((sum, question) => sum + question.points, 0);
++          if (!Number.isFinite(currentTotal) || currentTotal <= 0) {
++            return { error: "The linked LMS quiz has an invalid question-point total. Correct its question points before changing the perfect score." };
++          }
++
++          let allocated = 0;
++          const scaled = quiz.questions.map((question, index) => {
++            const points = index === quiz.questions.length - 1
++              ? Number((item.maxScore - allocated).toFixed(6))
++              : Number(((question.points / currentTotal) * item.maxScore).toFixed(6));
++            if (index < quiz.questions.length - 1) allocated = Number((allocated + points).toFixed(6));
++            return { id: question.id, points };
++          });
++          if (scaled.some(question => !Number.isFinite(question.points) || question.points <= 0)) {
++            return { error: "The requested perfect score is too sm

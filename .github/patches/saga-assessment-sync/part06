@@ -1,0 +1,40 @@
+ortOrder ?? existingById.get(item.id)!.sortOrder
++            }
++          });
++
++          if (previous.activity) {
++            await tx.classActivity.update({
++              where: { id: previous.activity.id },
++              data: {
++                title: item.title,
++                categoryId: item.categoryId,
++                maxScore: item.maxScore,
++                itemWeight: item.weight,
++                dueAt: nextDueDate
++              }
++            });
++          }
++
++          if (previous.lmsActivity) {
++            await tx.lmsActivity.update({
++              where: { id: previous.lmsActivity.id },
++              data: {
++                title: item.title,
++                categoryId: item.categoryId,
++                itemWeight: item.weight,
++                dueAt: nextDueDate
++              }
++            });
++            for (const question of quizQuestionUpdates.get(item.id) ?? []) {
++              await tx.lmsQuizQuestion.update({
++                where: { id: question.id },
++                data: { points: question.points }
++              });
++            }
++          }
++        }
++
++        await tx.auditEvent.create({
+           data: {
+-            categoryId: item.categoryId, title: item.title, maxScore: item.maxScore, weight: item.weight,
+-          

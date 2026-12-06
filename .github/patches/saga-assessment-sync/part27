@@ -1,0 +1,4 @@
+409);
++  assert.match(response.body.error, /already has a student attempt/i);
++  assert.equal(api.writes.length, 0);
++});

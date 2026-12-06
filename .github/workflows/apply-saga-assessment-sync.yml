@@ -1,0 +1,46 @@
+name: Apply staged SAGA assessment sync
+on:
+  push:
+    branches:
+      - saga-assessment-sync-staging-20261206
+permissions:
+  contents: write
+concurrency:
+  group: saga-assessment-sync-staging-20261206
+  cancel-in-progress: false
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out production baseline
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Apply the verified assessment sync patch
+        env:
+          EXPECTED_BASE_SHA: 97eeeae09994e58f0f3016f272fb42df9e4ef924
+          STAGING_BRANCH: saga-assessment-sync-staging-20261206
+        run: |
+          set -euo pipefail
+          git fetch origin main
+          current_main="$(git rev-parse origin/main)"
+          if [[ "$current_main" != "$EXPECTED_BASE_SHA" ]]; then
+            echo "::error::main changed after verification; refusing to apply a stale patch"
+            exit 1
+          fi
+          git fetch origin "$STAGING_BRANCH"
+          patch_dir=".github/patches/saga-assessment-sync"
+          while IFS= read -r path; do
+            git show "origin/$STAGING_BRANCH:$path"
+          done < <(git ls-tree -r --name-only "origin/$STAGING_BRANCH" "$patch_dir" | sort) > /tmp/saga-assessment-sync.patch
+          test -s /tmp/saga-assessment-sync.patch
+          git apply --check /tmp/saga-assessment-sync.patch
+          git apply /tmp/saga-assessment-sync.patch
+          git diff --check
+          git add package.json package-lock.json 'src/app/api/teacher/subjects/[subjectId]/route.ts' src/components/Portal.tsx src/data/releases.json tests/assessment-setup.test.cjs
+          git diff --cached --check
+          git commit -m "feat(assessments): sync Learning Management items from Assessment Items"
+          git push origin HEAD:main
+          git push origin --delete "$STAGING_BRANCH"

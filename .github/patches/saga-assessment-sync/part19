@@ -1,0 +1,14 @@
+nd raw percentages to one decimal before matching default and school-configured grade-equivalency thresholds.",
+-      "Apply the specified default transmutation boundaries, including 82.96 → 83.0 → 2.25 and 74.95 → 75.0 → 3.00.",
++      "Apply the specified default transmutation boundaries, including 82.96 \u2192 83.0 \u2192 2.25 and 74.95 \u2192 75.0 \u2192 3.00.",
+       "Suppress numeric Total Grade and grade-equivalent values for INC and DROPPED records while preserving NP treatment.",
+       "Align Final Grades, Generic and ISO exports with the shared rounded equivalency and grade-suppression rules."
+     ],
+@@ -514,7 +526,7 @@
+     "date": "2026-11-30",
+     "kind": "feature",
+     "changes": [
+-      "Added student Google Drive linking and automatic resumable uploads for assignment files larger than 3 MB, with verified student/assignment ownership and Anyone with the link · Viewer sharing.",
++      "Added student Google Drive linking and automatic resumable uploads for assignment files larger than 3 MB, with verified student/assignment ownership and Anyone with the link \u00b7 Viewer sharing.",
+       "Added multiple external HTTPS links for student submissions and kept private Cloudflare R2 uploads for files up to 3 MB.",
+       "Added multiple file materials to
