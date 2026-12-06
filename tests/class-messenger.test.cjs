@@ -54,7 +54,7 @@ test("Class Chats presents the two-pane thread with unread search, refresh, and 
   assert.match(component, /class-chats-messenger/);
   assert.match(component, /class-chat-sidebar/);
   assert.match(component, /class-chat-unread/);
-  assert.match(component, /Sync Messages/);
+  assert.match(component, /Refresh conversation/);
   assert.match(component, /Manage Space/);
   assert.match(component, /GoogleChatControls key=\{activeClass\.subjectId\}/);
   assert.match(component, /role === "TEACHER" && spaceToolsOpen/);
@@ -76,6 +76,18 @@ test("Class Chats presents the two-pane thread with unread search, refresh, and 
   assert.match(css, /class-chat-message-row\.student/);
   assert.match(css, /@media\(max-width:760px\)/);
   assert.match(css, /class-chat-tools-panel/);
+  assert.match(component, /createPortal/);
+  assert.match(component, /role="dialog"/);
+  assert.match(component, /aria-modal="true"/);
+  assert.match(component, /Escape/);
+  assert.match(component, /focusable/);
+  assert.match(component, /SAGA messages are separate from the linked Google Chat Space/);
+  assert.match(controls, /class-chat-google-account-row/);
+  assert.match(controls, /class-chat-google-space-row/);
+  assert.match(controls, /class-chat-announcement-composer/);
+  assert.match(css, /class-chat-tools-backdrop/);
+  assert.match(css, /class-chat-tools-dialog-content/);
+  assert.match(css, /height:clamp\(430px,calc\(100dvh - 330px\),760px\)/);
 });
 
 test("Class Chats isolates drafts and attachments by subject and refreshes active conversations safely", () => {
