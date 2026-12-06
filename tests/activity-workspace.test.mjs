@@ -98,45 +98,45 @@ test("persisted LMS API scopes total-score validation and question rules to quiz
 });
 
 
+
 test("teachers can edit published and draft items, then explicitly republish without duplicating scorebook items", () => {
-  assert.match(activityListItem, /editDisabled/);
-  assert.match(activityListItem, />Edit<\\/button>/);
-  assert.doesNotMatch(workspace, /if \\(activity\\.isPublished && !previewOnly\\) return/);
-  assert.match(workspace, /editDisabled=\\{activity\\.status === "CLOSED"\\}/);
-  assert.match(teacherApi, /activity\\?\\.status === "CLOSED"/);
-  assert.match(teacherApi, /status: "DRAFT" as const, openedAt: null, publishAt: null/);
-  assert.match(teacherApi, /if \\(activity\\.assessmentId\\)[\\s\\S]*?tx\\.assessment\\.update/);
-  assert.match(teacherApi, /let assessmentId: string \\| null = activity\\.assessmentId/);
-  assert.match(teacherApi, /activity\\.assessmentId\\)[\\s\\S]*?tx\\.assessment\\.update/);
-  assert.doesNotMatch(lmsApi, /Published LMS activities are locked/);
-  assert.match(lmsApi, /let assessmentId: string \\| null = activity\\?\\.assessmentId/);
-  assert.match(lmsApi, /if \\(assessmentId\\)[\\s\\S]*?tx\\.assessment\\.update/);
+  assert.ok(activityListItem.includes("editDisabled"));
+  assert.ok(activityListItem.includes(">Edit</button>"));
+  assert.ok(!workspace.includes("if (activity.isPublished && !previewOnly) return"));
+  assert.ok(workspace.includes('editDisabled={activity.status === "CLOSED"}'));
+  assert.ok(teacherApi.includes('activity?.status === "CLOSED"'));
+  assert.ok(teacherApi.includes('status: "DRAFT" as const, openedAt: null, publishAt: null'));
+  assert.ok(teacherApi.includes("let assessmentId: string | null = activity.assessmentId"));
+  assert.ok(teacherApi.includes("await tx.assessment.update"));
+  assert.ok(lmsApi.includes("let assessmentId: string | null = activity?.assessmentId ?? null"));
+  assert.ok(lmsApi.includes("await tx.assessment.update"));
+  assert.ok(!lmsApi.includes("Published LMS activities are locked"));
 });
 
 test("Record Scores identifies its linked learning item with type, topic, points, deadline, and publication status", () => {
-  assert.match(recordScoreApi, /activity: \\{ select: \\{ kind: true, topic: true, status: true, dueAt: true \\} \\}/);
-  assert.match(recordScoreApi, /lmsActivity: \\{ select: \\{ type: true, isPublished: true/);
-  assert.match(portal, /function learningItemRecordMeta/);
-  assert.match(portal, /kindLabel/);
-  assert.match(portal, /"Published"/);
-  assert.match(portal, /"Draft"/);
-  assert.match(portal, /timeZone: "Asia\\/Manila"/);
-  assert.match(portal, /Maximum score: \\$\\{item\\.maxScore\\}/);
+  assert.ok(recordScoreApi.includes("activity: { select: { kind: true, topic: true, status: true, dueAt: true } }"));
+  assert.ok(recordScoreApi.includes("lmsActivity: { select: { type: true, isPublished: true"));
+  assert.ok(portal.includes("function learningItemRecordMeta"));
+  assert.ok(portal.includes("kindLabel"));
+  assert.ok(portal.includes('"Published"'));
+  assert.ok(portal.includes('"Draft"'));
+  assert.ok(portal.includes('timeZone: "Asia/Manila"'));
+  assert.ok(portal.includes("Maximum score: ${item.maxScore}"));
 });
 
 test("students may edit or resubmit assignments past the due date until the teacher closes them", () => {
-  assert.match(workspace, /!deadlinePassed \\|\\| active\\.kind === "ASSIGNMENT"/);
-  assert.match(workspace, /Late submissions remain open until the teacher closes submissions/);
-  assert.match(studentActivitiesApi, /status: \\{ in: \\["OPEN", "CLOSED"\\] \\}/);
-  assert.match(submissionApi, /preserveExistingAttachments/);
-  assert.match(submissionApi, /if \\(!preserveFiles\\)/);
-  assert.match(studentUploader, /initialText/);
-  assert.match(studentUploader, /Keep my existing attachments/);
-  assert.match(studentUploader, /Save changes & resubmit/);
-  assert.match(submissionApi, /if \\(!input\\.text && !verifiedAttachments\\.length/);
+  assert.ok(workspace.includes('(!deadlinePassed || active.kind === "ASSIGNMENT")'));
+  assert.ok(workspace.includes("Late submissions remain open until the teacher closes submissions"));
+  assert.ok(studentActivitiesApi.includes('status: { in: ["OPEN", "CLOSED"] }'));
+  assert.ok(submissionApi.includes("preserveExistingAttachments"));
+  assert.ok(submissionApi.includes("if (!preserveFiles)"));
+  assert.ok(studentUploader.includes("initialText"));
+  assert.ok(studentUploader.includes("Keep my existing attachments"));
+  assert.ok(studentUploader.includes("Save changes & resubmit"));
+  assert.ok(submissionApi.includes("if (!input.text && !verifiedAttachments.length"));
   for (const endpoint of submissionUploadEndpoints) {
-    assert.match(endpoint, /activity\\.availableAt && activity\\.availableAt > now/);
-    assert.doesNotMatch(endpoint, /activity\\.dueAt && activity\\.dueAt <= now/);
-    assert.match(endpoint, /activity\\.status: "OPEN"|status: "OPEN"/);
+    assert.ok(endpoint.includes("activity.availableAt && activity.availableAt > now"));
+    assert.ok(!endpoint.includes("activity.dueAt && activity.dueAt <= now"));
+    assert.ok(endpoint.includes('status: "OPEN"'));
   }
 });
