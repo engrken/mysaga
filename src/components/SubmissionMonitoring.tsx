@@ -117,25 +117,30 @@ export function SubmissionMonitoring({
 
   useEffect(() => {
     const controller = new AbortController();
-    setLoading(true);
-    setFailure("");
-    setRows([]);
-    setNextCursor(null);
-    fetch(`/api/teacher/submission-monitoring?${makeMonitoringQuery(mode, classId, academicYear, term, status)}`, {
-      cache: "no-store", signal: controller.signal
-    }).then(async response => {
-      const data = await response.json().catch(() => null);
-      if (!response.ok || !data) throw new Error(data?.error || "Could not load submissions.");
-      setClasses(data.classes ?? []);
-      setRows(data.submissions ?? []);
-      setNextCursor(data.nextCursor ?? null);
-    }).catch(error => {
-      if (!controller.signal.aborted) {
-        setFailure(error instanceof Error ? error.message : "Could not load submissions.");
+    const load = async () => {
+      if (controller.signal.aborted) return;
+      setLoading(true);
+      setFailure("");
+      setRows([]);
+      setNextCursor(null);
+      try {
+        const response = await fetch(`/api/teacher/submission-monitoring?${makeMonitoringQuery(mode, classId, academicYear, term, status)}`, {
+          cache: "no-store", signal: controller.signal
+        });
+        const data = await response.json().catch(() => null);
+        if (!response.ok || !data) throw new Error(data?.error || "Could not load submissions.");
+        setClasses(data.classes ?? []);
+        setRows(data.submissions ?? []);
+        setNextCursor(data.nextCursor ?? null);
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          setFailure(error instanceof Error ? error.message : "Could not load submissions.");
+        }
+      } finally {
+        if (!controller.signal.aborted) setLoading(false);
       }
-    }).finally(() => {
-      if (!controller.signal.aborted) setLoading(false);
-    });
+    };
+    void Promise.resolve().then(load);
     return () => controller.abort();
   }, [mode, classId, academicYear, term, status]);
 

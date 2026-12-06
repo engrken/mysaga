@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.38.0-beta.4",
+    "date": "2026-12-06",
+    "kind": "fix",
+    "deploymentBuildId": null,
+    "changes": [
+      "Moved submission-monitoring filter resets into the asynchronous data-load callback to satisfy React effect lint rules while preserving loading and stale-result cancellation behavior."
+    ]
+  },
+  {
     "version": "0.38.0-beta.3",
     "date": "2026-12-06",
     "kind": "fix",
