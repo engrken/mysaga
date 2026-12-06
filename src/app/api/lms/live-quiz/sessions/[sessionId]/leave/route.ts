@@ -45,7 +45,7 @@ export async function POST(
 
       const session = await tx.lmsLiveQuizSession.findFirst({
         where: { id: sessionId, schoolId: student.schoolId },
-        select: { id: true, eventSequence: true }
+        select: { id: true, schoolId: true, eventSequence: true }
       });
       if (!session) return { failure: "Live Quiz session not found.", status: 404 as const };
 

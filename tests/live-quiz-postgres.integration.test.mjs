@@ -655,12 +655,23 @@ test("Live Quiz PostgreSQL multi-device, tenant, idempotency, and concurrency in
       assert.equal(exhausted.rowCount, 0);
 
       // A terminal failure is excluded from future claims and stays inspectable.
+      const outboxSessionDead = "session-outbox-dead";
+      await insertSession(pool, {
+        id: outboxSessionDead, quizId: quizA, schoolId: schoolA, hostTeacherId: teacherA
+      });
+      const deadOutboxId = id("outbox-dead");
       await pool.query(
-        'INSERT INTO "LmsLiveQuizOutbox" ("id", "sessionId", "sequence", "attemptCount") VALUES ($1, $2, 2, 11)',
-        [id("outbox-dead"), outboxSessionA]
+        `INSERT INTO "LmsLiveQuizOutbox" ("id", "sessionId", "sequence", "attemptCount", "availableAt") VALUES ($1, $2, 1, 11, NOW() - INTERVAL '1 second')`,
+        [deadOutboxId, outboxSessionDead]
       );
+      const deadCandidate = await pool.query(
+        'SELECT outbox."id" FROM "LmsLiveQuizOutbox" AS outbox INNER JOIN "LmsLiveQuizSession" AS liveSession ON liveSession."id" = outbox."sessionId" WHERE outbox."id" = $1 AND outbox."publishedAt" IS NULL AND outbox."deadAt" IS NULL AND outbox."availableAt" <= NOW() AND outbox."claimedAt" IS NULL',
+        [deadOutboxId]
+      );
+      assert.equal(deadCandidate.rowCount, 1, "dead-letter fixture must be eligible before claim");
       const deadClaim = await pool.query(LIVE_QUIZ_OUTBOX_CLAIM_SQL, [1, "claim-dead", new Date(Date.now() - 30_000)]);
       assert.equal(deadClaim.rowCount, 1);
+      assert.equal(deadClaim.rows[0].id, deadOutboxId);
       const deadLetterAt = new Date();
       const deadLetter = await pool.query(LIVE_QUIZ_OUTBOX_SCHEDULE_RETRY_SQL, [
         deadClaim.rows[0].id, "claim-dead", new Date(Date.now() + 300_000), "MAX_ATTEMPTS_REACHED", deadLetterAt
