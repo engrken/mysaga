@@ -13,7 +13,6 @@ export default function GoogleChatControls({ subjectId, onSpaceChanged }: { subj
   const [spaceInaccessible, setSpaceInaccessible] = useState(false);
   const [spaces, setSpaces] = useState<SpaceOption[]>([]);
   const [selectedSpaceName, setSelectedSpaceName] = useState("");
-  const [announcement, setAnnouncement] = useState("");
   const [busy, setBusy] = useState(false);
   const [spacesLoading, setSpacesLoading] = useState(false);
   const [message, setMessage] = useState("");
@@ -157,20 +156,6 @@ export default function GoogleChatControls({ subjectId, onSpaceChanged }: { subj
     finally { setBusy(false); }
   }
 
-  async function sendAnnouncement() {
-    setBusy(true); setError(""); setMessage("");
-    try {
-      const response = await fetch(`/api/teacher/google-chat/subjects/${encodeURIComponent(subjectId)}/announcements`, {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: announcement })
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Could not send the announcement.");
-      setAnnouncement("");
-      setMessage("Announcement sent to the linked Google Chat Space.");
-    } catch (e) { setError(e instanceof Error ? e.message : "Could not send the announcement."); }
-    finally { setBusy(false); }
-  }
-
   async function syncMembers() {
     setBusy(true); setError(""); setMessage("");
     try {
@@ -216,7 +201,7 @@ export default function GoogleChatControls({ subjectId, onSpaceChanged }: { subj
       <div>
         <span className="eyebrow">LINKED CLASS SPACE</span>
         <h2>Google Chat</h2>
-        <p className="muted">Manage the external Space, keep class membership aligned, and send announcements. SAGA conversations remain separate from Google Chat.</p>
+        <p className="muted">Manage the linked Space and keep class membership aligned. Use the separate SAGA Announcements area for class notices.</p>
       </div>
       {space && <span className={`badge ${spaceInaccessible ? "text-bg-warning" : "text-bg-success"}`}>{spaceInaccessible ? "Access unavailable" : "Space linked"}</span>}
     </div>
@@ -291,24 +276,9 @@ export default function GoogleChatControls({ subjectId, onSpaceChanged }: { subj
 
     {space && spaceInaccessible && <p className="class-chat-google-notice is-warning">Google Chat no longer lets this account access the linked Space. It may still exist. Replacing it removes only SAGA’s link; the old Space and its participants remain untouched.</p>}
     {space && !spaceInaccessible && !space.externalUserAllowed && <p className="class-chat-google-notice is-warning">This Space does not allow external Google accounts.</p>}
-    {space && !connection?.connected && <p className="class-chat-google-notice">This class still has a linked Google Chat Space. Reconnect the Google account to manage its membership or send announcements.</p>}
+    {space && !connection?.connected && <p className="class-chat-google-notice">This class still has a linked Google Chat Space. Reconnect the Google account to manage its membership.</p>}
     {space && !spaceInaccessible && connection?.connected && <p className="class-chat-google-notice">Roster sync invites verified enrolled students using their SAGA email. When a student is removed from this class roster, SAGA removes the corresponding tracked membership from the linked Space.</p>}
 
-    {space && !spaceInaccessible && connection?.connected && <div className="class-chat-announcement-composer">
-      <div className="class-chat-announcement-heading">
-        <div>
-          <label className="form-label" htmlFor={"chat-announcement-" + subjectId}>Send a class announcement</label>
-          <p>Posts to the linked Google Chat Space, not to the SAGA conversation.</p>
-        </div>
-        <span>{announcement.length}/4000</span>
-      </div>
-      <textarea id={"chat-announcement-" + subjectId} className="form-control" rows={3} maxLength={4000} value={announcement} onChange={event => setAnnouncement(event.target.value)} placeholder="Write an announcement for this class…"/>
-      <div className="class-chat-announcement-actions">
-        <span>Sent directly to the linked Google Chat Space</span>
-        <button type="button" className="btn btn-primary btn-sm" onClick={() => void sendAnnouncement()} disabled={busy || !announcement.trim()}>Send announcement</button>
-      </div>
-    </div>}
-
-    <FeedbackDialog open={Boolean(error || message)} variant={error ? "error" : "success"} title={error ? "Google Chat action failed" : "Google Chat updated"} message={error || message} onClose={() => { setError(""); setMessage(""); }} />
+ open={Boolean(error || message)} variant={error ? "error" : "success"} title={error ? "Google Chat action failed" : "Google Chat updated"} message={error || message} onClose={() => { setError(""); setMessage(""); }} />
   </section>;
 }
