@@ -81,6 +81,24 @@ type EventResponse = {
   serverNow: string;
 };
 
+type LeaderboardEntry = {
+  rank: number;
+  label: string;
+  gamePoints: number;
+  correctCount: number;
+  answerCount: number;
+  connected: boolean;
+};
+
+type LeaderboardResponse = {
+  leaderboard: LeaderboardEntry[];
+  self: { rank: number; gamePoints: number; correctCount: number; answerCount: number } | null;
+  selfRank: number | null;
+  totalParticipants: number;
+  hasMore: boolean;
+  updatedAt: string;
+};
+
 type AnswerReceipt = {
   idempotencyKey: string;
   questionKey: string;
@@ -194,6 +212,7 @@ function LiveQuizHostLauncherEnabled({ quizId, disabled = false }: { quizId: str
   const [participantCount, setParticipantCount] = useState(0);
   const [connectedParticipantCount, setConnectedParticipantCount] = useState(0);
   const [acceptedAnswerCount, setAcceptedAnswerCount] = useState(0);
+  const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [clockNow, setClockNow] = useState(0);
@@ -340,6 +359,31 @@ function LiveQuizHostLauncherEnabled({ quizId, disabled = false }: { quizId: str
     ? Math.max(0, Math.ceil((Date.parse(session.currentQuestionEndsAt) - (clockNow + serverOffsetMs)) / 1000))
     : null;
 
+  const refreshLeaderboard = useCallback(async (sessionId: string) => {
+    try {
+      const data = await requestJson<LeaderboardResponse>(
+        `/api/lms/live-quiz/sessions/${encodeURIComponent(sessionId)}/leaderboard`
+      );
+      setLeaderboard(data.leaderboard);
+    } catch {
+      // Leaderboard refresh is supplemental; do not interrupt host controls or session playback.
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!session?.id) {
+      setLeaderboard([]);
+      return;
+    }
+    const refresh = () => void refreshLeaderboard(session.id);
+    refresh();
+    const active = ["WAITING", "IN_PROGRESS", "PAUSED"].includes(session.status);
+    const handle = active ? window.setInterval(refresh, 5000) : null;
+    return () => {
+      if (handle !== null) window.clearInterval(handle);
+    };
+  }, [refreshLeaderboard, session?.id, session?.status]);
+
   const createSession = async () => {
     setBusy(true);
     setMessage("");
@@ -390,6 +434,7 @@ function LiveQuizHostLauncherEnabled({ quizId, disabled = false }: { quizId: str
       setServerOffsetMs(Date.parse(result.session.serverNow) - Date.now());
       setSession(current => current ? { ...current, ...result.session } : current);
       if (action === "advance") setAcceptedAnswerCount(0);
+      void refreshLeaderboard(session.id);
       if (result.session.status === "COMPLETED" || result.session.status === "CANCELLED") {
         setJoinCode("");
         try { window.sessionStorage.removeItem(hostStorageKey); } catch {}
@@ -455,6 +500,22 @@ function LiveQuizHostLauncherEnabled({ quizId, disabled = false }: { quizId: str
         <span><strong>{acceptedAnswerCount}</strong> answer(s) received for this question</span>
         <span>Question {session.currentQuestionIndex !== undefined && session.currentQuestionIndex >= 0 ? session.currentQuestionIndex + 1 : 0} / {session.questionCount}</span>
       </div>
+      {leaderboard.length > 0 && <div className="border rounded p-3" aria-label="Live Quiz leaderboard">
+        <div className="d-flex justify-content-between align-items-center gap-2 mb-2">
+          <strong>Leaderboard</strong>
+          <small className="text-secondary">Game points only</small>
+        </div>
+        <ol className="list-group list-group-numbered">
+          {leaderboard.slice(0, 10).map(entry => <li key={entry.rank} className="list-group-item d-flex justify-content-between align-items-center gap-2">
+            <span className="min-width-0">
+              <strong>{entry.label}</strong>
+              <small className="d-block text-secondary">{entry.correctCount} correct · {entry.answerCount} answers · {entry.connected ? "Connected" : "Away"}</small>
+            </span>
+            <span className="fw-semibold text-nowrap">{entry.gamePoints} pts</span>
+          </li>)}
+        </ol>
+        {participantCount > leaderboard.length && <small className="text-secondary d-block mt-2">Showing the top {leaderboard.length} of {participantCount} joined players.</small>}
+      </div>}
       {session.currentQuestion && <div className="border rounded p-3">
         <div className="small text-secondary mb-2">Current question · {session.currentQuestion.questionType.replace(/_/g, " ")}</div>
         <strong>{session.currentQuestion.prompt}</strong>
@@ -496,6 +557,9 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
   const [selectedAnswer, setSelectedAnswer] = useState<string | string[] | null>(null);
   const [answerState, setAnswerState] = useState<"idle" | "queued" | "sending" | "confirmed" | "rejected">("idle");
   const [receipt, setReceipt] = useState<AnswerReceipt | null>(null);
+  const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
+  const [selfRank, setSelfRank] = useState<number | null>(null);
+  const [selfGamePoints, setSelfGamePoints] = useState(0);
   const [message, setMessage] = useState("");
   const isOnline = useSyncExternalStore(subscribeOnlineStatus, getOnlineStatusSnapshot, getOnlineStatusServerSnapshot);
   const [clockNow, setClockNow] = useState(0);
@@ -631,6 +695,34 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
 
   const currentQuestionId = session?.currentQuestion?.id;
   const sessionIsActive = session ? ["WAITING", "IN_PROGRESS", "PAUSED"].includes(session.status) : false;
+
+  const refreshLeaderboard = useCallback(async (sessionId: string) => {
+    try {
+      const data = await requestJson<LeaderboardResponse>(
+        `/api/lms/live-quiz/sessions/${encodeURIComponent(sessionId)}/leaderboard`
+      );
+      setLeaderboard(data.leaderboard);
+      setSelfRank(data.selfRank);
+      setSelfGamePoints(data.self?.gamePoints ?? 0);
+    } catch {
+      // A scoreboard outage must not block answers or event replay.
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!session?.id) {
+      setLeaderboard([]);
+      setSelfRank(null);
+      setSelfGamePoints(0);
+      return;
+    }
+    const refresh = () => void refreshLeaderboard(session.id);
+    refresh();
+    const handle = sessionIsActive ? window.setInterval(refresh, 5000) : null;
+    return () => {
+      if (handle !== null) window.clearInterval(handle);
+    };
+  }, [refreshLeaderboard, session?.id, sessionIsActive]);
 
   useEffect(() => {
     if (!session?.id) return;
@@ -788,6 +880,21 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
       </div>
       {session.status === "WAITING" && <p className="alert alert-info small mb-0">You are in the lobby. The question will appear when your teacher starts.</p>}
       {session.status === "PAUSED" && <p className="alert alert-warning small mb-0">The session is paused. Your teacher will resume the quiz.</p>}
+      {leaderboard.length > 0 && <div className="border rounded p-3" aria-label="Class Live Quiz leaderboard">
+        <div className="d-flex justify-content-between align-items-center gap-2 mb-2">
+          <strong>Class leaderboard</strong>
+          <small className="text-secondary">Names hidden</small>
+        </div>
+        <ol className="list-group list-group-numbered">
+          {leaderboard.slice(0, 5).map(entry => <li key={entry.rank} className="list-group-item d-flex justify-content-between align-items-center gap-2">
+            <span><strong>{entry.label}</strong><small className="d-block text-secondary">{entry.connected ? "Connected" : "Away"}</small></span>
+            <span className="fw-semibold text-nowrap">{entry.gamePoints} pts</span>
+          </li>)}
+        </ol>
+        <div className="small text-secondary mt-2">
+          {selfRank === null ? "Your rank will appear after you join." : `Your rank: #${selfRank} · ${selfGamePoints} game point(s)`}
+        </div>
+      </div>}
       {session.status === "IN_PROGRESS" && session.currentQuestion && <div className="border rounded p-3 d-grid gap-3">
         <div className="d-flex flex-wrap align-items-center justify-content-between gap-2">
           <span className="small text-secondary">Question {session.currentQuestionIndex + 1} of {session.questionCount}</span>
