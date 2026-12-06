@@ -3717,8 +3717,7 @@ body:has(.portal-layout[data-bs-theme="dark"]) .saga-feedback-secondary:hover{ba
   flex:none;
 }
 .class-chat-google-account-row .btn,
-.class-chat-google-space-actions .btn,
-.class-chat-announcement-actions .btn{
+.class-chat-google-space-actions .btn{
   display:inline-flex;
   align-items:center;
   justify-content:center;
@@ -3792,52 +3791,7 @@ body:has(.portal-layout[data-bs-theme="dark"]) .saga-feedback-secondary:hover{ba
   line-height:1.5;
 }
 .class-chat-google-notice.is-warning{color:#a76a18}
-.class-chat-announcement-composer{
-  display:grid;
-  gap:9px;
-  margin-top:17px;
-  padding-top:16px;
-  border-top:1px solid var(--bs-border-color,#e6eaf0);
-}
-.class-chat-announcement-heading{
-  display:flex;
-  align-items:flex-start;
-  justify-content:space-between;
-  gap:12px;
-}
-.class-chat-announcement-heading .form-label{
-  margin:0 0 3px;
-  color:var(--bs-emphasis-color,#30415a);
-  font-size:.73rem;
-  font-weight:750;
-}
-.class-chat-announcement-heading p{
-  margin:0;
-  color:var(--bs-secondary-color,#8994a3);
-  font-size:.62rem;
-}
-.class-chat-announcement-heading>span{
-  flex:none;
-  color:var(--bs-secondary-color,#929dad);
-  font-size:.6rem;
-  font-variant-numeric:tabular-nums;
-}
-.class-chat-announcement-composer textarea{
-  min-height:76px;
-  font-size:.72rem;
-  resize:vertical;
-}
-.class-chat-announcement-actions{
-  display:flex;
-  align-items:center;
-  justify-content:space-between;
-  gap:12px;
-}
-.class-chat-announcement-actions>span{
-  color:var(--bs-secondary-color,#929dad);
-  font-size:.6rem;
-}
-.class-chat-tools-dialog :focus-visible{
+
   outline:3px solid rgba(37,99,235,.55);
   outline-offset:2px;
 }
@@ -3872,7 +3826,6 @@ body:has(.portal-layout[data-bs-theme="dark"]) .saga-feedback-secondary:hover{ba
   .class-chat-google-space-row{grid-template-columns:1fr;gap:12px}
   .class-chat-google-space-actions{justify-content:flex-start}
   .class-chat-existing-space-select{max-width:none;flex-basis:100%}
-  .class-chat-announcement-actions{align-items:flex-start;flex-direction:column}
 }
 @media(max-width:420px){
   .class-chat-google-account-actions,
