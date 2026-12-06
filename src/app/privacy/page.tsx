@@ -330,6 +330,17 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
           provider host but cannot verify external sharing permissions; students must
           make sure their teacher can access the link.
         </p>
+        <p>
+          <strong>SAGA Class Chats.</strong> The portal also provides its own class
+          conversation feature, separate from Google Chat. Native class messages,
+          authors, timestamps, and read receipts are stored in SAGA&apos;s database
+          and are available only to the assigned teacher and students enrolled in
+          the same school and class. A class-chat message may include one attachment
+          of up to 5 MB. These attachments use private Cloudflare R2 storage and are
+          served only after the requester passes the same class-membership check;
+          download links are short-lived. This class-chat content is not copied to
+          Google Chat.
+        </p>
 
         <h2>6. Who may receive or access information</h2>
         <ul>
@@ -343,16 +354,55 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
             the class information or results made available to their account.
           </li>
           <li>
-            <strong>Service providers:</strong> infrastructure and communications
-            providers may process information on behalf of the service to host the
-            application, maintain the database, store submitted files, or deliver
-            transactional emails.
+            <strong>Hosting, database, and file-storage providers:</strong> Vercel
+            hosts and serves the application, Neon hosts the PostgreSQL database,
+            and Cloudflare R2 stores private uploaded files and class-chat
+            attachments. These providers process technical information or stored
+            records as needed to operate their services for SAGA.
           </li>
           <li>
-            <strong>Connected services:</strong> Google receives information required for separately authorized Google Chat and
-            Google Drive integrations. Drive receives files that teachers upload through Learning and files that students
-            upload for assignment submissions. SAGA applies the Anyone with the link · Viewer
-            permission requested by the corresponding workspace.
+            <strong>Google services:</strong> Google processes identity and
+            authorization information for Google Sign-In, Chat, and Drive. Drive
+            receives files that teachers upload through Learning and files that
+            students upload for assignment submissions. SAGA creates or adjusts an
+            <em>Anyone with the link · Viewer</em> permission for those uploaded
+            files, so any person who obtains the URL may be able to access them.
+          </li>
+          <li>
+            <strong>Email delivery provider:</strong> the SMTP service configured
+            by the operator (Gmail SMTP by default unless another host is configured)
+            receives recipient addresses and the contents of transactional messages.
+            These may include verification codes, password-reset links, account and
+            security notices, invitations, grade-verification notices, and invoice
+            or billing reminders.
+          </li>
+          <li>
+            <strong>COGNIX support service:</strong> for general SAGA system-help
+            requests, SAGA sends COGNIX only a fixed, allowlisted help-topic code
+            and a random request identifier. The typed question, class identifier,
+            workspace data, teacher/student identifiers, and academic records are
+            not sent to COGNIX. Class-level assistant answers are generated inside
+            SAGA from authorized class metadata and aggregate counts.
+          </li>
+          <li>
+            <strong>Advertising providers:</strong> SAGA integrates Google AdSense.
+            The script is currently loaded by the shared site layout across SAGA
+            pages, while the visible AdSense unit is placed on the public marketing
+            landing page when an ad slot is configured. An ad-script request may
+            disclose the page URL, IP address, browser/device information, and
+            cookie or advertising identifiers to Google. Google and its advertising
+            partners may use cookies or similar technologies for ad delivery,
+            frequency capping, measurement, fraud prevention, and, depending on
+            user settings, ad personalization.
+          </li>
+          <li>
+            <strong>External file and sponsored destinations:</strong> when a user
+            follows a shared OneDrive, Dropbox, Box, MEGA, or other supported
+            external file link, or opens a sponsored-partner link, the browser
+            connects directly to that provider. SAGA may retain the external URL
+            and attachment metadata but does not control the destination&apos;s
+            hosting, access permissions, cookies, or privacy practices. The sponsored
+            partner&apos;s logo is also loaded from its own website.
           </li>
           <li>
             <strong>Legal and safety disclosures:</strong> information may be
@@ -361,39 +411,53 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
           </li>
         </ul>
         <p>
-          The service's current technical providers may include Vercel for application
-          hosting, Neon for the PostgreSQL database, Cloudflare R2 for assignment
-          file storage, the SMTP provider configured by the operator for email
-          delivery, and Google for the optional Google integrations. Provider
-          services and configurations may change as the platform evolves.
+          Provider services, subprocessors, infrastructure regions, and
+          configurations may change as the platform evolves. Depending on provider
+          routing and configuration, information may be processed or stored outside
+          the Philippines.
         </p>
         <p>
           SAGA Portal is not designed to sell personal information or use student
-          education records for targeted advertising.
+          education records or Google API user data for advertising or ad targeting.
+          The AdSense integration is separate from SAGA&apos;s school records and Google
+          API integrations; student grades, attendance, submissions, Google Chat
+          data, and Google Drive content are not provided to advertising providers
+          for ad selection.
         </p>
         <p>
-          <strong>AI and machine learning restriction.</strong> Google user data,
-          including Google Chat messages and metadata, is never used to train, retrain,
-          or improve machine learning or AI models.
+          <strong>COGNIX and assistant processing.</strong> The SAGA Virtual
+          Assistant is available to authenticated, non-demo teachers. The typed
+          question is sent to SAGA&apos;s own class-workspace endpoint for intent
+          classification and is not saved as assistant conversation history.
+          Class-level counts, schedules, course metadata, and activity summaries
+          are queried and answered within SAGA. Only general SAGA system-help
+          requests trigger an outbound COGNIX request, and that request contains a
+          fixed help-topic code and random request identifier—not the typed
+          question, class ID, teacher or student identifiers, or academic records.
+          The separate COGNIX teacher-summary capability is disabled.
         </p>
         <p>
-          <strong>Google API Services User Data Policy.</strong> SAGA Portal&apos;s use and
-          transfer of information received from Google APIs to any other app will adhere
-          to{" "}
-          <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noreferrer">
-            Google API Services User Data Policy
-          </a>
-          , including the Limited Use requirements. Google user data is used only to
-          provide or improve user-facing features that are prominent in SAGA Portal.
-          SAGA does not sell Google user data, use it for advertising, or transfer it
-          to another app or third party except where permitted by the Policy: to provide
-          a user-facing feature visible in the interface with the user's consent, for
-          security purposes, to comply with applicable law, or as part of a merger,
-          acquisition, or sale of assets after obtaining the user's explicit prior
-          consent. People do not read Google user data unless the user affirmatively
-          agrees to a specific review, access is necessary for security or abuse
-          investigation, applicable law requires it, or the data is aggregated for
-          permitted internal operations in accordance with applicable privacy law.
+          <strong>Transactional email.</strong> SAGA sends account verification,
+          password recovery and security codes, email-change notices, school
+          invitations and activation links, grade-verification notices, and
+          billing reminders. The configured SMTP provider may process recipient
+          addresses and message contents to deliver these notices. Verification
+          challenges and reset tokens are time-limited in SAGA; the recipient&apos;s
+          email provider may retain the delivered email under its own retention
+          practices.
+        </p>
+        <p>
+          <strong>Advertising and cookie choices.</strong> Google&apos;s AdSense
+          documentation explains that advertising cookies may be used to select
+          relevant ads, measure campaign performance, and limit repeated ad
+          impressions. Depending on the user&apos;s settings, Google may personalize
+          ads using information associated with activity across websites and apps.
+          Users can manage Google&apos;s personalized advertising at
+          <a href="https://adssettings.google.com/" target="_blank" rel="noreferrer">Google Ads Settings</a>.
+          Users may also manage or block cookies through their browser. More
+          information is available in Google&apos;s
+          <a href="https://policies.google.com/technologies/partner-sites" target="_blank" rel="noreferrer">site and app partner privacy explanation</a>
+          and <a href="https://support.google.com/adsense/answer/7549925?hl=en" target="_blank" rel="noreferrer">AdSense cookie guidance</a>.
         </p>
 
         <h2>7. Storage location and international processing</h2>
@@ -430,9 +494,23 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
           SAGA Portal uses an essential session cookie to keep a user signed in and
           enforce account permissions. The session cookie is configured as
           HttpOnly, uses Secure in production, and uses the SameSite=Lax setting.
-          The service may also use strictly necessary technical mechanisms for
-          security and application operation. Blocking cookies in the browser may
-          prevent sign-in or other authenticated features from working.
+          Google Sign-In also uses short-lived nonce and PKCE-verifier cookies during
+          authorization and may set a short-lived display cookie for the Google
+          account name and picture after sign-in; that display cookie is temporary
+          and is not stored as a profile record in SAGA&apos;s database.
+        </p>
+        <p>
+          The Google AdSense script is included by the shared site layout, including
+          pages where no ad unit is displayed. Google may therefore receive an
+          ad-script request containing the current page URL, IP address, browser or
+          device details, and cookie or advertising identifiers. The visible AdSense
+          placement is on the public marketing landing page when its slot is
+          configured. Google and its advertising partners may read or set cookies
+          and use similar technologies for ad delivery, frequency capping,
+          measurement, fraud prevention, and personalization where enabled by
+          account, regional, and user settings. You can manage personalized ads in
+          <a href="https://adssettings.google.com/" target="_blank" rel="noreferrer">Google Ads Settings</a>
+          and manage cookies in your browser.
         </p>
         <p>
           Security measures include password hashing, signed session tokens,
