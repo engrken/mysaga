@@ -435,7 +435,7 @@ export default function GoogleChatClassInbox({ role, academicYear, term, periodR
         </button>)}
       </nav>
       <footer className="class-chat-sidebar-footer">
-        <span className={"google-chat-live-indicator" + (liveSyncState === "live" ? " is-live" : "")} aria-hidden="true"/>
+        <span className={"google-chat-live-indicator" + (liveSyncState === "live" ? " is-live" : liveSyncState === "reconnecting" ? " is-reconnecting" : "")} aria-hidden="true"/>
         {liveSyncState === "live"
           ? "Live · monitoring " + classes.filter(item => item.spaceLinked).length + " linked class Spaces"
           : liveSyncState === "reconnecting" ? "Reconnecting class Space updates…" : "Connecting class Space updates…"}
