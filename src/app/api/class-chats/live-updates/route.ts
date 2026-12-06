@@ -142,6 +142,14 @@ export async function POST(request: Request) {
     where: { schoolId: user.schoolId, teacherId: { in: teacherIds } }
   });
   const connectionByTeacher = new Map(connections.map(connection => [connection.teacherId, connection]));
+  const teacherTokens = new Map<string, Promise<string>>();
+  const getTeacherToken = (teacherId: string, connection: (typeof connections)[number]) => {
+    const cached = teacherTokens.get(teacherId);
+    if (cached) return cached;
+    const pending = googleChatAccessToken(connection);
+    teacherTokens.set(teacherId, pending);
+    return pending;
+  };
   const checkedAt = new Date().toISOString();
 
   const updates = await Promise.all(linkedSubjects.map(async subject => {
@@ -156,7 +164,7 @@ export async function POST(request: Request) {
     }
 
     try {
-      const token = await googleChatAccessToken(connection);
+      const token = await getTeacherToken(subject.teacherId, connection);
       const memberEmail = (user.role === "STUDENT" ? user.email : connection.googleEmail).trim().toLowerCase();
       const membership = await googleChatRequest<{ state?: string; member?: { name?: string } }>(
         token,
