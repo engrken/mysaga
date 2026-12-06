@@ -30,7 +30,7 @@ Live Quiz session records and points are separate from academic attempts, assess
 - Uses server receipt time for answer eligibility. The browser's queued timestamp is diagnostic only and cannot make a late answer appear on time.
 - Applies bounded grace-period handling; grace answers receive no speed bonus.
 - Calculates game-only points on the server. A client cannot submit its own correctness, score, or speed bonus.
-- Short Answer and Essay question types are currently excluded from Live Quiz hosting because the LMS grades those manually. They remain available in the normal LMS Quiz.
+- The first player slice supports Single Choice, Multiple Choice, True/False, and Image Choice questions. Fill-in-the-blank, Matching, Ordering, Image Marking, Range Slider, Short Answer, and Essay remain available in regular LMS quizzes but are excluded from Live Quiz until corresponding answer controls and review behavior are implemented.
 
 ## Development API surface
 
@@ -64,12 +64,12 @@ Every API requires `SAGA_LIVE_QUIZ_ENABLED=true`. The flag defaults to false in 
 5. A fully offline device cannot receive the next question or live classroom state.
 6. A browser timestamp is not trusted as proof that an answer arrived before the deadline. The configured grace window gives short disruptions a bounded recovery period; a longer outage can still result in a late receipt. The future UI must say this clearly and must never show a locally queued answer as teacher-confirmed.
 
-## Not yet implemented
+## Current interactive UI slice\n\nThe development-only teacher launcher and student PIN player are gated by the public \\`NEXT_PUBLIC_SAGA_LIVE_QUIZ_UI_ENABLED\\` flag, which defaults to false. The server-side \\`SAGA_LIVE_QUIZ_ENABLED\\` gate is still independently required. The client uses the durable event replay endpoint with a low-frequency polling fallback and stores selected answers in IndexedDB before sending them. This is near-live polling, not a WebSocket transport; keep both gates disabled in Production until push delivery, load, and full-device testing are complete.\n\n## Not yet implemented
 
 The engine endpoints are not a complete Kahoot-like product. The next work still includes:
 
-- Teacher host dashboard, PIN display and copy controls, participant lobby, timer, question presentation, answer-count display, and session-control UI.
-- Student join form, connection-quality indicator, game player, local answer status, retry/backoff loop, and reconnect UX.
+- Expanded teacher host dashboard with full participant list, individual connection/presence detail, and leaderboard presentation.
+- Expanded student answer controls for the remaining LMS question types and richer connection-quality / retry guidance.
 - Real-time message transport and shared Pub/Sub for low-latency updates across Vercel instances. The event replay endpoint is the durable recovery path, not a replacement for push delivery.
 - Participant heartbeats, disconnect detection, lobby expiry, and explicit leave handling.
 - Leaderboard retrieval and privacy-safe participant labels.
