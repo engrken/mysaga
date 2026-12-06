@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
 const headers = { "Cache-Control": "private, no-store" };
 const reply = (body: unknown, status = 200) => NextResponse.json(body, { status, headers });
 const error = (message: string, status = 400) => reply({ error: message }, status);
-export const maxDuration = 25;
+export const maxDuration = 30;
 
 const STREAM_WINDOW_MS = 22_000;
 const STREAM_POLL_MS = 1_500;
@@ -33,7 +33,6 @@ async function createEventStreamResponse(
     sessionId: string;
     schoolId: string;
     initialSession: { status: string; currentQuestionIndex: number; eventSequence: number };
-    initialAfter: number;
   }
 ) {
   const headers = {
@@ -43,10 +42,10 @@ async function createEventStreamResponse(
     "X-Accel-Buffering": "no"
   };
 
+  let cancelled = false;
   const stream = new ReadableStream<Uint8Array>({
     start(controller) {
       const encoder = new TextEncoder();
-      let cancelled = false;
       let lastHeartbeatAt = Date.now();
       const emit = (value: string) => {
         if (cancelled || request.signal.aborted) return;
@@ -167,8 +166,7 @@ async function createEventStreamResponse(
       void run();
     },
     cancel() {
-      // Ending the response releases this short-lived stream; the browser reconnects
-      // with Last-Event-ID and the regular JSON endpoint remains the durable replay path.
+      cancelled = true;
     }
   });
 
@@ -392,8 +390,7 @@ export async function GET(
           status: session.status,
           currentQuestionIndex: session.currentQuestionIndex,
           eventSequence: session.eventSequence
-        },
-        initialAfter: after
+        }
       });
     }
 
