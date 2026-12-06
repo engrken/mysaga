@@ -216,6 +216,8 @@ export async function POST(
             eventSequence: sequence
           };
           await appendEvent("SESSION_COMPLETED", {
+            questionIndex: session.currentQuestionIndex,
+            questionKey: previousQuestion.id,
             completedAt: now.toISOString(),
             questionCount: questions.length
           });
@@ -277,7 +279,10 @@ export async function POST(
           completedAt: now,
           eventSequence: sequence
         };
+        const cancelledQuestion = questions[session.currentQuestionIndex];
         await appendEvent("SESSION_CANCELLED", {
+          questionIndex: session.currentQuestionIndex,
+          questionKey: cancelledQuestion?.id ?? null,
           cancelledAt: now.toISOString()
         });
       }
