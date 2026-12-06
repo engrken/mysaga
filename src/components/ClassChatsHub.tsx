@@ -267,6 +267,7 @@ function LiveClassChatsHub({ role, academicYear, term, periodReady }: { role: "T
   useEffect(() => {
     if (!spaceToolsOpen) return;
     const previousBodyOverflow = document.body.style.overflow;
+    const returnFocusTarget = manageSpaceTriggerRef.current;
     document.body.style.overflow = "hidden";
     spaceToolsCloseButtonRef.current?.focus();
 
@@ -301,7 +302,7 @@ function LiveClassChatsHub({ role, academicYear, term, periodReady }: { role: "T
     return () => {
       document.removeEventListener("keydown", handleDialogKeyDown);
       document.body.style.overflow = previousBodyOverflow;
-      manageSpaceTriggerRef.current?.focus();
+      returnFocusTarget?.focus();
     };
   }, [spaceToolsOpen]);
 
