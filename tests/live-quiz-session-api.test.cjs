@@ -64,7 +64,9 @@ test("host lifecycle controls are teacher-owned, runtime-gated, and emit sanitiz
   assert.match(route, /FOR UPDATE/);
   assert.match(route, /SESSION_STARTED/);
   assert.match(route, /SESSION_PAUSED/);
+  assert.match(route, /questionKey: pausedQuestion\.id/);
   assert.match(route, /SESSION_RESUMED/);
+  assert.match(route, /questionKey: question\.id/);
   assert.match(route, /question: buildStudentQuestionPayload\(question, undefined, false\)/);
   assert.match(route, /SESSION_COMPLETED/);
   assert.match(route, /SESSION_CANCELLED/);
@@ -79,6 +81,8 @@ test("answer receipts are server-timed, idempotent, throttled, and isolated from
   assert.match(route, /checkAuthThrottle/);
   assert.match(route, /serverReceivedAt = new Date\(\)/);
   assert.match(route, /classifyLiveQuizAnswerReceipt/);
+  assert.match(route, /resolveLiveQuizAnswerTimeline/);
+  assert.match(route, /QUESTION_OPENED.*SESSION_PAUSED.*SESSION_RESUMED.*QUESTION_CLOSED.*SESSION_COMPLETED/);
   assert.match(route, /resolveLiveQuizAnswerTimeline/);
   assert.match(route, /questionIndex > session\.currentQuestionIndex/);
   assert.match(route, /The host may advance while this request waits for the session lock/);
