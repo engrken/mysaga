@@ -330,31 +330,6 @@ function LiveQuizHostLauncherEnabled({ quizId, disabled = false }: { quizId: str
   }, [pollEvents, session?.id, session?.status]);
 
   useEffect(() => {
-    if (!session?.id || !sessionIsActive) return;
-    const sendHeartbeat = () => {
-      if (!navigator.onLine) return;
-      void requestJson<{ serverNow: string }>(
-        `/api/lms/live-quiz/sessions/${encodeURIComponent(session.id)}/heartbeat`,
-        { method: "POST", body: JSON.stringify({}) }
-      ).then(result => {
-        setServerOffsetMs(Date.parse(result.serverNow) - Date.now());
-      }).catch(cause => {
-        const status = cause && typeof cause === "object" ? (cause as { status?: number }).status : undefined;
-        if (status === 403 || status === 404 || status === 423) {
-          setMessage(cause instanceof Error ? cause.message : "Your Live Quiz presence could not be refreshed.");
-        }
-      });
-    };
-    sendHeartbeat();
-    const handle = window.setInterval(sendHeartbeat, 15_000);
-    window.addEventListener("online", sendHeartbeat);
-    return () => {
-      window.clearInterval(handle);
-      window.removeEventListener("online", sendHeartbeat);
-    };
-  }, [session?.id, sessionIsActive]);
-
-  useEffect(() => {
     if (!session?.currentQuestionEndsAt || session.status !== "IN_PROGRESS") return;
     const handle = window.setInterval(() => setClockNow(Date.now()), 500);
     return () => window.clearInterval(handle);
@@ -670,6 +645,31 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
       window.removeEventListener("online", sync);
     };
   }, [pollEvents, session?.id, sessionIsActive, currentQuestionId, syncPending]);
+
+  useEffect(() => {
+    if (!session?.id || !sessionIsActive) return;
+    const sendHeartbeat = () => {
+      if (!navigator.onLine) return;
+      void requestJson<{ serverNow: string }>(
+        `/api/lms/live-quiz/sessions/${encodeURIComponent(session.id)}/heartbeat`,
+        { method: "POST", body: JSON.stringify({}) }
+      ).then(result => {
+        setServerOffsetMs(Date.parse(result.serverNow) - Date.now());
+      }).catch(cause => {
+        const status = cause && typeof cause === "object" ? (cause as { status?: number }).status : undefined;
+        if (status === 403 || status === 404 || status === 423) {
+          setMessage(cause instanceof Error ? cause.message : "Your Live Quiz presence could not be refreshed.");
+        }
+      });
+    };
+    sendHeartbeat();
+    const handle = window.setInterval(sendHeartbeat, 15_000);
+    window.addEventListener("online", sendHeartbeat);
+    return () => {
+      window.clearInterval(handle);
+      window.removeEventListener("online", sendHeartbeat);
+    };
+  }, [session?.id, sessionIsActive]);
 
   useEffect(() => {
     if (!session?.currentQuestionEndsAt || session.status !== "IN_PROGRESS") return;
