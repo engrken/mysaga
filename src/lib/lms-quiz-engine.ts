@@ -277,7 +277,7 @@ function isBlankAnswer(answer: LmsStudentAnswer | null | undefined): boolean {
 function validateAnswer(question: LmsQuestionRecord, answer: unknown): LmsStudentAnswer {
   const config = recordConfig(question.configJson);
   validateQuizQuestion(question);
-  const invalid = () => { throw new LmsQuizEngineError("The submitted answer is invalid for question " + question.id + "."); };
+  const invalid = (): never => { throw new LmsQuizEngineError("The submitted answer is invalid for question " + question.id + "."); };
   switch (question.questionType as LmsQuestionType) {
     case "SINGLE_CHOICE":
     case "TRUE_FALSE":
@@ -313,32 +313,35 @@ function validateAnswer(question: LmsQuestionRecord, answer: unknown): LmsStuden
       }
       if (!answer || typeof answer !== "object" || Array.isArray(answer)) invalid();
       const payload = answer as Record<string, unknown>;
-      const text = payload.text;
-      const rawAttachments = payload.attachments;
-      if (typeof text !== "string" || text.length > maximumCharacters || text.length < minimumCharacters ||
-          !Array.isArray(rawAttachments) || rawAttachments.length > 5) invalid();
+      const textValue = typeof payload.text === "string" ? payload.text : invalid();
+      const attachmentValues = Array.isArray(payload.attachments) ? payload.attachments as unknown[] : invalid();
+      if (textValue.length > maximumCharacters || textValue.length < minimumCharacters || attachmentValues.length > 5) invalid();
       const seenKeys = new Set<string>();
-      const attachments = rawAttachments.map(value => {
+      const attachments: LmsQuizFileAttachment[] = attachmentValues.map((value: unknown) => {
         if (!value || typeof value !== "object" || Array.isArray(value)) invalid();
         const item = value as Record<string, unknown>;
-        const fileKey = item.fileKey;
-        const fileName = item.fileName;
-        const fileSize = item.fileSize;
-        const mimeType = item.mimeType;
-        if (typeof fileKey !== "string" || !fileKey.startsWith("quiz-responses/") ||
+        const fileKey = typeof item.fileKey === "string" ? item.fileKey : invalid();
+        const fileName = typeof item.fileName === "string" ? item.fileName : invalid();
+        const fileSize = typeof item.fileSize === "number" ? item.fileSize : invalid();
+        const mimeType = typeof item.mimeType === "string" ? item.mimeType : invalid();
+        if (!fileKey.startsWith("quiz-responses/") ||
             fileKey.length > 1024 || fileKey.includes("..") || fileKey.includes("\\") ||
-            typeof fileName !== "string" || !fileName.trim() || fileName.length > 180 ||
-            typeof fileSize !== "number" || !Number.isSafeInteger(fileSize) || fileSize < 1 ||
-            fileSize > 3 * 1024 * 1024 ||
-            typeof mimeType !== "string" || mimeType.length > 255 ||
-            mimeType.split("/").length !== 2 ||
+            !fileName.trim() || fileName.length > 180 ||
+            !Number.isSafeInteger(fileSize) || fileSize < 1 || fileSize > 3 * 1024 * 1024 ||
+            mimeType.length > 255 || mimeType.split("/").length !== 2 ||
             mimeType.split("/").some(part => !/^[a-z0-9][a-z0-9!#$&^_.+-]*$/i.test(part)) ||
             seenKeys.has(fileKey)) invalid();
         seenKeys.add(fileKey);
         return { fileKey, fileName, fileSize, mimeType };
       });
-      if (!text.trim() && attachments.length === 0) invalid();
-      return { text, attachments } as LmsEssayResponse;
+      if (!textValue.trim() && attachments.length === 0) invalid();
+      return { text: textValue, attachments } as LmsEssayResponse;^_.+-]*$/i.test(part)) ||
+            seenKeys.has(fileKey)) invalid();
+        seenKeys.add(fileKey);
+        return { fileKey, fileName, fileSize, mimeType };
+      });
+      if (!textValue.trim() && attachments.length === 0) invalid();
+      return { text: textValue, attachments } as LmsEssayResponse;
     }
     case "MATCHING": {
       const matchingConfig = parseConfig(matchingConfigSchema, config);
