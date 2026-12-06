@@ -22,6 +22,9 @@ type SelectedFile = { id: string; file: File };
 type ExternalLink = { id: string; name: string; url: string };
 type Props = {
   assignmentId: string;
+  initialText?: string | null;
+  hasExistingSubmission?: boolean;
+  hasExistingAttachments?: boolean;
   disabled?: boolean;
   onSubmitted: () => void;
 };
@@ -50,10 +53,14 @@ function driveFileType(file: File): string {
   return file.type || "application/octet-stream";
 }
 
-export function StudentR2Uploader({ assignmentId, disabled = false, onSubmitted }: Props) {
+export function StudentR2Uploader({
+  assignmentId, initialText, hasExistingSubmission = false, hasExistingAttachments = false,
+  disabled = false, onSubmitted
+}: Props) {
   const [files, setFiles] = useState<SelectedFile[]>([]);
   const [externalLinks, setExternalLinks] = useState<ExternalLink[]>([]);
-  const [text, setText] = useState("");
+  const [text, setText] = useState(initialText ?? "");
+  const [preserveExistingAttachments, setPreserveExistingAttachments] = useState(hasExistingSubmission);
   const [stage, setStage] = useState<UploadStage>("idle");
   const [statusText, setStatusText] = useState("");
   const [error, setError] = useState("");
@@ -231,8 +238,16 @@ export function StudentR2Uploader({ assignmentId, disabled = false, onSubmitted 
     event.preventDefault();
     if (disabled || stage !== "idle") return;
     const responseText = text.trim();
-    if (!files.length && !externalLinks.length && !responseText) {
-      setError("Write a response, choose at least one attachment, or add an external download link.");
+    const keepingStoredAttachments = hasExistingSubmission && hasExistingAttachments && preserveExistingAttachments;
+    const hasSubmissionContent = files.length > 0 || externalLinks.length > 0 || !!responseText || keepingStoredAttachments;
+    const hasChanges = responseText !== (initialText ?? "").trim() || files.length > 0 || externalLinks.length > 0 ||
+      (hasExistingSubmission && !preserveExistingAttachments);
+    if (!hasSubmissionContent) {
+      setError("Write a response, choose at least one attachment, or keep an existing attachment.");
+      return;
+    }
+    if (hasExistingSubmission && !hasChanges) {
+      setError("Make a change to your response or attachments before resubmitting.");
       return;
     }
     if (largeFiles.length && !driveConnection?.connected) {
@@ -320,10 +335,13 @@ export function StudentR2Uploader({ assignmentId, disabled = false, onSubmitted 
       await postJson<{ ok: true; submissionId: string }>("/api/submissions", {
         assignmentId,
         text: responseText,
-        attachments
+        attachments,
+        preserveExistingAttachments: hasExistingSubmission && preserveExistingAttachments
       });
       setStage("success");
-      setStatusText("Your assignment has been submitted successfully.");
+      setStatusText(hasExistingSubmission
+        ? "Your assignment submission has been updated successfully."
+        : "Your assignment has been submitted successfully.");
       setSuccess(true);
       onSubmitted();
     } catch (cause) {
@@ -345,6 +363,15 @@ export function StudentR2Uploader({ assignmentId, disabled = false, onSubmitted 
           setError("");
         }} disabled={disabled || busy}/>
     </label>
+
+    {hasExistingSubmission && <div className="border rounded p-3">
+      <label className="form-check d-flex align-items-start gap-2 mb-1">
+        <input className="form-check-input mt-1" type="checkbox" checked={preserveExistingAttachments}
+          onChange={event => setPreserveExistingAttachments(event.target.checked)} disabled={disabled || busy}/>
+        <span className="form-check-label fw-semibold">Keep my existing attachments</span>
+      </label>
+      <small className="text-secondary">New files and links will be added to your current files. Uncheck this to replace them with the files selected below.</small>
+    </div>}
 
     <section className="border rounded p-3 d-grid gap-2">
       <div className="d-flex flex-wrap align-items-center justify-content-between gap-2">
@@ -429,12 +456,12 @@ export function StudentR2Uploader({ assignmentId, disabled = false, onSubmitted 
       <small className="text-secondary">Files upload from your browser directly to their selected storage provider. SAGA stores file metadata and applies access checks to private R2 downloads.</small>
     </div>}
     <FeedbackDialog open={Boolean(success || error)} variant={error ? "error" : "success"}
-      title={error ? "Submission could not be completed" : "Assignment submitted"}
+      title={error ? "Submission could not be completed" : hasExistingSubmission ? "Submission updated" : "Assignment submitted"}
       message={error || statusText}
       onClose={() => { setError(""); setSuccess(false); }}/>
     <button className="btn btn-primary" type="submit" disabled={disabled || busy}>
       {stage === "preparing" ? "Preparing uploads…" : stage === "uploading" ? "Uploading attachments…"
-        : stage === "saving" ? "Saving submission…" : "Submit assignment"}
+        : stage === "saving" ? "Saving submission…" : hasExistingSubmission ? "Save changes & resubmit" : "Submit assignment"}
     </button>
   </form>;
 }
