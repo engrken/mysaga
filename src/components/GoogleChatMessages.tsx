@@ -124,7 +124,14 @@ export default function GoogleChatMessages({ subjectId, role, spaceLinked, space
       const response = await fetch(endpoint, { cache: "no-store" });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Could not load Google Chat messages.");
-      setMessages(Array.isArray(data.messages) ? data.messages : []);
+      const incoming = Array.isArray(data.messages) ? data.messages as GoogleChatMessage[] : [];
+      setMessages(current => {
+        const merged = new Map(current.map(message => [message.name, message]));
+        for (const message of incoming) merged.set(message.name, message);
+        return [...merged.values()].sort((left, right) =>
+          new Date(left.createTime ?? 0).getTime() - new Date(right.createTime ?? 0).getTime()
+        );
+      });
       setNextPageToken(data.nextPageToken ?? null);
       setError("");
     } catch (reason) {
@@ -197,6 +204,13 @@ export default function GoogleChatMessages({ subjectId, role, spaceLinked, space
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error || "The Google Chat action could not be completed.");
       await loadLatest(false);
+      if (method === "DELETE" && body.messageName) {
+        setMessages(current => current.filter(message => message.name !== body.messageName));
+      } else if (method === "PATCH" && data.message?.name) {
+        setMessages(current => current.map(message =>
+          message.name === data.message.name ? data.message as GoogleChatMessage : message
+        ));
+      }
       if (body.messageName) {
         setReactions(current => {
           const next = { ...current };
