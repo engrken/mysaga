@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.38.0-beta.13",
+    "date": "2026-12-06",
+    "kind": "fix",
+    "deploymentBuildId": null,
+    "changes": [
+      "Fixed student submission queries to filter through published activity IDs, preserving student/class isolation while resolving Prisma relation typing.",
+      "Added the student My Submissions page to the shared mobile navigation page type and highlighted More while that page is active.",
+      "Kept the public demo dashboard local-only and supplied its own sample academic-period props."
+    ]
+  },
+  {
     "version": "0.38.0-beta.12",
     "date": "2026-12-06",
     "kind": "fix",

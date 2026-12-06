@@ -275,6 +275,9 @@ export default function DemoWorkspace() {
           {role === "student" && tab === "overview" && <OverviewDashboard
             key={`demo-student-layout-${studentLayoutResetVersion}`}
             fullName={student.name}
+            schoolSlug="demo"
+            academicYear="2026-2027"
+            term="1st Semester"
             grades={demoStudentGrades}
             attendanceWarnings={demoAttendanceWarnings}
             preferences={studentPreferences}

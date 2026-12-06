@@ -62,12 +62,6 @@ function compareRows(a: FeedRow, b: FeedRow) {
     b.id.localeCompare(a.id) || b.source.localeCompare(a.source);
 }
 
-function activityStatusFilter(status: string) {
-  if (status === "CLOSED") return { status: "CLOSED" as const };
-  if (status === "ALL") return { status: { in: ["OPEN", "CLOSED"] as const } };
-  return { status: "OPEN" as const };
-}
-
 function submissionStatusFilter(status: string) {
   if (status === "AWAITING_REVIEW") return { gradedAt: null, submissionCount: 1 };
   if (status === "GRADED") return { gradedAt: { not: null } };
@@ -136,19 +130,27 @@ export async function GET(request: Request) {
   const enrollmentIds = [...new Set(matchingEnrollments.map(row => row.id))];
   const subjectIds = [...new Set(matchingEnrollments.map(row => row.subjectId))];
   const subjectFilter = { id: { in: subjectIds }, schoolId: student.schoolId };
-  const activityFilter = { subject: subjectFilter, ...activityStatusFilter(status) };
   const take = limit + 1;
   const publishedAt = new Date();
+  const allowedActivityStatuses: ("OPEN" | "CLOSED")[] = status === "CLOSED"
+    ? ["CLOSED"]
+    : status === "ALL" ? ["OPEN", "CLOSED"] : ["OPEN"];
+  const publishedClassActivities = subjectIds.length ? await prisma.classActivity.findMany({
+    where: {
+      subjectId: { in: subjectIds },
+      status: { in: allowedActivityStatuses },
+      OR: [{ publishAt: null }, { publishAt: { lte: publishedAt } }]
+    },
+    select: { id: true }
+  }) : [];
+  const publishedClassActivityIds = publishedClassActivities.map(activity => activity.id);
 
   const [activitySubmissions, legacyQuizAttempts, lmsQuizAttempts] = await Promise.all([
-    enrollmentIds.length ? prisma.activitySubmission.findMany({
+    publishedClassActivityIds.length ? prisma.activitySubmission.findMany({
       where: {
         enrollmentId: { in: enrollmentIds },
+        activityId: { in: publishedClassActivityIds },
         offline: false,
-        activity: {
-          ...activityFilter,
-          AND: [{ OR: [{ publishAt: null }, { publishAt: { lte: publishedAt } }] }]
-        },
         ...submissionStatusFilter(status),
         ...cursorWhere(cursor, "ACTIVITY_SUBMISSION")
       },
@@ -164,15 +166,11 @@ export async function GET(request: Request) {
         }
       }
     }) : Promise.resolve([]),
-    enrollmentIds.length ? prisma.quizAttempt.findMany({
+    publishedClassActivityIds.length ? prisma.quizAttempt.findMany({
       where: {
         enrollmentId: { in: enrollmentIds },
+        activityId: { in: publishedClassActivityIds },
         submittedAt: { not: null },
-        activity: {
-          ...activityFilter,
-          kind: "QUIZ",
-          AND: [{ OR: [{ publishAt: null }, { publishAt: { lte: publishedAt } }] }]
-        },
         ...legacyQuizStatusFilter(status),
         ...cursorWhere(cursor, "LEGACY_QUIZ_ATTEMPT")
       },
@@ -192,7 +190,7 @@ export async function GET(request: Request) {
       where: {
         studentId: student.id,
         submittedAt: { not: null },
-        quiz: { activity: { module: { subject: subjectFilter } } },
+        quiz: { activity: { isPublished: true, module: { isPublished: true, subject: subjectFilter } } },
         ...(status === "AWAITING_REVIEW"
           ? { status: "NEEDS_MANUAL_GRADING", attemptNumber: 1 }
           : status === "RESUBMITTED"

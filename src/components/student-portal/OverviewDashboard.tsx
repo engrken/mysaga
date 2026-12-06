@@ -153,13 +153,13 @@ export default function OverviewDashboard({
       <button type="button" className="student-customizer-text-button" onClick={() => onPreferencesChange({ ...preferences, modules: { metrics: true, insights: true, courses: true } })}>Show all modules</button>
     </section>}
 
-    <StudentSubmissionMonitoring
+    {!demoMode && <StudentSubmissionMonitoring
       key={`student-recent-submissions-${academicYear}-${term}`}
       schoolSlug={schoolSlug}
       academicYear={academicYear}
       term={term}
       mode="compact"
-    />
+    />}
 
     <div id="student-appearance-window-host" className="student-appearance-window-host">
     <DraggableGlassWindow

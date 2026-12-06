@@ -1,6 +1,6 @@
 "use client";
 
-type PortalPage = "overview" | "classes" | "profile" | "simulator" | "chats" | "announcements" | "submissions";
+type PortalPage = "overview" | "classes" | "profile" | "simulator" | "chats" | "announcements" | "submissions" | "my-submissions";
 
 type MobileBottomNavigationProps = {
   isTeacher: boolean;
@@ -89,7 +89,7 @@ export default function MobileBottomNavigation({
       })}
       <button
         type="button"
-        className={`mobile-bottom-nav__item mobile-bottom-nav__more${(!isTeacher && activePage === "profile") || (isTeacher && activePage === "submissions") || moreExpanded ? " is-active" : ""}`}
+        className={`mobile-bottom-nav__item mobile-bottom-nav__more${(!isTeacher && (activePage === "profile" || activePage === "my-submissions")) || (isTeacher && activePage === "submissions") || moreExpanded ? " is-active" : ""}`}
         aria-label="More navigation options"
         aria-controls="portal-primary-navigation"
         aria-expanded={moreExpanded}
