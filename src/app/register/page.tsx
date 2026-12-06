@@ -189,7 +189,7 @@ export default function RegisterPage() {
           code: challengeId ? form.get("code") : undefined,
           acknowledgedPrivacyNotice: form.get("privacyNotice") === "on",
           acknowledgedTerms: form.get("termsOfService") === "on",
-          termsVersion: "2026-12-06.4"
+          termsVersion: "2026-12-06.6"
         })
       });
       const data = await response.json();

@@ -21,6 +21,24 @@ test("OAuth requests the four reviewed Chat scopes and the expected identity sco
   assert.match(source, /include_granted_scopes:\s*"false"/);
 });
 
+test("Student Google Chat authorization is separate, identity-matched, and limited to message scope", () => {
+  const studentOAuth = read("src/lib/google-chat-student.ts");
+  const connect = read("src/app/api/student/google-chat/connect/route.ts");
+  const connection = read("src/app/api/student/google-chat/connection/route.ts");
+  const callback = read("src/app/api/integrations/google/callback/route.ts");
+  assert.match(studentOAuth, /CHAT_MESSAGES_SCOPE/);
+  assert.ok(studentOAuth.includes("googleEmail !== student.email.trim().toLowerCase()"));
+  assert.ok(studentOAuth.includes('purpose: "google-chat-student-oauth"'));
+  assert.ok(studentOAuth.includes("encryptGoogleToken"));
+  assert.ok(studentOAuth.includes("decryptGoogleToken"));
+  assert.ok(connect.includes('requireRole("STUDENT")'));
+  assert.ok(connection.includes("googleChatStudentConnection"));
+  assert.ok(callback.includes("completeGoogleChatStudentOAuth"));
+  assert.ok(studentOAuth.includes("https://www.googleapis.com/auth/chat.messages"));
+  assert.ok(!studentOAuth.includes("chat.spaces.create"));
+  assert.ok(!studentOAuth.includes("chat.memberships"));
+});
+
 test("chat.spaces.readonly lists actual Spaces for the teacher's selector", () => {
   const route = read("src/app/api/teacher/google-chat/spaces/route.ts");
   const controls = read("src/components/GoogleChatControls.tsx");
@@ -80,7 +98,7 @@ test("Privacy Notice and Terms describe the active Google Chat messages and reac
   assert.ok(privacy.includes("spaces.messages.list"));
   assert.ok(privacy.includes("spaces.spaceEvents.list"));
   assert.ok(privacy.includes("active, joined member"));
-  assert.ok(privacy.includes("does not import these messages"));
+  assert.match(privacy, /does not\s+import these messages/);
   assert.ok(privacy.includes("permanent Google Chat message archive"));
   assert.ok(privacy.includes("does not create or edit card payloads"));
   assert.ok(privacy.includes("read-only"));
@@ -94,7 +112,7 @@ test("Privacy Notice and Terms describe the active Google Chat messages and reac
   assert.ok(privacy.includes("will") && privacy.includes("adhere to the"));
   assert.match(privacy, /Google API Services User Data Policy/);
   assert.match(privacy, /including the Limited Use requirements/);
-  assert.match(privacy, /Version 2\.10/);
+  assert.match(privacy, /Version 2\.12/);
   assert.match(privacy, /private Vercel/);
   assert.match(privacy, /private Cloudflare R2/);
   assert.match(privacy, /Files larger than 3 MB/);
@@ -107,10 +125,10 @@ test("Privacy Notice and Terms describe the active Google Chat messages and reac
   assert.ok(normalizedTerms.includes("google workspace apis"));
   assert.ok(normalizedTerms.includes("chat.messages"));
   assert.ok(normalizedTerms.includes("has joined that space"));
-  assert.ok(normalizedTerms.includes("version 2026-12-06.4"));
+  assert.ok(normalizedTerms.includes("version 2026-12-06.6"));
   assert.ok(normalizedTerms.includes("current class chats experience"));
   assert.ok(normalizedTerms.includes("sole conversation source"));
-  assert.ok(normalizedTerms.includes("students reply, send files, or use other google chat features"));
+  assert.ok(normalizedTerms.includes("student can send text messages"));
   assert.ok(normalizedTerms.includes("does not provide other participants’ typing indicators"));
   assert.ok(normalizedTerms.includes("historical saga-native messages"));
   assert.ok(normalizedTerms.includes("anyone with the link · viewer"));
@@ -133,11 +151,11 @@ test("updated Terms version is synchronized across registration and student acti
   const registerPage = read("src/app/register/page.tsx");
   const activationApi = read("src/app/api/auth/reset-password/route.ts");
   const activationPage = read("src/app/reset-password/page.tsx");
-  assert.match(terms, /Version 2026-12-06\.4/);
-  assert.match(registerApi, /termsVersion: z\.literal\("2026-12-06\.4"\)/);
-  assert.match(registerPage, /termsVersion: "2026-12-06\.4"/);
-  assert.match(activationApi, /const TERMS_VERSION = "2026-12-06\.4"/);
-  assert.match(activationPage, /termsVersion: "2026-12-06\.4" as const/);
+  assert.match(terms, /Version 2026-12-06\.6/);
+  assert.match(registerApi, /termsVersion: z\.literal\("2026-12-06\.6"\)/);
+  assert.match(registerPage, /termsVersion: "2026-12-06\.6"/);
+  assert.match(activationApi, /const TERMS_VERSION = "2026-12-06\.6"/);
+  assert.match(activationPage, /termsVersion: "2026-12-06\.6" as const/);
 });
 
 test("reviewer seed creates an isolated, pre-verified teacher/student test workspace safely", () => {
