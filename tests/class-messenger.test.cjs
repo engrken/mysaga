@@ -165,3 +165,16 @@ test("Class Chats Phase 3 improves message readability, multiline composing, and
   assert.match(css, /class-chat-message-row\.grouped/);
   assert.match(css, /:focus-visible/);
 });
+
+test("Class Chats keeps the message composer discoverable and the class list navigable", () => {
+  const component = read("src/components/ClassChatsHub.tsx");
+  const css = read("src/app/globals.css");
+  assert.match(component, /class-chat-start-message/);
+  assert.match(component, /composerInputRef\.current\?\.focus\(\)/);
+  assert.match(component, /placeholder=\{messages\.length === 0/);
+  assert.match(component, /aria-label="Send a message to this class"/);
+  assert.match(css, /height:clamp\(500px,calc\(100dvh - 270px\),820px\)/);
+  assert.match(css, /class-chat-space-list::-webkit-scrollbar/);
+  assert.match(css, /class-chat-composer\{[\s\S]*flex:0 0 auto/);
+  assert.match(css, /class-chat-start-message:focus-visible/);
+});
