@@ -1,7 +1,8 @@
 "use client";
 import FeedbackDialog from "./FeedbackDialog";
 
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import { CLASS_CHAT_ATTACHMENT_ACCEPT } from "@/lib/class-chat-files";
 import { DemoClassChatsHub } from "./DemoClassChats";
 import GoogleChatControls from "./GoogleChatControls";
 import { isSameAcademicPeriod } from "@/lib/academic-period";
@@ -21,6 +22,7 @@ type ChatClass = {
   unreadCount?: number;
   lastMessage?: string;
   lastMessageAt?: string | null;
+  lastMessageSender?: string | null;
 };
 type HubResponse = { role: "TEACHER" | "STUDENT"; classes: ChatClass[]; error?: string };
 
@@ -72,25 +74,63 @@ function chatFileSize(value: number | null | undefined) {
   if (!value) return "File";
   return value < 1024 * 1024 ? Math.max(1, Math.round(value / 1024)) + " KB" : (value / (1024 * 1024)).toFixed(1) + " MB";
 }
+function chatDayKey(value: string) {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "" : [date.getFullYear(), date.getMonth(), date.getDate()].join("-");
+}
+function chatDateLabel(value: string) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const day = new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+  const difference = Math.round((today - day) / 86_400_000);
+  if (difference === 0) return "Today";
+  if (difference === 1) return "Yesterday";
+  return date.toLocaleDateString([], { weekday: "long", month: "long", day: "numeric", year: date.getFullYear() === now.getFullYear() ? undefined : "numeric" });
+}
+function chatMessageTime(value: string) {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "" : date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+}
+function isGroupedChatMessage(previous: ChatMessage | undefined, current: ChatMessage) {
+  if (!previous || previous.author.id !== current.author.id || chatDayKey(previous.createdAt) !== chatDayKey(current.createdAt)) return false;
+  const previousTime = new Date(previous.createdAt).getTime();
+  const currentTime = new Date(current.createdAt).getTime();
+  return currentTime >= previousTime && currentTime - previousTime <= 5 * 60_000;
+}
 
 function LiveClassChatsHub({ role, academicYear, term, periodReady }: { role: "TEACHER" | "STUDENT" } & ClassChatsPeriodProps) {
   const [classes, setClasses] = useState<ChatClass[]>([]);
   const [loading, setLoading] = useState(true);
   const [threadLoading, setThreadLoading] = useState(false);
   const [syncing, setSyncing] = useState(false);
-  const [sending, setSending] = useState(false);
+  const [sendingSubjectIds, setSendingSubjectIds] = useState<string[]>([]);
   const [activeSubjectId, setActiveSubjectId] = useState("");
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [hasOlderMessages, setHasOlderMessages] = useState(false);
+  const [olderCursor, setOlderCursor] = useState<string | null>(null);
+  const [loadingOlderMessages, setLoadingOlderMessages] = useState(false);
+  const [liveAnnouncement, setLiveAnnouncement] = useState("");
   const [currentUser, setCurrentUser] = useState<ChatCurrentUser | null>(null);
   const [search, setSearch] = useState("");
-  const [draft, setDraft] = useState("");
-  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [selectedFiles, setSelectedFiles] = useState<Record<string, File | null>>({});
   const [mobileThreadOpen, setMobileThreadOpen] = useState(false);
   const [spaceToolsOpen, setSpaceToolsOpen] = useState(false);
   const [error, setError] = useState("");
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
+  const threadListRef = useRef<HTMLDivElement | null>(null);
+  const composerInputRef = useRef<HTMLTextAreaElement | null>(null);
+  const pendingScrollHeightRef = useRef<number | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const activeSubjectIdRef = useRef("");
+  const shouldAutoScrollRef = useRef(true);
+  const knownMessageIdsBySubjectRef = useRef<Record<string, Set<string>>>({});
   const activeClass = classes.find(item => item.subjectId === activeSubjectId) ?? null;
+  const draft = activeSubjectId ? drafts[activeSubjectId] ?? "" : "";
+  const selectedFile = activeSubjectId ? selectedFiles[activeSubjectId] ?? null : null;
+  const sending = Boolean(activeSubjectId && sendingSubjectIds.includes(activeSubjectId));
   const visibleClasses = classes.filter(item => [item.classId, item.code, item.title, item.displayName]
     .filter(Boolean).join(" ").toLowerCase().includes(search.trim().toLowerCase()));
 
@@ -98,24 +138,55 @@ function LiveClassChatsHub({ role, academicYear, term, periodReady }: { role: "T
     if (showLoading) setLoading(true);
     const response = await fetch("/api/class-chats", { cache: "no-store", signal });
     const data = await response.json() as HubResponse;
+    if (signal?.aborted) return;
     if (!response.ok) throw new Error(data.error || "Could not load your class conversations.");
     const items = (Array.isArray(data.classes) ? data.classes : [])
       .filter(item => isSameAcademicPeriod(item, academicYear, term)) as ChatClass[];
     setClasses(items);
     if (items.length === 0) setMessages([]);
-    setActiveSubjectId(current => items.some(item => item.subjectId === current) ? current : items[0]?.subjectId ?? "");
+    const nextSubjectId = items.some(item => item.subjectId === activeSubjectIdRef.current)
+      ? activeSubjectIdRef.current
+      : items[0]?.subjectId ?? "";
+    activeSubjectIdRef.current = nextSubjectId;
+    setActiveSubjectId(nextSubjectId);
   }, [academicYear, term]);
 
   const loadThread = useCallback(async (subjectId: string, signal?: AbortSignal, showLoading = false) => {
     if (showLoading) {
       setThreadLoading(true);
-      setMessages([]);
+      if (activeSubjectIdRef.current === subjectId) setMessages([]);
     }
     const response = await fetch(`/api/class-chats/${encodeURIComponent(subjectId)}/messages`, { cache: "no-store", signal });
-    const data = await response.json() as { error?: string; messages?: ChatMessage[]; currentUser?: ChatCurrentUser };
+    const data = await response.json() as {
+      error?: string; messages?: ChatMessage[]; currentUser?: ChatCurrentUser;
+      hasMore?: boolean; nextCursor?: string | null;
+    };
+    if (signal?.aborted) return;
     if (!response.ok) throw new Error(data.error || "Could not load this class conversation.");
-    setMessages(Array.isArray(data.messages) ? data.messages : []);
-    if (data.currentUser) setCurrentUser(data.currentUser);
+    if (activeSubjectIdRef.current === subjectId) {
+      const nextMessages = Array.isArray(data.messages) ? data.messages : [];
+      const knownIds = knownMessageIdsBySubjectRef.current[subjectId];
+      if (knownIds) {
+        const incoming = nextMessages.filter(message => !knownIds.has(message.id));
+        const incomingFromOthers = incoming.filter(message => message.author.id !== data.currentUser?.id);
+        const latestIncoming = incomingFromOthers[incomingFromOthers.length - 1];
+        if (latestIncoming) setLiveAnnouncement(`New message from ${latestIncoming.author.fullName}`);
+      }
+      const nextKnownIds = knownIds ?? new Set<string>();
+      nextMessages.forEach(message => nextKnownIds.add(message.id));
+      knownMessageIdsBySubjectRef.current[subjectId] = nextKnownIds;
+      setMessages(current => {
+        const merged = new Map(current.map(message => [message.id, message]));
+        nextMessages.forEach(message => merged.set(message.id, message));
+        return [...merged.values()].sort((a, b) =>
+          a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
+      });
+      if (showLoading) {
+        setOlderCursor(data.nextCursor ?? null);
+        setHasOlderMessages(Boolean(data.hasMore));
+      }
+      if (data.currentUser) setCurrentUser(data.currentUser);
+    }
   }, []);
 
   const refreshClassSpaces = useCallback(() => {
@@ -162,8 +233,60 @@ function LiveClassChatsHub({ role, academicYear, term, periodReady }: { role: "T
   }, [activeSubjectId, periodReady, loadThreadForEffect]);
 
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-  }, [messages, activeSubjectId]);
+    if (!activeSubjectId || !periodReady) return;
+    const controller = new AbortController();
+    let inFlight = false;
+    const refresh = async () => {
+      if (inFlight || document.visibilityState !== "visible" || threadLoading || syncing || sendingSubjectIds.includes(activeSubjectId)) return;
+      inFlight = true;
+      try {
+        await loadThread(activeSubjectId, controller.signal);
+        await loadClasses(controller.signal);
+      } catch {
+        // Background refresh is intentionally quiet; manual refresh remains available.
+      } finally {
+        inFlight = false;
+      }
+    };
+    const intervalId = window.setInterval(() => { void refresh(); }, 12_000);
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") void refresh();
+    };
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    return () => {
+      window.clearInterval(intervalId);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      controller.abort();
+    };
+  }, [activeSubjectId, periodReady, loadClasses, loadThread, sendingSubjectIds, syncing, threadLoading]);
+
+  useLayoutEffect(() => {
+    const composer = composerInputRef.current;
+    if (composer) {
+      composer.style.height = "auto";
+      composer.style.height = `${Math.min(composer.scrollHeight, 120)}px`;
+    }
+  }, [activeSubjectId, draft]);
+
+  useLayoutEffect(() => {
+    const threadElement = threadListRef.current;
+    if (!threadElement) return;
+    if (pendingScrollHeightRef.current !== null) {
+      const addedHeight = threadElement.scrollHeight - pendingScrollHeightRef.current;
+      threadElement.scrollTop += addedHeight;
+      pendingScrollHeightRef.current = null;
+      return;
+    }
+    if (threadLoading || messages.length === 0) {
+      shouldAutoScrollRef.current = true;
+      return;
+    }
+    const distanceFromBottom = threadElement.scrollHeight - threadElement.scrollTop - threadElement.clientHeight;
+    if (shouldAutoScrollRef.current || distanceFromBottom <= 120) {
+      messagesEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+      shouldAutoScrollRef.current = false;
+    }
+  }, [messages, activeSubjectId, threadLoading]);
 
   async function syncActiveThread() {
     if (!activeSubjectId) return;
@@ -184,13 +307,15 @@ function LiveClassChatsHub({ role, academicYear, term, periodReady }: { role: "T
       if (fileInputRef.current) fileInputRef.current.value = "";
       return;
     }
-    setSelectedFile(file);
+    if (activeSubjectId) setSelectedFiles(current => ({ ...current, [activeSubjectId]: file }));
   }
 
   async function sendMessage() {
-    const text = draft.trim();
-    const file = selectedFile;
-    if ((!text && !file) || sending || !activeClass) return;
+    if (!activeClass) return;
+    const subjectId = activeClass.subjectId;
+    const text = (drafts[subjectId] ?? "").trim();
+    const file = selectedFiles[subjectId] ?? null;
+    if ((!text && !file) || sendingSubjectIds.includes(subjectId)) return;
 
     const optimisticId = `local-${Date.now()}`;
     const author = currentUser ?? {
@@ -206,15 +331,19 @@ function LiveClassChatsHub({ role, academicYear, term, periodReady }: { role: "T
       attachment: file ? { fileName: file.name, fileSize: file.size, mimeType: file.type || null } : null,
       optimistic: true
     };
-    setMessages(current => [...current, optimistic]);
-    setSending(true);
-    setDraft("");
-    setSelectedFile(null);
+    if (activeSubjectIdRef.current === subjectId) {
+      shouldAutoScrollRef.current = true;
+      setMessages(current => [...current, optimistic]);
+    }
+    setSendingSubjectIds(current => current.includes(subjectId) ? current : [...current, subjectId]);
+    setDrafts(current => ({ ...current, [subjectId]: "" }));
+    setSelectedFiles(current => ({ ...current, [subjectId]: null }));
 
+    let attachment: { fileKey: string; fileName: string; fileSize: number; mimeType: string } | undefined;
+    let shouldDiscardAttachment = false;
     try {
-      let attachment: { fileKey: string; fileName: string; fileSize: number; mimeType: string } | undefined;
       if (file) {
-        const uploadResponse = await fetch(`/api/class-chats/${encodeURIComponent(activeClass.subjectId)}/attachments/upload-url`, {
+        const uploadResponse = await fetch("/api/class-chats/" + encodeURIComponent(subjectId) + "/attachments/upload-url", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ fileName: file.name, fileType: file.type || "application/octet-stream", fileSize: file.size })
@@ -226,37 +355,89 @@ function LiveClassChatsHub({ role, academicYear, term, periodReady }: { role: "T
         if (!uploadResponse.ok || !uploadData.uploadUrl || !uploadData.attachment) {
           throw new Error(uploadData.error || "Could not prepare this attachment.");
         }
+        attachment = uploadData.attachment;
+        shouldDiscardAttachment = true;
         const upload = await fetch(uploadData.uploadUrl, {
           method: "PUT",
           headers: uploadData.uploadHeaders,
           body: file
         });
         if (!upload.ok) throw new Error("The attachment upload failed. Please try again.");
-        attachment = uploadData.attachment;
       }
 
-      const response = await fetch(`/api/class-chats/${encodeURIComponent(activeClass.subjectId)}/messages`, {
+      shouldDiscardAttachment = false;
+      const response = await fetch("/api/class-chats/" + encodeURIComponent(subjectId) + "/messages", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ text, ...(attachment ? { attachment } : {}) })
       });
       const data = await response.json() as { error?: string; message?: ChatMessage };
-      if (!response.ok || !data.message) throw new Error(data.error || "Your message could not be sent.");
-      setMessages(current => current.map(item => item.id === optimisticId ? data.message! : item));
-      try { await loadClasses(); } catch { setError("Your message was sent, but the class list could not refresh. Select Sync Messages to update it."); }
+      if (!response.ok) {
+        shouldDiscardAttachment = true;
+        throw new Error(data.error || "Your message could not be sent.");
+      }
+      if (!data.message) throw new Error("The server response could not be confirmed. Refresh this conversation before retrying.");
+      if (activeSubjectIdRef.current === subjectId) {
+        setMessages(current => current.map(item => item.id === optimisticId ? data.message! : item));
+      }
+      try { await loadClasses(); } catch {
+        if (activeSubjectIdRef.current === subjectId) setError("Your message was sent, but the class list could not refresh. Select Sync Messages to update it.");
+      }
     } catch (reason) {
-      setMessages(current => current.filter(item => item.id !== optimisticId));
-      setDraft(text);
-      if (file) setSelectedFile(file);
+      if (attachment && shouldDiscardAttachment) {
+        void fetch(`/api/class-chats/${encodeURIComponent(subjectId)}/attachments/discard`, {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ fileKey: attachment.fileKey })
+        }).catch(() => undefined);
+      }
+      if (activeSubjectIdRef.current === subjectId) setMessages(current => current.filter(item => item.id !== optimisticId));
+      setDrafts(current => ({ ...current, [subjectId]: current[subjectId] ?? text }));
+      if (file) setSelectedFiles(current => ({ ...current, [subjectId]: current[subjectId] ?? file }));
       setError(reason instanceof Error ? reason.message : "Your message could not be sent.");
     } finally {
-      setSending(false);
-      if (fileInputRef.current) fileInputRef.current.value = "";
+      setSendingSubjectIds(current => current.filter(id => id !== subjectId));
+      if (activeSubjectIdRef.current === subjectId && fileInputRef.current) fileInputRef.current.value = "";
+    }
+  }
+  async function loadOlderMessages() {
+    if (!activeSubjectId || !olderCursor || loadingOlderMessages || !hasOlderMessages) return;
+    const subjectId = activeSubjectId;
+    const cursor = olderCursor;
+    setLoadingOlderMessages(true);
+    try {
+      const response = await fetch(
+        `/api/class-chats/${encodeURIComponent(subjectId)}/messages?before=${encodeURIComponent(cursor)}`,
+        { cache: "no-store" }
+      );
+      const data = await response.json() as {
+        error?: string; messages?: ChatMessage[]; hasMore?: boolean; nextCursor?: string | null;
+      };
+      if (!response.ok) throw new Error(data.error || "Could not load older messages.");
+      if (activeSubjectIdRef.current !== subjectId) return;
+      const older = Array.isArray(data.messages) ? data.messages : [];
+      if (threadListRef.current) pendingScrollHeightRef.current = threadListRef.current.scrollHeight;
+      older.forEach(message => {
+        const known = knownMessageIdsBySubjectRef.current[subjectId] ?? new Set<string>();
+        known.add(message.id);
+        knownMessageIdsBySubjectRef.current[subjectId] = known;
+      });
+      setMessages(current => {
+        const merged = new Map(current.map(message => [message.id, message]));
+        older.forEach(message => merged.set(message.id, message));
+        return [...merged.values()].sort((a, b) =>
+          a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
+      });
+      setOlderCursor(data.nextCursor ?? null);
+      setHasOlderMessages(Boolean(data.hasMore));
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Could not load older messages.");
+    } finally {
+      setLoadingOlderMessages(false);
     }
   }
 
-  function handleComposerKeyDown(event: KeyboardEvent<HTMLInputElement>) {
-    if (event.key === "Enter" && !event.shiftKey) {
+  function handleComposerKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
       event.preventDefault();
       void sendMessage();
     }
@@ -301,7 +482,18 @@ function LiveClassChatsHub({ role, academicYear, term, periodReady }: { role: "T
             type="button"
             key={item.subjectId}
             className={`class-chat-space ${item.subjectId === activeSubjectId ? "active" : ""}`}
-            onClick={() => { setMessages([]); setSpaceToolsOpen(false); setActiveSubjectId(item.subjectId); setMobileThreadOpen(true); }}
+            onClick={() => {
+              setMessages([]);
+              setHasOlderMessages(false);
+              setOlderCursor(null);
+              setLiveAnnouncement("");
+              shouldAutoScrollRef.current = true;
+              setSpaceToolsOpen(false);
+              activeSubjectIdRef.current = item.subjectId;
+              setActiveSubjectId(item.subjectId);
+              setMobileThreadOpen(true);
+              if (fileInputRef.current) fileInputRef.current.value = "";
+            }}
             aria-current={item.subjectId === activeSubjectId ? "page" : undefined}
           >
             <div className="class-chat-space-main">
@@ -310,13 +502,13 @@ function LiveClassChatsHub({ role, academicYear, term, periodReady }: { role: "T
             </div>
             <strong>{item.title}</strong>
             <div className="class-chat-space-foot">
-              <span>{item.lastMessage || "No messages yet"}</span>
+              <span>{item.lastMessageSender ? item.lastMessageSender + ": " : ""}{item.lastMessage || "No messages yet"}</span>
               {Boolean(item.unreadCount) && <b className="class-chat-unread">{item.unreadCount! > 99 ? "99+" : item.unreadCount}</b>}
             </div>
           </button>)}
           {visibleClasses.length === 0 && <div className="class-chat-list-empty">No class spaces match your search.</div>}
         </nav>
-        <div className="class-chat-sidebar-footer"><span className="class-chat-online-dot"/>SAGA class messenger</div>
+        <div className="class-chat-sidebar-footer"><ChatIcon name="chat" size={13}/>SAGA class messenger</div>
       </aside>
 
       <main className="class-chat-conversation" aria-label="Selected class conversation">
@@ -329,7 +521,7 @@ function LiveClassChatsHub({ role, academicYear, term, periodReady }: { role: "T
               <span className="class-chat-roster"><ChatIcon name="users" size={14}/>{activeClass.rosterCount ?? 0} enrolled students</span>
             </div>
             <div className="class-chat-header-actions">
-              <button type="button" className="btn btn-outline-secondary btn-sm class-chat-sync" onClick={() => void syncActiveThread()} disabled={syncing || threadLoading} title="Refresh SAGA messages. Google Chat message history is not imported.">
+              <button type="button" className="btn btn-outline-secondary btn-sm class-chat-sync" onClick={() => void syncActiveThread()} disabled={syncing || threadLoading || sending} title="Messages refresh automatically every 12 seconds. Google Chat message history is not imported.">
                 <ChatIcon name="refresh" size={15}/><span>{syncing ? "Syncing…" : "Sync Messages"}</span>
               </button>
               {role === "TEACHER" && <button
@@ -338,7 +530,8 @@ function LiveClassChatsHub({ role, academicYear, term, periodReady }: { role: "T
                 onClick={() => setSpaceToolsOpen(open => !open)}
                 aria-expanded={spaceToolsOpen}
                 aria-controls="class-chat-space-tools"
-              >{spaceToolsOpen ? "Close Space settings" : "Manage Space"}</button>}
+                aria-label={spaceToolsOpen ? "Close Google Chat Space settings" : "Manage Google Chat Space"}
+              ><ChatIcon name="users" size={14}/>{spaceToolsOpen ? "Close Space settings" : "Manage Space"}</button>}
               {activeClass.spaceUri
                 ? <a className="btn btn-primary btn-sm class-chat-open-google" href={activeClass.spaceUri} target="_blank" rel="noopener noreferrer">Open in Google Chat <ChatIcon name="external" size={14}/></a>
                 : <span className="class-chat-google-status">{activeClass.spaceLinked ? "Space link unavailable" : "No Google Space linked"}</span>}
@@ -353,7 +546,12 @@ function LiveClassChatsHub({ role, academicYear, term, periodReady }: { role: "T
             <GoogleChatControls key={activeClass.subjectId} subjectId={activeClass.subjectId} onSpaceChanged={refreshClassSpaces}/>
           </div>}
 
-          <div className="class-chat-thread" aria-live="polite" aria-busy={threadLoading}>
+          <div className="class-chat-thread" ref={threadListRef} aria-busy={threadLoading}>
+            {hasOlderMessages && <div className="class-chat-load-older-wrap">
+              <button type="button" className="class-chat-load-older" onClick={() => void loadOlderMessages()} disabled={loadingOlderMessages}>
+                {loadingOlderMessages ? "Loading older messages…" : "Load older messages"}
+              </button>
+            </div>}
             <div className="class-chat-thread-intro">
               <span className="class-chat-thread-icon"><ChatIcon name="chat" size={19}/></span>
               <strong>{activeClass.code} conversation</strong>
@@ -366,60 +564,76 @@ function LiveClassChatsHub({ role, academicYear, term, periodReady }: { role: "T
               <strong>Start the conversation</strong>
               <span>Share a class update, ask a question, or attach a file.</span>
             </div>}
-            {messages.map(message => {
+            {messages.map((message, index) => {
               const instructor = message.author.role === "TEACHER";
-              return <article key={message.id} className={`class-chat-message-row ${instructor ? "instructor" : "student"} ${message.optimistic ? "optimistic" : ""}`}>
-                <div className="class-chat-message-stack">
-                  <div className="class-chat-message-meta">
-                    <strong>{message.author.fullName}</strong>
-                    <span>{instructor ? "Instructor" : "Student"}</span>
+              const previous = messages[index - 1];
+              const grouped = isGroupedChatMessage(previous, message);
+              const showDate = !previous || chatDayKey(previous.createdAt) !== chatDayKey(message.createdAt);
+              return <div className="class-chat-message-group" key={message.id}>
+                {showDate && <div className="class-chat-date-separator"><span>{chatDateLabel(message.createdAt)}</span></div>}
+                <article
+                  className={`class-chat-message-row ${instructor ? "instructor" : "student"} ${grouped ? "grouped" : ""} ${message.optimistic ? "optimistic" : ""}`}
+                  aria-label={`${message.author.fullName}, ${chatMessageTime(message.createdAt)}`}
+                >
+                  <div className="class-chat-message-stack">
+                    {!grouped && <div className="class-chat-message-meta">
+                      <strong>{message.author.fullName}</strong>
+                      <span>{instructor ? "Instructor" : "Student"}</span>
+                    </div>}
+                    <div className="class-chat-message-bubble">
+                      {message.text && <p>{message.text}</p>}
+                      {message.attachment && <a
+                        className="class-chat-attachment"
+                        href={message.optimistic ? undefined : `/api/class-chats/${encodeURIComponent(activeClass.subjectId)}/messages/${encodeURIComponent(message.id)}/attachment`}
+                        onClick={event => { if (message.optimistic) event.preventDefault(); }}
+                        target={message.optimistic ? undefined : "_blank"}
+                        rel="noopener noreferrer"
+                      >
+                        <span className="class-chat-attachment-icon"><ChatIcon name="file" size={18}/></span>
+                        <span><strong>{message.attachment.fileName}</strong><small>{chatFileSize(message.attachment.fileSize)}{message.attachment.mimeType ? " · " + message.attachment.mimeType : ""}</small></span>
+                        <ChatIcon name="external" size={14}/>
+                      </a>}
+                    </div>
+                    <div className="class-chat-message-time">{chatMessageTime(message.createdAt)}{message.optimistic ? " · Sending…" : ""}</div>
                   </div>
-                  <div className="class-chat-message-bubble">
-                    {message.text && <p>{message.text}</p>}
-                    {message.attachment && <a
-                      className="class-chat-attachment"
-                      href={message.optimistic ? undefined : `/api/class-chats/${encodeURIComponent(activeClass.subjectId)}/messages/${encodeURIComponent(message.id)}/attachment`}
-                      onClick={event => { if (message.optimistic) event.preventDefault(); }}
-                      target={message.optimistic ? undefined : "_blank"}
-                      rel="noopener noreferrer"
-                    >
-                      <span className="class-chat-attachment-icon"><ChatIcon name="file" size={18}/></span>
-                      <span><strong>{message.attachment.fileName}</strong><small>{chatFileSize(message.attachment.fileSize)}{message.attachment.mimeType ? " · " + message.attachment.mimeType : ""}</small></span>
-                      <ChatIcon name="external" size={14}/>
-                    </a>}
-                  </div>
-                  <div className="class-chat-message-time">{chatTime(message.createdAt)}{message.optimistic ? " · Sending…" : ""}</div>
-                </div>
-              </article>;
+                </article>
+              </div>;
             })}
             <div ref={messagesEndRef}/>
           </div>
+          <div className="visually-hidden" role="status" aria-live="polite">{liveAnnouncement || (sending ? "Sending message" : "")}</div>
 
           <form className="class-chat-composer" onSubmit={event => { event.preventDefault(); void sendMessage(); }}>
             {selectedFile && <div className="class-chat-selected-file">
               <ChatIcon name="paperclip" size={14}/><span>{selectedFile.name}</span><small>{chatFileSize(selectedFile.size)}</small>
-              <button type="button" onClick={() => { setSelectedFile(null); if (fileInputRef.current) fileInputRef.current.value = ""; }} aria-label="Remove attachment"><ChatIcon name="close" size={14}/></button>
+              <button type="button" onClick={() => { setSelectedFiles(current => ({ ...current, [activeSubjectId]: null })); if (fileInputRef.current) fileInputRef.current.value = ""; }} aria-label="Remove attachment"><ChatIcon name="close" size={14}/></button>
             </div>}
             <div className="class-chat-composer-row">
-              <input ref={fileInputRef} className="class-chat-file-input" type="file" onChange={event => chooseFile(event.target.files?.[0])} aria-label="Attach a file"/>
+              <input ref={fileInputRef} className="class-chat-file-input" type="file" accept={CLASS_CHAT_ATTACHMENT_ACCEPT} onChange={event => chooseFile(event.target.files?.[0])} aria-label="Attach a file"/>
               <button type="button" className="class-chat-attach-button" onClick={() => fileInputRef.current?.click()} disabled={sending} aria-label="Attach file" title="Attach a file (up to 5 MB)"><ChatIcon name="paperclip" size={20}/></button>
-              <input
-                type="text"
+              <textarea
+                ref={composerInputRef}
+                rows={1}
                 className="class-chat-message-input"
                 placeholder={role === "TEACHER" ? "Message your class…" : "Write a message…"}
                 value={draft}
-                onChange={event => setDraft(event.target.value)}
+                onChange={event => {
+                  setDrafts(current => ({ ...current, [activeSubjectId]: event.target.value }));
+                  event.currentTarget.style.height = "auto";
+                  event.currentTarget.style.height = `${Math.min(event.currentTarget.scrollHeight, 120)}px`;
+                }}
                 onKeyDown={handleComposerKeyDown}
                 maxLength={4000}
                 disabled={sending}
                 aria-label="Message"
+                aria-describedby="class-chat-composer-hint"
               />
               <button type="submit" className="class-chat-send-button" disabled={sending || (!draft.trim() && !selectedFile)} aria-label="Send message" title="Send message">
                 {sending ? <span className="spinner-border spinner-border-sm" aria-hidden="true"/> : <ChatIcon name="send" size={17}/>}
                 <span>{sending ? "Sending" : "Send"}</span>
               </button>
             </div>
-            <div className="class-chat-composer-hint">Press Enter to send · Attachments up to 5 MB</div>
+            <div className="class-chat-composer-hint" id="class-chat-composer-hint">Enter to send · Shift + Enter for a new line · Attachments up to 5 MB. Supported: PDF, Office, images, TXT, RTF, CSV.</div>
           </form>
         </> : <div className="class-chat-select-prompt">Select a class space to view its conversation.</div>}
       </main>
