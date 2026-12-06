@@ -1,11 +1,11 @@
 "use client";
 import FeedbackDialog from "./FeedbackDialog";
 
-import { useEffect, useState, type Dispatch, type FormEvent, type SetStateAction } from "react";
+import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
 import { isSameAcademicPeriod } from "@/lib/academic-period";
 
 type DemoMembership = "NONE" | "PENDING" | "INVITED" | "MEMBER" | "FAILED" | "REMOVED";
-type DemoChatMessage = { id: string; author: string; text: string; time: string; announcement?: boolean };
+type DemoChatMessage = { id: string; author: string; text: string; time: string };
 type DemoChatClass = {
   code: string;
   title: string;
@@ -23,7 +23,7 @@ type DemoChatClass = {
 };
 type DemoChatState = { googleConnected: boolean; googleEmail: string; classes: DemoChatClass[] };
 
-const STORAGE_KEY = "saga-demo-class-chats-v1";
+const STORAGE_KEY = "saga-demo-class-chats-v2";
 
 function seedDemoChatState(): DemoChatState {
   return {
@@ -44,7 +44,7 @@ function seedDemoChatState(): DemoChatState {
         failedCount: 0,
         studentStatus: "INVITED",
         messages: [
-          { id: "ece18-1", author: "Prof. Andrea Flores", text: "Welcome to our ECE 18 class Space. I’ll post class reminders and learning resources here.", time: "8:05 AM", announcement: true },
+          { id: "ece18-1", author: "Prof. Andrea Flores", text: "Welcome to our ECE 18 class Space. We can use this space for class questions and coordination.", time: "8:05 AM" },
           { id: "ece18-2", author: "Mika Cruz", text: "Thank you, Professor! Looking forward to the first activity.", time: "8:14 AM" }
         ]
       },
@@ -176,7 +176,6 @@ export function DemoGoogleChatControls({
   ready: boolean;
   reset: () => void;
 }) {
-  const [announcement, setAnnouncement] = useState("");
   const [notice, setNotice] = useState("");
 
   if (!ready || !state) return <section className="surface gradebook-card mt-3" aria-label="Google Chat demo"><p className="muted mb-0">Loading the fictional Chat simulation…</p></section>;
@@ -218,30 +217,12 @@ export function DemoGoogleChatControls({
     setNotice("Roster sync simulated. Sample members and invitations have been updated locally.");
   }
 
-  function sendAnnouncement(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const text = announcement.trim();
-    if (!text) return;
-    updateClass(setState, code, classTitle, rosterCount, item => ({
-      ...item,
-      messages: [...item.messages, {
-        id: "announcement-" + Date.now(),
-        author: "Prof. Andrea Flores",
-        text,
-        time: "Just now",
-        announcement: true
-      }]
-    }));
-    setAnnouncement("");
-    setNotice("Announcement added to the sample Space. No message was sent to Google Chat.");
-  }
-
   return <section className="surface gradebook-card mt-3" aria-label="Google Chat class integration demo">
     <div className="section-heading">
       <div>
         <span className="eyebrow">FEATURE PREVIEW · SIMULATED</span>
         <h2>Google Chat Space</h2>
-        <p className="muted">Try the teacher workflow with fictional account and roster data. Create or link a class Space, synchronize sample memberships, and compose a class announcement.</p>
+        <p className="muted">Try the teacher workflow with fictional account and roster data. Create or link a class Space and synchronize sample memberships. Class notices are managed separately in SAGA Announcements.</p>
       </div>
       <span className="badge text-bg-info">Demo only</span>
     </div>
@@ -264,16 +245,7 @@ export function DemoGoogleChatControls({
           <button type="button" className="btn btn-outline-primary btn-sm" disabled={!state.googleConnected} onClick={syncRoster}>Sync sample class roster</button>
         </div>}
 
-    {current.connected && <form onSubmit={sendAnnouncement} className="mt-2">
-      <label className="form-label small fw-semibold" htmlFor={"demo-announcement-" + code.replace(/[^a-z0-9]/gi, "-")}>Send a class announcement</label>
-      <textarea id={"demo-announcement-" + code.replace(/[^a-z0-9]/gi, "-")} className="form-control mb-2" rows={3} maxLength={4000} value={announcement} onChange={event => setAnnouncement(event.target.value)} placeholder="Write an announcement for this sample class…"/>
-      <div className="d-flex flex-wrap align-items-center gap-2">
-        <button type="submit" className="btn btn-outline-primary btn-sm" disabled={!announcement.trim()}>Add sample announcement</button>
-        <span className="small text-body-secondary">Appears in the Student and Teacher Class Chats preview.</span>
-      </div>
-    </form>}
 
-    {current.connected && <div className="border-top mt-3 pt-3">
       <div className="small fw-semibold mb-2">Sample roster status</div>
       <div className="d-flex flex-wrap gap-3 small">
         <span>{current.memberCount} members</span><span>{current.invitedCount} invitations</span><span>{current.pendingCount} syncing</span><span>{current.failedCount} need attention</span>
@@ -293,7 +265,7 @@ export function DemoGoogleChatControls({
 
     <FeedbackDialog open={Boolean(notice)} variant="success" title="Demo action completed" message={notice} onClose={() => setNotice("")} />
     <p className="small text-body-secondary mt-3 mb-0">Simulation only: these buttons never access Google APIs, invite real people, or change SAGA records.</p>
-    <button type="button" className="btn btn-link btn-sm px-0 mt-1" onClick={() => { reset(); setAnnouncement(""); setNotice("Chat sample data restored."); }}>Reset chat simulation</button>
+    <button type="button" className="btn btn-link btn-sm px-0 mt-1" onClick={() => { reset(); setNotice("Chat sample data restored."); }}>Reset chat simulation</button>
   </section>;
 }
 
@@ -342,7 +314,7 @@ export function DemoClassChatsHub({ role, academicYear, term, periodReady }: {
     </div>
 
     <div className="alert alert-info py-2 small" role="note">
-      <strong>Safe demo:</strong> names, classes, invitations, and messages are fictional. Open Space, accept invitation, and announcements are simulated in this browser tab; nothing is sent to Google Chat.
+      <strong>Safe demo:</strong> names, classes, invitations, and messages are fictional. Space setup and invitation steps are simulated in this browser tab; nothing is sent to Google Chat.
     </div>
 
     {spaces.length === 0
@@ -413,10 +385,10 @@ export function DemoClassChatsHub({ role, academicYear, term, periodReady }: {
                 {expanded && <div className="border rounded-3 p-3 bg-body-tertiary">
                   <div className="d-flex justify-content-between align-items-center gap-2 mb-2"><strong className="small">Sample conversation</strong><span className="badge text-bg-secondary">Fictional</span></div>
                   {item.messages.length === 0
-                    ? <p className="small text-body-secondary mb-0">No sample messages yet. A teacher can post an announcement from the class roster panel.</p>
+                    ? <p className="small text-body-secondary mb-0">No sample messages yet. Open the connected sample Space to start a conversation.</p>
                     : <div className="d-grid gap-2">
                         {item.messages.slice(-6).map(message => <div className="rounded-3 border bg-body p-2" key={message.id}>
-                          <div className="d-flex flex-wrap justify-content-between gap-2"><strong className="small">{message.author}{message.announcement ? " · Announcement" : ""}</strong><span className="small text-body-secondary">{message.time}</span></div>
+                          <div className="d-flex flex-wrap justify-content-between gap-2"><strong className="small">{message.author}</strong><span className="small text-body-secondary">{message.time}</span></div>
                           <p className="small mb-0 mt-1">{message.text}</p>
                         </div>)}
                       </div>}
