@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { FormEvent } from "react";
 import type { JsonValue, LiveQuizAnswerStatus, PendingLiveQuizAnswer } from "@/lib/live-quiz/contracts";
 import {
   acknowledgeLiveQuizAnswer,
@@ -437,7 +438,7 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
             }
           );
           await acknowledgeLiveQuizAnswer(item.idempotencyKey);
-          if (session?.currentQuestionIndex !== undefined || item.questionKey) {
+          if (session?.currentQuestion?.id === item.questionKey) {
             setReceipt(result.receipt);
             setAnswerState(result.receipt.status === "LATE_REJECTED" ? "rejected" : "confirmed");
             setMessage(eventText(result.receipt.status));
@@ -454,17 +455,13 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
           setMessage(cause instanceof Error ? cause.message : "SAGA could not accept this answer.");
         }
       }
-      const remaining = await getPendingLiveQuizAnswers(sessionId);
-      if (remaining.length === 0 && answerState !== "confirmed" && answerState !== "rejected") {
-        setAnswerState("idle");
-      }
     } catch {
       setAnswerState("queued");
       setMessage("Offline answer storage is not available. Reconnect and try again before leaving this page.");
     } finally {
       syncingRef.current = false;
     }
-  }, [answerState, session?.currentQuestionIndex]);
+  }, [session?.currentQuestion?.id]);
 
   const pollEvents = useCallback(async (sessionId: string) => {
     if (pollingRef.current) return;
@@ -555,7 +552,7 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
     return () => window.clearInterval(handle);
   }, [session?.currentQuestionEndsAt, session?.status]);
 
-  const join = async (event: React.FormEvent<HTMLFormElement>) => {
+  const join = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (disabled || joining) return;
     setJoining(true);
