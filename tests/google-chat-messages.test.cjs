@@ -87,7 +87,6 @@ test("Google Chat thread replies stay with their parent message and use the conn
   assert.match(component, /google-chat-inline-thread/);
   assert.match(component, /!message\.threadReply/);
   assert.match(component, /setInterval\(refresh, 5000\)/);
-  assert.match(privacy, /threaded replies/);
 });
 
 test("Google Chat reactions can be listed, added, and removed only by the connected teacher identity", () => {
@@ -187,7 +186,10 @@ test("OAuth, Privacy, Terms, and reviewer instructions describe the same message
   }
   assert.match(privacy, /active, joined member/);
   assert.match(privacy, /transiently/);
+  assert.match(privacy, /threaded replies/);
   assert.match(terms, /has joined that Space/);
+  assert.match(terms, /reply within an existing Google Chat message thread/);
   assert.match(guide, /message read, text send, edit, delete/);
+  assert.match(guide, /nested thread panel/);
   assert.match(controls, /card payloads/);
 });
