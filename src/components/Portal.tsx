@@ -48,7 +48,30 @@ type WorkbookChange = { subjectId: string; enrollmentId: string; assessmentId: s
 type AttendanceMark = { subjectId: string; enrollmentId: string; assessmentId: string; remark: "PRESENT" | "LATE" | "ABSENT" | "EXCUSED" | null };
 type Subject = { id: string; classId: string | null; code: string; title: string; term: string; academicYear: string; schedule: string | null; courseYear: string | null; courseProgram?: string | null; yearLevel?: string | null; section?: string | null; gradeSheetComponents?: string | null; isPublished: boolean; gradeStatus: "DRAFT" | "SUBMITTED" | "VERIFIED"; submittedAt: string | null; verifiedAt: string | null; _count?: { enrollments: number } };
 type Category = { id: string; parentId: string | null; name: string; weight: number; conversionBase: number; sortOrder: number };
-type Assessment = { id: string; categoryId: string; title: string; maxScore: number; weight: number | null; sortOrder?: number; dueDate: string | null; scheduleOverrideReason?: string | null; attendanceType?: "FACE_TO_FACE" | "ONLINE" | null };
+type Assessment = {
+  id: string; categoryId: string; title: string; maxScore: number; weight: number | null; sortOrder?: number;
+  dueDate: string | null; scheduleOverrideReason?: string | null; attendanceType?: "FACE_TO_FACE" | "ONLINE" | null;
+  activity?: { kind: "QUIZ" | "ASSIGNMENT" | "RESOURCE" | "LESSON"; topic: string | null; status: "DRAFT" | "OPEN" | "CLOSED"; dueAt: string | null } | null;
+  lmsActivity?: { type: "QUIZ" | "LESSON"; isPublished: boolean; dueAt: string | null; module: { title: string } } | null;
+};
+
+function learningItemRecordMeta(item: Assessment): string | null {
+  const activity = item.activity;
+  const lmsActivity = item.lmsActivity;
+  if (!activity && !lmsActivity) return null;
+  const kind = activity?.kind ?? lmsActivity!.type;
+  const kindLabel = kind === "ASSIGNMENT" ? "Assignment"
+    : kind === "QUIZ" ? "Quiz" : kind === "LESSON" ? "Lesson" : "Resource";
+  const topic = activity?.topic?.trim() || lmsActivity?.module?.title?.trim() || null;
+  const dueAt = activity?.dueAt ?? lmsActivity?.dueAt ?? item.dueDate;
+  const dueLabel = dueAt
+    ? `Due ${new Intl.DateTimeFormat("en-PH", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Manila" }).format(new Date(dueAt))}`
+    : null;
+  const status = activity
+    ? activity.status === "OPEN" ? "Published" : activity.status === "DRAFT" ? "Draft" : "Closed"
+    : lmsActivity!.isPublished ? "Published" : "Draft";
+  return [kindLabel, topic, `${item.maxScore} points`, dueLabel, status].filter(Boolean).join(" · ");
+}
 type Enrollment = { id: string; studentName: string; displayName?: string; studentNumber: string | null; studentUserId: string | null; remarks: string | null; finalGradeOverride?: string | null; gradeChangeCount?: number; gradeChangeHistory?: Array<{ id:string; previousFinalGrade:string|null; previousRemarks:string|null; newFinalGrade:string|null; newRemarks:string|null; reason:string; createdAt:string; actor:{fullName:string} }>; scores: Array<{ assessmentId: string; points: number | null; remark: string | null }>; finalPercent: number | null };
 function displayStudentName(enrollment: { studentName?: string | null; displayName?: string | null } | null | undefined): string {
   return enrollment?.displayName || enrollment?.studentName || "";
@@ -3192,7 +3215,13 @@ export default function Portal({ user, initialPage = "overview", initialClassId 
    {scorebookDisplayColumns.length > 0 && <tr>{scorebookHeaderRows.bottomColumnIndexes.map(columnIndex => {
      const column = scorebookDisplayColumns[columnIndex];
      if (!column) return null;
-     if (column.kind === "assessment") return <th className="score-sheet-assessment" scope="col" key={column.item.id} title={column.item.title + " · Perfect score " + column.item.maxScore + (column.item.dueDate ? " · " + new Date(column.item.dueDate).toLocaleDateString() : "")}><span>{column.item.title}</span><small>Max {column.item.maxScore}</small></th>;
+     if (column.kind === "assessment") {
+       const meta = learningItemRecordMeta(column.item);
+       return <th className="score-sheet-assessment" scope="col" key={column.item.id}
+         title={column.item.title + " · " + (meta ?? "Perfect score " + column.item.maxScore)}>
+         <span>{column.item.title}</span><small>{meta ?? `Max ${column.item.maxScore}`}</small>
+       </th>;
+     }
      if (column.kind === "category-total") return <th className="score-sheet-category-subtotal score-sheet-domain-total" scope="col" key={column.category.id + "-category-total"} title={column.category.name + " total raw percentage before its allocated weight"}>Total Raw<small>Raw equivalent %</small></th>;
      if (column.kind === "equivalent") return <th className="score-sheet-category-subtotal score-sheet-equiv-head" scope="col" key={column.category.id + "-equivalent"} title={column.category.name + " · Weighted equivalent: " + withinRootAllocationWeight(column.category, detail.categories).toFixed(2) + "% of " + rootCategory(column.category, detail.categories).name + " maximum"}>
        Equivalent<small>{withinRootAllocationWeight(column.category, detail.categories).toFixed(2)}% max</small>
@@ -3246,7 +3275,7 @@ export default function Portal({ user, initialPage = "overview", initialClassId 
                 <header><div><b>{index+1}. {displayStudentName(enrollment)}</b></div><strong>{enrollment.finalPercent===null?"—":`${enrollment.finalPercent.toFixed(1)}%`}</strong></header>
                 <div className="mobile-score-summary"><span>Attendance <b>{attendance.percent===null?"—":`${attendance.percent.toFixed(1)}%`}</b></span><span>Final grade <b>{enrollment.finalGradeOverride||band?.finalGrade||"—"}</b></span></div>
                 {showWeightBreakdown && <GradeContributionPanel categories={detail.categories} assessments={detail.assessments} scores={enrollment.scores} />}
-                {scorebookGroups.map(group=><section className="mobile-score-category" key={group.parent.id}><h4>{group.parent.name}</h4>{group.subcategories.map(category=><div className="mobile-score-subcategory" key={category.id}><b>{category.id===group.parent.id?"":categoryPath(category,detail.categories).split(" / ").slice(1).join(" / ")}</b>{group.items.filter(item=>item.categoryId===category.id).map(item=>{const score=scoresByEnrollment.get(enrollment.id)?.get(item.id);return <div className="mobile-score-assessment" key={item.id}><div><b>{item.title}</b><small>Maximum score: {item.maxScore}</small></div><div className="mobile-score-fields"><label>Score<input className="form-control form-control-sm" aria-label={`${displayStudentName(enrollment)} — ${item.title} score`} type="number" min="0" max={item.maxScore} step="0.01" defaultValue={score?.points??""} disabled={detail.gradeStatus==="VERIFIED"} onBlur={event=>{if(String(score?.points??"")!==event.target.value)saveScore(enrollment.id,item.id,event.target.value,score?.remark??null)}}/></label><label>Status<select className="form-select form-select-sm" aria-label={`${displayStudentName(enrollment)} — ${item.title} status`} value={scoreQuickCode(score?.remark)} onChange={event=>saveScore(enrollment.id,item.id,"",scoreRemarkFromQuickCode(event.target.value))} disabled={busy||detail.gradeStatus==="VERIFIED"}><option value="">—</option><option value="EX">Excused (EX)</option><option value="AB">Absent (AB)</option><option value="DNS">Did not submit (DNS)</option></select></label></div></div>})}</div>)}</section>)}
+                {scorebookGroups.map(group=><section className="mobile-score-category" key={group.parent.id}><h4>{group.parent.name}</h4>{group.subcategories.map(category=><div className="mobile-score-subcategory" key={category.id}><b>{category.id===group.parent.id?"":categoryPath(category,detail.categories).split(" / ").slice(1).join(" / ")}</b>{group.items.filter(item=>item.categoryId===category.id).map(item=>{const score=scoresByEnrollment.get(enrollment.id)?.get(item.id);const meta=learningItemRecordMeta(item);return <div className="mobile-score-assessment" key={item.id}><div><b>{item.title}</b><small>{meta ?? `Maximum score: ${item.maxScore}`}</small></div><div className="mobile-score-fields"><label>Score<input className="form-control form-control-sm" aria-label={`${displayStudentName(enrollment)} — ${item.title} score`} type="number" min="0" max={item.maxScore} step="0.01" defaultValue={score?.points??""} disabled={detail.gradeStatus==="VERIFIED"} onBlur={event=>{if(String(score?.points??"")!==event.target.value)saveScore(enrollment.id,item.id,event.target.value,score?.remark??null)}}/></label><label>Status<select className="form-select form-select-sm" aria-label={`${displayStudentName(enrollment)} — ${item.title} status`} value={scoreQuickCode(score?.remark)} onChange={event=>saveScore(enrollment.id,item.id,"",scoreRemarkFromQuickCode(event.target.value))} disabled={busy||detail.gradeStatus==="VERIFIED"}><option value="">—</option><option value="EX">Excused (EX)</option><option value="AB">Absent (AB)</option><option value="DNS">Did not submit (DNS)</option></select></label></div></div>})}</div>)}</section>)}
                 <label className="mobile-score-remark">Class remark<select className="form-select form-select-sm" aria-label={`${displayStudentName(enrollment)} class remark`} value={selection} onChange={event=>saveRemark(enrollment.id,event.target.value==="__AUTO__"?"":event.target.value)} disabled={busy||detail.gradeStatus==="VERIFIED"}><option value="__AUTO__">{resolvedGradeRemark(enrollment.remarks,band?.remarks) || "Not yet graded"}</option>{CLASS_REMARK_OPTIONS.map(option=> <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>
               </article>;
             })}</div>}
