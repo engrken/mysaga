@@ -1,0 +1,49 @@
+const allowedMimeTypes = new Set([
+  "application/pdf",
+  "application/rtf",
+  "application/msword",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  "application/vnd.ms-excel",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  "application/vnd.ms-powerpoint",
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  "image/gif",
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "text/csv",
+  "text/plain",
+  "text/rtf"
+]);
+
+const extensionMimeTypes: Record<string, string> = {
+  ".pdf": "application/pdf",
+  ".rtf": "application/rtf",
+  ".doc": "application/msword",
+  ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  ".xls": "application/vnd.ms-excel",
+  ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  ".ppt": "application/vnd.ms-powerpoint",
+  ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  ".gif": "image/gif",
+  ".jpeg": "image/jpeg",
+  ".jpg": "image/jpeg",
+  ".png": "image/png",
+  ".webp": "image/webp",
+  ".csv": "text/csv",
+  ".txt": "text/plain"
+};
+
+export const CLASS_CHAT_ATTACHMENT_ACCEPT = ".pdf,.rtf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.gif,.jpg,.jpeg,.png,.webp,.csv,.txt";
+
+export function isAllowedClassChatMimeType(value: string | null | undefined): value is string {
+  return Boolean(value && allowedMimeTypes.has(value.trim().toLowerCase()));
+}
+
+export function resolveClassChatMimeType(fileName: string, contentType: string | null | undefined): string | null {
+  const normalized = contentType?.trim().toLowerCase() || "";
+  if (isAllowedClassChatMimeType(normalized)) return normalized;
+  if (normalized && normalized !== "application/octet-stream") return null;
+  const extension = fileName.toLowerCase().match(/\.[a-z0-9]+$/)?.[0] ?? "";
+  return extensionMimeTypes[extension] ?? null;
+}
