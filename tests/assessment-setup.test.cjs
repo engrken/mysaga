@@ -42,7 +42,7 @@ function route(assessments, options = {}) {
       ? operations(prisma) : writes.push(...operations)
   };
   const imports = {
-    "next/server": { NextResponse: { json: (body, init) => ({ body, status: init?.status ?? 200 }) },
+    "next/server": { NextResponse: { json: (body, init) => ({ body, status: init?.status ?? 200 }) } },
     "zod": require("zod"),
     "@/lib/auth": { requireRole: async () => ({ id: "teacher", schoolId: "school" }) },
     "@/lib/prisma": { prisma }
