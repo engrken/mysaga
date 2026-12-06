@@ -22,6 +22,7 @@ Live Quiz session records and points are separate from academic attempts, assess
 ## Implemented development foundation
 
 - Reuses the existing LMS quiz question bank and snapshots question/settings data at session creation.
+- Lets a teacher restore active session controls after a page refresh; the one-time PIN is retained only in that browser tab's session storage and is never recoverable from the server.
 - Adds separate session, participant, answer receipt, and ordered event tables in a proposed migration.
 - Generates six-digit join PINs using cryptographic randomness. Only a keyed HMAC digest is stored; the plaintext PIN is returned once to the authenticated host.
 - Verifies school tenancy, teacher ownership, and student enrollment.
