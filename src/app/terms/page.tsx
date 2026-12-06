@@ -125,7 +125,7 @@ export default async function TermsOfServicePage({ searchParams }: { searchParam
 
         <h2>5. Google Chat integration and Class Chats</h2>
         <p>
-          Google Chat is an optional Google Workspace API integration initiated
+          Google Chat is an optional integration through Google Workspace APIs initiated
           and authorized by a teacher. It is not required to use the SAGA gradebook,
           attendance, Announcements, Learning activities, or student portal. The teacher may
           list available Google Chat Spaces, create a class Space, link an existing
