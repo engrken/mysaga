@@ -1,7 +1,7 @@
 "use client";
 import FeedbackDialog from "./FeedbackDialog";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { DemoClassChatsHub } from "./DemoClassChats";
 import { isSameAcademicPeriod } from "@/lib/academic-period";
 
@@ -19,6 +19,9 @@ type ChatClass = {
   rosterCount?: number;
   membershipCounts?: Record<string, number>;
   membershipStatus?: MembershipStatus | null;
+  unreadCount?: number;
+  lastMessage?: string;
+  lastMessageAt?: string | null;
 };
 type HubResponse = { role: "TEACHER" | "STUDENT"; classes: ChatClass[]; error?: string };
 
@@ -102,7 +105,7 @@ function LiveClassChatsHub({ role, academicYear, term, periodReady }: { role: "T
   const visibleClasses = classes.filter(item => [item.classId, item.code, item.title, item.displayName]
     .filter(Boolean).join(" ").toLowerCase().includes(search.trim().toLowerCase()));
 
-  async function loadClasses(signal?: AbortSignal) {
+  const loadClasses = useCallback(async (signal?: AbortSignal) => {
     const response = await fetch("/api/class-chats", { cache: "no-store", signal });
     const data = await response.json() as HubResponse;
     if (!response.ok) throw new Error(data.error || "Could not load your class conversations.");
@@ -110,15 +113,15 @@ function LiveClassChatsHub({ role, academicYear, term, periodReady }: { role: "T
       .filter(item => isSameAcademicPeriod(item, academicYear, term)) as ChatClass[];
     setClasses(items);
     setActiveSubjectId(current => items.some(item => item.subjectId === current) ? current : items[0]?.subjectId ?? "");
-  }
+  }, [academicYear, term]);
 
-  async function loadThread(subjectId: string, signal?: AbortSignal) {
+  const loadThread = useCallback(async (subjectId: string, signal?: AbortSignal) => {
     const response = await fetch(`/api/class-chats/${encodeURIComponent(subjectId)}/messages`, { cache: "no-store", signal });
     const data = await response.json() as { error?: string; messages?: ChatMessage[]; currentUser?: ChatCurrentUser };
     if (!response.ok) throw new Error(data.error || "Could not load this class conversation.");
     setMessages(Array.isArray(data.messages) ? data.messages : []);
     if (data.currentUser) setCurrentUser(data.currentUser);
-  }
+  }, []);
 
   useEffect(() => {
     if (!periodReady) return;
@@ -132,7 +135,7 @@ function LiveClassChatsHub({ role, academicYear, term, periodReady }: { role: "T
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [academicYear, term, periodReady]);
+  }, [loadClasses, periodReady]);
 
   useEffect(() => {
     if (!activeSubjectId || !periodReady) {
@@ -150,7 +153,7 @@ function LiveClassChatsHub({ role, academicYear, term, periodReady }: { role: "T
         if (!controller.signal.aborted) setThreadLoading(false);
       });
     return () => controller.abort();
-  }, [activeSubjectId, periodReady]);
+  }, [activeSubjectId, periodReady, loadClasses, loadThread]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
@@ -246,7 +249,7 @@ function LiveClassChatsHub({ role, academicYear, term, periodReady }: { role: "T
     }
   }
 
-  function handleComposerKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
+  function handleComposerKeyDown(event: KeyboardEvent<HTMLInputElement>) {
     if (event.key === "Enter" && !event.shiftKey) {
       event.preventDefault();
       void sendMessage();
