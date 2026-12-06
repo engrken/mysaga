@@ -142,6 +142,12 @@ async function submitAnswerThroughSessionLock(pool, input) {
       'UPDATE "LmsLiveQuizSession" SET "eventSequence" = $2, "updatedAt" = NOW() WHERE "id" = $1',
       [input.sessionId, leaderboardSequence]
     );
+    const acceptedCountResult = await client.query(
+      `SELECT COUNT(*)::int AS "acceptedCount" FROM "LmsLiveQuizAnswer"
+       WHERE "sessionId" = $1 AND "questionKey" = $2 AND "status" IN ('ACCEPTED', 'ACCEPTED_GRACE')`,
+      [input.sessionId, input.questionKey]
+    );
+    const questionIndex = Number(input.questionKey.replace("question-", "")) - 1;
     await client.query(
       `INSERT INTO "LmsLiveQuizEvent" ("id", "sessionId", "sequence", "eventType", "payload")
        VALUES ($1, $2, $3, 'ANSWER_COUNT', $4::jsonb)`,
@@ -149,7 +155,7 @@ async function submitAnswerThroughSessionLock(pool, input) {
         id("event"),
         input.sessionId,
         answerSequence,
-        JSON.stringify({ questionIndex: 0, acceptedCount: 1 })
+        JSON.stringify({ questionIndex, acceptedCount: acceptedCountResult.rows[0].acceptedCount })
       ]
     );
     await client.query(
@@ -231,6 +237,17 @@ test("Live Quiz PostgreSQL multi-device, tenant, idempotency, and concurrency in
         [sessionA]
       );
       assert.deepEqual(tenantEvents.rows, []);
+
+      const foreignParticipantId = "participant-foreign-school";
+      await insertParticipant(pool, foreignParticipantId, sessionB, "student-outsider");
+      const crossTenantAnswer = await submitAnswerThroughSessionLock(pool, {
+        sessionId: sessionA,
+        schoolId: schoolA,
+        participantId: foreignParticipantId,
+        questionKey: "question-1",
+        idempotencyKey: "foreign_tenant_answer_key_001"
+      });
+      assert.deepEqual(crossTenantAnswer, { kind: "participant-not-found" });
     });
 
     await t.test("parallel device joins converge on one participant per student and session", async () => {
