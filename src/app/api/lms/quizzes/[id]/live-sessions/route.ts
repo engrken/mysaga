@@ -180,14 +180,14 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
 
     if (!quiz) return error("Quiz not found.", 404);
     const activity = quiz.activity;
-    const module = activity.module;
-    const subject = module.subject;
+    const courseModule = activity.module;
+    const subject = courseModule.subject;
     if (subject.schoolId !== teacher.schoolId || subject.teacherId !== teacher.id) {
       return error("Quiz not found.", 404);
     }
 
     const now = new Date();
-    if (activity.type !== "QUIZ" || !activity.isPublished || !module.isPublished ||
+    if (activity.type !== "QUIZ" || !activity.isPublished || !courseModule.isPublished ||
         (activity.availableAt && activity.availableAt > now) ||
         (activity.dueAt && activity.dueAt <= now)) {
       return error("Publish and open this Learning Management quiz before hosting a live session.", 409);
