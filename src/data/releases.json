@@ -1,5 +1,17 @@
 [
   {
+    "version": "0.42.0-beta.3",
+    "date": "2026-12-06",
+    "kind": "fix",
+    "deploymentBuildId": null,
+    "changes": [
+      "Removed the duplicate class-announcement composer and endpoint from Google Chat management; SAGA class notices remain in the dedicated Announcements area.",
+      "Kept Google Chat focused on class conversations, teacher-authorized messages and reactions, Space management, and roster synchronization.",
+      "Revised Privacy Notice v2.10 and Terms of Service 2026-12-06.4 to distinguish SAGA announcements from Google Chat messaging.",
+      "Updated demo and assistant guidance; existing active accounts are not automatically required to re-accept revised Terms."
+    ]
+  },
+  {
     "version": "0.42.0-beta.2",
     "date": "2026-12-06",
     "kind": "fix",
