@@ -206,6 +206,9 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       configJson: question.configJson
     }));
     questionRecords.forEach(validateQuizQuestion);
+    if (questionRecords.some(question => question.questionType === "SHORT_ANSWER" || question.questionType === "ESSAY")) {
+      return error("Live Quiz currently supports auto-graded question types only. Use the regular LMS Quiz for Short Answer and Essay questions.", 409);
+    }
 
     const questionOrder = makeAttemptQuestionOrder(questionRecords, {
       randomize: quiz.randomizeQuestions,
