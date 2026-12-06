@@ -21,6 +21,7 @@ test("teacher session creation is runtime-gated, teacher-owned, and tenant-scope
 test("teacher PIN creation snapshots the question bank privately and returns only a one-time code", () => {
   const route = read("src/app/api/lms/quizzes/[id]/live-sessions/route.ts");
   assert.match(route, /questionSnapshot: jsonValue\(input\.questionSnapshot\)/);
+  assert.match(route, /!\("session" in created\)/);
   assert.match(route, /joinCode: created\.joinCode/);
   assert.match(route, /The database stores only the HMAC digest/);
   assert.match(route, /activeSessions >= 3/);
