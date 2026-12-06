@@ -105,11 +105,11 @@ test("updated Terms version is synchronized across registration and student acti
   const registerPage = read("src/app/register/page.tsx");
   const activationApi = read("src/app/api/auth/reset-password/route.ts");
   const activationPage = read("src/app/reset-password/page.tsx");
-  assert.match(terms, /Version 2026-12-06\.1/);
-  assert.match(registerApi, /termsVersion: z\.literal\("2026-12-06\.1"\)/);
-  assert.match(registerPage, /termsVersion: "2026-12-06\.1"/);
-  assert.match(activationApi, /const TERMS_VERSION = "2026-12-06\.1"/);
-  assert.match(activationPage, /termsVersion: "2026-12-06\.1" as const/);
+  assert.match(terms, /Version 2026-12-06\.2/);
+  assert.match(registerApi, /termsVersion: z\.literal\("2026-12-06\.2"\)/);
+  assert.match(registerPage, /termsVersion: "2026-12-06\.2"/);
+  assert.match(activationApi, /const TERMS_VERSION = "2026-12-06\.2"/);
+  assert.match(activationPage, /termsVersion: "2026-12-06\.2" as const/);
 });
 
 test("reviewer seed creates an isolated, pre-verified teacher/student test workspace safely", () => {
