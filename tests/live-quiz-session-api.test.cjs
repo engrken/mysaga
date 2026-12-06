@@ -33,7 +33,7 @@ test("student PIN join is rate-limited and verifies school plus class enrollment
   assert.match(route, /checkAuthThrottle/);
   assert.match(route, /live-quiz-join:network/);
   assert.match(route, /live-quiz-join:student:/);
-  assert.doesNotMatch(route, /live-quiz-join-network:\\" \+ joinCodeHash/);
+  assert.doesNotMatch(route, /live-quiz-join-network/);
   assert.match(route, /schoolId: student\.schoolId/);
   assert.match(route, /activityEnrollmentIdentity\(student\)/);
   assert.match(route, /PARTICIPANT_JOINED/);
@@ -121,6 +121,8 @@ test("interactive Live Quiz host and student components remain behind the indepe
   assert.match(ui, /acknowledgeLiveQuizAnswer\(item\.idempotencyKey\)/);
   assert.match(ui, /eventSequence/);
   assert.match(ui, /SAGA has not confirmed receipt yet/);
+  assert.match(ui, /const isCurrentQuestion = currentQuestionId === item\.questionKey/);
+  assert.match(ui, /const currentStillQueued = currentQuestionId/);
   assert.match(ui, /currentQuestionId, syncPending/);
   assert.match(ui, /questionFromPayload\(payload\.question\) \?\? current\.currentQuestion/);
   const studentResume = ui.slice(ui.indexOf("function LiveQuizStudentPanelEnabled"));
