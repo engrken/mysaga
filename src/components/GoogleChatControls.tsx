@@ -3,7 +3,7 @@ import FeedbackDialog from "./FeedbackDialog";
 
 import { useEffect, useState } from "react";
 
-type Connection = { connected: boolean; connection: { googleEmail: string } | null };
+type Connection = { connected: boolean; connection: { googleEmail: string } | null; messageScopeGranted?: boolean };
 type Space = { spaceName: string; displayName: string; externalUserAllowed: boolean } | null;
 type SpaceOption = { name: string; displayName: string; externalUserAllowed: boolean };
 
@@ -248,7 +248,7 @@ export default function GoogleChatControls({ subjectId, onSpaceChanged }: { subj
       </div>
     </div>}
 
-    {connection?.connected && <div className="class-chat-google-space-row">
+    {connection?.connected && connection.messageScopeGranted === false && <p className="class-chat-google-notice is-warning">Reconnect this Google account and approve the <code>chat.messages</code> permission to enable the linked Google Chat message feed, message controls, and reactions. Existing Spaces and memberships will be preserved.</p>}\n\n    {connection?.connected && <div className="class-chat-google-space-row">
       <div className="class-chat-google-space-summary">
         <span className={`class-chat-google-space-state ${space ? (spaceInaccessible ? "is-warning" : "is-linked") : "is-unlinked"}`}>
           {space ? (spaceInaccessible ? "SPACE ACCESS UNAVAILABLE" : "LINKED CLASS SPACE") : "NO SPACE LINKED"}
