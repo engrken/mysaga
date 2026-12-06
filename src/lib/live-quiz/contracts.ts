@@ -19,8 +19,10 @@ export type LiveQuizParticipantStatus = "CONNECTED" | "DISCONNECTED" | "LEFT";
 export type LiveQuizAnswerStatus = "ACCEPTED" | "ACCEPTED_GRACE" | "LATE_REJECTED";
 
 export type LiveQuizEventType =
+  | "SESSION_CREATED"
   | "SESSION_SNAPSHOT"
   | "PARTICIPANT_JOINED"
+  | "PARTICIPANT_RECONNECTED"
   | "PARTICIPANT_COUNT"
   | "SESSION_STARTED"
   | "QUESTION_OPENED"
