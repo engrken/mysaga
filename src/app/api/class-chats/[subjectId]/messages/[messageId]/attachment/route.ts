@@ -1,0 +1,45 @@
+import { GetObjectCommand } from "@aws-sdk/client-s3";
+import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+import { NextResponse } from "next/server";
+import { findClassChatAccess } from "@/lib/class-chat-access";
+import { getR2BucketName, getR2Client, sanitizeR2FileName } from "@/lib/r2";
+import { prisma } from "@/lib/prisma";
+
+export const runtime = "nodejs";
+const json = (message: string, status: number) => NextResponse.json(
+  { error: message }, { status, headers: { "Cache-Control": "private, no-store" } }
+);
+
+export async function GET(_request: Request, context: { params: Promise<{ subjectId: string; messageId: string }> }) {
+  const { subjectId, messageId } = await context.params;
+  const access = await findClassChatAccess(subjectId);
+  if (!access) return json("File not found.", 404);
+
+  const message = await prisma.classChatMessage.findFirst({
+    where: { id: messageId, subjectId, fileKey: { not: null }, fileName: { not: null } },
+    select: { fileKey: true, fileName: true, mimeType: true }
+  });
+  if (!message?.fileKey || !message.fileName ||
+      !message.fileKey.startsWith(`class-chat-messages/${subjectId}/`) ||
+      message.fileKey.includes("..") || message.fileKey.includes("\\")) {
+    return json("File not found.", 404);
+  }
+  try {
+    const safeName = sanitizeR2FileName(message.fileName);
+    const command = new GetObjectCommand({
+      Bucket: getR2BucketName(),
+      Key: message.fileKey,
+      ResponseContentType: message.mimeType || "application/octet-stream",
+      ResponseContentDisposition: 'attachment; filename="' + safeName + '"',
+      ResponseCacheControl: "private, no-store"
+    });
+    const signedUrl = await getSignedUrl(getR2Client(), command, { expiresIn: 180 });
+    return NextResponse.redirect(signedUrl, {
+      status: 302,
+      headers: { "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer" }
+    });
+  } catch (cause) {
+    console.error("Authorized class chat attachment download could not be signed:", cause);
+    return json("The file is temporarily unavailable. Please try again.", 503);
+  }
+}
