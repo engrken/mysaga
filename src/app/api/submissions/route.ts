@@ -46,9 +46,10 @@ const attachmentSchema = z.discriminatedUnion("storageProvider", [
 const inputSchema = z.object({
   assignmentId: z.string().trim().min(1).max(128),
   text: z.string().trim().max(12000).optional(),
-  attachments: z.array(attachmentSchema).max(40).optional()
+  attachments: z.array(attachmentSchema).max(40).optional(),
+  preserveExistingAttachments: z.boolean().optional().default(false)
 }).superRefine((value, context) => {
-  if (!value.text && !value.attachments?.length) {
+  if (!value.text && !value.attachments?.length && !value.preserveExistingAttachments) {
     context.addIssue({ code: "custom", message: "Add a text response or at least one attachment." });
   }
 });
@@ -185,8 +186,8 @@ export async function POST(request: Request) {
     }
   });
   if (!activity || !isPublicationDue(activity.publishAt, now)) return error("Assignment not found or not yet published.", 404);
-  if ((activity.availableAt && activity.availableAt > now) || (activity.dueAt && activity.dueAt <= now)) {
-    return error("This assignment is not currently accepting submissions.", 409);
+  if (activity.availableAt && activity.availableAt > now) {
+    return error("This assignment is not open for submissions yet.", 409);
   }
 
   const enrollmentRows = await prisma.enrollment.findMany({
@@ -208,11 +209,15 @@ export async function POST(request: Request) {
     const existing = await tx.activitySubmission.findUnique({
       where: key,
       select: {
-        id: true, fileKey: true, offline: true,
+        id: true, text: true, fileKey: true, fileUrl: true, fileName: true, driveUrl: true, files: true, offline: true,
         attachments: { select: { id: true, storageProvider: true, fileKey: true } }
       }
     });
     if (existing?.offline) return null;
+    const preserveFiles = input.preserveExistingAttachments && !!existing;
+    const hasExistingStoredFiles = !!(existing?.fileKey || existing?.fileUrl || existing?.fileName || existing?.driveUrl) ||
+      (Array.isArray(existing?.files) && existing.files.length > 0) || (existing?.attachments.length ?? 0) > 0;
+    if (!input.text && !verifiedAttachments.length && !(preserveFiles && hasExistingStoredFiles)) return null;
 
     const row = await tx.activitySubmission.upsert({
       where: key,
@@ -235,15 +240,17 @@ export async function POST(request: Request) {
         submittedAt: now
       },
       update: {
-        text: input.text || null,
-        driveUrl: null,
-        files: [],
-        storageProvider: null,
-        fileKey: null,
-        fileUrl: null,
-        fileName: null,
-        fileSize: null,
-        mimeType: null,
+        text: input.text === undefined && preserveFiles ? undefined : input.text || null,
+        ...(preserveFiles ? {} : {
+          driveUrl: null,
+          files: [],
+          storageProvider: null,
+          fileKey: null,
+          fileUrl: null,
+          fileName: null,
+          fileSize: null,
+          mimeType: null
+        }),
         offline: false,
         points: null,
         feedback: null,
@@ -253,14 +260,16 @@ export async function POST(request: Request) {
       select: { id: true }
     });
 
-    const previousFileKeys = [
+    const previousFileKeys = preserveFiles ? [] : [
       existing?.fileKey ?? null,
       ...(existing?.attachments ?? [])
         .filter(file => file.storageProvider === "CLOUDFLARE_R2" && file.fileKey)
         .map(file => file.fileKey)
     ].filter((value): value is string => !!value);
 
-    await tx.activitySubmissionFile.deleteMany({ where: { submissionId: row.id } });
+    if (!preserveFiles) {
+      await tx.activitySubmissionFile.deleteMany({ where: { submissionId: row.id } });
+    }
     if (verifiedAttachments.length) {
       await tx.activitySubmissionFile.createMany({
         data: verifiedAttachments.map(file => ({ submissionId: row.id, ...file, fileSize: BigInt(file.fileSize) }))
