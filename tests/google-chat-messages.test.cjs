@@ -31,7 +31,8 @@ test("Google Chat message API is limited to the linked class Space and current s
 test("Google Chat feed supports history pagination and transient message serialization", () => {
   const route = read("src/app/api/class-chats/[subjectId]/google-messages/route.ts");
   assert.match(route, /orderBy: "createTime DESC"/);
-  assert.match(route, /pageSize: "25"/);
+  assert.match(route, /pageSize: "100"/);
+  assert.match(route, /message.threadReply !== true/);
   assert.match(route, /pageToken/);
   assert.match(route, /spaces\.messages\.list|\/messages\?/);
   assert.match(route, /nextPageToken/);
@@ -66,6 +67,26 @@ test("Teachers and connected students can create text messages and manage only t
   assert.match(component, /method: "DELETE"/);
   assert.ok(component.includes("message.text && <button type=\"button\""));
   assert.ok(component.includes("deleteMessage(message)"));
+});
+
+test("Google Chat thread replies stay with their parent message and use the connected writer account", () => {
+  const route = read("src/app/api/class-chats/[subjectId]/google-messages/route.ts");
+  const component = read("src/components/GoogleChatMessages.tsx");
+  assert.match(route, /threadNameSchema/);
+  assert.match(route, /threadBelongsToSpace/);
+  assert.match(route, /parentMessage\.threadReply === true/);
+  assert.match(route, /parentMessage\.thread\?\.name !== create\.data\.threadName/);
+  assert.match(route, /filter: "thread\.name = " \+ parsedThreadName\.data/);
+  assert.match(route, /messageReplyOption=REPLY_MESSAGE_OR_FAIL/);
+  assert.match(route, /messageBody\.thread = \{ name: create\.data\.threadName \}/);
+  assert.match(route, /message\.threadReply !== true/);
+  assert.match(route, /resolved\.token,[\s\S]*?target/);
+  assert.match(component, /threadReplies/);
+  assert.match(component, /createThreadReply/);
+  assert.match(component, /parentMessageName/);
+  assert.match(component, /google-chat-inline-thread/);
+  assert.match(component, /!message\.threadReply/);
+  assert.match(component, /setInterval\(refresh, 5000\)/);
 });
 
 test("Google Chat reactions can be listed, added, and removed only by the connected teacher identity", () => {
