@@ -87,7 +87,8 @@ test("privacy notice and reviewer guide disclose every requested scope purpose",
   assert.match(privacy, /including the Limited Use requirements/);
   const terms = read("src/app/terms/page.tsx");
   assert.match(terms, /Google Workspace APIs/);
-  assert.match(terms, /current production implementation does not request[\s\S]*chat\.messages\.readonly/);
+  assert.ok(terms.includes("chat.messages"));
+  assert.ok(terms.includes("has joined that Space"));
   assert.match(terms, /Google Drive uploads and shared links/);
   assert.match(terms, /Virtual Assistant and COGNIX/);
   assert.match(terms, /Transactional email, advertisements, and sponsored links/);
