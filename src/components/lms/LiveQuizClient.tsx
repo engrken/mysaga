@@ -72,6 +72,8 @@ type EventResponse = {
     status: SessionStatus;
     currentQuestionIndex: number;
     eventSequence: number;
+    participantCount: number;
+    connectedParticipantCount: number;
   };
   events: LiveEvent[];
   nextAfterSequence: number;
@@ -190,6 +192,7 @@ function LiveQuizHostLauncherEnabled({ quizId, disabled = false }: { quizId: str
   const [session, setSession] = useState<HostSession | null>(null);
   const [joinCode, setJoinCode] = useState("");
   const [participantCount, setParticipantCount] = useState(0);
+  const [connectedParticipantCount, setConnectedParticipantCount] = useState(0);
   const [acceptedAnswerCount, setAcceptedAnswerCount] = useState(0);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -264,11 +267,14 @@ function LiveQuizHostLauncherEnabled({ quizId, disabled = false }: { quizId: str
           `/api/lms/live-quiz/sessions/${encodeURIComponent(activeSession.id)}/events?after=${sequenceRef.current}&limit=100`
         );
         setServerOffsetMs(Date.parse(data.serverNow) - Date.now());
+        setParticipantCount(data.session.participantCount);
+        setConnectedParticipantCount(data.session.connectedParticipantCount);
         for (const event of data.events) {
           sequenceRef.current = Math.max(sequenceRef.current, event.sequence);
           const payload = event.payload ?? {};
           if (event.type === "PARTICIPANT_JOINED" || event.type === "PARTICIPANT_RECONNECTED" || event.type === "PARTICIPANT_COUNT") {
             if (typeof payload.participantCount === "number") setParticipantCount(payload.participantCount);
+            if (typeof payload.connectedParticipantCount === "number") setConnectedParticipantCount(payload.connectedParticipantCount);
           } else if (event.type === "ANSWER_COUNT" && typeof payload.acceptedCount === "number") {
             setAcceptedAnswerCount(payload.acceptedCount);
           } else if (event.type === "SESSION_STARTED") {
@@ -361,6 +367,7 @@ function LiveQuizHostLauncherEnabled({ quizId, disabled = false }: { quizId: str
         setMessage("The session started, but this browser could not retain the one-time PIN across a refresh. Keep the PIN displayed here.");
       }
       setParticipantCount(0);
+      setConnectedParticipantCount(0);
       setAcceptedAnswerCount(0);
       sequenceRef.current = result.session.eventSequence ?? 1;
     } catch (cause) {
@@ -443,7 +450,7 @@ function LiveQuizHostLauncherEnabled({ quizId, disabled = false }: { quizId: str
         <button type="button" className="btn btn-sm btn-outline-secondary mt-2" onClick={() => void copyPin()}>Copy PIN</button>
       </div>}
       <div className="d-flex flex-wrap gap-3 small">
-        <span><strong>{participantCount}</strong> joined</span>
+        <span><strong>{connectedParticipantCount}</strong> connected · {participantCount} joined</span>
         <span><strong>{acceptedAnswerCount}</strong> answer(s) received for this question</span>
         <span>Question {session.currentQuestionIndex !== undefined && session.currentQuestionIndex >= 0 ? session.currentQuestionIndex + 1 : 0} / {session.questionCount}</span>
       </div>
