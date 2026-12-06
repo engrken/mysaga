@@ -7,6 +7,7 @@ import { isLiveQuizRuntimeEnabled } from "@/lib/live-quiz/feature-flags";
 import { isLiveQuizSupportedQuestionType } from "@/lib/live-quiz/contracts";
 import { digestLiveQuizJoinCode, generateLiveQuizJoinCode } from "@/lib/live-quiz/join-code";
 import {
+  buildStudentQuestionPayload,
   makeAttemptChoiceOrders,
   makeAttemptQuestionOrder,
   validateQuizQuestion,
@@ -277,3 +278,79 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     return error("Could not create a live quiz session. Please try again.", 500);
   }
 }
+
+export async function GET(request: Request, context: { params: Promise<{ id: string }> }) {
+  const teacher = await requireRole("TEACHER");
+  if (!teacher) return error("Unauthorized.", 401);
+  if (teacher.isDemo) return error("Demo teacher accounts cannot manage live quiz sessions.", 423);
+  if (!isLiveQuizRuntimeEnabled()) return error("SAGA Live Quiz sessions are not enabled in this environment.", 423);
+
+  const throttle = await checkAuthThrottle(request, "live-quiz-restore:" + teacher.id, 120, 15 * 60_000, "identity");
+  if (!throttle.allowed) return error("Too many session recovery requests. Try again shortly.", 429);
+
+  const { id: quizId } = await context.params;
+  if (!quizId || quizId.length > 128) return error("Choose a valid LMS quiz.", 400);
+
+  try {
+    const quiz = await prisma.lmsQuiz.findFirst({
+      where: {
+        id: quizId,
+        activity: {
+          module: {
+            subject: {
+              schoolId: teacher.schoolId,
+              teacherId: teacher.id
+            }
+          }
+        }
+      },
+      select: { id: true }
+    });
+    if (!quiz) return error("Quiz not found.", 404);
+
+    const session = await prisma.lmsLiveQuizSession.findFirst({
+      where: {
+        quizId,
+        schoolId: teacher.schoolId,
+        hostTeacherId: teacher.id,
+        status: { in: ["WAITING", "IN_PROGRESS", "PAUSED"] }
+      },
+      orderBy: { createdAt: "desc" }
+    });
+    if (!session) return reply({ session: null });
+
+    const questions = Array.isArray(session.questionSnapshot)
+      ? session.questionSnapshot as LmsQuestionRecord[]
+      : [];
+    const current = session.currentQuestionIndex >= 0
+      ? questions[session.currentQuestionIndex]
+      : null;
+    const currentQuestion = current
+      ? buildStudentQuestionPayload(current, undefined, false)
+      : null;
+    const settings = session.settingsSnapshot && typeof session.settingsSnapshot === "object" &&
+      !Array.isArray(session.settingsSnapshot)
+      ? session.settingsSnapshot as Record<string, unknown>
+      : {};
+
+    return reply({
+      session: {
+        id: session.id,
+        status: session.status,
+        mode: session.mode,
+        gracePeriodSeconds: session.gracePeriodSeconds,
+        questionCount: questions.length,
+        createdAt: session.createdAt,
+        currentQuestionIndex: session.currentQuestionIndex,
+        currentQuestionEndsAt: session.currentQuestionEndsAt,
+        currentQuestion,
+        eventSequence: session.eventSequence,
+        serverNow: new Date().toISOString(),
+        questionSeconds: Number.isInteger(settings.questionSeconds) ? settings.questionSeconds : 20
+      }
+    });
+  } catch {
+    return error("Could not restore the active Live Quiz session.", 503);
+  }
+}
+
