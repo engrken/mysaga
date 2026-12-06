@@ -177,6 +177,7 @@ function LiveQuizHostLauncherEnabled({ quizId, disabled = false }: { quizId: str
   const [secondsLeft, setSecondsLeft] = useState<number | null>(null);
   const sequenceRef = useRef(1);
   const pollingRef = useRef(false);
+  const serverOffsetRef = useRef(0);
 
   const pollEvents = useCallback(async () => {
     if (!session?.id || pollingRef.current || !["WAITING", "IN_PROGRESS", "PAUSED"].includes(session.status)) return;
@@ -188,6 +189,7 @@ function LiveQuizHostLauncherEnabled({ quizId, disabled = false }: { quizId: str
         const data = await requestJson<EventResponse>(
           `/api/lms/live-quiz/sessions/${encodeURIComponent(session.id)}/events?after=${sequenceRef.current}&limit=100`
         );
+        serverOffsetRef.current = Date.parse(data.serverNow) - Date.now();
         for (const event of data.events) {
           sequenceRef.current = Math.max(sequenceRef.current, event.sequence);
           const payload = event.payload ?? {};
@@ -247,7 +249,7 @@ function LiveQuizHostLauncherEnabled({ quizId, disabled = false }: { quizId: str
       setSecondsLeft(null);
       return;
     }
-    const tick = () => setSecondsLeft(Math.max(0, Math.ceil((Date.parse(session.currentQuestionEndsAt!) - Date.now()) / 1000)));
+    const tick = () => setSecondsLeft(Math.max(0, Math.ceil((Date.parse(session.currentQuestionEndsAt!) - (Date.now() + serverOffsetRef.current)) / 1000)));
     tick();
     const handle = window.setInterval(tick, 500);
     return () => window.clearInterval(handle);
@@ -291,6 +293,7 @@ function LiveQuizHostLauncherEnabled({ quizId, disabled = false }: { quizId: str
         `/api/lms/live-quiz/sessions/${encodeURIComponent(session.id)}/control`,
         { method: "POST", body: JSON.stringify({ action }) }
       );
+      serverOffsetRef.current = Date.parse(result.session.serverNow) - Date.now();
       setSession(current => current ? { ...current, ...result.session } : current);
       if (action === "advance") setAcceptedAnswerCount(0);
       if (action === "close" || action === "cancel") setJoinCode("");
@@ -363,7 +366,7 @@ function LiveQuizHostLauncherEnabled({ quizId, disabled = false }: { quizId: str
       </div>}
       {session.status === "WAITING" && <div className="d-flex flex-wrap gap-2">
         <button type="button" className="btn btn-sm btn-primary" disabled={busy || disabled} onClick={() => void control("start")}>Start quiz</button>
-        <button type="button" className="btn btn-sm btn-outline-danger" disabled={busy} onClick={() => void control("cancel")}>Cancel session</button>
+        <button type="button" className="btn btn-sm btn-outline-danger" disabled={busy} disabled={busy || disabled} onClick={() => void control("cancel")}>Cancel session</button>
       </div>}
       {session.status === "IN_PROGRESS" && <div className="d-flex flex-wrap gap-2">
         <button type="button" className="btn btn-sm btn-outline-secondary" disabled={busy} onClick={() => void control("pause")}>Pause</button>
@@ -417,7 +420,7 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
     };
   }, []);
 
-  const syncPending = useCallback(async (sessionId: string) => {
+  const syncPending = useCallback(async (sessionId: string, currentQuestionId?: string) => {
     if (syncingRef.current || !navigator.onLine) return;
     syncingRef.current = true;
     try {
@@ -438,7 +441,7 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
             }
           );
           await acknowledgeLiveQuizAnswer(item.idempotencyKey);
-          if (session?.currentQuestion?.id === item.questionKey) {
+          if (currentQuestionId === item.questionKey) {
             setReceipt(result.receipt);
             setAnswerState(result.receipt.status === "LATE_REJECTED" ? "rejected" : "confirmed");
             setMessage(eventText(result.receipt.status));
@@ -461,7 +464,7 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
     } finally {
       syncingRef.current = false;
     }
-  }, [session?.currentQuestion?.id]);
+  }, []);
 
   const pollEvents = useCallback(async (sessionId: string) => {
     if (pollingRef.current) return;
@@ -527,7 +530,7 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
   useEffect(() => {
     if (!session?.id) return;
     const sync = () => {
-      void pollEvents(session.id).then(() => syncPending(session.id));
+      void pollEvents(session.id).then(() => syncPending(session.id, session.currentQuestion?.id));
     };
     sync();
     const handle = window.setInterval(sync, 2500);
@@ -573,7 +576,7 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
       sequenceRef.current = result.session.eventSequence;
       serverOffsetRef.current = Date.parse(result.session.serverNow) - Date.now();
       setMessage(result.alreadyJoined ? "Reconnected to your Live Quiz session." : "You joined the Live Quiz. Waiting for your teacher.");
-      void syncPending(result.session.id);
+      void syncPending(result.session.id, result.session.currentQuestion?.id);
     } catch (cause) {
       setMessage(cause instanceof Error ? cause.message : "Could not join this Live Quiz.");
     } finally {
@@ -607,7 +610,7 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
       await queueLiveQuizAnswer(pending);
       setAnswerState("queued");
       setMessage("Saved on this device — waiting to sync. SAGA has not confirmed receipt yet.");
-      if (navigator.onLine) await syncPending(session.id);
+      if (navigator.onLine) await syncPending(session.id, session.currentQuestion.id);
     } catch (cause) {
       setMessage(cause instanceof Error ? cause.message : "This browser could not save your answer locally.");
       setAnswerState("idle");
