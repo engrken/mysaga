@@ -113,6 +113,9 @@ test("Class Chats uses Google Chat as its only conversation source", () => {
   assert.match(inbox, /<GoogleChatMessages/);
   assert.match(component, /eventsSince/);
   assert.match(component, /pollEvents/);
+  assert.match(component, /eventPageTokenRef/);
+  assert.match(component, /eventPollCheckedAtRef/);
+  assert.match(component, /eventCursorRef\.current = eventPollCheckedAtRef\.current/);
   assert.match(component, /schedule\(failures \? Math\.min\(5000 \* Math\.pow\(2, failures\), 30_000\) : 5000\)/);
   assert.match(component, /document\.visibilityState !== "visible"/);
   assert.doesNotMatch(component, />Refresh</);
