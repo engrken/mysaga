@@ -198,7 +198,6 @@ export default function GoogleChatMessages({
   const [syncState, setSyncState] = useState<"connecting" | "live" | "reconnecting" | "paused">("connecting");
   const [lastSyncAt, setLastSyncAt] = useState<Date | null>(null);
   const [newMessagesCount, setNewMessagesCount] = useState(0);
-  const [composerHeight, setComposerHeight] = useState(0);
 
   const endpoint = "/api/class-chats/" + encodeURIComponent(subjectId) + "/google-messages";
   const threadRef = useRef<HTMLDivElement | null>(null);
@@ -212,7 +211,6 @@ export default function GoogleChatMessages({
   const prependScrollHeightRef = useRef<number | null>(null);
   const prependScrollTopRef = useRef(0);
   const pollTimerRef = useRef<number | null>(null);
-  const pollPageRef = useRef(0);
 
   const setThreadMessages = useCallback((next: GoogleChatMessage[]) => {
     messagesRef.current = next;
@@ -272,7 +270,6 @@ export default function GoogleChatMessages({
   const pollEvents = useCallback(async () => {
     if (!spaceLinked || eventPollInFlightRef.current || document.visibilityState !== "visible") return;
     eventPollInFlightRef.current = true;
-    setSyncState("connecting");
     try {
       const cursor = eventCursorRef.current ?? new Date(Date.now() - 30_000).toISOString();
       const since = eventPollSinceRef.current ?? new Date(new Date(cursor).getTime() - 1500).toISOString();
@@ -285,11 +282,9 @@ export default function GoogleChatMessages({
       if (data.nextPageToken) {
         eventPollSinceRef.current = since;
         eventPageTokenRef.current = data.nextPageToken;
-        pollPageRef.current += 1;
       } else {
         eventPollSinceRef.current = null;
         eventPageTokenRef.current = null;
-        pollPageRef.current = 0;
         eventCursorRef.current = typeof data.checkedAt === "string" ? data.checkedAt : new Date().toISOString();
       }
       setSyncState("live");
@@ -360,7 +355,6 @@ export default function GoogleChatMessages({
     }
     if (followLatestRef.current) {
       thread.scrollTop = thread.scrollHeight;
-      setNewMessagesCount(0);
     }
   }, [messages]);
 
@@ -369,7 +363,6 @@ export default function GoogleChatMessages({
     if (!composer) return;
     composer.style.height = "auto";
     composer.style.height = Math.min(composer.scrollHeight, 132) + "px";
-    setComposerHeight(composer.offsetHeight);
   }, [draft]);
 
   function handleThreadScroll() {
