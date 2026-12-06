@@ -44,11 +44,22 @@ test("message API bounds history and validates class-specific private attachment
 
 test("Class Chats presents the two-pane thread with unread search, refresh, and optimistic send", () => {
   const component = read("src/components/ClassChatsHub.tsx");
+  const api = read("src/app/api/class-chats/route.ts");
+  const roster = read("src/components/Portal.tsx");
+  const controls = read("src/components/GoogleChatControls.tsx");
   const css = read("src/app/globals.css");
   assert.match(component, /class-chats-messenger/);
   assert.match(component, /class-chat-sidebar/);
   assert.match(component, /class-chat-unread/);
   assert.match(component, /Sync Messages/);
+  assert.match(component, /Manage Space/);
+  assert.match(component, /GoogleChatControls key=\{activeClass\.subjectId\}/);
+  assert.match(component, /role === "TEACHER" && spaceToolsOpen/);
+  assert.doesNotMatch(roster, /GoogleChatControls subjectId=\{detail\.id\}/);
+  assert.match(controls, /onSpaceChanged\?\.\(\)/);
+  assert.match(api, /prisma\.subject\.findMany/);
+  assert.match(api, /spaceLinked: Boolean\(space\)/);
+  assert.match(api, /if \(uniqueClasses\.has\(record\.subject\.id\)\) continue;/);
   assert.match(component, /Open in Google Chat/);
   assert.match(component, /onKeyDown=\{handleComposerKeyDown\}/);
   assert.match(component, /optimistic: true/);
@@ -58,6 +69,7 @@ test("Class Chats presents the two-pane thread with unread search, refresh, and 
   assert.match(css, /class-chat-message-row\.instructor/);
   assert.match(css, /class-chat-message-row\.student/);
   assert.match(css, /@media\(max-width:760px\)/);
+  assert.match(css, /class-chat-tools-panel/);
 });
 
 test("privacy notice separates SAGA-hosted class conversations from Google Chat history", () => {
