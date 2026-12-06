@@ -7,9 +7,9 @@ export async function GET() {
   if (!teacher) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const connection = await prisma.googleChatConnection.findUnique({
     where: { schoolId_teacherId: { schoolId: teacher.schoolId, teacherId: teacher.id } },
-    select: { googleEmail: true, createdAt: true, updatedAt: true }
+    select: { googleEmail: true, createdAt: true, updatedAt: true, scopes: true }
   });
-  return NextResponse.json({ connected: Boolean(connection), connection }, { headers: { "Cache-Control": "private, no-store" } });
+  return NextResponse.json({ connected: Boolean(connection), connection: connection ? { googleEmail: connection.googleEmail, createdAt: connection.createdAt, updatedAt: connection.updatedAt } : null, messageScopeGranted: (connection?.scopes ?? "").split(" ").includes("https://www.googleapis.com/auth/chat.messages") }, { headers: { "Cache-Control": "private, no-store" } });
 }
 
 export async function DELETE() {
