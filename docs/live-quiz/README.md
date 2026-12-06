@@ -44,7 +44,7 @@ Live Quiz session records and points are separate from academic attempts, assess
 | `POST /api/lms/live-quiz/join` | Enrolled student joins using the PIN |
 | `POST /api/lms/live-quiz/sessions/:sessionId/control` | Host starts, pauses, resumes, advances, completes, or cancels a session |
 | `POST /api/lms/live-quiz/sessions/:sessionId/answers` | Student submits an idempotent answer receipt |
-| `GET /api/lms/live-quiz/sessions/:sessionId/events?after=:sequence` | Host or enrolled participant replays durable session events after a sequence cursor |
+| `GET /api/lms/live-quiz/sessions/:sessionId/events?after=:sequence` | Authenticated durable replay, or a short-lived SSE sequence notification stream when the `Accept` header requests `text/event-stream` |
 | `POST /api/lms/live-quiz/sessions/:sessionId/heartbeat` | Enrolled student refreshes presence; stale reconnects are recorded in the event log |\n| `POST /api/lms/live-quiz/sessions/:sessionId/leave` | Student marks the participant as left and updates lobby counts |
 | `GET /api/lms/live-quiz/sessions/:sessionId/leaderboard` | Host sees names; students see anonymized peers and their own rank, using game points only |\n| `GET /api/lms/live-quiz/sessions/:sessionId/leaderboard` | Host sees named game leaderboard; students see anonymized peers and their own rank |
 
@@ -80,7 +80,7 @@ The current engine and player UI are not yet a complete Kahoot-like product. The
 
 - Expanded teacher host dashboard with full participant list, individual connection/presence detail, and leaderboard presentation.
 - Expanded student answer controls for the remaining LMS question types and richer connection-quality / retry guidance.
-- Real-time message transport and shared Pub/Sub for low-latency updates across Vercel instances. The event replay endpoint is the durable recovery path, not a replacement for push delivery.
+- A true shared Pub/Sub or database push notification provider for lower-latency event delivery across Vercel instances. The current short-lived SSE bridge detects changes by polling the durable database sequence; it improves client delivery/reconnect behavior but does not remove database polling or provide push fan-out.
 - Automatic finalization/expiry of abandoned sessions. Stale browsers are excluded from the connected count after 45 seconds; their persisted participant rows remain until the student leaves or a future cleanup flow runs.
 - Full leaderboard beyond the first 100 ranked entries in the host view, and richer student leaderboard paging.
 - Multi-device integration tests, concurrent answer tests, race-condition checks, load tests, and accessibility/mobile tests.
