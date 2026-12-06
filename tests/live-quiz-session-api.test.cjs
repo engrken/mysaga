@@ -62,6 +62,7 @@ test("host lifecycle controls are teacher-owned, runtime-gated, and emit sanitiz
   assert.match(route, /SESSION_STARTED/);
   assert.match(route, /SESSION_PAUSED/);
   assert.match(route, /SESSION_RESUMED/);
+  assert.match(route, /question: buildStudentQuestionPayload\(question, undefined, false\)/);
   assert.match(route, /SESSION_COMPLETED/);
   assert.match(route, /SESSION_CANCELLED/);
   assert.match(route, /QUESTION_OPENED/);
@@ -117,6 +118,8 @@ test("interactive Live Quiz host and student components remain behind the indepe
   assert.match(ui, /acknowledgeLiveQuizAnswer\(item\.idempotencyKey\)/);
   assert.match(ui, /eventSequence/);
   assert.match(ui, /SAGA has not confirmed receipt yet/);
+  assert.match(ui, /currentQuestionId, syncPending/);
+  assert.match(ui, /questionFromPayload\(payload\.question\) \?\? current\.currentQuestion/);
   assert.match(teacher, /LiveQuizHostLauncher quizId=\{activity\.quiz\.id\}/);
   assert.match(student, /LiveQuizStudentPanel disabled=\{readOnly \|\| busy\}/);
 });
