@@ -340,6 +340,6 @@ export default function GoogleChatMessages({ subjectId, role, spaceLinked, space
     </div>
 
     {nextPageToken && <div className="google-chat-load-older"><button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => void loadOlder()} disabled={loadingOlder}>{loadingOlder ? "Loading older messages…" : "Load older messages"}</button></div>}
-    <p className="google-chat-feed-disclaimer">Google Chat content is provided by the linked Space. Editing and deletion are limited to messages sent by the connected teacher account. Card content can be viewed but not modified through this user-authorized integration. Reactions managed here are added or removed by the connected teacher account.</p>
+    <p className="google-chat-feed-disclaimer">Google Chat content is provided by the linked Space. Editing and deletion are limited to messages sent by the connected teacher account. Existing card content is shown as a read-only preview; SAGA does not create or update card payloads through this user-authorized integration. Reactions managed here are added or removed by the connected teacher account.</p>
   </section>;
 }
