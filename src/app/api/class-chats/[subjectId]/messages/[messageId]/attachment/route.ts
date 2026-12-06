@@ -2,6 +2,7 @@ import { GetObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { NextResponse } from "next/server";
 import { findClassChatAccess } from "@/lib/class-chat-access";
+import { checkAuthThrottle } from "@/lib/rate-limit";
 import { getR2BucketName, getR2Client, sanitizeR2FileName } from "@/lib/r2";
 import { prisma } from "@/lib/prisma";
 
@@ -14,6 +15,8 @@ export async function GET(_request: Request, context: { params: Promise<{ subjec
   const { subjectId, messageId } = await context.params;
   const access = await findClassChatAccess(subjectId);
   if (!access) return json("File not found.", 404);
+  const throttle = await checkAuthThrottle(request, `class-chat-download:${access.user.id}`, 60, 60_000, "identity");
+  if (!throttle.allowed) return json("Too many file requests. Please try again shortly.", 429);
 
   const message = await prisma.classChatMessage.findFirst({
     where: { id: messageId, subjectId, fileKey: { not: null }, fileName: { not: null } },
