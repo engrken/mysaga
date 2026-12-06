@@ -294,8 +294,12 @@ function LiveQuizHostLauncherEnabled({ quizId, disabled = false }: { quizId: str
             } : current);
           } else if (event.type === "SESSION_COMPLETED") {
             setSession(current => current ? { ...current, status: "COMPLETED", currentQuestionEndsAt: null } : current);
+            setJoinCode("");
+            try { window.sessionStorage.removeItem(hostStorageKey); } catch {}
           } else if (event.type === "SESSION_CANCELLED") {
             setSession(current => current ? { ...current, status: "CANCELLED", currentQuestionEndsAt: null } : current);
+            setJoinCode("");
+            try { window.sessionStorage.removeItem(hostStorageKey); } catch {}
           }
         }
         hasMore = data.hasMore;
