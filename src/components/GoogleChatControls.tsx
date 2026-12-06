@@ -243,8 +243,8 @@ export default function GoogleChatControls({ subjectId, onSpaceChanged }: { subj
         <small>This account is shared across your linked class Spaces.</small>
       </div>
       <div className="class-chat-google-account-actions">
-        <button type="button" className="btn btn-outline-secondary btn-sm" onClick={connectGoogleAccount}>Reconnect account</button>
-        <button type="button" className="btn btn-outline-danger btn-sm" title="Disconnect the shared Google Chat connection for all your classes." onClick={() => void disconnectGoogleAccount()} disabled={busy}>Disconnect</button>
+        <button type="button" className="btn btn-outline-secondary btn-sm" onClick={connectGoogleAccount}>Reconnect Google account</button>
+        <button type="button" className="btn btn-outline-danger btn-sm" title="Disconnect the shared Google Chat connection for all your classes." onClick={() => void disconnectGoogleAccount()} disabled={busy}>Disconnect account</button>
       </div>
     </div>}
 
@@ -277,7 +277,7 @@ export default function GoogleChatControls({ subjectId, onSpaceChanged }: { subj
             <option value="">Choose an existing Space…</option>
             {spaces.filter(item => item.externalUserAllowed).map(item => <option key={item.name} value={item.name}>{item.displayName}</option>)}
           </select>
-          <button type="button" className="btn btn-outline-primary btn-sm" onClick={() => void linkExistingSpace()} disabled={busy || !selectedSpaceName}>Link Space</button>
+          <button type="button" className="btn btn-outline-primary btn-sm" onClick={() => void linkExistingSpace()} disabled={busy || !selectedSpaceName}>Link selected Space</button>
         </>}
       </div>
     </div>}
