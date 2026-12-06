@@ -86,7 +86,7 @@ export async function POST(request: Request, context: Context) {
         Bucket: getR2BucketName(),
         Key: attachment.fileKey
       }));
-      if (head.ContentLength !== attachment.fileSize) {
+      if (head.ContentLength !== attachment.fileSize || (head.ContentType && head.ContentType !== attachment.mimeType)) {
         return reply({ error: "The uploaded attachment could not be verified. Please attach it again." }, 400);
       }
     } catch {
