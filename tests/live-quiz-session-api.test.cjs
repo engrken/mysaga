@@ -286,16 +286,18 @@ test("Live Quiz event transport uses bounded SSE notifications with durable repl
   assert.match(ui, /source\?\.close\(\)/);
 });
 
-test("outbox scheduler is server-only and requires constant-time CRON_SECRET authorization", () => {
+test("outbox scheduler delegates bearer-secret authorization to the Node server helper", () => {
   const route = read("src/app/api/cron/live-quiz-outbox/route.ts");
+  const auth = read("src/lib/live-quiz/outbox-cron-auth.ts");
   const config = read("vercel.json");
-  assert.match(route, /process\.env\.CRON_SECRET/);
-  assert.match(route, /request\.headers\.get\("authorization"\)/);
-  assert.match(route, /Buffer\.byteLength/);
-  assert.match(route, /timingSafeEqual\(Buffer\.from\(supplied\), Buffer\.from\(expected\)\)/);
+  assert.match(route, /isAuthorizedLiveQuizOutboxRequest\(request\)/);
   assert.match(route, /return NextResponse\.json\(\{ error: "Unauthorized\." \}, \{ status: 401/);
   assert.match(route, /export const maxDuration = 10/);
   assert.match(route, /dispatchPendingLiveQuizOutbox\(25\)/);
+  assert.match(auth, /process\.env\.CRON_SECRET/);
+  assert.match(auth, /request\.headers\.get\("authorization"\)/);
+  assert.match(auth, /Buffer\.byteLength/);
+  assert.match(auth, /timingSafeEqual\(Buffer\.from\(supplied\), Buffer\.from\(expected\)\)/);
   assert.doesNotMatch(route, /NEXT_PUBLIC_/);
   assert.doesNotMatch(config, /live-quiz-outbox/);
 });

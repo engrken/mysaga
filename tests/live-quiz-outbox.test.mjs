@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createLiveQuizOutboxDispatcher } from "../src/lib/live-quiz/outbox-dispatcher.ts";
+import { isAuthorizedLiveQuizOutboxRequest } from "../src/lib/live-quiz/outbox-cron-auth.ts";
 
 test("outbox dispatcher marks a wake-up published only after provider success", async () => {
   const items = [{
@@ -150,4 +151,27 @@ test("a repeatedly failing provider message is dead-lettered after twelve attemp
   assert.deepEqual(await dispatcher.dispatchBatch(), { claimed: 1, published: 0, retried: 0, deadLettered: 1, lostClaims: 0 });
   assert.equal(schedules[0].code, "MAX_ATTEMPTS_REACHED");
   assert.equal(schedules[0].deadAt.toISOString(), now().toISOString());
+});
+
+
+test("cron authorization rejects missing, wrong, malformed, and non-bearer credentials", () => {
+  const secret = "a-very-long-test-cron-secret-with-more-than-thirty-two-characters";
+  const request = authorization => new Request("https://example.test/api/cron/live-quiz-outbox", {
+    headers: authorization ? { authorization } : {}
+  });
+
+  assert.equal(isAuthorizedLiveQuizOutboxRequest(request(undefined), secret), false);
+  assert.equal(isAuthorizedLiveQuizOutboxRequest(request(""), secret), false);
+  assert.equal(isAuthorizedLiveQuizOutboxRequest(request("Basic " + secret), secret), false);
+  assert.equal(isAuthorizedLiveQuizOutboxRequest(request("Bearer wrong-secret"), secret), false);
+  assert.equal(isAuthorizedLiveQuizOutboxRequest(request("Bearer " + secret + "x"), secret), false);
+  assert.equal(isAuthorizedLiveQuizOutboxRequest(request("Bearer " + secret), ""), false);
+});
+
+test("cron authorization accepts only the configured bearer secret", () => {
+  const secret = "cron-secret-that-is-never-sent-to-the-browser-or-query-string";
+  const request = new Request("https://example.test/api/cron/live-quiz-outbox", {
+    headers: { authorization: "Bearer " + secret }
+  });
+  assert.equal(isAuthorizedLiveQuizOutboxRequest(request, secret), true);
 });
