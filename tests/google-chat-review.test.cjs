@@ -98,7 +98,7 @@ test("Privacy Notice and Terms describe the active Google Chat messages and reac
   assert.ok(privacy.includes("spaces.messages.list"));
   assert.ok(privacy.includes("spaces.spaceEvents.list"));
   assert.ok(privacy.includes("active, joined member"));
-  assert.ok(privacy.includes("does not import these messages"));
+  assert.match(privacy, /does not\\s+import these messages/);
   assert.ok(privacy.includes("permanent Google Chat message archive"));
   assert.ok(privacy.includes("does not create or edit card payloads"));
   assert.ok(privacy.includes("read-only"));
