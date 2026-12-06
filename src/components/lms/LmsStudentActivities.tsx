@@ -9,6 +9,7 @@ import type {
   QuizQuestion,
   QuizQuestionType,
   QuizMedia,
+  QuizResponseAttachment,
   QuizSettings
 } from "@/lib/lms-workspace";
 import { QuizStudentTemplate } from "@/components/lms/QuizStudentTemplate";
@@ -357,6 +358,29 @@ export function LmsStudentActivities({
     });
   }
 
+  async function uploadResponseAttachment(questionId: string, file: File): Promise<QuizResponseAttachment> {
+    if (!activeQuiz) throw new Error("This quiz attempt is no longer active.");
+    const url = "/api/lms/quizzes/" + encodeURIComponent(activeQuiz.quizId) + "/response-upload-url";
+    const prepared = await fetchJson<{
+      uploadUrl: string;
+      uploadHeaders: Record<string, string>;
+      attachment: QuizResponseAttachment;
+    }>(url, {
+      attemptId: activeQuiz.attempt.id,
+      questionId,
+      fileName: file.name,
+      fileType: file.type || "application/octet-stream",
+      fileSize: file.size
+    });
+    const uploaded = await fetch(prepared.uploadUrl, {
+      method: "PUT",
+      headers: prepared.uploadHeaders,
+      body: file
+    });
+    if (!uploaded.ok) throw new Error("SAGA storage rejected " + file.name + ". Please try again.");
+    return prepared.attachment;
+  }
+
   async function submitQuiz() {
     if (!activeQuiz) throw new Error("This quiz attempt is no longer active.");
     return fetchJson<{
@@ -447,6 +471,7 @@ export function LmsStudentActivities({
           preventBacktracking: activeQuiz.attempt.settings.preventBacktracking,
           initialAnswers: activeQuiz.attempt.responses as unknown as QuizAnswerMap,
           onSaveAnswer: saveAnswer,
+          onUploadAttachment: uploadResponseAttachment,
           onSubmit: submitQuiz
         }}
       />

@@ -8,7 +8,7 @@ import OverviewDashboard from "./student-portal/OverviewDashboard";
 import { STUDENT_PORTAL_ACCENTS, STUDENT_PORTAL_DEFAULTS, type StudentGradeSummary, type StudentPortalPreferences, safeStudentBackgroundUrl } from "./student-portal/types";
 
 type DemoRole = "teacher" | "student" | "admin";
-type DemoTab = "overview" | "scorebook" | "attendance" | "publication" | "grades" | "simulator" | "schools";
+type DemoTab = "overview" | "scorebook" | "attendance" | "publication" | "grades" | "simulator" | "activities" | "schools";
 type Attendance = "PRESENT" | "ABSENT" | "EXCUSED";
 type GradeStatus = "DRAFT" | "SUBMITTED" | "VERIFIED";
 type Marks = Record<string, Record<string, Record<string, number | null>>>;
@@ -70,7 +70,7 @@ function gradeEquivalent(percent: number) {
 }
 const roleOptions: { role: DemoRole; icon: string; title: string; subtitle: string; description: string }[] = [
   { role: "teacher", icon: "▤", title: "Teacher", subtitle: "Class records & attendance", description: "Try a workbook-style scorebook, mark attendance, and preview grade publication." },
-  { role: "student", icon: "✦", title: "Student", subtitle: "Grades & simulation", description: "Explore personal grades and try a private what-if score simulation." },
+  { role: "student", icon: "✦", title: "Student", subtitle: "Grades, activities & simulation", description: "Explore personal grades, open a sample quiz, and try a local-only file attachment submission." },
   { role: "admin", icon: "▦", title: "Platform Administrator", subtitle: "Tenant overview (read-only)", description: "Preview school-level statistics and subscription summaries with fictional data." }
 ];
 const menus: Record<DemoRole, { id: DemoTab; label: string; symbol: string }[]> = {
@@ -82,6 +82,7 @@ const menus: Record<DemoRole, { id: DemoTab; label: string; symbol: string }[]> 
   ],
   student: [
     { id: "overview", label: "Overview", symbol: "◫" },
+    { id: "activities", label: "Activities & submissions", symbol: "↥" },
     { id: "grades", label: "My Grades", symbol: "▦" },
     { id: "simulator", label: "Grade Simulator", symbol: "◈" }
   ],
@@ -101,6 +102,9 @@ export default function DemoWorkspace() {
   const [visible, setVisible] = useState<Record<string, boolean>>(seedVisibility);
   const [predicted, setPredicted] = useState<number>(95);
   const [notice, setNotice] = useState("");
+  const [demoEssayText, setDemoEssayText] = useState("");
+  const [demoEssayFiles, setDemoEssayFiles] = useState<{ name: string; size: number; type: string }[]>([]);
+  const [demoEssaySubmitted, setDemoEssaySubmitted] = useState(false);
   const [studentPreferences, setStudentPreferences] = useState<StudentPortalPreferences>(STUDENT_PORTAL_DEFAULTS);
   const [studentCustomizerRequested, setStudentCustomizerRequested] = useState(false);
   const [studentLayoutResetVersion, setStudentLayoutResetVersion] = useState(0);
@@ -145,6 +149,9 @@ export default function DemoWorkspace() {
     setStatuses(seedStatuses());
     setVisible(seedVisibility());
     setPredicted(95);
+    setDemoEssayText("");
+    setDemoEssayFiles([]);
+    setDemoEssaySubmitted(false);
     setStudentPreferences(STUDENT_PORTAL_DEFAULTS);
     setStudentCustomizerRequested(false);
     setStudentLayoutResetVersion(version => version + 1);
@@ -278,6 +285,57 @@ export default function DemoWorkspace() {
             onCustomizerOpened={() => setStudentCustomizerRequested(false)}
             demoMode={true}
           />}
+
+          {role === "student" && tab === "activities" && <Panel title="Class Activities & submissions" subtitle="A local student walkthrough of the essay quiz and supporting file attachments.">
+            <div className="d-grid gap-3">
+              <div className="border rounded p-3">
+                <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                  <div><span className="small text-primary fw-semibold">ECE 23 · MICROPROCESSOR SYSTEMS</span>
+                    <h3 className="h6 mb-1">Quiz · ESP32 Laboratory Reflection</h3>
+                    <small className="text-secondary">5 points · Essay response · Teacher review required</small>
+                  </div>
+                  <span className="badge text-bg-light">{demoEssaySubmitted ? "Submitted" : "In progress"}</span>
+                </div>
+                <p className="mb-2"><strong>Question 1.</strong> Explain how you configured the ESP32 and verified that the sensor readings were transmitted successfully. Include any supporting screenshots, code files, or a short report.</p>
+                <label className="form-label small fw-semibold" htmlFor="demo-essay-answer">Your written response</label>
+                <textarea id="demo-essay-answer" className="form-control" rows={5} maxLength={5000}
+                  value={demoEssayText} disabled={demoEssaySubmitted}
+                  onChange={event => setDemoEssayText(event.target.value)} />
+                <div className="d-grid gap-2 mt-3">
+                  <label className="form-label small fw-semibold mb-0" htmlFor="demo-essay-files">Supporting files</label>
+                  <input id="demo-essay-files" className="form-control form-control-sm" type="file" multiple
+                    disabled={demoEssaySubmitted || demoEssayFiles.length >= 5}
+                    onChange={event => {
+                      const selected = Array.from(event.target.files ?? []).slice(0, Math.max(0, 5 - demoEssayFiles.length));
+                      setDemoEssayFiles(current => [...current, ...selected.map(file => ({ name: file.name, size: file.size, type: file.type }))]);
+                      event.target.value = "";
+                      setNotice("Demo attachment selection updated locally. No file was uploaded to SAGA storage.");
+                    }} />
+                  <small className="text-secondary">This demo accepts up to five example files. Selection stays in this browser and never uploads to production.</small>
+                  {demoEssayFiles.length > 0 && <ul className="small mb-0 ps-3">
+                    {demoEssayFiles.map((file, index) => <li key={file.name + index}>{file.name} · {(file.size / 1024).toFixed(0)} KB</li>)}
+                  </ul>}
+                </div>
+                {demoEssaySubmitted && <div className="alert alert-success mt-3 mb-0" role="status">
+                  Demo response submitted successfully. The teacher-review state is now shown for this sample quiz.
+                </div>}
+                <div className="d-flex flex-wrap justify-content-end gap-2 mt-3">
+                  {demoEssaySubmitted
+                    ? <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => setDemoEssaySubmitted(false)}>Edit demo response</button>
+                    : <button type="button" className="btn btn-primary btn-sm"
+                        disabled={!demoEssayText.trim() && demoEssayFiles.length === 0}
+                        onClick={() => { setDemoEssaySubmitted(true); setNotice("Sample quiz response submitted in local demo mode only."); }}>
+                        Submit demo response
+                      </button>}
+                  <button type="button" className="btn btn-outline-secondary btn-sm"
+                    onClick={() => { setDemoEssayText(""); setDemoEssayFiles([]); setDemoEssaySubmitted(false); }}>
+                    Reset sample activity
+                  </button>
+                </div>
+              </div>
+              <p className={styles.smallPrint}>The public demo is intentionally isolated from real accounts, LMS attempts, and Cloudflare R2. Use a verified student account to confirm the live upload and teacher download workflow.</p>
+            </div>
+          </Panel>}
 
           {role === "student" && tab === "grades" && <Panel title="My Academic Records" subtitle="Students can view only their own sample records here.">
             <div className={styles.tableScroll}><table className={styles.table}><thead><tr><th>Class</th><th>Weighted %</th><th>Sample Equivalent</th><th>Academic Status</th></tr></thead><tbody>{classes.map(course => <tr key={course.id}><td><strong>{course.code}</strong><small>{course.title}</small></td>{visible[course.id] ? <><td>{scorePercent(course.id, student.id, marks, attendance).toFixed(2)}%</td><td>{gradeEquivalent(scorePercent(course.id, student.id, marks, attendance))}</td><td><Status status={statuses[course.id]}/></td></> : <td colSpan={3}>Grades hidden by teacher</td>}</tr>)}</tbody></table></div>

@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.37.0-beta.4",
+    "date": "2026-12-06",
+    "kind": "feature",
+    "deploymentBuildId": null,
+    "changes": [
+      "Added private file attachments to LMS essay quiz responses, using signed Cloudflare R2 uploads, ownership and file-integrity checks, and authenticated teacher downloads.",
+      "Preserved the existing essay manual-grading workflow and quiz scoring rules; no database migration or new package dependency was required.",
+      "Added a student Activities & submissions walkthrough to the public demo. It simulates file selection locally and never uploads demo files or changes real student records."
+    ]
+  },
+  {
     "version": "0.37.0-beta.3",
     "date": "2026-12-05",
     "kind": "improvement",

@@ -88,12 +88,25 @@ export type QuizQuestion =
   | ImageMarkingQuestion
   | RangeSliderQuestion;
 
+export type QuizResponseAttachment = {
+  fileKey: string;
+  fileName: string;
+  fileSize: number;
+  mimeType: string;
+};
+
+export type EssayQuizAnswer = {
+  text: string;
+  attachments: QuizResponseAttachment[];
+};
+
 export type QuizAnswer =
   | string
   | number
   | string[]
   | Record<string, string>
-  | { x: number; y: number }[];
+  | { x: number; y: number }[]
+  | EssayQuizAnswer;
 
 export type QuizAnswerMap = Record<string, QuizAnswer>;
 

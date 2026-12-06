@@ -496,9 +496,28 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
 
   function responseText(value: unknown) {
     if (typeof value === "string") return value;
+    if (value && typeof value === "object" && !Array.isArray(value) && "text" in value) {
+      const payload = value as { text?: unknown; attachments?: unknown };
+      if (typeof payload.text === "string" && payload.text.trim()) return payload.text;
+      return Array.isArray(payload.attachments) && payload.attachments.length
+        ? "Files attached without a written response."
+        : "No response";
+    }
     if (value === null || value === undefined) return "No response";
     try { return JSON.stringify(value); }
     catch { return String(value); }
+  }
+
+  function responseAttachments(value: unknown): { fileKey: string; fileName: string; fileSize: number }[] {
+    if (!value || typeof value !== "object" || Array.isArray(value) || !("attachments" in value)) return [];
+    const attachments = (value as { attachments?: unknown }).attachments;
+    if (!Array.isArray(attachments)) return [];
+    return attachments.filter((item): item is { fileKey: string; fileName: string; fileSize: number } =>
+      !!item && typeof item === "object" && !Array.isArray(item) &&
+      typeof (item as { fileKey?: unknown }).fileKey === "string" &&
+      typeof (item as { fileName?: unknown }).fileName === "string" &&
+      typeof (item as { fileSize?: unknown }).fileSize === "number"
+    );
   }
 
   async function submitManualGrading(event: FormEvent<HTMLFormElement>) {
@@ -991,6 +1010,16 @@ export function TeacherActivities({ subjectId, categories, gradeStatus, readOnly
           <div className="rounded p-2 bg-body-tertiary">
             <small className="text-secondary d-block mb-1">Student response</small>
             <div className="text-break" style={{ whiteSpace: "pre-wrap" }}>{responseText(response?.studentAnswerJson)}</div>
+            {responseAttachments(response?.studentAnswerJson).length > 0 && <div className="mt-2 d-grid gap-1">
+              <small className="text-secondary fw-semibold">Student file attachments</small>
+              {responseAttachments(response?.studentAnswerJson).map(file => <a key={file.fileKey}
+                className="small text-break"
+                href={"/api/lms/quiz-responses/download?attemptId=" + encodeURIComponent(manualGrading.attempt.id) +
+                  "&questionId=" + encodeURIComponent(question.id) + "&fileKey=" + encodeURIComponent(file.fileKey)}
+                target="_blank" rel="noreferrer">
+                Download securely · {file.fileName} · {(file.fileSize / 1024).toFixed(0)} KB
+              </a>)}
+            </div>}
           </div>
           <label className="form-label mb-0">Points earned
             <input className="form-control" type="number" min="0" max={question.points} step="0.01"

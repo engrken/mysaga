@@ -1,3 +1,4 @@
+import { HeadObjectCommand } from "@aws-sdk/client-s3";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
@@ -7,6 +8,7 @@ import { LmsQuizEngineError, buildStudentQuestionPayload, makeAttemptChoiceOrder
   assertQuizAttemptAvailable, canAnswerQuestionAtIndex, createLmsQuizRuntimeSettings, gradeLmsQuestion, isQuizTimeLimitExpired,
   resolveLmsQuizRuntimeSettings, validateQuizQuestion, type LmsQuestionRecord, type LmsQuizRuntimeSettings } from "@/lib/lms-quiz-engine";
 import { findPublishedStudentQuiz } from "@/lib/lms-quiz-access";
+import { getR2BucketName, getR2Client } from "@/lib/r2";
 
 export const dynamic = "force-dynamic";
 const headers = { "Cache-Control": "private, no-store" };
@@ -285,13 +287,47 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
         if (!canAnswerQuestionAtIndex(questionIndex, attempt.lastQuestionIndex, runtimeSettings.preventBacktracking)) {
           return { failure: "This quiz requires sequential answering and does not allow backtracking.", status: 409 as const };
         }
-        const [grade, sourceQuestion] = [
-          gradeLmsQuestion(question, input.answer, runtimeSettings.negativeMarkingFactor, runtimeSettings.partialCredit),
-          await tx.lmsQuizQuestion.findFirst({
-            where: { id: question.id, quizId: quiz.id },
-            select: { id: true }
-          })
-        ];
+        const grade = gradeLmsQuestion(question, input.answer, runtimeSettings.negativeMarkingFactor, runtimeSettings.partialCredit);
+        if (question.questionType === "ESSAY" && input.answer && typeof input.answer === "object" &&
+            !Array.isArray(input.answer)) {
+          const payload = input.answer as { attachments?: unknown };
+          const attachments = Array.isArray(payload.attachments) ? payload.attachments : [];
+          if (attachments.length > 5) return { failure: "An essay response can include up to five files.", status: 422 as const };
+          const filePrefix = "quiz-responses/" + quiz.id + "/" + attempt.id + "/" + student.id + "/";
+          let totalBytes = 0;
+          for (const attachment of attachments) {
+            if (!attachment || typeof attachment !== "object" || Array.isArray(attachment)) {
+              return { failure: "One of the attached files is invalid.", status: 422 as const };
+            }
+            const file = attachment as { fileKey?: unknown; fileSize?: unknown; mimeType?: unknown };
+            if (typeof file.fileKey !== "string" || !file.fileKey.startsWith(filePrefix) ||
+                file.fileKey.includes("..") || file.fileKey.includes("\\") ||
+                typeof file.fileSize !== "number" || !Number.isSafeInteger(file.fileSize) ||
+                file.fileSize < 1 || file.fileSize > 3 * 1024 * 1024 ||
+                typeof file.mimeType !== "string") {
+              return { failure: "One of the attached files is not valid for this quiz attempt.", status: 422 as const };
+            }
+            try {
+              const stored = await getR2Client().send(new HeadObjectCommand({
+                Bucket: getR2BucketName(),
+                Key: file.fileKey
+              }));
+              if (stored.ContentLength !== file.fileSize || stored.ContentType !== file.mimeType) {
+                return { failure: "An attached file could not be verified. Upload it again before saving.", status: 422 as const };
+              }
+            } catch {
+              return { failure: "An attached file is missing from private storage. Upload it again before saving.", status: 422 as const };
+            }
+            totalBytes += file.fileSize;
+          }
+          if (totalBytes > 10 * 1024 * 1024) {
+            return { failure: "The combined size of essay attachments cannot exceed 10 MB.", status: 422 as const };
+          }
+        }
+        const sourceQuestion = await tx.lmsQuizQuestion.findFirst({
+          where: { id: question.id, quizId: quiz.id },
+          select: { id: true }
+        });
         const config = validateQuizQuestion(question) as { explanation?: string };
         const reveal = runtimeSettings.feedbackMode === "INSTANT";
         await tx.lmsQuizResponse.upsert({

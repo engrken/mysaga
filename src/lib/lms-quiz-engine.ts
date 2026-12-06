@@ -7,12 +7,25 @@ export const LMS_QUESTION_TYPES = [
 ] as const;
 
 export type LmsQuestionType = typeof LMS_QUESTION_TYPES[number];
+export type LmsQuizFileAttachment = {
+  fileKey: string;
+  fileName: string;
+  fileSize: number;
+  mimeType: string;
+};
+
+export type LmsEssayResponse = {
+  text: string;
+  attachments: LmsQuizFileAttachment[];
+};
+
 export type LmsStudentAnswer =
   | string
   | number
   | string[]
   | Record<string, string>
-  | { x: number; y: number }[];
+  | { x: number; y: number }[]
+  | LmsEssayResponse;
 
 export type LmsQuestionRecord = {
   id: string;
@@ -292,9 +305,40 @@ function validateAnswer(question: LmsQuestionRecord, answer: unknown): LmsStuden
     }
     case "ESSAY": {
       const essayConfig = parseConfig(essayConfigSchema, config);
-      if (typeof answer !== "string" || answer.length > (essayConfig.maxCharacters ?? 20000) ||
-          answer.length < (essayConfig.minCharacters ?? 0)) invalid();
-      return answer as string;
+      const maximumCharacters = essayConfig.maxCharacters ?? 20000;
+      const minimumCharacters = essayConfig.minCharacters ?? 0;
+      if (typeof answer === "string") {
+        if (answer.length > maximumCharacters || answer.length < minimumCharacters) invalid();
+        return answer;
+      }
+      if (!answer || typeof answer !== "object" || Array.isArray(answer)) invalid();
+      const payload = answer as Record<string, unknown>;
+      const text = payload.text;
+      const rawAttachments = payload.attachments;
+      if (typeof text !== "string" || text.length > maximumCharacters || text.length < minimumCharacters ||
+          !Array.isArray(rawAttachments) || rawAttachments.length > 5) invalid();
+      const seenKeys = new Set<string>();
+      const attachments = rawAttachments.map(value => {
+        if (!value || typeof value !== "object" || Array.isArray(value)) invalid();
+        const item = value as Record<string, unknown>;
+        const fileKey = item.fileKey;
+        const fileName = item.fileName;
+        const fileSize = item.fileSize;
+        const mimeType = item.mimeType;
+        if (typeof fileKey !== "string" || !fileKey.startsWith("quiz-responses/") ||
+            fileKey.length > 1024 || fileKey.includes("..") || fileKey.includes("\\") ||
+            typeof fileName !== "string" || !fileName.trim() || fileName.length > 180 ||
+            typeof fileSize !== "number" || !Number.isSafeInteger(fileSize) || fileSize < 1 ||
+            fileSize > 3 * 1024 * 1024 ||
+            typeof mimeType !== "string" || mimeType.length > 255 ||
+            mimeType.split("/").length !== 2 ||
+            mimeType.split("/").some(part => !/^[a-z0-9][a-z0-9!#$&^_.+-]*$/i.test(part)) ||
+            seenKeys.has(fileKey)) invalid();
+        seenKeys.add(fileKey);
+        return { fileKey, fileName, fileSize, mimeType };
+      });
+      if (!text.trim() && attachments.length === 0) invalid();
+      return { text, attachments } as LmsEssayResponse;
     }
     case "MATCHING": {
       const matchingConfig = parseConfig(matchingConfigSchema, config);

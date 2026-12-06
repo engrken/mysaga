@@ -7,9 +7,11 @@ import {
   scoreQuiz,
   shuffleQuizChoices,
   shuffleArray,
+  type EssayQuizAnswer,
   type QuizAnswer,
   type QuizAnswerMap,
   type QuizQuestion,
+  type QuizResponseAttachment,
   type QuizScore,
   type QuizSettings
 } from "@/lib/lms-workspace";
@@ -34,6 +36,10 @@ function formatClock(totalSeconds: number) {
 function isEmptyAnswer(answer: QuizAnswer | undefined) {
   if (answer === undefined || answer === "") return true;
   if (Array.isArray(answer)) return answer.length === 0;
+  if (typeof answer === "object" && answer !== null && "text" in answer && "attachments" in answer) {
+    const essay = answer as EssayQuizAnswer;
+    return !essay.text.trim() && essay.attachments.length === 0;
+  }
   if (typeof answer === "object") return Object.keys(answer).length === 0;
   return false;
 }
@@ -55,6 +61,13 @@ function displayAnswer(question: QuizQuestion, answer: QuizAnswer | undefined) {
   if (question.type === "ORDERING") {
     const ids = Array.isArray(answer) ? answer : [];
     return ids.map(id => question.items.find(item => item.id === id)?.label ?? id).join(" → ");
+  }
+  if (question.type === "ESSAY" && answer && typeof answer === "object" && !Array.isArray(answer)) {
+    const essay = answer as EssayQuizAnswer;
+    const attachmentLabel = essay.attachments.length
+      ? essay.attachments.length + " file attachment(s): " + essay.attachments.map(file => file.fileName).join(", ")
+      : "";
+    return [essay.text || "No written text", attachmentLabel].filter(Boolean).join(" · ");
   }
   if (question.type === "IMAGE_MARKING") return Array.isArray(answer) ? answer.length + " marker(s) placed" : "No markers";
   if (Array.isArray(answer)) return answer.join(", ");
@@ -198,12 +211,16 @@ export function OrderingQuestion({
 function QuestionInput({
   question,
   value,
-  onChange
+  onChange,
+  onUploadAttachment
 }: {
   question: QuizQuestion;
   value: QuizAnswer | undefined;
   onChange: (answer: QuizAnswer) => void;
+  onUploadAttachment?: (questionId: string, file: File) => Promise<QuizResponseAttachment>;
 }) {
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState("");
   if (question.type === "SINGLE_CHOICE" || question.type === "MULTIPLE_CHOICE" || question.type === "TRUE_FALSE" || question.type === "IMAGE_CHOICE") {
     return <SingleChoiceQuestion question={question} value={value} onChange={onChange} />;
   }
@@ -221,15 +238,82 @@ function QuestionInput({
       </span>)}
     </div>;
   }
-  if (question.type === "SHORT_ANSWER" || question.type === "ESSAY") {
+  if (question.type === "ESSAY") {
+    const essay = value && typeof value === "object" && !Array.isArray(value) && "text" in value
+      ? value as EssayQuizAnswer
+      : { text: typeof value === "string" ? value : "", attachments: [] };
+    const maximumCharacters = question.maxCharacters ?? 5000;
+    const uploadFiles = async (files: File[]) => {
+      if (!onUploadAttachment) {
+        setUploadError("File uploads are available for active student quiz attempts.");
+        return;
+      }
+      if (essay.attachments.length + files.length > 5) {
+        setUploadError("You can attach up to five files to one essay response.");
+        return;
+      }
+      const combinedSize = essay.attachments.reduce((total, item) => total + item.fileSize, 0) +
+        files.reduce((total, file) => total + file.size, 0);
+      if (combinedSize > 10 * 1024 * 1024) {
+        setUploadError("The combined size of essay attachments cannot exceed 10 MB.");
+        return;
+      }
+      setUploading(true);
+      setUploadError("");
+      try {
+        let attachments = [...essay.attachments];
+        for (const file of files) {
+          if (file.size < 1 || file.size > 3 * 1024 * 1024) {
+            throw new Error(file.name + " is larger than the 3 MB per-file limit.");
+          }
+          const attachment = await onUploadAttachment(question.id, file);
+          attachments = [...attachments, attachment];
+          onChange({ text: essay.text, attachments });
+        }
+      } catch (cause) {
+        setUploadError(cause instanceof Error ? cause.message : "The file could not be uploaded.");
+      } finally {
+        setUploading(false);
+      }
+    };
+    return <div className="d-grid gap-2">
+      <textarea className="form-control" rows={7} maxLength={maximumCharacters}
+        value={essay.text}
+        onChange={event => onChange({ ...essay, text: event.target.value })}
+        aria-label="Essay response" />
+      <small className="text-secondary text-end">{essay.text.length.toLocaleString()} / {maximumCharacters.toLocaleString()} characters · Teacher review required</small>
+      <div className="border rounded p-3 d-grid gap-2">
+        <div>
+          <strong className="small d-block">Attach supporting files</strong>
+          <small className="text-secondary">Up to five files, 3 MB each. Files are stored privately in SAGA.</small>
+        </div>
+        {onUploadAttachment ? <>
+          <input className="form-control form-control-sm" type="file" multiple
+            accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.jpg,.jpeg,.png,.gif,.txt,.zip"
+            disabled={uploading || essay.attachments.length >= 5}
+            aria-label="Attach files to essay response"
+            onChange={event => {
+              const selected = Array.from(event.target.files ?? []);
+              event.target.value = "";
+              void uploadFiles(selected);
+            }} />
+          {uploading && <small className="text-primary" role="status">Uploading and verifying file(s)…</small>}
+          {uploadError && <small className="text-danger" role="alert">{uploadError}</small>}
+        </> : <small className="text-secondary">File attachments are enabled when a student opens a live quiz attempt.</small>}
+        {essay.attachments.length > 0 && <ul className="small mb-0 ps-3">
+          {essay.attachments.map(file => <li key={file.fileKey} className="text-break">
+            {file.fileName} <span className="text-secondary">· {(file.fileSize / 1024).toFixed(0)} KB</span>
+          </li>)}
+        </ul>}
+      </div>
+    </div>;
+  }
+  if (question.type === "SHORT_ANSWER") {
     const text = typeof value === "string" ? value : "";
-    const max = question.type === "ESSAY" ? question.maxCharacters ?? 5000 : 1200;
     return <div className="d-grid gap-1">
-      <textarea className="form-control" rows={question.type === "ESSAY" ? 7 : 3}
-        maxLength={max} value={text} onChange={event => onChange(event.target.value)}
-        aria-label={question.type === "ESSAY" ? "Essay response" : "Short answer"} />
-      <small className="text-secondary text-end">{text.length.toLocaleString()} / {max.toLocaleString()} characters
-        {question.type === "ESSAY" ? " · Teacher review required" : ""}</small>
+      <textarea className="form-control" rows={3} maxLength={1200} value={text}
+        onChange={event => onChange(event.target.value)} aria-label="Short answer" />
+      <small className="text-secondary text-end">{text.length.toLocaleString()} / 1,200 characters</small>
     </div>;
   }
   if (question.type === "RANGE_SLIDER") {
@@ -380,12 +464,14 @@ type ServerAttemptConfig = {
   preventBacktracking: boolean;
   initialAnswers: QuizAnswerMap;
   onSaveAnswer: (questionId: string, answer: QuizAnswer) => Promise<{ instantFeedback?: ServerFeedback }>;
+  onUploadAttachment: (questionId: string, file: File) => Promise<QuizResponseAttachment>;
   onSubmit: () => Promise<ServerSubmission>;
 };
 
 function emptyServerAnswer(question: QuizQuestion): QuizAnswer {
   if (question.type === "MULTIPLE_CHOICE" || question.type === "ORDERING" || question.type === "IMAGE_MARKING") return [];
   if (question.type === "MATCHING") return {};
+  if (question.type === "ESSAY") return { text: "", attachments: [] };
   return "";
 }
 
@@ -620,7 +706,9 @@ export function QuizStudentTemplate({
         )}
         {question.media?.kind === "AUDIO" && <audio controls src={question.media.url} className="w-100 mb-3">Your browser does not support audio.</audio>}
         {question.media?.kind === "VIDEO" && <video controls src={question.media.url} className="w-100 mb-3" style={{ maxHeight: 430, borderRadius: 12 }}>Your browser does not support video.</video>}
-        <QuestionInput question={question} value={answer} onChange={value => updateAnswer(question.id, value)} />
+        <QuestionInput question={question} value={answer}
+          onChange={value => updateAnswer(question.id, value)}
+          onUploadAttachment={serverAttempt?.onUploadAttachment} />
         {serverAttempt && serverFeedback[question.id] && <div className={`alert ${serverFeedback[question.id].correct === null ? "alert-info" : serverFeedback[question.id].correct ? "alert-success" : "alert-danger"} mt-3 mb-0`} role="status">
           <strong>{serverFeedback[question.id].needsManualGrading ? "Recorded for teacher review" : serverFeedback[question.id].correct ? "Correct" : "Not quite"}</strong>
           {serverFeedback[question.id].pointsEarned !== null && <span className="ms-2">{serverFeedback[question.id].pointsEarned} points earned</span>}
