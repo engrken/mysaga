@@ -142,8 +142,8 @@ export default function GoogleChatMessages({ subjectId, role, spaceLinked, space
   }, [endpoint, spaceLinked]);
 
   useEffect(() => {
-    void loadLatest();
     if (!spaceLinked) return;
+    void loadLatest();
     const timer = window.setInterval(() => {
       if (document.visibilityState === "visible") void loadLatest(false);
     }, 25_000);
@@ -293,7 +293,7 @@ export default function GoogleChatMessages({ subjectId, role, spaceLinked, space
 
     {role === "STUDENT" && <p className="google-chat-readonly-note">You are viewing the linked Space as an enrolled class member. Use Google Chat to post, edit, delete, or react with your own Google account.</p>}
 
-    {error && <div className="alert alert-danger py-2" role="alert">{error}{role === "TEACHER" && error.includes("Reconnect Google Chat") && <button type="button" className="btn btn-link btn-sm ms-2" onClick={() => window.location.assign(`/api/teacher/google-chat/connect?returnTo=${encodeURIComponent(window.location.pathname + window.location.search)}`)}>Reconnect Google Chat</button>}</div>}
+    {error && <div className="alert alert-danger py-2" role="alert">{error}{role === "TEACHER" && error.includes("Reconnect Google Chat") && <button type="button" className="btn btn-link btn-sm ms-2" onClick={() => { window.location.href = `/api/teacher/google-chat/connect?returnTo=${encodeURIComponent(window.location.pathname + window.location.search)}`; }}>Reconnect Google Chat</button>}</div>}
     {notice && <div className="alert alert-success py-2" role="status">{notice}</div>}
 
     <div className="google-chat-feed-list" aria-live="polite" aria-busy={loading}>
