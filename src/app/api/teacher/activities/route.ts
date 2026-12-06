@@ -94,7 +94,7 @@ const activityFields = {
   status: true, questions: true, materialUrl: true, publishAt: true, availableAt: true, practice: true, maxScore: true, itemWeight: true, dueAt: true,
   timeLimitMinutes: true, attemptsAllowed: true, gradingMethod: true, releaseGrade: true, releaseAnswers: true, lessonPages: true,
   attachments: { select: { id: true, storageProvider: true, fileKey: true, fileUrl: true, driveFileId: true, fileName: true, fileSize: true, mimeType: true, createdAt: true } },
-  _count: { select: { submissions: true } }
+  _count: { select: { submissions: true, quizAttempts: true } }
 } as const;
 
 async function verifyClassActivityAttachments(
@@ -309,6 +309,12 @@ export async function POST(request: Request) {
       where: { id: input.activityId, subjectId: input.subjectId }
     }) : null;
     if (input.activityId && !activity) return error("Activity not found.", 404);
+    if (input.action === "draft" && activity?.kind === "QUIZ") {
+      const attempts = await tx.quizAttempt.count({ where: { activityId: activity.id } });
+      if (attempts > 0) {
+        return error("This quiz already has student attempts. Its questions are locked to protect the existing responses and grades; create a new quiz for revised questions.", 409);
+      }
+    }
 
     if (input.action === "close") {
       if (activity?.status !== "OPEN") return error("Open the activity before closing it.", 409);
