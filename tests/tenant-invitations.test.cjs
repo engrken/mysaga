@@ -6,11 +6,22 @@ const test = require("node:test");
 const ts = require("typescript");
 
 const source = fs.readFileSync(path.join(__dirname, "../src/lib/tenant-invitations.ts"), "utf8");
+const portalLinksSource = fs.readFileSync(path.join(__dirname, "../src/lib/portal-links.ts"), "utf8");
+const portalLinksCompiled = ts.transpileModule(portalLinksSource, {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
+}).outputText;
+const portalLinksModule = { exports: {} };
+new Function("exports", "module", "require", portalLinksCompiled)(portalLinksModule.exports, portalLinksModule, require);
+const { portalAppUrl, SAGA_APP_ORIGIN } = portalLinksModule.exports;
 const compiled = ts.transpileModule(source, {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
 }).outputText;
 const mod = { exports: {} };
-new Function("exports", "module", "require", compiled)(mod.exports, mod, require);
+new Function("exports", "module", "require", compiled)(
+  mod.exports,
+  mod,
+  (id) => id === "@/lib/portal-links" ? portalLinksModule.exports : require(id)
+);
 const { createTenantInvitationToken, tenantInvitationDigest, tenantInvitationUrl } = mod.exports;
 
 test("tenant invitations use opaque random bearer tokens and store only their digest", () => {
@@ -23,11 +34,13 @@ test("tenant invitations use opaque random bearer tokens and store only their di
   assert.notEqual(first.tokenHash, second.tokenHash);
 });
 
-test("invitation links use the configured canonical application origin", () => {
+test("notification links always use the canonical SAGA app domain, not legacy or request hosts", () => {
   const original = process.env.APP_URL;
-  process.env.APP_URL = "https://saga.example";
+  process.env.APP_URL = "https://mysaga.vercel.app";
   try {
-    assert.equal(tenantInvitationUrl("abc123", "https://preview.example/api/invite"), "https://saga.example/register?invite=abc123");
+    assert.equal(SAGA_APP_ORIGIN, "https://my.sagaportal.online");
+    assert.equal(portalAppUrl("/dashboard").toString(), "https://my.sagaportal.online/dashboard");
+    assert.equal(tenantInvitationUrl("abc123", "https://mysaga.vercel.app/api/invite"), "https://my.sagaportal.online/register?invite=abc123");
   } finally {
     if (original === undefined) delete process.env.APP_URL;
     else process.env.APP_URL = original;
