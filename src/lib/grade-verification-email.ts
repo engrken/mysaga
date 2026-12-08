@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { emailDeliveryConfigured, sendPortalEmail } from "@/lib/mailer";
+import { portalAppUrl } from "@/lib/portal-links";
 
 type NotifyResult = {
   sent: number;
@@ -19,14 +20,7 @@ type NotificationInput = {
 };
 
 function studentPortalUrl() {
-  const configured = process.env.NEXT_PUBLIC_APP_URL || process.env.APP_URL;
-  try {
-    const parsed = new URL(configured || "https://sagaportal.online");
-    if (parsed.protocol !== "https:" || parsed.username || parsed.password) throw new Error("Invalid portal URL");
-    return new URL("/dashboard", parsed.origin).toString();
-  } catch {
-    return "https://sagaportal.online/dashboard";
-  }
+  return portalAppUrl("/dashboard").toString();
 }
 
 async function loadVerifiedGradeEmailContext(input: Pick<NotificationInput, "subjectId" | "teacherId" | "schoolId">) {
