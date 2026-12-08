@@ -40,7 +40,7 @@ test("delivery claims are concurrency-safe and already-sent students are not ema
 test("student emails contain only a verification notice and the canonical SAGA link", () => {
   assert.match(helper, /"Your grades have been verified and submitted to the Registrar\."/);
   assert.match(helper, /"Sign in to the SAGA Portal to view your academic records:"/);
-  assert.match(helper, /https:\/\/sagaportal\.online\/dashboard/);
+  assert.ok(helper.includes('portalAppUrl("/dashboard")'));
   assert.doesNotMatch(helper, /finalGradeOverride|finalPercent|remarks|gradeBands|calculateFinal/);
   assert.doesNotMatch(helper, /VERCEL_URL/);
 });
