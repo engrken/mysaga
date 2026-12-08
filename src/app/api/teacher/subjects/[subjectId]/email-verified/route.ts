@@ -42,7 +42,7 @@ export async function POST(request: Request, context: Context) {
     try { body = JSON.parse(rawBody); }
     catch { return NextResponse.json({ error: "Invalid recipient selection." }, { status: 400 }); }
     const parsed = z.object({
-      enrollmentIds: z.array(z.string().trim().min(1)).min(1).max(100)
+      enrollmentIds: z.array(z.string().trim().min(1)).min(1).max(500)
     }).safeParse(body);
     if (!parsed.success) return NextResponse.json({ error: "Select at least one student from this class." }, { status: 400 });
     enrollmentIds = parsed.data.enrollmentIds;
