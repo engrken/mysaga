@@ -46,9 +46,21 @@ test("recipient selection requires a verified portal email and does not silently
   assert.match(helper, /: number \? directoryEmailByNumber\.get\(number\) : null/);
 });
 
-test("teacher UI reports delivery outcomes and retries only unsent notices", () => {
-  assert.match(portal, /Retry unsent grade-verification notices/);
-  assert.match(portal, /Students who have already received a notice will not receive a duplicate/);
-  assert.match(portal, /pending retry/);
-  assert.match(manualRoute, /pending: result\.pending/);
+test("teacher can select and unselect individual eligible recipients", () => {
+  assert.match(portal, /Select students to notify/);
+  assert.match(portal, /gradeEmailSelectedIds/);
+  assert.match(portal, /Select all eligible/);
+  assert.match(portal, /Unselect all/);
+  assert.match(portal, /Send to selected/);
+  assert.match(manualRoute, /enrollmentIds/);
+  assert.match(manualRoute, /One or more selected students are not enrolled in this class/);
+  assert.match(manualRoute, /export async function GET/);
+  assert.match(manualRoute, /pending: result\\.pending/);
+});
+
+test("selected email sends are scoped to chosen current enrollments and preserve sent-notice deduplication", () => {
+  assert.match(helper, /selectedIds = input\\.enrollmentIds/);
+  assert.match(helper, /allDeliveries\\.filter\\(delivery => selectedIds\\.has\\(delivery\\.enrollmentId\\)\\)/);
+  assert.match(helper, /status: \\{ in: \\["PENDING", "FAILED", "SKIPPED"\\] \\}/);
+  assert.match(helper, /status: "SENT", sentAt: new Date\\(\\)/);
 });
