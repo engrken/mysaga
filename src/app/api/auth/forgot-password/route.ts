@@ -30,8 +30,9 @@ export async function POST(request: Request) {
     return true;
   });
   if (issued) {
-    const origin = process.env.APP_URL || new URL(request.url).origin;
-    const link = `${origin}/reset-password?token=${encodeURIComponent(token)}`;
+    const resetUrl = portalAppUrl("/reset-password");
+    resetUrl.searchParams.set("token", token);
+    const link = resetUrl.toString();
     try {
       await sendPortalEmail({ to: email, subject: "Reset your Student Grade Portal password", text: `A password reset was requested for your Student Grade Portal account.\n\nUse this link within 30 minutes to choose a new password:\n${link}\n\nIf you did not request this, you can ignore this email.` });
     } catch {
