@@ -1513,6 +1513,7 @@ export default function Portal({
     return () => window.removeEventListener("resize", recalc);
   }, [classSection, activeId, detail?.id]);
   useEffect(() => { setScorebookPage(0); setScorebookView("auto"); }, [activeId]);
+  useEffect(() => { setAutoSendGradeNotifications(true); }, [activeId]);
   useEffect(() => { if (!detail) return; try { const usedCategories = orderedCategoryTree(detail.categories).filter(category => categoryHasGradingAssessments(category, detail.categories, detail.assessments)); const configured = usedCategories.map(category => ({ name: categoryPath(category, detail.categories), percentage: Number(localCategoryWeight(category, detail.categories).toFixed(2)) })); const saved = detail.gradeSheetComponents ? JSON.parse(detail.gradeSheetComponents) : null; const remembered = componentSelectionByClassRef.current.get(detail.id); const source = remembered?.length ? remembered : Array.isArray(saved) && saved.length ? saved : defaultGradeSheetComponents; const next = source.map((item: GradeSheetComponent) => configured.find(option => option.name.toLocaleLowerCase() === String(item.name).toLocaleLowerCase())).filter((item): item is GradeSheetComponent => Boolean(item)); const selected = next.length ? next : defaultGradeSheetComponents.length ? defaultGradeSheetComponents : configured; setGradeSheetComponents(selected); setComponentDraft(selected); } catch { setGradeSheetComponents(defaultGradeSheetComponents); setComponentDraft(defaultGradeSheetComponents); } }, [detail?.id, detail?.gradeSheetComponents, detail?.categories, detail?.assessments, defaultGradeSheetComponents]);
   const [visibilityManagerQuery, setVisibilityManagerQuery] = useState<string | null>(null);
   const [simulatingGradeId, setSimulatingGradeId] = useState<string | null>(null);
@@ -2006,6 +2007,7 @@ export default function Portal({
     if (!await ensureWorkbookSaved()) { setErr("Save pending workbook changes before changing grade status."); return; }
     await run(async () => {
       const result = await api(`/api/teacher/subjects/${detail.id}`, { method: "PATCH", body: JSON.stringify({ verifyGrades: true, sendEmailNotifications: autoSendGradeNotifications }) });
+      setAutoSendGradeNotifications(true);
       await loadDetail(); await loadSubjects();
       const delivery = result.emailNotifications;
       if (delivery?.deferred) return "Grades verified. Email notices were held for manual selection. Use Send student notices to choose who receives them.";
