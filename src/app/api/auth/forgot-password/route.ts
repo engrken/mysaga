@@ -4,6 +4,7 @@ import { z } from "zod";
 import { emailDeliveryConfigured, sendPortalEmail } from "@/lib/mailer";
 import { prisma } from "@/lib/prisma";
 import { checkAuthThrottle } from "@/lib/rate-limit";
+import { portalAppUrl } from "@/lib/portal-links";
 
 const schema = z.object({ schoolId: z.string().min(1), email: z.string().trim().email().max(200) });
 export async function POST(request: Request) {
