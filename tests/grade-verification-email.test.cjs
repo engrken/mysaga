@@ -10,6 +10,10 @@ const helper = read("src/lib/grade-verification-email.ts");
 const route = read("src/app/api/teacher/subjects/[subjectId]/route.ts");
 const manualRoute = read("src/app/api/teacher/subjects/[subjectId]/email-verified/route.ts");
 const portal = read("src/components/Portal.tsx");
+const forgotPassword = read("src/app/api/auth/forgot-password/route.ts");
+const portalAccount = read("src/app/api/tenant-management/schools/[schoolId]/portal-account/route.ts");
+const tenantInvitations = read("src/lib/tenant-invitations.ts");
+const portalLinks = read("src/lib/portal-links.ts");
 
 test("grade verification creates a durable per-student outbox in the same transaction", () => {
   assert.match(schema, /enum GradeEmailDeliveryStatus[\s\S]*?PENDING[\s\S]*?SENDING[\s\S]*?SENT[\s\S]*?FAILED[\s\S]*?SKIPPED/);
@@ -72,4 +76,15 @@ test("teacher may defer verification emails and send to a selected roster later"
   assert.ok(portal.includes("Turn this off to choose students manually after verification."));
   assert.ok(portal.includes("sendEmailNotifications: autoSendGradeNotifications"));
   assert.ok(portal.includes("delivery?.deferred"));
+});
+
+
+test("email notification links use the canonical SAGA application domain", () => {
+  assert.ok(forgotPassword.includes('portalAppUrl("/reset-password")'));
+  assert.ok(portalAccount.includes('portalAppUrl("/reset-password")'));
+  assert.ok(tenantInvitations.includes('portalAppUrl("/register")'));
+  assert.ok(!forgotPassword.includes("mysaga.vercel.app"));
+  assert.ok(!portalAccount.includes("mysaga.vercel.app"));
+  assert.ok(!helper.includes("mysaga.vercel.app"));
+  assert.ok(portalLinks.includes('https://my.sagaportal.online'));
 });
