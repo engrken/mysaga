@@ -5,6 +5,7 @@ import { z } from "zod";
 import { requireSchoolAdmin } from "@/lib/auth";
 import { emailDeliveryConfigured, sendPortalEmail } from "@/lib/mailer";
 import { prisma } from "@/lib/prisma";
+import { portalAppUrl } from "@/lib/portal-links";
 import { checkAuthThrottle, clearAuthThrottle } from "@/lib/rate-limit";
 
 type Context = { params: Promise<{ schoolId: string }> };
@@ -178,8 +179,7 @@ export async function POST(request: Request, { params }: Context) {
       };
     });
 
-    const origin = process.env.APP_URL || new URL(request.url).origin;
-    const activationUrl = new URL("/reset-password", origin);
+    const activationUrl = portalAppUrl("/reset-password");
     activationUrl.searchParams.set("mode", "activate");
     activationUrl.searchParams.set("token", token);
     activationUrl.searchParams.set("schoolId", schoolId);

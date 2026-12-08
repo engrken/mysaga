@@ -248,6 +248,9 @@ export async function PATCH(request: Request, context: Context) {
   }
   if ("verifyGrades" in input) {
     if (input.verifyGrades !== true) return NextResponse.json({ error: "Confirm that the official school-record grades have been submitted to the Registrar." }, { status: 400 });
+    if (input.sendEmailNotifications !== undefined && typeof input.sendEmailNotifications !== "boolean") {
+      return NextResponse.json({ error: "Choose whether to email all eligible students automatically or send notices manually." }, { status: 400 });
+    }
     if (subject.gradeStatus !== "SUBMITTED") return NextResponse.json({ error: "Submit these grades to students before marking them verified with the Registrar." }, { status: 409 });
     const now = new Date();
     const verified = await prisma.$transaction(async tx => {
@@ -270,16 +273,19 @@ export async function PATCH(request: Request, context: Context) {
     if (!verified) return NextResponse.json({ error: "This class was already verified. Refresh the page." }, { status: 409 });
 
     // Verification is final even if email delivery is temporarily unavailable.
-    // Students receive only a notification and a link; no grade details are emailed.
-    let emailSummary = { sent: 0, skipped: 0, failed: 0, pending: subject.enrollments.length, configured: false, error: false };
-    try {
-      const result = await emailVerifiedGradeNotifications({
-        subjectId, teacherId: teacher.id, schoolId: teacher.schoolId, actorId: teacher.id
-      });
-      emailSummary = { sent: result.sent, skipped: result.skipped, failed: result.failed, pending: result.pending, configured: result.configured, error: false };
-    } catch {
-      // Verification and the outbox are committed. A later retry can safely resume unsent notices.
-      emailSummary = { sent: 0, skipped: 0, failed: 0, pending: subject.enrollments.length, configured: false, error: true };
+    // The teacher may retain automatic delivery or defer to the manual recipient selector.
+    let emailSummary = { sent: 0, skipped: 0, failed: 0, pending: subject.enrollments.length, configured: true, error: false, deferred: true };
+    if (input.sendEmailNotifications !== false) {
+      emailSummary = { ...emailSummary, deferred: false };
+      try {
+        const result = await emailVerifiedGradeNotifications({
+          subjectId, teacherId: teacher.id, schoolId: teacher.schoolId, actorId: teacher.id
+        });
+        emailSummary = { sent: result.sent, skipped: result.skipped, failed: result.failed, pending: result.pending, configured: result.configured, error: false, deferred: false };
+      } catch {
+        // Verification and the outbox are committed. A later retry can safely resume unsent notices.
+        emailSummary = { sent: 0, skipped: 0, failed: 0, pending: subject.enrollments.length, configured: false, error: true, deferred: false };
+      }
     }
     return NextResponse.json({ ok: true, gradeStatus: "VERIFIED", submittedAt: subject.submittedAt, verifiedAt: now, emailNotifications: emailSummary });
   }

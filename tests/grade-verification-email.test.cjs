@@ -10,6 +10,10 @@ const helper = read("src/lib/grade-verification-email.ts");
 const route = read("src/app/api/teacher/subjects/[subjectId]/route.ts");
 const manualRoute = read("src/app/api/teacher/subjects/[subjectId]/email-verified/route.ts");
 const portal = read("src/components/Portal.tsx");
+const forgotPassword = read("src/app/api/auth/forgot-password/route.ts");
+const portalAccount = read("src/app/api/tenant-management/schools/[schoolId]/portal-account/route.ts");
+const tenantInvitations = read("src/lib/tenant-invitations.ts");
+const portalLinks = read("src/lib/portal-links.ts");
 
 test("grade verification creates a durable per-student outbox in the same transaction", () => {
   assert.match(schema, /enum GradeEmailDeliveryStatus[\s\S]*?PENDING[\s\S]*?SENDING[\s\S]*?SENT[\s\S]*?FAILED[\s\S]*?SKIPPED/);
@@ -36,7 +40,7 @@ test("delivery claims are concurrency-safe and already-sent students are not ema
 test("student emails contain only a verification notice and the canonical SAGA link", () => {
   assert.match(helper, /"Your grades have been verified and submitted to the Registrar\."/);
   assert.match(helper, /"Sign in to the SAGA Portal to view your academic records:"/);
-  assert.match(helper, /https:\/\/sagaportal\.online\/dashboard/);
+  assert.ok(helper.includes('portalAppUrl("/dashboard")'));
   assert.doesNotMatch(helper, /finalGradeOverride|finalPercent|remarks|gradeBands|calculateFinal/);
   assert.doesNotMatch(helper, /VERCEL_URL/);
 });
@@ -46,9 +50,41 @@ test("recipient selection requires a verified portal email and does not silently
   assert.match(helper, /: number \? directoryEmailByNumber\.get\(number\) : null/);
 });
 
-test("teacher UI reports delivery outcomes and retries only unsent notices", () => {
-  assert.match(portal, /Retry unsent grade-verification notices/);
-  assert.match(portal, /Students who have already received a notice will not receive a duplicate/);
-  assert.match(portal, /pending retry/);
-  assert.match(manualRoute, /pending: result\.pending/);
+test("teacher can select and unselect individual eligible recipients", () => {
+  assert.ok(portal.includes("Select students to notify"));
+  assert.ok(portal.includes("gradeEmailSelectedIds"));
+  assert.ok(portal.includes("Select all eligible"));
+  assert.ok(portal.includes("Unselect all"));
+  assert.ok(portal.includes("Send to selected"));
+  assert.ok(manualRoute.includes("enrollmentIds"));
+  assert.ok(manualRoute.includes("One or more selected students are not enrolled in this class."));
+  assert.ok(manualRoute.includes("export async function GET"));
+  assert.ok(manualRoute.includes("pending: result.pending"));
+});
+
+test("selected email sends are scoped to chosen current enrollments and preserve sent-notice deduplication", () => {
+  assert.ok(helper.includes("const selectedIds = input.enrollmentIds ? new Set(input.enrollmentIds) : null;"));
+  assert.ok(helper.includes("allDeliveries.filter(delivery => selectedIds.has(delivery.enrollmentId))"));
+  assert.ok(helper.includes('status: { in: ["PENDING", "FAILED", "SKIPPED"] }'));
+  assert.ok(helper.includes('data: { status: "SENT", sentAt: new Date(), lastError: null }'));
+});
+
+test("teacher may defer verification emails and send to a selected roster later", () => {
+  assert.ok(route.includes("input.sendEmailNotifications !== false"));
+  assert.ok(route.includes("deferred: true"));
+  assert.ok(portal.includes("Automatically email all eligible students"));
+  assert.ok(portal.includes("Turn this off to choose students manually after verification."));
+  assert.ok(portal.includes("sendEmailNotifications: autoSendGradeNotifications"));
+  assert.ok(portal.includes("delivery?.deferred"));
+});
+
+
+test("email notification links use the canonical SAGA application domain", () => {
+  assert.ok(forgotPassword.includes('portalAppUrl("/reset-password")'));
+  assert.ok(portalAccount.includes('portalAppUrl("/reset-password")'));
+  assert.ok(tenantInvitations.includes('portalAppUrl("/register")'));
+  assert.ok(!forgotPassword.includes("mysaga.vercel.app"));
+  assert.ok(!portalAccount.includes("mysaga.vercel.app"));
+  assert.ok(!helper.includes("mysaga.vercel.app"));
+  assert.ok(portalLinks.includes('https://my.sagaportal.online'));
 });

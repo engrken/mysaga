@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { emailDeliveryConfigured, sendPortalEmail } from "@/lib/mailer";
+import { portalAppUrl } from "@/lib/portal-links";
 
 type NotifyResult = {
   sent: number;
@@ -10,23 +11,19 @@ type NotifyResult = {
   configured: boolean;
 };
 
-function studentPortalUrl() {
-  const configured = process.env.NEXT_PUBLIC_APP_URL || process.env.APP_URL;
-  try {
-    const parsed = new URL(configured || "https://sagaportal.online");
-    if (parsed.protocol !== "https:" || parsed.username || parsed.password) throw new Error("Invalid portal URL");
-    return new URL("/dashboard", parsed.origin).toString();
-  } catch {
-    return "https://sagaportal.online/dashboard";
-  }
-}
-
-export async function emailVerifiedGradeNotifications(input: {
+type NotificationInput = {
   subjectId: string;
   teacherId: string;
   schoolId: string;
   actorId: string;
-}): Promise<NotifyResult> {
+  enrollmentIds?: string[];
+};
+
+function studentPortalUrl() {
+  return portalAppUrl("/dashboard").toString();
+}
+
+async function loadVerifiedGradeEmailContext(input: Pick<NotificationInput, "subjectId" | "teacherId" | "schoolId">) {
   const subject = await prisma.subject.findFirst({
     where: { id: input.subjectId, teacherId: input.teacherId, schoolId: input.schoolId, gradeStatus: "VERIFIED" },
     select: {
@@ -37,7 +34,7 @@ export async function emailVerifiedGradeNotifications(input: {
   });
   if (!subject?.verifiedAt) throw new Error("Verified class not found.");
 
-  // Backfill an outbox for older verified classes when the teacher uses Retry.
+  // Backfill an outbox for older verified classes when the teacher opens the recipient selector.
   await prisma.gradeVerificationEmailDelivery.createMany({
     data: subject.enrollments.map(enrollment => ({
       subjectId: subject.id,
@@ -48,14 +45,10 @@ export async function emailVerifiedGradeNotifications(input: {
   });
 
   const deliveries = await prisma.gradeVerificationEmailDelivery.findMany({
-    where: { subjectId: subject.id, verificationAt: subject.verifiedAt },
+    where: { subjectId: subject.id, verificationAt: subject.verifiedAt! },
     include: { enrollment: { select: { studentName: true, studentNumber: true } } },
     orderBy: { createdAt: "asc" }
   });
-  if (!emailDeliveryConfigured()) {
-    const pending = deliveries.filter(item => ["PENDING", "FAILED", "SENDING"].includes(item.status)).length;
-    return { sent: 0, skipped: 0, failed: 0, pending, failures: [], configured: false };
-  }
 
   const studentNumbers = [...new Set(deliveries.map(item => item.enrollment.studentNumber).filter((value): value is string => !!value))];
   const [directory, accounts] = await Promise.all([
@@ -70,6 +63,49 @@ export async function emailVerifiedGradeNotifications(input: {
   ]);
   const directoryEmailByNumber = new Map(directory.map(item => [item.studentNumber, item.email]));
   const accountByNumber = new Map(accounts.map(item => [item.studentNumber, item]));
+  const emailByEnrollment = new Map(deliveries.map(delivery => {
+    const number = delivery.enrollment.studentNumber;
+    const account = number ? accountByNumber.get(number) : undefined;
+    const rawEmail = account
+      ? (account.emailVerifiedAt ? account.email : null)
+      : number ? directoryEmailByNumber.get(number) : null;
+    return [delivery.enrollmentId, rawEmail?.trim() || null] as const;
+  }));
+
+  return { subject, deliveries, emailByEnrollment };
+}
+
+export async function getVerifiedGradeEmailRecipients(input: Pick<NotificationInput, "subjectId" | "teacherId" | "schoolId">) {
+  const { subject, deliveries, emailByEnrollment } = await loadVerifiedGradeEmailContext(input);
+  const deliveryByEnrollment = new Map(deliveries.map(delivery => [delivery.enrollmentId, delivery]));
+  return {
+    configured: emailDeliveryConfigured(),
+    recipients: subject.enrollments.map(enrollment => {
+      const delivery = deliveryByEnrollment.get(enrollment.id);
+      return {
+        enrollmentId: enrollment.id,
+        studentName: enrollment.studentName,
+        studentNumber: enrollment.studentNumber,
+        status: delivery?.status ?? "PENDING",
+        sentAt: delivery?.sentAt?.toISOString() ?? null,
+        eligible: Boolean(emailByEnrollment.get(enrollment.id))
+      };
+    })
+  };
+}
+
+export async function emailVerifiedGradeNotifications(input: NotificationInput): Promise<NotifyResult> {
+  const { subject, deliveries: allDeliveries, emailByEnrollment } = await loadVerifiedGradeEmailContext(input);
+  const selectedIds = input.enrollmentIds ? new Set(input.enrollmentIds) : null;
+  const deliveries = selectedIds
+    ? allDeliveries.filter(delivery => selectedIds.has(delivery.enrollmentId))
+    : allDeliveries;
+
+  if (!emailDeliveryConfigured()) {
+    const pending = allDeliveries.filter(item => ["PENDING", "FAILED", "SENDING"].includes(item.status)).length;
+    return { sent: 0, skipped: 0, failed: 0, pending, failures: [], configured: false };
+  }
+
   const portalUrl = studentPortalUrl();
   let sent = 0;
   let skipped = 0;
@@ -77,8 +113,7 @@ export async function emailVerifiedGradeNotifications(input: {
   const failures: string[] = [];
   const staleBefore = new Date(Date.now() - 10 * 60 * 1000);
 
-  // Small bounded batches avoid serially holding the verification request open
-  // while also avoiding an unbounded SMTP connection burst.
+  // Small bounded batches avoid serially holding the request open or creating an SMTP burst.
   for (let offset = 0; offset < deliveries.length; offset += 5) {
     const batch = deliveries.slice(offset, offset + 5);
     await Promise.all(batch.map(async delivery => {
@@ -94,12 +129,7 @@ export async function emailVerifiedGradeNotifications(input: {
       });
       if (!claimed.count) return;
 
-      const number = delivery.enrollment.studentNumber;
-      const account = number ? accountByNumber.get(number) : undefined;
-      const rawEmail = account
-        ? (account.emailVerifiedAt ? account.email : null)
-        : number ? directoryEmailByNumber.get(number) : null;
-      const to = rawEmail?.trim();
+      const to = emailByEnrollment.get(delivery.enrollmentId)?.trim();
       if (!to) {
         await prisma.gradeVerificationEmailDelivery.update({
           where: { id: delivery.id },
@@ -135,18 +165,18 @@ export async function emailVerifiedGradeNotifications(input: {
           data: { status: "FAILED", lastError: "SMTP delivery failed. Retry is available." }
         });
         failed++;
-        failures.push(number || delivery.enrollment.studentName);
+        failures.push(delivery.enrollment.studentNumber || delivery.enrollment.studentName);
       }
     }));
   }
 
   const pending = await prisma.gradeVerificationEmailDelivery.count({
-    where: { subjectId: subject.id, verificationAt: subject.verifiedAt, status: { in: ["PENDING", "SENDING", "FAILED"] } }
+    where: { subjectId: subject.id, verificationAt: subject.verifiedAt!, status: { in: ["PENDING", "SENDING", "FAILED"] } }
   });
   await prisma.auditEvent.create({
     data: {
       actorId: input.actorId,
-      action: `grade verification email notices: sent ${sent}; skipped ${skipped}; failed ${failed}; pending ${pending}`,
+      action: `${selectedIds ? "manually selected " : ""}grade verification email notices: sent ${sent}; skipped ${skipped}; failed ${failed}; pending ${pending}`,
       entity: "subject",
       entityId: subject.id
     }
