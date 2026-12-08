@@ -51,7 +51,7 @@ async function loadVerifiedGradeEmailContext(input: Pick<NotificationInput, "sub
   });
 
   const deliveries = await prisma.gradeVerificationEmailDelivery.findMany({
-    where: { subjectId: subject.id, verificationAt: subject.verifiedAt },
+    where: { subjectId: subject.id, verificationAt: subject.verifiedAt! },
     include: { enrollment: { select: { studentName: true, studentNumber: true } } },
     orderBy: { createdAt: "asc" }
   });
@@ -177,7 +177,7 @@ export async function emailVerifiedGradeNotifications(input: NotificationInput):
   }
 
   const pending = await prisma.gradeVerificationEmailDelivery.count({
-    where: { subjectId: subject.id, verificationAt: subject.verifiedAt, status: { in: ["PENDING", "SENDING", "FAILED"] } }
+    where: { subjectId: subject.id, verificationAt: subject.verifiedAt!, status: { in: ["PENDING", "SENDING", "FAILED"] } }
   });
   await prisma.auditEvent.create({
     data: {
