@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
+import { portalAppUrl } from "@/lib/portal-links";
 
 export function createTenantInvitationToken() {
   const token = randomBytes(32).toString("hex");
@@ -9,7 +10,8 @@ export function tenantInvitationDigest(token: string) {
   return createHash("sha256").update(token).digest("hex");
 }
 
-export function tenantInvitationUrl(token: string, requestUrl: string) {
-  const origin = process.env.APP_URL || new URL(requestUrl).origin;
-  return new URL(`/register?invite=${encodeURIComponent(token)}`, origin).toString();
+export function tenantInvitationUrl(token: string, _requestUrl: string) {
+  const url = portalAppUrl("/register");
+  url.searchParams.set("invite", token);
+  return url.toString();
 }
