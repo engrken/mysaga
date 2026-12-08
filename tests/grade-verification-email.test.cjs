@@ -47,20 +47,20 @@ test("recipient selection requires a verified portal email and does not silently
 });
 
 test("teacher can select and unselect individual eligible recipients", () => {
-  assert.match(portal, /Select students to notify/);
-  assert.match(portal, /gradeEmailSelectedIds/);
-  assert.match(portal, /Select all eligible/);
-  assert.match(portal, /Unselect all/);
-  assert.match(portal, /Send to selected/);
-  assert.match(manualRoute, /enrollmentIds/);
-  assert.match(manualRoute, /One or more selected students are not enrolled in this class/);
-  assert.match(manualRoute, /export async function GET/);
-  assert.match(manualRoute, /pending: result\\.pending/);
+  assert.ok(portal.includes("Select students to notify"));
+  assert.ok(portal.includes("gradeEmailSelectedIds"));
+  assert.ok(portal.includes("Select all eligible"));
+  assert.ok(portal.includes("Unselect all"));
+  assert.ok(portal.includes("Send to selected"));
+  assert.ok(manualRoute.includes("enrollmentIds"));
+  assert.ok(manualRoute.includes("One or more selected students are not enrolled in this class."));
+  assert.ok(manualRoute.includes("export async function GET"));
+  assert.ok(manualRoute.includes("pending: result.pending"));
 });
 
 test("selected email sends are scoped to chosen current enrollments and preserve sent-notice deduplication", () => {
-  assert.match(helper, /selectedIds = input\\.enrollmentIds/);
-  assert.match(helper, /allDeliveries\\.filter\\(delivery => selectedIds\\.has\\(delivery\\.enrollmentId\\)\\)/);
-  assert.match(helper, /status: \\{ in: \\["PENDING", "FAILED", "SKIPPED"\\] \\}/);
-  assert.match(helper, /status: "SENT", sentAt: new Date\\(\\)/);
+  assert.ok(helper.includes("const selectedIds = input.enrollmentIds ? new Set(input.enrollmentIds) : null;"));
+  assert.ok(helper.includes("allDeliveries.filter(delivery => selectedIds.has(delivery.enrollmentId))"));
+  assert.ok(helper.includes('status: { in: ["PENDING", "FAILED", "SKIPPED"] }'));
+  assert.ok(helper.includes('data: { status: "SENT", sentAt: new Date(), lastError: null }'));
 });
