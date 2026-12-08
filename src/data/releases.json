@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.43.0-beta.1",
+    "date": "2026-12-08",
+    "kind": "feature",
+    "deploymentBuildId": null,
+    "changes": [
+      "Added teacher-controlled grade-verification email delivery: teachers can defer automatic notices and select eligible students for manual sending, with per-recipient delivery status and duplicate-send protection.",
+      "Standardized outgoing grade-verification, account-recovery, student-activation, and school-invitation email links on the canonical SAGA Portal domain."
+    ]
+  },
+  {
     "version": "0.42.0-beta.5",
     "date": "2026-12-06",
     "kind": "feature",
