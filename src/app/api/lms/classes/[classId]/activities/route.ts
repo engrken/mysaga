@@ -335,7 +335,7 @@ export async function GET(request: Request, context: { params: Promise<{ classId
       lessonProgressCount: activity.lesson?._count.progress ?? 0,
       lesson: activity.lesson ? {
         ...activity.lesson,
-        attachments: activity.lesson.attachments.map(file => ({
+        attachments: activity.lesson.attachments.filter(file => !file.fileKey?.startsWith("content-images/lms/")).map(file => ({
           ...file,
           fileSize: Number(file.fileSize)
         }))
