@@ -396,9 +396,16 @@ export async function POST(request: Request, context: { params: Promise<{ classI
     const verifiedAttachments = input.type === "LESSON"
       ? await verifyLessonAttachments(classId, teacher.id, teacher.schoolId, input.lesson!.attachments)
       : [];
-    const verifiedContentImages = input.type === "LESSON"
-      ? await verifyContentImageDrafts(classId, teacher.id, "LMS_LESSON", input.lesson!.contentImages)
-      : [];
+    let verifiedContentImages: Awaited<ReturnType<typeof verifyContentImageDrafts>> = [];
+    if (input.type === "LESSON") {
+      try {
+        verifiedContentImages = await verifyContentImageDrafts(
+          classId, teacher.id, "LMS_LESSON", input.lesson!.contentImages
+        );
+      } catch (cause) {
+        return error(cause instanceof Error ? cause.message : "One or more Content Canvas images could not be verified.", 422);
+      }
+    }
 
     const preparedQuestions = input.type === "QUIZ"
       ? input.quiz!.questions.map((question, index) =>
