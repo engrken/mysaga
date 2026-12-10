@@ -281,7 +281,13 @@ export function ActivityRichEditor({ value, onChange, disabled }: {
             </div>
 
             <div className={styles.toolbarGroup}>
-              {tool("Table", insertTable, !!editor?.isActive("contentTable"), "Insert editable table")}
+              <label className={styles.visuallyHidden} htmlFor={controlId + "-table-rows"}>Table rows</label>
+              <input id={controlId + "-table-rows"} className={styles.tableDimension} type="number" min="1" max="8" aria-label="Table rows"
+                value={tableRows} disabled={!editor || disabled} onChange={event => setTableRows(event.target.value)} />
+              <label className={styles.visuallyHidden} htmlFor={controlId + "-table-columns"}>Table columns</label>
+              <input id={controlId + "-table-columns"} className={styles.tableDimension} type="number" min="1" max="8" aria-label="Table columns"
+                value={tableColumns} disabled={!editor || disabled} onChange={event => setTableColumns(event.target.value)} />
+              {tool("Insert table", insertTable, !!editor?.isActive("contentTable"), "Insert editable table")}
               {tool("2 columns", insertColumns, !!editor?.isActive("contentColumns"), "Insert two-column layout")}
               {tool("Info", () => insertCallout("info"), !!editor?.isActive("contentCallout", { tone: "info" }), "Insert information callout")}
               {tool("Tip", () => insertCallout("tip"), !!editor?.isActive("contentCallout", { tone: "tip" }), "Insert tip callout")}
