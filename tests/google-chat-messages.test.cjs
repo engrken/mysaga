@@ -6,12 +6,18 @@ const test = require("node:test");
 const root = path.resolve(__dirname, "..");
 const read = relative => fs.readFileSync(path.join(root, relative), "utf8");
 
-test("the full chat.messages scope is requested instead of narrower read/create scopes", () => {
+test("teacher baseline separates message read, create and reactions from optional message management", () => {
   const source = read("src/lib/google-chat.ts");
   const scopes = source.match(/const GOOGLE_SCOPES = \[([\s\S]*?)\];/);
   assert.ok(scopes);
-  assert.match(scopes[1], /https:\/\/www\.googleapis\.com\/auth\/chat\.messages["']/);
-  assert.doesNotMatch(scopes[1], /chat\.messages\.readonly|chat\.messages\.create/);
+  assert.match(source, /CHAT_MESSAGES_READ_SCOPE = "https:\/\/www\.googleapis\.com\/auth\/chat\.messages\.readonly"/);
+  assert.match(source, /CHAT_MESSAGES_CREATE_SCOPE = "https:\/\/www\.googleapis\.com\/auth\/chat\.messages\.create"/);
+  assert.match(source, /CHAT_MESSAGES_REACTIONS_SCOPE = "https:\/\/www\.googleapis\.com\/auth\/chat\.messages\.reactions"/);
+  assert.match(source, /CHAT_MESSAGES_MANAGE_SCOPE = "https:\/\/www\.googleapis\.com\/auth\/chat\.messages"/);
+  assert.match(scopes[1], /CHAT_MESSAGES_READ_SCOPE/);
+  assert.match(scopes[1], /CHAT_MESSAGES_CREATE_SCOPE/);
+  assert.match(scopes[1], /CHAT_MESSAGES_REACTIONS_SCOPE/);
+  assert.doesNotMatch(scopes[1], /CHAT_MESSAGES_MANAGE_SCOPE/);
 });
 
 test("Google Chat message API is limited to the linked class Space and current school", () => {
@@ -23,7 +29,10 @@ test("Google Chat message API is limited to the linked class Space and current s
   assert.match(route, /googleChatSpace: \{ select: \{ spaceName: true/);
   assert.match(route, /messageBelongsToSpace/);
   assert.match(route, /resolved\.spaceName/);
-  assert.match(route, /CHAT_MESSAGES_SCOPE/);
+  assert.match(route, /CHAT_MESSAGES_READ_SCOPE/);
+  assert.match(route, /CHAT_MESSAGES_CREATE_SCOPE/);
+  assert.match(route, /CHAT_MESSAGES_REACTIONS_SCOPE/);
+  assert.match(route, /CHAT_MESSAGES_MANAGE_SCOPE/);
   assert.match(route, /state !== "JOINED"/);
   assert.match(route, /reconnectRequired: true/);
 });
@@ -58,12 +67,18 @@ test("Teachers and connected students can create text messages and manage only t
   assert.match(route, /studentConnectionRequired: true/);
   assert.match(route, /googleChatStudentAccessToken/);
   assert.match(route, /verifyOwnsMessage/);
-  assert.match(route, /canManageMessages: user\.role === "TEACHER" \|\| studentChatConnected/);
+  assert.match(route, /canManageMessages: user\.role === "TEACHER"[\s\S]*?teacherCanManageMessages[\s\S]*?studentChatConnected[\s\S]*?CHAT_MESSAGES_MANAGE_SCOPE/);
+  assert.match(route, /if \(!resolved\.canManageMessages\)/);
+  assert.match(route, /messageManagementPermissionRequired: true/);
+  assert.match(route, /canSendMessages: user\.role === "TEACHER" \? teacherCanSendMessages : studentChatConnected/);
   assert.match(component, /canSendMessages \? <form className="google-chat-composer"/);
   assert.match(component, /Connect Google Chat account/);
   assert.match(component, /disconnectStudentChat/);
   assert.match(component, /studentGoogleChat/);
   assert.match(component, /Google Chat connected/);
+  assert.match(component, /messageManagementPermissionRequired/);
+  assert.match(component, /Enable edit and delete for my own messages/);
+  assert.match(component, /manageMessages/);
   assert.match(component, /method: "DELETE"/);
   assert.ok(component.includes("message.text && <button type=\"button\""));
   assert.ok(component.includes("deleteMessage(message)"));
@@ -185,7 +200,10 @@ test("OAuth, Privacy, Terms, and reviewer instructions describe the same message
   const guide = read("docs/google-chat-oauth-reviewer-guide.md");
   const controls = read("src/components/GoogleChatControls.tsx");
   for (const value of [source, privacy, terms, guide, controls]) {
-    assert.ok(value.includes("chat.messages"), "Every disclosure must name the full messages scope.");
+    assert.ok(value.includes("chat.messages.readonly"), "Every disclosure must name read-only messages access.");
+    assert.ok(value.includes("chat.messages.create"), "Every disclosure must name message creation.");
+    assert.ok(value.includes("chat.messages.reactions"), "Every disclosure must name reaction access.");
+    assert.ok(value.includes("chat.messages"), "Every disclosure must explain the optional message-management scope.");
   }
   assert.match(privacy, /active, joined member/);
   assert.match(privacy, /transiently/);
@@ -194,7 +212,7 @@ test("OAuth, Privacy, Terms, and reviewer instructions describe the same message
   assert.match(terms, /has joined that Space/);
   assert.match(terms, /reply within an existing Google Chat message thread/);
   assert.match(terms, /cannot be\s+converted/);
-  assert.match(guide, /message read, text send, edit, delete/);
+  assert.match(guide, /message read, text send, threaded reply, edit\/delete/);
   assert.match(guide, /nested thread panel/);
   assert.match(controls, /card payloads/);
 });
