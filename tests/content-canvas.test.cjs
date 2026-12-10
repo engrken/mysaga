@@ -56,7 +56,7 @@ test("LMS content continues through the server-side HTML sanitizer before studen
   assert.match(sanitizer, /noopener noreferrer/);
   assert.match(lessonApi, /sanitizeLessonHtml\(activity\.lesson\.content\)/);
   assert.match(activityApi, /sanitizeLessonHtml\(page\.content\)/);
-  assert.match(teacherApi, /sanitizeLessonHtml\(input\.instructions\)/);
+  assert.match(teacherApi, /sanitizeLessonHtml\(normalizedInstructions\)/);
 });
 
 test("Content Canvas exposes structured image, table, callout, and column nodes", () => {
@@ -156,7 +156,7 @@ test("Content Canvas images persist separately from ordinary attachments and rem
   assert.match(studentLegacy, /file\.fileKey\?\.startsWith\("content-images\/activity\/"\)/);
   assert.match(lessonApi, /contentImageIds\.length > 40/);
   assert.match(legacyApi, /contentImageIds\.length > 40/);
-  assert.match(read("src/app/privacy/page.tsx"), /up to 5 MB per[\s\S]*inline images/);
+  assert.match(read("src/app/privacy/page.tsx"), /up to 5 MB per[\s\S]*inline images/i);
   assert.match(read("src/app/terms/page.tsx"), /up to 5 MB per image/);
   assert.match(read("docs/cloudflare-r2-setup.md"), /Content Canvas inline images[\s\S]*5 MB each/);
   assert.doesNotMatch(studio, /sandbox="allow-scripts/);
