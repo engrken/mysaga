@@ -623,9 +623,9 @@ export async function POST(request: Request, context: { params: Promise<{ classI
             fileType: file.fileType, fileSize: file.fileSize
           })),
           ...usedContentImages.filter(file => !existingImageIds.has(file.id)).map(file => ({
-            id: file.id, lessonId: savedLesson.id, fileName: file.name, fileKey: file.fileKey,
+            id: file.id, lessonId: savedLesson.id, fileName: file.fileName, fileKey: file.fileKey,
             fileUrl: null, driveFileId: null, storageProvider: "CLOUDFLARE_R2" as const,
-            fileType: file.fileType, fileSize: BigInt(file.sizeBytes)
+            fileType: file.fileType, fileSize: file.fileSize
           }))
         ];
         const retainedR2Keys = new Set(verifiedAttachments
