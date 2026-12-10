@@ -116,6 +116,8 @@ export function ActivityRichEditor({ value, onChange, disabled, imageUpload }: {
   const [imageError, setImageError] = useState("");
   const [uploadingImages, setUploadingImages] = useState(false);
   const [imageDragActive, setImageDragActive] = useState(false);
+  const imageUploadRef = useRef(imageUpload);
+  imageUploadRef.current = imageUpload;
   const [tableRows, setTableRows] = useState("3");
   const [tableColumns, setTableColumns] = useState("3");
 
@@ -139,16 +141,17 @@ export function ActivityRichEditor({ value, onChange, disabled, imageUpload }: {
   const notifyContentChange = (html: string) => {
     setSourceState({ value, html });
     onChange(html);
-    if (!imageUpload) return;
+    const uploadContext = imageUploadRef.current;
+    if (!uploadContext) return;
     const usedIds = new Set(extractContentImageIds(html));
-    const removed = imageUpload.pendingImages.filter(image => !usedIds.has(image.id));
+    const removed = uploadContext.pendingImages.filter(image => !usedIds.has(image.id));
     if (removed.length) {
-      const retained = imageUpload.pendingImages.filter(image => usedIds.has(image.id));
-      imageUpload.onPendingImagesChange(retained);
+      const retained = uploadContext.pendingImages.filter(image => usedIds.has(image.id));
+      uploadContext.onPendingImagesChange(retained);
       for (const image of removed) {
-        void fetch("/api/lms/classes/" + encodeURIComponent(imageUpload.classId) + "/content-images", {
+        void fetch("/api/lms/classes/" + encodeURIComponent(uploadContext.classId) + "/content-images", {
           method: "DELETE", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ id: image.id, purpose: imageUpload.purpose }), cache: "no-store"
+          body: JSON.stringify({ id: image.id, purpose: uploadContext.purpose }), cache: "no-store"
         }).catch(() => undefined);
       }
     }
@@ -193,7 +196,7 @@ export function ActivityRichEditor({ value, onChange, disabled, imageUpload }: {
 
   const previewDocument = useMemo(() => {
     const policy = "default-src 'none'; img-src 'self' https: data:; media-src https:; style-src 'unsafe-inline'; font-src https: data:; object-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'; navigate-to 'none'";
-    const stylesText = "html{color-scheme:light}body{margin:0;padding:20px;font:16px/1.7 system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;color:#243247;overflow-wrap:anywhere}h1,h2,h3,h4{line-height:1.3;margin:1.2em 0 .55em}p{margin:0 0 .85em}img,video{max-width:100%;height:auto}table{max-width:100%;border-collapse:collapse}th,td{padding:7px 9px;border:1px solid #d9e1ec}blockquote{margin:1em 0;padding:.25em 1em;border-left:3px solid #3567cc;color:#52637a}pre{padding:12px;overflow:auto;border-radius:8px;background:#f2f5fa}code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}a{color:#2457c5;text-underline-offset:2px}hr{border:0;border-top:1px solid #dbe2eb;margin:1.3em 0}.saga-content-image{display:block;max-width:100%;height:auto;margin:1rem auto}.saga-content-callout{margin:1rem 0;padding:1rem 1.15rem;border:1px solid #cbd8ee;border-left:4px solid #3567cc;border-radius:10px;background:#f3f7ff}.saga-callout-tip{border-color:#b7dfc7;border-left-color:#218653;background:#f2fbf6}.saga-callout-warning{border-color:#f0d39c;border-left-color:#b7791f;background:#fff9ec}.saga-content-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:1rem 0}.saga-content-column{min-width:0;padding:12px;border:1px solid #dbe3ed;border-radius:10px}.saga-content-table-wrap{max-width:100%;overflow-x:auto;margin:1rem 0}.saga-content-table{width:100%;border-collapse:collapse}.saga-content-table th,.saga-content-table td{padding:8px 10px;border:1px solid #d6deea;vertical-align:top}.saga-content-table th{background:#f1f5fb;font-weight:700}@media(max-width:620px){.saga-content-columns{grid-template-columns:1fr}}";
+    const stylesText = "html{color-scheme:light}body{margin:0;padding:20px;font:16px/1.7 system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;color:#243247;overflow-wrap:anywhere}h1,h2,h3,h4{line-height:1.3;margin:1.2em 0 .55em}p{margin:0 0 .85em}img,video{max-width:100%;height:auto}table{max-width:100%;border-collapse:collapse}th,td{padding:7px 9px;border:1px solid #d9e1ec}blockquote{margin:1em 0;padding:.25em 1em;border-left:3px solid #3567cc;color:#52637a}pre{padding:12px;overflow:auto;border-radius:8px;background:#f2f5fa}code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}a{color:#2457c5;text-underline-offset:2px}hr{border:0;border-top:1px solid #dbe2eb;margin:1.3em 0}.saga-content-image{display:block;max-width:100%;height:auto;margin:1rem auto}.saga-content-image[data-width="25%"]{width:25%}.saga-content-image[data-width="50%"]{width:50%}.saga-content-image[data-width="75%"]{width:75%}.saga-content-image[data-width="100%"]{width:100%}.saga-content-image[data-align="left"]{margin-left:0;margin-right:auto}.saga-content-image[data-align="right"]{margin-left:auto;margin-right:0}.saga-content-callout{margin:1rem 0;padding:1rem 1.15rem;border:1px solid #cbd8ee;border-left:4px solid #3567cc;border-radius:10px;background:#f3f7ff}.saga-callout-tip{border-color:#b7dfc7;border-left-color:#218653;background:#f2fbf6}.saga-callout-warning{border-color:#f0d39c;border-left-color:#b7791f;background:#fff9ec}.saga-content-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:1rem 0}.saga-content-column{min-width:0;padding:12px;border:1px solid #dbe3ed;border-radius:10px}.saga-content-table-wrap{max-width:100%;overflow-x:auto;margin:1rem 0}.saga-content-table{width:100%;border-collapse:collapse}.saga-content-table th,.saga-content-table td{padding:8px 10px;border:1px solid #d6deea;vertical-align:top}.saga-content-table th{background:#f1f5fb;font-weight:700}@media(max-width:620px){.saga-content-columns{grid-template-columns:1fr}}";
     return "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta http-equiv=\"Content-Security-Policy\" content=\"" +
       policy + "\"><meta name=\"referrer\" content=\"no-referrer\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><style>" +
       stylesText + "</style></head><body>" + sourceHtml + "</body></html>";
