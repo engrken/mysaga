@@ -12,13 +12,26 @@ export const dynamic = "force-dynamic";
 const reply = (message: string, status: number) =>
   NextResponse.json({ error: message }, { status, headers: activityHeaders });
 
-export async function GET(_request: Request, context: { params: Promise<{ id: string }> }) {
+function previewContentType(fileName: string) {
+  const extension = fileName.split(".").pop()?.toLowerCase();
+  if (extension === "pdf") return "application/pdf";
+  if (extension === "docx") return "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+  return "";
+}
+
+function inlineDisposition(fileName: string) {
+  const safeName = sanitizeR2FileName(fileName);
+  return "inline; filename=\"" + safeName + "\"; filename*=UTF-8''" + encodeURIComponent(fileName);
+}
+
+export async function GET(request: Request, context: { params: Promise<{ id: string }> }) {
   const user = await getSession();
   if (!user || (user.role !== "TEACHER" && user.role !== "STUDENT")) {
     return reply("Sign in to access this lesson attachment.", 401);
   }
   const { id } = await context.params;
   if (!id || id.length > 128) return reply("File not found.", 404);
+  const inline = new URL(request.url).searchParams.get("inline") === "1";
 
   const attachment = await prisma.lmsLessonAttachment.findFirst({
     where: {
@@ -27,18 +40,20 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
       fileKey: { not: null },
       lesson: {
         activity: {
-          isPublished: true,
           type: "LESSON",
-          OR: [{ availableAt: null }, { availableAt: { lte: new Date() } }],
-          module: {
+          ...(user.role === "STUDENT" ? {
             isPublished: true,
-            subject: {
-              schoolId: user.schoolId,
-              ...(user.role === "TEACHER" ? { teacherId: user.id } : {
+            OR: [{ availableAt: null }, { availableAt: { lte: new Date() } }],
+            module: {
+              isPublished: true,
+              subject: {
+                schoolId: user.schoolId,
                 enrollments: { some: { OR: activityEnrollmentIdentity(user) } }
-              })
+              }
             }
-          }
+          } : {
+            module: { subject: { schoolId: user.schoolId, teacherId: user.id } }
+          })
         }
       }
     },
@@ -63,7 +78,7 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
       }
     }
   });
-  if (!attachment?.fileKey || attachment.fileKey.includes("..") || attachment.fileKey.includes("\\")) {
+  if (!attachment?.fileKey || attachment.fileKey.includes("..") || attachment.fileKey.includes("\\\\")) {
     return reply("File not found.", 404);
   }
   if (user.role === "TEACHER" && attachment.lesson.activity.module.subject.teacherId !== user.id) {
@@ -76,10 +91,32 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
       where: { studentId_lessonId: { studentId: user.id, lessonId: prerequisiteId } },
       select: { isCompleted: true }
     });
-    if (!progress?.isCompleted) return reply("Complete the prerequisite lesson before downloading this file.", 403);
+    if (!progress?.isCompleted) return reply("Complete the prerequisite lesson before viewing or downloading this file.", 403);
   }
 
   try {
+    if (inline) {
+      const contentType = previewContentType(attachment.fileName);
+      if (!contentType) return reply("Inline preview is supported for PDF and DOCX files only.", 415);
+      const object = await getR2Client().send(new GetObjectCommand({
+        Bucket: getR2BucketName(),
+        Key: attachment.fileKey
+      }));
+      if (!object.Body) return reply("The document is temporarily unavailable.", 503);
+      const bytes = await object.Body.transformToByteArray();
+      return new Response(bytes, {
+        status: 200,
+        headers: {
+          "Content-Type": contentType,
+          "Content-Disposition": inlineDisposition(attachment.fileName),
+          "Cache-Control": "private, no-store",
+          "X-Content-Type-Options": "nosniff",
+          "Referrer-Policy": "no-referrer",
+          "Cross-Origin-Resource-Policy": "same-origin",
+          "Content-Security-Policy": "frame-ancestors 'self'"
+        }
+      });
+    }
     const command = new GetObjectCommand({
       Bucket: getR2BucketName(),
       Key: attachment.fileKey,
@@ -93,7 +130,7 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
       headers: { "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer" }
     });
   } catch (cause) {
-    console.error("Authorized LMS lesson attachment download could not be signed:", cause);
+    console.error("Authorized LMS lesson attachment retrieval could not be completed:", cause);
     return reply("The file is temporarily unavailable. Please try again.", 503);
   }
 }
