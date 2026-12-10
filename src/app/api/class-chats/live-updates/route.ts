@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getSession } from "@/lib/auth";
 import { checkAuthThrottle } from "@/lib/rate-limit";
-import { googleChatAccessToken, googleChatRequest } from "@/lib/google-chat";
+import { CHAT_MESSAGES_MANAGE_SCOPE, CHAT_MESSAGES_READ_SCOPE, googleChatAccessToken, googleChatRequest } from "@/lib/google-chat";
 import { prisma } from "@/lib/prisma";
 
 export const runtime = "nodejs";
@@ -10,7 +10,8 @@ export const dynamic = "force-dynamic";
 
 const headers = { "Cache-Control": "private, no-store" };
 const reply = (body: unknown, status = 200) => NextResponse.json(body, { status, headers });
-const CHAT_MESSAGES_SCOPE = "https://www.googleapis.com/auth/chat.messages";
+const hasMessageReadScope = (scopes: Set<string>) =>
+  scopes.has(CHAT_MESSAGES_READ_SCOPE) || scopes.has(CHAT_MESSAGES_MANAGE_SCOPE);
 
 const bodySchema = z.object({
   subjectIds: z.array(z.string().trim().min(1).max(128)).min(1).max(50),
@@ -173,7 +174,7 @@ export async function POST(request: Request) {
     if (!connection) {
       return { subjectId: subject.id, events: [], checkedAt, error: "The class teacher has not connected Google Chat." };
     }
-    if (!new Set(connection.scopes.split(/\s+/).filter(Boolean)).has(CHAT_MESSAGES_SCOPE)) {
+    if (!hasMessageReadScope(new Set(connection.scopes.split(/\s+/).filter(Boolean)))) {
       return { subjectId: subject.id, events: [], checkedAt, error: "The class teacher must reconnect Google Chat to approve message access." };
     }
 
