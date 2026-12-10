@@ -43,7 +43,9 @@ export function ActivityRichEditor({ value, onChange, disabled }: {
 }) {
   const controlId = useId().replace(/:/g, "");
   const [mode, setMode] = useState<CanvasMode>("write");
-  const [sourceHtml, setSourceHtml] = useState(initialHtml(value));
+  const [sourceState, setSourceState] = useState(() => ({ value, html: initialHtml(value) }));
+  if (sourceState.value !== value) setSourceState({ value, html: initialHtml(value) });
+  const sourceHtml = sourceState.html;
   const [linkHref, setLinkHref] = useState("");
   const [linkError, setLinkError] = useState("");
 
@@ -64,7 +66,7 @@ export function ActivityRichEditor({ value, onChange, disabled }: {
     immediatelyRender: false,
     onUpdate: ({ editor: current }) => {
       const html = current.getHTML();
-      setSourceHtml(html);
+      setSourceState({ value, html });
       onChange(html);
     }
   });
@@ -74,7 +76,7 @@ export function ActivityRichEditor({ value, onChange, disabled }: {
     if (editor && editor.getHTML() !== next) {
       editor.commands.setContent(next, { emitUpdate: false });
     }
-    setSourceHtml(next);
+
   }, [editor, value]);
 
   useEffect(() => {
@@ -96,7 +98,7 @@ export function ActivityRichEditor({ value, onChange, disabled }: {
   const changeMode = (next: CanvasMode) => {
     if (mode === "write" && editor) {
       const html = editor.getHTML();
-      setSourceHtml(html);
+      setSourceState({ value, html });
       onChange(html);
     } else if (mode === "html" && next === "write" && editor) {
       editor.commands.setContent(initialHtml(sourceHtml), { emitUpdate: false });
@@ -241,7 +243,7 @@ export function ActivityRichEditor({ value, onChange, disabled }: {
             autoComplete="off"
             aria-label="HTML source editor"
             onChange={event => {
-              setSourceHtml(event.target.value);
+              setSourceState({ value, html: event.target.value });
               onChange(event.target.value);
             }}
           />
