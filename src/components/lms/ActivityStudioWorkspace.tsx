@@ -7,6 +7,7 @@ import styles from "./lms-workspace.module.css";
 import { LessonAttachmentUploader } from "./LessonEditorWorkspace";
 import { DocumentAttachmentViewer, safeExternalAttachmentUrl } from "./DocumentAttachmentViewer";
 import type { LessonAttachment } from "@/lib/lms-workspace";
+import type { ContentImageDraft } from "@/lib/content-images";
 
 export type ActivityStudioDraft = {
   title: string;
@@ -31,7 +32,7 @@ export type ActivityStudioProps = {
   publishDisabled?: boolean;
   onChange: (patch: Partial<ActivityStudioDraft>) => void;
   onClose: () => void;
-  onSave: (draft: ActivityStudioDraft, publish: boolean) => Promise<void>;
+  onSave: (draft: ActivityStudioDraft, publish: boolean, contentImages: ContentImageDraft[]) => Promise<void>;
 };
 
 type Props = ActivityStudioProps & { kind: "ASSIGNMENT" | "RESOURCE" };
@@ -51,6 +52,7 @@ export function ActivityStudioWorkspace({
 }: Props) {
   const [preview, setPreview] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [contentImages, setContentImages] = useState<ContentImageDraft[]>([]);
   const [dialog, setDialog] = useState<{ variant: "success" | "error"; title: string; message: string } | null>(null);
   const isAssignment = kind === "ASSIGNMENT";
   const label = isAssignment ? "ASSIGNMENT" : "RESOURCE";
@@ -110,7 +112,8 @@ export function ActivityStudioWorkspace({
     setSaving(true);
     setDialog(null);
     try {
-      await onSave(draft, publish);
+      await onSave(draft, publish, contentImages);
+      setContentImages([]);
       setDialog({
         variant: "success",
         title: publish ? `${isAssignment ? "Assignment" : "Resource"} published` : `${isAssignment ? "Assignment" : "Resource"} draft saved`,
@@ -124,6 +127,18 @@ export function ActivityStudioWorkspace({
     } finally {
       setSaving(false);
     }
+  }
+
+  async function closeStudio() {
+    if (contentImages.length) {
+      await Promise.allSettled(contentImages.map(image => fetch(
+        "/api/lms/classes/" + encodeURIComponent(subjectId) + "/content-images",
+        { method: "DELETE", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id: image.id, purpose: "CLASS_ACTIVITY" }), cache: "no-store" }
+      )));
+      setContentImages([]);
+    }
+    onClose();
   }
 
   if (preview) {
@@ -161,7 +176,7 @@ export function ActivityStudioWorkspace({
             <small className="text-secondary d-block">{isAssignment ? "Collect and assess student submissions." : "Share a reading, reference, or downloadable course material."}</small>
           </div>
           <div className="d-flex flex-wrap gap-2">
-            <button type="button" className="btn btn-outline-secondary btn-sm" onClick={onClose} disabled={saving}>Close editor</button>
+            <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => void closeStudio()} disabled={saving}>Close editor</button>
             <button type="button" className="btn btn-outline-primary btn-sm" onClick={() => setPreview(true)} disabled={saving}>Preview student view →</button>
             <button type="button" className="btn btn-outline-primary btn-sm" onClick={() => void save(false)} disabled={saving || disabled}>Save draft</button>
             <button type="button" className="btn btn-primary btn-sm" onClick={() => void save(true)} disabled={saving || disabled || publishDisabled}>
@@ -173,7 +188,8 @@ export function ActivityStudioWorkspace({
         <div className="lms-studio-grid">
           <section className="lms-studio-card d-grid gap-3">
             <div><p className="lms-eyebrow mb-1">CONTENT CANVAS</p><h2 className="h6 mb-0">{isAssignment ? "Assignment instructions" : "Resource description"}</h2></div>
-            <ActivityRichEditor value={draft.instructions} onChange={instructions => onChange({ instructions })} disabled={saving || disabled} />
+            <ActivityRichEditor value={draft.instructions} onChange={instructions => onChange({ instructions })} disabled={saving || disabled}
+              imageUpload={{ classId: subjectId, purpose: "CLASS_ACTIVITY", pendingImages: contentImages, onPendingImagesChange: setContentImages }} />
             <label className="form-label small fw-semibold mb-0">Learning material link (optional)
               <input type="url" className="form-control" maxLength={2048} value={draft.materialUrl}
                 placeholder="https://drive.google.com/..." onChange={event => onChange({ materialUrl: event.target.value })} disabled={saving || disabled} />
