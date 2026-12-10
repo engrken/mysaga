@@ -7,7 +7,7 @@ import { renderDocxPreview } from "@/lib/docx-preview";
 const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 const PPTX_MIME = "application/vnd.openxmlformats-officedocument.presentationml.presentation";
 const MAX_PPTX_PREVIEW_BYTES = 40 * 1024 * 1024;
-const MAX_PPTX_UNCOMPRESSED_BYTES = 512 * 1024 * 1024;
+const MAX_PPTX_UNCOMPRESSED_BYTES = 192 * 1024 * 1024;
 const MAX_PPTX_ENTRIES = 10000;
 
 type PptxRendererInstance = import("pptx-browser").PptxRenderer;
@@ -45,7 +45,7 @@ function drivePreviewUrl(value: string) {
   }
 }
 
-function validatePptxArchive(buffer: ArrayBuffer) {
+async function validatePptxArchive(buffer: ArrayBuffer) {
   const bytes = new Uint8Array(buffer);
   const view = new DataView(buffer);
   const minimum = Math.max(0, bytes.length - 65557);
@@ -69,29 +69,84 @@ function validatePptxArchive(buffer: ArrayBuffer) {
     throw new Error("This presentation uses an unsupported or invalid archive format.");
   }
   if (entryCount < 1 || entryCount > MAX_PPTX_ENTRIES ||
-      centralOffset + centralSize > bytes.length) {
+      centralOffset + centralSize > endRecord || centralOffset + centralSize > bytes.length) {
     throw new Error("This presentation contains too many or invalid file entries.");
   }
 
   let cursor = centralOffset;
   let uncompressedTotal = 0;
   for (let index = 0; index < entryCount; index++) {
-    if (cursor + 46 > bytes.length || view.getUint32(cursor, true) !== 0x02014b50) {
+    if (cursor + 46 > centralOffset + centralSize || view.getUint32(cursor, true) !== 0x02014b50) {
       throw new Error("This presentation contains an invalid file entry.");
     }
+    const flags = view.getUint16(cursor + 8, true);
+    const method = view.getUint16(cursor + 10, true);
+    const compressedSize = view.getUint32(cursor + 20, true);
     const uncompressedSize = view.getUint32(cursor + 24, true);
     const nameLength = view.getUint16(cursor + 28, true);
     const extraLength = view.getUint16(cursor + 30, true);
     const entryCommentLength = view.getUint16(cursor + 32, true);
+    const localOffset = view.getUint32(cursor + 42, true);
     const next = cursor + 46 + nameLength + extraLength + entryCommentLength;
-    if (next > centralOffset + centralSize || uncompressedSize === 0xffffffff) {
+
+    if (next > centralOffset + centralSize ||
+        compressedSize === 0xffffffff || uncompressedSize === 0xffffffff ||
+        localOffset === 0xffffffff || (flags & 1) !== 0 ||
+        (method !== 0 && method !== 8)) {
       throw new Error("This presentation contains an unsupported or invalid file entry.");
     }
+
     uncompressedTotal += uncompressedSize;
     if (uncompressedTotal > MAX_PPTX_UNCOMPRESSED_BYTES) {
       throw new Error("This presentation expands beyond the safe preview limit. Download it to view in PowerPoint.");
     }
+
+    if (localOffset + 30 > centralOffset || view.getUint32(localOffset, true) !== 0x04034b50) {
+      throw new Error("This presentation contains an invalid local file entry.");
+    }
+    const localNameLength = view.getUint16(localOffset + 26, true);
+    const localExtraLength = view.getUint16(localOffset + 28, true);
+    const dataStart = localOffset + 30 + localNameLength + localExtraLength;
+    const dataEnd = dataStart + compressedSize;
+    if (dataEnd > centralOffset || dataEnd > bytes.length) {
+      throw new Error("This presentation contains an invalid compressed file entry.");
+    }
+
+    const compressed = bytes.subarray(dataStart, dataEnd);
+    if (method === 0) {
+      if (compressedSize !== uncompressedSize) {
+        throw new Error("This presentation contains an inconsistent file entry.");
+      }
+    } else {
+      if (typeof DecompressionStream === "undefined") {
+        throw new Error("This browser does not support the PowerPoint preview. Download the file to view it.");
+      }
+      let actualSize = 0;
+      try {
+        const stream = new Blob([compressed]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+        const reader = stream.getReader();
+        while (true) {
+          const chunk = await reader.read();
+          if (chunk.done) break;
+          actualSize += chunk.value.byteLength;
+          if (actualSize > uncompressedSize ||
+              uncompressedTotal - uncompressedSize + actualSize > MAX_PPTX_UNCOMPRESSED_BYTES) {
+            await reader.cancel();
+            throw new Error("This presentation expands beyond the safe preview limit. Download it to view in PowerPoint.");
+          }
+        }
+      } catch (cause) {
+        if (cause instanceof Error && cause.message.includes("safe preview limit")) throw cause;
+        throw new Error("This presentation contains a damaged or unsupported compressed file entry.");
+      }
+      if (actualSize !== uncompressedSize) {
+        throw new Error("This presentation contains an inconsistent file entry.");
+      }
+    }
     cursor = next;
+  }
+  if (cursor !== centralOffset + centralSize) {
+    throw new Error("This presentation contains an invalid file directory.");
   }
 }
 
@@ -177,7 +232,7 @@ export function DocumentAttachmentViewer({ file, compact = false }: {
         if (buffer.byteLength > MAX_PPTX_PREVIEW_BYTES) {
           throw new Error("This presentation is larger than the 40 MB inline-preview limit. Download it to view in PowerPoint.");
         }
-        validatePptxArchive(buffer);
+        await validatePptxArchive(buffer);
         setPptxLoadingMessage("Loading the presentation renderer…");
         const { PptxRenderer } = await import("pptx-browser");
         if (cancelled) return;
