@@ -11,7 +11,8 @@ test("Content Canvas offers rich writing, HTML source, and browser preview modes
   assert.match(editor, /role="tablist"/);
   assert.match(editor, /HTML source editor/);
   assert.match(editor, /srcDoc=\{previewDocument\}/);
-  assert.match(editor, /sandbox=""/);
+  assert.match(editor, /sandbox="allow-same-origin"/);
+  assert.doesNotMatch(editor, /sandbox="[^"]*allow-scripts/);
   assert.match(editor, /toggleBold\(\)/);
   assert.match(editor, /toggleBulletList\(\)/);
   assert.match(editor, /toggleOrderedList\(\)/);
