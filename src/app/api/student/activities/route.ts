@@ -100,7 +100,7 @@ export async function GET(request: Request) {
     }));
     return {
       ...row, subject,
-      attachments: attachments.map(file => ({
+      attachments: attachments.filter(file => !file.fileKey?.startsWith("content-images/activity/")).map(file => ({
         id: file.id,
         name: file.fileName,
         url: file.storageProvider === "CLOUDFLARE_R2"
