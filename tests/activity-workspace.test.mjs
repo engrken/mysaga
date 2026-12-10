@@ -96,6 +96,8 @@ test("course modules can be renamed while retaining teacher, tenant, and grade-s
   assert.ok(workspace.includes('/modules`'));
   assert.ok(workspace.includes('method: "PATCH"'));
   assert.ok(workspace.includes("saveLmsModuleTitle"));
+  assert.ok(workspace.includes('topic: kind === "QUIZ" || kind === "LESSON"'));
+  assert.ok(workspace.includes('lmsModules[0]?.title ?? "Course materials"'));
   assert.ok(lmsModuleApi.includes('requireRole("TEACHER")'));
   assert.ok(lmsModuleApi.includes("teacher.isDemo"));
   assert.ok(lmsModuleApi.includes('assertActivitiesWritable("teacher")'));
