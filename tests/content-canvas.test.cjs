@@ -1,22 +1,33 @@
-import test from "node:test";
-import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
 
-const read = path => readFileSync(new URL("../" + path, import.meta.url), "utf8");
+const read = file => fs.readFileSync(path.join(__dirname, "..", file), "utf8");
 
-test("Content Canvas provides rich writing, HTML source, and rendered preview modes", () => {
+test("Content Canvas offers rich writing, HTML source, and browser preview modes", () => {
   const editor = read("src/components/ActivityRichEditor.tsx");
   assert.match(editor, /type CanvasMode = "write" \| "html" \| "preview"/);
   assert.match(editor, /role="tablist"/);
   assert.match(editor, /HTML source editor/);
-  assert.match(editor, /EditorContent editor=\{previewEditor\}/);
+  assert.match(editor, /srcDoc=\{previewDocument\}/);
+  assert.match(editor, /sandbox=""/);
   assert.match(editor, /toggleBold\(\)/);
   assert.match(editor, /toggleBulletList\(\)/);
   assert.match(editor, /toggleOrderedList\(\)/);
   assert.match(editor, /toggleBlockquote\(\)/);
   assert.match(editor, /setHorizontalRule\(\)/);
-  assert.match(editor, /safeLink/);
+  assert.match(editor, /setLink\(\{ href \}\)/);
   assert.doesNotMatch(editor, /dangerouslySetInnerHTML/);
+});
+
+test("HTML preview applies a restrictive Content Security Policy", () => {
+  const editor = read("src/components/ActivityRichEditor.tsx");
+  assert.match(editor, /default-src 'none'/);
+  assert.match(editor, /object-src 'none'/);
+  assert.match(editor, /frame-src 'none'/);
+  assert.match(editor, /form-action 'none'/);
+  assert.match(editor, /navigate-to 'none'/);
 });
 
 test("Content Canvas source links are restricted to safe protocols", () => {
