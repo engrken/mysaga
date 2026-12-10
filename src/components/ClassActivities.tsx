@@ -521,7 +521,13 @@ export function TeacherActivities({
       attemptsAllowed: String(activity.attemptsAllowed ?? 1), gradingMethod: activity.gradingMethod ?? "HIGHEST",
       releaseGrade: activity.releaseGrade ?? true, releaseAnswers: activity.releaseAnswers ?? false,
       lessonPages: activity.lessonPages?.length ? activity.lessonPages : baseDraft.lessonPages
-    } : { ...baseDraft, kind });
+    } : {
+      ...baseDraft,
+      kind,
+      topic: kind === "QUIZ" || kind === "LESSON"
+        ? lmsModules[0]?.title ?? "Course materials"
+        : baseDraft.topic
+    });
     setFormOpen(true);
   }
 
