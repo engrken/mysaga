@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.43.0-beta.3",
+    "date": "2026-12-10",
+    "kind": "feature",
+    "deploymentBuildId": null,
+    "changes": [
+      "Added in-page PDF previews and private, browser-rendered DOCX previews for LMS lessons and Assignment/Resource materials.",
+      "Standardized teacher and student access to lesson links and uploaded files while retaining publication, class enrollment, prerequisite, and tenant authorization checks."
+    ]
+  },
+  {
     "version": "0.43.0-beta.2",
     "date": "2026-12-10",
     "kind": "fix",

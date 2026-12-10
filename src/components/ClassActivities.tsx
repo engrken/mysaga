@@ -8,6 +8,7 @@ import { ActivityRichEditor } from "@/components/ActivityRichEditor";
 import { AddActivityModal } from "@/components/lms/AddActivityModal";
 import { QuizBuilderWorkspace } from "@/components/lms/QuizBuilderWorkspace";
 import { LessonEditorWorkspace } from "@/components/lms/LessonEditorWorkspace";
+import { DocumentAttachmentViewer, safeExternalAttachmentUrl } from "@/components/lms/DocumentAttachmentViewer";
 import { AssignmentEditorWorkspace } from "@/components/lms/AssignmentEditorWorkspace";
 import { ResourceEditorWorkspace } from "@/components/lms/ResourceEditorWorkspace";
 import { ActivityListItem } from "@/components/lms/ActivityListItem";
@@ -295,7 +296,9 @@ function persistedLessonDocument(activity: LmsPersistedActivity): LessonDocument
     attachments: lesson.attachments.map(file => ({
       id: file.id,
       name: file.fileName,
-      url: file.storageProvider === "GOOGLE_DRIVE" ? file.fileUrl ?? "" : "",
+      url: file.storageProvider === "CLOUDFLARE_R2"
+        ? "/api/lms/lesson-attachments/" + encodeURIComponent(file.id) + "/download"
+        : file.fileUrl ?? "",
       fileKey: file.fileKey,
       storageProvider: file.storageProvider,
       fileType: file.fileType,
@@ -2123,11 +2126,8 @@ export function StudentActivities({ readOnly, subjectId, academicYear, term }: {
       {active.dueAt && <p className="small text-secondary">Deadline: {formatDate(active.dueAt)} Manila time
         {deadlinePassed && active.kind === "ASSIGNMENT" && active.status === "OPEN" ? " · Late submissions remain open until the teacher closes submissions." : ""}</p>}
       {active.instructions && <div className="lesson-content" dangerouslySetInnerHTML={{ __html: active.instructions }} />}
-      {active.materialUrl && <p><a href={active.materialUrl} target="_blank" rel="noreferrer">Open learning material</a></p>}
-      {active.attachments?.map(file => <p key={file.id} className="text-break">
-        <a href={file.url || "#"} target="_blank" rel="noreferrer">{file.name}</a>
-        <small className="text-secondary"> · {file.extension?.toUpperCase() || "FILE"}</small>
-      </p>)}
+      {safeExternalAttachmentUrl(active.materialUrl) && <p><a href={safeExternalAttachmentUrl(active.materialUrl)} target="_blank" rel="noopener noreferrer">Open learning material ↗</a></p>}
+      {active.attachments?.map(file => <DocumentAttachmentViewer key={file.id} file={file} compact />)}
       {featureReadOnly && <p className="alert alert-info" role="status">Beta preview · this learning item is read-only. Submitting work and changing answers are disabled.</p>}
       {active.kind === "LESSON" && active.lessonPages?.length ? (() => {
         const page = active.lessonPages.find(item => item.id === lessonPageId) ?? active.lessonPages[0];

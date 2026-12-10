@@ -80,7 +80,9 @@ function serializeClassActivityAttachment(file: {
   return {
     id: file.id,
     name: file.fileName,
-    url: file.fileUrl ?? "",
+    url: file.storageProvider === "CLOUDFLARE_R2"
+      ? "/api/activities/materials/download?attachmentId=" + encodeURIComponent(file.id)
+      : file.fileUrl ?? "",
     fileType: file.mimeType,
     sizeBytes: Number(file.fileSize),
     extension: file.fileName.split(".").pop()?.toLowerCase() ?? "",

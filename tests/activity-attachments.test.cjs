@@ -154,3 +154,62 @@ test("activity attachment regressions run as part of the regular test and build 
   assert.match(pkg.scripts.test, /test:activity-attachments/);
   assert.match(pkg.scripts.build, /test:activity-attachments/);
 });
+
+
+test("LMS lesson attachments support private inline PDF and DOCX previews for authorized teachers and students", () => {
+  const route = read("src/app/api/lms/lesson-attachments/[id]/download/route.ts");
+  const studentApi = read("src/app/api/student/lms/activities/route.ts");
+  const teacherPage = read("src/components/ClassActivities.tsx");
+  const viewer = read("src/components/lms/LessonStudentViewer.tsx");
+  const preview = read("src/components/lms/DocumentAttachmentViewer.tsx");
+  assert.match(route, /searchParams\.get\("inline"\) === "1"/);
+  assert.match(route, /user\.role === "STUDENT"/);
+  assert.match(route, /enrollments: \{ some:/);
+  assert.match(route, /user\.role === "TEACHER"/);
+  assert.match(route, /teacherId: user\.id/);
+  assert.match(route, /isPublished: true/);
+  assert.match(route, /isLocked/);
+  assert.match(route, /Complete the prerequisite lesson/);
+  assert.match(route, /application\/pdf/);
+  assert.match(route, /application\/vnd\.openxmlformats-officedocument\.wordprocessingml\.document/);
+  assert.match(route, /Content-Disposition/);
+  assert.match(studentApi, /file\.fileUrl \?\? ""/);
+  assert.doesNotMatch(studentApi, /file\.fileKey/);
+  assert.match(teacherPage, /api\/lms\/lesson-attachments/);
+  assert.match(viewer, /DocumentAttachmentViewer/);
+  assert.match(preview, /credentials: "same-origin"/);
+  assert.match(preview, /dangerouslySetInnerHTML/);
+  assert.match(preview, /target="_blank" rel="noopener noreferrer"/);
+});
+
+test("Assignment and Resource attachments are returned to teachers and enrolled students and previewed consistently", () => {
+  const teacherApi = read("src/app/api/teacher/activities/route.ts");
+  const studentApi = read("src/app/api/student/activities/route.ts");
+  const download = read("src/app/api/activities/materials/download/route.ts");
+  const classPage = read("src/components/ClassActivities.tsx");
+  const studio = read("src/components/lms/ActivityStudioWorkspace.tsx");
+  assert.match(teacherApi, /classActivityAttachment/);
+  assert.match(teacherApi, /api\/activities\/materials\/download\?attachmentId=/);
+  assert.match(studentApi, /attachments: attachments\.map/);
+  assert.match(studentApi, /api\/activities\/materials\/download\?attachmentId=/);
+  assert.match(download, /user\.role === "STUDENT"/);
+  assert.match(download, /prisma\.enrollment\.findFirst/);
+  assert.match(download, /user\.role === "TEACHER"/);
+  assert.match(download, /teacherId: user\.id/);
+  assert.match(download, /searchParams/);
+  assert.match(download, /previewContentType/);
+  assert.match(classPage, /active\.attachments\?\.map/);
+  assert.match(classPage, /DocumentAttachmentViewer/);
+  assert.match(studio, /DocumentAttachmentViewer/);
+  assert.match(studio, /safeExternalAttachmentUrl/);
+});
+
+test("DOCX renderer parses Word XML and creates escaped, allowlisted HTML", () => {
+  const parser = read("src/lib/docx-preview.ts");
+  assert.match(parser, /word\/document\.xml/);
+  assert.match(parser, /DecompressionStream\("deflate-raw"\)/);
+  assert.match(parser, /escapeHtml/);
+  assert.match(parser, /application\/xml/);
+  assert.match(parser, /target="_blank" rel="noopener noreferrer"/);
+  assert.match(parser, /localName === "tbl"/);
+});

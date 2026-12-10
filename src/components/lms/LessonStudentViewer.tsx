@@ -3,17 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { UIEvent } from "react";
 import type { LessonDocument, LessonModule } from "@/lib/lms-workspace";
+import { DocumentAttachmentViewer } from "./DocumentAttachmentViewer";
 import styles from "./lms-workspace.module.css";
-
-function safeAttachmentUrl(value: string) {
-  if (value.startsWith("/api/lms/lesson-attachments/")) return value;
-  try {
-    const url = new URL(value);
-    return url.protocol === "https:" ? url.toString() : "";
-  } catch {
-    return "";
-  }
-}
 
 function videoEmbedUrl(lesson: LessonDocument) {
   const media = lesson.media;
@@ -227,15 +218,9 @@ export function LessonStudentViewer({
               </div>
             </section>
             {lesson.attachments.length > 0 && <section className="lms-studio-card mt-3">
-              <h2 className="h6 mb-3">Lesson downloads</h2>
+              <h2 className="h6 mb-3">Lesson files and links</h2>
               <div className="d-grid gap-2">
-                {lesson.attachments.map(file => <div className="lms-attachment-row" key={file.id}>
-                  <div className="min-width-0">
-                    <strong className="d-block text-truncate">{file.name}</strong>
-                    <small className="text-secondary">Shared download link</small>
-                  </div>
-                  {safeAttachmentUrl(file.url) ? <a className="btn btn-sm btn-outline-primary" href={safeAttachmentUrl(file.url)} target="_blank" rel="noopener noreferrer">Download</a> : <span className="small text-secondary">Upload pending</span>}
-                </div>)}
+                {lesson.attachments.map(file => <DocumentAttachmentViewer key={file.id} file={file} />)}
               </div>
             </section>}
             <footer className="lms-bottom-bar">

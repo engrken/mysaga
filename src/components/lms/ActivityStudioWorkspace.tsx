@@ -5,6 +5,7 @@ import { ActivityRichEditor } from "@/components/ActivityRichEditor";
 import FeedbackDialog from "@/components/FeedbackDialog";
 import styles from "./lms-workspace.module.css";
 import { LessonAttachmentUploader } from "./LessonEditorWorkspace";
+import { DocumentAttachmentViewer, safeExternalAttachmentUrl } from "./DocumentAttachmentViewer";
 import type { LessonAttachment } from "@/lib/lms-workspace";
 
 export type ActivityStudioDraft = {
@@ -138,8 +139,8 @@ export function ActivityStudioWorkspace({
               {isAssignment && <span className="small text-secondary ms-2">{draft.maxScore} points{draft.practice ? " · Practice" : ""}</span>}</div>
             {contentText ? <p className="mb-0" style={{ whiteSpace: "pre-wrap" }}>{contentText}</p>
               : <p className="small text-secondary mb-0">No written instructions have been added.</p>}
-            {draft.materialUrl.trim() && <a href={draft.materialUrl} target="_blank" rel="noreferrer">Open learning material ↗</a>}
-            {draft.attachments.map(file => <p className="mb-0" key={file.id}>📎 {file.name}</p>)}
+            {safeExternalAttachmentUrl(draft.materialUrl) && <a href={safeExternalAttachmentUrl(draft.materialUrl)} target="_blank" rel="noopener noreferrer">Open learning material ↗</a>}
+            {draft.attachments.map(file => <DocumentAttachmentViewer key={file.id} file={file} compact />)}
             {isAssignment && draft.due && <p className="small text-secondary mb-0">Deadline: {draft.due} (Manila time)</p>}
           </article>
         </div>

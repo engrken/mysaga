@@ -83,13 +83,20 @@ test("manual HTTPS links are accepted from common file-storage providers", () =>
   assert.match(lessonApi, /storageProvider:\s*"EXTERNAL_LINK"/);
 });
 
-test("student lesson viewer receives only the shared URL and opens it as a download link", () => {
+test("student and teacher lesson views share secure file links and document previews", () => {
   const studentApi = read("src/app/api/student/lms/activities/route.ts");
   const viewer = read("src/components/lms/LessonStudentViewer.tsx");
+  const teacher = read("src/components/ClassActivities.tsx");
+  const attachments = read("src/components/lms/DocumentAttachmentViewer.tsx");
   assert.match(studentApi, /file\.fileUrl \?\? ""/);
-  assert.match(viewer, /Lesson downloads/);
-  assert.match(viewer, /href=\{safeAttachmentUrl\(file\.url\)\}/);
-  assert.match(viewer, /target="_blank" rel="noopener noreferrer"/);
+  assert.match(studentApi, /api\/lms\/lesson-attachments/);
+  assert.match(viewer, /DocumentAttachmentViewer/);
+  assert.match(viewer, /Lesson files and links/);
+  assert.match(teacher, /api\/lms\/lesson-attachments/);
+  assert.match(attachments, /application\/pdf/);
+  assert.match(attachments, /application\/vnd\.openxmlformats-officedocument\.wordprocessingml\.document/);
+  assert.match(attachments, /renderDocxPreview/);
+  assert.match(attachments, /safeExternalAttachmentUrl/);
   assert.doesNotMatch(viewer, /driveFileId|fileKey|storageProvider/);
 });
 
