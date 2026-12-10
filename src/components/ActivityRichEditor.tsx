@@ -4,6 +4,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { EditorContent, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Link from "@tiptap/extension-link";
+import { ContentCallout, ContentColumn, ContentColumns, ContentImage, ContentTable, ContentTableCell, ContentTableRow } from "./lms/content-canvas-nodes";
 import styles from "./ActivityRichEditor.module.css";
 
 type CanvasMode = "write" | "html" | "preview";
@@ -17,6 +18,16 @@ function safeLink(value: string) {
   try {
     const parsed = new URL(href);
     return ["https:", "http:", "mailto:"].includes(parsed.protocol) ? href : null;
+  } catch {
+    return null;
+  }
+}
+
+function safeImageUrl(value: string) {
+  const src = value.trim();
+  if (/^\/(?!\/)/.test(src)) return src;
+  try {
+    return new URL(src).protocol === "https:" ? src : null;
   } catch {
     return null;
   }
@@ -49,6 +60,12 @@ export function ActivityRichEditor({ value, onChange, disabled }: {
   const visualDirtyRef = useRef(false);
   const [linkHref, setLinkHref] = useState("");
   const [linkError, setLinkError] = useState("");
+  const [imageUrl, setImageUrl] = useState("");
+  const [imageAlt, setImageAlt] = useState("");
+  const [imageWidth, setImageWidth] = useState("100%");
+  const [imageError, setImageError] = useState("");
+  const [tableRows, setTableRows] = useState("3");
+  const [tableColumns, setTableColumns] = useState("3");
 
   const extensions = useMemo(() => [
     StarterKit.configure({ heading: { levels: [1, 2, 3, 4] } }),
@@ -57,7 +74,14 @@ export function ActivityRichEditor({ value, onChange, disabled }: {
       autolink: true,
       linkOnPaste: true,
       HTMLAttributes: { target: "_blank", rel: "noopener noreferrer" }
-    })
+    }),
+    ContentImage,
+    ContentCallout,
+    ContentTable,
+    ContentTableRow,
+    ContentTableCell,
+    ContentColumns,
+    ContentColumn
   ], []);
 
   const editor = useEditor({
@@ -87,7 +111,7 @@ export function ActivityRichEditor({ value, onChange, disabled }: {
 
   const previewDocument = useMemo(() => {
     const policy = "default-src 'none'; img-src https: data:; media-src https:; style-src 'unsafe-inline'; font-src https: data:; object-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'; navigate-to 'none'";
-    const stylesText = "html{color-scheme:light}body{margin:0;padding:20px;font:16px/1.7 system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;color:#243247;overflow-wrap:anywhere}h1,h2,h3,h4{line-height:1.3;margin:1.2em 0 .55em}p{margin:0 0 .85em}img,video{max-width:100%;height:auto}table{max-width:100%;border-collapse:collapse}th,td{padding:7px 9px;border:1px solid #d9e1ec}blockquote{margin:1em 0;padding:.25em 1em;border-left:3px solid #3567cc;color:#52637a}pre{padding:12px;overflow:auto;border-radius:8px;background:#f2f5fa}code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}a{color:#2457c5;text-underline-offset:2px}hr{border:0;border-top:1px solid #dbe2eb;margin:1.3em 0}";
+    const stylesText = "html{color-scheme:light}body{margin:0;padding:20px;font:16px/1.7 system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;color:#243247;overflow-wrap:anywhere}h1,h2,h3,h4{line-height:1.3;margin:1.2em 0 .55em}p{margin:0 0 .85em}img,video{max-width:100%;height:auto}table{max-width:100%;border-collapse:collapse}th,td{padding:7px 9px;border:1px solid #d9e1ec}blockquote{margin:1em 0;padding:.25em 1em;border-left:3px solid #3567cc;color:#52637a}pre{padding:12px;overflow:auto;border-radius:8px;background:#f2f5fa}code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}a{color:#2457c5;text-underline-offset:2px}hr{border:0;border-top:1px solid #dbe2eb;margin:1.3em 0}.saga-content-image{display:block;max-width:100%;height:auto;margin:1rem auto}.saga-content-callout{margin:1rem 0;padding:1rem 1.15rem;border:1px solid #cbd8ee;border-left:4px solid #3567cc;border-radius:10px;background:#f3f7ff}.saga-callout-tip{border-color:#b7dfc7;border-left-color:#218653;background:#f2fbf6}.saga-callout-warning{border-color:#f0d39c;border-left-color:#b7791f;background:#fff9ec}.saga-content-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:1rem 0}.saga-content-column{min-width:0;padding:12px;border:1px solid #dbe3ed;border-radius:10px}.saga-content-table-wrap{max-width:100%;overflow-x:auto;margin:1rem 0}.saga-content-table{width:100%;border-collapse:collapse}.saga-content-table th,.saga-content-table td{padding:8px 10px;border:1px solid #d6deea;vertical-align:top}.saga-content-table th{background:#f1f5fb;font-weight:700}@media(max-width:620px){.saga-content-columns{grid-template-columns:1fr}}";
     return "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta http-equiv=\"Content-Security-Policy\" content=\"" +
       policy + "\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><style>" +
       stylesText + "</style></head><body>" + sourceHtml + "</body></html>";
@@ -123,6 +147,55 @@ export function ActivityRichEditor({ value, onChange, disabled }: {
     editor?.chain().focus().extendMarkRange("link").setLink({ href }).run();
     setLinkError("");
     setLinkHref("");
+  };
+
+  const addImage = () => {
+    const src = safeImageUrl(imageUrl);
+    if (!src) {
+      setImageError("Use an HTTPS image URL or a same-site path. Private LMS attachments should remain in the Attachments section.");
+      return;
+    }
+    editor?.chain().focus().insertContent({
+      type: "contentImage",
+      attrs: { src, alt: imageAlt.trim(), width: imageWidth }
+    }).run();
+    setImageError("");
+    setImageUrl("");
+    setImageAlt("");
+  };
+
+  const insertTable = () => {
+    const rows = Math.min(8, Math.max(1, Number.parseInt(tableRows, 10) || 3));
+    const columns = Math.min(8, Math.max(1, Number.parseInt(tableColumns, 10) || 3));
+    editor?.chain().focus().insertContent({
+      type: "contentTable",
+      content: Array.from({ length: rows }, (_, row) => ({
+        type: "contentTableRow",
+        content: Array.from({ length: columns }, () => ({
+          type: "contentTableCell",
+          attrs: { isHeader: row === 0 },
+          content: [{ type: "paragraph" }]
+        }))
+      }))
+    }).run();
+  };
+
+  const insertCallout = (tone: "info" | "tip" | "warning") => {
+    editor?.chain().focus().insertContent({
+      type: "contentCallout",
+      attrs: { tone },
+      content: [{ type: "paragraph" }]
+    }).run();
+  };
+
+  const insertColumns = () => {
+    editor?.chain().focus().insertContent({
+      type: "contentColumns",
+      content: [
+        { type: "contentColumn", content: [{ type: "paragraph" }] },
+        { type: "contentColumn", content: [{ type: "paragraph" }] }
+      ]
+    }).run();
   };
 
   const tool = (label: string, action: () => void, active = false, title = label) => (
@@ -208,6 +281,14 @@ export function ActivityRichEditor({ value, onChange, disabled }: {
             </div>
 
             <div className={styles.toolbarGroup}>
+              {tool("Table", insertTable, !!editor?.isActive("contentTable"), "Insert editable table")}
+              {tool("2 columns", insertColumns, !!editor?.isActive("contentColumns"), "Insert two-column layout")}
+              {tool("Info", () => insertCallout("info"), !!editor?.isActive("contentCallout", { tone: "info" }), "Insert information callout")}
+              {tool("Tip", () => insertCallout("tip"), !!editor?.isActive("contentCallout", { tone: "tip" }), "Insert tip callout")}
+              {tool("Warning", () => insertCallout("warning"), !!editor?.isActive("contentCallout", { tone: "warning" }), "Insert warning callout")}
+            </div>
+
+            <div className={styles.toolbarGroup}>
               {tool("Undo", () => editor?.chain().focus().undo().run(), false, "Undo")}
               {tool("Redo", () => editor?.chain().focus().redo().run(), false, "Redo")}
               {tool("Clear", () => editor?.chain().focus().clearNodes().unsetAllMarks().run(), false, "Clear formatting")}
@@ -229,7 +310,22 @@ export function ActivityRichEditor({ value, onChange, disabled }: {
             <button type="button" className={styles.linkAction} disabled={!editor || disabled || !linkHref.trim()} onClick={addLink}>Add link</button>
             <button type="button" className={styles.linkAction} disabled={!editor || disabled || !editor.isActive("link")} onClick={() => editor?.chain().focus().unsetLink().run()}>Remove link</button>
           </div>
+          <div className={styles.linkBar}>
+            <label className={styles.visuallyHidden} htmlFor={controlId + "-image-url"}>Image URL</label>
+            <input id={controlId + "-image-url"} type="url" className={styles.linkInput} placeholder="HTTPS image URL" value={imageUrl}
+              disabled={!editor || disabled} onChange={event => { setImageUrl(event.target.value); setImageError(""); }} />
+            <label className={styles.visuallyHidden} htmlFor={controlId + "-image-alt"}>Image description</label>
+            <input id={controlId + "-image-alt"} type="text" className={styles.linkInput} placeholder="Alt text / image description" value={imageAlt}
+              maxLength={300} disabled={!editor || disabled} onChange={event => setImageAlt(event.target.value)} />
+            <label className={styles.visuallyHidden} htmlFor={controlId + "-image-width"}>Image width</label>
+            <select id={controlId + "-image-width"} className={styles.blockStyle} value={imageWidth} disabled={!editor || disabled}
+              onChange={event => setImageWidth(event.target.value)}>
+              <option value="100%">Full width</option><option value="75%">75%</option><option value="50%">50%</option>
+            </select>
+            <button type="button" className={styles.linkAction} disabled={!editor || disabled || !imageUrl.trim()} onClick={addImage}>Insert image</button>
+          </div>
           {linkError && <p className={styles.inlineError} role="alert">{linkError}</p>}
+          {imageError && <p className={styles.inlineError} role="alert">{imageError}</p>}
           <div className={styles.editorFrame}>
             <EditorContent editor={editor} className={styles.richEditor} />
           </div>
