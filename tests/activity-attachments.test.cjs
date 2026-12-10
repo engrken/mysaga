@@ -220,7 +220,7 @@ test("PPTX attachments use a private client-side renderer in Lesson and Resource
   assert.match(preview, /MAX_PPTX_PREVIEW_BYTES/);
   assert.match(preview, /renderSlide\(0, canvas, 1280\)/);
   assert.match(preview, /destroy\(\)/);
-  assert.match(preview, /Legacy PowerPoint \.ppt files/);
+  assert.match(preview, /legacy PowerPoint \.ppt file/);
   assert.match(read("src/components/lms/LessonStudentViewer.tsx"), /DocumentAttachmentViewer/);
   assert.match(read("src/components/ClassActivities.tsx"), /DocumentAttachmentViewer/);
 });
