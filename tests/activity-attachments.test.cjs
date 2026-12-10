@@ -174,7 +174,8 @@ test("LMS lesson attachments support private inline PDF and DOCX previews for au
   assert.match(route, /application\/vnd\.openxmlformats-officedocument\.wordprocessingml\.document/);
   assert.match(route, /Content-Disposition/);
   assert.match(studentApi, /file\.fileUrl \?\? ""/);
-  assert.match(studentApi, /file\.fileKey\?\.startsWith\("content-images\/lms\/"\)/);\n  assert.doesNotMatch(studentApi, /fileKey: file\.fileKey/);
+  assert.match(studentApi, /file\.fileKey\?\.startsWith\("content-images\/lms\/"\)/);
+  assert.doesNotMatch(studentApi, /fileKey: file\.fileKey/);
   assert.match(teacherPage, /api\/lms\/lesson-attachments/);
   assert.match(viewer, /DocumentAttachmentViewer/);
   assert.match(preview, /credentials: "same-origin"/);
