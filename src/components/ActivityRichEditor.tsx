@@ -241,8 +241,9 @@ export function ActivityRichEditor({ value, onChange, disabled, imageUpload }: {
       setImageError("Use JPEG, PNG, WebP, or GIF images. SVG and other file types are not accepted.");
       return;
     }
-    if (imageUpload.pendingImages.length + sourceFiles.length > 40) {
-      setImageError("A lesson or activity can contain up to 40 pending Canvas images. Remove some images before adding more.");
+    const existingImageCount = extractContentImageIds(editor?.getHTML() ?? value).length;
+    if (existingImageCount + sourceFiles.length > 40) {
+      setImageError("A lesson or activity can contain up to 40 inline Canvas images. Remove some images before adding more.");
       return;
     }
 
