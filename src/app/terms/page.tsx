@@ -225,15 +225,17 @@ export default async function TermsOfServicePage({ searchParams }: { searchParam
           attaching it to the record.
         </p>
         <p>
-          Images pasted, dropped, or inserted into the Content Canvas for Lessons,
-          Assignments, Resources, and legacy paged lessons are stored in the existing
-          private Cloudflare R2 bucket, up to 5 MB per image. Supported formats are
-          JPEG, PNG, WebP, and GIF. SAGA may resize large images and convert suitable
-          JPEG images to WebP. Images are displayed through SAGA&apos;s authenticated
-          class ownership, enrollment, publication, and applicable lesson-access
-          checks rather than public R2 links. This separate inline-image allowance
-          does not change the 3 MB limit for ordinary downloadable lesson attachments
-          and assignment materials.
+          Image files pasted from the clipboard or dropped into the Content Canvas
+          for Lessons, Assignments, Resources, and legacy paged lessons are stored
+          in the existing private Cloudflare R2 bucket, up to 5 MB per image.
+          Supported formats are JPEG, PNG, WebP, and GIF. SAGA may resize large
+          images and convert suitable JPEG images to WebP. Images inserted by HTTPS
+          URL remain hosted by their original provider and are not copied into R2.
+          Uploaded images are displayed through SAGA&apos;s authenticated class
+          ownership, enrollment, publication, and applicable lesson-access checks
+          rather than public R2 links. This separate inline-image allowance does not
+          change the 3 MB limit for ordinary downloadable lesson attachments and
+          assignment materials.
         </p>
         <p>
           For files uploaded through the Google Drive workflow, SAGA creates or
