@@ -141,11 +141,15 @@ test("Content Canvas images persist separately from ordinary attachments and rem
   assert.match(lessonApi, /existingInlineImages/);
   assert.match(lessonApi, /tx\.lmsLessonAttachment\.createMany\(\{ data: contentImageRows \}\)/);
   assert.match(lessonApi, /unusedContentImageKeys/);
+  assert.match(lessonApi, /contentImageIds\.length > 40/);
+  assert.match(lessonApi, /!existingImageIds\.has\(image\.id\)/);
   assert.match(lessonApi, /usedContentImages\.filter\(file => !existingImageIds\.has\(file\.id\)\)/);
   assert.match(legacyApi, /inlineImages: z\.array\(contentImageSchema\)/);
   assert.match(legacyApi, /extractContentImageIds/);
   assert.match(legacyApi, /normalizeContentImageUrls\(input.instructions, "CLASS_ACTIVITY"\)/);
   assert.match(legacyApi, /tx\.classActivityAttachment\.createMany\(\{ data: contentImageRows \}\)/);
+  assert.match(legacyApi, /contentImageIds\.length > 40/);
+  assert.match(legacyApi, /!existingImageIds\.has\(image\.id\)/);
   assert.match(legacyApi, /usedInlineImages\.filter\(file => !existingImageIds\.has\(file\.id\)\)/);
   assert.match(lessonEditor, /purpose: "LMS_LESSON"/);
   assert.match(studio, /purpose: "CLASS_ACTIVITY"/);
