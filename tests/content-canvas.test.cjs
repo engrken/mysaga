@@ -31,6 +31,8 @@ test("Content Canvas offers rich writing, HTML source, and browser preview modes
 test("HTML preview applies a restrictive Content Security Policy", () => {
   const editor = read("src/components/ActivityRichEditor.tsx");
   assert.match(editor, /default-src 'none'/);
+  assert.match(editor, /img-src 'self' https: data:/);
+  assert.match(editor, /name=\\"referrer\\" content=\\"no-referrer\\"/);
   assert.match(editor, /object-src 'none'/);
   assert.match(editor, /frame-src 'none'/);
   assert.match(editor, /form-action 'none'/);
