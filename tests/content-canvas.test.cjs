@@ -1,0 +1,87 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+
+const read = file => fs.readFileSync(path.join(__dirname, "..", file), "utf8");
+
+test("Content Canvas offers rich writing, HTML source, and browser preview modes", () => {
+  const editor = read("src/components/ActivityRichEditor.tsx");
+  assert.match(editor, /type CanvasMode = "write" \| "html" \| "preview"/);
+  assert.match(editor, /role="tablist"/);
+  assert.match(editor, /HTML source editor/);
+  assert.match(editor, /srcDoc=\{previewDocument\}/);
+  assert.match(editor, /sandbox=""/);
+  assert.match(editor, /toggleBold\(\)/);
+  assert.match(editor, /toggleBulletList\(\)/);
+  assert.match(editor, /toggleOrderedList\(\)/);
+  assert.match(editor, /toggleBlockquote\(\)/);
+  assert.match(editor, /setHorizontalRule\(\)/);
+  assert.match(editor, /insertTable/);
+  assert.match(editor, /insertCallout/);
+  assert.match(editor, /insertColumns/);
+  assert.match(editor, /addImage/);
+  assert.match(editor, /setLink\(\{ href \}\)/);
+  assert.match(editor, /visualDirtyRef\.current = true/);
+  assert.match(editor, /if \(visualDirtyRef\.current\)/);
+  assert.match(editor, /preserve original HTML until/);
+  assert.doesNotMatch(editor, /dangerouslySetInnerHTML/);
+});
+
+test("HTML preview applies a restrictive Content Security Policy", () => {
+  const editor = read("src/components/ActivityRichEditor.tsx");
+  assert.match(editor, /default-src 'none'/);
+  assert.match(editor, /img-src 'self' https: data:/);
+  assert.match(editor, /name=\\"referrer\\" content=\\"no-referrer\\"/);
+  assert.match(editor, /object-src 'none'/);
+  assert.match(editor, /frame-src 'none'/);
+  assert.match(editor, /form-action 'none'/);
+  assert.match(editor, /navigate-to 'none'/);
+});
+
+test("Content Canvas source links are restricted to safe protocols", () => {
+  const editor = read("src/components/ActivityRichEditor.tsx");
+  assert.match(editor, /\["https:", "http:", "mailto:"\]/);
+  assert.match(editor, /!href\.startsWith\("\/\/"\)/);
+});
+
+test("LMS content continues through the server-side HTML sanitizer before student delivery", () => {
+  const sanitizer = read("src/lib/class-activities.ts");
+  const lessonApi = read("src/app/api/student/lms/activities/route.ts");
+  const activityApi = read("src/app/api/student/activities/route.ts");
+  const teacherApi = read("src/app/api/teacher/activities/route.ts");
+  assert.match(sanitizer, /sanitizeHtml\(value/);
+  assert.match(sanitizer, /allowedSchemes: \["http", "https", "mailto"\]/);
+  assert.match(sanitizer, /noopener noreferrer/);
+  assert.match(lessonApi, /sanitizeLessonHtml\(activity\.lesson\.content\)/);
+  assert.match(activityApi, /sanitizeLessonHtml\(page\.content\)/);
+  assert.match(teacherApi, /sanitizeLessonHtml\(input\.instructions\)/);
+});
+
+test("Content Canvas exposes structured image, table, callout, and column nodes", () => {
+  const nodes = read("src/components/lms/content-canvas-nodes.ts");
+  const editor = read("src/components/ActivityRichEditor.tsx");
+  assert.match(nodes, /name: "contentImage"/);
+  assert.match(nodes, /name: "contentTable"/);
+  assert.match(nodes, /name: "contentTableRow"/);
+  assert.match(nodes, /name: "contentTableCell"/);
+  assert.match(nodes, /name: "contentCallout"/);
+  assert.match(nodes, /name: "contentColumns"/);
+  assert.match(nodes, /name: "contentColumn"/);
+  assert.match(editor, /Use an HTTPS image URL or a same-site path/);
+  assert.match(editor, /Math\.min\(8/);
+  assert.match(editor, /isHeader: row === 0/);
+});
+
+test("LMS sanitizer preserves the classes and safe table cell attributes used by Canvas", () => {
+  const sanitizer = read("src/lib/class-activities.ts");
+  const studentStyles = read("src/app/globals.css");
+  assert.match(sanitizer, /table: \["class"\]/);
+  assert.match(sanitizer, /th: \["colspan", "rowspan", "scope"\]/);
+  assert.match(sanitizer, /td: \["colspan", "rowspan"\]/);
+  assert.match(sanitizer, /"\*": \["class"\]/);
+  assert.match(studentStyles, /\.saga-content-callout/);
+  assert.match(studentStyles, /\.saga-content-columns/);
+  assert.match(studentStyles, /\.saga-content-table/);
+  assert.match(studentStyles, /\.saga-content-image/);
+});

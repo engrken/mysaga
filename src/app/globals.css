@@ -5804,3 +5804,79 @@ body:has(.portal-layout[data-bs-theme="dark"]) .saga-feedback-secondary:hover{ba
     width:min(94%,520px);
   }
 }
+
+
+/* LMS Content Canvas blocks: consistent rendering in lesson readers and activity/resource views. */
+:where(.lesson-content, .lms-reader-content) .saga-content-image {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 1rem auto;
+  border-radius: 8px;
+}
+
+:where(.lesson-content, .lms-reader-content) .saga-content-callout {
+  margin: 1rem 0;
+  padding: 1rem 1.15rem;
+  border: 1px solid #cbd8ee;
+  border-left: 4px solid #3567cc;
+  border-radius: 10px;
+  background: #f3f7ff;
+  color: #243247;
+}
+
+:where(.lesson-content, .lms-reader-content) .saga-callout-tip {
+  border-color: #b7dfc7;
+  border-left-color: #218653;
+  background: #f2fbf6;
+}
+
+:where(.lesson-content, .lms-reader-content) .saga-callout-warning {
+  border-color: #f0d39c;
+  border-left-color: #b7791f;
+  background: #fff9ec;
+}
+
+:where(.lesson-content, .lms-reader-content) .saga-content-columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin: 1rem 0;
+}
+
+:where(.lesson-content, .lms-reader-content) .saga-content-column {
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--bs-border-color, #dbe3ed);
+  border-radius: 10px;
+}
+
+:where(.lesson-content, .lms-reader-content) .saga-content-table-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+  margin: 1rem 0;
+}
+
+:where(.lesson-content, .lms-reader-content) .saga-content-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+:where(.lesson-content, .lms-reader-content) .saga-content-table th,
+:where(.lesson-content, .lms-reader-content) .saga-content-table td {
+  min-width: 90px;
+  padding: 8px 10px;
+  border: 1px solid var(--bs-border-color, #d6deea);
+  vertical-align: top;
+}
+
+:where(.lesson-content, .lms-reader-content) .saga-content-table th {
+  background: var(--bs-tertiary-bg, #f1f5fb);
+  font-weight: 750;
+}
+
+@media (max-width: 640px) {
+  :where(.lesson-content, .lms-reader-content) .saga-content-columns {
+    grid-template-columns: 1fr;
+  }
+}
