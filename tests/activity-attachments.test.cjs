@@ -249,3 +249,17 @@ test("editing a Resource preserves existing private R2 attachments through the d
   assert.match(teacherApi, /if \(!attachment\.fileKey \|\| attachment\.url \|\|/);
   assert.match(teacherApi, /fileKey: attachment\.fileKey, fileUrl: null/);
 });
+
+test("editing and republishing an LMS lesson preserves private R2 and Google Drive attachment identity", () => {
+  const classPage = read("src/components/ClassActivities.tsx");
+  const lessonApi = read("src/app/api/lms/classes/[classId]/activities/route.ts");
+
+  // Existing R2 download URLs are for authorized display only. The save API
+  // verifies private objects using fileKey and requires url to be empty.
+  assert.ok(classPage.includes("driveFileId: string | null;"));
+  assert.ok(classPage.includes("driveFileId: file.driveFileId ?? null,"));
+  assert.ok(classPage.includes('attachments: lesson.attachments.map(file => file.storageProvider === "CLOUDFLARE_R2"'));
+  assert.ok(classPage.includes('? { ...file, url: "" }'));
+  assert.ok(classPage.includes(': file),'));
+  assert.ok(lessonApi.includes("if (!attachment.fileKey || attachment.url)"));
+});

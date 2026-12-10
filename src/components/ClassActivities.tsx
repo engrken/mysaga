@@ -126,6 +126,7 @@ type LmsPersistedActivity = {
       fileName: string;
       fileKey: string | null;
       fileUrl: string | null;
+      driveFileId: string | null;
       storageProvider: StorageProvider;
       fileType: string;
       fileSize: number;
@@ -300,6 +301,7 @@ function persistedLessonDocument(activity: LmsPersistedActivity): LessonDocument
         ? "/api/lms/lesson-attachments/" + encodeURIComponent(file.id) + "/download"
         : file.fileUrl ?? "",
       fileKey: file.fileKey,
+      driveFileId: file.driveFileId ?? null,
       storageProvider: file.storageProvider,
       fileType: file.fileType,
       sizeBytes: Number(file.fileSize),
@@ -924,7 +926,11 @@ export function TeacherActivities({
           lesson: {
             body: lesson.body,
             media: lesson.media,
-            attachments: lesson.attachments,
+            // The authenticated R2 download URL is display-only. The save API
+            // verifies private objects using fileKey and requires url to be empty.
+            attachments: lesson.attachments.map(file => file.storageProvider === "CLOUDFLARE_R2"
+              ? { ...file, url: "" }
+              : file),
             isPreview: lesson.isPreview,
             isLocked: lesson.isLocked,
             prerequisiteLessonId: lesson.prerequisiteLessonId,
@@ -1233,7 +1239,11 @@ export function TeacherActivities({
             lesson: {
               body: lesson.body,
               media: lesson.media,
-              attachments: lesson.attachments,
+              // The authenticated R2 download URL is display-only. The save API
+              // verifies private objects using fileKey and requires url to be empty.
+              attachments: lesson.attachments.map(file => file.storageProvider === "CLOUDFLARE_R2"
+                ? { ...file, url: "" }
+                : file),
               isPreview: lesson.isPreview,
               isLocked: lesson.isLocked,
               prerequisiteLessonId: lesson.prerequisiteLessonId,
@@ -1559,7 +1569,11 @@ export function TeacherActivities({
             lesson: {
               body: lesson.body,
               media: lesson.media,
-              attachments: lesson.attachments,
+              // The authenticated R2 download URL is display-only. The save API
+              // verifies private objects using fileKey and requires url to be empty.
+              attachments: lesson.attachments.map(file => file.storageProvider === "CLOUDFLARE_R2"
+                ? { ...file, url: "" }
+                : file),
               isPreview: lesson.isPreview,
               isLocked: lesson.isLocked,
               prerequisiteLessonId: lesson.prerequisiteLessonId,
