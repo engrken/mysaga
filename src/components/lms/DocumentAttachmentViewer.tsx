@@ -5,12 +5,10 @@ import type { LessonAttachment } from "@/lib/lms-workspace";
 import { renderDocxPreview } from "@/lib/docx-preview";
 
 const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+const PPT_MIME = "application/vnd.ms-powerpoint";
 const PPTX_MIME = "application/vnd.openxmlformats-officedocument.presentationml.presentation";
-const MAX_PPTX_PREVIEW_BYTES = 40 * 1024 * 1024;
-const MAX_PPTX_UNCOMPRESSED_BYTES = 192 * 1024 * 1024;
-const MAX_PPTX_ENTRIES = 10000;
-
-type PptxRendererInstance = import("pptx-browser").PptxRenderer;
+const MAX_POWERPOINT_PREVIEW_BYTES = 40 * 1024 * 1024;
+type PowerPointPresentation = import("@web-ppt/core").Presentation;
 
 export function safeExternalAttachmentUrl(value: string | null | undefined) {
   if (!value) return "";
@@ -45,109 +43,85 @@ function drivePreviewUrl(value: string) {
   }
 }
 
-async function validatePptxArchive(buffer: ArrayBuffer) {
-  const bytes = new Uint8Array(buffer);
-  const view = new DataView(buffer);
-  const minimum = Math.max(0, bytes.length - 65557);
-  let endRecord = -1;
+function blobToDataUrl(blob: Blob) {
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") resolve(reader.result);
+      else reject(new Error("An embedded PowerPoint asset could not be prepared."));
+    };
+    reader.onerror = () => reject(reader.error ?? new Error("An embedded PowerPoint asset could not be read."));
+    reader.readAsDataURL(blob);
+  });
+}
 
-  for (let offset = bytes.length - 22; offset >= minimum; offset--) {
-    if (view.getUint32(offset, true) === 0x06054b50) {
-      endRecord = offset;
-      break;
-    }
-  }
-  if (endRecord < 0) throw new Error("This is not a valid PPTX presentation.");
-
-  const entryCount = view.getUint16(endRecord + 10, true);
-  const centralSize = view.getUint32(endRecord + 12, true);
-  const centralOffset = view.getUint32(endRecord + 16, true);
-  const commentLength = view.getUint16(endRecord + 20, true);
-
-  if (endRecord + 22 + commentLength > bytes.length ||
-      entryCount === 0xffff || centralSize === 0xffffffff || centralOffset === 0xffffffff) {
-    throw new Error("This presentation uses an unsupported or invalid archive format.");
-  }
-  if (entryCount < 1 || entryCount > MAX_PPTX_ENTRIES ||
-      centralOffset + centralSize > endRecord || centralOffset + centralSize > bytes.length) {
-    throw new Error("This presentation contains too many or invalid file entries.");
+/**
+ * Keep PowerPoint previews self-contained. Embedded blob assets are converted
+ * to data URLs; linked pictures and remote font URLs are deliberately blocked.
+ */
+async function makePptxSvgSafe(markup: string) {
+  const document = new DOMParser().parseFromString(markup, "image/svg+xml");
+  if (document.documentElement.localName !== "svg" || document.getElementsByTagName("parsererror").length) {
+    throw new Error("The presentation renderer returned an invalid slide.");
   }
 
-  let cursor = centralOffset;
-  let uncompressedTotal = 0;
-  for (let index = 0; index < entryCount; index++) {
-    if (cursor + 46 > centralOffset + centralSize || view.getUint32(cursor, true) !== 0x02014b50) {
-      throw new Error("This presentation contains an invalid file entry.");
-    }
-    const flags = view.getUint16(cursor + 8, true);
-    const method = view.getUint16(cursor + 10, true);
-    const compressedSize = view.getUint32(cursor + 20, true);
-    const uncompressedSize = view.getUint32(cursor + 24, true);
-    const nameLength = view.getUint16(cursor + 28, true);
-    const extraLength = view.getUint16(cursor + 30, true);
-    const entryCommentLength = view.getUint16(cursor + 32, true);
-    const localOffset = view.getUint32(cursor + 42, true);
-    const next = cursor + 46 + nameLength + extraLength + entryCommentLength;
+  const elements = [document.documentElement, ...Array.from(document.documentElement.getElementsByTagName("*"))];
+  const blobUrls = new Set<string>();
+  const collectBlobUrls = (value: string) => {
+    for (const match of value.matchAll(/blob:[^"'()\s;]+/g)) blobUrls.add(match[0]);
+  };
 
-    if (next > centralOffset + centralSize ||
-        compressedSize === 0xffffffff || uncompressedSize === 0xffffffff ||
-        localOffset === 0xffffffff || (flags & 1) !== 0 ||
-        (method !== 0 && method !== 8)) {
-      throw new Error("This presentation contains an unsupported or invalid file entry.");
-    }
+  for (const element of elements) {
+    for (const attribute of Array.from(element.attributes)) collectBlobUrls(attribute.value);
+    if (element.localName === "style" && element.textContent) collectBlobUrls(element.textContent);
+  }
 
-    uncompressedTotal += uncompressedSize;
-    if (uncompressedTotal > MAX_PPTX_UNCOMPRESSED_BYTES) {
-      throw new Error("This presentation expands beyond the safe preview limit. Download it to view in PowerPoint.");
-    }
+  const replacements = new Map<string, string>();
+  for (const url of blobUrls) {
+    const response = await fetch(url, { credentials: "same-origin", cache: "force-cache" });
+    if (!response.ok) throw new Error("An embedded image or font in this presentation could not be loaded.");
+    replacements.set(url, await blobToDataUrl(await response.blob()));
+  }
 
-    if (localOffset + 30 > centralOffset || view.getUint32(localOffset, true) !== 0x04034b50) {
-      throw new Error("This presentation contains an invalid local file entry.");
-    }
-    const localNameLength = view.getUint16(localOffset + 26, true);
-    const localExtraLength = view.getUint16(localOffset + 28, true);
-    const dataStart = localOffset + 30 + localNameLength + localExtraLength;
-    const dataEnd = dataStart + compressedSize;
-    if (dataEnd > centralOffset || dataEnd > bytes.length) {
-      throw new Error("This presentation contains an invalid compressed file entry.");
+  const replaceAssets = (value: string) => {
+    let safe = value;
+    for (const [url, dataUrl] of replacements) safe = safe.split(url).join(dataUrl);
+    return safe.replace(/url\(\s*(['"]?)https?:\/\/[^)'"]+\1\s*\)/gi, "none");
+  };
+
+  for (const element of elements) {
+    if (element.localName === "script" || element.localName === "foreignObject") {
+      element.remove();
+      continue;
     }
 
-    const compressed = bytes.subarray(dataStart, dataEnd);
-    if (method === 0) {
-      if (compressedSize !== uncompressedSize) {
-        throw new Error("This presentation contains an inconsistent file entry.");
-      }
-    } else {
-      if (typeof DecompressionStream === "undefined") {
-        throw new Error("This browser does not support the PowerPoint preview. Download the file to view it.");
-      }
-      let actualSize = 0;
-      try {
-        const stream = new Blob([compressed]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
-        const reader = stream.getReader();
-        while (true) {
-          const chunk = await reader.read();
-          if (chunk.done) break;
-          actualSize += chunk.value.byteLength;
-          if (actualSize > uncompressedSize ||
-              uncompressedTotal - uncompressedSize + actualSize > MAX_PPTX_UNCOMPRESSED_BYTES) {
-            await reader.cancel();
-            throw new Error("This presentation expands beyond the safe preview limit. Download it to view in PowerPoint.");
-          }
-        }
-      } catch (cause) {
-        if (cause instanceof Error && cause.message.includes("safe preview limit")) throw cause;
-        throw new Error("This presentation contains a damaged or unsupported compressed file entry.");
-      }
-      if (actualSize !== uncompressedSize) {
-        throw new Error("This presentation contains an inconsistent file entry.");
+    const href = Array.from(element.attributes).find(attribute => attribute.localName === "href")?.value ?? "";
+    if (href && /^https?:\/\//i.test(href) && element.localName !== "a") {
+      element.remove();
+      continue;
+    }
+
+    for (const attribute of Array.from(element.attributes)) {
+      if (/^on/i.test(attribute.name)) {
+        element.removeAttribute(attribute.name);
+      } else {
+        attribute.value = replaceAssets(attribute.value);
       }
     }
-    cursor = next;
+    if (element.localName === "style" && element.textContent) {
+      element.textContent = replaceAssets(element.textContent);
+    }
   }
-  if (cursor !== centralOffset + centralSize) {
-    throw new Error("This presentation contains an invalid file directory.");
-  }
+
+  return new XMLSerializer().serializeToString(document.documentElement);
+}
+
+async function renderPowerPointSlide(presentation: PowerPointPresentation, index: number) {
+  const { renderSlideToSvg } = await import("@web-ppt/core");
+  const slide = presentation.slides[index];
+  if (!slide) throw new Error("The requested slide is not available.");
+  const markup = renderSlideToSvg(presentation, slide, { textMode: "svg", media: "badge" });
+  return makePptxSvgSafe(markup);
 }
 
 export function DocumentAttachmentViewer({ file, compact = false }: {
@@ -157,20 +131,22 @@ export function DocumentAttachmentViewer({ file, compact = false }: {
   const [expanded, setExpanded] = useState(false);
   const [docxHtml, setDocxHtml] = useState("");
   const [docxError, setDocxError] = useState("");
-  const [pptxError, setPptxError] = useState("");
-  const [pptxLoading, setPptxLoading] = useState(false);
-  const [pptxLoadingMessage, setPptxLoadingMessage] = useState("Preparing the PowerPoint preview…");
-  const [pptxSlideCount, setPptxSlideCount] = useState(0);
-  const [pptxCurrentSlide, setPptxCurrentSlide] = useState(0);
-  const pptxCanvasRef = useRef<HTMLCanvasElement | null>(null);
-  const pptxRendererRef = useRef<PptxRendererInstance | null>(null);
+  const [powerPointError, setPowerPointError] = useState("");
+  const [powerPointLoading, setPowerPointLoading] = useState(false);
+  const [powerPointLoadingMessage, setPowerPointLoadingMessage] = useState("Preparing the PowerPoint preview…");
+  const [powerPointSlideCount, setPowerPointSlideCount] = useState(0);
+  const [powerPointCurrentSlide, setPowerPointCurrentSlide] = useState(0);
+  const [powerPointSlideUrl, setPowerPointSlideUrl] = useState("");
+  const powerPointPresentationRef = useRef<PowerPointPresentation | null>(null);
+  const powerPointSlideUrlRef = useRef("");
 
   const extension = (file.extension || file.name.split(".").pop() || "").toLowerCase();
   const fileType = file.fileType.toLowerCase();
   const isPdf = extension === "pdf" || fileType === "application/pdf";
   const isDocx = extension === "docx" || fileType === DOCX_MIME;
   const isPptx = extension === "pptx" || fileType === PPTX_MIME;
-  const isLegacyPpt = extension === "ppt" || fileType === "application/vnd.ms-powerpoint";
+  const isLegacyPpt = extension === "ppt" || fileType === PPT_MIME;
+  const isPowerPoint = isPptx || isLegacyPpt;
   const internalPreviewUrl = inlineUrl(file.url);
   const safeUrl = isInternalAttachmentUrl(file.url) ? file.url : safeExternalAttachmentUrl(file.url);
   const drivePreview = drivePreviewUrl(file.url);
@@ -178,7 +154,7 @@ export function DocumentAttachmentViewer({ file, compact = false }: {
   const canPreview = Boolean(file.url && (
     (isPdf && pdfSource) ||
     (isDocx && (internalPreviewUrl || drivePreview)) ||
-    ((isPptx || isLegacyPpt) && (drivePreview || (isPptx && internalPreviewUrl)))
+    (isPowerPoint && (drivePreview || internalPreviewUrl))
   ));
   const useDrivePreview = Boolean(drivePreview && !internalPreviewUrl);
 
@@ -203,25 +179,29 @@ export function DocumentAttachmentViewer({ file, compact = false }: {
   }, [expanded, file.id, internalPreviewUrl, isDocx]);
 
   useEffect(() => {
-    if (!expanded || !isPptx || !internalPreviewUrl) return;
+    if (!expanded || !isPowerPoint || !internalPreviewUrl) return;
     let cancelled = false;
-    let renderer: PptxRendererInstance | null = null;
-    const controller = new AbortController();
+    let presentation: PowerPointPresentation | null = null;
 
     async function loadPresentation() {
-      setPptxLoading(true);
-      setPptxError("");
-      setPptxSlideCount(0);
-      setPptxCurrentSlide(0);
-      setPptxLoadingMessage("Retrieving the PowerPoint file…");
+      setPowerPointLoading(true);
+      setPowerPointError("");
+      setPowerPointSlideCount(0);
+      setPowerPointCurrentSlide(0);
+      setPowerPointSlideUrl("");
+      setPowerPointLoadingMessage("Retrieving the PowerPoint file…");
+      if (powerPointSlideUrlRef.current) {
+        URL.revokeObjectURL(powerPointSlideUrlRef.current);
+        powerPointSlideUrlRef.current = "";
+      }
+
       try {
-        if (file.sizeBytes > MAX_PPTX_PREVIEW_BYTES) {
+        if (file.sizeBytes > MAX_POWERPOINT_PREVIEW_BYTES) {
           throw new Error("This presentation is larger than the 40 MB inline-preview limit. Download it to view in PowerPoint.");
         }
         const response = await fetch(internalPreviewUrl, {
           credentials: "same-origin",
-          cache: "no-store",
-          signal: controller.signal
+          cache: "no-store"
         });
         if (!response.ok) {
           throw new Error(response.status === 403
@@ -229,60 +209,79 @@ export function DocumentAttachmentViewer({ file, compact = false }: {
             : "The PowerPoint file could not be retrieved. Download the original file instead.");
         }
         const buffer = await response.arrayBuffer();
-        if (buffer.byteLength > MAX_PPTX_PREVIEW_BYTES) {
+        if (buffer.byteLength > MAX_POWERPOINT_PREVIEW_BYTES) {
           throw new Error("This presentation is larger than the 40 MB inline-preview limit. Download it to view in PowerPoint.");
         }
-        await validatePptxArchive(buffer);
-        setPptxLoadingMessage("Loading the presentation renderer…");
-        const { PptxRenderer } = await import("pptx-browser");
-        if (cancelled) return;
-        renderer = new PptxRenderer();
-        pptxRendererRef.current = renderer;
-        await renderer.load(buffer, (progress, message) => {
-          if (!cancelled) {
-            setPptxLoadingMessage(message || "Preparing slides " + Math.round(progress * 100) + "%…");
+
+        setPowerPointLoadingMessage("Parsing the presentation locally…");
+        const { parse } = await import("@web-ppt/core");
+        const parsed = await parse(buffer, {
+          zip: {
+            maxEntries: 4096,
+            maxEntryBytes: 128 * 1024 * 1024,
+            maxTotalBytes: 192 * 1024 * 1024,
+            maxCompressionRatio: 1000
           }
         });
+        if (cancelled) {
+          parsed.dispose?.();
+          return;
+        }
+        presentation = parsed;
+        powerPointPresentationRef.current = parsed;
+        if (parsed.slides.length < 1) throw new Error("This presentation does not contain any viewable slides.");
+
+        setPowerPointSlideCount(parsed.slides.length);
+        setPowerPointLoadingMessage("Rendering slide 1…");
+        const svg = await renderPowerPointSlide(parsed, 0);
         if (cancelled) return;
-        if (renderer.slideCount < 1) throw new Error("This presentation does not contain any viewable slides.");
-        const canvas = pptxCanvasRef.current;
-        if (!canvas) throw new Error("The presentation viewer could not be initialized.");
-        setPptxSlideCount(renderer.slideCount);
-        await renderer.renderSlide(0, canvas, 1280);
-        if (!cancelled) setPptxCurrentSlide(0);
+        const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
+        powerPointSlideUrlRef.current = url;
+        setPowerPointSlideUrl(url);
+        setPowerPointCurrentSlide(0);
       } catch (cause) {
-        if (!cancelled && !controller.signal.aborted) {
-          setPptxError(cause instanceof Error
+        if (!cancelled) {
+          setPowerPointError(cause instanceof Error
             ? cause.message
             : "The PowerPoint preview could not be created. Download the original file instead.");
         }
       } finally {
-        if (!cancelled) setPptxLoading(false);
+        if (!cancelled) setPowerPointLoading(false);
       }
     }
 
     void loadPresentation();
     return () => {
       cancelled = true;
-      controller.abort();
-      renderer?.destroy();
-      if (pptxRendererRef.current === renderer) pptxRendererRef.current = null;
+      presentation?.dispose?.();
+      if (powerPointPresentationRef.current === presentation) powerPointPresentationRef.current = null;
+      if (powerPointSlideUrlRef.current) {
+        URL.revokeObjectURL(powerPointSlideUrlRef.current);
+        powerPointSlideUrlRef.current = "";
+      }
     };
-  }, [expanded, file.id, file.sizeBytes, internalPreviewUrl, isPptx]);
+  }, [expanded, file.id, file.sizeBytes, internalPreviewUrl, isPowerPoint]);
 
-  async function showPptxSlide(index: number) {
-    const renderer = pptxRendererRef.current;
-    const canvas = pptxCanvasRef.current;
-    if (!renderer || !canvas || index < 0 || index >= pptxSlideCount || index === pptxCurrentSlide) return;
-    setPptxLoading(true);
-    setPptxError("");
+  async function showPowerPointSlide(index: number) {
+    const presentation = powerPointPresentationRef.current;
+    if (!presentation || index < 0 || index >= powerPointSlideCount || index === powerPointCurrentSlide) return;
+    setPowerPointLoading(true);
+    setPowerPointError("");
+    setPowerPointLoadingMessage("Rendering slide " + (index + 1) + "…");
     try {
-      await renderer.renderSlide(index, canvas, 1280);
-      setPptxCurrentSlide(index);
-    } catch {
-      setPptxError("This slide could not be rendered. Download the original presentation to view it.");
+      const svg = await renderPowerPointSlide(presentation, index);
+      if (powerPointPresentationRef.current !== presentation) return;
+      const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
+      if (powerPointSlideUrlRef.current) URL.revokeObjectURL(powerPointSlideUrlRef.current);
+      powerPointSlideUrlRef.current = url;
+      setPowerPointSlideUrl(url);
+      setPowerPointCurrentSlide(index);
+    } catch (cause) {
+      setPowerPointError(cause instanceof Error
+        ? cause.message
+        : "This slide could not be rendered. Download the original presentation to view it.");
     } finally {
-      setPptxLoading(false);
+      setPowerPointLoading(false);
     }
   }
 
@@ -323,32 +322,30 @@ export function DocumentAttachmentViewer({ file, compact = false }: {
         </div>}
         <small className="text-secondary">This is a read-only preview. Complex Word page layouts, embedded objects, and some image positioning may differ from Microsoft Word.</small>
       </>}
-      {expanded && (isPptx || isLegacyPpt) && useDrivePreview && <iframe className="w-100 border rounded"
+      {expanded && isPowerPoint && useDrivePreview && <iframe className="w-100 border rounded"
         title={"PowerPoint preview: " + file.name} src={drivePreview}
         style={{ height: compact ? "420px" : "min(72vh, 760px)" }} referrerPolicy="no-referrer" />}
-      {expanded && isPptx && internalPreviewUrl && <>
-        {pptxLoading && <p className="small text-secondary mb-0" role="status">{pptxLoadingMessage}</p>}
-        {pptxError && <p className="alert alert-warning mb-0" role="status">{pptxError}</p>}
+      {expanded && isPowerPoint && internalPreviewUrl && <>
+        {powerPointLoading && <p className="small text-secondary mb-0" role="status">{powerPointLoadingMessage}</p>}
+        {powerPointError && <p className="alert alert-warning mb-0" role="status">{powerPointError}</p>}
         <div className="d-flex align-items-center justify-content-between gap-2">
           <button type="button" className="btn btn-sm btn-outline-secondary"
-            disabled={pptxLoading || pptxCurrentSlide <= 0}
-            onClick={() => void showPptxSlide(pptxCurrentSlide - 1)}>← Previous</button>
+            disabled={powerPointLoading || powerPointCurrentSlide <= 0}
+            onClick={() => void showPowerPointSlide(powerPointCurrentSlide - 1)}>← Previous</button>
           <small className="text-secondary" aria-live="polite">
-            {pptxSlideCount ? "Slide " + (pptxCurrentSlide + 1) + " of " + pptxSlideCount : "PowerPoint preview"}
+            {powerPointSlideCount ? "Slide " + (powerPointCurrentSlide + 1) + " of " + powerPointSlideCount : "PowerPoint preview"}
           </small>
           <button type="button" className="btn btn-sm btn-outline-secondary"
-            disabled={pptxLoading || pptxCurrentSlide >= pptxSlideCount - 1 || pptxSlideCount === 0}
-            onClick={() => void showPptxSlide(pptxCurrentSlide + 1)}>Next →</button>
+            disabled={powerPointLoading || powerPointCurrentSlide >= powerPointSlideCount - 1 || powerPointSlideCount === 0}
+            onClick={() => void showPowerPointSlide(powerPointCurrentSlide + 1)}>Next →</button>
         </div>
-        <div className="border rounded bg-white p-2 text-center overflow-auto">
-          <canvas ref={pptxCanvasRef} className="w-100 h-auto"
-            aria-label={"PowerPoint slide " + (pptxCurrentSlide + 1)} />
-        </div>
-        <small className="text-secondary">Read-only browser preview. Some advanced PowerPoint effects, animations, charts, and SmartArt may be simplified. The original file remains available to download.</small>
+        {powerPointSlideUrl && <div className="border rounded bg-white p-2 text-center overflow-auto">
+          <img src={powerPointSlideUrl} className="w-100 h-auto"
+            alt={"PowerPoint slide " + (powerPointCurrentSlide + 1)} />
+        </div>}
+        <small className="text-secondary">Read-only browser preview. Slides are rendered locally; external linked pictures are blocked. Some advanced PowerPoint effects may vary from desktop PowerPoint. The original file remains available to download.</small>
       </>}
-      {isLegacyPpt && !useDrivePreview &&
-        <p className="alert alert-info mb-0">This is a legacy PowerPoint .ppt file. Convert it to .pptx to use the private in-browser preview, or download it to open in PowerPoint.</p>}
-      {expanded && isPptx && !internalPreviewUrl && !useDrivePreview &&
+      {expanded && isPowerPoint && !internalPreviewUrl && !useDrivePreview &&
         <p className="small text-secondary mb-0">This file host does not provide a secure embedded PowerPoint preview. Open the original file to view it.</p>}
     </div>
   );
