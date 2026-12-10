@@ -79,7 +79,7 @@ export const ContentTable = Node.create({
   tableRole: "table",
   isolating: true,
   parseHTML() {
-    return [{ tag: "div.saga-content-table-wrap" }];
+    return [{ tag: "table.saga-content-table" }];
   },
   renderHTML({ HTMLAttributes }) {
     return ["div", mergeAttributes(HTMLAttributes, { class: "saga-content-table-wrap" }),
