@@ -343,7 +343,7 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
           class or lesson relationship and serves inline images only after checking
           the teacher&apos;s class ownership or the student&apos;s enrollment,
           publication, availability, and applicable lesson-prerequisite access.
-          These images are not public R2 objects and are separate from ordinary
+          These inline images are not public R2 objects and are separate from ordinary
           downloadable lesson attachments; the 5 MB inline-image limit does not
           change the 3 MB limit for those attachments.
         </p>
