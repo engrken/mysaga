@@ -157,7 +157,7 @@ export function ActivityStudioWorkspace({
           <article className="lms-studio-card d-grid gap-3">
             <div><span className="badge text-bg-secondary">{isAssignment ? "Assignment" : "Resource"}</span>
               {isAssignment && <span className="small text-secondary ms-2">{draft.maxScore} points{draft.practice ? " · Practice" : ""}</span>}</div>
-            {contentText ? <iframe title="Student content preview" sandbox="" referrerPolicy="no-referrer"
+            {contentText ? <iframe title="Student content preview" sandbox="allow-same-origin" referrerPolicy="no-referrer"
                 srcDoc={previewDocument} style={{ width: "100%", minHeight: 320, border: "1px solid var(--bs-border-color, #dce3ed)", borderRadius: 9, background: "#fff" }} />
               : <p className="small text-secondary mb-0">No written instructions have been added.</p>}
             {safeExternalAttachmentUrl(draft.materialUrl) && <a href={safeExternalAttachmentUrl(draft.materialUrl)} target="_blank" rel="noopener noreferrer">Open learning material ↗</a>}
