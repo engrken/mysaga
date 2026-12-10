@@ -38,18 +38,18 @@ export async function PATCH(request: Request, context: { params: Promise<{ class
         return { failure: "Recall the class record to Draft before editing course modules.", status: 409 as const };
       }
 
-      const module = await tx.lmsModule.findFirst({
+      const courseModule = await tx.lmsModule.findFirst({
         where: { id: parsed.data.moduleId, classId },
         select: { id: true, title: true }
       });
-      if (!module) return { failure: "Course module not found in this class.", status: 404 as const };
+      if (!courseModule) return { failure: "Course module not found in this class.", status: 404 as const };
 
-      if (module.title === parsed.data.title) {
-        return { module: { id: module.id, title: module.title } };
+      if (courseModule.title === parsed.data.title) {
+        return { module: { id: courseModule.id, title: courseModule.title } };
       }
 
       const updated = await tx.lmsModule.update({
-        where: { id: module.id },
+        where: { id: courseModule.id },
         data: { title: parsed.data.title },
         select: { id: true, title: true }
       });
@@ -57,7 +57,7 @@ export async function PATCH(request: Request, context: { params: Promise<{ class
         data: {
           actorId: teacher.id,
           entity: "lms-module",
-          entityId: module.id,
+          entityId: courseModule.id,
           action: "renamed course module"
         }
       });
