@@ -156,7 +156,7 @@ test("activity attachment regressions run as part of the regular test and build 
 });
 
 
-test("LMS lesson attachments support private inline PDF and DOCX previews for authorized teachers and students", () => {
+test("LMS lesson attachments support private inline PDF, DOCX, PPT, and PPTX previews for authorized teachers and students", () => {
   const route = read("src/app/api/lms/lesson-attachments/[id]/download/route.ts");
   const studentApi = read("src/app/api/student/lms/activities/route.ts");
   const teacherPage = read("src/components/ClassActivities.tsx");
@@ -172,8 +172,9 @@ test("LMS lesson attachments support private inline PDF and DOCX previews for au
   assert.match(route, /Complete the prerequisite lesson/);
   assert.match(route, /application\/pdf/);
   assert.match(route, /application\/vnd\.openxmlformats-officedocument\.wordprocessingml\.document/);
+  assert.match(route, /application\/vnd\.ms-powerpoint/);
   assert.match(route, /application\/vnd\.openxmlformats-officedocument\.presentationml\.presentation/);
-  assert.match(route, /Inline preview is supported for PDF, DOCX, and PPTX files only/);
+  assert.match(route, /Inline preview is supported for PDF, DOCX, PPT, and PPTX files only/);
   assert.match(route, /Content-Disposition/);
   assert.match(studentApi, /file\.fileUrl \?\? ""/);
   assert.doesNotMatch(studentApi, /file\.fileKey/);
@@ -200,29 +201,37 @@ test("Assignment and Resource attachments are returned to teachers and enrolled 
   assert.match(download, /teacherId: user\.id/);
   assert.match(download, /searchParams/);
   assert.match(download, /previewContentType/);
+  assert.match(download, /application\/vnd\.ms-powerpoint/);
   assert.match(download, /application\/vnd\.openxmlformats-officedocument\.presentationml\.presentation/);
-  assert.match(download, /Inline preview is supported for PDF, DOCX, and PPTX files only/);
+  assert.match(download, /Inline preview is supported for PDF, DOCX, PPT, and PPTX files only/);
   assert.match(classPage, /active\.attachments\?\.map/);
   assert.match(classPage, /DocumentAttachmentViewer/);
   assert.match(studio, /DocumentAttachmentViewer/);
   assert.match(studio, /safeExternalAttachmentUrl/);
 });
 
-test("PPTX attachments use a private client-side renderer in Lesson and Resource viewers", () => {
+test("PowerPoint attachments render locally for Lesson and Resource viewers", () => {
   const preview = read("src/components/lms/DocumentAttachmentViewer.tsx");
   const pkg = JSON.parse(read("package.json"));
   const lock = JSON.parse(read("package-lock.json"));
-  assert.equal(pkg.dependencies["pptx-browser"], "^4.1.5");
-  assert.equal(lock.packages["node_modules/pptx-browser"].version, "4.1.5");
-  assert.match(preview, /import\("pptx-browser"\)/);
+  assert.equal(pkg.dependencies["@web-ppt/core"], "^0.8.0");
+  assert.equal(lock.packages["node_modules/@web-ppt/core"].version, "0.8.0");
+  assert.equal(lock.packages["node_modules/fflate"].version, "0.8.3");
+  assert.doesNotMatch(pkg.dependencies, /pptx-browser/);
+  assert.match(preview, /import\("@web-ppt\/core"\)/);
+  assert.match(preview, /renderSlideToSvg/);
+  assert.match(preview, /textMode: "svg"/);
+  assert.match(preview, /makePptxSvgSafe/);
+  assert.match(preview, /external linked pictures are blocked/);
+  assert.match(preview, /maxTotalBytes: 192 \* 1024 \* 1024/);
+  assert.match(preview, /MAX_POWERPOINT_PREVIEW_BYTES/);
   assert.match(preview, /credentials: "same-origin"/);
-  assert.match(preview, /validatePptxArchive/);
-  assert.match(preview, /MAX_PPTX_PREVIEW_BYTES/);
-  assert.match(preview, /renderSlide\(0, canvas, 1280\)/);
-  assert.match(preview, /destroy\(\)/);
-  assert.match(preview, /legacy PowerPoint \.ppt file/);
+  assert.match(preview, /controller\.abort\(\)/);
+  assert.match(preview, /application\/vnd\.ms-powerpoint/);
+  assert.match(preview, /application\/vnd\.openxmlformats-officedocument\.presentationml\.presentation/);
   assert.match(read("src/components/lms/LessonStudentViewer.tsx"), /DocumentAttachmentViewer/);
   assert.match(read("src/components/ClassActivities.tsx"), /DocumentAttachmentViewer/);
+  assert.match(read("src/components/lms/ActivityStudioWorkspace.tsx"), /DocumentAttachmentViewer/);
 });
 
 test("DOCX renderer parses Word XML and creates escaped, allowlisted HTML", () => {
