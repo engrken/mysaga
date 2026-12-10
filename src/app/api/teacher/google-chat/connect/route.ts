@@ -11,9 +11,11 @@ export async function GET(request: Request) {
   try {
     const url = new URL(request.url);
     const returnTarget = createGoogleOAuthReturnTarget(request.url, url.searchParams.get("returnTo"));
+    const requestMessageManagement = url.searchParams.get("manageMessages") === "1";
     return NextResponse.redirect(await createGoogleOAuthUrl(
       { id: teacher.id, schoolId: teacher.schoolId },
-      returnTarget
+      returnTarget,
+      requestMessageManagement
     ));
   } catch {
     return NextResponse.json({ error: "Google Chat is not configured yet." }, { status: 503 });
