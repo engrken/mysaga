@@ -231,15 +231,16 @@ export function ActivityRichEditor({ value, onChange, disabled, imageUpload }: {
         if (!response.ok || !prepared?.uploadUrl || !prepared.fileKey || !prepared.uploadHeaders) {
           throw new Error(prepared?.error || "Could not prepare a private R2 image upload.");
         }
+        const imageDraft: ContentImageDraft = {
+          id, fileKey: prepared.fileKey, name: prepared.fileName ?? file.name,
+          fileType: (prepared.fileType ?? file.type) as ContentImageDraft["fileType"],
+          sizeBytes: prepared.fileSize ?? file.size
+        };
+        uploadedImages.push(imageDraft);
         const uploaded = await fetch(prepared.uploadUrl, {
           method: "PUT", headers: prepared.uploadHeaders, body: file
         });
         if (!uploaded.ok) throw new Error("Private R2 storage could not receive " + file.name + ".");
-        uploadedImages.push({
-          id, fileKey: prepared.fileKey, name: prepared.fileName ?? file.name,
-          fileType: (prepared.fileType ?? file.type) as ContentImageDraft["fileType"],
-          sizeBytes: prepared.fileSize ?? file.size
-        });
       }
       const nodes = uploadedImages.map((image, index) => ({
         type: "contentImage",
@@ -252,11 +253,21 @@ export function ActivityRichEditor({ value, onChange, disabled, imageUpload }: {
           align: "center"
         }
       }));
-      if (!editor || !editor.chain().focus().insertContent(nodes).run()) {
+      if (!editor) throw new Error("The Content Canvas is not ready. Try again.");
+      const chain = editor.chain().focus();
+      if (dropPosition !== undefined) chain.setTextSelection(dropPosition);
+      if (!chain.insertContent(nodes).run()) {
         throw new Error("The image was uploaded, but it could not be inserted into the Canvas. Try again.");
       }
       imageUpload.onPendingImagesChange([...imageUpload.pendingImages, ...uploadedImages]);
     } catch (cause) {
+      if (imageUpload && uploadedImages.length) {
+        await Promise.allSettled(uploadedImages.map(image => fetch(
+          "/api/lms/classes/" + encodeURIComponent(imageUpload.classId) + "/content-images",
+          { method: "DELETE", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ id: image.id, purpose: imageUpload.purpose }), cache: "no-store" }
+        )));
+      }
       setImageError(cause instanceof Error ? cause.message : "One or more images could not be uploaded.");
     } finally {
       setUploadingImages(false);
