@@ -106,6 +106,9 @@ test("Content Canvas accepts clipboard paste and drag-and-drop image uploads to 
   assert.match(upload, /MAX_CONTENT_IMAGE_SIZE = 5 \* 1024 \* 1024/);
   assert.match(upload, /contentImageObjectKey/);
   assert.match(upload, /getSignedUrl/);
+  assert.match(upload, /signableHeaders: new Set\(\["content-type", "content-disposition"\]\)/);
+  assert.match(upload, /uploadHeaders/);
+  assert.match(upload, /HeadObjectCommand/);
   assert.match(upload, /requireRole\("TEACHER"\)/);
   assert.match(upload, /gradeStatus !== "DRAFT"/);
   assert.match(upload, /authorizedClass\(classId, false\)/);
@@ -117,6 +120,8 @@ test("Content Canvas accepts clipboard paste and drag-and-drop image uploads to 
   assert.match(imageRoute, /enrollments: \{ some:/);
   assert.match(imageRoute, /isLocked/);
   assert.match(imageRoute, /Cross-Origin-Resource-Policy/);
+  assert.match(imageRoute, /purposeValue === "LMS_LESSON"/);
+  assert.match(imageRoute, /purposeValue === "CLASS_ACTIVITY"/);
   assert.doesNotMatch(imageRoute, /getSignedUrl/);
 });
 
@@ -132,12 +137,14 @@ test("Content Canvas images persist separately from ordinary attachments and rem
 
   assert.match(lessonApi, /contentImages: z\.array\(contentImageSchema\)/);
   assert.match(lessonApi, /extractContentImageIds\(normalizedLessonBody\)/);
+  assert.match(lessonApi, /normalizeContentImageUrls\(lesson.body, "LMS_LESSON"\)/);
   assert.match(lessonApi, /existingInlineImages/);
   assert.match(lessonApi, /tx\.lmsLessonAttachment\.createMany\(\{ data: contentImageRows \}\)/);
   assert.match(lessonApi, /unusedContentImageKeys/);
   assert.match(lessonApi, /usedContentImages\.filter\(file => !existingImageIds\.has\(file\.id\)\)/);
   assert.match(legacyApi, /inlineImages: z\.array\(contentImageSchema\)/);
   assert.match(legacyApi, /extractContentImageIds/);
+  assert.match(legacyApi, /normalizeContentImageUrls\(input.instructions, "CLASS_ACTIVITY"\)/);
   assert.match(legacyApi, /tx\.classActivityAttachment\.createMany\(\{ data: contentImageRows \}\)/);
   assert.match(legacyApi, /usedInlineImages\.filter\(file => !existingImageIds\.has\(file\.id\)\)/);
   assert.match(lessonEditor, /purpose: "LMS_LESSON"/);
