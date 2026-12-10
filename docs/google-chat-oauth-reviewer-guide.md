@@ -7,16 +7,16 @@
 
 This guide describes the live, authenticated workflows for Google Sign-In, Google Drive, and Google Chat. The public demo's Chat simulator is fictional and does not call Google APIs; use the live test accounts to review the actual integrations.
 
-SAGA uses **four separate, optional Google authorization requests**. Each has its own consent screen, connection record, and encrypted tokens, so each consent screen lists only its own permissions:
+SAGA uses **four separate, optional Google authorization requests**. Each has its own consent screen, connection record, and encrypted tokens, so each consent screen lists only permissions used by that connection:
 
 | Request | Who | Scopes |
 | --- | --- | --- |
 | Google Sign-In | Teachers and students | `openid`, `https://www.googleapis.com/auth/userinfo.email`, `https://www.googleapis.com/auth/userinfo.profile` |
 | Google Drive | Teachers and students (separate connections) | `openid`, `https://www.googleapis.com/auth/userinfo.email`, `https://www.googleapis.com/auth/drive.file` |
-| Google Chat administration | Teachers only | `openid`, `https://www.googleapis.com/auth/userinfo.email`, and the four Chat scopes below |
-| Google Chat messaging | Students only (optional) | `openid`, `https://www.googleapis.com/auth/userinfo.email`, `https://www.googleapis.com/auth/chat.messages` |
+| Google Chat administration | Teachers only | `openid`, `https://www.googleapis.com/auth/userinfo.email`, and the four approved Chat scopes below |
+| Google Chat message creation | Students only (optional) | `openid`, `https://www.googleapis.com/auth/userinfo.email`, `https://www.googleapis.com/auth/chat.messages.create` |
 
-Students do not grant the class-level Google Chat administration connection. The teacher authorizes the linked Space integration and roster synchronization. An enrolled student may view a class feed only after Google Chat confirms that the student's own Google account has joined the linked Space. A student who wants in-SAGA posting can separately connect their own Google account with the `chat.messages` scope only; the verified Google email must match the SAGA account. This student grant is used to send text messages, reply within existing Google Chat message threads, and edit/delete only messages authored by that student (including their own thread replies), never to manage Spaces, memberships, or reactions.
+Students do not grant the class-level Google Chat administration connection. The teacher authorizes the linked Space integration and roster synchronization. A student must be enrolled in the class and must accept the Google Chat invitation so that Google reports the student's own account as a joined member of the linked Space. A student who wants to send a message from SAGA separately connects their own Google account using `chat.messages.create` plus the identity scopes shown above. SAGA verifies that the Google email exactly matches the student's verified SAGA email. Students read and reply to conversations directly in Google Chat; the student grant does not give SAGA message-reading or membership-administration access.
 
 Until Google completes verification, the consent screen may show "Google hasn't verified this app." Select **Advanced**, then **Go to SAGA Portal (unsafe)** to continue.
 
@@ -24,18 +24,20 @@ Until Google completes verification, the consent screen may show "Google hasn't 
 
 | OAuth scope | Live SAGA action | Why SAGA needs it |
 | --- | --- | --- |
-| `https://www.googleapis.com/auth/chat.spaces.readonly` | **Refresh existing Spaces** loads the teacher's available Google Chat Spaces and displays eligible Spaces in the class-link selector. | A teacher must be able to view the Spaces they may link to a SAGA class and check whether external users are allowed. Message content and reactions are accessed separately through the `chat.messages` scope. |
-| `https://www.googleapis.com/auth/chat.spaces.create` | **Create class Space** creates and links a dedicated Space for the selected SAGA class. | The teacher can choose to create a new dedicated Space rather than link an existing one. |
-| `https://www.googleapis.com/auth/chat.memberships` | **Sync class members** invites verified students in the linked class. When a student is removed from that SAGA roster, SAGA removes the tracked membership from the linked Space. | Membership changes keep the class Space aligned with the teacher-managed class roster. SAGA operates only on the Space linked to the teacher's class. |
-| `https://www.googleapis.com/auth/chat.messages` | **Teacher Chat tab** reads linked class messages and reactions; the teacher can send text messages, reply within existing threads, edit or delete messages sent by the connected teacher account, and manage that account's reactions. | The teacher grant supports the linked class feed and teacher-authorized actions. SAGA does not persist a message archive. It does not create or edit card payloads. |
+| `https://www.googleapis.com/auth/chat.spaces.readonly` | **Refresh existing Spaces** lists and inspects available Spaces and verifies the linked Space metadata. | A teacher must be able to choose an existing Space and confirm that the linked Space is available for the class. This permission does not authorize reading message history. |
+| `https://www.googleapis.com/auth/chat.memberships` | **Sync class members** invites verified enrolled students and removes tracked memberships when students leave the roster. | Membership synchronization keeps the linked class Space aligned with the teacher-managed class roster. SAGA acts only on the Space linked to that class. |
+| `https://www.googleapis.com/auth/chat.messages.create` | **Send message** submits a text message to the linked Space using the connected teacher account. | The approved permission is used only to create/send messages. It does not grant SAGA permission to list/read messages, inspect message events, manage reactions, or update/delete existing messages. |
+| `https://www.googleapis.com/auth/chat.spaces.create` | **Create class Space** creates and links a dedicated Space for the selected class. | The teacher can create a dedicated Space rather than link an existing one. |
 
-SAGA also requests `openid` and `https://www.googleapis.com/auth/userinfo.email` in the teacher Chat flow to identify the connected teacher account. The separate student Chat flow requests those identity scopes plus `https://www.googleapis.com/auth/chat.messages` only. It verifies an exact match with the student's verified SAGA email before storing the separately encrypted student token. Neither Chat flow requests Gmail mailbox or Google Drive file access. Google Drive Learning uploads use separate teacher and student grants for `https://www.googleapis.com/auth/drive.file`; these integrations use separate connection records and encrypted tokens. Google Sign-In is not part of any Chat grant.
+SAGA also requests `openid` and `https://www.googleapis.com/auth/userinfo.email` in the teacher Chat flow to identify the connected teacher account. The separate student Chat flow requests those identity scopes plus `https://www.googleapis.com/auth/chat.messages.create` only. It verifies an exact match with the student's verified SAGA email before storing the separately encrypted student token. Neither Chat flow requests Gmail mailbox or Google Drive file access. Google Drive Learning uploads use separate teacher and student grants for `https://www.googleapis.com/auth/drive.file`; these integrations use separate connection records and encrypted tokens. Google Sign-In is not part of any Chat grant.
 
 ## Google Chat data handling and action limits
 
-The Google Chat tab fetches messages from linked class Spaces. The selected conversation loads its own history and events; the inbox checks events for every other linked class Space in the selected academic period about every five seconds while the screen is open and the browser tab is visible. SAGA does not copy message content, card payloads, sender metadata, timestamps, or reactions into its database or private file storage. The connected teacher's Google account performs feed reads and verifies class membership. Student access is allowed only for an enrolled student whose Google Chat membership is in the `JOINED` state; an unaccepted invitation is not sufficient.
+The embedded Class Chats screen provides a text composer and links to the corresponding Google Chat Space. It does **not** read message history through `spaces.messages.list` or `spaces.messages.get`, and it does not poll `spaces.spaceEvents.list` for message changes. SAGA therefore does not display a message feed, older messages, unread message counts, live message events, message search, existing card previews, reactions, edits, deletions, or embedded thread replies. After sending from SAGA, users open the linked Google Chat Space directly to read the conversation, reply in threads, and use Google Chat's native message and reaction controls.
 
-The teacher can send text messages, edit or delete messages whose sender is the connected teacher account, and add, list, or remove reactions created by that account. A student with a separate student Chat connection can send text messages, reply to a teacher's message within its existing thread, and edit or delete only messages whose sender is that student's own connected account, including the student's own thread replies. Thread replies remain grouped under the parent message and are not mixed into the main Space timeline in SAGA. The UI previews existing card content as read-only. Threaded replies are available only when Google reports that the linked named Space supports message threading; the Space threading state is output-only, so unthreaded legacy Spaces must be replaced by a threaded Space rather than converted in place. With user authentication, Google supports text-only message creation and text-field updates; creating or updating card payloads is not implemented by SAGA.
+SAGA checks that the connected teacher or enrolled student is a joined member of the linked Space before message creation. A student may send only through their separately connected Google account; the verified Google email must match the SAGA student's verified email. A pending invitation is not sufficient. SAGA never uses the teacher's token to send as a student or the student's token to act as the teacher.
+
+Message text submitted to the SAGA composer is processed transiently to call Google's message-creation API. SAGA does not store a Google Chat message archive or cache message content in its database or private file storage. The teacher/student OAuth tokens and linked Space/membership-administration records remain stored to operate the integration. SAGA does not use Google Chat user data to train, retrain, or improve machine-learning or AI models.
 
 ## Separate Google Drive connections for Learning and assignment submissions
 
@@ -83,17 +85,15 @@ Complete this before submitting the verification response. Never place passwords
 1. Open https://my.sagaportal.online and sign in using the SAGA teacher test credentials entered privately in Google's verification form.
 2. From the teacher portal, open **My Classes** and select the prepared test class for the active academic period.
 3. Open **Class Chats** from the SAGA top navigation, select the prepared class, and choose **Manage Space** in the conversation header.
-4. In the Google Chat Space management panel, select **Connect Google account**. Complete Google's OAuth flow. On the consent screen, select **Show all services** so all four Chat permissions are expanded and readable. Keep the browser address bar visible for the OAuth client ID.
-5. Approve the access request and return to SAGA. The Class Chats management panel should show the connected Google email. Existing connections must reconnect and grant the new `chat.messages` permission before the Google Chat feed is available.
-6. To demonstrate `chat.spaces.readonly`, select **Refresh existing Spaces**. Show the available Spaces in the existing-Space selector.
-7. To demonstrate `chat.spaces.create`, select **Create class Space**. Show the newly created and linked class Space in the card.
-8. To demonstrate `chat.memberships` (add), select **Sync class members**. Sign in to Google Chat with the separate test-student Google account and show the new invitation.
-9. To demonstrate `chat.messages`, select the **Google Chat Space** tab. Show existing messages and an existing card preview. Send a new text message from the Google Chat feed.
-10. Edit that new message and save the change. Delete the same teacher-authored test message. Show that edit and delete controls are offered only for messages sent by the connected teacher account.
-11. Expand a message's **Reactions**. Show existing reactions, add one of the quick emoji reactions, and remove the reaction created by the connected teacher account.
-12. Sign in to SAGA as the enrolled test student. Before accepting the Google Chat invitation, show that the embedded Google Chat feed is unavailable. Accept the invitation in Google Chat, return to SAGA, and show that the student can now view the linked Space messages. In SAGA, separately connect the student's own Google account using the same verified email as the SAGA student account and approve the `chat.messages` permission.
-13. In the student's Class Chats view, open a teacher-authored message, choose **Reply**, and send a response in the nested thread panel. Confirm that the reply is grouped under the teacher's parent message in SAGA and appears in that same thread in Google Chat. Sign back in as the teacher and verify the response appears in the same thread. Show that the student can edit or delete only their own messages and thread replies; reaction and Space-management controls remain teacher-only.
-14. To demonstrate `chat.memberships` (remove), return to the SAGA class roster and use **Remove** for the prepared test student. The server removes that student's tracked Google Chat membership before deleting the SAGA enrollment. Return to **Class Chats** and confirm that SAGA-native messages remain separate from the Google Chat feed and **Open in Google Chat** opens the linked external Space.
+4. In the Google Chat Space management panel, select **Connect Google account**. Complete Google's OAuth flow. On the consent screen, expand **Show all services** and show the four Chat permissions: `chat.spaces.readonly`, `chat.memberships`, `chat.messages.create`, and `chat.spaces.create`. Keep the browser address bar visible for the OAuth client ID.
+5. Approve the access request and return to SAGA. The Class Chats management panel should show the connected Google email and allow Space management.
+6. To demonstrate `chat.spaces.readonly`, select **Refresh existing Spaces** and show the available Spaces in the existing-Space selector.
+7. To demonstrate `chat.spaces.create`, select **Create class Space** and show the newly created and linked class Space.
+8. To demonstrate `chat.memberships`, select **Sync class members**. Show the invitation for the prepared test student in Google Chat. Remove the test student from the SAGA roster and show that SAGA removes the tracked membership from the linked Space.
+9. To demonstrate `chat.messages.create`, enter a short text message in the SAGA composer and send it. Open the linked Space in Google Chat to show that the message appears there. Explain that SAGA does not display message history or reactions and does not edit or delete messages.
+10. Sign in to SAGA as the enrolled test student. Accept the Google Chat invitation and confirm Google Chat reports the student's account as a joined member of the linked Space.
+11. In the student's Class Chats view, select **Connect Google Chat**. Approve only `openid`, `userinfo.email`, and `chat.messages.create`. The Google email must match the student's verified SAGA email.
+12. Send a short text message from the student's SAGA composer. Open the linked Space directly in Google Chat to verify delivery and demonstrate that the student writes through their own connected Google account. Read/reply to messages and manage reactions directly in Google Chat, not inside SAGA.
 
 ### Google Drive (teacher or student)
 
@@ -113,13 +113,15 @@ Use fictional test data only. Do not use real student information in the recordi
 ## Recording checklist
 
 - [ ] Record the same production SAGA app and branding included in the verification submission.
-- [ ] Show the OAuth start, complete Google consent screen, and successful return to SAGA for each of the three requests.
+- [ ] Show the OAuth start, complete Google consent screen, and successful return to SAGA for each separate request.
 - [ ] Keep the consent screen in English and expand **Show all services**. All scope names must be visible and readable, not cropped or obscured.
 - [ ] Keep the browser address bar visible while the OAuth consent screen is displayed.
-- [ ] Demonstrate the real live actions in the Chat steps 6–12, including message read, text send, edit, delete, reaction list/add/remove, and joined-member student access.
-- [ ] Demonstrate a Drive upload larger than 3 MB.
+- [ ] Demonstrate the four teacher Chat scopes with their actual actions: list Spaces, create a Space, invite/remove a tracked class member, and send a text message.
+- [ ] Demonstrate the student's separate identity + `chat.messages.create` consent and same-verified-email check, then send a test message.
+- [ ] Demonstrate that users open Google Chat directly for reading conversations, threaded replies, and reactions; do not present these as SAGA embedded features.
+- [ ] Demonstrate a Google Drive upload larger than 3 MB.
 - [ ] Upload the recording to YouTube as **Unlisted**, then add the link to Google's verification response.
 
 ## Privacy and data use
 
-The public privacy notice is https://my.sagaportal.online/privacy. It explains the optional `chat.messages` scope, live Google Chat message and reaction handling, accepted-membership access for students, transient message processing, and the separate Google Drive and Google Sign-In grants. Google Chat messages are not stored in a SAGA message archive.
+The public privacy notice is https://my.sagaportal.online/privacy. It explains the four teacher Chat scopes, the optional student message-creation grant, Space and membership administration, send-only text-message handling, the absence of embedded message reads/reactions/edit/delete operations, and the separate Google Drive and Google Sign-In grants. SAGA does not store a Google Chat message archive.
