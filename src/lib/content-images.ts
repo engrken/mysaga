@@ -48,9 +48,12 @@ export function extractContentImageIds(html: string) {
   return [...ids];
 }
 
-export function normalizeContentImageUrls(html: string) {
+export function normalizeContentImageUrls(html: string, purpose: ContentImagePurpose) {
+  // Keep only the non-secret lookup discriminator. The class ID is required for
+  // an unsaved teacher preview, but persisted image delivery resolves ownership
+  // from the attachment relationship instead.
   return html.replace(
     /(\bsrc\s*=\s*["'])\/api\/content-images\/([a-f0-9-]{36})(?:\?[^"']*)?(["'])/gi,
-    "$1/api/content-images/$2$3"
+    "$1/api/content-images/$2?purpose=" + purpose + "$3"
   );
 }
