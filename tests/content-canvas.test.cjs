@@ -17,6 +17,10 @@ test("Content Canvas offers rich writing, HTML source, and browser preview modes
   assert.match(editor, /toggleOrderedList\(\)/);
   assert.match(editor, /toggleBlockquote\(\)/);
   assert.match(editor, /setHorizontalRule\(\)/);
+  assert.match(editor, /insertTable/);
+  assert.match(editor, /insertCallout/);
+  assert.match(editor, /insertColumns/);
+  assert.match(editor, /addImage/);
   assert.match(editor, /setLink\(\{ href \}\)/);
   assert.match(editor, /visualDirtyRef\.current = true/);
   assert.match(editor, /if \(visualDirtyRef\.current\)/);
@@ -50,4 +54,32 @@ test("LMS content continues through the server-side HTML sanitizer before studen
   assert.match(lessonApi, /sanitizeLessonHtml\(activity\.lesson\.content\)/);
   assert.match(activityApi, /sanitizeLessonHtml\(page\.content\)/);
   assert.match(teacherApi, /sanitizeLessonHtml\(input\.instructions\)/);
+});
+
+test("Content Canvas exposes structured image, table, callout, and column nodes", () => {
+  const nodes = read("src/components/lms/content-canvas-nodes.ts");
+  const editor = read("src/components/ActivityRichEditor.tsx");
+  assert.match(nodes, /name: "contentImage"/);
+  assert.match(nodes, /name: "contentTable"/);
+  assert.match(nodes, /name: "contentTableRow"/);
+  assert.match(nodes, /name: "contentTableCell"/);
+  assert.match(nodes, /name: "contentCallout"/);
+  assert.match(nodes, /name: "contentColumns"/);
+  assert.match(nodes, /name: "contentColumn"/);
+  assert.match(editor, /Use an HTTPS image URL or a same-site path/);
+  assert.match(editor, /Math\.min\(8/);
+  assert.match(editor, /isHeader: row === 0/);
+});
+
+test("LMS sanitizer preserves the classes and safe table cell attributes used by Canvas", () => {
+  const sanitizer = read("src/lib/class-activities.ts");
+  const studentStyles = read("src/app/globals.css");
+  assert.match(sanitizer, /table: \["class"\]/);
+  assert.match(sanitizer, /th: \["colspan", "rowspan", "scope"\]/);
+  assert.match(sanitizer, /td: \["colspan", "rowspan"\]/);
+  assert.match(sanitizer, /"\*": \["class"\]/);
+  assert.match(studentStyles, /\.saga-content-callout/);
+  assert.match(studentStyles, /\.saga-content-columns/);
+  assert.match(studentStyles, /\.saga-content-table/);
+  assert.match(studentStyles, /\.saga-content-image/);
 });
