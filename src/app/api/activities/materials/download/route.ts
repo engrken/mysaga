@@ -45,7 +45,10 @@ export async function GET(request: Request) {
       fileKey: { not: null },
       activity: {
         ...(user.role === "STUDENT" ? { status: { in: ["OPEN", "CLOSED"] } } : {}),
-        subject: { schoolId: user.schoolId }
+        subject: {
+          schoolId: user.schoolId,
+          ...(user.role === "TEACHER" ? { teacherId: user.id } : {})
+        }
       }
     },
     select: {
