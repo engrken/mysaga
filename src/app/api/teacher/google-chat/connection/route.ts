@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireRole } from "@/lib/auth";
+import { CHAT_MESSAGES_MANAGE_SCOPE, CHAT_MESSAGES_READ_SCOPE } from "@/lib/google-chat";
 import { prisma } from "@/lib/prisma";
 
 export async function GET() {
@@ -9,7 +10,13 @@ export async function GET() {
     where: { schoolId_teacherId: { schoolId: teacher.schoolId, teacherId: teacher.id } },
     select: { googleEmail: true, createdAt: true, updatedAt: true, scopes: true }
   });
-  return NextResponse.json({ connected: Boolean(connection), connection: connection ? { googleEmail: connection.googleEmail, createdAt: connection.createdAt, updatedAt: connection.updatedAt } : null, messageScopeGranted: (connection?.scopes ?? "").split(" ").includes("https://www.googleapis.com/auth/chat.messages") }, { headers: { "Cache-Control": "private, no-store" } });
+  const scopes = new Set((connection?.scopes ?? "").split(/\s+/).filter(Boolean));
+  return NextResponse.json({
+    connected: Boolean(connection),
+    connection: connection ? { googleEmail: connection.googleEmail, createdAt: connection.createdAt, updatedAt: connection.updatedAt } : null,
+    messageScopeGranted: scopes.has(CHAT_MESSAGES_READ_SCOPE) || scopes.has(CHAT_MESSAGES_MANAGE_SCOPE),
+    messageManagementScopeGranted: scopes.has(CHAT_MESSAGES_MANAGE_SCOPE)
+  }, { headers: { "Cache-Control": "private, no-store" } });
 }
 
 export async function DELETE() {
