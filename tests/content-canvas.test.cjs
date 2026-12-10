@@ -149,3 +149,19 @@ test("Content Canvas images persist separately from ordinary attachments and rem
   assert.match(read("docs/cloudflare-r2-setup.md"), /Content Canvas inline images[\s\S]*5 MB each/);
   assert.doesNotMatch(studio, /sandbox="allow-scripts/);
 });
+
+
+test("Privacy Notice, Terms, and R2 documentation disclose private Content Canvas image storage", () => {
+  const privacy = read("src/app/privacy/page.tsx");
+  const terms = read("src/app/terms/page.tsx");
+  const r2 = read("docs/cloudflare-r2-setup.md");
+  assert.match(privacy, /Version 2\.14/);
+  assert.match(privacy, /JPEG, PNG, WebP, and GIF images are limited to 5 MB each/);
+  assert.match(privacy, /not public R2 objects/);
+  assert.match(terms, /Version 2026-12-10\.2/);
+  assert.match(terms, /up to 5 MB per image/);
+  assert.match(terms, /authenticated/);
+  assert.match(r2, /Content Canvas inline images/);
+  assert.match(r2, /5 MB each/);
+  assert.match(r2, /content-images\//);
+});
