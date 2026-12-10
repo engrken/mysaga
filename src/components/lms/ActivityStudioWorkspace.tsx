@@ -57,7 +57,7 @@ export function ActivityStudioWorkspace({
   const isAssignment = kind === "ASSIGNMENT";
   const label = isAssignment ? "ASSIGNMENT" : "RESOURCE";
   const contentText = plainText(draft.instructions);
-  const hasCanvasContent = Boolean(contentText || /<img\\b/i.test(draft.instructions));
+  const hasCanvasContent = Boolean(contentText || /<img\b/i.test(draft.instructions));
   const previewDocument = "<!doctype html><html lang='en'><head><meta charset='utf-8'>" +
     "<meta http-equiv='Content-Security-Policy' content=\"default-src 'none'; img-src 'self' https: data:; style-src 'unsafe-inline'; object-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'; navigate-to 'none'\">" +
     "<meta name='referrer' content='no-referrer'><meta name='viewport' content='width=device-width,initial-scale=1'>" +
