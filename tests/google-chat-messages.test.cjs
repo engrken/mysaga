@@ -71,6 +71,7 @@ test("Class Chats does not poll linked Spaces for message events or previews", (
   assert.match(inbox, /Open Google Chat to read conversations/);
   assert.doesNotMatch(inbox, /live-updates|synchronizeUnselectedSpaces|setInterval|lastMessagePreview|unreadCount/);
   assert.equal(fs.existsSync(path.join(root, liveRoute)), false);
+  assert.match(inbox, /Open Google Chat to read conversations/);
 });
 
 test("Google Chat UI and legal disclosures list the same approved permission boundaries", () => {
