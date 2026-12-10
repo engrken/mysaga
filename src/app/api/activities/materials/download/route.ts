@@ -16,12 +16,26 @@ function safeDisposition(fileName: string) {
   return 'attachment; filename="' + sanitizeR2FileName(fileName) + '"';
 }
 
+function previewContentType(fileName: string) {
+  const extension = fileName.split(".").pop()?.toLowerCase();
+  if (extension === "pdf") return "application/pdf";
+  if (extension === "docx") return "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+  return "";
+}
+
+function inlineDisposition(fileName: string) {
+  const safeName = sanitizeR2FileName(fileName);
+  return "inline; filename=\"" + safeName + "\"; filename*=UTF-8''" + encodeURIComponent(fileName);
+}
+
 export async function GET(request: Request) {
   const user = await getSession();
   if (!user || (user.role !== "TEACHER" && user.role !== "STUDENT")) {
     return json("Sign in to access this class material.", 401);
   }
-  const attachmentId = new URL(request.url).searchParams.get("attachmentId")?.trim();
+  const params = new URL(request.url).searchParams;
+  const attachmentId = params.get("attachmentId")?.trim();
+  const inline = params.get("inline") === "1";
   if (!attachmentId || attachmentId.length > 128) return json("File not found.", 404);
 
   const attachment = await prisma.classActivityAttachment.findFirst({
@@ -30,7 +44,7 @@ export async function GET(request: Request) {
       storageProvider: "CLOUDFLARE_R2",
       fileKey: { not: null },
       activity: {
-        status: { in: ["OPEN", "CLOSED"] },
+        ...(user.role === "STUDENT" ? { status: { in: ["OPEN", "CLOSED"] } } : {}),
         subject: { schoolId: user.schoolId }
       }
     },
@@ -39,16 +53,15 @@ export async function GET(request: Request) {
       fileName: true,
       activity: {
         select: {
-          status: true,
           publishAt: true,
           availableAt: true,
           subjectId: true,
-          subject: { select: { teacherId: true, schoolId: true } }
+          subject: { select: { teacherId: true } }
         }
       }
     }
   });
-  if (!attachment?.fileKey || attachment.fileKey.includes("..") || attachment.fileKey.includes("\\")) {
+  if (!attachment?.fileKey || attachment.fileKey.includes("..") || attachment.fileKey.includes("\\\\")) {
     return json("File not found.", 404);
   }
 
@@ -77,6 +90,28 @@ export async function GET(request: Request) {
   }
 
   try {
+    if (inline) {
+      const contentType = previewContentType(attachment.fileName);
+      if (!contentType) return json("Inline preview is supported for PDF and DOCX files only.", 415);
+      const object = await getR2Client().send(new GetObjectCommand({
+        Bucket: getR2BucketName(),
+        Key: attachment.fileKey
+      }));
+      if (!object.Body) return json("The document is temporarily unavailable.", 503);
+      const bytes = await object.Body.transformToByteArray();
+      return new Response(bytes, {
+        status: 200,
+        headers: {
+          "Content-Type": contentType,
+          "Content-Disposition": inlineDisposition(attachment.fileName),
+          "Cache-Control": "private, no-store",
+          "X-Content-Type-Options": "nosniff",
+          "Referrer-Policy": "no-referrer",
+          "Cross-Origin-Resource-Policy": "same-origin",
+          "Content-Security-Policy": "frame-ancestors 'self'"
+        }
+      });
+    }
     const command = new GetObjectCommand({
       Bucket: getR2BucketName(),
       Key: attachment.fileKey,
@@ -90,7 +125,7 @@ export async function GET(request: Request) {
       headers: { "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer" }
     });
   } catch (cause) {
-    console.error("Authorized class material download could not be signed:", cause);
+    console.error("Authorized class material retrieval could not be completed:", cause);
     return json("The file is temporarily unavailable. Please try again.", 503);
   }
 }
