@@ -410,9 +410,10 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
             <strong>Google services:</strong> Google processes identity and
             authorization information for Google Sign-In, Chat, and Drive. Google
             Chat receives the requests needed to select or create class Spaces,
-            synchronize class memberships, display linked-Space messages and
-            send text messages through the approved message-creation permission. SAGA does
-            not read Space messages or reactions and does not send standalone class-announcement posts through Google Chat. Google
+            synchronize class memberships, and send text messages through the
+            approved message-creation permission. SAGA does not read Space messages
+            or reactions and does not send standalone class-announcement posts
+            through Google. Google
             Drive receives files that teachers upload through Learning and files
             that students upload for assignment submissions. SAGA creates or adjusts
             an <em>Anyone with the link · Viewer</em> permission for those uploaded
