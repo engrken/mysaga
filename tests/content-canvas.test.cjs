@@ -18,6 +18,9 @@ test("Content Canvas offers rich writing, HTML source, and browser preview modes
   assert.match(editor, /toggleBlockquote\(\)/);
   assert.match(editor, /setHorizontalRule\(\)/);
   assert.match(editor, /setLink\(\{ href \}\)/);
+  assert.match(editor, /visualDirtyRef\.current = true/);
+  assert.match(editor, /if \(visualDirtyRef\.current\)/);
+  assert.match(editor, /preserve original HTML until/);
   assert.doesNotMatch(editor, /dangerouslySetInnerHTML/);
 });
 
