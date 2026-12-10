@@ -29,11 +29,11 @@ const reply = (body: unknown, status = 200) =>
   NextResponse.json(body, { status, headers: activityHeaders });
 const error = (message: string, status = 400) => reply({ error: message }, status);
 
-async function authorizedClass(classId: string) {
+async function authorizedClass(classId: string, requireDraft = true) {
   const teacher = await requireRole("TEACHER");
   if (!teacher) return { error: error("Unauthorized.", 401) } as const;
   if (teacher.isDemo) return { error: error("Demo teacher accounts cannot upload Content Canvas images.", 423) } as const;
-  if (!assertActivitiesWritable("teacher")) {
+  if (requireDraft && !assertActivitiesWritable("teacher")) {
     return { error: error("LMS uploads are disabled while Activities are in read-only mode.", 423) } as const;
   }
   const subject = await prisma.subject.findFirst({
@@ -41,7 +41,7 @@ async function authorizedClass(classId: string) {
     select: { id: true, gradeStatus: true }
   });
   if (!subject) return { error: error("Class not found.", 404) } as const;
-  if (subject.gradeStatus !== "DRAFT") {
+  if (requireDraft && subject.gradeStatus !== "DRAFT") {
     return { error: error("Recall the class record to Draft before uploading Content Canvas images.", 409) } as const;
   }
   return { teacher, subject } as const;
@@ -95,7 +95,7 @@ export async function POST(request: Request, context: { params: Promise<{ classI
 
 export async function DELETE(request: Request, context: { params: Promise<{ classId: string }> }) {
   const { classId } = await context.params;
-  const access = await authorizedClass(classId);
+  const access = await authorizedClass(classId, false);
   if ("error" in access) return access.error;
   const parsed = z.object({
     id: z.string().uuid(),
