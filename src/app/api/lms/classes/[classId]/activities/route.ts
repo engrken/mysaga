@@ -622,7 +622,7 @@ export async function POST(request: Request, context: { params: Promise<{ classI
             fileUrl: null, driveFileId: null, storageProvider: "CLOUDFLARE_R2" as const,
             fileType: file.fileType, fileSize: file.fileSize
           })),
-          ...usedContentImages.map(file => ({
+          ...usedContentImages.filter(file => !existingImageIds.has(file.id)).map(file => ({
             id: file.id, lessonId: savedLesson.id, fileName: file.name, fileKey: file.fileKey,
             fileUrl: null, driveFileId: null, storageProvider: "CLOUDFLARE_R2" as const,
             fileType: file.fileType, fileSize: BigInt(file.sizeBytes)
