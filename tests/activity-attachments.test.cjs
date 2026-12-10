@@ -217,7 +217,7 @@ test("PowerPoint attachments render locally for Lesson and Resource viewers", ()
   assert.equal(pkg.dependencies["@web-ppt/core"], "^0.8.0");
   assert.equal(lock.packages["node_modules/@web-ppt/core"].version, "0.8.0");
   assert.equal(lock.packages["node_modules/fflate"].version, "0.8.3");
-  assert.doesNotMatch(pkg.dependencies, /pptx-browser/);
+  assert.equal(pkg.dependencies["pptx-browser"], undefined);
   assert.match(preview, /import\("@web-ppt\/core"\)/);
   assert.match(preview, /renderSlideToSvg/);
   assert.match(preview, /textMode: "svg"/);
