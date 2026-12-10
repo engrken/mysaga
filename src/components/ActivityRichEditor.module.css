@@ -439,6 +439,16 @@
   border-radius: 7px;
 }
 
+.richEditor :global(.saga-content-image[data-align="left"]) { margin-left: 0; margin-right: auto; }
+.richEditor :global(.saga-content-image[data-align="center"]) { margin-left: auto; margin-right: auto; }
+.richEditor :global(.saga-content-image[data-align="right"]) { margin-left: auto; margin-right: 0; }
+
+.dropActive {
+  outline: 2px dashed var(--bs-primary, #2457d6);
+  outline-offset: -5px;
+  background: rgba(36, 87, 214, .045);
+}
+
 .richEditor :global(.saga-content-callout) {
   margin: 1rem 0;
   padding: 1rem 1.15rem;
