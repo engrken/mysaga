@@ -181,6 +181,7 @@ export default function GoogleChatMessages({
   const [messages, setMessages] = useState<GoogleChatMessage[]>([]);
   const [currentGoogleUser, setCurrentGoogleUser] = useState("");
   const [canSendMessages, setCanSendMessages] = useState(role === "TEACHER");
+  const [messageManagementPermissionRequired, setMessageManagementPermissionRequired] = useState(false);
   const [threadingEnabled, setThreadingEnabled] = useState<boolean | null>(null);
   const [nextPageToken, setNextPageToken] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -218,7 +219,7 @@ export default function GoogleChatMessages({
     if (!status) return;
     const timer = window.setTimeout(() => {
       setNotice(status === "connected"
-        ? "Your Google Chat account is connected. You can now send and manage your own messages in SAGA."
+        ? "Your Google Chat account is connected. You can send your own text messages; editing and deleting are available through a separate optional permission."
         : "Google Chat could not be connected. Confirm that you used the same verified email as your SAGA student account.");
     }, 0);
     url.searchParams.delete("studentGoogleChat");
@@ -292,6 +293,7 @@ export default function GoogleChatMessages({
       setThreadMessages(incoming);
       setCurrentGoogleUser(typeof data.currentGoogleUser === "string" ? data.currentGoogleUser : "");
       setCanSendMessages(data.canSendMessages === true || role === "TEACHER");
+      setMessageManagementPermissionRequired(data.messageManagementPermissionRequired === true);
       setThreadingEnabled(data.threadingEnabled === true);
       setNextPageToken(data.nextPageToken ?? null);
       eventCursorRef.current = typeof data.checkedAt === "string" ? data.checkedAt : new Date().toISOString();
@@ -599,6 +601,7 @@ export default function GoogleChatMessages({
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error || "Could not disconnect your Google Chat account.");
       setCanSendMessages(false);
+      setMessageManagementPermissionRequired(false);
       setThreadMessages(messagesRef.current.map(message => ({ ...message, canManage: false })));
       setNotice("Your Google Chat account has been disconnected from SAGA.");
     } catch (reason) {
@@ -619,6 +622,7 @@ export default function GoogleChatMessages({
         body: JSON.stringify(body)
       });
       const data = await response.json().catch(() => ({}));
+      if (data.messageManagementPermissionRequired === true) setMessageManagementPermissionRequired(true);
       if (!response.ok) throw new Error(data.error || "The Google Chat action could not be completed.");
       if (method === "DELETE" && body.messageName) {
         const filtered = messagesRef.current.filter(message => message.name !== body.messageName);
@@ -786,6 +790,14 @@ export default function GoogleChatMessages({
 
     {error && <div className="google-chat-inline-error" role="alert">{error}{role === "TEACHER" && error.includes("Reconnect Google Chat") && <form action="/api/teacher/google-chat/connect" method="get"><input type="hidden" name="returnTo" value="/dashboard"/><button type="submit" className="google-chat-reconnect-link">Reconnect Google Chat</button></form>}{role === "STUDENT" && /reconnect your (own )?Google Chat account/i.test(error) && <form action="/api/student/google-chat/connect" method="get"><input type="hidden" name="returnTo" value="/dashboard"/><button type="submit" className="google-chat-reconnect-link">Reconnect Google Chat</button></form>}</div>}
     {notice && <div className="google-chat-inline-notice" role="status">{notice}</div>}
+    {messageManagementPermissionRequired && <div className="google-chat-inline-notice" role="note">
+      <strong>Optional message editing and deletion.</strong> Sending text messages and replying in threads do not require this additional permission. To edit or delete only messages sent by your own connected Google account, you can separately authorize Google&apos;s broader <code>chat.messages</code> scope.
+      <form action={role === "TEACHER" ? "/api/teacher/google-chat/connect" : "/api/student/google-chat/connect"} method="get">
+        <input type="hidden" name="returnTo" value="/dashboard"/>
+        <input type="hidden" name="manageMessages" value="1"/>
+        <button type="submit" className="google-chat-reconnect-link">Enable edit and delete for my own messages</button>
+      </form>
+    </div>}
     {threadingEnabled === false && <div className="google-chat-inline-notice" role="note">
       This Google Chat Space does not expose native message threads. Replying to a specific message inside SAGA is unavailable for this Space; use a threaded class Space to enable grouped replies.
     </div>}
