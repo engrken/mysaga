@@ -531,7 +531,7 @@ export function ActivityRichEditor({ value, onChange, disabled, imageUpload }: {
               onChange={event => setImageWidth(event.target.value)}>
               <option value="100%">Full width</option><option value="75%">75%</option><option value="50%">50%</option>
             </select>
-            <label className={styles.visuallyHidden} htmlFor={controlId + "-image-align"}>Image alignment</label>
+            <label className="visually-hidden" htmlFor={controlId + "-image-align"}>Image alignment</label>
             <select id={controlId + "-image-align"} className={styles.blockStyle} value={imageAlignment} disabled={!editor || disabled}
               onChange={event => setImageAlignment(event.target.value)}>
               <option value="left">Align left</option><option value="center">Center</option><option value="right">Align right</option>
