@@ -3,13 +3,20 @@ import { SignJWT, jwtVerify } from "jose";
 import { prisma } from "@/lib/prisma";
 import { readGoogleOAuthReturnTarget, type GoogleOAuthReturnTarget } from "@/lib/google-oauth-return";
 
+export const CHAT_MESSAGES_READ_SCOPE = "https://www.googleapis.com/auth/chat.messages.readonly";
+export const CHAT_MESSAGES_CREATE_SCOPE = "https://www.googleapis.com/auth/chat.messages.create";
+export const CHAT_MESSAGES_REACTIONS_SCOPE = "https://www.googleapis.com/auth/chat.messages.reactions";
+export const CHAT_MESSAGES_MANAGE_SCOPE = "https://www.googleapis.com/auth/chat.messages";
+
 const GOOGLE_SCOPES = [
   "openid",
   "https://www.googleapis.com/auth/userinfo.email",
   "https://www.googleapis.com/auth/chat.spaces.readonly",
   "https://www.googleapis.com/auth/chat.spaces.create",
   "https://www.googleapis.com/auth/chat.memberships",
-  "https://www.googleapis.com/auth/chat.messages"
+  CHAT_MESSAGES_READ_SCOPE,
+  CHAT_MESSAGES_CREATE_SCOPE,
+  CHAT_MESSAGES_REACTIONS_SCOPE
 ];
 
 function requiredEnv(name: string) {
@@ -49,7 +56,8 @@ export function decryptGoogleToken(value: string) {
 
 export async function createGoogleOAuthUrl(
   user: { id: string; schoolId: string },
-  returnTarget: GoogleOAuthReturnTarget
+  returnTarget: GoogleOAuthReturnTarget,
+  requestMessageManagement = false
 ) {
   const clientId = requiredEnv("GOOGLE_CLIENT_ID");
   const redirectUri = requiredEnv("GOOGLE_REDIRECT_URI");
@@ -57,18 +65,22 @@ export async function createGoogleOAuthUrl(
     uid: user.id,
     sid: user.schoolId,
     purpose: "google-chat-oauth",
-    ...returnTarget
+    ...returnTarget,
+    requestMessageManagement
   })
     .setProtectedHeader({ alg: "HS256" }).setIssuedAt().setExpirationTime("10m").setJti(randomBytes(16).toString("hex")).sign(oauthKey());
+  const requestedScopes = requestMessageManagement
+    ? [...GOOGLE_SCOPES, CHAT_MESSAGES_MANAGE_SCOPE]
+    : GOOGLE_SCOPES;
   const url = new URL("https://accounts.google.com/o/oauth2/v2/auth");
   url.search = new URLSearchParams({
     client_id: clientId,
     redirect_uri: redirectUri,
     response_type: "code",
-    scope: GOOGLE_SCOPES.join(" "),
+    scope: requestedScopes.join(" "),
     access_type: "offline",
     prompt: "consent",
-    include_granted_scopes: "false",
+    include_granted_scopes: requestMessageManagement ? "true" : "false",
     state
   }).toString();
   return url.toString();
@@ -116,8 +128,11 @@ export async function completeGoogleOAuth(code: string, state: string) {
     throw new Error("Google authorization did not return the required offline access. Reconnect and approve the requested access.");
   }
 
-  const grantedScopes = new Set((tokens.scope || GOOGLE_SCOPES.join(" ")).split(/\s+/));
-  if (GOOGLE_SCOPES.some(scope => !grantedScopes.has(scope))) {
+  const requiredScopes = payload.requestMessageManagement === true
+    ? [...GOOGLE_SCOPES, CHAT_MESSAGES_MANAGE_SCOPE]
+    : GOOGLE_SCOPES;
+  const grantedScopes = new Set((tokens.scope || requiredScopes.join(" ")).split(/\s+/));
+  if (requiredScopes.some(scope => !grantedScopes.has(scope))) {
     throw new Error("Google authorization did not include every required Chat permission. Reconnect and approve all requested permissions.");
   }
 
@@ -154,14 +169,14 @@ export async function completeGoogleOAuth(code: string, state: string) {
       encryptedAccessToken: encryptGoogleToken(tokens.access_token),
       encryptedRefreshToken: tokens.refresh_token ? encryptGoogleToken(tokens.refresh_token) : existingConnection!.encryptedRefreshToken,
       accessTokenExpiresAt: new Date(Date.now() + Math.max(60, tokens.expires_in ?? 3600) * 1000),
-      scopes: tokens.scope ?? GOOGLE_SCOPES.join(" ")
+      scopes: tokens.scope ?? requiredScopes.join(" ")
     },
     update: {
       googleSubject: identity.sub, googleEmail: identity.email.toLowerCase(),
       encryptedAccessToken: encryptGoogleToken(tokens.access_token),
       encryptedRefreshToken: tokens.refresh_token ? encryptGoogleToken(tokens.refresh_token) : existingConnection!.encryptedRefreshToken,
       accessTokenExpiresAt: new Date(Date.now() + Math.max(60, tokens.expires_in ?? 3600) * 1000),
-      scopes: tokens.scope ?? GOOGLE_SCOPES.join(" ")
+      scopes: tokens.scope ?? requiredScopes.join(" ")
     }
   });
   return {
