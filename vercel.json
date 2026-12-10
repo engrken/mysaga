@@ -10,7 +10,7 @@
     "deploymentEnabled": {
       "**": false,
       "main": true,
-      "qa-preview": true
+      "qa-preview": false
     }
   }
 }

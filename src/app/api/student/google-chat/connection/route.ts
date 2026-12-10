@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { GOOGLE_CHAT_STUDENT_SCOPES, hasGoogleChatScopes } from "@/lib/google-chat-scopes";
 
 export const runtime = "nodejs";
 
@@ -11,11 +12,19 @@ export async function GET() {
     where: { schoolId_studentId: { schoolId: student.schoolId, studentId: student.id } },
     select: { googleEmail: true, scopes: true, createdAt: true, updatedAt: true }
   });
-  const scopes = new Set((connection?.scopes ?? "").split(/\s+/).filter(Boolean));
+  const connected = Boolean(
+    connection &&
+    hasGoogleChatScopes(connection.scopes, GOOGLE_CHAT_STUDENT_SCOPES) &&
+    connection.googleEmail.trim().toLowerCase() === student.email.trim().toLowerCase()
+  );
   return NextResponse.json({
-    connected: Boolean(connection && scopes.has("https://www.googleapis.com/auth/chat.messages") &&
-      connection.googleEmail.toLowerCase() === student.email.toLowerCase()),
-    connection: connection ? { googleEmail: connection.googleEmail, createdAt: connection.createdAt, updatedAt: connection.updatedAt } : null
+    connected,
+    reconnectRequired: Boolean(connection && !connected),
+    connection: connection ? {
+      googleEmail: connection.googleEmail,
+      createdAt: connection.createdAt,
+      updatedAt: connection.updatedAt
+    } : null
   }, { headers: { "Cache-Control": "private, no-store" } });
 }
 

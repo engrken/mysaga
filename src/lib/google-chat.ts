@@ -2,15 +2,9 @@ import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { SignJWT, jwtVerify } from "jose";
 import { prisma } from "@/lib/prisma";
 import { readGoogleOAuthReturnTarget, type GoogleOAuthReturnTarget } from "@/lib/google-oauth-return";
+import { GOOGLE_CHAT_ADMIN_SCOPES, GOOGLE_CHAT_IDENTITY_SCOPES, GOOGLE_CHAT_SCOPE, hasGoogleChatScopes } from "@/lib/google-chat-scopes";
 
-const GOOGLE_SCOPES = [
-  "openid",
-  "https://www.googleapis.com/auth/userinfo.email",
-  "https://www.googleapis.com/auth/chat.spaces.readonly",
-  "https://www.googleapis.com/auth/chat.spaces.create",
-  "https://www.googleapis.com/auth/chat.memberships",
-  "https://www.googleapis.com/auth/chat.messages"
-];
+const GOOGLE_SCOPES = [...GOOGLE_CHAT_IDENTITY_SCOPES, ...GOOGLE_CHAT_ADMIN_SCOPES];
 
 function requiredEnv(name: string) {
   const value = process.env[name]?.trim();
@@ -116,9 +110,8 @@ export async function completeGoogleOAuth(code: string, state: string) {
     throw new Error("Google authorization did not return the required offline access. Reconnect and approve the requested access.");
   }
 
-  const grantedScopes = new Set((tokens.scope || GOOGLE_SCOPES.join(" ")).split(/\s+/));
-  if (GOOGLE_SCOPES.some(scope => !grantedScopes.has(scope))) {
-    throw new Error("Google authorization did not include every required Chat permission. Reconnect and approve all requested permissions.");
+  if (!hasGoogleChatScopes(tokens.scope, GOOGLE_SCOPES)) {
+    throw new Error("Google authorization did not include all four approved Google Chat permissions and the required identity scopes. Reconnect and approve the displayed permissions.");
   }
 
   const identityResponse = await fetch("https://openidconnect.googleapis.com/v1/userinfo", {
@@ -154,14 +147,14 @@ export async function completeGoogleOAuth(code: string, state: string) {
       encryptedAccessToken: encryptGoogleToken(tokens.access_token),
       encryptedRefreshToken: tokens.refresh_token ? encryptGoogleToken(tokens.refresh_token) : existingConnection!.encryptedRefreshToken,
       accessTokenExpiresAt: new Date(Date.now() + Math.max(60, tokens.expires_in ?? 3600) * 1000),
-      scopes: tokens.scope ?? GOOGLE_SCOPES.join(" ")
+      scopes: tokens.scope!
     },
     update: {
       googleSubject: identity.sub, googleEmail: identity.email.toLowerCase(),
       encryptedAccessToken: encryptGoogleToken(tokens.access_token),
       encryptedRefreshToken: tokens.refresh_token ? encryptGoogleToken(tokens.refresh_token) : existingConnection!.encryptedRefreshToken,
       accessTokenExpiresAt: new Date(Date.now() + Math.max(60, tokens.expires_in ?? 3600) * 1000),
-      scopes: tokens.scope ?? GOOGLE_SCOPES.join(" ")
+      scopes: tokens.scope!
     }
   });
   return {
@@ -291,6 +284,9 @@ export async function syncGoogleChatEnrollment(enrollmentId: string, schoolId: s
     where: { schoolId, teacherId: enrollment.subject.teacherId }, take: 1
   });
   if (!connection) return { synced: false, reason: "teacher-not-connected" };
+  if (!hasGoogleChatScopes(connection.scopes, [GOOGLE_CHAT_SCOPE.memberships])) {
+    return { synced: false, reason: "teacher-membership-scope-required" };
+  }
 
   const sync = await prisma.googleChatMembershipSync.upsert({
     where: { enrollmentId },
@@ -377,6 +373,9 @@ export async function removeGoogleChatEnrollment(enrollmentId: string, schoolId:
     where: { schoolId_teacherId: { schoolId, teacherId: sync.subject.teacherId } }
   });
   if (!connection) return { ok: false, error: "Reconnect the teacher's Google account before removing this member." };
+  if (!hasGoogleChatScopes(connection.scopes, [GOOGLE_CHAT_SCOPE.memberships])) {
+    return { ok: false, error: "Reconnect Google Chat and approve chat.memberships before removing this member." };
+  }
   try {
     const token = await googleChatAccessToken(connection);
     let membershipName = sync.googleMembershipName;

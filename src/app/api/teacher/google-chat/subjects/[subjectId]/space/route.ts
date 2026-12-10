@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { getLiveGoogleChatSpace, googleChatAccessToken, googleChatRequest } from "@/lib/google-chat";
+import { GOOGLE_CHAT_SCOPE, hasGoogleChatScopes } from "@/lib/google-chat-scopes";
 
 export const runtime = "nodejs";
 type Context = { params: Promise<{ subjectId: string }> };
@@ -29,6 +30,9 @@ export async function GET(_request: Request, context: Context) {
   // against Google until the teacher reconnects the account.
   if (!connection) {
     return NextResponse.json({ space: linkedSpace, checked: false }, { headers: { "Cache-Control": "private, no-store" } });
+  }
+  if (!hasGoogleChatScopes(connection.scopes, [GOOGLE_CHAT_SCOPE.spacesReadonly])) {
+    return NextResponse.json({ error: "Reconnect Google Chat and approve chat.spaces.readonly to verify the linked Space.", reconnectRequired: true }, { status: 409, headers: { "Cache-Control": "private, no-store" } });
   }
 
   try {
@@ -89,6 +93,12 @@ export async function POST(request: Request, context: Context) {
     where: { schoolId_teacherId: { schoolId: teacher.schoolId, teacherId: teacher.id } }
   });
   if (!connection) return NextResponse.json({ error: "Connect your Google account first." }, { status: 409 });
+  const requiredActionScopes = subject.googleChatSpace && parsed.data.spaceName
+    ? [GOOGLE_CHAT_SCOPE.spacesReadonly, GOOGLE_CHAT_SCOPE.memberships]
+    : [GOOGLE_CHAT_SCOPE.spacesReadonly, GOOGLE_CHAT_SCOPE.memberships, ...(parsed.data.spaceName ? [] : [GOOGLE_CHAT_SCOPE.spacesCreate])];
+  if (!hasGoogleChatScopes(connection.scopes, requiredActionScopes)) {
+    return NextResponse.json({ error: "Reconnect Google Chat and approve the Space and membership permissions required for this action.", reconnectRequired: true }, { status: 409 });
+  }
   let actionStage = subject.googleChatSpace ? "verify-existing-space" : "create-space";
   try {
     const token = await googleChatAccessToken(connection);
