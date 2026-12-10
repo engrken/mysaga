@@ -35,13 +35,14 @@ function imageResponse(bytes: Uint8Array, contentType: string, fileName: string)
 
 async function loadImage(key: string, expectedType?: string | null) {
   const bucket = getR2BucketName();
-  const head = await getR2Client().send(new HeadObjectCommand({ Bucket: bucket, Key: key }));
+  const client = getR2Client();
+  const head = await client.send(new HeadObjectCommand({ Bucket: bucket, Key: key }));
   const contentType = head.ContentType ?? expectedType ?? "";
   if (!head.ContentLength || head.ContentLength > 5 * 1024 * 1024 ||
       !isContentImageMimeType(contentType) || (expectedType && contentType !== expectedType)) {
     return null;
   }
-  const object = await getR2Client().send(new GetObjectCommand({ Bucket: bucket, Key: key }));
+  const object = await client.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
   if (!object.Body || object.ContentType !== contentType) return null;
   const bytes = await object.Body.transformToByteArray();
   if (bytes.byteLength !== head.ContentLength) return null;
@@ -58,142 +59,148 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
     return reply("Image not found.", 404);
   }
 
+  const params = new URL(request.url).searchParams;
+  const purposeValue = params.get("purpose");
+  const tryLesson = purposeValue === "LMS_LESSON" || !purposeValue;
+  const tryActivity = purposeValue === "CLASS_ACTIVITY" || !purposeValue;
+
   try {
-    const lessonImage = await prisma.lmsLessonAttachment.findFirst({
-      where: {
-        id,
-        storageProvider: "CLOUDFLARE_R2",
-        fileKey: { not: null },
-        fileType: { in: [...CONTENT_IMAGE_MIME_TYPES] },
-        lesson: {
-          activity: {
-            type: "LESSON",
-            ...(user.role === "STUDENT" ? {
-              isPublished: true,
-              OR: [{ availableAt: null }, { availableAt: { lte: new Date() } }],
-              module: {
-                isPublished: true,
-                subject: {
-                  schoolId: user.schoolId,
-                  enrollments: { some: { OR: activityEnrollmentIdentity(user) } }
-                }
-              }
-            } : {
-              module: { subject: { schoolId: user.schoolId, teacherId: user.id } }
-            })
-          }
-        }
-      },
-      select: {
-        fileKey: true,
-        fileName: true,
-        fileType: true,
-        lesson: {
-          select: {
-            isLocked: true,
-            isPreview: true,
-            prerequisiteId: true,
+    // New saved image URLs carry their table discriminator, so each request
+    // performs only one attachment lookup. The fallback supports old/no-purpose
+    // image URLs without changing their access rules.
+    if (tryLesson) {
+      const lessonImage = await prisma.lmsLessonAttachment.findFirst({
+        where: {
+          id,
+          storageProvider: "CLOUDFLARE_R2",
+          fileKey: { not: null },
+          fileType: { in: [...CONTENT_IMAGE_MIME_TYPES] },
+          lesson: {
             activity: {
-              select: {
+              type: "LESSON",
+              ...(user.role === "STUDENT" ? {
+                isPublished: true,
+                OR: [{ availableAt: null }, { availableAt: { lte: new Date() } }],
                 module: {
-                  select: { subject: { select: { teacherId: true } } }
+                  isPublished: true,
+                  subject: {
+                    schoolId: user.schoolId,
+                    enrollments: { some: { OR: activityEnrollmentIdentity(user) } }
+                  }
+                }
+              } : {
+                module: { subject: { schoolId: user.schoolId, teacherId: user.id } }
+              })
+            }
+          }
+        },
+        select: {
+          fileKey: true,
+          fileName: true,
+          fileType: true,
+          lesson: {
+            select: {
+              isLocked: true,
+              isPreview: true,
+              prerequisiteId: true,
+              activity: {
+                select: {
+                  module: { select: { subject: { select: { teacherId: true } } } }
                 }
               }
             }
           }
         }
-      }
-    });
+      });
 
-    if (lessonImage?.fileKey && !lessonImage.fileKey.includes("..") && !lessonImage.fileKey.includes("\\")) {
-      if (user.role === "TEACHER" && lessonImage.lesson.activity.module.subject.teacherId !== user.id) {
-        return reply("Image not found.", 404);
-      }
-      if (user.role === "STUDENT" && lessonImage.lesson.isLocked && !lessonImage.lesson.isPreview) {
-        const prerequisiteId = lessonImage.lesson.prerequisiteId;
-        if (!prerequisiteId) return reply("This lesson is locked.", 403);
-        const progress = await prisma.lmsLessonProgress.findUnique({
-          where: { studentId_lessonId: { studentId: user.id, lessonId: prerequisiteId } },
-          select: { isCompleted: true }
-        });
-        if (!progress?.isCompleted) return reply("Complete the prerequisite lesson before viewing this image.", 403);
-      }
-      const object = await loadImage(lessonImage.fileKey, lessonImage.fileType);
-      return object
-        ? imageResponse(object.bytes, object.contentType, lessonImage.fileName)
-        : reply("The image is temporarily unavailable.", 503);
-    }
-
-    const activityImage = await prisma.classActivityAttachment.findFirst({
-      where: {
-        id,
-        storageProvider: "CLOUDFLARE_R2",
-        fileKey: { not: null },
-        mimeType: { in: [...CONTENT_IMAGE_MIME_TYPES] },
-        activity: {
-          ...(user.role === "STUDENT" ? { status: { in: ["OPEN", "CLOSED"] } } : {}),
-          subject: {
-            schoolId: user.schoolId,
-            ...(user.role === "TEACHER" ? { teacherId: user.id } : {})
-          }
-        }
-      },
-      select: {
-        fileKey: true,
-        fileName: true,
-        mimeType: true,
-        activity: {
-          select: {
-            status: true,
-            publishAt: true,
-            availableAt: true,
-            subjectId: true,
-            subject: { select: { teacherId: true } }
-          }
-        }
-      }
-    });
-
-    if (activityImage?.fileKey && !activityImage.fileKey.includes("..") && !activityImage.fileKey.includes("\\")) {
-      if (user.role === "TEACHER" && activityImage.activity.subject.teacherId !== user.id) {
-        return reply("Image not found.", 404);
-      }
-      if (user.role === "STUDENT") {
-        const now = new Date();
-        if (!isPublicationDue(activityImage.activity.publishAt, now) ||
-            (activityImage.activity.availableAt && activityImage.activity.availableAt > now)) {
+      if (lessonImage?.fileKey && !lessonImage.fileKey.includes("..") && !lessonImage.fileKey.includes("\\")) {
+        if (user.role === "TEACHER" && lessonImage.lesson.activity.module.subject.teacherId !== user.id) {
           return reply("Image not found.", 404);
         }
-        const enrollment = await prisma.enrollment.findFirst({
-          where: {
-            subjectId: activityImage.activity.subjectId,
-            OR: activityEnrollmentIdentity(user)
-          },
-          select: { id: true }
-        });
-        if (!enrollment) return reply("Image not found.", 404);
+        if (user.role === "STUDENT" && lessonImage.lesson.isLocked && !lessonImage.lesson.isPreview) {
+          const prerequisiteId = lessonImage.lesson.prerequisiteId;
+          if (!prerequisiteId) return reply("This lesson is locked.", 403);
+          const progress = await prisma.lmsLessonProgress.findUnique({
+            where: { studentId_lessonId: { studentId: user.id, lessonId: prerequisiteId } },
+            select: { isCompleted: true }
+          });
+          if (!progress?.isCompleted) return reply("Complete the prerequisite lesson before viewing this image.", 403);
+        }
+        const object = await loadImage(lessonImage.fileKey, lessonImage.fileType);
+        return object
+          ? imageResponse(object.bytes, object.contentType, lessonImage.fileName)
+          : reply("The image is temporarily unavailable.", 503);
       }
-      const object = await loadImage(activityImage.fileKey, activityImage.mimeType);
-      return object
-        ? imageResponse(object.bytes, object.contentType, activityImage.fileName)
-        : reply("The image is temporarily unavailable.", 503);
+    }
+
+    if (tryActivity) {
+      const activityImage = await prisma.classActivityAttachment.findFirst({
+        where: {
+          id,
+          storageProvider: "CLOUDFLARE_R2",
+          fileKey: { not: null },
+          mimeType: { in: [...CONTENT_IMAGE_MIME_TYPES] },
+          activity: {
+            ...(user.role === "STUDENT" ? { status: { in: ["OPEN", "CLOSED"] } } : {}),
+            subject: {
+              schoolId: user.schoolId,
+              ...(user.role === "TEACHER" ? { teacherId: user.id } : {})
+            }
+          }
+        },
+        select: {
+          fileKey: true,
+          fileName: true,
+          mimeType: true,
+          activity: {
+            select: {
+              publishAt: true,
+              availableAt: true,
+              subjectId: true,
+              subject: { select: { teacherId: true } }
+            }
+          }
+        }
+      });
+
+      if (activityImage?.fileKey && !activityImage.fileKey.includes("..") && !activityImage.fileKey.includes("\\")) {
+        if (user.role === "TEACHER" && activityImage.activity.subject.teacherId !== user.id) {
+          return reply("Image not found.", 404);
+        }
+        if (user.role === "STUDENT") {
+          const now = new Date();
+          if (!isPublicationDue(activityImage.activity.publishAt, now) ||
+              (activityImage.activity.availableAt && activityImage.activity.availableAt > now)) {
+            return reply("Image not found.", 404);
+          }
+          const enrollment = await prisma.enrollment.findFirst({
+            where: {
+              subjectId: activityImage.activity.subjectId,
+              OR: activityEnrollmentIdentity(user)
+            },
+            select: { id: true }
+          });
+          if (!enrollment) return reply("Image not found.", 404);
+        }
+        const object = await loadImage(activityImage.fileKey, activityImage.mimeType);
+        return object
+          ? imageResponse(object.bytes, object.contentType, activityImage.fileName)
+          : reply("The image is temporarily unavailable.", 503);
+      }
     }
 
     // Before the learning item is saved, only its owning teacher can preview an
     // uploaded image. The key is derived server-side; a client-supplied R2 key
     // is never used to fetch an object.
     if (user.role === "TEACHER") {
-      const params = new URL(request.url).searchParams;
       const classId = params.get("classId") ?? "";
-      const purposeValue = params.get("purpose") ?? "";
       if (classId && (purposeValue === "LMS_LESSON" || purposeValue === "CLASS_ACTIVITY")) {
         const subject = await prisma.subject.findFirst({
           where: { id: classId, teacherId: user.id, schoolId: user.schoolId, gradeStatus: "DRAFT" },
           select: { id: true }
         });
         if (subject) {
-          const purpose = purposeValue as ContentImagePurpose;
-          const key = contentImageObjectKey(purpose, classId, user.id, id);
+          const key = contentImageObjectKey(purposeValue as ContentImagePurpose, classId, user.id, id);
           const object = await loadImage(key);
           if (object) return imageResponse(object.bytes, object.contentType, id);
         }
