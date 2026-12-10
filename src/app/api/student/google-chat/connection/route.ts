@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireRole } from "@/lib/auth";
+import { CHAT_MESSAGES_CREATE_SCOPE, CHAT_MESSAGES_MANAGE_SCOPE } from "@/lib/google-chat";
 import { prisma } from "@/lib/prisma";
 
 export const runtime = "nodejs";
@@ -13,8 +14,9 @@ export async function GET() {
   });
   const scopes = new Set((connection?.scopes ?? "").split(/\s+/).filter(Boolean));
   return NextResponse.json({
-    connected: Boolean(connection && scopes.has("https://www.googleapis.com/auth/chat.messages") &&
+    connected: Boolean(connection && (scopes.has(CHAT_MESSAGES_CREATE_SCOPE) || scopes.has(CHAT_MESSAGES_MANAGE_SCOPE)) &&
       connection.googleEmail.toLowerCase() === student.email.toLowerCase()),
+    messageManagementScopeGranted: scopes.has(CHAT_MESSAGES_MANAGE_SCOPE),
     connection: connection ? { googleEmail: connection.googleEmail, createdAt: connection.createdAt, updatedAt: connection.updatedAt } : null
   }, { headers: { "Cache-Control": "private, no-store" } });
 }
