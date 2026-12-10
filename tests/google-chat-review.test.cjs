@@ -147,6 +147,12 @@ test("consumer Google credentials can create a Chat Space without externalUserAl
   assert.ok(route.includes("space.externalUserAllowed === true"));
 });
 
+test("production build does not connect to Neon to apply schema migrations", () => {
+  const pkg = JSON.parse(read("package.json"));
+  assert.ok(!pkg.scripts.build.includes("prisma migrate deploy"));
+  assert.ok(pkg.scripts["db:migrate"].includes("prisma migrate deploy"));
+});
+
 test("Google Chat OAuth returns users to the originating SAGA page", () => {
   const oauth = read("src/lib/google-chat.ts");
   const connect = read("src/app/api/teacher/google-chat/connect/route.ts");
