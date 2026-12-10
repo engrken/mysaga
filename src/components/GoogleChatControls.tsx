@@ -3,7 +3,7 @@ import FeedbackDialog from "./FeedbackDialog";
 
 import { useCallback, useEffect, useState } from "react";
 
-type Connection = { connected: boolean; connection: { googleEmail: string } | null; messageScopeGranted?: boolean };
+type Connection = { connected: boolean; scopesGranted?: boolean; reconnectRequired?: boolean; connection: { googleEmail: string } | null };
 type Space = { spaceName: string; displayName: string; externalUserAllowed: boolean } | null;
 type SpaceOption = { name: string; displayName: string; externalUserAllowed: boolean };
 
@@ -62,7 +62,7 @@ export default function GoogleChatControls({ subjectId, onSpaceChanged }: { subj
     if (connectionResponse.ok) {
       const connectionData = await connectionResponse.json() as Connection;
       setConnection(connectionData);
-      if (connectionData.connected) {
+      if (connectionData.connected && connectionData.scopesGranted) {
         try { await loadSpaces(); }
         catch (e) { setError(e instanceof Error ? e.message : "Could not list Google Chat Spaces."); }
       } else {
@@ -87,18 +87,7 @@ export default function GoogleChatControls({ subjectId, onSpaceChanged }: { subj
         setError(error instanceof Error ? error.message : "Could not load the Google Chat connection.");
       });
     }, 0);
-    const checkSpace = () => {
-      if (document.visibilityState === "visible") void refreshSpaceStatus().catch(() => undefined);
-    };
-    const interval = window.setInterval(checkSpace, 30_000);
-    window.addEventListener("focus", checkSpace);
-    document.addEventListener("visibilitychange", checkSpace);
-    return () => {
-      window.clearTimeout(initialLoad);
-      window.clearInterval(interval);
-      window.removeEventListener("focus", checkSpace);
-      document.removeEventListener("visibilitychange", checkSpace);
-    };
+    return () => window.clearTimeout(initialLoad);
   }, [refresh, refreshSpaceStatus]);
 
   function connectGoogleAccount() {
@@ -214,7 +203,7 @@ export default function GoogleChatControls({ subjectId, onSpaceChanged }: { subj
           <li><code>chat.spaces.readonly</code> lists available Spaces so you can link an existing class Space.</li>
           <li><code>chat.spaces.create</code> creates a new dedicated Space for this class.</li>
           <li><code>chat.memberships</code> invites enrolled students and removes their class membership when they leave the class.</li>
-          <li><code>chat.messages</code> loads messages, visible card content and reactions from the linked class Space, sends text messages, replies within existing message threads, updates or deletes messages sent by this connected account, and adds, lists or removes reactions made by this account. Existing card payloads are displayed read-only. SAGA does not use Google&apos;s separate Developer Preview for user-authored cards, and asynchronous card replacement requires Chat app authentication.</li>
+          <li><code>chat.messages.create</code> sends text messages to the linked class Space. SAGA does not request message-history, message-event, reaction, edit, or delete permissions; open Google Chat to read conversations, reply in threads, and manage reactions.</li>
         </ul>
       </div>
     </details>
@@ -238,7 +227,7 @@ export default function GoogleChatControls({ subjectId, onSpaceChanged }: { subj
       </div>
     </div>}
 
-    {connection?.connected && connection.messageScopeGranted === false && <p className="class-chat-google-notice is-warning">Reconnect this Google account and approve the <code>chat.messages</code> permission to enable the linked Google Chat message feed, message controls, and reactions. Existing Spaces and memberships will be preserved.</p>}
+    {connection?.connected && connection.scopesGranted === false && <p className="class-chat-google-notice is-warning">Reconnect this Google account and approve the four approved permissions: <code>chat.spaces.readonly</code>, <code>chat.memberships</code>, <code>chat.messages.create</code>, and <code>chat.spaces.create</code>. Existing Spaces and membership records will be preserved.</p>}
 
     {connection?.connected && <div className="class-chat-google-space-row">
       <div className="class-chat-google-space-summary">
