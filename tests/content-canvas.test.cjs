@@ -119,6 +119,7 @@ test("Content Canvas accepts clipboard paste and drag-and-drop image uploads to 
   assert.match(imageRoute, /head\.ContentLength > 5 \* 1024 \* 1024/);
   assert.match(imageRoute, /enrollments: \{ some:/);
   assert.match(imageRoute, /isLocked/);
+  assert.match(imageRoute, /isPublished: true/);
   assert.match(imageRoute, /Cross-Origin-Resource-Policy/);
   assert.match(imageRoute, /purposeValue === "LMS_LESSON"/);
   assert.match(imageRoute, /purposeValue === "CLASS_ACTIVITY"/);
