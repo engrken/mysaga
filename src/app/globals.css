@@ -5814,6 +5814,9 @@ body:has(.portal-layout[data-bs-theme="dark"]) .saga-feedback-secondary:hover{ba
   margin: 1rem auto;
   border-radius: 8px;
 }
+.saga-content-image[data-align="left"] { margin-left: 0; margin-right: auto; }
+.saga-content-image[data-align="center"] { margin-left: auto; margin-right: auto; }
+.saga-content-image[data-align="right"] { margin-left: auto; margin-right: 0; }
 
 :where(.lesson-content, .lms-reader-content) .saga-content-callout {
   margin: 1rem 0;
