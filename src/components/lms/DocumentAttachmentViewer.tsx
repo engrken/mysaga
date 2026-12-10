@@ -182,6 +182,7 @@ export function DocumentAttachmentViewer({ file, compact = false }: {
     if (!expanded || !isPowerPoint || !internalPreviewUrl) return;
     let cancelled = false;
     let presentation: PowerPointPresentation | null = null;
+    const controller = new AbortController();
 
     async function loadPresentation() {
       setPowerPointLoading(true);
@@ -201,7 +202,8 @@ export function DocumentAttachmentViewer({ file, compact = false }: {
         }
         const response = await fetch(internalPreviewUrl, {
           credentials: "same-origin",
-          cache: "no-store"
+          cache: "no-store",
+          signal: controller.signal
         });
         if (!response.ok) {
           throw new Error(response.status === 403
@@ -253,6 +255,7 @@ export function DocumentAttachmentViewer({ file, compact = false }: {
     void loadPresentation();
     return () => {
       cancelled = true;
+      controller.abort();
       presentation?.dispose?.();
       if (powerPointPresentationRef.current === presentation) powerPointPresentationRef.current = null;
       if (powerPointSlideUrlRef.current) {
