@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import type { ClipboardEvent, DragEvent } from "react";
+import { extractContentImageIds, type ContentImageDraft, type ContentImagePurpose } from "@/lib/content-images";
 import { EditorContent, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Link from "@tiptap/extension-link";
@@ -8,6 +10,13 @@ import { ContentCallout, ContentColumn, ContentColumns, ContentImage, ContentTab
 import styles from "./ActivityRichEditor.module.css";
 
 type CanvasMode = "write" | "html" | "preview";
+
+type ContentImageUploadContext = {
+  classId: string;
+  purpose: ContentImagePurpose;
+  pendingImages: ContentImageDraft[];
+  onPendingImagesChange: (images: ContentImageDraft[]) => void;
+};
 
 const initialHtml = (value: string) => value || "<p></p>";
 
@@ -49,8 +58,9 @@ function previewText(value: string) {
     .replace(/&#39;|&apos;/gi, "'");
 }
 
-export function ActivityRichEditor({ value, onChange, disabled }: {
+export function ActivityRichEditor({ value, onChange, disabled, imageUpload }: {
   value: string; onChange: (html: string) => void; disabled?: boolean;
+  imageUpload?: ContentImageUploadContext;
 }) {
   const controlId = useId().replace(/:/g, "");
   const [mode, setMode] = useState<CanvasMode>("write");
@@ -63,7 +73,10 @@ export function ActivityRichEditor({ value, onChange, disabled }: {
   const [imageUrl, setImageUrl] = useState("");
   const [imageAlt, setImageAlt] = useState("");
   const [imageWidth, setImageWidth] = useState("100%");
+  const [imageAlignment, setImageAlignment] = useState("center");
   const [imageError, setImageError] = useState("");
+  const [uploadingImages, setUploadingImages] = useState(false);
+  const [imageDragActive, setImageDragActive] = useState(false);
   const [tableRows, setTableRows] = useState("3");
   const [tableColumns, setTableColumns] = useState("3");
 
@@ -84,6 +97,24 @@ export function ActivityRichEditor({ value, onChange, disabled }: {
     ContentColumn
   ], []);
 
+  const notifyContentChange = (html: string) => {
+    setSourceState({ value, html });
+    onChange(html);
+    if (!imageUpload) return;
+    const usedIds = new Set(extractContentImageIds(html));
+    const removed = imageUpload.pendingImages.filter(image => !usedIds.has(image.id));
+    if (removed.length) {
+      const retained = imageUpload.pendingImages.filter(image => usedIds.has(image.id));
+      imageUpload.onPendingImagesChange(retained);
+      for (const image of removed) {
+        void fetch("/api/lms/classes/" + encodeURIComponent(imageUpload.classId) + "/content-images", {
+          method: "DELETE", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id: image.id, purpose: imageUpload.purpose }), cache: "no-store"
+        }).catch(() => undefined);
+      }
+    }
+  };
+
   const editor = useEditor({
     extensions,
     content: initialHtml(value),
@@ -92,8 +123,7 @@ export function ActivityRichEditor({ value, onChange, disabled }: {
     onUpdate: ({ editor: current }) => {
       visualDirtyRef.current = true;
       const html = current.getHTML();
-      setSourceState({ value, html });
-      onChange(html);
+      notifyContentChange(html);
     }
   });
 
@@ -108,6 +138,19 @@ export function ActivityRichEditor({ value, onChange, disabled }: {
   useEffect(() => {
     if (editor) editor.setEditable(!disabled);
   }, [disabled, editor]);
+
+  useEffect(() => {
+    if (!editor) return;
+    const syncSelectedImage = () => {
+      const attrs = editor.getAttributes("contentImage");
+      if (typeof attrs.src !== "string") return;
+      setImageAlt(String(attrs.alt ?? ""));
+      setImageWidth(["25%", "50%", "75%", "100%"].includes(attrs.width) ? attrs.width : "100%");
+      setImageAlignment(["left", "center", "right"].includes(attrs.align) ? attrs.align : "center");
+    };
+    editor.on("selectionUpdate", syncSelectedImage);
+    return () => { editor.off("selectionUpdate", syncSelectedImage); };
+  }, [editor]);
 
   const previewDocument = useMemo(() => {
     const policy = "default-src 'none'; img-src 'self' https: data:; media-src https:; style-src 'unsafe-inline'; font-src https: data:; object-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'; navigate-to 'none'";
@@ -125,8 +168,7 @@ export function ActivityRichEditor({ value, onChange, disabled }: {
     if (mode === "write" && editor) {
       if (visualDirtyRef.current) {
         const html = editor.getHTML();
-        setSourceState({ value, html });
-        onChange(html);
+        notifyContentChange(html);
       }
       visualDirtyRef.current = false;
     } else if (mode === "html" && next === "write" && editor) {
@@ -149,6 +191,114 @@ export function ActivityRichEditor({ value, onChange, disabled }: {
     setLinkHref("");
   };
 
+  const addImageFiles = async (files: File[], dropPosition?: number) => {
+    const selectedFiles = files.filter(file => file.type.startsWith("image/"));
+    if (!selectedFiles.length || uploadingImages) return;
+    if (!imageUpload) {
+      setImageError("Image upload is not configured for this editor. Use the lesson or class Content Canvas.");
+      return;
+    }
+    if (selectedFiles.some(file => !["image/jpeg", "image/png", "image/webp", "image/gif"].includes(file.type.toLowerCase()))) {
+      setImageError("Use JPEG, PNG, WebP, or GIF images. SVG and other file types are not accepted.");
+      return;
+    }
+    if (selectedFiles.some(file => file.size > 5 * 1024 * 1024)) {
+      setImageError("Each pasted or dropped image must be 5 MB or smaller.");
+      return;
+    }
+    if (imageUpload.pendingImages.length + selectedFiles.length > 40) {
+      setImageError("A lesson or activity can contain up to 40 pending Canvas images. Remove some images before adding more.");
+      return;
+    }
+
+    setUploadingImages(true);
+    setImageError("");
+    const uploadedImages: ContentImageDraft[] = [];
+    try {
+      for (const file of selectedFiles) {
+        const id = crypto.randomUUID();
+        const response = await fetch("/api/lms/classes/" + encodeURIComponent(imageUpload.classId) + "/content-images", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            id, purpose: imageUpload.purpose, fileName: file.name,
+            fileType: file.type.toLowerCase(), fileSize: file.size
+          }), cache: "no-store"
+        });
+        const prepared = await response.json().catch(() => null) as {
+          uploadUrl?: string; uploadHeaders?: Record<string, string>; fileKey?: string;
+          fileName?: string; fileType?: string; fileSize?: number; error?: string
+        } | null;
+        if (!response.ok || !prepared?.uploadUrl || !prepared.fileKey || !prepared.uploadHeaders) {
+          throw new Error(prepared?.error || "Could not prepare a private R2 image upload.");
+        }
+        const uploaded = await fetch(prepared.uploadUrl, {
+          method: "PUT", headers: prepared.uploadHeaders, body: file
+        });
+        if (!uploaded.ok) throw new Error("Private R2 storage could not receive " + file.name + ".");
+        uploadedImages.push({
+          id, fileKey: prepared.fileKey, name: prepared.fileName ?? file.name,
+          fileType: (prepared.fileType ?? file.type) as ContentImageDraft["fileType"],
+          sizeBytes: prepared.fileSize ?? file.size
+        });
+      }
+      const nodes = uploadedImages.map((image, index) => ({
+        type: "contentImage",
+        attrs: {
+          src: "/api/content-images/" + encodeURIComponent(image.id) +
+            "?classId=" + encodeURIComponent(imageUpload.classId) +
+            "&purpose=" + encodeURIComponent(imageUpload.purpose),
+          alt: selectedFiles[index]?.name ?? image.name,
+          width: "100%",
+          align: "center"
+        }
+      }));
+      if (!editor || !editor.chain().focus().insertContent(nodes).run()) {
+        throw new Error("The image was uploaded, but it could not be inserted into the Canvas. Try again.");
+      }
+      imageUpload.onPendingImagesChange([...imageUpload.pendingImages, ...uploadedImages]);
+    } catch (cause) {
+      setImageError(cause instanceof Error ? cause.message : "One or more images could not be uploaded.");
+    } finally {
+      setUploadingImages(false);
+    }
+  };
+
+  const handlePasteCapture = (event: ClipboardEvent<HTMLDivElement>) => {
+    const files = Array.from(event.clipboardData.items)
+      .filter(item => item.kind === "file" && item.type.toLowerCase().startsWith("image/"))
+      .map(item => item.getAsFile()).filter((file): file is File => !!file);
+    if (!files.length) return;
+    event.preventDefault();
+    event.stopPropagation();
+    void addImageFiles(files);
+  };
+
+  const handleDragOverCapture = (event: DragEvent<HTMLDivElement>) => {
+    if (!Array.from(event.dataTransfer.items).some(item => item.kind === "file" && item.type.toLowerCase().startsWith("image/"))) return;
+    event.preventDefault();
+    setImageDragActive(true);
+  };
+
+  const handleDragLeaveCapture = (event: DragEvent<HTMLDivElement>) => {
+    if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setImageDragActive(false);
+  };
+
+  const handleDropCapture = (event: DragEvent<HTMLDivElement>) => {
+    const files = Array.from(event.dataTransfer.files).filter(file => file.type.toLowerCase().startsWith("image/"));
+    setImageDragActive(false);
+    if (!files.length) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const position = editor?.view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos;
+    void addImageFiles(files, position);
+  };
+
+  const updateSelectedImage = () => {
+    editor?.chain().focus().updateAttributes("contentImage", {
+      alt: imageAlt.trim(), width: imageWidth, align: imageAlignment
+    }).run();
+  };
+
   const addImage = () => {
     const src = safeImageUrl(imageUrl);
     if (!src) {
@@ -157,7 +307,7 @@ export function ActivityRichEditor({ value, onChange, disabled }: {
     }
     editor?.chain().focus().insertContent({
       type: "contentImage",
-      attrs: { src, alt: imageAlt.trim(), width: imageWidth }
+      attrs: { src, alt: imageAlt.trim(), width: imageWidth, align: imageAlignment }
     }).run();
     setImageError("");
     setImageUrl("");
@@ -328,11 +478,22 @@ export function ActivityRichEditor({ value, onChange, disabled }: {
               onChange={event => setImageWidth(event.target.value)}>
               <option value="100%">Full width</option><option value="75%">75%</option><option value="50%">50%</option>
             </select>
-            <button type="button" className={styles.linkAction} disabled={!editor || disabled || !imageUrl.trim()} onClick={addImage}>Insert image</button>
+            <label className={styles.visuallyHidden} htmlFor={controlId + "-image-align"}>Image alignment</label>
+            <select id={controlId + "-image-align"} className={styles.blockStyle} value={imageAlignment} disabled={!editor || disabled}
+              onChange={event => setImageAlignment(event.target.value)}>
+              <option value="left">Align left</option><option value="center">Center</option><option value="right">Align right</option>
+            </select>
+            <button type="button" className={styles.linkAction} disabled={!editor || disabled || !imageUrl.trim()} onClick={addImage}>Insert image URL</button>
+            <button type="button" className={styles.linkAction} disabled={!editor || disabled || !editor.isActive("contentImage")} onClick={updateSelectedImage}>Update selected image</button>
+            <button type="button" className={styles.linkAction} disabled={!editor || disabled || !editor.isActive("contentImage")} onClick={() => editor?.chain().focus().deleteSelection().run()}>Remove image</button>
           </div>
+          <p className={styles.modeDescription}>Paste an image with Ctrl + V or drag it into the writing area. Uploaded images are stored privately in SAGA&apos;s R2 storage (JPEG, PNG, WebP, GIF · up to 5 MB each).</p>
+          {uploadingImages && <p className={styles.modeDescription} role="status">Uploading image(s) to private storage…</p>}
           {linkError && <p className={styles.inlineError} role="alert">{linkError}</p>}
           {imageError && <p className={styles.inlineError} role="alert">{imageError}</p>}
-          <div className={styles.editorFrame}>
+          <div className={styles.editorFrame + (imageDragActive ? " " + styles.dropActive : "")}
+            onPasteCapture={handlePasteCapture} onDragOverCapture={handleDragOverCapture}
+            onDragLeaveCapture={handleDragLeaveCapture} onDropCapture={handleDropCapture}>
             <EditorContent editor={editor} className={styles.richEditor} />
           </div>
         </>
@@ -350,8 +511,7 @@ export function ActivityRichEditor({ value, onChange, disabled }: {
             autoComplete="off"
             aria-label="HTML source editor"
             onChange={event => {
-              setSourceState({ value, html: event.target.value });
-              onChange(event.target.value);
+              notifyContentChange(event.target.value);
             }}
           />
         </div>
