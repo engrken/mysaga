@@ -333,6 +333,16 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
           the record.
         </p>
         <p>
+          Images pasted, dropped, or inserted into the Learning Content Canvas are
+          stored separately in the same private Cloudflare R2 bucket, up to 5 MB per
+          image. SAGA may resize large images and convert suitable JPEG images to
+          WebP before upload. Inline images are served through authenticated routes
+          that check the teacher&apos;s class ownership or the student&apos;s enrollment,
+          publication, availability, and lesson prerequisite access. They are not
+          published as public R2 URLs. This separate 5 MB image limit does not change
+          the 3 MB limit for ordinary lesson attachments and assignment materials.
+        </p>
+        <p>
           Profile images and school or department logos are stored as private Vercel
           Blob objects. Older activity materials that were uploaded through an earlier
           Vercel Blob workflow may still be served through authenticated access routes
