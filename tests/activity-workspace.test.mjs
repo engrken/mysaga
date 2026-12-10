@@ -7,6 +7,7 @@ const workspace = read("../src/components/ClassActivities.tsx");
 const portal = read("../src/components/Portal.tsx");
 const teacherApi = read("../src/app/api/teacher/activities/route.ts");
 const lmsApi = read("../src/app/api/lms/classes/[classId]/activities/route.ts");
+const lmsModuleApi = read("../src/app/api/lms/classes/[classId]/modules/route.ts");
 const quizWorkspace = read("../src/components/lms/QuizBuilderWorkspace.tsx");
 const lessonWorkspace = read("../src/components/lms/LessonEditorWorkspace.tsx");
 const chooser = read("../src/components/lms/AddActivityModal.tsx");
@@ -87,6 +88,26 @@ test("Learning chooser and teacher workspace retain the requested labels and act
   assert.match(studioCss, /z-index: 1090/);
   assert.match(studioCss, /padding-bottom: 6rem/);
   assert.match(studioCss, /min-height: calc\(100vh - 140px\)/);
+});
+
+test("course modules can be renamed while retaining teacher, tenant, and grade-state safeguards", () => {
+  assert.ok(workspace.includes("editingLmsModuleId"));
+  assert.ok(workspace.includes("Edit module"));
+  assert.ok(workspace.includes('/modules`'));
+  assert.ok(workspace.includes('method: "PATCH"'));
+  assert.ok(workspace.includes("saveLmsModuleTitle"));
+  assert.ok(lmsModuleApi.includes('requireRole("TEACHER")'));
+  assert.ok(lmsModuleApi.includes("teacher.isDemo"));
+  assert.ok(lmsModuleApi.includes('assertActivitiesWritable("teacher")'));
+  assert.ok(lmsModuleApi.includes('assertActivitiesActionAllowed("draft")'));
+  assert.ok(lmsModuleApi.includes('FOR UPDATE'));
+  assert.ok(lmsModuleApi.includes('gradeStatus !== "DRAFT"'));
+  assert.ok(lmsModuleApi.includes("tx.lmsModule.findFirst"));
+  assert.ok(lmsModuleApi.includes("tx.lmsModule.update"));
+  assert.ok(lmsModuleApi.includes('entity: "lms-module"'));
+  assert.ok(activityListItem.includes("editDisabled && editDisabledReason"));
+  assert.ok(workspace.includes("This quiz already has student attempts. Create a new quiz to change its questions."));
+  assert.ok(lmsApi.includes("This quiz already has student attempts. Its questions are locked"));
 });
 
 test("persisted LMS API scopes total-score validation and question rules to quizzes", () => {
