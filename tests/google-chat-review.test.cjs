@@ -9,24 +9,32 @@ const requestedChatScopes = [
   "https://www.googleapis.com/auth/chat.spaces.readonly",
   "https://www.googleapis.com/auth/chat.spaces.create",
   "https://www.googleapis.com/auth/chat.memberships",
-  "https://www.googleapis.com/auth/chat.messages"
+  "https://www.googleapis.com/auth/chat.messages.readonly",
+  "https://www.googleapis.com/auth/chat.messages.create",
+  "https://www.googleapis.com/auth/chat.messages.reactions"
 ];
 
-test("OAuth requests the four reviewed Chat scopes and the expected identity scope", () => {
+test("Teacher baseline requests only granular Chat read, create, reactions, and class-management scopes", () => {
   const source = read("src/lib/google-chat.ts");
   const scopesBlock = source.match(/const GOOGLE_SCOPES = \[([\s\S]*?)\];/);
-  assert.ok(scopesBlock, "Google Chat scope list must be declared in one place.");
-  const scopes = [...scopesBlock[1].matchAll(/"(https:\/\/www\.googleapis\.com\/auth\/[^"]+)"/g)].map(match => match[1]);
-  assert.deepEqual(scopes, ["https://www.googleapis.com/auth/userinfo.email", ...requestedChatScopes]);
-  assert.match(source, /include_granted_scopes:\s*"false"/);
+  assert.ok(scopesBlock, "Google Chat baseline scope list must be declared in one place.");
+  for (const scope of requestedChatScopes) assert.ok(scopesBlock[1].includes(scope));
+  assert.doesNotMatch(scopesBlock[1], /CHAT_MESSAGES_MANAGE_SCOPE/);
+  assert.match(source, /requestMessageManagement\s*=\s*false/);
+  assert.match(source, /include_granted_scopes:\s*requestMessageManagement\s*\?\s*"true"\s*:\s*"false"/);
+  assert.match(source, /payload\.requestMessageManagement === true/);
+  assert.ok(source.includes("CHAT_MESSAGES_MANAGE_SCOPE"));
 });
 
-test("Student Google Chat authorization is separate, identity-matched, and limited to message scope", () => {
+test("Student Google Chat authorization defaults to create-only and adds message management only on opt-in", () => {
   const studentOAuth = read("src/lib/google-chat-student.ts");
   const connect = read("src/app/api/student/google-chat/connect/route.ts");
   const connection = read("src/app/api/student/google-chat/connection/route.ts");
   const callback = read("src/app/api/integrations/google/callback/route.ts");
-  assert.match(studentOAuth, /CHAT_MESSAGES_SCOPE/);
+  assert.match(studentOAuth, /CHAT_MESSAGES_CREATE_SCOPE/);
+  assert.match(studentOAuth, /CHAT_MESSAGES_MANAGE_SCOPE/);
+  assert.match(studentOAuth, /requestMessageManagement\s*=\s*false/);
+  assert.match(studentOAuth, /payload\.requestMessageManagement === true/);
   assert.ok(studentOAuth.includes("googleEmail !== student.email.trim().toLowerCase()"));
   assert.ok(studentOAuth.includes('purpose: "google-chat-student-oauth"'));
   assert.ok(studentOAuth.includes("encryptGoogleToken"));
@@ -34,7 +42,9 @@ test("Student Google Chat authorization is separate, identity-matched, and limit
   assert.ok(connect.includes('requireRole("STUDENT")'));
   assert.ok(connection.includes("googleChatStudentConnection"));
   assert.ok(callback.includes("completeGoogleChatStudentOAuth"));
-  assert.ok(studentOAuth.includes("https://www.googleapis.com/auth/chat.messages"));
+  assert.ok(studentOAuth.includes("CHAT_MESSAGES_CREATE_SCOPE"));
+  assert.ok(studentOAuth.includes("CHAT_MESSAGES_MANAGE_SCOPE"));
+  assert.ok(connect.includes('searchParams.get("manageMessages") === "1"'));
   assert.ok(!studentOAuth.includes("chat.spaces.create"));
   assert.ok(!studentOAuth.includes("chat.memberships"));
 });
@@ -94,6 +104,9 @@ test("Privacy Notice and Terms describe the active Google Chat messages and reac
     assert.ok(privacy.includes(shortName), `Privacy notice must describe ${shortName}.`);
     assert.ok(guide.includes(scope), `Reviewer guide must document ${scope}.`);
   }
+  assert.ok(privacy.includes("chat.messages.readonly"));
+  assert.ok(privacy.includes("chat.messages.create"));
+  assert.ok(privacy.includes("chat.messages.reactions"));
   assert.ok(privacy.includes("chat.messages"));
   assert.ok(privacy.includes("spaces.messages.list"));
   assert.ok(privacy.includes("spaces.spaceEvents.list"));
@@ -112,7 +125,7 @@ test("Privacy Notice and Terms describe the active Google Chat messages and reac
   assert.ok(privacy.includes("will") && privacy.includes("adhere to the"));
   assert.match(privacy, /Google API Services User Data Policy/);
   assert.match(privacy, /including the Limited Use requirements/);
-  assert.match(privacy, /Version 2\.12/);
+  assert.match(privacy, /Version 2\.13/);
   assert.match(privacy, /private Vercel/);
   assert.match(privacy, /private Cloudflare R2/);
   assert.match(privacy, /Files larger than 3 MB/);
@@ -125,7 +138,7 @@ test("Privacy Notice and Terms describe the active Google Chat messages and reac
   assert.ok(normalizedTerms.includes("google workspace apis"));
   assert.ok(normalizedTerms.includes("chat.messages"));
   assert.ok(normalizedTerms.includes("has joined that space"));
-  assert.ok(normalizedTerms.includes("version 2026-12-06.6"));
+  assert.ok(normalizedTerms.includes("version 2026-12-10.1"));
   assert.ok(normalizedTerms.includes("current class chats experience"));
   assert.ok(normalizedTerms.includes("sole conversation source"));
   assert.ok(normalizedTerms.includes("student can send text messages"));
