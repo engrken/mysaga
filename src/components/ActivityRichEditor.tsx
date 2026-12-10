@@ -103,7 +103,7 @@ export function ActivityRichEditor({ value, onChange, disabled }: {
     } else if (mode === "html" && next === "write" && editor) {
       editor.commands.setContent(initialHtml(sourceHtml), { emitUpdate: false });
       const html = editor.getHTML();
-      setSourceHtml(html);
+      setSourceState({ value, html });
       onChange(html);
     }
     setMode(next);
