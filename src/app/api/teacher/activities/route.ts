@@ -412,7 +412,7 @@ export async function POST(request: Request) {
       const lessonPages = input.kind === "LESSON"
         ? lessonPagesSchema.parse(input.lessonPages).map(page => ({ ...page, content: normalizeContentImageUrls(page.content, "CLASS_ACTIVITY") }))
         : null;
-      const normalizedInstructions = normalizeContentImageUrls(input.instructions);
+      const normalizedInstructions = normalizeContentImageUrls(input.instructions, "CLASS_ACTIVITY");
       const contentImageIds = extractContentImageIds([
         normalizedInstructions,
         ...(lessonPages ?? []).map(page => page.content)
