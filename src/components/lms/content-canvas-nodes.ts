@@ -76,7 +76,6 @@ export const ContentTable = Node.create({
   name: "contentTable",
   group: "block",
   content: "contentTableRow+",
-  tableRole: "table",
   isolating: true,
   parseHTML() {
     return [{ tag: "table.saga-content-table" }];
@@ -90,7 +89,6 @@ export const ContentTable = Node.create({
 export const ContentTableRow = Node.create({
   name: "contentTableRow",
   content: "contentTableCell+",
-  tableRole: "row",
   parseHTML() {
     return [{ tag: "tr" }];
   },
@@ -102,7 +100,6 @@ export const ContentTableRow = Node.create({
 export const ContentTableCell = Node.create({
   name: "contentTableCell",
   content: "block+",
-  tableRole: "cell",
   isolating: true,
   addAttributes() {
     return {
