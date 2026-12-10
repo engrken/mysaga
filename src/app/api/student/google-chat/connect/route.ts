@@ -13,10 +13,11 @@ export async function GET(request: Request) {
   try {
     const url = new URL(request.url);
     const returnTarget = createGoogleOAuthReturnTarget(request.url, url.searchParams.get("returnTo"));
+    const requestMessageManagement = url.searchParams.get("manageMessages") === "1";
     return NextResponse.redirect(await createGoogleChatStudentOAuthUrl({
       id: student.id,
       schoolId: student.schoolId
-    }, returnTarget));
+    }, returnTarget, requestMessageManagement));
   } catch {
     return NextResponse.json({ error: "Student Google Chat connection is not available right now." }, { status: 503 });
   }
