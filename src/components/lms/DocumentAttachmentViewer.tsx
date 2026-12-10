@@ -291,7 +291,7 @@ export function DocumentAttachmentViewer({ file, compact = false }: {
         </div>
         <small className="text-secondary">Read-only browser preview. Some advanced PowerPoint effects, animations, charts, and SmartArt may be simplified. The original file remains available to download.</small>
       </>}
-      {expanded && isLegacyPpt && !useDrivePreview &&
+      {isLegacyPpt && !useDrivePreview &&
         <p className="alert alert-info mb-0">This is a legacy PowerPoint .ppt file. Convert it to .pptx to use the private in-browser preview, or download it to open in PowerPoint.</p>}
       {expanded && isPptx && !internalPreviewUrl && !useDrivePreview &&
         <p className="small text-secondary mb-0">This file host does not provide a secure embedded PowerPoint preview. Open the original file to view it.</p>}
