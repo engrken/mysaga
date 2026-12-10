@@ -172,6 +172,8 @@ test("LMS lesson attachments support private inline PDF and DOCX previews for au
   assert.match(route, /Complete the prerequisite lesson/);
   assert.match(route, /application\/pdf/);
   assert.match(route, /application\/vnd\.openxmlformats-officedocument\.wordprocessingml\.document/);
+  assert.match(route, /application\/vnd\.openxmlformats-officedocument\.presentationml\.presentation/);
+  assert.match(route, /Inline preview is supported for PDF, DOCX, and PPTX files only/);
   assert.match(route, /Content-Disposition/);
   assert.match(studentApi, /file\.fileUrl \?\? ""/);
   assert.doesNotMatch(studentApi, /file\.fileKey/);
@@ -198,10 +200,29 @@ test("Assignment and Resource attachments are returned to teachers and enrolled 
   assert.match(download, /teacherId: user\.id/);
   assert.match(download, /searchParams/);
   assert.match(download, /previewContentType/);
+  assert.match(download, /application\/vnd\.openxmlformats-officedocument\.presentationml\.presentation/);
+  assert.match(download, /Inline preview is supported for PDF, DOCX, and PPTX files only/);
   assert.match(classPage, /active\.attachments\?\.map/);
   assert.match(classPage, /DocumentAttachmentViewer/);
   assert.match(studio, /DocumentAttachmentViewer/);
   assert.match(studio, /safeExternalAttachmentUrl/);
+});
+
+test("PPTX attachments use a private client-side renderer in Lesson and Resource viewers", () => {
+  const preview = read("src/components/lms/DocumentAttachmentViewer.tsx");
+  const pkg = JSON.parse(read("package.json"));
+  const lock = JSON.parse(read("package-lock.json"));
+  assert.equal(pkg.dependencies["pptx-browser"], "^4.1.5");
+  assert.equal(lock.packages["node_modules/pptx-browser"].version, "4.1.5");
+  assert.match(preview, /import\("pptx-browser"\)/);
+  assert.match(preview, /credentials: "same-origin"/);
+  assert.match(preview, /validatePptxArchive/);
+  assert.match(preview, /MAX_PPTX_PREVIEW_BYTES/);
+  assert.match(preview, /renderSlide\(0, canvas, 1280\)/);
+  assert.match(preview, /destroy\(\)/);
+  assert.match(preview, /Legacy PowerPoint \.ppt files/);
+  assert.match(read("src/components/lms/LessonStudentViewer.tsx"), /DocumentAttachmentViewer/);
+  assert.match(read("src/components/ClassActivities.tsx"), /DocumentAttachmentViewer/);
 });
 
 test("DOCX renderer parses Word XML and creates escaped, allowlisted HTML", () => {
