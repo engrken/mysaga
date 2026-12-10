@@ -129,10 +129,10 @@ function renderParagraph(paragraph: Element, relationships: Map<string, string>)
   return "<p>" + (list ? "• " : "") + content + "</p>";
 }
 
-function renderTable(table: Element, relationships: Map<string, string>) {
-  const rows = elementChildren(table).filter(child => child.localName === "tr").map(row => {
-    const cells = elementChildren(row).filter(child => child.localName === "tc").map(cell => {
-      const blocks = elementChildren(cell).map(child => {
+function renderTable(table: Element, relationships: Map<string, string>): string {
+  const rows: string = elementChildren(table).filter(child => child.localName === "tr").map(row => {
+    const cells: string = elementChildren(row).filter(child => child.localName === "tc").map(cell => {
+      const blocks: string = elementChildren(cell).map(child => {
         if (child.localName === "p") return renderParagraph(child, relationships);
         if (child.localName === "tbl") return renderTable(child, relationships);
         return "";
