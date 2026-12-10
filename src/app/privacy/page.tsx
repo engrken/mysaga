@@ -333,9 +333,10 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
           the record.
         </p>
         <p>
-          Images pasted, dropped, or inserted into the Learning Content Canvas are
-          stored separately in the same private Cloudflare R2 bucket, up to 5 MB per
-          image. SAGA may resize large images and convert suitable JPEG images to
+          Image files pasted from the clipboard or dropped into the Learning Content
+          Canvas are stored separately in the same private Cloudflare R2 bucket, up
+          to 5 MB per image. Images inserted by HTTPS URL remain hosted by their
+          original provider and are not copied into R2. SAGA may resize large images and convert suitable JPEG images to
           WebP before upload. Inline images are served through authenticated routes
           that check the teacher&apos;s class ownership or the student&apos;s enrollment,
           publication, availability, and lesson prerequisite access. They are not
