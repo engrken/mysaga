@@ -417,6 +417,7 @@ export async function POST(request: Request) {
         normalizedInstructions,
         ...(lessonPages ?? []).map(page => page.content)
       ].join(" "));
+      if (contentImageIds.length > 40) return error("A learning item can contain up to 40 inline Canvas images.", 422);
       const submittedImageById = new Map(verifiedInlineImages.map(image => [image.id, image]));
       const existingInlineImages = activity && contentImageIds.length
         ? await tx.classActivityAttachment.findMany({
