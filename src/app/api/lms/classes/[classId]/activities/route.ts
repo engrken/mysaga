@@ -574,7 +574,7 @@ export async function POST(request: Request, context: { params: Promise<{ classI
 
       if (input.type === "LESSON" && input.lesson) {
         const lesson = input.lesson;
-        const normalizedLessonBody = normalizeContentImageUrls(lesson.body);
+        const normalizedLessonBody = normalizeContentImageUrls(lesson.body, "LMS_LESSON");
         const contentImageIds = extractContentImageIds(normalizedLessonBody);
         if (contentImageIds.length > 40) {
           throw new ContentImageValidationError("A lesson can contain up to 40 inline Canvas images.");
