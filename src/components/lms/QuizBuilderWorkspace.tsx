@@ -391,6 +391,7 @@ export function QuizBuilderWorkspace({
               <label className="form-label small fw-semibold">Feedback mode
                 <select className="form-select" value={settings.feedbackMode} onChange={event => updateSettings({ feedbackMode: event.target.value as QuizSettings["feedbackMode"] })}>
                   <option value="AFTER_SUBMIT">After complete submission</option><option value="INSTANT_REVEAL">Instant reveal</option>
+                  {settings.feedbackMode === "RETRY" && <option value="RETRY">Retry mode (preserve existing setting)</option>}
                 </select>
               </label>
               <label className="form-label small fw-semibold">Allowed attempts
@@ -407,8 +408,9 @@ export function QuizBuilderWorkspace({
                 <span className="form-check-label">Allow partial / fractional scoring</span>
               </label>
               <label className="form-label small fw-semibold mb-0">Default wrong-answer deduction
-                <input className="form-control" type="number" min="0" step="0.25" value={settings.defaultNegativeMarking}
-                  onChange={event => updateSettings({ defaultNegativeMarking: Number(event.target.value) })} />
+                <input className="form-control" type="number" min="0" max="1" step="0.05" value={settings.defaultNegativeMarking}
+                  onChange={event => updateSettings({ defaultNegativeMarking: event.target.value === "" ? 0 : Number(event.target.value) })} />
+                <small className="text-secondary">Use 0–1 as a fraction of each question&apos;s points. For example, 0.25 deducts 25% of that question&apos;s points for an incorrect answer.</small>
               </label>
             </div>
           </aside>
