@@ -69,7 +69,7 @@ test("Content Canvas exposes structured image, table, callout, and column nodes"
   assert.match(nodes, /name: "contentCallout"/);
   assert.match(nodes, /name: "contentColumns"/);
   assert.match(nodes, /name: "contentColumn"/);
-  assert.match(editor, /Use an HTTPS image URL or a same-site path/);
+  assert.match(editor, /Use an HTTPS image URL or a same-site image path/);
   assert.match(editor, /Math\.min\(8/);
   assert.match(editor, /isHeader: row === 0/);
 });
@@ -98,6 +98,9 @@ test("Content Canvas accepts clipboard paste and drag-and-drop image uploads to 
   assert.match(editor, /clipboardData\.items/);
   assert.match(editor, /dataTransfer\.files/);
   assert.match(editor, /updateAttributes\("contentImage"/);
+  assert.match(editor, /optimizeCanvasImage/);
+  assert.match(editor, /maximumDimension = 2560/);
+  assert.match(editor, /canvas\.toBlob/);
   assert.match(editor, /Remove image/);
   assert.match(editor, /Align left/);
   assert.match(upload, /MAX_CONTENT_IMAGE_SIZE = 5 \* 1024 \* 1024/);
@@ -139,4 +142,10 @@ test("Content Canvas images persist separately from ordinary attachments and rem
   assert.match(teacherLms, /attachments: activity\.lesson\.attachments\.filter\(file => !file\.fileKey\?\.startsWith\("content-images\/lms\/"\)\)/);
   assert.match(studentLms, /file\.fileKey\?\.startsWith\("content-images\/lms\/"\)/);
   assert.match(studentLegacy, /file\.fileKey\?\.startsWith\("content-images\/activity\/"\)/);
+  assert.match(lessonApi, /contentImageIds\.length > 40/);
+  assert.match(legacyApi, /contentImageIds\.length > 40/);
+  assert.match(read("src/app/privacy/page.tsx"), /up to 5 MB per[\s\S]*inline images/);
+  assert.match(read("src/app/terms/page.tsx"), /up to 5 MB per image/);
+  assert.match(read("docs/cloudflare-r2-setup.md"), /Content Canvas inline images[\s\S]*5 MB each/);
+  assert.doesNotMatch(studio, /sandbox="allow-scripts/);
 });
