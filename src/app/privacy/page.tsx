@@ -333,25 +333,19 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
           the record.
         </p>
         <p>
-          Image files pasted from the clipboard or dropped into the Learning Content
-          Canvas are stored separately in the same private Cloudflare R2 bucket, up
-          to 5 MB per image. Images inserted by HTTPS URL remain hosted by their
-          original provider and are not copied into R2. SAGA may resize large images and convert suitable JPEG images to
-          WebP before upload. Inline images are served through authenticated routes
-          that check the teacher&apos;s class ownership or the student&apos;s enrollment,
-          publication, availability, and lesson prerequisite access. They are not
-          published as public R2 URLs. This separate 5 MB image limit does not change
-          the 3 MB limit for ordinary lesson attachments and assignment materials.
-        </p>
-        <p>
-          Images pasted or dropped into the Content Canvas are uploaded to the same
-          private Cloudflare R2 bucket, under a separate Content Canvas image path.
-          JPEG, PNG, WebP, and GIF images are limited to 5 MB each. SAGA stores the
-          image reference and its class or lesson relationship in the database, then
-          serves the image only after checking the teacher's class ownership or the
-          student's enrollment and applicable lesson-access rules. These inline images
-          are separate from downloadable lesson attachments and are not public R2
-          objects.
+          Image files pasted from the clipboard or dropped into the Content Canvas
+          for Lessons, Assignments, Resources, and legacy paged lessons are stored
+          in the existing private Cloudflare R2 bucket under a separate image path,
+          up to 5 MB per image. Supported formats are JPEG, PNG, WebP, and GIF.
+          SAGA may resize large images and convert suitable JPEG images to WebP.
+          Images inserted by HTTPS URL remain hosted by their original provider and
+          are not copied into R2. SAGA stores each uploaded image reference with its
+          class or lesson relationship and serves inline images only after checking
+          the teacher&apos;s class ownership or the student&apos;s enrollment,
+          publication, availability, and applicable lesson-prerequisite access.
+          These images are not public R2 objects and are separate from ordinary
+          downloadable lesson attachments; the 5 MB inline-image limit does not
+          change the 3 MB limit for those attachments.
         </p>
         <p>
           Profile images and school or department logos are stored as private Vercel
