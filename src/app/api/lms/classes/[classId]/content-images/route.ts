@@ -68,22 +68,28 @@ export async function POST(request: Request, context: { params: Promise<{ classI
       const name = (cause as { name?: string }).name;
       if (status !== 404 && name !== "NotFound" && name !== "NoSuchKey") throw cause;
     }
+    const safeName = sanitizeR2FileName(fileName);
+    const contentDisposition = 'inline; filename="' + safeName + '"';
     const command = new PutObjectCommand({
       Bucket: getR2BucketName(),
       Key: key,
       ContentType: fileType,
-      ContentDisposition: "inline"
+      ContentDisposition: contentDisposition
     });
+    const uploadHeaders = {
+      "Content-Type": fileType,
+      "Content-Disposition": contentDisposition
+    };
     const uploadUrl = await getSignedUrl(getR2Client(), command, {
       expiresIn: 10 * 60,
-      signableHeaders: new Set(["content-type"])
+      signableHeaders: new Set(["content-type", "content-disposition"])
     });
     return reply({
       id,
       uploadUrl,
-      uploadHeaders: { "Content-Type": fileType },
+      uploadHeaders,
       fileKey: key,
-      fileName: sanitizeR2FileName(fileName),
+      fileName: safeName,
       fileType,
       fileSize
     }, 201);
