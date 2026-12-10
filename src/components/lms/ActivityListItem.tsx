@@ -92,6 +92,7 @@ export function ActivityListItem({
           </details>
         </div>
       </div>
+      {editDisabled && editDisabledReason && <small className="text-warning" role="status">{editDisabledReason}</small>}
       {removeDisabled && removeDisabledReason && <small className="text-warning" role="status">{removeDisabledReason}</small>}
       {children}
     </li>

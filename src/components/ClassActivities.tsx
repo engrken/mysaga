@@ -331,6 +331,8 @@ export function TeacherActivities({
   const [legacyPreview, setLegacyPreview] = useState<Activity | null>(null);
   const [lmsActivityId, setLmsActivityId] = useState<string | null>(null);
   const [lmsModules, setLmsModules] = useState<LmsPersistedModule[]>([]);
+  const [editingLmsModuleId, setEditingLmsModuleId] = useState<string | null>(null);
+  const [lmsModuleTitleDraft, setLmsModuleTitleDraft] = useState("");
   const [editingLms, setEditingLms] = useState<LmsPersistedActivity | null>(null);
   const [lmsPreviewOnly, setLmsPreviewOnly] = useState(false);
   const [manualGrading, setManualGrading] = useState<LmsManualGradingTarget | null>(null);
@@ -519,7 +521,13 @@ export function TeacherActivities({
       attemptsAllowed: String(activity.attemptsAllowed ?? 1), gradingMethod: activity.gradingMethod ?? "HIGHEST",
       releaseGrade: activity.releaseGrade ?? true, releaseAnswers: activity.releaseAnswers ?? false,
       lessonPages: activity.lessonPages?.length ? activity.lessonPages : baseDraft.lessonPages
-    } : { ...baseDraft, kind });
+    } : {
+      ...baseDraft,
+      kind,
+      topic: kind === "QUIZ" || kind === "LESSON"
+        ? lmsModules[0]?.title ?? "Course materials"
+        : baseDraft.topic
+    });
     setFormOpen(true);
   }
 
@@ -549,6 +557,55 @@ export function TeacherActivities({
       due: dateInput(activity.dueAt),
       gradingMethod: activity.quiz?.gradingMethod ?? "HIGHEST"
     });
+  }
+
+  function startLmsModuleEdit(module: LmsPersistedModule) {
+    if (disabled || busy) return;
+    setFailure("");
+    setMessage("");
+    setEditingLmsModuleId(module.id);
+    setLmsModuleTitleDraft(module.title);
+  }
+
+  function cancelLmsModuleEdit() {
+    if (busy) return;
+    setEditingLmsModuleId(null);
+    setLmsModuleTitleDraft("");
+  }
+
+  async function saveLmsModuleTitle(event: FormEvent<HTMLFormElement>, moduleId: string) {
+    event.preventDefault();
+    const title = lmsModuleTitleDraft.trim();
+    if (!title) {
+      setFailure("Enter a course module title before saving.");
+      return;
+    }
+    if (busy || disabled) return;
+    setBusy(true);
+    setFailure("");
+    setMessage("");
+    try {
+      const response = await fetch(`/api/lms/classes/${encodeURIComponent(subjectId)}/modules`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ moduleId, title }),
+        cache: "no-store"
+      });
+      const data = await response.json().catch(() => null);
+      if (!response.ok || !data?.module?.id) {
+        throw new Error(data?.error || "The course module could not be updated.");
+      }
+      setLmsModules(current => current.map(module =>
+        module.id === moduleId ? { ...module, title: data.module.title as string } : module
+      ));
+      setEditingLmsModuleId(null);
+      setLmsModuleTitleDraft("");
+      setMessage("Course module renamed successfully.");
+    } catch (cause) {
+      setFailure(cause instanceof Error ? cause.message : "The course module could not be updated.");
+    } finally {
+      setBusy(false);
+    }
   }
 
   function editLmsDraft(activity: LmsPersistedActivity, moduleTitle: string) {
@@ -1241,7 +1298,28 @@ export function TeacherActivities({
       </div>
       <div className="d-grid gap-3">
         {lmsModules.map(module => <section key={module.id}>
-          <strong className="d-block mb-2">{module.title}</strong>
+          <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+            {editingLmsModuleId === module.id ? (
+              <form className="d-flex flex-wrap align-items-center gap-2 w-100"
+                onSubmit={event => void saveLmsModuleTitle(event, module.id)}>
+                <label className="visually-hidden" htmlFor={`lms-module-title-${module.id}`}>Course module title</label>
+                <input id={`lms-module-title-${module.id}`} className="form-control form-control-sm"
+                  style={{ maxWidth: "360px" }} value={lmsModuleTitleDraft} maxLength={160} autoFocus required
+                  disabled={busy} onChange={event => setLmsModuleTitleDraft(event.target.value)} />
+                <button type="submit" className="btn btn-sm btn-primary" disabled={busy || !lmsModuleTitleDraft.trim()}>
+                  {busy ? "Saving…" : "Save"}
+                </button>
+                <button type="button" className="btn btn-sm btn-outline-secondary"
+                  disabled={busy} onClick={cancelLmsModuleEdit}>Cancel</button>
+              </form>
+            ) : <>
+              <strong>{module.title}</strong>
+              <button type="button" className="btn btn-sm btn-outline-secondary"
+                disabled={disabled || busy} title={actionDisabledReason ?? "Rename this course module."}
+                aria-label={`Edit module ${module.title}`}
+                onClick={() => startLmsModuleEdit(module)}>Edit module</button>
+            </>}
+          </div>
           <ul className="list-group list-unstyled">
             {module.activities.map(activity => {
               const pending = activity.quiz?.attempts.filter(attempt => attempt.status === "NEEDS_MANUAL_GRADING") ?? [];

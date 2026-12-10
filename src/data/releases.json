@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.43.0-beta.2",
+    "date": "2026-12-10",
+    "kind": "fix",
+    "deploymentBuildId": null,
+    "changes": [
+      "Added an edit action for persisted Course module titles in Learning Management, with tenant-scoped, audited updates.",
+      "Made quiz-question edit restrictions visible when student attempts exist while preserving existing responses, scores, and submitted-grade safeguards."
+    ]
+  },
+  {
     "version": "0.43.0-beta.1",
     "date": "2026-12-08",
     "kind": "feature",
