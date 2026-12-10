@@ -185,7 +185,7 @@ export default function GoogleChatClassInbox({ role, academicYear, term, periodR
       </nav>
       <footer className="class-chat-sidebar-footer">
         <span className="google-chat-live-indicator is-live" aria-hidden="true"/>
-        SAGA sends messages; open Google Chat to read conversations and replies.
+        SAGA sends messages; Open Google Chat to read conversations and replies.
       </footer>
     </aside>
 
