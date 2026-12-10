@@ -29,6 +29,7 @@ export default function GoogleChatMessages({
 }: Props) {
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
+  const [disconnecting, setDisconnecting] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [studentConnection, setStudentConnection] = useState<StudentConnection | null>(null);
@@ -63,6 +64,31 @@ export default function GoogleChatMessages({
     const noticeTimer = window.setTimeout(() => setNotice(message), 0);
     return () => window.clearTimeout(noticeTimer);
   }, []);
+
+  async function disconnectStudentGoogleAccount() {
+    if (role !== "STUDENT" || disconnecting) return;
+    const confirmed = window.confirm(
+      "Disconnect your Google Chat account from SAGA? SAGA will delete the stored Google OAuth tokens. This will not remove you from the Google Chat Space or delete existing messages."
+    );
+    if (!confirmed) return;
+    setDisconnecting(true);
+    setError("");
+    setNotice("");
+    try {
+      const response = await fetch("/api/student/google-chat/connection", {
+        method: "DELETE",
+        cache: "no-store"
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || "Could not disconnect your Google Chat account.");
+      setStudentConnection({ connected: false });
+      setNotice("Google account disconnected. SAGA removed its stored student OAuth tokens; your Google Chat membership and existing messages remain in Google Chat.");
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Could not disconnect your Google Chat account.");
+    } finally {
+      setDisconnecting(false);
+    }
+  }
 
   async function sendMessage(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -139,6 +165,12 @@ export default function GoogleChatMessages({
       {spaceUri && <a href={spaceUri} target="_blank" rel="noopener noreferrer">Open the full conversation in Google Chat ↗</a>}
     </div>
 
+    {role === "STUDENT" && studentConnection?.connected && <div className="google-chat-inline-notice google-chat-connection-status" role="status">
+      <span>Connected as {studentConnection.connection?.googleEmail || "your verified Google account"}.</span>
+      <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => void disconnectStudentGoogleAccount()} disabled={disconnecting}>
+        {disconnecting ? "Disconnecting…" : "Disconnect Google Chat"}
+      </button>
+    </div>}
     {role === "STUDENT" && studentConnection && !studentConnection.connected && <div className="google-chat-inline-notice" role="note">
       {studentConnection.reconnectRequired
         ? "Reconnect your Google account to replace the older message permission with the approved message-creation permission."
