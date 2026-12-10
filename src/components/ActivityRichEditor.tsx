@@ -26,6 +26,18 @@ function countWords(value: string) {
   return value.trim() ? value.trim().split(/\s+/).length : 0;
 }
 
+function previewText(value: string) {
+  return value
+    .replace(/<(script|style|iframe|object|svg)[\s\S]*?<\/\1>/gi, " ")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;|&#160;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'");
+}
+
 export function ActivityRichEditor({ value, onChange, disabled }: {
   value: string; onChange: (html: string) => void; disabled?: boolean;
 }) {
@@ -56,13 +68,6 @@ export function ActivityRichEditor({ value, onChange, disabled }: {
     }
   });
 
-  const previewEditor = useEditor({
-    extensions,
-    content: initialHtml(value),
-    editable: false,
-    immediatelyRender: false
-  });
-
   useEffect(() => {
     const next = initialHtml(value);
     if (editor && editor.getHTML() !== next) {
@@ -75,11 +80,17 @@ export function ActivityRichEditor({ value, onChange, disabled }: {
     if (editor) editor.setEditable(!disabled);
   }, [disabled, editor]);
 
-  useEffect(() => {
-    if (previewEditor && previewEditor.getHTML() !== sourceHtml) {
-      previewEditor.commands.setContent(initialHtml(sourceHtml), { emitUpdate: false });
-    }
-  }, [previewEditor, sourceHtml]);
+  const previewDocument = useMemo(() => {
+    const policy = "default-src 'none'; img-src https: data:; media-src https:; style-src 'unsafe-inline'; font-src https: data:; object-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'; navigate-to 'none'";
+    const stylesText = "html{color-scheme:light}body{margin:0;padding:20px;font:16px/1.7 system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;color:#243247;overflow-wrap:anywhere}h1,h2,h3,h4{line-height:1.3;margin:1.2em 0 .55em}p{margin:0 0 .85em}img,video{max-width:100%;height:auto}table{max-width:100%;border-collapse:collapse}th,td{padding:7px 9px;border:1px solid #d9e1ec}blockquote{margin:1em 0;padding:.25em 1em;border-left:3px solid #3567cc;color:#52637a}pre{padding:12px;overflow:auto;border-radius:8px;background:#f2f5fa}code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}a{color:#2457c5;text-underline-offset:2px}hr{border:0;border-top:1px solid #dbe2eb;margin:1.3em 0}";
+    return "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta http-equiv=\"Content-Security-Policy\" content=\"" +
+      policy + "\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><style>" +
+      stylesText + "</style></head><body>" + sourceHtml + "</body></html>";
+  }, [sourceHtml]);
+
+  const currentText = mode === "write" ? editor?.getText() ?? "" : previewText(sourceHtml);
+  const words = countWords(currentText);
+  const characters = currentText.length;
 
   const changeMode = (next: CanvasMode) => {
     if (mode === "write" && editor) {
@@ -121,10 +132,6 @@ export function ActivityRichEditor({ value, onChange, disabled }: {
     </button>
   );
 
-  const currentText = mode === "write" ? editor?.getText() ?? "" : previewEditor?.getText() ?? "";
-  const words = countWords(currentText);
-  const characters = currentText.length;
-
   return (
     <section className={styles.canvas} aria-label="Content Canvas">
       <div className={styles.modeBar} role="tablist" aria-label="Content editing mode">
@@ -145,7 +152,7 @@ export function ActivityRichEditor({ value, onChange, disabled }: {
           </button>
         ))}
         <span className={styles.modeHelp}>
-          {mode === "write" ? "Formatted content" : mode === "html" ? "Edit the HTML source" : "Student-view rendering"}
+          {mode === "write" ? "Formatted content" : mode === "html" ? "Edit the HTML source" : "Isolated browser preview"}
         </span>
       </div>
 
@@ -223,7 +230,7 @@ export function ActivityRichEditor({ value, onChange, disabled }: {
 
       {mode === "html" && (
         <div className={styles.sourcePanel}>
-          <p className={styles.modeDescription}>Paste or edit HTML directly. Switch to Preview to check the result. Unsupported elements, scripts, and unsafe attributes are not rendered and are removed when saved.</p>
+          <p className={styles.modeDescription}>Paste or edit HTML directly, then switch to Preview. Preview runs in a sandboxed frame; scripts, embedded frames, and active content are blocked. Some custom styling or embeds may differ after saving because SAGA sanitizes HTML before student delivery.</p>
           <textarea
             className={styles.sourceEditor}
             value={sourceHtml}
@@ -242,10 +249,16 @@ export function ActivityRichEditor({ value, onChange, disabled }: {
 
       {mode === "preview" && (
         <div className={styles.previewPanel}>
-          <div className={styles.previewLabel}>Preview · How the formatted content will appear to students</div>
+          <div className={styles.previewLabel}>Preview · Check the layout before saving</div>
           {words === 0
             ? <p className={styles.emptyPreview}>Your content preview will appear here.</p>
-            : <EditorContent editor={previewEditor} className={styles.previewEditor} />}
+            : <iframe
+                className={styles.previewFrame}
+                title="Sandboxed HTML content preview"
+                sandbox=""
+                referrerPolicy="no-referrer"
+                srcDoc={previewDocument}
+              />}
         </div>
       )}
 
