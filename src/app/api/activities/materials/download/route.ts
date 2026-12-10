@@ -102,7 +102,8 @@ export async function GET(request: Request) {
       }));
       if (!object.Body) return json("The document is temporarily unavailable.", 503);
       const bytes = await object.Body.transformToByteArray();
-      return new Response(bytes, {
+      const responseBody = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+      return new Response(responseBody, {
         status: 200,
         headers: {
           "Content-Type": contentType,
