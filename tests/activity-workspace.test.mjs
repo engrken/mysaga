@@ -286,12 +286,12 @@ test("persisted Quiz Edit round-trips negative marking and retry feedback settin
 });
 
 test("teacher Edit buttons are accessible and save the existing persisted item rather than creating a duplicate", () => {
-  assert.match(activityListItem, /aria-label=\{\`Edit \\$\{description\.toLowerCase\(\)\}: \\$\{title\}\`\}/);
+  assert.ok(activityListItem.includes('aria-label={`Edit ${description.toLowerCase()}: ${title}`}'));
   assert.match(activityListItem, /onClick=\{onEdit\}>Edit<\/button>/);
   assert.match(workspace, /onEdit=\{\(\) => edit\(activity\)\}/);
   assert.match(workspace, /onEdit=\{\(\) => editLmsDraft\(activity, module\.title\)\}/);
   assert.match(workspace, /method: lmsActivityId \? "PUT" : "POST"/);
   assert.match(workspace, /\.\.\.\(lmsActivityId \? \{ activityId: lmsActivityId \} : \{\}\)/);
-  assert.match(lmsApi, /activity\.quiz\?\.attempts\.length/);
+  assert.ok(lmsApi.includes("activity?.quiz?.attempts.length"));
   assert.match(workspace, /editDisabledReason/);
 });
