@@ -1,0 +1,81 @@
+name: Live Quiz PostgreSQL integration
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/live-quiz-postgres-integration.yml"
+      - "prisma/schema.prisma"
+      - "prisma/migrations/20261206000100_live_quiz_foundation/migration.sql"
+      - "src/app/api/lms/live-quiz/**"
+      - "tests/live-quiz-access.test.mjs"
+      - "src/app/api/lms/quizzes/**"
+      - "src/app/api/cron/live-quiz-outbox/route.ts"
+      - "src/lib/live-quiz/**"
+      - "tests/live-quiz-foundation.test.mjs"
+      - "tests/live-quiz-session-api.test.cjs"
+      - "tests/live-quiz-postgres.integration.test.mjs"
+      - "tests/live-quiz-provider.test.mjs"
+      - "tests/live-quiz-outbox.test.mjs"
+      - "package.json"
+      - "package-lock.json"
+  push:
+    branches:
+      - feature/live-quiz-engine-clean-20261206
+    paths:
+      - ".github/workflows/live-quiz-postgres-integration.yml"
+      - "prisma/schema.prisma"
+      - "prisma/migrations/20261206000100_live_quiz_foundation/migration.sql"
+      - "src/app/api/lms/live-quiz/**"
+      - "tests/live-quiz-access.test.mjs"
+      - "src/app/api/lms/quizzes/**"
+      - "src/app/api/cron/live-quiz-outbox/route.ts"
+      - "src/lib/live-quiz/**"
+      - "tests/live-quiz-foundation.test.mjs"
+      - "tests/live-quiz-session-api.test.cjs"
+      - "tests/live-quiz-postgres.integration.test.mjs"
+      - "tests/live-quiz-provider.test.mjs"
+      - "tests/live-quiz-outbox.test.mjs"
+      - "package.json"
+      - "package-lock.json"
+
+permissions:
+  contents: read
+
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: saga_live_quiz_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d saga_live_quiz_ci"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/saga_live_quiz_ci
+      DIRECT_URL: postgresql://postgres:postgres@127.0.0.1:5432/saga_live_quiz_ci
+      LIVE_QUIZ_POSTGRES_INTEGRATION: "true"
+    steps:
+      - name: Check out development branch
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Set up Node.js 24
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "24"
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Validate Prisma schema
+        run: npx prisma validate
+      - name: Exercise Live Quiz contracts, migration, and persistence invariants
+        run: npm run test:live-quiz && npm run test:live-quiz-api && npm run test:live-quiz-access && npm run test:live-quiz-postgres && npm run test:live-quiz-provider && npm run test:live-quiz-outbox

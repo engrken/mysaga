@@ -16,6 +16,7 @@ import type { ActivityStudioDraft } from "@/components/lms/ActivityStudioWorkspa
 import type { LessonAttachment } from "@/lib/lms-workspace";
 import { LmsStudentActivities } from "@/components/lms/LmsStudentActivities";
 import { LiveQuizTeaser } from "@/components/lms/LiveQuizTeaser";
+import { LiveQuizHostLauncher } from "@/components/lms/LiveQuizClient";
 import {
   DEFAULT_QUIZ_SETTINGS,
   estimateReadMinutes,
@@ -1305,6 +1306,7 @@ export function TeacherActivities({
                       onClick={() => reviewLmsAttempt(activity, attempt)}>Review attempt</button>
                   </div>)}
                 </div>}
+                {activity.type === "QUIZ" && activity.quiz && activity.isPublished && <LiveQuizHostLauncher quizId={activity.quiz.id} disabled={disabled || busy} />}
               </ActivityListItem>;
             })}
           </ul>

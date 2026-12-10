@@ -1,0 +1,177 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { createLiveQuizOutboxDispatcher } from "../src/lib/live-quiz/outbox-dispatcher.ts";
+import { isAuthorizedLiveQuizOutboxRequest } from "../src/lib/live-quiz/outbox-cron-auth.ts";
+
+test("outbox dispatcher marks a wake-up published only after provider success", async () => {
+  const items = [{
+    id: "outbox_1",
+    sessionId: "session_1",
+    schoolId: "school_1",
+    sequence: 12,
+    attemptCount: 1,
+    claimToken: "claim_1"
+  }];
+  const published = [];
+  const marked = [];
+  const retries = [];
+  const dispatcher = createLiveQuizOutboxDispatcher({
+    now: () => new Date("2026-12-06T12:00:00.000Z"),
+    store: {
+      claimDue: async input => {
+        assert.equal(input.limit, 10);
+        assert.equal(input.claimToken.length > 10, true);
+        return items;
+      },
+      markPublished: async (item, at) => {
+        marked.push({ item, at });
+        return true;
+      },
+      scheduleRetry: async (item, at, code) => {
+        retries.push({ item, at, code });
+        return true;
+      }
+    },
+    publish: async (...args) => {
+      published.push(args);
+      return true;
+    }
+  });
+
+  assert.deepEqual(await dispatcher.dispatchBatch(), {
+    claimed: 1, published: 1, retried: 0, deadLettered: 0, lostClaims: 0
+  });
+  assert.deepEqual(published, [["school_1", "session_1", 12]]);
+  assert.equal(marked.length, 1);
+  assert.equal(marked[0].item.id, "outbox_1");
+  assert.equal(retries.length, 0);
+});
+
+test("provider failure releases the claim with exponential retry and a safe error code", async () => {
+  const retries = [];
+  const item = {
+    id: "outbox_2",
+    sessionId: "session_2",
+    schoolId: "school_1",
+    sequence: 7,
+    attemptCount: 3,
+    claimToken: "claim_2"
+  };
+  const dispatcher = createLiveQuizOutboxDispatcher({
+    now: () => new Date("2026-12-06T12:00:00.000Z"),
+    store: {
+      claimDue: async () => [item],
+      markPublished: async () => true,
+      scheduleRetry: async (claimed, availableAt, errorCode) => {
+        retries.push({ claimed, availableAt, errorCode });
+        return true;
+      }
+    },
+    publish: async () => false
+  });
+
+  assert.deepEqual(await dispatcher.dispatchBatch(100), {
+    claimed: 1, published: 0, retried: 1, deadLettered: 0, lostClaims: 0
+  });
+  assert.equal(retries.length, 1);
+  assert.equal(retries[0].availableAt.toISOString(), "2026-12-06T12:00:04.000Z");
+  assert.equal(retries[0].errorCode, "PROVIDER_UNAVAILABLE");
+});
+
+test("concurrent dispatchers rely on atomic store claims and cannot publish the same lease twice", async () => {
+  let claimed = false;
+  const item = {
+    id: "outbox_3",
+    sessionId: "session_3",
+    schoolId: "school_2",
+    sequence: 19,
+    attemptCount: 1,
+    claimToken: "claim_3"
+  };
+  let publishCount = 0;
+  const store = {
+    claimDue: async () => {
+      if (claimed) return [];
+      claimed = true;
+      return [item];
+    },
+    markPublished: async () => true,
+    scheduleRetry: async () => true
+  };
+  const createDispatcher = () => createLiveQuizOutboxDispatcher({
+    store,
+    publish: async () => {
+      publishCount += 1;
+      return true;
+    }
+  });
+  const [first, second] = await Promise.all([
+    createDispatcher().dispatchBatch(1),
+    createDispatcher().dispatchBatch(1)
+  ]);
+  assert.equal(first.claimed + second.claimed, 1);
+  assert.equal(publishCount, 1);
+});
+
+test("lost claim does not report a row as delivered", async () => {
+  const item = {
+    id: "outbox_4",
+    sessionId: "session_4",
+    schoolId: "school_2",
+    sequence: 20,
+    attemptCount: 1,
+    claimToken: "claim_4"
+  };
+  const dispatcher = createLiveQuizOutboxDispatcher({
+    store: {
+      claimDue: async () => [item],
+      markPublished: async () => false,
+      scheduleRetry: async () => false
+    },
+    publish: async () => true
+  });
+  assert.deepEqual(await dispatcher.dispatchBatch(1), {
+    claimed: 1, published: 0, retried: 0, deadLettered: 0, lostClaims: 1
+  });
+});
+
+test("a repeatedly failing provider message is dead-lettered after twelve attempts", async () => {
+  const schedules = [];
+  const item = { id: "outbox_dead", sessionId: "session_dead", schoolId: "school_9", sequence: 32, attemptCount: 12, claimToken: "claim_dead" };
+  const now = () => new Date("2026-12-06T13:00:00.000Z");
+  const dispatcher = createLiveQuizOutboxDispatcher({
+    now,
+    store: {
+      claimDue: async () => [item],
+      markPublished: async () => true,
+      scheduleRetry: async (claimed, availableAt, code, deadAt) => { schedules.push({ claimed, availableAt, code, deadAt }); return true; }
+    },
+    publish: async () => false
+  });
+  assert.deepEqual(await dispatcher.dispatchBatch(), { claimed: 1, published: 0, retried: 0, deadLettered: 1, lostClaims: 0 });
+  assert.equal(schedules[0].code, "MAX_ATTEMPTS_REACHED");
+  assert.equal(schedules[0].deadAt.toISOString(), now().toISOString());
+});
+
+
+test("cron authorization rejects missing, wrong, malformed, and non-bearer credentials", () => {
+  const secret = "a-very-long-test-cron-secret-with-more-than-thirty-two-characters";
+  const request = authorization => new Request("https://example.test/api/cron/live-quiz-outbox", {
+    headers: authorization ? { authorization } : {}
+  });
+
+  assert.equal(isAuthorizedLiveQuizOutboxRequest(request(undefined), secret), false);
+  assert.equal(isAuthorizedLiveQuizOutboxRequest(request(""), secret), false);
+  assert.equal(isAuthorizedLiveQuizOutboxRequest(request("Basic " + secret), secret), false);
+  assert.equal(isAuthorizedLiveQuizOutboxRequest(request("Bearer wrong-secret"), secret), false);
+  assert.equal(isAuthorizedLiveQuizOutboxRequest(request("Bearer " + secret + "x"), secret), false);
+  assert.equal(isAuthorizedLiveQuizOutboxRequest(request("Bearer " + secret), ""), false);
+});
+
+test("cron authorization accepts only the configured bearer secret", () => {
+  const secret = "cron-secret-that-is-never-sent-to-the-browser-or-query-string";
+  const request = new Request("https://example.test/api/cron/live-quiz-outbox", {
+    headers: { authorization: "Bearer " + secret }
+  });
+  assert.equal(isAuthorizedLiveQuizOutboxRequest(request, secret), true);
+});
