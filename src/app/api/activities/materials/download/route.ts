@@ -64,7 +64,7 @@ export async function GET(request: Request) {
       }
     }
   });
-  if (!attachment?.fileKey || attachment.fileKey.includes("..") || attachment.fileKey.includes("\\\\")) {
+  if (!attachment?.fileKey || attachment.fileKey.includes("..") || attachment.fileKey.includes("\\")) {
     return json("File not found.", 404);
   }
 
