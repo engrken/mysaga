@@ -246,7 +246,7 @@ test("editing a Resource preserves existing private R2 attachments through the d
   assert.match(classPage, /onSave=\{persistLegacyStudioActivity\}/);
   assert.match(resourceWorkspace, /kind="RESOURCE"/);
   assert.match(studio, /attachments=\{draft\.attachments\}/);
-  assert.match(teacherApi, /attachments: activity\.attachments\.map\(serializeClassActivityAttachment\)/);
+  assert.match(teacherApi, /attachments: activity\.attachments\.filter\(file => !file\.fileKey\?\.startsWith\("content-images\/activity\/"\)\)\.map\(serializeClassActivityAttachment\)/);
   assert.match(teacherApi, /if \(!attachment\.fileKey \|\| attachment\.url \|\|/);
   assert.match(teacherApi, /fileKey: attachment\.fileKey, fileUrl: null/);
 });
