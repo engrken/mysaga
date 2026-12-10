@@ -52,12 +52,16 @@ export default function GoogleChatMessages({
     const url = new URL(window.location.href);
     const status = url.searchParams.get("studentGoogleChat");
     if (!status) return;
-    setNotice(status === "connected"
+
+    const message = status === "connected"
       ? "Your Google account is connected for sending text messages."
-      : "Google Chat could not be connected. Use the same verified email as your SAGA student account.");
+      : "Google Chat could not be connected. Use the same verified email as your SAGA student account.";
     url.searchParams.delete("studentGoogleChat");
     url.searchParams.delete("reason");
     window.history.replaceState(window.history.state, "", url.toString());
+
+    const noticeTimer = window.setTimeout(() => setNotice(message), 0);
+    return () => window.clearTimeout(noticeTimer);
   }, []);
 
   async function sendMessage(event: FormEvent<HTMLFormElement>) {
