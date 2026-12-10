@@ -1,4 +1,4 @@
-import { DeleteObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
+import { DeleteObjectCommand, HeadObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { NextResponse } from "next/server";
 import { z } from "zod";
@@ -60,6 +60,14 @@ export async function POST(request: Request, context: { params: Promise<{ classI
   const { id, purpose, fileName, fileType, fileSize } = parsed.data;
   const key = contentImageObjectKey(purpose as ContentImagePurpose, classId, access.teacher.id, id);
   try {
+    try {
+      await getR2Client().send(new HeadObjectCommand({ Bucket: getR2BucketName(), Key: key }));
+      return error("This image reference has already been used. Paste or select the image again.", 409);
+    } catch (cause) {
+      const status = (cause as { $metadata?: { httpStatusCode?: number }; name?: string }).$metadata?.httpStatusCode;
+      const name = (cause as { name?: string }).name;
+      if (status !== 404 && name !== "NotFound" && name !== "NoSuchKey") throw cause;
+    }
     const command = new PutObjectCommand({
       Bucket: getR2BucketName(),
       Key: key,
