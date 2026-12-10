@@ -45,7 +45,6 @@ export function DocumentAttachmentViewer({ file, compact = false }: {
 }) {
   const [expanded, setExpanded] = useState(false);
   const [docxHtml, setDocxHtml] = useState("");
-  const [docxLoading, setDocxLoading] = useState(false);
   const [docxError, setDocxError] = useState("");
   const extension = (file.extension || file.name.split(".").pop() || "").toLowerCase();
   const isPdf = extension === "pdf" || file.fileType.toLowerCase() === "application/pdf";
@@ -60,9 +59,6 @@ export function DocumentAttachmentViewer({ file, compact = false }: {
   useEffect(() => {
     if (!expanded || !isDocx || !internalPreviewUrl) return;
     const controller = new AbortController();
-    setDocxLoading(true);
-    setDocxError("");
-    setDocxHtml("");
     void fetch(internalPreviewUrl, {
       credentials: "same-origin",
       cache: "no-store",
@@ -76,8 +72,6 @@ export function DocumentAttachmentViewer({ file, compact = false }: {
       if (!controller.signal.aborted) setDocxHtml(html);
     }).catch(cause => {
       if (!controller.signal.aborted) setDocxError(cause instanceof Error ? cause.message : "The document preview could not be created.");
-    }).finally(() => {
-      if (!controller.signal.aborted) setDocxLoading(false);
     });
     return () => controller.abort();
   }, [expanded, file.id, internalPreviewUrl, isDocx]);
@@ -111,7 +105,7 @@ export function DocumentAttachmentViewer({ file, compact = false }: {
         title={"Word document preview: " + file.name} src={drivePreview}
         style={{ height: compact ? "420px" : "min(72vh, 760px)" }} referrerPolicy="no-referrer" />}
       {expanded && isDocx && internalPreviewUrl && <>
-        {docxLoading && <p className="small text-secondary mb-0" role="status">Preparing the Word document preview…</p>}
+        {!docxHtml && !docxError && <p className="small text-secondary mb-0" role="status">Preparing the Word document preview…</p>}
         {docxError && <p className="alert alert-warning mb-0" role="status">{docxError}</p>}
         {docxHtml && <div className="border rounded p-3 overflow-auto bg-white"
           style={{ maxHeight: compact ? "420px" : "72vh" }}>
