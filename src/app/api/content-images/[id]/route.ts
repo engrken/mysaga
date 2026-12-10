@@ -1,4 +1,4 @@
-import { GetObjectCommand } from "@aws-sdk/client-s3";
+import { GetObjectCommand, HeadObjectCommand } from "@aws-sdk/client-s3";
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -34,15 +34,17 @@ function imageResponse(bytes: Uint8Array, contentType: string, fileName: string)
 }
 
 async function loadImage(key: string, expectedType?: string | null) {
-  const object = await getR2Client().send(new GetObjectCommand({
-    Bucket: getR2BucketName(),
-    Key: key
-  }));
-  const contentType = object.ContentType ?? expectedType ?? "";
-  if (!object.Body || !isContentImageMimeType(contentType) ||
-      (expectedType && contentType !== expectedType)) return null;
+  const bucket = getR2BucketName();
+  const head = await getR2Client().send(new HeadObjectCommand({ Bucket: bucket, Key: key }));
+  const contentType = head.ContentType ?? expectedType ?? "";
+  if (!head.ContentLength || head.ContentLength > 5 * 1024 * 1024 ||
+      !isContentImageMimeType(contentType) || (expectedType && contentType !== expectedType)) {
+    return null;
+  }
+  const object = await getR2Client().send(new GetObjectCommand({ Bucket: bucket, Key: key }));
+  if (!object.Body || object.ContentType !== contentType) return null;
   const bytes = await object.Body.transformToByteArray();
-  if (!bytes.byteLength || bytes.byteLength > 5 * 1024 * 1024) return null;
+  if (bytes.byteLength !== head.ContentLength) return null;
   return { bytes, contentType };
 }
 
