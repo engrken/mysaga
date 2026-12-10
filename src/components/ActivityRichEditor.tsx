@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { EditorContent, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Link from "@tiptap/extension-link";
@@ -41,6 +41,7 @@ function previewText(value: string) {
 export function ActivityRichEditor({ value, onChange, disabled }: {
   value: string; onChange: (html: string) => void; disabled?: boolean;
 }) {
+  const controlId = useId().replace(/:/g, "");
   const [mode, setMode] = useState<CanvasMode>("write");
   const [sourceHtml, setSourceHtml] = useState(initialHtml(value));
   const [linkHref, setLinkHref] = useState("");
@@ -160,9 +161,9 @@ export function ActivityRichEditor({ value, onChange, disabled }: {
         <>
           <div className={styles.toolbar} aria-label="Formatting tools">
             <div className={styles.toolbarGroup}>
-              <label className={styles.visuallyHidden} htmlFor="content-canvas-block-style">Block style</label>
+              <label className={styles.visuallyHidden} htmlFor={controlId + "-block-style"}>Block style</label>
               <select
-                id="content-canvas-block-style"
+                id={controlId + "-block-style"}
                 className={styles.blockStyle}
                 disabled={!editor || disabled}
                 value={editor?.isActive("heading", { level: 1 }) ? "h1"
@@ -207,9 +208,9 @@ export function ActivityRichEditor({ value, onChange, disabled }: {
           </div>
 
           <div className={styles.linkBar}>
-            <label className={styles.visuallyHidden} htmlFor="content-canvas-link">Link address</label>
+            <label className={styles.visuallyHidden} htmlFor={controlId + "-link"}>Link address</label>
             <input
-              id="content-canvas-link"
+              id={controlId + "-link"}
               type="text"
               className={styles.linkInput}
               placeholder="Paste a link (https://… or mailto:)"
