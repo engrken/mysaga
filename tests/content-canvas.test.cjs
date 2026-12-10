@@ -85,3 +85,57 @@ test("LMS sanitizer preserves the classes and safe table cell attributes used by
   assert.match(studentStyles, /\.saga-content-table/);
   assert.match(studentStyles, /\.saga-content-image/);
 });
+
+
+test("Content Canvas accepts clipboard paste and drag-and-drop image uploads to private R2", () => {
+  const editor = read("src/components/ActivityRichEditor.tsx");
+  const upload = read("src/app/api/lms/classes/[classId]/content-images/route.ts");
+  const imageRoute = read("src/app/api/content-images/[id]/route.ts");
+  const storage = read("src/lib/content-image-storage.ts");
+  assert.match(editor, /onPasteCapture=\{handlePasteCapture\}/);
+  assert.match(editor, /onDropCapture=\{handleDropCapture\}/);
+  assert.match(editor, /clipboardData\.items/);
+  assert.match(editor, /dataTransfer\.files/);
+  assert.match(editor, /updateAttributes\("contentImage"/);
+  assert.match(editor, /Remove image/);
+  assert.match(editor, /Align left/);
+  assert.match(upload, /MAX_CONTENT_IMAGE_SIZE = 5 \* 1024 \* 1024/);
+  assert.match(upload, /contentImageObjectKey/);
+  assert.match(upload, /getSignedUrl/);
+  assert.match(upload, /requireRole\("TEACHER"\)/);
+  assert.match(upload, /gradeStatus !== "DRAFT"/);
+  assert.match(storage, /HeadObjectCommand/);
+  assert.match(storage, /ContentLength !== image\.sizeBytes/);
+  assert.match(imageRoute, /getSession\(\)/);
+  assert.match(imageRoute, /enrollments: \{ some:/);
+  assert.match(imageRoute, /isLocked/);
+  assert.match(imageRoute, /Cross-Origin-Resource-Policy/);
+  assert.doesNotMatch(imageRoute, /getSignedUrl/);
+});
+
+test("Content Canvas images persist separately from ordinary attachments and remain editable", () => {
+  const lessonApi = read("src/app/api/lms/classes/[classId]/activities/route.ts");
+  const legacyApi = read("src/app/api/teacher/activities/route.ts");
+  const teacherLms = read("src/app/api/lms/classes/[classId]/activities/route.ts");
+  const studentLms = read("src/app/api/student/lms/activities/route.ts");
+  const studentLegacy = read("src/app/api/student/activities/route.ts");
+  const lessonEditor = read("src/components/lms/LessonEditorWorkspace.tsx");
+  const studio = read("src/components/lms/ActivityStudioWorkspace.tsx");
+  const classPage = read("src/components/ClassActivities.tsx");
+
+  assert.match(lessonApi, /contentImages: z\.array\(contentImageSchema\)/);
+  assert.match(lessonApi, /extractContentImageIds\(normalizedLessonBody\)/);
+  assert.match(lessonApi, /existingInlineImages/);
+  assert.match(lessonApi, /tx\.lmsLessonAttachment\.createMany\(\{ data: contentImageRows \}\)/);
+  assert.match(lessonApi, /unusedContentImageKeys/);
+  assert.match(legacyApi, /inlineImages: z\.array\(contentImageSchema\)/);
+  assert.match(legacyApi, /extractContentImageIds/);
+  assert.match(legacyApi, /tx\.classActivityAttachment\.createMany\(\{ data: contentImageRows \}\)/);
+  assert.match(lessonEditor, /purpose: "LMS_LESSON"/);
+  assert.match(studio, /purpose: "CLASS_ACTIVITY"/);
+  assert.match(classPage, /legacyContentImages\["page:" \+ page\.id\]/);
+  assert.match(classPage, /inlineImages: allLegacyContentImages/);
+  assert.match(teacherLms, /attachments: activity\.lesson\.attachments\.filter\(file => !file\.fileKey\?\.startsWith\("content-images\/lms\/"\)\)/);
+  assert.match(studentLms, /file\.fileKey\?\.startsWith\("content-images\/lms\/"\)/);
+  assert.match(studentLegacy, /file\.fileKey\?\.startsWith\("content-images\/activity\/"\)/);
+});
