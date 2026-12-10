@@ -42,6 +42,45 @@ function safeImageUrl(value: string) {
   }
 }
 
+async function optimizeCanvasImage(file: File): Promise<File> {
+  if (file.type === "image/gif") return file;
+  if (!["image/jpeg", "image/png", "image/webp"].includes(file.type.toLowerCase())) return file;
+
+  let bitmap: ImageBitmap | null = null;
+  try {
+    bitmap = await createImageBitmap(file);
+    const maximumDimension = 2560;
+    const scale = Math.min(1, maximumDimension / Math.max(bitmap.width, bitmap.height));
+    const width = Math.max(1, Math.round(bitmap.width * scale));
+    const height = Math.max(1, Math.round(bitmap.height * scale));
+    const resized = width !== bitmap.width || height !== bitmap.height;
+    const convertJpeg = file.type.toLowerCase() === "image/jpeg";
+    if (!resized && !convertJpeg) return file;
+
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext("2d");
+    if (!context) return file;
+    context.drawImage(bitmap, 0, 0, width, height);
+
+    const outputType = convertJpeg ? "image/webp" : file.type.toLowerCase();
+    const blob = await new Promise<Blob | null>(resolve =>
+      canvas.toBlob(resolve, outputType, outputType === "image/webp" ? 0.86 : undefined)
+    );
+    if (!blob) return file;
+    if (!resized && blob.size >= file.size) return file;
+
+    const baseName = file.name.replace(/\.[^.]+$/, "") || "content-image";
+    const extension = blob.type === "image/webp" ? ".webp" : file.name.match(/\.[^.]+$/)?.[0] ?? ".png";
+    return new File([blob], baseName + extension, { type: blob.type, lastModified: file.lastModified });
+  } catch {
+    return file;
+  } finally {
+    bitmap?.close();
+  }
+}
+
 function countWords(value: string) {
   return value.trim() ? value.trim().split(/\s+/).length : 0;
 }
@@ -192,21 +231,17 @@ export function ActivityRichEditor({ value, onChange, disabled, imageUpload }: {
   };
 
   const addImageFiles = async (files: File[], dropPosition?: number) => {
-    const selectedFiles = files.filter(file => file.type.startsWith("image/"));
-    if (!selectedFiles.length || uploadingImages) return;
+    const sourceFiles = files.filter(file => file.type.startsWith("image/"));
+    if (!sourceFiles.length || uploadingImages) return;
     if (!imageUpload) {
       setImageError("Image upload is not configured for this editor. Use the lesson or class Content Canvas.");
       return;
     }
-    if (selectedFiles.some(file => !["image/jpeg", "image/png", "image/webp", "image/gif"].includes(file.type.toLowerCase()))) {
+    if (sourceFiles.some(file => !["image/jpeg", "image/png", "image/webp", "image/gif"].includes(file.type.toLowerCase()))) {
       setImageError("Use JPEG, PNG, WebP, or GIF images. SVG and other file types are not accepted.");
       return;
     }
-    if (selectedFiles.some(file => file.size > 5 * 1024 * 1024)) {
-      setImageError("Each pasted or dropped image must be 5 MB or smaller.");
-      return;
-    }
-    if (imageUpload.pendingImages.length + selectedFiles.length > 40) {
+    if (imageUpload.pendingImages.length + sourceFiles.length > 40) {
       setImageError("A lesson or activity can contain up to 40 pending Canvas images. Remove some images before adding more.");
       return;
     }
@@ -214,8 +249,14 @@ export function ActivityRichEditor({ value, onChange, disabled, imageUpload }: {
     setUploadingImages(true);
     setImageError("");
     const uploadedImages: ContentImageDraft[] = [];
+    const selectedFiles: File[] = [];
     try {
-      for (const file of selectedFiles) {
+      for (const sourceFile of sourceFiles) {
+        const file = await optimizeCanvasImage(sourceFile);
+        if (file.size > 5 * 1024 * 1024) {
+          throw new Error(sourceFile.name + " is still larger than 5 MB after image optimization.");
+        }
+        selectedFiles.push(file);
         const id = crypto.randomUUID();
         const response = await fetch("/api/lms/classes/" + encodeURIComponent(imageUpload.classId) + "/content-images", {
           method: "POST", headers: { "Content-Type": "application/json" },
