@@ -16,6 +16,7 @@ function previewContentType(fileName: string) {
   const extension = fileName.split(".").pop()?.toLowerCase();
   if (extension === "pdf") return "application/pdf";
   if (extension === "docx") return "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+  if (extension === "pptx") return "application/vnd.openxmlformats-officedocument.presentationml.presentation";
   return "";
 }
 
@@ -97,7 +98,7 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
   try {
     if (inline) {
       const contentType = previewContentType(attachment.fileName);
-      if (!contentType) return reply("Inline preview is supported for PDF and DOCX files only.", 415);
+      if (!contentType) return reply("Inline preview is supported for PDF, DOCX, and PPTX files only.", 415);
       const object = await getR2Client().send(new GetObjectCommand({
         Bucket: getR2BucketName(),
         Key: attachment.fileKey
