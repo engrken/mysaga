@@ -1,5 +1,5 @@
 export type QuizDisplayMode = "SINGLE" | "FULL_PAGE";
-export type QuizFeedbackMode = "AFTER_SUBMIT" | "INSTANT_REVEAL";
+export type QuizFeedbackMode = "AFTER_SUBMIT" | "INSTANT_REVEAL" | "RETRY";
 export type QuizQuestionType =
   | "SINGLE_CHOICE"
   | "MULTIPLE_CHOICE"

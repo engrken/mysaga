@@ -268,11 +268,11 @@ function persistedQuizSettings(quiz: NonNullable<LmsPersistedActivity["quiz"]>):
     questionPoolSize: quiz.questionPoolSize,
     randomizeQuestions: quiz.randomizeQuestions,
     shuffleChoices: quiz.shuffleChoices,
-    feedbackMode: quiz.feedbackMode === "INSTANT" ? "INSTANT_REVEAL" : "AFTER_SUBMIT",
+    feedbackMode: quiz.feedbackMode === "INSTANT" ? "INSTANT_REVEAL" : quiz.feedbackMode === "RETRY" ? "RETRY" : "AFTER_SUBMIT",
     maxAttempts: quiz.maxAttempts,
     passPercent: quiz.passThresholdPercent,
     partialCredit: quiz.partialCredit,
-    defaultNegativeMarking: 0
+    defaultNegativeMarking: quiz.negativeMarkingFactor
   };
 }
 

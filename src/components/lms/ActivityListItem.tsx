@@ -64,7 +64,8 @@ export function ActivityListItem({
           <button type="button" className={`${styles.activityButton} ${styles.activityButtonPrimary}`}
             disabled={disabled || editDisabled}
             title={disabled ? disabledReason ?? "Editing is unavailable in the current class state." : editDisabled ? editDisabledReason ?? "This item cannot be edited in its current state." : undefined}
-            onClick={onEdit}>Edit</button>
+            aria-label={`Edit ${description.toLowerCase()}: ${title}`}
+             onClick={onEdit}>Edit</button>
           <button type="button" className={`${styles.activityButton} ${styles.activityButtonSecondary}`}
             disabled={previewDisabled}
             title={previewDisabled ? "Wait until the current save or action finishes before previewing." : undefined}

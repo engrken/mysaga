@@ -15,6 +15,8 @@ const activityListItem = read("../src/components/lms/ActivityListItem.tsx");
 const assignmentWorkspace = read("../src/components/lms/AssignmentEditorWorkspace.tsx");
 const resourceWorkspace = read("../src/components/lms/ResourceEditorWorkspace.tsx");
 const activityStudio = read("../src/components/lms/ActivityStudioWorkspace.tsx");
+const lmsWorkspaceTypes = read("../src/lib/lms-workspace.ts");
+const studentLmsWorkspace = read("../src/components/lms/LmsStudentActivities.tsx");
 const portalSubjectDetail = read("../src/app/api/teacher/subjects/[subjectId]/route.ts");
 const recordScoreApi = read("../src/app/api/teacher/subjects/[subjectId]/route.ts");
 const studentActivitiesApi = read("../src/app/api/student/activities/route.ts");
@@ -267,4 +269,29 @@ test("Learning Item list actions are wired and explain grade-state locks; legacy
   assert.ok(workspace.includes('draft.kind === "QUIZ" && !quizStudioOpen && !editing'));
   assert.ok(workspace.includes('draft.kind === "LESSON" && !lessonStudioOpen && !editing'));
   assert.ok(workspace.includes('action: "draft", subjectId, activityId: editing ?? undefined'));
+});
+
+
+test("persisted Quiz Edit round-trips negative marking and retry feedback settings without resetting them", () => {
+  assert.match(lmsWorkspaceTypes, /export type QuizFeedbackMode = "AFTER_SUBMIT" \| "INSTANT_REVEAL" \| "RETRY"/);
+  assert.match(workspace, /feedbackMode: quiz\.feedbackMode === "INSTANT" \? "INSTANT_REVEAL" : quiz\.feedbackMode === "RETRY" \? "RETRY" : "AFTER_SUBMIT"/);
+  assert.match(workspace, /defaultNegativeMarking: quiz\.negativeMarkingFactor/);
+  assert.match(lmsApi, /feedbackMode: z\.enum\(\["AFTER_SUBMIT", "INSTANT_REVEAL", "RETRY"\]\)/);
+  assert.match(lmsApi, /feedbackMode: input\.quiz\.settings\.feedbackMode === "INSTANT_REVEAL" \? "INSTANT" : input\.quiz\.settings\.feedbackMode === "RETRY" \? "RETRY" : "DEFAULT"/);
+  assert.match(lmsApi, /defaultNegativeMarking: z\.number\(\)\.min\(0\)\.max\(1\)/);
+  assert.match(lmsApi, /negativeMarkingFactor: input\.quiz!\.settings\.defaultNegativeMarking/);
+  assert.match(quizWorkspace, /settings\.feedbackMode === "RETRY"/);
+  assert.match(quizWorkspace, /max="1" step="0\.05"/);
+  assert.match(studentLmsWorkspace, /attempt\.settings\.feedbackMode === "RETRY" \? "RETRY"/);
+});
+
+test("teacher Edit buttons are accessible and save the existing persisted item rather than creating a duplicate", () => {
+  assert.ok(activityListItem.includes('aria-label={`Edit ${description.toLowerCase()}: ${title}`}'));
+  assert.match(activityListItem, /onClick=\{onEdit\}>Edit<\/button>/);
+  assert.match(workspace, /onEdit=\{\(\) => edit\(activity\)\}/);
+  assert.match(workspace, /onEdit=\{\(\) => editLmsDraft\(activity, module\.title\)\}/);
+  assert.match(workspace, /method: lmsActivityId \? "PUT" : "POST"/);
+  assert.match(workspace, /\.\.\.\(lmsActivityId \? \{ activityId: lmsActivityId \} : \{\}\)/);
+  assert.ok(lmsApi.includes("activity?.quiz?.attempts.length"));
+  assert.match(workspace, /editDisabledReason/);
 });
