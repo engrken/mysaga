@@ -23,7 +23,8 @@ export const ContentImage = Node.create({
       width: {
         default: "100%",
         parseHTML: element => {
-          const value = (element as HTMLElement).getAttribute("width") ?? "100%";
+          const image = element as HTMLElement;
+          const value = image.getAttribute("data-width") ?? image.getAttribute("width") ?? "100%";
           return ["25%", "50%", "75%", "100%"].includes(value) ? value : "100%";
         }
       },
@@ -45,7 +46,7 @@ export const ContentImage = Node.create({
         return {
           src,
           alt: (element as HTMLElement).getAttribute("alt") ?? "",
-          width: (element as HTMLElement).getAttribute("width") ?? "100%",
+          width: (element as HTMLElement).getAttribute("data-width") ?? (element as HTMLElement).getAttribute("width") ?? "100%",
           align: (element as HTMLElement).getAttribute("data-align") ?? "center"
         };
       }
@@ -56,7 +57,7 @@ export const ContentImage = Node.create({
     const align = ["left", "center", "right"].includes(node.attrs.align) ? node.attrs.align : "center";
     return ["img", mergeAttributes(HTMLAttributes, {
       class: "saga-content-image",
-      width,
+      "data-width": width,
       "data-align": align
     })];
   }
