@@ -28,7 +28,7 @@ function imageResponse(bytes: Uint8Array, contentType: string, fileName: string)
       "X-Content-Type-Options": "nosniff",
       "Referrer-Policy": "no-referrer",
       "Cross-Origin-Resource-Policy": "same-origin",
-      "Content-Security-Policy": "default-src 'none'; sandbox"
+      "Content-Security-Policy": "default-src 'none'; script-src 'none'; object-src 'none'"
     }
   });
 }
