@@ -181,5 +181,5 @@ test("Privacy Notice, Terms, and R2 documentation disclose private Content Canva
   assert.match(terms, /authenticated/);
   assert.match(r2, /Content Canvas inline images/);
   assert.match(r2, /5 MB each/);
-  assert.match(r2, /content-images\//);
+  assert.match(r2, /content-images\/(?:lms|activity)\/\{classId\}\/\{teacherId\}\/\{imageId\}/);
 });
