@@ -20,7 +20,20 @@ export const ContentImage = Node.create({
     return {
       src: { default: null },
       alt: { default: "" },
-      width: { default: null }
+      width: {
+        default: "100%",
+        parseHTML: element => {
+          const value = (element as HTMLElement).getAttribute("width") ?? "100%";
+          return ["25%", "50%", "75%", "100%"].includes(value) ? value : "100%";
+        }
+      },
+      align: {
+        default: "center",
+        parseHTML: element => {
+          const value = (element as HTMLElement).getAttribute("data-align") ?? "center";
+          return ["left", "center", "right"].includes(value) ? value : "center";
+        }
+      }
     };
   },
   parseHTML() {
@@ -32,13 +45,20 @@ export const ContentImage = Node.create({
         return {
           src,
           alt: (element as HTMLElement).getAttribute("alt") ?? "",
-          width: (element as HTMLElement).getAttribute("width") ?? null
+          width: (element as HTMLElement).getAttribute("width") ?? "100%",
+          align: (element as HTMLElement).getAttribute("data-align") ?? "center"
         };
       }
     }];
   },
-  renderHTML({ HTMLAttributes }) {
-    return ["img", mergeAttributes(HTMLAttributes, { class: "saga-content-image" })];
+  renderHTML({ HTMLAttributes, node }) {
+    const width = ["25%", "50%", "75%", "100%"].includes(node.attrs.width) ? node.attrs.width : "100%";
+    const align = ["left", "center", "right"].includes(node.attrs.align) ? node.attrs.align : "center";
+    return ["img", mergeAttributes(HTMLAttributes, {
+      class: "saga-content-image",
+      width,
+      "data-align": align
+    })];
   }
 });
 
