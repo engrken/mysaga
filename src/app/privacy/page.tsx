@@ -32,7 +32,7 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
           <p className="legal-eyebrow">SAGA PORTAL <span aria-hidden="true">·</span> PRIVACY &amp; DATA PROTECTION</p>
           <h1 className="legal-title">Privacy Notice</h1>
           <p className="privacy-updated legal-meta">
-            Effective December 10, 2026 · Version 2.13
+            Effective December 10, 2026 · Version 2.14
             {school ? ` · ${school.name} workspace` : ""}
           </p>
 
@@ -341,6 +341,16 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
           publication, availability, and lesson prerequisite access. They are not
           published as public R2 URLs. This separate 5 MB image limit does not change
           the 3 MB limit for ordinary lesson attachments and assignment materials.
+        </p>
+        <p>
+          Images pasted or dropped into the Content Canvas are uploaded to the same
+          private Cloudflare R2 bucket, under a separate Content Canvas image path.
+          JPEG, PNG, WebP, and GIF images are limited to 5 MB each. SAGA stores the
+          image reference and its class or lesson relationship in the database, then
+          serves the image only after checking the teacher's class ownership or the
+          student's enrollment and applicable lesson-access rules. These inline images
+          are separate from downloadable lesson attachments and are not public R2
+          objects.
         </p>
         <p>
           Profile images and school or department logos are stored as private Vercel
