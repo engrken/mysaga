@@ -442,6 +442,10 @@
 .richEditor :global(.saga-content-image[data-align="left"]) { margin-left: 0; margin-right: auto; }
 .richEditor :global(.saga-content-image[data-align="center"]) { margin-left: auto; margin-right: auto; }
 .richEditor :global(.saga-content-image[data-align="right"]) { margin-left: auto; margin-right: 0; }
+.richEditor :global(.saga-content-image[data-width="25%"]) { width: 25%; }
+.richEditor :global(.saga-content-image[data-width="50%"]) { width: 50%; }
+.richEditor :global(.saga-content-image[data-width="75%"]) { width: 75%; }
+.richEditor :global(.saga-content-image[data-width="100%"]) { width: 100%; }
 
 .dropActive {
   outline: 2px dashed var(--bs-primary, #2457d6);
