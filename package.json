@@ -1,6 +1,6 @@
 {
   "name": "fcu-student-portal",
-  "version": "0.43.0-beta.3",
+  "version": "0.43.0-beta.4",
   "private": true,
   "type": "module",
   "engines": {
@@ -39,7 +39,7 @@
     "test:feedback-dialog": "node --test tests/feedback-dialog.test.cjs",
     "test:google-chat": "node --test tests/google-chat-review.test.cjs tests/google-chat-messages.test.cjs",
     "test:google-drive": "node --test tests/google-drive-review.test.cjs",
-    "test:activity-attachments": "node --test tests/activity-attachments.test.cjs",
+    "test:activity-attachments": "node --test tests/activity-attachments.test.cjs && node --experimental-strip-types --test tests/external-storage-links.test.mjs",
     "test:google-signin": "node --test tests/google-sign-in.test.mjs",
     "test:grade-verification-email": "node --test tests/grade-verification-email.test.cjs",
     "test:student-directory-request": "node --test tests/student-directory-request.test.cjs",
