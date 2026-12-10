@@ -308,8 +308,9 @@
 }
 .activityButtonPrimary,
 .activityMenuPrimary {
-  border-color: var(--lms-primary);
-  background: var(--lms-primary);
+  /* ActivityListItem is also rendered outside .workspace, so provide a visible fallback. */
+  border-color: var(--lms-primary, #3955d5);
+  background: var(--lms-primary, #3955d5);
   color: #fff;
 }
 .activityButtonPrimary:hover:not(:disabled),
