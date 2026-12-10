@@ -225,6 +225,14 @@ export default async function TermsOfServicePage({ searchParams }: { searchParam
           attaching it to the record.
         </p>
         <p>
+          Images pasted, dropped, or inserted into the Learning Content Canvas are
+          stored in private Cloudflare R2, up to 5 MB per image. SAGA may resize
+          oversized images and convert suitable JPEG images to WebP. Images are shown
+          through SAGA&apos;s authenticated class and lesson access checks rather than
+          public R2 links. This separate inline-image allowance does not change the
+          3 MB limit for ordinary lesson attachments and assignment materials.
+        </p>
+        <p>
           For files uploaded through the Google Drive workflow, SAGA creates or
           adjusts an <strong>Anyone with the link · Viewer</strong> permission so the
           intended recipient can open the file. Anyone who obtains the URL may be
