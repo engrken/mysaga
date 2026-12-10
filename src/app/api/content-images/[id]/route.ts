@@ -85,7 +85,6 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
                   isPublished: true,
                   subject: {
                     schoolId: user.schoolId,
-                    isPublished: true,
                     enrollments: { some: { OR: activityEnrollmentIdentity(user) } }
                   }
                 }
