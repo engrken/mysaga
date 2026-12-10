@@ -1240,10 +1240,10 @@ export function TeacherActivities({
               body: lesson.body,
               media: lesson.media,
               // The authenticated R2 download URL is display-only. The save API
-            // verifies private objects using fileKey and requires url to be empty.
-            attachments: lesson.attachments.map(file => file.storageProvider === "CLOUDFLARE_R2"
-              ? { ...file, url: "" }
-              : file),
+              // verifies private objects using fileKey and requires url to be empty.
+              attachments: lesson.attachments.map(file => file.storageProvider === "CLOUDFLARE_R2"
+                ? { ...file, url: "" }
+                : file),
               isPreview: lesson.isPreview,
               isLocked: lesson.isLocked,
               prerequisiteLessonId: lesson.prerequisiteLessonId,
@@ -1570,10 +1570,10 @@ export function TeacherActivities({
               body: lesson.body,
               media: lesson.media,
               // The authenticated R2 download URL is display-only. The save API
-            // verifies private objects using fileKey and requires url to be empty.
-            attachments: lesson.attachments.map(file => file.storageProvider === "CLOUDFLARE_R2"
-              ? { ...file, url: "" }
-              : file),
+              // verifies private objects using fileKey and requires url to be empty.
+              attachments: lesson.attachments.map(file => file.storageProvider === "CLOUDFLARE_R2"
+                ? { ...file, url: "" }
+                : file),
               isPreview: lesson.isPreview,
               isLocked: lesson.isLocked,
               prerequisiteLessonId: lesson.prerequisiteLessonId,
