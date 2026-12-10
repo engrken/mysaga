@@ -410,7 +410,7 @@ export async function POST(request: Request) {
         return error("Practice status cannot be changed on an existing Record Scores item. Create a new learning item instead.", 409);
       }
       const lessonPages = input.kind === "LESSON"
-        ? lessonPagesSchema.parse(input.lessonPages).map(page => ({ ...page, content: normalizeContentImageUrls(page.content) }))
+        ? lessonPagesSchema.parse(input.lessonPages).map(page => ({ ...page, content: normalizeContentImageUrls(page.content, "CLASS_ACTIVITY") }))
         : null;
       const normalizedInstructions = normalizeContentImageUrls(input.instructions);
       const contentImageIds = extractContentImageIds([
