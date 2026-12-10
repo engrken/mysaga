@@ -856,7 +856,11 @@ export function TeacherActivities({
         itemWeight: draft.kind === "ASSIGNMENT" && !value.practice && value.itemWeight
           ? Number(value.itemWeight) : null,
         materialUrl: value.materialUrl.trim() || null,
-        attachments: value.attachments,
+        // Private R2 downloads use a teacher-authenticated route for display only.
+        // The draft API verifies their class/teacher-scoped fileKey and requires no URL.
+        attachments: value.attachments.map(file => file.storageProvider === "CLOUDFLARE_R2"
+          ? { ...file, url: "" }
+          : file),
         availableAt: value.opens ? new Date(`${value.opens}:00+08:00`).toISOString() : null,
         questionIds: [],
         inlineQuestions: [],
