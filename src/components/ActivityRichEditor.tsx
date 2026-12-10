@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { EditorContent, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Link from "@tiptap/extension-link";
@@ -46,6 +46,7 @@ export function ActivityRichEditor({ value, onChange, disabled }: {
   const [sourceState, setSourceState] = useState(() => ({ value, html: initialHtml(value) }));
   if (sourceState.value !== value) setSourceState({ value, html: initialHtml(value) });
   const sourceHtml = sourceState.html;
+  const visualDirtyRef = useRef(false);
   const [linkHref, setLinkHref] = useState("");
   const [linkError, setLinkError] = useState("");
 
@@ -65,6 +66,7 @@ export function ActivityRichEditor({ value, onChange, disabled }: {
     editable: !disabled,
     immediatelyRender: false,
     onUpdate: ({ editor: current }) => {
+      visualDirtyRef.current = true;
       const html = current.getHTML();
       setSourceState({ value, html });
       onChange(html);
@@ -97,14 +99,17 @@ export function ActivityRichEditor({ value, onChange, disabled }: {
 
   const changeMode = (next: CanvasMode) => {
     if (mode === "write" && editor) {
-      const html = editor.getHTML();
-      setSourceState({ value, html });
-      onChange(html);
+      if (visualDirtyRef.current) {
+        const html = editor.getHTML();
+        setSourceState({ value, html });
+        onChange(html);
+      }
+      visualDirtyRef.current = false;
     } else if (mode === "html" && next === "write" && editor) {
+      // Tiptap displays the supported subset, but preserve original HTML until
+      // the user actually edits in Write mode so unknown markup is not lost.
       editor.commands.setContent(initialHtml(sourceHtml), { emitUpdate: false });
-      const html = editor.getHTML();
-      setSourceState({ value, html });
-      onChange(html);
+      visualDirtyRef.current = false;
     }
     setMode(next);
   };
