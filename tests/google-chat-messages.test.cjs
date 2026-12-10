@@ -73,6 +73,7 @@ test("Class Chats does not poll linked Spaces for message events or previews", (
   assert.match(inbox, /<GoogleChatMessages/);
   assert.match(inbox, /Open Google Chat to read conversations/);
   assert.doesNotMatch(inbox, /live-updates|synchronizeUnselectedSpaces|setInterval|lastMessagePreview|unreadCount/);
+  assert.doesNotMatch(inbox, /google-chat-live-indicator|class-chat-conversation/);
   assert.equal(fs.existsSync(path.join(root, liveRoute)), false);
   assert.match(inbox, /Open Google Chat to read conversations/);
 });
