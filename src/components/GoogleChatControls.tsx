@@ -229,7 +229,7 @@ export default function GoogleChatControls({ subjectId, onSpaceChanged }: { subj
 
     {connection?.connected && connection.scopesGranted === false && <p className="class-chat-google-notice is-warning">Reconnect this Google account and approve the four approved permissions: <code>chat.spaces.readonly</code>, <code>chat.memberships</code>, <code>chat.messages.create</code>, and <code>chat.spaces.create</code>. Existing Spaces and membership records will be preserved.</p>}
 
-    {connection?.connected && <div className="class-chat-google-space-row">
+    {connection?.connected && connection.scopesGranted && <div className="class-chat-google-space-row">
       <div className="class-chat-google-space-summary">
         <span className={`class-chat-google-space-state ${space ? (spaceInaccessible ? "is-warning" : "is-linked") : "is-unlinked"}`}>
           {space ? (spaceInaccessible ? "SPACE ACCESS UNAVAILABLE" : "LINKED CLASS SPACE") : "NO SPACE LINKED"}
