@@ -313,7 +313,7 @@ export function ActivityRichEditor({ value, onChange, disabled, imageUpload }: {
   const addImage = () => {
     const src = safeImageUrl(imageUrl);
     if (!src) {
-      setImageError("Use an HTTPS image URL or a same-site path. Private LMS attachments should remain in the Attachments section.");
+      setImageError("Use an HTTPS image URL or a same-site path. Use an HTTPS image URL or a same-site image path.");
       return;
     }
     editor?.chain().focus().insertContent({
@@ -536,7 +536,7 @@ export function ActivityRichEditor({ value, onChange, disabled, imageUpload }: {
             : <iframe
                 className={styles.previewFrame}
                 title="Sandboxed HTML content preview"
-                sandbox=""
+                sandbox="allow-same-origin"
                 referrerPolicy="no-referrer"
                 srcDoc={previewDocument}
               />}
