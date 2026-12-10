@@ -3,6 +3,7 @@ import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { Prisma } from "@/generated/prisma/client";
 import { getLiveGoogleChatSpace, googleChatAccessToken, syncGoogleChatEnrollment } from "@/lib/google-chat";
+import { GOOGLE_CHAT_SCOPE, hasGoogleChatScopes } from "@/lib/google-chat-scopes";
 
 export const runtime = "nodejs";
 type Context = { params: Promise<{ subjectId: string }> };
@@ -21,6 +22,9 @@ export async function POST(_request: Request, context: Context) {
     where: { schoolId_teacherId: { schoolId: teacher.schoolId, teacherId: teacher.id } }
   });
   if (!connection) return NextResponse.json({ error: "Reconnect your Google account before syncing Chat members." }, { status: 409 });
+  if (!hasGoogleChatScopes(connection.scopes, [GOOGLE_CHAT_SCOPE.spacesReadonly, GOOGLE_CHAT_SCOPE.memberships])) {
+    return NextResponse.json({ error: "Reconnect Google Chat and approve the Space-viewing and membership permissions before syncing class members.", reconnectRequired: true }, { status: 409 });
+  }
 
   try {
     const accessToken = await googleChatAccessToken(connection);
