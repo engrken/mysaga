@@ -5817,6 +5817,10 @@ body:has(.portal-layout[data-bs-theme="dark"]) .saga-feedback-secondary:hover{ba
 .saga-content-image[data-align="left"] { margin-left: 0; margin-right: auto; }
 .saga-content-image[data-align="center"] { margin-left: auto; margin-right: auto; }
 .saga-content-image[data-align="right"] { margin-left: auto; margin-right: 0; }
+.saga-content-image[data-width="25%"] { width: 25%; }
+.saga-content-image[data-width="50%"] { width: 50%; }
+.saga-content-image[data-width="75%"] { width: 75%; }
+.saga-content-image[data-width="100%"] { width: 100%; }
 
 :where(.lesson-content, .lms-reader-content) .saga-content-callout {
   margin: 1rem 0;
