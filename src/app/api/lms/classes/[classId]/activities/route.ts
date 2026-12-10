@@ -569,6 +569,9 @@ export async function POST(request: Request, context: { params: Promise<{ classI
         const lesson = input.lesson;
         const normalizedLessonBody = normalizeContentImageUrls(lesson.body);
         const contentImageIds = extractContentImageIds(normalizedLessonBody);
+        if (contentImageIds.length > 40) {
+          throw new ContentImageValidationError("A lesson can contain up to 40 inline Canvas images.");
+        }
         const submittedImageById = new Map(verifiedContentImages.map(image => [image.id, image]));
         const existingLesson = await tx.lmsLesson.findUnique({ where: { activityId: savedActivity.id }, select: { id: true } });
         const existingInlineImages = existingLesson && contentImageIds.length
