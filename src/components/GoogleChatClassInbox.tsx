@@ -184,12 +184,11 @@ export default function GoogleChatClassInbox({ role, academicYear, term, periodR
         </button>)}
       </nav>
       <footer className="class-chat-sidebar-footer">
-        <span className="google-chat-live-indicator is-live" aria-hidden="true"/>
         SAGA sends messages; Open Google Chat to read conversations and replies.
       </footer>
     </aside>
 
-    <main className={"class-chat-conversation" + (!mobileThreadOpen ? " mobile-hidden" : "")} aria-label="Google Chat class conversation">
+    <main className={"class-chat-conversation" + (!mobileThreadOpen ? " mobile-hidden" : "")} aria-label="Google Chat class message composer">
       {activeClass ? <GoogleChatMessages
         key={activeClass.subjectId + ":" + (activeClass.spaceUri ?? "no-space")}
         subjectId={activeClass.subjectId}
