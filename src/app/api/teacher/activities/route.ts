@@ -434,7 +434,7 @@ export async function POST(request: Request) {
       if (contentImageIds.some(imageId => !submittedImageById.has(imageId) && !existingImageIds.has(imageId))) {
         return error("One or more Content Canvas images are not attached to this learning item. Reinsert the image and save again.", 422);
       }
-      const usedInlineImages = verifiedInlineImages.filter(image => contentImageIds.includes(image.id));
+      const usedInlineImages = verifiedInlineImages.filter(image => contentImageIds.includes(image.id) && !existingImageIds.has(image.id));
       unusedInlineImageKeys = verifiedInlineImages.filter(image => !contentImageIds.includes(image.id)).map(image => image.fileKey);
       if (input.kind === "LESSON") {
         const lessonError = validateLessonDraft(input.title, lessonPages?.map(page => page.content).join(" ") ?? "");
