@@ -54,7 +54,7 @@
     "@aws-sdk/s3-request-presigner": "^3.1177.0",
     "@tiptap/extension-link": "^3.35.0",
     "@tiptap/react": "^3.35.0",
-    "@tiptap/starter-kit": "^3.35.0",
+    "@tiptap/starter-kit": "^3.35.2",
     "@vercel/blob": "^2.8.2",
     "bcryptjs": "^3.0.2",
     "bootstrap": "^5.3.8",
