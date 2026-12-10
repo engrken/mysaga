@@ -59,6 +59,9 @@ test("embedded Class Chats is send-only and directs reading/replies to Google Ch
   assert.match(component, /studentGoogleChat/);
   assert.match(component, /studentConnection/);
   assert.match(component, /google-chat-composer/);
+  assert.match(component, /disconnectStudentGoogleAccount/);
+  assert.match(component, /method: "DELETE"/);
+  assert.match(component, /Disconnect Google Chat/);
   assert.doesNotMatch(component, /loadOlder|loadThreadReplies|reactionsOpen|saveEdit|deleteMessage|addReaction|removeReaction/);
   assert.doesNotMatch(component, /eventsSince|spaceEvents|spaces\.messages\.list|reactionsFor/);
 });
