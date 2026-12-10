@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.43.0-beta.7",
+    "date": "2026-12-10",
+    "kind": "fix",
+    "deploymentBuildId": null,
+    "changes": [
+      "Fixed Class Learning and Course Module Edit button contrast so the blue Edit control is visible at rest, not only on hover, when rendered outside the themed LMS workspace.",
+      "Added a regression test ensuring the primary Edit button background has a fallback SAGA blue when the LMS theme variable is not inherited."
+    ]
+  },
+  {
     "version": "0.43.0-beta.6",
     "date": "2026-12-10",
     "kind": "fix",
