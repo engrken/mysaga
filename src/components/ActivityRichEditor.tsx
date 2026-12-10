@@ -117,7 +117,9 @@ export function ActivityRichEditor({ value, onChange, disabled, imageUpload }: {
   const [uploadingImages, setUploadingImages] = useState(false);
   const [imageDragActive, setImageDragActive] = useState(false);
   const imageUploadRef = useRef(imageUpload);
-  imageUploadRef.current = imageUpload;
+  useEffect(() => {
+    imageUploadRef.current = imageUpload;
+  }, [imageUpload]);
   const [tableRows, setTableRows] = useState("3");
   const [tableColumns, setTableColumns] = useState("3");
 
