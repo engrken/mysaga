@@ -3,9 +3,9 @@ import { SignJWT, jwtVerify } from "jose";
 import { prisma } from "@/lib/prisma";
 import { decryptGoogleToken, encryptGoogleToken } from "@/lib/google-chat";
 import { readGoogleOAuthReturnTarget, type GoogleOAuthReturnTarget } from "@/lib/google-oauth-return";
+import { GOOGLE_CHAT_SCOPE, GOOGLE_CHAT_STUDENT_SCOPES, hasGoogleChatScopes } from "@/lib/google-chat-scopes";
 
-const CHAT_MESSAGES_SCOPE = "https://www.googleapis.com/auth/chat.messages";
-const IDENTITY_SCOPES = ["openid", "https://www.googleapis.com/auth/userinfo.email"];
+const CHAT_MESSAGES_CREATE_SCOPE = GOOGLE_CHAT_SCOPE.messagesCreate;
 
 function requiredEnv(name: string) {
   const value = process.env[name]?.trim();
@@ -52,7 +52,7 @@ export async function createGoogleChatStudentOAuthUrl(
     client_id: requiredEnv("GOOGLE_CLIENT_ID"),
     redirect_uri: requiredEnv("GOOGLE_REDIRECT_URI"),
     response_type: "code",
-    scope: [...IDENTITY_SCOPES, CHAT_MESSAGES_SCOPE].join(" "),
+    scope: GOOGLE_CHAT_STUDENT_SCOPES.join(" "),
     access_type: "offline",
     prompt: "consent",
     include_granted_scopes: "false",
@@ -119,9 +119,8 @@ export async function completeGoogleChatStudentOAuth(code: string, state: string
   if (typeof tokens.scope !== "string" || !tokens.scope.trim()) {
     throw new Error("Google did not return the granted Chat permissions.");
   }
-  const scopes = new Set(tokens.scope.split(/\s+/));
-  if (!scopes.has(CHAT_MESSAGES_SCOPE)) {
-    throw new Error("Google did not grant the Chat messages permission.");
+  if (!hasGoogleChatScopes(tokens.scope, GOOGLE_CHAT_STUDENT_SCOPES)) {
+    throw new Error("Google did not grant the approved student identity and message-creation permissions.");
   }
 
   const identityResponse = await fetch("https://openidconnect.googleapis.com/v1/userinfo", {
@@ -169,7 +168,7 @@ export async function completeGoogleChatStudentOAuth(code: string, state: string
       encryptedAccessToken: encryptGoogleToken(tokens.access_token),
       encryptedRefreshToken: tokens.refresh_token ? encryptGoogleToken(tokens.refresh_token) : existing!.encryptedRefreshToken,
       accessTokenExpiresAt: new Date(Date.now() + Math.max(60, tokens.expires_in ?? 3600) * 1000),
-      scopes: tokens.scope ?? [...IDENTITY_SCOPES, CHAT_MESSAGES_SCOPE].join(" ")
+      scopes: tokens.scope!
     }
   });
 
