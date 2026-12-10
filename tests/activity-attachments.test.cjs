@@ -230,3 +230,22 @@ test("Resource accepts supported storage-provider links and the teacher preview 
   assert.match(classPage, /legacyPreview\.attachments\?\.map\(file => <DocumentAttachmentViewer/);
   assert.match(classPage, /!legacyPreview\.attachments\?\.length/);
 });
+
+
+test("editing a Resource preserves existing private R2 attachments through the draft API verification", () => {
+  const classPage = read("src/components/ClassActivities.tsx");
+  const teacherApi = read("src/app/api/teacher/activities/route.ts");
+  const resourceWorkspace = read("src/components/lms/ResourceEditorWorkspace.tsx");
+  const studio = read("src/components/lms/ActivityStudioWorkspace.tsx");
+
+  assert.match(classPage, /setResourceStudioOpen\(\(activity\?\.kind \?\? kind\) === "RESOURCE"\)/);
+  assert.match(classPage, /materialUrl: activity\.materialUrl \?\? "", attachments: activity\.attachments \?\? \[\]/);
+  assert.match(classPage, /attachments: value\.attachments\.map\(file => file\.storageProvider === "CLOUDFLARE_R2"[\s\S]*?\? \{ \.\.\.file, url: "" \}[\s\S]*?: file\)/);
+  assert.match(classPage, /isEditing=\{Boolean\(editing\)\}/);
+  assert.match(classPage, /onSave=\{persistLegacyStudioActivity\}/);
+  assert.match(resourceWorkspace, /kind="RESOURCE"/);
+  assert.match(studio, /attachments=\{draft\.attachments\}/);
+  assert.match(teacherApi, /attachments: activity\.attachments\.map\(serializeClassActivityAttachment\)/);
+  assert.match(teacherApi, /if \(!attachment\.fileKey \|\| attachment\.url \|\|/);
+  assert.match(teacherApi, /fileKey: attachment\.fileKey, fileUrl: null/);
+});

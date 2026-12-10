@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.43.0-beta.6",
+    "date": "2026-12-10",
+    "kind": "fix",
+    "deploymentBuildId": null,
+    "changes": [
+      "Fixed Resource and Assignment editing with existing private R2 materials by retaining the verified class-scoped file key while excluding the transient authenticated download URL from the save payload.",
+      "Added a regression test covering Resource Edit initialization, preservation of existing attachments, editor wiring, and private attachment API validation."
+    ]
+  },
+  {
     "version": "0.43.0-beta.5",
     "date": "2026-12-10",
     "kind": "fix",
