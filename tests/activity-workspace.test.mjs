@@ -295,3 +295,11 @@ test("teacher Edit buttons are accessible and save the existing persisted item r
   assert.ok(lmsApi.includes("activity?.quiz?.attempts.length"));
   assert.match(workspace, /editDisabledReason/);
 });
+
+
+test("teacher Edit buttons retain a visible primary color outside the themed workspace and before hover", () => {
+  const css = read("../src/components/lms/lms-workspace.module.css");
+  assert.match(css, /\.activityButtonPrimary,\\s*\\.activityMenuPrimary\\s*\\{[\\s\\S]*?border-color: var\\(--lms-primary, #3955d5\\);[\\s\\S]*?background: var\\(--lms-primary, #3955d5\\);[\\s\\S]*?color: #fff;/);
+  assert.match(css, /\.activityButtonPrimary:hover:not\\(:disabled\\)\\s*,[\\s\\S]*?background: #2d45bb;/);
+  assert.match(activityListItem, /className=\\{\x60\\$\\{styles\.activityButton\\} \\$\\{styles\.activityButtonPrimary\\}\\x60\\}[\\s\\S]*?onClick=\\{onEdit\\}>Edit/);
+});
