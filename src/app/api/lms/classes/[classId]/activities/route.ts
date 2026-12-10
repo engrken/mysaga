@@ -596,7 +596,7 @@ export async function POST(request: Request, context: { params: Promise<{ classI
         if (contentImageIds.some(imageId => !submittedImageById.has(imageId) && !existingImageIds.has(imageId))) {
           throw new ContentImageValidationError("One or more Content Canvas images are not attached to this lesson. Reinsert the image and save again.");
         }
-        const usedContentImages = verifiedContentImages.filter(image => contentImageIds.includes(image.id));
+        const usedContentImages = verifiedContentImages.filter(image => contentImageIds.includes(image.id) && !existingImageIds.has(image.id));
         unusedContentImageKeys = verifiedContentImages.filter(image => !contentImageIds.includes(image.id)).map(image => image.fileKey);
         const lessonData = {
           content: sanitizeLessonHtml(normalizedLessonBody),
