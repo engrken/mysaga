@@ -1635,10 +1635,11 @@ export function TeacherActivities({
             <button type="button" className="btn-close" aria-label="Close preview" onClick={() => setLegacyPreview(null)}/>
           </div>
           <div className="modal-body d-grid gap-3">
-            {legacyPreview.instructions && <p className="mb-0" style={{ whiteSpace: "pre-wrap" }}>
-              {legacyPreview.instructions.replace(/<[^>]*>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim()}
+            {legacyPreview.instructions && <div className="lesson-content" dangerouslySetInnerHTML={{ __html: legacyPreview.instructions }} />}
+            {safeExternalAttachmentUrl(legacyPreview.materialUrl) && <p className="mb-0">
+              <a href={safeExternalAttachmentUrl(legacyPreview.materialUrl)} target="_blank" rel="noopener noreferrer">Open learning material ↗</a>
             </p>}
-            {legacyPreview.materialUrl && <p className="mb-0"><a href={legacyPreview.materialUrl} target="_blank" rel="noreferrer">Open learning material ↗</a></p>}
+            {legacyPreview.attachments?.map(file => <DocumentAttachmentViewer key={file.id} file={file} compact />)}
             {legacyPreview.kind === "ASSIGNMENT" && <p className="small text-secondary mb-0">
               {legacyPreview.maxScore} points{legacyPreview.practice ? " · Practice only" : ""}
               {legacyPreview.dueAt ? ` · Due ${formatDate(legacyPreview.dueAt)} Manila time` : ""}
@@ -1652,7 +1653,8 @@ export function TeacherActivities({
               <h4 className="h6">Page {index + 1}: {page.title}</h4>
               <p className="mb-0" style={{ whiteSpace: "pre-wrap" }}>{page.content.replace(/<[^>]*>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim()}</p>
             </section>)}
-            {!legacyPreview.instructions && !legacyPreview.materialUrl && !legacyPreview.questions?.length && !legacyPreview.lessonPages?.length &&
+            {!legacyPreview.instructions && !safeExternalAttachmentUrl(legacyPreview.materialUrl) &&
+              !legacyPreview.attachments?.length && !legacyPreview.questions?.length && !legacyPreview.lessonPages?.length &&
               <p className="text-secondary mb-0">No student-facing content has been added yet.</p>}
           </div>
           <div className="modal-footer">

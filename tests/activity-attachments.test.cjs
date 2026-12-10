@@ -213,3 +213,20 @@ test("DOCX renderer parses Word XML and creates escaped, allowlisted HTML", () =
   assert.match(parser, /target="_blank" rel="noopener noreferrer"/);
   assert.match(parser, /localName === "tbl"/);
 });
+
+
+test("Resource accepts supported storage-provider links and the teacher preview includes the same visible content as students", () => {
+  const teacherApi = read("src/app/api/teacher/activities/route.ts");
+  const studentApi = read("src/app/api/student/activities/route.ts");
+  const classPage = read("src/components/ClassActivities.tsx");
+  assert.match(teacherApi, /input\.materialUrl && !validExternalStorageLink\(input\.materialUrl\)/);
+  assert.doesNotMatch(teacherApi, /input\.materialUrl && !validDriveLink\(input\.materialUrl\)/);
+  assert.match(teacherApi, /Add resource content, a supported file-storage link, or at least one attachment before publishing/);
+  assert.match(teacherApi, /instructions: sanitizeLessonHtml\(activity\.instructions\)/);
+  assert.match(studentApi, /\? \{ questions: true, instructions: true, materialUrl: true, lessonPages: true \}/);
+  assert.match(studentApi, /attachments: attachments\.map/);
+  assert.match(classPage, /dangerouslySetInnerHTML=\{\{ __html: legacyPreview\.instructions \}\}/);
+  assert.match(classPage, /safeExternalAttachmentUrl\(legacyPreview\.materialUrl\)/);
+  assert.match(classPage, /legacyPreview\.attachments\?\.map\(file => <DocumentAttachmentViewer/);
+  assert.match(classPage, /!legacyPreview\.attachments\?\.length/);
+});

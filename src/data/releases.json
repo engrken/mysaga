@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.43.0-beta.4",
+    "date": "2026-12-10",
+    "kind": "fix",
+    "deploymentBuildId": null,
+    "changes": [
+      "Accepted approved HTTPS sharing links from supported file-storage providers for Resource learning materials, including Google Drive, OneDrive, and Dropbox.",
+      "Aligned the teacher's saved Resource preview with the student view by showing sanitized formatted content, material links, and uploaded attachments."
+    ]
+  },
+  {
     "version": "0.43.0-beta.3",
     "date": "2026-12-10",
     "kind": "feature",
