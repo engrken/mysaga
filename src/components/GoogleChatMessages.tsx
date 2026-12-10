@@ -165,7 +165,7 @@ export default function GoogleChatMessages({
         rows={3}
         placeholder="Write a text message…"
         aria-label="Message text"
-        disabled={busy || (role === "STUDENT" && studentConnection?.connected === false)}
+        disabled={busy || (role === "STUDENT" && studentConnection?.connected !== true)}
       />
       <div className="google-chat-composer-actions">
         <span>{draft.length}/4000 · Text messages only</span>
