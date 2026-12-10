@@ -147,6 +147,13 @@ test("consumer Google credentials can create a Chat Space without externalUserAl
   assert.ok(route.includes("space.externalUserAllowed === true"));
 });
 
+test("Vercel deployments are restricted to the production main branch", () => {
+  const config = JSON.parse(read("vercel.json"));
+  assert.equal(config.git.deploymentEnabled["**"], false);
+  assert.equal(config.git.deploymentEnabled.main, true);
+  assert.equal(config.git.deploymentEnabled["qa-preview"], false);
+});
+
 test("production build does not connect to Neon to apply schema migrations", () => {
   const pkg = JSON.parse(read("package.json"));
   assert.ok(!pkg.scripts.build.includes("prisma migrate deploy"));
