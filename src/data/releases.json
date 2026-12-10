@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.43.0-beta.5",
+    "date": "2026-12-10",
+    "kind": "fix",
+    "deploymentBuildId": null,
+    "changes": [
+      "Fixed the persisted Quiz Edit workflow so default negative marking is restored from the saved quiz and written back to the grading engine instead of silently resetting to zero.",
+      "Preserved existing RETRY feedback-mode settings through teacher edits and constrained the default deduction factor to the supported 0–1 range.",
+      "Improved accessible names for teacher Edit buttons and added regression checks for legacy and persisted LMS edit routes while retaining quiz-attempt and grade-state protections."
+    ]
+  },
+  {
     "version": "0.43.0-beta.4",
     "date": "2026-12-10",
     "kind": "fix",
