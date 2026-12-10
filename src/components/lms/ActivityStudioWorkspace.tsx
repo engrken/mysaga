@@ -57,6 +57,7 @@ export function ActivityStudioWorkspace({
   const isAssignment = kind === "ASSIGNMENT";
   const label = isAssignment ? "ASSIGNMENT" : "RESOURCE";
   const contentText = plainText(draft.instructions);
+  const hasCanvasContent = Boolean(contentText || /<img\\b/i.test(draft.instructions));
   const previewDocument = "<!doctype html><html lang='en'><head><meta charset='utf-8'>" +
     "<meta http-equiv='Content-Security-Policy' content=\"default-src 'none'; img-src 'self' https: data:; style-src 'unsafe-inline'; object-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'; navigate-to 'none'\">" +
     "<meta name='referrer' content='no-referrer'><meta name='viewport' content='width=device-width,initial-scale=1'>" +
@@ -95,7 +96,7 @@ export function ActivityStudioWorkspace({
           message: "Choose the assessment category that will receive this assignment's score, or mark it as practice only." });
         return;
       }
-    } else if (publish && !contentText && !draft.materialUrl.trim() && !draft.attachments.length) {
+    } else if (publish && !hasCanvasContent && !draft.materialUrl.trim() && !draft.attachments.length) {
       setDialog({ variant: "error", title: "Resource could not be published",
         message: "Add resource content, a link, or at least one attachment before publishing." });
       return;
@@ -157,7 +158,7 @@ export function ActivityStudioWorkspace({
           <article className="lms-studio-card d-grid gap-3">
             <div><span className="badge text-bg-secondary">{isAssignment ? "Assignment" : "Resource"}</span>
               {isAssignment && <span className="small text-secondary ms-2">{draft.maxScore} points{draft.practice ? " · Practice" : ""}</span>}</div>
-            {contentText ? <iframe title="Student content preview" sandbox="allow-same-origin" referrerPolicy="no-referrer"
+            {hasCanvasContent ? <iframe title="Student content preview" sandbox="allow-same-origin" referrerPolicy="no-referrer"
                 srcDoc={previewDocument} style={{ width: "100%", minHeight: 320, border: "1px solid var(--bs-border-color, #dce3ed)", borderRadius: 9, background: "#fff" }} />
               : <p className="small text-secondary mb-0">No written instructions have been added.</p>}
             {safeExternalAttachmentUrl(draft.materialUrl) && <a href={safeExternalAttachmentUrl(draft.materialUrl)} target="_blank" rel="noopener noreferrer">Open learning material ↗</a>}
