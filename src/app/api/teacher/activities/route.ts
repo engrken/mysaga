@@ -530,7 +530,7 @@ export async function POST(request: Request) {
           fileKey: file.fileKey, fileUrl: null, driveFileId: null, fileName: file.fileName,
           fileSize: file.fileSize, mimeType: file.mimeType
         })),
-        ...usedInlineImages.map(file => ({
+        ...usedInlineImages.filter(file => !existingImageIds.has(file.id)).map(file => ({
           id: file.id, activityId: saved.id, storageProvider: "CLOUDFLARE_R2" as const,
           fileKey: file.fileKey, fileUrl: null, driveFileId: null, fileName: file.fileName,
           fileSize: file.fileSize, mimeType: file.fileType
