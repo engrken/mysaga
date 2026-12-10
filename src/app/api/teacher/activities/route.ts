@@ -406,7 +406,9 @@ export async function POST(request: Request) {
       if (!practice && input.categoryId && !await tx.gradeCategory.findFirst({
         where: { id: input.categoryId, subjectId: input.subjectId, children: { none: {} } }, select: { id: true }
       })) return error("Choose an assessment category from this class.");
-      if (input.materialUrl && !validDriveLink(input.materialUrl)) return error("Use a valid HTTPS Google Drive or Google Docs link for the activity material.");
+      if (input.materialUrl && !validExternalStorageLink(input.materialUrl)) {
+        return error("Use an HTTPS sharing link from Google Drive, OneDrive, Dropbox, or another supported file-storage provider.");
+      }
 
       const availableAt = input.availableAt ? new Date(input.availableAt) : null;
       const dueAt = input.dueAt ? new Date(input.dueAt) : null;
@@ -508,7 +510,7 @@ export async function POST(request: Request) {
       }
       if (activity.kind === "RESOURCE" && !activity.materialUrl && !activity.instructions &&
           !(await tx.classActivityAttachment.count({ where: { activityId: activity.id } }))) {
-        return error("Add resource content or a Google Drive link before publishing.");
+        return error("Add resource content, a supported file-storage link, or at least one attachment before publishing.");
       }
       if (activity.kind === "LESSON") {
         const pages = lessonPagesSchema.safeParse(activity.lessonPages);
