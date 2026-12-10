@@ -94,12 +94,13 @@ test("teacher Assignment and Resource Studio supports multi-file class materials
   assert.match(api, /function serializeClassActivityAttachment/);
   assert.match(api, /name: file\.fileName/);
   assert.match(api, /sizeBytes: Number\(file\.fileSize\)/);
-  assert.match(api, /attachments: activity\.attachments\.map\(serializeClassActivityAttachment\)/);
+  assert.match(api, /attachments: activity\.attachments\.filter\(file => !file\.fileKey\?\.startsWith\("content-images\/activity\/"\)\)\.map\(serializeClassActivityAttachment\)/);
   assert.match(api, /fileUrl: file\.webViewLink \|\|/);
   const lessonApi = read("src/app/api/lms/classes/[classId]/activities/route.ts");
   assert.match(lessonApi, /fileUrl: file\.webViewLink \|\|/);
   assert.match(lessonApi, /lessonR2KeysToDelete = previousAttachments/);
-  assert.ok(lessonApi.indexOf("if (lessonR2KeysToDelete.length)") > lessonApi.indexOf("if (\"failure\" in result"));
+  assert.ok(lessonApi.indexOf("if (lessonR2KeysToDelete.length || unusedContentImageKeys.length)") > lessonApi.indexOf("if (\"failure\" in result"));
+  assert.match(lessonApi, /keysToDelete = \[\.\.\.new Set\(\[\.\.\.lessonR2KeysToDelete, \.\.\.unusedContentImageKeys\]\)\]/);
   assert.ok(api.indexOf("await verifyClassActivityAttachments(") < api.indexOf("const response = await prisma.$transaction"));
   assert.ok(api.indexOf("// Delete replaced private objects only after the database transaction commits.") >
     api.indexOf("const response = await prisma.$transaction"));
@@ -113,7 +114,7 @@ test("students can download R2 class materials only when enrolled", () => {
   const studentApi = read("src/app/api/student/activities/route.ts");
   const download = read("src/app/api/activities/materials/download/route.ts");
   const classPage = read("src/components/ClassActivities.tsx");
-  assert.match(studentApi, /attachments: attachments\.map/);
+  assert.match(studentApi, /attachments: attachments\.filter\(file => !file\.fileKey\?\.startsWith\("content-images\/activity\/"\)\)\.map/);
   assert.match(studentApi, /\/api\/activities\/materials\/download/);
   assert.match(download, /user\.role !== "TEACHER" && user\.role !== "STUDENT"/);
   assert.match(download, /prisma\.enrollment\.findFirst/);
@@ -174,7 +175,8 @@ test("LMS lesson attachments support private inline PDF and DOCX previews for au
   assert.match(route, /application\/vnd\.openxmlformats-officedocument\.wordprocessingml\.document/);
   assert.match(route, /Content-Disposition/);
   assert.match(studentApi, /file\.fileUrl \?\? ""/);
-  assert.doesNotMatch(studentApi, /file\.fileKey/);
+  assert.match(studentApi, /file\.fileKey\?\.startsWith\("content-images\/lms\/"\)/);
+  assert.doesNotMatch(studentApi, /fileKey: file\.fileKey/);
   assert.match(teacherPage, /api\/lms\/lesson-attachments/);
   assert.match(viewer, /DocumentAttachmentViewer/);
   assert.match(preview, /credentials: "same-origin"/);
@@ -190,7 +192,7 @@ test("Assignment and Resource attachments are returned to teachers and enrolled 
   const studio = read("src/components/lms/ActivityStudioWorkspace.tsx");
   assert.match(teacherApi, /classActivityAttachment/);
   assert.match(teacherApi, /api\/activities\/materials\/download\?attachmentId=/);
-  assert.match(studentApi, /attachments: attachments\.map/);
+  assert.match(studentApi, /attachments: attachments\.filter\(file => !file\.fileKey\?\.startsWith\("content-images\/activity\/"\)\)\.map/);
   assert.match(studentApi, /api\/activities\/materials\/download\?attachmentId=/);
   assert.match(download, /user\.role === "STUDENT"/);
   assert.match(download, /prisma\.enrollment\.findFirst/);
@@ -224,7 +226,7 @@ test("Resource accepts supported storage-provider links and the teacher preview 
   assert.match(teacherApi, /Add resource content, a supported file-storage link, or at least one attachment before publishing/);
   assert.match(teacherApi, /instructions: sanitizeLessonHtml\(activity\.instructions\)/);
   assert.match(studentApi, /\? \{ questions: true, instructions: true, materialUrl: true, lessonPages: true \}/);
-  assert.match(studentApi, /attachments: attachments\.map/);
+  assert.match(studentApi, /attachments: attachments\.filter\(file => !file\.fileKey\?\.startsWith\("content-images\/activity\/"\)\)\.map/);
   assert.match(classPage, /dangerouslySetInnerHTML=\{\{ __html: legacyPreview\.instructions \}\}/);
   assert.match(classPage, /safeExternalAttachmentUrl\(legacyPreview\.materialUrl\)/);
   assert.match(classPage, /legacyPreview\.attachments\?\.map\(file => <DocumentAttachmentViewer/);
@@ -245,7 +247,7 @@ test("editing a Resource preserves existing private R2 attachments through the d
   assert.match(classPage, /onSave=\{persistLegacyStudioActivity\}/);
   assert.match(resourceWorkspace, /kind="RESOURCE"/);
   assert.match(studio, /attachments=\{draft\.attachments\}/);
-  assert.match(teacherApi, /attachments: activity\.attachments\.map\(serializeClassActivityAttachment\)/);
+  assert.match(teacherApi, /attachments: activity\.attachments\.filter\(file => !file\.fileKey\?\.startsWith\("content-images\/activity\/"\)\)\.map\(serializeClassActivityAttachment\)/);
   assert.match(teacherApi, /if \(!attachment\.fileKey \|\| attachment\.url \|\|/);
   assert.match(teacherApi, /fileKey: attachment\.fileKey, fileUrl: null/);
 });

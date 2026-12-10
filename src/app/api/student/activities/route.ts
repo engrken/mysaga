@@ -70,7 +70,7 @@ export async function GET(request: Request) {
       maxScore: true, practice: true, dueAt: true, timeLimitMinutes: true, attemptsAllowed: true,
       releaseGrade: true, releaseAnswers: true,
       ...(activityId ? { questions: true, instructions: true, materialUrl: true, lessonPages: true } : {}),
-      attachments: { select: { id: true, storageProvider: true, fileUrl: true, fileName: true, fileSize: true, mimeType: true } },
+      attachments: { select: { id: true, storageProvider: true, fileKey: true, fileUrl: true, fileName: true, fileSize: true, mimeType: true } },
       submissions: { where: { enrollmentId: { in: enrollmentIds } },
         select: { id: true, text: true, driveUrl: true, files: true, storageProvider: true, fileUrl: true,
           fileName: true, fileSize: true, mimeType: true, offline: true, submittedAt: true,
@@ -100,7 +100,7 @@ export async function GET(request: Request) {
     }));
     return {
       ...row, subject,
-      attachments: attachments.map(file => ({
+      attachments: attachments.filter(file => !file.fileKey?.startsWith("content-images/activity/")).map(file => ({
         id: file.id,
         name: file.fileName,
         url: file.storageProvider === "CLOUDFLARE_R2"

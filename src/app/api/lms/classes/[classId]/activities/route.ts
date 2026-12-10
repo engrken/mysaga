@@ -4,6 +4,8 @@ import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { activityHeaders, sanitizeLessonHtml } from "@/lib/class-activities";
+import { CONTENT_IMAGE_MIME_TYPES, extractContentImageIds, normalizeContentImageUrls } from "@/lib/content-images";
+import { verifyContentImageDrafts } from "@/lib/content-image-storage";
 import { assertActivitiesActionAllowed, assertActivitiesPublishEnabled, assertActivitiesWritable } from "@/lib/activity-feature-flags";
 import { validDriveLink, validExternalStorageLink } from "@/lib/drive-link";
 import { ensureGoogleDriveAnyoneReader, getGoogleDriveFile } from "@/lib/google-drive";
@@ -18,6 +20,14 @@ import {
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+
+const contentImageSchema = z.object({
+  id: z.string().uuid(),
+  fileKey: z.string().trim().min(1).max(1024),
+  name: z.string().trim().min(1).max(255),
+  fileType: z.enum(CONTENT_IMAGE_MIME_TYPES),
+  sizeBytes: z.number().int().positive().max(5 * 1024 * 1024)
+});
 
 const id = z.string().trim().min(1).max(128);
 const nullableDate = z.iso.datetime({ offset: true }).nullable();
@@ -39,6 +49,7 @@ const lessonSchema = z.object({
     posterUrl: z.string().trim().max(2048)
   }).nullable(),
   attachments: z.array(attachmentSchema).max(40),
+  contentImages: z.array(contentImageSchema).max(40).default([]),
   isPreview: z.boolean(),
   isLocked: z.boolean(),
   prerequisiteLessonId: id.nullable(),
@@ -135,6 +146,8 @@ const inputSchema = z.object({
     });
   }
 });
+
+class ContentImageValidationError extends Error {}
 
 const reply = (body: unknown, status = 200) =>
   NextResponse.json(body, { status, headers: activityHeaders });
@@ -322,7 +335,7 @@ export async function GET(request: Request, context: { params: Promise<{ classId
       lessonProgressCount: activity.lesson?._count.progress ?? 0,
       lesson: activity.lesson ? {
         ...activity.lesson,
-        attachments: activity.lesson.attachments.map(file => ({
+        attachments: activity.lesson.attachments.filter(file => !file.fileKey?.startsWith("content-images/lms/")).map(file => ({
           ...file,
           fileSize: Number(file.fileSize)
         }))
@@ -383,6 +396,16 @@ export async function POST(request: Request, context: { params: Promise<{ classI
     const verifiedAttachments = input.type === "LESSON"
       ? await verifyLessonAttachments(classId, teacher.id, teacher.schoolId, input.lesson!.attachments)
       : [];
+    let verifiedContentImages: Awaited<ReturnType<typeof verifyContentImageDrafts>> = [];
+    if (input.type === "LESSON") {
+      try {
+        verifiedContentImages = await verifyContentImageDrafts(
+          classId, teacher.id, "LMS_LESSON", input.lesson!.contentImages
+        );
+      } catch (cause) {
+        return error(cause instanceof Error ? cause.message : "One or more Content Canvas images could not be verified.", 422);
+      }
+    }
 
     const preparedQuestions = input.type === "QUIZ"
       ? input.quiz!.questions.map((question, index) =>
@@ -427,6 +450,7 @@ export async function POST(request: Request, context: { params: Promise<{ classI
     }
 
     let lessonR2KeysToDelete: string[] = [];
+    let unusedContentImageKeys: string[] = [];
     const result = await prisma.$transaction(async tx => {
       const locked = await tx.$queryRaw<Array<{ gradeStatus: string }>>`
         SELECT "gradeStatus" FROM "Subject"
@@ -550,8 +574,32 @@ export async function POST(request: Request, context: { params: Promise<{ classI
 
       if (input.type === "LESSON" && input.lesson) {
         const lesson = input.lesson;
+        const normalizedLessonBody = normalizeContentImageUrls(lesson.body, "LMS_LESSON");
+        const contentImageIds = extractContentImageIds(normalizedLessonBody);
+        if (contentImageIds.length > 40) {
+          throw new ContentImageValidationError("A lesson can contain up to 40 inline Canvas images.");
+        }
+        const submittedImageById = new Map(verifiedContentImages.map(image => [image.id, image]));
+        const existingLesson = await tx.lmsLesson.findUnique({ where: { activityId: savedActivity.id }, select: { id: true } });
+        const existingInlineImages = existingLesson && contentImageIds.length
+          ? await tx.lmsLessonAttachment.findMany({
+              where: {
+                lessonId: existingLesson.id,
+                id: { in: contentImageIds },
+                storageProvider: "CLOUDFLARE_R2",
+                fileKey: { startsWith: "content-images/lms/" + classId + "/" + teacher.id + "/" }
+              },
+              select: { id: true, fileKey: true, fileName: true, fileType: true, fileSize: true }
+            })
+          : [];
+        const existingImageIds = new Set(existingInlineImages.map(image => image.id));
+        if (contentImageIds.some(imageId => !submittedImageById.has(imageId) && !existingImageIds.has(imageId))) {
+          throw new ContentImageValidationError("One or more Content Canvas images are not attached to this lesson. Reinsert the image and save again.");
+        }
+        const usedContentImages = verifiedContentImages.filter(image => contentImageIds.includes(image.id) && !existingImageIds.has(image.id));
+        unusedContentImageKeys = verifiedContentImages.filter(image => !contentImageIds.includes(image.id)).map(image => image.fileKey);
         const lessonData = {
-          content: sanitizeLessonHtml(lesson.body),
+          content: sanitizeLessonHtml(normalizedLessonBody),
           videoType: lesson.media?.sourceType ?? null,
           videoUrl: lesson.media?.sourceUrl || null,
           videoDuration: lesson.media?.durationSeconds ?? null,
@@ -561,7 +609,6 @@ export async function POST(request: Request, context: { params: Promise<{ classI
           completionTrigger: lesson.completionTrigger,
           prerequisiteId
         };
-        const existingLesson = await tx.lmsLesson.findUnique({ where: { activityId: savedActivity.id }, select: { id: true } });
         const savedLesson = existingLesson
           ? await tx.lmsLesson.update({ where: { id: existingLesson.id }, data: lessonData, select: { id: true } })
           : await tx.lmsLesson.create({ data: { activityId: savedActivity.id, ...lessonData }, select: { id: true } });
@@ -569,9 +616,22 @@ export async function POST(request: Request, context: { params: Promise<{ classI
           where: { lessonId: savedLesson.id, storageProvider: "CLOUDFLARE_R2", fileKey: { not: null } },
           select: { fileKey: true }
         });
+        const contentImageRows = [
+          ...existingInlineImages.map(file => ({
+            id: file.id, lessonId: savedLesson.id, fileName: file.fileName, fileKey: file.fileKey,
+            fileUrl: null, driveFileId: null, storageProvider: "CLOUDFLARE_R2" as const,
+            fileType: file.fileType, fileSize: file.fileSize
+          })),
+          ...usedContentImages.filter(file => !existingImageIds.has(file.id)).map(file => ({
+            id: file.id, lessonId: savedLesson.id, fileName: file.fileName, fileKey: file.fileKey,
+            fileUrl: null, driveFileId: null, storageProvider: "CLOUDFLARE_R2" as const,
+            fileType: file.fileType, fileSize: file.fileSize
+          }))
+        ];
         const retainedR2Keys = new Set(verifiedAttachments
           .filter(file => file.storageProvider === "CLOUDFLARE_R2" && file.fileKey)
-          .map(file => file.fileKey as string));
+          .map(file => file.fileKey as string)
+          .concat(contentImageRows.map(file => file.fileKey as string)));
         lessonR2KeysToDelete = previousAttachments
           .map(file => file.fileKey)
           .filter((value): value is string => !!value && !retainedR2Keys.has(value));
@@ -580,6 +640,9 @@ export async function POST(request: Request, context: { params: Promise<{ classI
           await tx.lmsLessonAttachment.createMany({
             data: verifiedAttachments.map(file => ({ lessonId: savedLesson.id, ...file }))
           });
+        }
+        if (contentImageRows.length) {
+          await tx.lmsLessonAttachment.createMany({ data: contentImageRows });
         }
       }
 
@@ -595,18 +658,20 @@ export async function POST(request: Request, context: { params: Promise<{ classI
     });
 
     if ("failure" in result && result.failure) return error(result.failure, result.status ?? 400);
-    if (lessonR2KeysToDelete.length) {
-      const cleanup = await Promise.allSettled(lessonR2KeysToDelete.map(Key =>
+    if (lessonR2KeysToDelete.length || unusedContentImageKeys.length) {
+      const keysToDelete = [...new Set([...lessonR2KeysToDelete, ...unusedContentImageKeys])];
+      const cleanup = await Promise.allSettled(keysToDelete.map(Key =>
         getR2Client().send(new DeleteObjectCommand({ Bucket: getR2BucketName(), Key }))
       ));
       cleanup.forEach((entry, index) => {
         if (entry.status === "rejected") {
-          console.error("Replaced LMS lesson R2 attachment cleanup failed:", lessonR2KeysToDelete[index], entry.reason);
+          console.error("Replaced LMS lesson R2 attachment cleanup failed:", keysToDelete[index], entry.reason);
         }
       });
     }
     return reply(result, input.publish ? 201 : 200);
   } catch (cause) {
+    if (cause instanceof ContentImageValidationError) return error(cause.message, 422);
     if (cause instanceof LmsQuizEngineError) return error(cause.message, cause.statusCode);
     const message = cause instanceof Error ? cause.message : "";
     console.error("LMS activity persistence failed:", message);

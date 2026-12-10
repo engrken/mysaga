@@ -13,7 +13,7 @@ export default async function TermsOfServicePage({ searchParams }: { searchParam
           <p className="legal-eyebrow">SAGA PORTAL <span aria-hidden="true">·</span> SERVICE TERMS</p>
           <h1 className="legal-title">Terms of Service</h1>
           <p className="privacy-updated legal-meta">
-            Effective December 10, 2026 · Version 2026-12-10.1{school ? ` · ${school.name} workspace` : ""}
+            Effective December 10, 2026 · Version 2026-12-10.2{school ? ` · ${school.name} workspace` : ""}
           </p>
         </header>
 
@@ -223,6 +223,19 @@ export default async function TermsOfServicePage({ searchParams }: { searchParam
           storage, upload quotas, school policy, and provider limits. SAGA verifies
           the file and its relationship to the relevant class or assignment before
           attaching it to the record.
+        </p>
+        <p>
+          Image files pasted from the clipboard or dropped into the Content Canvas
+          for Lessons, Assignments, Resources, and legacy paged lessons are stored
+          in the existing private Cloudflare R2 bucket, up to 5 MB per image.
+          Supported formats are JPEG, PNG, WebP, and GIF. SAGA may resize large
+          images and convert suitable JPEG images to WebP. Images inserted by HTTPS
+          URL remain hosted by their original provider and are not copied into R2.
+          Uploaded images are displayed through SAGA&apos;s authenticated class
+          ownership, enrollment, publication, and applicable lesson-access checks
+          rather than public R2 links. This separate inline-image allowance does not
+          change the 3 MB limit for ordinary downloadable lesson attachments and
+          assignment materials.
         </p>
         <p>
           For files uploaded through the Google Drive workflow, SAGA creates or

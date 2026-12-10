@@ -1,5 +1,17 @@
 [
   {
+    "version": "0.44.0-beta.1",
+    "date": "2026-12-10",
+    "kind": "feature",
+    "deploymentBuildId": null,
+    "changes": [
+      "Content Canvas now accepts images pasted from the clipboard or dropped into the editor, uploads them directly to private Cloudflare R2 storage, and supports image sizing, alignment, alt text, and removal.",
+      "Added authenticated image delivery for authorized teachers and enrolled students across modern LMS lessons, Assignments, Resources, and legacy paged lessons; existing images are retained on edits and removed images are cleaned up.",
+      "Aligned Assignment and Resource student previews with the rich Canvas content, including embedded images, without executing active HTML.",
+      "Updated the Privacy Notice to v2.14 and Terms of Service to 2026-12-10.2 to disclose private Content Canvas image storage, file limits, and access checks; new signups and pending activations acknowledge the current Terms version."
+    ]
+  },
+  {
     "version": "0.43.0-beta.7",
     "date": "2026-12-10",
     "kind": "fix",

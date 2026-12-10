@@ -7,6 +7,7 @@ import styles from "./lms-workspace.module.css";
 import { LessonAttachmentUploader } from "./LessonEditorWorkspace";
 import { DocumentAttachmentViewer, safeExternalAttachmentUrl } from "./DocumentAttachmentViewer";
 import type { LessonAttachment } from "@/lib/lms-workspace";
+import type { ContentImageDraft } from "@/lib/content-images";
 
 export type ActivityStudioDraft = {
   title: string;
@@ -31,7 +32,7 @@ export type ActivityStudioProps = {
   publishDisabled?: boolean;
   onChange: (patch: Partial<ActivityStudioDraft>) => void;
   onClose: () => void;
-  onSave: (draft: ActivityStudioDraft, publish: boolean) => Promise<void>;
+  onSave: (draft: ActivityStudioDraft, publish: boolean, contentImages: ContentImageDraft[]) => Promise<void>;
 };
 
 type Props = ActivityStudioProps & { kind: "ASSIGNMENT" | "RESOURCE" };
@@ -51,10 +52,17 @@ export function ActivityStudioWorkspace({
 }: Props) {
   const [preview, setPreview] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [contentImages, setContentImages] = useState<ContentImageDraft[]>([]);
   const [dialog, setDialog] = useState<{ variant: "success" | "error"; title: string; message: string } | null>(null);
   const isAssignment = kind === "ASSIGNMENT";
   const label = isAssignment ? "ASSIGNMENT" : "RESOURCE";
   const contentText = plainText(draft.instructions);
+  const hasCanvasContent = Boolean(contentText || /<img\b/i.test(draft.instructions));
+  const previewDocument = "<!doctype html><html lang='en'><head><meta charset='utf-8'>" +
+    "<meta http-equiv='Content-Security-Policy' content=\"default-src 'none'; img-src 'self' https: data:; style-src 'unsafe-inline'; object-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'; navigate-to 'none'\">" +
+    "<meta name='referrer' content='no-referrer'><meta name='viewport' content='width=device-width,initial-scale=1'>" +
+    "<style>body{margin:0;padding:18px;font:16px/1.65 system-ui,sans-serif;color:#243247;overflow-wrap:anywhere}img{max-width:100%;height:auto}.saga-content-image{display:block;max-width:100%;height:auto;margin:1rem auto;border-radius:7px}.saga-content-image[data-width='25%']{width:25%}.saga-content-image[data-width='50%']{width:50%}.saga-content-image[data-width='75%']{width:75%}.saga-content-image[data-width='100%']{width:100%}.saga-content-image[data-align='left']{margin-left:0;margin-right:auto}.saga-content-image[data-align='right']{margin-left:auto;margin-right:0}table{max-width:100%;border-collapse:collapse}td,th{padding:7px 9px;border:1px solid #d9e1ec}blockquote{border-left:3px solid #3567cc;padding-left:1rem;color:#607087}pre{overflow:auto;padding:12px;background:#f2f5fa;border-radius:8px}.saga-content-callout{margin:1rem 0;padding:1rem;border:1px solid #cbd8ee;border-left:4px solid #3567cc;border-radius:10px;background:#f3f7ff}.saga-content-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:1rem 0}.saga-content-column{padding:12px;border:1px solid #dbe3ed;border-radius:10px}@media(max-width:620px){.saga-content-columns{grid-template-columns:1fr}}</style>" +
+    "</head><body>" + draft.instructions + "</body></html>";
 
   async function save(publish: boolean) {
     if (saving || disabled) return;
@@ -88,7 +96,7 @@ export function ActivityStudioWorkspace({
           message: "Choose the assessment category that will receive this assignment's score, or mark it as practice only." });
         return;
       }
-    } else if (publish && !contentText && !draft.materialUrl.trim() && !draft.attachments.length) {
+    } else if (publish && !hasCanvasContent && !draft.materialUrl.trim() && !draft.attachments.length) {
       setDialog({ variant: "error", title: "Resource could not be published",
         message: "Add resource content, a link, or at least one attachment before publishing." });
       return;
@@ -110,7 +118,8 @@ export function ActivityStudioWorkspace({
     setSaving(true);
     setDialog(null);
     try {
-      await onSave(draft, publish);
+      await onSave(draft, publish, contentImages);
+      setContentImages([]);
       setDialog({
         variant: "success",
         title: publish ? `${isAssignment ? "Assignment" : "Resource"} published` : `${isAssignment ? "Assignment" : "Resource"} draft saved`,
@@ -126,6 +135,18 @@ export function ActivityStudioWorkspace({
     }
   }
 
+  async function closeStudio() {
+    if (contentImages.length) {
+      await Promise.allSettled(contentImages.map(image => fetch(
+        "/api/lms/classes/" + encodeURIComponent(subjectId) + "/content-images",
+        { method: "DELETE", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id: image.id, purpose: "CLASS_ACTIVITY" }), cache: "no-store" }
+      )));
+      setContentImages([]);
+    }
+    onClose();
+  }
+
   if (preview) {
     return (
       <div className={`${styles.workspace} ${styles.studioFullscreen}`}>
@@ -137,7 +158,8 @@ export function ActivityStudioWorkspace({
           <article className="lms-studio-card d-grid gap-3">
             <div><span className="badge text-bg-secondary">{isAssignment ? "Assignment" : "Resource"}</span>
               {isAssignment && <span className="small text-secondary ms-2">{draft.maxScore} points{draft.practice ? " · Practice" : ""}</span>}</div>
-            {contentText ? <p className="mb-0" style={{ whiteSpace: "pre-wrap" }}>{contentText}</p>
+            {hasCanvasContent ? <iframe title="Student content preview" sandbox="allow-same-origin" referrerPolicy="no-referrer"
+                srcDoc={previewDocument} style={{ width: "100%", minHeight: 320, border: "1px solid var(--bs-border-color, #dce3ed)", borderRadius: 9, background: "#fff" }} />
               : <p className="small text-secondary mb-0">No written instructions have been added.</p>}
             {safeExternalAttachmentUrl(draft.materialUrl) && <a href={safeExternalAttachmentUrl(draft.materialUrl)} target="_blank" rel="noopener noreferrer">Open learning material ↗</a>}
             {draft.attachments.map(file => <DocumentAttachmentViewer key={file.id} file={file} compact />)}
@@ -161,7 +183,7 @@ export function ActivityStudioWorkspace({
             <small className="text-secondary d-block">{isAssignment ? "Collect and assess student submissions." : "Share a reading, reference, or downloadable course material."}</small>
           </div>
           <div className="d-flex flex-wrap gap-2">
-            <button type="button" className="btn btn-outline-secondary btn-sm" onClick={onClose} disabled={saving}>Close editor</button>
+            <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => void closeStudio()} disabled={saving}>Close editor</button>
             <button type="button" className="btn btn-outline-primary btn-sm" onClick={() => setPreview(true)} disabled={saving}>Preview student view →</button>
             <button type="button" className="btn btn-outline-primary btn-sm" onClick={() => void save(false)} disabled={saving || disabled}>Save draft</button>
             <button type="button" className="btn btn-primary btn-sm" onClick={() => void save(true)} disabled={saving || disabled || publishDisabled}>
@@ -173,7 +195,8 @@ export function ActivityStudioWorkspace({
         <div className="lms-studio-grid">
           <section className="lms-studio-card d-grid gap-3">
             <div><p className="lms-eyebrow mb-1">CONTENT CANVAS</p><h2 className="h6 mb-0">{isAssignment ? "Assignment instructions" : "Resource description"}</h2></div>
-            <ActivityRichEditor value={draft.instructions} onChange={instructions => onChange({ instructions })} disabled={saving || disabled} />
+            <ActivityRichEditor value={draft.instructions} onChange={instructions => onChange({ instructions })} disabled={saving || disabled}
+              imageUpload={{ classId: subjectId, purpose: "CLASS_ACTIVITY", pendingImages: contentImages, onPendingImagesChange: setContentImages }} />
             <label className="form-label small fw-semibold mb-0">Learning material link (optional)
               <input type="url" className="form-control" maxLength={2048} value={draft.materialUrl}
                 placeholder="https://drive.google.com/..." onChange={event => onChange({ materialUrl: event.target.value })} disabled={saving || disabled} />

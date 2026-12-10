@@ -79,7 +79,7 @@ export function gradeQuizAnswers(questions: QuizQuestion[], answers: Record<stri
 export function sanitizeLessonHtml(value: string) {
   return sanitizeHtml(value, {
     allowedTags: sanitizeHtml.defaults.allowedTags.concat(["img", "h1", "h2", "u", "s"]),
-    allowedAttributes: { a: ["href", "name", "target", "rel"], img: ["src", "alt", "width", "height"], table: ["class"], th: ["colspan", "rowspan", "scope"], td: ["colspan", "rowspan"], "*": ["class"] },
+    allowedAttributes: { a: ["href", "name", "target", "rel"], img: ["src", "alt", "width", "height", "data-align", "data-width"], table: ["class"], th: ["colspan", "rowspan", "scope"], td: ["colspan", "rowspan"], "*": ["class"] },
     allowedSchemes: ["http", "https", "mailto"],
     transformTags: {
       a: sanitizeHtml.simpleTransform("a", { rel: "noopener noreferrer", target: "_blank" })

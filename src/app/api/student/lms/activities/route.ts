@@ -151,7 +151,7 @@ export async function GET(request: Request) {
             durationSeconds: activity.lesson.videoDuration,
             posterUrl: activity.lesson.videoPosterUrl ?? ""
           } : null,
-          attachments: isLocked ? [] : activity.lesson.attachments.map(file => ({
+          attachments: isLocked ? [] : activity.lesson.attachments.filter(file => !file.fileKey?.startsWith("content-images/lms/")).map(file => ({
             id: file.id,
             name: file.fileName,
             url: file.storageProvider === "CLOUDFLARE_R2"

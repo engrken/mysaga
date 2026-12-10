@@ -11,7 +11,8 @@ test("Content Canvas offers rich writing, HTML source, and browser preview modes
   assert.match(editor, /role="tablist"/);
   assert.match(editor, /HTML source editor/);
   assert.match(editor, /srcDoc=\{previewDocument\}/);
-  assert.match(editor, /sandbox=""/);
+  assert.match(editor, /sandbox="allow-same-origin"/);
+  assert.doesNotMatch(editor, /sandbox="[^"]*allow-scripts/);
   assert.match(editor, /toggleBold\(\)/);
   assert.match(editor, /toggleBulletList\(\)/);
   assert.match(editor, /toggleOrderedList\(\)/);
@@ -55,7 +56,7 @@ test("LMS content continues through the server-side HTML sanitizer before studen
   assert.match(sanitizer, /noopener noreferrer/);
   assert.match(lessonApi, /sanitizeLessonHtml\(activity\.lesson\.content\)/);
   assert.match(activityApi, /sanitizeLessonHtml\(page\.content\)/);
-  assert.match(teacherApi, /sanitizeLessonHtml\(input\.instructions\)/);
+  assert.match(teacherApi, /sanitizeLessonHtml\(normalizedInstructions\)/);
 });
 
 test("Content Canvas exposes structured image, table, callout, and column nodes", () => {
@@ -68,7 +69,7 @@ test("Content Canvas exposes structured image, table, callout, and column nodes"
   assert.match(nodes, /name: "contentCallout"/);
   assert.match(nodes, /name: "contentColumns"/);
   assert.match(nodes, /name: "contentColumn"/);
-  assert.match(editor, /Use an HTTPS image URL or a same-site path/);
+  assert.match(editor, /Use an HTTPS image URL or a same-site image path/);
   assert.match(editor, /Math\.min\(8/);
   assert.match(editor, /isHeader: row === 0/);
 });
@@ -84,4 +85,101 @@ test("LMS sanitizer preserves the classes and safe table cell attributes used by
   assert.match(studentStyles, /\.saga-content-columns/);
   assert.match(studentStyles, /\.saga-content-table/);
   assert.match(studentStyles, /\.saga-content-image/);
+});
+
+
+test("Content Canvas accepts clipboard paste and drag-and-drop image uploads to private R2", () => {
+  const editor = read("src/components/ActivityRichEditor.tsx");
+  const upload = read("src/app/api/lms/classes/[classId]/content-images/route.ts");
+  const imageRoute = read("src/app/api/content-images/[id]/route.ts");
+  const storage = read("src/lib/content-image-storage.ts");
+  assert.match(editor, /onPasteCapture=\{handlePasteCapture\}/);
+  assert.match(editor, /onDropCapture=\{handleDropCapture\}/);
+  assert.match(editor, /clipboardData\.items/);
+  assert.match(editor, /dataTransfer\.files/);
+  assert.match(editor, /updateAttributes\("contentImage"/);
+  assert.match(editor, /optimizeCanvasImage/);
+  assert.match(editor, /maximumDimension = 2560/);
+  assert.match(editor, /canvas\.toBlob/);
+  assert.match(editor, /Remove image/);
+  assert.match(editor, /Align left/);
+  assert.match(upload, /MAX_CONTENT_IMAGE_SIZE = 5 \* 1024 \* 1024/);
+  assert.match(upload, /contentImageObjectKey/);
+  assert.match(upload, /getSignedUrl/);
+  assert.match(upload, /signableHeaders: new Set\(\["content-type", "content-disposition"\]\)/);
+  assert.match(upload, /uploadHeaders/);
+  assert.match(upload, /HeadObjectCommand/);
+  assert.match(upload, /requireRole\("TEACHER"\)/);
+  assert.match(upload, /gradeStatus !== "DRAFT"/);
+  assert.match(upload, /authorizedClass\(classId, false\)/);
+  assert.match(storage, /HeadObjectCommand/);
+  assert.match(storage, /ContentLength !== image\.sizeBytes/);
+  assert.match(imageRoute, /getSession\(\)/);
+  assert.match(imageRoute, /HeadObjectCommand/);
+  assert.match(imageRoute, /head\.ContentLength > 5 \* 1024 \* 1024/);
+  assert.match(imageRoute, /enrollments: \{ some:/);
+  assert.match(imageRoute, /isLocked/);
+  assert.match(imageRoute, /isPublished: true/);
+  assert.match(imageRoute, /Cross-Origin-Resource-Policy/);
+  assert.match(imageRoute, /purposeValue === "LMS_LESSON"/);
+  assert.match(imageRoute, /purposeValue === "CLASS_ACTIVITY"/);
+  assert.doesNotMatch(imageRoute, /getSignedUrl/);
+});
+
+test("Content Canvas images persist separately from ordinary attachments and remain editable", () => {
+  const lessonApi = read("src/app/api/lms/classes/[classId]/activities/route.ts");
+  const legacyApi = read("src/app/api/teacher/activities/route.ts");
+  const teacherLms = read("src/app/api/lms/classes/[classId]/activities/route.ts");
+  const studentLms = read("src/app/api/student/lms/activities/route.ts");
+  const studentLegacy = read("src/app/api/student/activities/route.ts");
+  const lessonEditor = read("src/components/lms/LessonEditorWorkspace.tsx");
+  const studio = read("src/components/lms/ActivityStudioWorkspace.tsx");
+  const classPage = read("src/components/ClassActivities.tsx");
+
+  assert.match(lessonApi, /contentImages: z\.array\(contentImageSchema\)/);
+  assert.match(lessonApi, /extractContentImageIds\(normalizedLessonBody\)/);
+  assert.match(lessonApi, /normalizeContentImageUrls\(lesson.body, "LMS_LESSON"\)/);
+  assert.match(lessonApi, /existingInlineImages/);
+  assert.match(lessonApi, /tx\.lmsLessonAttachment\.createMany\(\{ data: contentImageRows \}\)/);
+  assert.match(lessonApi, /unusedContentImageKeys/);
+  assert.match(lessonApi, /contentImageIds\.length > 40/);
+  assert.match(lessonApi, /!existingImageIds\.has\(image\.id\)/);
+  assert.match(lessonApi, /usedContentImages\.filter\(file => !existingImageIds\.has\(file\.id\)\)/);
+  assert.match(legacyApi, /inlineImages: z\.array\(contentImageSchema\)/);
+  assert.match(legacyApi, /extractContentImageIds/);
+  assert.match(legacyApi, /normalizeContentImageUrls\(input.instructions, "CLASS_ACTIVITY"\)/);
+  assert.match(legacyApi, /tx\.classActivityAttachment\.createMany\(\{ data: contentImageRows \}\)/);
+  assert.match(legacyApi, /contentImageIds\.length > 40/);
+  assert.match(legacyApi, /!existingImageIds\.has\(image\.id\)/);
+  assert.match(legacyApi, /usedInlineImages\.filter\(file => !existingImageIds\.has\(file\.id\)\)/);
+  assert.match(lessonEditor, /purpose: "LMS_LESSON"/);
+  assert.match(studio, /purpose: "CLASS_ACTIVITY"/);
+  assert.match(classPage, /legacyContentImages\["page:" \+ page\.id\]/);
+  assert.match(classPage, /inlineImages: allLegacyContentImages/);
+  assert.match(teacherLms, /attachments: activity\.lesson\.attachments\.filter\(file => !file\.fileKey\?\.startsWith\("content-images\/lms\/"\)\)/);
+  assert.match(studentLms, /file\.fileKey\?\.startsWith\("content-images\/lms\/"\)/);
+  assert.match(studentLegacy, /file\.fileKey\?\.startsWith\("content-images\/activity\/"\)/);
+  assert.match(lessonApi, /contentImageIds\.length > 40/);
+  assert.match(legacyApi, /contentImageIds\.length > 40/);
+  assert.match(read("src/app/privacy/page.tsx"), /up to 5 MB per[\s\S]*inline images/i);
+  assert.match(read("src/app/terms/page.tsx"), /up to 5 MB per image/);
+  assert.match(read("docs/cloudflare-r2-setup.md"), /Content Canvas inline images[\s\S]*5 MB each/);
+  assert.doesNotMatch(studio, /sandbox="allow-scripts/);
+});
+
+
+test("Privacy Notice, Terms, and R2 documentation disclose private Content Canvas image storage", () => {
+  const privacy = read("src/app/privacy/page.tsx");
+  const terms = read("src/app/terms/page.tsx");
+  const r2 = read("docs/cloudflare-r2-setup.md");
+  assert.match(privacy, /Version 2\.14/);
+  assert.match(privacy, /JPEG, PNG, WebP, and GIF/);
+  assert.match(privacy, /up to 5 MB per image/);
+  assert.match(privacy, /not public R2 objects/);
+  assert.match(terms, /Version 2026-12-10\.2/);
+  assert.match(terms, /up to 5 MB per image/);
+  assert.match(terms, /authenticated/);
+  assert.match(r2, /Content Canvas inline images/);
+  assert.match(r2, /5 MB each/);
+  assert.match(r2, /content-images\/(?:lms|activity)\/\{classId\}\/\{teacherId\}\/\{imageId\}/);
 });

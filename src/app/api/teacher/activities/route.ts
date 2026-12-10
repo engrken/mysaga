@@ -5,6 +5,8 @@ import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { activityTopicSchema, activityHeaders, questionSchema, quizSnapshotSchema, lessonPagesSchema, sanitizeLessonHtml, gradeQuizAnswers, QuizAnswer } from "@/lib/class-activities";
+import { CONTENT_IMAGE_MIME_TYPES, extractContentImageIds, normalizeContentImageUrls } from "@/lib/content-images";
+import { verifyContentImageDrafts } from "@/lib/content-image-storage";
 import { validDriveLink, validExternalStorageLink } from "@/lib/drive-link";
 import { ensureGoogleDriveAnyoneReader, getGoogleDriveFile } from "@/lib/google-drive";
 import { getR2BucketName, getR2Client } from "@/lib/r2";
@@ -20,6 +22,14 @@ const classActivityAttachmentSchema = z.object({
   storageProvider: z.enum(["CLOUDFLARE_R2", "GOOGLE_DRIVE", "EXTERNAL_LINK"]),
   fileType: z.string().trim().min(1).max(255),
   sizeBytes: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER)
+});
+
+const contentImageSchema = z.object({
+  id: z.string().uuid(),
+  fileKey: z.string().trim().min(1).max(1024),
+  name: z.string().trim().min(1).max(255),
+  fileType: z.enum(CONTENT_IMAGE_MIME_TYPES),
+  sizeBytes: z.number().int().positive().max(5 * 1024 * 1024)
 });
 
 const id = z.string().trim().min(1).max(128);
@@ -42,6 +52,7 @@ const inputSchema = z.discriminatedUnion("action", [
     topic: activityTopicSchema.optional(),
     materialUrl: z.string().trim().max(2048).nullable().optional(),
     attachments: z.array(classActivityAttachmentSchema).max(40).default([]),
+    inlineImages: z.array(contentImageSchema).max(40).default([]),
     availableAt: z.iso.datetime({ offset: true }).nullable().optional(),
     timeLimitMinutes: z.number().int().min(1).max(360).nullable().optional(),
     attemptsAllowed: z.number().int().min(1).max(10).optional(),
@@ -276,7 +287,7 @@ export async function GET(request: Request) {
     ...activity,
     assessedScoreCount: activity.assessmentId ? scoreCountByAssessment.get(activity.assessmentId) ?? 0 : 0,
     instructions: sanitizeLessonHtml(activity.instructions),
-    attachments: activity.attachments.map(serializeClassActivityAttachment)
+    attachments: activity.attachments.filter(file => !file.fileKey?.startsWith("content-images/activity/")).map(serializeClassActivityAttachment)
   })), bank,
     topics: [...new Map(topics.map(({topic}) => [topic!.toLowerCase(), topic])).values()] });
 }
@@ -307,6 +318,7 @@ export async function POST(request: Request) {
   }
 
   let verifiedActivityAttachments: Awaited<ReturnType<typeof verifyClassActivityAttachments>> = [];
+  let verifiedInlineImages: Awaited<ReturnType<typeof verifyContentImageDrafts>> = [];
   if (input.action === "draft") {
     const subject = await prisma.subject.findFirst({
       where: { id: input.subjectId, teacherId: teacher.id, schoolId: teacher.schoolId },
@@ -318,12 +330,16 @@ export async function POST(request: Request) {
       verifiedActivityAttachments = await verifyClassActivityAttachments(
         input.subjectId, teacher.id, teacher.schoolId, input.attachments
       );
+      verifiedInlineImages = await verifyContentImageDrafts(
+        input.subjectId, teacher.id, "CLASS_ACTIVITY", input.inlineImages
+      );
     } catch (cause) {
       return error(cause instanceof Error ? cause.message : "One or more class materials could not be verified.", 422);
     }
   }
 
   let previousR2KeysToDelete: string[] = [];
+  let unusedInlineImageKeys: string[] = [];
   const response = await prisma.$transaction(async tx => {
     const locked = await tx.$queryRaw<Array<{ gradeStatus: string }>>`
       SELECT "gradeStatus" FROM "Subject"
@@ -394,8 +410,32 @@ export async function POST(request: Request) {
         return error("Practice status cannot be changed on an existing Record Scores item. Create a new learning item instead.", 409);
       }
       const lessonPages = input.kind === "LESSON"
-        ? lessonPagesSchema.parse(input.lessonPages).map(page => ({ ...page, content: sanitizeLessonHtml(page.content) }))
+        ? lessonPagesSchema.parse(input.lessonPages).map(page => ({ ...page, content: normalizeContentImageUrls(page.content, "CLASS_ACTIVITY") }))
         : null;
+      const normalizedInstructions = normalizeContentImageUrls(input.instructions, "CLASS_ACTIVITY");
+      const contentImageIds = extractContentImageIds([
+        normalizedInstructions,
+        ...(lessonPages ?? []).map(page => page.content)
+      ].join(" "));
+      if (contentImageIds.length > 40) return error("A learning item can contain up to 40 inline Canvas images.", 422);
+      const submittedImageById = new Map(verifiedInlineImages.map(image => [image.id, image]));
+      const existingInlineImages = activity && contentImageIds.length
+        ? await tx.classActivityAttachment.findMany({
+            where: {
+              activityId: activity.id,
+              id: { in: contentImageIds },
+              storageProvider: "CLOUDFLARE_R2",
+              fileKey: { startsWith: "content-images/activity/" + input.subjectId + "/" + teacher.id + "/" }
+            },
+            select: { id: true, fileKey: true, fileName: true, fileSize: true, mimeType: true }
+          })
+        : [];
+      const existingImageIds = new Set(existingInlineImages.map(image => image.id));
+      if (contentImageIds.some(imageId => !submittedImageById.has(imageId) && !existingImageIds.has(imageId))) {
+        return error("One or more Content Canvas images are not attached to this learning item. Reinsert the image and save again.", 422);
+      }
+      const usedInlineImages = verifiedInlineImages.filter(image => contentImageIds.includes(image.id) && !existingImageIds.has(image.id));
+      unusedInlineImageKeys = verifiedInlineImages.filter(image => !contentImageIds.includes(image.id)).map(image => image.fileKey);
       if (input.kind === "LESSON") {
         const lessonError = validateLessonDraft(input.title, lessonPages?.map(page => page.content).join(" ") ?? "");
         if (lessonError) return error(lessonError);
@@ -450,7 +490,7 @@ export async function POST(request: Request) {
       }
 
       const data = {
-        subjectId: input.subjectId, kind: input.kind, title: input.title, instructions: sanitizeLessonHtml(input.instructions),
+        subjectId: input.subjectId, kind: input.kind, title: input.title, instructions: sanitizeLessonHtml(normalizedInstructions),
         practice, categoryId: practice ? null : input.categoryId, topic: input.topic || null,
         status: "DRAFT" as const, openedAt: null, publishAt: null,
         dueAt: ["RESOURCE", "LESSON"].includes(input.kind) ? null : dueAt, availableAt,
@@ -458,7 +498,7 @@ export async function POST(request: Request) {
         itemWeight: !practice && input.categoryId ? input.itemWeight : null,
         maxScore: input.kind === "QUIZ" ? snapshot.reduce((sum, question) => sum + question.points, 0)
           : ["RESOURCE", "LESSON"].includes(input.kind) ? 0 : input.maxScore,
-        questions: snapshot, lessonPages: lessonPages ?? undefined,
+        questions: snapshot, lessonPages: lessonPages?.map(page => ({ ...page, content: sanitizeLessonHtml(page.content) })) ?? undefined,
         timeLimitMinutes: input.kind === "QUIZ" ? input.timeLimitMinutes ?? null : null,
         attemptsAllowed: input.kind === "QUIZ" ? input.attemptsAllowed ?? 1 : 1,
         gradingMethod: input.kind === "QUIZ" ? input.gradingMethod ?? "HIGHEST" : "HIGHEST",
@@ -484,16 +524,32 @@ export async function POST(request: Request) {
           data: verifiedActivityAttachments.map(file => ({ activityId: saved.id, ...file }))
         });
       }
+      const contentImageRows = [
+        ...existingInlineImages.map(file => ({
+          id: file.id, activityId: saved.id, storageProvider: "CLOUDFLARE_R2" as const,
+          fileKey: file.fileKey, fileUrl: null, driveFileId: null, fileName: file.fileName,
+          fileSize: file.fileSize, mimeType: file.mimeType
+        })),
+        ...usedInlineImages.filter(file => !existingImageIds.has(file.id)).map(file => ({
+          id: file.id, activityId: saved.id, storageProvider: "CLOUDFLARE_R2" as const,
+          fileKey: file.fileKey, fileUrl: null, driveFileId: null, fileName: file.fileName,
+          fileSize: file.fileSize, mimeType: file.fileType
+        }))
+      ];
+      if (contentImageRows.length) {
+        await tx.classActivityAttachment.createMany({ data: contentImageRows });
+      }
       const retainedKeys = new Set(verifiedActivityAttachments
         .filter(file => file.storageProvider === "CLOUDFLARE_R2" && file.fileKey)
-        .map(file => file.fileKey as string));
+        .map(file => file.fileKey as string)
+        .concat(contentImageRows.map(file => file.fileKey as string)));
       previousR2KeysToDelete = previousFiles
         .map(file => file.fileKey)
         .filter((value): value is string => !!value && !retainedKeys.has(value));
       const savedActivity = await tx.classActivity.findUnique({ where: { id: saved.id }, select: activityFields });
       return reply({ activity: savedActivity ? {
         ...savedActivity,
-        attachments: savedActivity.attachments.map(serializeClassActivityAttachment)
+        attachments: savedActivity.attachments.filter(file => !file.fileKey?.startsWith("content-images/activity/")).map(serializeClassActivityAttachment)
       } : null });
     }
     if (input.action === "open" && activity) {
@@ -627,7 +683,7 @@ export async function POST(request: Request) {
   });
 
   // Delete replaced private objects only after the database transaction commits.
-  for (const oldKey of previousR2KeysToDelete) {
+  for (const oldKey of [...new Set([...previousR2KeysToDelete, ...unusedInlineImageKeys])]) {
     try {
       await getR2Client().send(new DeleteObjectCommand({ Bucket: getR2BucketName(), Key: oldKey }));
     } catch (cause) {

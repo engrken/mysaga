@@ -13,6 +13,7 @@ import {
   type LessonVideoSource
 } from "@/lib/lms-workspace";
 import { ActivityRichEditor } from "@/components/ActivityRichEditor";
+import type { ContentImageDraft } from "@/lib/content-images";
 import FeedbackDialog from "@/components/FeedbackDialog";
 import { LessonStudentViewer } from "./LessonStudentViewer";
 import { WorkspacePreviewNotice } from "./AddActivityModal";
@@ -41,14 +42,22 @@ function safeVideoEmbed(media: LessonMediaConfig | null) {
 }
 
 export function LessonRichEditor({
+  classId,
   value,
-  onChange
+  onChange,
+  pendingImages,
+  onPendingImagesChange
 }: {
+  classId: string;
   value: string;
   onChange: (value: string) => void;
+  pendingImages: ContentImageDraft[];
+  onPendingImagesChange: (images: ContentImageDraft[]) => void;
 }) {
   return <div className="d-grid gap-2">
-    <ActivityRichEditor value={value} onChange={onChange} />
+    <ActivityRichEditor value={value} onChange={onChange} imageUpload={{
+      classId, purpose: "LMS_LESSON", pendingImages, onPendingImagesChange
+    }} />
     <small className="text-secondary">Use the formatting toolbar for headings, emphasis, lists, and links. Estimated reading time updates as you write.</small>
   </div>;
 }
@@ -488,11 +497,12 @@ export function LessonEditorWorkspace({
   initialPreview?: boolean;
   previewOnly?: boolean;
   onClose: () => void;
-  onSave: (lesson: LessonDocument, publish: boolean) => Promise<void>;
+  onSave: (lesson: LessonDocument, publish: boolean, contentImages: ContentImageDraft[]) => Promise<void>;
 }) {
   const [tab, setTab] = useState<EditorTab>("CONTENT");
   const [preview, setPreview] = useState(initialPreview);
   const [saving, setSaving] = useState(false);
+  const [contentImages, setContentImages] = useState<ContentImageDraft[]>([]);
   const [dialog, setDialog] = useState<{ variant: "success" | "error"; title: string; message: string } | null>(null);
   const [lesson, setLesson] = useState<LessonDocument>(() => initialLesson ?? ({
     ...createEmptyLesson(),
@@ -529,7 +539,8 @@ export function LessonEditorWorkspace({
     setSaving(true);
     setDialog(null);
     try {
-      await onSave({ ...lesson, estimatedReadMinutes: readMinutes }, publish);
+      await onSave({ ...lesson, estimatedReadMinutes: readMinutes }, publish, contentImages);
+      setContentImages([]);
       setDialog({
         variant: "success",
         title: publish ? "Lesson published" : "Lesson draft saved",
@@ -547,6 +558,18 @@ export function LessonEditorWorkspace({
       setSaving(false);
     }
   }
+  async function closeEditor() {
+    if (contentImages.length) {
+      await Promise.allSettled(contentImages.map(image => fetch(
+        "/api/lms/classes/" + encodeURIComponent(classId) + "/content-images",
+        { method: "DELETE", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id: image.id, purpose: "LMS_LESSON" }), cache: "no-store" }
+      )));
+      setContentImages([]);
+    }
+    onClose();
+  }
+
   const tabs: { value: EditorTab; label: string }[] = [
     { value: "CONTENT", label: "General content" },
     { value: "MEDIA", label: "Media & video" },
@@ -577,7 +600,7 @@ export function LessonEditorWorkspace({
             <small className="text-secondary">Student reading estimate: {readMinutes} minute(s)</small>
           </div>
           <div className="d-flex flex-wrap gap-2">
-            <button type="button" className="btn btn-outline-secondary btn-sm" onClick={onClose} disabled={saving}>Close editor</button>
+            <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => void closeEditor()} disabled={saving}>Close editor</button>
             <button type="button" className="btn btn-outline-primary btn-sm" onClick={() => setPreview(true)} disabled={saving}>Preview student view →</button>
             <button type="button" className="btn btn-outline-primary btn-sm" onClick={() => void save(false)} disabled={saving || !lesson.title.trim()}>{saving ? "Saving…" : "Save draft"}</button>
             <button type="button" className="btn btn-primary btn-sm" onClick={() => void save(true)} disabled={saving || !lesson.title.trim()}>{saving ? "Saving…" : "Publish lesson"}</button>
@@ -597,7 +620,9 @@ export function LessonEditorWorkspace({
         {tab === "CONTENT" && <div className="lms-studio-grid">
           <section className="lms-studio-card d-grid gap-3">
             <div><p className="lms-eyebrow mb-1">CONTENT CANVAS</p><h4 className="h6 mb-0">Lesson body</h4></div>
-            <LessonRichEditor value={lesson.body} onChange={body => update({ body, estimatedReadMinutes: estimateReadMinutes(body) })} />
+            <LessonRichEditor classId={classId} value={lesson.body}
+              onChange={body => update({ body, estimatedReadMinutes: estimateReadMinutes(body) })}
+              pendingImages={contentImages} onPendingImagesChange={setContentImages} />
           </section>
           <aside className="lms-studio-card d-grid gap-2">
             <p className="lms-eyebrow mb-0">LESSON DETAILS</p>

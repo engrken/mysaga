@@ -15,6 +15,7 @@ import { ActivityListItem } from "@/components/lms/ActivityListItem";
 import styles from "./lms/lms-workspace.module.css";
 import type { ActivityStudioDraft } from "@/components/lms/ActivityStudioWorkspace";
 import type { LessonAttachment } from "@/lib/lms-workspace";
+import type { ContentImageDraft } from "@/lib/content-images";
 import { LmsStudentActivities } from "@/components/lms/LmsStudentActivities";
 import { LiveQuizTeaser } from "@/components/lms/LiveQuizTeaser";
 import {
@@ -346,6 +347,11 @@ export function TeacherActivities({
   const [manualScores, setManualScores] = useState<Record<string, string>>({});
   const [manualFeedback, setManualFeedback] = useState<Record<string, string>>({});
   const [draft, setDraft] = useState(baseDraft);
+  const [legacyContentImages, setLegacyContentImages] = useState<Record<string, ContentImageDraft[]>>({});
+  const updateLegacyContentImages = (key: string, images: ContentImageDraft[]) => {
+    setLegacyContentImages(current => ({ ...current, [key]: images }));
+  };
+  const allLegacyContentImages = Object.values(legacyContentImages).flat();
   const [editing, setEditing] = useState<string | null>(null);
   const [useBank, setUseBank] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
@@ -509,6 +515,7 @@ export function TeacherActivities({
     setEditing(activity?.id ?? null);
     setLmsActivityId(null);
     setEditingLms(null);
+    setLegacyContentImages({});
     const questions = activity?.questions ?? [];
     const bankIds = questions.filter(item => !item.id.startsWith("inline-")).map(item => item.id);
     setUseBank(bankIds.length > 0);
@@ -814,6 +821,7 @@ export function TeacherActivities({
         itemWeight: draft.practice || !draft.itemWeight ? null : Number(draft.itemWeight),
         materialUrl: null,
         attachments: [],
+        inlineImages: legacyContentImages.instructions ?? [],
         availableAt: draft.opens ? new Date(`${draft.opens}:00+08:00`).toISOString() : null,
         questionIds: [],
         inlineQuestions,
@@ -826,6 +834,7 @@ export function TeacherActivities({
       const savedId = saved.activity?.id as string | undefined;
       if (!savedId) throw new Error("The quiz draft was saved without an activity ID.");
       setEditing(savedId);
+      setLegacyContentImages({});
       if (publish) await request(teacherPath, { action: "open", subjectId, activityId: savedId });
       setRevision(current => current + 1);
       setMessage(publish ? "Legacy quiz updated and republished." : "Legacy quiz draft saved.");
@@ -838,7 +847,7 @@ export function TeacherActivities({
     }
   }
 
-  async function persistLegacyStudioActivity(value: ActivityStudioDraft, publish: boolean) {
+  async function persistLegacyStudioActivity(value: ActivityStudioDraft, publish: boolean, contentImages: ContentImageDraft[]) {
     setBusy(true);
     setFailure("");
     setMessage("");
@@ -863,6 +872,7 @@ export function TeacherActivities({
         attachments: value.attachments.map(file => file.storageProvider === "CLOUDFLARE_R2"
           ? { ...file, url: "" }
           : file),
+        inlineImages: contentImages,
         availableAt: value.opens ? new Date(`${value.opens}:00+08:00`).toISOString() : null,
         questionIds: [],
         inlineQuestions: [],
@@ -1042,8 +1052,12 @@ export function TeacherActivities({
       inlineQuestions, timeLimitMinutes: draft.kind === "QUIZ" && draft.timeLimitMinutes ? Number(draft.timeLimitMinutes) : null,
       attemptsAllowed: Number(draft.attemptsAllowed), gradingMethod: draft.gradingMethod,
       releaseGrade: draft.releaseGrade, releaseAnswers: draft.releaseAnswers,
-      lessonPages: draft.kind === "LESSON" ? draft.lessonPages : undefined
-    }, "Draft saved.")) setFormOpen(false);
+      lessonPages: draft.kind === "LESSON" ? draft.lessonPages : undefined,
+      inlineImages: allLegacyContentImages
+    }, "Draft saved.")) {
+      setLegacyContentImages({});
+      setFormOpen(false);
+    }
   }
 
   async function addQuestion(event: FormEvent<HTMLFormElement>) {
@@ -1117,6 +1131,13 @@ export function TeacherActivities({
   }
 
   function closeStudio() {
+    for (const image of allLegacyContentImages) {
+      void fetch("/api/lms/classes/" + encodeURIComponent(subjectId) + "/content-images", {
+        method: "DELETE", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: image.id, purpose: "CLASS_ACTIVITY" }), cache: "no-store"
+      }).catch(() => undefined);
+    }
+    setLegacyContentImages({});
     setQuizStudioOpen(false);
     setLessonStudioOpen(false);
     setAssignmentStudioOpen(false);
@@ -1227,7 +1248,7 @@ export function TeacherActivities({
         initialPreview={lmsPreviewOnly}
         previewOnly={lmsPreviewOnly}
         onClose={closeStudio}
-        onSave={async (lesson, publish) => {
+        onSave={async (lesson, publish, contentImages) => {
           await persistLmsStudio({
             type: "LESSON",
             title: lesson.title,
@@ -1238,6 +1259,7 @@ export function TeacherActivities({
             availableAt: draft.opens ? new Date(`${draft.opens}:00+08:00`).toISOString() : null,
             lesson: {
               body: lesson.body,
+              contentImages,
               media: lesson.media,
               // The authenticated R2 download URL is display-only. The save API
               // verifies private objects using fileKey and requires url to be empty.
@@ -1557,7 +1579,7 @@ export function TeacherActivities({
           }
           setLmsPreviewOnly(false);
         }}
-        onSave={async (lesson, publish) => {
+        onSave={async (lesson, publish, contentImages) => {
           await persistLmsStudio({
             type: "LESSON",
             title: lesson.title,
@@ -1568,6 +1590,7 @@ export function TeacherActivities({
             availableAt: draft.opens ? new Date(`${draft.opens}:00+08:00`).toISOString() : null,
             lesson: {
               body: lesson.body,
+              contentImages,
               media: lesson.media,
               // The authenticated R2 download URL is display-only. The save API
               // verifies private objects using fileKey and requires url to be empty.
@@ -1587,7 +1610,9 @@ export function TeacherActivities({
       <label>Topic or lesson<input className="form-control" maxLength={100} value={draft.topic} onChange={event => setDraft({ ...draft, topic: event.target.value })}/></label>
       <div className="d-grid gap-2">
         <label className="form-label mb-0">Instructions and learning guidance</label>
-        <ActivityRichEditor value={draft.instructions} onChange={instructions => setDraft(current => ({ ...current, instructions }))} disabled={disabled}/>
+        <ActivityRichEditor value={draft.instructions} onChange={instructions => setDraft(current => ({ ...current, instructions }))} disabled={disabled}
+          imageUpload={{ classId: subjectId, purpose: "CLASS_ACTIVITY", pendingImages: legacyContentImages.instructions ?? [],
+            onPendingImagesChange: images => updateLegacyContentImages("instructions", images) }} />
         <small className="text-secondary">{draft.instructions.replace(/<[^>]*>/g, "").replace(/&(?:nbsp|amp|lt|gt|quot|#39);/gi, "x").length.toLocaleString()} / 8,000 characters</small>
       </div>
       {draft.kind !== "QUIZ" && <label>Learning material (optional Google Drive link)
@@ -1623,7 +1648,9 @@ export function TeacherActivities({
             lessonPages: draft.lessonPages.map((item, position) => position === index ? { ...item, ...patch } : item) });
           return <section className="border rounded p-3 d-grid gap-2" key={page.id}>
             <label>Page {index + 1} title<input className="form-control" maxLength={120} required value={page.title} onChange={e => updatePage({ title: e.target.value })}/></label>
-            <ActivityRichEditor value={page.content} onChange={content => updatePage({ content })} disabled={disabled}/>
+            <ActivityRichEditor value={page.content} onChange={content => updatePage({ content })} disabled={disabled}
+              imageUpload={{ classId: subjectId, purpose: "CLASS_ACTIVITY", pendingImages: legacyContentImages["page:" + page.id] ?? [],
+                onPendingImagesChange: images => updateLegacyContentImages("page:" + page.id, images) }} />
             <label>Next page<select className="form-select" value={page.nextPageId ?? ""} onChange={e => updatePage({ nextPageId: e.target.value || null })}><option value="">End lesson</option>{draft.lessonPages.filter(other => other.id !== page.id).map(other => <option key={other.id} value={other.id}>{other.title}</option>)}</select></label>
             {page.branches.map((branch, branchIndex) => <div className="row g-2" key={branchIndex}>
               <div className="col"><input className="form-control" aria-label="Branch answer" value={branch.label} onChange={e => updatePage({ branches: page.branches.map((item, i) => i === branchIndex ? { ...item, label: e.target.value } : item) })}/></div>
