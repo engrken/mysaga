@@ -57,6 +57,11 @@ export function ActivityStudioWorkspace({
   const isAssignment = kind === "ASSIGNMENT";
   const label = isAssignment ? "ASSIGNMENT" : "RESOURCE";
   const contentText = plainText(draft.instructions);
+  const previewDocument = "<!doctype html><html lang='en'><head><meta charset='utf-8'>" +
+    "<meta http-equiv='Content-Security-Policy' content=\"default-src 'none'; img-src 'self' https: data:; style-src 'unsafe-inline'; object-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'; navigate-to 'none'\">" +
+    "<meta name='referrer' content='no-referrer'><meta name='viewport' content='width=device-width,initial-scale=1'>" +
+    "<style>body{margin:0;padding:18px;font:16px/1.65 system-ui,sans-serif;color:#243247;overflow-wrap:anywhere}img{max-width:100%;height:auto}.saga-content-image{display:block;margin:1rem auto;border-radius:7px}.saga-content-image[data-align='left']{margin-left:0;margin-right:auto}.saga-content-image[data-align='right']{margin-left:auto;margin-right:0}table{max-width:100%;border-collapse:collapse}td,th{padding:7px 9px;border:1px solid #d9e1ec}blockquote{border-left:3px solid #3567cc;padding-left:1rem;color:#607087}pre{overflow:auto;padding:12px;background:#f2f5fa;border-radius:8px}.saga-content-callout{margin:1rem 0;padding:1rem;border:1px solid #cbd8ee;border-left:4px solid #3567cc;border-radius:10px;background:#f3f7ff}.saga-content-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:1rem 0}.saga-content-column{padding:12px;border:1px solid #dbe3ed;border-radius:10px}@media(max-width:620px){.saga-content-columns{grid-template-columns:1fr}}</style>" +
+    "</head><body>" + draft.instructions + "</body></html>";
 
   async function save(publish: boolean) {
     if (saving || disabled) return;
@@ -152,7 +157,8 @@ export function ActivityStudioWorkspace({
           <article className="lms-studio-card d-grid gap-3">
             <div><span className="badge text-bg-secondary">{isAssignment ? "Assignment" : "Resource"}</span>
               {isAssignment && <span className="small text-secondary ms-2">{draft.maxScore} points{draft.practice ? " · Practice" : ""}</span>}</div>
-            {contentText ? <p className="mb-0" style={{ whiteSpace: "pre-wrap" }}>{contentText}</p>
+            {contentText ? <iframe title="Student content preview" sandbox="" referrerPolicy="no-referrer"
+                srcDoc={previewDocument} style={{ width: "100%", minHeight: 320, border: "1px solid var(--bs-border-color, #dce3ed)", borderRadius: 9, background: "#fff" }} />
               : <p className="small text-secondary mb-0">No written instructions have been added.</p>}
             {safeExternalAttachmentUrl(draft.materialUrl) && <a href={safeExternalAttachmentUrl(draft.materialUrl)} target="_blank" rel="noopener noreferrer">Open learning material ↗</a>}
             {draft.attachments.map(file => <DocumentAttachmentViewer key={file.id} file={file} compact />)}
