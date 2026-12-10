@@ -108,9 +108,12 @@ test("Content Canvas accepts clipboard paste and drag-and-drop image uploads to 
   assert.match(upload, /getSignedUrl/);
   assert.match(upload, /requireRole\("TEACHER"\)/);
   assert.match(upload, /gradeStatus !== "DRAFT"/);
+  assert.match(upload, /authorizedClass\(classId, false\)/);
   assert.match(storage, /HeadObjectCommand/);
   assert.match(storage, /ContentLength !== image\.sizeBytes/);
   assert.match(imageRoute, /getSession\(\)/);
+  assert.match(imageRoute, /HeadObjectCommand/);
+  assert.match(imageRoute, /head\.ContentLength > 5 \* 1024 \* 1024/);
   assert.match(imageRoute, /enrollments: \{ some:/);
   assert.match(imageRoute, /isLocked/);
   assert.match(imageRoute, /Cross-Origin-Resource-Policy/);
@@ -132,9 +135,11 @@ test("Content Canvas images persist separately from ordinary attachments and rem
   assert.match(lessonApi, /existingInlineImages/);
   assert.match(lessonApi, /tx\.lmsLessonAttachment\.createMany\(\{ data: contentImageRows \}\)/);
   assert.match(lessonApi, /unusedContentImageKeys/);
+  assert.match(lessonApi, /usedContentImages\.filter\(file => !existingImageIds\.has\(file\.id\)\)/);
   assert.match(legacyApi, /inlineImages: z\.array\(contentImageSchema\)/);
   assert.match(legacyApi, /extractContentImageIds/);
   assert.match(legacyApi, /tx\.classActivityAttachment\.createMany\(\{ data: contentImageRows \}\)/);
+  assert.match(legacyApi, /usedInlineImages\.filter\(file => !existingImageIds\.has\(file\.id\)\)/);
   assert.match(lessonEditor, /purpose: "LMS_LESSON"/);
   assert.match(studio, /purpose: "CLASS_ACTIVITY"/);
   assert.match(classPage, /legacyContentImages\["page:" \+ page\.id\]/);
