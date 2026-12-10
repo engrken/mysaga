@@ -282,7 +282,7 @@ export function LmsStudentActivities({
         questionPoolSize: null,
         randomizeQuestions: false,
         shuffleChoices: false,
-        feedbackMode: attempt.settings.feedbackMode === "INSTANT" ? "INSTANT_REVEAL" : "AFTER_SUBMIT",
+        feedbackMode: attempt.settings.feedbackMode === "INSTANT" ? "INSTANT_REVEAL" : attempt.settings.feedbackMode === "RETRY" ? "RETRY" : "AFTER_SUBMIT",
         maxAttempts: state.maxAttempts,
         passPercent: 80,
         partialCredit: true,
