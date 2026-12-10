@@ -99,7 +99,7 @@ test("teacher Assignment and Resource Studio supports multi-file class materials
   const lessonApi = read("src/app/api/lms/classes/[classId]/activities/route.ts");
   assert.match(lessonApi, /fileUrl: file\.webViewLink \|\|/);
   assert.match(lessonApi, /lessonR2KeysToDelete = previousAttachments/);
-  assert.ok(lessonApi.indexOf("if (lessonR2KeysToDelete.length)") > lessonApi.indexOf("if (\"failure\" in result"));
+  assert.ok(lessonApi.indexOf("if (lessonR2KeysToDelete.length || unusedContentImageKeys.length)") > lessonApi.indexOf("if (\"failure\" in result"));
   assert.ok(api.indexOf("await verifyClassActivityAttachments(") < api.indexOf("const response = await prisma.$transaction"));
   assert.ok(api.indexOf("// Delete replaced private objects only after the database transaction commits.") >
     api.indexOf("const response = await prisma.$transaction"));
