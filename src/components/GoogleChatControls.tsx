@@ -3,7 +3,12 @@ import FeedbackDialog from "./FeedbackDialog";
 
 import { useCallback, useEffect, useState } from "react";
 
-type Connection = { connected: boolean; connection: { googleEmail: string } | null; messageScopeGranted?: boolean };
+type Connection = {
+  connected: boolean;
+  connection: { googleEmail: string } | null;
+  messageScopeGranted?: boolean;
+  messageManagementScopeGranted?: boolean;
+};
 type Space = { spaceName: string; displayName: string; externalUserAllowed: boolean } | null;
 type SpaceOption = { name: string; displayName: string; externalUserAllowed: boolean };
 
@@ -214,7 +219,9 @@ export default function GoogleChatControls({ subjectId, onSpaceChanged }: { subj
           <li><code>chat.spaces.readonly</code> lists available Spaces so you can link an existing class Space.</li>
           <li><code>chat.spaces.create</code> creates a new dedicated Space for this class.</li>
           <li><code>chat.memberships</code> invites enrolled students and removes their class membership when they leave the class.</li>
-          <li><code>chat.messages</code> loads messages, visible card content and reactions from the linked class Space, sends text messages, replies within existing message threads, updates or deletes messages sent by this connected account, and adds, lists or removes reactions made by this account. Existing card payloads are displayed read-only. SAGA does not use Google&apos;s separate Developer Preview for user-authored cards, and asynchronous card replacement requires Chat app authentication.</li>
+          <li><code>chat.messages.readonly</code> reads linked class messages and supports live message-event updates. <code>chat.messages.create</code> sends teacher text messages and threaded replies.</li>
+          <li><code>chat.messages.reactions</code> lists, adds, and removes reactions made by the connected teacher account.</li>
+          <li>The broader <code>chat.messages</code> scope is requested only when a user separately chooses to edit or delete messages authored by their own connected Google account. It is not needed for reading, sending, or reactions. Existing card payloads are displayed read-only; SAGA does not use Google&apos;s separate Developer Preview for user-authored cards, and asynchronous card replacement requires Chat app authentication.</li>
         </ul>
       </div>
     </details>
@@ -238,7 +245,7 @@ export default function GoogleChatControls({ subjectId, onSpaceChanged }: { subj
       </div>
     </div>}
 
-    {connection?.connected && connection.messageScopeGranted === false && <p className="class-chat-google-notice is-warning">Reconnect this Google account and approve the <code>chat.messages</code> permission to enable the linked Google Chat message feed, message controls, and reactions. Existing Spaces and memberships will be preserved.</p>}
+    {connection?.connected && connection.messageScopeGranted === false && <p className="class-chat-google-notice is-warning">Reconnect this Google account and approve the read-only messages, message creation, and reactions permissions to enable the class feed. Editing and deleting your own messages require a separate optional <code>chat.messages</code> grant. Existing Spaces and memberships will be preserved.</p>}
 
     {connection?.connected && <div className="class-chat-google-space-row">
       <div className="class-chat-google-space-summary">
