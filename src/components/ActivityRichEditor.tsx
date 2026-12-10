@@ -313,7 +313,7 @@ export function ActivityRichEditor({ value, onChange, disabled, imageUpload }: {
   const addImage = () => {
     const src = safeImageUrl(imageUrl);
     if (!src) {
-      setImageError("Use an HTTPS image URL or a same-site path. Use an HTTPS image URL or a same-site image path.");
+      setImageError("Use an HTTPS image URL or a same-site image path.");
       return;
     }
     editor?.chain().focus().insertContent({
