@@ -41,7 +41,7 @@ export default function ResetPasswordPage() {
             token, password,
             acknowledgedPrivacyNotice: true as const,
             acknowledgedTerms: true as const,
-            termsVersion: "2026-12-10.1" as const
+            termsVersion: "2026-12-10.2" as const
           }
         : { token, password };
       const response = await fetch("/api/auth/reset-password", {
