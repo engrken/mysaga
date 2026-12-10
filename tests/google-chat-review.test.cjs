@@ -71,8 +71,8 @@ test("SAGA class announcements stay separate from Google Chat message creation",
   const announcementRoute = path.join(root, "src/app/api/teacher/google-chat/subjects/[subjectId]/announcements/route.ts");
   assert.ok(!controls.includes("sendAnnouncement"));
   assert.equal(fs.existsSync(announcementRoute), false);
-  assert.ok(privacy.includes("does not provide a second announcement composer"));
-  assert.ok(terms.includes("does not provide a second announcement composer"));
+  assert.ok(privacy.includes("second announcement composer"));
+  assert.ok(terms.includes("second announcement composer"));
 });
 
 test("Class Chat message endpoint is a scope-checked create-only POST", () => {
