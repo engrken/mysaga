@@ -52,11 +52,11 @@ const quizSettingsSchema = z.object({
   questionPoolSize: z.number().int().min(1).max(50).nullable(),
   randomizeQuestions: z.boolean(),
   shuffleChoices: z.boolean(),
-  feedbackMode: z.enum(["AFTER_SUBMIT", "INSTANT_REVEAL"]),
+  feedbackMode: z.enum(["AFTER_SUBMIT", "INSTANT_REVEAL", "RETRY"]),
   maxAttempts: z.number().int().min(1).max(20),
   passPercent: z.number().min(0).max(100),
   partialCredit: z.boolean(),
-  defaultNegativeMarking: z.number().min(0).max(1000)
+  defaultNegativeMarking: z.number().min(0).max(1)
 });
 const questionSchema = z.object({
   id,
@@ -396,11 +396,11 @@ export async function POST(request: Request, context: { params: Promise<{ classI
       randomizeQuestions: input.quiz.settings.randomizeQuestions,
       shuffleChoices: input.quiz.settings.shuffleChoices,
       questionPoolSize: input.quiz.settings.questionPoolSize,
-      feedbackMode: input.quiz.settings.feedbackMode === "INSTANT_REVEAL" ? "INSTANT" : "DEFAULT",
+      feedbackMode: input.quiz.settings.feedbackMode === "INSTANT_REVEAL" ? "INSTANT" : input.quiz.settings.feedbackMode === "RETRY" ? "RETRY" : "DEFAULT",
       passThresholdPercent: input.quiz.settings.passPercent,
       partialCredit: input.quiz.settings.partialCredit,
       maxAttempts: input.quiz.settings.maxAttempts,
-      negativeMarkingFactor: 0
+      negativeMarkingFactor: input.quiz!.settings.defaultNegativeMarking
     }) : null;
 
     if (input.type === "QUIZ") {
