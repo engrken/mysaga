@@ -140,6 +140,12 @@ export default async function TermsOfServicePage({ searchParams }: { searchParam
           users must also follow the University's academic integrity guidelines.
         </p>
         <p>
+          SAGA class notices and teacher-managed announcements remain in the separate
+          SAGA Announcements area. The Google Chat integration does not provide a
+          second announcement composer or send SAGA class notices to a Google Chat
+          Space.
+        </p>
+        <p>
           <strong>Google Chat permissions.</strong> The teacher's separate Google
           authorization requests <code>chat.spaces.readonly</code> to list and view
           Spaces, <code>chat.memberships</code> to view, invite, and remove tracked
