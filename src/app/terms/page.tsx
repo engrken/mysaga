@@ -13,7 +13,7 @@ export default async function TermsOfServicePage({ searchParams }: { searchParam
           <p className="legal-eyebrow">SAGA PORTAL <span aria-hidden="true">·</span> SERVICE TERMS</p>
           <h1 className="legal-title">Terms of Service</h1>
           <p className="privacy-updated legal-meta">
-            Effective December 6, 2026 · Version 2026-12-06.6{school ? ` · ${school.name} workspace` : ""}
+            Effective December 10, 2026 · Version 2026-12-10.1{school ? ` · ${school.name} workspace` : ""}
           </p>
         </header>
 
@@ -144,22 +144,28 @@ export default async function TermsOfServicePage({ searchParams }: { searchParam
           guidelines.
         </p>
         <p>
-          <strong>Google Chat permissions.</strong> The teacher’s separate Google
-          authorization requests <code>chat.spaces.readonly</code> to list Spaces,
+          <strong>Google Chat permissions.</strong> The teacher’s ordinary Google
+          authorization uses <code>chat.spaces.readonly</code> to list Spaces,
           <code>chat.spaces.create</code> to create a Space,
           <code>chat.memberships</code> to invite, inspect, and remove tracked class
-          memberships, and <code>chat.messages</code> to read messages and reactions,
-          send teacher-authored text messages, edit or delete messages sent by that
-          connected teacher account, and manage that account's reactions. A student
-          who chooses to enable in-SAGA messaging separately authorizes only
-          <code>openid</code>, <code>userinfo.email</code>, and
-          <code>chat.messages</code>. SAGA verifies that the student's Google email
-          matches the student's verified SAGA email and stores the student's tokens
-          separately. The student connection can send text messages, reply within existing Google
-          Chat message threads, and edit or delete only messages that the student
-          sent, including their own thread replies; it cannot manage Spaces,
-          memberships, or reactions. Google enforces the permissions and author
-          restrictions for each operation.
+          memberships, <code>chat.messages.readonly</code> to read messages and live
+          message events, <code>chat.messages.create</code> to send text messages and
+          threaded replies, and <code>chat.messages.reactions</code> to list, add,
+          and remove the teacher account's reactions. The broader
+          <code>chat.messages</code> scope is requested separately and only when the
+          teacher chooses to edit or delete messages authored by that connected
+          Google account. Google does not provide narrower user-authorized scopes
+          for message update and delete operations. A student who chooses to enable
+          in-SAGA messaging separately authorizes only <code>openid</code>,
+          <code>userinfo.email</code>, and <code>chat.messages.create</code> to send
+          text messages and reply within existing Google Chat threads. SAGA verifies
+          that the student's Google email matches the student's verified SAGA email
+          and stores the student's tokens separately. The student may separately
+          authorize the broader <code>chat.messages</code> scope only to edit or
+          delete messages that the student sent, including their own thread replies.
+          This student connection cannot manage Spaces, memberships, or reactions.
+          SAGA checks message authorship before each edit or deletion, and Google
+          enforces its own permissions and restrictions for each operation.
         </p>
         <p>
           <strong>Current Class Chats experience.</strong> The current Class Chats
