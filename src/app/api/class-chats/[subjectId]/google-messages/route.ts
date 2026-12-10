@@ -2,7 +2,14 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getSession } from "@/lib/auth";
 import { checkAuthThrottle } from "@/lib/rate-limit";
-import { googleChatAccessToken, googleChatRequest } from "@/lib/google-chat";
+import {
+  CHAT_MESSAGES_CREATE_SCOPE,
+  CHAT_MESSAGES_MANAGE_SCOPE,
+  CHAT_MESSAGES_READ_SCOPE,
+  CHAT_MESSAGES_REACTIONS_SCOPE,
+  googleChatAccessToken,
+  googleChatRequest
+} from "@/lib/google-chat";
 import { googleChatStudentAccessToken } from "@/lib/google-chat-student";
 import { prisma } from "@/lib/prisma";
 
@@ -11,7 +18,7 @@ export const dynamic = "force-dynamic";
 
 const headers = { "Cache-Control": "private, no-store" };
 const reply = (body: unknown, status = 200) => NextResponse.json(body, { status, headers });
-const CHAT_MESSAGES_SCOPE = "https://www.googleapis.com/auth/chat.messages";
+const hasScope = (scopes: Set<string>, scope: string) => scopes.has(scope);
 
 function isMessageResourceName(value: string) {
   const parts = value.split("/");
@@ -135,10 +142,17 @@ async function resolveContext(request: Request, subjectId: string, write = false
   });
   if (!connection) return { response: reply({ error: "The class teacher must connect Google Chat before this Space can be shown in SAGA." }, 409) } as const;
 
-  const grantedScopes = new Set((connection.scopes ?? "").split(" ").filter(Boolean));
-  if (!grantedScopes.has(CHAT_MESSAGES_SCOPE)) {
+  const grantedScopes = new Set((connection.scopes ?? "").split(/\s+/).filter(Boolean));
+  const teacherCanReadMessages = hasScope(grantedScopes, CHAT_MESSAGES_READ_SCOPE) ||
+    hasScope(grantedScopes, CHAT_MESSAGES_MANAGE_SCOPE);
+  const teacherCanSendMessages = hasScope(grantedScopes, CHAT_MESSAGES_CREATE_SCOPE) ||
+    hasScope(grantedScopes, CHAT_MESSAGES_MANAGE_SCOPE);
+  const teacherCanManageMessages = hasScope(grantedScopes, CHAT_MESSAGES_MANAGE_SCOPE);
+  const teacherCanManageReactions = hasScope(grantedScopes, CHAT_MESSAGES_REACTIONS_SCOPE) ||
+    hasScope(grantedScopes, CHAT_MESSAGES_MANAGE_SCOPE);
+  if (!teacherCanReadMessages) {
     return { response: reply({
-      error: "Reconnect Google Chat and approve the new Google Chat messages permission before using this feed.",
+      error: "Reconnect Google Chat and approve the read-only messages permission before using this feed.",
       reconnectRequired: true
     }, 409) } as const;
   }
@@ -162,7 +176,7 @@ async function resolveContext(request: Request, subjectId: string, write = false
   const studentScopes = new Set((studentConnection?.scopes ?? "").split(/\s+/).filter(Boolean));
   const studentChatConnected = Boolean(
     studentConnection &&
-    studentScopes.has(CHAT_MESSAGES_SCOPE) &&
+    (studentScopes.has(CHAT_MESSAGES_CREATE_SCOPE) || studentScopes.has(CHAT_MESSAGES_MANAGE_SCOPE)) &&
     studentConnection.googleEmail.trim().toLowerCase() === user.email.trim().toLowerCase()
   );
   if (write && user.role === "STUDENT" && !studentChatConnected) {
@@ -219,8 +233,14 @@ async function resolveContext(request: Request, subjectId: string, write = false
     spaceName,
     currentGoogleUser,
     currentGoogleEmail: user.role === "STUDENT" ? user.email.trim().toLowerCase() : connection.googleEmail.toLowerCase(),
-    canManageMessages: user.role === "TEACHER" || studentChatConnected,
-    canSendMessages: user.role === "TEACHER" || studentChatConnected,
+    canManageMessages: user.role === "TEACHER"
+      ? teacherCanManageMessages
+      : Boolean(studentChatConnected && studentScopes.has(CHAT_MESSAGES_MANAGE_SCOPE)),
+    canSendMessages: user.role === "TEACHER" ? teacherCanSendMessages : studentChatConnected,
+    canManageReactions: user.role === "TEACHER" && teacherCanManageReactions,
+    messageManagementPermissionRequired: user.role === "TEACHER"
+      ? !teacherCanManageMessages
+      : Boolean(studentChatConnected && !studentScopes.has(CHAT_MESSAGES_MANAGE_SCOPE)),
     space: subject.googleChatSpace
   } as const;
 }
@@ -472,6 +492,7 @@ export async function GET(request: Request, context: Context) {
       currentUserRole: resolved.user.role,
       currentGoogleUser: resolved.currentGoogleUser,
       canSendMessages: resolved.canSendMessages,
+      messageManagementPermissionRequired: resolved.messageManagementPermissionRequired,
       checkedAt,
     });
   } catch (error) {
@@ -488,6 +509,9 @@ export async function POST(request: Request, context: Context) {
     const body = await request.json().catch(() => null);
     const create = createSchema.safeParse(body);
     if (create.success) {
+      if (!resolved.canSendMessages) {
+        return reply({ error: "Connect your Google Chat account with message-creation permission before sending." }, 403);
+      }
       let target = resolved.spaceName + "/messages";
       const messageBody: { text: string; thread?: { name: string } } = { text: create.data.text };
       if (create.data.threadName && create.data.parentMessageName) {
@@ -514,8 +538,8 @@ export async function POST(request: Request, context: Context) {
     }
     const reaction = reactSchema.safeParse(body);
     if (reaction.success) {
-      if (resolved.user.role !== "TEACHER") {
-        return reply({ error: "Message reactions can be managed by the class teacher in SAGA." }, 403);
+      if (resolved.user.role !== "TEACHER" || !resolved.canManageReactions) {
+        return reply({ error: "Message reactions require the teacher's Google Chat reactions permission." }, 403);
       }
       if (!messageBelongsToSpace(reaction.data.messageName, resolved.spaceName)) {
         return reply({ error: "The selected message is not part of this class Space." }, 400);
@@ -548,6 +572,12 @@ export async function PATCH(request: Request, context: Context) {
     if ("response" in resolved) return resolved.response;
     const parsed = updateSchema.safeParse(await request.json().catch(() => null));
     if (!parsed.success) return reply({ error: "Write an updated message of up to 4,000 characters." }, 400);
+    if (!resolved.canManageMessages) {
+      return reply({
+        error: "Editing your own Google Chat messages requires the optional message-management permission.",
+        messageManagementPermissionRequired: true
+      }, 403);
+    }
     const verified = await verifyOwnsMessage(resolved, parsed.data.messageName);
     if (!verified.ok) return verified.response;
     const updated = await googleChatRequest<ChatMessageResource>(
@@ -570,6 +600,12 @@ export async function DELETE(request: Request, context: Context) {
     const body = await request.json().catch(() => null);
     const deleteMessage = deleteMessageSchema.safeParse(body);
     if (deleteMessage.success) {
+      if (!resolved.canManageMessages) {
+        return reply({
+          error: "Deleting your own Google Chat messages requires the optional message-management permission.",
+          messageManagementPermissionRequired: true
+        }, 403);
+      }
       const verified = await verifyOwnsMessage(resolved, deleteMessage.data.messageName);
       if (!verified.ok) return verified.response;
       await googleChatRequest<unknown>(resolved.token, deleteMessage.data.messageName, { method: "DELETE" });
@@ -578,8 +614,8 @@ export async function DELETE(request: Request, context: Context) {
 
     const deleteReaction = deleteReactionSchema.safeParse(body);
     if (deleteReaction.success) {
-      if (resolved.user.role !== "TEACHER") {
-        return reply({ error: "Message reactions can be managed by the class teacher in SAGA." }, 403);
+      if (resolved.user.role !== "TEACHER" || !resolved.canManageReactions) {
+        return reply({ error: "Message reactions require the teacher's Google Chat reactions permission." }, 403);
       }
       const reactionName = deleteReaction.data.reactionName;
       const messageName = reactionName.split("/reactions/")[0];
