@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.47.0-beta.2",
+    "date": "2026-12-11",
+    "kind": "fix",
+    "changes": [
+      "Corrected the public Privacy Notice to accurately describe the inactive AdSense state and keep any future advertising limited to eligible public Learning Hub content.",
+      "Added public About and Contact pages, canonical and Open Graph metadata, crawler rules, and a sitemap covering the public site and all ten Learning Hub guides."
+    ],
+    "deploymentBuildId": null
+  },
+  {
     "version": "0.47.0-beta.1",
     "date": "2026-12-11",
     "kind": "feature",

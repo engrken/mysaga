@@ -595,18 +595,16 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
           and is not stored as a profile record in SAGA&apos;s database.
         </p>
         <p>
-          The Google AdSense script is included by the shared site layout, including
-          pages where no ad unit is displayed. Google may therefore receive an
-          ad-script request containing the current page URL, IP address, browser or
-          device details, and cookie or advertising identifiers. Visible AdSense
-          placements may appear on the public landing page and in the authenticated
-          Portal when the relevant slots are configured. Google and its advertising
-          partners may read or set cookies
-          and use similar technologies for ad delivery, frequency capping,
-          measurement, fraud prevention, and personalization where enabled by
-          account, regional, and user settings. You can manage personalized ads in
-          <a href="https://adssettings.google.com/" target="_blank" rel="noreferrer">Google Ads Settings</a>
-          and manage cookies in your browser.
+          No Google AdSense script or advertising tag is currently loaded by SAGA
+          Portal, and no Google-served advertisements are requested or displayed.
+          The public Learning Hub contains clearly labeled reservation frames only;
+          those frames are inactive and do not set advertising cookies. If SAGA is
+          approved for advertising and the operator later activates eligible public
+          placements, this notice and the applicable cookie and consent disclosures
+          will be updated before the advertising code is introduced. Advertising
+          will be restricted to eligible public Learning Hub content and will not
+          appear inside authenticated academic workspaces, gradebooks, student
+          records, class communications, or private LMS activities.
         </p>
         <p>
           Security measures include password hashing, signed session tokens,

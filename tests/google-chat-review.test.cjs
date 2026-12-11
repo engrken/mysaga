@@ -110,7 +110,7 @@ test("Privacy Notice and Terms describe the actual approved send-only experience
   assert.ok(terms.includes("directly in Google Chat"));
   assert.ok(guide.includes("does **not** read message history"));
   assert.ok(privacy.includes("SAGA_PRIVACY_NOTICE_VERSION"));
-  assert.ok(privacyVersion.includes('SAGA_PRIVACY_NOTICE_VERSION = "2.14"'));
+  assert.ok(privacyVersion.includes('SAGA_PRIVACY_NOTICE_VERSION = "2.15"'));
   assert.ok(terms.includes("Version 2026-12-10.2"));
 });
 

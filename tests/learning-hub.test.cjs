@@ -43,6 +43,30 @@ test("ad reservations are clearly disclosed and do not load advertising code", (
   assert.ok(terms.includes("no Google-served advertisements are requested"));
 });
 
+test("public Learning Hub metadata, crawler routes, and sitemap are configured", () => {
+  const listing = read("src/app/learn/page.tsx");
+  const article = read("src/app/learn/[slug]/page.tsx");
+  const robots = read("src/app/robots.ts");
+  const sitemap = read("src/app/sitemap.ts");
+  const about = read("src/app/about/page.tsx");
+  const contact = read("src/app/contact/page.tsx");
+  assert.ok(listing.includes('canonical: "/learn"'));
+  assert.ok(article.includes('canonical: "/learn/" + article.slug'));
+  assert.ok(robots.includes("sitemap.xml"));
+  assert.ok(sitemap.includes("learningArticles"));
+  assert.ok(sitemap.includes("https://sagaportal.online"));
+  assert.ok(about.includes("Independent educational resource"));
+  assert.ok(contact.includes("SAGA_PRIVACY_CONTACT_EMAIL"));
+  assert.ok(listing.includes('href="/about"'));
+  assert.ok(listing.includes('href="/contact"'));
+});
+
+test("privacy notice accurately describes the inactive AdSense state", () => {
+  const privacy = read("src/app/privacy/page.tsx");
+  assert.ok(privacy.includes("No Google AdSense script or advertising tag is currently loaded"));
+  assert.ok(!privacy.includes("The Google AdSense script is included by the shared site layout"));
+});
+
 test("the main public landing page links to the Learning Hub without changing portal destinations", () => {
   const landing = read("src/components/LandingPage.tsx");
   assert.ok(landing.includes('<Link href="/learn">Learning Hub</Link>'));
