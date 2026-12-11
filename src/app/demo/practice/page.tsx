@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
-import ProductionFeatureSimulator from "@/components/ProductionFeatureSimulator";
+import { redirect } from "next/navigation";
 
 export const metadata: Metadata = {
-  title: "Full Interactive Demo | SAGA Portal",
-  description: "Explore current SAGA features using fictional classes, synthetic grades, and browser-local simulated workflows. No real accounts or school records are changed."
+  title: "Demo | SAGA Portal",
+  description: "Continue to the standard SAGA Portal demonstration.",
+  robots: { index: false, follow: false }
 };
 
-export default function DemoPracticePage() {
-  return <ProductionFeatureSimulator />;
+export default function LegacyPracticeDemoRedirect(): never {
+  redirect("/demo");
 }
