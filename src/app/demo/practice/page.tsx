@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
-import DemoWorkspace from "@/components/DemoWorkspace";
+import ProductionFeatureSimulator from "@/components/ProductionFeatureSimulator";
 
 export const metadata: Metadata = {
-  title: "Practice Simulator | SAGA Portal",
-  description: "A separate, fictional scorebook and attendance simulator. This page is not the real portal."
+  title: "Full Interactive Demo | SAGA Portal",
+  description: "Explore current SAGA features using fictional classes, synthetic grades, and browser-local simulated workflows. No real accounts or school records are changed."
 };
 
 export default function DemoPracticePage() {
-  return <DemoWorkspace />;
+  return <ProductionFeatureSimulator />;
 }

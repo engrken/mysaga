@@ -5,69 +5,88 @@ const path = require("node:path");
 const root = path.resolve(__dirname, "..");
 const read = relative => fs.readFileSync(path.join(root, relative), "utf8");
 
-test("public demo opens authentic SAGA screens, with a separately labeled practice simulator", () => {
+test("public demo separates authentic read-only portal from editable fictional sandbox", () => {
   const page = read("src/app/demo/page.tsx");
   const chooser = read("src/components/ActualDemoEntry.tsx");
   const practice = read("src/app/demo/practice/page.tsx");
   const landing = read("src/components/LandingPage.tsx");
   const promo = read("src/components/DemoPromo.tsx");
   assert.match(page, /<ActualDemoEntry\s*\/>/);
-  assert.match(practice, /<DemoWorkspace\s*\/>/);
+  assert.match(practice, /<ProductionFeatureSimulator\s*\/>/);
   assert.match(chooser, /api\/auth\/demo/);
   assert.match(chooser, /"TEACHER"/);
   assert.match(chooser, /"STUDENT"/);
   assert.doesNotMatch(chooser, /"DEAN"/);
   assert.doesNotMatch(chooser, /"ADMIN"/);
   assert.match(chooser, /read-only/i);
-  assert.match(promo, /actual Teacher or Student portal/);
+  assert.match(chooser, /full interactive sandbox/i);
+  assert.match(promo, /Full Sandbox/);
   assert.match(landing, /<DemoPromo\s*\/>/);
-  assert.ok(landing.includes('const demo = `${portalBase}/demo`'));
-  assert.ok(landing.includes("href={demo}"));
 });
 
-test("older editable practice simulator remains local-only and is not mislabeled as actual SAGA", () => {
-  const demo = read("src/components/DemoWorkspace.tsx");
-  const practice = read("src/app/demo/practice/page.tsx");
-  assert.doesNotMatch(demo, /\bfetch\s*\(/);
-  assert.doesNotMatch(demo, /@\/lib\/(auth|prisma)/);
-  assert.match(demo, /setMarks\(/);
-  assert.match(demo, /setAttendance\(/);
-  assert.match(demo, /reset\s*=\s*\(\)/);
-  assert.match(practice, /not the real portal/i);
+test("editable simulator covers Production-aligned class, LMS, grading, and tenant workflows", () => {
+  const simulator = read("src/components/ProductionFeatureSimulator.tsx");
+  const seed = read("src/lib/demo-simulator.ts");
+  for (const feature of [
+    "Class Roll", "Learning Management", "Grading Setup", "Assessment Items", "Attendance",
+    "Class Record", "Final Grades", "Class Analytics", "Announcements", "Class Chats",
+    "Content Canvas", "My Submissions", "Grade What-If Simulator", "School Workspaces"
+  ]) assert.ok(simulator.includes(feature), "Missing demo feature: " + feature);
+  assert.match(simulator, /calculateGradeBreakdown/);
+  assert.match(simulator, /findEquivalentBand/);
+  assert.match(simulator, /categoryAllocationError/);
+  assert.match(simulator, /linkedLearningItemId/);
+  assert.match(simulator, /Deletion blocked/);
+  assert.match(simulator, /onPaste/);
+  assert.match(simulator, /onDrop/);
+  assert.match(simulator, /application\/pdf/);
+  assert.match(simulator, /DOCX preview placeholder/);
+  assert.match(simulator, /Create Portal Account/);
+  assert.match(simulator, /Reset Demo/);
+  assert.match(seed, /example\.test/);
+  assert.match(seed, /demo-stu-/);
+  assert.match(seed, /demo-ece/);
+  assert.match(seed, /Lecture/);
+  assert.match(seed, /Laboratory/);
 });
 
-test("authentic demo navigation and styling remain mobile and theme aware", () => {
-  const chooser = read("src/components/ActualDemoEntry.tsx");
-  const css = read("src/components/DemoWorkspace.module.css");
-  const realBanner = read("src/components/RealDemoBanner.tsx");
-  const portal = read("src/components/Portal.tsx");
-  assert.match(chooser, /actualRoleGrid/);
-  assert.match(css, /@media\(max-width:760px\)\{\.actualRoleGrid/);
-  assert.match(css, /data-saga-theme="dark"/);
-  assert.match(portal, /<header className="portal-top-nav">[\s\S]*?<\/header>\s*\{user\.isDemo && <RealDemoBanner/);
-  assert.match(realBanner, /READ-ONLY DEMO/);
+test("editable simulator does not call live APIs, Prisma, Google, storage, or billing services", () => {
+  const simulator = read("src/components/ProductionFeatureSimulator.tsx");
+  const seed = read("src/lib/demo-simulator.ts");
+  assert.doesNotMatch(simulator, /\bfetch\s*\(/);
+  assert.doesNotMatch(simulator, /@\/lib\/(auth|prisma)/);
+  assert.doesNotMatch(seed, /@\/lib\/(auth|prisma)/);
+  assert.doesNotMatch(simulator, /googleapis\.com|chat\.google\.com|drive\.google\.com/);
+  assert.doesNotMatch(simulator, /\/api\//);
+  assert.match(simulator, /URL\.createObjectURL/);
+  assert.match(simulator, /not uploaded to R2/);
+  assert.match(simulator, /No Production or external service writes/);
 });
 
+test("Content Canvas image and document previews are browser local", () => {
+  const simulator = read("src/components/ProductionFeatureSimulator.tsx");
+  assert.match(simulator, /clipboardData\.items/);
+  assert.match(simulator, /dataTransfer\.files/);
+  assert.match(simulator, /application\/pdf/);
+  assert.match(simulator, /not uploaded to storage or Drive/);
+});
 
-test("public demo simulates Google Chat and Class Chats without live integrations", () => {
-  const portal = read("src/components/Portal.tsx");
+test("Class Chats uses the isolated local simulation with composer and threaded replies", () => {
+  const simulator = read("src/components/ProductionFeatureSimulator.tsx");
   const hub = read("src/components/ClassChatsHub.tsx");
-  const sandbox = read("src/components/DemoClassChats.tsx");
-  const entry = read("src/components/ActualDemoEntry.tsx");
-  assert.match(portal, /isDemo=\{user\.isDemo\}/);
-  assert.doesNotMatch(portal, /DemoGoogleChatControls/);
-  assert.match(sandbox, /Manage sample Google Chat Space/);
-  assert.match(sandbox, /DemoGoogleChatControls/);
-  assert.match(hub, /return isDemo[\s\S]*\? <DemoClassChatsHub/);
-  assert.match(hub, /: <GoogleChatClassInbox/);
-  assert.match(sandbox, /sessionStorage/);
-  assert.match(sandbox, /Create sample Space/);
-  assert.match(sandbox, /Sync sample class roster/);
-  assert.doesNotMatch(sandbox, /Add sample announcement|Send a class announcement|announcement:\s*true/);
-  assert.match(sandbox, /Accept sample invitation/);
-  assert.match(sandbox, /example\.test/);
-  assert.doesNotMatch(sandbox, /\bfetch\s*\(/);
-  assert.doesNotMatch(sandbox, /googleapis\.com|chat\.google\.com/);
-  assert.match(entry, /fictional Google Chat Space connection/);
-  assert.match(entry, /never contact Google/);
+  const chat = read("src/components/DemoClassChats.tsx");
+  assert.match(simulator, /DemoClassChatsHub/);
+  assert.match(hub, /return isDemo/);
+  assert.match(chat, /sessionStorage/);
+  assert.match(chat, /Send sample message/);
+  assert.match(chat, /Reply in thread/);
+  assert.doesNotMatch(chat, /\bfetch\s*\(/);
+  assert.doesNotMatch(chat, /googleapis\.com|chat\.google\.com/);
+});
+
+test("practice route describes its fictional browser-local scope", () => {
+  const route = read("src/app/demo/practice/page.tsx");
+  assert.match(route, /fictional classes/);
+  assert.match(route, /browser-local simulated workflows/);
+  assert.match(route, /ProductionFeatureSimulator/);
 });

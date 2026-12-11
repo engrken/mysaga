@@ -5,7 +5,7 @@ import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
 import { isSameAcademicPeriod } from "@/lib/academic-period";
 
 type DemoMembership = "NONE" | "PENDING" | "INVITED" | "MEMBER" | "FAILED" | "REMOVED";
-type DemoChatMessage = { id: string; author: string; text: string; time: string };
+type DemoChatMessage = { id: string; author: string; text: string; time: string; parentId?: string };
 type DemoChatClass = {
   code: string;
   title: string;
@@ -278,6 +278,8 @@ export function DemoClassChatsHub({ role, academicYear, term, periodReady }: {
 }) {
   const { state, setState, ready, reset } = useDemoChatSandbox();
   const [openCode, setOpenCode] = useState("");
+  const [draft, setDraft] = useState("");
+  const [replyTo, setReplyTo] = useState<string | null>(null);
 
   if (!ready || !state || !periodReady) return <section className="section-block class-chats-page"><p className="muted">Loading fictional class Spaces…</p></section>;
 
@@ -297,6 +299,23 @@ export function DemoClassChatsHub({ role, academicYear, term, periodReady }: {
         time: "Just now"
       }]
     }));
+  }
+
+  function sendSampleMessage(item: DemoChatClass) {
+    if (!draft.trim()) return;
+    const parentId = replyTo;
+    updateClass(setState, item.code, item.title, item.rosterCount, current => ({
+      ...current,
+      messages: [...current.messages, {
+        id: "local-message-" + Date.now(),
+        author: role === "TEACHER" ? "Prof. Andrea Flores" : "Mika Cruz",
+        text: draft.trim(),
+        time: "Just now",
+        ...(parentId ? { parentId } : {})
+      }]
+    }));
+    setDraft("");
+    setReplyTo(null);
   }
 
   return <section className="section-block class-chats-page">
@@ -385,14 +404,22 @@ export function DemoClassChatsHub({ role, academicYear, term, periodReady }: {
                 {role === "STUDENT" && item.studentStatus === "INVITED" && <button type="button" className="btn btn-outline-success btn-sm align-self-start" onClick={() => acceptInvitation(item.code, item.title, item.rosterCount)}>Accept sample invitation</button>}
                 {expanded && <div className="border rounded-3 p-3 bg-body-tertiary">
                   <div className="d-flex justify-content-between align-items-center gap-2 mb-2"><strong className="small">Sample conversation</strong><span className="badge text-bg-secondary">Fictional</span></div>
-                  {item.messages.length === 0
-                    ? <p className="small text-body-secondary mb-0">No sample messages yet. Open the connected sample Space to start a conversation.</p>
+                  {item.messages.filter(message => !message.parentId).length === 0
+                    ? <p className="small text-body-secondary mb-0">No sample messages yet. Start a fictional conversation below.</p>
                     : <div className="d-grid gap-2">
-                        {item.messages.slice(-6).map(message => <div className="rounded-3 border bg-body p-2" key={message.id}>
+                        {item.messages.filter(message => !message.parentId).slice(-6).map(message => <div className="rounded-3 border bg-body p-2" key={message.id}>
                           <div className="d-flex flex-wrap justify-content-between gap-2"><strong className="small">{message.author}</strong><span className="small text-body-secondary">{message.time}</span></div>
-                          <p className="small mb-0 mt-1">{message.text}</p>
+                          <p className="small mb-1 mt-1">{message.text}</p>
+                          <button type="button" className="btn btn-link btn-sm p-0" onClick={() => setReplyTo(message.id)}>Reply in thread</button>
+                          {item.messages.filter(reply => reply.parentId === message.id).map(reply => <div className="border-start border-3 ps-2 ms-2 mt-2" key={reply.id}><strong className="small">{reply.author}</strong><p className="small mb-0">{reply.text}</p></div>)}
                         </div>)}
                       </div>}
+                  {item.connected && (role === "TEACHER" || item.studentStatus === "MEMBER") && <form className="mt-3" onSubmit={event => { event.preventDefault(); sendSampleMessage(item); }}>
+                    <label className="small fw-semibold d-block mb-1">{replyTo ? "Thread reply (sample)" : "New sample message"}</label>
+                    <textarea className="form-control form-control-sm mb-2" rows={2} value={draft} onChange={event => setDraft(event.target.value)} placeholder="Write a fictional class message..." maxLength={2000}/>
+                    <div className="d-flex flex-wrap gap-2"><button type="submit" className="btn btn-primary btn-sm" disabled={!draft.trim()}>{replyTo ? "Send thread reply" : "Send sample message"}</button>{replyTo && <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => setReplyTo(null)}>Cancel reply</button>}</div>
+                  </form>}
+                  {!item.connected && <p className="small text-body-secondary mt-2 mb-0">Create or link a sample Space to start sending demo messages.</p>
                 </div>}
               </article>
             </div>;
