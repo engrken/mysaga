@@ -92,6 +92,7 @@ test("Class Chat message endpoint is a scope-checked create-only POST", () => {
 
 test("Privacy Notice and Terms describe the actual approved send-only experience", () => {
   const privacy = read("src/app/privacy/page.tsx");
+  const privacyVersion = read("src/lib/privacy-notice.ts");
   const terms = read("src/app/terms/page.tsx");
   const guide = read("docs/google-chat-oauth-reviewer-guide.md");
   const controls = read("src/components/GoogleChatControls.tsx");
@@ -108,7 +109,8 @@ test("Privacy Notice and Terms describe the actual approved send-only experience
   assert.ok(terms.includes("does not show message history"));
   assert.ok(terms.includes("directly in Google Chat"));
   assert.ok(guide.includes("does **not** read message history"));
-  assert.ok(privacy.includes("Version 2.14"));
+  assert.ok(privacy.includes("SAGA_PRIVACY_NOTICE_VERSION"));
+  assert.ok(privacyVersion.includes('SAGA_PRIVACY_NOTICE_VERSION = "2.14"'));
   assert.ok(terms.includes("Version 2026-12-10.2"));
 });
 
