@@ -15,6 +15,7 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
+  metadataBase: new URL("https://sagaportal.online"),
   title: "SAGA Portal | School Assessment, Grading & Analytics",
   description: "A practical grade portal for teachers to manage class records, assessment, attendance, and student grade access.",
   verification: {
