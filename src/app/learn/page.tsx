@@ -3,7 +3,15 @@ import { learningArticles, learningTopics } from "@/data/learning-hub";
 
 export const metadata = {
   title: "SAGA Learning Hub | Practical Electronics & Engineering Guides",
-  description: "Student-friendly electronics engineering explainers, digital systems, communications, embedded projects, and practical laboratory how-to guides."
+  description: "Student-friendly electronics engineering explainers, digital systems, communications, embedded projects, and practical laboratory how-to guides.",
+  alternates: { canonical: "/learn" },
+  openGraph: {
+    title: "SAGA Learning Hub | Practical Electronics & Engineering Guides",
+    description: "Clear, student-friendly engineering explainers and practical laboratory guides.",
+    url: "/learn",
+    siteName: "SAGA Portal",
+    type: "website"
+  }
 };
 
 function AdReservation({ label }: { label: string }) {
