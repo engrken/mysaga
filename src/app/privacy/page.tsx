@@ -452,16 +452,12 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
             SAGA from authorized class metadata and aggregate counts.
           </li>
           <li>
-            <strong>Advertising providers:</strong> SAGA integrates Google AdSense.
-            The script is loaded by the shared site layout across SAGA pages. Visible
-            AdSense placements may appear on the public landing page and in the
-            authenticated Portal when their respective ad slots are configured. An
-            ad-script request may
-            disclose the page URL, IP address, browser/device information, and
-            cookie or advertising identifiers to Google. Google and its advertising
-            partners may use cookies or similar technologies for ad delivery,
-            frequency capping, measurement, fraud prevention, and, depending on
-            user settings, ad personalization.
+            <strong>Advertising providers:</strong> SAGA does not currently load
+            Google AdSense advertising code or serve Google-served ads on its public
+            website or authenticated application. A publisher-verification identifier
+            may remain in public page metadata, but it does not load advertising code
+            or cause an ad request. If SAGA later considers advertising on a qualifying
+            public content property, this notice will be updated before activation.
           </li>
           <li>
             <strong>External file and sponsored destinations:</strong> when a user

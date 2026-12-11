@@ -322,19 +322,17 @@ export default async function TermsOfServicePage({ searchParams }: { searchParam
 
         <h2>9. Advertising and sponsored links</h2>
         <p>
-          SAGA may display clearly labeled Google AdSense advertisements on the
-          public landing page and in the authenticated Portal when the relevant
-          placement is configured. The AdSense script is loaded by the shared
-          application layout and may contact Google even on a page where no visible
-          ad unit appears. Google and its advertising partners operate their own
-          advertising, cookies, measurement, and personalization settings; consult
-          the Privacy Notice and Google’s settings for more information. SAGA does
-          not provide student grades, attendance, submissions, or Google API data
-          to advertising providers for ad selection.
+          SAGA does not currently display Google AdSense advertisements on its
+          public website or within the authenticated Portal. Publisher-verification
+          metadata alone does not cause ads to be requested or served. Any future
+          advertising proposal will be evaluated separately under Google's current
+          policies and will not be integrated into the SAGA academic application or
+          placed alongside private student records or communications. The Privacy
+          Notice will be updated before any future advertising is activated.
         </p>
         <p>
-          Sponsored partner links are identified as sponsored. Clicking an
-          advertisement or external sponsor/file link connects your browser to a
+          Sponsored partner links are identified as sponsored. Clicking a
+          sponsored partner or external file link connects your browser to a
           third-party destination governed by its own terms and privacy notice.
           SAGA does not control those destinations and does not guarantee or endorse
           their content, products, or services.
