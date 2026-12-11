@@ -251,7 +251,7 @@ test("SAGA Support Center documents current onboarding and the student account l
   const portal = read("src/components/Portal.tsx");
 
   assert.ok(supportPage.includes("SupportPageView"));
-  assert.ok(footer.includes('href="/support">Help &amp; guides'));
+  assert.ok(!footer.includes('href="/support"'), "The global footer stays focused on policy and release links.");
   assert.ok(guides.includes('SAGA PORTAL SUPPORT'));
   assert.ok(guides.includes('canManageSchool &&'));
   assert.ok(portal.includes("canManageSchool={Boolean(user.isSchoolAdmin || user.isTenantManager)}"));

@@ -1,4 +1,4 @@
-/* Responsive global footer: clear service identity, support, policy and release links. */
+/* Compact global footer. Role and theme colors are supplied by globals.css. */
 .saga-site-footer {
   flex: none;
   width: 100%;
@@ -6,98 +6,67 @@
   box-sizing: border-box;
 }
 .saga-site-footer-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
   width: 100%;
   max-width: 1240px;
   margin: 0 auto;
-  padding: 17px clamp(16px, 3vw, 32px) 11px;
+  padding: 10px clamp(16px, 3vw, 32px);
   box-sizing: border-box;
-  text-align: left;
 }
-.saga-site-footer-main {
-  display: grid;
-  grid-template-columns: minmax(0, 1.2fr) minmax(190px, .9fr) minmax(170px, .78fr);
-  align-items: start;
-  gap: clamp(18px, 3.5vw, 46px);
-  padding-bottom: 13px;
-  border-bottom: 1px solid var(--saga-footer-stroke);
-}
-.saga-site-footer-kicker {
-  margin: 0 0 4px;
-  color: var(--saga-footer-muted);
-  font-size: .57rem;
-  font-weight: 800;
-  letter-spacing: .11em;
-}
-.saga-site-footer-brand h2 {
+.saga-site-footer-links {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  gap: 5px 16px;
   margin: 0;
-  color: var(--saga-footer-fg);
-  font-size: 1.05rem;
-  font-weight: 850;
-  letter-spacing: -.025em;
+  padding: 0;
 }
-.saga-site-footer-description {
-  max-width: 440px;
-  margin: 4px 0 0 !important;
-  color: var(--saga-footer-muted);
-  font-size: .69rem;
-  line-height: 1.45;
-}
-.saga-site-footer-column-title {
-  margin: 1px 0 6px;
-  color: var(--saga-footer-fg);
-  font-size: .62rem;
-  font-weight: 850;
-  letter-spacing: .09em;
-}
-.saga-site-footer-column > a,
-.saga-site-footer-policy-links a {
+.saga-site-footer-links a {
   color: var(--saga-footer-link);
-  font-size: .68rem;
-  font-weight: 750;
+  font-size: .67rem;
+  font-weight: 700;
+  line-height: 1.45;
   text-decoration: none;
   text-underline-offset: 3px;
 }
-.saga-site-footer-column > a:hover,
-.saga-site-footer-policy-links a:hover,
-.saga-site-footer-column > a:focus-visible,
-.saga-site-footer-policy-links a:focus-visible {
+.saga-site-footer-links a:hover,
+.saga-site-footer-links a:focus-visible {
   color: var(--saga-footer-fg);
   text-decoration: underline;
-}
-.saga-site-footer-policy-links {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px 13px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
 }
 .saga-site-footer-bottom {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding-top: 9px;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  min-width: 0;
 }
 .saga-site-footer-credits {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 3px 11px;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 3px 10px;
   margin: 0 !important;
   color: var(--saga-footer-muted);
-  font-size: .63rem;
+  font-size: .62rem;
   line-height: 1.45;
 }
 .saga-site-footer-credits strong {
   color: var(--saga-footer-fg);
-  font-weight: 800;
+  font-weight: 750;
 }
 .saga-site-footer-release {
   flex: none;
   color: var(--saga-footer-link);
   font-size: .62rem;
   font-weight: 800;
+  line-height: 1.45;
   text-decoration: none;
   text-underline-offset: 3px;
   white-space: nowrap;
@@ -108,6 +77,7 @@
   text-decoration: underline;
 }
 .saga-site-footer .saga-site-footer-build {
+  margin-left: 3px;
   color: var(--saga-footer-muted);
   font-size: .6rem;
   font-weight: 600;
@@ -129,29 +99,22 @@
     min-height: calc(100dvh - 164px);
   }
   .saga-site-footer-inner {
-    padding: 14px 16px 10px;
+    flex-direction: column;
+    justify-content: center;
+    gap: 7px;
+    padding: 10px 16px;
   }
-  .saga-site-footer-main {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: 12px 18px;
-    padding-bottom: 11px;
-  }
-  .saga-site-footer-brand {
-    grid-column: 1 / -1;
-  }
-  .saga-site-footer-description {
-    max-width: 560px;
-  }
-  .saga-site-footer-policy-links {
-    display: grid;
-    justify-items: start;
-    gap: 5px;
+  .saga-site-footer-links {
+    justify-content: center;
+    gap: 5px 15px;
   }
   .saga-site-footer-bottom {
-    align-items: flex-start;
-    flex-direction: column;
-    gap: 5px;
-    padding-top: 8px;
+    justify-content: center;
+    gap: 5px 12px;
+    text-align: center;
+  }
+  .saga-site-footer-credits {
+    justify-content: center;
   }
 }
 @media (min-width: 761px) {
