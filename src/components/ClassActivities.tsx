@@ -18,6 +18,9 @@ import type { LessonAttachment } from "@/lib/lms-workspace";
 import type { ContentImageDraft } from "@/lib/content-images";
 import { LmsStudentActivities } from "@/components/lms/LmsStudentActivities";
 import { LiveQuizTeaser } from "@/components/lms/LiveQuizTeaser";
+import { RubricGradingPanel } from "@/components/lms/RubricGradingPanel";
+import { RubricReadOnly } from "@/components/lms/RubricReadOnly";
+import { createDefaultActivityRubric, type ActivityRubricConfig, type ActivityRubricEvaluation } from "@/lib/activity-rubric";
 import {
   DEFAULT_QUIZ_SETTINGS,
   estimateReadMinutes,
@@ -44,6 +47,7 @@ type Submission = { id: string; text: string | null; driveUrl: string | null; fi
   storageProvider?: StorageProvider | null; fileUrl?: string | null;
   fileName?: string | null; fileSize?: number | null; mimeType?: string | null; offline?: boolean;
   points: number | null; feedback: string | null; submittedAt: string; graded?: boolean; gradedAt?: string | null;
+  rubricEvaluation?: ActivityRubricEvaluation | null;
   answers?: Record<string, string | number> };
 type TeacherSubmission = Submission & { id: string; enrollment: { id: string; studentName: string; studentNumber: string | null } };
 type RosterStudent = { id: string; studentName: string; studentNumber: string | null };
@@ -160,6 +164,7 @@ type Activity = {
   instructions: string; maxScore: number; status: "DRAFT" | "OPEN" | "CLOSED"; practice: boolean;
   dueAt: string | null; publishAt?: string | null; availableAt?: string | null; materialUrl?: string | null; attachments?: LessonAttachment[]; categoryId?: string | null;
   itemWeight?: number | null; questions?: Question[]; lessonPages?: LessonPage[];
+  gradingMode?: "POINTS" | "RUBRIC"; rubric?: ActivityRubricConfig | null;
   timeLimitMinutes?: number | null; attemptsAllowed?: number; gradingMethod?: string; releaseGrade?: boolean;
   releaseAnswers?: boolean; attempts?: { id: string; attemptNumber: number; startedAt: string;
     submittedAt: string | null; points: number | null; graded: boolean; feedback?: string | null }[];
@@ -246,6 +251,7 @@ async function request(url: string, body?: unknown, signal?: AbortSignal) {
 const baseDraft = {
   kind: "ASSIGNMENT" as Activity["kind"], title: "", topic: "", instructions: "", practice: false,
   categoryId: "", due: "", opens: "", materialUrl: "", attachments: [] as LessonAttachment[], maxScore: "20", itemWeight: "", questionIds: [] as string[],
+  gradingMode: "POINTS" as const, rubric: createDefaultActivityRubric(),
   inline: [] as InlineQuestion[], timeLimitMinutes: "", attemptsAllowed: "1", gradingMethod: "HIGHEST",
   releaseGrade: true, releaseAnswers: false,
   lessonPages: [{ id: "page-1", title: "Introduction", content: "<p></p>", nextPageId: null, branches: [] }] as LessonPage[]
@@ -523,6 +529,7 @@ export function TeacherActivities({
       kind: activity.kind, title: activity.title, topic: activity.topic ?? "", instructions: activity.instructions, practice: activity.practice,
       categoryId: activity.categoryId || "", due: dateInput(activity.dueAt), maxScore: String(activity.maxScore || 20),
       itemWeight: activity.itemWeight?.toString() ?? "", questionIds: bankIds,
+      gradingMode: activity.gradingMode ?? "POINTS", rubric: activity.rubric ?? createDefaultActivityRubric(),
       materialUrl: activity.materialUrl ?? "", attachments: activity.attachments ?? [], opens: dateInput(activity.availableAt),
       inline: questions.filter(item => item.id.startsWith("inline-")).map(item => ({
         type: item.type ?? (item.options.join("|") === "True|False" ? "TRUE_FALSE" : "MULTIPLE_CHOICE"),
@@ -863,7 +870,13 @@ export function TeacherActivities({
         practice: draft.kind === "RESOURCE" || value.practice,
         categoryId: draft.kind === "RESOURCE" || value.practice ? null : value.categoryId || null,
         dueAt: draft.kind === "ASSIGNMENT" && value.due ? new Date(`${value.due}:00+08:00`).toISOString() : null,
-        maxScore: draft.kind === "ASSIGNMENT" ? Number(value.maxScore) : 0,
+        maxScore: draft.kind === "ASSIGNMENT"
+          ? value.gradingMode === "RUBRIC" ? value.rubric.criteria.reduce((sum, criterion) =>
+              sum + (criterion.levels.find(cell => cell.levelId === value.rubric.levels[0].id)?.points ?? 0), 0)
+            : Number(value.maxScore)
+          : 0,
+        gradingMode: draft.kind === "ASSIGNMENT" ? value.gradingMode : "POINTS",
+        rubric: draft.kind === "ASSIGNMENT" && value.gradingMode === "RUBRIC" ? value.rubric : null,
         itemWeight: draft.kind === "ASSIGNMENT" && !value.practice && value.itemWeight
           ? Number(value.itemWeight) : null,
         materialUrl: value.materialUrl.trim() || null,
@@ -1881,29 +1894,46 @@ export function TeacherActivities({
         <b>{row.enrollment.studentName}</b><p className="small text-secondary mb-1">{formatDate(row.submittedAt)} · {row.gradedAt ? "Graded" : "Submitted"}</p>
         {row.text && <p style={{ whiteSpace: "pre-wrap" }}>{row.text}</p>}
         {row.offline && <p className="small text-secondary">Offline work recorded by the teacher</p>}
-        {selected?.kind === "ASSIGNMENT" ? <form className="d-grid gap-2" key={`${row.id}-${row.gradedAt}`} onSubmit={event => {
-          event.preventDefault();
-          const fields = new FormData(event.currentTarget);
-          void save({ action: "grade", activityId: active, subjectId, submissionId: row.id,
-            points: Number(fields.get("points")), feedback: String(fields.get("feedback") ?? "") }, "Grade recorded.", true);
-        }}>
-          <label>Score out of {selected.maxScore}<input name="points" className="form-control" type="number" step="0.01" min="0" max={selected.maxScore} required defaultValue={row.points ?? ""}/></label>
-          <label>Feedback<textarea name="feedback" className="form-control" maxLength={4000} defaultValue={row.feedback ?? ""}/></label>
-          <button className="btn btn-outline-primary btn-sm" disabled={actionDisabled}>Save grade</button>
-        </form> : row.points !== null && <span>{row.points} / {selected?.maxScore ?? "—"}</span>}
+        {selected?.kind === "ASSIGNMENT" ? selected.gradingMode === "RUBRIC" && selected.rubric
+          ? <RubricGradingPanel key={`${row.id}-${row.gradedAt}`} rubric={selected.rubric}
+              initialEvaluation={row.rubricEvaluation} disabled={actionDisabled}
+              onSubmit={({ criterionScores, feedback }) => void save({
+                action: "grade-rubric", activityId: active, subjectId, submissionId: row.id,
+                criterionScores, feedback
+              }, "Rubric grade recorded.", true)} />
+          : <form className="d-grid gap-2" key={`${row.id}-${row.gradedAt}`} onSubmit={event => {
+              event.preventDefault();
+              const fields = new FormData(event.currentTarget);
+              void save({ action: "grade", activityId: active, subjectId, submissionId: row.id,
+                points: Number(fields.get("points")), feedback: String(fields.get("feedback") ?? "") }, "Grade recorded.", true);
+            }}>
+              <label>Score out of {selected.maxScore}<input name="points" className="form-control" type="number" step="0.01" min="0" max={selected.maxScore} required defaultValue={row.points ?? ""}/></label>
+              <label>Feedback<textarea name="feedback" className="form-control" maxLength={4000} defaultValue={row.feedback ?? ""}/></label>
+              <button className="btn btn-outline-primary btn-sm" disabled={actionDisabled}>Save grade</button>
+            </form> : row.points !== null && <span>{row.points} / {selected?.maxScore ?? "—"}</span>}
       </article>)}
       {selected?.kind === "ASSIGNMENT" && !featureReadOnly && !explorationOnly && roster.some(student => !rows.some(row => row.enrollment.id === student.id)) && <details className="border rounded p-3 mt-3">
         <summary>Record offline work for students without submissions</summary>
-        <div className="d-grid gap-2 mt-3">{roster.filter(student => !rows.some(row => row.enrollment.id === student.id)).map(student => <form key={student.id} className="border-top pt-2 d-grid gap-2" onSubmit={event => {
-          event.preventDefault(); const fields = new FormData(event.currentTarget);
-          void save({ action: "offline-grade", subjectId, activityId: active, enrollmentId: student.id,
-            points: Number(fields.get("points")), feedback: String(fields.get("feedback") ?? "") }, "Offline grade recorded.", true);
-        }}>
-          <strong>{student.studentName}{student.studentNumber ? " · " + student.studentNumber : ""}</strong>
-          <label>Score out of {selected.maxScore}<input name="points" className="form-control" type="number" step=".01" min="0" max={selected.maxScore} required/></label>
-          <label>Feedback<textarea name="feedback" className="form-control" maxLength={4000}/></label>
-          <button className="btn btn-sm btn-outline-primary" disabled={actionDisabled}>Record offline grade</button>
-        </form>)}</div>
+        <div className="d-grid gap-3 mt-3">{roster.filter(student => !rows.some(row => row.enrollment.id === student.id)).map(student => (
+          <article key={student.id} className="border-top pt-2">
+            <strong>{student.studentName}{student.studentNumber ? " · " + student.studentNumber : ""}</strong>
+            {selected.gradingMode === "RUBRIC" && selected.rubric
+              ? <RubricGradingPanel rubric={selected.rubric} disabled={actionDisabled} submitLabel="Record offline rubric grade"
+                  onSubmit={({ criterionScores, feedback }) => void save({
+                    action: "offline-grade-rubric", subjectId, activityId: active, enrollmentId: student.id,
+                    criterionScores, feedback
+                  }, "Offline rubric grade recorded.", true)} />
+              : <form className="d-grid gap-2 mt-2" onSubmit={event => {
+                  event.preventDefault(); const fields = new FormData(event.currentTarget);
+                  void save({ action: "offline-grade", subjectId, activityId: active, enrollmentId: student.id,
+                    points: Number(fields.get("points")), feedback: String(fields.get("feedback") ?? "") }, "Offline grade recorded.", true);
+                }}>
+                  <label>Score out of {selected.maxScore}<input name="points" className="form-control" type="number" step=".01" min="0" max={selected.maxScore} required/></label>
+                  <label>Feedback<textarea name="feedback" className="form-control" maxLength={4000}/></label>
+                  <button className="btn btn-sm btn-outline-primary" disabled={actionDisabled}>Record offline grade</button>
+                </form>}
+          </article>
+        ))}</div>
       </details>}
       {selected?.kind === "QUIZ" && <>
         <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-3">
@@ -2216,7 +2246,11 @@ export function StudentActivities({ readOnly, subjectId, academicYear, term }: {
         {!canSubmit && active.status === "OPEN" && active.attemptsRemaining === 0 && <p className="text-secondary">All allowed quiz attempts have been used.</p>}
         {!active.questions?.length && <p className="text-secondary">This quiz has no questions available.</p>}
       </>}
-      {active.kind === "ASSIGNMENT" && (active.submission ? <section>
+      {active.kind === "ASSIGNMENT" && <>
+        {active.gradingMode === "RUBRIC" && active.rubric &&
+          <RubricReadOnly rubric={active.rubric} evaluation={active.submission?.rubricEvaluation}
+            heading={active.submission?.rubricEvaluation ? "Your rubric assessment" : "Assessment rubric"} />}
+        {active.submission ? <section>
         <p><b>My submission</b> · {formatDate(active.submission.submittedAt)} Manila time {active.submission.offline ? "· Recorded as offline work" : ""}</p>
         {active.submission.text && <p style={{ whiteSpace: "pre-wrap" }}>{active.submission.text}</p>}
         {active.submission.attachments?.map(file => <p key={file.id} className="text-break">
@@ -2237,7 +2271,8 @@ export function StudentActivities({ readOnly, subjectId, academicYear, term }: {
           disabled={busy || featureReadOnly}
           onSubmitted={() => { setActive(null); setRevision(current => current + 1); }}/></div>}
       </section> : canSubmit ? <StudentR2Uploader key={active.id} assignmentId={active.id} disabled={busy || featureReadOnly}
-          onSubmitted={() => { setActive(null); setRevision(current => current + 1); }}/> : <p className="mb-0">Submissions are closed.</p>)}
+          onSubmitted={() => { setActive(null); setRevision(current => current + 1); }}/> : <p className="mb-0">Submissions are closed.</p>}
+      </>}
     </article>}
 
   </section>;
