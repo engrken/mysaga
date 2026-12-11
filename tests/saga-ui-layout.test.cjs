@@ -12,7 +12,8 @@ test("the apex domain always receives the marketing landing page while app hosts
   assert.ok(page.includes("await headers()"));
   assert.ok(page.includes("if (!isMarketingHost)"));
   assert.ok(page.includes('if (user) redirect("/dashboard")'));
-  assert.ok(page.includes("<LandingPage showLandingAd={isMarketingHost} />"));
+  assert.ok(page.includes("return <LandingPage />;"));
+  assert.ok(!page.includes("showLandingAd"));
   assert.ok(!page.includes('redirect("https://my.sagaportal.online'));
 });
 
