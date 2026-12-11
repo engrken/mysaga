@@ -453,7 +453,7 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
           </li>
           <li>
             <strong>Advertising providers:</strong> The public SAGA Learning Hub
-            ( /learn ) contains clearly marked advertising-reservation areas, but
+            at /learn contains clearly marked advertising-reservation areas, but
             Google AdSense code is not currently loaded and no Google-served ads are
             being requested or displayed. If advertising is activated on eligible
             public educational content in the future, this notice, applicable cookie
