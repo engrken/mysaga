@@ -9,7 +9,7 @@ import { DocumentAttachmentViewer, safeExternalAttachmentUrl } from "./DocumentA
 import type { LessonAttachment } from "@/lib/lms-workspace";
 import type { ContentImageDraft } from "@/lib/content-images";
 import {
-  createDefaultActivityRubric, rubricMaximumPoints, validateActivityRubric,
+  rubricMaximumPoints, validateActivityRubric,
   type ActivityRubricConfig
 } from "@/lib/activity-rubric";
 import { RubricBuilder } from "@/components/lms/RubricBuilder";
