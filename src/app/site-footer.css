@@ -207,9 +207,7 @@
   border-bottom: 1px solid #e8edf4;
   background: linear-gradient(135deg, #f8fbff, #edf4fc);
 }
-.login-privacy-header > div {
-  min-width: 0;
-}
+.login-privacy-header > div { min-width: 0; }
 .login-privacy-kicker {
   margin: 0 0 6px;
   color: #37669e;
@@ -225,7 +223,7 @@
   letter-spacing: -.035em;
 }
 .login-privacy-header #login-privacy-intro {
-  max-width: 610px;
+  max-width: 520px;
   margin: 7px 0 5px;
   color: #5d7189;
   font-size: .78rem;
@@ -259,42 +257,19 @@
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 17px 24px 15px;
+  padding: 18px 24px 16px;
   scrollbar-gutter: stable;
-}
-.login-privacy-content section + section {
-  margin-top: 14px;
-  padding-top: 13px;
-  border-top: 1px solid #edf1f6;
-}
-.login-privacy-content h3 {
-  margin: 0 0 4px;
-  color: #24466d;
-  font-size: .82rem;
-  font-weight: 800;
 }
 .login-privacy-content p {
   margin: 0;
   color: #586c84;
-  font-size: .72rem;
+  font-size: .76rem;
   line-height: 1.55;
 }
-.login-privacy-content p + p {
-  margin-top: 8px;
-}
-.login-privacy-content .login-privacy-important {
-  padding: 9px 11px;
-  border-left: 3px solid #bd8129;
-  border-radius: 0 8px 8px 0;
-  background: #fff8e9;
-  color: #71531e;
-}
-.login-privacy-content .login-privacy-important strong {
-  color: #63430c;
-}
+.login-privacy-content p + p { margin-top: 11px; }
 .login-privacy-content .login-privacy-disclaimer {
-  margin-top: 15px;
-  padding: 10px 12px;
+  margin-top: 14px;
+  padding: 9px 11px;
   border: 1px solid #dbe5f0;
   border-radius: 9px;
   background: #f6f9fd;
@@ -348,33 +323,16 @@ body[data-saga-theme="dark"] .login-privacy-actions {
   border-color: #34465f;
   background: #192b43;
 }
-body[data-saga-theme="dark"] .login-privacy-header h2,
-body[data-saga-theme="dark"] .login-privacy-content h3 {
-  color: #e4efff;
-}
+body[data-saga-theme="dark"] .login-privacy-header h2 { color: #e4efff; }
 body[data-saga-theme="dark"] .login-privacy-header #login-privacy-intro,
-body[data-saga-theme="dark"] .login-privacy-content p {
-  color: #bdcbe0;
-}
-body[data-saga-theme="dark"] .login-privacy-version {
-  color: #9fb0c7;
-}
-body[data-saga-theme="dark"] .login-privacy-content .login-privacy-important {
-  border-color: #d5a64f;
-  background: #3a301e;
-  color: #f2dfb7;
-}
-body[data-saga-theme="dark"] .login-privacy-content .login-privacy-important strong {
-  color: #ffdfa0;
-}
+body[data-saga-theme="dark"] .login-privacy-content p { color: #bdcbe0; }
+body[data-saga-theme="dark"] .login-privacy-version { color: #9fb0c7; }
 body[data-saga-theme="dark"] .login-privacy-content .login-privacy-disclaimer {
   border-color: #3c516c;
   background: #1b2d46;
   color: #c4d2e5;
 }
-body[data-saga-theme="dark"] .login-privacy-full-link {
-  color: #a8d4ff;
-}
+body[data-saga-theme="dark"] .login-privacy-full-link { color: #a8d4ff; }
 body[data-saga-theme="dark"] .login-privacy-close {
   border-color: #405570;
   background: #1c304a;
@@ -389,30 +347,20 @@ body[data-saga-theme="dark"] .login-privacy-close {
     max-height: 94dvh;
     border-radius: 13px;
   }
-  .login-privacy-header {
-    padding: 16px 15px 13px;
-  }
-  .login-privacy-content {
-    padding: 13px 15px 12px;
-  }
+  .login-privacy-header { padding: 16px 15px 13px; }
+  .login-privacy-content { padding: 14px 15px 13px; }
   .login-privacy-actions {
     align-items: stretch;
     flex-direction: column-reverse;
     gap: 10px;
     padding: 12px 15px 14px;
   }
-  .login-privacy-full-link {
-    align-self: center;
-  }
-  .login-privacy-continue {
-    width: 100%;
-  }
+  .login-privacy-full-link { align-self: center; }
+  .login-privacy-continue { width: 100%; }
 }
 @media (prefers-reduced-motion: reduce) {
   .login-privacy-overlay,
   .login-privacy-dialog,
   .login-privacy-close,
-  .login-privacy-continue {
-    transition: none !important;
-  }
+  .login-privacy-continue { transition: none !important; }
 }
