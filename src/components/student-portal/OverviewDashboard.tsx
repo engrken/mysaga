@@ -108,6 +108,11 @@ export default function OverviewDashboard({
       <div><span className="student-spatial-eyebrow">YOUR LEARNING SPACE</span><h2>Good day, {fullName.split(" ")[0]}.</h2><p>Your academic overview, course progress, and class updates in one place.</p></div>
       <span className="student-spatial-period">{term} · {academicYear}</span>
     </div>
+    <a className="student-learning-hub-shortcut" href="/learn">
+      <span className="student-learning-hub-mark" aria-hidden="true">⌁</span>
+      <span className="student-learning-hub-copy"><b>Explore the SAGA Learning Hub</b><small>Practical engineering explainers, electronics guides, and lab how-tos.</small></span>
+      <span className="student-learning-hub-arrow" aria-hidden="true">↗</span>
+    </a>
 
     {preferences.modules.metrics && <DraggableGlassModule
       key={`metrics-${preferences.modulePositions.metrics.x}-${preferences.modulePositions.metrics.y}`}
