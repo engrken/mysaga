@@ -29,6 +29,9 @@ function summarizeMemberships(statuses: Array<{ status: string }>) {
 }
 
 export async function GET(request: Request) {
+  const user = await getSession();
+  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401, headers: cacheHeaders });
+
   const searchParams = new URL(request.url).searchParams;
   const academicYear = searchParams.get("academicYear")?.trim() ?? "";
   const term = searchParams.get("term")?.trim() ?? "";
@@ -36,8 +39,6 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "Select an academic year and term." }, { status: 400, headers: cacheHeaders });
   }
   const periodFilter = academicPeriodPrismaFilter(academicYear, term);
-  const user = await getSession();
-  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401, headers: cacheHeaders });
 
   if (user.role === "TEACHER") {
     const subjectSelect = {
@@ -88,7 +89,7 @@ export async function GET(request: Request) {
             }
           }));
           subjects = await prisma.subject.findMany({
-            where: { schoolId: user.schoolId, teacherId: user.id },
+            where: { schoolId: user.schoolId, teacherId: user.id, ...periodFilter },
             orderBy: [{ academicYear: "desc" }, { term: "desc" }, { code: "asc" }],
             select: subjectSelect
           });
@@ -125,7 +126,8 @@ export async function GET(request: Request) {
     const records = await prisma.enrollment.findMany({
       where: {
         subject: {
-          schoolId: user.schoolId
+          schoolId: user.schoolId,
+          ...periodFilter
         },
         OR: [
           { studentUserId: user.id },
