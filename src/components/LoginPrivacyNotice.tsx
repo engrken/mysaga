@@ -1,14 +1,28 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   SAGA_PRIVACY_NOTICE_EFFECTIVE_DATE,
   SAGA_PRIVACY_NOTICE_VERSION
 } from "@/lib/privacy-notice";
 
 const STORAGE_KEY = "saga:privacy-notice:" + SAGA_PRIVACY_NOTICE_VERSION;
+const PRIVACY_NOTICE_CHANGE_EVENT = "saga:privacy-notice-change";
 const FOCUSABLE = 'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+function subscribeToPrivacyNotice(callback: () => void) {
+  window.addEventListener(PRIVACY_NOTICE_CHANGE_EVENT, callback);
+  window.addEventListener("storage", callback);
+  return () => {
+    window.removeEventListener(PRIVACY_NOTICE_CHANGE_EVENT, callback);
+    window.removeEventListener("storage", callback);
+  };
+}
+
+function getServerPrivacyNoticeSnapshot() {
+  return true;
+}
 
 type LoginPrivacyNoticeProps = {
   schoolId: string;
@@ -19,7 +33,20 @@ type LoginPrivacyNoticeProps = {
  * Dismissal records that the notice was displayed; it is not consent.
  */
 export default function LoginPrivacyNotice({ schoolId }: LoginPrivacyNoticeProps) {
-  const [open, setOpen] = useState(false);
+  const [memoryDismissed, setMemoryDismissed] = useState(false);
+  const getPrivacyNoticeSnapshot = useCallback(() => {
+    if (memoryDismissed) return false;
+    try {
+      return window.localStorage.getItem(STORAGE_KEY) !== "seen";
+    } catch {
+      return true;
+    }
+  }, [memoryDismissed]);
+  const open = useSyncExternalStore(
+    subscribeToPrivacyNotice,
+    getPrivacyNoticeSnapshot,
+    getServerPrivacyNoticeSnapshot
+  );
   const dialogRef = useRef<HTMLElement | null>(null);
   const continueButtonRef = useRef<HTMLButtonElement | null>(null);
 
@@ -27,17 +54,10 @@ export default function LoginPrivacyNotice({ schoolId }: LoginPrivacyNoticeProps
     try {
       window.localStorage.setItem(STORAGE_KEY, "seen");
     } catch {
-      // Storage may be disabled; the notice can still be dismissed for this visit.
+      // Keep a session-only dismissal when browser storage is unavailable.
+      setMemoryDismissed(true);
     }
-    setOpen(false);
-  }, []);
-
-  useEffect(() => {
-    try {
-      setOpen(window.localStorage.getItem(STORAGE_KEY) !== "seen");
-    } catch {
-      setOpen(true);
-    }
+    window.dispatchEvent(new Event(PRIVACY_NOTICE_CHANGE_EVENT));
   }, []);
 
   useEffect(() => {

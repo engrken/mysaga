@@ -85,6 +85,8 @@ test("login privacy notice is version-aware, accessible, and school-aware", () =
   assert.match(component, /aria-modal="true"/);
   assert.match(component, /localStorage\.getItem\(STORAGE_KEY\)/);
   assert.match(component, /localStorage\.setItem\(STORAGE_KEY, "seen"\)/);
+  assert.match(component, /useSyncExternalStore/);
+  assert.doesNotMatch(component, /setOpen\(/);
   assert.match(component, /SAGA_PRIVACY_NOTICE_VERSION/);
   assert.match(component, /const privacyHref = schoolId/);
   assert.match(component, /anyone who obtains the sharing link/);
