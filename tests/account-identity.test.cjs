@@ -62,6 +62,9 @@ test("Primary portal navigation replaces the sidebar and keeps My Classes as an 
   assert.ok(styles.includes("portal-nav-class-menu:hover .portal-top-class-list"));
   assert.ok(styles.includes("portal-nav-class-menu:focus-within .portal-top-class-list"));
   assert.ok(styles.includes("portal-nav-class-menu.is-open .portal-top-class-list"));
+  assert.ok(styles.includes(".portal-nav-class-menu .portal-top-class-list{display:none;position:absolute;top:100%;"));
+  assert.ok(styles.includes(".portal-nav-class-menu .portal-top-class-list{top:100%;"));
+  assert.doesNotMatch(styles, /portal-nav-class-menu \.portal-top-class-list\{[^}]*top:calc\(100%\s*\+\s*(?:6|8)px\)/);
   assert.ok(styles.includes("@media(max-width:760px)"));
   assert.ok(styles.includes(".portal-top-links{grid-column:1/-1"));
   assert.ok(styles.includes(".portal-layout[data-bs-theme=\"dark\"] .portal-top-nav"));
