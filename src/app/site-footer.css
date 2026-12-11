@@ -49,14 +49,7 @@
   font-weight: 850;
   letter-spacing: .09em;
 }
-.saga-site-footer-support-copy {
-  max-width: 290px;
-  margin: 0 0 5px !important;
-  color: var(--saga-footer-muted);
-  font-size: .68rem;
-  line-height: 1.45;
-}
-.saga-site-footer-support-link,
+.saga-site-footer-column > a,
 .saga-site-footer-policy-links a {
   color: var(--saga-footer-link);
   font-size: .68rem;
@@ -64,9 +57,9 @@
   text-decoration: none;
   text-underline-offset: 3px;
 }
-.saga-site-footer-support-link:hover,
+.saga-site-footer-column > a:hover,
 .saga-site-footer-policy-links a:hover,
-.saga-site-footer-support-link:focus-visible,
+.saga-site-footer-column > a:focus-visible,
 .saga-site-footer-policy-links a:focus-visible {
   color: var(--saga-footer-fg);
   text-decoration: underline;

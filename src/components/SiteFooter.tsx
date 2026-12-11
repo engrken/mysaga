@@ -23,12 +23,7 @@ export default function SiteFooter() {
 
           <nav className="saga-site-footer-column" aria-label="SAGA Portal support">
             <h3 className="saga-site-footer-column-title">SAGA PORTAL SUPPORT</h3>
-            <p className="saga-site-footer-support-copy">
-              Help &amp; guides for all users, including onboarding guides.
-            </p>
-            <Link className="saga-site-footer-support-link" href="/support">
-              Visit the Support Center
-            </Link>
+            <Link href="/support">Help &amp; guides for all users, including onboarding guides</Link>
           </nav>
 
           <nav className="saga-site-footer-column" aria-label="Policies and release information">
