@@ -566,9 +566,10 @@ model ClassActivity {
   status       ClassActivityStatus @default(DRAFT)
   maxScore     Float
   itemWeight   Float?
-  gradingMode  String              @default("POINTS")
-  rubric       Json?
-  practice     Boolean             @default(false)
+  gradingMode    String              @default("POINTS")
+  rubric         Json?
+  rubricLockedAt DateTime?
+  practice       Boolean             @default(false)
   questions    Json
   topic        String?
   materialUrl  String?
