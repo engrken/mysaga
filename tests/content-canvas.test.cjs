@@ -174,7 +174,7 @@ test("Privacy Notice, Terms, and R2 documentation disclose private Content Canva
   const terms = read("src/app/terms/page.tsx");
   const r2 = read("docs/cloudflare-r2-setup.md");
   assert.match(privacy, /SAGA_PRIVACY_NOTICE_VERSION/);
-  assert.match(privacyVersion, /SAGA_PRIVACY_NOTICE_VERSION = "2\.14"/);
+  assert.match(privacyVersion, /SAGA_PRIVACY_NOTICE_VERSION = "2\.15"/);
   assert.match(privacy, /JPEG, PNG, WebP, and GIF/);
   assert.match(privacy, /up to 5 MB per image/);
   assert.match(privacy, /not public R2 objects/);
