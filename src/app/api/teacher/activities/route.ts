@@ -253,7 +253,7 @@ export async function GET(request: Request) {
       ...(!submissionId && cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
       select: { id: true, text: true, driveUrl: true, files: true, storageProvider: true, fileUrl: true,
         fileName: true, fileSize: true, mimeType: true, points: true, feedback: true,
-        submittedAt: true, gradedAt: true,
+        offline: true, submittedAt: true, gradedAt: true,
         rubricEvaluations: { orderBy: { gradedAt: "desc" }, take: 1,
           select: { rubricSnapshot: true, criteria: true, totalPoints: true, maximumPoints: true, feedback: true, gradedAt: true } },
         attachments: { select: { id: true, storageProvider: true, fileUrl: true,
