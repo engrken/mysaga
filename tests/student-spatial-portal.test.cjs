@@ -291,3 +291,16 @@ test("Practice Demo bottom-sheet selectors target shared global components in CS
   assert.match(demoCss, /:global\(\.student-floating-window-body\)/);
   assert.match(demoCss, /@supports not \(height:100dvh\)/);
 });
+
+test("student Learning Hub is discoverable from the dashboard and primary menu without adding a mobile bottom-bar item", () => {
+  const portal = read("src/components/Portal.tsx");
+  const dashboard = read("src/components/student-portal/OverviewDashboard.tsx");
+  const navigation = read("src/components/MobileBottomNavigation.tsx");
+  const css = read("src/app/globals.css");
+  assert.match(portal, /!teacher && <a className="portal-top-link student-learning-hub-nav-link" href="\\/learn">[\\s\\S]*?Learning Hub/);
+  assert.match(dashboard, /student-learning-hub-shortcut" href="\\/learn"/);
+  assert.match(dashboard, /Explore the SAGA Learning Hub/);
+  assert.match(css, /student-learning-hub-shortcut:focus-visible/);
+  assert.match(css, /data-student-glass-theme="dark-glass"[\\s\\S]*?student-learning-hub-shortcut/);
+  assert.doesNotMatch(navigation, /learning-hub|Learning Hub/);
+});
