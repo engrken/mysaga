@@ -9,8 +9,19 @@ export function generateStaticParams() {
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const article = getLearningArticle(slug);
-  if (!article) return { title: "Guide not found | SAGA Learning Hub" };
-  return { title: article.title + " | SAGA Learning Hub", description: article.excerpt };
+  if (!article) return { title: "Guide not found | SAGA Learning Hub", robots: { index: false, follow: false } };
+  return {
+    title: article.title + " | SAGA Learning Hub",
+    description: article.excerpt,
+    alternates: { canonical: "/learn/" + article.slug },
+    openGraph: {
+      title: article.title,
+      description: article.excerpt,
+      url: "/learn/" + article.slug,
+      siteName: "SAGA Portal",
+      type: "article"
+    }
+  };
 }
 
 function AdReservation({ label }: { label: string }) {
