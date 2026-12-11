@@ -34,7 +34,7 @@ export default async function LearningArticlePage({ params }: { params: Promise<
   if (!article) notFound();
   return (
     <main className="learning-hub learning-article-page">
-      <header className="learning-nav"><Link href="/learn" className="learning-brand"><span>S</span><b>SAGA <small>LEARNING HUB</small></b></Link><nav aria-label="Learning Hub navigation"><Link href="/learn">All guides</Link><Link href="/">SAGA Portal</Link></nav></header>
+      <header className="learning-nav"><Link href="/learn" className="learning-brand"><span>S</span><b>SAGA <small>LEARNING HUB</small></b></Link><nav aria-label="Learning Hub navigation"><Link href="/learn">All guides</Link><Link href="/about">About</Link><Link href="/contact">Contact</Link><Link href="/">SAGA Portal</Link></nav></header>
       <div className="learning-container">
         <div className="learning-breadcrumb"><Link href="/learn">Learning Hub</Link><span>/</span><span>{article.category}</span></div>
         <div className="learning-article-layout">
@@ -50,7 +50,7 @@ export default async function LearningArticlePage({ params }: { params: Promise<
           <aside className="learning-article-sidebar"><div className="learning-sidebar-card"><span className="learning-eyebrow">KEEP EXPLORING</span><h3>Build your engineering instincts.</h3><p>Explore more explainers and practical guides across five ECE-friendly topics.</p><Link href="/learn">Browse all topics →</Link></div><AdReservation label="Reserved advertising placement in article sidebar"/><div className="learning-sidebar-related"><span className="learning-eyebrow">MORE TO READ</span>{learningArticles.filter(item=>item.slug!==article.slug).slice(0,4).map(item=><Link href={"/learn/"+item.slug} key={item.slug}>{item.title}<small>{item.readTime}</small></Link>)}</div></aside>
         </div>
       </div>
-      <footer className="learning-footer"><Link href="/learn">SAGA Learning Hub</Link><span>Learn it. Build it. Share it.</span><Link href="/privacy">Privacy Notice</Link></footer>
+      <footer className="learning-footer"><Link href="/learn">SAGA Learning Hub</Link><span>Learn it. Build it. Share it.</span><span><Link href="/about">About</Link> · <Link href="/contact">Contact</Link> · <Link href="/privacy">Privacy Notice</Link> · <Link href="/terms">Terms</Link></span></footer>
     </main>
   );
 }
