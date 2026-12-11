@@ -69,7 +69,8 @@ test("embedded Class Chats is send-only and directs reading/replies to Google Ch
 test("Class Chats does not poll linked Spaces for message events or previews", () => {
   const inbox = read("src/components/GoogleChatClassInbox.tsx");
   const liveRoute = "src/app/api/class-chats/live-updates/route.ts";
-  assert.match(inbox, /new URLSearchParams\(\{ academicYear, term \}\)/);\n  assert.match(inbox, /fetch\("\/api\/class-chats\?" \+ query\.toString\(\)/);
+  assert.match(inbox, /new URLSearchParams\(\{ academicYear, term \}\)/);
+  assert.match(inbox, /fetch\("\/api\/class-chats\?" \+ query\.toString\(\)/);
   assert.match(inbox, /<GoogleChatMessages/);
   assert.match(inbox, /Open Google Chat to read conversations/);
   assert.doesNotMatch(inbox, /live-updates|synchronizeUnselectedSpaces|setInterval|lastMessagePreview|unreadCount/);
