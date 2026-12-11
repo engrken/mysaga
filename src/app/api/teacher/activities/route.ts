@@ -4,7 +4,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { Prisma } from "@/generated/prisma/client";
 import {
-  activityRubricSchema, createActivityRubricEvaluation, validateActivityRubric
+  activityRubricSchema, createActivityRubricEvaluation, stableActivityRubricString, validateActivityRubric
 } from "@/lib/activity-rubric";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -434,8 +434,11 @@ export async function POST(request: Request) {
         ? rubricValidation.maximumPoints : input.maxScore;
       if (activity && input.kind === "ASSIGNMENT" && (
         (activity.gradingMode ?? "POINTS") !== gradingMode ||
-        JSON.stringify(activity.rubric ?? null) !== JSON.stringify(rubric)
+        stableActivityRubricString(activity.rubric ?? null) !== stableActivityRubricString(rubric)
       )) {
+        if (activity.rubricLockedAt) {
+          return error("This rubric was already published and is locked. Create a new assignment to use different criteria or performance levels.", 409);
+        }
         const [submissionCount, recordedScoreCount] = await Promise.all([
           tx.activitySubmission.count({ where: { activityId: activity.id } }),
           activity.assessmentId ? tx.score.count({ where: { assessmentId: activity.assessmentId } }) : Promise.resolve(0)
@@ -645,7 +648,11 @@ export async function POST(request: Request) {
         }
       }
       await tx.classActivity.update({ where: { id: activity.id },
-        data: { status: "OPEN", openedAt: now, publishAt, assessmentId } });
+        data: {
+          status: "OPEN", openedAt: now, publishAt, assessmentId,
+          ...(activity.kind === "ASSIGNMENT" && activity.gradingMode === "RUBRIC"
+            ? { rubricLockedAt: activity.rubricLockedAt ?? now } : {})
+        } });
       await tx.auditEvent.create({ data: { actorId: teacher.id, entity: "activity", entityId: activity.id,
         action: publishAt ? "scheduled class activity publication" : "published class activity" } });
       return reply({ ok: true, assessmentId, publishAt });
