@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type ChangeEvent, type ClipboardEvent, type DragEvent, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import FeedbackDialog from "./FeedbackDialog";
 import { DemoClassChatsHub } from "./DemoClassChats";
 import {
@@ -583,10 +584,10 @@ function LearningEditor({ form, setForm, onSubmit, onCancel, onPaste, onDrop, im
       {hasScore && <><label>Perfect score<input className="form-control" type="number" min="1" value={form.perfectScore} onChange={event => setForm(current => ({ ...current, perfectScore: Number(event.target.value) }))}/></label><label>Record Scores category<select className="form-select" value={form.categoryId} onChange={event => setForm(current => ({ ...current, categoryId: event.target.value }))}><option value="quiz-assignment">Quizzes + Assignments</option><option value="midterm">Midterm</option><option value="final">Final</option><option value="lab-exam">Laboratory Exam</option><option value="lab-exercise">Laboratory Exercise</option></select></label></>}
     </div>
     <label className="d-block mt-3">Content Canvas<textarea className="form-control" rows={7} value={form.content} onChange={event => setForm(current => ({ ...current, content: event.target.value }))} onPaste={onPaste} placeholder="Write instructions. Paste an image here to preview it locally."/></label>
-    <div className={styles.simDropZone} onDragOver={event => event.preventDefault()} onDrop={onDrop}>
+    <div className={styles.simDropZone} role="region" aria-label="Content Canvas image drop area" onDragOver={event => event.preventDefault()} onDrop={onDrop}>
       <strong>Content Canvas image area</strong><p>Paste an image into the editor above or drag an image here. The simulator creates a browser-only preview.</p>
       <label className={styles.outlineButton}>Choose local images<input hidden type="file" accept="image/*" multiple onChange={event => addImages(Array.from(event.target.files ?? []))}/></label>
-      {images.length > 0 && <div className={styles.simImageGrid}>{images.map(item => <figure key={item.url}><img src={item.url} alt={item.name}/><figcaption>{item.name} · {formatSize(item.size)}</figcaption></figure>)}</div>}
+      {images.length > 0 && <div className={styles.simImageGrid}>{images.map(item => <figure key={item.url}><Image src={item.url} alt={item.name} width={320} height={200} unoptimized/><figcaption>{item.name} · {formatSize(item.size)}</figcaption></figure>)}</div>}
     </div>
     <div className={styles.simFormGrid}><label>PDF / DOCX attachment preview<input className="form-control" type="file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onChange={onDocumentSelected}/></label></div>
     {documentPreview && <div className={styles.simDocumentPreview}><div><strong>{documentPreview.name}</strong><small>{documentPreview.type} · {formatSize(documentPreview.size)} · browser only</small></div>{documentPreview.url ? <iframe title={"Local preview of " + documentPreview.name} src={documentPreview.url}/> : <p>DOCX preview placeholder. This simulator does not upload or convert the selected file; the authentic read-only demo uses the current Production viewer.</p>}</div>}
