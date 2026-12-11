@@ -2,6 +2,10 @@ import { randomUUID } from "node:crypto";
 import { DeleteObjectCommand, HeadObjectCommand } from "@aws-sdk/client-s3";
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { Prisma } from "@/generated/prisma/client";
+import {
+  activityRubricSchema, createActivityRubricEvaluation, validateActivityRubric
+} from "@/lib/activity-rubric";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { activityTopicSchema, activityHeaders, questionSchema, quizSnapshotSchema, lessonPagesSchema, sanitizeLessonHtml, gradeQuizAnswers, QuizAnswer } from "@/lib/class-activities";
@@ -46,6 +50,8 @@ const inputSchema = z.discriminatedUnion("action", [
     ),
     practice: z.boolean(), categoryId: id.nullable(), dueAt: z.iso.datetime({ offset: true }).nullable(),
     maxScore: z.number().min(0).max(100000),
+    gradingMode: z.enum(["POINTS", "RUBRIC"]).optional().default("POINTS"),
+    rubric: activityRubricSchema.nullable().optional(),
     itemWeight: z.number().positive().max(100).nullable(),
     questionIds: z.array(id).max(50),
     inlineQuestions: z.array(questionSchema).max(50).default([]),
@@ -69,8 +75,14 @@ const inputSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("unpublish"), subjectId: id, activityId: id }),
   z.object({ action: z.literal("grade"), subjectId: id, activityId: id, submissionId: id,
     points: z.number().min(0).max(100000), feedback: z.string().trim().max(4000) }),
+  z.object({ action: z.literal("grade-rubric"), subjectId: id, activityId: id, submissionId: id,
+    criterionScores: z.array(z.object({ criterionId: id, levelId: id, comment: z.string().max(1000).default("") })).min(1).max(20),
+    feedback: z.string().trim().max(4000) }),
   z.object({ action: z.literal("offline-grade"), subjectId: id, activityId: id, enrollmentId: id,
     points: z.number().min(0).max(100000), feedback: z.string().trim().max(4000) }),
+  z.object({ action: z.literal("offline-grade-rubric"), subjectId: id, activityId: id, enrollmentId: id,
+    criterionScores: z.array(z.object({ criterionId: id, levelId: id, comment: z.string().max(1000).default("") })).min(1).max(20),
+    feedback: z.string().trim().max(4000) }),
   z.object({ action: z.literal("grade-quiz"), subjectId: id, activityId: id, attemptId: id,
     questionPoints: z.record(z.string().max(128), z.number().min(0).max(100000)),
     feedback: z.string().trim().max(4000) })
@@ -106,6 +118,7 @@ function serializeClassActivityAttachment(file: {
 const activityFields = {
   id: true, title: true, kind: true, instructions: true, topic: true, categoryId: true, assessmentId: true,
   status: true, questions: true, materialUrl: true, publishAt: true, availableAt: true, practice: true, maxScore: true, itemWeight: true, dueAt: true,
+  gradingMode: true, rubric: true,
   timeLimitMinutes: true, attemptsAllowed: true, gradingMethod: true, releaseGrade: true, releaseAnswers: true, lessonPages: true,
   attachments: { select: { id: true, storageProvider: true, fileKey: true, fileUrl: true, driveFileId: true, fileName: true, fileSize: true, mimeType: true, createdAt: true } },
   _count: { select: { submissions: true, quizAttempts: true } }
@@ -241,6 +254,8 @@ export async function GET(request: Request) {
       select: { id: true, text: true, driveUrl: true, files: true, storageProvider: true, fileUrl: true,
         fileName: true, fileSize: true, mimeType: true, points: true, feedback: true,
         submittedAt: true, gradedAt: true,
+        rubricEvaluations: { orderBy: { gradedAt: "desc" }, take: 1,
+          select: { rubricSnapshot: true, criteria: true, totalPoints: true, maximumPoints: true, feedback: true, gradedAt: true } },
         attachments: { select: { id: true, storageProvider: true, fileUrl: true,
           fileName: true, fileSize: true, mimeType: true, createdAt: true } },
         enrollment: { select: { id: true, studentName: true, studentNumber: true } } }
@@ -254,6 +269,8 @@ export async function GET(request: Request) {
     ]);
     return reply({ submissions: rows.slice(0, 30).map(row => ({
       ...row,
+      rubricEvaluation: row.rubricEvaluations[0] ?? null,
+      rubricEvaluations: undefined,
       fileUrl: row.storageProvider === "CLOUDFLARE_R2" ? null : row.fileUrl,
       attachments: row.attachments.map(file => ({ ...file,
         fileUrl: file.storageProvider === "CLOUDFLARE_R2" ? null : file.fileUrl,
@@ -406,6 +423,27 @@ export async function POST(request: Request) {
       if (activity?.status === "CLOSED") return error("Submissions were closed by the teacher. Closed learning items cannot be edited.", 409);
       if (activity && activity.kind !== input.kind) return error("The learning-item type cannot be changed after the item is created.", 409);
       const practice = input.kind === "RESOURCE" || input.kind === "LESSON" || input.practice;
+      const gradingMode = input.kind === "ASSIGNMENT" ? input.gradingMode : "POINTS";
+      const rubricValidation = gradingMode === "RUBRIC" ? validateActivityRubric(input.rubric) : null;
+      if (gradingMode === "RUBRIC" && (!rubricValidation || !rubricValidation.valid)) {
+        return error(rubricValidation && !rubricValidation.valid
+          ? rubricValidation.message : "Configure at least one valid rubric before saving this assignment.");
+      }
+      const rubric = rubricValidation?.valid ? rubricValidation.rubric : null;
+      const maxScore = gradingMode === "RUBRIC" && rubricValidation?.valid
+        ? rubricValidation.maximumPoints : input.maxScore;
+      if (activity && input.kind === "ASSIGNMENT" && (
+        (activity.gradingMode ?? "POINTS") !== gradingMode ||
+        JSON.stringify(activity.rubric ?? null) !== JSON.stringify(rubric)
+      )) {
+        const [submissionCount, recordedScoreCount] = await Promise.all([
+          tx.activitySubmission.count({ where: { activityId: activity.id } }),
+          activity.assessmentId ? tx.score.count({ where: { assessmentId: activity.assessmentId } }) : Promise.resolve(0)
+        ]);
+        if (submissionCount > 0 || recordedScoreCount > 0) {
+          return error("This rubric is locked because student work or gradebook marks already exist. Create a new assignment to change its criteria or performance levels.", 409);
+        }
+      }
       if (activity?.assessmentId && activity.practice !== practice) {
         return error("Practice status cannot be changed on an existing Record Scores item. Create a new learning item instead.", 409);
       }
@@ -440,7 +478,7 @@ export async function POST(request: Request) {
         const lessonError = validateLessonDraft(input.title, lessonPages?.map(page => page.content).join(" ") ?? "");
         if (lessonError) return error(lessonError);
       }
-      if (input.kind === "ASSIGNMENT" && input.maxScore <= 0) {
+      if (input.kind === "ASSIGNMENT" && maxScore <= 0) {
         return error("Assignments must have positive maximum points.");
       }
       if (!practice && input.categoryId && !await tx.gradeCategory.findFirst({
@@ -482,7 +520,7 @@ export async function POST(request: Request) {
           data: {
             categoryId: linkedCategory.id,
             title: input.title,
-            maxScore: input.kind === "QUIZ" ? snapshot.reduce((sum, question) => sum + question.points, 0) : input.maxScore,
+            maxScore: input.kind === "QUIZ" ? snapshot.reduce((sum, question) => sum + question.points, 0) : maxScore,
             weight: input.itemWeight ?? null,
             dueDate: ["RESOURCE", "LESSON"].includes(input.kind) ? null : dueAt
           }
@@ -497,7 +535,9 @@ export async function POST(request: Request) {
         materialUrl: input.kind !== "QUIZ" ? input.materialUrl || null : null,
         itemWeight: !practice && input.categoryId ? input.itemWeight : null,
         maxScore: input.kind === "QUIZ" ? snapshot.reduce((sum, question) => sum + question.points, 0)
-          : ["RESOURCE", "LESSON"].includes(input.kind) ? 0 : input.maxScore,
+          : ["RESOURCE", "LESSON"].includes(input.kind) ? 0 : maxScore,
+        gradingMode,
+        rubric: rubric ? rubric as Prisma.InputJsonValue : Prisma.DbNull,
         questions: snapshot, lessonPages: lessonPages?.map(page => ({ ...page, content: sanitizeLessonHtml(page.content) })) ?? undefined,
         timeLimitMinutes: input.kind === "QUIZ" ? input.timeLimitMinutes ?? null : null,
         attemptsAllowed: input.kind === "QUIZ" ? input.attemptsAllowed ?? 1 : 1,
@@ -558,6 +598,13 @@ export async function POST(request: Request) {
       const publishAt = input.publishAt ? new Date(input.publishAt) : null;
       if (publishAt && publishAt <= now) return error("Choose a future publication time or publish now.");
       if (activity.dueAt && activity.dueAt <= (publishAt ?? now)) return error("Publication must be scheduled before the activity deadline.");
+      if (activity.kind === "ASSIGNMENT" && activity.gradingMode === "RUBRIC") {
+        const rubricCheck = validateActivityRubric(activity.rubric, true);
+        if (!rubricCheck.valid) return error(rubricCheck.message, 409);
+        if (Math.abs(rubricCheck.maximumPoints - activity.maxScore) > 0.000001) {
+          return error("The assignment maximum score does not match the published rubric total. Save the rubric again before publishing.", 409);
+        }
+      }
       if (activity.kind === "QUIZ") {
         const questions = quizSnapshotSchema.parse(activity.questions);
         if (!validateActivityTotalPoints("QUIZ", questions).valid) {
@@ -605,6 +652,7 @@ export async function POST(request: Request) {
     }
     if (input.action === "offline-grade" && activity) {
       if (activity.kind !== "ASSIGNMENT" || activity.status === "DRAFT") return error("This assignment cannot receive an offline grade.");
+      if (activity.gradingMode === "RUBRIC") return error("Use rubric grading for this assignment.", 409);
       if (input.points > activity.maxScore) return error("Score exceeds the maximum points.");
       const enrollment = await tx.enrollment.findFirst({ where: { id: input.enrollmentId, subjectId: input.subjectId }, select: { id: true } });
       if (!enrollment) return error("Student is not enrolled in this class.", 404);
@@ -661,6 +709,7 @@ export async function POST(request: Request) {
     }
     if (input.action === "grade" && activity) {
       if (activity.kind !== "ASSIGNMENT" || activity.status === "DRAFT") return error("This activity cannot be graded here.");
+      if (activity.gradingMode === "RUBRIC") return error("Use rubric grading for this assignment.", 409);
       if (input.points > activity.maxScore) return error("Score exceeds the maximum points.");
       const submission = await tx.activitySubmission.findFirst({
         where: { id: input.submissionId, activityId: activity.id, enrollment: { subjectId: input.subjectId } },
@@ -678,6 +727,102 @@ export async function POST(request: Request) {
       await tx.auditEvent.create({ data: { actorId: teacher.id, entity: "activity-submission", entityId: submission.id,
         action: `graded assignment: ${submission.points ?? "ungraded"} → ${input.points}` } });
       return reply({ ok: true });
+    }
+    if (input.action === "grade-rubric" && activity) {
+      if (activity.kind !== "ASSIGNMENT" || activity.status === "DRAFT" || activity.gradingMode !== "RUBRIC") {
+        return error("This assignment is not configured for rubric grading.", 409);
+      }
+      const rubricCheck = validateActivityRubric(activity.rubric, true);
+      if (!rubricCheck.valid) return error(rubricCheck.message, 409);
+      if (Math.abs(rubricCheck.maximumPoints - activity.maxScore) > 0.000001) {
+        return error("The rubric total no longer matches this assignment's gradebook maximum.", 409);
+      }
+      const submission = await tx.activitySubmission.findFirst({
+        where: { id: input.submissionId, activityId: activity.id, enrollment: { subjectId: input.subjectId } },
+        select: { id: true, enrollmentId: true, points: true }
+      });
+      if (!submission) return error("Submission not found.", 404);
+      let evaluation;
+      try {
+        evaluation = createActivityRubricEvaluation(
+          rubricCheck.rubric, input.criterionScores, input.feedback, new Date().toISOString()
+        );
+      } catch (cause) {
+        return error(cause instanceof Error ? cause.message : "The rubric evaluation is incomplete.", 422);
+      }
+      const gradedAt = new Date(evaluation.gradedAt);
+      await tx.activitySubmission.update({ where: { id: submission.id },
+        data: { points: evaluation.totalPoints, feedback: evaluation.feedback, gradedAt } });
+      await tx.activityRubricEvaluation.create({ data: {
+        submissionId: submission.id,
+        rubricSnapshot: evaluation.rubricSnapshot as Prisma.InputJsonValue,
+        criteria: evaluation.criteria as Prisma.InputJsonValue,
+        totalPoints: evaluation.totalPoints,
+        maximumPoints: evaluation.maximumPoints,
+        feedback: evaluation.feedback
+      } });
+      if (activity.assessmentId) {
+        const cell = { enrollmentId: submission.enrollmentId, assessmentId: activity.assessmentId };
+        await tx.score.upsert({ where: { enrollmentId_assessmentId: cell },
+          create: { ...cell, points: evaluation.totalPoints },
+          update: { points: evaluation.totalPoints, remark: null } });
+      }
+      await tx.auditEvent.create({ data: {
+        actorId: teacher.id, entity: "activity-submission", entityId: submission.id,
+        action: `graded assignment with rubric: ${submission.points ?? "ungraded"} → ${evaluation.totalPoints}`
+      } });
+      return reply({ ok: true, points: evaluation.totalPoints, maximumPoints: evaluation.maximumPoints });
+    }
+    if (input.action === "offline-grade-rubric" && activity) {
+      if (activity.kind !== "ASSIGNMENT" || activity.status === "DRAFT" || activity.gradingMode !== "RUBRIC") {
+        return error("This assignment is not available for offline rubric grading.", 409);
+      }
+      const rubricCheck = validateActivityRubric(activity.rubric, true);
+      if (!rubricCheck.valid) return error(rubricCheck.message, 409);
+      if (Math.abs(rubricCheck.maximumPoints - activity.maxScore) > 0.000001) {
+        return error("The rubric total no longer matches this assignment's gradebook maximum.", 409);
+      }
+      const enrollment = await tx.enrollment.findFirst({
+        where: { id: input.enrollmentId, subjectId: input.subjectId }, select: { id: true }
+      });
+      if (!enrollment) return error("Student is not enrolled in this class.", 404);
+      const existing = await tx.activitySubmission.findUnique({
+        where: { activityId_enrollmentId: { activityId: activity.id, enrollmentId: enrollment.id } },
+        select: { id: true }
+      });
+      if (existing) return error("A submission or offline grade is already recorded for this student.", 409);
+      let evaluation;
+      try {
+        evaluation = createActivityRubricEvaluation(
+          rubricCheck.rubric, input.criterionScores, input.feedback, new Date().toISOString()
+        );
+      } catch (cause) {
+        return error(cause instanceof Error ? cause.message : "The rubric evaluation is incomplete.", 422);
+      }
+      const gradedAt = new Date(evaluation.gradedAt);
+      const submission = await tx.activitySubmission.create({ data: {
+        activityId: activity.id, enrollmentId: enrollment.id, offline: true,
+        points: evaluation.totalPoints, feedback: evaluation.feedback, gradedAt, submittedAt: gradedAt
+      }, select: { id: true } });
+      await tx.activityRubricEvaluation.create({ data: {
+        submissionId: submission.id,
+        rubricSnapshot: evaluation.rubricSnapshot as Prisma.InputJsonValue,
+        criteria: evaluation.criteria as Prisma.InputJsonValue,
+        totalPoints: evaluation.totalPoints,
+        maximumPoints: evaluation.maximumPoints,
+        feedback: evaluation.feedback
+      } });
+      if (activity.assessmentId) {
+        const cell = { enrollmentId: enrollment.id, assessmentId: activity.assessmentId };
+        await tx.score.upsert({ where: { enrollmentId_assessmentId: cell },
+          create: { ...cell, points: evaluation.totalPoints },
+          update: { points: evaluation.totalPoints, remark: null } });
+      }
+      await tx.auditEvent.create({ data: {
+        actorId: teacher.id, entity: "activity-submission", entityId: submission.id,
+        action: "recorded offline assignment grade with rubric"
+      } });
+      return reply({ ok: true, submissionId: submission.id, points: evaluation.totalPoints }, 201);
     }
     return error("Unsupported activity change.");
   });
