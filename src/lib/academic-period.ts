@@ -27,8 +27,8 @@ export function isSameAcademicPeriod(subject: AcademicPeriodSubject, academicYea
  */
 export function academicPeriodPrismaFilter(academicYear: string, term: string) {
   const rawYear = academicYear.trim();
-  const normalizedYear = rawYear.replace(/[–—−]/g, "-").replace(/\\s+/g, "");
-  const yearMatch = normalizedYear.match(/^(\\d{4})-(\\d{4})$/);
+  const normalizedYear = rawYear.replace(/[–—−]/g, "-").replace(/\s+/g, "");
+  const yearMatch = normalizedYear.match(/^(\d{4})-(\d{4})$/);
   const yearValues = new Set([rawYear, normalizedYear]);
 
   if (yearMatch) {
@@ -40,15 +40,15 @@ export function academicPeriodPrismaFilter(academicYear: string, term: string) {
     }
   }
 
-  const normalizedTerm = term.trim().replace(/\\s+/g, " ");
+  const normalizedTerm = term.trim().replace(/\s+/g, " ");
   const termValues = new Set([normalizedTerm]);
   const aliases: Array<[RegExp, string]> = [
-    [/\\b1st\\b/i, "First"],
-    [/\\bfirst\\b/i, "1st"],
-    [/\\b2nd\\b/i, "Second"],
-    [/\\bsecond\\b/i, "2nd"],
-    [/\\b3rd\\b/i, "Third"],
-    [/\\bthird\\b/i, "3rd"]
+    [/\b1st\b/i, "First"],
+    [/\bfirst\b/i, "1st"],
+    [/\b2nd\b/i, "Second"],
+    [/\bsecond\b/i, "2nd"],
+    [/\b3rd\b/i, "Third"],
+    [/\bthird\b/i, "3rd"]
   ];
 
   for (const [pattern, replacement] of aliases) {
