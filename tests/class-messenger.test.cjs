@@ -48,7 +48,10 @@ test("current Class Chats uses a two-column Google Space inbox with teacher-only
   assert.doesNotMatch(hub, /SAGA Messages|class-chat-source-tabs/);
   assert.match(inbox, /class-chats-messenger google-chat-only-inbox/);
   assert.match(inbox, /class-chat-sidebar/);
-  assert.match(inbox, /Search classes/);\n  assert.match(inbox, /new URLSearchParams\\(\\{ academicYear, term \\}\\)/);\n  assert.doesNotMatch(inbox, /isSameAcademicPeriod/);\n  assert.match(inbox, /rosterCount} enrolled/);
+  assert.match(inbox, /Search classes/);
+  assert.match(inbox, /new URLSearchParams\(\{ academicYear, term \}\)/);
+  assert.doesNotMatch(inbox, /isSameAcademicPeriod/);
+  assert.match(inbox, /rosterCount} enrolled/);
   assert.match(inbox, /<GoogleChatMessages/);
   assert.match(inbox, /role === "TEACHER" && spaceToolsOpen/);
   assert.doesNotMatch(inbox, /live-updates|synchronizeUnselectedSpaces|setInterval/);
@@ -87,10 +90,10 @@ test("Privacy Notice and Terms document the exact send-only Class Chats feature"
 
 test("Class Chats API scopes both teacher and student queries to the selected academic period", () => {
   const route = read("src/app/api/class-chats/route.ts");
-  assert.match(route, /searchParams\\.get\\("academicYear"\\)/);
-  assert.match(route, /searchParams\\.get\\("term"\\)/);
+  assert.match(route, /searchParams\.get\("academicYear"\)/);
+  assert.match(route, /searchParams\.get\("term"\)/);
   assert.match(route, /academicPeriodPrismaFilter/);
-  assert.match(route, /teacherId: user\\.id, \.\.\.periodFilter/);
-  assert.match(route, /schoolId: user\\.schoolId,\\s*\.\.\.periodFilter/);
+  assert.match(route, /teacherId: user\.id, \.\.\.periodFilter/);
+  assert.match(route, /schoolId: user\.schoolId,\s*\.\.\.periodFilter/);
   assert.match(route, /status: 400/);
 });
