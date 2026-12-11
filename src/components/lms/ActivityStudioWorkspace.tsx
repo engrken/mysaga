@@ -279,23 +279,21 @@ export function ActivityStudioWorkspace({
                     value={draft.itemWeight} onChange={event => onChange({ itemWeight: event.target.value })} disabled={saving || disabled} />
                 </label>
               </>}
-              {draft.gradingMode === "RUBRIC" ? <>
-                <RubricBuilder rubric={draft.rubric} disabled={saving || disabled}
-                  onChange={rubric => onChange({ rubric })} />
-                <div className="rounded bg-body-tertiary p-3">
-                  <div className="d-flex justify-content-between align-items-center gap-2">
-                    <strong>Rubric maximum score</strong>
-                    <span className="fs-5 fw-bold">{rubricMaximumPoints(draft.rubric).toLocaleString()} points</span>
-                  </div>
-                  <small className="text-secondary">The gradebook assessment maximum is calculated from the highest performance level in each criterion.</small>
+              {draft.gradingMode === "RUBRIC" ? <div className="rounded bg-body-tertiary p-3">
+                <div className="d-flex justify-content-between align-items-center gap-2">
+                  <strong>Rubric maximum score</strong>
+                  <span className="fs-5 fw-bold">{rubricMaximumPoints(draft.rubric).toLocaleString()} points</span>
                 </div>
-              </> : <label className="form-label small fw-semibold">Maximum points
+                <small className="text-secondary">The gradebook maximum is calculated from the highest performance level in each criterion. Configure the rubric below.</small>
+              </div> : <label className="form-label small fw-semibold">Maximum points
                 <input type="number" className="form-control" min="0.01" max="100000" step="0.01"
                   value={draft.maxScore} onChange={event => onChange({ maxScore: event.target.value })} disabled={saving || disabled} />
               </label>}
             </>}
           </aside>
         </div>
+        {isAssignment && draft.gradingMode === "RUBRIC" && <RubricBuilder rubric={draft.rubric}
+          disabled={saving || disabled} onChange={rubric => onChange({ rubric })} />}
       </div>
       <FeedbackDialog open={Boolean(dialog)} variant={dialog?.variant ?? "error"}
         title={dialog?.title ?? ""} message={dialog?.message ?? ""} onClose={() => setDialog(null)} />
