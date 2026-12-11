@@ -452,12 +452,15 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
             SAGA from authorized class metadata and aggregate counts.
           </li>
           <li>
-            <strong>Advertising providers:</strong> SAGA does not currently load
-            Google AdSense advertising code or serve Google-served ads on its public
-            website or authenticated application. A publisher-verification identifier
-            may remain in public page metadata, but it does not load advertising code
-            or cause an ad request. If SAGA later considers advertising on a qualifying
-            public content property, this notice will be updated before activation.
+            <strong>Advertising providers:</strong> The public SAGA Learning Hub
+            ( /learn ) contains clearly marked advertising-reservation areas, but
+            Google AdSense code is not currently loaded and no Google-served ads are
+            being requested or displayed. If advertising is activated on eligible
+            public educational content in the future, this notice, applicable cookie
+            disclosures, consent controls, and the publisher configuration will be
+            reviewed and updated before activation. Advertising will not be placed
+            inside authenticated gradebooks, student records, class communications,
+            or private LMS workspaces.
           </li>
           <li>
             <strong>External file and sponsored destinations:</strong> when a user
