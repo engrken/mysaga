@@ -5561,8 +5561,8 @@ body:has(.portal-layout[data-bs-theme="dark"]) .saga-feedback-secondary:hover{ba
   .google-chat-only-inbox{
     display:block;
     position:relative;
-    height:calc(100dvh - 180px);
-    min-height:500px;
+    height:calc(100dvh - 190px);
+    min-height:420px;
     border-radius:12px;
   }
   .google-chat-only-inbox .class-chat-sidebar,
@@ -5636,8 +5636,25 @@ body:has(.portal-layout[data-bs-theme="dark"]) .saga-feedback-secondary:hover{ba
     flex-basis:25px;
   }
   .google-chat-composer{
-    gap:5px;
-    padding:8px 8px max(8px,env(safe-area-inset-bottom));
+    gap:7px;
+    margin:8px 9px max(9px,env(safe-area-inset-bottom));
+    padding:8px;
+  }
+  .google-chat-composer textarea{
+    min-height:68px;
+    max-height:120px;
+    padding:9px 10px;
+    font-size:.74rem;
+  }
+  .google-chat-composer-actions{
+    align-items:center;
+  }
+  .google-chat-composer-actions span{
+    font-size:.58rem;
+  }
+  .google-chat-composer-actions button{
+    min-height:36px;
+    padding:6px 11px;
   }
   .google-chat-composer-tool{
     width:34px;
