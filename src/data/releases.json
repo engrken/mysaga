@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.46.0-beta.2",
+    "date": "2026-12-11",
+    "kind": "fix",
+    "deploymentBuildId": null,
+    "changes": [
+      "Simplified the global footer to a compact legal-navigation and release-information layout, removing the service tagline, description, and support block."
+    ]
+  },
+  {
     "version": "0.46.0-beta.1",
     "date": "2026-12-11",
     "kind": "feature",

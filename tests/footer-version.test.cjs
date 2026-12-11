@@ -39,11 +39,11 @@ test("global footer uses committed version and deployment build, including priva
   assert.match(footer, /href="\/privacy"/);
   assert.match(footer, /href="\/updates"/);
   assert.match(footer, /All rights reserved/);
-  assert.match(footer, /SAGA PORTAL SUPPORT/);
-  assert.match(footer, /Help &amp; guides for all users, including onboarding guides/);
   assert.match(footer, /href="\/terms"/);
-  assert.match(footer, /saga-site-footer-main/);
+  assert.match(footer, /saga-site-footer-links/);
   assert.match(footer, /saga-site-footer-bottom/);
+  assert.doesNotMatch(footer, /SCHOOL ASSESSMENT, GRADING|An independently operated|SAGA PORTAL SUPPORT|href="\\/support"/);
+  assert.match(footer, /aria-label="SAGA Portal footer"/);
   assert.match(footer, /Engr\. Bulquerin/);
   assert.match(css, /@media print\{[\s\S]*?\.saga-site-footer\{display:none!important\}/);
   assert.doesNotMatch(read("src/components/LandingPage.tsx"), /<footer className="saga-footer">/);
