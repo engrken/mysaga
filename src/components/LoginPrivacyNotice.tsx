@@ -138,7 +138,7 @@ export default function LoginPrivacyNotice({ schoolId }: LoginPrivacyNoticeProps
               enrollments, provide class and learning features, record academic
               activity, display results, send necessary account messages, and protect
               the service. The participating school normally determines the purposes
-              and handling instructions for student and academic records. SAGA's
+              and handling instructions for student and academic records. SAGA&apos;s
               operator hosts the platform and handles service, account, and security
               information.
             </p>
@@ -168,7 +168,7 @@ export default function LoginPrivacyNotice({ schoolId }: LoginPrivacyNoticeProps
               Google AdSense script is also loaded by the shared site layout; Google
               may receive the page URL, IP address, browser or device details, and
               cookie or advertising identifiers. Ad personalization depends on
-              Google's settings and your choices. Hosting, database, email, and file
+              Google&apos;s settings and your choices. Hosting, database, email, and file
               providers may process information, and some processing may occur
               outside the Philippines depending on provider configuration.
             </p>
