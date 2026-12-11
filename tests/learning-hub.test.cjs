@@ -48,11 +48,17 @@ test("public Learning Hub metadata, crawler routes, and sitemap are configured",
   const article = read("src/app/learn/[slug]/page.tsx");
   const robots = read("src/app/robots.ts");
   const sitemap = read("src/app/sitemap.ts");
+  const about = read("src/app/about/page.tsx");
+  const contact = read("src/app/contact/page.tsx");
   assert.ok(listing.includes('canonical: "/learn"'));
   assert.ok(article.includes('canonical: "/learn/" + article.slug'));
   assert.ok(robots.includes("sitemap.xml"));
   assert.ok(sitemap.includes("learningArticles"));
   assert.ok(sitemap.includes("https://sagaportal.online"));
+  assert.ok(about.includes("Independent educational resource"));
+  assert.ok(contact.includes("SAGA_PRIVACY_CONTACT_EMAIL"));
+  assert.ok(listing.includes('href="/about"'));
+  assert.ok(listing.includes('href="/contact"'));
 });
 
 test("privacy notice accurately describes the inactive AdSense state", () => {
