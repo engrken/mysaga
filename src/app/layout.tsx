@@ -2,6 +2,7 @@ import "bootstrap/dist/css/bootstrap.min.css";
 import "./globals.css";
 import "./ui-refactor.css";
 import "./public-pages.css";
+import "./learning-hub.css";
 import "./site-footer.css";
 import type { Metadata, Viewport } from "next";
 import SiteFooter from "@/components/SiteFooter";

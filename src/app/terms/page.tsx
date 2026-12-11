@@ -322,13 +322,15 @@ export default async function TermsOfServicePage({ searchParams }: { searchParam
 
         <h2>9. Advertising and sponsored links</h2>
         <p>
-          SAGA does not currently display Google AdSense advertisements on its
-          public website or within the authenticated Portal. Publisher-verification
-          metadata alone does not cause ads to be requested or served. Any future
-          advertising proposal will be evaluated separately under Google's current
-          policies and will not be integrated into the SAGA academic application or
-          placed alongside private student records or communications. The Privacy
-          Notice will be updated before any future advertising is activated.
+          The public SAGA Learning Hub at /learn includes clearly marked
+          advertising-reservation areas, but no AdSense code is currently loaded
+          and no Google-served advertisements are requested or displayed.
+          Publisher-verification metadata alone does not cause ads to be served.
+          Any future advertising activation will be evaluated against Google's
+          current publisher policies and applicable privacy and consent requirements.
+          Advertising will remain outside the authenticated academic application
+          and will not be placed alongside private student records or communications.
+          The Privacy Notice will be updated before ads are activated.
         </p>
         <p>
           Sponsored partner links are identified as sponsored. Clicking a
