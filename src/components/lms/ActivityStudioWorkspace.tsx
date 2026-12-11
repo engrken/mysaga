@@ -29,6 +29,7 @@ export type ActivityStudioDraft = {
   maxScore: string;
   gradingMode: "POINTS" | "RUBRIC";
   rubric: ActivityRubricConfig;
+  rubricLocked: boolean;
 };
 
 export type ActivityStudioProps = {
@@ -252,11 +253,12 @@ export function ActivityStudioWorkspace({
               <label className="form-label small fw-semibold">Grading method
                 <select className="form-select" value={draft.gradingMode}
                   onChange={event => onChange({ gradingMode: event.target.value as "POINTS" | "RUBRIC" })}
-                  disabled={saving || disabled}>
+                  disabled={saving || disabled || draft.rubricLocked}>
                   <option value="POINTS">Points-based</option>
                   <option value="RUBRIC">Rubric-based</option>
                 </select>
                 <small className="text-secondary">Choose how this assignment will be assessed. Points-based grading remains the default.</small>
+                {draft.rubricLocked && <small className="text-warning-emphasis">The rubric structure is locked because this assignment has already been published. Edit the title or instructions without changing the rubric.</small>}
               </label>
               <label className="form-check">
                 <input type="checkbox" className="form-check-input" checked={draft.practice}
@@ -293,7 +295,7 @@ export function ActivityStudioWorkspace({
           </aside>
         </div>
         {isAssignment && draft.gradingMode === "RUBRIC" && <RubricBuilder rubric={draft.rubric}
-          disabled={saving || disabled} onChange={rubric => onChange({ rubric })} />}
+          disabled={saving || disabled || draft.rubricLocked} onChange={rubric => onChange({ rubric })} />}
       </div>
       <FeedbackDialog open={Boolean(dialog)} variant={dialog?.variant ?? "error"}
         title={dialog?.title ?? ""} message={dialog?.message ?? ""} onClose={() => setDialog(null)} />
