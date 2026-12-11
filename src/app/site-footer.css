@@ -2,7 +2,7 @@
 .saga-site-footer {
   flex: none;
   width: 100%;
-  padding: 0 !important;
+  padding-left: 0 !important;
   box-sizing: border-box;
 }
 .saga-site-footer-inner {
