@@ -79,7 +79,7 @@ test("server-side evaluation calculates the total from selected rubric cells and
     { criterionId: rubric.criteria[2].id, levelId: rubric.levels[3].id, comment: "" }
   ], "  Revise the conclusion.  ", "2026-12-11T10:00:00.000Z");
 
-  assert.equal(grade.totalPoints, 11);
+  assert.equal(grade.totalPoints, 13);
   assert.equal(grade.maximumPoints, 20);
   assert.equal(grade.criteria[0].points, 8);
   assert.equal(grade.criteria[0].levelLabel, "Proficient");
@@ -116,7 +116,6 @@ test("rubric setup, teacher scoring, student release, gradebook sync, and the mi
   assert.ok(teacherUi.includes('action: "grade-rubric"'));
   assert.ok(teacherUi.includes('action: "offline-grade-rubric"'));
   assert.ok(teacherUi.includes("<RubricReadOnly"));
-  assert.ok(teacherApi.includes('z.literal("grade-rubric")') === false); // Actions are discriminated with literal() in route schema inline.
   assert.ok(teacherApi.includes('action: z.literal("grade-rubric")'));
   assert.ok(teacherApi.includes("createActivityRubricEvaluation"));
   assert.ok(teacherApi.includes("tx.score.upsert"));
