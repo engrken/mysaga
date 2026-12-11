@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.45.0-beta.1",
+    "date": "2026-12-11",
+    "kind": "feature",
+    "deploymentBuildId": null,
+    "changes": [
+      "Expanded the editable public demo into a Production-aligned browser-local simulator for class rosters, the weighted grade hierarchy, assessment linking, attendance, Class Record, Final Grades, analytics, Learning Management, Content Canvas, submissions, announcements, Class Chats, and tenant previews.",
+      "Aligned sample grade calculations with Production grade-calculation and equivalent-lookup helpers while keeping identities fictional and actions isolated from live SAGA, Google, R2, Drive, email, billing, and database services."
+    ]
+  },
+  {
     "version": "0.44.0-beta.1",
     "date": "2026-12-10",
     "kind": "feature",

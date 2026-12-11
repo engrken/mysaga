@@ -307,3 +307,71 @@
     }
   }
 }
+
+
+/* Production-aligned interactive demo additions */
+.simNavSection{display:block;padding:12px 12px 3px;color:var(--demo-subtle);font-size:9px;font-weight:850;letter-spacing:.13em}
+.simActionRow{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:14px 0}
+.simActionRow h3{font-size:15px;font-weight:800;margin:0}
+.simFilterGroup{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.badgeOutline{display:inline-flex;align-items:center;padding:5px 9px;border:1px solid var(--demo-line);border-radius:20px;background:var(--demo-bg);color:var(--demo-subtle);font-size:10px;font-weight:750}
+.actionButton,.outlineButton,.dangerLink{border-radius:8px;padding:9px 13px;font-size:12px;font-weight:800}
+.actionButton{border:1px solid #2458d3;background:#2458d3;color:#fff}
+.actionButton:hover{background:#1946b0}
+.outlineButton{border:1px solid var(--demo-line);background:var(--demo-surface);color:var(--demo-accent)}
+.dangerLink{border:0;background:transparent;color:#b53b45;padding:7px 4px}
+.simInlineForm{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:12px 0 18px}
+.simInlineForm input{min-width:150px;flex:1}
+.simFormGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px;margin:14px 0}
+.simFormGrid label,.simLabel{display:grid;gap:6px;font-size:12px;font-weight:750;color:var(--demo-subtle)}
+.simItemList{display:grid;gap:12px;margin-top:14px}
+.simLearningCard{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;align-items:center;padding:16px;border:1px solid var(--demo-line);border-radius:12px;background:var(--demo-surface)}
+.simLearningCard h3{font-size:15px;font-weight:800;margin:8px 0 5px;color:var(--demo-ink)}
+.simLearningCard p{margin:0 0 6px;color:var(--demo-subtle);font-size:12px;line-height:1.6}
+.simItemMeta{display:flex;gap:7px;align-items:center;flex-wrap:wrap;color:var(--demo-subtle);font-size:10px}
+.simItemActions{display:flex;gap:7px;align-items:center;justify-content:flex-end;flex-wrap:wrap}
+.simEditor{margin-top:18px;padding:18px;border:1px solid var(--demo-line);border-radius:12px;background:var(--demo-bg)}
+.simDropZone{margin-top:14px;padding:18px;border:1px dashed #8ca6ce;border-radius:12px;background:var(--demo-surface);color:var(--demo-ink)}
+.simDropZone p{font-size:12px;color:var(--demo-subtle);margin:5px 0 12px}
+.simImageGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px;margin-top:14px}
+.simImageGrid figure{min-width:0;margin:0;padding:7px;border:1px solid var(--demo-line);border-radius:9px;background:var(--demo-bg)}
+.simImageGrid img{display:block;width:100%;height:100px;object-fit:cover;border-radius:6px}
+.simImageGrid figcaption{font-size:10px;color:var(--demo-subtle);overflow-wrap:anywhere;margin-top:6px}
+.simDocumentPreview{display:grid;gap:10px;margin-top:12px;padding:12px;border:1px solid var(--demo-line);border-radius:10px;background:var(--demo-surface)}
+.simDocumentPreview strong,.simDocumentPreview small{display:block}
+.simDocumentPreview small{color:var(--demo-subtle);font-size:10px;margin-top:4px}
+.simDocumentPreview iframe{border:1px solid var(--demo-line);border-radius:7px;width:100%;height:360px}
+.simWeightControl{padding:16px;border:1px solid var(--demo-line);border-radius:12px;background:var(--demo-bg);margin-bottom:15px}
+.simWeightControl label{display:flex;justify-content:space-between;gap:12px;font-size:13px}
+.simWeightControl input{width:100%;margin:15px 0}
+.simWeightPair{display:flex;justify-content:space-between;gap:12px;color:var(--demo-subtle);font-size:12px;font-weight:750}
+.simTree{border:1px solid var(--demo-line);border-radius:12px;overflow:hidden}
+.simTreeRow{display:grid;grid-template-columns:minmax(0,1fr) 70px minmax(120px,180px);gap:12px;align-items:center;padding:11px 14px;border-top:1px solid var(--demo-line);font-size:12px}
+.simTreeRow:first-child{border-top:0;font-weight:850;background:var(--demo-bg)}
+.simTreeRow strong{text-align:right}
+.simTreeRow small{color:var(--demo-subtle);font-size:10px;text-align:right}
+.simCardGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:13px}
+.simMiniCard{min-width:0;padding:17px;border:1px solid var(--demo-line);border-radius:12px;background:var(--demo-surface)}
+.simMiniCard h3{font-size:15px;font-weight:800;margin:8px 0}
+.simMiniCard p{font-size:12px;line-height:1.55;color:var(--demo-subtle)}
+.simMiniCard>strong{display:block;font-size:28px;font-weight:850;margin:12px 0 0}
+.simSteps{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:9px}
+.simSteps button{display:grid;gap:6px;text-align:left;padding:12px;border:1px solid var(--demo-line);border-radius:10px;background:var(--demo-bg);color:var(--demo-ink)}
+.simSteps button span{display:grid;place-items:center;width:23px;height:23px;border-radius:50%;background:var(--demo-soft);color:var(--demo-accent);font-size:11px;font-weight:850}
+.simSteps button strong{font-size:12px}
+.simSteps button small{font-size:10px;color:var(--demo-subtle)}
+.simBars{display:grid;gap:13px;margin-top:18px}
+.simBarRow{display:grid;grid-template-columns:75px minmax(0,1fr) 60px;gap:12px;align-items:center;font-size:11px}
+.simBarRow>div{height:12px;border-radius:20px;background:var(--demo-bg);overflow:hidden}
+.simBarRow i{display:block;height:100%;border-radius:20px;background:#2d65c8}
+.simBarRow strong{text-align:right}
+.simPreviewBox{padding:16px;margin-bottom:15px;border:1px solid var(--demo-line);border-radius:11px;background:var(--demo-bg)}
+.simPreviewBox p{font-size:13px;line-height:1.7;white-space:pre-wrap}
+.simResults{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:16px 0}
+.simResults>div{padding:16px;border:1px solid var(--demo-line);border-radius:11px;background:var(--demo-bg)}
+.simResults span,.simResults strong{display:block}
+.simResults span{font-size:11px;color:var(--demo-subtle)}
+.simResults strong{font-size:25px;font-weight:850;margin-top:6px}
+.simFooter{padding:20px;text-align:center;color:var(--demo-subtle);font-size:10px;border-top:1px solid var(--demo-line)}
+@media(max-width:960px){.simLearningCard{grid-template-columns:1fr}.simItemActions{justify-content:flex-start}}
+@media(max-width:760px){.simFormGrid{grid-template-columns:1fr}.simTreeRow{grid-template-columns:minmax(0,1fr) 50px}.simTreeRow small{grid-column:1/-1;text-align:left}.simActionRow{align-items:flex-start}.simItemActions{width:100%}.simItemActions button{flex:1 1 100px}}
