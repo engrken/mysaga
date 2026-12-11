@@ -99,7 +99,7 @@ test("login privacy notice is version-aware, accessible, and school-aware", () =
   assert.match(component, /Read the full Privacy Notice/);
   assert.match(fullNotice, /SAGA_PRIVACY_NOTICE_VERSION/);
   assert.match(fullNotice, /SAGA_PRIVACY_NOTICE_EFFECTIVE_DATE/);
-  assert.match(version, /SAGA_PRIVACY_NOTICE_VERSION = "2\.14"/);
+  assert.match(version, /SAGA_PRIVACY_NOTICE_VERSION = "2\.15"/);
 });
 
 test("privacy-notice styles support mobile layouts, focus visibility and reduced motion", () => {
