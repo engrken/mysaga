@@ -298,7 +298,7 @@ test("student Learning Hub is discoverable from the dashboard and primary menu w
   const navigation = read("src/components/MobileBottomNavigation.tsx");
   const css = read("src/app/globals.css");
   assert.ok(portal.includes('!teacher && <Link className="portal-top-link student-learning-hub-nav-link" href="/learn">'));
-  assert.ok(portal.includes('⌁</span>Learning Hub</a>'));
+  assert.ok(portal.includes('⌁</span>Learning Hub</Link>'));
   assert.ok(dashboard.includes('className="student-learning-hub-shortcut" href="/learn"'));
   assert.ok(dashboard.includes("Explore the SAGA Learning Hub"));
   assert.ok(css.includes(".student-learning-hub-shortcut:focus-visible"));
