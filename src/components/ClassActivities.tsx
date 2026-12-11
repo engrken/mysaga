@@ -164,7 +164,7 @@ type Activity = {
   instructions: string; maxScore: number; status: "DRAFT" | "OPEN" | "CLOSED"; practice: boolean;
   dueAt: string | null; publishAt?: string | null; availableAt?: string | null; materialUrl?: string | null; attachments?: LessonAttachment[]; categoryId?: string | null;
   itemWeight?: number | null; questions?: Question[]; lessonPages?: LessonPage[];
-  gradingMode?: "POINTS" | "RUBRIC"; rubric?: ActivityRubricConfig | null;
+  gradingMode?: "POINTS" | "RUBRIC"; rubric?: ActivityRubricConfig | null; rubricLockedAt?: string | null;
   timeLimitMinutes?: number | null; attemptsAllowed?: number; gradingMethod?: string; releaseGrade?: boolean;
   releaseAnswers?: boolean; attempts?: { id: string; attemptNumber: number; startedAt: string;
     submittedAt: string | null; points: number | null; graded: boolean; feedback?: string | null }[];
@@ -251,7 +251,7 @@ async function request(url: string, body?: unknown, signal?: AbortSignal) {
 const baseDraft = {
   kind: "ASSIGNMENT" as Activity["kind"], title: "", topic: "", instructions: "", practice: false,
   categoryId: "", due: "", opens: "", materialUrl: "", attachments: [] as LessonAttachment[], maxScore: "20", itemWeight: "", questionIds: [] as string[],
-  gradingMode: "POINTS" as ActivityStudioDraft["gradingMode"], rubric: createDefaultActivityRubric(),
+  gradingMode: "POINTS" as ActivityStudioDraft["gradingMode"], rubric: createDefaultActivityRubric(), rubricLocked: false,
   inline: [] as InlineQuestion[], timeLimitMinutes: "", attemptsAllowed: "1", gradingMethod: "HIGHEST",
   releaseGrade: true, releaseAnswers: false,
   lessonPages: [{ id: "page-1", title: "Introduction", content: "<p></p>", nextPageId: null, branches: [] }] as LessonPage[]
@@ -530,6 +530,7 @@ export function TeacherActivities({
       categoryId: activity.categoryId || "", due: dateInput(activity.dueAt), maxScore: String(activity.maxScore || 20),
       itemWeight: activity.itemWeight?.toString() ?? "", questionIds: bankIds,
       gradingMode: activity.gradingMode ?? "POINTS", rubric: activity.rubric ?? createDefaultActivityRubric(),
+      rubricLocked: Boolean(activity.rubricLockedAt),
       materialUrl: activity.materialUrl ?? "", attachments: activity.attachments ?? [], opens: dateInput(activity.availableAt),
       inline: questions.filter(item => item.id.startsWith("inline-")).map(item => ({
         type: item.type ?? (item.options.join("|") === "True|False" ? "TRUE_FALSE" : "MULTIPLE_CHOICE"),
