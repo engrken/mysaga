@@ -96,6 +96,15 @@ export type ActivityRubricEvaluation = {
   gradedAt: string;
 };
 
+export function stableActivityRubricString(value: unknown): string {
+  if (value === null || typeof value !== "object") return JSON.stringify(value) ?? "null";
+  if (Array.isArray(value)) return "[" + value.map(stableActivityRubricString).join(",") + "]";
+  const record = value as Record<string, unknown>;
+  return "{" + Object.keys(record).sort().map(key =>
+    JSON.stringify(key) + ":" + stableActivityRubricString(record[key])
+  ).join(",") + "}";
+}
+
 export function rubricMaximumPoints(rubric: ActivityRubricConfig | null | undefined): number {
   if (!rubric) return 0;
   return rubric.criteria.reduce((total, criterion) => {
