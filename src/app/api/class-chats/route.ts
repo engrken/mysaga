@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { googleChatAccessToken, googleChatRequest } from "@/lib/google-chat";
+import { academicPeriodPrismaFilter } from "@/lib/academic-period";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -27,9 +28,17 @@ function summarizeMemberships(statuses: Array<{ status: string }>) {
   }, {});
 }
 
-export async function GET() {
+export async function GET(request: Request) {
   const user = await getSession();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401, headers: cacheHeaders });
+
+  const searchParams = new URL(request.url).searchParams;
+  const academicYear = searchParams.get("academicYear")?.trim() ?? "";
+  const term = searchParams.get("term")?.trim() ?? "";
+  if (!academicYear || !term) {
+    return NextResponse.json({ error: "Select an academic year and term." }, { status: 400, headers: cacheHeaders });
+  }
+  const periodFilter = academicPeriodPrismaFilter(academicYear, term);
 
   if (user.role === "TEACHER") {
     const subjectSelect = {
@@ -53,7 +62,7 @@ export async function GET() {
     } as const;
 
     let subjects = await prisma.subject.findMany({
-      where: { schoolId: user.schoolId, teacherId: user.id },
+      where: { schoolId: user.schoolId, teacherId: user.id, ...periodFilter },
       orderBy: [{ academicYear: "desc" }, { term: "desc" }, { code: "asc" }],
       select: subjectSelect
     });
@@ -80,7 +89,7 @@ export async function GET() {
             }
           }));
           subjects = await prisma.subject.findMany({
-            where: { schoolId: user.schoolId, teacherId: user.id },
+            where: { schoolId: user.schoolId, teacherId: user.id, ...periodFilter },
             orderBy: [{ academicYear: "desc" }, { term: "desc" }, { code: "asc" }],
             select: subjectSelect
           });
@@ -117,7 +126,8 @@ export async function GET() {
     const records = await prisma.enrollment.findMany({
       where: {
         subject: {
-          schoolId: user.schoolId
+          schoolId: user.schoolId,
+          ...periodFilter
         },
         OR: [
           { studentUserId: user.id },

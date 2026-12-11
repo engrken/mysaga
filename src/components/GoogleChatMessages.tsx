@@ -148,7 +148,7 @@ export default function GoogleChatMessages({
       {onBack && <button type="button" className="class-chat-mobile-back" onClick={onBack} aria-label="Back to classes">‹</button>}
       <div className="google-chat-space-avatar">{initials(spaceName || classCode)}</div>
       <div className="google-chat-thread-heading">
-        <span className="class-chat-subject-code">{classCode} · {rosterCount} members</span>
+        <span className="class-chat-subject-code">{classCode} · {rosterCount} enrolled</span>
         <h2>{spaceName || classTitle}</h2>
         <span className="google-chat-thread-status">Connected class Space · sending enabled</span>
       </div>
