@@ -146,7 +146,7 @@ export default function GoogleChatClassInbox({ role, academicYear, term, periodR
     setMobileThreadOpen(true);
   }
 
-  return <div className="class-chats-messenger google-chat-only-inbox">
+  return <div className={"class-chats-messenger google-chat-only-inbox" + (mobileThreadOpen ? " mobile-thread-open" : "")}>
     <aside className={"class-chat-sidebar" + (mobileThreadOpen ? " mobile-hidden" : "")} aria-label="Class Google Chat inbox">
       <div className="class-chat-sidebar-top">
         <div className="class-chat-sidebar-title">

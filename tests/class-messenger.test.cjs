@@ -48,6 +48,8 @@ test("current Class Chats uses a two-column Google Space inbox with teacher-only
   assert.doesNotMatch(hub, /SAGA Messages|class-chat-source-tabs/);
   assert.match(inbox, /class-chats-messenger google-chat-only-inbox/);
   assert.match(inbox, /class-chat-sidebar/);
+  assert.match(inbox, /class-chats-messenger google-chat-only-inbox" \+ \(mobileThreadOpen \? " mobile-thread-open" : ""\)/);
+  assert.match(css, /\.class-chats-messenger\.mobile-thread-open \.class-chat-conversation\{display:flex\}/);
   assert.match(inbox, /Search classes/);
   assert.match(inbox, /new URLSearchParams\(\{ academicYear, term \}\)/);
   assert.doesNotMatch(inbox, /isSameAcademicPeriod/);
