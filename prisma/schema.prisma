@@ -566,6 +566,8 @@ model ClassActivity {
   status       ClassActivityStatus @default(DRAFT)
   maxScore     Float
   itemWeight   Float?
+  gradingMode  String              @default("POINTS")
+  rubric       Json?
   practice     Boolean             @default(false)
   questions    Json
   topic        String?
@@ -631,10 +633,25 @@ model ActivitySubmission {
   activity     ClassActivity @relation(fields: [activityId], references: [id], onDelete: Cascade)
   enrollment   Enrollment    @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
   attachments  ActivitySubmissionFile[]
+  rubricEvaluations ActivityRubricEvaluation[]
 
   @@unique([activityId, enrollmentId])
   @@index([enrollmentId])
   @@index([activityId, updatedAt])
+}
+
+model ActivityRubricEvaluation {
+  id             String            @id @default(cuid())
+  submissionId   String
+  rubricSnapshot Json
+  criteria       Json
+  totalPoints    Float
+  maximumPoints  Float
+  feedback       String?
+  gradedAt       DateTime          @default(now())
+  submission     ActivitySubmission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+
+  @@index([submissionId, gradedAt])
 }
 
 model ActivitySubmissionFile {
