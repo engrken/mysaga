@@ -11,21 +11,21 @@ test("public demo exposes the authentic read-only Teacher and Student portal onl
   const landing = read("src/components/LandingPage.tsx");
   const promo = read("src/components/DemoPromo.tsx");
   const legacyPractice = read("src/app/demo/practice/page.tsx");
-  assert.match(page, /<ActualDemoEntry\\s*\\/>/);
-  assert.match(chooser, /api\\/auth\\/demo/);
-  assert.match(chooser, /"TEACHER"/);
-  assert.match(chooser, /"STUDENT"/);
-  assert.doesNotMatch(chooser, /"DEAN"/);
-  assert.doesNotMatch(chooser, /"ADMIN"/);
+  assert.ok(page.includes("<ActualDemoEntry />"));
+  assert.ok(chooser.includes('fetch("/api/auth/demo"'));
+  assert.ok(chooser.includes('"TEACHER"'));
+  assert.ok(chooser.includes('"STUDENT"'));
+  assert.doesNotMatch(chooser, /"DEAN"|"ADMIN"/);
   assert.match(chooser, /read-only/i);
   assert.match(promo, /Explore the demo/);
-  assert.match(landing, /<DemoPromo\\s*\\/>/);
-  assert.doesNotMatch(chooser + promo + landing, /demo\\/practice|Full Sandbox|interactive sandbox/i);
-  assert.match(legacyPractice, /redirect\\("\\/demo"\\)/);
+  assert.ok(landing.includes("<DemoPromo />"));
+  assert.ok(![chooser, promo, landing].some(source => source.includes("/demo/practice")));
+  assert.doesNotMatch(chooser + promo + landing, /Full Sandbox|interactive sandbox/i);
+  assert.ok(legacyPractice.includes('redirect("/demo")'));
   assert.doesNotMatch(legacyPractice, /ProductionFeatureSimulator/);
 });
 
-test("editable simulator implementation remains isolated from live services", () => {
+test("the dormant simulator implementation remains isolated from live services", () => {
   const simulator = read("src/components/ProductionFeatureSimulator.tsx");
   const seed = read("src/lib/demo-simulator.ts");
   for (const feature of [
@@ -33,12 +33,12 @@ test("editable simulator implementation remains isolated from live services", ()
     "Class Record", "Final Grades", "Class Analytics", "Announcements", "Class Chats",
     "Content Canvas", "My Submissions", "Grade What-If Simulator", "School Workspaces"
   ]) assert.ok(simulator.includes(feature), "Missing feature implementation: " + feature);
-  assert.doesNotMatch(simulator, /\\bfetch\\s*\\(/);
-  assert.doesNotMatch(simulator, /@\\/lib\\/(auth|prisma)/);
-  assert.doesNotMatch(seed, /@\\/lib\\/(auth|prisma)/);
-  assert.doesNotMatch(simulator, /googleapis\\.com|chat\\.google\\.com|drive\\.google\\.com/);
-  assert.doesNotMatch(simulator, /\\/api\\//);
-  assert.match(seed, /example\\.test/);
+  assert.doesNotMatch(simulator, /\bfetch\s*\(/);
+  assert.doesNotMatch(simulator, /@\/lib\/(auth|prisma)/);
+  assert.doesNotMatch(seed, /@\/lib\/(auth|prisma)/);
+  assert.doesNotMatch(simulator, /googleapis\.com|chat\.google\.com|drive\.google\.com/);
+  assert.doesNotMatch(simulator, /\/api\//);
+  assert.match(seed, /example\.test/);
   assert.match(seed, /demo-stu-/);
 });
 
@@ -51,6 +51,6 @@ test("Class Chats uses isolated local simulation with composer and threaded repl
   assert.match(chat, /sessionStorage/);
   assert.match(chat, /Send sample message/);
   assert.match(chat, /Reply in thread/);
-  assert.doesNotMatch(chat, /\\bfetch\\s*\\(/);
-  assert.doesNotMatch(chat, /googleapis\\.com|chat\\.google\\.com/);
+  assert.doesNotMatch(chat, /\bfetch\s*\(/);
+  assert.doesNotMatch(chat, /googleapis\.com|chat\.google\.com/);
 });
