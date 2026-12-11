@@ -2084,7 +2084,7 @@ body[data-saga-theme="dark"]:has(.portal-layout[data-saga-role="student"]) .saga
 .portal-top-class-toggle{cursor:pointer}
 .portal-top-caret{margin-left:1px;color:#8a97aa;font-size:1rem;line-height:1;transition:transform .16s ease}
 .portal-nav-class-menu:hover .portal-top-caret,.portal-nav-class-menu:focus-within .portal-top-caret,.portal-nav-class-menu.is-open .portal-top-caret{transform:rotate(180deg)}
-.portal-nav-class-menu .portal-top-class-list{display:none;position:absolute;top:calc(100% + 8px);left:0;right:auto;z-index:110;width:min(340px,calc(100vw - 28px));max-height:min(62vh,520px)!important;overflow-x:hidden!important;overflow-y:auto!important;margin:0;padding:8px;border:1px solid #e1e7f0;border-radius:12px;background:#fff;box-shadow:0 16px 42px rgba(18,35,62,.2)}
+.portal-nav-class-menu .portal-top-class-list{display:none;position:absolute;top:100%;left:0;right:auto;z-index:110;width:min(340px,calc(100vw - 28px));max-height:min(62vh,520px)!important;overflow-x:hidden!important;overflow-y:auto!important;margin:0;padding:8px;border:1px solid #e1e7f0;border-radius:12px;background:#fff;box-shadow:0 16px 42px rgba(18,35,62,.2)}
 .portal-nav-class-menu:hover .portal-top-class-list,.portal-nav-class-menu:focus-within .portal-top-class-list,.portal-nav-class-menu.is-open .portal-top-class-list{display:grid}
 .portal-nav-class-menu .sidebar-class-period{padding:8px 10px 11px}
 .portal-nav-class-menu .sidebar-class-link{padding:9px 10px}
@@ -2123,7 +2123,7 @@ body.saga-app-body:has(.portal-layout)>.saga-site-footer{padding-left:0!importan
   .portal-top-link{min-height:36px;padding:7px 9px;border-radius:8px;font-size:.68rem;gap:6px}
   .portal-top-link>span:first-child{font-size:.88rem}
   .portal-nav-class-menu{position:relative}
-  .portal-nav-class-menu .portal-top-class-list{top:calc(100% + 6px);left:0;width:min(340px,calc(100vw - 28px));max-height:58vh!important}
+  .portal-nav-class-menu .portal-top-class-list{top:100%;left:0;width:min(340px,calc(100vw - 28px));max-height:58vh!important}
   .portal-layout[data-bs-theme="dark"] .portal-top-links{border-color:#304057}
   .portal-layout .topbar{height:auto;min-height:68px;gap:12px;padding:13px 16px}
   .portal-layout .topbar h1{font-size:1rem}
