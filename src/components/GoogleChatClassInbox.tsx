@@ -2,7 +2,6 @@
 
 import { createPortal } from "react-dom";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { isSameAcademicPeriod } from "@/lib/academic-period";
 import FeedbackDialog, { type FeedbackVariant } from "./FeedbackDialog";
 import GoogleChatControls from "./GoogleChatControls";
 import GoogleChatMessages from "./GoogleChatMessages";
@@ -60,12 +59,12 @@ export default function GoogleChatClassInbox({ role, academicYear, term, periodR
 
   const loadClasses = useCallback(async (signal?: AbortSignal, showLoading = false) => {
     if (showLoading) setLoading(true);
-    const response = await fetch("/api/class-chats", { cache: "no-store", signal });
+    const query = new URLSearchParams({ academicYear, term });
+    const response = await fetch("/api/class-chats?" + query.toString(), { cache: "no-store", signal });
     const data = await response.json() as HubResponse;
     if (signal?.aborted) return;
     if (!response.ok) throw new Error(data.error || "Could not load your class Google Chat Spaces.");
-    const items = (Array.isArray(data.classes) ? data.classes : [])
-      .filter(item => isSameAcademicPeriod(item, academicYear, term));
+    const items = Array.isArray(data.classes) ? data.classes : [];
     setClasses(items);
     const nextId = items.some(item => item.subjectId === activeSubjectIdRef.current)
       ? activeSubjectIdRef.current
@@ -179,7 +178,7 @@ export default function GoogleChatClassInbox({ role, academicYear, term, periodR
             <span className="class-chat-space-preview" title={item.displayName}>
               {item.spaceLinked ? item.displayName : "Google Chat Space not linked"}
             </span>
-            <span className="google-chat-inbox-count">{item.rosterCount} members</span>
+            <span className="google-chat-inbox-count">{item.rosterCount} enrolled</span>
           </div>
         </button>)}
       </nav>
