@@ -36,7 +36,7 @@ const studentMenu: { id: Page; label: string; section?: string }[] = [
   { id: "my-submissions", label: "My Submissions" }, { id: "grade-simulator", label: "Grade Simulator" },
   { id: "announcements", label: "Announcements" }, { id: "class-chats", label: "Class Chats", section: "COMMUNICATION" }
 ];
-const adminMenu: { id: Page; label: string }[] = [
+const adminMenu: { id: Page; label: string; section?: string }[] = [
   { id: "overview", label: "Overview" }, { id: "schools", label: "School Workspaces" },
   { id: "student-directory", label: "Student Directory" }
 ];
