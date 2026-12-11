@@ -118,7 +118,7 @@ function serializeClassActivityAttachment(file: {
 const activityFields = {
   id: true, title: true, kind: true, instructions: true, topic: true, categoryId: true, assessmentId: true,
   status: true, questions: true, materialUrl: true, publishAt: true, availableAt: true, practice: true, maxScore: true, itemWeight: true, dueAt: true,
-  gradingMode: true, rubric: true,
+  gradingMode: true, rubric: true, rubricLockedAt: true,
   timeLimitMinutes: true, attemptsAllowed: true, gradingMethod: true, releaseGrade: true, releaseAnswers: true, lessonPages: true,
   attachments: { select: { id: true, storageProvider: true, fileKey: true, fileUrl: true, driveFileId: true, fileName: true, fileSize: true, mimeType: true, createdAt: true } },
   _count: { select: { submissions: true, quizAttempts: true } }
