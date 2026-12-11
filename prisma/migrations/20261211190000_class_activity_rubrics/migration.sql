@@ -1,6 +1,7 @@
 ALTER TABLE "ClassActivity"
   ADD COLUMN "gradingMode" TEXT NOT NULL DEFAULT 'POINTS',
-  ADD COLUMN "rubric" JSONB;
+  ADD COLUMN "rubric" JSONB,
+  ADD COLUMN "rubricLockedAt" TIMESTAMP(3);
 
 CREATE TABLE "ActivityRubricEvaluation" (
   "id" TEXT NOT NULL,
