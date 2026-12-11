@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.46.0-beta.1",
+    "date": "2026-12-11",
+    "kind": "feature",
+    "deploymentBuildId": null,
+    "changes": [
+      "Reorganized the global footer into responsive Support, Policies, and release-information sections with clearer service attribution and accessible navigation.",
+      "Added a version-aware login privacy notice summarizing SAGA's data practices, school responsibilities, optional integrations, file-sharing risks, advertising and cookies, retention, and Philippine data-subject rights."
+    ]
+  },
+  {
     "version": "0.45.0-beta.1",
     "date": "2026-12-11",
     "kind": "feature",

@@ -3,6 +3,7 @@ import Script from "next/script";
 import "./globals.css";
 import "./ui-refactor.css";
 import "./public-pages.css";
+import "./site-footer.css";
 import type { Metadata, Viewport } from "next";
 import SiteFooter from "@/components/SiteFooter";
 import ThemeSync from "@/components/ThemeSync";

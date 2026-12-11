@@ -1,0 +1,2 @@
+export const SAGA_PRIVACY_NOTICE_VERSION = "2.14";
+export const SAGA_PRIVACY_NOTICE_EFFECTIVE_DATE = "December 10, 2026";

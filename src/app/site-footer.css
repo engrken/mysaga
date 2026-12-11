@@ -1,0 +1,421 @@
+/* Responsive global footer: clear service identity, support, policy and release links. */
+.saga-site-footer {
+  flex: none;
+  width: 100%;
+  padding: 0 !important;
+  box-sizing: border-box;
+}
+.saga-site-footer-inner {
+  width: 100%;
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 17px clamp(16px, 3vw, 32px) 11px;
+  box-sizing: border-box;
+  text-align: left;
+}
+.saga-site-footer-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(190px, .9fr) minmax(170px, .78fr);
+  align-items: start;
+  gap: clamp(18px, 3.5vw, 46px);
+  padding-bottom: 13px;
+  border-bottom: 1px solid var(--saga-footer-stroke);
+}
+.saga-site-footer-kicker {
+  margin: 0 0 4px;
+  color: var(--saga-footer-muted);
+  font-size: .57rem;
+  font-weight: 800;
+  letter-spacing: .11em;
+}
+.saga-site-footer-brand h2 {
+  margin: 0;
+  color: var(--saga-footer-fg);
+  font-size: 1.05rem;
+  font-weight: 850;
+  letter-spacing: -.025em;
+}
+.saga-site-footer-description {
+  max-width: 440px;
+  margin: 4px 0 0 !important;
+  color: var(--saga-footer-muted);
+  font-size: .69rem;
+  line-height: 1.45;
+}
+.saga-site-footer-column-title {
+  margin: 1px 0 6px;
+  color: var(--saga-footer-fg);
+  font-size: .62rem;
+  font-weight: 850;
+  letter-spacing: .09em;
+}
+.saga-site-footer-support-copy {
+  max-width: 290px;
+  margin: 0 0 5px !important;
+  color: var(--saga-footer-muted);
+  font-size: .68rem;
+  line-height: 1.45;
+}
+.saga-site-footer-support-link,
+.saga-site-footer-policy-links a {
+  color: var(--saga-footer-link);
+  font-size: .68rem;
+  font-weight: 750;
+  text-decoration: none;
+  text-underline-offset: 3px;
+}
+.saga-site-footer-support-link:hover,
+.saga-site-footer-policy-links a:hover,
+.saga-site-footer-support-link:focus-visible,
+.saga-site-footer-policy-links a:focus-visible {
+  color: var(--saga-footer-fg);
+  text-decoration: underline;
+}
+.saga-site-footer-policy-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 13px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.saga-site-footer-bottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 9px;
+}
+.saga-site-footer-credits {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px 11px;
+  margin: 0 !important;
+  color: var(--saga-footer-muted);
+  font-size: .63rem;
+  line-height: 1.45;
+}
+.saga-site-footer-credits strong {
+  color: var(--saga-footer-fg);
+  font-weight: 800;
+}
+.saga-site-footer-release {
+  flex: none;
+  color: var(--saga-footer-link);
+  font-size: .62rem;
+  font-weight: 800;
+  text-decoration: none;
+  text-underline-offset: 3px;
+  white-space: nowrap;
+}
+.saga-site-footer-release:hover,
+.saga-site-footer-release:focus-visible {
+  color: var(--saga-footer-fg);
+  text-decoration: underline;
+}
+.saga-site-footer .saga-site-footer-build {
+  color: var(--saga-footer-muted);
+  font-size: .6rem;
+  font-weight: 600;
+}
+.saga-site-footer a:focus-visible {
+  outline: 2px solid var(--saga-footer-link);
+  outline-offset: 3px;
+  border-radius: 3px;
+}
+
+@media (max-width: 760px) {
+  body.saga-app-body .portal-layout,
+  body.saga-app-body .portal-layout .main-area,
+  body.saga-app-body .auth-shell,
+  body.saga-app-body .privacy-page,
+  body.saga-app-body .tenant-operations,
+  body.saga-app-body .tenant-roster-page {
+    min-height: calc(100vh - 164px);
+    min-height: calc(100dvh - 164px);
+  }
+  .saga-site-footer-inner {
+    padding: 14px 16px 10px;
+  }
+  .saga-site-footer-main {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 12px 18px;
+    padding-bottom: 11px;
+  }
+  .saga-site-footer-brand {
+    grid-column: 1 / -1;
+  }
+  .saga-site-footer-description {
+    max-width: 560px;
+  }
+  .saga-site-footer-policy-links {
+    display: grid;
+    justify-items: start;
+    gap: 5px;
+  }
+  .saga-site-footer-bottom {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 5px;
+    padding-top: 8px;
+  }
+}
+@media (min-width: 761px) {
+  body.saga-app-body .portal-layout,
+  body.saga-app-body .portal-layout .main-area,
+  body.saga-app-body .auth-shell,
+  body.saga-app-body .privacy-page,
+  body.saga-app-body .tenant-operations,
+  body.saga-app-body .tenant-roster-page {
+    min-height: calc(100vh - 118px);
+    min-height: calc(100dvh - 118px);
+  }
+}
+
+/* First-visit login privacy notice. */
+.login-privacy-overlay {
+  position: fixed;
+  z-index: 1200;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 18px;
+  overflow-y: auto;
+  background: rgba(7, 15, 32, .72);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+.login-privacy-dialog {
+  display: flex;
+  flex-direction: column;
+  width: min(760px, 100%);
+  max-height: min(88dvh, 790px);
+  overflow: hidden;
+  border: 1px solid #dce5f1;
+  border-radius: 18px;
+  background: #fff;
+  color: #233954;
+  box-shadow: 0 24px 80px rgba(0, 0, 0, .28);
+}
+.login-privacy-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 22px 24px 16px;
+  border-bottom: 1px solid #e8edf4;
+  background: linear-gradient(135deg, #f8fbff, #edf4fc);
+}
+.login-privacy-header > div {
+  min-width: 0;
+}
+.login-privacy-kicker {
+  margin: 0 0 6px;
+  color: #37669e;
+  font-size: .62rem;
+  font-weight: 850;
+  letter-spacing: .11em;
+}
+.login-privacy-header h2 {
+  margin: 0;
+  color: #1c3557;
+  font-size: clamp(1.3rem, 3vw, 1.72rem);
+  font-weight: 850;
+  letter-spacing: -.035em;
+}
+.login-privacy-header #login-privacy-intro {
+  max-width: 610px;
+  margin: 7px 0 5px;
+  color: #5d7189;
+  font-size: .78rem;
+  line-height: 1.5;
+}
+.login-privacy-version {
+  color: #8593a5;
+  font-size: .62rem;
+  font-weight: 700;
+}
+.login-privacy-close {
+  display: grid;
+  place-items: center;
+  flex: 0 0 34px;
+  width: 34px;
+  height: 34px;
+  margin: -5px -5px 0 0;
+  border: 1px solid #dce5ef;
+  border-radius: 10px;
+  background: #fff;
+  color: #63758c;
+  font-size: 1.25rem;
+  line-height: 1;
+}
+.login-privacy-close:hover {
+  border-color: #a9bfdb;
+  background: #f1f6fc;
+  color: #244b78;
+}
+.login-privacy-content {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 17px 24px 15px;
+  scrollbar-gutter: stable;
+}
+.login-privacy-content section + section {
+  margin-top: 14px;
+  padding-top: 13px;
+  border-top: 1px solid #edf1f6;
+}
+.login-privacy-content h3 {
+  margin: 0 0 4px;
+  color: #24466d;
+  font-size: .82rem;
+  font-weight: 800;
+}
+.login-privacy-content p {
+  margin: 0;
+  color: #586c84;
+  font-size: .72rem;
+  line-height: 1.55;
+}
+.login-privacy-content p + p {
+  margin-top: 8px;
+}
+.login-privacy-content .login-privacy-important {
+  padding: 9px 11px;
+  border-left: 3px solid #bd8129;
+  border-radius: 0 8px 8px 0;
+  background: #fff8e9;
+  color: #71531e;
+}
+.login-privacy-content .login-privacy-important strong {
+  color: #63430c;
+}
+.login-privacy-content .login-privacy-disclaimer {
+  margin-top: 15px;
+  padding: 10px 12px;
+  border: 1px solid #dbe5f0;
+  border-radius: 9px;
+  background: #f6f9fd;
+  color: #536881;
+  font-size: .67rem;
+}
+.login-privacy-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 13px 24px 17px;
+  border-top: 1px solid #e8edf4;
+  background: #fbfcfe;
+}
+.login-privacy-full-link {
+  color: #2b5f9a;
+  font-size: .72rem;
+  font-weight: 800;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.login-privacy-continue {
+  min-height: 42px;
+  border: 1px solid #245b9f;
+  border-radius: 10px;
+  padding: 8px 18px;
+  background: #285f9f;
+  color: #fff;
+  font-size: .75rem;
+  font-weight: 800;
+  box-shadow: 0 4px 12px rgba(40, 95, 159, .17);
+}
+.login-privacy-continue:hover {
+  border-color: #1d4c86;
+  background: #1d4f8d;
+}
+.login-privacy-close:focus-visible,
+.login-privacy-continue:focus-visible,
+.login-privacy-full-link:focus-visible {
+  outline: 3px solid #8bbdf4;
+  outline-offset: 3px;
+}
+body[data-saga-theme="dark"] .login-privacy-dialog {
+  border-color: #3d526e;
+  background: #142238;
+  color: #e5edf8;
+}
+body[data-saga-theme="dark"] .login-privacy-header,
+body[data-saga-theme="dark"] .login-privacy-actions {
+  border-color: #34465f;
+  background: #192b43;
+}
+body[data-saga-theme="dark"] .login-privacy-header h2,
+body[data-saga-theme="dark"] .login-privacy-content h3 {
+  color: #e4efff;
+}
+body[data-saga-theme="dark"] .login-privacy-header #login-privacy-intro,
+body[data-saga-theme="dark"] .login-privacy-content p {
+  color: #bdcbe0;
+}
+body[data-saga-theme="dark"] .login-privacy-version {
+  color: #9fb0c7;
+}
+body[data-saga-theme="dark"] .login-privacy-content section + section {
+  border-color: #31445d;
+}
+body[data-saga-theme="dark"] .login-privacy-content .login-privacy-important {
+  border-color: #d5a64f;
+  background: #3a301e;
+  color: #f2dfb7;
+}
+body[data-saga-theme="dark"] .login-privacy-content .login-privacy-important strong {
+  color: #ffdfa0;
+}
+body[data-saga-theme="dark"] .login-privacy-content .login-privacy-disclaimer {
+  border-color: #3c516c;
+  background: #1b2d46;
+  color: #c4d2e5;
+}
+body[data-saga-theme="dark"] .login-privacy-full-link {
+  color: #a8d4ff;
+}
+body[data-saga-theme="dark"] .login-privacy-close {
+  border-color: #405570;
+  background: #1c304a;
+  color: #d4e2f3;
+}
+@media (max-width: 560px) {
+  .login-privacy-overlay {
+    align-items: center;
+    padding: 8px;
+  }
+  .login-privacy-dialog {
+    max-height: 94dvh;
+    border-radius: 13px;
+  }
+  .login-privacy-header {
+    padding: 16px 15px 13px;
+  }
+  .login-privacy-content {
+    padding: 13px 15px 12px;
+  }
+  .login-privacy-actions {
+    align-items: stretch;
+    flex-direction: column-reverse;
+    gap: 10px;
+    padding: 12px 15px 14px;
+  }
+  .login-privacy-full-link {
+    align-self: center;
+  }
+  .login-privacy-continue {
+    width: 100%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .login-privacy-overlay,
+  .login-privacy-dialog,
+  .login-privacy-close,
+  .login-privacy-continue {
+    transition: none !important;
+  }
+}

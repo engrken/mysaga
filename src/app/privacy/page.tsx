@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
+import { SAGA_PRIVACY_NOTICE_EFFECTIVE_DATE, SAGA_PRIVACY_NOTICE_VERSION } from "@/lib/privacy-notice";
 
 type PrivacyPageProps = {
   searchParams: Promise<{ schoolId?: string }>;
@@ -32,7 +33,7 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
           <p className="legal-eyebrow">SAGA PORTAL <span aria-hidden="true">·</span> PRIVACY &amp; DATA PROTECTION</p>
           <h1 className="legal-title">Privacy Notice</h1>
           <p className="privacy-updated legal-meta">
-            Effective December 10, 2026 · Version 2.14
+            Effective {SAGA_PRIVACY_NOTICE_EFFECTIVE_DATE} · Version {SAGA_PRIVACY_NOTICE_VERSION}
             {school ? ` · ${school.name} workspace` : ""}
           </p>
 

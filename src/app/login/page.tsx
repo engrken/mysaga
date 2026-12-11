@@ -6,6 +6,7 @@ import { FormEvent, useMemo, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import SchoolSelect from "@/components/SchoolSelect";
 import LoginSponsorPlacement from "@/components/monetization/LoginSponsorPlacement";
+import LoginPrivacyNotice from "@/components/LoginPrivacyNotice";
 
 type LoginType = "EMAIL" | "STUDENT_ID";
 
@@ -156,6 +157,7 @@ export default function LoginPage() {
 
   return (
     <main className="auth-shell auth-shell--split-layout">
+      <LoginPrivacyNotice schoolId={schoolId} />
       <div className="auth-split-grid">
         <section className="auth-left-column" aria-label="Join classes and sponsored partner">
           <div className="auth-left-card-grid">

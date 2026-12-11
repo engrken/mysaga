@@ -39,6 +39,11 @@ test("global footer uses committed version and deployment build, including priva
   assert.match(footer, /href="\/privacy"/);
   assert.match(footer, /href="\/updates"/);
   assert.match(footer, /All rights reserved/);
+  assert.match(footer, /SAGA PORTAL SUPPORT/);
+  assert.match(footer, /Help &amp; guides for all users, including onboarding guides/);
+  assert.match(footer, /href="\/terms"/);
+  assert.match(footer, /saga-site-footer-main/);
+  assert.match(footer, /saga-site-footer-bottom/);
   assert.match(footer, /Engr\. Bulquerin/);
   assert.match(css, /@media print\{[\s\S]*?\.saga-site-footer\{display:none!important\}/);
   assert.doesNotMatch(read("src/components/LandingPage.tsx"), /<footer className="saga-footer">/);
@@ -66,4 +71,35 @@ test("public release page shows executive notes and build IDs without PR impleme
   assert.match(page, /Deployment build/);
   assert.ok(releases.every(entry => Object.hasOwn(entry, "deploymentBuildId")));
   assert.equal(releases[0].version, JSON.parse(read("package.json")).version);
+});
+
+
+test("login privacy notice is version-aware, accessible, and school-aware", () => {
+  const component = read("src/components/LoginPrivacyNotice.tsx");
+  const login = read("src/app/login/page.tsx");
+  const fullNotice = read("src/app/privacy/page.tsx");
+  const version = read("src/lib/privacy-notice.ts");
+
+  assert.match(login, /<LoginPrivacyNotice schoolId=\{schoolId\} \/>/);
+  assert.match(component, /role="dialog"/);
+  assert.match(component, /aria-modal="true"/);
+  assert.match(component, /localStorage\.getItem\(STORAGE_KEY\)/);
+  assert.match(component, /localStorage\.setItem\(STORAGE_KEY, "seen"\)/);
+  assert.match(component, /SAGA_PRIVACY_NOTICE_VERSION/);
+  assert.match(component, /Anyone with the link/);
+  assert.match(component, /Google AdSense/);
+  assert.match(component, /Republic Act No\. 10173/);
+  assert.match(component, /not a request for blanket consent/);
+  assert.match(fullNotice, /SAGA_PRIVACY_NOTICE_VERSION/);
+  assert.match(fullNotice, /SAGA_PRIVACY_NOTICE_EFFECTIVE_DATE/);
+  assert.match(version, /SAGA_PRIVACY_NOTICE_VERSION = "2\.14"/);
+});
+
+test("privacy-notice styles support mobile layouts, focus visibility and reduced motion", () => {
+  const css = read("src/app/site-footer.css");
+  assert.match(css, /@media \(max-width: 760px\)/);
+  assert.match(css, /@media \(max-width: 560px\)/);
+  assert.match(css, /:focus-visible/);
+  assert.match(css, /prefers-reduced-motion/);
+  assert.match(css, /max-height: min\(88dvh, 790px\)/);
 });
