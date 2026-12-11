@@ -8,6 +8,12 @@ import { LessonAttachmentUploader } from "./LessonEditorWorkspace";
 import { DocumentAttachmentViewer, safeExternalAttachmentUrl } from "./DocumentAttachmentViewer";
 import type { LessonAttachment } from "@/lib/lms-workspace";
 import type { ContentImageDraft } from "@/lib/content-images";
+import {
+  createDefaultActivityRubric, rubricMaximumPoints, validateActivityRubric,
+  type ActivityRubricConfig
+} from "@/lib/activity-rubric";
+import { RubricBuilder } from "@/components/lms/RubricBuilder";
+import { RubricReadOnly } from "@/components/lms/RubricReadOnly";
 
 export type ActivityStudioDraft = {
   title: string;
@@ -21,6 +27,8 @@ export type ActivityStudioDraft = {
   categoryId: string;
   itemWeight: string;
   maxScore: string;
+  gradingMode: "POINTS" | "RUBRIC";
+  rubric: ActivityRubricConfig;
 };
 
 export type ActivityStudioProps = {
@@ -77,11 +85,20 @@ export function ActivityStudioWorkspace({
       return;
     }
     if (isAssignment) {
-      const points = Number(draft.maxScore);
-      if (!Number.isFinite(points) || points <= 0 || points > 100000) {
-        setDialog({ variant: "error", title: "Assignment could not be saved",
-          message: "Enter a maximum score greater than zero and no more than 100,000 points." });
-        return;
+      if (draft.gradingMode === "RUBRIC") {
+        const rubricCheck = validateActivityRubric(draft.rubric, publish);
+        if (!rubricCheck.valid || rubricCheck.maximumPoints <= 0) {
+          setDialog({ variant: "error", title: "Assignment rubric is incomplete",
+            message: rubricCheck.valid ? "The rubric must award a positive total score." : rubricCheck.message });
+          return;
+        }
+      } else {
+        const points = Number(draft.maxScore);
+        if (!Number.isFinite(points) || points <= 0 || points > 100000) {
+          setDialog({ variant: "error", title: "Assignment could not be saved",
+            message: "Enter a maximum score greater than zero and no more than 100,000 points." });
+          return;
+        }
       }
       if (draft.itemWeight.trim()) {
         const weight = Number(draft.itemWeight);
@@ -157,12 +174,14 @@ export function ActivityStudioWorkspace({
           </div>
           <article className="lms-studio-card d-grid gap-3">
             <div><span className="badge text-bg-secondary">{isAssignment ? "Assignment" : "Resource"}</span>
-              {isAssignment && <span className="small text-secondary ms-2">{draft.maxScore} points{draft.practice ? " · Practice" : ""}</span>}</div>
+              {isAssignment && <span className="small text-secondary ms-2">{draft.gradingMode === "RUBRIC"
+              ? `${rubricMaximumPoints(draft.rubric)} rubric points` : `${draft.maxScore} points`}{draft.practice ? " · Practice" : ""}</span>}</div>
             {hasCanvasContent ? <iframe title="Student content preview" sandbox="allow-same-origin" referrerPolicy="no-referrer"
                 srcDoc={previewDocument} style={{ width: "100%", minHeight: 320, border: "1px solid var(--bs-border-color, #dce3ed)", borderRadius: 9, background: "#fff" }} />
               : <p className="small text-secondary mb-0">No written instructions have been added.</p>}
             {safeExternalAttachmentUrl(draft.materialUrl) && <a href={safeExternalAttachmentUrl(draft.materialUrl)} target="_blank" rel="noopener noreferrer">Open learning material ↗</a>}
             {draft.attachments.map(file => <DocumentAttachmentViewer key={file.id} file={file} compact />)}
+            {isAssignment && draft.gradingMode === "RUBRIC" && <RubricReadOnly rubric={draft.rubric} heading="Rubric preview" />}
             {isAssignment && draft.due && <p className="small text-secondary mb-0">Deadline: {draft.due} (Manila time)</p>}
           </article>
         </div>
@@ -230,6 +249,15 @@ export function ActivityStudioWorkspace({
               </label>
               <hr className="my-0" />
               <div><p className="lms-eyebrow mb-1">GRADING</p><h3 className="h6 mb-0">Score configuration</h3></div>
+              <label className="form-label small fw-semibold">Grading method
+                <select className="form-select" value={draft.gradingMode}
+                  onChange={event => onChange({ gradingMode: event.target.value as "POINTS" | "RUBRIC" })}
+                  disabled={saving || disabled}>
+                  <option value="POINTS">Points-based</option>
+                  <option value="RUBRIC">Rubric-based</option>
+                </select>
+                <small className="text-secondary">Choose how this assignment will be assessed. Points-based grading remains the default.</small>
+              </label>
               <label className="form-check">
                 <input type="checkbox" className="form-check-input" checked={draft.practice}
                   onChange={event => onChange({ practice: event.target.checked, ...(event.target.checked ? { categoryId: "", itemWeight: "" } : {}) })}
@@ -251,10 +279,20 @@ export function ActivityStudioWorkspace({
                     value={draft.itemWeight} onChange={event => onChange({ itemWeight: event.target.value })} disabled={saving || disabled} />
                 </label>
               </>}
-              <label className="form-label small fw-semibold">Maximum points
+              {draft.gradingMode === "RUBRIC" ? <>
+                <RubricBuilder rubric={draft.rubric} disabled={saving || disabled}
+                  onChange={rubric => onChange({ rubric })} />
+                <div className="rounded bg-body-tertiary p-3">
+                  <div className="d-flex justify-content-between align-items-center gap-2">
+                    <strong>Rubric maximum score</strong>
+                    <span className="fs-5 fw-bold">{rubricMaximumPoints(draft.rubric).toLocaleString()} points</span>
+                  </div>
+                  <small className="text-secondary">The gradebook assessment maximum is calculated from the highest performance level in each criterion.</small>
+                </div>
+              </> : <label className="form-label small fw-semibold">Maximum points
                 <input type="number" className="form-control" min="0.01" max="100000" step="0.01"
                   value={draft.maxScore} onChange={event => onChange({ maxScore: event.target.value })} disabled={saving || disabled} />
-              </label>
+              </label>}
             </>}
           </aside>
         </div>
