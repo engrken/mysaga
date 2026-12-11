@@ -251,7 +251,7 @@ async function request(url: string, body?: unknown, signal?: AbortSignal) {
 const baseDraft = {
   kind: "ASSIGNMENT" as Activity["kind"], title: "", topic: "", instructions: "", practice: false,
   categoryId: "", due: "", opens: "", materialUrl: "", attachments: [] as LessonAttachment[], maxScore: "20", itemWeight: "", questionIds: [] as string[],
-  gradingMode: "POINTS" as const, rubric: createDefaultActivityRubric(),
+  gradingMode: "POINTS" as ActivityStudioDraft["gradingMode"], rubric: createDefaultActivityRubric(),
   inline: [] as InlineQuestion[], timeLimitMinutes: "", attemptsAllowed: "1", gradingMethod: "HIGHEST",
   releaseGrade: true, releaseAnswers: false,
   lessonPages: [{ id: "page-1", title: "Introduction", content: "<p></p>", nextPageId: null, branches: [] }] as LessonPage[]
