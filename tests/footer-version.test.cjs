@@ -42,7 +42,8 @@ test("global footer uses committed version and deployment build, including priva
   assert.match(footer, /href="\/terms"/);
   assert.match(footer, /saga-site-footer-links/);
   assert.match(footer, /saga-site-footer-bottom/);
-  assert.doesNotMatch(footer, /SCHOOL ASSESSMENT, GRADING|An independently operated|SAGA PORTAL SUPPORT|href="\\/support"/);
+  assert.doesNotMatch(footer, /SCHOOL ASSESSMENT, GRADING|An independently operated|SAGA PORTAL SUPPORT/);
+  assert.ok(!footer.includes('href="/support"'), "Support links are intentionally kept out of the compact global footer.");
   assert.match(footer, /aria-label="SAGA Portal footer"/);
   assert.match(footer, /Engr\. Bulquerin/);
   assert.match(css, /@media print\{[\s\S]*?\.saga-site-footer\{display:none!important\}/);
