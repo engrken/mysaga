@@ -34,8 +34,10 @@ export function academicPeriodPrismaFilter(academicYear: string, term: string) {
   if (yearMatch) {
     const [, start, end] = yearMatch;
     for (const separator of ["-", "–", "—", "−"]) {
-      for (const spacing of ["", " "]) {
-        yearValues.add(`${start}${spacing}${separator}${spacing}${end}`);
+      for (const before of ["", " "]) {
+        for (const after of ["", " "]) {
+          yearValues.add(`${start}${before}${separator}${after}${end}`);
+        }
       }
     }
   }
