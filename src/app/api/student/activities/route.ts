@@ -68,6 +68,7 @@ export async function GET(request: Request) {
       select: {
       id: true, title: true, kind: true, topic: true, publishAt: true, availableAt: true, subjectId: true, status: true,
       maxScore: true, practice: true, dueAt: true, timeLimitMinutes: true, attemptsAllowed: true,
+      gradingMode: true, rubric: true,
       releaseGrade: true, releaseAnswers: true,
       ...(activityId ? { questions: true, instructions: true, materialUrl: true, lessonPages: true } : {}),
       attachments: { select: { id: true, storageProvider: true, fileKey: true, fileUrl: true, fileName: true, fileSize: true, mimeType: true } },
@@ -76,7 +77,10 @@ export async function GET(request: Request) {
           fileName: true, fileSize: true, mimeType: true, offline: true, submittedAt: true,
           attachments: { select: { id: true, storageProvider: true, fileUrl: true,
             fileName: true, fileSize: true, mimeType: true, createdAt: true } },
-          points: true, feedback: true, gradedAt: true } },
+          points: true, feedback: true, gradedAt: true,
+          rubricEvaluations: { orderBy: { gradedAt: "desc" }, take: 1,
+            select: { rubricSnapshot: true, criteria: true, totalPoints: true, maximumPoints: true, feedback: true, gradedAt: true } }
+        } },
       quizAttempts: { where: { enrollmentId: { in: enrollmentIds } },
         orderBy: { attemptNumber: "desc" }, select: { id: true, attemptNumber: true, startedAt: true,
           submittedAt: true, points: true, feedback: true, gradedAt: true } }
@@ -133,7 +137,10 @@ export async function GET(request: Request) {
           fileSize: Number(file.fileSize)
         })),
         submittedAt: submission.submittedAt, graded: submission.gradedAt !== null,
-        points: release ? submission.points : null, feedback: release ? submission.feedback : null
+        points: release ? submission.points : null,
+        feedback: release ? submission.feedback : null,
+        rubricEvaluation: release && submission.gradedAt && row.gradingMode === "RUBRIC"
+          ? submission.rubricEvaluations[0] ?? null : null
       } : null
     };
   });
