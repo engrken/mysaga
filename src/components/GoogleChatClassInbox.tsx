@@ -75,6 +75,10 @@ export default function GoogleChatClassInbox({ role, academicYear, term, periodR
   }, [academicYear, term]);
 
   useEffect(() => {
+    setMobileThreadOpen(false);
+  }, [academicYear, term]);
+
+  useEffect(() => {
     if (!periodReady) return;
     const controller = new AbortController();
     const start = window.setTimeout(() => {
