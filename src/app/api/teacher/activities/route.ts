@@ -269,7 +269,7 @@ export async function GET(request: Request) {
     ]);
     return reply({ submissions: rows.slice(0, 30).map(row => ({
       ...row,
-      rubricEvaluation: row.rubricEvaluations[0] ?? null,
+      rubricEvaluation: row.gradedAt ? row.rubricEvaluations[0] ?? null : null,
       rubricEvaluations: undefined,
       fileUrl: row.storageProvider === "CLOUDFLARE_R2" ? null : row.fileUrl,
       attachments: row.attachments.map(file => ({ ...file,
