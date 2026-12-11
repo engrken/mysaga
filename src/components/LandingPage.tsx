@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useState } from "react";
 import SchoolSelect from "@/components/SchoolSelect";
 import DemoPromo from "@/components/DemoPromo";
-import LandingPageAdPlacement from "@/components/ads/LandingPageAdPlacement";
 
 type SchoolOption = { id: string; name: string };
 
@@ -37,7 +36,7 @@ const features: { icon: string; title: string; body: string; status?: string }[]
   }
 ];
 
-export default function LandingPage({ showLandingAd = false }: { showLandingAd?: boolean }) {
+export default function LandingPage() {
   const [schoolId, setSchoolId] = useState("");
   const [schoolName, setSchoolName] = useState("");
 
@@ -222,8 +221,6 @@ export default function LandingPage({ showLandingAd = false }: { showLandingAd?:
           ))}
         </div>
       </section>
-
-      {showLandingAd && <LandingPageAdPlacement />}
 
       <DemoPromo />
 

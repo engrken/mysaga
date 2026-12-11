@@ -16,5 +16,5 @@ export default async function Home() {
     if (user) redirect("/dashboard");
   }
 
-  return <LandingPage showLandingAd={isMarketingHost} />;
+  return <LandingPage />;
 }

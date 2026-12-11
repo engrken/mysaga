@@ -12,7 +12,8 @@ test("the apex domain always receives the marketing landing page while app hosts
   assert.ok(page.includes("await headers()"));
   assert.ok(page.includes("if (!isMarketingHost)"));
   assert.ok(page.includes('if (user) redirect("/dashboard")'));
-  assert.ok(page.includes("<LandingPage showLandingAd={isMarketingHost} />"));
+  assert.ok(page.includes("return <LandingPage />;"));
+  assert.ok(!page.includes("showLandingAd"));
   assert.ok(!page.includes('redirect("https://my.sagaportal.online'));
 });
 
@@ -206,17 +207,17 @@ test("login form fields use consistent spacing and keep password recovery aligne
   assert.ok(css.includes(".auth-directory-status--matched"));
 });
 
-test("the landing page ad unit is opt-in and requires a numeric ad-slot ID", () => {
-  const landing = read("src/components/LandingPage.tsx");
-  const ad = read("src/components/ads/LandingPageAdPlacement.tsx");
+test("AdSense remains disabled across the SAGA software application", () => {
   const layout = read("src/app/layout.tsx");
-  assert.ok(landing.includes("showLandingAd && <LandingPageAdPlacement />"));
-  assert.ok(ad.includes("NEXT_PUBLIC_ADSENSE_LANDING_SLOT"));
-  assert.ok(ad.includes('const isConfigured = /^\\d+$/.test(slot);'));
-  assert.ok(ad.includes("if (!isConfigured) return null"));
-  assert.ok(ad.includes('const PUBLISHER_ID = "ca-pub-7416698538862641"'));
-  assert.ok(ad.includes("data-ad-slot={slot}"));
-  assert.ok(layout.includes("ca-pub-7416698538862641"));
+  const portal = read("src/components/Portal.tsx");
+  const landing = read("src/components/LandingPage.tsx");
+  const home = read("src/app/page.tsx");
+
+  assert.doesNotMatch(layout, /<Script|adsbygoogle|pagead2[.]googlesyndication[.]com/i);
+  assert.doesNotMatch(portal, /LoginAdPlacement|NEXT_PUBLIC_ADSENSE_LOGIN_SLOT|adsbygoogle/i);
+  assert.doesNotMatch(landing, /LandingPageAdPlacement|NEXT_PUBLIC_ADSENSE_LANDING_SLOT|adsbygoogle/i);
+  assert.doesNotMatch(home, /showLandingAd|LandingPageAdPlacement/i);
+  assert.match(layout, /google-adsense-account/); // Keep site ownership verification only.
 });
 
 test("the UI regression tests run as part of build and the standard test suite", () => {
