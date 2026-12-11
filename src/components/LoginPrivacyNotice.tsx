@@ -120,77 +120,28 @@ export default function LoginPrivacyNotice({ schoolId }: LoginPrivacyNoticeProps
         </header>
 
         <div className="login-privacy-content">
-          <section>
-            <h3>Information handled</h3>
-            <p>
-              Depending on your role and the features you use, SAGA may process your
-              name, email, student or faculty identifier, school and class membership,
-              attendance, assessments, scores and grades, lesson progress, quiz and
-              assignment submissions, feedback, account communications, and security
-              or technical records.
-            </p>
-          </section>
-
-          <section>
-            <h3>Why it is used and who is responsible</h3>
-            <p>
-              Information is used to verify accounts, manage school workspaces and
-              enrollments, provide class and learning features, record academic
-              activity, display results, send necessary account messages, and protect
-              the service. The participating school normally determines the purposes
-              and handling instructions for student and academic records. SAGA&apos;s
-              operator hosts the platform and handles service, account, and security
-              information.
-            </p>
-          </section>
-
-          <section>
-            <h3>Google connections and file sharing</h3>
-            <p>
-              Google Sign-In, Google Chat, and Google Drive are optional and use
-              separate authorization flows. SAGA does not read current Google Chat
-              message history. Text sent from the SAGA Chat composer is delivered to
-              Google and is not kept as a SAGA chat archive. Google API user data is
-                           not used to train or improve AI models.
-            </p>
-            <p className="login-privacy-important">
-              Files uploaded through the Google Drive workflow may be shared as
-              <strong> Anyone with the link · Viewer</strong>. Anyone who obtains that
-              link may be able to view or download the file. Do not use that workflow
-              for confidential or restricted material.
-            </p>
-          </section>
-
-          <section>
-            <h3>Cookies, advertising, and service providers</h3>
-            <p>
-              SAGA uses an essential session cookie to keep you signed in. The
-              Google AdSense script is also loaded by the shared site layout; Google
-              may receive the page URL, IP address, browser or device details, and
-              cookie or advertising identifiers. Ad personalization depends on
-              Google&apos;s settings and your choices. Hosting, database, email, and file
-              providers may process information, and some processing may occur
-              outside the Philippines depending on provider configuration.
-            </p>
-          </section>
-
-          <section>
-            <h3>Retention and your privacy rights</h3>
-            <p>
-              There is no single automatic deletion period for all school records.
-              Schools should set and document retention rules. Under the Philippine
-              Data Privacy Act of 2012 (Republic Act No. 10173), you may have rights
-              to be informed, access or correct information, object to certain
-              processing, and request blocking or erasure where legally available.
-              Contact your school or its Data Protection Officer first about student,
-              class, grade, attendance, or school-account records.
-            </p>
-          </section>
-
+          <p>
+            SAGA Portal processes account details and school records, such as class
+            membership, attendance, grades, and learning activity, to provide its
+            academic and account services. Your school generally decides how student
+            and academic records are used and retained; SAGA operates and secures the
+            platform.
+          </p>
+          <p>
+            Optional Google services and connected file storage may share relevant
+            information with those providers. Google Drive uploads may be viewable by
+            anyone who obtains the sharing link. SAGA also uses an essential sign-in
+            cookie and Google AdSense; providers may process information outside the
+            Philippines.
+          </p>
+          <p>
+            You may have rights under the Philippine Data Privacy Act of 2012
+            (Republic Act No. 10173). Contact your school or its Data Protection
+            Officer about student and academic records.
+          </p>
           <p className="login-privacy-disclaimer">
-            This is an informational notice, not a request for blanket consent or a
-            waiver of your rights. Your school may separately request any permission
-            or consent required for its use of the service.
+            This is an informational notice, not blanket consent or a waiver of your
+            privacy rights.
           </p>
         </div>
 

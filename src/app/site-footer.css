@@ -189,8 +189,8 @@
 .login-privacy-dialog {
   display: flex;
   flex-direction: column;
-  width: min(760px, 100%);
-  max-height: min(88dvh, 790px);
+  width: min(620px, 100%);
+  max-height: min(72dvh, 560px);
   overflow: hidden;
   border: 1px solid #dce5f1;
   border-radius: 18px;
@@ -358,9 +358,6 @@ body[data-saga-theme="dark"] .login-privacy-content p {
 }
 body[data-saga-theme="dark"] .login-privacy-version {
   color: #9fb0c7;
-}
-body[data-saga-theme="dark"] .login-privacy-content section + section {
-  border-color: #31445d;
 }
 body[data-saga-theme="dark"] .login-privacy-content .login-privacy-important {
   border-color: #d5a64f;
