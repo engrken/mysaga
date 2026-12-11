@@ -121,6 +121,7 @@ test("rubric setup, teacher scoring, student release, gradebook sync, and the mi
   assert.ok(editor.includes("<RubricBuilder"));
   assert.ok(editor.includes('value={draft.gradingMode}'));
   assert.ok(editor.includes("validateActivityRubric(draft.rubric, publish)"));
+  assert.ok(editor.includes("draft.rubricLocked"));
   assert.ok(teacherUi.includes('action: "grade-rubric"'));
   assert.ok(teacherUi.includes('action: "offline-grade-rubric"'));
   assert.ok(teacherUi.includes("<RubricReadOnly"));
