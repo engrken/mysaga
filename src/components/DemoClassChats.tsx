@@ -419,7 +419,7 @@ export function DemoClassChatsHub({ role, academicYear, term, periodReady }: {
                     <textarea className="form-control form-control-sm mb-2" rows={2} value={draft} onChange={event => setDraft(event.target.value)} placeholder="Write a fictional class message..." maxLength={2000}/>
                     <div className="d-flex flex-wrap gap-2"><button type="submit" className="btn btn-primary btn-sm" disabled={!draft.trim()}>{replyTo ? "Send thread reply" : "Send sample message"}</button>{replyTo && <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => setReplyTo(null)}>Cancel reply</button>}</div>
                   </form>}
-                  {!item.connected && <p className="small text-body-secondary mt-2 mb-0">Create or link a sample Space to start sending demo messages.</p>
+                  {!item.connected && <p className="small text-body-secondary mt-2 mb-0">Create or link a sample Space to start sending demo messages.</p>}
                 </div>}
               </article>
             </div>;
