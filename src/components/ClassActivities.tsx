@@ -1950,9 +1950,9 @@ export function TeacherActivities({
             <div className="col-6 col-md-3"><strong>{stats.classAverage === null ? "—" : stats.classAverage.toFixed(2) + " / " + stats.maxScore}</strong><div className="small text-secondary">Class average</div></div>
           </div>
           <h6 className="small">Score distribution</h6>
-          {stats.distribution.map(row => <div className="d-flex align-items-center gap-2 mb-1" key={row.range}>
+          {stats.distribution.map((row, index) => <div className="d-flex align-items-center gap-2 mb-1 saga-chart-distribution-row" key={row.range}>
             <span className="small" style={{ width: 70 }}>{row.range}</span>
-            <div className="progress flex-grow-1" style={{ height: 12 }}><div className="progress-bar" role="img" aria-label={row.count + " students"} style={{ width: (stats.students ? row.count / stats.students * 100 : 0) + "%" }}/></div>
+            <div className="progress flex-grow-1" style={{ height: 12 }}><div key={`score-distribution-${row.range}-${row.count}`} className="progress-bar saga-chart-bar-fill" role="img" aria-label={row.count + " students"} style={{ width: (stats.students ? row.count / stats.students * 100 : 0) + "%", animationDelay: `${index * 85}ms` }}/></div>
             <span className="small" style={{ width: 24 }}>{row.count}</span>
           </div>)}
           <h6 className="small mt-3">Question analysis</h6>
