@@ -174,9 +174,6 @@
 .portal-layout .stat-card:nth-child(2),
 .portal-layout .overview-stat-card:nth-child(2),
 .portal-layout .student-glass-kpi-card:nth-child(2),
-.portal-layout .analytics-stat:nth-child(2),
-/* subject-card is not used by the current portal UI */
-/* no additional delay for non-existent subject-card elements */
 .portal-layout .analytics-stat:nth-child(2) {
   animation-delay: 45ms;
 }
@@ -184,8 +181,6 @@
 .portal-layout .stat-card:nth-child(3),
 .portal-layout .overview-stat-card:nth-child(3),
 .portal-layout .student-glass-kpi-card:nth-child(3),
-.portal-layout .analytics-stat:nth-child(3),
-/* no additional delay for non-existent subject-card elements */
 .portal-layout .analytics-stat:nth-child(3) {
   animation-delay: 90ms;
 }
