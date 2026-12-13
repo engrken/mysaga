@@ -263,3 +263,86 @@
               color var(--saga-motion-fast) ease,
               background-color var(--saga-motion-fast) ease;
 }
+
+
+/* Data visualizations: animate the marks themselves, not only their cards. */
+@property --saga-radial-progress {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
+@keyframes saga-chart-pie-reveal {
+  from {
+    clip-path: circle(0% at 50% 50%);
+    transform: rotate(-18deg) scale(.94);
+    opacity: .55;
+  }
+  to {
+    clip-path: circle(72% at 50% 50%);
+    transform: rotate(0) scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes saga-chart-bar-grow {
+  from { transform: scaleX(0); opacity: .55; }
+  to { transform: scaleX(1); opacity: 1; }
+}
+
+@keyframes saga-radial-fill {
+  from { --saga-radial-progress: 0deg; }
+  to { --saga-radial-progress: var(--saga-radial-target, 0deg); }
+}
+
+.portal-layout .saga-chart-pie {
+  transform-origin: 50% 50%;
+  animation: saga-chart-pie-reveal 1050ms cubic-bezier(.2, .75, .25, 1) both;
+}
+
+.portal-layout .saga-chart-bar-fill {
+  transform: scaleX(0);
+  transform-origin: left center;
+  animation: saga-chart-bar-grow 950ms cubic-bezier(.2, .75, .25, 1) both;
+}
+
+.portal-layout .student-glass-radial {
+  --saga-radial-progress: 0deg;
+  animation: saga-radial-fill 1250ms cubic-bezier(.2, .75, .25, 1) both;
+}
+
+.portal-layout .overview-enrollment-item:nth-child(2) .saga-chart-bar-fill,
+.portal-layout .distribution-row:nth-child(2) .saga-chart-bar-fill,
+.portal-layout .saga-chart-distribution-row:nth-child(2) .saga-chart-bar-fill { animation-delay: 85ms; }
+.portal-layout .overview-enrollment-item:nth-child(3) .saga-chart-bar-fill,
+.portal-layout .distribution-row:nth-child(3) .saga-chart-bar-fill,
+.portal-layout .saga-chart-distribution-row:nth-child(3) .saga-chart-bar-fill { animation-delay: 170ms; }
+.portal-layout .overview-enrollment-item:nth-child(4) .saga-chart-bar-fill,
+.portal-layout .distribution-row:nth-child(4) .saga-chart-bar-fill,
+.portal-layout .saga-chart-distribution-row:nth-child(4) .saga-chart-bar-fill { animation-delay: 255ms; }
+.portal-layout .overview-enrollment-item:nth-child(5) .saga-chart-bar-fill,
+.portal-layout .distribution-row:nth-child(5) .saga-chart-bar-fill,
+.portal-layout .saga-chart-distribution-row:nth-child(5) .saga-chart-bar-fill { animation-delay: 340ms; }
+.portal-layout .overview-enrollment-item:nth-child(6) .saga-chart-bar-fill,
+.portal-layout .distribution-row:nth-child(6) .saga-chart-bar-fill,
+.portal-layout .saga-chart-distribution-row:nth-child(6) .saga-chart-bar-fill { animation-delay: 425ms; }
+
+@media (prefers-reduced-motion: reduce) {
+  .portal-layout .saga-chart-pie,
+  .portal-layout .saga-chart-bar-fill,
+  .portal-layout .student-glass-radial {
+    animation: none !important;
+    clip-path: none !important;
+    transform: none !important;
+  }
+}
+
+/* Prefer viewport-entry timelines so below-the-fold charts animate when seen. */
+@supports (animation-timeline: view()) {
+  .portal-layout .saga-chart-pie,
+  .portal-layout .saga-chart-bar-fill,
+  .portal-layout .student-glass-radial {
+    animation-timeline: view();
+    animation-range: entry 0% entry 75%;
+  }
+}
