@@ -20,7 +20,7 @@ test("student lesson notes use a student-owned lesson-scoped record and authenti
 test("student lesson reader exposes a separate private notes Canvas", () => {
   const viewer = read("src/components/lms/LessonStudentViewer.tsx");
   const notes = read("src/components/lms/LessonStudentNotes.tsx");
-  assert.match(viewer, /<LessonStudentNotes lessonId=\{lesson\.id\} \/>/);
+  assert.match(viewer, /<LessonStudentNotes key=\{lesson\.id\} lessonId=\{lesson\.id\} \/>/);
   assert.match(notes, /ActivityRichEditor/);
   assert.match(notes, /Save notes/);
   assert.match(notes, /Only you can see these notes/);
