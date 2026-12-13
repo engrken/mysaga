@@ -51,6 +51,10 @@ test("student section shortcuts switch to Overview before scrolling and honor re
   assert.match(portal, /pendingStudentSection === "learning" \? "student-lms-section" : "student-grade-section"/);
   const navigation=read("src/components/MobileBottomNavigation.tsx");
   assert.match(navigation, /new IntersectionObserver/);
+  assert.match(navigation, /visibleSections = new Map/);
+  assert.match(navigation, /visibleSections\.delete\(entry\.target\)/);
+  assert.match(navigation, /if \(!visible\.length\)/);
+  assert.match(navigation, /setActiveSection\(null\)/);
   assert.match(navigation, /student-lms-section/);
   assert.match(navigation, /student-grade-section/);
   assert.match(navigation, /activePage !== "overview"/);
