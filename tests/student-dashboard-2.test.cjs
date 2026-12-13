@@ -59,6 +59,7 @@ test("student section shortcuts switch to Overview before scrolling and honor re
   assert.match(navigation, /student-grade-section/);
   assert.match(navigation, /activePage !== "overview"/);
   assert.match(navigation, /item.page === "overview" && activeSection/);
+  assert.match(navigation, /item.section \? "location" : "page"/);
   assert.match(portal, /setPendingStudentSection\("learning"\)/);
   assert.match(portal, /setPendingStudentSection\("grades"\)/);
 });
