@@ -47,7 +47,7 @@ export function DemoStudentAcademicDetails() {
     <div className="student-action-center-heading"><div><span className="eyebrow">SAMPLE DATA — NOT OFFICIAL</span><h2 id="demo-student-academic-heading">Grades &amp; attendance details</h2><p className="small text-secondary mb-0">Fictional assessment scores, category allocations, and attendance marks.</p></div></div>
     <div className="student-academic-course-list">
       {sampleCourses.map(course => <details className="student-academic-course" key={course.id}>
-        <summary><span><strong>{course.code} · {course.title}</strong><small>Sample teacher-verified record</small></span><b>{course.grade}</b></summary>
+        <summary><span><strong>{course.code} · {course.title}</strong><small>Fictional sample course record</small></span><b>{course.grade}</b></summary>
         <div className="student-academic-detail-body">
           <h3>Assessment breakdown</h3>
           {course.categories.map(category => <section className="student-academic-category" key={category.name}>
