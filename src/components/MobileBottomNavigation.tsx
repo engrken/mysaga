@@ -69,11 +69,19 @@ export default function MobileBottomNavigation({
     const learning = document.getElementById("student-lms-section");
     const grades = document.getElementById("student-grade-section");
     if (!learning || !grades || typeof IntersectionObserver === "undefined") return;
+    const visibleSections = new Map<Element, true>();
     const observer = new IntersectionObserver(entries => {
-      const visible = entries.filter(entry => entry.isIntersecting)
-        .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
-      if (!visible.length) return;
-      setActiveSection(visible[0].target.id === "student-lms-section" ? "learning" : "grades");
+      for (const entry of entries) {
+        if (entry.isIntersecting) visibleSections.set(entry.target, true);
+        else visibleSections.delete(entry.target);
+      }
+      const visible = [...visibleSections.keys()]
+        .sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top);
+      if (!visible.length) {
+        setActiveSection(null);
+        return;
+      }
+      setActiveSection(visible[0].id === "student-lms-section" ? "learning" : "grades");
     }, { rootMargin: "-100px 0px -60% 0px", threshold: 0 });
     observer.observe(learning);
     observer.observe(grades);
