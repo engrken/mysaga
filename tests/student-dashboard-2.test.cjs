@@ -34,6 +34,8 @@ test("Student Dashboard 2.0 uses isolated fictional widgets in demo mode", () =>
   assert.match(overview, /demoMode \? <DemoStudentAcademicDetails\/> : <StudentAcademicDetails/);
   const demo = read("src/components/student-portal/DemoStudentExperience.tsx");
   assert.match(demo, /SAMPLE DATA — NOT OFFICIAL/);
+  assert.match(demo, /Fictional sample course record/);
+  assert.doesNotMatch(demo, /teacher-verified record/i);
   assert.match(demo, /Fictional quizzes, assignments, and lessons/);
   assert.doesNotMatch(demo, /fetch\(|\/api\/student\//);
   const css = read("src/app/student-mobile-ux.css");
