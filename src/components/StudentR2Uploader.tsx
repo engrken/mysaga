@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import FeedbackDialog from "./FeedbackDialog";
+import { ActivityRichEditor } from "@/components/ActivityRichEditor";
 import { validExternalStorageLink } from "@/lib/drive-link";
 
 type UploadStage = "idle" | "preparing" | "uploading" | "saving" | "success";
@@ -353,16 +354,17 @@ export function StudentR2Uploader({
 
   const busy = stage !== "idle" && stage !== "success";
   return <form className="d-grid gap-3" onSubmit={submit}>
-    <label>Text response (optional)
-      <textarea className="form-control" maxLength={12000} rows={4} value={text}
-        onChange={event => {
-          setText(event.target.value);
-          setStage("idle");
-          setStatusText("");
-          setSuccess(false);
-          setError("");
-        }} disabled={disabled || busy}/>
-    </label>
+    <div>
+      <label className="form-label">Canvas response (optional)</label>
+      <ActivityRichEditor value={text} onChange={value => {
+        setText(value);
+        setStage("idle");
+        setStatusText("");
+        setSuccess(false);
+        setError("");
+      }} disabled={disabled || busy}/>
+      <small className="text-secondary">Format your answer with headings, lists, links, tables, and callouts. Your response is submitted when you select Submit assignment.</small>
+    </div>
 
     {hasExistingAttachments && <div className="border rounded p-3">
       <label className="form-check d-flex align-items-start gap-2 mb-1">
