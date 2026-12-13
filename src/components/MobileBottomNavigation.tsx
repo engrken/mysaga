@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 type PortalPage = "overview" | "classes" | "profile" | "simulator" | "chats" | "announcements" | "submissions" | "my-submissions";
 type StudentSection = "learning" | "grades";
@@ -61,7 +61,14 @@ export default function MobileBottomNavigation({
   onOpenMore
 }: MobileBottomNavigationProps) {
   const [activeSection, setActiveSection] = useState<StudentSection | null>(null);
-  useEffect(() => setActiveSection(null), [activePage]);
+  const preserveSectionOnPageChange = useRef(false);
+  useEffect(() => {
+    if (preserveSectionOnPageChange.current) {
+      preserveSectionOnPageChange.current = false;
+      return;
+    }
+    setActiveSection(null);
+  }, [activePage]);
   const items: NavigationItem[] = isTeacher
     ? [
         { label: "Overview", page: "overview", icon: "home" },
@@ -79,7 +86,9 @@ export default function MobileBottomNavigation({
   return (
     <nav className="mobile-bottom-nav" aria-label={isTeacher ? "Teacher mobile navigation" : "Student mobile navigation"}>
       {items.map(item => {
-        const active = item.section ? activeSection === item.section : activePage === item.page;
+        const active = item.section
+          ? activeSection === item.section
+          : activePage === item.page && !(item.page === "overview" && activeSection);
         return (
           <button
             key={item.page ?? item.section}
@@ -89,6 +98,7 @@ export default function MobileBottomNavigation({
             aria-current={active ? "page" : undefined}
             onClick={() => {
               if (item.section) {
+                preserveSectionOnPageChange.current = activePage !== "overview";
                 setActiveSection(item.section);
                 onNavigateSection(item.section);
               } else if (item.page) {

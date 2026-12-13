@@ -1324,6 +1324,7 @@ export default function Portal({
   }, [isMobileMenuOpen]);
   const onboardingStorageKey = "saga-onboarding-complete:" + user.id;
   const [tab, setTab] = useState(initialPage); const [classSection, setClassSection] = useState<ClassSection>(initialClassSection);
+  const [pendingStudentSection, setPendingStudentSection] = useState<"learning" | "grades" | null>(null);
   const isFinalGradesTab = classSection === "final"; const [subjects, setSubjects] = useState<Subject[]>([]); const [activeId, setActiveId] = useState(initialClassId); const [detail, setDetail] = useState<Detail | null>(null); const [grades, setGrades] = useState<Grade[]>([]); const [autoSendGradeNotifications, setAutoSendGradeNotifications] = useState(true); const [gradeEmailDialogOpen, setGradeEmailDialogOpen] = useState(false); const [gradeEmailRecipients, setGradeEmailRecipients] = useState<Array<{ enrollmentId: string; studentName: string; studentNumber: string | null; status: string; sentAt: string | null; eligible: boolean }>>([]); const [gradeEmailSelectedIds, setGradeEmailSelectedIds] = useState<string[]>([]); const [gradeEmailLoading, setGradeEmailLoading] = useState(false); const [gradeEmailConfigured, setGradeEmailConfigured] = useState(true); const [busy, setBusy] = useState(false); const [loading, setLoading] = useState(true); const [loadingDetail, setLoadingDetail] = useState(false); const [notice, setNotice] = useState(""); const [err, setErr] = useState("");
   const [createOpen, setCreateOpen] = useState(false); const [editOpen, setEditOpen] = useState(false); const [editDetails, setEditDetails] = useState({ classId: "", code: "", title: "", term: "1st Semester", academicYear: "", courseYear: "", courseProgram: "", yearLevel: "", section: "A" }); const [editScheduleRows, setEditScheduleRows] = useState<ScheduleRow[]>([]); const [rosterOpen, setRosterOpen] = useState(false); const [assessmentOpen, setAssessmentOpen] = useState(false); const [attendanceOpen, setAttendanceOpen] = useState(false); const [attendanceDate, setAttendanceDate] = useState(todayDateInput); const [attendanceType, setAttendanceType] = useState<"FACE_TO_FACE" | "ONLINE">("FACE_TO_FACE"); const [attendanceReason, setAttendanceReason] = useState(""); const [assessmentCategoryOverrides, setAssessmentCategoryOverrides] = useState<Record<string, boolean>>({});
   const [scheduleRows, setScheduleRows] = useState<ScheduleRow[]>([]); const [copyFromId, setCopyFromId] = useState(""); const [gradingSourceSubjects, setGradingSourceSubjects] = useState<Subject[]>([]); const [rosterText, setRosterText] = useState(""); const [rosterFileName, setRosterFileName] = useState(""); const [categoryName, setCategoryName] = useState(""); const [categoryParent, setCategoryParent] = useState(""); const [categoryWeight, setCategoryWeight] = useState("50"); const [categoryOpen, setCategoryOpen] = useState(false);
@@ -1583,6 +1584,23 @@ export default function Portal({
       classWorkspaceHref(user.school.slug, activeId, section, classStudentFilter ? { student: classStudentFilter } : undefined, subjects));
   }
   useEffect(() => { setStudentCustomizerRequestedRoute(null); setTab(initialPage); }, [initialPage]);
+  useEffect(() => {
+    if (!pendingStudentSection) return;
+    if (tab !== "overview") {
+      setPendingStudentSection(null);
+      return;
+    }
+    const targetId = pendingStudentSection === "learning" ? "student-lms-section" : "student-grade-section";
+    const frame = window.requestAnimationFrame(() => {
+      const target = document.getElementById(targetId);
+      if (target) {
+        const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        target.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
+      }
+      setPendingStudentSection(null);
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [tab, pendingStudentSection]);
   useEffect(() => {
     if (!teacher || initialPage !== "classes") return;
     setActiveId(initialClassId);
@@ -3739,6 +3757,7 @@ export default function Portal({
         activePage={tab}
         moreExpanded={isMobileMenuOpen}
         onNavigate={page => {
+          setPendingStudentSection(null);
           setClassesMenuOpen(false);
           setIsMobileMenuOpen(false);
           navigatePage(page);
@@ -3750,8 +3769,8 @@ export default function Portal({
         onNavigateSection={section => {
           setClassesMenuOpen(false);
           setIsMobileMenuOpen(false);
-          document.getElementById(section === "learning" ? "student-lms-section" : "student-grade-section")
-            ?.scrollIntoView({ behavior: "smooth", block: "start" });
+          setPendingStudentSection(section);
+          if (tab !== "overview") navigatePage("overview");
         }}
       />
       {(err || gradeHistoryError || activeStudentGradeError || notice) && <FeedbackDialog open={Boolean(err || gradeHistoryError || activeStudentGradeError || notice)} variant={err || gradeHistoryError || activeStudentGradeError ? "error" : "success"} title={err ? "This action needs attention" : gradeHistoryError ? "Grade history could not be loaded" : activeStudentGradeError ? "Assessment details could not be loaded" : "Changes saved successfully"} message={err || gradeHistoryError || activeStudentGradeError?.[1] || notice} onClose={() => { if (err) setErr(""); else if (gradeHistoryError) { setGradeHistoryError(""); setGradeHistoryRevision(value => value + 1); } else if (activeStudentGradeError) { setStudentGradeErrors(current => ({ ...current, [activeStudentGradeError[0]]: "" })); void ensureStudentGradeDetail(activeStudentGradeError[0]); } else setNotice(""); }} dismissLabel={gradeHistoryError ? "Retry grade history" : activeStudentGradeError ? "Retry loading details" : "Got it"} actionLabel={err && notificationTarget(err) ? "Review affected section" : undefined} onAction={err && notificationTarget(err) ? goToNotificationTarget : undefined} />}

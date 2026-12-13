@@ -77,6 +77,47 @@ export function expectedChildAllocation(parentId: string | null, categories: Gra
   return parent?.parentId ? parent.weight : 100;
 }
 
+/**
+ * Resolve each leaf category's effective share of the course using the same
+ * validated allocation budgets as the grade calculator. This is presentation
+ * metadata only; it does not calculate or alter a student's grade.
+ */
+export function calculateEffectiveCategoryCourseWeights(categories: GradeAllocationCategory[]) {
+  const byId = new Map(categories.map(category => [category.id, category]));
+  const childrenByParent = new Map<string, GradeAllocationCategory[]>();
+  for (const category of categories) {
+    if (!category.parentId) continue;
+    const siblings = childrenByParent.get(category.parentId) ?? [];
+    siblings.push(category);
+    childrenByParent.set(category.parentId, siblings);
+  }
+
+  const effectiveWeights = new Map<string, number>();
+  const assign = (categoryId: string, courseWeight: number, ancestors = new Set<string>()) => {
+    if (ancestors.has(categoryId)) return;
+    const category = byId.get(categoryId);
+    if (!category) return;
+    const children = childrenByParent.get(categoryId) ?? [];
+    if (!children.length) {
+      effectiveWeights.set(categoryId, roundPercent(courseWeight));
+      return;
+    }
+
+    const allocationBudget = category.parentId ? category.weight : 100;
+    if (!Number.isFinite(allocationBudget) || allocationBudget <= 0) return;
+    const nextAncestors = new Set(ancestors);
+    nextAncestors.add(categoryId);
+    for (const child of children) {
+      assign(child.id, courseWeight * child.weight / allocationBudget, nextAncestors);
+    }
+  };
+
+  for (const root of categories.filter(category => !category.parentId)) {
+    assign(root.id, root.weight);
+  }
+  return effectiveWeights;
+}
+
 export function remainingChildAllocation(parentId: string | null, categories: GradeAllocationCategory[], exceptId?: string) {
   const expected = expectedChildAllocation(parentId, categories);
   const used = categories.filter(category => (category.parentId ?? null) === parentId && category.id !== exceptId)

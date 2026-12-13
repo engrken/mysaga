@@ -16,7 +16,7 @@ function loadCalculator(name, imports = {}) {
 }
 const attendance = loadCalculator("attendance");
 const calculatorExports = loadCalculator("grades", { "./attendance": attendance });
-const { calculateCategoryPercent, calculateAssessmentBreakdown, calculateGradeBreakdown, calculateFinal, convertRawPercent, normalizeAssessmentRawPoints, expectedChildAllocation, remainingChildAllocation, firstOverallocatedCategoryGroup, categoryAllocationError, scaleGradingTemplateWeights, LECTURE_LAB_GRADING_TEMPLATE, normalizeRemark, gradeRemarkExportCode, isClassRemark, isDroppedRemark, isNumericGradeSuppressedRemark, roundGradeForEquivalency, defaultEquivalent, equivalentFromBands, findEquivalentBand, calculateCategoryHierarchySummaries, CLASS_REMARK_OPTIONS } = calculatorExports;
+const { calculateCategoryPercent, calculateAssessmentBreakdown, calculateGradeBreakdown, calculateFinal, convertRawPercent, normalizeAssessmentRawPoints, expectedChildAllocation, remainingChildAllocation, firstOverallocatedCategoryGroup, categoryAllocationError, scaleGradingTemplateWeights, LECTURE_LAB_GRADING_TEMPLATE, normalizeRemark, gradeRemarkExportCode, isClassRemark, isDroppedRemark, isNumericGradeSuppressedRemark, roundGradeForEquivalency, defaultEquivalent, equivalentFromBands, findEquivalentBand, calculateCategoryHierarchySummaries, calculateEffectiveCategoryCourseWeights, CLASS_REMARK_OPTIONS } = calculatorExports;
 const scored = (points, maxScore = 100, title = "Exam", remark = null, weight = null) =>
   ({ title, maxScore, weight, scores: [{ points, remark }] });
 const pending = (maxScore = 100, title = "Exam", weight = null) =>
@@ -503,3 +503,19 @@ test("intermediate category summaries roll up relative descendants exactly once"
  assert.equal(byId.get("major").rawEquivalentPercent,79);assert.equal(byId.get("major").weightedEquivalent,39.5);assert.equal(byId.get("lecture").rawEquivalentPercent,84.5);assert.equal(byId.get("lecture").weightedEquivalent,50.7);assert.equal(byId.get("prelim").rawEquivalentPercent,80);assert.equal(byId.get("prelim").weightedEquivalent,16);
 });
 
+
+
+test("student grade details can display effective course weights through nested category allocations",()=>{
+ const categories=[
+  {id:"lecture",parentId:null,weight:60},{id:"laboratory",parentId:null,weight:40},
+  {id:"major",parentId:"lecture",weight:50},{id:"quizzes",parentId:"lecture",weight:25},
+  {id:"activities",parentId:"lecture",weight:15},{id:"attendance",parentId:"lecture",weight:10},
+  {id:"midterm",parentId:"major",weight:20},{id:"finals",parentId:"major",weight:30},
+  {id:"oral",parentId:"midterm",weight:6},{id:"written",parentId:"midterm",weight:14},
+  {id:"lab-work",parentId:"laboratory",weight:100}
+ ];
+ const weights=calculateEffectiveCategoryCourseWeights(categories);
+ assert.equal(weights.get("oral"),3.6);assert.equal(weights.get("written"),8.4);
+ assert.equal(weights.get("finals"),18);assert.equal(weights.get("quizzes"),15);
+ assert.equal(weights.get("activities"),9);assert.equal(weights.get("attendance"),6);assert.equal(weights.get("lab-work"),40);
+});
