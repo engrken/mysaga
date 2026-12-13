@@ -2384,12 +2384,12 @@ body.saga-app-body:has(.portal-layout)>.saga-site-footer{padding-left:0!importan
 .student-glass-live-dot{display:inline-flex;align-items:center;gap:6px;color:#168c67;font-size:.59rem;font-weight:850}
 .student-glass-live-dot:before{width:7px;height:7px;border-radius:50%;background:#22ba85;box-shadow:0 0 0 4px rgba(34,186,133,.12);content:""}
 .student-glass-radials{display:flex;justify-content:center;align-items:center;gap:30px;padding:8px 0 16px}
-.student-glass-radial{display:grid;place-items:center;width:clamp(112px,11vw,145px);aspect-ratio:1;border-radius:50%;background:conic-gradient(var(--student-accent) var(--progress,0deg),rgba(102,125,157,.13) 0);position:relative}
+.student-glass-radial{display:grid;place-items:center;width:clamp(112px,11vw,145px);aspect-ratio:1;border-radius:50%;background:conic-gradient(var(--student-accent) var(--saga-radial-progress,0deg),rgba(102,125,157,.13) 0);position:relative}
 .student-glass-radial:before{position:absolute;inset:8px;border:1px solid rgba(255,255,255,.76);border-radius:50%;background:rgba(255,255,255,.82);content:"";box-shadow:inset 0 2px 8px rgba(44,71,111,.06)}
 .student-glass-radial>div{position:relative;display:grid;justify-items:center;gap:3px}
 .student-glass-radial strong{font-size:1.35rem;font-weight:900;letter-spacing:-.05em;color:#203959;font-variant-numeric:tabular-nums}
 .student-glass-radial small{font-size:.58rem;color:#78879b}
-.student-glass-radial.accent{background:conic-gradient(#8b72df var(--progress,0deg),rgba(102,125,157,.13) 0)}
+.student-glass-radial.accent{background:conic-gradient(#8b72df var(--saga-radial-progress,0deg),rgba(102,125,157,.13) 0)}
 .student-glass-metric-key{display:grid;gap:7px;padding-top:9px;border-top:1px solid rgba(125,146,176,.15)}
 .student-glass-metric-key span{display:flex;align-items:center;gap:8px;font-size:.58rem;color:#718198}
 .student-glass-metric-key i{width:7px;height:7px;border-radius:50%;background:var(--student-accent)}
