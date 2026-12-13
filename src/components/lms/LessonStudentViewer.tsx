@@ -218,7 +218,7 @@ export function LessonStudentViewer({
                 <div dangerouslySetInnerHTML={{ __html: lesson.body }} />
               </div>
             </section>
-            <LessonStudentNotes lessonId={lesson.id} />
+            <LessonStudentNotes key={lesson.id} lessonId={lesson.id} />
             {lesson.attachments.length > 0 && <section className="lms-studio-card mt-3">
               <h2 className="h6 mb-3">Lesson files and links</h2>
               <div className="d-grid gap-2">
