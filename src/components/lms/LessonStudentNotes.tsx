@@ -11,7 +11,6 @@ export function LessonStudentNotes({ lessonId }: { lessonId: string }) {
 
   useEffect(() => {
     const controller = new AbortController();
-    setLoading(true);
     fetch("/api/student/lms/lessons/" + encodeURIComponent(lessonId) + "/notes", {
       cache: "no-store", signal: controller.signal
     }).then(async response => {
