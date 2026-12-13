@@ -1,0 +1,48 @@
+/* Student mobile-first access refinements. Desktop and teacher layouts remain unchanged. */
+.student-mobile-quick-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:0 0 18px}
+.student-mobile-quick-action{display:flex;align-items:center;gap:11px;min-width:0;min-height:68px;padding:12px 14px;border:1px solid rgba(116,145,184,.2);border-radius:16px;background:rgba(255,255,255,.64);color:#263d5c;text-decoration:none;box-shadow:0 8px 22px rgba(31,57,92,.045);transition:border-color .18s ease,transform .18s ease,box-shadow .18s ease}
+.student-mobile-quick-action:hover{color:#263d5c;border-color:color-mix(in srgb,var(--student-accent,#3985e8) 42%,white);transform:translateY(-1px);box-shadow:0 12px 26px rgba(31,57,92,.08)}
+.student-mobile-quick-action:focus-visible{outline:3px solid color-mix(in srgb,var(--student-accent,#3985e8) 48%,white);outline-offset:3px}
+.student-mobile-quick-icon{display:grid;place-items:center;flex:none;width:36px;height:36px;border-radius:11px;background:color-mix(in srgb,var(--student-accent,#3985e8) 13%,white);color:var(--student-accent,#3985e8);font-size:1.05rem;font-weight:850}
+.student-mobile-quick-action>span:nth-child(2){display:grid;gap:3px;min-width:0;flex:1}
+.student-mobile-quick-action b{font-size:.72rem;line-height:1.25;font-weight:850}
+.student-mobile-quick-action small{font-size:.61rem;line-height:1.35;color:#74849a}
+.student-mobile-quick-action>span:last-child{flex:none;color:var(--student-accent,#3985e8);font-size:1rem;font-weight:850}
+#student-lms-section,#student-grade-section{scroll-margin-top:92px}
+.portal-layout[data-saga-role="student"][data-student-glass-theme="dark-glass"] .student-mobile-quick-action{border-color:rgba(255,255,255,.14);background:rgba(17,32,52,.58);color:#edf3ff}
+.portal-layout[data-saga-role="student"][data-student-glass-theme="dark-glass"] .student-mobile-quick-action small{color:#b0bfd3}
+@media(max-width:767px){
+  .student-spatial-heading{align-items:flex-start;flex-direction:column;gap:9px;margin-bottom:14px}
+  .student-spatial-heading p{font-size:.76rem;line-height:1.5}
+  .student-spatial-period{padding:6px 10px}
+  .student-glass-kpi-row{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+  .student-glass-kpi-card{min-height:112px;padding:13px 14px;border-radius:16px;gap:7px}
+  .student-glass-kpi-card:last-child:nth-child(3){grid-column:1/-1}
+  .student-kpi-pill{font-size:.49rem;letter-spacing:.07em;padding:4px 7px}
+  .student-glass-kpi-card strong{font-size:1.7rem}
+  .student-glass-kpi-card small{font-size:.62rem}
+  .student-mobile-quick-actions{gap:9px;margin-bottom:14px}
+  .student-mobile-quick-action{min-height:76px;padding:10px;border-radius:14px;gap:8px}
+  .student-mobile-quick-icon{width:32px;height:32px;border-radius:9px}
+  .student-mobile-quick-action b{font-size:.66rem}
+  .student-mobile-quick-action small{font-size:.57rem}
+  .student-glass-module-heading{align-items:flex-start}
+  .student-glass-module-heading h2{font-size:.98rem}
+  .student-grade-section-heading{align-items:flex-start;flex-direction:column}
+  .student-grade-header-actions{width:100%;justify-content:space-between}
+  .student-results-toolbar{align-items:flex-start;flex-wrap:wrap}
+  .student-grade-card-modern{grid-template-columns:36px minmax(0,1fr);gap:10px;padding:13px}
+  .student-grade-card-modern .grade-course-icon{width:36px;height:36px}
+  .student-grade-card-modern .grade-result{grid-column:2;display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+  .student-grade-actions{grid-column:2;justify-self:start}
+  .student-grade-card-modern .student-itemized-on-demand{grid-column:1/-1}
+  .student-enrollment-layout{grid-template-columns:minmax(0,1fr);gap:14px}
+  .student-enrolled-classes-list{grid-template-columns:minmax(0,1fr)}
+  .student-activities-panel{padding:14px}
+}
+@media(max-width:380px){
+  .student-mobile-quick-actions{grid-template-columns:minmax(0,1fr)}
+  .student-mobile-quick-action{min-height:62px}
+  .student-glass-kpi-card{padding:11px}
+}
+@media(prefers-reduced-motion:reduce){.student-mobile-quick-action{transition:none}}
