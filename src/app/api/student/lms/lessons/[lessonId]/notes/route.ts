@@ -11,7 +11,7 @@ const error = (message: string, status = 400) => reply({ error: message }, statu
 const noteSchema = z.object({ content: z.string().max(50000) });
 
 async function accessibleLesson(student: { id: string; studentNumber: string | null; schoolId: string }, lessonId: string) {
-  return prisma.lmsLesson.findFirst({
+  const lesson = await prisma.lmsLesson.findFirst({
     where: {
       id: lessonId,
       activity: {
@@ -25,8 +25,18 @@ async function accessibleLesson(student: { id: string; studentNumber: string | n
         }
       }
     },
-    select: { id: true, activity: { select: { isLocked: false } } }
+    select: { id: true, isLocked: true, isPreview: true, prerequisiteId: true }
   });
+  if (!lesson) return null;
+  if (lesson.isLocked && !lesson.isPreview) {
+    if (!lesson.prerequisiteId) return null;
+    const prerequisite = await prisma.lmsLessonProgress.findUnique({
+      where: { studentId_lessonId: { studentId: student.id, lessonId: lesson.prerequisiteId } },
+      select: { isCompleted: true }
+    });
+    if (!prerequisite?.isCompleted) return null;
+  }
+  return lesson;
 }
 
 export async function GET(_request: Request, context: { params: Promise<{ lessonId: string }> }) {
