@@ -206,3 +206,68 @@
 .auth-shell .auth-signin-form:has(input[autocomplete="one-time-code"]) {
   animation: saga-motion-enter var(--saga-motion-base) var(--saga-motion-ease) both;
 }
+
+
+/* Modal and dialog surfaces: keep the backdrop and dialog composited. */
+.portal-layout .modal-backdrop-custom {
+  animation: saga-motion-fade var(--saga-motion-fast) ease both;
+}
+
+.portal-layout .modal-backdrop-custom > .modal-card {
+  animation: saga-motion-enter var(--saga-motion-base) var(--saga-motion-ease) both;
+}
+
+/* Workspace tabs: motion is limited to the active control, not tab contents. */
+.portal-layout .class-section-tabs > button {
+  transition: color var(--saga-motion-fast) ease,
+              background-color var(--saga-motion-fast) ease,
+              border-color var(--saga-motion-fast) ease,
+              box-shadow var(--saga-motion-fast) ease;
+}
+
+/* Expandable category and assessment groups. Avoid animating grade-table rows. */
+.portal-layout .grading-children {
+  animation: saga-motion-enter var(--saga-motion-fast) var(--saga-motion-ease) both;
+}
+
+.portal-layout .assessment-category-toggle {
+  transition: background-color var(--saga-motion-fast) ease,
+              color var(--saga-motion-fast) ease,
+              border-color var(--saga-motion-fast) ease;
+}
+
+.portal-layout .assessment-list {
+  animation: saga-motion-enter var(--saga-motion-fast) var(--saga-motion-ease) both;
+}
+
+/* Loading and status surfaces. Spinner motion remains owned by Bootstrap. */
+.portal-layout .overview-loading,
+.portal-layout .class-directory-loading,
+.portal-layout .class-workspace-loading,
+.portal-layout .student-grade-loading {
+  animation: saga-motion-fade var(--saga-motion-base) ease both;
+}
+
+.portal-layout .grade-notice,
+.portal-layout .attendance-alert-panel,
+.portal-layout .student-official-notice {
+  animation: saga-motion-fade var(--saga-motion-base) ease both;
+}
+
+/* Button feedback is subtle and disabled for touch-only and reduced-motion users. */
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .portal-layout .class-section-tabs > button:hover:not(:disabled),
+  .portal-layout .assessment-category-toggle:hover:not(:disabled) {
+    filter: brightness(.985);
+  }
+
+  .portal-layout .modal-x:hover:not(:disabled) {
+    transform: rotate(90deg);
+  }
+}
+
+.portal-layout .modal-x {
+  transition: transform var(--saga-motion-fast) ease,
+              color var(--saga-motion-fast) ease,
+              background-color var(--saga-motion-fast) ease;
+}
