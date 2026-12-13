@@ -323,7 +323,7 @@ test("student mobile navigation opens LMS and actual grade records without repla
   assert.match(dashboard, /href="#student-grade-section"/);
   assert.match(layout, /student-mobile-ux\.css/);
   assert.match(mobileCss, /@media\(max-width:767px\)/);
-  assert.match(mobileCss, /safe-area/ === false ? /$^/ : /scroll-margin-top/);
+  assert.match(mobileCss, /scroll-margin-top/);
   assert.match(navigation, /isTeacher\s*\?/);
   assert.match(navigation, /label: "Classes", page: "classes"/);
 });
