@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { UIEvent } from "react";
 import type { LessonDocument, LessonModule } from "@/lib/lms-workspace";
 import { DocumentAttachmentViewer } from "./DocumentAttachmentViewer";
+import { LessonStudentNotes } from "./LessonStudentNotes";
 import styles from "./lms-workspace.module.css";
 
 function videoEmbedUrl(lesson: LessonDocument) {
@@ -217,6 +218,7 @@ export function LessonStudentViewer({
                 <div dangerouslySetInnerHTML={{ __html: lesson.body }} />
               </div>
             </section>
+            <LessonStudentNotes key={lesson.id} lessonId={lesson.id} />
             {lesson.attachments.length > 0 && <section className="lms-studio-card mt-3">
               <h2 className="h6 mb-3">Lesson files and links</h2>
               <div className="d-grid gap-2">

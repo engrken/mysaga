@@ -4,7 +4,7 @@ import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { activitiesExplorationOnly, assertActivitiesWritable } from "@/lib/activity-feature-flags";
-import { activityEnrollmentIdentity, activityHeaders, isPublicationDue } from "@/lib/class-activities";
+import { activityEnrollmentIdentity, activityHeaders, isPublicationDue, sanitizeLessonHtml } from "@/lib/class-activities";
 import { validDriveLink, validExternalStorageLink } from "@/lib/drive-link";
 import { ensureGoogleDriveAnyoneReaderForAccessToken } from "@/lib/google-drive";
 import { getGoogleDriveStudentFile, googleDriveStudentAccessToken } from "@/lib/google-drive-student";
@@ -45,7 +45,7 @@ const attachmentSchema = z.discriminatedUnion("storageProvider", [
 ]);
 const inputSchema = z.object({
   assignmentId: z.string().trim().min(1).max(128),
-  text: z.string().trim().max(12000).optional(),
+  text: z.string().trim().max(50000).optional(),
   attachments: z.array(attachmentSchema).max(40).optional(),
   preserveExistingAttachments: z.boolean().optional().default(false)
 }).superRefine((value, context) => {
@@ -224,7 +224,7 @@ export async function POST(request: Request) {
       create: {
         activityId: activity.id,
         enrollmentId: enrollment.id,
-        text: input.text || null,
+        text: input.text ? sanitizeLessonHtml(input.text) : null,
         driveUrl: null,
         files: [],
         storageProvider: null,
@@ -241,7 +241,7 @@ export async function POST(request: Request) {
       },
       update: {
         submissionCount: { increment: 1 },
-        text: input.text === undefined && preserveFiles ? undefined : input.text || null,
+        text: input.text === undefined && preserveFiles ? undefined : input.text ? sanitizeLessonHtml(input.text) : null,
         ...(preserveFiles ? {} : {
           driveUrl: null,
           files: [],
