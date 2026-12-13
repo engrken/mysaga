@@ -113,7 +113,7 @@ export default function MobileBottomNavigation({
             type="button"
             className={`mobile-bottom-nav__item${active ? " is-active" : ""}`}
             aria-label={item.label}
-            aria-current={active ? "page" : undefined}
+            aria-current={active ? (item.section ? "location" : "page") : undefined}
             onClick={() => {
               if (item.section) {
                 setActiveSection(item.section);
