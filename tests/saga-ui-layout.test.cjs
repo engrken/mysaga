@@ -349,3 +349,20 @@ test("SAGA Platform Administration has a clear responsive hierarchy and section 
   assert.match(css, /data-bs-theme="dark"\] \.tenant-admin-nav a/);
   assert.ok(css.includes("prefers-reduced-motion:reduce"));
 });
+
+
+test("dashboard charts animate their data marks and honor reduced-motion preferences", () => {
+  const portal = read("src/components/Portal.tsx");
+  const activities = read("src/components/ClassActivities.tsx");
+  const insights = read("src/components/student-portal/ClassInsightsPanel.tsx");
+  const motion = read("src/app/motion.css");
+  assert.match(portal, /saga-chart-pie/);
+  assert.match(portal, /saga-chart-bar-fill/);
+  assert.match(activities, /saga-chart-distribution-row/);
+  assert.match(insights, /--saga-radial-target/);
+  assert.match(motion, /@keyframes saga-chart-pie-reveal/);
+  assert.match(motion, /@keyframes saga-chart-bar-grow/);
+  assert.match(motion, /@keyframes saga-radial-fill/);
+  assert.match(motion, /animation-timeline: view\(\)/);
+  assert.match(motion, /prefers-reduced-motion: reduce[\s\S]*?saga-chart-pie/);
+});
