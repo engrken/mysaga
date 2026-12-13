@@ -82,7 +82,7 @@ export default function MobileBottomNavigation({
         const active = item.section ? activeSection === item.section : activePage === item.page;
         return (
           <button
-            key={item.page}
+            key={item.page ?? item.section}
             type="button"
             className={`mobile-bottom-nav__item${active ? " is-active" : ""}`}
             aria-label={item.label}
