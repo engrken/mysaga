@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 
 type PortalPage = "overview" | "classes" | "profile" | "simulator" | "chats" | "announcements" | "submissions" | "my-submissions";
 type StudentSection = "learning" | "grades";
@@ -61,14 +61,32 @@ export default function MobileBottomNavigation({
   onOpenMore
 }: MobileBottomNavigationProps) {
   const [activeSection, setActiveSection] = useState<StudentSection | null>(null);
-  const preserveSectionOnPageChange = useRef(false);
   useEffect(() => {
-    if (preserveSectionOnPageChange.current) {
-      preserveSectionOnPageChange.current = false;
+    if (isTeacher || activePage !== "overview") {
+      setActiveSection(null);
       return;
     }
-    setActiveSection(null);
-  }, [activePage]);
+    const learning = document.getElementById("student-lms-section");
+    const grades = document.getElementById("student-grade-section");
+    if (!learning || !grades || typeof IntersectionObserver === "undefined") return;
+    const visibleSections = new Map<Element, true>();
+    const observer = new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        if (entry.isIntersecting) visibleSections.set(entry.target, true);
+        else visibleSections.delete(entry.target);
+      }
+      const visible = [...visibleSections.keys()]
+        .sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top);
+      if (!visible.length) {
+        setActiveSection(null);
+        return;
+      }
+      setActiveSection(visible[0].id === "student-lms-section" ? "learning" : "grades");
+    }, { rootMargin: "-100px 0px -60% 0px", threshold: 0 });
+    observer.observe(learning);
+    observer.observe(grades);
+    return () => observer.disconnect();
+  }, [activePage, isTeacher]);
   const items: NavigationItem[] = isTeacher
     ? [
         { label: "Overview", page: "overview", icon: "home" },
@@ -95,10 +113,9 @@ export default function MobileBottomNavigation({
             type="button"
             className={`mobile-bottom-nav__item${active ? " is-active" : ""}`}
             aria-label={item.label}
-            aria-current={active ? "page" : undefined}
+            aria-current={active ? (item.section ? "location" : "page") : undefined}
             onClick={() => {
               if (item.section) {
-                preserveSectionOnPageChange.current = activePage !== "overview";
                 setActiveSection(item.section);
                 onNavigateSection(item.section);
               } else if (item.page) {

@@ -28,10 +28,16 @@ test("student academic detail uses the per-enrollment grade endpoint without rec
   for (const status of ["PRESENT", "ABSENT", "LATE", "EXCUSED"]) assert.ok(source.includes(status));
   assert.doesNotMatch(source, /calculateGradeBreakdown|equivalentFromBands/);
 });
-test("Student Dashboard 2.0 is limited to the real student overview and keeps demo mode unchanged", () => {
+test("Student Dashboard 2.0 uses isolated fictional widgets in demo mode", () => {
   const overview = read("src/components/student-portal/OverviewDashboard.tsx");
-  assert.match(overview, /!demoMode && <StudentActionCenter/);
-  assert.match(overview, /!demoMode && <StudentAcademicDetails/);
+  assert.match(overview, /demoMode \? <DemoStudentActionCenter\/> : <StudentActionCenter/);
+  assert.match(overview, /demoMode \? <DemoStudentAcademicDetails\/> : <StudentAcademicDetails/);
+  const demo = read("src/components/student-portal/DemoStudentExperience.tsx");
+  assert.match(demo, /SAMPLE DATA — NOT OFFICIAL/);
+  assert.match(demo, /Fictional sample course record/);
+  assert.doesNotMatch(demo, /teacher-verified record/i);
+  assert.match(demo, /Fictional quizzes, assignments, and lessons/);
+  assert.doesNotMatch(demo, /fetch\(|\/api\/student\//);
   const css = read("src/app/student-mobile-ux.css");
   assert.match(css, /@media\(max-width:700px\)/);
   assert.match(css, /prefers-reduced-motion:reduce/);
@@ -46,7 +52,16 @@ test("student section shortcuts switch to Overview before scrolling and honor re
   assert.match(portal, /prefers-reduced-motion: reduce/);
   assert.match(portal, /pendingStudentSection === "learning" \? "student-lms-section" : "student-grade-section"/);
   const navigation=read("src/components/MobileBottomNavigation.tsx");
-  assert.match(navigation, /preserveSectionOnPageChange/);
+  assert.match(navigation, /new IntersectionObserver/);
+  assert.match(navigation, /visibleSections = new Map/);
+  assert.match(navigation, /visibleSections\.delete\(entry\.target\)/);
+  assert.match(navigation, /if \(!visible\.length\)/);
+  assert.match(navigation, /setActiveSection\(null\)/);
+  assert.match(navigation, /student-lms-section/);
+  assert.match(navigation, /student-grade-section/);
   assert.match(navigation, /activePage !== "overview"/);
   assert.match(navigation, /item.page === "overview" && activeSection/);
+  assert.match(navigation, /item.section \? "location" : "page"/);
+  assert.match(portal, /setPendingStudentSection\("learning"\)/);
+  assert.match(portal, /setPendingStudentSection\("grades"\)/);
 });

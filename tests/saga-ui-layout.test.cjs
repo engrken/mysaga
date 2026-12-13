@@ -293,7 +293,7 @@ test("mobile bottom navigation exposes only role-appropriate primary destination
   assert.ok(nav.includes('aria-expanded={moreExpanded}'));
   assert.ok(nav.includes('(!isTeacher && (activePage === "profile" || activePage === "my-submissions" || activePage === "announcements")) || (isTeacher && activePage === "submissions") || moreExpanded'));
   assert.ok(nav.includes('activePage === "my-submissions"'), "Student My submissions keeps the More drawer entry active.");
-  assert.ok(nav.includes('aria-current={active ? "page" : undefined}'));
+  assert.ok(nav.includes('aria-current={active ? (item.section ? "location" : "page") : undefined}'));
   assert.ok(nav.includes('onClick={onOpenMore}'));
   assert.ok(!nav.includes("teacher-summary"), "Separate teacher summary remains in More instead of navigating away from the portal shell.");
 });

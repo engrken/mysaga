@@ -12,6 +12,7 @@ import { useStudentAccentBridge } from "./useStudentAccentBridge";
 import StudentSubmissionMonitoring from "./StudentSubmissionMonitoring";
 import StudentActionCenter from "./StudentActionCenter";
 import StudentAcademicDetails from "./StudentAcademicDetails";
+import { DemoStudentActionCenter, DemoStudentAcademicDetails } from "./DemoStudentExperience";
 
 type ChecklistItem = { title: string; detail: string; state: "done" | "pending" | "attention" };
 
@@ -129,8 +130,8 @@ export default function OverviewDashboard({
       </a>
     </nav>
 
-    {!demoMode && <StudentActionCenter academicYear={academicYear} term={term}/> }
-    {!demoMode && <StudentAcademicDetails grades={grades}/> }
+    {demoMode ? <DemoStudentActionCenter/> : <StudentActionCenter academicYear={academicYear} term={term}/>}
+    {demoMode ? <DemoStudentAcademicDetails/> : <StudentAcademicDetails grades={grades}/>}
 
     {preferences.modules.metrics && <DraggableGlassModule
       key={`metrics-${preferences.modulePositions.metrics.x}-${preferences.modulePositions.metrics.y}`}
