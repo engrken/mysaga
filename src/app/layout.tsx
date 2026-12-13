@@ -4,6 +4,7 @@ import "./ui-refactor.css";
 import "./public-pages.css";
 import "./learning-hub.css";
 import "./site-footer.css";
+import "./student-mobile-ux.css";
 import type { Metadata, Viewport } from "next";
 import SiteFooter from "@/components/SiteFooter";
 import ThemeSync from "@/components/ThemeSync";
