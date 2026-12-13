@@ -1893,7 +1893,7 @@ export function TeacherActivities({
         className={`border-top py-3 text-break ${initialSubmissionId === row.id ? "border border-primary rounded p-3" : ""}`}
         key={row.id}>
         <b>{row.enrollment.studentName}</b><p className="small text-secondary mb-1">{formatDate(row.submittedAt)} · {row.gradedAt ? "Graded" : "Submitted"}</p>
-        {row.text && <p style={{ whiteSpace: "pre-wrap" }}>{row.text}</p>}
+        {row.text && <div className="lesson-content" dangerouslySetInnerHTML={{ __html: row.text }}/>}
         {row.offline && <p className="small text-secondary">Offline work recorded by the teacher</p>}
         {selected?.kind === "ASSIGNMENT" ? selected.gradingMode === "RUBRIC" && selected.rubric
           ? <RubricGradingPanel key={`${row.id}-${row.gradedAt}`} rubric={selected.rubric}
