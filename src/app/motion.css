@@ -1,0 +1,160 @@
+/*
+ * SAGA motion foundation
+ * Lightweight CSS-only transitions and entrance motion.
+ * No runtime dependency, network calls, or data-layer integration.
+ */
+
+:root {
+  --saga-motion-fast: 140ms;
+  --saga-motion-base: 260ms;
+  --saga-motion-slow: 360ms;
+  --saga-motion-ease: cubic-bezier(.2, .75, .25, 1);
+}
+
+@keyframes saga-motion-enter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes saga-motion-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* Public landing page */
+.saga-public-refresh .saga-nav {
+  animation: saga-motion-fade var(--saga-motion-base) var(--saga-motion-ease) both;
+}
+
+.saga-public-refresh .saga-hero-copy,
+.saga-public-refresh .saga-hero-school {
+  animation: saga-motion-enter var(--saga-motion-slow) var(--saga-motion-ease) both;
+}
+
+.saga-public-refresh .saga-hero-school {
+  animation-delay: 70ms;
+}
+
+.saga-public-refresh .saga-showcase-copy,
+.saga-public-refresh .saga-showcase-art {
+  animation: saga-motion-enter var(--saga-motion-slow) var(--saga-motion-ease) both;
+}
+
+.saga-public-refresh .saga-showcase-art {
+  animation-delay: 80ms;
+}
+
+.saga-public-refresh .saga-stats > div,
+.saga-public-refresh .saga-feature-card,
+.saga-public-refresh .saga-plan-card {
+  animation: saga-motion-enter var(--saga-motion-base) var(--saga-motion-ease) both;
+}
+
+.saga-public-refresh .saga-stats > div:nth-child(2),
+.saga-public-refresh .saga-feature-card:nth-child(2),
+.saga-public-refresh .saga-plan-card:nth-child(2) {
+  animation-delay: 45ms;
+}
+
+.saga-public-refresh .saga-stats > div:nth-child(3),
+.saga-public-refresh .saga-feature-card:nth-child(3),
+.saga-public-refresh .saga-plan-card:nth-child(3) {
+  animation-delay: 90ms;
+}
+
+.saga-public-refresh .saga-stats > div:nth-child(4),
+.saga-public-refresh .saga-feature-card:nth-child(4) {
+  animation-delay: 135ms;
+}
+
+.saga-public-refresh .saga-workflow > div,
+.saga-public-refresh .saga-workflow > ol,
+.saga-public-refresh .saga-privacy-band {
+  animation: saga-motion-enter var(--saga-motion-base) var(--saga-motion-ease) both;
+}
+
+/* Authentication, including the in-place OTP challenge state */
+.auth-shell .auth-left-column,
+.auth-shell .auth-right-column {
+  animation: saga-motion-enter var(--saga-motion-slow) var(--saga-motion-ease) both;
+}
+
+.auth-shell .auth-right-column {
+  animation-delay: 65ms;
+}
+
+.auth-shell input[autocomplete="one-time-code"] {
+  transition: border-color var(--saga-motion-fast) ease,
+              box-shadow var(--saga-motion-fast) ease,
+              background-color var(--saga-motion-fast) ease;
+}
+
+.auth-shell .auth-join-submit,
+.auth-shell .auth-signin-submit,
+.auth-shell .auth-credentials-card button {
+  transition: transform var(--saga-motion-fast) ease,
+              box-shadow var(--saga-motion-fast) ease,
+              background-color var(--saga-motion-fast) ease,
+              border-color var(--saga-motion-fast) ease;
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .auth-shell .auth-join-submit:hover:not(:disabled),
+  .auth-shell .auth-signin-submit:hover:not(:disabled) {
+    transform: translateY(-1px);
+  }
+}
+
+/* Authenticated portal: animate page-level surfaces, not individual grade rows. */
+.portal-layout .portal-top-nav {
+  animation: saga-motion-fade var(--saga-motion-base) var(--saga-motion-ease) both;
+}
+
+.portal-layout .content-wrap > .surface,
+.portal-layout .content-wrap > section.surface,
+.portal-layout .content-wrap > .class-directory,
+.portal-layout .content-wrap > .class-workspace-toolbar-top,
+.portal-layout .content-wrap > .class-toolbar {
+  animation: saga-motion-enter var(--saga-motion-base) var(--saga-motion-ease) both;
+}
+
+.portal-layout .class-directory-stat,
+.portal-layout .student-stat,
+.portal-layout .student-grade-card {
+  transition: transform var(--saga-motion-fast) var(--saga-motion-ease),
+              box-shadow var(--saga-motion-fast) ease,
+              border-color var(--saga-motion-fast) ease;
+}
+
+.portal-layout .side-link,
+.portal-layout .portal-mobile-menu-toggle {
+  transition: color var(--saga-motion-fast) ease,
+              background-color var(--saga-motion-fast) ease,
+              transform var(--saga-motion-fast) ease;
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .portal-layout .class-directory-stat:hover,
+  .portal-layout .student-stat:hover,
+  .portal-layout .student-grade-card:hover {
+    transform: translateY(-2px);
+  }
+}
+
+/* Respect operating-system accessibility preferences across SAGA surfaces. */
+@media (prefers-reduced-motion: reduce) {
+  .saga-public-refresh *,
+  .auth-shell *,
+  .portal-layout * {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
