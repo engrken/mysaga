@@ -3462,7 +3462,7 @@ export default function Portal({
           onCustomizerOpened={() => setStudentCustomizerRequestedRoute(null)}
           demoMode={user.isDemo}
         />
-        <StudentActivities readOnly={user.isDemo} academicYear={academicYear} term={activeTerm}/>
+        <div id="student-lms-section" className="student-lms-section"><StudentActivities readOnly={user.isDemo} academicYear={academicYear} term={activeTerm}/></div>
         {studentAttendanceWarnings.length > 0 && (
           <section className="student-attendance-watch surface" aria-labelledby="student-attendance-warning-heading" aria-live="polite">
             <div className="student-attendance-watch-heading">
@@ -3485,7 +3485,7 @@ export default function Portal({
           </section>
         )}
         <StudentClassEnrollment academicYear={academicYear} term={activeTerm} onJoined={() => { void refreshStudentGrades(); }}/>
-        <section className="section-block student-grade-section">
+        <section id="student-grade-section" className="section-block student-grade-section">
           <div className="section-heading student-grade-section-heading"><div><span className="eyebrow">COURSE RECORDS</span><h2>My classes &amp; grades</h2>
             <p className="muted">Course results and recorded assessments for {activeTerm} · {academicYear}.</p>
           </div><div className="student-grade-header-actions"><span className="private-pill">Private student view</span>
@@ -3746,6 +3746,12 @@ export default function Portal({
         onOpenMore={() => {
           setClassesMenuOpen(false);
           setIsMobileMenuOpen(true);
+        }}
+        onNavigateSection={section => {
+          setClassesMenuOpen(false);
+          setIsMobileMenuOpen(false);
+          document.getElementById(section === "learning" ? "student-lms-section" : "student-grade-section")
+            ?.scrollIntoView({ behavior: "smooth", block: "start" });
         }}
       />
       {(err || gradeHistoryError || activeStudentGradeError || notice) && <FeedbackDialog open={Boolean(err || gradeHistoryError || activeStudentGradeError || notice)} variant={err || gradeHistoryError || activeStudentGradeError ? "error" : "success"} title={err ? "This action needs attention" : gradeHistoryError ? "Grade history could not be loaded" : activeStudentGradeError ? "Assessment details could not be loaded" : "Changes saved successfully"} message={err || gradeHistoryError || activeStudentGradeError?.[1] || notice} onClose={() => { if (err) setErr(""); else if (gradeHistoryError) { setGradeHistoryError(""); setGradeHistoryRevision(value => value + 1); } else if (activeStudentGradeError) { setStudentGradeErrors(current => ({ ...current, [activeStudentGradeError[0]]: "" })); void ensureStudentGradeDetail(activeStudentGradeError[0]); } else setNotice(""); }} dismissLabel={gradeHistoryError ? "Retry grade history" : activeStudentGradeError ? "Retry loading details" : "Got it"} actionLabel={err && notificationTarget(err) ? "Review affected section" : undefined} onAction={err && notificationTarget(err) ? goToNotificationTarget : undefined} />}

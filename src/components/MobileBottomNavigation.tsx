@@ -1,18 +1,23 @@
 "use client";
 
+import { useEffect, useState } from "react";
+
 type PortalPage = "overview" | "classes" | "profile" | "simulator" | "chats" | "announcements" | "submissions" | "my-submissions";
+type StudentSection = "learning" | "grades";
 
 type MobileBottomNavigationProps = {
   isTeacher: boolean;
   activePage: PortalPage;
   moreExpanded: boolean;
   onNavigate: (page: PortalPage) => void;
+  onNavigateSection: (section: StudentSection) => void;
   onOpenMore: () => void;
 };
 
 type NavigationItem = {
   label: string;
-  page: PortalPage;
+  page?: PortalPage;
+  section?: StudentSection;
   icon: "home" | "classes" | "chats" | "profile" | "updates" | "grades";
 };
 
@@ -52,8 +57,11 @@ export default function MobileBottomNavigation({
   activePage,
   moreExpanded,
   onNavigate,
+  onNavigateSection,
   onOpenMore
 }: MobileBottomNavigationProps) {
+  const [activeSection, setActiveSection] = useState<StudentSection | null>(null);
+  useEffect(() => setActiveSection(null), [activePage]);
   const items: NavigationItem[] = isTeacher
     ? [
         { label: "Overview", page: "overview", icon: "home" },
@@ -63,23 +71,31 @@ export default function MobileBottomNavigation({
       ]
     : [
         { label: "Overview", page: "overview", icon: "home" },
-        { label: "Updates", page: "announcements", icon: "updates" },
-        { label: "Chats", page: "chats", icon: "chats" },
-        { label: "Grades", page: "simulator", icon: "grades" }
+        { label: "Learning", section: "learning", icon: "classes" },
+        { label: "Grades", section: "grades", icon: "grades" },
+        { label: "Chats", page: "chats", icon: "chats" }
       ];
 
   return (
     <nav className="mobile-bottom-nav" aria-label={isTeacher ? "Teacher mobile navigation" : "Student mobile navigation"}>
       {items.map(item => {
-        const active = activePage === item.page;
+        const active = item.section ? activeSection === item.section : activePage === item.page;
         return (
           <button
-            key={item.page}
+            key={item.page ?? item.section}
             type="button"
             className={`mobile-bottom-nav__item${active ? " is-active" : ""}`}
             aria-label={item.label}
             aria-current={active ? "page" : undefined}
-            onClick={() => onNavigate(item.page)}
+            onClick={() => {
+              if (item.section) {
+                setActiveSection(item.section);
+                onNavigateSection(item.section);
+              } else if (item.page) {
+                setActiveSection(null);
+                onNavigate(item.page);
+              }
+            }}
           >
             <span className="mobile-bottom-nav__icon"><NavigationIcon name={item.icon}/></span>
             <span className="mobile-bottom-nav__label">{item.label}</span>
@@ -89,7 +105,7 @@ export default function MobileBottomNavigation({
       })}
       <button
         type="button"
-        className={`mobile-bottom-nav__item mobile-bottom-nav__more${(!isTeacher && (activePage === "profile" || activePage === "my-submissions")) || (isTeacher && activePage === "submissions") || moreExpanded ? " is-active" : ""}`}
+        className={`mobile-bottom-nav__item mobile-bottom-nav__more${(!isTeacher && (activePage === "profile" || activePage === "my-submissions" || activePage === "announcements")) || (isTeacher && activePage === "submissions") || moreExpanded ? " is-active" : ""}`}
         aria-label="More navigation options"
         aria-controls="portal-primary-navigation"
         aria-expanded={moreExpanded}

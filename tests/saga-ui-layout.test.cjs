@@ -280,13 +280,18 @@ test("mobile bottom navigation exposes only role-appropriate primary destination
   assert.ok(portal.includes("moreExpanded={isMobileMenuOpen}"));
   assert.ok(portal.includes("onOpenMore={() => {"));
   assert.ok(nav.includes('aria-label={isTeacher ? "Teacher mobile navigation" : "Student mobile navigation"}'));
+  // Teacher destinations remain unchanged; student destinations now target LMS and grade records.
   assert.ok(nav.includes('{ label: "Classes", page: "classes", icon: "classes" }'));
   assert.ok(nav.includes('{ label: "Profile", page: "profile", icon: "profile" }'));
-  assert.ok(nav.includes('{ label: "Updates", page: "announcements", icon: "updates" }'));
-  assert.ok(nav.includes('{ label: "Grades", page: "simulator", icon: "grades" }'));
+  assert.ok(nav.includes('{ label: "Learning", section: "learning", icon: "classes" }'));
+  assert.ok(nav.includes('{ label: "Grades", section: "grades", icon: "grades" }'));
+  assert.ok(nav.includes('{ label: "Chats", page: "chats", icon: "chats" }'));
+  assert.ok(nav.includes('onNavigateSection(item.section)'));
+  assert.ok(!nav.includes('{ label: "Updates", page: "announcements", icon: "updates" }'));
+  assert.ok(!nav.includes('{ label: "Grades", page: "simulator", icon: "grades" }'));
   assert.ok(nav.includes('aria-controls="portal-primary-navigation"'));
   assert.ok(nav.includes('aria-expanded={moreExpanded}'));
-  assert.ok(nav.includes('(!isTeacher && (activePage === "profile" || activePage === "my-submissions")) || (isTeacher && activePage === "submissions") || moreExpanded'));
+  assert.ok(nav.includes('(!isTeacher && (activePage === "profile" || activePage === "my-submissions" || activePage === "announcements")) || (isTeacher && activePage === "submissions") || moreExpanded'));
   assert.ok(nav.includes('activePage === "my-submissions"'), "Student My submissions keeps the More drawer entry active.");
   assert.ok(nav.includes('aria-current={active ? "page" : undefined}'));
   assert.ok(nav.includes('onClick={onOpenMore}'));

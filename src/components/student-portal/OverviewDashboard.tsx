@@ -114,6 +114,18 @@ export default function OverviewDashboard({
       <span className="student-learning-hub-copy"><b>Explore the SAGA Learning Hub</b><small>Practical engineering explainers, electronics guides, and lab how-tos.</small></span>
       <span className="student-learning-hub-arrow" aria-hidden="true">↗</span>
     </Link>
+    <nav className="student-mobile-quick-actions" aria-label="Student learning shortcuts">
+      <a href="#student-lms-section" className="student-mobile-quick-action">
+        <span className="student-mobile-quick-icon" aria-hidden="true">▤</span>
+        <span><b>Learning Management</b><small>Open lessons, quizzes &amp; assignments</small></span>
+        <span aria-hidden="true">→</span>
+      </a>
+      <a href="#student-grade-section" className="student-mobile-quick-action">
+        <span className="student-mobile-quick-icon" aria-hidden="true">▥</span>
+        <span><b>My Grades</b><small>View results &amp; assessment details</small></span>
+        <span aria-hidden="true">→</span>
+      </a>
+    </nav>
 
     {preferences.modules.metrics && <DraggableGlassModule
       key={`metrics-${preferences.modulePositions.metrics.x}-${preferences.modulePositions.metrics.y}`}

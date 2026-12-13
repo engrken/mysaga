@@ -305,3 +305,25 @@ test("student Learning Hub is discoverable from the dashboard and primary menu w
   assert.ok(css.includes('.portal-layout[data-saga-role="student"][data-student-glass-theme="dark-glass"] .student-learning-hub-shortcut'));
   assert.doesNotMatch(navigation, /learning-hub|Learning Hub/);
 });
+
+
+test("student mobile navigation opens LMS and actual grade records without replacing desktop or teacher routes", () => {
+  const portal = read("src/components/Portal.tsx");
+  const navigation = read("src/components/MobileBottomNavigation.tsx");
+  const dashboard = read("src/components/student-portal/OverviewDashboard.tsx");
+  const layout = read("src/app/layout.tsx");
+  const mobileCss = read("src/app/student-mobile-ux.css");
+  assert.match(navigation, /label: "Learning", section: "learning"/);
+  assert.match(navigation, /label: "Grades", section: "grades"/);
+  assert.match(navigation, /onNavigateSection\(item\.section\)/);
+  assert.match(portal, /id="student-lms-section"/);
+  assert.match(portal, /id="student-grade-section"/);
+  assert.match(portal, /onNavigateSection=\{section =>/);
+  assert.match(dashboard, /href="#student-lms-section"/);
+  assert.match(dashboard, /href="#student-grade-section"/);
+  assert.match(layout, /student-mobile-ux\.css/);
+  assert.match(mobileCss, /@media\(max-width:767px\)/);
+  assert.match(mobileCss, /scroll-margin-top/);
+  assert.match(navigation, /isTeacher\s*\?/);
+  assert.match(navigation, /label: "Classes", page: "classes"/);
+});
