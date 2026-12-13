@@ -35,7 +35,7 @@ export default function ClassInsightsPanel({
   return <section className="student-glass-insights" aria-label="Class insights and performance">
     <div className="student-glass-insight-list">
       <div className="student-glass-module-heading"><div><span>YOUR CLASSES</span><h2>Class insights</h2></div><span className="student-glass-count">{grades.length} active</span></div>
-      {courseRows.length ? <div className="student-glass-course-rows">{courseRows.map(grade => {
+      {courseRows.length ? <div className="student-glass-course-rows">{courseRows.map((grade, index) => {
         const total = grade.itemCount ?? 0;
         const recorded = Math.min(total, grade.recordedCount ?? 0);
         const progress = total ? Math.round(recorded / total * 100) : 0;
@@ -44,7 +44,7 @@ export default function ClassInsightsPanel({
           <span className="student-glass-course-copy">
             <b>{grade.code} · {grade.title}</b>
             <small>{grade.teacher} · {recorded}/{total} assessments recorded</small>
-            <span className="student-glass-progress"><i style={{ width: `${progress}%` }}/></span>
+            <span className="student-glass-progress"><i key={`course-progress-${grade.id}-${progress}`} className="saga-chart-bar-fill" style={{ width: `${progress}%`, animationDelay: `${index * 85}ms` }}/></span>
           </span>
           <span className={`student-glass-status status-${grade.status.toLowerCase()}`}>{statusLabel(grade.status)}</span>
         </a>;
@@ -54,10 +54,10 @@ export default function ClassInsightsPanel({
     <div className="student-glass-analytics">
       <div className="student-glass-module-heading"><div><span>ACADEMIC SIGNALS</span><h2>Performance snapshot</h2></div><span className="student-glass-live-dot">Live data</span></div>
       <div className="student-glass-radials">
-        <div className="student-glass-radial" style={{ "--progress": `${Math.max(0, Math.min(100, attendanceRate ?? 0)) * 3.6}deg` } as CSSProperties} aria-label={attendanceRate === null ? "Attendance data unavailable" : `Attendance rate ${attendanceRate.toFixed(1)} percent`}>
+        <div key={`attendance-radial-${attendanceRate ?? "unavailable"}`} className="student-glass-radial" style={{ "--saga-radial-target": `${Math.max(0, Math.min(100, attendanceRate ?? 0)) * 3.6}deg` } as CSSProperties} aria-label={attendanceRate === null ? "Attendance data unavailable" : `Attendance rate ${attendanceRate.toFixed(1)} percent`}>
           <div><strong>{attendanceRate === null ? "—" : `${Math.round(attendanceRate)}%`}</strong><small>Attendance</small></div>
         </div>
-        <div className="student-glass-radial accent" style={{ "--progress": `${Math.max(0, Math.min(100, average ?? 0)) * 3.6}deg` } as React.CSSProperties} aria-label={average === null ? "Course average unavailable" : `Course average ${average.toFixed(1)} percent`}>
+        <div key={`average-radial-${average ?? "unavailable"}`} className="student-glass-radial accent" style={{ "--saga-radial-target": `${Math.max(0, Math.min(100, average ?? 0)) * 3.6}deg` } as React.CSSProperties} aria-label={average === null ? "Course average unavailable" : `Course average ${average.toFixed(1)} percent`}>
           <div><strong>{average === null ? "—" : `${average.toFixed(1)}%`}</strong><small>Course average</small></div>
         </div>
       </div>
