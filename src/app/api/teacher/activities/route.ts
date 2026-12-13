@@ -269,6 +269,8 @@ export async function GET(request: Request) {
     ]);
     return reply({ submissions: rows.slice(0, 30).map(row => ({
       ...row,
+      // Sanitize again at the teacher delivery boundary so legacy submissions are safe to render as Canvas HTML.
+      text: row.text ? sanitizeLessonHtml(row.text) : null,
       rubricEvaluation: row.gradedAt ? row.rubricEvaluations[0] ?? null : null,
       rubricEvaluations: undefined,
       fileUrl: row.storageProvider === "CLOUDFLARE_R2" ? null : row.fileUrl,

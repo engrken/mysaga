@@ -35,3 +35,11 @@ test("student assignment response uses the shared rich Canvas and server-side HT
   assert.match(route, /text: z\.string\(\)\.trim\(\)\.max\(50000\)/);
   assert.match(route, /sanitizeLessonHtml\(input\.text\)/);
 });
+
+test("teacher assignment review safely renders student Canvas responses as rich lesson content", () => {
+  const teacherApi = read("src/app/api/teacher/activities/route.ts");
+  const teacherWorkspace = read("src/components/ClassActivities.tsx");
+  assert.match(teacherApi, /text: row\.text \? sanitizeLessonHtml\(row\.text\) : null/);
+  assert.match(teacherWorkspace, /<div className="lesson-content" dangerouslySetInnerHTML=\{\{ __html: row\.text \}\}\/>/);
+  assert.doesNotMatch(teacherWorkspace, /<p style=\{\{ whiteSpace: "pre-wrap" \}\}>\{row\.text\}<\/p>/);
+});
