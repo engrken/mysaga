@@ -4,7 +4,7 @@ import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { activitiesExplorationOnly, assertActivitiesWritable } from "@/lib/activity-feature-flags";
-import { activityEnrollmentIdentity, activityHeaders, isPublicationDue } from "@/lib/class-activities";
+import { activityEnrollmentIdentity, activityHeaders, isPublicationDue, sanitizeLessonHtml } from "@/lib/class-activities";
 import { validDriveLink, validExternalStorageLink } from "@/lib/drive-link";
 import { ensureGoogleDriveAnyoneReaderForAccessToken } from "@/lib/google-drive";
 import { getGoogleDriveStudentFile, googleDriveStudentAccessToken } from "@/lib/google-drive-student";
