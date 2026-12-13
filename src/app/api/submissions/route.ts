@@ -45,7 +45,7 @@ const attachmentSchema = z.discriminatedUnion("storageProvider", [
 ]);
 const inputSchema = z.object({
   assignmentId: z.string().trim().min(1).max(128),
-  text: z.string().trim().max(12000).optional(),
+  text: z.string().trim().max(50000).optional(),
   attachments: z.array(attachmentSchema).max(40).optional(),
   preserveExistingAttachments: z.boolean().optional().default(false)
 }).superRefine((value, context) => {
@@ -224,7 +224,7 @@ export async function POST(request: Request) {
       create: {
         activityId: activity.id,
         enrollmentId: enrollment.id,
-        text: input.text || null,
+        text: input.text ? sanitizeLessonHtml(input.text) : null,
         driveUrl: null,
         files: [],
         storageProvider: null,
@@ -241,7 +241,7 @@ export async function POST(request: Request) {
       },
       update: {
         submissionCount: { increment: 1 },
-        text: input.text === undefined && preserveFiles ? undefined : input.text || null,
+        text: input.text === undefined && preserveFiles ? undefined : input.text ? sanitizeLessonHtml(input.text) : null,
         ...(preserveFiles ? {} : {
           driveUrl: null,
           files: [],
