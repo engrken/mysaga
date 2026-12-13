@@ -3,7 +3,7 @@ import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { attendanceDays, attendanceRiskSummary, consecutiveLateAbsences, droppingAbsenceStreak, HIGH_RISK_ABSENCE_PERCENT } from "@/lib/attendance";
 import { todayManila } from "@/lib/tenant-operations";
-import { calculateGradeBreakdown, equivalentFromBands } from "@/lib/grades";
+import { calculateEffectiveCategoryCourseWeights, calculateGradeBreakdown, equivalentFromBands } from "@/lib/grades";
 
 export async function GET(request: Request) {
   const student = await requireRole("STUDENT");
@@ -54,6 +54,7 @@ export async function GET(request: Request) {
     const gradingCategories = subject.categories;
     const categoryById = new Map(gradingCategories.map(category => [category.id, category]));
     const parents = new Set(gradingCategories.flatMap(category => category.parentId ? [category.parentId] : []));
+    const effectiveCategoryWeights = calculateEffectiveCategoryCourseWeights(gradingCategories);
     const gradeBreakdown = calculateGradeBreakdown(gradingCategories.map(category => ({
       id: category.id, parentId: category.parentId, weight: category.weight, conversionBase: category.conversionBase,
       assessments: category.assessments.map(assessment => ({
@@ -80,6 +81,7 @@ export async function GET(request: Request) {
       const parent = category.parentId ? categoryById.get(category.parentId) : null;
       return {
         id: category.id, name: pathFor(category.id), weight,
+        effectiveWeight: effectiveCategoryWeights.get(category.id) ?? null,
         conversionBase: parent?.conversionBase ?? category.conversionBase,
         assessments: category.assessments.map(item => ({
           id: item.id, title: item.title,
