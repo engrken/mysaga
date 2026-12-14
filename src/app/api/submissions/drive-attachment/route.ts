@@ -4,8 +4,7 @@ import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { activitiesExplorationOnly, assertActivitiesWritable } from "@/lib/activity-feature-flags";
 import { activityEnrollmentIdentity, activityHeaders, isPublicationDue } from "@/lib/class-activities";
-import { ensureGoogleDriveAnyoneReaderForAccessToken } from "@/lib/google-drive";
-import { getGoogleDriveStudentFile, googleDriveStudentAccessToken } from "@/lib/google-drive-student";
+import { getGoogleDriveStudentFile } from "@/lib/google-drive-student";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -66,7 +65,6 @@ export async function POST(request: Request) {
   if (!connection) return error("Connect your Google Drive account before attaching this file.", 409);
 
   try {
-    const token = await googleDriveStudentAccessToken(connection);
     const file = await getGoogleDriveStudentFile(connection, parsed.data.fileId);
     const properties = file.appProperties ?? {};
     if (
@@ -81,7 +79,6 @@ export async function POST(request: Request) {
     if (!Number.isSafeInteger(fileSize) || fileSize <= 3 * 1024 * 1024 || fileSize > 5_120_000_000_000) {
       return error("Google Drive returned an invalid file size for this upload.", 422);
     }
-    await ensureGoogleDriveAnyoneReaderForAccessToken(token, file.id);
     return reply({
       id: file.id,
       name: file.name,
@@ -95,7 +92,7 @@ export async function POST(request: Request) {
       ? Number((cause as { status?: unknown }).status)
       : 0;
     if (status === 400 || status === 403) {
-      return error("Google Drive could not enable Anyone with the link · Viewer sharing. Your account or school policy may block public links.", 403);
+      return error("Google Drive could not verify your private submission file. Reconnect Drive and try again.", 403);
     }
     console.error("Student Google Drive attachment verification failed:", cause);
     return error("The Drive upload completed, but SAGA could not verify or share the file. Reconnect Drive and try again.", 502);
