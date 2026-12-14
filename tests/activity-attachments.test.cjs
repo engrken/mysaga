@@ -213,18 +213,18 @@ test("private PDF preview supports byte ranges and offers a standalone browser v
   const viewer = read("src/components/lms/DocumentAttachmentViewer.tsx");
 
   for (const route of [lessonDownload, activityDownload]) {
-    assert.match(route, /contentType === "application\\/pdf" \\? request\\.headers\\.get\\("range"\\)/);
-    assert.match(route, /Range: requestedRange/);
-    assert.match(route, /headers\\.set\\("Accept-Ranges", "bytes"\\)/);
-    assert.match(route, /headers\\.set\\("Content-Range", object\\.ContentRange\\)/);
-    assert.match(route, /headers\\.set\\("Content-Length", String\\(object\\.ContentLength\\)\\)/);
-    assert.match(route, /status: object\\.ContentRange \\? 206 : 200/);
+    assert.ok(route.includes('contentType === "application/pdf" ? request.headers.get("range")'));
+    assert.ok(route.includes("Range: requestedRange"));
+    assert.ok(route.includes('headers.set("Accept-Ranges", "bytes")'));
+    assert.ok(route.includes('headers.set("Content-Range", object.ContentRange)'));
+    assert.ok(route.includes('headers.set("Content-Length", String(object.ContentLength))'));
+    assert.ok(route.includes("status: object.ContentRange ? 206 : 200"));
   }
 
-  assert.match(viewer, /href=\\{pdfSource\\} target="_blank"/);
-  assert.match(viewer, /Open PDF in browser tab/);
-  assert.match(viewer, /phones and tablets/);
-  assert.match(viewer, /referrerPolicy="no-referrer"/);
+  assert.ok(viewer.includes('href={pdfSource} target="_blank"'));
+  assert.ok(viewer.includes("Open PDF in browser tab"));
+  assert.ok(viewer.includes("phones and tablets"));
+  assert.ok(viewer.includes('referrerPolicy="no-referrer"'));
 });
 
 test("DOCX renderer parses Word XML and creates escaped, allowlisted HTML", () => {
