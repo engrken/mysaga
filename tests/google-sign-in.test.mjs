@@ -47,3 +47,18 @@ test("login page exposes Google sign-in only after selecting a school", () => {
   assert.match(page, /new URL\("\/api\/auth\/google", window\.location\.origin\)/);
   assert.match(page, /target\.searchParams\.set\("schoolId", schoolId\)/);
 });
+
+test("first verified Google sign-in links a stable tenant-scoped subject to the existing SAGA account", () => {
+  const auth = read("../src/lib/google-auth.ts");
+  const schema = read("../prisma/schema.prisma");
+  assert.match(schema, /model GoogleIdentity/);
+  assert.match(schema, /@@unique\(\[schoolId, googleSubject\]\)/);
+  assert.match(auth, /schoolId_googleSubject/);
+  assert.match(auth, /email: \{ equals: email, mode: "insensitive" \}/);
+  assert.match(auth, /where: \{ userId: user\.id \}/);
+  assert.match(auth, /googleSubject: identity\.sub!/);
+  assert.match(auth, /identity\.sub/);
+  assert.match(auth, /identity-already-linked/);
+  assert.match(auth, /identity-conflict/);
+  assert.match(auth, /syncStudentClassMaterialDrivePermissions/);
+});
