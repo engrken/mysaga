@@ -248,8 +248,14 @@ export async function completeGoogleSignInOAuth(code: string, state: string) {
       }
       const byUser = await tx.googleIdentity.findUnique({
         where: { userId: user.id },
-        select: { googleSubject: true }
+        select: { schoolId: true, googleSubject: true }
       });
+      if (byUser && byUser.schoolId !== user.schoolId) {
+        throw new GoogleSignInError(
+          "identity-conflict",
+          "This Google identity is linked to a different school account. Contact your school administrator."
+        );
+      }
       if (byUser && byUser.googleSubject !== identity.sub) {
         throw new GoogleSignInError(
           "identity-already-linked",
