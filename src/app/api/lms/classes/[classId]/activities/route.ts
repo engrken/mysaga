@@ -8,7 +8,8 @@ import { CONTENT_IMAGE_MIME_TYPES, extractContentImageIds, normalizeContentImage
 import { verifyContentImageDrafts } from "@/lib/content-image-storage";
 import { assertActivitiesActionAllowed, assertActivitiesPublishEnabled, assertActivitiesWritable } from "@/lib/activity-feature-flags";
 import { validDriveLink, validExternalStorageLink } from "@/lib/drive-link";
-import { ensureGoogleDriveAnyoneReader, getGoogleDriveFile } from "@/lib/google-drive";
+import { getGoogleDriveFile, googleDriveAccessToken } from "@/lib/google-drive";
+import { grantClassMaterialDriveAccess } from "@/lib/google-drive-permissions";
 import { validateActivityTotalPoints, validateLessonDraft } from "@/lib/lms-workspace";
 import { getR2BucketName, getR2Client } from "@/lib/r2";
 import {
@@ -219,7 +220,13 @@ async function verifyLessonAttachments(
       ) {
         throw new Error("A Google Drive attachment could not be verified for this teacher and class.");
       }
-      await ensureGoogleDriveAnyoneReader(driveConnection, file.id);
+      await grantClassMaterialDriveAccess({
+        accessToken: await googleDriveAccessToken(driveConnection),
+        fileId: file.id,
+        schoolId,
+        subjectId: classId,
+        teacherId
+      });
       verified.push({
         fileName: file.name,
         fileKey: null,
