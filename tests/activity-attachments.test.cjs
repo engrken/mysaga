@@ -206,6 +206,27 @@ test("Assignment and Resource attachments are returned to teachers and enrolled 
   assert.match(studio, /safeExternalAttachmentUrl/);
 });
 
+
+test("private PDF preview supports byte ranges and offers a standalone browser viewer for mobile and tablet devices", () => {
+  const lessonDownload = read("src/app/api/lms/lesson-attachments/[id]/download/route.ts");
+  const activityDownload = read("src/app/api/activities/materials/download/route.ts");
+  const viewer = read("src/components/lms/DocumentAttachmentViewer.tsx");
+
+  for (const route of [lessonDownload, activityDownload]) {
+    assert.match(route, /contentType === "application\\/pdf" \\? request\\.headers\\.get\\("range"\\)/);
+    assert.match(route, /Range: requestedRange/);
+    assert.match(route, /headers\\.set\\("Accept-Ranges", "bytes"\\)/);
+    assert.match(route, /headers\\.set\\("Content-Range", object\\.ContentRange\\)/);
+    assert.match(route, /headers\\.set\\("Content-Length", String\\(object\\.ContentLength\\)\\)/);
+    assert.match(route, /status: object\\.ContentRange \\? 206 : 200/);
+  }
+
+  assert.match(viewer, /href=\\{pdfSource\\} target="_blank"/);
+  assert.match(viewer, /Open PDF in browser tab/);
+  assert.match(viewer, /phones and tablets/);
+  assert.match(viewer, /referrerPolicy="no-referrer"/);
+});
+
 test("DOCX renderer parses Word XML and creates escaped, allowlisted HTML", () => {
   const parser = read("src/lib/docx-preview.ts");
   assert.match(parser, /word\/document\.xml/);
