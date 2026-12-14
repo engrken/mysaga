@@ -295,6 +295,10 @@ export async function syncStudentClassMaterialDrivePermissions(input: {
 }) {
   // Fetch the student's active, same-school classes and published materials in one
   // relational query. Avoid one subject lookup per class during Google sign-in.
+  let granted = 0;
+  let pending = 0;
+  let failed = 0;
+  const now = new Date();
   const subjects = await prisma.subject.findMany({
     where: {
       schoolId: input.schoolId,
