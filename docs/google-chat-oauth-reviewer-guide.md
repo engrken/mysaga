@@ -106,7 +106,7 @@ Complete this before submitting the verification response. Never place passwords
 
 1. On the login page, select the test school, then **Continue with Google**.
 2. On the consent screen, select **Show all services** and show `openid`, `userinfo.email`, and `userinfo.profile`. Approve.
-3. SAGA signs in the existing account whose verified email matches the Google email. Google Sign-In never creates an account and never requests Drive or Chat access.
+3. On first successful sign-in, SAGA links the stable Google subject to the existing verified SAGA account in the selected school after matching the verified email. Later sign-ins use the stable subject. Google Sign-In never creates an account, stores no Google access/refresh token for sign-in, and never requests Drive or Chat access.
 
 Use fictional test data only. Do not use real student information in the recording.
 
