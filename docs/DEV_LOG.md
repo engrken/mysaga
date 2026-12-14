@@ -1,3 +1,53 @@
+## 2026-12-15 — PR #278 Phase 1 validation/security review (PRE-WORK PLAN)
+
+**Status:** Planned; no code changes for this review have been made at the time of this entry.  
+**Branch:** `security/private-google-drive-acl-20261215`  
+**Base:** `main` at `9d416dc390f20fc00dca90eb255dd16b95e93cce`  
+**Milestone:** Complete and validate Cycle 1 Phase 1 restricted Google Drive access foundation. This is not the invitation-onboarding, lifecycle-revocation or legacy-migration milestone.
+
+### Audit findings that define this focused correction
+
+- The current permission uniqueness key (`schoolId + fileId + googleSubject`) allows a later class/activity/submission entitlement to overwrite the metadata for an earlier entitlement to the same file and Google account.
+- The existing permission-provenance carry-forward checks only `managedBySaga`; it must also match the persisted Google Drive `permissionId` so a manually recreated external grant is not incorrectly classified as SAGA-managed.
+- The class-material grant query must explicitly constrain the enrolled student to the same school as the class. The teacher must also be an active teacher in that school.
+- Current GitHub Actions runs for the PR head stopped with `action_required` and have no jobs, so they are not validation passes. Investigate this CI gate; do not claim checks passed until jobs actually execute.
+
+### Planned scope
+
+1. Give every grant record a deterministic entitlement key representing its class activity, LMS activity, or student submission; use it in the database unique key and all upserts.
+2. Preserve SAGA-managed provenance only when the current Drive permission ID matches a previously SAGA-managed record for the same file and Google subject. Reuse the provenance across multiple entitlement records only for that same provider permission ID.
+3. Add explicit same-school and active-role predicates to the class-material grant query; correct pending-recipient accounting for duplicate enrollment rows.
+4. Add focused regression assertions for entitlement isolation, permission-ID provenance, same-school filtering, and the existing no-public-sharing/publication-gating guarantees.
+5. Review the migration and Prisma schema as a pair; no migration may be applied to Neon during this milestone.
+6. Resolve the GitHub Actions `action_required` blocker where possible without creating deployment churn; report any required repository-owner action precisely.
+
+### Target files
+
+- `prisma/schema.prisma`
+- `prisma/migrations/20261215000000_private_google_drive_access/migration.sql`
+- `src/lib/google-drive-permissions.ts`
+- `tests/google-drive-review.test.cjs`
+- `docs/DEV_LOG.md` (this pre-work entry followed by exact post-work results)
+
+No footer/version, environment-variable, Vercel configuration, or production data changes are planned. Do not edit the production footer version for a non-production PR.
+
+### Completion checklist
+
+- [ ] Permission records are unique per file + Google subject + entitlement.
+- [ ] Repeated grants preserve management provenance only when the Drive permission ID is unchanged.
+- [ ] Cross-school and inactive users cannot receive class-material grants.
+- [ ] Static/targeted regression tests cover the corrected security boundaries.
+- [ ] Prisma schema and SQL migration match exactly.
+- [ ] `npm ci`, `npx prisma validate`, `npm run type-check`, lint, focused tests, and `npm run build` pass in an isolated local/CI environment.
+- [ ] CI gate is green; unresolved workflow approval/permission issues are explicitly called out.
+- [ ] No Neon operations, Vercel preview deployments, production merges, or production deployments occur.
+
+### Handoff constraints
+
+This phase may close only after validation evidence is recorded. The following remain separate follow-up gates: invitation-code-first Google registration with Student ID/StudentDirectory checks; retry/reconciliation and safe revocation for withdrawal/transfer/account changes; read-only legacy Drive inventory; and the restricted-access pilot. Never revoke existing public permissions as part of this correction.
+
+---
+
 # SAGA Portal Development Log
 
 ## 2026-12-15 — Cycle 1 Phase 1: Restricted Google Drive access foundation
