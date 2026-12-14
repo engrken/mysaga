@@ -41,7 +41,9 @@ export async function GET(request: Request) {
       "account-not-found",
       "email-not-verified",
       "account-disabled",
-      "school-inactive"
+      "school-inactive",
+      "identity-conflict",
+      "identity-already-linked"
     ]);
     const reason = allowed.has(code) ? code : "failed";
     return NextResponse.redirect(new URL(`/login?googleError=${encodeURIComponent(reason)}`, url.origin), {
