@@ -1,3 +1,52 @@
+## 2026-12-15 — Cycle 1 next gate: Google-first class invitation onboarding (POST-WORK)
+
+**Implementation commit:** current feature-branch update.  
+**Dependency:** PR #278's stable `GoogleIdentity` and private Drive permission foundation.  
+**Status:** Implemented; final validation pending on the exact current PR head.
+
+### Delivered behavior
+
+- Added a dedicated Google-first class-invitation OAuth initiation route. It accepts the invitation code and Student ID before redirecting to Google, validates school/class status and blocks active student-removal records.
+- Requires explicit Privacy Notice and Terms acknowledgement before the OAuth redirect.
+- Binds the hashed invitation code, school ID, normalized Student ID and current Terms version to the existing signed 10-minute PKCE/nonce state. No raw invitation code, email, password, access token or StudentDirectory profile is put in state.
+- Callback verifies Google signature, issuer, audience, nonce and verified-email claim before branching to the invitation path. It revalidates the invitation, tenant and roster conditions.
+- New accounts require an approved StudentDirectory record and exact verified Google email match. Existing accounts must match school, Student ID, email and active student role. Disabled accounts, active removals, mismatches, duplicate records and conflicting Google identities are rejected.
+- Extracted transaction-safe enrollment so new account creation, Google identity linking and class enrollment commit together.
+- Google-created accounts get a cryptographically random undisclosed initial password hash; a SAGA password can be established through the existing password-reset flow. The existing email OTP/password registration fallback remains available, and now carries the Student ID forward.
+- Google login requests only `openid email profile`. Chat synchronization and Drive reconciliation remain optional post-enrollment work.
+
+### Files changed
+
+- `src/lib/class-enrollment.ts`
+- `src/lib/google-auth.ts`
+- `src/app/api/auth/google/class-invitation/route.ts` (new)
+- `src/app/api/auth/google/callback/route.ts`
+- `src/app/api/auth/class-invitation/join/route.ts`
+- `src/app/login/page.tsx`
+- `tests/student-class-invite-login.test.cjs`
+- `tests/google-sign-in.test.mjs`
+- `docs/DEV_LOG.md`
+
+### Database and deployment
+
+- No Prisma schema changes or migrations were added.
+- No Neon query, branch, migration, seed or connection was run.
+- No Vercel preview or production deployment was created.
+- No merge, production permission mutation or permission revocation occurred.
+- Package/footer version remains `0.51.0-beta.1`; this is pre-production feature work.
+
+### Validation
+
+- Local commands were not run in this environment.
+- Fresh isolated CI is required on the exact final PR head: `npm run test:invites`, `npm run test:google-signin`, `npx prisma validate`, `npm run type-check`, lint and the full `npm run build`.
+- Record exact workflow links and commit SHA after checks complete. Parent-commit runs do not validate the final head.
+
+### Next Cycle 1 work
+
+Permission lifecycle/reconciliation for withdrawal, transfer and Google-account changes, followed by the read-only legacy Drive permissions audit. Do not revoke existing public or inherited permissions during onboarding work.
+
+---
+
 ## 2026-12-15 — Cycle 1 next gate: Google-first class invitation onboarding (PRE-WORK PLAN)
 
 **Status:** Planned; no onboarding code changes have been made at the time of this entry.  

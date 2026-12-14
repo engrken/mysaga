@@ -55,3 +55,44 @@ test("login page exposes the join form and OTP step without replacing the regula
   assert.match(page, /Or use your SAGA credentials/);
   assert.match(page, /name="password"/);
 });
+
+
+test("Google-first class invitation validates the live invite, Student ID, directory and consent before OAuth", () => {
+  const route = read("src/app/api/auth/google/class-invitation/route.ts");
+  assert.match(route, /normalizeClassJoinCode/);
+  assert.match(route, /joinCodeHash: inviteHash/);
+  assert.match(route, /joinCodeExpiresAt: \\{ gt: now \\}/);
+  assert.match(route, /gradeStatus: "DRAFT"/);
+  assert.match(route, /studentSchoolRemoval\\.findFirst/);
+  assert.match(route, /studentDirectory\\.findUnique/);
+  assert.match(route, /privacyAcknowledged/);
+  assert.match(route, /termsAcknowledged/);
+  assert.match(route, /CURRENT_TERMS_VERSION/);
+  assert.match(route, /createGoogleSignInOAuthUrl/);
+});
+
+test("Google-first callback requires exact directory email and atomically enrolls the account", () => {
+  const auth = read("src/lib/google-auth.ts");
+  const enrollment = read("src/lib/class-enrollment.ts");
+  assert.ok(auth.includes("statePayload.classInvitation"));
+  assert.ok(auth.includes("directoryProfile.email.trim().toLowerCase() !== email"));
+  assert.ok(auth.includes("tx.googleIdentity.upsert"));
+  assert.ok(auth.includes("enrollVerifiedStudentInTransaction"));
+  assert.ok(auth.includes("passwordHash: generatedPasswordHash"));
+  assert.ok(auth.includes("termsOfServiceVersion: invitation.termsVersion"));
+  assert.ok(enrollment.includes("export async function enrollVerifiedStudentInTransaction"));
+});
+
+test("Google-first class invitation keeps the email OTP and registration fallback available", () => {
+  const page = read("src/app/login/page.tsx");
+  const fallback = read("src/app/api/auth/class-invitation/join/route.ts");
+  assert.ok(page.includes("Continue with Google"));
+  assert.ok(page.includes("Continue with email"));
+  assert.ok(page.includes("joinStudentId"));
+  assert.ok(page.includes("joinPrivacyAcknowledged"));
+  assert.ok(page.includes("joinTermsAcknowledged"));
+  assert.ok(page.includes("/api/auth/google/class-invitation"));
+  assert.ok(page.includes("/api/auth/class-invitation/join"));
+  assert.ok(fallback.includes("studentNumber: z.string().trim().max(40).optional()"));
+  assert.ok(fallback.includes('query.set("studentNumber"'));
+});

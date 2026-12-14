@@ -43,7 +43,14 @@ export async function GET(request: Request) {
       "account-disabled",
       "school-inactive",
       "identity-conflict",
-      "identity-already-linked"
+      "identity-already-linked",
+      "class-invitation-invalid",
+      "student-directory-required",
+      "student-directory-mismatch",
+      "student-removed",
+      "student-account-conflict",
+      "class-enrollment-failed",
+      "terms-acknowledgement-required"
     ]);
     const reason = allowed.has(code) ? code : "failed";
     return NextResponse.redirect(new URL(`/login?googleError=${encodeURIComponent(reason)}`, url.origin), {

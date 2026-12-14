@@ -48,6 +48,22 @@ test("login page exposes Google sign-in only after selecting a school", () => {
   assert.match(page, /target\.searchParams\.set\("schoolId", schoolId\)/);
 });
 
+test("class invitation Google OAuth binds invite hash and Student ID to signed PKCE state", () => {
+  const auth = read("../src/lib/google-auth.ts");
+  const route = read("../src/app/api/auth/google/class-invitation/route.ts");
+  const callback = read("../src/app/api/auth/google/callback/route.ts");
+  assert.ok(auth.includes("classInvitation: {"));
+  assert.ok(auth.includes("inviteHash: classInvitation.inviteHash"));
+  assert.ok(auth.includes("studentNumber: classInvitation.studentNumber.trim().toUpperCase()"));
+  assert.ok(auth.includes("statePayload.classInvitation"));
+  assert.ok(auth.includes("completeGoogleClassInvitationOAuth"));
+  assert.ok(route.includes("privacyAcknowledged"));
+  assert.ok(route.includes("termsAcknowledged"));
+  assert.ok(callback.includes("student-directory-mismatch"));
+  assert.ok(auth.includes('scope: "openid email profile"'));
+  assert.doesNotMatch(auth, /drive\\.file|chat\\.messages/);
+});
+
 test("first verified Google sign-in links a stable tenant-scoped subject to the existing SAGA account", () => {
   const auth = read("../src/lib/google-auth.ts");
   const schema = read("../prisma/schema.prisma");
