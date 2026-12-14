@@ -98,24 +98,30 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
     if (inline) {
       const contentType = previewContentType(attachment.fileName);
       if (!contentType) return reply("Inline preview is supported for PDF and DOCX files only.", 415);
+      const requestedRange = contentType === "application/pdf" ? request.headers.get("range") ?? undefined : undefined;
       const object = await getR2Client().send(new GetObjectCommand({
         Bucket: getR2BucketName(),
-        Key: attachment.fileKey
+        Key: attachment.fileKey,
+        ...(requestedRange ? { Range: requestedRange } : {})
       }));
       if (!object.Body) return reply("The document is temporarily unavailable.", 503);
       const bytes = await object.Body.transformToByteArray();
       const responseBody = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+      const headers = new Headers({
+        "Content-Type": contentType,
+        "Content-Disposition": inlineDisposition(attachment.fileName),
+        "Cache-Control": "private, no-store",
+        "X-Content-Type-Options": "nosniff",
+        "Referrer-Policy": "no-referrer",
+        "Cross-Origin-Resource-Policy": "same-origin",
+        "Content-Security-Policy": "frame-ancestors 'self'"
+      });
+      if (contentType === "application/pdf") headers.set("Accept-Ranges", "bytes");
+      if (object.ContentRange) headers.set("Content-Range", object.ContentRange);
+      if (object.ContentLength !== undefined) headers.set("Content-Length", String(object.ContentLength));
       return new Response(responseBody, {
-        status: 200,
-        headers: {
-          "Content-Type": contentType,
-          "Content-Disposition": inlineDisposition(attachment.fileName),
-          "Cache-Control": "private, no-store",
-          "X-Content-Type-Options": "nosniff",
-          "Referrer-Policy": "no-referrer",
-          "Cross-Origin-Resource-Policy": "same-origin",
-          "Content-Security-Policy": "frame-ancestors 'self'"
-        }
+        status: object.ContentRange ? 206 : 200,
+        headers
       });
     }
     const command = new GetObjectCommand({

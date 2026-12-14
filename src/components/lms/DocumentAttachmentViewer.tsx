@@ -98,9 +98,18 @@ export function DocumentAttachmentViewer({ file, compact = false }: {
             : <span className="small text-secondary align-self-center">Save the lesson to activate this file.</span>}
         </div>
       </div>
-      {expanded && isPdf && <iframe className="w-100 border rounded"
-        title={"PDF preview: " + file.name} src={pdfSource}
-        style={{ height: compact ? "420px" : "min(72vh, 760px)" }} referrerPolicy="no-referrer" />}
+      {expanded && isPdf && <>
+        <iframe className="w-100 border rounded"
+          title={"PDF preview: " + file.name} src={pdfSource}
+          style={{ height: compact ? "min(68dvh, 640px)" : "min(72dvh, 760px)", minHeight: "320px" }}
+          referrerPolicy="no-referrer" />
+        <div className="d-flex flex-wrap align-items-center gap-2" role="group" aria-label="PDF preview options">
+          <a className="btn btn-sm btn-outline-primary" href={pdfSource} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">
+            Open PDF in browser tab ↗
+          </a>
+          <small className="text-secondary">On phones and tablets, use this option when the embedded preview is blank or unavailable.</small>
+        </div>
+      </>}
       {expanded && isDocx && useDrivePreview && <iframe className="w-100 border rounded"
         title={"Word document preview: " + file.name} src={drivePreview}
         style={{ height: compact ? "420px" : "min(72vh, 760px)" }} referrerPolicy="no-referrer" />}
