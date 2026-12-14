@@ -397,7 +397,7 @@ export function StudentR2Uploader({
             </button>}
       </div>
       <small className="text-secondary">
-        Files up to 3 MB upload privately to SAGA storage. Larger files upload to your connected Google Drive and are shared only with your teacher's verified Google account.
+        Files up to 3 MB upload privately to SAGA storage. Larger files upload to your connected Google Drive and are shared only with your teacher&apos;s verified Google account.
       </small>
       {driveRequired && <div className="alert alert-warning mb-0" role="status">
         At least one selected file is larger than 3 MB. Connect your Google Drive account, then submit again.
