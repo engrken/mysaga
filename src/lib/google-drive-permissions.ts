@@ -346,11 +346,10 @@ export async function syncStudentClassMaterialDrivePermissions(input: {
         }))
       )
     );
-    const files = [...classFiles, ...lmsFiles].filter((file): file is {
-      fileId: string;
-      activityId: string | null;
-      lmsActivityId: string | null;
-    } => Boolean(file.fileId));
+    const files = [...classFiles, ...lmsFiles].flatMap(file => {
+      if (!file.fileId) return [];
+      return [{ ...file, fileId: file.fileId }];
+    });
     if (!files.length) continue;
 
     const connection = subject.teacher.googleDriveConnections[0];
