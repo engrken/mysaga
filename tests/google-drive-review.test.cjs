@@ -58,10 +58,12 @@ test("new Google Drive uploads grant direct reader permissions only to verified 
   assert.match(access, /grantStudentSubmissionFilesToTeacher/);
   assert.doesNotMatch(drive, /type:\s*"anyone"/);
   assert.doesNotMatch(access, /type:\s*"anyone"/);
-  assert.match(finalize, /grantClassMaterialDriveAccess/);
+  assert.doesNotMatch(finalize, /grantClassMaterialDriveAccess/);
   assert.match(teacherFinalize, /grantClassMaterialDriveAccess/);
+  assert.match(teacherApi, /publishAccessActivityId/);
   assert.match(teacherApi, /grantClassMaterialDriveAccess/);
-  assert.match(lessonApi, /grantClassMaterialDriveAccess/);
+  assert.match(lessonApi, /Published LMS lesson Drive access provisioning deferred/);
+  assert.match(lessonApi, /lmsActivityId: result\.activityId/);
   assert.doesNotMatch(submissionFinalize, /ensureGoogleDriveAnyoneReader/);
   assert.match(submissionApi, /grantStudentSubmissionFilesToTeacher/);
   assert.match(submissionApi, /fileAccessPending/);
