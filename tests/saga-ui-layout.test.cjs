@@ -379,7 +379,7 @@ test("teacher Learning and grade insights provide accessible percentage breakdow
   assert.match(portal, /overviewData\.stats\.activities - overviewData\.stats\.tests/);
   assert.match(portal, /<strong>\{overviewData\.stats\.activities\}<\/strong>/);
   assert.doesNotMatch(portal, /overviewData\.stats\.activities \+ overviewData\.stats\.tests/);
-  assert.match(portal, /aria-label=\{\`\$\{title\}\. Total/);
+  assert.ok(portal.includes('aria-label={`${title}. Total'));
   assert.match(css, /\.overview-breakdown-layout\{/);
   assert.match(css, /\.overview-breakdown-card\.is-stacked/);
   assert.match(css, /\.overview-stacked-track\{/);
