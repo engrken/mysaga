@@ -46,10 +46,13 @@ test("does not count locked lessons without a prerequisite or completed progress
   }]), 0);
 });
 
-test("badge summary API is authenticated, tenant-scoped, period-filtered, and read-only", () => {
+test("badge summary API resolves one validated session and remains tenant-scoped, period-filtered, and read-only", () => {
   const route = read("src/app/api/portal/activity-badges/route.ts");
-  assert.match(route, /requireRole\("STUDENT"\)/);
-  assert.match(route, /requireRole\("TEACHER"\)/);
+  assert.match(route, /import \{ getSession \} from "@\/lib\/auth";/);
+  assert.equal((route.match(/await getSession\(\)/g) ?? []).length, 1);
+  assert.doesNotMatch(route, /requireRole/);
+  assert.match(route, /if \(user\.role === "STUDENT"\)/);
+  assert.match(route, /if \(user\.role !== "TEACHER"\)/);
   assert.match(route, /activityEnrollmentIdentity\(student\)/);
   assert.match(route, /schoolId: student\.schoolId/);
   assert.match(route, /teacherId: teacher\.id/);
