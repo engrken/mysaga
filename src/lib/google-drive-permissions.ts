@@ -61,6 +61,7 @@ async function ensureDirectReaderPermission(
 
   const query = new URLSearchParams({
     supportsAllDrives: "true",
+    sendNotificationEmail: "false",
     fields: "id,type,role,emailAddress"
   });
   const created = await googleDriveRequest<{
@@ -77,8 +78,7 @@ async function ensureDirectReaderPermission(
       body: JSON.stringify({
         type: "user",
         role: "reader",
-        emailAddress: targetEmail,
-        sendNotificationEmail: false
+        emailAddress: targetEmail
       })
     }
   );
