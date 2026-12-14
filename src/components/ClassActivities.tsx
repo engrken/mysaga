@@ -497,6 +497,10 @@ export function TeacherActivities({
     setBusy(true); setFailure(""); setMessage("");
     try {
       await request(teacherPath, body);
+      const action = (body as { action?: string }).action;
+      if (action === "grade" || action === "grade-rubric") {
+        window.dispatchEvent(new Event("saga:activity-badges-refresh"));
+      }
       setMessage(done);
       setRevision(current => current + 1);
       if (refreshRecord) {
