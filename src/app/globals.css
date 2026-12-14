@@ -6055,3 +6055,47 @@ body:has(.portal-layout[data-bs-theme="dark"]) .saga-feedback-secondary:hover{ba
 .portal-layout[data-bs-theme="dark"] .student-activity-badge-card span {
   color: #d4deec;
 }
+
+
+/* Teacher Learning & Grade Insights visualization refresh */
+.overview-chart-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:13px}
+.overview-breakdown-card{min-height:286px;padding:17px 15px}
+.overview-breakdown-layout{display:grid;grid-template-columns:minmax(88px,104px) minmax(0,1fr);align-items:center;gap:12px;margin-top:18px;min-width:0}
+.overview-donut-wrap{width:100%;aspect-ratio:1;min-width:0}
+.overview-donut-chart{position:relative;display:grid;width:100%;height:100%;place-items:center;border:1px solid #e5ebf3;border-radius:50%;box-shadow:0 5px 16px rgba(23,48,75,.1)}
+.overview-donut-center{position:absolute;inset:21%;display:flex;flex-direction:column;align-items:center;justify-content:center;border-radius:50%;background:#fff;box-shadow:inset 0 0 0 1px #edf1f6}
+.overview-donut-center strong{color:#203451;font-size:1.15rem;line-height:1;font-weight:850;letter-spacing:-.04em;font-variant-numeric:tabular-nums}
+.overview-donut-center small{margin-top:5px;color:#8491a3;font-size:.46rem;font-weight:850;letter-spacing:.09em}
+.overview-breakdown-list{display:grid;gap:10px;min-width:0}
+.overview-breakdown-item{display:grid;gap:5px;min-width:0}
+.overview-breakdown-item-head{display:flex;align-items:center;justify-content:space-between;gap:7px;min-width:0}
+.overview-breakdown-label{display:flex;align-items:center;gap:7px;min-width:0;color:#52627a;font-size:.64rem}
+.overview-breakdown-label i{flex:none;width:8px;height:8px;border-radius:3px}
+.overview-breakdown-label strong{overflow:hidden;font-weight:700;text-overflow:ellipsis;white-space:nowrap}
+.overview-breakdown-values{display:flex;align-items:baseline;gap:5px;flex:none;font-size:.66rem;font-variant-numeric:tabular-nums}
+.overview-breakdown-values strong{color:#203451;font-weight:850}
+.overview-breakdown-values small{color:#8491a3;font-size:.57rem}
+.overview-breakdown-track{display:block;height:5px;overflow:hidden;border-radius:8px;background:#edf2f8}
+.overview-breakdown-track i{display:block;height:100%;border-radius:8px}
+.overview-breakdown-card.is-stacked .overview-breakdown-layout{grid-template-columns:minmax(0,1fr);gap:13px}
+.overview-stacked-wrap{display:grid;gap:9px;min-width:0}
+.overview-stacked-track{display:flex;width:100%;height:23px;overflow:hidden;border-radius:7px;background:#edf2f8;box-shadow:inset 0 0 0 1px #e3eaf3}
+.overview-stacked-track span{display:block;min-width:0;height:100%;transition:width .35s ease}
+.overview-stacked-total{display:flex;align-items:baseline;gap:6px;color:#7c899c;font-size:.6rem}
+.overview-stacked-total strong{color:#203451;font-size:1.05rem;font-weight:850;font-variant-numeric:tabular-nums}
+.overview-enrollment-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:13px}
+.overview-enrollment-summary>div{display:flex;align-items:baseline;gap:6px;min-width:0;padding:7px 8px;border:1px solid #e6edf6;border-radius:9px;background:#f7faff}
+.overview-enrollment-summary strong{color:#203451;font-size:.9rem;font-weight:850;line-height:1;font-variant-numeric:tabular-nums}
+.overview-enrollment-summary small{overflow:hidden;color:#7c899c;font-size:.56rem;text-overflow:ellipsis;white-space:nowrap}
+.overview-enrollment-card{min-height:315px}
+.portal-layout[data-bs-theme="dark"] .overview-donut-chart{border-color:#34445c;box-shadow:0 5px 16px rgba(0,0,0,.2)}
+.portal-layout[data-bs-theme="dark"] .overview-donut-center{background:#172235;box-shadow:inset 0 0 0 1px #34445c}
+.portal-layout[data-bs-theme="dark"] .overview-donut-center strong,.portal-layout[data-bs-theme="dark"] .overview-breakdown-values strong,.portal-layout[data-bs-theme="dark"] .overview-stacked-total strong,.portal-layout[data-bs-theme="dark"] .overview-enrollment-summary strong{color:#e4ebf6}
+.portal-layout[data-bs-theme="dark"] .overview-donut-center small,.portal-layout[data-bs-theme="dark"] .overview-breakdown-values small,.portal-layout[data-bs-theme="dark"] .overview-stacked-total{color:#a5b1c2}
+.portal-layout[data-bs-theme="dark"] .overview-breakdown-label{color:#c4cee0}
+.portal-layout[data-bs-theme="dark"] .overview-breakdown-track,.portal-layout[data-bs-theme="dark"] .overview-stacked-track{background:#2b3b52;box-shadow:inset 0 0 0 1px #394a63}
+.portal-layout[data-bs-theme="dark"] .overview-enrollment-summary>div{border-color:#34445c;background:#1c2a40}
+.portal-layout[data-bs-theme="dark"] .overview-enrollment-summary small{color:#a5b1c2}
+@media(max-width:1450px){.overview-chart-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.overview-enrollment-card{grid-column:auto}.overview-breakdown-card{min-height:260px;padding:18px}.overview-breakdown-layout{grid-template-columns:minmax(105px,126px) minmax(0,1fr);gap:16px}.overview-breakdown-card.is-stacked .overview-breakdown-layout{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:760px){.overview-chart-grid{grid-template-columns:1fr}.overview-enrollment-card{grid-column:auto}.overview-breakdown-card{min-height:230px;padding:16px}.overview-breakdown-layout{grid-template-columns:minmax(104px,126px) minmax(0,1fr);gap:17px}.overview-breakdown-card.is-stacked .overview-breakdown-layout{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){.overview-stacked-track span{transition:none}}

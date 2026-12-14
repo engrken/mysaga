@@ -369,6 +369,26 @@ test("dashboard charts animate their data marks and honor reduced-motion prefere
 });
 
 
+
+test("teacher Learning and grade insights provide accessible percentage breakdowns and assessment mix", () => {
+  const portal = read("src/components/Portal.tsx");
+  const css = read("src/app/globals.css");
+  assert.equal((portal.match(/function OverviewBreakdownCard/g) || []).length, 1);
+  assert.match(portal, /variant="stacked"/);
+  assert.match(portal, /title="Assessment mix"/);
+  assert.match(portal, /overviewData\.stats\.activities - overviewData\.stats\.tests/);
+  assert.match(portal, /<strong>\{overviewData\.stats\.activities\}<\/strong>/);
+  assert.doesNotMatch(portal, /overviewData\.stats\.activities \+ overviewData\.stats\.tests/);
+  assert.ok(portal.includes('aria-label={`${title}. Total'));
+  assert.match(css, /\.overview-breakdown-layout\{/);
+  assert.match(css, /\.overview-breakdown-card\.is-stacked/);
+  assert.match(css, /\.overview-stacked-track\{/);
+  assert.match(css, /\.overview-donut-center\{/);
+  assert.match(css, /grid-template-columns:repeat\(4,minmax\(0,1fr\)\)/);
+  assert.match(css, /@media\(max-width:760px\)\{\.overview-chart-grid\{grid-template-columns:1fr\}/);
+  assert.match(css, /data-bs-theme="dark"\] \.overview-donut-center/);
+});
+
 test("teacher overview shows five classes initially and scrolls to every remaining class", () => {
   const portal = read("src/components/Portal.tsx");
   const css = read("src/app/globals.css");

@@ -198,6 +198,73 @@ function pieGradient(values: number[], colors: string[]) {
   return `conic-gradient(${segments.join(",")})`;
 }
 
+
+type OverviewBreakdownItem = { label: string; count: number; color: string };
+
+function OverviewBreakdownCard({
+  title, description, centerLabel, chartKey, items, variant = "donut"
+}: {
+  title: string;
+  description: string;
+  centerLabel: string;
+  chartKey: string;
+  items: OverviewBreakdownItem[];
+  variant?: "donut" | "stacked";
+}) {
+  const total = items.reduce((sum, item) => sum + item.count, 0);
+  const breakdownLabel = items.map(item => {
+    const percent = total > 0 ? Math.round(item.count / total * 100) : 0;
+    return `${item.label}: ${item.count} (${percent}%)`;
+  }).join(", ");
+
+  return <article className={`surface overview-chart-card overview-breakdown-card${variant === "stacked" ? " is-stacked" : ""}`}>
+    <h3>{title}</h3>
+    <p>{description}</p>
+    <div className="overview-breakdown-layout">
+      {variant === "stacked" ? <div className="overview-stacked-wrap">
+        <div className="overview-stacked-track" role="img" aria-label={`${title}. Total ${total}. ${breakdownLabel}.`}>
+          {items.map(item => <span key={item.label} style={{ width: `${total > 0 ? item.count / total * 100 : 0}%`, backgroundColor: item.color }}/>)}
+        </div>
+        <div className="overview-stacked-total"><strong>{total.toLocaleString()}</strong><small>{centerLabel.toLowerCase()}</small></div>
+      </div> : <div className="overview-donut-wrap">
+        <div
+          key={chartKey}
+          className="overview-donut-chart saga-chart-pie"
+          role="img"
+          aria-label={`${title}. Total ${total}. ${breakdownLabel}.`}
+          style={{ background: pieGradient(items.map(item => item.count), items.map(item => item.color)) }}
+        >
+          <div className="overview-donut-center" aria-hidden="true">
+            <strong>{total.toLocaleString()}</strong>
+            <small>{centerLabel}</small>
+          </div>
+        </div>
+      </div>}
+      <div className="overview-breakdown-list" aria-label={`${title} details`}>
+        {items.map(item => {
+          const percent = total > 0 ? Math.round(item.count / total * 100) : 0;
+          return <div className="overview-breakdown-item" key={item.label}>
+            <div className="overview-breakdown-item-head">
+              <span className="overview-breakdown-label">
+                <i style={{ backgroundColor: item.color }} aria-hidden="true"/>
+                <strong>{item.label}</strong>
+              </span>
+              <span className="overview-breakdown-values">
+                <strong>{item.count.toLocaleString()}</strong>
+                <small>{percent}%</small>
+              </span>
+            </div>
+            <span className="overview-breakdown-track" aria-hidden="true">
+              <i className="saga-chart-bar-fill" style={{ width: `${percent}%`, backgroundColor: item.color }}/>
+            </span>
+          </div>;
+        })}
+      </div>
+    </div>
+  </article>;
+}
+
+
 async function api(url: string, options?: RequestInit) {
   const response = await fetch(url, { ...options, headers: { "Content-Type": "application/json", ...(options?.headers || {}) } });
   const text = await response.text();
@@ -3106,7 +3173,7 @@ export default function Portal({
   <article className="surface overview-stat-card accent-violet"><small>ACTIVE CLASSES</small><strong>{overviewData.stats.activeClasses}</strong><span>Classes assigned to you</span></article>
   <article className="surface overview-stat-card accent-cyan"><small>ENROLLED STUDENTS</small><strong>{overviewData.stats.activeStudents}</strong><span>Unique students across your classes</span></article>
   <article className="surface overview-stat-card accent-blue"><small>ON-TIME ATTENDANCE</small><strong>{overviewData.attendance.present + overviewData.attendance.absent + (overviewData.attendance.late ?? 0) > 0 ? `${Math.round(overviewData.attendance.present / (overviewData.attendance.present + overviewData.attendance.absent + (overviewData.attendance.late ?? 0)) * 100)}%` : "—"}</strong><span>{overviewData.attendance.present} present · {overviewData.stats.attendanceLogs} marks recorded</span></article>
-  <article className="surface overview-stat-card accent-violet"><small>LEARNING ITEMS</small><strong>{overviewData.stats.activities + overviewData.stats.tests}</strong><span>{overviewData.stats.activities} learning items · {overviewData.stats.tests} tests</span></article>
+  <article className="surface overview-stat-card accent-violet"><small>LEARNING ITEMS</small><strong>{overviewData.stats.activities}</strong><span>{overviewData.stats.tests} tests &amp; exams included</span></article>
   <article className="surface overview-stat-card accent-cyan"><small>PENDING REVIEWS</small><strong>{overviewData.stats.pendingReviews}</strong><span>Class records awaiting confirmation</span></article>
 </div>
 <section className="surface overview-attendance-risk" aria-labelledby="overview-attendance-risk-title">
@@ -3127,9 +3194,41 @@ export default function Portal({
 
 <div className="overview-section-heading"><div><span className="eyebrow">REPORTS</span><h2>Learning &amp; grade insights</h2></div><span>Based on {new Date(`${overviewFrom}T00:00:00`).toLocaleDateString()} – {new Date(`${overviewTo}T00:00:00`).toLocaleDateString()}</span></div>
 <div className="overview-chart-grid">
-  <article className="surface overview-chart-card"><h3>Attendance breakdown</h3><p>Recorded attendance marks by status.</p><div className="overview-pie-wrap"><div key={`attendance-${overviewData.attendance.present}-${overviewData.attendance.absent}-${overviewData.attendance.excused}-${overviewData.attendance.late ?? 0}`} className="overview-pie-chart saga-chart-pie" role="img" aria-label={`Attendance: ${overviewData.attendance.present} present, ${overviewData.attendance.absent} absent, ${overviewData.attendance.excused} excused, ${overviewData.attendance.late} late`} style={{background:pieGradient([overviewData.attendance.present,overviewData.attendance.absent,overviewData.attendance.excused, overviewData.attendance.late ?? 0],["#10a477","#e5252a","#5144dc","#b36b00"])}}/></div><div className="overview-chart-legend"><span><i className="legend-present"/>Present <b>{overviewData.attendance.present}</b></span><span><i className="legend-absent"/>Absent <b>{overviewData.attendance.absent}</b></span><span><i className="legend-excused"/>Excused <b>{overviewData.attendance.excused}</b></span><span><i style={{background:"#b36b00"}}/>Late <b>{overviewData.attendance.late ?? 0}</b></span></div></article>
-  <article className="surface overview-chart-card"><h3>Gradebook status</h3><p>Current class record statuses.</p><div className="overview-pie-wrap"><div key={`gradebook-${overviewData.submissions.draft}-${overviewData.submissions.provisional}-${overviewData.submissions.final}`} className="overview-pie-chart saga-chart-pie" role="img" aria-label={`Grade records: ${overviewData.submissions.draft} draft, ${overviewData.submissions.provisional} provisional, ${overviewData.submissions.final} final`} style={{background:pieGradient([overviewData.submissions.draft,overviewData.submissions.provisional,overviewData.submissions.final],["#3782f6","#12b981","#f04448"])}}/></div><div className="overview-chart-legend"><span><i className="legend-submitted"/>Draft <b>{overviewData.submissions.draft}</b></span><span><i className="legend-graded"/>Provisional <b>{overviewData.submissions.provisional}</b></span><span><i className="legend-retake"/>Final <b>{overviewData.submissions.final}</b></span></div></article>
-  <article className="surface overview-chart-card overview-enrollment-card"><h3>Enrollment by class</h3><p>Largest class rosters in the selected academic period.</p>{overviewData.enrollment.length ? <>{overviewData.enrollment.length > 5 && <p className="overview-enrollment-scroll-hint">Scroll within this list to view all {overviewData.enrollment.length} classes.</p>}<div className="overview-enrollment-list" role="region" tabIndex={0} aria-label={`Student enrollment by class. Scroll to view all ${overviewData.enrollment.length} classes.`}>{[...overviewData.enrollment].sort((a,b)=>b.count-a.count).map((item,index)=>{const highest=Math.max(1,...overviewData.enrollment.map(row=>row.count));return <div className="overview-enrollment-item" key={item.id} title={`${item.label} · ${item.code} — ${item.title}: ${item.count} students`}><div><strong>{item.label} · {item.code}</strong><small>{item.count} students</small></div><span className="overview-enrollment-track"><i key={`enrollment-${item.id}-${item.count}`} className="saga-chart-bar-fill" style={{width:`${item.count/highest*100}%`, animationDelay:`${index*85}ms`}}/></span></div>})}</div></> : <div className="overview-chart-empty">Add students to your class rosters to see enrollment.</div>}</article>
+  <OverviewBreakdownCard
+    title="Attendance breakdown"
+    description="Attendance marks recorded within the selected date range."
+    centerLabel="MARKS"
+    chartKey={`attendance-${overviewData.attendance.present}-${overviewData.attendance.absent}-${overviewData.attendance.excused}-${overviewData.attendance.late ?? 0}`}
+    items={[
+      { label: "Present", count: overviewData.attendance.present, color: "#10a477" },
+      { label: "Absent", count: overviewData.attendance.absent, color: "#e5252a" },
+      { label: "Excused", count: overviewData.attendance.excused, color: "#5144dc" },
+      { label: "Late", count: overviewData.attendance.late ?? 0, color: "#b36b00" }
+    ]}
+  />
+  <OverviewBreakdownCard
+    title="Gradebook status"
+    description="Current class records by verification stage."
+    centerLabel="CLASSES"
+    variant="stacked"
+    chartKey={`gradebook-${overviewData.submissions.draft}-${overviewData.submissions.provisional}-${overviewData.submissions.final}`}
+    items={[
+      { label: "Draft", count: overviewData.submissions.draft, color: "#3782f6" },
+      { label: "Provisional", count: overviewData.submissions.provisional, color: "#12b981" },
+      { label: "Final", count: overviewData.submissions.final, color: "#f04448" }
+    ]}
+  />
+  <article className="surface overview-chart-card overview-enrollment-card"><h3>Enrollment by class</h3><p>Class roster sizes in the selected academic period.</p><div className="overview-enrollment-summary" aria-label={`${overviewData.enrollment.length} classes and ${overviewData.enrollment.reduce((sum,item)=>sum+item.count,0).toLocaleString()} total class enrollments`}><div><strong>{overviewData.enrollment.length}</strong><small>Classes</small></div><div><strong>{overviewData.enrollment.reduce((sum,item)=>sum+item.count,0).toLocaleString()}</strong><small>Class enrollments</small></div></div>{overviewData.enrollment.length ? <>{overviewData.enrollment.length > 5 && <p className="overview-enrollment-scroll-hint">Scroll within this list to view all {overviewData.enrollment.length} classes.</p>}<div className="overview-enrollment-list" role="region" tabIndex={0} aria-label={`Student enrollment by class. Scroll to view all ${overviewData.enrollment.length} classes.`}>{[...overviewData.enrollment].sort((a,b)=>b.count-a.count).map((item,index)=>{const highest=Math.max(1,...overviewData.enrollment.map(row=>row.count));return <div className="overview-enrollment-item" key={item.id} title={`${item.label} · ${item.code} — ${item.title}: ${item.count} students`}><div><strong>{item.label} · {item.code}</strong><small>{item.count} students</small></div><span className="overview-enrollment-track"><i key={`enrollment-${item.id}-${item.count}`} className="saga-chart-bar-fill" style={{width:`${item.count/highest*100}%`, animationDelay:`${index*85}ms`}}/></span></div>})}</div></> : <div className="overview-chart-empty">Add students to your class rosters to see enrollment.</div>}</article>
+  <OverviewBreakdownCard
+    title="Assessment mix"
+    description="Learning items and tests in the selected date range."
+    centerLabel="ITEMS"
+    chartKey={`assessment-mix-${overviewData.stats.activities}-${overviewData.stats.tests}`}
+    items={[
+      { label: "Tests & exams", count: overviewData.stats.tests, color: "#755fd6" },
+      { label: "Other learning items", count: Math.max(0, overviewData.stats.activities - overviewData.stats.tests), color: "#3b9db5" }
+    ]}
+  />
 </div>
 <div className="overview-section-heading upcoming-heading"><div><span className="eyebrow">COMING UP</span><h2>What needs your attention next</h2></div><span>Scheduled from today onward</span></div>
 <div className="overview-upcoming-grid">
