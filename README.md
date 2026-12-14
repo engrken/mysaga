@@ -2,6 +2,11 @@
 
 SAGA (School Assessment, Grading & Analytics) is a multi-school grading portal built with Next.js, Bootstrap, PostgreSQL/Neon, and Prisma. Each school has an isolated workspace. Teachers manage their own classes; students see grades linked to their accounts. The system supports terms, academic years, class rosters, weighted assessment categories, attendance, analytics, grade publication, and final-grade equivalents.
 
+
+## Development roadmap
+
+The authoritative development sequence, priorities, infrastructure guardrails, release gates, and acceptance criteria are maintained in [ROADMAP.md](ROADMAP.md). Review it before starting any SAGA development milestone.
+
 ## Current features
 
 - Separate teacher and student account roles.
