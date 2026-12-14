@@ -101,6 +101,40 @@ Do not use `Anyone with the link · Viewer` for new SAGA uploads. For Google Dri
 
 Do not make Vercel function proxying the default delivery path for every large file. It adds runtime/bandwidth cost and introduces response streaming, range-request and operational complexity. Keep large-file delivery on Drive's own permission enforcement or private object storage where appropriate.
 
+**Additional design decision — Google-first identity and class enrollment (added 15 December 2026)**
+
+Make Google the preferred identity and onboarding path for students joining classes, while retaining SAGA password sign-in as a controlled fallback during migration. This is an identity and enrollment change, not a blanket Google Drive or Google Chat authorization.
+
+**Student login and invitation journey**
+1. On the public login page, present **Continue with Google** as the primary sign-in action. Keep the existing SAGA email/password path available while existing accounts are linked and edge cases are resolved.
+2. For a student joining through a class invitation, accept the invitation code first so SAGA can identify and validate the school, class, expiry and enrollment eligibility. Then send the student through Google authentication and return them to that exact invitation context using signed, short-lived OAuth state.
+3. Verify Google's ID token and issuer/audience/nonce, retain the stable Google `sub` as the identity key, and record the verified Google email separately. Do not use email as the permanent Google identity key.
+4. For a new student, require the valid class invitation plus the school's existing student-directory checks, including Student ID and an exact match between the verified Google email and the directory's registered email. Only then create the SAGA account, link the Google identity and enroll the student. A Google login alone must never create a student account or bypass directory, school, invitation, tenant, roster-removal or enrollment checks.
+5. For an existing SAGA account, link Google only through a verified, conflict-checked account-linking flow. Do not create a duplicate account, silently replace an already-linked Google identity, or merge accounts based on a name or an unverified email. Keep password recovery and a secure fallback for students who cannot complete Google authentication.
+6. After successful enrollment, provision the new student's access to the relevant private class materials. Do not block class enrollment if Drive permission provisioning is temporarily unavailable; queue an idempotent retry and show a clear file-access setup status.
+
+**Authorization boundaries**
+- The Google login request must remain limited to identity scopes (`openid`, verified email and basic profile where needed). It must not request Drive or Chat scopes.
+- A student does not need to authorize their own Drive just to view a teacher's protected class files. Use the teacher/file-owner's authorized Drive connection to grant the student's verified Google account an individual `user` / `reader` permission on each applicable file.
+- Request the student's separate `drive.file` grant only when the student actually needs to upload larger assignment submissions to their own Drive. Keep this separate from login and from viewing teacher materials.
+- Keep Google Chat authorization and tokens entirely separate. Class membership or Google login must not silently authorize Chat message sending or any other Chat operation.
+- Explain the purpose of Google identity linking before redirecting to Google. Store only the identity and authorization data required for the documented purpose; encrypt OAuth tokens where a separate Drive or Chat grant is actually used.
+
+**Identity and permission lifecycle**
+- Persist a tenant-scoped mapping from SAGA user to Google stable subject (`sub`) and verified Google email. Enforce uniqueness so one Google identity cannot be silently linked to multiple SAGA accounts in the same product identity model; provide a controlled support/recovery process for legitimate account changes.
+- Track each SAGA-managed Drive permission against the Google file ID, school, class/activity/submission, Google subject/email, permission ID, granting connection/owner and current status. Reuse existing models where sufficient; add schema only when required for safe lifecycle and auditability.
+- Provision and reconcile access when a student enrolls, a protected material is published or updated, and a verified Google identity is linked. Operations must be idempotent, retryable and tenant-scoped.
+- On class withdrawal, transfer, account deactivation or file deletion, remove only the SAGA-managed direct permissions that are no longer justified by any active entitlement. Preserve access where the same student remains legitimately enrolled through another applicable class or relationship. Never assume an inherited folder/shared-drive permission can be deleted from an individual file.
+- If a student changes their Google account, verify the new identity, grant and test replacement access first, then revoke the old SAGA-managed permission only when no remaining entitlement requires it. Record failures and provide a recovery path rather than silently breaking access.
+
+**Pilot and rollout gates**
+- Pilot with one teacher, one class and at least two student test accounts, including a wrong/unrelated Google account.
+- Verify new Google-first registration, existing-account linking, same-email enforcement, invitation expiry/replay, duplicate-account prevention, tenant isolation, student removal, account switching and mobile-browser recovery.
+- Demonstrate that the intended Google account can open a private teacher Drive file while an unrelated Google account cannot. Verify that class enrollment remains complete and retryable if Google Drive is temporarily unavailable.
+- Keep the existing password path available during the pilot. Do not force all users to relink in one release.
+- Roll out to new student enrollments first; migrate existing accounts in a measured, reversible sequence. Communicate any required Google linking before restricting legacy file access.
+- Do not revoke existing public Drive permissions until the legacy audit and restricted-access pilot prove that all intended recipients retain access. Use the existing batch migration and per-file exception handling below.
+
 **Work**
 1. Audit all upload, finalize, preview and download call sites that currently grant `anyone` access. Cover teacher materials, lesson attachments, class activities, student assignment submissions and every retry/finalization path.
 2. Change future uploads so no code path creates an `anyone` permission. Replace tests that currently assert public sharing with tests that assert restricted permissions and authorization checks.
