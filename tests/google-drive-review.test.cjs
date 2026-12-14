@@ -163,6 +163,25 @@ test("Google sign-in stores a tenant-scoped stable subject and retries student D
   assert.match(callback, /identity-already-linked/);
 });
 
+test("Drive permission records are isolated by entitlement and preserve provider permission ownership", () => {
+  const schema = read("prisma/schema.prisma");
+  const migration = read("prisma/migrations/20261215000000_private_google_drive_access/migration.sql");
+  const access = read("src/lib/google-drive-permissions.ts");
+
+  assert.match(schema, /entitlementKey\s+String/);
+  assert.match(schema, /@@unique\(\[schoolId, fileId, googleSubject, entitlementKey\], map: "GoogleDrivePermission_entitlement_key"\)/);
+  assert.match(migration, /"entitlementKey" TEXT NOT NULL/);
+  assert.match(migration, /CREATE UNIQUE INDEX "GoogleDrivePermission_entitlement_key"/);
+  assert.match(access, /function buildEntitlementKey/);
+  assert.match(access, /class-activity:/);
+  assert.match(access, /lms-activity:/);
+  assert.match(access, /submission:/);
+  assert.match(access, /previouslyManagedPermissions\.some\(record => record\.permissionId === permission\.permissionId\)/);
+  assert.match(access, /teacher: \{ is: \{ schoolId: input\.schoolId, role: "TEACHER", disabledAt: null \} \}/);
+  assert.match(access, /student: \{ is: \{ schoolId: input\.schoolId, role: "STUDENT", disabledAt: null \} \}/);
+  assert.match(access, /pendingStudentIds\.size/);
+});
+
 test("Google Drive regression test runs in the normal test and build pipelines", () => {
   const pkg = JSON.parse(read("package.json"));
   const workflow = read(".github/workflows/google-chat-integration.yml");

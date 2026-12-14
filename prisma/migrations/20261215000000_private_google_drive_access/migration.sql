@@ -36,6 +36,7 @@ CREATE TABLE "GoogleDriveFilePermission" (
     "permissionId" TEXT,
     "googleSubject" TEXT NOT NULL,
     "googleEmail" TEXT NOT NULL,
+    "entitlementKey" TEXT NOT NULL,
     "ownerUserId" TEXT NOT NULL,
     "recipientUserId" TEXT NOT NULL,
     "subjectId" TEXT NOT NULL,
@@ -54,8 +55,8 @@ CREATE TABLE "GoogleDriveFilePermission" (
     CONSTRAINT "GoogleDriveFilePermission_pkey" PRIMARY KEY ("id")
 );
 
-CREATE UNIQUE INDEX "GoogleDriveFilePermission_schoolId_fileId_googleSubject_key"
-    ON "GoogleDriveFilePermission"("schoolId", "fileId", "googleSubject");
+CREATE UNIQUE INDEX "GoogleDrivePermission_entitlement_key"
+    ON "GoogleDriveFilePermission"("schoolId", "fileId", "googleSubject", "entitlementKey");
 CREATE INDEX "GoogleDriveFilePermission_schoolId_subjectId_purpose_status_idx"
     ON "GoogleDriveFilePermission"("schoolId", "subjectId", "purpose", "status");
 CREATE INDEX "GoogleDriveFilePermission_schoolId_recipientUserId_status_idx"

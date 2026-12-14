@@ -50,6 +50,55 @@ This phase may close only after validation evidence is recorded. The following r
 
 # SAGA Portal Development Log
 
+## 2026-12-15 — PR #278 Phase 1 validation/security review (POST-WORK)
+
+**Implementation commit:** created atomically with this handoff update.  
+**Base branch:** `main` remains at `9d416dc390f20fc00dca90eb255dd16b95e93cce`.  
+**Milestone status:** Code-level correction implemented; validation gate remains open.
+
+### Exact changes made
+
+- Added a required deterministic `entitlementKey` to `GoogleDriveFilePermission` and changed uniqueness to school + file + Google subject + entitlement. Separate classes, class activities, LMS activities and submissions can now retain independent access records for the same provider file/account pair.
+- Changed permission provenance to carry `managedBySaga` forward only when the current Google Drive permission ID exactly matches a previously SAGA-managed permission for the same school, file and Google subject. A manually recreated permission with a different ID is not treated as SAGA-managed.
+- Added explicit same-school and active-role predicates for both the enrolled student and class teacher during class-material grant selection.
+- Corrected pending student counts so duplicate enrollment rows do not inflate the count.
+- Added focused static regression assertions for the compound key, deterministic entitlement types, provider-ID provenance, same-school checks and pending count.
+- Updated the initial, unapplied migration to match the Prisma schema. It remains unapplied.
+
+### Files modified in this milestone
+
+- `prisma/schema.prisma`
+- `prisma/migrations/20261215000000_private_google_drive_access/migration.sql`
+- `src/lib/google-drive-permissions.ts`
+- `tests/google-drive-review.test.cjs`
+- `docs/DEV_LOG.md`
+
+### Database and environment
+
+- Prisma schema and an existing, not-yet-applied migration file changed; **no database operation was performed**.
+- No Neon branch, migration, query, or seed was run.
+- No environment variables or Vercel project settings changed.
+- No footer version/build change: this is a non-production feature-branch review; package version remains `0.51.0-beta.1`.
+- No production merge/deployment or Drive permission modification/revocation occurred.
+
+### Validation evidence and limitations
+
+- Source-level transformation guards passed while constructing this update (all targeted code replacement anchors were found exactly once).
+- Local `npm ci`, `npx prisma validate`, `npm run type-check`, lint, focused tests and `npm run build` have **not** been run in this environment. The repository cannot be cloned into the available local runtime because GitHub host DNS is unavailable.
+- The previous PR-head GitHub Actions runs ended `action_required` with zero jobs and no pending workflow/deployment approvals. This is not a passing CI result; an owner-level Actions/workflow issue remains to be diagnosed or cleared before tests can run.
+- Do not mark this milestone complete or approve production rollout until schema validation, focused tests, type-check, lint and production build have actual successful results.
+
+### Exact next steps for the next agent
+
+1. Confirm this commit is the latest PR #278 head and inspect the full diff.
+2. Determine why GitHub Actions creates `action_required` runs with zero jobs. Check repository Actions policy/workflow enablement and any required owner approval in GitHub settings; do not attempt to bypass repository protections.
+3. Run `npm ci`, `npx prisma validate`, `npm run test:google-drive`, `npm run test:google-signin`, `npm run test:activity-attachments`, `npm run type-check`, `npm run lint` and `npm run build` in an isolated local/CI environment. Correct every real failure and record exact run links/commit SHA.
+4. Review API permission-list semantics and run negative tests for cross-school, unenrolled, disabled and unrelated Google identities before any pilot.
+5. Keep invitation-code-first onboarding, permission revocation/reconciliation, read-only legacy inventory and restricted-access pilot as separate later Cycle 1 gates.
+6. Present the release review and stop for explicit owner approval. Do not merge, deploy, apply the Neon migration or revoke existing Drive permissions.
+
+---
+
 ## 2026-12-15 — Cycle 1 Phase 1: Restricted Google Drive access foundation
 
 **Branch:** `security/private-google-drive-acl-20261215`  

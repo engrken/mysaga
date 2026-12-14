@@ -1051,6 +1051,7 @@ model GoogleDriveFilePermission {
   permissionId    String?
   googleSubject   String
   googleEmail     String
+  entitlementKey  String
   ownerUserId     String
   recipientUserId String
   subjectId       String
@@ -1074,7 +1075,7 @@ model GoogleDriveFilePermission {
   lmsActivity     LmsActivity?                  @relation(fields: [lmsActivityId], references: [id], onDelete: SetNull)
   submission      ActivitySubmission?          @relation(fields: [submissionId], references: [id], onDelete: SetNull)
 
-  @@unique([schoolId, fileId, googleSubject])
+  @@unique([schoolId, fileId, googleSubject, entitlementKey], map: "GoogleDrivePermission_entitlement_key")
   @@index([schoolId, subjectId, purpose, status])
   @@index([schoolId, recipientUserId, status])
   @@index([schoolId, ownerUserId, purpose, status])

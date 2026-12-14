@@ -26,6 +26,17 @@ function normalizedEmail(value: string) {
   return value.trim().toLowerCase();
 }
 
+function buildEntitlementKey(input: GrantRecordInput) {
+  if (input.purpose === "STUDENT_SUBMISSION") {
+    return input.submissionId
+      ? `submission:${input.submissionId}`
+      : `activity:${input.activityId ?? "unknown"}:recipient:${input.recipientUserId}`;
+  }
+  if (input.activityId) return `class-activity:${input.activityId}`;
+  if (input.lmsActivityId) return `lms-activity:${input.lmsActivityId}`;
+  return `subject:${input.subjectId}`;
+}
+
 async function ensureDirectReaderPermission(
   accessToken: string,
   fileId: string,
@@ -87,16 +98,24 @@ async function ensureDirectReaderPermission(
 }
 
 async function recordDrivePermission(input: GrantRecordInput, accessToken: string) {
+  const entitlementKey = buildEntitlementKey(input);
   const unique = {
-    schoolId_fileId_googleSubject: {
+    schoolId_fileId_googleSubject_entitlementKey: {
       schoolId: input.schoolId,
       fileId: input.fileId,
-      googleSubject: input.recipientGoogleSubject
+      googleSubject: input.recipientGoogleSubject,
+      entitlementKey
     }
   };
-  const previous = await prisma.googleDriveFilePermission.findUnique({
-    where: unique,
-    select: { managedBySaga: true }
+  const previouslyManagedPermissions = await prisma.googleDriveFilePermission.findMany({
+    where: {
+      schoolId: input.schoolId,
+      fileId: input.fileId,
+      googleSubject: input.recipientGoogleSubject,
+      managedBySaga: true,
+      permissionId: { not: null }
+    },
+    select: { permissionId: true }
   });
 
   try {
@@ -113,6 +132,7 @@ async function recordDrivePermission(input: GrantRecordInput, accessToken: strin
         permissionId: permission.permissionId,
         googleSubject: input.recipientGoogleSubject,
         googleEmail: normalizedEmail(input.recipientGoogleEmail),
+        entitlementKey,
         ownerUserId: input.ownerUserId,
         recipientUserId: input.recipientUserId,
         subjectId: input.subjectId,
@@ -138,7 +158,7 @@ async function recordDrivePermission(input: GrantRecordInput, accessToken: strin
         submissionId: input.submissionId ?? null,
         purpose: input.purpose,
         status: "ACTIVE",
-        managedBySaga: previous?.managedBySaga || permission.managedBySaga,
+        managedBySaga: permission.managedBySaga || previouslyManagedPermissions.some(record => record.permissionId === permission.permissionId),
         grantedAt: new Date(),
         revokedAt: null,
         lastVerifiedAt: new Date(),
@@ -154,6 +174,7 @@ async function recordDrivePermission(input: GrantRecordInput, accessToken: strin
         fileId: input.fileId,
         googleSubject: input.recipientGoogleSubject,
         googleEmail: normalizedEmail(input.recipientGoogleEmail),
+        entitlementKey,
         ownerUserId: input.ownerUserId,
         recipientUserId: input.recipientUserId,
         subjectId: input.subjectId,
@@ -195,8 +216,12 @@ export async function grantClassMaterialDriveAccess(input: {
     where: {
       subjectId: input.subjectId,
       studentUserId: { not: null },
-      subject: { schoolId: input.schoolId, teacherId: input.teacherId },
-      student: { is: { role: "STUDENT", disabledAt: null } }
+      subject: {
+        schoolId: input.schoolId,
+        teacherId: input.teacherId,
+        teacher: { is: { schoolId: input.schoolId, role: "TEACHER", disabledAt: null } }
+      },
+      student: { is: { schoolId: input.schoolId, role: "STUDENT", disabledAt: null } }
     },
     select: {
       student: {
@@ -213,10 +238,15 @@ export async function grantClassMaterialDriveAccess(input: {
     googleSubject: string;
     googleEmail: string;
   }>();
+  const pendingStudentIds = new Set<string>();
   for (const row of enrollments) {
     const student = row.student;
-    const identity = student?.googleIdentity;
-    if (!student || !identity) continue;
+    if (!student) continue;
+    const identity = student.googleIdentity;
+    if (!identity) {
+      pendingStudentIds.add(student.id);
+      continue;
+    }
     const existing = identities.get(identity.googleSubject);
     if (existing && existing.userId !== student.id) {
       throw new Error("A Google account is linked to more than one student account in this school. Ask the school administrator to review the duplicate identity.");
@@ -249,7 +279,7 @@ export async function grantClassMaterialDriveAccess(input: {
       failed += 1;
     }
   }
-  return { granted, pending: enrollments.length - identities.size, failed };
+  return { granted, pending: pendingStudentIds.size, failed };
 }
 
 export async function syncStudentClassMaterialDrivePermissions(input: {
