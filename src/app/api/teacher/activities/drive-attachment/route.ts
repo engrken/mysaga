@@ -4,7 +4,8 @@ import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { assertActivitiesWritable } from "@/lib/activity-feature-flags";
 import { activityHeaders } from "@/lib/class-activities";
-import { ensureGoogleDriveAnyoneReader, getGoogleDriveFile } from "@/lib/google-drive";
+import { getGoogleDriveFile, googleDriveAccessToken } from "@/lib/google-drive";
+import { grantClassMaterialDriveAccess } from "@/lib/google-drive-permissions";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -47,7 +48,13 @@ export async function POST(request: Request) {
     if (!Number.isSafeInteger(fileSize) || fileSize <= 3 * 1024 * 1024 || fileSize > 5_120_000_000_000) {
       return error("Google Drive returned an invalid file size.", 422);
     }
-    await ensureGoogleDriveAnyoneReader(connection, file.id);
+    const access = await grantClassMaterialDriveAccess({
+      accessToken: await googleDriveAccessToken(connection),
+      fileId: file.id,
+      schoolId: teacher.schoolId,
+      subjectId: subject.id,
+      teacherId: teacher.id
+    });
     return reply({
       id: file.id,
       name: file.name,
@@ -55,12 +62,13 @@ export async function POST(request: Request) {
       driveFileId: file.id,
       storageProvider: "GOOGLE_DRIVE",
       fileType: file.mimeType,
-      sizeBytes: fileSize
+      sizeBytes: fileSize,
+      access
     }, 201);
   } catch (cause) {
     const status = cause && typeof cause === "object" && "status" in cause ? Number((cause as { status?: unknown }).status) : 0;
     if (status === 400 || status === 403) {
-      return error("Google Drive could not enable Anyone with the link · Viewer sharing. Your account or school policy may block public links.", 403);
+      return error("Google Drive could not grant restricted access to linked students. Reconnect Drive and try again.", 403);
     }
     console.error("Class activity Drive attachment verification failed:", cause);
     return error("The Drive upload completed, but SAGA could not verify or share the file.", 502);
