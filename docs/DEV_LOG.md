@@ -31,11 +31,20 @@
 
 No footer/version, environment-variable, Vercel configuration, or production data changes are planned. Do not edit the production footer version for a non-production PR.
 
+### Additional quota review finding (added before this focused code correction)
+
+The student Google Sign-In reconciliation path performed one enrollment lookup followed by a subject query per enrolled class. This creates avoidable N+1 database round trips during sign-in, so this same milestone will consolidate class discovery and published-material selection into one school-scoped relational query.
+
+**Additional target:** `src/lib/google-drive-permissions.ts`  
+**Additional regression:** assert the sync path uses one `subject.findMany` and no per-class `enrollment.findMany` / `subject.findFirst` lookup.  
+**Guardrail:** use only the existing isolated GitHub Actions PostgreSQL service for validation; do not touch Neon.
+
 ### Completion checklist
 
 - [ ] Permission records are unique per file + Google subject + entitlement.
 - [ ] Repeated grants preserve management provenance only when the Drive permission ID is unchanged.
 - [ ] Cross-school and inactive users cannot receive class-material grants.
+- [ ] Student sign-in reconciliation selects enrolled classes and published Drive attachments with one school-scoped subject query, without per-class Prisma round trips.
 - [ ] Static/targeted regression tests cover the corrected security boundaries.
 - [ ] Prisma schema and SQL migration match exactly.
 - [ ] `npm ci`, `npx prisma validate`, `npm run type-check`, lint, focused tests, and `npm run build` pass in an isolated local/CI environment.
@@ -62,7 +71,8 @@ This phase may close only after validation evidence is recorded. The following r
 - Changed permission provenance to carry `managedBySaga` forward only when the current Google Drive permission ID exactly matches a previously SAGA-managed permission for the same school, file and Google subject. A manually recreated permission with a different ID is not treated as SAGA-managed.
 - Added explicit same-school and active-role predicates for both the enrolled student and class teacher during class-material grant selection.
 - Corrected pending student counts so duplicate enrollment rows do not inflate the count.
-- Added focused static regression assertions for the compound key, deterministic entitlement types, provider-ID provenance, same-school checks and pending count.
+- Consolidated student sign-in reconciliation into one school-scoped `subject.findMany` with nested enrollment, teacher and published-material filters, removing the preceding enrollment lookup + per-class subject `findFirst` query pattern.
+- Added focused static regression assertions for the compound key, deterministic entitlement types, provider-ID provenance, same-school checks, pending count and one-query sign-in reconciliation.
 - Updated the initial, unapplied migration to match the Prisma schema. It remains unapplied.
 
 ### Files modified in this milestone
@@ -87,13 +97,13 @@ This phase may close only after validation evidence is recorded. The following r
 - Local `npm ci`, `npx prisma validate`, `npm run type-check`, lint, focused tests and `npm run build` have **not** been run in this environment. The repository cannot be cloned into the available local runtime because GitHub host DNS is unavailable.
 - The prior `action_required`/zero-job attempts were superseded by five executable GitHub Actions workflows on commit `47f28fc5dad8ce1759db7f6cf6c536ccb4daf3e6`. All five completed successfully: [Learning workspace regression](https://github.com/engrken/mysaga/actions/runs/49352002892), [Google Chat integration validation](https://github.com/engrken/mysaga/actions/runs/49352002927), [SAGA class messenger validation](https://github.com/engrken/mysaga/actions/runs/49352002901), [Secret scan](https://github.com/engrken/mysaga/actions/runs/49352002864), and [Dependency security](https://github.com/engrken/mysaga/actions/runs/49352002935). The Google integration workflow ran Prisma validation, Google Chat and Drive regressions, TypeScript, and the full `npm run build`; the learning workspace workflow ran its regressions, TypeScript, lint and Next.js build.
 - Do not mark this milestone complete or approve production rollout until schema validation, focused tests, type-check, lint and production build have actual successful results.
-- A final review then identified and corrected a provider-permission provenance edge case: when a second entitlement creates a new audit row for a Drive permission already created by SAGA, the new row must inherit `managedBySaga` only when the Drive permission ID matches. This correction is in the next commit after `47f28fc`; the five successful workflow runs above validate the parent commit, so the new head requires its own full CI run before completion.
+- Follow-up corrections after `47f28fc`: `managedBySaga` is derived once from the current provider permission ID and applied to both new and updated entitlement rows; the regression test covers both branches. The Drive test assertions were then corrected for JavaScript regex escaping. The sign-in query-budget audit is the next change in this milestone. The five successful workflow runs above validate only commit `47f28fc`; later heads require their own fresh CI results.
 
 ### Exact next steps for the next agent
 
 1. Confirm this commit is the latest PR #278 head and inspect the full diff.
-2. Determine why GitHub Actions creates `action_required` runs with zero jobs. Check repository Actions policy/workflow enablement and any required owner approval in GitHub settings; do not attempt to bypass repository protections.
-3. Run `npm ci`, `npx prisma validate`, `npm run test:google-drive`, `npm run test:google-signin`, `npm run test:activity-attachments`, `npm run type-check`, `npm run lint` and `npm run build` in an isolated local/CI environment. Correct every real failure and record exact run links/commit SHA.
+2. The earlier `action_required`/zero-job state no longer reproduces; the PR workflows execute normally. Confirm that all five workflows pass on the final PR head and record their exact SHA/run links.
+3. Run `npm ci`, `npx prisma validate`, `npm run test:google-drive`, `npm run test:google-signin`, `npm run test:activity-attachments`, `npm run type-check`, `npm run lint` and `npm run build` in an isolated local/CI environment where possible. The available local runtime cannot resolve GitHub, so do not claim local commands were executed; use the isolated GitHub Actions runners for repository validation. Correct every real failure and record exact run links/commit SHA.
 4. Review API permission-list semantics and run negative tests for cross-school, unenrolled, disabled and unrelated Google identities before any pilot.
 5. Keep invitation-code-first onboarding, permission revocation/reconciliation, read-only legacy inventory and restricted-access pilot as separate later Cycle 1 gates.
 6. Present the release review and stop for explicit owner approval. Do not merge, deploy, apply the Neon migration or revoke existing Drive permissions.

@@ -183,6 +183,16 @@ test("Drive permission records are isolated by entitlement and preserve provider
   assert.match(access, /teacher: \{ is: \{ schoolId: input\.schoolId, role: "TEACHER", disabledAt: null \} \}/);
   assert.match(access, /student: \{ is: \{ schoolId: input\.schoolId, role: "STUDENT", disabledAt: null \} \}/);
   assert.match(access, /pendingStudentIds\.size/);
+
+  const sync = access.slice(
+    access.indexOf("export async function syncStudentClassMaterialDrivePermissions"),
+    access.indexOf("export async function grantStudentSubmissionFilesToTeacher")
+  );
+  assert.match(sync, /prisma\.subject\.findMany/);
+  assert.doesNotMatch(sync, /prisma\.enrollment\.findMany/);
+  assert.doesNotMatch(sync, /prisma\.subject\.findFirst/);
+  assert.match(sync, /enrollments: \{[\s\S]*?some: \{/);
+  assert.match(sync, /studentUserId: input\.studentId/);
 });
 
 test("Google Drive regression test runs in the normal test and build pipelines", () => {

@@ -293,23 +293,24 @@ export async function syncStudentClassMaterialDrivePermissions(input: {
   googleSubject: string;
   googleEmail: string;
 }) {
-  const enrolledSubjects = await prisma.enrollment.findMany({
+  // Fetch the student's active, same-school classes and published materials in one
+  // relational query. Avoid one subject lookup per class during Google sign-in.
+  const subjects = await prisma.subject.findMany({
     where: {
-      studentUserId: input.studentId,
-      subject: { schoolId: input.schoolId }
+      schoolId: input.schoolId,
+      enrollments: {
+        some: {
+          studentUserId: input.studentId,
+          student: {
+            is: { schoolId: input.schoolId, role: "STUDENT", disabledAt: null }
+          }
+        }
+      },
+      teacher: {
+        is: { schoolId: input.schoolId, role: "TEACHER", disabledAt: null }
+      }
     },
-    select: { subjectId: true },
-    distinct: ["subjectId"]
-  });
-
-  let granted = 0;
-  let pending = 0;
-  let failed = 0;
-  const now = new Date();
-  for (const enrollment of enrolledSubjects) {
-    const subject = await prisma.subject.findFirst({
-      where: { id: enrollment.subjectId, schoolId: input.schoolId },
-      select: {
+    select: {
         id: true,
         teacherId: true,
         teacher: {
@@ -363,8 +364,7 @@ export async function syncStudentClassMaterialDrivePermissions(input: {
         }
       }
     });
-    if (!subject) continue;
-
+  for (const subject of subjects) {
     const classFiles = subject.activities.flatMap(activity =>
       activity.attachments.map(file => ({
         fileId: file.driveFileId,
