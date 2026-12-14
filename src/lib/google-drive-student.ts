@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { SignJWT, jwtVerify } from "jose";
 import { prisma } from "@/lib/prisma";
 import { decryptGoogleToken, encryptGoogleToken } from "@/lib/google-chat";
-import { ensureGoogleDriveAnyoneReaderForAccessToken, googleDriveRequest } from "@/lib/google-drive";
+import { googleDriveRequest } from "@/lib/google-drive";
 import { readGoogleOAuthReturnTarget, type GoogleOAuthReturnTarget } from "@/lib/google-oauth-return";
 
 const DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.file";
@@ -205,9 +205,4 @@ export async function getGoogleDriveStudentFile(connection: GoogleDriveStudentCo
     appProperties?: Record<string, string>;
   }>(token, "files/" + encodeURIComponent(fileId) +
     "?fields=id,name,mimeType,size,webViewLink,appProperties");
-}
-
-export async function shareGoogleDriveStudentFile(connection: GoogleDriveStudentConnectionRecord, fileId: string) {
-  const token = await googleDriveStudentAccessToken(connection);
-  await ensureGoogleDriveAnyoneReaderForAccessToken(token, fileId);
 }
