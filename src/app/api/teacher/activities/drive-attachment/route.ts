@@ -4,8 +4,7 @@ import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { assertActivitiesWritable } from "@/lib/activity-feature-flags";
 import { activityHeaders } from "@/lib/class-activities";
-import { getGoogleDriveFile, googleDriveAccessToken } from "@/lib/google-drive";
-import { grantClassMaterialDriveAccess } from "@/lib/google-drive-permissions";
+import { getGoogleDriveFile } from "@/lib/google-drive";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -48,13 +47,6 @@ export async function POST(request: Request) {
     if (!Number.isSafeInteger(fileSize) || fileSize <= 3 * 1024 * 1024 || fileSize > 5_120_000_000_000) {
       return error("Google Drive returned an invalid file size.", 422);
     }
-    const access = await grantClassMaterialDriveAccess({
-      accessToken: await googleDriveAccessToken(connection),
-      fileId: file.id,
-      schoolId: teacher.schoolId,
-      subjectId: subject.id,
-      teacherId: teacher.id
-    });
     return reply({
       id: file.id,
       name: file.name,
@@ -62,8 +54,7 @@ export async function POST(request: Request) {
       driveFileId: file.id,
       storageProvider: "GOOGLE_DRIVE",
       fileType: file.mimeType,
-      sizeBytes: fileSize,
-      access
+      sizeBytes: fileSize
     }, 201);
   } catch (cause) {
     const status = cause && typeof cause === "object" && "status" in cause ? Number((cause as { status?: unknown }).status) : 0;
