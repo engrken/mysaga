@@ -4,8 +4,7 @@ import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { activityHeaders } from "@/lib/class-activities";
 import { assertActivitiesWritable } from "@/lib/activity-feature-flags";
-import { getGoogleDriveFile, googleDriveAccessToken, type GoogleDriveFile } from "@/lib/google-drive";
-import { grantClassMaterialDriveAccess } from "@/lib/google-drive-permissions";
+import { getGoogleDriveFile, type GoogleDriveFile } from "@/lib/google-drive";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -51,13 +50,6 @@ export async function POST(request: Request, context: { params: Promise<{ classI
       return error("Google Drive returned an invalid file size.", 422);
     }
 
-    const access = await grantClassMaterialDriveAccess({
-      accessToken: await googleDriveAccessToken(connection),
-      fileId: file.id,
-      schoolId: teacher.schoolId,
-      subjectId: classId,
-      teacherId: teacher.id
-    });
 
     return reply({
       id: file.id,
@@ -66,8 +58,7 @@ export async function POST(request: Request, context: { params: Promise<{ classI
       driveFileId: file.id,
       storageProvider: "GOOGLE_DRIVE",
       fileType: file.mimeType,
-      sizeBytes: fileSize,
-      access
+      sizeBytes: fileSize
     }, 201);
   } catch (cause) {
     const message = cause instanceof Error ? cause.message : "Google Drive could not verify the uploaded file.";
