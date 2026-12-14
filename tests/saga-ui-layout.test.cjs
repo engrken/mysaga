@@ -372,11 +372,11 @@ test("dashboard charts animate their data marks and honor reduced-motion prefere
 test("teacher overview shows every class in an accessible touch-scrollable enrollment list", () => {
   const portal = read("src/components/Portal.tsx");
   const css = read("src/app/globals.css");
-  assert.match(portal, /overviewData\\.enrollment\\]\\.sort\\(\\(a,b\\)=>b\\.count-a\\.count\\)\\.map/);
-  assert.doesNotMatch(portal, /overviewData\\.enrollment\\]\\.sort\\([\\s\\S]{0,100}?\\)\\.slice\\(0,\\s*6\\)/);
-  assert.match(portal, /role="region" tabIndex=\\{0\\} aria-label=\\{/);
+  assert.match(portal, /overviewData\.enrollment\]\.sort\(\(a,b\)=>b\.count-a\.count\)\.map/);
+  assert.doesNotMatch(portal, /overviewData\.enrollment\]\.sort\([\s\S]{0,100}?\)\.slice\(0,\s*6\)/);
+  assert.match(portal, /role="region" tabIndex=\{0\} aria-label=\{/);
   assert.match(portal, /Scroll within this list to view all/);
-  assert.match(css, /\\.overview-enrollment-list\\{[^}]*max-height:320px;overflow-y:auto/);
+  assert.match(css, /\.overview-enrollment-list\{[^}]*max-height:320px;overflow-y:auto/);
   assert.match(css, /-webkit-overflow-scrolling:touch/);
   assert.match(css, /scrollbar-color:#b9c7d9 #edf2f8/);
 });
