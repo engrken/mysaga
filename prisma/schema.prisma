@@ -794,6 +794,7 @@ model LmsActivity {
   assessment  Assessment?    @relation(fields: [assessmentId], references: [id], onDelete: SetNull)
   lesson      LmsLesson?
   quiz        LmsQuiz?
+  googleDriveFilePermissions GoogleDriveFilePermission[]
 
   @@index([moduleId, orderIndex])
   @@index([moduleId, isPublished, orderIndex])
