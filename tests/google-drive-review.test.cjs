@@ -176,9 +176,9 @@ test("Drive permission records are isolated by entitlement and preserve provider
   assert.match(access, /class-activity:/);
   assert.match(access, /lms-activity:/);
   assert.match(access, /submission:/);
-  assert.match(access, /const managedBySaga = permission\\.managedBySaga \\|\\|/);
-  assert.match(access, /create: \\{[\\s\\S]*?managedBySaga,[\\s\\S]*?grantedAt/);
-  assert.match(access, /update: \\{[\\s\\S]*?managedBySaga,[\\s\\S]*?grantedAt/);
+  assert.ok(access.includes("const managedBySaga = permission.managedBySaga ||"));
+  assert.match(access, /create: \{[\s\S]*?managedBySaga,[\s\S]*?grantedAt/);
+  assert.match(access, /update: \{[\s\S]*?managedBySaga,[\s\S]*?grantedAt/);
   assert.match(access, /previouslyManagedPermissions\.some\(record => record\.permissionId === permission\.permissionId\)/);
   assert.match(access, /teacher: \{ is: \{ schoolId: input\.schoolId, role: "TEACHER", disabledAt: null \} \}/);
   assert.match(access, /student: \{ is: \{ schoolId: input\.schoolId, role: "STUDENT", disabledAt: null \} \}/);
