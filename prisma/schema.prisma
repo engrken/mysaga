@@ -90,6 +90,8 @@ model School {
   googleChatConnections GoogleChatConnection[]
   googleDriveConnections GoogleDriveConnection[]
   googleDriveStudentConnections GoogleDriveStudentConnection[]
+  googleIdentities      GoogleIdentity[]
+  googleDriveFilePermissions GoogleDriveFilePermission[]
   googleChatStudentConnections GoogleChatStudentConnection[]
   googleChatSpaces      GoogleChatSpace[]
   googleChatMemberships GoogleChatMembershipSync[]
@@ -155,6 +157,9 @@ model User {
   googleChatConnections   GoogleChatConnection[]
   googleDriveConnections  GoogleDriveConnection[]
   googleDriveStudentConnections GoogleDriveStudentConnection[]
+  googleIdentity           GoogleIdentity?
+  googleDrivePermissionsGranted GoogleDriveFilePermission[] @relation("GoogleDrivePermissionOwner")
+  googleDrivePermissionsReceived GoogleDriveFilePermission[] @relation("GoogleDrivePermissionRecipient")
   googleChatStudentConnections GoogleChatStudentConnection[]
   googleChatSpaces        GoogleChatSpace[] @relation("GoogleChatSpaceTeacher")
   authoredAnnouncements   Announcement[] @relation("AnnouncementAuthor")
@@ -317,6 +322,7 @@ model Subject {
   classChatMessages      ClassChatMessage[]
   classChatReadReceipts  ClassChatReadReceipt[]
   gradeEmailDeliveries  GradeVerificationEmailDelivery[]
+  googleDriveFilePermissions GoogleDriveFilePermission[]
 
   @@unique([schoolId, classId])
   @@index([schoolId, teacherId, academicYear, term])
@@ -526,6 +532,18 @@ enum StorageProvider {
   EXTERNAL_LINK
 }
 
+enum GoogleDrivePermissionPurpose {
+  CLASS_MATERIAL
+  STUDENT_SUBMISSION
+}
+
+enum GoogleDrivePermissionStatus {
+  PENDING
+  ACTIVE
+  FAILED
+  REVOKED
+}
+
 enum ClassActivityKind {
   QUIZ
   ASSIGNMENT
@@ -590,6 +608,7 @@ model ClassActivity {
   submissions  ActivitySubmission[]
   quizAttempts QuizAttempt[]
   attachments  ClassActivityAttachment[]
+  googleDriveFilePermissions GoogleDriveFilePermission[]
 
   @@index([subjectId, status, createdAt])
   @@index([subjectId, status, publishAt])
@@ -635,6 +654,7 @@ model ActivitySubmission {
   activity     ClassActivity @relation(fields: [activityId], references: [id], onDelete: Cascade)
   enrollment   Enrollment    @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
   attachments  ActivitySubmissionFile[]
+  googleDriveFilePermissions GoogleDriveFilePermission[]
   rubricEvaluations ActivityRubricEvaluation[]
 
   @@unique([activityId, enrollmentId])
@@ -1005,6 +1025,59 @@ model GoogleDriveStudentConnection {
   @@unique([schoolId, studentId])
   @@index([schoolId, googleEmail])
 }
+
+model GoogleIdentity {
+  id              String   @id @default(cuid())
+  schoolId        String
+  userId          String
+  googleSubject   String
+  googleEmail     String
+  emailVerifiedAt DateTime
+  lastSeenAt      DateTime @default(now())
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  school          School   @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([schoolId, userId])
+  @@unique([schoolId, googleSubject])
+  @@index([schoolId, googleEmail])
+}
+
+model GoogleDriveFilePermission {
+  id              String                       @id @default(cuid())
+  schoolId        String
+  fileId          String
+  permissionId    String?
+  googleSubject   String
+  googleEmail     String
+  ownerUserId     String
+  recipientUserId String
+  subjectId       String
+  activityId      String?
+  submissionId    String?
+  purpose         GoogleDrivePermissionPurpose
+  status          GoogleDrivePermissionStatus  @default(PENDING)
+  managedBySaga   Boolean                      @default(false)
+  lastError       String?
+  grantedAt       DateTime?
+  revokedAt       DateTime?
+  lastVerifiedAt  DateTime?
+  createdAt       DateTime                     @default(now())
+  updatedAt       DateTime                     @updatedAt
+  school          School                       @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  owner           User                         @relation("GoogleDrivePermissionOwner", fields: [ownerUserId], references: [id], onDelete: Cascade)
+  recipient       User                         @relation("GoogleDrivePermissionRecipient", fields: [recipientUserId], references: [id], onDelete: Cascade)
+  subject         Subject                      @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  activity        ClassActivity?               @relation(fields: [activityId], references: [id], onDelete: SetNull)
+  submission      ActivitySubmission?          @relation(fields: [submissionId], references: [id], onDelete: SetNull)
+
+  @@unique([schoolId, fileId, googleSubject])
+  @@index([schoolId, subjectId, purpose, status])
+  @@index([schoolId, recipientUserId, status])
+  @@index([schoolId, ownerUserId, purpose, status])
+}
+
 
 model GoogleChatStudentConnection {
   id                    String   @id @default(cuid())
