@@ -1054,6 +1054,7 @@ model GoogleDriveFilePermission {
   recipientUserId String
   subjectId       String
   activityId      String?
+  lmsActivityId   String?
   submissionId    String?
   purpose         GoogleDrivePermissionPurpose
   status          GoogleDrivePermissionStatus  @default(PENDING)
@@ -1069,6 +1070,7 @@ model GoogleDriveFilePermission {
   recipient       User                         @relation("GoogleDrivePermissionRecipient", fields: [recipientUserId], references: [id], onDelete: Cascade)
   subject         Subject                      @relation(fields: [subjectId], references: [id], onDelete: Cascade)
   activity        ClassActivity?               @relation(fields: [activityId], references: [id], onDelete: SetNull)
+  lmsActivity     LmsActivity?                  @relation(fields: [lmsActivityId], references: [id], onDelete: SetNull)
   submission      ActivitySubmission?          @relation(fields: [submissionId], references: [id], onDelete: SetNull)
 
   @@unique([schoolId, fileId, googleSubject])
