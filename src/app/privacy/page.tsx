@@ -147,8 +147,11 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
             account identifier, verified email address, and basic profile information
             (name and profile picture) through the <code>openid</code>,{" "}
             <code>userinfo.email</code>, and <code>userinfo.profile</code> permissions.
-            SAGA does not store the Google profile picture and does not create a SAGA
-            account from a Google sign-in.
+            SAGA stores the stable Google account identifier (`sub`) and verified
+            email in a school-scoped identity link so later sign-ins resolve to the
+            same existing SAGA account even if the Google email changes. SAGA does not
+            store the Google profile picture or Google access/refresh tokens for this
+            sign-in, and Google Sign-In does not create a SAGA account.
           </li>
           <li>
             <strong>Virtual Assistant requests:</strong> typed questions and
@@ -212,10 +215,12 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
           <strong>Google Sign-In (optional).</strong> A teacher or student may sign in
           to an existing SAGA account with Google instead of a password. Google's
           authorization response supplies a stable Google account identifier and
-          verified email. SAGA uses those values to find the matching SAGA account in
-          the selected school, and uses the Google name and picture only to show which
-          Google account is signing in. This request does not grant access to Google
-          Chat or Google Drive and stores no Google access or refresh token.
+          verified email. SAGA stores the stable Google subject and verified email
+          in a school-scoped identity link to the existing account. The subject is
+          the durable link key; email is checked when the link is first created.
+          SAGA uses the Google name and picture only to show which Google account is
+          signing in. This request does not grant access to Google Chat or Google
+          Drive and stores no Google access or refresh token for this sign-in.
         </p>
         <p>
           Google Chat is an optional teacher-enabled class tool. It is not required
