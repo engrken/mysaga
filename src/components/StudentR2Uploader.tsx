@@ -344,6 +344,7 @@ export function StudentR2Uploader({
         ? "Your assignment submission has been updated successfully."
         : "Your assignment has been submitted successfully.");
       setSuccess(true);
+      window.dispatchEvent(new Event("saga:activity-badges-refresh"));
       onSubmitted();
     } catch (cause) {
       setStage("idle");
