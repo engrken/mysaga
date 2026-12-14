@@ -3,6 +3,7 @@ import { createRemoteJWKSet, SignJWT, jwtVerify } from "jose";
 import { cookies } from "next/headers";
 import { prisma } from "@/lib/prisma";
 import { createSession, tenantManagerIdentity } from "@/lib/auth";
+import { syncStudentClassMaterialDrivePermissions } from "@/lib/google-drive-permissions";
 
 const NONCE_COOKIE = "saga_google_login_nonce";
 const VERIFIER_COOKIE = "saga_google_login_verifier";
@@ -169,11 +170,22 @@ export async function completeGoogleSignInOAuth(code: string, state: string) {
   }
 
   const email = identity.email.trim().toLowerCase();
-  const user = await prisma.user.findFirst({
+  const existingGoogleIdentity = await prisma.googleIdentity.findUnique({
     where: {
-      schoolId: statePayload.schoolId,
-      email: { equals: email, mode: "insensitive" }
+      schoolId_googleSubject: {
+        schoolId: statePayload.schoolId,
+        googleSubject: identity.sub
+      }
     },
+    select: { userId: true }
+  });
+  const user = await prisma.user.findFirst({
+    where: existingGoogleIdentity
+      ? { id: existingGoogleIdentity.userId, schoolId: statePayload.schoolId }
+      : {
+          schoolId: statePayload.schoolId,
+          email: { equals: email, mode: "insensitive" }
+        },
     select: {
       id: true,
       role: true,
@@ -213,6 +225,86 @@ export async function completeGoogleSignInOAuth(code: string, state: string) {
       "email-not-verified",
       "Verify your SAGA account using its email code before signing in with Google."
     );
+  }
+
+  // Link verified Google identities by Google's stable subject, scoped to the
+  // school tenant. Email is only the first-link check; it is not the durable key.
+  try {
+    await prisma.$transaction(async tx => {
+      const bySubject = await tx.googleIdentity.findUnique({
+        where: {
+          schoolId_googleSubject: {
+            schoolId: user.schoolId,
+            googleSubject: identity.sub!
+          }
+        },
+        select: { userId: true }
+      });
+      if (bySubject && bySubject.userId !== user.id) {
+        throw new GoogleSignInError(
+          "identity-conflict",
+          "This Google account is already linked to a different SAGA account at this school. Contact your school administrator."
+        );
+      }
+      const byUser = await tx.googleIdentity.findUnique({
+        where: { userId: user.id },
+        select: { googleSubject: true }
+      });
+      if (byUser && byUser.googleSubject !== identity.sub) {
+        throw new GoogleSignInError(
+          "identity-already-linked",
+          "This SAGA account is already linked to another Google account. Use the linked Google account or contact your school administrator."
+        );
+      }
+      await tx.googleIdentity.upsert({
+        where: { userId: user.id },
+        create: {
+          schoolId: user.schoolId,
+          userId: user.id,
+          googleSubject: identity.sub!,
+          googleEmail: email,
+          emailVerifiedAt: new Date(),
+          lastSeenAt: new Date()
+        },
+        update: {
+          googleEmail: email,
+          emailVerifiedAt: new Date(),
+          lastSeenAt: new Date()
+        }
+      });
+    });
+  } catch (cause) {
+    if (cause instanceof GoogleSignInError) throw cause;
+    const linked = await prisma.googleIdentity.findUnique({
+      where: {
+        schoolId_googleSubject: {
+          schoolId: user.schoolId,
+          googleSubject: identity.sub
+        }
+      },
+      select: { userId: true }
+    }).catch(() => null);
+    if (linked?.userId !== user.id) {
+      throw new GoogleSignInError(
+        "identity-conflict",
+        "This Google account could not be linked safely. Contact your school administrator."
+      );
+    }
+  }
+
+  if (user.role === "STUDENT") {
+    try {
+      await syncStudentClassMaterialDrivePermissions({
+        studentId: user.id,
+        schoolId: user.schoolId,
+        googleSubject: identity.sub,
+        googleEmail: email
+      });
+    } catch (cause) {
+      // Authentication succeeds even when Drive is temporarily unavailable.
+      // A subsequent sign-in retries synchronization; no public permission is created.
+      console.error("Student Google Drive access synchronization deferred:", cause);
+    }
   }
 
   const managerVerified = (await tenantManagerIdentity(user)) !== null;
