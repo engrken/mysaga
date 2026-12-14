@@ -40,6 +40,7 @@ CREATE TABLE "GoogleDriveFilePermission" (
     "recipientUserId" TEXT NOT NULL,
     "subjectId" TEXT NOT NULL,
     "activityId" TEXT,
+    "lmsActivityId" TEXT,
     "submissionId" TEXT,
     "purpose" "GoogleDrivePermissionPurpose" NOT NULL,
     "status" "GoogleDrivePermissionStatus" NOT NULL DEFAULT 'PENDING',
@@ -82,6 +83,14 @@ ALTER TABLE "GoogleDriveFilePermission"
     ADD CONSTRAINT "GoogleDriveFilePermission_activityId_fkey"
     FOREIGN KEY ("activityId") REFERENCES "ClassActivity"("id")
     ON DELETE SET NULL ON UPDATE CASCADE;
+CREATE INDEX "GoogleDriveFilePermission_lmsActivityId_idx"
+    ON "GoogleDriveFilePermission"("lmsActivityId");
+
+ALTER TABLE "GoogleDriveFilePermission"
+    ADD CONSTRAINT "GoogleDriveFilePermission_lmsActivityId_fkey"
+    FOREIGN KEY ("lmsActivityId") REFERENCES "LmsActivity"("id")
+    ON DELETE SET NULL ON UPDATE CASCADE;
+
 ALTER TABLE "GoogleDriveFilePermission"
     ADD CONSTRAINT "GoogleDriveFilePermission_submissionId_fkey"
     FOREIGN KEY ("submissionId") REFERENCES "ActivitySubmission"("id")
