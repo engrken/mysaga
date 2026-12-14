@@ -44,7 +44,6 @@ const GOOGLE_ERROR_MESSAGES: Record<string, string> = {
   "identity-unverified": "Google did not return a verified email address. Choose a verified Google account.",
   "token-exchange-failed": "Google could not complete sign-in. Please try again.",
   "account-not-found": "This Google email is not registered for the selected school. Use the email linked to your SAGA account.",
-  "email-not-verified": "Verify your SAGA account using its email code before signing in with Google.",
   "failed": "Google sign-in could not be completed. Please try again."
 };
 
@@ -297,7 +296,8 @@ export default function LoginPage() {
                   I agree to the <Link href="/terms" target="_blank" rel="noreferrer">Terms of Service</Link>.
                 </label>
               </div>
-              <label className="form-label" htmlFor="joinEmail">Email address for the email-verification fallback</label>
+              <label className="form-label" htmlFor="joinEmail">Email address for this class</label>
+              <p className="form-text">Used by the email-verification fallback. Google sign-in uses the verified address returned by Google.</p>
               <input
                 className="form-control mb-3"
                 id="joinEmail"

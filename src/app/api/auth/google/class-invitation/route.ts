@@ -103,7 +103,9 @@ export async function POST(request: Request) {
     const authorizationUrl = await createGoogleSignInOAuthUrl(subject.schoolId, {
       inviteHash,
       studentNumber,
-      termsVersion: CURRENT_TERMS_VERSION
+      termsVersion: CURRENT_TERMS_VERSION,
+      privacyAcknowledged: true,
+      termsAcknowledged: true
     });
     return NextResponse.json({ authorizationUrl }, {
       headers: { "Cache-Control": "private, no-store" }

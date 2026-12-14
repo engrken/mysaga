@@ -18,6 +18,8 @@ type GoogleClassInvitationState = {
   inviteHash: string;
   studentNumber: string;
   termsVersion: string;
+  privacyAcknowledged: true;
+  termsAcknowledged: true;
 };
 const GOOGLE_JWKS = createRemoteJWKSet(new URL("https://www.googleapis.com/oauth2/v3/certs"));
 
@@ -74,7 +76,9 @@ export async function createGoogleSignInOAuthUrl(
       (!/^[a-f0-9]{64}$/.test(classInvitation.inviteHash) ||
        !classInvitation.studentNumber.trim() ||
        classInvitation.studentNumber.trim().length > 40 ||
-       classInvitation.termsVersion !== CURRENT_TERMS_VERSION)) {
+       classInvitation.termsVersion !== CURRENT_TERMS_VERSION ||
+       classInvitation.privacyAcknowledged !== true ||
+       classInvitation.termsAcknowledged !== true)) {
     throw new GoogleSignInError("invalid-state", "The class invitation sign-in request is invalid.");
   }
   const statePayload = classInvitation
@@ -86,7 +90,9 @@ export async function createGoogleSignInOAuthUrl(
         classInvitation: {
           inviteHash: classInvitation.inviteHash,
           studentNumber: classInvitation.studentNumber.trim().toUpperCase(),
-          termsVersion: classInvitation.termsVersion
+          termsVersion: classInvitation.termsVersion,
+          privacyAcknowledged: classInvitation.privacyAcknowledged,
+          termsAcknowledged: classInvitation.termsAcknowledged
         }
       }
     : { purpose: "google-login", schoolId, nonce, redirectUri };
@@ -507,6 +513,7 @@ export async function completeGoogleSignInOAuth(code: string, state: string) {
         typeof invitation.inviteHash !== "string" || !/^[a-f0-9]{64}$/.test(invitation.inviteHash) ||
         typeof invitation.studentNumber !== "string" || !invitation.studentNumber.trim() ||
         invitation.studentNumber.length > 40 || invitation.termsVersion !== CURRENT_TERMS_VERSION ||
+        invitation.privacyAcknowledged !== true || invitation.termsAcknowledged !== true ||
         typeof identity.sub !== "string" || typeof identity.email !== "string") {
       throw new GoogleSignInError("invalid-state", "This class invitation sign-in request could not be verified.");
     }

@@ -8,7 +8,7 @@
 
 - Added a dedicated Google-first class-invitation OAuth initiation route. It accepts the invitation code and Student ID in a same-origin POST body (not a query string), validates school/class status and blocks active student-removal records.
 - Requires explicit Privacy Notice and Terms acknowledgement before the OAuth redirect.
-- Binds the hashed invitation code, school ID, normalized Student ID and current Terms version to the existing signed 10-minute PKCE/nonce state. No raw invitation code, email, password, access token or StudentDirectory profile is put in state.
+- Binds the hashed invitation code, school ID, normalized Student ID, current Terms version and both explicit consent acknowledgements to the existing signed 10-minute PKCE/nonce state. No raw invitation code, email, password, access token or StudentDirectory profile is put in state.
 - Callback verifies Google signature, issuer, audience, nonce and verified-email claim before branching to the invitation path. It revalidates the invitation, tenant and roster conditions.
 - New accounts require an approved StudentDirectory record and exact verified Google email match. Existing accounts must match school, Student ID, email and active student role. Disabled accounts, active removals, mismatches, duplicate records and conflicting Google identities are rejected.
 - Extracted transaction-safe enrollment so new account creation, Google identity linking and class enrollment commit together.

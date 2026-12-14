@@ -88,6 +88,7 @@ test("Google-first callback requires exact directory email and atomically enroll
 test("Google-first class invitation keeps the email OTP and registration fallback available", () => {
   const page = read("src/app/login/page.tsx");
   const fallback = read("src/app/api/auth/class-invitation/join/route.ts");
+  assert.ok(page.includes("Email address for this class"));
   assert.ok(page.includes("Continue with Google"));
   assert.ok(page.includes("Continue with email"));
   assert.ok(page.includes("joinStudentId"));
