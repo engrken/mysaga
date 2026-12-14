@@ -1,3 +1,64 @@
+## 2026-12-15 — Cycle 1 next gate: Google-first class invitation onboarding (PRE-WORK PLAN)
+
+**Status:** Planned; no onboarding code changes have been made at the time of this entry.  
+**Branch:** `security/private-google-drive-acl-20261215`  
+**Base:** PR #278 head `433d7eade888ee2c9ed6cc9697840e01b92495c2`  
+**Scope:** Extend the already-existing class invitation flow with an invitation-bound, Google-first student path. Keep the email OTP/password registration path as the compatibility fallback. This is not a general Google registration endpoint.
+
+### Existing safeguards to preserve
+
+- Class invitation must be a live, unexpired, draft class invitation in the correct school.
+- Student ID and the selected invitation's school must be bound together; no free-form school choice may override the invitation.
+- A new student account requires an approved `StudentDirectory` row and exact equality between the Google ID token's verified email and the directory email.
+- Active `StudentSchoolRemoval` records must block onboarding.
+- Existing accounts must match the same school, student role, Student ID and email; disabled users and conflicting accounts must be rejected.
+- Google stable `sub` linking must be conflict-checked. Never overwrite an existing link to another Google account or link one Google identity to a different SAGA account in the same school.
+- Revalidate invitation validity, directory row, account collisions and removal status after returning from Google; client-side preview is not authorization.
+- Keep Google login scopes at `openid email profile`. Do not request Drive or Chat scopes. Google Chat remains optional; Drive file access must continue using the teacher's existing Drive connection.
+- Require explicit Privacy Notice and Terms acknowledgement before the new-student Google redirect. Preserve the email OTP/password fallback and existing recovery paths.
+
+### Planned implementation
+
+1. Add a dedicated `/api/auth/google/class-invitation` initiation endpoint that validates the invitation, school, Student ID format, active-removal state and either an approved directory record or an existing same-school student account. If the student is not yet in the approved directory and has no account, direct them to the existing registration/directory-request fallback instead of creating an account.
+2. Extend the current PKCE/nonce OAuth state with a signed, short-lived class-invitation context: school ID, hashed invite code, normalized Student ID, accepted terms version and explicit Privacy/Terms acknowledgement. Never put a raw password, access token or directory profile into OAuth state.
+3. In the callback, verify Google issuer/audience/nonce/email_verified exactly as the ordinary sign-in path does, then revalidate the invite and directory/account facts in the database. Create a new student only from an approved directory row and only when Google email matches it exactly. Existing-account linking must be conflict-checked.
+4. Keep user creation, GoogleIdentity linking and class enrollment atomic where feasible by extracting a transaction-safe enrollment helper from `src/lib/class-enrollment.ts`. Generate a cryptographically random inaccessible initial password hash for Google-created accounts; users can establish a SAGA password using the existing password-reset flow. Do not store or expose the generated secret.
+5. Add a primary Continue with Google action to the class invitation panel, requiring Student ID and Privacy/Terms acknowledgement. Keep the existing email OTP and password registration fallback intact.
+6. Add regression coverage for valid invitation, expired/revoked invite, cross-school Student ID, directory email mismatch, missing directory, active student removal, disabled account, existing identity conflict, duplicate account, no extra OAuth scopes, state replay/nonce protection and fallback availability.
+7. Update the development log and the roadmap's progress note only after implementation and CI evidence are available.
+
+### Target files
+
+- `src/lib/google-auth.ts`
+- `src/lib/class-enrollment.ts`
+- `src/app/api/auth/google/class-invitation/route.ts` (new)
+- `src/app/api/auth/google/callback/route.ts`
+- `src/app/login/page.tsx`
+- `tests/student-class-invite-login.test.cjs`
+- `tests/google-sign-in.test.mjs`
+- `docs/DEV_LOG.md`
+
+Avoid schema changes unless the implementation proves they are essential. Do not apply the existing Google Drive migration or run any Neon query/branch/migration. Do not deploy or merge.
+
+### Completion checklist
+
+- [ ] Invitation context is validated before OAuth and signed into state.
+- [ ] Callback revalidates invite, school, directory/account, and removal status.
+- [ ] New students can be created only from approved directory records with exact verified Google email match.
+- [ ] Existing accounts cannot be duplicated, cross-linked, disabled-account bypassed or silently relinked.
+- [ ] Class enrollment and Google identity linkage are atomic with the new account where feasible.
+- [ ] Terms/Privacy acknowledgement is recorded for new accounts.
+- [ ] OAuth remains identity-only; no Drive or Chat scope creep.
+- [ ] Existing password/OTP fallback remains available.
+- [ ] Focused tests, Prisma validation, TypeScript, lint and full build pass on the final PR head.
+- [ ] No Neon operations, preview deployments, production merges or production deployments occur.
+
+### Handoff boundaries
+
+The next remaining Cycle 1 tasks after this gate are permission lifecycle/reconciliation and the read-only legacy Drive permission audit. Existing public Drive permissions must not be revoked as part of onboarding work.
+
+---
+
 ## 2026-12-15 — PR #278 Phase 1 validation/security review (PRE-WORK PLAN)
 
 **Status:** Planned; no code changes for this review have been made at the time of this entry.  
