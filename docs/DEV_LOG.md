@@ -1,8 +1,8 @@
 ## 2026-12-15 — Cycle 1 next gate: Google-first class invitation onboarding (POST-WORK)
 
-**Implementation commit:** current feature-branch update.  
+**Implementation commit:** `49522dd0d31d4a0c43249ca2a737eef963820415`.  
 **Dependency:** PR #278's stable `GoogleIdentity` and private Drive permission foundation.  
-**Status:** Implemented; final validation pending on the exact current PR head.
+**Status:** Implemented and CI-validated on the implementation commit; PR #278 remains draft and unmerged.
 
 ### Delivered behavior
 
@@ -35,11 +35,17 @@
 - No merge, production permission mutation or permission revocation occurred.
 - Package/footer version remains `0.51.0-beta.1`; this is pre-production feature work.
 
-### Validation
+### Validation evidence
 
-- Local commands were not run in this environment.
-- Fresh isolated CI is required on the exact final PR head: `npm run test:invites`, `npm run test:google-signin`, `npx prisma validate`, `npm run type-check`, lint and the full `npm run build`.
-- Record exact workflow links and commit SHA after checks complete. Parent-commit runs do not validate the final head.
+**All five GitHub Actions workflows passed on implementation commit `49522dd0d31d4a0c43249ca2a737eef963820415`:**
+
+- [Learning workspace regression](https://github.com/engrken/mysaga/actions/runs/49422930230) — Prisma validation, LMS/student-workspace regressions, release manifest tests, TypeScript, lint and Next.js production compilation.
+- [Google Chat integration validation](https://github.com/engrken/mysaga/actions/runs/49422930219) — Prisma validation, Google Chat/Drive contract tests, TypeScript and full `npm run build` (including `test:invites` and `test:google-signin`).
+- [SAGA class messenger validation](https://github.com/engrken/mysaga/actions/runs/49422930222) — schema, messenger/demo/Chat regressions, TypeScript and lint.
+- [Dependency security](https://github.com/engrken/mysaga/actions/runs/49422930229) — passed.
+- [Secret scan](https://github.com/engrken/mysaga/actions/runs/49422930408) — passed.
+
+All builds and database validation ran in isolated GitHub Actions environments with temporary PostgreSQL; **no Neon database was queried or migrated**. Local commands were not run in this environment, so no local execution is claimed.
 
 ### Next Cycle 1 work
 

@@ -105,6 +105,14 @@ Do not make Vercel function proxying the default delivery path for every large f
 
 Make Google the preferred identity and onboarding path for students joining classes, while retaining SAGA password sign-in as a controlled fallback during migration. This is an identity and enrollment change, not a blanket Google Drive or Google Chat authorization.
 
+**Implementation checkpoint — 15 December 2026 (PR #278 feature branch)**
+
+The first restricted-Drive access foundation and the Google-first invitation onboarding path are implemented and passed all five GitHub Actions workflows on code commit `49522dd0d31d4a0c43249ca2a737eef963820415`. The branch includes signed invitation-bound OAuth state, Student ID and approved StudentDirectory checks, verified-email matching, transactional account/Google identity/class enrollment, and the email OTP/password registration fallback. Google login remains identity-only (`openid email profile`).
+
+This is a feature-branch validation checkpoint, not a production rollout: [PR #278](https://github.com/engrken/mysaga/pull/278) remains draft/unmerged. No Neon migration, production Drive permission change, Vercel deployment or legacy-link revocation has occurred.
+
+**Remaining Cycle 1 gates:** permission lifecycle/reconciliation for withdrawal, transfer, account changes and file removal; a read-only legacy permission audit; then the restricted-access pilot. Do not revoke public or inherited access before the audit and pilot pass.
+
 **Student login and invitation journey**
 1. On the public login page, present **Continue with Google** as the primary sign-in action. Keep the existing SAGA email/password path available while existing accounts are linked and edge cases are resolved.
 2. For a student joining through a class invitation, accept the invitation code first so SAGA can identify and validate the school, class, expiry and enrollment eligibility. Then send the student through Google authentication and return them to that exact invitation context using signed, short-lived OAuth state.
