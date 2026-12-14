@@ -54,10 +54,12 @@ export default async function TermsOfServicePage({ searchParams }: { searchParam
         </p>
         <p>
           Google Sign-In is an optional sign-in method for an existing, verified SAGA
-          account. It matches the Google identity to the selected school and does not
-          create a SAGA account by itself. Google Sign-In does not grant Google Chat
-          or Google Drive access; those are separate optional connections with
-          separate authorization and token records.
+          account. SAGA links the stable Google subject to that account within the
+          selected school after checking the verified email on first link. Later
+          sign-ins use that stable subject even if the Google email changes. Google
+          Sign-In does not create a SAGA account or grant Google Chat or Google Drive
+          access; those are separate optional connections with separate authorization
+          and token records.
         </p>
         <p>
           You are responsible for activity performed through your account. Keep
