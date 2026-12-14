@@ -1029,7 +1029,7 @@ model GoogleDriveStudentConnection {
 model GoogleIdentity {
   id              String   @id @default(cuid())
   schoolId        String
-  userId          String
+  userId          String   @unique
   googleSubject   String
   googleEmail     String
   emailVerifiedAt DateTime
@@ -1039,7 +1039,6 @@ model GoogleIdentity {
   school          School   @relation(fields: [schoolId], references: [id], onDelete: Cascade)
   user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  @@unique([schoolId, userId])
   @@unique([schoolId, googleSubject])
   @@index([schoolId, googleEmail])
 }
