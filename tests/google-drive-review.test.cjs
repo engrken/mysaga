@@ -53,6 +53,7 @@ test("new Google Drive uploads grant direct reader permissions only to verified 
   assert.match(access, /emailAddress:\s*targetEmail/);
   assert.match(access, /permissions\(id,type,role,emailAddress\)/);
   assert.match(access, /GoogleDriveFilePermission/);
+  assert.match(access, /lmsActivityId/);
   assert.match(access, /managedBySaga/);
   assert.match(access, /grantClassMaterialDriveAccess/);
   assert.match(access, /grantStudentSubmissionFilesToTeacher/);
