@@ -333,16 +333,23 @@ export function StudentR2Uploader({
 
       setStage("saving");
       setStatusText("Saving your submission and " + attachments.length + " attachment(s)…");
-      await postJson<{ ok: true; submissionId: string }>("/api/submissions", {
+      const saved = await postJson<{
+        ok: true;
+        submissionId: string;
+        fileAccessPending?: boolean;
+        fileAccessMessage?: string | null;
+      }>("/api/submissions", {
         assignmentId,
         text: responseText,
         attachments,
         preserveExistingAttachments: hasExistingSubmission && preserveExistingAttachments
       });
       setStage("success");
-      setStatusText(hasExistingSubmission
-        ? "Your assignment submission has been updated successfully."
-        : "Your assignment has been submitted successfully.");
+      setStatusText(saved.fileAccessPending
+        ? (saved.fileAccessMessage || "Your submission is saved, but private Google Drive access for your teacher is still pending. Ask your teacher to sign in with Google or reconnect Drive, then submit the file again.")
+        : hasExistingSubmission
+          ? "Your assignment submission has been updated successfully."
+          : "Your assignment has been submitted successfully.");
       setSuccess(true);
       window.dispatchEvent(new Event("saga:activity-badges-refresh"));
       onSubmitted();
@@ -390,7 +397,7 @@ export function StudentR2Uploader({
             </button>}
       </div>
       <small className="text-secondary">
-        Files up to 3 MB upload privately to SAGA storage. Larger files upload directly to your connected Google Drive and are shared with an Anyone with the link · Viewer URL.
+        Files up to 3 MB upload privately to SAGA storage. Larger files upload to your connected Google Drive and are shared only with your teacher's verified Google account.
       </small>
       {driveRequired && <div className="alert alert-warning mb-0" role="status">
         At least one selected file is larger than 3 MB. Connect your Google Drive account, then submit again.
@@ -418,7 +425,7 @@ export function StudentR2Uploader({
             <div className="flex-grow-1">
               <span className="text-break fw-semibold">{file.name}</span>
               <small className="d-block text-secondary">{formatFileSize(file.size)}</small>
-              <small className="d-block text-secondary">{large ? "Google Drive upload · Anyone with the link · Viewer" : "Private R2 upload"}</small>
+              <small className="d-block text-secondary">{large ? "Google Drive upload · restricted to your teacher" : "Private R2 upload"}</small>
             </div>
             <button type="button" className="btn btn-sm btn-outline-secondary"
               onClick={() => removeFile(id)} disabled={disabled || busy}
