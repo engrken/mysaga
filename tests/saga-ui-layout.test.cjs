@@ -283,7 +283,8 @@ test("mobile bottom navigation exposes only role-appropriate primary destination
   // Teacher destinations remain unchanged; student destinations now target LMS and grade records.
   assert.ok(nav.includes('{ label: "Classes", page: "classes", icon: "classes" }'));
   assert.ok(nav.includes('{ label: "Profile", page: "profile", icon: "profile" }'));
-  assert.ok(nav.includes('{ label: "Learning", section: "learning", icon: "classes" }'));
+  assert.ok(nav.includes('{ label: "Learning", section: "learning", icon: "classes", badgeCount: activityBadgeCount }'));
+  assert.ok(nav.includes("mobile-bottom-nav__badge"), "Student learning navigation exposes the pending-activity badge.");
   assert.ok(nav.includes('{ label: "Grades", section: "grades", icon: "grades" }'));
   assert.ok(nav.includes('{ label: "Chats", page: "chats", icon: "chats" }'));
   assert.ok(nav.includes('onNavigateSection(item.section)'));

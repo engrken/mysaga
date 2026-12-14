@@ -12,6 +12,8 @@ type MobileBottomNavigationProps = {
   onNavigate: (page: PortalPage) => void;
   onNavigateSection: (section: StudentSection) => void;
   onOpenMore: () => void;
+  activityBadgeCount?: number;
+  pendingReviewCount?: number;
 };
 
 type NavigationItem = {
@@ -19,6 +21,7 @@ type NavigationItem = {
   page?: PortalPage;
   section?: StudentSection;
   icon: "home" | "classes" | "chats" | "profile" | "updates" | "grades";
+  badgeCount?: number;
 };
 
 function NavigationIcon({ name }: { name: NavigationItem["icon"] | "more" }) {
@@ -58,7 +61,9 @@ export default function MobileBottomNavigation({
   moreExpanded,
   onNavigate,
   onNavigateSection,
-  onOpenMore
+  onOpenMore,
+  activityBadgeCount = 0,
+  pendingReviewCount = 0
 }: MobileBottomNavigationProps) {
   const [activeSection, setActiveSection] = useState<StudentSection | null>(null);
   useEffect(() => {
@@ -96,7 +101,7 @@ export default function MobileBottomNavigation({
       ]
     : [
         { label: "Overview", page: "overview", icon: "home" },
-        { label: "Learning", section: "learning", icon: "classes" },
+        { label: "Learning", section: "learning", icon: "classes", badgeCount: activityBadgeCount },
         { label: "Grades", section: "grades", icon: "grades" },
         { label: "Chats", page: "chats", icon: "chats" }
       ];
@@ -112,7 +117,7 @@ export default function MobileBottomNavigation({
             key={item.page ?? item.section}
             type="button"
             className={`mobile-bottom-nav__item${active ? " is-active" : ""}`}
-            aria-label={item.label}
+            aria-label={item.badgeCount ? `${item.label}, ${item.badgeCount} pending activities` : item.label}
             aria-current={active ? (item.section ? "location" : "page") : undefined}
             onClick={() => {
               if (item.section) {
@@ -125,6 +130,7 @@ export default function MobileBottomNavigation({
             }}
           >
             <span className="mobile-bottom-nav__icon"><NavigationIcon name={item.icon}/></span>
+            {typeof item.badgeCount === "number" && item.badgeCount > 0 && <span className="mobile-bottom-nav__badge" aria-hidden="true">{item.badgeCount > 99 ? "99+" : item.badgeCount}</span>}
             <span className="mobile-bottom-nav__label">{item.label}</span>
             <span className="mobile-bottom-nav__indicator" aria-hidden="true"/>
           </button>
@@ -133,12 +139,13 @@ export default function MobileBottomNavigation({
       <button
         type="button"
         className={`mobile-bottom-nav__item mobile-bottom-nav__more${(!isTeacher && (activePage === "profile" || activePage === "my-submissions" || activePage === "announcements")) || (isTeacher && activePage === "submissions") || moreExpanded ? " is-active" : ""}`}
-        aria-label="More navigation options"
+        aria-label={pendingReviewCount > 0 ? `More navigation options, ${pendingReviewCount} assignments awaiting review` : "More navigation options"}
         aria-controls="portal-primary-navigation"
         aria-expanded={moreExpanded}
         onClick={onOpenMore}
       >
         <span className="mobile-bottom-nav__icon"><NavigationIcon name="more"/></span>
+        {pendingReviewCount > 0 && <span className="mobile-bottom-nav__badge" aria-hidden="true">{pendingReviewCount > 99 ? "99+" : pendingReviewCount}</span>}
         <span className="mobile-bottom-nav__label">More</span>
         <span className="mobile-bottom-nav__indicator" aria-hidden="true"/>
       </button>

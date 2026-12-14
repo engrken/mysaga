@@ -29,7 +29,8 @@ export default function OverviewDashboard({
   storageReady,
   customizerRequested,
   onCustomizerOpened,
-  demoMode = false
+  demoMode = false,
+  activityBadgeCounts = null
 }: {
   fullName: string;
   schoolSlug: string;
@@ -44,6 +45,7 @@ export default function OverviewDashboard({
   customizerRequested: boolean;
   onCustomizerOpened: () => void;
   demoMode?: boolean;
+  activityBadgeCounts?: { unreadLessons: number; pendingAssignments: number } | null;
 }) {
   const [panelMinimized, setPanelMinimized] = useState(true);
   const [panelTab, setPanelTab] = useState<"checklist" | "customizer">("checklist");
@@ -129,6 +131,11 @@ export default function OverviewDashboard({
         <span aria-hidden="true">→</span>
       </a>
     </nav>
+
+    {activityBadgeCounts && (activityBadgeCounts.unreadLessons > 0 || activityBadgeCounts.pendingAssignments > 0) && <section className="student-activity-badge-summary" aria-label="Learning activities that need attention">
+      <article className="student-activity-badge-card"><strong>{activityBadgeCounts.unreadLessons}</strong><span>Lessons to read</span></article>
+      <article className="student-activity-badge-card"><strong>{activityBadgeCounts.pendingAssignments}</strong><span>Assignments to submit</span></article>
+    </section>}
 
     {demoMode ? <DemoStudentActionCenter/> : <StudentActionCenter academicYear={academicYear} term={term}/>}
     {demoMode ? <DemoStudentAcademicDetails/> : <StudentAcademicDetails grades={grades}/>}

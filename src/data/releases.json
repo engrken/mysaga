@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.49.0-beta.1",
+    "date": "2026-12-14",
+    "kind": "feature",
+    "changes": [
+      "Added student badges for accessible lessons not yet completed and published assignments still awaiting submission.",
+      "Added teacher badges for submitted assignments awaiting review, with role- and academic-period-scoped counts across desktop and mobile navigation."
+    ],
+    "deploymentBuildId": null
+  },
+  {
     "version": "0.48.0-beta.1",
     "date": "2026-12-11",
     "kind": "feature",
