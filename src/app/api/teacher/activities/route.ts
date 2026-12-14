@@ -12,7 +12,8 @@ import { activityTopicSchema, activityHeaders, questionSchema, quizSnapshotSchem
 import { CONTENT_IMAGE_MIME_TYPES, extractContentImageIds, normalizeContentImageUrls } from "@/lib/content-images";
 import { verifyContentImageDrafts } from "@/lib/content-image-storage";
 import { validDriveLink, validExternalStorageLink } from "@/lib/drive-link";
-import { ensureGoogleDriveAnyoneReader, getGoogleDriveFile } from "@/lib/google-drive";
+import { getGoogleDriveFile, googleDriveAccessToken } from "@/lib/google-drive";
+import { grantClassMaterialDriveAccess } from "@/lib/google-drive-permissions";
 import { getR2BucketName, getR2Client } from "@/lib/r2";
 import { assertActivitiesActionAllowed, assertActivitiesPublishEnabled, assertActivitiesWritable } from "@/lib/activity-feature-flags";
 import { buildQuizStatistics } from "@/lib/activity-statistics";
@@ -173,7 +174,13 @@ async function verifyClassActivityAttachments(
         file.mimeType !== attachment.fileType ||
         Number(file.size) !== attachment.sizeBytes
       ) throw new Error("A Google Drive material could not be verified for this class and teacher.");
-      await ensureGoogleDriveAnyoneReader(driveConnection, file.id);
+      await grantClassMaterialDriveAccess({
+        accessToken: await googleDriveAccessToken(driveConnection),
+        fileId: file.id,
+        schoolId,
+        subjectId,
+        teacherId
+      });
       verified.push({
         storageProvider: "GOOGLE_DRIVE", fileKey: null,
         fileUrl: file.webViewLink || "https://drive.google.com/file/d/" + encodeURIComponent(file.id) + "/view",
