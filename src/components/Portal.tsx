@@ -265,66 +265,6 @@ function OverviewBreakdownCard({
 }
 
 
-type OverviewBreakdownItem = { label: string; count: number; color: string };
-
-function OverviewBreakdownCard({
-  title, description, centerLabel, chartKey, items
-}: {
-  title: string;
-  description: string;
-  centerLabel: string;
-  chartKey: string;
-  items: OverviewBreakdownItem[];
-}) {
-  const total = items.reduce((sum, item) => sum + item.count, 0);
-  const breakdownLabel = items.map(item => {
-    const percent = total > 0 ? Math.round(item.count / total * 100) : 0;
-    return `${item.label}: ${item.count} (${percent}%)`;
-  }).join(", ");
-
-  return <article className="surface overview-chart-card overview-breakdown-card">
-    <h3>{title}</h3>
-    <p>{description}</p>
-    <div className="overview-breakdown-layout">
-      <div className="overview-donut-wrap">
-        <div
-          key={chartKey}
-          className="overview-donut-chart saga-chart-pie"
-          role="img"
-          aria-label={`${title}. Total ${total}. ${breakdownLabel}.`}
-          style={{ background: pieGradient(items.map(item => item.count), items.map(item => item.color)) }}
-        >
-          <div className="overview-donut-center" aria-hidden="true">
-            <strong>{total.toLocaleString()}</strong>
-            <small>{centerLabel}</small>
-          </div>
-        </div>
-      </div>
-      <div className="overview-breakdown-list" aria-label={`${title} details`}>
-        {items.map(item => {
-          const percent = total > 0 ? Math.round(item.count / total * 100) : 0;
-          return <div className="overview-breakdown-item" key={item.label}>
-            <div className="overview-breakdown-item-head">
-              <span className="overview-breakdown-label">
-                <i style={{ backgroundColor: item.color }} aria-hidden="true"/>
-                <strong>{item.label}</strong>
-              </span>
-              <span className="overview-breakdown-values">
-                <strong>{item.count.toLocaleString()}</strong>
-                <small>{percent}%</small>
-              </span>
-            </div>
-            <span className="overview-breakdown-track" aria-hidden="true">
-              <i className="saga-chart-bar-fill" style={{ width: `${percent}%`, backgroundColor: item.color }}/>
-            </span>
-          </div>;
-        })}
-      </div>
-    </div>
-  </article>;
-}
-
-
 async function api(url: string, options?: RequestInit) {
   const response = await fetch(url, { ...options, headers: { "Content-Type": "application/json", ...(options?.headers || {}) } });
   const text = await response.text();
