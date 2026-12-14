@@ -110,7 +110,9 @@ export function LessonStudentViewer({
     const nextBucket = Math.floor(position * 10);
     if (!completed && !videoCompleted && nextBucket <= previousBucket) return;
     lastSavedScroll.current = Math.max(lastSavedScroll.current, position);
-    void onProgress(lessonId, { lastScrollPosition: position, completed, videoCompleted }).catch(() => undefined);
+    void onProgress(lessonId, { lastScrollPosition: position, completed, videoCompleted }).then(() => {
+      if (completed) window.dispatchEvent(new Event("saga:activity-badges-refresh"));
+    }).catch(() => undefined);
   }, [onProgress]);
 
   const markComplete = () => {
