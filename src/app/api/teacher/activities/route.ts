@@ -174,13 +174,6 @@ async function verifyClassActivityAttachments(
         file.mimeType !== attachment.fileType ||
         Number(file.size) !== attachment.sizeBytes
       ) throw new Error("A Google Drive material could not be verified for this class and teacher.");
-      await grantClassMaterialDriveAccess({
-        accessToken: await googleDriveAccessToken(driveConnection),
-        fileId: file.id,
-        schoolId,
-        subjectId,
-        teacherId
-      });
       verified.push({
         storageProvider: "GOOGLE_DRIVE", fileKey: null,
         fileUrl: file.webViewLink || "https://drive.google.com/file/d/" + encodeURIComponent(file.id) + "/view",
@@ -842,6 +835,52 @@ export async function POST(request: Request) {
     }
     return error("Unsupported activity change.");
   });
+
+  // Grant Drive readers only after the learning item is published, never while it is a draft.
+  const publishAccessActivityId = input.action === "open"
+    ? input.activityId
+    : input.action === "reschedule" && !input.publishAt
+      ? input.activityId
+      : null;
+  if (publishAccessActivityId && response.status < 400) {
+    try {
+      const published = await prisma.classActivity.findFirst({
+        where: {
+          id: publishAccessActivityId,
+          subjectId: input.subjectId,
+          status: "OPEN",
+          OR: [{ publishAt: null }, { publishAt: { lte: new Date() } }]
+        },
+        select: {
+          attachments: {
+            where: { storageProvider: "GOOGLE_DRIVE", driveFileId: { not: null } },
+            select: { driveFileId: true }
+          }
+        }
+      });
+      const driveConnection = await prisma.googleDriveConnection.findUnique({
+        where: { schoolId_teacherId: { schoolId: teacher.schoolId, teacherId: teacher.id } }
+      });
+      if (published?.attachments.length && driveConnection) {
+        const accessToken = await googleDriveAccessToken(driveConnection);
+        for (const attachment of published.attachments) {
+          if (!attachment.driveFileId) continue;
+          await grantClassMaterialDriveAccess({
+            accessToken,
+            fileId: attachment.driveFileId,
+            schoolId: teacher.schoolId,
+            subjectId: input.subjectId,
+            teacherId: teacher.id,
+            activityId: publishAccessActivityId
+          });
+        }
+      }
+    } catch (cause) {
+      console.error("Published class material Drive access provisioning deferred:", cause);
+      // Published content stays available in SAGA, but no public Drive permission is created.
+      // Student Google sign-in retries published-material synchronization.
+    }
+  }
 
   // Delete replaced private objects only after the database transaction commits.
   for (const oldKey of [...new Set([...previousR2KeysToDelete, ...unusedInlineImageKeys])]) {
