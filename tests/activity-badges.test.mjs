@@ -62,3 +62,22 @@ test("badge summary API is authenticated, tenant-scoped, period-filtered, and re
   assert.match(route, /status: \{ in: \["OPEN", "CLOSED"\] \}/);
   assert.match(route, /Cache-Control.*private, no-store/);
 });
+
+test("student and teacher navigation display the appropriate live badge counts", () => {
+  const portal = read("src/components/Portal.tsx");
+  const mobileNav = read("src/components/MobileBottomNavigation.tsx");
+  const dashboard = read("src/components/student-portal/OverviewDashboard.tsx");
+  const studentUploader = read("src/components/StudentR2Uploader.tsx");
+  const lessonViewer = read("src/components/lms/LessonStudentViewer.tsx");
+  const teacherActivities = read("src/components/ClassActivities.tsx");
+
+  assert.match(portal, /\/api\/portal\/activity-badges/);
+  assert.match(portal, /pendingReviews/);
+  assert.match(portal, /unreadLessons/);
+  assert.match(portal, /saga:activity-badges-refresh/);
+  assert.match(mobileNav, /mobile-bottom-nav__badge/);
+  assert.match(dashboard, /student-activity-badge-summary/);
+  assert.match(studentUploader, /saga:activity-badges-refresh/);
+  assert.match(lessonViewer, /if \(completed\) window\.dispatchEvent/);
+  assert.match(teacherActivities, /action === "grade-rubric"/);
+});
