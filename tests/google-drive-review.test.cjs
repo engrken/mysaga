@@ -39,19 +39,34 @@ test("R2 is limited to 3 MB and larger files are routed to Drive", () => {
   assert.match(editor, /larger than 3 MB/);
 });
 
-test("Drive uploads are automatically shared as anyone-with-link viewer files", () => {
+test("new Google Drive uploads grant direct reader permissions only to verified class identities", () => {
   const drive = read("src/lib/google-drive.ts");
+  const access = read("src/lib/google-drive-permissions.ts");
   const finalize = read("src/app/api/lms/classes/[classId]/drive-attachment/route.ts");
+  const teacherFinalize = read("src/app/api/teacher/activities/drive-attachment/route.ts");
+  const teacherApi = read("src/app/api/teacher/activities/route.ts");
   const lessonApi = read("src/app/api/lms/classes/[classId]/activities/route.ts");
-  assert.match(drive, /ensureGoogleDriveAnyoneReader/);
-  assert.match(drive, /type:\s*"anyone"/);
-  assert.match(drive, /role:\s*"reader"/);
-  assert.match(drive, /allowFileDiscovery:\s*false/);
-  assert.match(drive, /method:\s*"POST"/);
-  assert.match(finalize, /ensureGoogleDriveAnyoneReader\(connection,\s*file\.id\)/);
+  const submissionFinalize = read("src/app/api/submissions/drive-attachment/route.ts");
+  const submissionApi = read("src/app/api/submissions/route.ts");
+  assert.match(access, /type:\s*"user"/);
+  assert.match(access, /role:\s*"reader"/);
+  assert.match(access, /emailAddress:\s*targetEmail/);
+  assert.match(access, /permissions\(id,type,role,emailAddress\)/);
+  assert.match(access, /GoogleDriveFilePermission/);
+  assert.match(access, /managedBySaga/);
+  assert.match(access, /grantClassMaterialDriveAccess/);
+  assert.match(access, /grantStudentSubmissionFilesToTeacher/);
+  assert.doesNotMatch(drive, /type:\s*"anyone"/);
+  assert.doesNotMatch(access, /type:\s*"anyone"/);
+  assert.match(finalize, /grantClassMaterialDriveAccess/);
+  assert.match(teacherFinalize, /grantClassMaterialDriveAccess/);
+  assert.match(teacherApi, /grantClassMaterialDriveAccess/);
+  assert.match(lessonApi, /grantClassMaterialDriveAccess/);
+  assert.doesNotMatch(submissionFinalize, /ensureGoogleDriveAnyoneReader/);
+  assert.match(submissionApi, /grantStudentSubmissionFilesToTeacher/);
+  assert.match(submissionApi, /fileAccessPending/);
   assert.match(finalize, /webViewLink/);
   assert.match(finalize, /5_120_000_000_000/);
-  assert.match(lessonApi, /ensureGoogleDriveAnyoneReader\(driveConnection,\s*file\.id\)/);
 });
 
 test("teacher editor auto-fills an editable share-link field after Drive upload", () => {
@@ -113,17 +128,36 @@ test("external links have a database enum value and the Google Drive migration a
   assert.match(lessonApi, /driveFileId: file\.driveFileId/);
 });
 
-test("privacy and reviewer documentation disclose public link sharing and size limits", () => {
+test("privacy and reviewer documentation disclose restricted Drive access, legacy links, and size limits", () => {
   const privacy = read("src/app/privacy/page.tsx");
   const guide = read("docs/google-chat-oauth-reviewer-guide.md");
   assert.ok(privacy.includes("drive.file"));
+  assert.match(privacy, /user · reader/);
+  assert.match(privacy, /legacy/);
   assert.match(privacy, /Anyone with the[\s\S]*link/);
   assert.match(privacy, /5 TB per-file limit/);
   assert.match(privacy, /Do not upload\s+confidential or restricted\s+materials/);
   assert.ok(guide.includes(DRIVE_SCOPE));
+  assert.match(guide, /user \/ reader/);
+  assert.match(guide, /exact Google account/);
   assert.match(guide, /Anyone with the link · Viewer/);
   assert.match(guide, /3 MB/);
   assert.match(guide, /5 TB/);
+});
+
+test("Google sign-in stores a tenant-scoped stable subject and retries student Drive ACL sync", () => {
+  const schema = read("prisma/schema.prisma");
+  const auth = read("src/lib/google-auth.ts");
+  const callback = read("src/app/api/auth/google/callback/route.ts");
+  assert.match(schema, /model GoogleIdentity/);
+  assert.match(schema, /googleSubject\s+String/);
+  assert.match(schema, /@@unique\(\[schoolId, googleSubject\]\)/);
+  assert.match(auth, /schoolId_googleSubject/);
+  assert.match(auth, /where: \{ userId: user\.id \}/);
+  assert.match(auth, /identity\.sub/);
+  assert.match(auth, /syncStudentClassMaterialDrivePermissions/);
+  assert.match(auth, /identity-conflict/);
+  assert.match(callback, /identity-already-linked/);
 });
 
 test("Google Drive regression test runs in the normal test and build pipelines", () => {
