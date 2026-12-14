@@ -130,7 +130,7 @@ export default function MobileBottomNavigation({
             }}
           >
             <span className="mobile-bottom-nav__icon"><NavigationIcon name={item.icon}/></span>
-            {item.badgeCount > 0 && <span className="mobile-bottom-nav__badge" aria-hidden="true">{item.badgeCount > 99 ? "99+" : item.badgeCount}</span>}
+            {typeof item.badgeCount === "number" && item.badgeCount > 0 && <span className="mobile-bottom-nav__badge" aria-hidden="true">{item.badgeCount > 99 ? "99+" : item.badgeCount}</span>}
             <span className="mobile-bottom-nav__label">{item.label}</span>
             <span className="mobile-bottom-nav__indicator" aria-hidden="true"/>
           </button>
