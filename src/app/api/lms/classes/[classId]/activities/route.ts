@@ -220,13 +220,6 @@ async function verifyLessonAttachments(
       ) {
         throw new Error("A Google Drive attachment could not be verified for this teacher and class.");
       }
-      await grantClassMaterialDriveAccess({
-        accessToken: await googleDriveAccessToken(driveConnection),
-        fileId: file.id,
-        schoolId,
-        subjectId: classId,
-        teacherId
-      });
       verified.push({
         fileName: file.name,
         fileKey: null,
@@ -665,6 +658,56 @@ export async function POST(request: Request, context: { params: Promise<{ classI
     });
 
     if ("failure" in result && result.failure) return error(result.failure, result.status ?? 400);
+
+    // Do not share Drive files while an LMS lesson is still a draft. Grant exact
+    // reader permissions only after the LMS activity and its module are published.
+    if ("isPublished" in result && result.isPublished) {
+      try {
+        const published = await prisma.lmsActivity.findFirst({
+          where: {
+            id: result.activityId,
+            isPublished: true,
+            module: {
+              classId,
+              isPublished: true
+            },
+            OR: [{ availableAt: null }, { availableAt: { lte: new Date() } }]
+          },
+          select: {
+            lesson: {
+              select: {
+                attachments: {
+                  where: { storageProvider: "GOOGLE_DRIVE", driveFileId: { not: null } },
+                  select: { driveFileId: true }
+                }
+              }
+            }
+          }
+        });
+        const driveConnection = await prisma.googleDriveConnection.findUnique({
+          where: { schoolId_teacherId: { schoolId: teacher.schoolId, teacherId: teacher.id } }
+        });
+        const driveFiles = published?.lesson?.attachments ?? [];
+        if (driveFiles.length && driveConnection) {
+          const accessToken = await googleDriveAccessToken(driveConnection);
+          for (const attachment of driveFiles) {
+            if (!attachment.driveFileId) continue;
+            await grantClassMaterialDriveAccess({
+              accessToken,
+              fileId: attachment.driveFileId,
+              schoolId: teacher.schoolId,
+              subjectId: classId,
+              teacherId: teacher.id,
+              lmsActivityId: result.activityId
+            });
+          }
+        }
+      } catch (cause) {
+        console.error("Published LMS lesson Drive access provisioning deferred:", cause);
+        // No public link is created. A subsequent student Google sign-in retries ACL sync.
+      }
+    }
+
     if (lessonR2KeysToDelete.length || unusedContentImageKeys.length) {
       const keysToDelete = [...new Set([...lessonR2KeysToDelete, ...unusedContentImageKeys])];
       const cleanup = await Promise.allSettled(keysToDelete.map(Key =>
