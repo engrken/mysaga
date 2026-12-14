@@ -6,8 +6,8 @@ import { prisma } from "@/lib/prisma";
 import { activitiesExplorationOnly, assertActivitiesWritable } from "@/lib/activity-feature-flags";
 import { activityEnrollmentIdentity, activityHeaders, isPublicationDue, sanitizeLessonHtml } from "@/lib/class-activities";
 import { validDriveLink, validExternalStorageLink } from "@/lib/drive-link";
-import { ensureGoogleDriveAnyoneReaderForAccessToken } from "@/lib/google-drive";
 import { getGoogleDriveStudentFile, googleDriveStudentAccessToken } from "@/lib/google-drive-student";
+import { grantStudentSubmissionFilesToTeacher } from "@/lib/google-drive-permissions";
 import { getR2BucketName, getR2Client } from "@/lib/r2";
 
 export const runtime = "nodejs";
@@ -109,7 +109,6 @@ export async function POST(request: Request) {
       }
       let verifiedDriveFile: Awaited<ReturnType<typeof getGoogleDriveStudentFile>> | null = null;
       try {
-        const token = await googleDriveStudentAccessToken(studentDriveConnection);
         const file = await getGoogleDriveStudentFile(studentDriveConnection, attachment.driveFileId);
         const properties = file.appProperties ?? {};
         if (
@@ -123,7 +122,6 @@ export async function POST(request: Request) {
         ) {
           return error("One of the Google Drive files could not be verified as your upload for this assignment.", 403);
         }
-        await ensureGoogleDriveAnyoneReaderForAccessToken(token, file.id);
         verifiedDriveFile = file;
       } catch (cause) {
         console.error("Student Drive submission file verification failed:", cause);
@@ -299,5 +297,36 @@ export async function POST(request: Request) {
       console.error("A previous R2 submission file could not be removed:", cause);
     }
   }
-  return reply({ ok: true, submissionId: saved.submissionId }, 200);
+  const driveFileIds = verifiedAttachments
+    .filter(file => file.storageProvider === "GOOGLE_DRIVE" && file.driveFileId)
+    .map(file => file.driveFileId as string);
+  let fileAccessPending = false;
+  let fileAccessMessage: string | null = null;
+  if (driveFileIds.length) {
+    try {
+      if (!studentDriveConnection) throw new Error("Reconnect your Google Drive account and submit the files again.");
+      const accessToken = await googleDriveStudentAccessToken(studentDriveConnection);
+      await grantStudentSubmissionFilesToTeacher({
+        accessToken,
+        studentId: student.id,
+        schoolId: student.schoolId,
+        subjectId: activity.subjectId,
+        activityId: activity.id,
+        submissionId: saved.submissionId,
+        fileIds: driveFileIds
+      });
+    } catch (cause) {
+      fileAccessPending = true;
+      fileAccessMessage = cause instanceof Error
+        ? cause.message.slice(0, 300)
+        : "Your submission is saved, but private Drive access for your teacher is not yet confirmed. Please try submitting again.";
+      console.error("Private Google Drive teacher access provisioning failed:", cause);
+    }
+  }
+  return reply({
+    ok: true,
+    submissionId: saved.submissionId,
+    fileAccessPending,
+    fileAccessMessage
+  }, 200);
 }
