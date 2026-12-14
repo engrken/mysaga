@@ -6,7 +6,7 @@
 
 ### Delivered behavior
 
-- Added a dedicated Google-first class-invitation OAuth initiation route. It accepts the invitation code and Student ID before redirecting to Google, validates school/class status and blocks active student-removal records.
+- Added a dedicated Google-first class-invitation OAuth initiation route. It accepts the invitation code and Student ID in a same-origin POST body (not a query string), validates school/class status and blocks active student-removal records.
 - Requires explicit Privacy Notice and Terms acknowledgement before the OAuth redirect.
 - Binds the hashed invitation code, school ID, normalized Student ID and current Terms version to the existing signed 10-minute PKCE/nonce state. No raw invitation code, email, password, access token or StudentDirectory profile is put in state.
 - Callback verifies Google signature, issuer, audience, nonce and verified-email claim before branching to the invitation path. It revalidates the invitation, tenant and roster conditions.

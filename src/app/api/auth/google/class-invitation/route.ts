@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { checkAuthThrottle } from "@/lib/rate-limit";
 import { hashClassJoinCode, normalizeClassJoinCode } from "@/lib/class-invite-code";
@@ -6,23 +7,29 @@ import { createGoogleSignInOAuthUrl, CURRENT_TERMS_VERSION, GoogleSignInError } 
 
 export const runtime = "nodejs";
 
-function redirectError(url: URL, code: string) {
-  return NextResponse.redirect(new URL(`/login?googleError=${encodeURIComponent(code)}`, url.origin), {
-    headers: { "Cache-Control": "no-store" }
+const inputSchema = z.object({
+  code: z.string().trim().min(12).max(32),
+  studentNumber: z.string().trim().min(1).max(40),
+  privacyAcknowledged: z.literal(true),
+  termsAcknowledged: z.literal(true)
+});
+
+function responseError(message: string, code: string, status: number) {
+  return NextResponse.json({ error: message, code }, {
+    status,
+    headers: { "Cache-Control": "private, no-store" }
   });
 }
 
-export async function GET(request: Request) {
-  const url = new URL(request.url);
-  const code = url.searchParams.get("code") || "";
-  const studentNumber = (url.searchParams.get("studentNumber") || "").trim().toUpperCase();
-  if (url.searchParams.get("privacyAcknowledged") !== "1" ||
-      url.searchParams.get("termsAcknowledged") !== "1") {
-    return redirectError(url, "terms-acknowledgement-required");
+export async function POST(request: Request) {
+  const parsed = inputSchema.safeParse(await request.json().catch(() => null));
+  if (!parsed.success) {
+    return responseError("Enter your invitation code and Student ID, then acknowledge the Privacy Notice and Terms.", "class-invitation-invalid", 400);
   }
-  const normalizedCode = normalizeClassJoinCode(code);
-  if (!normalizedCode || !studentNumber || studentNumber.length > 40) {
-    return redirectError(url, "class-invitation-invalid");
+  const normalizedCode = normalizeClassJoinCode(parsed.data.code);
+  const studentNumber = parsed.data.studentNumber.trim().toUpperCase();
+  if (!normalizedCode || !studentNumber) {
+    return responseError("Enter a valid class invitation code and Student ID.", "class-invitation-invalid", 400);
   }
 
   const inviteHash = hashClassJoinCode(normalizedCode);
@@ -30,38 +37,31 @@ export async function GET(request: Request) {
     checkAuthThrottle(request, "google-class-invitation:network", 20, 60_000),
     checkAuthThrottle(request, "google-class-invitation:" + inviteHash + ":" + studentNumber, 6, 60 * 60_000, "identity")
   ]);
-  if (!networkThrottle.allowed || !identityThrottle.allowed) return redirectError(url, "throttled");
+  if (!networkThrottle.allowed || !identityThrottle.allowed) {
+    return responseError("Too many class invitation attempts. Please try again later.", "throttled", 429);
+  }
 
   const now = new Date();
   const subject = await prisma.subject.findFirst({
-    where: {
-      joinCodeHash: inviteHash,
-      joinCodeExpiresAt: { gt: now },
-      gradeStatus: "DRAFT"
-    },
+    where: { joinCodeHash: inviteHash, joinCodeExpiresAt: { gt: now }, gradeStatus: "DRAFT" },
     select: {
       id: true,
       schoolId: true,
-      school: {
-        select: {
-          isActive: true,
-          subscriptionStatus: true,
-          subscriptionExpiresAt: true
-        }
-      }
+      school: { select: { isActive: true, subscriptionStatus: true, subscriptionExpiresAt: true } }
     }
   });
-  if (!subject || !subject.school.isActive ||
-      subject.school.subscriptionStatus !== "ACTIVE" ||
+  if (!subject || !subject.school.isActive || subject.school.subscriptionStatus !== "ACTIVE" ||
       (subject.school.subscriptionExpiresAt && subject.school.subscriptionExpiresAt <= now)) {
-    return redirectError(url, "class-invitation-invalid");
+    return responseError("This class invitation is invalid, expired, or no longer accepting students.", "class-invitation-invalid", 404);
   }
 
   const removed = await prisma.studentSchoolRemoval.findFirst({
     where: { schoolId: subject.schoolId, studentNumber, restoredAt: null },
     select: { id: true }
   });
-  if (removed) return redirectError(url, "student-removed");
+  if (removed) {
+    return responseError("This student record was removed from the active school roster.", "student-removed", 409);
+  }
 
   const [directoryProfile, existingAccount] = await Promise.all([
     prisma.studentDirectory.findUnique({
@@ -69,43 +69,47 @@ export async function GET(request: Request) {
       select: { email: true }
     }),
     prisma.user.findFirst({
-      where: {
-        schoolId: subject.schoolId,
-        studentNumber: { equals: studentNumber, mode: "insensitive" }
-      },
+      where: { schoolId: subject.schoolId, studentNumber: { equals: studentNumber, mode: "insensitive" } },
       select: { role: true, disabledAt: true, email: true, emailVerifiedAt: true }
     })
   ]);
   if (existingAccount && existingAccount.role !== "STUDENT") {
-    return redirectError(url, "student-account-conflict");
+    return responseError("This Student ID is not registered as a student account.", "student-account-conflict", 409);
   }
-  if (existingAccount?.disabledAt) return redirectError(url, "account-disabled");
+  if (existingAccount?.disabledAt) {
+    return responseError("This student account is disabled.", "account-disabled", 403);
+  }
   if (directoryProfile && existingAccount &&
       directoryProfile.email.trim().toLowerCase() !== existingAccount.email.trim().toLowerCase()) {
-    return redirectError(url, "student-account-conflict");
+    return responseError("The Student Directory email and SAGA account email do not match.", "student-account-conflict", 409);
   }
 
-  // A student who is not yet approved in the directory must use the existing
-  // registration/directory-request path, not a new Google-only account path.
+  // New students without an approved directory record stay on the existing
+  // school-approval + email/password registration path.
   if (!directoryProfile && !existingAccount) {
-    const fallback = new URL("/register", url.origin);
+    const fallback = new URL("/register", new URL(request.url).origin);
     fallback.searchParams.set("classInvite", normalizedCode);
     fallback.searchParams.set("schoolId", subject.schoolId);
     fallback.searchParams.set("studentNumber", studentNumber);
-    return NextResponse.redirect(fallback, { headers: { "Cache-Control": "no-store" } });
+    return NextResponse.json({ registrationUrl: fallback.pathname + fallback.search }, {
+      headers: { "Cache-Control": "private, no-store" }
+    });
   }
   if (!directoryProfile && existingAccount && !existingAccount.emailVerifiedAt) {
-    return redirectError(url, "email-not-verified");
+    return responseError("Verify your existing SAGA account email first, or use the email verification fallback.", "email-not-verified", 403);
   }
 
   try {
-    return NextResponse.redirect(await createGoogleSignInOAuthUrl(subject.schoolId, {
+    const authorizationUrl = await createGoogleSignInOAuthUrl(subject.schoolId, {
       inviteHash,
       studentNumber,
       termsVersion: CURRENT_TERMS_VERSION
-    }), { headers: { "Cache-Control": "no-store" } });
+    });
+    return NextResponse.json({ authorizationUrl }, {
+      headers: { "Cache-Control": "private, no-store" }
+    });
   } catch (cause) {
-    const reason = cause instanceof GoogleSignInError ? cause.code : "not-configured";
-    return redirectError(url, reason);
+    const code = cause instanceof GoogleSignInError ? cause.code : "not-configured";
+    return responseError("Google sign-in could not be started. Use the email verification fallback or try again.", code, 503);
   }
 }

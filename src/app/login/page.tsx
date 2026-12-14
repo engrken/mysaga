@@ -87,7 +87,7 @@ export default function LoginPage() {
     setGoogleErrorOverride("");
   }
 
-  function continueWithGoogleClassInvitation() {
+  async function continueWithGoogleClassInvitation() {
     setJoinError("");
     if (joinCode.trim().length < 12 || !joinStudentId.trim()) {
       setJoinError("Enter your class invitation code and registered Student ID first.");
@@ -97,13 +97,43 @@ export default function LoginPage() {
       setJoinError("Read and acknowledge the Privacy Notice and Terms before continuing with Google.");
       return;
     }
-    const target = new URL("/api/auth/google/class-invitation", window.location.origin);
-    target.searchParams.set("code", joinCode.trim());
-    target.searchParams.set("studentNumber", joinStudentId.trim());
-    target.searchParams.set("privacyAcknowledged", "1");
-    target.searchParams.set("termsAcknowledged", "1");
     setJoinBusy(true);
-    window.location.assign(target.toString());
+    try {
+      const response = await fetch("/api/auth/google/class-invitation", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        cache: "no-store",
+        body: JSON.stringify({
+          code: joinCode.trim(),
+          studentNumber: joinStudentId.trim(),
+          privacyAcknowledged: true,
+          termsAcknowledged: true
+        })
+      });
+      const data = await response.json().catch(() => null);
+      if (!response.ok) {
+        setJoinError(data?.error || "SAGA could not verify this class invitation.");
+        return;
+      }
+      if (typeof data?.registrationUrl === "string" && data.registrationUrl.startsWith("/register?")) {
+        router.push(data.registrationUrl);
+        return;
+      }
+      if (typeof data?.authorizationUrl === "string") {
+        const authorizationUrl = new URL(data.authorizationUrl);
+        if (authorizationUrl.origin !== "https://accounts.google.com") {
+          setJoinError("SAGA returned an invalid Google sign-in destination.");
+          return;
+        }
+        window.location.assign(authorizationUrl.toString());
+        return;
+      }
+      setJoinError("SAGA could not start Google sign-in. Use the email fallback instead.");
+    } catch {
+      setJoinError("Unable to reach SAGA. Check your connection and try again.");
+    } finally {
+      setJoinBusy(false);
+    }
   }
 
   async function submitClassInvitation(event: FormEvent<HTMLFormElement>) {
