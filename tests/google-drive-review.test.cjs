@@ -188,6 +188,10 @@ test("Drive permission records are isolated by entitlement and preserve provider
     access.indexOf("export async function syncStudentClassMaterialDrivePermissions"),
     access.indexOf("export async function grantStudentSubmissionFilesToTeacher")
   );
+  assert.ok(sync.includes("let granted = 0;"));
+  assert.ok(sync.includes("let pending = 0;"));
+  assert.ok(sync.includes("let failed = 0;"));
+  assert.ok(sync.includes("const now = new Date();"));
   assert.match(sync, /prisma\.subject\.findMany/);
   assert.doesNotMatch(sync, /prisma\.enrollment\.findMany/);
   assert.doesNotMatch(sync, /prisma\.subject\.findFirst/);
