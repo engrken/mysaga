@@ -124,6 +124,11 @@ async function recordDrivePermission(input: GrantRecordInput, accessToken: strin
       input.fileId,
       input.recipientGoogleEmail
     );
+    // One Google Drive permission can authorize several independent SAGA entitlements.
+    // Carry ownership to a new entitlement row only when the provider permission ID
+    // matches a permission previously created by SAGA for this file and recipient.
+    const managedBySaga = permission.managedBySaga ||
+      previouslyManagedPermissions.some(record => record.permissionId === permission.permissionId);
     return await prisma.googleDriveFilePermission.upsert({
       where: unique,
       create: {
@@ -141,7 +146,7 @@ async function recordDrivePermission(input: GrantRecordInput, accessToken: strin
         submissionId: input.submissionId ?? null,
         purpose: input.purpose,
         status: "ACTIVE",
-        managedBySaga: permission.managedBySaga,
+        managedBySaga,
         grantedAt: new Date(),
         revokedAt: null,
         lastVerifiedAt: new Date(),
@@ -158,7 +163,7 @@ async function recordDrivePermission(input: GrantRecordInput, accessToken: strin
         submissionId: input.submissionId ?? null,
         purpose: input.purpose,
         status: "ACTIVE",
-        managedBySaga: permission.managedBySaga || previouslyManagedPermissions.some(record => record.permissionId === permission.permissionId),
+        managedBySaga,
         grantedAt: new Date(),
         revokedAt: null,
         lastVerifiedAt: new Date(),
