@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.51.0-beta.2",
+    "date": "2026-12-15",
+    "kind": "fix",
+    "changes": [
+      "Reduced repeated database-backed session validation in the LMS activity badge API by resolving the authenticated user once per request while preserving role, tenant, academic-period, and private-cache safeguards."
+    ],
+    "deploymentBuildId": null
+  },
+  {
     "version": "0.51.0-beta.1",
     "date": "2026-12-14",
     "kind": "feature",
