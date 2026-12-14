@@ -49,7 +49,8 @@ test("students have a separate Drive connection and direct resumable large-file 
   assert.match(finalize, /activity\.subject\.gradeStatus !== "DRAFT"/);
   assert.match(finalize, /enrollments\.find\(row => row\.studentUserId === student\.id\)/);
   assert.match(finalize, /existingSubmission\?\.offline/);
-  assert.match(finalize, /ensureGoogleDriveAnyoneReaderForAccessToken/);
+  assert.doesNotMatch(finalize, /ensureGoogleDriveAnyoneReaderForAccessToken/);
+  assert.match(read("src/app/api/submissions/route.ts"), /grantStudentSubmissionFilesToTeacher/);
   assert.match(uploader, /\/api\/submissions\/drive-upload-session/);
   assert.match(uploader, /\/api\/submissions\/drive-attachment/);
   assert.match(uploader, /Connect Google Drive/);
@@ -89,7 +90,8 @@ test("teacher Assignment and Resource Studio supports multi-file class materials
   assert.match(classPage, /attachments: value\.attachments/);
   assert.match(api, /classActivityAttachment\.createMany/);
   assert.match(api, /verifyClassActivityAttachments/);
-  assert.match(api, /ensureGoogleDriveAnyoneReader/);
+  assert.match(api, /grantClassMaterialDriveAccess/);
+  assert.doesNotMatch(api, /ensureGoogleDriveAnyoneReader/);
   assert.match(api, /validExternalStorageLink/);
   assert.match(api, /function serializeClassActivityAttachment/);
   assert.match(api, /name: file\.fileName/);
