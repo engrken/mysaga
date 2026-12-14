@@ -91,6 +91,14 @@ ALTER TABLE "GoogleDriveFilePermission"
     FOREIGN KEY ("lmsActivityId") REFERENCES "LmsActivity"("id")
     ON DELETE SET NULL ON UPDATE CASCADE;
 
+CREATE INDEX "GoogleDriveFilePermission_lmsActivityId_idx"
+    ON "GoogleDriveFilePermission"("lmsActivityId");
+
+ALTER TABLE "GoogleDriveFilePermission"
+    ADD CONSTRAINT "GoogleDriveFilePermission_lmsActivityId_fkey"
+    FOREIGN KEY ("lmsActivityId") REFERENCES "LmsActivity"("id")
+    ON DELETE SET NULL ON UPDATE CASCADE;
+
 ALTER TABLE "GoogleDriveFilePermission"
     ADD CONSTRAINT "GoogleDriveFilePermission_submissionId_fkey"
     FOREIGN KEY ("submissionId") REFERENCES "ActivitySubmission"("id")
