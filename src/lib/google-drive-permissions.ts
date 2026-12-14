@@ -17,6 +17,7 @@ type GrantRecordInput = {
   recipientGoogleEmail: string;
   subjectId: string;
   activityId?: string | null;
+  lmsActivityId?: string | null;
   submissionId?: string | null;
   purpose: PermissionPurpose;
 };
@@ -116,6 +117,7 @@ async function recordDrivePermission(input: GrantRecordInput, accessToken: strin
         recipientUserId: input.recipientUserId,
         subjectId: input.subjectId,
         activityId: input.activityId ?? null,
+        lmsActivityId: input.lmsActivityId ?? null,
         submissionId: input.submissionId ?? null,
         purpose: input.purpose,
         status: "ACTIVE",
@@ -132,6 +134,7 @@ async function recordDrivePermission(input: GrantRecordInput, accessToken: strin
         recipientUserId: input.recipientUserId,
         subjectId: input.subjectId,
         activityId: input.activityId ?? null,
+        lmsActivityId: input.lmsActivityId ?? null,
         submissionId: input.submissionId ?? null,
         purpose: input.purpose,
         status: "ACTIVE",
@@ -155,6 +158,7 @@ async function recordDrivePermission(input: GrantRecordInput, accessToken: strin
         recipientUserId: input.recipientUserId,
         subjectId: input.subjectId,
         activityId: input.activityId ?? null,
+        lmsActivityId: input.lmsActivityId ?? null,
         submissionId: input.submissionId ?? null,
         purpose: input.purpose,
         status: "FAILED",
@@ -184,6 +188,8 @@ export async function grantClassMaterialDriveAccess(input: {
   schoolId: string;
   subjectId: string;
   teacherId: string;
+  activityId?: string | null;
+  lmsActivityId?: string | null;
 }) {
   const enrollments = await prisma.enrollment.findMany({
     where: {
@@ -234,6 +240,8 @@ export async function grantClassMaterialDriveAccess(input: {
         recipientGoogleSubject: identity.googleSubject,
         recipientGoogleEmail: identity.googleEmail,
         subjectId: input.subjectId,
+        activityId: input.activityId ?? null,
+        lmsActivityId: input.lmsActivityId ?? null,
         purpose: "CLASS_MATERIAL"
       }, input.accessToken);
       granted += 1;
@@ -250,7 +258,7 @@ export async function syncStudentClassMaterialDrivePermissions(input: {
   googleSubject: string;
   googleEmail: string;
 }) {
-  const subjects = await prisma.enrollment.findMany({
+  const enrolledSubjects = await prisma.enrollment.findMany({
     where: {
       studentUserId: input.studentId,
       subject: { schoolId: input.schoolId }
@@ -262,7 +270,8 @@ export async function syncStudentClassMaterialDrivePermissions(input: {
   let granted = 0;
   let pending = 0;
   let failed = 0;
-  for (const enrollment of subjects) {
+  const now = new Date();
+  for (const enrollment of enrolledSubjects) {
     const subject = await prisma.subject.findFirst({
       where: { id: enrollment.subjectId, schoolId: input.schoolId },
       select: {
@@ -283,7 +292,10 @@ export async function syncStudentClassMaterialDrivePermissions(input: {
           }
         },
         activities: {
-          where: { status: { not: "DRAFT" } },
+          where: {
+            status: "OPEN",
+            OR: [{ publishAt: null }, { publishAt: { lte: now } }]
+          },
           select: {
             id: true,
             attachments: {
@@ -291,15 +303,59 @@ export async function syncStudentClassMaterialDrivePermissions(input: {
               select: { driveFileId: true }
             }
           }
+        },
+        lmsModules: {
+          where: { isPublished: true },
+          select: {
+            activities: {
+              where: {
+                isPublished: true,
+                OR: [{ availableAt: null }, { availableAt: { lte: now } }]
+              },
+              select: {
+                id: true,
+                lesson: {
+                  select: {
+                    attachments: {
+                      where: { storageProvider: "GOOGLE_DRIVE", driveFileId: { not: null } },
+                      select: { driveFileId: true }
+                    }
+                  }
+                }
+              }
+            }
+          }
         }
       }
     });
     if (!subject) continue;
+
+    const classFiles = subject.activities.flatMap(activity =>
+      activity.attachments.map(file => ({
+        fileId: file.driveFileId,
+        activityId: activity.id,
+        lmsActivityId: null as string | null
+      }))
+    );
+    const lmsFiles = subject.lmsModules.flatMap(module =>
+      module.activities.flatMap(activity =>
+        (activity.lesson?.attachments ?? []).map(file => ({
+          fileId: file.driveFileId,
+          activityId: null as string | null,
+          lmsActivityId: activity.id
+        }))
+      )
+    );
+    const files = [...classFiles, ...lmsFiles].filter((file): file is {
+      fileId: string;
+      activityId: string | null;
+      lmsActivityId: string | null;
+    } => Boolean(file.fileId));
+    if (!files.length) continue;
+
     const connection = subject.teacher.googleDriveConnections[0];
     if (!connection) {
-      const pendingFiles = subject.activities.reduce((count, activity) =>
-        count + activity.attachments.length, 0);
-      pending += pendingFiles;
+      pending += files.length;
       continue;
     }
 
@@ -307,31 +363,27 @@ export async function syncStudentClassMaterialDrivePermissions(input: {
     try {
       accessToken = await googleDriveAccessToken(connection);
     } catch {
-      const pendingFiles = subject.activities.reduce((count, activity) =>
-        count + activity.attachments.length, 0);
-      failed += pendingFiles;
+      failed += files.length;
       continue;
     }
 
-    for (const activity of subject.activities) {
-      for (const attachment of activity.attachments) {
-        if (!attachment.driveFileId) continue;
-        try {
-          await recordDrivePermission({
-            schoolId: input.schoolId,
-            fileId: attachment.driveFileId,
-            ownerUserId: subject.teacherId,
-            recipientUserId: input.studentId,
-            recipientGoogleSubject: input.googleSubject,
-            recipientGoogleEmail: input.googleEmail,
-            subjectId: subject.id,
-            activityId: activity.id,
-            purpose: "CLASS_MATERIAL"
-          }, accessToken);
-          granted += 1;
-        } catch {
-          failed += 1;
-        }
+    for (const file of files) {
+      try {
+        await recordDrivePermission({
+          schoolId: input.schoolId,
+          fileId: file.fileId,
+          ownerUserId: subject.teacherId,
+          recipientUserId: input.studentId,
+          recipientGoogleSubject: input.googleSubject,
+          recipientGoogleEmail: input.googleEmail,
+          subjectId: subject.id,
+          activityId: file.activityId,
+          lmsActivityId: file.lmsActivityId,
+          purpose: "CLASS_MATERIAL"
+        }, accessToken);
+        granted += 1;
+      } catch {
+        failed += 1;
       }
     }
   }
