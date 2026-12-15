@@ -50,6 +50,15 @@ test("teacher API continues to enforce the class grade-state lock server-side", 
   assert.match(teacherApi, /if \(locked\[0\]\.gradeStatus !== "DRAFT"\) return error\("Recall the class record to draft before making this change\.", 409\)/);
 });
 
+test("student Class Activities withhold attachment URLs until the configured opening time", () => {
+  assert.match(studentActivitiesApi, /filterStudentActivityAttachments\(attachments, row\.availableAt, now\)/);
+  // The activity card may be listed ahead of its opening time, but its detail
+  // route must continue to reject early material/instruction requests.
+  assert.match(studentActivitiesApi, /activityId \? \[\{ OR: \[\{ availableAt: null \}, \{ availableAt: \{ lte: now \} \}\] \}\] : \[\]/);
+  const materialDownload = read("../src/app/api/activities/materials/download/route.ts");
+  assert.match(materialDownload, /attachment\.activity\.availableAt && attachment\.activity\.availableAt > now/);
+});
+
 test("Learning chooser and teacher workspace retain the requested labels and actions", () => {
   assert.match(chooser, /LEARNING WORKSPACE/);
   assert.match(chooser, /Choose a learning type to open its editor/);
