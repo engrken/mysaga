@@ -3,7 +3,7 @@
 **Applies to:** SAGA Portal current `main` after PR #285  
 **Tenant:** Filamer Christian University, Inc. (`school_fcu`)  
 **Production release:** `0.55.0-beta.1`, main commit `3f6b8171a259ef3cb1f894a74e2bc31c60e406f0`  
-**State:** Restricted-access foundation is deployed and its additive Neon migration is recorded as applied. The live FCU legacy-permission audit remains outstanding. This runbook is read-only until a separate pilot/remediation approval is recorded.
+**State:** Restricted-access foundation is deployed. The bounded FCU browser audit completed on 15 December 2026; six legacy PDF files have confirmed direct public reader grants. Two teacher-shared folder links are external references with unreadable metadata. No permission changes have been made. Student identity coverage and restricted-access grant verification are the next gates; any public permission removal requires separate per-file approval.
 
 ## 1. Safety boundary
 
@@ -15,7 +15,7 @@ The existing `audit:google-drive:legacy-readonly` script is designed to:
 - Use Google Drive API `GET` requests only; it does not create, update or delete Drive permissions.
 - Refresh an expired Google access token in memory only; it does not persist a refreshed token.
 - Use at most two concurrent Drive API workers.
-- Inspect at most the requested number of distinct Drive file IDs. The first FCU run should use `--max-files 100` (the script supports up to 500; do not raise the cap without a separate scope decision).
+- Inspect at most the requested number of distinct Drive file IDs. The CLI supports an initial cap of 100 and a hard maximum of 500, but it is an optional broader follow-up — the bounded production browser audit has already completed for the six currently referenced files. Do not repeat it merely to rediscover the same six-file findings.
 - Read at most ten permission pages per file.
 - Use the existing Drive connection and OAuth scope. Do not broaden scopes to make an inaccessible legacy file appear readable.
 - Avoid folder enumeration and folder creation.
@@ -34,7 +34,9 @@ Run from a trusted workstation with the current repository and the Node version 
 - Do not use `MIGRATION_DATABASE_URL`, a Neon owner connection, or an unpooled migration credential.
 - Do not paste environment values into chat or commit the file.
 
-## 3. Run the initial FCU read-only audit
+## 3. Optional broader FCU CLI audit
+
+The production browser audit has already completed for the six file IDs and two folder references currently surfaced by the administrator audit page. Do **not** rerun that browser audit unchanged. Use the CLI below only when a separately reviewed scope requires coverage beyond the browser page's six-file/two-folder cap, or after the underlying references/owner access materially change. It is not required to complete the current identity-coverage implementation.
 
 Use Windows PowerShell from the repository root:
 
@@ -141,9 +143,20 @@ The current snapshot was collected using aggregate-only SQL inside an explicit P
 Neon showed two active branches: production `main` and the retained `pre-parent-budget-rollout-backup-2026-12-04`. No branch was created or deleted.
 
 **Interpretation and limitations**
-- The six Drive file IDs and two material URLs are database references, not findings about current Google Drive ACLs.
-- The two URL-only material references are unsupported by the current file-ID-based scan and need an owner/reviewer to locate the original files safely.
-- An empty permission ledger does not prove historical files have no public, direct user, domain-wide, inherited or shared-drive permissions. The migration does not reconstruct all historical provider ACLs.
-- The zero GoogleIdentity count means no FCU linked Google identity rows were present in this snapshot. Validate identity linking with dedicated pilot accounts only after the read-only audit is reviewed and pilot approval is separately granted.
-- The live bounded Google Drive GET-only audit remains outstanding. No permission creation, update or revocation is authorized by these counts.
-- No folder creation or folder enumeration is required.
+- This database snapshot is inventory metadata; the separately recorded browser audit is the provider-side ACL evidence for the six files.
+- The two material URLs resolve to folder references. The administrator confirms they are teacher-shared folder links embedded in activity instructions, not files uploaded to SAGA. Preserve both references and classify them as external teacher-managed folders. The browser scan could not read their metadata; the original Drive owner must verify access directly if required.
+- The empty permission ledger does not prove historical files have no ACLs. The browser scan independently confirmed direct public reader grants on all six file IDs.
+- The earlier zero GoogleIdentity / zero student Drive connection counts are a prior database snapshot. The new aggregate identity-coverage gate must query current active enrollments and verified GoogleIdentity rows when the next authorized browser audit/run executes; do not treat the earlier count as current without rechecking.
+- No permission creation, update, or revocation has been authorized or performed. No folder creation or folder enumeration is required.
+
+## 9. FCU browser audit baseline — 15 December 2026, 19:22:33 Asia/Manila
+
+| Resource | Audit result | Disposition |
+|---|---|---|
+| Six pre-existing teacher-owned PDF file IDs | 6/6 scanned; 6 direct `anyone` / `reader` grants; inherited permission entries on 6/6; 0 inherited-public; 0 domain-wide | Confirmed legacy exposure. Preserve owner and unrelated grants. Provision/verify class-entitled student access before any separately approved exact direct-public removal. |
+| Group Activity - ACTIVITY 2 folder link | Folder metadata unreadable; no permission entries returned | External teacher-shared link. Preserve; owner-side sharing verification only. |
+| Individual Activity - ACTIVITY 1 folder link | Folder metadata unreadable; no permission entries returned | External teacher-shared link. Preserve; owner-side sharing verification only. |
+
+Additional file-scan results: six files scanned, zero file read failures, zero owner/token/ledger mismatch findings, zero missing owner connections. The two folder metadata failures mean the folder ACLs remain unknown; they are not proof that the links are broken or private. The audit did not change any permissions.
+
+**No-loop rule:** this browser audit is the baseline for these six files and two external folder references. Do not repeat the same six-file/two-folder audit until source references, connected owner access, student identity coverage, or permissions change. The next step is an aggregate-only active-enrollment / verified-Google-identity readiness check. A post-grant verification is a distinct operation and must verify intended recipients plus an unrelated account before an exact per-file public grant can be considered for removal.
