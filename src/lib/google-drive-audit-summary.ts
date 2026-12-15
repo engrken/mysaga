@@ -4,6 +4,10 @@ type RawAuditItem = {
   issues?: string[];
 };
 
+type RawAuditFolder = {
+  issues?: string[];
+};
+
 type RawUnresolvedReference = {
   issue?: string;
 };
@@ -21,6 +25,7 @@ export type RawGoogleDriveAuditReport = {
   };
   limits: {
     maxFiles: number;
+    maxFolders: number;
     apiConcurrency: number;
     permissionPageSize: number;
     maxPermissionPagesPerFile: number;
@@ -28,6 +33,7 @@ export type RawGoogleDriveAuditReport = {
   inventory: Record<string, number | boolean>;
   findings: Record<string, number>;
   items: RawAuditItem[];
+  folders: RawAuditFolder[];
   unresolvedReferences: RawUnresolvedReference[];
   coverage: {
     currentOAuthScope: string;
@@ -51,7 +57,7 @@ export function summarizeGoogleDriveAudit(
   report: RawGoogleDriveAuditReport
 ): GoogleDriveAuditSummary {
   const counts = new Map<string, number>();
-  for (const item of report.items || []) {
+  for (const item of [...(report.items || []), ...(report.folders || [])]) {
     for (const code of item.issues || []) counts.set(code, (counts.get(code) || 0) + 1);
   }
   for (const reference of report.unresolvedReferences || []) {
