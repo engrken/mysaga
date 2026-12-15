@@ -397,7 +397,7 @@ Track a small set of measurable signals rather than adding a large analytics sub
 
 ## 9. Roadmap decision summary
 
-**Do next:** complete PR #267 verification; establish production smoke baselines; start a read-only Google Drive permission audit; remove public sharing from all future upload paths; then pilot restricted permissions before legacy revocation.
+**Do next:** use the protected FCU browser-based read-only Google Drive audit runner (v0.52.0-beta.1 release candidate) to obtain a complete, sanitized access inventory; review all findings and unresolved legacy references; then complete PR #278 review and decide whether the restricted-access pilot is safe. Keep historical public/inherited permissions unchanged until the audit and pilot prove a safe per-file migration path.
 
 **Do after security:** optimize badge DB access, close critical LMS workflow gaps, improve mobile/accessibility, and run a full teacher-to-student acceptance journey.
 
