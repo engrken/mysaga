@@ -69,11 +69,16 @@ test("selected email sends are scoped to chosen current enrollments and preserve
   assert.ok(helper.includes('data: { status: "SENT", sentAt: new Date(), lastError: null }'));
 });
 
-test("teacher may defer verification emails and send to a selected roster later", () => {
+test("teacher controls automatic grade-verification email delivery with an accessible on/off switch", () => {
   assert.ok(route.includes("input.sendEmailNotifications !== false"));
   assert.ok(route.includes("deferred: true"));
-  assert.ok(portal.includes("Automatically email all eligible students"));
-  assert.ok(portal.includes("Turn this off to choose students manually after verification."));
+  assert.ok(portal.includes("className=\"form-check form-switch"));
+  assert.ok(portal.includes('role="switch"'));
+  assert.ok(portal.includes("aria-checked={autoSendGradeNotifications}"));
+  assert.ok(portal.includes('id="gradeEmailNotifyToggle"'));
+  assert.ok(portal.includes('htmlFor="gradeEmailNotifyToggle"'));
+  assert.ok(portal.includes("Notify students by email when grades are verified"));
+  assert.ok(portal.includes("Off: keep notices pending so you can choose recipients manually."));
   assert.ok(portal.includes("sendEmailNotifications: autoSendGradeNotifications"));
   assert.ok(portal.includes("delivery?.deferred"));
 });
