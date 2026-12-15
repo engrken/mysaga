@@ -1,3 +1,33 @@
+## 2026-12-15 — PR #284 verification decision: isolated CI accepted as workstation substitute
+
+**Decision:** The owner approved using the successful isolated GitHub Actions validation as the verification substitute for the unavailable local Node 24 workstation run. This is an explicit exception to the preferred local-checkout procedure for this PR; it does **not** mean local commands were executed.
+
+**Environment comparison**
+- SAGA declares Node `24.x` in `package.json`; the Vercel production project is configured for `24.x`.
+- The successful GitHub Actions runners reported Node `v24.22.3`.
+- The current assistant execution container reports Node `v22.16.0` and has no checked-out repository, so it cannot faithfully execute the Node 24 local procedure.
+- No application runtime or dependency requirement was changed to accommodate the assistant container.
+
+**Accepted CI evidence on implementation commit `11a85315a01968f9b20e69f9283654b3a3c0a6c1`**
+- Learning workspace regression — run `49469883845`: `npm ci`, Prisma validation, TypeScript type-check, configured lint and `npx next build` all completed successfully.
+- Google Chat integration validation — run `49469883972`: `npm ci`, Prisma validation, OAuth/Drive contract tests, `npm run build` (configured application tests, lint, Next.js production build and attachment tests) completed successfully.
+- SAGA class messenger validation — run `49469884154`: install, Prisma validation, class/messenger regression, TypeScript, and affected-file lint completed successfully.
+- Dependency security — run `49469883970`: completed successfully.
+- Secret scan — run `49469883872`: completed successfully.
+- CI used isolated PostgreSQL 16 service containers where required; no production Neon URL was used.
+- The five workflows all reported `completed / success` on the implementation commit. There were no PR review threads at the time of verification.
+
+**Scope and release-safety decision**
+- The implementation source commit remains `11a85315a01968f9b20e69f9283654b3a3c0a6c1`; this verification record is documentation-only and does not alter application source, package metadata, lockfile, Prisma schema, or build scripts.
+- The CI substitution is accepted for PR #284 review. Do not describe it as a local build.
+- No Vercel Preview deployment, production deployment, merge, Neon query/branch/migration, environment change, Drive ACL change, OAuth scope change, file deletion, or production audit run is authorized by this decision.
+- Production remains on the previously verified `0.54.0-beta.2` deployment until a separate explicit production-release approval.
+- After the verification-record commit, inspect the final PR head and all applicable check results. Keep the merge/deployment gate separate from review readiness.
+
+**Following handoff:** PR #284 may move to normal review once its verification record is synchronized. If review identifies code changes, rerun the applicable CI workflows on the new code head before approval. A production release still requires owner approval and the established single-production-deployment process.
+
+---
+
 ## 2026-12-15 — Drive audit failure classification and scan-state accuracy (PRE-WORK / POST-WORK)
 
 **Branch:** `fix/fcu-drive-audit-status-20261215`  
