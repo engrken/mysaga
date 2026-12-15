@@ -30,14 +30,17 @@ export default function StudentGoogleIdentityLink() {
   const [notice, setNotice] = useState("");
 
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    if (params.get("googleIdentityLink") === "success") {
-      setNotice("Your verified Google identity is now linked to this SAGA account. No Drive permissions were changed.");
-    }
-    const errorCode = params.get("googleIdentityError");
-    if (errorCode) setError(ERROR_MESSAGES[errorCode] || ERROR_MESSAGES.failed);
-
     let active = true;
+    const feedbackTimer = window.setTimeout(() => {
+      if (!active) return;
+      const params = new URLSearchParams(window.location.search);
+      if (params.get("googleIdentityLink") === "success") {
+        setNotice("Your verified Google identity is now linked to this SAGA account. No Drive permissions were changed.");
+      }
+      const errorCode = params.get("googleIdentityError");
+      if (errorCode) setError(ERROR_MESSAGES[errorCode] || ERROR_MESSAGES.failed);
+    }, 0);
+
     fetch("/api/student/google-identity", { cache: "no-store" })
       .then(async response => {
         const data = await response.json().catch(() => null);
@@ -51,7 +54,10 @@ export default function StudentGoogleIdentityLink() {
         if (active) setLoading(false);
       });
 
-    return () => { active = false; };
+    return () => {
+      active = false;
+      window.clearTimeout(feedbackTimer);
+    };
   }, []);
 
   return (
@@ -81,14 +87,14 @@ export default function StudentGoogleIdentityLink() {
           {!status?.canLink && (
             <p className="small text-warning mb-2">Verify your SAGA sign-in email before linking a Google account.</p>
           )}
-          <a
+          <button
+            type="button"
             className="btn btn-outline-primary btn-sm"
-            href="/api/student/google-identity/connect"
-            aria-disabled={!status?.canLink}
-            onClick={event => { if (!status?.canLink) event.preventDefault(); }}
+            disabled={!status?.canLink}
+            onClick={() => window.location.assign("/api/student/google-identity/connect")}
           >
             Link my Google account
-          </a>
+          </button>
           <p className="form-text mt-2 mb-0">
             This verifies identity only. It does not connect Google Drive, request Drive or Chat permissions, or grant access to class files. Your teacher or school administrator must separately authorize any class-material access.
           </p>
