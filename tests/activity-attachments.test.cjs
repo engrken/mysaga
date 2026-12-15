@@ -148,6 +148,16 @@ test("external class materials clearly identify provider-managed link access", (
   assert.match(studentApi, /file\.storageProvider === "CLOUDFLARE_R2"[\s\S]*?: file\.fileUrl \?\? ""/);
 });
 
+test("student activity instructions explain links hosted outside SAGA", () => {
+  const page = read("src/components/ClassActivities.tsx");
+  const helper = read("src/lib/drive-link.ts");
+  assert.match(page, /containsExternalStorageLink\(active\.instructions\)/);
+  assert.match(page, /containsExternalStorageLink\(legacyPreview\.instructions\)/);
+  assert.match(page, /The provider controls access/);
+  assert.match(helper, /validExternalStorageLink\(href\)/);
+  assert.doesNotMatch(helper, /fetch\(|googleapis|drive\.permissions/);
+});
+
 test("schema migration adds separate student Drive credentials and class-material attachments", () => {
   const schema = read("prisma/schema.prisma");
   const migration = read("prisma/migrations/20261130000200_google_drive_student_and_activity_attachments/migration.sql");
