@@ -1,4 +1,5 @@
-import { gradeQuizAnswers, QuizAnswer, QuizQuestion } from "@/lib/class-activities";
+import { gradeQuizAnswers } from "./class-activities.ts";
+import type { QuizAnswer, QuizQuestion } from "./class-activities.ts";
 
 type Attempt = {
   enrollmentId: string; answers: unknown; points: number | null; manualGrades: unknown; gradedAt: Date | null;
@@ -17,22 +18,51 @@ export function buildQuizStatistics(title: string, questions: QuizQuestion[], at
   }).filter((value): value is number => value !== null);
 
   const questionStats = questions.map(question => {
-    const marks: number[] = []; const totals: number[] = [];
+    const marks: number[] = [];
+    const completedMarks: number[] = [];
+    const completedTotals: number[] = [];
     for (const attempt of attempts) {
       const answers = (attempt.answers ?? {}) as Record<string, QuizAnswer>;
       const manual = (attempt.manualGrades ?? {}) as Record<string, number>;
       const mark = question.type === "ESSAY" ? manual[question.id] : gradeQuizAnswers([question], answers).points;
       if (mark === undefined) continue;
-      marks.push(mark); totals.push(attempt.points ?? 0);
+      marks.push(mark);
+
+      // A submitted attempt can have an automatic subtotal while written answers
+      // are still awaiting review. Only pair item marks with a completed total.
+      if (attempt.gradedAt && attempt.points !== null) {
+        completedMarks.push(mark);
+        completedTotals.push(attempt.points);
+      }
     }
+
     const mean = marks.length ? marks.reduce((a, b) => a + b, 0) / marks.length : 0;
     const variance = marks.length ? marks.reduce((sum, value) => sum + (value - mean) ** 2, 0) / marks.length : 0;
-    const totalMean = totals.length ? totals.reduce((a, b) => a + b, 0) / totals.length : 0;
-    const covariance = marks.length ? marks.reduce((sum, value, i) => sum + (value - mean) * (totals[i] - totalMean), 0) / marks.length : 0;
-    const totalVariance = totals.length ? totals.reduce((sum, value) => sum + (value - totalMean) ** 2, 0) / totals.length : 0;
-    return { id: question.id, prompt: question.prompt, type: question.type, attempts: marks.length,
-      facilityIndex: marks.length ? mean / question.points * 100 : null, standardDeviation: Math.sqrt(variance),
-      discriminationIndex: variance && totalVariance ? covariance / Math.sqrt(variance * totalVariance) : null };
+    const completedMean = completedMarks.length
+      ? completedMarks.reduce((a, b) => a + b, 0) / completedMarks.length : 0;
+    const completedTotalMean = completedTotals.length
+      ? completedTotals.reduce((a, b) => a + b, 0) / completedTotals.length : 0;
+    const completedVariance = completedMarks.length
+      ? completedMarks.reduce((sum, value) => sum + (value - completedMean) ** 2, 0) / completedMarks.length : 0;
+    const completedTotalVariance = completedTotals.length
+      ? completedTotals.reduce((sum, value) => sum + (value - completedTotalMean) ** 2, 0) / completedTotals.length : 0;
+    const completedCovariance = completedMarks.length
+      ? completedMarks.reduce((sum, value, index) =>
+        sum + (value - completedMean) * (completedTotals[index] - completedTotalMean), 0) / completedMarks.length
+      : 0;
+
+    return {
+      id: question.id,
+      prompt: question.prompt,
+      type: question.type,
+      attempts: marks.length,
+      discriminationAttempts: completedMarks.length,
+      facilityIndex: marks.length ? mean / question.points * 100 : null,
+      standardDeviation: Math.sqrt(variance),
+      discriminationIndex: completedMarks.length > 1 && completedVariance && completedTotalVariance
+        ? completedCovariance / Math.sqrt(completedVariance * completedTotalVariance)
+        : null
+    };
   });
   const distribution = [0, 20, 40, 60, 80].map((lower, index) => {
     const upper = index === 4 ? 100 : lower + 20;
