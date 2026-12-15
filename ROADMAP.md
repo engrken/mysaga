@@ -61,6 +61,7 @@ The codebase already contains a substantial academic portal. The roadmap should 
 | #292 — External attachment clarity and preview regression | Open draft; unmerged | Cycle 3 attachment-viewer clarification; not a Production release. |
 | #293 — Scheduled class-material availability gate | Open draft; source/test CI passed | Student feed attachments and SAGA-managed Drive grant queries honor `availableAt`; account-level acceptance remains deferred. |
 | #294 — Assignment submission close-race protection | Open draft; source/test CI passed | Final submission transaction rechecks live assignment, enrollment and class grade state under the shared lock. |
+| #295 — Pending-review gate for grade finalization | Draft implementation; CI pending | Block official grade submission while non-practice assignment or quiz work still awaits teacher review; serialize legacy quiz completion with the class lock. |
 | #267 — Tiptap dependency alignment | Closed without merging | Do not treat as an open release blocker. Recheck current package/lockfile alignment only if dependency drift or a reproducible issue is observed. |
 | #224 — Live Quiz engine | Open draft; unmerged | Keep disabled and out of the routine release path. Apply the explicit production-readiness gate in Cycle 6. |
 | #160 — Cognix database health reporting | Open draft; unmerged | Keep parked; it is opt-in and does not replace SAGA-native operational monitoring. |
@@ -240,6 +241,17 @@ Make Google the preferred identity and onboarding path for students joining clas
 - All four applicable GitHub Actions passed on source/test head `a1e2d539ba9d6755ccecb11bff8f6d5b8833cea3`: [Learning Workspace regression](https://github.com/engrken/mysaga/actions/runs/49579280363), [Google Chat integration validation](https://github.com/engrken/mysaga/actions/runs/49579280339), [Dependency security](https://github.com/engrken/mysaga/actions/runs/49579280335), and [Secret scan](https://github.com/engrken/mysaga/actions/runs/49579280493).
 - This does not change upload limits, attachment providers, rubric scoring, grade calculations, Drive scopes/permissions or external storage behavior. No schema/migration, Neon operation, Vercel environment or production change is included.
 - PR #294 is stacked on PR #293's scheduled-access branch so the two Cycle 3 fixes can be reviewed and merged in order. Real account-level acceptance remains deferred until classes resume after 3 January 2027.
+
+**Implementation checkpoint — Phase 1d: pending-review gate for official grade finalization (15 December 2026; stacked review branch)**
+
+- The official `submitGrades` path already required valid grade allocations, completed score/status cells and no open graded activities, but it could still submit the class grade record after a teacher closed an activity with submitted work that had not been graded. Once submitted, the grade-state lock prevents the remaining manual grading path from completing.
+- Under the existing `Subject` row lock, count pending non-practice review work from all three supported activity sources: assignment `ActivitySubmission` rows with `gradedAt = null` and `offline = false`; submitted legacy `QuizAttempt` rows with `gradedAt = null`; and newer `LmsQuizAttempt` rows in `NEEDS_MANUAL_GRADING`.
+- If any pending review remains, reject official grade submission with HTTP 409 and the pending count. Teacher-recorded offline grades are excluded because they are already graded; practice activities are excluded because they do not contribute to the official class grade record.
+- The legacy Class Activities quiz `submit-quiz` write previously committed outside the class lock. Move its final attempt revalidation, submitted-at update and automatic score synchronization into a transaction that shares the same `Subject` lock as teacher close and grade finalization. Recheck activity OPEN/publication/opening/deadline state, enrollment, attempt still unsubmitted, time limit and grade status before writing. This prevents an already-loaded quiz screen from creating a pending manual-review item after grade finalization.
+- Automatic quiz scores now synchronize inside that transaction; written responses remain `gradedAt = null` until the teacher reviews them, and therefore block finalization.
+- Add regression tests for all three pending-review sources and for the legacy quiz final-submit lock/order. These tests are part of the existing `test:grades` command, which is already included in the regular `test` and `build` scripts.
+- No change to grade formulas, grade-band conversion, rubric scoring, exports or notification rules. No schema/migration, Neon operation, Drive ACL/OAuth, external provider, or Production deployment is included.
+- PR #295 is stacked after PR #294 (which itself carries PR #293). Merge #293, then #294, then review/merge #295 against the updated `main`; rerun final-head CI after any retargeting or conflict resolution.
 
 **Exit criteria**
 - Acceptance tests pass with teacher and student test accounts in separate school tenants.
