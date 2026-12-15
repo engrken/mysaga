@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 type IdentityStatus = {
   linked: boolean;
@@ -15,6 +15,12 @@ type Props = {
 export default function StudentGoogleIdentityNotice({ studentId, schoolSlug }: Props) {
   const [visible, setVisible] = useState(false);
   const [canLink, setCanLink] = useState(false);
+  const [mounted, setMounted] = useState(false);
+  const dismissButtonRef = useRef<HTMLButtonElement | null>(null);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => setMounted(true), []);
 
   useEffect(() => {
     let active = true;
@@ -46,28 +52,70 @@ export default function StudentGoogleIdentityNotice({ studentId, schoolSlug }: P
     };
   }, [studentId]);
 
-  function remindLater() {
+  const remindLater = useCallback(() => {
     try {
       window.sessionStorage.setItem("saga:google-identity-notice:dismissed:" + studentId, "1");
     } catch {
       // The notice still closes for the current mounted portal session.
     }
     setVisible(false);
-  }
+  }, [studentId]);
 
-  if (!visible) return null;
+  useEffect(() => {
+    if (!visible || !mounted) return;
+
+    const previousOverflow = document.body.style.overflow;
+    previousFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    document.body.style.overflow = "hidden";
+    dismissButtonRef.current?.focus();
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        remindLater();
+        return;
+      }
+      if (event.key !== "Tab") return;
+
+      const focusable = dialogRef.current?.querySelectorAll<HTMLElement>(
+        'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+      );
+      if (!focusable?.length) return;
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    }
+
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("keydown", handleKeyDown);
+      document.body.style.overflow = previousOverflow;
+      previousFocusRef.current?.focus();
+    };
+  }, [visible, mounted, remindLater]);
+
+  if (!visible || !mounted) return null;
 
   return (
     <div
       className="modal show d-block"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="student-google-identity-notice-title"
-      aria-describedby="student-google-identity-notice-description"
+      role="presentation"
       style={{ backgroundColor: "rgba(10, 20, 38, 0.68)", zIndex: 1200 }}
     >
-      <div className="modal-dialog modal-dialog-centered modal-dialog-scrollable">
-        <div className="modal-content border-0 shadow-lg">
+      <div className="modal-dialog modal-dialog-centered modal-dialog-scrollable" ref={dialogRef}>
+        <section
+          className="modal-content border-0 shadow-lg"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="student-google-identity-notice-title"
+          aria-describedby="student-google-identity-notice-description"
+        >
           <div className="modal-header">
             <div>
               <span className="badge text-bg-primary mb-2">Account security</span>
@@ -91,7 +139,12 @@ export default function StudentGoogleIdentityNotice({ studentId, schoolSlug }: P
             )}
           </div>
           <div className="modal-footer">
-            <button type="button" className="btn btn-outline-secondary" onClick={remindLater}>
+            <button
+              ref={dismissButtonRef}
+              type="button"
+              className="btn btn-outline-secondary"
+              onClick={remindLater}
+            >
               Remind me later
             </button>
             {canLink ? (
@@ -106,7 +159,7 @@ export default function StudentGoogleIdentityNotice({ studentId, schoolSlug }: P
               </a>
             )}
           </div>
-        </div>
+        </section>
       </div>
     </div>
   );
