@@ -306,7 +306,7 @@ export async function POST(request: Request) {
       }
       return { attempt: updated, manualGrading: grade.manualGradingRequired };
     });
-    if ("failure" in submitted) return error(submitted.failure, submitted.status ?? 409);
+    if ("failure" in submitted) return error(submitted.failure ?? "Quiz submission could not be completed.", submitted.status ?? 409);
     return reply({
       ok: true,
       attemptId: submitted.attempt.id,
