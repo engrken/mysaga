@@ -519,3 +519,39 @@ test("student grade details can display effective course weights through nested 
  assert.equal(weights.get("finals"),18);assert.equal(weights.get("quizzes"),15);
  assert.equal(weights.get("activities"),9);assert.equal(weights.get("attendance"),6);assert.equal(weights.get("lab-work"),40);
 });
+
+
+test("official grade submission waits for all non-practice assignment and quiz work to be reviewed", () => {
+  const route = fs.readFileSync(
+    path.join(__dirname, "../src/app/api/teacher/subjects/[subjectId]/route.ts"),
+    "utf8"
+  );
+  const start = route.indexOf('if ("submitGrades" in input)');
+  const end = route.indexOf('if ("verifyGrades" in input)', start);
+  assert.ok(start >= 0 && end > start);
+  const submit = route.slice(start, end);
+  const transactionStart = submit.indexOf("const submitted = await prisma.$transaction");
+  const transactionEnd = submit.indexOf("if (!submitted.ok)", transactionStart);
+  assert.ok(transactionStart >= 0 && transactionEnd > transactionStart);
+  const transaction = submit.slice(transactionStart, transactionEnd);
+
+  const subjectLock = transaction.indexOf('FOR UPDATE');
+  const assignmentCount = transaction.indexOf("tx.activitySubmission.count");
+  const legacyQuizCount = transaction.indexOf("tx.quizAttempt.count");
+  const lmsQuizCount = transaction.indexOf("tx.lmsQuizAttempt.count");
+  const pendingGuard = transaction.indexOf("if (pendingReviewCount)");
+  const gradeSubmit = transaction.indexOf("tx.subject.updateMany");
+
+  assert.ok(subjectLock >= 0);
+  for (const position of [assignmentCount, legacyQuizCount, lmsQuizCount, pendingGuard, gradeSubmit]) {
+    assert.ok(position > subjectLock);
+  }
+  assert.ok(assignmentCount < pendingGuard && legacyQuizCount < pendingGuard && lmsQuizCount < pendingGuard);
+  assert.ok(pendingGuard < gradeSubmit);
+
+  assert.match(transaction, /gradedAt: null,[\s\S]*?offline: false,[\s\S]*?activity: \{ subjectId, kind: "ASSIGNMENT", practice: false \}/);
+  assert.match(transaction, /submittedAt: \{ not: null \},[\s\S]*?gradedAt: null,[\s\S]*?activity: \{ subjectId, kind: "QUIZ", practice: false \}/);
+  assert.match(transaction, /status: "NEEDS_MANUAL_GRADING",[\s\S]*?quiz: \{ activity: \{ practice: false, module: \{ classId: subjectId \} \} \}/);
+  assert.match(submit, /pendingReviewCount: submitted\.pendingReviewCount/);
+  assert.match(submit, /Complete grading before submitting the class grade record/);
+});
