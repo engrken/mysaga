@@ -1,3 +1,27 @@
+## 2026-12-15 — Cycle 1 Phase 6b: Unlinked student Google identity reminder (DEVELOPMENT ONLY)
+
+**PR:** [#289 — Student Google identity self-link and reminder](https://github.com/engrken/mysaga/pull/289) — open, unmerged; extended existing identity-link work.
+**Branch:** `feature/student-google-identity-link-20261215`
+**Base production commit:** `ebc2b9d5fa5606fd7ffc10c936533c3958dab0e0`.
+**Purpose:** Prompt all regular signed-in students without a verified same-school Google identity to complete the student-controlled identity-only flow.
+
+### Delivered
+- Added a student-only reminder component to the portal shell. It checks the authenticated `/api/student/google-identity` status endpoint and shows only when the identity is not linked.
+- Teachers, demo accounts, linked students and users for whom the status endpoint fails are not shown the popup.
+- The popup explains why the Google identity is requested, provides **Link Google account** and **Remind me later**, and falls back to the profile page when linking cannot yet be started.
+- **Remind me later** uses a student-specific `sessionStorage` key, suppressing the popup for the current browser tab session only. It can appear again in a later session while the student remains unlinked. Successful identity linking makes subsequent status checks suppress the popup.
+- Added Escape dismissal, keyboard focus trapping, focus restoration and background scroll locking. The modal does not block the portal if identity status cannot be fetched.
+- The link action uses the existing identity-only connect endpoint and only `openid email profile`. The popup explicitly states that it does not connect Google Drive or grant class-file permissions.
+- Added a regression test for student-only visibility, linked-status suppression, session dismissal and scope separation. Updated the rollout runbook, Google sign-in guide and roadmap.
+
+### Release and operational boundary
+- Popup plus self-link are bundled in PR #289 so students are not prompted to use a link flow that is absent from production.
+- CI must pass on the final documentation-inclusive PR head before merging. This entry does not claim production deployment.
+- No Google Drive ACL, sharing permission, OAuth scope, Prisma schema/migration, Neon branch/data, Vercel environment or production record was changed during implementation.
+- Do not run the legacy Drive audit again just to validate this popup. Student identity status is read through the existing private status endpoint; real student acceptance and the restricted-access grant pilot remain deferred until students are available after 3 January 2027.
+
+---
+
 ## 2026-12-15 — FCU browser Drive audit baseline and legacy resource disposition (READ-ONLY; NO ACL CHANGES)
 
 **Production audited:** SAGA `main` / FCU tenant `school_fcu`.
