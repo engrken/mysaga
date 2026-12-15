@@ -11,6 +11,7 @@ import { syncGoogleChatEnrollment } from "@/lib/google-chat";
 const joinSchema = z.object({
   classInviteCode: z.string().trim().min(12).max(32),
   email: z.string().trim().email().max(200),
+  studentNumber: z.string().trim().max(40).optional(),
   ...emailVerificationFields
 });
 
@@ -117,6 +118,9 @@ export async function POST(request: Request) {
       email: normalizedEmail,
       schoolId: subject.schoolId
     });
+    if (parsed.data.studentNumber?.trim()) {
+      query.set("studentNumber", parsed.data.studentNumber.trim().toUpperCase());
+    }
     return NextResponse.json({
       next: "register",
       registrationUrl: "/register?" + query.toString(),

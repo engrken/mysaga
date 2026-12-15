@@ -54,10 +54,12 @@ export default async function TermsOfServicePage({ searchParams }: { searchParam
         </p>
         <p>
           Google Sign-In is an optional sign-in method for an existing, verified SAGA
-          account. It matches the Google identity to the selected school and does not
-          create a SAGA account by itself. Google Sign-In does not grant Google Chat
-          or Google Drive access; those are separate optional connections with
-          separate authorization and token records.
+          account. SAGA links the stable Google subject to that account within the
+          selected school after checking the verified email on first link. Later
+          sign-ins use that stable subject even if the Google email changes. Google
+          Sign-In does not create a SAGA account or grant Google Chat or Google Drive
+          access; those are separate optional connections with separate authorization
+          and token records.
         </p>
         <p>
           You are responsible for activity performed through your account. Keep
@@ -238,14 +240,14 @@ export default async function TermsOfServicePage({ searchParams }: { searchParam
           assignment materials.
         </p>
         <p>
-          For files uploaded through the Google Drive workflow, SAGA creates or
-          adjusts an <strong>Anyone with the link · Viewer</strong> permission so the
-          intended recipient can open the file. Anyone who obtains the URL may be
-          able to view or download it without signing in; access is not limited to
-          enrolled users or class members. A school or Google Workspace administrator
-          may block this permission. Do not use this workflow for confidential or
-          restricted materials unless you have authority to share them this way.
-        </p>
+          For new Google Drive uploads, SAGA grants direct
+          <strong>user · reader</strong> permissions only to verified Google accounts
+          authorized for the class material or assignment submission. Recipients must
+          sign in with the exact Google account that received access. SAGA does not
+          create public anyone permissions for new uploads. Some historical files may
+          still have legacy <strong>Anyone with the link · Viewer</strong> permissions
+          until their individual migration is complete; such links may be accessible
+          to anyone who obtains them.</p>
         <p>
           The <code>drive.file</code> permission is used for files created or opened
           through the SAGA Drive integration; it is not a general grant to browse
@@ -385,7 +387,9 @@ export default async function TermsOfServicePage({ searchParams }: { searchParam
           school’s purposes, policy, and legal obligations. Closing an account,
           unlinking an integration, or removing an attachment from a SAGA page does
           not necessarily delete school records, historical audit entries, backups,
-          external Drive files, public-link permissions, or provider-held copies.
+          external Drive files, Google Drive permissions, or provider-held copies.
+          Legacy public Drive links may remain until their individual migration is
+          completed.
           Requests about school-controlled records should be directed to the school
           administrator or its designated privacy contact. A school-authorized
           deletion will be handled for eligible SAGA data under the applicable

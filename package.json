@@ -1,6 +1,6 @@
 {
   "name": "fcu-student-portal",
-  "version": "0.54.0-beta.3",
+  "version": "0.55.0-beta.1",
   "private": true,
   "type": "module",
   "engines": {
@@ -39,7 +39,7 @@
     "test:student-portal": "node --test tests/student-spatial-portal.test.cjs tests/student-dashboard-2.test.cjs",
     "test:feedback-dialog": "node --test tests/feedback-dialog.test.cjs",
     "test:google-chat": "node --test tests/google-chat-review.test.cjs tests/google-chat-messages.test.cjs",
-    "test:google-drive": "node --test tests/google-drive-review.test.cjs tests/google-drive-audit-runner.test.mjs",
+    "test:google-drive": "node --test tests/google-drive-review.test.cjs tests/google-drive-audit.test.cjs tests/google-drive-audit-runner.test.mjs",
     "test:activity-attachments": "node --test tests/activity-attachments.test.cjs && node --experimental-strip-types --test tests/external-storage-links.test.mjs",
     "test:google-signin": "node --test tests/google-sign-in.test.mjs",
     "test:grade-verification-email": "node --test tests/grade-verification-email.test.cjs",
@@ -47,7 +47,8 @@
     "test:ui-layout": "node --test tests/saga-ui-layout.test.cjs",
     "test:student-submissions": "node --experimental-strip-types --test tests/student-submissions.test.mjs tests/activity-badges.test.mjs",
     "test:live-quiz-teaser": "node --test tests/live-quiz-teaser.test.cjs",
-    "audit:google-drive:readonly": "node --experimental-strip-types scripts/audit-google-drive-permissions.mjs"
+    "audit:google-drive:readonly": "node --experimental-strip-types scripts/audit-google-drive-permissions.mjs",
+    "audit:google-drive:legacy-readonly": "node --experimental-strip-types scripts/audit-google-drive-access.mjs"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.1",

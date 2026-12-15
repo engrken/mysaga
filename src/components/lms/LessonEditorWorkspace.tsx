@@ -466,7 +466,7 @@ export function LessonAttachmentUploader({
                     storageProvider: "EXTERNAL_LINK"
                   } : item))} />
             {file.driveFileId && <small className="text-success d-block mt-1">
-              Automatically shared in Google Drive as “Anyone with the link · Viewer”. Replace the link above only when using another storage provider.
+              Google Drive access is restricted to the verified Google accounts enrolled in this class.
             </small>}
           </div>
           <button type="button" className="btn btn-sm btn-outline-danger"

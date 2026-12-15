@@ -26,6 +26,17 @@ function getServerSearch() {
 const GOOGLE_ERROR_MESSAGES: Record<string, string> = {
   "school-required": "Select your school before continuing with Google.",
   "school-inactive": "This school workspace is inactive or its subscription has expired. Contact your school administrator.",
+  "class-invitation-invalid": "This class invitation is invalid, expired, or no longer accepting students. Ask your teacher for a new code.",
+  "student-directory-required": "Your Student ID is not yet approved in the school's Student Directory. Use the registration form to request approval.",
+  "student-directory-mismatch": "Use the Google account with the exact email address listed in your school's Student Directory.",
+  "student-removed": "This student record was removed from the active school roster. Contact the school administrator.",
+  "student-account-conflict": "Your Student ID and email do not match one active student account. Contact your school administrator.",
+  "class-enrollment-failed": "Your Google identity was verified, but SAGA could not complete the class enrollment. Use the email fallback or contact your teacher.",
+  "terms-acknowledgement-required": "Read and acknowledge the Privacy Notice and Terms before continuing with Google.",
+  "identity-conflict": "This Google account is already linked to a different SAGA account at this school. Contact your school administrator.",
+  "identity-already-linked": "This SAGA account is already linked to a different Google account. Use the linked account or contact your school administrator.",
+  "email-not-verified": "Verify your existing SAGA account email before linking Google, or use the email verification fallback.",
+  "account-disabled": "This student account is disabled or was removed from the active roster. Contact your school administrator.",
   "throttled": "Too many Google sign-in attempts. Please wait and try again.",
   "not-configured": "Google Sign-In is not configured yet. Use your regular SAGA sign-in or contact the portal administrator.",
   "cancelled": "Google sign-in was cancelled. You can try again or use your regular SAGA sign-in.",
@@ -33,7 +44,6 @@ const GOOGLE_ERROR_MESSAGES: Record<string, string> = {
   "identity-unverified": "Google did not return a verified email address. Choose a verified Google account.",
   "token-exchange-failed": "Google could not complete sign-in. Please try again.",
   "account-not-found": "This Google email is not registered for the selected school. Use the email linked to your SAGA account.",
-  "email-not-verified": "Verify your SAGA account using its email code before signing in with Google.",
   "failed": "Google sign-in could not be completed. Please try again."
 };
 
@@ -52,6 +62,9 @@ export default function LoginPage() {
   const [emailChangedDismissed, setEmailChangedDismissed] = useState(false);
   const [joinCode, setJoinCode] = useState("");
   const [joinEmail, setJoinEmail] = useState("");
+  const [joinStudentId, setJoinStudentId] = useState("");
+  const [joinPrivacyAcknowledged, setJoinPrivacyAcknowledged] = useState(false);
+  const [joinTermsAcknowledged, setJoinTermsAcknowledged] = useState(false);
   const [joinChallengeId, setJoinChallengeId] = useState("");
   const [joinClassLabel, setJoinClassLabel] = useState("");
   const [joinError, setJoinError] = useState("");
@@ -73,6 +86,55 @@ export default function LoginPage() {
     setGoogleErrorOverride("");
   }
 
+  async function continueWithGoogleClassInvitation() {
+    setJoinError("");
+    if (joinCode.trim().length < 12 || !joinStudentId.trim()) {
+      setJoinError("Enter your class invitation code and registered Student ID first.");
+      return;
+    }
+    if (!joinPrivacyAcknowledged || !joinTermsAcknowledged) {
+      setJoinError("Read and acknowledge the Privacy Notice and Terms before continuing with Google.");
+      return;
+    }
+    setJoinBusy(true);
+    try {
+      const response = await fetch("/api/auth/google/class-invitation", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        cache: "no-store",
+        body: JSON.stringify({
+          code: joinCode.trim(),
+          studentNumber: joinStudentId.trim(),
+          privacyAcknowledged: true,
+          termsAcknowledged: true
+        })
+      });
+      const data = await response.json().catch(() => null);
+      if (!response.ok) {
+        setJoinError(data?.error || "SAGA could not verify this class invitation.");
+        return;
+      }
+      if (typeof data?.registrationUrl === "string" && data.registrationUrl.startsWith("/register?")) {
+        router.push(data.registrationUrl);
+        return;
+      }
+      if (typeof data?.authorizationUrl === "string") {
+        const authorizationUrl = new URL(data.authorizationUrl);
+        if (authorizationUrl.origin !== "https://accounts.google.com") {
+          setJoinError("SAGA returned an invalid Google sign-in destination.");
+          return;
+        }
+        window.location.assign(authorizationUrl.toString());
+        return;
+      }
+      setJoinError("SAGA could not start Google sign-in. Use the email fallback instead.");
+    } catch {
+      setJoinError("Unable to reach SAGA. Check your connection and try again.");
+    } finally {
+      setJoinBusy(false);
+    }
+  }
+
   async function submitClassInvitation(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setJoinBusy(true);
@@ -86,6 +148,7 @@ export default function LoginPage() {
         body: JSON.stringify({
           classInviteCode: joinCode.trim(),
           email: joinEmail.trim(),
+          studentNumber: joinStudentId.trim() || undefined,
           challengeId: joinChallengeId || undefined,
           code: joinChallengeId ? form.get("joinVerificationCode") : undefined
         })
@@ -204,7 +267,37 @@ export default function LoginPage() {
                 minLength={12}
                 maxLength={32}
               />
+              <label className="form-label" htmlFor="joinStudentId">Registered Student ID</label>
+              <input
+                className="form-control mb-3"
+                id="joinStudentId"
+                name="joinStudentId"
+                type="text"
+                autoComplete="username"
+                placeholder="Enter your Student ID"
+                value={joinStudentId}
+                onChange={event => {
+                  setJoinStudentId(event.target.value);
+                  setJoinError("");
+                }}
+                maxLength={40}
+              />
+              <div className="form-check mb-2">
+                <input className="form-check-input" type="checkbox" id="joinPrivacyAcknowledged"
+                  checked={joinPrivacyAcknowledged} onChange={event => setJoinPrivacyAcknowledged(event.target.checked)} />
+                <label className="form-check-label small" htmlFor="joinPrivacyAcknowledged">
+                  I have read the <Link href="/privacy" target="_blank" rel="noreferrer">Privacy Notice</Link>.
+                </label>
+              </div>
+              <div className="form-check mb-3">
+                <input className="form-check-input" type="checkbox" id="joinTermsAcknowledged"
+                  checked={joinTermsAcknowledged} onChange={event => setJoinTermsAcknowledged(event.target.checked)} />
+                <label className="form-check-label small" htmlFor="joinTermsAcknowledged">
+                  I agree to the <Link href="/terms" target="_blank" rel="noreferrer">Terms of Service</Link>.
+                </label>
+              </div>
               <label className="form-label" htmlFor="joinEmail">Email address for this class</label>
+              <p className="form-text">Used by the email-verification fallback. Google sign-in uses the verified address returned by Google.</p>
               <input
                 className="form-control mb-3"
                 id="joinEmail"
@@ -258,13 +351,25 @@ export default function LoginPage() {
               {joinError && <div className="alert alert-danger py-2 small" role="alert">{joinError}</div>}
               </div>
               <button
+                type="button"
+                className="btn btn-primary w-100 auth-join-submit mb-2"
+                disabled={joinBusy || joinCode.trim().length < 12 || !joinStudentId.trim() || !joinPrivacyAcknowledged || !joinTermsAcknowledged}
+                aria-busy={joinBusy}
+                onClick={continueWithGoogleClassInvitation}
+              >
+                {joinBusy && <span className="auth-spinner" aria-hidden="true" />}
+                {joinBusy ? "Redirecting to Google…" : "Continue with Google"}
+              </button>
+              <p className="form-text text-center mb-3">Google verifies your school email. New accounts are created only after Student Directory and class-invitation checks pass.</p>
+              <div className="small text-center text-muted mb-2">OR USE EMAIL VERIFICATION</div>
+              <button
                 type="submit"
                 className="btn btn-outline-primary w-100 auth-join-submit"
                 disabled={joinBusy || joinCode.trim().length < 12 || joinEmail.trim().length < 5}
                 aria-busy={joinBusy}
               >
                 {joinBusy && <span className="auth-spinner" aria-hidden="true" />}
-                {joinBusy ? "Checking invitation…" : joinChallengeId ? "Verify and join class" : "Continue"}
+                {joinBusy ? "Checking invitation…" : joinChallengeId ? "Verify and join class" : "Continue with email"}
               </button>
             </form>
           </div>

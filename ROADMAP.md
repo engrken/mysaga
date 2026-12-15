@@ -92,6 +92,9 @@ Estimates below are relative development cycles, not fixed calendar promises. A 
 
 ### Cycle 1 — Google Drive security and legacy attachment migration
 
+
+**Implementation checkpoint — restricted Drive access (15 December 2026):** the current `main` branch still contains automatic `Anyone with the link · Viewer` creation. Draft PR #278 contains a reviewed replacement based on stable Google identities, tenant/class-scoped direct reader grants, a permission lifecycle ledger, lifecycle cleanup and a read-only legacy audit. Its original implementation passed five GitHub Actions workflows, but it predates the latest five mainline commits and has not been merged. The rebase must preserve the current FCU browser audit and merge all regression suites before this milestone is considered code-complete. No migration or ACL operation is authorized by this checkpoint.
+
 **Priority:** P0 / highest product risk  
 **Target effort:** 2–3 cycles
 
