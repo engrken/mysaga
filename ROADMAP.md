@@ -62,7 +62,8 @@ The codebase already contains a substantial academic portal. The roadmap should 
 | #293 — Scheduled class-material availability gate | Open draft; source/test CI passed | Student feed attachments and SAGA-managed Drive grant queries honor `availableAt`; account-level acceptance remains deferred. |
 | #294 — Assignment submission close-race protection | Open draft; source/test CI passed | Final submission transaction rechecks live assignment, enrollment and class grade state under the shared lock. |
 | #295 — Pending-review gate for grade finalization | Open draft; source/test CI passed | Grade finalization now waits for all non-practice assignment and quiz reviews; legacy quiz submit shares the class lock. |
-| #296 — Grade notification preference switch | Open draft; all five CI workflows passed on implementation/docs head | Teacher can choose automatic email or manual recipient selection when verifying official grades. |
+| #296 — Grade notification preference switch | Open draft; all five CI workflows passed on final head `c99ecc6` | Teacher can choose automatic email or manual recipient selection when verifying official grades. |
+| #297 — Quiz analytics manual-grading reconciliation | Open draft; implementation/test added, final-head CI pending | Discrimination metrics now pair item responses only with fully graded quiz totals; pending manual-review subtotals are excluded. |
 | #267 — Tiptap dependency alignment | Closed without merging | Do not treat as an open release blocker. Recheck current package/lockfile alignment only if dependency drift or a reproducible issue is observed. |
 | #224 — Live Quiz engine | Open draft; unmerged | Keep disabled and out of the routine release path. Apply the explicit production-readiness gate in Cycle 6. |
 | #160 — Cognix database health reporting | Open draft; unmerged | Keep parked; it is opt-in and does not replace SAGA-native operational monitoring. |
@@ -265,7 +266,19 @@ Make Google the preferred identity and onboarding path for students joining clas
 - PR #296 is stacked after PR #295. Release order remains #293 → #294 → #295 → #296; rebase/retarget dependent branches and rerun final-head CI after each predecessor lands.
 - No email was sent during development. No schema/migration, Neon, Drive ACL/OAuth, SMTP configuration, Vercel Preview or Production operation is included. Teacher/student acceptance remains deferred until classes resume after 3 January 2027.
 - All five GitHub Actions workflows passed on implementation/documentation head `fa499721946b3bcfd088a297317df1df2ff27e27`: [Dependency security](https://github.com/engrken/mysaga/actions/runs/49587365035), [SAGA class messenger validation](https://github.com/engrken/mysaga/actions/runs/49587365116), [Google Chat integration validation](https://github.com/engrken/mysaga/actions/runs/49587365146), [Learning Workspace regression](https://github.com/engrken/mysaga/actions/runs/49587365147), and [Secret scan](https://github.com/engrken/mysaga/actions/runs/49587365126).
-- Learning Workspace and Google Chat validation completed Prisma/schema checks, relevant regression tests, TypeScript, and application build steps; the full Google Chat workflow also completed the full application test/build suite. The follow-up documentation-only status commit is subject to another final-head CI pass before merge.
+- Learning Workspace and Google Chat validation completed Prisma/schema checks, relevant regression tests, TypeScript, and application build steps; the full Google Chat workflow also completed the full application test/build suite. All five workflows also passed on the final PR head `c99ecc68baa13ae8b06dd3686e3795047a4f0c17` (see PR #296 checks).
+
+**Implementation checkpoint — Phase 1f: quiz question-analysis reconciliation with completed grading records (16 December 2026; stacked review branch)**
+
+- Audit of the teacher Class Activities statistics endpoint confirmed that submitted quiz attempts containing written responses can have `points` set to an automatic-only subtotal while `gradedAt` remains null. That subtotal is not the completed quiz total.
+- The existing question discrimination calculation paired every item response with `attempt.points ?? 0`, incorrectly treating a pending attempt's partial subtotal as a final total score. This could materially distort the item-total discrimination coefficient for quizzes containing manual-review questions.
+- Continue counting all submitted objective responses in the item facility index and response count. For discrimination only, include a response/total pair when the same attempt has both a non-null total and `gradedAt`; calculate covariance and both variances from that same completed sample.
+- Expose the number of fully graded attempts used by each discrimination coefficient in the teacher UI, so a null or small-sample coefficient is interpretable rather than appearing as an unexplained missing value.
+- Add a dedicated `tests/activity-statistics.test.mjs` suite for pending written-review subtotals, fully graded item-total correlation, per-student retake grading methods, distribution reconciliation and empty/insufficient samples. Wire it into the existing activity test script and lint set.
+- Preserve class-average and per-student grading-method logic, quiz scoring, auto/manual grading, submission state, student visibility and persisted records. No changes to grade formulas or official exports.
+- PR #297 is stacked after PR #296, which carries PRs #293–#295. Merge order is #293 → #294 → #295 → #296 → #297; retarget/reconcile downstream PRs and rerun final-head CI after each predecessor lands.
+- No schema/migration, Neon, Drive ACL/OAuth, external provider, email, Vercel Preview or Production operation is included. Teacher/student account-level acceptance remains deferred until classes resume after 3 January 2027.
+- Final documentation-inclusive PR-head CI verification is pending.
 
 **Exit criteria**
 - Acceptance tests pass with teacher and student test accounts in separate school tenants.
