@@ -59,7 +59,7 @@ type RawUnresolved = {
 function contentFingerprint(item: RawFileItem) {
   const metadata = item.metadata;
   const rawSize = metadata?.size;
-  const size = typeof rawSize === "string" && /^\\d+$/.test(rawSize) ? Number(rawSize) : null;
+  const size = typeof rawSize === "string" && /^\d+$/.test(rawSize) ? Number(rawSize) : null;
   const sha256 = typeof metadata?.sha256Checksum === "string" && /^[a-f0-9]{64}$/i.test(metadata.sha256Checksum)
     ? metadata.sha256Checksum.toLowerCase()
     : null;
@@ -95,7 +95,7 @@ export function serializeGoogleDriveAuditDetails(report: RawGoogleDriveAuditRepo
     const permissions = item.permissions || [];
     const firstReferenceName = references.find((reference) => reference.fileName)?.fileName;
     const rawSize = metadata?.size;
-    const parsedSize = typeof rawSize === "string" && /^\\d+$/.test(rawSize) ? Number(rawSize) : null;
+    const parsedSize = typeof rawSize === "string" && /^\d+$/.test(rawSize) ? Number(rawSize) : null;
     const fileSizeBytes = parsedSize !== null && Number.isSafeInteger(parsedSize) ? parsedSize : null;
     const fingerprint = fingerprintByItem.get(item) || null;
     const matchingFileCount = fingerprint ? fingerprintCounts.get(fingerprint.key) || 1 : null;
