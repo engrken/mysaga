@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { validExternalStorageLink } from "../src/lib/drive-link.ts";
+import { containsExternalStorageLink, validExternalStorageLink } from "../src/lib/drive-link.ts";
 import { sanitizeLessonHtml } from "../src/lib/class-activities.ts";
 
 test("Resource material links accept HTTPS URLs from supported storage providers", () => {
@@ -44,6 +44,21 @@ test("Resource material links reject insecure, credentialed, port-qualified, and
   }
 });
 
+
+test("activity instruction detector identifies only supported provider-managed links", () => {
+  assert.equal(
+    containsExternalStorageLink('<p><a href="https://drive.google.com/drive/folders/FOLDER_ID">Folder</a></p>'),
+    true
+  );
+  assert.equal(
+    containsExternalStorageLink('<p><a href="https://example.com/file.pdf">External site</a></p>'),
+    false
+  );
+  assert.equal(
+    containsExternalStorageLink('<p><a href="/api/activities/materials/download?attachmentId=123">SAGA file</a></p>'),
+    false
+  );
+});
 
 test("teacher-shared Google Drive folder links remain safe external links in activity instructions", () => {
   const folderUrl = "https://drive.google.com/drive/folders/FOLDER_ID?usp=sharing";
