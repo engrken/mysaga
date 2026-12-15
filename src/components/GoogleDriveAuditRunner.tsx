@@ -276,6 +276,10 @@ export default function GoogleDriveAuditRunner({ administratorName }: { administ
 
                   <div className="row g-2 mt-2">
                     <div className="col-12 col-md-6">
+                      <div className="small text-secondary">Drive reports shared</div>
+                      <div className="small fw-semibold">{file.shared ? "Yes" : "No / not reported"}</div>
+                    </div>
+                    <div className="col-12 col-md-6">
                       <div className="small text-secondary">SAGA owner role</div>
                       <div className="small fw-semibold">{file.owner.role}</div>
                     </div>
