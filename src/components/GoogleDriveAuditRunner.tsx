@@ -250,7 +250,8 @@ export default function GoogleDriveAuditRunner({ administratorName }: { administ
                   ["Drive files referenced", readiness.distinctDriveFiles],
                   ["Classes with file references", readiness.referencedClassCount],
                   ["Active enrollment rows", readiness.activeEnrollmentRows],
-                  ["Distinct active students", readiness.distinctActiveStudents],
+                  ["Active roster members", readiness.distinctActiveRosterMembers],
+                  ["Roster entries without SAGA accounts", readiness.rosterEntriesWithoutPortalAccount],
                   ["Verified Google identities", readiness.studentsWithVerifiedGoogleIdentity],
                   ["Missing verified identities", readiness.studentsMissingVerifiedGoogleIdentity]
                 ].map(([label, value]) => (
@@ -265,20 +266,21 @@ export default function GoogleDriveAuditRunner({ administratorName }: { administ
               <div className={`alert mt-3 mb-2 ${readiness.readyForRestrictedGrantProvisioning ? "alert-info" : "alert-warning"}`} role="status">
                 {readiness.status === "NO_FILE_REFERENCES" && "No FCU class-activity Drive file references are currently available for this check."}
                 {readiness.status === "NO_ACTIVE_ENROLLMENTS" && "No active student enrollments were found for the classes referencing these files. Keep existing file permissions unchanged and review the class roster."}
-                {readiness.status === "BLOCKED_MISSING_VERIFIED_IDENTITIES" && "Restricted access provisioning is blocked until every active student entitled to these class materials has a verified Google identity linked to their SAGA account."}
+                {readiness.status === "BLOCKED_MISSING_VERIFIED_IDENTITIES" && "Restricted access provisioning is blocked until every active roster member has a SAGA account and a verified Google identity linked to that account."}
                 {readiness.status === "IDENTITIES_COMPLETE_ACCESS_NOT_YET_VERIFIED" && "Identity coverage is complete. This only establishes eligibility to begin restricted-grant provisioning; it does not mean the students can open the Drive files yet."}
               </div>
               {readiness.classes.length > 0 && (
                 <div className="table-responsive">
                   <table className="table table-sm align-middle mb-2">
-                    <thead><tr><th scope="col">Class</th><th scope="col" className="text-end">Active students</th><th scope="col" className="text-end">Verified identities</th><th scope="col" className="text-end">Missing identities</th></tr></thead>
+                    <thead><tr><th scope="col">Class</th><th scope="col" className="text-end">Active roster entries</th><th scope="col" className="text-end">Verified identities</th><th scope="col" className="text-end">Missing identities</th><th scope="col" className="text-end">Without SAGA accounts</th></tr></thead>
                     <tbody>
                       {readiness.classes.map((item, index) => (
                         <tr key={`${item.classLabel}-${index}`}>
                           <td>{item.classLabel}</td>
-                          <td className="text-end"><Count value={item.activeStudents} /></td>
+                          <td className="text-end"><Count value={item.activeRosterEntries} /></td>
                           <td className="text-end"><Count value={item.verifiedGoogleIdentities} /></td>
                           <td className="text-end"><Count value={item.missingVerifiedGoogleIdentities} /></td>
+                          <td className="text-end"><Count value={item.rosterEntriesWithoutPortalAccount} /></td>
                         </tr>
                       ))}
                     </tbody>
