@@ -67,9 +67,13 @@ function contentFingerprint(item: RawFileItem) {
     ? metadata.md5Checksum.toLowerCase()
     : null;
   const checksum = sha256 || md5;
-  const algorithm = sha256 ? "SHA256" : md5 ? "MD5" : null;
-  if (size === null || !Number.isSafeInteger(size) || !checksum || !algorithm) return null;
-  return { key: `${size}:${algorithm}:${checksum}`, basis: `DRIVE_${algorithm}_AND_SIZE` };
+  const basis = sha256
+    ? "DRIVE_SHA256_AND_SIZE"
+    : md5
+      ? "DRIVE_MD5_AND_SIZE"
+      : null;
+  if (size === null || !Number.isSafeInteger(size) || !checksum || !basis) return null;
+  return { key: `${size}:${basis}:${checksum}`, basis };
 }
 
 /**
