@@ -24,6 +24,7 @@ type AuditPermission = {
 };
 
 type AuditFileDetail = {
+  resourceType: "FILE" | "FOLDER";
   name: string;
   mimeType: string | null;
   fileSizeBytes: number | null;
@@ -55,6 +56,7 @@ type AuditUrlDiagnosis = {
 
 type AuditDetails = {
   files: AuditFileDetail[];
+  folders: AuditFileDetail[];
   unresolvedReferences: Array<{ source: string; label: string | null; issue: string; urlDiagnosis: AuditUrlDiagnosis | null }>;
   disclosure: {
     containsProviderPermissionIds: boolean;
@@ -143,13 +145,16 @@ export default function GoogleDriveAuditRunner({ administratorName }: { administ
 
   const inventory = summary?.inventory;
   const findings = summary?.findings;
+  const reviewResources = details ? [...details.files, ...details.folders] : [];
   const inventoryMetrics = inventory ? [
     ["Source records", inventory.sourceRecords],
     ["Distinct Drive files", inventory.distinctDriveFileIds],
-    ["Scanned", inventory.scannedSuccessfullyDriveFileIds],
-    ["Failed to scan", inventory.failedToScanDriveFileIds],
-    ["Unresolved references", inventory.unresolvedDriveReferences],
-    ["Not attempted", inventory.notAttemptedDriveFileIds]
+    ["Files scanned", inventory.scannedSuccessfullyDriveFileIds],
+    ["Files not scanned", Number(inventory.failedToScanDriveFileIds) + Number(inventory.notAttemptedDriveFileIds)],
+    ["Distinct Drive folders", inventory.distinctDriveFolderIds],
+    ["Folders scanned", inventory.scannedSuccessfullyDriveFolderIds],
+    ["Folders not scanned", Number(inventory.failedToScanDriveFolderIds) + Number(inventory.notAttemptedDriveFolderIds)],
+    ["Unresolved references", inventory.unresolvedDriveReferences]
   ] as const : [];
 
   return (
@@ -167,14 +172,14 @@ export default function GoogleDriveAuditRunner({ administratorName }: { administ
         <div className="card-body p-3 p-md-4">
           <h2 className="h5 fw-semibold">Read-only audit</h2>
           <p className="text-secondary">
-            This tool inspects SAGA-linked FCU Drive files and reports access-risk counts plus a restricted
-            file-level report for authorized FCU administrators. It does not create, update or revoke Google
-            Drive permissions, and it does not save the detailed file-level report.
+            This tool inspects SAGA-linked FCU Drive files and explicitly referenced folders, then reports
+            access-risk counts plus a restricted file-and-folder report for authorized FCU administrators.
+            It does not create, update or revoke Google Drive permissions, and it does not save the detailed report.
           </p>
           <div className="alert alert-info small mb-3" role="note">
-            The audit is limited to six distinct Drive file IDs, two concurrent Drive requests,
-            and up to two permission pages per file. An incomplete or failed scan is not evidence
-            that a file is private.
+            The audit scans up to six distinct Drive files and two separately counted Drive folders,
+            with no more than two concurrent Drive requests and up to two permission pages per resource.
+            Folder checks do not consume the six-file allowance. An incomplete scan is not evidence that access is private.
           </div>
           <form onSubmit={submit} className="d-grid gap-3">
             <div>
@@ -239,7 +244,11 @@ export default function GoogleDriveAuditRunner({ administratorName }: { administ
               ))}
             </div>
 
-            {(inventory.truncated || Number(inventory.failedToScanDriveFileIds) > 0 || Number(inventory.notAttemptedDriveFileIds) > 0) && (
+            {(inventory.truncated ||
+              Number(inventory.failedToScanDriveFileIds) > 0 ||
+              Number(inventory.notAttemptedDriveFileIds) > 0 ||
+              Number(inventory.failedToScanDriveFolderIds) > 0 ||
+              Number(inventory.notAttemptedDriveFolderIds) > 0) && (
               <div className="alert alert-warning" role="alert">
                 This inventory is incomplete. Do not use it to authorize a permission migration or revoke any sharing.
               </div>
@@ -253,10 +262,15 @@ export default function GoogleDriveAuditRunner({ administratorName }: { administ
             <h3 className="h6 fw-semibold mt-4">Access findings</h3>
             <div className="row g-2">
               {[
-                ["Direct public permissions", findings.directPublicPermissions],
-                ["Inherited public permissions", findings.inheritedPublicPermissions],
-                ["Domain-wide permissions", findings.domainWidePermissions],
-                ["Inherited permissions", findings.inheritedPermissions],
+                ["Direct public permissions · files", findings.directPublicPermissions],
+                ["Inherited public permissions · files", findings.inheritedPublicPermissions],
+                ["Domain-wide permissions · files", findings.domainWidePermissions],
+                ["Inherited permissions · files", findings.inheritedPermissions],
+                ["Direct public permissions · folders", findings.folderDirectPublicPermissions],
+                ["Inherited public permissions · folders", findings.folderInheritedPublicPermissions],
+                ["Domain-wide permissions · folders", findings.folderDomainWidePermissions],
+                ["Inherited permissions · folders", findings.folderInheritedPermissions],
+                ["Folder read failures", findings.folderReadFailures],
                 ["Shared-drive files", findings.sharedDriveFiles],
                 ["Owner metadata mismatches", findings.ownerMetadataMismatch],
                 ["Missing owner connections", findings.ownerConnectionMissing],
@@ -305,23 +319,29 @@ export default function GoogleDriveAuditRunner({ administratorName }: { administ
           <div className="card-body p-3 p-md-4">
             <div className="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
               <div>
-                <h2 className="h5 fw-semibold mb-1">Restricted file-level findings</h2>
+                <h2 className="h5 fw-semibold mb-1">Restricted file and folder findings</h2>
                 <p className="small text-secondary mb-0">Visible only in this authorized FCU administrator session. Report is held in page memory and is not saved.</p>
               </div>
-              <span className="badge text-bg-warning">{details.files.length} files</span>
+              <span className="badge text-bg-warning">{details.files.length} files · {details.folders.length} folders</span>
             </div>
 
-            {details.files.length === 0 && <p className="text-secondary mb-0">No resolved Drive files were available in this scan.</p>}
+            {reviewResources.length === 0 && <p className="text-secondary mb-0">No resolved Drive files or folders were available in this scan.</p>}
             <div className="d-grid gap-3">
-              {details.files.map((file, index) => (
+              {reviewResources.map((file, index) => (
                 <article className="border rounded p-3" key={index}>
                   <div className="d-flex flex-wrap align-items-start justify-content-between gap-2">
                     <div className="me-2">
                       <h3 className="h6 fw-semibold mb-1">{file.name}</h3>
-                      <p className="small text-secondary mb-0">{file.mimeType || "File type unavailable"} · {file.storageLocation}</p>
                       <p className="small text-secondary mb-0">
-                        Size: {formatFileSize(file.fileSizeBytes)} · Content comparison: {contentComparisonLabel(file)}
+                        {file.resourceType === "FOLDER" ? "Google Drive folder" : (file.mimeType || "File type unavailable")} · {file.storageLocation}
                       </p>
+                      {file.resourceType === "FILE" ? (
+                        <p className="small text-secondary mb-0">
+                          Size: {formatFileSize(file.fileSizeBytes)} · Content comparison: {contentComparisonLabel(file)}
+                        </p>
+                      ) : (
+                        <p className="small text-secondary mb-0">Folder metadata and sharing permissions only; folder contents are not enumerated.</p>
+                      )}
                     </div>
                     <span className={file.scanStatus === "SCANNED" ? "badge text-bg-success" : "badge text-bg-secondary"}>{file.scanStatus}</span>
                   </div>
