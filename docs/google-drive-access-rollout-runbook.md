@@ -180,7 +180,7 @@ Use this separate readiness control to monitor roster identity coverage. Do not 
 
 The FCU browser audit baseline from 15 December 2026 identified six pre-existing PDF file IDs with direct `anyone` / `reader` permissions and inherited permission entries. It also identified two teacher-supplied folder links that are external owner-managed references, not SAGA uploads. Do not repeat the unchanged ACL scan as a prerequisite for this pilot. Preserve those folder links and keep both folders outside file remediation.
 
-The protected Google Drive audit page provides a separate **Legacy Drive grant-only pilot** section. Candidate discovery is a database-only, read-only lookup of up to six distinct, currently available FCU class-activity PDF references. It does not call Drive or repeat the ACL scan. The administrator selects one attachment relationship and exactly two active roster entries with an FCU Google identity whose stable subject, verified email and verification timestamp are present. Student enrollment identifiers are represented in the browser by short-lived AES-256-GCM encrypted opaque selectors, not raw SAGA student or enrollment IDs.
+The protected Google Drive audit page provides a separate **Legacy Drive grant-only pilot** section. Candidate discovery is a database-only, read-only lookup of up to six distinct, currently available FCU class-activity PDF references. It does not call Drive or repeat the ACL scan. The administrator selects one attachment relationship and exactly two active roster entries with an FCU Google identity whose stable subject, verified email and verification timestamp are present. Student enrollment identifiers are represented in the browser by short-lived AES-256-GCM encrypted opaque selectors, bound to the administrator who loaded the candidates, not raw SAGA student or enrollment IDs.
 
 On submission, SAGA requires the administrator's current SAGA password and explicit confirmation. The server rechecks the class/activity/attachment relationship, active same-school student accounts, distinct verified Google identities, original teacher Drive connection and Drive metadata owner. Existing SAGA app-properties, when present, must not conflict with the FCU/class/teacher relationship. Only then does it reuse the current permission service to create individual direct `user` / `reader` grants and record the results in `GoogleDriveFilePermission` plus a sanitized `AuditEvent`.
 
@@ -188,7 +188,7 @@ This action is deliberately grant-only:
 - One attachment; exactly two students; no bulk action.
 - No `anyone` permission removal, no inherited permission change, and no folder listing.
 - Existing direct user access is preserved and recorded as existing access rather than downgraded.
-- Partial failures remain visible in the permission ledger; a retry is bounded and idempotent.
+- Partial failures remain visible in the permission ledger; a retry is bounded and idempotent. The result labels distinguish SAGA-managed access from pre-existing direct permissions and do not call a reused SAGA permission a new grant.
 - The page does not claim that a grant was tested. The owner must verify each selected student can open the file and an unrelated account cannot before any separate revocation approval.
 - The two external teacher-shared folders remain preserve-and-owner-review items. They are not uploaded files and are not candidates for this operation.
 - The pilot implementation is not deployed and the grant action has not been executed.
