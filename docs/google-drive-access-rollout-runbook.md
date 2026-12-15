@@ -146,7 +146,7 @@ Neon showed two active branches: production `main` and the retained `pre-parent-
 - This database snapshot is inventory metadata; the separately recorded browser audit is the provider-side ACL evidence for the six files.
 - The two material URLs resolve to folder references. The administrator confirms they are teacher-shared folder links embedded in activity instructions, not files uploaded to SAGA. Preserve both references and classify them as external teacher-managed folders. The browser scan could not read their metadata; the original Drive owner must verify access directly if required.
 - The empty permission ledger does not prove historical files have no ACLs. The browser scan independently confirmed direct public reader grants on all six file IDs.
-- The earlier zero GoogleIdentity / zero student Drive connection counts are a prior database snapshot. The new aggregate identity-coverage gate must query current active enrollments and verified GoogleIdentity rows when the next authorized browser audit/run executes; do not treat the earlier count as current without rechecking.
+- The earlier zero GoogleIdentity / zero student Drive connection counts are a prior database snapshot, not a current readiness measurement. An aggregate-only endpoint has been implemented on the PR #286 review branch at `/api/tenant-management/google-drive-audit/readiness`; after it is approved and deployed, the administrator page's separate **Check student identity coverage** control will query current active enrollments and verified same-school GoogleIdentity rows without calling Drive or repeating the ACL scan.
 - No permission creation, update, or revocation has been authorized or performed. No folder creation or folder enumeration is required.
 
 ## 9. FCU browser audit baseline — 15 December 2026, 19:22:33 Asia/Manila
@@ -160,3 +160,16 @@ Neon showed two active branches: production `main` and the retained `pre-parent-
 Additional file-scan results: six files scanned, zero file read failures, zero owner/token/ledger mismatch findings, zero missing owner connections. The two folder metadata failures mean the folder ACLs remain unknown; they are not proof that the links are broken or private. The audit did not change any permissions.
 
 **No-loop rule:** this browser audit is the baseline for these six files and two external folder references. Do not repeat the same six-file/two-folder audit until source references, connected owner access, student identity coverage, or permissions change. The next step is an aggregate-only active-enrollment / verified-Google-identity readiness check. A post-grant verification is a distinct operation and must verify intended recipients plus an unrelated account before an exact per-file public grant can be considered for removal.
+
+## 10. Student identity readiness implementation — review branch only
+
+The next implementation adds an FCU-administrator-only GET endpoint at `/api/tenant-management/google-drive-audit/readiness` and a separate **Check student identity coverage** control on the audit page. It is part of PR #286 and is not available in production until that code is approved, merged and deployed.
+
+- The endpoint uses a PostgreSQL `READ ONLY` transaction to read distinct Drive file references from FCU class-activity attachments and active, same-school student enrollments for those classes.
+- It counts verified Google identity links only when the Google identity belongs to FCU and has a non-empty Google subject/email plus a verification timestamp.
+- Its response contains only aggregate counts and class labels; it does not return student IDs, names, emails, Google subjects, Drive file IDs or permission IDs.
+- It does not call the Google Drive API, repeat the file/folder ACL audit, grant permissions, or revoke public sharing.
+- `IDENTITIES_COMPLETE_ACCESS_NOT_YET_VERIFIED` means only that the roster identity precondition is met. It is not proof that students can open the PDFs.
+- `publicPermissionRemovalAllowed` remains `false` in every response. The later grant/proof/revocation workflow is a separate implementation and approval gate.
+
+Use this separate readiness control to monitor roster identity coverage. Do not rerun the six-file/two-folder provider audit simply to refresh student counts.
