@@ -780,3 +780,25 @@ Existing SAGA Drive connections use `drive.file`. Google may refuse metadata or 
 - Neon: untouched; the feature migration is unapplied.
 - Vercel: no preview or production deployment.
 - PR #278 remains draft/unmerged. No merge, migration, rollout or legacy revocation is authorized by this code-only phase.
+
+
+---
+
+## 2026-12-15 — Roadmap decision: final SAGA Chat ↔ Google Chat bridge
+
+**Roadmap:** Cycle 7, immediately after Cycle 6 — Live Quiz  
+**Status:** Planning only; no application implementation or production release authorized by this entry.
+
+### Decision
+
+- Add a bidirectional SAGA Chat ↔ Google Chat bridge as the final planned feature implementation for the current development cycle.
+- Keep SAGA as the canonical message history. Preserve all existing SAGA messages and import only Google Chat history accessible under the approved authorization.
+- Initial scope is text messaging, authorized historical backfill and threaded replies. Require sender attribution, provider IDs, loop/duplicate prevention, tenant isolation, retries, event-subscription renewal and recovery.
+- Do not expand the existing teacher OAuth grant by default. Use a dedicated Google Chat app identity with `chat.bot` for outbound messages. Reuse `chat.messages.readonly` for inbound events/history only if that scope is already present in the actual grant. If absent, stop and obtain a separate decision on the administrator-approved app-auth alternative; do not silently add `chat.messages`.
+- Update privacy, retention and deletion disclosures before copying Google-originated message content into SAGA.
+
+### Operational boundary
+
+- This is a documentation/roadmap change only. No application code, Prisma schema, OAuth configuration, Google Chat space membership, Pub/Sub resource, Neon data or Vercel environment was changed.
+- After Cycle 7 is completed and its production release is verified, pause new feature expansion. Continue maintenance, security fixes, reliability/performance work, support and cost control until a new roadmap review.
+
