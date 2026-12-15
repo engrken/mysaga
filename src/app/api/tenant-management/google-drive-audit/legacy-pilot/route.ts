@@ -173,6 +173,7 @@ export async function GET(request: Request) {
         where: {
           storageProvider: "GOOGLE_DRIVE",
           driveFileId: { not: null },
+          mimeType: "application/pdf",
           activity: activityIsAvailable(now)
         },
         select: {
@@ -213,9 +214,12 @@ export async function GET(request: Request) {
       const selected = [];
       for (const row of attachments) {
         const fileId = row.driveFileId;
-        if (!fileId || seenFileIds.has(fileId)) continue;
-        if (seenFileIds.size >= MAX_PILOT_FILES) continue;
-        seenFileIds.add(fileId);
+        if (!fileId) continue;
+        if (!seenFileIds.has(fileId)) {
+          if (seenFileIds.size >= MAX_PILOT_FILES) continue;
+          seenFileIds.add(fileId);
+        }
+        // Keep every class/activity entitlement for each of the six audited files.
         selected.push(row);
       }
 
