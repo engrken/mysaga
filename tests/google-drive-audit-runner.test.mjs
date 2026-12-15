@@ -173,5 +173,6 @@ test("detail allowlist exposes per-entry inheritance and checksum match counts, 
   assert.doesNotMatch(details, /inheritedFrom:/);
   assert.match(component, /permission\.permissionDetails\.map/);
   assert.match(component, /Sanitized URL diagnosis/);
-  assert.match(component, /No MD5 \+ size match in this scanned set/);
+  assert.match(component, /SHA-256 \+ size/);
+  assert.match(component, /contentComparisonLabel\(file\)/);
 });
