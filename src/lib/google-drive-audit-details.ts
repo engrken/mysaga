@@ -35,6 +35,7 @@ type RawFileItem = {
     shared?: boolean;
     size?: string | null;
     md5Checksum?: string | null;
+    sha256Checksum?: string | null;
     ownerEmails?: string[];
   } | null;
   permissions?: RawPermission[];
@@ -59,11 +60,16 @@ function contentFingerprint(item: RawFileItem) {
   const metadata = item.metadata;
   const rawSize = metadata?.size;
   const size = typeof rawSize === "string" && /^\\d+$/.test(rawSize) ? Number(rawSize) : null;
-  const checksum = typeof metadata?.md5Checksum === "string" && /^[a-f0-9]{32}$/i.test(metadata.md5Checksum)
+  const sha256 = typeof metadata?.sha256Checksum === "string" && /^[a-f0-9]{64}$/i.test(metadata.sha256Checksum)
+    ? metadata.sha256Checksum.toLowerCase()
+    : null;
+  const md5 = typeof metadata?.md5Checksum === "string" && /^[a-f0-9]{32}$/i.test(metadata.md5Checksum)
     ? metadata.md5Checksum.toLowerCase()
     : null;
-  if (size === null || !Number.isSafeInteger(size) || !checksum) return null;
-  return `${size}:${checksum}`;
+  const checksum = sha256 || md5;
+  const algorithm = sha256 ? "SHA256" : md5 ? "MD5" : null;
+  if (size === null || !Number.isSafeInteger(size) || !checksum || !algorithm) return null;
+  return { key: `${size}:${algorithm}:${checksum}`, basis: `DRIVE_${algorithm}_AND_SIZE` };
 }
 
 /**
@@ -73,14 +79,14 @@ function contentFingerprint(item: RawFileItem) {
  */
 export function serializeGoogleDriveAuditDetails(report: RawGoogleDriveAuditReport) {
   const rawItems = (report.items || []) as RawFileItem[];
-  const fingerprintByItem = new Map<RawFileItem, string>();
+  const fingerprintByItem = new Map<RawFileItem, { key: string; basis: string }>();
   const fingerprintCounts = new Map<string, number>();
 
   for (const item of rawItems) {
     const fingerprint = contentFingerprint(item);
     if (!fingerprint) continue;
     fingerprintByItem.set(item, fingerprint);
-    fingerprintCounts.set(fingerprint, (fingerprintCounts.get(fingerprint) || 0) + 1);
+    fingerprintCounts.set(fingerprint.key, (fingerprintCounts.get(fingerprint.key) || 0) + 1);
   }
 
   const files = rawItems.map((item) => {
@@ -92,7 +98,7 @@ export function serializeGoogleDriveAuditDetails(report: RawGoogleDriveAuditRepo
     const parsedSize = typeof rawSize === "string" && /^\\d+$/.test(rawSize) ? Number(rawSize) : null;
     const fileSizeBytes = parsedSize !== null && Number.isSafeInteger(parsedSize) ? parsedSize : null;
     const fingerprint = fingerprintByItem.get(item) || null;
-    const matchingFileCount = fingerprint ? fingerprintCounts.get(fingerprint) || 1 : null;
+    const matchingFileCount = fingerprint ? fingerprintCounts.get(fingerprint.key) || 1 : null;
 
     return {
       name: metadata?.name || firstReferenceName || "Unnamed Drive file",
@@ -103,7 +109,7 @@ export function serializeGoogleDriveAuditDetails(report: RawGoogleDriveAuditRepo
           ? (matchingFileCount && matchingFileCount > 1 ? "MATCHED_IN_SCANNED_SET" : "NO_MATCH_IN_SCANNED_SET")
           : "UNAVAILABLE",
         matchingFileCount,
-        basis: fingerprint ? "DRIVE_MD5_AND_SIZE" : "UNAVAILABLE"
+        basis: fingerprint?.basis || "UNAVAILABLE"
       },
       storageLocation: metadata ? (metadata.driveId ? "Shared drive" : "Owner's Drive") : "Unavailable",
       shared: Boolean(metadata?.shared),
