@@ -67,6 +67,36 @@ These are aggregate database references and connection/ledger counts only. No em
 
 ---
 
+## 2026-12-15 — Legacy Drive student-access readiness gate (PRE-WORK PLAN)
+
+**Milestone:** Cycle 1 / P0 — add a read-only identity-coverage gate before provisioning restricted access for the six confirmed legacy PDFs.
+**Base:** the audit-baseline documentation branch `docs/cycle1-drive-audit-readiness-20261215` after the 15 December 2026 FCU browser-audit disposition update.
+**Scope:** Application reporting only. Compute aggregate active-enrollment and verified Google identity coverage for subjects referenced by scanned file attachments. Clarify external teacher-shared folder findings in the existing admin report.
+
+### Planned target files
+- `src/app/api/tenant-management/google-drive-audit/route.ts` — derive referenced subject scope from file references, query active same-school student enrollments and linked verified Google identities, and return aggregate-only readiness data.
+- `src/lib/google-drive-audit-summary.ts` — define the readiness response contract without exposing student IDs, emails, or Google subjects.
+- `src/lib/google-drive-student-access-readiness.mjs` plus `.d.mts` — pure, testable aggregate helper.
+- `src/components/GoogleDriveAuditRunner.tsx` — display class-level identity coverage and explicitly keep public-permission removal blocked; classify the two confirmed teacher-shared folder links as owner-review references rather than missing SAGA uploads.
+- `tests/google-drive-audit-runner.test.mjs` — regression coverage for identity aggregation, tenant verification, and report presentation.
+
+### Safety and acceptance rules
+- No Google Drive API permission create/update/delete request; no OAuth scope change.
+- No student names, SAGA IDs, Google emails, Google subjects, Drive file IDs, permission IDs, or raw URLs in the API response or browser summary.
+- No permission grants or revocations; this milestone only reports identity eligibility. A complete identity count does not mean Drive access has been provisioned or verified.
+- Public-permission removal remains blocked until direct student access is provisioned, tested per file, and an unrelated Google account is denied.
+- The two teacher-shared folder references remain outside SAGA attachment migration; preserve links and do not enumerate folder contents.
+- Do not rerun the same six-file/two-folder provider audit as part of this implementation. Use the recorded 19:22:33 Asia/Manila audit as the baseline.
+- No Prisma schema/migration, Neon write, branch create/delete, Vercel Preview, production deployment, or release version/footer change.
+
+### Verification plan
+- Add unit tests for distinct active students, duplicate enrollment rows, verified same-school identities, missing identities, and empty roster.
+- Add static route/UI assertions that the readiness response is aggregate-only and no ACL mutation is introduced.
+- Run GitHub Actions checks on the implementation branch. Local `npm ci`, TypeScript, lint and production build cannot be claimed from this environment without a Node 24 checkout.
+- Stop before merge/deployment; require review of the exact diff and checks.
+
+---
+
 ## 2026-12-15 — Cycle 1 Drive audit-readiness documentation correction (POST-WORK)
 
 **Working branch:** `docs/cycle1-drive-audit-readiness-20261215`  
