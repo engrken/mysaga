@@ -56,8 +56,8 @@ The codebase already contains a substantial academic portal. The roadmap should 
 | #286 — FCU legacy Drive readiness and grant-only pilot | Merged; production deployment READY | Adds database-only identity readiness and a one-file/two-student grant-only pilot. No Drive grants or revocations have been executed. |
 | #287 — SAGA Chat ↔ Google Chat final roadmap milestone | Open draft; documentation only | Adds Cycle 7 as the final planned feature implementation, followed by a maintenance-focused pause. |
 | #289 — Student Google identity self-link and reminder | Merged; production deployment READY | Students can link their own verified Google identity and receive a session-dismissible reminder while unlinked. No Drive scopes or permissions are added. |
-| #290 — Activity badge request-budget reduction | Superseded draft | Its changes have been carried forward from the new production mainline in the replacement Cycle 2 branch; the old PR is not the release candidate. |
-| Cycle 2 Phase 1 — Activity badge request-budget reduction | Implemented on replacement branch; PR pending | One session resolution, no tab-triggered refresh, coalesced passive refreshes and immediate activity-event refreshes. Production request/query metrics remain unmeasured. |
+| #290 — Activity badge request-budget reduction | Closed; superseded | Original branch targeted the pre-PR #289 baseline. Its implementation was carried forward to the new production mainline in PR #291. |
+| #291 — Activity badge request-budget reduction | Open draft; unmerged | One session resolution, no tab-triggered refresh, coalesced passive refreshes and immediate activity-event refreshes. Production request/query metrics remain unmeasured. |
 | #267 — Tiptap dependency alignment | Closed without merging | Do not treat as an open release blocker. Recheck current package/lockfile alignment only if dependency drift or a reproducible issue is observed. |
 | #224 — Live Quiz engine | Open draft; unmerged | Keep disabled and out of the routine release path. Apply the explicit production-readiness gate in Cycle 6. |
 | #160 — Cognix database health reporting | Open draft; unmerged | Keep parked; it is opt-in and does not replace SAGA-native operational monitoring. |
@@ -180,7 +180,7 @@ Make Google the preferred identity and onboarding path for students joining clas
 **Priority:** P0 / P1  
 **Target effort:** 1–2 cycles; can overlap with migration testing
 
-**Implementation checkpoint — Phase 1 (15 December 2026; replacement branch from deployed main)**
+**Implementation checkpoint — Phase 1 (15 December 2026; [PR #291](https://github.com/engrken/mysaga/pull/291), draft/unmerged; based on deployed main)**
 
 - The activity-badge endpoint now calls `getSession()` exactly once and accepts only the STUDENT or TEACHER roles. Database-backed session/account/school validation, demo behavior, teacher/student role paths, tenant filters, academic period filters, count semantics and the API response shape remain unchanged.
 - The portal no longer refetches badge counts on every active-tab change. Initial load and academic-period changes still refresh immediately. Focus/visibility refreshes use a 15-second passive cooldown, while explicit submission/grading events bypass it and force an immediate refresh.
