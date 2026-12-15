@@ -77,6 +77,7 @@ export async function GET(request: Request) {
     }
 
     await clearGoogleSignInCookies();
+    await clearGoogleIdentityLinkCookies();
     const errorCode = error instanceof GoogleSignInError ? error.code : "failed";
     const allowed = new Set([
       "not-configured",
