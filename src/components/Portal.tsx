@@ -45,6 +45,7 @@ import { buildScorebookHeaderLayout, buildWorkbookPages, workbookWidths } from "
 
 type User = { id: string; role: string; fullName: string; positionTitle: string | null; notedByName: string | null; notedByPosition: string | null; email: string; isDemo?: boolean; isTenantManager?: boolean; isSchoolAdmin?: boolean; emailDeliveryEnabled?: boolean; profileImagePath: string | null; facultyId?: string | null; defaultGradeSheetComponents?: string | null; courseProgram?: string | null; yearLevel?: string | null; school: { id: string; slug: string; name: string; shortName: string; portalTitle: string; logoText: string; logoPath: string | null; departmentLogoPath: string | null; primaryColor: string; address: string | null; departmentName: string | null; isoHeaderConfig: string | null } };
 type ActivityBadgeCounts = { role: "STUDENT" | "TEACHER"; unreadLessons?: number; pendingAssignments?: number; pendingReviews?: number; total: number };
+const ACTIVITY_BADGE_BACKGROUND_REFRESH_COOLDOWN_MS = 15_000;
 type WorkbookChange = { subjectId: string; enrollmentId: string; assessmentId: string; points: number | null; remark: "EXCUSED" | "ABSENT" | "DID_NOT_SUBMIT" | null };
 type AttendanceMark = { subjectId: string; enrollmentId: string; assessmentId: string; remark: "PRESENT" | "LATE" | "ABSENT" | "EXCUSED" | null };
 type Subject = { id: string; classId: string | null; code: string; title: string; term: string; academicYear: string; schedule: string | null; courseYear: string | null; courseProgram?: string | null; yearLevel?: string | null; section?: string | null; gradeSheetComponents?: string | null; isPublished: boolean; gradeStatus: "DRAFT" | "SUBMITTED" | "VERIFIED"; submittedAt: string | null; verifiedAt: string | null; _count?: { enrollments: number } };
@@ -1453,7 +1454,19 @@ export default function Portal({
   useEffect(() => {
     if (user.isDemo) { setActivityBadgeCounts(null); return; }
     const controller = new AbortController();
-    const refresh = async () => {
+    let lastRefreshStartedAt = 0;
+    let refreshInFlight = false;
+    let refreshRequested = false;
+    const refresh = async (force = false) => {
+      if (controller.signal.aborted) return;
+      const now = Date.now();
+      if (!force && now - lastRefreshStartedAt < ACTIVITY_BADGE_BACKGROUND_REFRESH_COOLDOWN_MS) return;
+      if (refreshInFlight) {
+        if (force) refreshRequested = true;
+        return;
+      }
+      refreshInFlight = true;
+      lastRefreshStartedAt = now;
       try {
         const params = new URLSearchParams({ academicYear, term: activeTerm });
         const response = await fetch("/api/portal/activity-badges?" + params.toString(), { cache: "no-store", signal: controller.signal });
@@ -1466,21 +1479,28 @@ export default function Portal({
         if (!controller.signal.aborted) setActivityBadgeCounts(data);
       } catch {
         if (!controller.signal.aborted) setActivityBadgeCounts(null);
+      } finally {
+        refreshInFlight = false;
+        if (refreshRequested && !controller.signal.aborted) {
+          refreshRequested = false;
+          void refresh(true);
+        }
       }
     };
-    const handleFocus = () => { void refresh(); };
+    const handleAmbientRefresh = () => { void refresh(); };
+    const handleActivityChange = () => { void refresh(true); };
     const handleVisibility = () => { if (document.visibilityState === "visible") void refresh(); };
-    void refresh();
-    window.addEventListener("focus", handleFocus);
-    window.addEventListener("saga:activity-badges-refresh", handleFocus);
+    void refresh(true);
+    window.addEventListener("focus", handleAmbientRefresh);
+    window.addEventListener("saga:activity-badges-refresh", handleActivityChange);
     document.addEventListener("visibilitychange", handleVisibility);
     return () => {
       controller.abort();
-      window.removeEventListener("focus", handleFocus);
-      window.removeEventListener("saga:activity-badges-refresh", handleFocus);
+      window.removeEventListener("focus", handleAmbientRefresh);
+      window.removeEventListener("saga:activity-badges-refresh", handleActivityChange);
       document.removeEventListener("visibilitychange", handleVisibility);
     };
-  }, [user.role, user.isDemo, academicYear, activeTerm, tab]);
+  }, [user.role, user.isDemo, academicYear, activeTerm]);
   const academicYears = [...Array.from({length: 10}, (_, index) => 2016 + index), ...Array.from({length: 10}, (_, index) => 2026 + index)].map(start => `${start}-${start + 1}`).sort((a,b) => b.localeCompare(a)); const [classDirectoryQuery, setClassDirectoryQuery] = useState(""); const [rosterEdit, setRosterEdit] = useState<{ id: string; studentName: string; studentNumber: string } | null>(null); const [printMode, setPrintMode] = useState<"roster" | "grades" | "iso-grades" | null>(null); const [notedByName, setNotedByName] = useState(user.notedByName || ""); const [teacherPosition, setTeacherPosition] = useState(user.positionTitle || ""); const [notedByPosition, setNotedByPosition] = useState(user.notedByPosition || ""); const [gradeExcelExporting, setGradeExcelExporting] = useState<"generic" | "iso" | null>(null);
   const [schoolAddress, setSchoolAddress] = useState(user.school.address || "");
   const [departmentName, setDepartmentName] = useState(user.school.departmentName || "");
