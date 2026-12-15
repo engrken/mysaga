@@ -1048,3 +1048,34 @@ All five GitHub Actions workflows completed successfully on this PR head:
 The separate PR #288 was consolidated into the PR #286 feature branch by fast-forwarding the feature branch; its closure does not represent a merge to production `main`.
 
 Local Node 24 `npm ci`, type-check, lint and build were not run in this environment. GitHub Actions performed the applicable repository validation. No Preview/Production deployment, Neon migration/write/branch operation, OAuth scope change, or Google Drive permission mutation occurred. Footer version/build remain unchanged.
+
+
+---
+
+## 2026-12-15 — Cycle 1 Phase 6: Student self-service Google identity linking (PRE-WORK)
+
+**Production baseline:** merge commit `ebc2b9d5fa5606fd7ffc10c936533c3958dab0e0`; release `0.55.0-beta.1`.  
+**Affected feature:** FCU Legacy Drive grant-only pilot on the production Google Drive audit page.  
+**Observed blocker:** student identity readiness reports 0 verified Google identities for 10 active roster accounts; all current entries are shown as `GOOGLE_IDENTITY_NOT_LINKED`, so the pilot correctly disables their selectors.
+
+### Audit findings
+- `GoogleIdentity` is created by the existing verified Google Sign-In flow after school-scoped account matching.
+- That ordinary student sign-in flow also triggers `syncStudentClassMaterialDrivePermissionsIfDue`, which can grant direct access to all currently published class/LMS Drive materials for that student. It is broader than the one-PDF/two-student pilot.
+- `GoogleDriveStudentConnection` is a separate OAuth record used for student uploads. It is not equivalent to a Google Sign-In identity and must not be used as a substitute for `GoogleIdentity`.
+- The separate identity-link path must authenticate the currently signed-in student, require a verified SAGA account email and a cryptographically verified Google email matching it exactly, and enforce same-school identity-conflict checks.
+
+### Pre-work plan — no code yet
+1. Add a dedicated student-initiated Google identity link action in Profile / Account settings and an authenticated status endpoint.
+2. Reuse the existing Google SSO client configuration and callback URI with the existing `openid email profile` scopes only. Do not add Drive, Chat, or other OAuth scopes.
+3. Use independent signed OAuth state, nonce and PKCE cookies for this link flow. Require the same active student session at callback and reject account/email/tenant/Google-subject conflicts.
+4. Upsert only the existing `GoogleIdentity` record and write a minimal SAGA audit event. Do **not** invoke Drive permission synchronization, connect student Drive, create Drive permissions, or change ACLs.
+5. Add regression coverage for exact-email matching, same-school restriction, already-linked/conflicting Google identities, cancelled/expired OAuth state, and the absence of Drive scope/grant calls.
+6. Update `ROADMAP.md`, this development log, and concise student instructions.
+
+### Explicit exclusions
+- No direct Drive grants or revocations; no public or inherited permission changes.
+- No student Drive connection or student submission upload behavior changes.
+- No bulk/backfill linking and no administrator impersonation.
+- No Google OAuth scope expansion, Prisma migration, seed, Neon branch operation, or database migration.
+- No Vercel Preview or Production deployment until the new flow passes CI and is reviewed.
+- After release, students will link their own accounts; the FCU administrator must reload readiness and then select two eligible students for the still-separate one-file grant-only pilot.
