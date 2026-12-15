@@ -44,6 +44,15 @@ function decryptGoogleToken(value) {
   ]).toString("utf8");
 }
 
+async function readOnlyAccessTokenForOwner(connection, ownerKey, connectionMaps) {
+  let pending = connectionMaps.tokenPromises.get(ownerKey);
+  if (!pending) {
+    pending = readOnlyAccessToken(connection);
+    connectionMaps.tokenPromises.set(ownerKey, pending);
+  }
+  return pending;
+}
+
 async function readOnlyAccessToken(connection) {
   if (connection.accessTokenExpiresAt.getTime() > Date.now() + 60_000) {
     return { accessToken: decryptGoogleToken(connection.encryptedAccessToken), refreshed: false };
@@ -77,7 +86,7 @@ async function driveGet(accessToken, path) {
     method: "GET",
     headers: { Authorization: "Bearer " + accessToken },
     cache: "no-store",
-    signal: AbortSignal.timeout(5_000)
+    signal: AbortSignal.timeout(4_000)
   });
   const payload = await response.json().catch(() => null);
   if (!response.ok) {
@@ -544,7 +553,7 @@ async function readInventory(prisma, schoolId, maxFiles) {
         legacySubmissionLinks.length > maxFiles ||
         ledgerRows.length > maxFiles * 20
     };
-  }, { maxWait: 5_000, timeout: 20_000 });
+  }, { maxWait: 5_000, timeout: 15_000 });
 }
 
 async function listAllPermissions(accessToken, fileId) {
@@ -629,7 +638,7 @@ async function auditOneFile(item, connectionMaps) {
 
   let token;
   try {
-    token = await readOnlyAccessToken(connection);
+    token = await readOnlyAccessTokenForOwner(connection, owner.key, connectionMaps);
     item.tokenRefreshedInMemory = token.refreshed;
   } catch {
     pushUniqueIssue(item, "OWNER_GOOGLE_TOKEN_UNAVAILABLE");
@@ -781,7 +790,8 @@ export async function runGoogleDrivePermissionAudit(prisma, schoolId, rawMaxFile
   const inventory = await readInventory(prisma, schoolId, rawMaxFiles);
   const connectionMaps = {
     teachers: new Map(inventory.teacherConnections.map((connection) => [connection.teacherId, connection])),
-    students: new Map(inventory.studentConnections.map((connection) => [connection.studentId, connection]))
+    students: new Map(inventory.studentConnections.map((connection) => [connection.studentId, connection])),
+    tokenPromises: new Map()
   };
   const allItems = inventory.fileMap.sort((a, b) => a.fileId.localeCompare(b.fileId));
   const itemsToScan = allItems.slice(0, rawMaxFiles);
