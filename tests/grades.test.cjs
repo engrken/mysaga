@@ -15,8 +15,9 @@ function loadCalculator(name, imports = {}) {
   return exports;
 }
 const attendance = loadCalculator("attendance");
+const { attendanceAlertLevel } = attendance;
 const calculatorExports = loadCalculator("grades", { "./attendance": attendance });
-const { calculateCategoryPercent, calculateAssessmentBreakdown, calculateGradeBreakdown, calculateFinal, convertRawPercent, normalizeAssessmentRawPoints, expectedChildAllocation, remainingChildAllocation, firstOverallocatedCategoryGroup, categoryAllocationError, scaleGradingTemplateWeights, LECTURE_LAB_GRADING_TEMPLATE, normalizeRemark, gradeRemarkExportCode, isClassRemark, isDroppedRemark, isNumericGradeSuppressedRemark, roundGradeForEquivalency, defaultEquivalent, equivalentFromBands, findEquivalentBand, calculateCategoryHierarchySummaries, calculateEffectiveCategoryCourseWeights, CLASS_REMARK_OPTIONS } = calculatorExports;
+const { calculateCategoryPercent, calculateAssessmentBreakdown, calculateGradeBreakdown, calculateFinal, convertRawPercent, normalizeAssessmentRawPoints, expectedChildAllocation, remainingChildAllocation, firstOverallocatedCategoryGroup, categoryAllocationError, scaleGradingTemplateWeights, LECTURE_LAB_GRADING_TEMPLATE, normalizeRemark, gradeRemarkExportCode, isClassRemark, isDroppedRemark, isNumericGradeSuppressedRemark, buildClassAnalyticsSummary, roundGradeForEquivalency, defaultEquivalent, equivalentFromBands, findEquivalentBand, calculateCategoryHierarchySummaries, calculateEffectiveCategoryCourseWeights, CLASS_REMARK_OPTIONS } = calculatorExports;
 const scored = (points, maxScore = 100, title = "Exam", remark = null, weight = null) =>
   ({ title, maxScore, weight, scores: [{ points, remark }] });
 const pending = (maxScore = 100, title = "Exam", weight = null) =>
@@ -590,4 +591,66 @@ test("legacy quiz final submission is serialized with teacher close and official
   assert.match(transaction, /OR: activityEnrollmentIdentity\(student\)/);
   assert.match(transaction, /submittedAt: transactionNow/);
   assert.match(transaction, /gradedAt: grade\.manualGradingRequired \? null : transactionNow/);
+});
+
+
+test("class analytics normalizes legacy class remarks and reconciles grade distribution counts", () => {
+  const rows = [
+    { id: "pass-95", finalPercent: 95, remarks: null },
+    { id: "pass-75", finalPercent: 75, remarks: "PASS" },
+    { id: "risk-60", finalPercent: 60, remarks: "FAILED" },
+    { id: "fail-59", finalPercent: 59, remarks: null },
+    { id: "inc-code", finalPercent: 100, remarks: "INC" },
+    { id: "inc-legacy", finalPercent: 98, remarks: "INCOMPLETE" },
+    { id: "np-legacy", finalPercent: 90, remarks: "NO EXAMINATION PERMIT" },
+    { id: "np-code", finalPercent: 88, remarks: "NP" },
+    { id: "drop-code", finalPercent: 86, remarks: "DROPPED" },
+    { id: "drop-drp", finalPercent: 84, remarks: "DRP" },
+    { id: "drop-word", finalPercent: 82, remarks: "DROP" },
+    { id: "pending", finalPercent: null, remarks: null },
+    { id: "invalid", finalPercent: Number.NaN, remarks: null }
+  ];
+
+  const summary = buildClassAnalyticsSummary(rows, 2);
+  assert.deepEqual(summary.graded.map(row => row.id), ["pass-95", "pass-75", "risk-60", "fail-59"]);
+  assert.equal(summary.average, 72.25);
+  assert.equal(summary.passing, 2);
+  assert.equal(summary.atRisk, 1);
+  assert.equal(summary.failing, 1);
+  assert.equal(summary.attendanceDanger, 2);
+  assert.equal(summary.leader?.id, "pass-95");
+  assert.deepEqual(summary.bands, [
+    { label: "90–100%", count: 1 },
+    { label: "75–89%", count: 1 },
+    { label: "60–74%", count: 1 },
+    { label: "Below 60%", count: 1 }
+  ]);
+  assert.equal(summary.bands.reduce((total, band) => total + band.count, 0), summary.graded.length);
+  assert.equal(summary.passing + summary.atRisk + summary.failing, summary.graded.length);
+});
+
+test("class analytics returns stable empty metrics when the roster has no numeric grades", () => {
+  const summary = buildClassAnalyticsSummary([
+    { finalPercent: null, remarks: null },
+    { finalPercent: 100, remarks: "INCOMPLETE" },
+    { finalPercent: 90, remarks: "DRP" },
+    { finalPercent: 80, remarks: "NP" }
+  ]);
+  assert.deepEqual(summary.graded, []);
+  assert.equal(summary.average, null);
+  assert.equal(summary.passing, 0);
+  assert.equal(summary.atRisk, 0);
+  assert.equal(summary.failing, 0);
+  assert.equal(summary.attendanceDanger, 0);
+  assert.equal(summary.leader, null);
+  assert.deepEqual(summary.bands.map(band => band.count), [0, 0, 0, 0]);
+});
+
+test("attendance alert labels and analytics use the same exact 20 percent high-risk boundary", () => {
+  assert.equal(attendanceAlertLevel(null), "none");
+  assert.equal(attendanceAlertLevel(9.99), "none");
+  assert.equal(attendanceAlertLevel(10), "early");
+  assert.equal(attendanceAlertLevel(19.99), "early");
+  assert.equal(attendanceAlertLevel(20), "critical");
+  assert.equal(attendanceAlertLevel(20.01), "critical");
 });
