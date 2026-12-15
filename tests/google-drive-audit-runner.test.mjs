@@ -4,6 +4,7 @@ import path from "node:path";
 import test from "node:test";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { diagnoseDriveFileReference } from "../src/lib/google-drive-audit-core.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const read = (relative) => fs.readFileSync(path.join(root, relative), "utf8");
@@ -36,6 +37,8 @@ test("the shared audit core performs read-only inventory and GET-only Drive perm
   assert.match(core, /method: "GET"/);
   assert.match(core, /files\/.*\/permissions/);
   assert.match(core, /permissionDetails\(inherited,inheritedFrom,permissionType,role\)/);
+  assert.match(core, /size,md5Checksum/);
+  assert.match(core, /urlDiagnosis: diagnoseDriveFileReference/);
   assert.match(core, /const API_CONCURRENCY = 2/);
   assert.match(core, /const MAX_PERMISSION_PAGES = 2/);
   assert.match(core, /AbortSignal\.timeout\(4_000\)/);
@@ -135,4 +138,39 @@ test("the detail report is returned only from the existing authenticated, passwo
   assert.match(component, /Unresolved legacy references/);
   assert.match(component, /Report is held in page memory and is not saved/);
   assert.match(component, /Do not revoke or edit sharing/);
+});
+
+
+test("legacy Drive URL diagnosis returns safe format metadata without echoing URLs or identifiers", () => {
+  const valid = diagnoseDriveFileReference("https://drive.google.com/file/d/abcde_12345/view?usp=sharing");
+  assert.equal(valid.category, "SUPPORTED_DRIVE_REFERENCE");
+  assert.equal(valid.hostClass, "GOOGLE_DRIVE");
+  assert.equal(valid.protocol, "HTTPS");
+  assert.equal(valid.pathClass, "RESOURCE_D");
+  assert.equal("fileId" in valid, false);
+
+  const missing = diagnoseDriveFileReference("https://drive.google.com/open");
+  assert.equal(missing.category, "UNSUPPORTED_GOOGLE_DRIVE_PATH");
+  const unsupported = diagnoseDriveFileReference("https://example.com/resource/12345");
+  assert.equal(unsupported.category, "UNSUPPORTED_HOST");
+  const invalid = diagnoseDriveFileReference("https://docs.google.com/document/d/abc$123");
+  assert.equal(invalid.category, "INVALID_FILE_ID");
+  const malformed = diagnoseDriveFileReference("not a URL");
+  assert.equal(malformed.category, "INVALID_URL");
+});
+
+test("detail allowlist exposes per-entry inheritance and checksum match counts, never raw checksums", () => {
+  const details = read("src/lib/google-drive-audit-details.ts");
+  const component = read("src/components/GoogleDriveAuditRunner.tsx");
+  assert.match(details, /permissionDetails: \(permission\.permissionDetails \|\| \[\]\)\.map/);
+  assert.match(details, /inheritanceSourcePresent: Boolean\(detail\.inheritedFrom\)/);
+  assert.match(details, /MATCHED_IN_SCANNED_SET/);
+  assert.match(details, /DRIVE_MD5_AND_SIZE/);
+  assert.match(details, /containsRawChecksums: false/);
+  assert.doesNotMatch(details, /md5Checksum:/);
+  assert.doesNotMatch(details, /fileId:/);
+  assert.doesNotMatch(details, /inheritedFrom:/);
+  assert.match(component, /permission\.permissionDetails\.map/);
+  assert.match(component, /Sanitized URL diagnosis/);
+  assert.match(component, /No MD5 \+ size match in this scanned set/);
 });
