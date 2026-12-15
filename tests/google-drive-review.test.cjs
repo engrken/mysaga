@@ -245,20 +245,20 @@ test("Drive permission lifecycle removes only the exact SAGA-managed owner-scope
   const schema = read("prisma/schema.prisma");
   const migration = read("prisma/migrations/20261215000000_private_google_drive_access/migration.sql");
 
-  assert.match(schema, /ownerGoogleSubject\s+String/);
-  assert.match(migration, /"ownerGoogleSubject" TEXT NOT NULL/);
-  assert.match(permissions, /ownerGoogleSubject: input\.ownerGoogleSubject/);
-  assert.match(lifecycle, /managedBySaga/);
-  assert.match(lifecycle, /ownerGoogleSubject/);
-  assert.match(lifecycle, /remainingEntitlements/);
-  assert.match(lifecycle, /permissionDetails\\(inherited,inheritedFrom,permissionType,role\\)/);
-  assert.match(lifecycle, /detail\\.inherited === true/);
-  assert.match(lifecycle, /providerPermission\?\.type !== "user"/);
-  assert.match(lifecycle, /providerPermission\.role !== "reader"/);
-  assert.match(lifecycle, /method: "DELETE"/);
-  assert.match(lifecycle, /status: "REVOKED"/);
-  assert.match(lifecycle, /retryGoogleDrivePermissionRevocationsForOwner/);
-  assert.doesNotMatch(lifecycle, /type:\s*"anyone"/);
+  assert.ok(schema.includes("ownerGoogleSubject String"));
+  assert.ok(migration.includes('"ownerGoogleSubject" TEXT NOT NULL'));
+  assert.ok(permissions.includes("ownerGoogleSubject: input.ownerGoogleSubject"));
+  assert.ok(lifecycle.includes("managedBySaga"));
+  assert.ok(lifecycle.includes("ownerGoogleSubject"));
+  assert.ok(lifecycle.includes("remainingEntitlements"));
+  assert.ok(lifecycle.includes('providerPermission?.type !== "user"'));
+  assert.ok(lifecycle.includes('providerPermission.role !== "reader"'));
+  assert.ok(lifecycle.includes("permissionDetails(inherited,inheritedFrom,permissionType,role)"));
+  assert.ok(lifecycle.includes("detail.inherited === true"));
+  assert.ok(lifecycle.includes('method: "DELETE"'));
+  assert.ok(lifecycle.includes('status: "REVOKED"'));
+  assert.ok(lifecycle.includes("retryGoogleDrivePermissionRevocationsForOwner"));
+  assert.ok(!lifecycle.includes('type: "anyone"'));
 });
 
 test("permission lifecycle is invoked on withdrawal, school removal, content changes and Drive submission replacement", () => {
@@ -269,11 +269,11 @@ test("permission lifecycle is invoked on withdrawal, school removal, content cha
   const submissions = read("src/app/api/submissions/route.ts");
   const oauthCallback = read("src/app/api/integrations/google/callback/route.ts");
 
-  assert.match(classRoute, /reconcileGoogleDrivePermissionEntitlements/);
-  assert.match(classRoute, /syncStudentClassMaterialDrivePermissions/);
-  assert.match(rosterRemoval, /recipientUserId:parsed\.data\.accountId/);
-  assert.match(classActivities, /entitlementKey: `class-activity:/);
-  assert.match(lmsActivities, /fileIdsToKeep: publishedDriveFileIds/);
-  assert.match(submissions, /previousDriveFileIds/);
-  assert.match(oauthCallback, /retryGoogleDrivePermissionRevocationsForOwner/);
+  assert.ok(classRoute.includes("reconcileGoogleDrivePermissionEntitlements"));
+  assert.ok(classRoute.includes("syncStudentClassMaterialDrivePermissions"));
+  assert.ok(rosterRemoval.includes("recipientUserId:parsed.data.accountId"));
+  assert.ok(classActivities.includes("entitlementKey: `class-activity:${activityId}`"));
+  assert.ok(lmsActivities.includes("fileIdsToKeep: publishedDriveFileIds"));
+  assert.ok(submissions.includes("previousDriveFileIds"));
+  assert.ok(oauthCallback.includes("retryGoogleDrivePermissionRevocationsForOwner"));
 });
