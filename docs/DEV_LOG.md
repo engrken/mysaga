@@ -57,6 +57,60 @@ Vercel built the main commit successfully and marked the deployment READY. The d
 
 ---
 
+## 2026-12-15 — Cycle 2 Phase 2: Read-only activity badge performance measurement (INCOMPLETE)
+
+**PR:** [#291 — Activity badge authorization and refresh overhead](https://github.com/engrken/mysaga/pull/291) — open draft, unmerged.  
+**Branch:** \`performance/cycle2-activity-badges-post-release-20261215\`.  
+**Production inspected:** Neon project \`mysaga-db\`, branch \`main\`, database \`neondb\`; Vercel project \`faculty-grade-portal\` on the Hobby plan.  
+**Scope:** Aggregate counts, schema/index inspection, planner estimates and available read-only telemetry. No student-level rows or submission contents were retrieved.
+
+### Production snapshot
+
+Aggregate row counts at inspection time:
+
+| Table | Rows |
+|---|---:|
+| \`Enrollment\` | 201 |
+| \`Subject\` | 21 |
+| \`LmsActivity\` | 15 |
+| \`LmsModule\` | 8 |
+| \`LmsLesson\` | 15 |
+| \`LmsLessonProgress\` | 2 |
+| \`ClassActivity\` | 11 |
+| \`ActivitySubmission\` | 0 |
+
+### Query-plan findings
+
+All plans used \`EXPLAIN\` with \`ANALYZE\` disabled. Representative statements used synthetic placeholder IDs; the planner cost is an estimate, not elapsed time.
+
+- Student enrollment lookup: sequential scans on \`Enrollment\` and \`Subject\`, then sort/limit; estimated total cost approximately 10.01. At the observed 201 enrollment / 21 subject rows, this does not justify a new index.
+- Student published-lesson lookup: existing indexes selected were \`LmsActivity_type_isPublished_idx\`, \`LmsLesson_activityId_key\` and \`LmsModule_classId_orderIndex_idx\`; the module published predicate remained a filter.
+- Student progress lookup: uses existing unique index \`LmsLessonProgress_studentId_lessonId_key\`.
+- Student pending-assignment count: uses \`ClassActivity_subjectId_status_publishAt_idx\` and \`ActivitySubmission_enrollmentId_idx\` for the anti-join. \`ActivitySubmission\` currently has zero rows.
+- Teacher pending-review count: sequential scan of the small \`Subject\` table, existing \`ClassActivity_subjectId_status_publishAt_idx\`, and \`ActivitySubmission_activityId_enrollmentId_key\`. \`ActivitySubmission\` currently has zero rows.
+
+### Telemetry limitations
+
+- Vercel route-level invocation counts and response-time mean/P95 could not be read: the project is on the Hobby plan and the Observability API returned HTTP 402 stating Observability Plus is required (available on Pro/Enterprise). No plan, billing or observability setting was changed.
+- A \`activity-badges\` runtime-log query over the previous 50 minutes returned no matching application log records. Runtime application logs are not access logs; this is not evidence of zero requests.
+- Neon \`pg_stat_statements\` is not installed. The slow-query/call metrics API refused to run and said that installing the extension would write to the production database. The extension was not installed, and no call counts or historical query timings were available.
+- The production Neon branch inventory was rechecked and contains exactly two branches: \`main\` and \`pre-parent-budget-rollout-backup-2026-12-04\`. No branch was created or deleted.
+
+### Decision and remaining work
+
+No index, cache, SQL rewrite, schema migration or Neon change is justified by the current evidence. The tables are small, current plan shapes use existing indexes for lesson/progress and submission access, and planner estimates are not substitutes for measured workload.
+
+**Phase 2 remains incomplete.** To obtain actual request frequency and latency, an approved telemetry path is needed: either explicit authorization to install \`pg_stat_statements\` on production Neon, or a Vercel plan with Observability Plus. Do not make either configuration/billing change without explicit approval. Continue to hold the Phase 2 checklist open until representative workload frequency and response-time measurements are recorded.
+
+### Safety / execution record
+
+- Only SELECT counts, catalog/schema reads, and non-ANALYZE EXPLAIN plans were run.
+- No data rows, student IDs, submissions, OAuth material or Drive resources were accessed by the measurement queries.
+- No database writes, extension install, migration, index, cache, branch operation, Vercel deployment, preview deployment, environment-variable change, plan change or Drive ACL action occurred.
+- PR #291 remains draft/unmerged; production remains at \`68e83f3ceacdf097458f2175a289c406ee1595d1\`.
+
+---
+
 ## 2026-12-15 — Cycle 1 Phase 6b: Unlinked student Google identity reminder (DEVELOPMENT ONLY)
 
 **PR:** [#289 — Student Google identity self-link and reminder](https://github.com/engrken/mysaga/pull/289) — open, unmerged; extended existing identity-link work.
@@ -1166,11 +1220,11 @@ Local Node 24 `npm ci`, type-check, lint and build were not run in this environm
 
 ---
 
-## 2026-12-15 — Cycle 1 Phase 6: Student self-service Google identity linking (POST-WORK)
+## 2026-12-15 — Cycle 1 Phase 6: Student self-service Google identity linking (POST-WORK; HISTORICAL PRE-RELEASE SNAPSHOT)
 
-**PR:** [#289 — Identity-only Google self-link for students](https://github.com/engrken/mysaga/pull/289) — open, unmerged, targets `main`.  
+**PR:** [#289 — Identity-only Google self-link for students](https://github.com/engrken/mysaga/pull/289) — subsequently merged; production deployment READY (see Production release entry at the top of this log).  
 **Implementation head validated:** `cb42ed14710a24117367831a50d2eb8b81567b74`.  
-**Production baseline remains:** `ebc2b9d5fa5606fd7ffc10c936533c3958dab0e0`, Vercel production deployment `dpl_433KPVMcL87Wfy9YjcRZzBEFnYVg`, version `0.55.0-beta.1`.
+**Pre-release implementation baseline:** `ebc2b9d5fa5606fd7ffc10c936533c3958dab0e0`; the current production baseline after the subsequent merge is `68e83f3ceacdf097458f2175a289c406ee1595d1` / deployment `dpl_6cVYG38J2Tx9t7Mkq53oxa9NwxQA`.
 
 ### Delivered
 - Added a student-only Profile panel under **Account menu → Edit profile → Verified Google identity** with current status, masked linked address, and a self-service link action.
@@ -1192,7 +1246,7 @@ All five main-target GitHub Actions workflows passed:
 - [Secret scan](https://github.com/engrken/mysaga/actions/runs/49549520151) — passed.
 
 ### Safety and release boundary
-- The implementation is **not deployed** and PR #289 remains unmerged pending review/approval.
+- Historical status at the time this pre-release implementation snapshot was recorded: not yet deployed and awaiting merge. PR #289 was subsequently merged and deployed; see the Production release entry at the start of this log.
 - No Google Drive permission was created, updated or revoked. Existing six public grants and inherited permissions remain unchanged; both teacher-shared folders remain untouched.
 - No Google OAuth scope change, Prisma migration/schema change, seed, Neon branch/database operation, Vercel Preview or Production deployment was performed.
 - Student accounts must link their own Google identity after the feature is released. The FCU administrator can then refresh readiness and select exactly two eligible students for the already-deployed one-file pilot. A separate administrator-confirmed grant action and student/unrelated-account access verification remain required.
