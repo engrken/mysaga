@@ -14,6 +14,7 @@ import { verifyContentImageDrafts } from "@/lib/content-image-storage";
 import { validDriveLink, validExternalStorageLink } from "@/lib/drive-link";
 import { getGoogleDriveFile, googleDriveAccessToken } from "@/lib/google-drive";
 import { grantClassMaterialDriveAccess } from "@/lib/google-drive-permissions";
+import { reconcileGoogleDrivePermissionEntitlements } from "@/lib/google-drive-permission-lifecycle";
 import { getR2BucketName, getR2Client } from "@/lib/r2";
 import { assertActivitiesActionAllowed, assertActivitiesPublishEnabled, assertActivitiesWritable } from "@/lib/activity-feature-flags";
 import { buildQuizStatistics } from "@/lib/activity-statistics";
@@ -836,6 +837,21 @@ export async function POST(request: Request) {
     return error("Unsupported activity change.");
   });
 
+  // A saved edit returns an activity to Draft; retire its previous class-material grants.
+  if (input.action === "draft" && input.activityId && response.status < 400) {
+    try {
+      const cleanup = await reconcileGoogleDrivePermissionEntitlements({
+        schoolId: teacher.schoolId,
+        subjectId: input.subjectId,
+        activityId: input.activityId,
+        purpose: "CLASS_MATERIAL"
+      });
+      if (cleanup.pending) console.error("Class activity Drive permission cleanup pending:", cleanup.pending);
+    } catch (cause) {
+      console.error("Class activity Drive permission cleanup deferred:", cause);
+    }
+  }
+
   // Grant Drive readers only after the learning item is published, never while it is a draft.
   const publishAccessActivityId = input.action === "open"
     ? input.activityId
@@ -871,6 +887,7 @@ export async function POST(request: Request) {
             schoolId: teacher.schoolId,
             subjectId: input.subjectId,
             teacherId: teacher.id,
+            ownerGoogleSubject: driveConnection.googleSubject,
             activityId: publishAccessActivityId
           });
         }
@@ -964,6 +981,19 @@ export async function DELETE(request: Request) {
     });
     return reply({ ok: true });
   });
+
+  if (response.status < 400) {
+    try {
+      const cleanup = await reconcileGoogleDrivePermissionEntitlements({
+        schoolId: teacher.schoolId,
+        entitlementKey: `class-activity:${activityId}`,
+        purpose: "CLASS_MATERIAL"
+      });
+      if (cleanup.pending) console.error("Deleted class activity Drive permission cleanup pending:", cleanup.pending);
+    } catch (cause) {
+      console.error("Deleted class activity Drive permission cleanup deferred:", cause);
+    }
+  }
 
   for (const fileKey of deletedR2Keys) {
     try {

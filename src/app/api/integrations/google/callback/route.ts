@@ -2,6 +2,7 @@ import { decodeJwt } from "jose";
 import { NextResponse } from "next/server";
 import { completeGoogleOAuth, getGoogleOAuthReturnTarget } from "@/lib/google-chat";
 import { completeGoogleDriveOAuth, getGoogleDriveOAuthReturnTarget } from "@/lib/google-drive";
+import { retryGoogleDrivePermissionRevocationsForOwner } from "@/lib/google-drive-permission-lifecycle";
 import {
   completeGoogleDriveStudentOAuth,
   getGoogleDriveStudentOAuthReturnTarget
@@ -135,6 +136,11 @@ export async function GET(request: Request) {
     }
     try {
       const result = await completeGoogleDriveStudentOAuth(code, state);
+      try {
+        await retryGoogleDrivePermissionRevocationsForOwner({ schoolId: result.student.schoolId, ownerUserId: result.student.id, purpose: "STUDENT_SUBMISSION" });
+      } catch (cause) {
+        console.error("Student Drive permission revocation retry deferred:", cause);
+      }
       return studentDrivePopupResult("connected", result.returnOrigin, result.returnTo);
     } catch {
       return studentDrivePopupResult("error", returnTarget.returnOrigin, returnTarget.returnTo);
@@ -152,6 +158,11 @@ export async function GET(request: Request) {
     }
     try {
       const result = await completeGoogleDriveOAuth(code, state);
+      try {
+        await retryGoogleDrivePermissionRevocationsForOwner({ schoolId: result.user.schoolId, ownerUserId: result.user.id, purpose: "CLASS_MATERIAL" });
+      } catch (cause) {
+        console.error("Teacher Drive permission revocation retry deferred:", cause);
+      }
       return drivePopupResult("connected", result.returnOrigin, result.returnTo);
     } catch {
       return drivePopupResult("error", returnTarget.returnOrigin, returnTarget.returnTo);

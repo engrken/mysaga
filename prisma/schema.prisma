@@ -1053,6 +1053,7 @@ model GoogleDriveFilePermission {
   googleEmail     String
   entitlementKey  String
   ownerUserId     String
+  ownerGoogleSubject String
   recipientUserId String
   subjectId       String
   activityId      String?

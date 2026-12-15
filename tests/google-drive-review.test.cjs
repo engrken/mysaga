@@ -238,3 +238,40 @@ test("student Drive popup uses the same signed-origin callback protection", () =
   assert.match(uploader, /setInterval\(async \(\) =>/);
   assert.match(uploader, /data\.connection\.updatedAt !== previousUpdatedAt/);
 });
+
+test("Drive permission lifecycle removes only the exact SAGA-managed owner-scoped reader grant", () => {
+  const permissions = read("src/lib/google-drive-permissions.ts");
+  const lifecycle = read("src/lib/google-drive-permission-lifecycle.ts");
+  const schema = read("prisma/schema.prisma");
+  const migration = read("prisma/migrations/20261215000000_private_google_drive_access/migration.sql");
+
+  assert.match(schema, /ownerGoogleSubject\s+String/);
+  assert.match(migration, /"ownerGoogleSubject" TEXT NOT NULL/);
+  assert.match(permissions, /ownerGoogleSubject: input\.ownerGoogleSubject/);
+  assert.match(lifecycle, /managedBySaga/);
+  assert.match(lifecycle, /ownerGoogleSubject/);
+  assert.match(lifecycle, /remainingEntitlements/);
+  assert.match(lifecycle, /providerPermission\?\.type !== "user"/);
+  assert.match(lifecycle, /providerPermission\.role !== "reader"/);
+  assert.match(lifecycle, /method: "DELETE"/);
+  assert.match(lifecycle, /status: "REVOKED"/);
+  assert.match(lifecycle, /retryGoogleDrivePermissionRevocationsForOwner/);
+  assert.doesNotMatch(lifecycle, /type:\s*"anyone"/);
+});
+
+test("permission lifecycle is invoked on withdrawal, school removal, content changes and Drive submission replacement", () => {
+  const classRoute = read("src/app/api/teacher/subjects/[subjectId]/route.ts");
+  const rosterRemoval = read("src/app/api/tenant-management/schools/[schoolId]/student-removals/route.ts");
+  const classActivities = read("src/app/api/teacher/activities/route.ts");
+  const lmsActivities = read("src/app/api/lms/classes/[classId]/activities/route.ts");
+  const submissions = read("src/app/api/submissions/route.ts");
+  const oauthCallback = read("src/app/api/integrations/google/callback/route.ts");
+
+  assert.match(classRoute, /reconcileGoogleDrivePermissionEntitlements/);
+  assert.match(classRoute, /syncStudentClassMaterialDrivePermissions/);
+  assert.match(rosterRemoval, /recipientUserId:parsed\.data\.accountId/);
+  assert.match(classActivities, /entitlementKey: `class-activity:/);
+  assert.match(lmsActivities, /fileIdsToKeep: publishedDriveFileIds/);
+  assert.match(submissions, /previousDriveFileIds/);
+  assert.match(oauthCallback, /retryGoogleDrivePermissionRevocationsForOwner/);
+});

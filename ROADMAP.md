@@ -111,7 +111,11 @@ The first restricted-Drive access foundation and the Google-first invitation onb
 
 This is a feature-branch validation checkpoint, not a production rollout: [PR #278](https://github.com/engrken/mysaga/pull/278) remains draft/unmerged. No Neon migration, production Drive permission change, Vercel deployment or legacy-link revocation has occurred.
 
-**Remaining Cycle 1 gates:** permission lifecycle/reconciliation for withdrawal, transfer, account changes and file removal; a read-only legacy permission audit; then the restricted-access pilot. Do not revoke public or inherited access before the audit and pilot pass.
+**Cycle 1 lifecycle checkpoint — 15 December 2026:** the branch now adds owner-subject-bound permission records and a retryable lifecycle reconciler for SAGA-managed direct reader grants. It covers class withdrawal/transfer and student account deactivation, class/LMS draft or deletion transitions, LMS file replacement, and replaced student submission files. The reconciler checks that no other active/failed entitlement still needs the same file/Google subject, that the current Drive connection belongs to the exact original owner `sub`, and that the provider permission is still the recorded `user` / `reader` grant to the recorded recipient email before deletion. Unmanaged, altered, inherited and unrelated permissions are not removed. Failed cleanup remains tracked and is retried after the original owner reconnects.
+
+This phase is code-only and requires CI review. The existing PR migration now includes the required `ownerGoogleSubject` column, but it has not been applied to Neon. No production Drive ACL has been changed and no Vercel deployment or merge has occurred.
+
+**Remaining Cycle 1 gates:** run the read-only legacy permission audit; complete the restricted-access pilot; then decide whether a separately reviewed legacy migration is safe. Recipient Google-identity replacement remains fail-closed (no silent `sub` replacement) and needs a controlled recovery flow. Concurrent grant/revoke stress testing and a bounded operational retry surface also remain pilot follow-ups. Do not revoke public or inherited access before the audit and pilot pass.
 
 **Student login and invitation journey**
 1. On the public login page, present **Continue with Google** as the primary sign-in action. Keep the existing SAGA email/password path available while existing accounts are linked and edge cases are resolved.
@@ -130,7 +134,7 @@ This is a feature-branch validation checkpoint, not a production rollout: [PR #2
 
 **Identity and permission lifecycle**
 - Persist a tenant-scoped mapping from SAGA user to Google stable subject (`sub`) and verified Google email. Enforce uniqueness so one Google identity cannot be silently linked to multiple SAGA accounts in the same product identity model; provide a controlled support/recovery process for legitimate account changes.
-- Track each SAGA-managed Drive permission against the Google file ID, school, class/activity/submission, Google subject/email, permission ID, granting connection/owner and current status. Reuse existing models where sufficient; add schema only when required for safe lifecycle and auditability.
+- Track each SAGA-managed Drive permission against the Google file ID, school, class/activity/submission, recipient Google subject/email, owner user and owner Google subject, permission ID, and current status. The lifecycle reconciler requires the original owner subject to match the connected account before revocation. Reuse existing models where sufficient; add schema only when required for safe lifecycle and auditability.
 - Provision and reconcile access when a student enrolls, a protected material is published or updated, and a verified Google identity is linked. Operations must be idempotent, retryable and tenant-scoped.
 - On class withdrawal, transfer, account deactivation or file deletion, remove only the SAGA-managed direct permissions that are no longer justified by any active entitlement. Preserve access where the same student remains legitimately enrolled through another applicable class or relationship. Never assume an inherited folder/shared-drive permission can be deleted from an individual file.
 - If a student changes their Google account, verify the new identity, grant and test replacement access first, then revoke the old SAGA-managed permission only when no remaining entitlement requires it. Record failures and provide a recovery path rather than silently breaking access.
@@ -405,7 +409,7 @@ Track a small set of measurable signals rather than adding a large analytics sub
 
 ## 9. Roadmap decision summary
 
-**Do next:** complete PR #267 verification; establish production smoke baselines; start a read-only Google Drive permission audit; remove public sharing from all future upload paths; then pilot restricted permissions before legacy revocation.
+**Do next:** finish review and CI for PR #278; establish production smoke baselines; run a read-only Google Drive legacy-permission audit; then pilot restricted permissions with enrolled and unrelated accounts. Keep historical public/inherited permissions unchanged until the audit and pilot prove a safe, per-file migration path.
 
 **Do after security:** optimize badge DB access, close critical LMS workflow gaps, improve mobile/accessibility, and run a full teacher-to-student acceptance journey.
 

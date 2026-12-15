@@ -38,6 +38,7 @@ CREATE TABLE "GoogleDriveFilePermission" (
     "googleEmail" TEXT NOT NULL,
     "entitlementKey" TEXT NOT NULL,
     "ownerUserId" TEXT NOT NULL,
+    "ownerGoogleSubject" TEXT NOT NULL,
     "recipientUserId" TEXT NOT NULL,
     "subjectId" TEXT NOT NULL,
     "activityId" TEXT,

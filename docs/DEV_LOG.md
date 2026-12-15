@@ -273,3 +273,37 @@ This phase may close only after validation evidence is recorded. The following r
 ### Operational note
 
 This phase intentionally does not promise that all existing Drive files are private. It changes the code path for new SAGA-managed uploads and documents the outstanding legacy exposure and migration gates.
+
+
+---
+
+## 2026-12-15 — Cycle 1 Phase 2: Google Drive permission lifecycle and reconciliation
+
+**Branch:** `security/private-google-drive-acl-20261215`  
+**PR:** [#278](https://github.com/engrken/mysaga/pull/278) — draft, unmerged  
+**Base:** `main` at `9d416dc390f20fc00dca90eb255dd16b95e93cce`
+
+### Scope added to the feature branch
+
+- Added `ownerGoogleSubject` to the new Google Drive permission record and its not-yet-applied feature migration. Revocation must use the original owner’s Drive connection and verify the same stable Google subject.
+- Added a tenant-scoped, exact-entitlement reconciler. It checks for other active/failed entitlements to the same file and recipient before removing a provider permission.
+- For the last entitlement, it fetches the exact provider permission ID and deletes it only when the current provider object is still a direct `user` / `reader` grant for the recorded recipient email.
+- Does not modify unmanaged permissions, role-changed permissions, inherited/shared-drive permissions or unknown provider grants. A permission row can be marked `REVOKED` as an entitlement even when an externally created provider permission is intentionally left unchanged.
+- Wires reconciliation to student withdrawal/transfer and school-roster deactivation; class and LMS draft/delete lifecycle changes; and replacement of student-owned Drive submission files.
+- Adds best-effort retry of failed SAGA-managed revocations after the original teacher/student Drive owner reconnects. A new owner Google account does not receive authority to revoke permissions created through a different owner subject.
+- Returns/records pending cleanup states for student removal and roster changes. Draft/class/LMS cleanup failures remain in the permission ledger for retry. Class deletion is blocked when tracked Drive permissions cannot be safely reconciled.
+
+### Boundaries and open review items
+
+- Recipient Google identity changes are still fail-closed: SAGA does not silently replace a linked stable `sub`. A controlled support/recovery flow must grant and verify the new identity before old-recipient access is retired.
+- This first reconciler is idempotent and retryable, but simultaneous grant/revoke races still need a dedicated concurrency stress test and, if warranted, a database lease/lock before broad production rollout.
+- Retry occurs on the original owner reconnect; a bounded operator-facing retry/status surface remains a pilot follow-up.
+- This code targets new SAGA-tracked permission records. It is not the read-only inventory of legacy public, inherited, shared-drive or externally-created grants.
+
+### Operational status
+
+- CI for this new lifecycle change: pending on the new PR head.
+- Neon: untouched; the feature migration (including `ownerGoogleSubject`) has not been applied.
+- Google Drive: no production permission has been enumerated, changed or revoked.
+- Vercel: no preview or production deployment.
+- PR #278 remains draft/unmerged; no production release authorized.

@@ -10,6 +10,7 @@ import { assertActivitiesActionAllowed, assertActivitiesPublishEnabled, assertAc
 import { validDriveLink, validExternalStorageLink } from "@/lib/drive-link";
 import { getGoogleDriveFile, googleDriveAccessToken } from "@/lib/google-drive";
 import { grantClassMaterialDriveAccess } from "@/lib/google-drive-permissions";
+import { reconcileGoogleDrivePermissionEntitlements } from "@/lib/google-drive-permission-lifecycle";
 import { validateActivityTotalPoints, validateLessonDraft } from "@/lib/lms-workspace";
 import { getR2BucketName, getR2Client } from "@/lib/r2";
 import {
@@ -659,6 +660,7 @@ export async function POST(request: Request, context: { params: Promise<{ classI
 
     if ("failure" in result && result.failure) return error(result.failure, result.status ?? 400);
 
+    let publishedDriveFileIds: string[] = [];
     // Do not share Drive files while an LMS lesson is still a draft. Grant exact
     // reader permissions only after the LMS activity and its module are published.
     if ("isPublished" in result && result.isPublished) {
@@ -688,6 +690,7 @@ export async function POST(request: Request, context: { params: Promise<{ classI
           where: { schoolId_teacherId: { schoolId: teacher.schoolId, teacherId: teacher.id } }
         });
         const driveFiles = published?.lesson?.attachments ?? [];
+        publishedDriveFileIds = driveFiles.flatMap(file => file.driveFileId ? [file.driveFileId] : []);
         if (driveFiles.length && driveConnection) {
           const accessToken = await googleDriveAccessToken(driveConnection);
           for (const attachment of driveFiles) {
@@ -698,6 +701,7 @@ export async function POST(request: Request, context: { params: Promise<{ classI
               schoolId: teacher.schoolId,
               subjectId: classId,
               teacherId: teacher.id,
+              ownerGoogleSubject: driveConnection.googleSubject,
               lmsActivityId: result.activityId
             });
           }
@@ -706,6 +710,19 @@ export async function POST(request: Request, context: { params: Promise<{ classI
         console.error("Published LMS lesson Drive access provisioning deferred:", cause);
         // No public link is created. A subsequent student Google sign-in retries ACL sync.
       }
+    }
+
+    try {
+      const cleanup = await reconcileGoogleDrivePermissionEntitlements({
+        schoolId: teacher.schoolId,
+        subjectId: classId,
+        lmsActivityId: result.activityId,
+        purpose: "CLASS_MATERIAL",
+        ...(result.isPublished ? { fileIdsToKeep: publishedDriveFileIds } : {})
+      });
+      if (cleanup.pending) console.error("LMS lesson Drive permission cleanup pending:", cleanup.pending);
+    } catch (cause) {
+      console.error("LMS lesson Drive permission cleanup deferred:", cause);
     }
 
     if (lessonR2KeysToDelete.length || unusedContentImageKeys.length) {
@@ -883,6 +900,16 @@ export async function DELETE(request: Request, context: { params: Promise<{ clas
     });
 
     if (!result.success) return error(result.failure, result.status);
+    try {
+      const cleanup = await reconcileGoogleDrivePermissionEntitlements({
+        schoolId: teacher.schoolId,
+        entitlementKey: `lms-activity:${result.activityId}`,
+        purpose: "CLASS_MATERIAL"
+      });
+      if (cleanup.pending) console.error("Deleted LMS activity Drive permission cleanup pending:", cleanup.pending);
+    } catch (cause) {
+      console.error("Deleted LMS activity Drive permission cleanup deferred:", cause);
+    }
     if (result.fileKeys.length) {
       const client = getR2Client();
       const bucket = getR2BucketName();

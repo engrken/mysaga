@@ -12,6 +12,7 @@ type GrantRecordInput = {
   schoolId: string;
   fileId: string;
   ownerUserId: string;
+  ownerGoogleSubject: string;
   recipientUserId: string;
   recipientGoogleSubject: string;
   recipientGoogleEmail: string;
@@ -113,6 +114,7 @@ async function recordDrivePermission(input: GrantRecordInput, accessToken: strin
       fileId: input.fileId,
       googleSubject: input.recipientGoogleSubject,
       managedBySaga: true,
+      ownerGoogleSubject: input.ownerGoogleSubject,
       permissionId: { not: null }
     },
     select: { permissionId: true }
@@ -139,6 +141,7 @@ async function recordDrivePermission(input: GrantRecordInput, accessToken: strin
         googleEmail: normalizedEmail(input.recipientGoogleEmail),
         entitlementKey,
         ownerUserId: input.ownerUserId,
+        ownerGoogleSubject: input.ownerGoogleSubject,
         recipientUserId: input.recipientUserId,
         subjectId: input.subjectId,
         activityId: input.activityId ?? null,
@@ -156,6 +159,7 @@ async function recordDrivePermission(input: GrantRecordInput, accessToken: strin
         permissionId: permission.permissionId,
         googleEmail: normalizedEmail(input.recipientGoogleEmail),
         ownerUserId: input.ownerUserId,
+        ownerGoogleSubject: input.ownerGoogleSubject,
         recipientUserId: input.recipientUserId,
         subjectId: input.subjectId,
         activityId: input.activityId ?? null,
@@ -181,6 +185,7 @@ async function recordDrivePermission(input: GrantRecordInput, accessToken: strin
         googleEmail: normalizedEmail(input.recipientGoogleEmail),
         entitlementKey,
         ownerUserId: input.ownerUserId,
+        ownerGoogleSubject: input.ownerGoogleSubject,
         recipientUserId: input.recipientUserId,
         subjectId: input.subjectId,
         activityId: input.activityId ?? null,
@@ -214,6 +219,7 @@ export async function grantClassMaterialDriveAccess(input: {
   schoolId: string;
   subjectId: string;
   teacherId: string;
+  ownerGoogleSubject: string;
   activityId?: string | null;
   lmsActivityId?: string | null;
 }) {
@@ -271,6 +277,7 @@ export async function grantClassMaterialDriveAccess(input: {
         schoolId: input.schoolId,
         fileId: input.fileId,
         ownerUserId: input.teacherId,
+        ownerGoogleSubject: input.ownerGoogleSubject,
         recipientUserId: identity.userId,
         recipientGoogleSubject: identity.googleSubject,
         recipientGoogleEmail: identity.googleEmail,
@@ -323,6 +330,7 @@ export async function syncStudentClassMaterialDrivePermissions(input: {
               where: { schoolId: input.schoolId },
               select: {
                 id: true,
+                googleSubject: true,
                 encryptedAccessToken: true,
                 encryptedRefreshToken: true,
                 accessTokenExpiresAt: true
@@ -411,6 +419,7 @@ export async function syncStudentClassMaterialDrivePermissions(input: {
           schoolId: input.schoolId,
           fileId: file.fileId,
           ownerUserId: subject.teacherId,
+          ownerGoogleSubject: connection.googleSubject,
           recipientUserId: input.studentId,
           recipientGoogleSubject: input.googleSubject,
           recipientGoogleEmail: input.googleEmail,
@@ -436,6 +445,7 @@ export async function grantStudentSubmissionFilesToTeacher(input: {
   activityId: string;
   submissionId: string;
   fileIds: string[];
+  ownerGoogleSubject: string;
 }) {
   const subject = await prisma.subject.findFirst({
     where: { id: input.subjectId, schoolId: input.schoolId },
@@ -475,6 +485,7 @@ export async function grantStudentSubmissionFilesToTeacher(input: {
         schoolId: input.schoolId,
         fileId,
         ownerUserId: input.studentId,
+        ownerGoogleSubject: input.ownerGoogleSubject,
         recipientUserId: subject.teacherId,
         recipientGoogleSubject: account.googleSubject,
         recipientGoogleEmail: account.googleEmail,

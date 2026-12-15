@@ -8,6 +8,7 @@ import { activityEnrollmentIdentity, activityHeaders, isPublicationDue, sanitize
 import { validDriveLink, validExternalStorageLink } from "@/lib/drive-link";
 import { getGoogleDriveStudentFile, googleDriveStudentAccessToken } from "@/lib/google-drive-student";
 import { grantStudentSubmissionFilesToTeacher } from "@/lib/google-drive-permissions";
+import { reconcileGoogleDrivePermissionEntitlements } from "@/lib/google-drive-permission-lifecycle";
 import { getR2BucketName, getR2Client } from "@/lib/r2";
 
 export const runtime = "nodejs";
@@ -208,7 +209,7 @@ export async function POST(request: Request) {
       where: key,
       select: {
         id: true, text: true, fileKey: true, fileUrl: true, fileName: true, driveUrl: true, files: true, offline: true,
-        attachments: { select: { id: true, storageProvider: true, fileKey: true } }
+        attachments: { select: { id: true, storageProvider: true, fileKey: true, driveFileId: true } }
       }
     });
     if (existing?.offline) return null;
@@ -265,6 +266,9 @@ export async function POST(request: Request) {
       });
     }
 
+    const previousDriveFileIds = preserveFiles ? [] : (existing?.attachments ?? [])
+      .filter(file => file.storageProvider === "GOOGLE_DRIVE" && file.driveFileId)
+      .map(file => file.driveFileId as string);
     const previousFileKeys = preserveFiles ? [] : [
       existing?.fileKey ?? null,
       ...(existing?.attachments ?? [])
@@ -280,7 +284,7 @@ export async function POST(request: Request) {
         data: verifiedAttachments.map(file => ({ submissionId: row.id, ...file, fileSize: BigInt(file.fileSize) }))
       });
     }
-    return { submissionId: row.id, previousFileKeys };
+    return { submissionId: row.id, previousFileKeys, previousDriveFileIds };
   });
 
   if (!saved) return error("The class record is locked or this work was recorded offline by the teacher.", 409);
@@ -313,7 +317,8 @@ export async function POST(request: Request) {
         subjectId: activity.subjectId,
         activityId: activity.id,
         submissionId: saved.submissionId,
-        fileIds: driveFileIds
+        fileIds: driveFileIds,
+        ownerGoogleSubject: studentDriveConnection.googleSubject
       });
     } catch (cause) {
       fileAccessPending = true;
@@ -321,6 +326,27 @@ export async function POST(request: Request) {
         ? cause.message.slice(0, 300)
         : "Your submission is saved, but private Drive access for your teacher is not yet confirmed. Please try submitting again.";
       console.error("Private Google Drive teacher access provisioning failed:", cause);
+    }
+  }
+  const retainedDriveFileIds = new Set(driveFileIds);
+  const driveFileIdsToRevoke = [...new Set(saved.previousDriveFileIds.filter(fileId => !retainedDriveFileIds.has(fileId)))];
+  if (driveFileIdsToRevoke.length) {
+    try {
+      const cleanup = await reconcileGoogleDrivePermissionEntitlements({
+        schoolId: student.schoolId,
+        subjectId: activity.subjectId,
+        submissionId: saved.submissionId,
+        purpose: "STUDENT_SUBMISSION",
+        fileIds: driveFileIdsToRevoke
+      });
+      if (cleanup.pending) {
+        fileAccessPending = true;
+        fileAccessMessage = fileAccessMessage ?? "Your submission is saved, but access cleanup for replaced Drive files is pending. Reconnect the original Google Drive account and retry.";
+      }
+    } catch (cause) {
+      fileAccessPending = true;
+      fileAccessMessage = fileAccessMessage ?? "Your submission is saved, but access cleanup for replaced Drive files is pending. Reconnect the original Google Drive account and retry.";
+      console.error("Replaced student submission Drive permission cleanup deferred:", cause);
     }
   }
   return reply({
