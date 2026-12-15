@@ -166,10 +166,11 @@ Additional file-scan results: six files scanned, zero file read failures, zero o
 The next implementation adds an FCU-administrator-only GET endpoint at `/api/tenant-management/google-drive-audit/readiness` and a separate **Check student identity coverage** control on the audit page. It is part of PR #286 and is not available in production until that code is approved, merged and deployed.
 
 - The endpoint uses a PostgreSQL `READ ONLY` transaction to read distinct Drive file references from FCU class-activity attachments and active, same-school student enrollments for those classes.
-- It counts verified Google identity links only when the Google identity belongs to FCU and has a non-empty Google subject/email plus a verification timestamp.
+- It includes every current class-roster entry, including entries with `studentUserId = null` (no SAGA portal account), as an expected recipient. Such entries block readiness. A linked Google identity counts only when it belongs to FCU and has a non-empty Google subject/email plus a verification timestamp.
 - Its response contains only aggregate counts and class labels; it does not return student IDs, names, emails, Google subjects, Drive file IDs or permission IDs.
 - It does not call the Google Drive API, repeat the file/folder ACL audit, grant permissions, or revoke public sharing.
-- `IDENTITIES_COMPLETE_ACCESS_NOT_YET_VERIFIED` means only that the roster identity precondition is met. It is not proof that students can open the PDFs.
+- `BLOCKED_MISSING_VERIFIED_IDENTITIES` includes roster entries with no SAGA account, missing Google identity, or a non-FCU identity.
+- `IDENTITIES_COMPLETE_ACCESS_NOT_YET_VERIFIED` means every roster entry has an active SAGA account and a verified same-school Google identity. It is not proof that students can open the PDFs.
 - `publicPermissionRemovalAllowed` remains `false` in every response. The later grant/proof/revocation workflow is a separate implementation and approval gate.
 
 Use this separate readiness control to monitor roster identity coverage. Do not rerun the six-file/two-folder provider audit simply to refresh student counts.
