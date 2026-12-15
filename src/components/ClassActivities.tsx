@@ -9,6 +9,7 @@ import { AddActivityModal } from "@/components/lms/AddActivityModal";
 import { QuizBuilderWorkspace } from "@/components/lms/QuizBuilderWorkspace";
 import { LessonEditorWorkspace } from "@/components/lms/LessonEditorWorkspace";
 import { DocumentAttachmentViewer, safeExternalAttachmentUrl } from "@/components/lms/DocumentAttachmentViewer";
+import { containsExternalStorageLink } from "@/lib/drive-link";
 import { AssignmentEditorWorkspace } from "@/components/lms/AssignmentEditorWorkspace";
 import { ResourceEditorWorkspace } from "@/components/lms/ResourceEditorWorkspace";
 import { ActivityListItem } from "@/components/lms/ActivityListItem";
@@ -1698,6 +1699,7 @@ export function TeacherActivities({
             <button type="button" className="btn-close" aria-label="Close preview" onClick={() => setLegacyPreview(null)}/>
           </div>
           <div className="modal-body d-grid gap-3">
+            {containsExternalStorageLink(legacyPreview.instructions) && <p className="alert alert-info small py-2 mb-0" role="note">This activity links to content hosted outside SAGA. The provider controls access; check the link with an authorized student account and ask the owner to grant access if needed.</p>}
             {legacyPreview.instructions && <div className="lesson-content" dangerouslySetInnerHTML={{ __html: legacyPreview.instructions }} />}
             {safeExternalAttachmentUrl(legacyPreview.materialUrl) && <p className="mb-0">
               <a href={safeExternalAttachmentUrl(legacyPreview.materialUrl)} target="_blank" rel="noopener noreferrer">Open learning material ↗</a>
@@ -2207,6 +2209,7 @@ export function StudentActivities({ readOnly, subjectId, academicYear, term }: {
       <p className="small text-secondary">{active.subject?.code} · {activityLabels[active.kind]}{active.kind !== "RESOURCE" && active.kind !== "LESSON" ? " · " + active.maxScore + " points" + (active.practice ? " · Practice" : "") : ""}</p>
       {active.dueAt && <p className="small text-secondary">Deadline: {formatDate(active.dueAt)} Manila time
         {deadlinePassed && active.kind === "ASSIGNMENT" && active.status === "OPEN" ? " · Late submissions remain open until the teacher closes submissions." : ""}</p>}
+      {containsExternalStorageLink(active.instructions) && <p className="alert alert-info small py-2 mb-2" role="note">This activity links to content hosted outside SAGA. The provider controls access; sign in with an account the owner authorized, or ask your teacher for access if the link is unavailable.</p>}
       {active.instructions && <div className="lesson-content" dangerouslySetInnerHTML={{ __html: active.instructions }} />}
       {safeExternalAttachmentUrl(active.materialUrl) && <p><a href={safeExternalAttachmentUrl(active.materialUrl)} target="_blank" rel="noopener noreferrer">Open learning material ↗</a></p>}
       {active.attachments?.map(file => <DocumentAttachmentViewer key={file.id} file={file} compact />)}
