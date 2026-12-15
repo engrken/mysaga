@@ -67,6 +67,37 @@ These are aggregate database references and connection/ledger counts only. No em
 
 ---
 
+## 2026-12-15 — Legacy Drive student identity readiness gate (POST-WORK; REVIEW PENDING)
+
+**Branch / PR:** `docs/cycle1-drive-audit-readiness-20261215` / PR #286 (review branch; not merged).
+**Base production commit:** `3f6b8171a259ef3cb1f894a74e2bc31c60e406f0`.
+**Milestone:** Cycle 1 / P0 — add an aggregate-only student identity readiness gate before restricted access provisioning for the six confirmed legacy class-activity PDFs.
+
+### Implementation delivered
+- Added `src/app/api/tenant-management/google-drive-audit/readiness/route.ts`, an FCU-administrator-only, rate-limited GET endpoint.
+- The endpoint wraps attachment-reference and active-enrollment reads in an explicit PostgreSQL `READ ONLY` transaction. It scopes attachment references and students to `school_fcu`, requires active STUDENT accounts, and counts a Google identity only when the linked identity belongs to FCU and includes a Google subject, verified email, and verification timestamp.
+- Added a pure aggregate helper and type declaration in `src/lib/google-drive-student-access-readiness.mjs` and `.d.mts`. The response contains counts and class labels only; it does not return student names/IDs, email addresses, Google subjects, Drive file IDs, or permission IDs.
+- Added a separate **Check student identity coverage** page control. It calls the database-only GET endpoint and does not rerun the Drive ACL audit or call Google APIs.
+- Reclassified the two `LEGACY_CLASS_ACTIVITY_MATERIAL_URL` folder findings in the detailed report as teacher-shared external folder links requiring owner review. The UI now tells administrators to preserve these links and verify sharing directly with the owner, rather than inferring that the folders are missing SAGA uploads.
+- Extended regression tests for duplicate enrollments, distinct students, same-school identity verification, missing identities, no-enrollment/no-file states, no PII in the response, independent read-only endpoint behavior, and folder disposition messaging.
+- Added the new endpoint/helper/type files to the explicit ESLint target list in `package.json`.
+
+### Safety boundaries
+- No Google Drive API call is made by the new readiness endpoint (`driveApiRequests=0`). It does not create, update, or revoke permissions.
+- No OAuth scope, Prisma schema, migration, Neon data, environment value, folder contents or Drive ACL was changed.
+- `publicPermissionRemovalAllowed` is hard-coded false in the readiness result. Even 100% verified identity coverage only permits planning grant provisioning; it does not prove access.
+- The six-file/two-folder provider audit result remains the baseline. No repeated provider audit was run during this implementation.
+- No version/footer bump, Vercel Preview, merge to main, or production deployment was triggered.
+
+### Verification status and handoff
+- Source, route, component, helper, tests and docs were reviewed through GitHub file retrieval and diff inspection.
+- GitHub Actions `validate`, `audit`, and `gitleaks` checks were triggered on the PR branch and were in progress at the time of this entry; no pass is claimed yet. Recheck the latest head before approval.
+- Local `npm ci`, TypeScript, ESLint and production build were not run in this environment. The implementation must pass the repository's Node 24 CI checks before merge.
+- After the code is approved and deployed, use the separate student identity readiness control. Do not rerun the Drive ACL audit solely to refresh identity counts.
+- The next milestone after identity coverage is to provision direct restricted access and verify every intended student plus an unrelated account. Only then may a separately approved per-file `anyone` permission removal be designed. Never bulk-revoke, and never alter inherited permissions.
+
+---
+
 ## 2026-12-15 — Legacy Drive student-access readiness gate (PRE-WORK PLAN)
 
 **Milestone:** Cycle 1 / P0 — add a read-only identity-coverage gate before provisioning restricted access for the six confirmed legacy PDFs.
