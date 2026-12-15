@@ -879,18 +879,18 @@ export async function POST(request: Request) {
       });
       if (published?.attachments.length && driveConnection) {
         const accessToken = await googleDriveAccessToken(driveConnection);
-        for (const attachment of published.attachments) {
-          if (!attachment.driveFileId) continue;
-          await grantClassMaterialDriveAccess({
-            accessToken,
-            fileId: attachment.driveFileId,
-            schoolId: teacher.schoolId,
-            subjectId: input.subjectId,
-            teacherId: teacher.id,
-            ownerGoogleSubject: driveConnection.googleSubject,
-            activityId: publishAccessActivityId
-          });
-        }
+        await grantClassMaterialDriveAccess({
+          accessToken,
+          files: published.attachments.flatMap(attachment =>
+            attachment.driveFileId
+              ? [{ fileId: attachment.driveFileId, activityId: publishAccessActivityId }]
+              : []
+          ),
+          schoolId: teacher.schoolId,
+          subjectId: input.subjectId,
+          teacherId: teacher.id,
+          ownerGoogleSubject: driveConnection.googleSubject
+        });
       }
     } catch (cause) {
       console.error("Published class material Drive access provisioning deferred:", cause);

@@ -96,3 +96,17 @@ test("student Google Drive synchronization is cooldown-limited and concurrency-c
   assert.ok(auth.includes("lastDrivePermissionSyncAt: { lt: cutoff }"));
   assert.ok(auth.includes("syncStudentClassMaterialDrivePermissionsIfDue("));
 });
+
+
+test("published class and LMS material batches resolve the roster once for all Drive files", () => {
+  const permissions = read("../src/lib/google-drive-permissions.ts");
+  const teacherApi = read("../src/app/api/teacher/activities/route.ts");
+  const lmsApi = read("../src/app/api/lms/classes/[classId]/activities/route.ts");
+  assert.ok(permissions.includes("files: Array<{"));
+  assert.ok(permissions.includes("for (const file of files)"));
+  assert.ok(permissions.includes("prisma.enrollment.findMany("));
+  assert.ok(teacherApi.includes("files: published.attachments.flatMap("));
+  assert.ok(lmsApi.includes("files: driveFiles.flatMap("));
+  assert.equal((teacherApi.match(/grantClassMaterialDriveAccess\\(/g) || []).length, 1);
+  assert.equal((lmsApi.match(/grantClassMaterialDriveAccess\\(/g) || []).length, 1);
+});

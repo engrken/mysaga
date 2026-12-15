@@ -215,14 +215,22 @@ export async function grantGoogleDriveFileReaderAccess(input: GrantRecordInput &
 
 export async function grantClassMaterialDriveAccess(input: {
   accessToken: string;
-  fileId: string;
+  files: Array<{
+    fileId: string;
+    activityId?: string | null;
+    lmsActivityId?: string | null;
+  }>;
   schoolId: string;
   subjectId: string;
   teacherId: string;
   ownerGoogleSubject: string;
-  activityId?: string | null;
-  lmsActivityId?: string | null;
 }) {
+  const files = input.files.filter(file => file.fileId);
+  if (!files.length) return { granted: 0, pending: 0, failed: 0 };
+
+  // Resolve the active class roster once for the whole published activity.
+  // A single lesson/activity may contain many Drive attachments; do not repeat
+  // the same roster query once per file (Neon query/compute budget).
   const enrollments = await prisma.enrollment.findMany({
     where: {
       subjectId: input.subjectId,
@@ -271,27 +279,29 @@ export async function grantClassMaterialDriveAccess(input: {
 
   let granted = 0;
   let failed = 0;
-  for (const identity of identities.values()) {
-    try {
-      await recordDrivePermission({
-        schoolId: input.schoolId,
-        fileId: input.fileId,
-        ownerUserId: input.teacherId,
-        ownerGoogleSubject: input.ownerGoogleSubject,
-        recipientUserId: identity.userId,
-        recipientGoogleSubject: identity.googleSubject,
-        recipientGoogleEmail: identity.googleEmail,
-        subjectId: input.subjectId,
-        activityId: input.activityId ?? null,
-        lmsActivityId: input.lmsActivityId ?? null,
-        purpose: "CLASS_MATERIAL"
-      }, input.accessToken);
-      granted += 1;
-    } catch {
-      failed += 1;
+  for (const file of files) {
+    for (const identity of identities.values()) {
+      try {
+        await recordDrivePermission({
+          schoolId: input.schoolId,
+          fileId: file.fileId,
+          ownerUserId: input.teacherId,
+          ownerGoogleSubject: input.ownerGoogleSubject,
+          recipientUserId: identity.userId,
+          recipientGoogleSubject: identity.googleSubject,
+          recipientGoogleEmail: identity.googleEmail,
+          subjectId: input.subjectId,
+          activityId: file.activityId ?? null,
+          lmsActivityId: file.lmsActivityId ?? null,
+          purpose: "CLASS_MATERIAL"
+        }, input.accessToken);
+        granted += 1;
+      } catch {
+        failed += 1;
+      }
     }
   }
-  return { granted, pending: pendingStudentIds.size, failed };
+  return { granted, pending: pendingStudentIds.size * files.length, failed };
 }
 
 export async function syncStudentClassMaterialDrivePermissions(input: {

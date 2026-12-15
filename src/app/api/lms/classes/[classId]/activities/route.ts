@@ -693,18 +693,18 @@ export async function POST(request: Request, context: { params: Promise<{ classI
         publishedDriveFileIds = driveFiles.flatMap(file => file.driveFileId ? [file.driveFileId] : []);
         if (driveFiles.length && driveConnection) {
           const accessToken = await googleDriveAccessToken(driveConnection);
-          for (const attachment of driveFiles) {
-            if (!attachment.driveFileId) continue;
-            await grantClassMaterialDriveAccess({
-              accessToken,
-              fileId: attachment.driveFileId,
-              schoolId: teacher.schoolId,
-              subjectId: classId,
-              teacherId: teacher.id,
-              ownerGoogleSubject: driveConnection.googleSubject,
-              lmsActivityId: result.activityId
-            });
-          }
+          await grantClassMaterialDriveAccess({
+            accessToken,
+            files: driveFiles.flatMap(attachment =>
+              attachment.driveFileId
+                ? [{ fileId: attachment.driveFileId, lmsActivityId: result.activityId }]
+                : []
+            ),
+            schoolId: teacher.schoolId,
+            subjectId: classId,
+            teacherId: teacher.id,
+            ownerGoogleSubject: driveConnection.googleSubject
+          });
         }
       } catch (cause) {
         console.error("Published LMS lesson Drive access provisioning deferred:", cause);
