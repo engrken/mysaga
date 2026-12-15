@@ -60,8 +60,8 @@ Vercel built the main commit successfully and marked the deployment READY. The d
 ## 2026-12-15 — Cycle 2 Phase 2: Read-only activity badge performance measurement (INCOMPLETE)
 
 **PR:** [#291 — Activity badge authorization and refresh overhead](https://github.com/engrken/mysaga/pull/291) — open draft, unmerged.  
-**Branch:** \`performance/cycle2-activity-badges-post-release-20261215\`.  
-**Production inspected:** Neon project \`mysaga-db\`, branch \`main\`, database \`neondb\`; Vercel project \`faculty-grade-portal\` on the Hobby plan.  
+**Branch:** `performance/cycle2-activity-badges-post-release-20261215`.  
+**Production inspected:** Neon project `mysaga-db`, branch `main`, database `neondb`; Vercel project `faculty-grade-portal` on the Hobby plan.  
 **Scope:** Aggregate counts, schema/index inspection, planner estimates and available read-only telemetry. No student-level rows or submission contents were retrieved.
 
 ### Production snapshot
@@ -70,44 +70,44 @@ Aggregate row counts at inspection time:
 
 | Table | Rows |
 |---|---:|
-| \`Enrollment\` | 201 |
-| \`Subject\` | 21 |
-| \`LmsActivity\` | 15 |
-| \`LmsModule\` | 8 |
-| \`LmsLesson\` | 15 |
-| \`LmsLessonProgress\` | 2 |
-| \`ClassActivity\` | 11 |
-| \`ActivitySubmission\` | 0 |
+| `Enrollment` | 201 |
+| `Subject` | 21 |
+| `LmsActivity` | 15 |
+| `LmsModule` | 8 |
+| `LmsLesson` | 15 |
+| `LmsLessonProgress` | 2 |
+| `ClassActivity` | 11 |
+| `ActivitySubmission` | 0 |
 
 ### Query-plan findings
 
-All plans used \`EXPLAIN\` with \`ANALYZE\` disabled. Representative statements used synthetic placeholder IDs; the planner cost is an estimate, not elapsed time.
+All plans used `EXPLAIN` with `ANALYZE` disabled. Representative statements used synthetic placeholder IDs; the planner cost is an estimate, not elapsed time.
 
-- Student enrollment lookup: sequential scans on \`Enrollment\` and \`Subject\`, then sort/limit; estimated total cost approximately 10.01. At the observed 201 enrollment / 21 subject rows, this does not justify a new index.
-- Student published-lesson lookup: existing indexes selected were \`LmsActivity_type_isPublished_idx\`, \`LmsLesson_activityId_key\` and \`LmsModule_classId_orderIndex_idx\`; the module published predicate remained a filter.
-- Student progress lookup: uses existing unique index \`LmsLessonProgress_studentId_lessonId_key\`.
-- Student pending-assignment count: uses \`ClassActivity_subjectId_status_publishAt_idx\` and \`ActivitySubmission_enrollmentId_idx\` for the anti-join. \`ActivitySubmission\` currently has zero rows.
-- Teacher pending-review count: sequential scan of the small \`Subject\` table, existing \`ClassActivity_subjectId_status_publishAt_idx\`, and \`ActivitySubmission_activityId_enrollmentId_key\`. \`ActivitySubmission\` currently has zero rows.
+- Student enrollment lookup: sequential scans on `Enrollment` and `Subject`, then sort/limit; estimated total cost approximately 10.01. At the observed 201 enrollment / 21 subject rows, this does not justify a new index.
+- Student published-lesson lookup: existing indexes selected were `LmsActivity_type_isPublished_idx`, `LmsLesson_activityId_key` and `LmsModule_classId_orderIndex_idx`; the module published predicate remained a filter.
+- Student progress lookup: uses existing unique index `LmsLessonProgress_studentId_lessonId_key`.
+- Student pending-assignment count: uses `ClassActivity_subjectId_status_publishAt_idx` and `ActivitySubmission_enrollmentId_idx` for the anti-join. `ActivitySubmission` currently has zero rows.
+- Teacher pending-review count: sequential scan of the small `Subject` table, existing `ClassActivity_subjectId_status_publishAt_idx`, and `ActivitySubmission_activityId_enrollmentId_key`. `ActivitySubmission` currently has zero rows.
 
 ### Telemetry limitations
 
 - Vercel route-level invocation counts and response-time mean/P95 could not be read: the project is on the Hobby plan and the Observability API returned HTTP 402 stating Observability Plus is required (available on Pro/Enterprise). No plan, billing or observability setting was changed.
-- A \`activity-badges\` runtime-log query over the previous 50 minutes returned no matching application log records. Runtime application logs are not access logs; this is not evidence of zero requests.
-- Neon \`pg_stat_statements\` is not installed. The slow-query/call metrics API refused to run and said that installing the extension would write to the production database. The extension was not installed, and no call counts or historical query timings were available.
-- The production Neon branch inventory was rechecked and contains exactly two branches: \`main\` and \`pre-parent-budget-rollout-backup-2026-12-04\`. No branch was created or deleted.
+- A `activity-badges` runtime-log query over the previous 50 minutes returned no matching application log records. Runtime application logs are not access logs; this is not evidence of zero requests.
+- Neon `pg_stat_statements` is not installed. The slow-query/call metrics API refused to run and said that installing the extension would write to the production database. The extension was not installed, and no call counts or historical query timings were available.
+- The production Neon branch inventory was rechecked and contains exactly two branches: `main` and `pre-parent-budget-rollout-backup-2026-12-04`. No branch was created or deleted.
 
 ### Decision and remaining work
 
 No index, cache, SQL rewrite, schema migration or Neon change is justified by the current evidence. The tables are small, current plan shapes use existing indexes for lesson/progress and submission access, and planner estimates are not substitutes for measured workload.
 
-**Phase 2 remains incomplete.** To obtain actual request frequency and latency, an approved telemetry path is needed: either explicit authorization to install \`pg_stat_statements\` on production Neon, or a Vercel plan with Observability Plus. Do not make either configuration/billing change without explicit approval. Continue to hold the Phase 2 checklist open until representative workload frequency and response-time measurements are recorded.
+**Phase 2 remains incomplete.** To obtain actual request frequency and latency, an approved telemetry path is needed: either explicit authorization to install `pg_stat_statements` on production Neon, or a Vercel plan with Observability Plus. Do not make either configuration/billing change without explicit approval. Continue to hold the Phase 2 checklist open until representative workload frequency and response-time measurements are recorded.
 
 ### Safety / execution record
 
 - Only SELECT counts, catalog/schema reads, and non-ANALYZE EXPLAIN plans were run.
 - No data rows, student IDs, submissions, OAuth material or Drive resources were accessed by the measurement queries.
 - No database writes, extension install, migration, index, cache, branch operation, Vercel deployment, preview deployment, environment-variable change, plan change or Drive ACL action occurred.
-- PR #291 remains draft/unmerged; production remains at \`68e83f3ceacdf097458f2175a289c406ee1595d1\`.
+- PR #291 remains draft/unmerged; production remains at `68e83f3ceacdf097458f2175a289c406ee1595d1`.
 
 ---
 
