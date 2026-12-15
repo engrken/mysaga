@@ -25,8 +25,10 @@
 - Teacher/student account-level acceptance remains deferred until classes resume after 3 January 2027.
 
 ### Verification status
-- GitHub Actions validation is pending on the implementation/documentation branch. Do not claim test/build success until all applicable workflows complete on the final PR head.
-- No local test/build execution is claimed.
+- The first CI attempt caught TypeScript errors in the new legacy quiz transaction: the preflight activity projection did not select `subjectId`, and the union's failure message was inferred as optional. The transaction now uses the already validated `target.subjectId` and safe error-message/status fallbacks.
+- All four applicable GitHub Actions passed on corrected source/test head `dbee1f3868ab4eac1b252aae5bfd1a28ccc97e49`: [Learning Workspace regression](https://github.com/engrken/mysaga/actions/runs/49584110291), [Google Chat integration validation](https://github.com/engrken/mysaga/actions/runs/49584110533), [Dependency security](https://github.com/engrken/mysaga/actions/runs/49584110385), and [Secret scan](https://github.com/engrken/mysaga/actions/runs/49584110288).
+- Learning Workspace validation passed Prisma validation, LMS/Class Workspace regression, TypeScript, lint and Next.js production compilation. Google Chat validation passed schema baseline, Google Chat/Drive OAuth contract checks, TypeScript and the full application test/build suite.
+- No local test/build execution is claimed. The subsequent roadmap/development-log updates are documentation-only; verify the final PR head before merge.
 - No Vercel Preview or Production deployment is expected under the repository's main-only deployment policy.
 
 ---
