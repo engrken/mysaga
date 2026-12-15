@@ -21,12 +21,6 @@ function printHelp() {
   );
 }
 
-function requiredEnv(name) {
-  const value = process.env[name]?.trim();
-  if (!value) throw new Error("Missing " + name + " configuration.");
-  return value;
-}
-
 async function main() {
   if (process.argv.includes("--help")) return printHelp();
   const schoolId = readOption("--school-id");
