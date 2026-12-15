@@ -228,31 +228,92 @@ export async function POST(request: Request) {
         return error("Choose a valid option for every answered multiple-choice question.");
       }
     }
-    const attempt = await prisma.quizAttempt.findFirst({ where: {
-      id: input.attemptId, activityId: activity.id, enrollmentId: enrollment.id, submittedAt: null
-    }, select: { id: true, startedAt: true, attemptNumber: true } });
-    if (!attempt) return error("This quiz attempt is no longer active.", 409);
-    if (activity.timeLimitMinutes && now.getTime() >
-      attempt.startedAt.getTime() + activity.timeLimitMinutes * 60_000 + 30_000) {
-      return error("The time limit has expired. This attempt can no longer be submitted.", 409);
-    }
     const grade = gradeQuizAnswers(questions, input.answers as Record<string, QuizAnswer>);
-    const updated = await prisma.quizAttempt.update({ where: { id: attempt.id }, data: {
-      answers: input.answers, points: grade.autoGradedPoints,
-      submittedAt: now, gradedAt: grade.manualGradingRequired ? null : now
-    }, select: { id: true, attemptNumber: true, points: true, gradedAt: true } });
-    if (!grade.manualGradingRequired && activity.assessmentId) {
-      const rows = await prisma.quizAttempt.findMany({ where: {
-        activityId: activity.id, enrollmentId: enrollment.id, gradedAt: { not: null }
-      }, orderBy: { attemptNumber: "asc" }, select: { points: true } });
-      const scores = rows.map(row => row.points ?? 0);
-      const score = aggregateQuizScore(scores, activity.gradingMethod);
-      const cell = { enrollmentId: enrollment.id, assessmentId: activity.assessmentId };
-      await prisma.score.upsert({ where: { enrollmentId_assessmentId: cell },
-        create: { ...cell, points: score }, update: { points: score, remark: null } });
-    }
-    return reply({ ok: true, attemptId: updated.id, attemptNumber: updated.attemptNumber,
-      points: updated.gradedAt ? updated.points : null, manualGrading: grade.manualGradingRequired }, 201);
+    const submitted = await prisma.$transaction(async tx => {
+      // Match teacher close and official grade submission on the same class lock.
+      const locked = await tx.$queryRaw<Array<{ gradeStatus: string }>>`
+        SELECT "gradeStatus" FROM "Subject"
+        WHERE id = ${activity.subjectId} AND "schoolId" = ${student.schoolId}
+        FOR UPDATE`;
+      if (!locked.length) return { failure: "Class enrollment not found.", status: 404 as const };
+
+      const transactionNow = new Date();
+      const currentActivity = await tx.classActivity.findFirst({
+        where: {
+          id: activity.id,
+          subjectId: activity.subjectId,
+          kind: "QUIZ",
+          status: "OPEN",
+          AND: [{ OR: [{ publishAt: null }, { publishAt: { lte: transactionNow } }] }]
+        },
+        select: {
+          id: true, publishAt: true, availableAt: true, dueAt: true,
+          timeLimitMinutes: true, assessmentId: true, practice: true, gradingMethod: true
+        }
+      });
+      if (!currentActivity || !isPublicationDue(currentActivity.publishAt, transactionNow)) {
+        return { failure: "This quiz is no longer open for submissions.", status: 409 as const };
+      }
+      if (currentActivity.availableAt && currentActivity.availableAt > transactionNow) {
+        return { failure: "This quiz has not opened yet.", status: 409 as const };
+      }
+      if (currentActivity.dueAt && currentActivity.dueAt <= transactionNow) {
+        return { failure: "The quiz deadline has passed.", status: 409 as const };
+      }
+      if (!currentActivity.practice && locked[0].gradeStatus !== "DRAFT") {
+        return { failure: "The class grade record has been submitted or verified. This graded quiz is locked.", status: 409 as const };
+      }
+
+      const currentEnrollment = await tx.enrollment.findFirst({
+        where: {
+          id: enrollment.id,
+          subjectId: activity.subjectId,
+          OR: activityEnrollmentIdentity(student)
+        },
+        select: { id: true }
+      });
+      if (!currentEnrollment) return { failure: "Class enrollment not found.", status: 404 as const };
+
+      const attempt = await tx.quizAttempt.findFirst({
+        where: {
+          id: input.attemptId,
+          activityId: currentActivity.id,
+          enrollmentId: currentEnrollment.id,
+          submittedAt: null
+        },
+        select: { id: true, startedAt: true, attemptNumber: true }
+      });
+      if (!attempt) return { failure: "This quiz attempt is no longer active.", status: 409 as const };
+      if (currentActivity.timeLimitMinutes && transactionNow.getTime() >
+        attempt.startedAt.getTime() + currentActivity.timeLimitMinutes * 60_000 + 30_000) {
+        return { failure: "The time limit has expired. This attempt can no longer be submitted.", status: 409 as const };
+      }
+
+      const updated = await tx.quizAttempt.update({ where: { id: attempt.id }, data: {
+        answers: input.answers, points: grade.autoGradedPoints,
+        submittedAt: transactionNow, gradedAt: grade.manualGradingRequired ? null : transactionNow
+      }, select: { id: true, attemptNumber: true, points: true, gradedAt: true } });
+
+      if (!grade.manualGradingRequired && currentActivity.assessmentId) {
+        const rows = await tx.quizAttempt.findMany({ where: {
+          activityId: currentActivity.id, enrollmentId: currentEnrollment.id, gradedAt: { not: null }
+        }, orderBy: { attemptNumber: "asc" }, select: { points: true } });
+        const scores = rows.map(row => row.points ?? 0);
+        const score = aggregateQuizScore(scores, currentActivity.gradingMethod);
+        const cell = { enrollmentId: currentEnrollment.id, assessmentId: currentActivity.assessmentId };
+        await tx.score.upsert({ where: { enrollmentId_assessmentId: cell },
+          create: { ...cell, points: score }, update: { points: score, remark: null } });
+      }
+      return { attempt: updated, manualGrading: grade.manualGradingRequired };
+    });
+    if ("failure" in submitted) return error(submitted.failure, submitted.status);
+    return reply({
+      ok: true,
+      attemptId: submitted.attempt.id,
+      attemptNumber: submitted.attempt.attemptNumber,
+      points: submitted.attempt.gradedAt ? submitted.attempt.points : null,
+      manualGrading: submitted.manualGrading
+    }, 201);
   }
 
   return error("Assignment submissions must use the R2 submission endpoint.", 410);
