@@ -42,6 +42,14 @@ export default function GoogleDriveAuditRunner({ administratorName }: { administ
 
   const inventory = summary?.inventory;
   const findings = summary?.findings;
+  const inventoryMetrics = inventory ? [
+    ["Source records", inventory.sourceRecords],
+    ["Distinct Drive files", inventory.distinctDriveFileIds],
+    ["Scanned", inventory.scannedSuccessfullyDriveFileIds],
+    ["Failed to scan", inventory.failedToScanDriveFileIds],
+    ["Unresolved references", inventory.unresolvedDriveReferences],
+    ["Not attempted", inventory.notAttemptedDriveFileIds]
+  ] as const : [];
 
   return (
     <main className="container py-4" style={{ maxWidth: 960 }}>
@@ -120,14 +128,7 @@ export default function GoogleDriveAuditRunner({ administratorName }: { administ
             </div>
 
             <div className="row g-2 mb-3">
-              {[
-                ["Source records", inventory.sourceRecords],
-                ["Distinct Drive files", inventory.distinctDriveFileIds],
-                ["Scanned", inventory.scannedSuccessfullyDriveFileIds],
-                ["Failed to scan", inventory.failedToScanDriveFileIds],
-                ["Unresolved references", inventory.unresolvedDriveReferences],
-                ["Not attempted", inventory.notAttemptedDriveFileIds]
-              ].map(([label, value]) => (
+              {inventoryMetrics.map(([label, value]) => (
                 <div className="col-6 col-md-4" key={label}>
                   <div className="rounded border p-3 h-100">
                     <div className="small text-secondary">{label}</div>
@@ -137,7 +138,7 @@ export default function GoogleDriveAuditRunner({ administratorName }: { administ
               ))}
             </div>
 
-            {(inventory.truncated || inventory.failedToScanDriveFileIds > 0 || inventory.notAttemptedDriveFileIds > 0) && (
+            {(inventory.truncated || Number(inventory.failedToScanDriveFileIds) > 0 || Number(inventory.notAttemptedDriveFileIds) > 0) && (
               <div className="alert alert-warning" role="alert">
                 This inventory is incomplete. Do not use it to authorize a permission migration or revoke any sharing.
               </div>
