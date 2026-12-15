@@ -73,3 +73,18 @@ test("existing Google callback routes identity-only state without changing ordin
   assert.ok(callback.includes("const result = identityLinkState"));
 });
 
+
+test("unlinked regular students receive a session-dismissible Google identity reminder", () => {
+  const notice = read("../src/components/student-portal/StudentGoogleIdentityNotice.tsx");
+  const portal = read("../src/components/Portal.tsx");
+  assert.match(notice, /fetch\("\/api\/student\/google-identity"/);
+  assert.match(notice, /if \(!active \|\| !status \|\| status\.linked\) return/);
+  assert.match(notice, /sessionStorage\.getItem/);
+  assert.match(notice, /sessionStorage\.setItem/);
+  assert.match(notice, /Remind me later/);
+  assert.match(notice, /Link Google account/);
+  assert.match(notice, /api\/student\/google-identity\/connect/);
+  assert.match(notice, /does not connect your Google Drive/);
+  assert.match(portal, /!teacher && !user\.isDemo && <StudentGoogleIdentityNotice/);
+  assert.doesNotMatch(notice, /drive\.file|drive\.readonly|chat\.messages/);
+});
