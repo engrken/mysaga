@@ -1,3 +1,34 @@
+## 2026-12-15 — Restricted FCU Google Drive file-level audit report (PRE-WORK / IMPLEMENTATION)
+
+**Branch:** `ops/fcu-drive-audit-details-20261215`  
+**Base:** production mainline commit `70d7288999e3432aa7b92496f87100db95767ed9`.  
+**Release candidate:** `0.53.0-beta.1`.  
+**Status:** Implementation on an isolated branch; CI and production release gates pending. The previous audit runner is already deployed as `0.52.0-beta.1`; its historical post-work note below predates that release and should not be read as the current deployment state.
+
+### User-approved scope
+
+After the FCU administrator completed the aggregate audit and reported six direct public permission findings plus two unresolved legacy class-material references, the owner approved a second restricted administrator-only report. This milestone is inspection-only.
+
+### Implemented on this branch
+
+- Added `src/lib/google-drive-audit-details.ts`, a strict allowlist serializer built from the existing read-only audit result.
+- The detail response includes Drive file names, MIME types, storage location label, SAGA owner role, connected Google account, Drive owner account(s), SAGA source-reference labels, permission principal type/role, email/domain where applicable, direct-versus-inherited state, public-link discoverability, deleted markers, issue codes, and unresolved legacy reference labels.
+- Explicitly omits Drive file IDs, provider permission IDs, SAGA user/record IDs, Google stable subjects, raw Drive URLs, OAuth tokens, inherited folder IDs, raw provider error messages and raw audit objects.
+- Reuses the existing FCU-only, current-password-confirmed, same-origin, rate-limited POST endpoint. The details are returned only after the same active administrator authorization and password check; there is no new endpoint or broader role access.
+- The browser keeps the report only in component state. The endpoint is `no-store`; no report persistence, download/export, email, or third-party transmission is added.
+- The UI displays each scanned file, owner accounts, sharing permissions, source references and unresolved legacy references. It prominently warns that the report is not a permission-change tool.
+- No Drive permission create/update/delete requests, no OAuth scope changes, no schema migration, no Neon branch, and no new environment variable.
+
+### Validation and release gates
+
+- Add regression tests for the detail serializer's disclosure allowlist and route authorization order.
+- Run focused audit tests, TypeScript, lint, full application build/tests, dependency security and secret scan through GitHub Actions on the final PR head.
+- Keep the change on an isolated branch and do not create a Vercel Preview deployment.
+- If all checks pass, merge only as one approved mainline production release, verify Vercel READY and footer version/build ID, and check route runtime errors.
+- Do not revoke or alter any of the six public permissions. The FCU administrator must review the file-level findings and approve a separate remediation plan per file.
+
+---
+
 ## 2026-12-15 — One-time FCU Google Drive audit runner (POST-WORK; CI pending)
 
 **Branch:** `ops/fcu-drive-audit-runner-20261215`  
