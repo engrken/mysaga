@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { containsExternalStorageLink, validExternalStorageLink } from "../src/lib/drive-link.ts";
 import { sanitizeLessonHtml } from "../src/lib/class-activities.ts";
+import { getGoogleDrivePreviewUrl } from "../src/lib/drive-preview.ts";
 
 test("Resource material links accept HTTPS URLs from supported storage providers", () => {
   const supported = [
@@ -71,4 +72,40 @@ test("teacher-shared Google Drive folder links remain safe external links in act
   assert.match(sanitized, /target="_blank"/);
   assert.match(sanitized, /rel="noopener noreferrer"/);
   assert.doesNotMatch(sanitized, /<script|javascript:/i);
+});
+
+
+test("Google Drive files and Google Docs resolve to in-SAGA preview URLs", () => {
+  assert.equal(
+    getGoogleDrivePreviewUrl("https://drive.google.com/file/d/FILE_ID/view?usp=sharing"),
+    "https://drive.google.com/file/d/FILE_ID/preview"
+  );
+  assert.equal(
+    getGoogleDrivePreviewUrl("https://drive.google.com/drive/u/0/file/d/ANOTHER_FILE_ID/view"),
+    "https://drive.google.com/file/d/ANOTHER_FILE_ID/preview"
+  );
+  assert.equal(
+    getGoogleDrivePreviewUrl("https://docs.google.com/document/d/DOCUMENT_ID/edit"),
+    "https://drive.google.com/file/d/DOCUMENT_ID/preview"
+  );
+  assert.equal(
+    getGoogleDrivePreviewUrl("https://drive.google.com/open?id=QUERY_FILE_ID"),
+    "https://drive.google.com/file/d/QUERY_FILE_ID/preview"
+  );
+});
+
+test("Google Drive folder shares and unrelated URLs are not treated as file previews", () => {
+  const nonFileLinks = [
+    "https://drive.google.com/drive/folders/FOLDER_ID?usp=sharing",
+    "https://drive.google.com/drive/u/0/folders/ANOTHER_FOLDER_ID",
+    "https://drive.google.com.attacker.example/file/d/FILE_ID/view",
+    "https://www.dropbox.com/s/example/resource.pdf",
+    "http://drive.google.com/file/d/FILE_ID/view",
+    "https://user:password@drive.google.com/file/d/FILE_ID/view"
+  ];
+  for (const url of nonFileLinks) {
+    assert.equal(getGoogleDrivePreviewUrl(url), "", url);
+  }
+  assert.equal(getGoogleDrivePreviewUrl(null), "");
+  assert.equal(getGoogleDrivePreviewUrl("not a URL"), "");
 });
