@@ -92,6 +92,19 @@ function formatFileSize(bytes: number | null) {
   return `${value.toFixed(1)} ${units[unit]}`;
 }
 
+function contentComparisonLabel(file: AuditFileDetail) {
+  const basis = file.contentComparison.basis === "DRIVE_SHA256_AND_SIZE"
+    ? "SHA-256 + size"
+    : file.contentComparison.basis === "DRIVE_MD5_AND_SIZE"
+      ? "MD5 + size"
+      : null;
+  if (!basis) return "Drive size/checksum not available";
+  if (file.contentComparison.status === "MATCHED_IN_SCANNED_SET") {
+    return `Matches ${file.contentComparison.matchingFileCount} scanned files by ${basis}`;
+  }
+  return `No ${basis} match in this scanned set`;
+}
+
 export default function GoogleDriveAuditRunner({ administratorName }: { administratorName: string }) {
   const [currentPassword, setCurrentPassword] = useState("");
   const [confirmed, setConfirmed] = useState(false);
@@ -307,13 +320,7 @@ export default function GoogleDriveAuditRunner({ administratorName }: { administ
                       <h3 className="h6 fw-semibold mb-1">{file.name}</h3>
                       <p className="small text-secondary mb-0">{file.mimeType || "File type unavailable"} · {file.storageLocation}</p>
                       <p className="small text-secondary mb-0">
-                        Size: {formatFileSize(file.fileSizeBytes)} · Content comparison: {
-                          file.contentComparison.status === "MATCHED_IN_SCANNED_SET"
-                            ? `Matches ${file.contentComparison.matchingFileCount} scanned files by Drive MD5 + size`
-                            : file.contentComparison.status === "NO_MATCH_IN_SCANNED_SET"
-                              ? "No MD5 + size match in this scanned set"
-                              : "Drive size/checksum not available"
-                        }
+                        Size: {formatFileSize(file.fileSizeBytes)} · Content comparison: {contentComparisonLabel(file)}
                       </p>
                     </div>
                     <span className={file.scanStatus === "SCANNED" ? "badge text-bg-success" : "badge text-bg-secondary"}>{file.scanStatus}</span>
@@ -428,7 +435,7 @@ export default function GoogleDriveAuditRunner({ administratorName }: { administ
 
             <div className="alert alert-info small mt-3 mb-0" role="note">
               This report omits Drive file IDs, permission IDs, SAGA user IDs, raw URLs, raw checksums, OAuth tokens and raw provider errors.
-              Content matches are based only on Drive MD5 checksum plus size within this scanned set; they are comparison candidates, not an automatic deduplication decision.
+              Content matches use Drive-provided SHA-256 plus size when available, falling back to MD5 plus size. The checksum itself is never shown; a match is only a review candidate.
               It is not a permission-change tool. Do not revoke or edit sharing based solely on this report.
             </div>
           </div>
