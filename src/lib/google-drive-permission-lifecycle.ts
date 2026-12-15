@@ -172,10 +172,10 @@ export async function reconcileGoogleDrivePermissionEntitlements(input: Reconcil
 
       const permissionPath = "files/" + encodeURIComponent(row.fileId) +
         "/permissions/" + encodeURIComponent(row.permissionId) +
-        "?supportsAllDrives=true&fields=id,type,role,emailAddress";
-      let providerPermission: { id?: string; type?: string; role?: string; emailAddress?: string } | null = null;
+        "?supportsAllDrives=true&fields=id,type,role,emailAddress,permissionDetails(inherited,inheritedFrom,permissionType,role)";
+      let providerPermission: { id?: string; type?: string; role?: string; emailAddress?: string; permissionDetails?: Array<{ inherited?: boolean; inheritedFrom?: string; permissionType?: string }> } | null = null;
       try {
-        providerPermission = await googleDriveRequest<{ id?: string; type?: string; role?: string; emailAddress?: string }>(accessToken, permissionPath);
+        providerPermission = await googleDriveRequest<{ id?: string; type?: string; role?: string; emailAddress?: string; permissionDetails?: Array<{ inherited?: boolean; inheritedFrom?: string; permissionType?: string }> }>(accessToken, permissionPath);
       } catch (cause) {
         if (isDriveNotFound(cause)) {
           await markRevoked(row.id);
@@ -189,9 +189,10 @@ export async function reconcileGoogleDrivePermissionEntitlements(input: Reconcil
         providerPermission?.id !== row.permissionId ||
         providerPermission.type !== "user" ||
         providerPermission.role !== "reader" ||
+        providerPermission.permissionDetails?.some(detail => detail.inherited === true || Boolean(detail.inheritedFrom)) ||
         normalizedEmail(providerPermission.emailAddress || "") !== normalizedEmail(row.googleEmail)
       ) {
-        throw new Error("The Drive permission no longer matches the exact SAGA-managed reader grant. It was not changed and requires manual review.");
+        throw new Error("The Drive permission is no longer the exact direct SAGA-managed reader grant (or is inherited). It was not changed and requires manual review.");
       }
 
       try {
