@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireRole } from "@/lib/auth";
+import { getSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { activityEnrollmentIdentity, activityHeaders } from "@/lib/class-activities";
 import { countUnreadLessons } from "@/lib/activity-badges";
@@ -33,8 +33,13 @@ export async function GET(request: Request) {
   }
   if (term.length > 80) return error("Choose a valid academic term.");
 
-  const student = await requireRole("STUDENT");
-  if (student) {
+  const actor = await getSession();
+  if (!actor || (actor.role !== "STUDENT" && actor.role !== "TEACHER")) {
+    return error("Unauthorized.", 401);
+  }
+
+  if (actor.role === "STUDENT") {
+    const student = actor;
     if (student.isDemo) {
       return reply({ role: "STUDENT", unreadLessons: 0, pendingAssignments: 0, total: 0 });
     }
@@ -112,8 +117,7 @@ export async function GET(request: Request) {
     });
   }
 
-  const teacher = await requireRole("TEACHER");
-  if (!teacher) return error("Unauthorized.", 401);
+  const teacher = actor;
   if (teacher.isDemo) {
     return reply({ role: "TEACHER", pendingReviews: 0, total: 0 });
   }
