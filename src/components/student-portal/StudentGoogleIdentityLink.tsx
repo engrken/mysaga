@@ -87,14 +87,15 @@ export default function StudentGoogleIdentityLink() {
           {!status?.canLink && (
             <p className="small text-warning mb-2">Verify your SAGA sign-in email before linking a Google account.</p>
           )}
-          <button
-            type="button"
-            className="btn btn-outline-primary btn-sm"
-            disabled={!status?.canLink}
-            onClick={() => window.location.assign("/api/student/google-identity/connect")}
-          >
-            Link my Google account
-          </button>
+          <form action="/api/student/google-identity/connect" method="get">
+            <button
+              type="submit"
+              className="btn btn-outline-primary btn-sm"
+              disabled={!status?.canLink}
+            >
+              Link my Google account
+            </button>
+          </form>
           <p className="form-text mt-2 mb-0">
             This verifies identity only. It does not connect Google Drive, request Drive or Chat permissions, or grant access to class files. Your teacher or school administrator must separately authorize any class-material access.
           </p>
