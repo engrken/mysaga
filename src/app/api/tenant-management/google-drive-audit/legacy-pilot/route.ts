@@ -57,11 +57,12 @@ function selectorKey() {
   return createHash("sha256").update(authSecret()).digest();
 }
 
-function createSelectionToken(subjectId: string, enrollmentId: string) {
+function createSelectionToken(administratorId: string, subjectId: string, enrollmentId: string) {
   const iv = randomBytes(12);
   const cipher = createCipheriv("aes-256-gcm", selectorKey(), iv);
   const payload = Buffer.from(JSON.stringify({
     schoolId: SCHOOL_ID,
+    administratorId,
     subjectId,
     enrollmentId,
     expiresAt: Date.now() + SELECTOR_TTL_MS
@@ -74,7 +75,7 @@ function createSelectionToken(subjectId: string, enrollmentId: string) {
   ].join(".");
 }
 
-function readSelectionToken(token: string, expectedSubjectId: string) {
+function readSelectionToken(token: string, expectedAdministratorId: string, expectedSubjectId: string) {
   const [ivPart, ciphertextPart, tagPart, extra] = token.split(".");
   if (!ivPart || !ciphertextPart || !tagPart || extra) return null;
   try {
@@ -87,12 +88,14 @@ function readSelectionToken(token: string, expectedSubjectId: string) {
     const plaintext = Buffer.concat([decipher.update(ciphertext), decipher.final()]);
     const parsed = JSON.parse(plaintext.toString("utf8")) as {
       schoolId?: string;
+      administratorId?: string;
       subjectId?: string;
       enrollmentId?: string;
       expiresAt?: number;
     };
     if (
       parsed.schoolId !== SCHOOL_ID ||
+      parsed.administratorId !== expectedAdministratorId ||
       parsed.subjectId !== expectedSubjectId ||
       typeof parsed.enrollmentId !== "string" ||
       parsed.enrollmentId.length < 5 ||
@@ -297,7 +300,7 @@ export async function GET(request: Request) {
                 ? "GOOGLE_IDENTITY_NOT_VERIFIED_FOR_FCU"
                 : "READY";
         return {
-          selectionToken: eligible ? createSelectionToken(row.activity.subjectId, enrollment.id) : null,
+          selectionToken: eligible ? createSelectionToken(user.id, row.activity.subjectId, enrollment.id) : null,
           displayName: enrollment.studentName,
           studentNumber: enrollment.studentNumber,
           maskedGoogleEmail: eligible ? maskEmail(enrollment.student?.googleIdentity?.googleEmail) : null,
@@ -444,7 +447,7 @@ export async function POST(request: Request) {
     }
 
     const enrollmentIds = parsed.data.selectionTokens
-      .map((token) => readSelectionToken(token, subject.id))
+      .map((token) => readSelectionToken(token, user.id, subject.id))
       .filter((id): id is string => Boolean(id));
     if (enrollmentIds.length !== 2 || new Set(enrollmentIds).size !== 2) {
       return jsonError("The student selection has expired or does not belong to this class. Reload the pilot candidates.", 409);
@@ -528,7 +531,7 @@ export async function POST(request: Request) {
 
     const results: Array<{
       displayName: string;
-      status: "GRANTED_BY_SAGA" | "ACCESS_ALREADY_PRESENT" | "FAILED";
+      status: "SAGA_MANAGED_ACCESS" | "EXTERNAL_DIRECT_ACCESS" | "FAILED";
     }> = [];
 
     for (const row of enrollmentRows) {
@@ -549,15 +552,15 @@ export async function POST(request: Request) {
         });
         results.push({
           displayName: row.studentName,
-          status: ledgerRecord.managedBySaga ? "GRANTED_BY_SAGA" : "ACCESS_ALREADY_PRESENT"
+          status: ledgerRecord.managedBySaga ? "SAGA_MANAGED_ACCESS" : "EXTERNAL_DIRECT_ACCESS"
         });
       } catch {
         results.push({ displayName: row.studentName, status: "FAILED" });
       }
     }
 
-    const grantedBySaga = results.filter((item) => item.status === "GRANTED_BY_SAGA").length;
-    const existing = results.filter((item) => item.status === "ACCESS_ALREADY_PRESENT").length;
+    const sagaManagedAccess = results.filter((item) => item.status === "SAGA_MANAGED_ACCESS").length;
+    const externalDirectAccess = results.filter((item) => item.status === "EXTERNAL_DIRECT_ACCESS").length;
     const failed = results.filter((item) => item.status === "FAILED").length;
     let auditRecorded = true;
     try {
@@ -566,7 +569,7 @@ export async function POST(request: Request) {
           actorId: user.id,
           entity: "google_drive_legacy_pilot",
           entityId: attachment.activity.id,
-          action: "FCU class-material grant-only pilot: " + grantedBySaga + " new, " + existing + " existing, " + failed + " failed"
+          action: "FCU class-material grant-only pilot: " + sagaManagedAccess + " SAGA-managed, " + externalDirectAccess + " external direct, " + failed + " failed"
         }
       });
     } catch (error) {
@@ -581,7 +584,7 @@ export async function POST(request: Request) {
       activityTitle: attachment.activity.title,
       fileName: attachment.fileName,
       results,
-      counts: { grantedBySaga, accessAlreadyPresent: existing, failed },
+      counts: { sagaManagedAccess, externalDirectAccess, failed },
       auditRecorded,
       publicPermissionRemovalAllowed: false,
       permissionRevocations: 0
