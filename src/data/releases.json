@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.54.0-beta.1",
+    "date": "2026-12-15",
+    "kind": "feature",
+    "changes": [
+      "Expanded the restricted FCU Drive audit with per-entry inheritance details, sanitized legacy URL parsing diagnostics, and within-scan file comparison using Drive-provided size and MD5 metadata; raw checksums and URLs remain private."
+    ],
+    "deploymentBuildId": null
+  },
+  {
     "version": "0.53.0-beta.1",
     "date": "2026-12-15",
     "kind": "feature",
