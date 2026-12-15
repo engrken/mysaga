@@ -46,10 +46,10 @@ export async function GET(request: Request) {
     const academicYear = params.get("academicYear")?.trim() || "";
     const term = params.get("term")?.trim() || "";
 
-    if (academicYear && !/^\\d{4}-\\d{4}$/.test(academicYear)) {
-      return respond({ error: "Choose a valid academic year." });
+    if (academicYear && !/^\d{4}-\d{4}$/.test(academicYear)) {
+      return respond({ error: "Choose a valid academic year." }, 400);
     }
-    if (term.length > 80) return respond({ error: "Choose a valid academic term." });
+    if (term.length > 80) return respond({ error: "Choose a valid academic term." }, 400);
 
     const authStartedAt = performance.now();
     const actor = await getSession();
