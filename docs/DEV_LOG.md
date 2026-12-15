@@ -1,3 +1,33 @@
+## 2026-12-15 — Cycle 2 Phase 1: Activity badge request-budget reduction (DEVELOPMENT ONLY)
+
+**PR:** [#290 — Activity badge authorization and refresh overhead](https://github.com/engrken/mysaga/pull/290) — draft, open and unmerged.
+**Branch:** `performance/cycle2-activity-badges-20261215`
+**Base:** Production `main` at `ebc2b9d5fa5606fd7ffc10c936533c3958dab0e0`.
+**Scope:** Reduce avoidable authentication and browser-triggered requests for `/api/portal/activity-badges`; do not change badge semantics or the database.
+
+### Pre-work findings
+
+- The teacher branch first called `requireRole("STUDENT")`, then `requireRole("TEACHER")`. Each helper called `getSession()`, repeating the signed-session verification and database-backed user/school validation for each teacher badge request.
+- The `Portal.tsx` badge effect depended on `tab`, so changing portal tabs initiated another badge request. Focus and document-visibility events could also arrive close together.
+- The API is private/no-store. Student badge processing queries active enrollments, published lessons/progress and pending assignments; teacher badge processing counts ungraded assignment submissions. The source inspection does not provide actual production query plans, request volume or latency.
+
+### Delivered
+
+- Replaced the two role-helper calls with a single `getSession()` call. The route still rejects unauthenticated/unsupported roles and preserves the existing STUDENT/TEACHER branches, demo handling, school/teacher scoping, period filters, query predicates and response fields.
+- Removed `tab` from the badge effect dependencies, preserving immediate initial and academic-period refreshes.
+- Added a 15-second cooldown for passive focus/visibility refreshes. Explicit `saga:activity-badges-refresh` events bypass the cooldown. Concurrent refreshes are coalesced, and one forced follow-up is queued if a relevant activity completes while a request is in flight.
+- Extended `tests/activity-badges.test.mjs` to assert one session lookup, the role allow-list, and the bounded/forced refresh behavior. This test is executed by `test:student-submissions` and included in the ESLint target list.
+- Updated `ROADMAP.md` with the current production baseline and PR status, plus this Cycle 2 checkpoint.
+
+### Validation and release boundary
+
+- GitHub Actions validation is attached to PR #290; final run outcomes will be recorded after completion.
+- The environment does not provide a repository checkout with Node 24. Local `npm ci`, TypeScript, lint and production build are not claimed; the repository's Node 24 CI workflows are the validation source.
+- No query-plan/index change was made without EXPLAIN evidence. No database schema/migration, Neon branch or data operation, Vercel Preview/Production deployment, OAuth scope change, Google Drive permission grant/revocation, or production data mutation occurred.
+- Student self-linking and the two-student/one-file Drive account-level acceptance pilot remain deferred until students are available after the school's holiday break. Teacher/developer-only testing can continue during the break. Do not repeat the six-file/two-folder Drive ACL baseline scan unless an underlying resource, owner connection, identity or permission state changes.
+
+---
+
 ## 2026-12-15 — FCU browser Drive audit baseline and legacy resource disposition (READ-ONLY; NO ACL CHANGES)
 
 **Production audited:** SAGA `main` / FCU tenant `school_fcu`.
