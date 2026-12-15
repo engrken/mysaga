@@ -94,19 +94,22 @@ All plans used `EXPLAIN` with `ANALYZE` disabled. Representative statements used
 - Vercel route-level invocation counts and response-time mean/P95 could not be read: the project is on the Hobby plan and the Observability API returned HTTP 402 stating Observability Plus is required (available on Pro/Enterprise). No plan, billing or observability setting was changed.
 - A `activity-badges` runtime-log query over the previous 50 minutes returned no matching application log records. Runtime application logs are not access logs; this is not evidence of zero requests.
 - Neon `pg_stat_statements` is not installed. The slow-query/call metrics API refused to run and said that installing the extension would write to the production database. The extension was not installed, and no call counts or historical query timings were available.
+- **Hobby-compatible instrumentation added in the PR (not deployed):** `/api/portal/activity-badges` now emits one structured `[saga:performance] activity-badges` runtime event per invocation, with a random request ID, role category, outcome/status, total duration, session duration, enrollment-query duration and badge-query duration where applicable. The log deliberately excludes user/tenant/class identifiers, email, academic period, request parameters, badge counts, raw exception text, grades, submissions and OAuth material. This instrumentation is in the open PR only; it will produce production records only after a later approved `main` deployment.
+- Once deployed, retained Vercel runtime records can provide an approximate request count and per-request duration sample within the plan's log-retention window. This is the preferred first collection path on Hobby; it does not provide PostgreSQL statement-call statistics.
 - The production Neon branch inventory was rechecked and contains exactly two branches: `main` and `pre-parent-budget-rollout-backup-2026-12-04`. No branch was created or deleted.
 
 ### Decision and remaining work
 
 No index, cache, SQL rewrite, schema migration or Neon change is justified by the current evidence. The tables are small, current plan shapes use existing indexes for lesson/progress and submission access, and planner estimates are not substitutes for measured workload.
 
-**Phase 2 remains incomplete.** To obtain actual request frequency and latency, an approved telemetry path is needed: either explicit authorization to install `pg_stat_statements` on production Neon, or a Vercel plan with Observability Plus. Do not make either configuration/billing change without explicit approval. Continue to hold the Phase 2 checklist open until representative workload frequency and response-time measurements are recorded.
+**Phase 2 remains incomplete.** The new redacted badge-request event offers a Hobby-compatible route: after PR #291 is approved, merged and deployed to `main`, inspect retained runtime events and record the request count plus median/P95 `durationMs`, `sessionMs`, `enrollmentQueryMs` and `badgeQueryMs` where available. Do not claim these measurements before deployment and enough real traffic. Install `pg_stat_statements` only with explicit approval if PostgreSQL statement-call statistics are still required; a Vercel plan upgrade is not required for this application-log path.
 
 ### Safety / execution record
 
 - Only SELECT counts, catalog/schema reads, and non-ANALYZE EXPLAIN plans were run.
 - No data rows, student IDs, submissions, OAuth material or Drive resources were accessed by the measurement queries.
 - No database writes, extension install, migration, index, cache, branch operation, Vercel deployment, preview deployment, environment-variable change, plan change or Drive ACL action occurred.
+- The source-level redacted runtime instrumentation is committed only to the open draft; it is not deployed and has not generated production records.
 - PR #291 remains draft/unmerged; production remains at `68e83f3ceacdf097458f2175a289c406ee1595d1`.
 
 ---
