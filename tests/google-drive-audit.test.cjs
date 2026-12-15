@@ -84,3 +84,19 @@ test("audit output documents the scan coverage boundary and omits stable Google 
   assert.ok(audit.includes("permissionLedgerSchemaIncomplete"));
   assert.ok(audit.includes("scopeLimitation"));
 });
+
+test("unsupported legacy Drive URLs are reported instead of being silently skipped", () => {
+  const audit = read("scripts/audit-google-drive-permissions.mjs");
+  const classStart = audit.indexOf("for (const row of legacyClassLinks)");
+  const submissionStart = audit.indexOf("for (const row of legacySubmissionLinks)");
+  const ledgerStart = audit.indexOf("for (const row of ledgerRows)");
+  const classLoop = audit.slice(classStart, submissionStart);
+  const submissionLoop = audit.slice(submissionStart, ledgerStart);
+
+  assert.ok(classLoop.includes('issue: "LEGACY_CLASS_MATERIAL_URL_FILE_ID_UNRESOLVED"'));
+  assert.ok(submissionLoop.includes('issue: "LEGACY_SUBMISSION_DRIVE_URL_FILE_ID_UNRESOLVED"'));
+  assert.ok(classLoop.includes("unresolvedReferences.push"));
+  assert.ok(submissionLoop.includes("unresolvedReferences.push"));
+  assert.ok(!classLoop.includes("if (!parsed) continue"));
+  assert.ok(!submissionLoop.includes("if (!parsed) continue"));
+});

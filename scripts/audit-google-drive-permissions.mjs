@@ -440,7 +440,15 @@ async function readInventory(prisma, schoolId, maxFiles) {
     }
     for (const row of legacyClassLinks) {
       const parsed = parseDriveFileReference(row.materialUrl);
-      if (!parsed) continue;
+      if (!parsed) {
+        unresolvedReferences.push({
+          source: "LEGACY_CLASS_ACTIVITY_MATERIAL_URL",
+          recordId: row.id,
+          fileName: row.title || null,
+          issue: "LEGACY_CLASS_MATERIAL_URL_FILE_ID_UNRESOLVED"
+        });
+        continue;
+      }
       addReference(fileMap, {
         ...parsed,
         source: "LEGACY_CLASS_ACTIVITY_MATERIAL_URL",
@@ -454,7 +462,14 @@ async function readInventory(prisma, schoolId, maxFiles) {
     }
     for (const row of legacySubmissionLinks) {
       const parsed = parseDriveFileReference(row.driveUrl);
-      if (!parsed) continue;
+      if (!parsed) {
+        unresolvedReferences.push({
+          source: "LEGACY_STUDENT_SUBMISSION_DRIVE_URL",
+          recordId: row.id,
+          issue: "LEGACY_SUBMISSION_DRIVE_URL_FILE_ID_UNRESOLVED"
+        });
+        continue;
+      }
       addReference(fileMap, {
         ...parsed,
         source: "LEGACY_STUDENT_SUBMISSION_DRIVE_URL",
