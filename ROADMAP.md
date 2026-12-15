@@ -1,6 +1,6 @@
 # SAGA Portal — Technical Roadmap & Development Cycle
 
-**Roadmap date:** 14 December 2026  
+**Roadmap date:** 15 December 2026  
 **Planning horizon:** Next 90 days, followed by gated strategic work  
 **Repository:** `engrken/mysaga` (`main`)  
 **Production:** https://my.sagaportal.online  
@@ -140,10 +140,12 @@ Make Google the preferred identity and onboarding path for students joining clas
 2. Change future uploads so no code path creates an `anyone` permission. Replace tests that currently assert public sharing with tests that assert restricted permissions and authorization checks.
 3. Add/confirm an attachment access record or equivalent metadata linking the provider file ID to school, class, activity/submission, uploader, allowed role, intended Google account(s), and permission IDs. Reuse existing attachment metadata where sufficient; add schema only where the access lifecycle cannot otherwise be represented safely.
 4. Build a read-only legacy audit first. Report direct public permissions, inherited folder/shared-drive permissions, missing owners/connections, missing class/activity relationships and mismatched metadata. Do not mutate permissions in the audit stage.
-5. Pilot restricted permissions on a small set of teacher materials and assignment submissions. Verify teacher, enrolled student, student-submitter and unrelated-account behavior with separate test accounts.
-6. Add lifecycle synchronization: enrollment, class removal/transfer, teacher ownership change, class archival and attachment deletion should reconcile the corresponding Drive permissions. Make operations idempotent and retryable.
-7. Migrate old files in batches. Remove public permissions only after the replacement access works. Keep per-file outcomes: migrated, already private, inherited access needs owner action, owner disconnected, failed and manual review.
-8. Update Privacy Notice, Terms, teacher instructions and student-facing download/preview messages to match the new behavior.
+5. Add a restricted, administrator-only file-level report after the aggregate audit. Show file names, Drive owner accounts, SAGA owner role, permission principal type/role, direct-versus-inherited status, link discoverability and unresolved legacy reference labels. Use a strict response allowlist; omit Drive file IDs, permission IDs, SAGA user IDs, raw URLs, tokens and provider errors. Keep the report in browser memory only and do not persist it.
+6. Review the detailed report with the FCU administrator and classify intentionally public teaching resources separately from potentially sensitive student/institutional files. No permission change is authorized by the report itself.
+7. Pilot restricted permissions on a small set of teacher materials and assignment submissions. Verify teacher, enrolled student, student-submitter and unrelated-account behavior with separate test accounts.
+8. Add lifecycle synchronization: enrollment, class removal/transfer, teacher ownership change, class archival and attachment deletion should reconcile the corresponding Drive permissions. Make operations idempotent and retryable.
+9. Migrate old files in batches. Remove public permissions only after the replacement access works. Keep per-file outcomes: migrated, already private, inherited access needs owner action, owner disconnected, failed and manual review.
+10. Update Privacy Notice, Terms, teacher instructions and student-facing download/preview messages to match the new behavior.
 
 **Important migration rules**
 - Existing file IDs and files remain in Google Drive; changing permissions does not delete or re-upload the file.
@@ -397,7 +399,7 @@ Track a small set of measurable signals rather than adding a large analytics sub
 
 ## 9. Roadmap decision summary
 
-**Do next:** use the protected FCU browser-based read-only Google Drive audit runner (v0.52.0-beta.1 release candidate) to obtain a complete, sanitized access inventory; review all findings and unresolved legacy references; then complete PR #278 review and decide whether the restricted-access pilot is safe. Keep historical public/inherited permissions unchanged until the audit and pilot prove a safe per-file migration path.
+**Do next:** use the protected FCU browser-based read-only Google Drive audit runner and its restricted file-level report (v0.53.0-beta.1 release candidate) to identify each affected file, owner account and permission principal; review unresolved legacy references; then complete PR #278 review and decide whether the restricted-access pilot is safe. Keep historical public/inherited permissions unchanged until the audit and pilot prove a safe per-file migration path.
 
 **Do after security:** optimize badge DB access, close critical LMS workflow gaps, improve mobile/accessibility, and run a full teacher-to-student acceptance journey.
 
