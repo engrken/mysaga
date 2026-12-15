@@ -251,7 +251,7 @@ test("Drive permission lifecycle removes only the exact SAGA-managed owner-scope
   assert.ok(lifecycle.includes("managedBySaga"));
   assert.ok(lifecycle.includes("ownerGoogleSubject"));
   assert.ok(lifecycle.includes("remainingEntitlements"));
-  assert.ok(lifecycle.includes('providerPermission?.type !== "user"'));
+  assert.ok(lifecycle.includes('providerPermission.type !== "user"'));
   assert.ok(lifecycle.includes('providerPermission.role !== "reader"'));
   assert.ok(lifecycle.includes("permissionDetails(inherited,inheritedFrom,permissionType,role)"));
   assert.ok(lifecycle.includes("detail.inherited === true"));
