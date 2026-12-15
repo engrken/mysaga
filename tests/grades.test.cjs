@@ -654,3 +654,13 @@ test("attendance alert labels and analytics use the same exact 20 percent high-r
   assert.equal(attendanceAlertLevel(20), "critical");
   assert.equal(attendanceAlertLevel(20.01), "critical");
 });
+
+
+test("teacher Class Analytics uses the shared grade summary and attendance risk classifier", () => {
+  const portal = fs.readFileSync(path.join(__dirname, "../src/components/Portal.tsx"), "utf8");
+  assert.match(portal, /buildClassAnalyticsSummary\(\s*detail\?\.enrollments\s*\?\?\s*\[\]/);
+  assert.match(portal, /const alertLevel = attendanceAlertLevel\(absencePercent\)/);
+  assert.match(portal, /atRisk: alertLevel === "critical"/);
+  assert.match(portal, /20% or more absent days/);
+  assert.doesNotMatch(portal, /!\["INC", "NP", "DROPPED"\]\.includes\(enrollment\.remarks/);
+});
