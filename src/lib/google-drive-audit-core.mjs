@@ -120,6 +120,48 @@ function parseDriveFileReference(value) {
   };
 }
 
+export function diagnoseDriveFileReference(value) {
+  const empty = {
+    category: "EMPTY_OR_NON_TEXT",
+    protocol: "NONE",
+    hostClass: "NONE",
+    pathClass: "NONE",
+    hasIdQueryParameter: false
+  };
+  if (typeof value !== "string" || !value.trim()) return empty;
+  if (value.length > 4096) return { ...empty, category: "URL_TOO_LONG" };
+
+  let url;
+  try {
+    url = new URL(value.trim());
+  } catch {
+    return { ...empty, category: "INVALID_URL", protocol: "INVALID", hostClass: "UNKNOWN", pathClass: "UNKNOWN" };
+  }
+
+  const protocol = url.protocol === "https:" ? "HTTPS" : url.protocol === "http:" ? "HTTP" : "OTHER";
+  const supportedHost = [
+    "drive.google.com",
+    "docs.google.com",
+    "drive.usercontent.google.com"
+  ].includes(url.hostname.toLowerCase());
+  const hostClass = supportedHost ? "GOOGLE_DRIVE" : "OTHER";
+  const hasIdQueryParameter = url.searchParams.has("id");
+  const rawPathMatch = url.pathname.match(/^\/(?:file|document|spreadsheets|presentation|forms|folders)\/d\/([^/]+)/);
+  const hasResourcePath = /^\/(?:file|document|spreadsheets|presentation|forms|folders)\/d(?:\/|$)/.test(url.pathname);
+  const pathClass = url.pathname.includes("/folders/") ? "FOLDER_D" : rawPathMatch ? "RESOURCE_D" : "OTHER";
+  const queryId = hasIdQueryParameter ? url.searchParams.get("id") : null;
+  const candidateId = rawPathMatch ? rawPathMatch[1] : queryId;
+
+  let category;
+  if (protocol === "OTHER") category = "UNSUPPORTED_SCHEME";
+  else if (!supportedHost) category = "UNSUPPORTED_HOST";
+  else if (candidateId && !/^[a-zA-Z0-9_-]{5,256}$/.test(candidateId)) category = "INVALID_FILE_ID";
+  else if (hasIdQueryParameter || hasResourcePath) category = "MISSING_FILE_ID";
+  else category = "UNSUPPORTED_GOOGLE_DRIVE_PATH";
+
+  return { category, protocol, hostClass, pathClass, hasIdQueryParameter };
+}
+
 function pushUniqueIssue(item, code) {
   if (!item.issues.includes(code)) item.issues.push(code);
 }
@@ -188,7 +230,8 @@ function addAttachmentReference(fileMap, unresolvedReferences, row, reference) {
       source: reference.source,
       recordId: row.id,
       fileName: row.fileName || null,
-      issue: "GOOGLE_DRIVE_ATTACHMENT_MISSING_FILE_ID"
+      issue: "GOOGLE_DRIVE_ATTACHMENT_MISSING_FILE_ID",
+      urlDiagnosis: diagnoseDriveFileReference(row.fileUrl)
     });
     return;
   }
@@ -425,7 +468,8 @@ async function readInventory(prisma, schoolId, maxFiles) {
           source: "LEGACY_CLASS_ACTIVITY_MATERIAL_URL",
           recordId: row.id,
           fileName: row.title || null,
-          issue: "LEGACY_CLASS_MATERIAL_URL_FILE_ID_UNRESOLVED"
+          issue: "LEGACY_CLASS_MATERIAL_URL_FILE_ID_UNRESOLVED",
+          urlDiagnosis: diagnoseDriveFileReference(row.materialUrl)
         });
         continue;
       }
@@ -446,7 +490,8 @@ async function readInventory(prisma, schoolId, maxFiles) {
         unresolvedReferences.push({
           source: "LEGACY_STUDENT_SUBMISSION_DRIVE_URL",
           recordId: row.id,
-          issue: "LEGACY_SUBMISSION_DRIVE_URL_FILE_ID_UNRESOLVED"
+          issue: "LEGACY_SUBMISSION_DRIVE_URL_FILE_ID_UNRESOLVED",
+          urlDiagnosis: diagnoseDriveFileReference(row.driveUrl)
         });
         continue;
       }
@@ -647,7 +692,7 @@ async function auditOneFile(item, connectionMaps) {
   try {
     const params = new URLSearchParams({
       supportsAllDrives: "true",
-      fields: "id,name,mimeType,driveId,shared,owners(emailAddress)"
+      fields: "id,name,mimeType,driveId,shared,size,md5Checksum,owners(emailAddress)"
     });
     metadata = await driveGet(
       token.accessToken,
@@ -659,6 +704,8 @@ async function auditOneFile(item, connectionMaps) {
       mimeType: metadata.mimeType || null,
       driveId: metadata.driveId || null,
       shared: Boolean(metadata.shared),
+      size: metadata.size ?? null,
+      md5Checksum: metadata.md5Checksum || null,
       ownerEmails: (metadata.owners || []).map((ownerRecord) => ownerRecord.emailAddress).filter(Boolean)
     };
     if (metadata.id !== item.fileId) pushUniqueIssue(item, "DRIVE_FILE_ID_MISMATCH");
