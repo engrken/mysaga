@@ -5,9 +5,11 @@ import { createGoogleIdentityLinkOAuthUrl, GoogleIdentityLinkError } from "@/lib
 
 export const runtime = "nodejs";
 
-function redirectError(request: Request, code: string) {
-  const studentPath = "/profile?googleIdentityError=" + encodeURIComponent(code);
-  return NextResponse.redirect(new URL(studentPath, new URL(request.url).origin), {
+function redirectError(request: Request, code: string, schoolSlug?: string) {
+  const path = schoolSlug
+    ? `/${encodeURIComponent(schoolSlug)}/profile?googleIdentityError=${encodeURIComponent(code)}`
+    : "/login?googleError=account-unavailable";
+  return NextResponse.redirect(new URL(path, new URL(request.url).origin), {
     headers: { "Cache-Control": "no-store" }
   });
 }
@@ -30,7 +32,7 @@ export async function GET(request: Request) {
     60 * 60 * 1000,
     "identity"
   );
-  if (!throttle.allowed) return redirectError(request, "throttled");
+  if (!throttle.allowed) return redirectError(request, "throttled", student.school.slug);
 
   try {
     const authorizationUrl = await createGoogleIdentityLinkOAuthUrl();
@@ -39,6 +41,6 @@ export async function GET(request: Request) {
     });
   } catch (error) {
     const code = error instanceof GoogleIdentityLinkError ? error.code : "failed";
-    return redirectError(request, code);
+    return redirectError(request, code, student.school.slug);
   }
 }
