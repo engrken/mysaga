@@ -6,6 +6,8 @@ export function runGoogleDrivePermissionAudit(
   maxFiles?: number
 ): Promise<RawGoogleDriveAuditReport>;
 
+export function parseDriveFileReference(value: unknown): { fileId: string; resourceType: "FILE" | "FOLDER" } | null;
+
 export function diagnoseDriveFileReference(value: unknown): {
   category: string;
   protocol: string;
