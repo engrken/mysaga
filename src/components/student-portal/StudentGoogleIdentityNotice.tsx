@@ -15,12 +15,10 @@ type Props = {
 export default function StudentGoogleIdentityNotice({ studentId, schoolSlug }: Props) {
   const [visible, setVisible] = useState(false);
   const [canLink, setCanLink] = useState(false);
-  const [mounted, setMounted] = useState(false);
   const dismissButtonRef = useRef<HTMLButtonElement | null>(null);
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
 
-  useEffect(() => setMounted(true), []);
 
   useEffect(() => {
     let active = true;
@@ -62,7 +60,7 @@ export default function StudentGoogleIdentityNotice({ studentId, schoolSlug }: P
   }, [studentId]);
 
   useEffect(() => {
-    if (!visible || !mounted) return;
+    if (!visible) return;
 
     const previousOverflow = document.body.style.overflow;
     previousFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -98,15 +96,15 @@ export default function StudentGoogleIdentityNotice({ studentId, schoolSlug }: P
       document.body.style.overflow = previousOverflow;
       previousFocusRef.current?.focus();
     };
-  }, [visible, mounted, remindLater]);
+  }, [visible, remindLater]);
 
-  if (!visible || !mounted) return null;
+  if (!visible) return null;
 
   return (
     <div
       className="modal show d-block"
       role="presentation"
-      style={{ backgroundColor: "rgba(10, 20, 38, 0.68)", zIndex: 1200 }}
+      style={{ position: "fixed", inset: 0, overflowY: "auto", backgroundColor: "rgba(10, 20, 38, 0.68)", zIndex: 1200 }}
     >
       <div className="modal-dialog modal-dialog-centered modal-dialog-scrollable" ref={dialogRef}>
         <section
