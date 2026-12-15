@@ -25,8 +25,9 @@
 - Account-level teacher/student acceptance remains deferred until classes resume after 3 January 2027.
 
 ### Verification status
-- GitHub Actions validation is pending on this branch. Do not claim test/build success until every applicable workflow passes on the final documentation-inclusive head.
-- No local test/build execution is claimed.
+- All four applicable GitHub Actions passed on source/test head `a1e2d539ba9d6755ccecb11bff8f6d5b8833cea3`: [Learning Workspace regression](https://github.com/engrken/mysaga/actions/runs/49579280363), [Google Chat integration validation](https://github.com/engrken/mysaga/actions/runs/49579280339), [Dependency security](https://github.com/engrken/mysaga/actions/runs/49579280335), and [Secret scan](https://github.com/engrken/mysaga/actions/runs/49579280493).
+- Learning Workspace included LMS/Class Workspace tests, TypeScript, lint, and Next.js production compilation. Google Chat validation included schema baseline, Google Chat/Drive OAuth contracts, TypeScript, and the full application build/test suite.
+- No local test/build execution is claimed. Any later documentation-only commits must be checked on their final PR head before merge.
 - No Vercel Preview or Production deployment is expected; the Vercel project remains main-only for automatic Git deployments.
 
 ---
