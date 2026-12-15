@@ -8,6 +8,8 @@ import { calculateCategoryPercent, calculateFinal, calculateGradeBreakdown, equi
 import { scheduleWeekdays, weekdayFromDate } from "@/lib/schedule-days";
 import { emailVerifiedGradeNotifications } from "@/lib/grade-verification-email";
 import { addStudentDisplayNames, sortRosterBySurname } from "@/lib/student-name-sort";
+import { reconcileGoogleDrivePermissionEntitlements } from "@/lib/google-drive-permission-lifecycle";
+import { syncStudentClassMaterialDrivePermissions } from "@/lib/google-drive-permissions";
 
 type Context = { params: Promise<{ subjectId: string }> };
 async function ownedSubject(subjectId: string, teacherId: string, schoolId: string) {
@@ -24,7 +26,7 @@ async function ownedSubjectForMutation(subjectId: string, teacherId: string, sch
       gradeBands: { orderBy: { sortOrder: "asc" } },
       assessments: { orderBy: [{ categoryId: "asc" }, { sortOrder: "asc" }, { createdAt: "asc" }], include: { activity: { select: { id: true } }, lmsActivity: { select: { id: true, type: true } } } },
       enrollments: { select: {
-        id: true, studentName: true, studentNumber: true, remarks: true, finalGradeOverride: true,
+        id: true, studentName: true, studentNumber: true, studentUserId: true, remarks: true, finalGradeOverride: true,
         scores: { select: { assessmentId: true, points: true, remark: true } }
       } }
     }
@@ -201,6 +203,8 @@ export async function PATCH(request: Request, context: Context) {
   if ("deleteSubject" in input) {
     if (input.deleteSubject !== true) return NextResponse.json({ error: "Confirm class deletion." }, { status: 400 });
     if (subject.gradeStatus !== "DRAFT") return NextResponse.json({ error: "Recall submitted grades before deleting this class." }, { status: 409 });
+    const driveCleanup = await reconcileGoogleDrivePermissionEntitlements({ schoolId: teacher.schoolId, subjectId });
+    if (driveCleanup.pending) return NextResponse.json({ error: "Reconnect the original Google Drive account(s) before deleting this class so SAGA can safely reconcile all tracked file permissions.", driveAccessCleanupPending: driveCleanup.pending }, { status: 502 });
     const chatCleanup = await removeGoogleChatSubjectMembers(subjectId, teacher.schoolId);
     if (!chatCleanup.ok) return NextResponse.json({ error: "Could not remove all students from the linked Google Chat Space. Reconnect Google Chat and retry." }, { status: 502 });
     await prisma.$transaction(async tx => {
@@ -297,9 +301,31 @@ export async function PATCH(request: Request, context: Context) {
     if (!enrollment) return NextResponse.json({ error: "Student roster record not found." }, { status: 404 });
     const number = studentNumber?.trim().toUpperCase() || null;
     if (number && subject.enrollments.some(item => item.id !== enrollmentId && item.studentNumber?.toLocaleLowerCase() === number.toLocaleLowerCase())) return NextResponse.json({ error: "That student number is already in this class roster." }, { status: 409 });
-    const matchingStudent = number ? await prisma.user.findFirst({ where: { schoolId: teacher.schoolId, role: "STUDENT", studentNumber: number }, select: { id: true } }) : null;
+    const matchingStudent = number ? await prisma.user.findFirst({ where: { schoolId: teacher.schoolId, role: "STUDENT", disabledAt: null, studentNumber: number }, select: { id: true, googleIdentity: { select: { googleSubject: true, googleEmail: true } } } }) : null;
     await prisma.enrollment.update({ where: { id: enrollmentId }, data: { studentName, studentNumber: number, studentUserId: matchingStudent?.id ?? null } });
     await prisma.auditEvent.create({ data: { actorId: teacher.id, action: "updated class roster details", entity: "enrollment", entityId: enrollmentId } });
+    let driveAccessCleanupPending = false;
+    if (enrollment.studentUserId && enrollment.studentUserId !== (matchingStudent?.id ?? null)) {
+      try {
+        const cleanup = await reconcileGoogleDrivePermissionEntitlements({ schoolId: teacher.schoolId, subjectId, recipientUserId: enrollment.studentUserId, purpose: "CLASS_MATERIAL" });
+        driveAccessCleanupPending = cleanup.pending > 0;
+      } catch (cause) {
+        console.error("Transferred student Drive permission cleanup deferred:", cause);
+        driveAccessCleanupPending = true;
+      }
+    }
+    if (matchingStudent?.googleIdentity) {
+      try {
+        await syncStudentClassMaterialDrivePermissions({
+          studentId: matchingStudent.id,
+          schoolId: teacher.schoolId,
+          googleSubject: matchingStudent.googleIdentity.googleSubject,
+          googleEmail: matchingStudent.googleIdentity.googleEmail
+        });
+      } catch (cause) {
+        console.error("Newly linked student Drive material sync deferred:", cause);
+      }
+    }
     const updatedRoster = subject.enrollments.map(item => item.id === enrollmentId
       ? { ...item, studentName, studentNumber: number }
       : item);
@@ -312,7 +338,7 @@ export async function PATCH(request: Request, context: Context) {
     }) : [];
     const enrollmentOrder = sortRosterBySurname(updatedRoster, directoryNames).map(item => item.id);
     const displayName = addStudentDisplayNames(updatedRoster.filter(item => item.id === enrollmentId), directoryNames)[0]?.displayName ?? studentName;
-    return NextResponse.json({ ok: true, studentUserId: matchingStudent?.id ?? null, displayName, enrollmentOrder });
+    return NextResponse.json({ ok: true, studentUserId: matchingStudent?.id ?? null, displayName, enrollmentOrder, driveAccessCleanupPending });
   }
   if ("deleteEnrollmentId" in input) {
     if (subject.gradeStatus !== "DRAFT") return NextResponse.json({ error: "Remove students from a class only while its grade record is in draft. Recall submitted or verified grades through the approved correction process first." }, { status: 409 });
@@ -321,9 +347,19 @@ export async function PATCH(request: Request, context: Context) {
     if (!enrollment) return NextResponse.json({ error: "Student roster record not found." }, { status: 404 });
     const chatRemoval = await removeGoogleChatEnrollment(enrollment.id, teacher.schoolId);
     if (!chatRemoval.ok) return NextResponse.json({ error: "Could not remove this student from the linked Google Chat Space. Reconnect Google Chat and retry." }, { status: 502 });
+    let driveAccessCleanupPending = false;
+    if (enrollment.studentUserId) {
+      try {
+        const cleanup = await reconcileGoogleDrivePermissionEntitlements({ schoolId: teacher.schoolId, subjectId, recipientUserId: enrollment.studentUserId, purpose: "CLASS_MATERIAL" });
+        driveAccessCleanupPending = cleanup.pending > 0;
+      } catch (cause) {
+        console.error("Withdrawn student Drive permission cleanup deferred:", cause);
+        driveAccessCleanupPending = true;
+      }
+    }
     await prisma.enrollment.delete({ where: { id: enrollment.id } });
     await prisma.auditEvent.create({ data: { actorId: teacher.id, action: "removed student and scores from class roster", entity: "enrollment", entityId: enrollment.id } });
-    return NextResponse.json({ ok: true });
+    return NextResponse.json({ ok: true, driveAccessCleanupPending });
   }
   if ("copyGradingFromSubjectId" in input) {
     const parsed = copyGradingSchema.safeParse(input); if (!parsed.success) return NextResponse.json({ error: "Choose a class grading setup to copy." }, { status: 400 });

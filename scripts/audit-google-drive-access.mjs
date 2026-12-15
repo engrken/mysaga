@@ -1,0 +1,925 @@
+import "dotenv/config";
+import { createDecipheriv } from "node:crypto";
+import { PrismaPg } from "@prisma/adapter-pg";
+import { PrismaClient } from "../src/generated/prisma/client.ts";
+
+const DEFAULT_MAX_FILES = 100;
+const MAX_FILES = 500;
+const MAX_PERMISSION_PAGES = 10;
+const PERMISSION_PAGE_SIZE = 100;
+const API_CONCURRENCY = 2;
+
+function readOption(name, fallback = null) {
+  const prefix = name + "=";
+  const inline = process.argv.find((arg) => arg.startsWith(prefix));
+  if (inline) return inline.slice(prefix.length);
+  const index = process.argv.indexOf(name);
+  return index >= 0 ? process.argv[index + 1] ?? fallback : fallback;
+}
+
+function printHelp() {
+  process.stdout.write(
+    "Read-only Google Drive permission audit\n\n" +
+    "Usage:\n" +
+    "  node --experimental-strip-types scripts/audit-google-drive-permissions.mjs --school-id <school-id> [--max-files 100]\n\n" +
+    "Options:\n" +
+    "  --school-id   Required school/tenant ID. The audit never crosses this school boundary.\n" +
+    "  --max-files   Maximum distinct Drive file IDs to inspect (1-500; default 100).\n" +
+    "  --help        Show this help.\n\n" +
+    "The report is JSON written to stdout. Redirect it to a file when needed.\n" +
+    "The database inventory runs in a PostgreSQL READ ONLY transaction. Drive calls use GET only.\n" +
+    "OAuth access-token refreshes are not persisted to the database.\n"
+  );
+}
+
+function requiredEnv(name) {
+  const value = process.env[name]?.trim();
+  if (!value) throw new Error("Missing " + name + " configuration.");
+  return value;
+}
+
+function tokenEncryptionKey() {
+  const raw = requiredEnv("GOOGLE_TOKEN_ENCRYPTION_KEY");
+  let key = /^[a-f0-9]{64}$/i.test(raw) ? Buffer.from(raw, "hex") : Buffer.from(raw, "base64");
+  if (key.length !== 32 && Buffer.byteLength(raw, "utf8") === 32) {
+    key = Buffer.from(raw, "utf8");
+  }
+  if (key.length !== 32) {
+    throw new Error("GOOGLE_TOKEN_ENCRYPTION_KEY must encode exactly 32 random bytes.");
+  }
+  return key;
+}
+
+// Mirrors the AES-256-GCM token format used by src/lib/google-chat.ts.
+// Kept local so this standalone Node script does not load application routes or mutate Prisma state.
+function decryptGoogleToken(value) {
+  const [ivText, tagText, dataText] = String(value || "").split(".");
+  if (!ivText || !tagText || !dataText) {
+    throw new Error("Stored Google token has an invalid format.");
+  }
+  const decipher = createDecipheriv(
+    "aes-256-gcm",
+    tokenEncryptionKey(),
+    Buffer.from(ivText, "base64url")
+  );
+  decipher.setAuthTag(Buffer.from(tagText, "base64url"));
+  return Buffer.concat([
+    decipher.update(Buffer.from(dataText, "base64url")),
+    decipher.final()
+  ]).toString("utf8");
+}
+
+async function readOnlyAccessToken(connection) {
+  if (connection.accessTokenExpiresAt.getTime() > Date.now() + 60_000) {
+    return { accessToken: decryptGoogleToken(connection.encryptedAccessToken), refreshed: false };
+  }
+
+  const response = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      client_id: requiredEnv("GOOGLE_CLIENT_ID"),
+      client_secret: requiredEnv("GOOGLE_CLIENT_SECRET"),
+      refresh_token: decryptGoogleToken(connection.encryptedRefreshToken),
+      grant_type: "refresh_token"
+    }),
+    cache: "no-store"
+  });
+  const data = await response.json().catch(() => null);
+  if (!response.ok || !data?.access_token) {
+    const error = new Error("The stored Google Drive owner connection could not be refreshed.");
+    error.status = response.status;
+    throw error;
+  }
+
+  // Deliberately do not update the stored access token or expiry during an audit.
+  return { accessToken: data.access_token, refreshed: true };
+}
+
+async function driveGet(accessToken, path) {
+  const response = await fetch("https://www.googleapis.com/drive/v3/" + path.replace(/^\/+/, ""), {
+    method: "GET",
+    headers: { Authorization: "Bearer " + accessToken },
+    cache: "no-store"
+  });
+  const payload = await response.json().catch(() => null);
+  if (!response.ok) {
+    const message = payload && typeof payload === "object" && payload.error?.message
+      ? String(payload.error.message)
+      : "Google Drive read request failed.";
+    const error = new Error(message.slice(0, 400));
+    error.status = response.status;
+    throw error;
+  }
+  return payload;
+}
+
+function parseDriveFileReference(value) {
+  if (typeof value !== "string" || value.length > 4096) return null;
+  let url;
+  try {
+    url = new URL(value.trim());
+  } catch {
+    return null;
+  }
+  const host = url.hostname.toLowerCase();
+  if (host !== "drive.google.com" && host !== "docs.google.com" && host !== "drive.usercontent.google.com") {
+    return null;
+  }
+
+  const match = url.pathname.match(/\/(?:file|document|spreadsheets|presentation|forms|folders)\/d\/([a-zA-Z0-9_-]{5,256})/);
+  const id = match?.[1] || url.searchParams.get("id");
+  if (!id || !/^[a-zA-Z0-9_-]{5,256}$/.test(id)) return null;
+  return {
+    fileId: id,
+    resourceType: url.pathname.includes("/folders/") ? "FOLDER" : "FILE"
+  };
+}
+
+function pushUniqueIssue(item, code) {
+  if (!item.issues.includes(code)) item.issues.push(code);
+}
+
+function addReference(fileMap, reference) {
+  const parsedUrl = parseDriveFileReference(reference.fileUrl);
+  const fileId = reference.fileId || parsedUrl?.fileId;
+  if (!fileId) return;
+  let item = fileMap.get(fileId);
+  if (!item) {
+    item = {
+      fileId,
+      references: [],
+      ownerCandidates: [],
+      permissionLedger: [],
+      issues: [],
+      metadata: null,
+      permissions: [],
+      scanned: false
+    };
+    fileMap.set(fileId, item);
+  }
+  item.references.push({
+    source: reference.source,
+    recordId: reference.recordId,
+    fileName: reference.fileName || null,
+    ownerRole: reference.ownerRole,
+    ownerUserId: reference.ownerUserId || null,
+    subjectId: reference.subjectId || null,
+    activityId: reference.activityId || null,
+    lmsActivityId: reference.lmsActivityId || null,
+    submissionId: reference.submissionId || null
+  });
+  if (reference.ownerUserId) {
+    const key = reference.ownerRole + ":" + reference.ownerUserId;
+    if (!item.ownerCandidates.some((candidate) => candidate.key === key)) {
+      item.ownerCandidates.push({
+        key,
+        role: reference.ownerRole,
+        userId: reference.ownerUserId
+      });
+    }
+  } else {
+    pushUniqueIssue(item, "MISSING_OWNER_CONTEXT");
+  }
+  if ((reference.resourceType || parsedUrl?.resourceType) === "FOLDER") {
+    pushUniqueIssue(item, "FOLDER_REFERENCE_REQUIRES_SEPARATE_REVIEW");
+  }
+  if (reference.fileId && parsedUrl && parsedUrl.fileId !== reference.fileId) {
+    pushUniqueIssue(item, "DRIVE_FILE_ID_URL_MISMATCH");
+  }
+  if (!reference.fileId && parsedUrl) {
+    pushUniqueIssue(item, "LEGACY_DRIVE_URL_WITHOUT_FILE_ID");
+  }
+  if (reference.storageProvider && reference.storageProvider !== "GOOGLE_DRIVE") {
+    pushUniqueIssue(item, "DRIVE_FILE_ID_WITH_NON_DRIVE_STORAGE_PROVIDER");
+  }
+}
+
+
+function addAttachmentReference(fileMap, unresolvedReferences, row, reference) {
+  const parsedUrl = parseDriveFileReference(row.fileUrl);
+  const fileId = row.driveFileId || parsedUrl?.fileId;
+  if (!fileId) {
+    unresolvedReferences.push({
+      source: reference.source,
+      recordId: row.id,
+      fileName: row.fileName || null,
+      issue: "GOOGLE_DRIVE_ATTACHMENT_MISSING_FILE_ID"
+    });
+    return;
+  }
+  addReference(fileMap, {
+    ...reference,
+    fileId,
+    fileUrl: row.fileUrl,
+    storageProvider: row.storageProvider,
+    resourceType: parsedUrl?.resourceType
+  });
+}
+
+async function readInventory(prisma, schoolId, maxFiles) {
+  return prisma.$transaction(async (tx) => {
+    // This must be the first statement in the transaction. PostgreSQL rejects writes afterwards.
+    await tx.$executeRawUnsafe("SET TRANSACTION READ ONLY");
+
+    const take = maxFiles + 1;
+    const unresolvedReferences = [];
+    const [
+      classAttachments,
+      lmsAttachments,
+      submissionAttachments,
+      legacyClassLinks,
+      legacySubmissionLinks,
+      ledgerTableCheck
+    ] = await Promise.all([
+      tx.classActivityAttachment.findMany({
+        where: {
+          OR: [
+            { driveFileId: { not: null } },
+            { storageProvider: "GOOGLE_DRIVE" },
+            { fileUrl: { contains: "drive.google.com" } },
+            { fileUrl: { contains: "docs.google.com" } },
+            { fileUrl: { contains: "drive.usercontent.google.com" } }
+          ],
+          activity: { subject: { schoolId } }
+        },
+        take,
+        orderBy: { id: "asc" },
+        select: {
+          id: true,
+          driveFileId: true,
+          fileUrl: true,
+          fileName: true,
+          storageProvider: true,
+          activity: {
+            select: {
+              id: true,
+              subject: { select: { id: true, teacherId: true } }
+            }
+          }
+        }
+      }),
+      tx.lmsLessonAttachment.findMany({
+        where: {
+          OR: [
+            { driveFileId: { not: null } },
+            { storageProvider: "GOOGLE_DRIVE" },
+            { fileUrl: { contains: "drive.google.com" } },
+            { fileUrl: { contains: "docs.google.com" } },
+            { fileUrl: { contains: "drive.usercontent.google.com" } }
+          ],
+          lesson: { activity: { module: { subject: { schoolId } } } }
+        },
+        take,
+        orderBy: { id: "asc" },
+        select: {
+          id: true,
+          driveFileId: true,
+          fileUrl: true,
+          fileName: true,
+          storageProvider: true,
+          lesson: {
+            select: {
+              activity: {
+                select: {
+                  id: true,
+                  module: {
+                    select: { subject: { select: { id: true, teacherId: true } } }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }),
+      tx.activitySubmissionFile.findMany({
+        where: {
+          OR: [
+            { driveFileId: { not: null } },
+            { storageProvider: "GOOGLE_DRIVE" },
+            { fileUrl: { contains: "drive.google.com" } },
+            { fileUrl: { contains: "docs.google.com" } },
+            { fileUrl: { contains: "drive.usercontent.google.com" } }
+          ],
+          submission: { activity: { subject: { schoolId } } }
+        },
+        take,
+        orderBy: { id: "asc" },
+        select: {
+          id: true,
+          driveFileId: true,
+          fileUrl: true,
+          fileName: true,
+          storageProvider: true,
+          submission: {
+            select: {
+              id: true,
+              activity: {
+                select: {
+                  id: true,
+                  subject: { select: { id: true, teacherId: true } }
+                }
+              },
+              enrollment: { select: { studentUserId: true } }
+            }
+          }
+        }
+      }),
+      tx.classActivity.findMany({
+        where: {
+          OR: [
+            { materialUrl: { contains: "drive.google.com" } },
+            { materialUrl: { contains: "docs.google.com" } },
+            { materialUrl: { contains: "drive.usercontent.google.com" } }
+          ],
+          subject: { schoolId }
+        },
+        take,
+        orderBy: { id: "asc" },
+        select: {
+          id: true,
+          title: true,
+          materialUrl: true,
+          subject: { select: { id: true, teacherId: true } }
+        }
+      }),
+      tx.activitySubmission.findMany({
+        where: {
+          OR: [
+            { driveUrl: { contains: "drive.google.com" } },
+            { driveUrl: { contains: "docs.google.com" } },
+            { driveUrl: { contains: "drive.usercontent.google.com" } }
+          ],
+          activity: { subject: { schoolId } }
+        },
+        take,
+        orderBy: { id: "asc" },
+        select: {
+          id: true,
+          driveUrl: true,
+          activity: {
+            select: {
+              id: true,
+              subject: { select: { id: true, teacherId: true } }
+            }
+          },
+          enrollment: { select: { studentUserId: true } }
+        }
+      }),
+      tx.$queryRawUnsafe(
+        'SELECT to_regclass(\'public."GoogleDriveFilePermission"\') IS NOT NULL AS "available", EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = \'public\' AND table_name = \'GoogleDriveFilePermission\' AND column_name = \'ownerGoogleSubject\') AS "hasOwnerSubject"'
+      )
+    ]);
+
+    const ledgerTableAvailable = Boolean(ledgerTableCheck?.[0]?.available);
+    const ledgerColumnAvailable = Boolean(ledgerTableCheck?.[0]?.hasOwnerSubject);
+    const ledgerAvailable = ledgerTableAvailable && ledgerColumnAvailable;
+    const ledgerRows = ledgerAvailable
+      ? await tx.googleDriveFilePermission.findMany({
+          where: { schoolId },
+          take: maxFiles * 20 + 1,
+          orderBy: { createdAt: "asc" },
+          select: {
+            id: true,
+            fileId: true,
+            permissionId: true,
+            googleSubject: true,
+            googleEmail: true,
+            ownerUserId: true,
+            ownerGoogleSubject: true,
+            recipientUserId: true,
+            entitlementKey: true,
+            subjectId: true,
+            activityId: true,
+            lmsActivityId: true,
+            submissionId: true,
+            purpose: true,
+            status: true,
+            managedBySaga: true,
+            activity: { select: { subjectId: true } },
+            lmsActivity: { select: { module: { select: { classId: true } } } },
+            submission: { select: { activity: { select: { subjectId: true } } } }
+          }
+        })
+      : [];
+
+    const fileMap = new Map();
+    for (const row of classAttachments) {
+      addAttachmentReference(fileMap, unresolvedReferences, row, {
+        source: "CLASS_ACTIVITY_ATTACHMENT",
+        fileName: row.fileName,
+        ownerRole: "TEACHER",
+        ownerUserId: row.activity.subject.teacherId,
+        subjectId: row.activity.subject.id,
+        activityId: row.activity.id
+      });
+    }
+    for (const row of lmsAttachments) {
+      const activity = row.lesson.activity;
+      const subject = activity.module.subject;
+      addAttachmentReference(fileMap, unresolvedReferences, row, {
+        source: "LMS_LESSON_ATTACHMENT",
+        fileName: row.fileName,
+        ownerRole: "TEACHER",
+        ownerUserId: subject.teacherId,
+        subjectId: subject.id,
+        lmsActivityId: activity.id
+      });
+    }
+    for (const row of submissionAttachments) {
+      const submission = row.submission;
+      addAttachmentReference(fileMap, unresolvedReferences, row, {
+        source: "STUDENT_SUBMISSION_ATTACHMENT",
+        fileName: row.fileName,
+        ownerRole: "STUDENT",
+        ownerUserId: submission.enrollment.studentUserId,
+        subjectId: submission.activity.subject.id,
+        activityId: submission.activity.id,
+        submissionId: submission.id
+      });
+    }
+    for (const row of legacyClassLinks) {
+      const parsed = parseDriveFileReference(row.materialUrl);
+      if (!parsed) {
+        unresolvedReferences.push({
+          source: "LEGACY_CLASS_ACTIVITY_MATERIAL_URL",
+          recordId: row.id,
+          fileName: row.title || null,
+          issue: "LEGACY_CLASS_MATERIAL_URL_FILE_ID_UNRESOLVED"
+        });
+        continue;
+      }
+      addReference(fileMap, {
+        ...parsed,
+        source: "LEGACY_CLASS_ACTIVITY_MATERIAL_URL",
+        recordId: row.id,
+        fileName: row.title,
+        ownerRole: "TEACHER",
+        ownerUserId: row.subject.teacherId,
+        subjectId: row.subject.id,
+        activityId: row.id
+      });
+    }
+    for (const row of legacySubmissionLinks) {
+      const parsed = parseDriveFileReference(row.driveUrl);
+      if (!parsed) {
+        unresolvedReferences.push({
+          source: "LEGACY_STUDENT_SUBMISSION_DRIVE_URL",
+          recordId: row.id,
+          issue: "LEGACY_SUBMISSION_DRIVE_URL_FILE_ID_UNRESOLVED"
+        });
+        continue;
+      }
+      addReference(fileMap, {
+        ...parsed,
+        source: "LEGACY_STUDENT_SUBMISSION_DRIVE_URL",
+        recordId: row.id,
+        ownerRole: "STUDENT",
+        ownerUserId: row.enrollment.studentUserId,
+        subjectId: row.activity.subject.id,
+        activityId: row.activity.id,
+        submissionId: row.id
+      });
+    }
+    for (const row of ledgerRows) {
+      addReference(fileMap, {
+        fileId: row.fileId,
+        source: "SAGA_PERMISSION_LEDGER",
+        recordId: row.id,
+        ownerRole: row.purpose === "CLASS_MATERIAL" ? "TEACHER" : "STUDENT",
+        ownerUserId: row.ownerUserId,
+        subjectId: row.subjectId,
+        activityId: row.activityId,
+        lmsActivityId: row.lmsActivityId,
+        submissionId: row.submissionId
+      });
+      const item = fileMap.get(row.fileId);
+      item.permissionLedger.push({
+        id: row.id,
+        permissionId: row.permissionId,
+        googleEmail: row.googleEmail,
+        ownerUserId: row.ownerUserId,
+        ownerGoogleSubject: row.ownerGoogleSubject,
+        recipientUserId: row.recipientUserId,
+        entitlementKey: row.entitlementKey,
+        subjectId: row.subjectId,
+        activityId: row.activityId,
+        lmsActivityId: row.lmsActivityId,
+        submissionId: row.submissionId,
+        purpose: row.purpose,
+        status: row.status,
+        managedBySaga: row.managedBySaga,
+        relationSubjectId: row.activity?.subjectId ?? null,
+        relationLmsSubjectId: row.lmsActivity?.module?.classId ?? null,
+        relationSubmissionSubjectId: row.submission?.activity?.subjectId ?? null
+      });
+    }
+
+    const teacherIds = [...new Set(
+      [...fileMap.values()].flatMap((item) =>
+        item.ownerCandidates.filter((candidate) => candidate.role === "TEACHER").map((candidate) => candidate.userId)
+      )
+    )];
+    const studentIds = [...new Set(
+      [...fileMap.values()].flatMap((item) =>
+        item.ownerCandidates.filter((candidate) => candidate.role === "STUDENT").map((candidate) => candidate.userId)
+      )
+    )];
+
+    const [teacherConnections, studentConnections] = await Promise.all([
+      teacherIds.length
+        ? tx.googleDriveConnection.findMany({
+            where: { schoolId, teacherId: { in: teacherIds } },
+            select: {
+              teacherId: true,
+              googleSubject: true,
+              googleEmail: true,
+              encryptedAccessToken: true,
+              encryptedRefreshToken: true,
+              accessTokenExpiresAt: true
+            }
+          })
+        : Promise.resolve([]),
+      studentIds.length
+        ? tx.googleDriveStudentConnection.findMany({
+            where: { schoolId, studentId: { in: studentIds } },
+            select: {
+              studentId: true,
+              schoolId: true,
+              googleSubject: true,
+              googleEmail: true,
+              encryptedAccessToken: true,
+              encryptedRefreshToken: true,
+              accessTokenExpiresAt: true
+            }
+          })
+        : Promise.resolve([])
+    ]);
+
+    return {
+      fileMap: [...fileMap.values()],
+      unresolvedReferences,
+      teacherConnections,
+      studentConnections,
+      ledgerAvailable,
+      ledgerTableAvailable,
+      inventoryTruncated:
+        classAttachments.length > maxFiles ||
+        lmsAttachments.length > maxFiles ||
+        submissionAttachments.length > maxFiles ||
+        legacyClassLinks.length > maxFiles ||
+        legacySubmissionLinks.length > maxFiles ||
+        ledgerRows.length > maxFiles * 20
+    };
+  }, { maxWait: 10_000, timeout: 60_000 });
+}
+
+async function listAllPermissions(accessToken, fileId) {
+  const permissions = [];
+  let pageToken = null;
+  let pages = 0;
+  do {
+    const params = new URLSearchParams({
+      supportsAllDrives: "true",
+      pageSize: String(PERMISSION_PAGE_SIZE),
+      fields: "nextPageToken,permissions(id,type,role,emailAddress,domain,allowFileDiscovery,deleted,permissionDetails(inherited,inheritedFrom,permissionType,role))"
+    });
+    if (pageToken) params.set("pageToken", pageToken);
+    const path = "files/" + encodeURIComponent(fileId) + "/permissions?" + params.toString();
+    const page = await driveGet(accessToken, path);
+    permissions.push(...(Array.isArray(page.permissions) ? page.permissions : []));
+    pageToken = page.nextPageToken || null;
+    pages += 1;
+  } while (pageToken && pages < MAX_PERMISSION_PAGES);
+
+  return { permissions, truncated: Boolean(pageToken), pages };
+}
+
+async function auditOneFile(item, connectionMaps) {
+  const candidates = item.ownerCandidates;
+  if (candidates.length === 0) {
+    pushUniqueIssue(item, "MISSING_OWNER_CONTEXT");
+    return item;
+  }
+  if (candidates.length > 1) {
+    pushUniqueIssue(item, "AMBIGUOUS_OWNER_CONTEXT");
+    return item;
+  }
+
+  const owner = candidates[0];
+  const connection = owner.role === "TEACHER"
+    ? connectionMaps.teachers.get(owner.userId)
+    : connectionMaps.students.get(owner.userId);
+  if (!connection) {
+    pushUniqueIssue(item, "OWNER_DRIVE_CONNECTION_MISSING");
+    return item;
+  }
+
+  item.owner = {
+    role: owner.role,
+    userId: owner.userId,
+    googleEmail: connection.googleEmail,
+  };
+
+  for (const row of item.permissionLedger) {
+    if (row.ownerUserId !== owner.userId || row.ownerGoogleSubject !== connection.googleSubject) {
+      pushUniqueIssue(item, "LEDGER_OWNER_METADATA_MISMATCH");
+    }
+    if (row.purpose === "CLASS_MATERIAL" && !row.activityId && !row.lmsActivityId) {
+      pushUniqueIssue(item, "LEDGER_MISSING_CLASS_ACTIVITY_RELATIONSHIP");
+    }
+    if (row.activityId && !row.relationSubjectId) {
+      pushUniqueIssue(item, "LEDGER_CLASS_ACTIVITY_RELATIONSHIP_MISSING");
+    }
+    if (row.lmsActivityId && !row.relationLmsSubjectId) {
+      pushUniqueIssue(item, "LEDGER_LMS_ACTIVITY_RELATIONSHIP_MISSING");
+    }
+    if (row.purpose === "STUDENT_SUBMISSION" && !row.submissionId) {
+      pushUniqueIssue(item, "LEDGER_MISSING_SUBMISSION_RELATIONSHIP");
+    }
+    if (row.submissionId && !row.relationSubmissionSubjectId) {
+      pushUniqueIssue(item, "LEDGER_SUBMISSION_RELATIONSHIP_MISSING");
+    }
+    const relatedSubjectId =
+      row.purpose === "STUDENT_SUBMISSION"
+        ? row.relationSubmissionSubjectId
+        : row.activityId
+          ? row.relationSubjectId
+          : row.relationLmsSubjectId;
+    if (relatedSubjectId && relatedSubjectId !== row.subjectId) {
+      pushUniqueIssue(item, "LEDGER_CLASS_RELATIONSHIP_MISMATCH");
+    }
+    if (["ACTIVE", "FAILED"].includes(row.status) && !row.permissionId) {
+      pushUniqueIssue(item, "LEDGER_PERMISSION_ID_MISSING");
+    }
+  }
+
+  let token;
+  try {
+    token = await readOnlyAccessToken(connection);
+    item.tokenRefreshedInMemory = token.refreshed;
+  } catch {
+    pushUniqueIssue(item, "OWNER_GOOGLE_TOKEN_UNAVAILABLE");
+    return item;
+  }
+
+  let metadata;
+  try {
+    const params = new URLSearchParams({
+      supportsAllDrives: "true",
+      fields: "id,name,mimeType,driveId,shared,owners(emailAddress)"
+    });
+    metadata = await driveGet(
+      token.accessToken,
+      "files/" + encodeURIComponent(item.fileId) + "?" + params.toString()
+    );
+    item.metadata = {
+      id: metadata.id,
+      name: metadata.name || null,
+      mimeType: metadata.mimeType || null,
+      driveId: metadata.driveId || null,
+      shared: Boolean(metadata.shared),
+      ownerEmails: (metadata.owners || []).map((ownerRecord) => ownerRecord.emailAddress).filter(Boolean)
+    };
+    if (metadata.id !== item.fileId) pushUniqueIssue(item, "DRIVE_FILE_ID_MISMATCH");
+    if (metadata.driveId) pushUniqueIssue(item, "SHARED_DRIVE_FILE_REQUIRES_REVIEW");
+    const ownerEmails = item.metadata.ownerEmails.map((email) => email.toLowerCase());
+    if (ownerEmails.length === 0 && !metadata.driveId) {
+      pushUniqueIssue(item, "DRIVE_FILE_OWNER_METADATA_MISSING");
+    }
+    if (ownerEmails.length && !ownerEmails.includes(connection.googleEmail.toLowerCase())) {
+      pushUniqueIssue(item, "DRIVE_FILE_OWNER_EMAIL_MISMATCH");
+    }
+  } catch (error) {
+    pushUniqueIssue(item, error.status === 403 || error.status === 404
+      ? "DRIVE_FILE_NOT_ACCESSIBLE_TO_RECORDED_OWNER"
+      : "DRIVE_FILE_METADATA_READ_FAILED");
+    item.error = String(error.message || "Drive file metadata read failed.").slice(0, 300);
+    return item;
+  }
+
+  let permissionResult;
+  try {
+    permissionResult = await listAllPermissions(token.accessToken, item.fileId);
+    item.permissions = permissionResult.permissions.map((permission) => ({
+      id: permission.id || null,
+      type: permission.type || null,
+      role: permission.role || null,
+      emailAddress: permission.emailAddress || null,
+      domain: permission.domain || null,
+      allowFileDiscovery: permission.allowFileDiscovery ?? null,
+      deleted: Boolean(permission.deleted),
+      inherited: (permission.permissionDetails || []).some((detail) =>
+        detail.inherited === true || Boolean(detail.inheritedFrom)
+      ),
+      permissionDetails: (permission.permissionDetails || []).map((detail) => ({
+        inherited: detail.inherited ?? null,
+        inheritedFrom: detail.inheritedFrom || null,
+        permissionType: detail.permissionType || null,
+        role: detail.role || null
+      }))
+    }));
+    if (permissionResult.truncated) pushUniqueIssue(item, "PERMISSION_LIST_TRUNCATED");
+    if (item.permissions.some((permission) => permission.type === "anyone" && !permission.inherited)) {
+      pushUniqueIssue(item, "DIRECT_PUBLIC_PERMISSION");
+    }
+    if (item.permissions.some((permission) => permission.type === "anyone" && permission.inherited)) {
+      pushUniqueIssue(item, "INHERITED_PUBLIC_PERMISSION");
+    }
+    if (item.permissions.some((permission) => permission.type === "domain")) {
+      pushUniqueIssue(item, "DOMAIN_WIDE_PERMISSION");
+    }
+    if (item.permissions.some((permission) => permission.inherited)) {
+      pushUniqueIssue(item, "INHERITED_PERMISSION_PRESENT");
+    }
+
+    const permissionsById = new Map(item.permissions.filter((permission) => permission.id).map((permission) => [permission.id, permission]));
+    for (const row of item.permissionLedger) {
+      if (row.status === "REVOKED" && row.managedBySaga && row.permissionId && permissionsById.has(row.permissionId)) {
+        pushUniqueIssue(item, "LEDGER_REVOKED_PERMISSION_STILL_PRESENT");
+      }
+    }
+
+    const ledgerPermissionIds = new Set(
+      item.permissionLedger.filter((row) => row.permissionId).map((row) => row.permissionId)
+    );
+    for (const row of item.permissionLedger) {
+      if (!["ACTIVE", "FAILED"].includes(row.status) || !row.permissionId) continue;
+      const providerPermission = item.permissions.find((permission) => permission.id === row.permissionId);
+      if (!providerPermission) {
+        pushUniqueIssue(item, "LEDGER_PERMISSION_NOT_FOUND_IN_DRIVE");
+      } else if (
+        providerPermission.type !== "user" ||
+        providerPermission.role !== "reader" ||
+        (providerPermission.emailAddress || "").trim().toLowerCase() !== row.googleEmail.trim().toLowerCase()
+      ) {
+        pushUniqueIssue(item, "LEDGER_PERMISSION_METADATA_MISMATCH");
+      }
+    }
+    if (item.permissions.some((permission) =>
+      permission.type === "user" &&
+      permission.role !== "owner" &&
+      !permission.inherited &&
+      permission.id &&
+      !ledgerPermissionIds.has(permission.id)
+    )) {
+      pushUniqueIssue(item, "UNTRACKED_DIRECT_USER_PERMISSION");
+    }
+  } catch (error) {
+    pushUniqueIssue(item, "DRIVE_PERMISSION_LIST_READ_FAILED");
+    item.error = String(error.message || "Drive permission list read failed.").slice(0, 300);
+  }
+
+  item.scanned = true;
+  return item;
+}
+
+async function mapWithConcurrency(items, concurrency, callback) {
+  const output = new Array(items.length);
+  let nextIndex = 0;
+  const workers = Array.from({ length: Math.min(concurrency, items.length) }, async () => {
+    while (true) {
+      const index = nextIndex++;
+      if (index >= items.length) return;
+      try {
+        output[index] = await callback(items[index]);
+      } catch (error) {
+        const item = items[index];
+        pushUniqueIssue(item, "AUDIT_ITEM_UNEXPECTED_ERROR");
+        item.error = String(error.message || "Unexpected audit failure.").slice(0, 300);
+        output[index] = item;
+      }
+    }
+  });
+  await Promise.all(workers);
+  return output;
+}
+
+async function main() {
+  if (process.argv.includes("--help")) {
+    printHelp();
+    return;
+  }
+  const schoolId = readOption("--school-id");
+  if (!schoolId || schoolId.startsWith("--")) {
+    printHelp();
+    throw new Error("--school-id is required.");
+  }
+  const rawMaxFiles = Number(readOption("--max-files", String(DEFAULT_MAX_FILES)));
+  if (!Number.isInteger(rawMaxFiles) || rawMaxFiles < 1 || rawMaxFiles > MAX_FILES) {
+    throw new Error("--max-files must be an integer from 1 to " + MAX_FILES + ".");
+  }
+
+  const connectionString = process.env.DATABASE_URL || process.env.MAIN_POSTGRES_PRISMA_URL;
+  if (!connectionString) throw new Error("DATABASE_URL or MAIN_POSTGRES_PRISMA_URL must be configured.");
+  const databaseUrl = new URL(connectionString);
+  if (["prefer", "require", "verify-ca"].includes(databaseUrl.searchParams.get("sslmode") || "")) {
+    databaseUrl.searchParams.set("sslmode", "verify-full");
+  }
+
+  const adapter = new PrismaPg({ connectionString: databaseUrl.toString() });
+  const prisma = new PrismaClient({ adapter });
+  try {
+    const inventory = await readInventory(prisma, schoolId, rawMaxFiles);
+    const connectionMaps = {
+      teachers: new Map(inventory.teacherConnections.map((connection) => [connection.teacherId, connection])),
+      students: new Map(inventory.studentConnections.map((connection) => [connection.studentId, connection]))
+    };
+    const allItems = inventory.fileMap.sort((a, b) => a.fileId.localeCompare(b.fileId));
+    const itemsToScan = allItems.slice(0, rawMaxFiles);
+    const audited = await mapWithConcurrency(itemsToScan, API_CONCURRENCY, (item) =>
+      auditOneFile(item, connectionMaps)
+    );
+
+    const countIssue = (code) => audited.filter((item) => item.issues.includes(code)).length;
+    const reportItems = audited.map((item) => ({
+      ...item,
+      permissionLedger: item.permissionLedger.map(({ ownerGoogleSubject, ...row }) => row)
+    }));
+    const report = {
+      auditVersion: 1,
+      generatedAt: new Date().toISOString(),
+      schoolId,
+      readOnly: true,
+      guarantees: {
+        databaseTransaction: "READ ONLY",
+        drivePermissionRequests: "GET only",
+        oauthRefresh: "in-memory only; access token refresh is not persisted",
+        noPermissionCreateUpdateOrDelete: true
+      },
+      limits: {
+        maxFiles: rawMaxFiles,
+        apiConcurrency: API_CONCURRENCY,
+        permissionPageSize: PERMISSION_PAGE_SIZE,
+        maxPermissionPagesPerFile: MAX_PERMISSION_PAGES
+      },
+      inventory: {
+        sourceRecords: inventory.fileMap.reduce((sum, item) => sum + item.references.length, 0) + inventory.unresolvedReferences.length,
+        unresolvedDriveReferences: inventory.unresolvedReferences.length,
+        distinctDriveFileIds: allItems.length,
+        attemptedDriveFileIds: audited.length,
+        scannedSuccessfullyDriveFileIds: audited.filter((item) => item.scanned).length,
+        failedToScanDriveFileIds: audited.filter((item) => !item.scanned).length,
+        notAttemptedDriveFileIds: Math.max(0, allItems.length - audited.length),
+        truncated: inventory.inventoryTruncated || allItems.length > rawMaxFiles,
+        permissionLedgerAvailable: inventory.ledgerAvailable,
+        permissionLedgerTablePresent: inventory.ledgerTableAvailable,
+        permissionLedgerSchemaIncomplete: inventory.ledgerTableAvailable && !inventory.ledgerAvailable
+      },
+      findings: {
+        directPublicPermissions: countIssue("DIRECT_PUBLIC_PERMISSION"),
+        inheritedPublicPermissions: countIssue("INHERITED_PUBLIC_PERMISSION"),
+        domainWidePermissions: countIssue("DOMAIN_WIDE_PERMISSION"),
+        inheritedPermissions: countIssue("INHERITED_PERMISSION_PRESENT"),
+        driveReferencesMissingFileId: inventory.unresolvedReferences.length,
+        ownerConnectionMissing: countIssue("OWNER_DRIVE_CONNECTION_MISSING"),
+        sharedDriveFiles: countIssue("SHARED_DRIVE_FILE_REQUIRES_REVIEW"),
+        ownerTokenUnavailable: countIssue("OWNER_GOOGLE_TOKEN_UNAVAILABLE"),
+        ownerMetadataMismatch: countIssue("DRIVE_FILE_OWNER_EMAIL_MISMATCH"),
+        ownerMetadataMissing: countIssue("DRIVE_FILE_OWNER_METADATA_MISSING"),
+        ambiguousOwnerContext: countIssue("AMBIGUOUS_OWNER_CONTEXT"),
+        ledgerMetadataMismatch: countIssue("LEDGER_PERMISSION_METADATA_MISMATCH"),
+        ledgerRevokedPermissionStillPresent: countIssue("LEDGER_REVOKED_PERMISSION_STILL_PRESENT"),
+        ledgerRelationshipProblems:
+          countIssue("LEDGER_MISSING_CLASS_ACTIVITY_RELATIONSHIP") +
+          countIssue("LEDGER_MISSING_SUBMISSION_RELATIONSHIP") +
+          countIssue("LEDGER_CLASS_ACTIVITY_RELATIONSHIP_MISSING") +
+          countIssue("LEDGER_LMS_ACTIVITY_RELATIONSHIP_MISSING") +
+          countIssue("LEDGER_SUBMISSION_RELATIONSHIP_MISSING") +
+          countIssue("LEDGER_CLASS_RELATIONSHIP_MISMATCH"),
+        fileReadFailures:
+          countIssue("DRIVE_FILE_NOT_ACCESSIBLE_TO_RECORDED_OWNER") +
+          countIssue("DRIVE_FILE_METADATA_READ_FAILED") +
+          countIssue("DRIVE_PERMISSION_LIST_READ_FAILED")
+      },
+      items: reportItems,
+      unresolvedReferences: inventory.unresolvedReferences,
+      coverage: {
+        currentOAuthScope: "Existing drive.file connection only; no new or broader Google OAuth scope is requested by this audit.",
+        scopeLimitation: "Google may deny metadata/permission reads for legacy files that were not created or opened through the SAGA Drive integration. Such files remain unreadable findings and require owner-side review or a separately approved consent design.",
+        included: [
+          "ClassActivityAttachment Drive IDs and Drive URLs",
+          "LmsLessonAttachment Drive IDs and Drive URLs",
+          "ActivitySubmissionFile Drive IDs and Drive URLs",
+          "ClassActivity.materialUrl legacy Drive URLs",
+          "ActivitySubmission.driveUrl legacy Drive URLs",
+          "SAGA GoogleDriveFilePermission ledger when the table and ownerGoogleSubject column are present"
+        ],
+        notIncluded: [
+          "Drive URLs embedded inside ActivitySubmission.files JSON",
+          "Drive URLs embedded in lesson HTML/body content",
+          "Drive files not referenced by the selected school records",
+          "Shared-drive and folder-level membership outside per-file permissionDetails"
+        ]
+      }
+    };
+    process.stdout.write(JSON.stringify(report, null, 2) + "\n");
+  } finally {
+    await prisma.$disconnect();
+  }
+}
+
+main().catch((error) => {
+  process.stderr.write(String(error?.stack || error?.message || error) + "\n");
+  process.exitCode = 1;
+});

@@ -92,6 +92,9 @@ Estimates below are relative development cycles, not fixed calendar promises. A 
 
 ### Cycle 1 — Google Drive security and legacy attachment migration
 
+
+**Implementation checkpoint — restricted Drive access (15 December 2026):** PR #285 is rebased directly onto current `main` at `ca6c43a9284bb917b97ef6fc6dd22a90034447e5` and is ready for review. It removes automatic public sharing for new SAGA-managed Drive files; adds verified tenant-scoped Google identities, direct recipient permissions, a lifecycle ledger/reconciler, Google-first invitation onboarding and a 15-minute atomic student sync cooldown; and preserves the current FCU browser audit. All five required GitHub Actions workflows passed on final head `ad090688f0a2e8b55efe1ebc2111c39cb10fe0a9`; release candidate `0.55.0-beta.1`. The additive database migration has been applied to production Neon `main` and recorded in Prisma migration history; application merge and the single production deployment are pending. Historical public/inherited/shared-drive permissions remain untouched pending a bounded read-only audit, restricted account-access pilot and separately approved per-file remediation.
+
 **Priority:** P0 / highest product risk  
 **Target effort:** 2–3 cycles
 

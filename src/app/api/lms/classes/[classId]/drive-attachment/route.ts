@@ -4,11 +4,7 @@ import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { activityHeaders } from "@/lib/class-activities";
 import { assertActivitiesWritable } from "@/lib/activity-feature-flags";
-import {
-  ensureGoogleDriveAnyoneReader,
-  getGoogleDriveFile,
-  type GoogleDriveFile
-} from "@/lib/google-drive";
+import { getGoogleDriveFile, type GoogleDriveFile } from "@/lib/google-drive";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -54,7 +50,6 @@ export async function POST(request: Request, context: { params: Promise<{ classI
       return error("Google Drive returned an invalid file size.", 422);
     }
 
-    await ensureGoogleDriveAnyoneReader(connection, file.id);
 
     return reply({
       id: file.id,
@@ -63,7 +58,7 @@ export async function POST(request: Request, context: { params: Promise<{ classI
       driveFileId: file.id,
       storageProvider: "GOOGLE_DRIVE",
       fileType: file.mimeType,
-      sizeBytes: fileSize,
+      sizeBytes: fileSize
     }, 201);
   } catch (cause) {
     const message = cause instanceof Error ? cause.message : "Google Drive could not verify the uploaded file.";
@@ -72,7 +67,7 @@ export async function POST(request: Request, context: { params: Promise<{ classI
       ? Number((cause as { status?: unknown }).status)
       : 0;
     if (status === 400 || status === 403) {
-      return error("Google Drive could not enable Anyone with the link · Viewer sharing. Your Google account or school/Workspace policy may block public links. Use another supported download link or ask your administrator.", 403);
+      return error("Google Drive could not grant restricted access to linked students. Reconnect Drive and try again.", 403);
     }
     return error("The Drive upload completed, but SAGA could not verify or share the file. Reconnect Google Drive and try again.", 502);
   }

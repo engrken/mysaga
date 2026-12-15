@@ -147,8 +147,11 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
             account identifier, verified email address, and basic profile information
             (name and profile picture) through the <code>openid</code>,{" "}
             <code>userinfo.email</code>, and <code>userinfo.profile</code> permissions.
-            SAGA does not store the Google profile picture and does not create a SAGA
-            account from a Google sign-in.
+            SAGA stores the stable Google account identifier (`sub`) and verified
+            email in a school-scoped identity link so later sign-ins resolve to the
+            same existing SAGA account even if the Google email changes. SAGA does not
+            store the Google profile picture or Google access/refresh tokens for this
+            sign-in, and Google Sign-In does not create a SAGA account.
           </li>
           <li>
             <strong>Virtual Assistant requests:</strong> typed questions and
@@ -212,10 +215,12 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
           <strong>Google Sign-In (optional).</strong> A teacher or student may sign in
           to an existing SAGA account with Google instead of a password. Google's
           authorization response supplies a stable Google account identifier and
-          verified email. SAGA uses those values to find the matching SAGA account in
-          the selected school, and uses the Google name and picture only to show which
-          Google account is signing in. This request does not grant access to Google
-          Chat or Google Drive and stores no Google access or refresh token.
+          verified email. SAGA stores the stable Google subject and verified email
+          in a school-scoped identity link to the existing account. The subject is
+          the durable link key; email is checked when the link is first created.
+          SAGA uses the Google name and picture only to show which Google account is
+          signing in. This request does not grant access to Google Chat or Google
+          Drive and stores no Google access or refresh token for this sign-in.
         </p>
         <p>
           Google Chat is an optional teacher-enabled class tool. It is not required
@@ -356,40 +361,40 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
           attachments may remain in private Cloudflare R2 storage as described above.
         </p>
         <p>
-          For Google Drive uploads, SAGA creates an
-          <strong>Anyone with the link · Viewer</strong> permission so an intended class
-          recipient can open the file. Anyone who obtains that URL may be able to view
-          or download it without signing in; access is not restricted to enrolled class
-          members. A school or Google Workspace administrator may prevent this
-          permission from being created. Do not upload confidential or restricted
-          materials through this public-link workflow. Teachers and students may also
-          add HTTPS share or download links from supported external storage services
-          without uploading a local copy.
-        </p>
+          For new Google Drive uploads, SAGA grants an individual
+          <strong>user · reader</strong> permission to each verified Google account
+          authorized for the relevant class material or assignment submission. The
+          recipient must sign in to Google with that exact account; an unrelated
+          Google account cannot open the file. SAGA records the school, class,
+          uploader, recipient identity, and Google permission ID so access can be
+          reconciled. Some older files may still have legacy <strong>Anyone with the
+          link · Viewer</strong> permissions until they are audited and migrated.
+          Those legacy links may remain accessible to anyone who obtains them, so do
+          not treat an old shared URL as private. Teachers and students may also add
+          HTTPS share or download links from supported external storage services
+          without uploading a local copy; the external provider controls those links.</p>
         <p>
           The <code>drive.file</code> grant is scoped to files created or opened through
           the SAGA Drive integration; it does not provide SAGA with general access to
           unrelated files in the user&apos;s Drive. SAGA encrypts stored Drive tokens.
-          Anyone-with-the-link sharing can make an uploaded file accessible beyond the
-          class if its URL is forwarded, and a school or Workspace policy may block
-          public links. Removing an attachment from a SAGA record or disconnecting
-          Drive does not delete the original Drive file or automatically revoke its
-          sharing permission. The account owner must review and manage those controls
-          in Google Drive.
-        </p>
+          New uploads use direct permissions for the verified Google accounts
+          authorized for the class or submission. SAGA does not request a public
+          anyone permission for new uploads. Historical files may still have legacy
+          public permissions until their individual migration is completed. Removing
+          an attachment from a SAGA record or disconnecting Drive does not delete the
+          original Drive file or automatically revoke its Google permissions.</p>
 
         <p>
           Assignment submissions follow the same storage policy. Files up to and including
           3 MB are stored in private Cloudflare R2 and downloaded through SAGA&apos;s
           authenticated access checks. Files larger than 3 MB are uploaded directly
-          to the student&apos;s separately connected Google Drive, then shared using
-          <strong>Anyone with the link · Viewer</strong> so the teacher can open the submission.
-          Anyone who obtains that Drive URL can view or download the file; this is not
-          limited to the teacher or classmates. Students may also add supported HTTPS
-          share/download links from other storage providers. SAGA validates the
-          provider host but cannot verify external sharing permissions; students must
-          make sure their teacher can access the link.
-        </p>
+          to the student&apos;s separately connected Google Drive. SAGA grants
+          <strong>user · reader</strong> access to the verified Google account(s)
+          linked to the class teacher; the submission is not made public by SAGA.
+          Students may also add supported HTTPS share/download links from other
+          storage providers. SAGA validates the provider host but cannot verify
+          external sharing permissions; students must make sure their teacher can
+          access the link.</p>
         <p>
           <strong>Historical SAGA-native class conversations.</strong> The current
           Class Chats interface uses the linked Google Chat Space as its only
@@ -431,9 +436,10 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
             or reactions and does not send standalone class-announcement posts
             through Google. Google
             Drive receives files that teachers upload through Learning and files
-            that students upload for assignment submissions. SAGA creates or adjusts
-            an <em>Anyone with the link · Viewer</em> permission for those uploaded
-            files, so any person who obtains the URL may be able to access them.
+            that students upload for assignment submissions. New SAGA-managed uploads
+            receive direct <em>user · reader</em> permissions for verified Google
+            accounts authorized for the class or submission. Legacy files may still
+            have public link permissions until individually migrated.
           </li>
           <li>
             <strong>Email delivery provider:</strong> the SMTP service configured

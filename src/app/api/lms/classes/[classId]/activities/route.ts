@@ -8,7 +8,9 @@ import { CONTENT_IMAGE_MIME_TYPES, extractContentImageIds, normalizeContentImage
 import { verifyContentImageDrafts } from "@/lib/content-image-storage";
 import { assertActivitiesActionAllowed, assertActivitiesPublishEnabled, assertActivitiesWritable } from "@/lib/activity-feature-flags";
 import { validDriveLink, validExternalStorageLink } from "@/lib/drive-link";
-import { ensureGoogleDriveAnyoneReader, getGoogleDriveFile } from "@/lib/google-drive";
+import { getGoogleDriveFile, googleDriveAccessToken } from "@/lib/google-drive";
+import { grantClassMaterialDriveAccess } from "@/lib/google-drive-permissions";
+import { reconcileGoogleDrivePermissionEntitlements } from "@/lib/google-drive-permission-lifecycle";
 import { validateActivityTotalPoints, validateLessonDraft } from "@/lib/lms-workspace";
 import { getR2BucketName, getR2Client } from "@/lib/r2";
 import {
@@ -219,7 +221,6 @@ async function verifyLessonAttachments(
       ) {
         throw new Error("A Google Drive attachment could not be verified for this teacher and class.");
       }
-      await ensureGoogleDriveAnyoneReader(driveConnection, file.id);
       verified.push({
         fileName: file.name,
         fileKey: null,
@@ -658,6 +659,72 @@ export async function POST(request: Request, context: { params: Promise<{ classI
     });
 
     if ("failure" in result && result.failure) return error(result.failure, result.status ?? 400);
+
+    let publishedDriveFileIds: string[] = [];
+    // Do not share Drive files while an LMS lesson is still a draft. Grant exact
+    // reader permissions only after the LMS activity and its module are published.
+    if ("isPublished" in result && result.isPublished) {
+      try {
+        const published = await prisma.lmsActivity.findFirst({
+          where: {
+            id: result.activityId,
+            isPublished: true,
+            module: {
+              classId,
+              isPublished: true
+            },
+            OR: [{ availableAt: null }, { availableAt: { lte: new Date() } }]
+          },
+          select: {
+            lesson: {
+              select: {
+                attachments: {
+                  where: { storageProvider: "GOOGLE_DRIVE", driveFileId: { not: null } },
+                  select: { driveFileId: true }
+                }
+              }
+            }
+          }
+        });
+        const driveConnection = await prisma.googleDriveConnection.findUnique({
+          where: { schoolId_teacherId: { schoolId: teacher.schoolId, teacherId: teacher.id } }
+        });
+        const driveFiles = published?.lesson?.attachments ?? [];
+        publishedDriveFileIds = driveFiles.flatMap(file => file.driveFileId ? [file.driveFileId] : []);
+        if (driveFiles.length && driveConnection) {
+          const accessToken = await googleDriveAccessToken(driveConnection);
+          await grantClassMaterialDriveAccess({
+            accessToken,
+            files: driveFiles.flatMap(attachment =>
+              attachment.driveFileId
+                ? [{ fileId: attachment.driveFileId, lmsActivityId: result.activityId }]
+                : []
+            ),
+            schoolId: teacher.schoolId,
+            subjectId: classId,
+            teacherId: teacher.id,
+            ownerGoogleSubject: driveConnection.googleSubject
+          });
+        }
+      } catch (cause) {
+        console.error("Published LMS lesson Drive access provisioning deferred:", cause);
+        // No public link is created. A subsequent student Google sign-in retries ACL sync.
+      }
+    }
+
+    try {
+      const cleanup = await reconcileGoogleDrivePermissionEntitlements({
+        schoolId: teacher.schoolId,
+        subjectId: classId,
+        lmsActivityId: result.activityId,
+        purpose: "CLASS_MATERIAL",
+        ...(result.isPublished ? { fileIdsToKeep: publishedDriveFileIds } : {})
+      });
+      if (cleanup.pending) console.error("LMS lesson Drive permission cleanup pending:", cleanup.pending);
+    } catch (cause) {
+      console.error("LMS lesson Drive permission cleanup deferred:", cause);
+    }
+
     if (lessonR2KeysToDelete.length || unusedContentImageKeys.length) {
       const keysToDelete = [...new Set([...lessonR2KeysToDelete, ...unusedContentImageKeys])];
       const cleanup = await Promise.allSettled(keysToDelete.map(Key =>
@@ -833,6 +900,16 @@ export async function DELETE(request: Request, context: { params: Promise<{ clas
     });
 
     if (!result.success) return error(result.failure, result.status);
+    try {
+      const cleanup = await reconcileGoogleDrivePermissionEntitlements({
+        schoolId: teacher.schoolId,
+        entitlementKey: `lms-activity:${result.activityId}`,
+        purpose: "CLASS_MATERIAL"
+      });
+      if (cleanup.pending) console.error("Deleted LMS activity Drive permission cleanup pending:", cleanup.pending);
+    } catch (cause) {
+      console.error("Deleted LMS activity Drive permission cleanup deferred:", cause);
+    }
     if (result.fileKeys.length) {
       const client = getR2Client();
       const bucket = getR2BucketName();

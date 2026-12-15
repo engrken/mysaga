@@ -7,4 +7,5 @@ src/generated/prisma/
 !.env.example
 coverage/
 *.log
+*.tsbuildinfo
 prisma/*.db

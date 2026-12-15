@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.55.0-beta.1",
+    "date": "2026-12-15",
+    "kind": "feature",
+    "changes": [
+      "Replace automatic public Google Drive sharing for new SAGA-managed class materials and assignment submissions with verified, tenant-scoped direct reader permissions and a managed permission lifecycle.",
+      "Persist stable Google identities, support Google-first class invitations, and add fail-closed cleanup plus a bounded read-only legacy-permission audit path. Historical ACLs remain unchanged pending the separately approved audit and pilot."
+    ],
+    "deploymentBuildId": null
+  },
+  {
     "version": "0.54.0-beta.3",
     "date": "2026-12-15",
     "kind": "fix",
