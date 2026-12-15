@@ -972,3 +972,34 @@ Existing SAGA Drive connections use `drive.file`. Google may refuse metadata or 
 - Neon: untouched; the feature migration is unapplied.
 - Vercel: no preview or production deployment.
 - PR #278 remains draft/unmerged. No merge, migration, rollout or legacy revocation is authorized by this code-only phase.
+
+---
+
+## 2026-12-15 — Cycle 1 Phase 5: Legacy Drive grant-only pilot (PRE-WORK)
+
+**Branch:** `security/cycle1-legacy-drive-pilot-20261215`  
+**Base:** PR #286 head `01d7d6a7f0c4aa2c8b33d3f2e909243b49bc005b` (readiness gate; PR #286 remains unmerged)  
+**Scope:** One existing FCU class-activity Drive attachment and exactly two explicitly selected, currently enrolled students with same-school verified Google identities.
+
+### Pre-work decision
+
+- Reuse the deployed `GoogleDriveFilePermission` entitlement ledger and existing `grantGoogleDriveFileReaderAccess` / Drive token helpers. Do not create a second grant/revocation implementation.
+- Add an FCU-administrator-only candidate-list endpoint and grant-only pilot action. Resolve the attachment from its SAGA database relationship; never accept a raw Drive file ID from the browser.
+- Require exactly two unique active roster members whose Google identity has the expected FCU school ID, stable Google subject, verified email, and verification timestamp. Do not grant when the class/attachment/owner relationship is ambiguous.
+- Verify the source Drive file metadata through the original teacher connection and confirm the connected Google account is one of the Drive owners before granting.
+- Grant only direct `user` / `reader` permissions for the two selected accounts. Preserve any existing direct grants. Record entitlement outcomes and a sanitized administrator audit event. Keep operations idempotent and bounded.
+- No `anyone` permission removal, inherited permission mutation, folder enumeration, broad OAuth scope request, student submission change, schema migration, seed, Neon branch or database maintenance action.
+- Keep the two teacher-shared folder URLs outside the migration; preserve their references and owner-side verification requirement.
+
+### Acceptance tests
+
+1. Non-FCU and non-administrator requests are denied; cross-origin and unconfirmed requests are denied.
+2. Candidate discovery is tenant-scoped and read-only; its response contains only the attachment/activity selection fields and the minimum student display data needed by an FCU administrator. It never returns Drive file IDs, permission IDs, OAuth tokens, or student IDs.
+3. A pilot action requires exactly two distinct active roster members with same-school verified Google identities.
+4. The activity is published/available, the teacher connection belongs to the class owner, and Drive metadata confirms the connected account owns the file.
+5. The action uses the existing SAGA ledger/grant helper; partial failures are reported without raw provider errors. Retry is idempotent.
+6. No permission DELETE/PATCH/PUT request or folder enumeration exists in the pilot route.
+
+### Release boundary
+
+This entry records the work plan only. The candidate/action endpoints, UI, regression tests, roadmap update, and post-work record will be separate commits. Do not merge or deploy this branch. The pilot grant action is not executed during development; actual Drive grants require a separate explicit administrator action from the protected SAGA page.
