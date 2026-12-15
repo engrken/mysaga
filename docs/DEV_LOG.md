@@ -1,3 +1,61 @@
+## 2026-12-15 — Production release: Student Google identity linking and reminder (POST-WORK)
+
+**PR:** [#289 — Student Google identity self-link and reminder](https://github.com/engrken/mysaga/pull/289) — merged.
+**Production main SHA:** `68e83f3ceacdf097458f2175a289c406ee1595d1`.
+**Vercel deployment:** `dpl_6cVYG38J2Tx9t7Mkq53oxa9NwxQA` — `READY`.
+**Production domains:** `my.sagaportal.online`, `sagaportal.online`, `mysaga.vercel.app`.
+**Application version/build:** `0.55.0-beta.1` / `68e83f3`.
+
+### Final verification
+
+All five required GitHub Actions workflows passed on final PR head `029fd0bd69545d216846fc543f1705dfd64a3062`:
+- Learning workspace regression — [run 49553421952](https://github.com/engrken/mysaga/actions/runs/49553421952) — passed, including production compilation.
+- Google Chat integration validation — [run 49553421960](https://github.com/engrken/mysaga/actions/runs/49553421960) — passed, including OAuth contract checks, TypeScript and the full application build/test suite.
+- SAGA class messenger validation — [run 49553421985](https://github.com/engrken/mysaga/actions/runs/49553421985) — passed.
+- Dependency security — [run 49553422128](https://github.com/engrken/mysaga/actions/runs/49553422128) — passed.
+- Secret scan — [run 49553421959](https://github.com/engrken/mysaga/actions/runs/49553421959) — passed.
+
+Vercel built the main commit successfully and marked the deployment READY. The deployment alias lookup for `my.sagaportal.online` resolved to this deployment with `aliasError = null`. One new Production deployment was created; the feature branch created zero Preview deployments. The prior `ebc2b9d` deployment remains the rollback candidate.
+
+### Delivered behavior
+
+- Every regular signed-in student whose same-school verified Google identity is not linked receives the portal popup after the status check.
+- **Link Google account** invokes the existing identity-only OAuth action. **Remind me later** suppresses the reminder for the current browser-tab session; it can return in a later session until the student links the account.
+- Teachers, demo accounts and linked students do not see the popup. Failure to load identity status does not interrupt portal access.
+- The modal supports Escape dismissal, keyboard focus trapping, focus restoration and background-scroll locking.
+- Google authorization remains limited to `openid email profile`. Identity linking does not connect student Drive, synchronize permissions, grant file access or change existing Drive ACLs.
+
+### Operational boundary
+
+- No Neon schema/migration/branch/data operation, Google OAuth scope expansion, Google Drive grant/revocation, public/inherited ACL mutation or production-record update occurred.
+- The six-file/two-folder FCU ACL audit remains the baseline. Do not repeat it unchanged.
+- Real student acceptance of the reminder/link flow and the one-file/two-student Drive access pilot are deferred until students return after 3 January 2027. A teacher/developer account cannot substitute for a student-only acceptance run.
+
+---
+
+## 2026-12-15 — Cycle 2 Phase 1: Activity badge request-budget optimization (POST-WORK; REPLACEMENT BRANCH)
+
+**Branch:** `performance/cycle2-activity-badges-post-release-20261215`.
+**Base:** Deployed production main `68e83f3ceacdf097458f2175a289c406ee1595d1`.
+**Supersedes:** The earlier draft PR #290 branch was based on `ebc2b9d` and is being replaced so Cycle 2 includes the just-released Portal identity reminder without losing either change.
+
+### Delivered
+
+- Replaced the two role-helper calls in `/api/portal/activity-badges` with one `getSession()` resolution. It still allows only STUDENT/TEACHER, and retains database-backed account/school validation, demo responses, tenant/teacher filters, academic period filters and response contract.
+- Removed `tab` from the Portal badge effect dependencies, so changing navigation tabs no longer triggers duplicate fetches.
+- Added a 15-second cooldown for passive focus/visibility refreshes; explicit `saga:activity-badges-refresh` events remain forced/immediate.
+- Coalesced concurrent refreshes and queue one forced follow-up if a meaningful activity event occurs while a request is already in flight.
+- Extended `tests/activity-badges.test.mjs` to assert the one-session pattern, supported roles, passive cooldown and immediate/coalesced refresh behavior.
+- No badge count formula or SQL query predicate changed.
+
+### Measurement and release boundary
+
+- Source inspection established the redundant session and refresh triggers, but no production query plan, request-volume or latency figure is claimed. Those measurements remain Phase 2; no index, cache, Prisma schema or Neon change was made.
+- The replacement PR is for review/CI only. No production deployment, Preview deployment, database operation or Drive ACL mutation is included in this Cycle 2 change.
+- The next development checkpoint is read-only measurement of representative badge query plans, actual request frequency and latency, followed by evidence-based review of other high-volume query paths.
+
+---
+
 ## 2026-12-15 — Cycle 1 Phase 6b: Unlinked student Google identity reminder (DEVELOPMENT ONLY)
 
 **PR:** [#289 — Student Google identity self-link and reminder](https://github.com/engrken/mysaga/pull/289) — open, unmerged; extended existing identity-link work.
