@@ -71,7 +71,8 @@ test("the browser response serializer removes all file-level and identity-level 
   assert.match(responseBlock, /findings: report\.findings/);
   assert.match(responseBlock, /issueCounts/);
   assert.match(responseBlock, /map\(\(\[code, count\]\)/);
-  assert.doesNotMatch(responseBlock, /\bitems\b|\bunresolvedReferences\b|\bschoolId\b/);
+  assert.doesNotMatch(responseBlock, /\bitems\b|\bfolders\b|\bunresolvedReferences\b|\bschoolId\b/);
+  assert.match(summary, /Omit<RawGoogleDriveAuditReport, "items" \| "folders" \| "unresolvedReferences" \| "schoolId">/);
 });
 
 test("the administrator page and UI disclose the fixed scope and do not render raw audit items", () => {
