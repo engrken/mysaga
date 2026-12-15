@@ -13,10 +13,15 @@
 
 ### Verification and release boundary
 - The new tests are already included in the repository's regular `test` and production `build` scripts through `test:activity-attachments`.
-- GitHub Actions will be the authoritative Node 24 validation for the PR branch; no local build result is claimed.
+- GitHub Actions validation passed on application-code head `a676c6d1758d3dc89a2e52e50089c02ccd3589d3` using Node 24: [Learning Workspace regression](https://github.com/engrken/mysaga/actions/runs/49568380736), [Google Chat integration validation](https://github.com/engrken/mysaga/actions/runs/49568380715), [Dependency security](https://github.com/engrken/mysaga/actions/runs/49568380708), and [Secret scan](https://github.com/engrken/mysaga/actions/runs/49568380735) all succeeded. The separate class-messenger workflow was skipped by its path filter because this PR changes no messenger files. No local build result is claimed.
 - This work is a UI clarity and regression-coverage change, not proof that an external provider granted access. The original teacher-shared folders remain owner-managed; no folder enumeration or permission mutation occurred.
 - No Drive API request, OAuth scope change, Drive ACL action, Neon query/write, schema migration, branch operation, Vercel Preview or Production deployment occurred.
 - Actual teacher/student acceptance (including opening with an intended student and denying an unrelated account) remains deferred until classes resume after 3 January 2027.
+
+
+### Deployment verification
+- Vercel reported no deployment records for the feature branch. The production deployment remains `dpl_6cVYG38J2Tx9t7Mkq53oxa9NwxQA` (`READY`) from `main` commit `68e83f3ceacdf097458f2175a289c406ee1595d1`, with `my.sagaportal.online`, `sagaportal.online` and `mysaga.vercel.app` aliases intact.
+- PR #292 remains draft/open/unmerged; no production deployment or Preview deployment was created.
 
 ---
 
