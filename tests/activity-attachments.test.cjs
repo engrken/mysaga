@@ -132,6 +132,22 @@ test("teacher submission viewer displays student external links without exposing
   assert.match(page, /Open shared link/);
 });
 
+test("external class materials clearly identify provider-managed link access", () => {
+  const preview = read("src/components/lms/DocumentAttachmentViewer.tsx");
+  const teacherApi = read("src/app/api/teacher/activities/route.ts");
+  const studentApi = read("src/app/api/student/activities/route.ts");
+
+  assert.match(preview, /file\.storageProvider === "EXTERNAL_LINK"/);
+  assert.match(preview, /"Open shared link"/);
+  assert.match(preview, /The file provider controls access; SAGA cannot verify whether the intended recipients can open it/);
+  assert.match(preview, /target="_blank" rel="noopener noreferrer"/);
+
+  // External references are stored as URLs only; they do not use the SAGA
+  // managed-Drive verification/grant path or the private R2 download route.
+  assert.match(teacherApi, /storageProvider: "EXTERNAL_LINK", fileKey: null, fileUrl: attachment\.url,[\s\S]*?driveFileId: null/);
+  assert.match(studentApi, /file\.storageProvider === "CLOUDFLARE_R2"[\s\S]*?: file\.fileUrl \?\? ""/);
+});
+
 test("schema migration adds separate student Drive credentials and class-material attachments", () => {
   const schema = read("prisma/schema.prisma");
   const migration = read("prisma/migrations/20261130000200_google_drive_student_and_activity_attachments/migration.sql");
