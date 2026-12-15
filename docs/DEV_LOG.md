@@ -255,20 +255,19 @@ This phase may close only after validation evidence is recorded. The following r
 
 ### Validation and deployment
 
-- GitHub CI: pending on the final PR head.
-- Prisma schema/migration validation: pending in isolated CI.
+- GitHub Actions: the lifecycle implementation passed all five workflows on `ab935b674bfe9ce44a39e1d37e747fda4e3db54d`; the separate read-only audit-tool additions are awaiting CI on the current PR head.
+- Prisma schema and migration validation passed in isolated CI; the feature migration remains unapplied to Neon.
 - Neon database: untouched; migration not applied.
 - Vercel: no preview or production deployment created.
 - Production: unchanged at release commit `9d416dc390f20fc00dca90eb255dd16b95e93cce`.
 
-### Remaining Cycle 1 gates (not completed by this phase)
+### Remaining Cycle 1 gates (current status)
 
-1. Build the invitation-code-first Google OAuth onboarding journey, including server-side pending invitation state, Student ID and StudentDirectory checks, first-time account creation/linking, and a secure password fallback.
-2. Add retry/operations surfaces for failed Drive grants and reconnect-required teacher connections.
-3. Implement withdrawal, transfer, unpublish, account-change and file-deletion reconciliation. Revoke only SAGA-managed direct permissions after confirming no remaining class or submission entitlement; never remove inherited or unrelated permissions.
-4. Run a read-only legacy Drive permissions inventory, including inherited/shared-drive permissions and owner/connection mismatches.
-5. Pilot restricted access with one teacher, one class, two linked students and an unrelated Google account. Verify that enrolled recipients can open files and unrelated/cross-tenant/non-enrolled accounts cannot.
-6. Only after successful pilot, plan a reversible, per-file legacy migration. Do not bulk revoke public links before replacement access has been tested for every intended recipient.
+1. Google-first invitation onboarding: implemented and CI-validated on its application-code commit; remains part of draft PR #278.
+2. Permission lifecycle/reconciliation: implemented and passed all five workflows on commit `ab935b674bfe9ce44a39e1d37e747fda4e3db54d`; identity recovery, concurrency stress testing and a bounded retry/status surface remain follow-ups.
+3. Read-only legacy audit: CLI implementation is being added to PR #278. The CLI must pass CI before any owner-approved audit run. It is not yet executed against production.
+4. Pilot restricted access with one teacher, one class, two linked students and an unrelated Google account. Verify enrolled recipients can open files and unrelated/cross-tenant/non-enrolled accounts cannot.
+5. Only after a successful pilot, plan a reversible per-file legacy migration. Do not bulk revoke public links before replacement access has been tested for every intended recipient.
 
 ### Operational note
 
@@ -302,8 +301,41 @@ This phase intentionally does not promise that all existing Drive files are priv
 
 ### Operational status
 
-- CI for this new lifecycle change: pending on the new PR head.
+- CI for the lifecycle implementation: all five GitHub Actions workflows passed on commit `ab935b674bfe9ce44a39e1d37e747fda4e3db54d`. The read-only audit CLI additions are tracked separately and await CI on the current PR head.
 - Neon: untouched; the feature migration (including `ownerGoogleSubject`) has not been applied.
 - Google Drive: no production permission has been enumerated, changed or revoked.
 - Vercel: no preview or production deployment.
 - PR #278 remains draft/unmerged; no production release authorized.
+
+
+---
+
+## 2026-12-15 — Cycle 1 Phase 3: Read-only legacy Google Drive audit tooling
+
+**Branch:** `security/private-google-drive-acl-20261215`  
+**PR:** [#278](https://github.com/engrken/mysaga/pull/278) — draft, unmerged  
+**Audit CLI:** `scripts/audit-google-drive-permissions.mjs`  
+**Validation status:** pending GitHub Actions on the new audit-tool head
+
+### Audit design
+
+- Added an explicit school-scoped CLI entry point: `npm run audit:google-drive:readonly -- --school-id <school-id> --max-files 100`. It emits a JSON report to stdout and does not run as part of application startup or a deployment.
+- Inventory runs inside a PostgreSQL interactive transaction with `SET TRANSACTION READ ONLY` as its first statement. Queries are tenant-scoped and bounded. The script detects whether the feature permission-ledger table and its `ownerGoogleSubject` column exist so it can report on an old schema without requiring the unapplied migration.
+- Inventory sources include class-activity attachments, LMS lesson attachments, submission attachments, legacy class material URLs, legacy submission Drive URLs, and the SAGA permission ledger when available. Missing or conflicting Drive IDs are reported.
+- For accessible files, the script reads Drive metadata and the permissions list, including direct `anyone`, domain, user, inherited and shared-drive permission details. It checks owner connection/metadata, ledger records, relationship mismatches, unknown direct user grants, and stale ledger revocation records.
+- Uses the existing encrypted Drive connection and AES-256-GCM token format. If an access token must be refreshed, the token endpoint response is kept in memory; the script does not persist the refreshed token or change the database.
+- Drive API requests use GET only. No permission create/update/delete route exists in the audit script. File count, page count and parallel requests are capped. Opaque Google subject identifiers are used internally for owner checks but removed from the report.
+- The report explicitly documents coverage gaps: it does not crawl Drive URLs embedded in `ActivitySubmission.files` JSON or lesson HTML/body content, unrelated files not referenced in SAGA records, or all folder/shared-drive membership. It also does not request a broader OAuth scope.
+
+### OAuth scope limitation
+
+Existing SAGA Drive connections use `drive.file`. Google may refuse metadata or permission reads for older files that were not created or opened through the SAGA Drive integration. Those files must be marked inaccessible/manual-review; the audit must not interpret a 403/404 as proof that no public permission exists. A broader read-only consent design, if needed, must be reviewed and separately approved before requesting additional scope.
+
+### Operational status
+
+- Audit script and static guard tests: added to the feature branch; CI pending on the latest PR head.
+- The audit has **not** been executed against production or Neon. No live Drive permission data has been retrieved.
+- No permission has been created, updated or deleted; OAuth token refreshes are not persisted.
+- Neon: untouched; the feature migration is unapplied.
+- Vercel: no preview or production deployment.
+- PR #278 remains draft/unmerged. No merge, migration, rollout or legacy revocation is authorized by this code-only phase.
