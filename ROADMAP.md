@@ -223,7 +223,7 @@ Make Google the preferred identity and onboarding path for students joining clas
 - Added regression coverage for teacher-shared Google Drive folder URLs, safe anchor sanitization (`target="_blank"` / `rel="noopener noreferrer"`), provider-link detection in HTML, unsupported lookalike hosts, and the external-attachment UI/API contract.
 - This change does not convert a folder reference into a SAGA upload. It does not enumerate folders, call the Drive API, change Google OAuth scopes, grant/revoke permissions, or alter submission/grade data.
 - The two FCU teacher-shared folder references remain external teacher-managed resources. Preserve their original links and have the owner verify sharing directly when the school resumes. Do not repeat the previous ACL audit solely for this UI clarification.
-- Automated source and workflow checks are in progress on the branch. Real teacher/student account-level acceptance remains deferred until students return after 3 January 2027.
+- All four applicable GitHub Actions passed on implementation commit `a676c6d1758d3dc89a2e52e50089c02ccd3589d3`: Learning Workspace regression, Google Chat integration, dependency security and secret scan. The separate class-messenger workflow was skipped by its path filter because no messenger files changed. Real teacher/student account-level acceptance remains deferred until students return after 3 January 2027.
 
 **Exit criteria**
 - Acceptance tests pass with teacher and student test accounts in separate school tenants.
