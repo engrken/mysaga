@@ -117,6 +117,32 @@ CI is pending on the final branch/PR head. Do not mark the milestone complete or
 
 ---
 
+## 2026-12-15 — Canonical Google Drive folder references (PRE-WORK / IMPLEMENTATION)
+
+**Branch:** `fix/fcu-drive-folder-audit-20261215`  
+**Base:** production mainline commit `d9aae422735959da70090305156963aa8c7c37ca`.  
+**Release candidate:** `0.54.0-beta.2`.  
+**Status:** Implementation prepared; validation, PR review and production release are pending.
+
+### Approved scope
+
+1. Correct parsing for canonical `/drive/folders/{id}` URLs, account-indexed `/drive/u/{n}/folders/{id}` URLs, and the exact legacy `#folders/{id}` form. Continue validating supported Google hosts and bounded identifier syntax.
+2. Treat folder IDs as a separate resource class. Inspect no more than two explicitly referenced folders per run; do not allow them to consume or displace the six-file audit cap.
+3. Reuse the existing owner connection, in-memory OAuth refresh, GET-only metadata/permission inspection and strict administrator detail allowlist. Never enumerate folder contents.
+4. Keep files and folders in one shared concurrency queue capped at two simultaneous Drive calls. Keep the PostgreSQL transaction read-only and preserve the existing three-runs-per-15-minutes per-identity throttle.
+5. Extend regression tests for canonical, indexed, legacy-hash, invalid-host and invalid-ID URLs, plus folder/file separation and scan limits.
+6. Do not modify Google Drive permissions, add OAuth scopes, migrate schema, create Neon branches, persist audit results, or create a Vercel Preview deployment.
+
+### Validation and release gates
+
+- Run focused Google Drive tests, TypeScript, lint, production build/regression suite, dependency security and secret scan.
+- Merge only after all five existing required workflow checks pass on the final PR head.
+- If all gates pass, produce one mainline production deployment and verify READY, aliases, footer version/build SHA and audit route runtime health.
+- Do not run a production audit as part of deployment verification; it would consume the user's limited audit runs.
+- No public permission revocation, file deletion, or duplicate cleanup is authorized by this parser correction.
+
+---
+
 # SAGA Portal Development Log
 
 ## 2026-12-15 — One-time FCU Google Drive audit runner (PRE-WORK PLAN)

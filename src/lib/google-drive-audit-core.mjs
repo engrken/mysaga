@@ -1,6 +1,7 @@
 import { createDecipheriv } from "node:crypto";
 
 const MAX_FILES = 500;
+const MAX_FOLDERS = 2;
 const MAX_PERMISSION_PAGES = 2;
 const PERMISSION_PAGE_SIZE = 100;
 const API_CONCURRENCY = 2;
@@ -98,7 +99,7 @@ async function driveGet(accessToken, path) {
   return payload;
 }
 
-function parseDriveFileReference(value) {
+export function parseDriveFileReference(value) {
   if (typeof value !== "string" || value.length > 4096) return null;
   let url;
   try {
@@ -111,13 +112,15 @@ function parseDriveFileReference(value) {
     return null;
   }
 
-  const match = url.pathname.match(/\/(?:file|document|spreadsheets|presentation|forms|folders)\/d\/([a-zA-Z0-9_-]{5,256})/);
-  const id = match?.[1] || url.searchParams.get("id");
+  // My Drive folder URLs use /drive/folders/{id}; account-indexed URLs add /u/{n}.
+  // Older hash-style links are accepted only in the exact #folders/{id} form.
+  const folderPath = url.pathname.match(/^\/drive\/(?:u\/\d+\/)?folders\/([a-zA-Z0-9_-]{5,256})(?:\/|$)/);
+  const legacyFolderHash = url.hash.match(/^#folders\/([a-zA-Z0-9_-]{5,256})(?:\/|$)/);
+  const filePath = url.pathname.match(/\/(?:file|document|spreadsheets|presentation|forms)\/d\/([a-zA-Z0-9_-]{5,256})(?:\/|$)/);
+  const folderId = folderPath?.[1] || legacyFolderHash?.[1] || null;
+  const id = folderId || filePath?.[1] || url.searchParams.get("id");
   if (!id || !/^[a-zA-Z0-9_-]{5,256}$/.test(id)) return null;
-  return {
-    fileId: id,
-    resourceType: url.pathname.includes("/folders/") ? "FOLDER" : "FILE"
-  };
+  return { fileId: id, resourceType: folderId ? "FOLDER" : "FILE" };
 }
 
 export function diagnoseDriveFileReference(value) {
@@ -146,17 +149,26 @@ export function diagnoseDriveFileReference(value) {
   ].includes(url.hostname.toLowerCase());
   const hostClass = supportedHost ? "GOOGLE_DRIVE" : "OTHER";
   const hasIdQueryParameter = url.searchParams.has("id");
-  const rawPathMatch = url.pathname.match(/^\/(?:file|document|spreadsheets|presentation|forms|folders)\/d\/([^/]+)/);
-  const hasResourcePath = /^\/(?:file|document|spreadsheets|presentation|forms|folders)\/d(?:\/|$)/.test(url.pathname);
-  const pathClass = url.pathname.includes("/folders/") ? "FOLDER_D" : rawPathMatch ? "RESOURCE_D" : "OTHER";
+  const folderPathCandidate = url.pathname.match(/^\/drive\/(?:u\/\d+\/)?folders\/([^/]+)/);
+  const legacyFolderCandidate = url.hash.match(/^#folders\/([^/]+)/);
+  const rawPathMatch = url.pathname.match(/^\/(?:file|document|spreadsheets|presentation|forms)\/d\/([^/]+)/);
+  const hasResourcePath =
+    /^\/(?:file|document|spreadsheets|presentation|forms)\/d(?:\/|$)/.test(url.pathname) ||
+    /^\/drive\/(?:u\/\d+\/)?folders(?:\/|$)/.test(url.pathname) ||
+    Boolean(legacyFolderCandidate);
+  const pathClass = folderPathCandidate || legacyFolderCandidate
+    ? (legacyFolderCandidate ? "FOLDER_HASH" : "FOLDER_PATH")
+    : rawPathMatch ? "RESOURCE_D" : "OTHER";
   const queryId = hasIdQueryParameter ? url.searchParams.get("id") : null;
-  const candidateId = rawPathMatch ? rawPathMatch[1] : queryId;
+  const candidateId = folderPathCandidate?.[1] || legacyFolderCandidate?.[1] || rawPathMatch?.[1] || queryId;
 
   let category;
   if (protocol === "OTHER") category = "UNSUPPORTED_SCHEME";
   else if (!supportedHost) category = "UNSUPPORTED_HOST";
   else if (candidateId && !/^[a-zA-Z0-9_-]{5,256}$/.test(candidateId)) category = "INVALID_FILE_ID";
-  else if (candidateId) category = pathClass === "FOLDER_D" ? "SUPPORTED_DRIVE_FOLDER_REFERENCE" : "SUPPORTED_DRIVE_REFERENCE";
+  else if (candidateId) category = pathClass === "FOLDER_PATH" || pathClass === "FOLDER_HASH"
+    ? "SUPPORTED_DRIVE_FOLDER_REFERENCE"
+    : "SUPPORTED_DRIVE_REFERENCE";
   else if (hasIdQueryParameter || hasResourcePath) category = "MISSING_FILE_ID";
   else category = "UNSUPPORTED_GOOGLE_DRIVE_PATH";
 
@@ -175,6 +187,7 @@ function addReference(fileMap, reference) {
   if (!item) {
     item = {
       fileId,
+      resourceType: reference.resourceType || parsedUrl?.resourceType || "FILE",
       references: [],
       ownerCandidates: [],
       permissionLedger: [],
@@ -223,7 +236,7 @@ function addReference(fileMap, reference) {
 }
 
 
-function addAttachmentReference(fileMap, unresolvedReferences, row, reference) {
+function addAttachmentReference(fileMap, folderMap, unresolvedReferences, row, reference) {
   const parsedUrl = parseDriveFileReference(row.fileUrl);
   const fileId = row.driveFileId || parsedUrl?.fileId;
   if (!fileId) {
@@ -236,7 +249,8 @@ function addAttachmentReference(fileMap, unresolvedReferences, row, reference) {
     });
     return;
   }
-  addReference(fileMap, {
+  const destination = parsedUrl?.resourceType === "FOLDER" ? folderMap : fileMap;
+  addReference(destination, {
     ...reference,
     fileId,
     fileUrl: row.fileUrl,
@@ -250,7 +264,7 @@ async function readInventory(prisma, schoolId, maxFiles) {
     // This must be the first statement in the transaction. PostgreSQL rejects writes afterwards.
     await tx.$executeRawUnsafe("SET TRANSACTION READ ONLY");
 
-    const take = maxFiles + 1;
+    const take = Math.max(maxFiles, MAX_FOLDERS) + 1;
     const unresolvedReferences = [];
     const [
       classAttachments,
@@ -428,8 +442,9 @@ async function readInventory(prisma, schoolId, maxFiles) {
       : [];
 
     const fileMap = new Map();
+    const folderMap = new Map();
     for (const row of classAttachments) {
-      addAttachmentReference(fileMap, unresolvedReferences, row, {
+      addAttachmentReference(fileMap, folderMap, unresolvedReferences, row, {
         source: "CLASS_ACTIVITY_ATTACHMENT",
         fileName: row.fileName,
         ownerRole: "TEACHER",
@@ -441,7 +456,7 @@ async function readInventory(prisma, schoolId, maxFiles) {
     for (const row of lmsAttachments) {
       const activity = row.lesson.activity;
       const subject = activity.module.subject;
-      addAttachmentReference(fileMap, unresolvedReferences, row, {
+      addAttachmentReference(fileMap, folderMap, unresolvedReferences, row, {
         source: "LMS_LESSON_ATTACHMENT",
         fileName: row.fileName,
         ownerRole: "TEACHER",
@@ -474,7 +489,7 @@ async function readInventory(prisma, schoolId, maxFiles) {
         });
         continue;
       }
-      addReference(fileMap, {
+      addReference(parsed.resourceType === "FOLDER" ? folderMap : fileMap, {
         ...parsed,
         source: "LEGACY_CLASS_ACTIVITY_MATERIAL_URL",
         recordId: row.id,
@@ -496,7 +511,7 @@ async function readInventory(prisma, schoolId, maxFiles) {
         });
         continue;
       }
-      addReference(fileMap, {
+      addReference(parsed.resourceType === "FOLDER" ? folderMap : fileMap, {
         ...parsed,
         source: "LEGACY_STUDENT_SUBMISSION_DRIVE_URL",
         recordId: row.id,
@@ -542,12 +557,12 @@ async function readInventory(prisma, schoolId, maxFiles) {
     }
 
     const teacherIds = [...new Set(
-      [...fileMap.values()].flatMap((item) =>
+      [...fileMap.values(), ...folderMap.values()].flatMap((item) =>
         item.ownerCandidates.filter((candidate) => candidate.role === "TEACHER").map((candidate) => candidate.userId)
       )
     )];
     const studentIds = [...new Set(
-      [...fileMap.values()].flatMap((item) =>
+      [...fileMap.values(), ...folderMap.values()].flatMap((item) =>
         item.ownerCandidates.filter((candidate) => candidate.role === "STUDENT").map((candidate) => candidate.userId)
       )
     )];
@@ -584,6 +599,8 @@ async function readInventory(prisma, schoolId, maxFiles) {
 
     return {
       fileMap: [...fileMap.values()],
+      folderMap: [...folderMap.values()],
+      folderInventoryTruncated: folderMap.size > MAX_FOLDERS,
       unresolvedReferences,
       teacherConnections,
       studentConnections,
@@ -841,20 +858,30 @@ export async function runGoogleDrivePermissionAudit(prisma, schoolId, rawMaxFile
     tokenPromises: new Map()
   };
   const allItems = inventory.fileMap.sort((a, b) => a.fileId.localeCompare(b.fileId));
+  const allFolders = inventory.folderMap.sort((a, b) => a.fileId.localeCompare(b.fileId));
   const itemsToScan = allItems.slice(0, rawMaxFiles);
-  const audited = await mapWithConcurrency(itemsToScan, API_CONCURRENCY, (item) =>
-    auditOneFile(item, connectionMaps)
+  const foldersToScan = allFolders.slice(0, MAX_FOLDERS);
+  // Scan files and folders in one queue so their combined Drive concurrency never exceeds two.
+  const auditedResources = await mapWithConcurrency(
+    [...itemsToScan, ...foldersToScan],
+    API_CONCURRENCY,
+    (item) => auditOneFile(item, connectionMaps)
   );
+  const audited = auditedResources.slice(0, itemsToScan.length);
+  const auditedFolders = auditedResources.slice(itemsToScan.length);
 
-    const countIssue = (code) => audited.filter((item) => item.issues.includes(code)).length;
-    const reportItems = audited.map((item) => ({
-      ...item,
-      permissionLedger: item.permissionLedger.map((row) => {
-        const safeRow = { ...row };
-        delete safeRow.ownerGoogleSubject;
-        return safeRow;
-      })
-    }));
+  const countIssue = (code) => audited.filter((item) => item.issues.includes(code)).length;
+  const countFolderIssue = (code) => auditedFolders.filter((item) => item.issues.includes(code)).length;
+  const makeSafeReportItems = (items) => items.map((item) => ({
+    ...item,
+    permissionLedger: item.permissionLedger.map((row) => {
+      const safeRow = { ...row };
+      delete safeRow.ownerGoogleSubject;
+      return safeRow;
+    })
+  }));
+  const reportItems = makeSafeReportItems(audited);
+  const reportFolders = makeSafeReportItems(auditedFolders);
     const report = {
       auditVersion: 1,
       generatedAt: new Date().toISOString(),
@@ -868,19 +895,30 @@ export async function runGoogleDrivePermissionAudit(prisma, schoolId, rawMaxFile
       },
       limits: {
         maxFiles: rawMaxFiles,
+        maxFolders: MAX_FOLDERS,
         apiConcurrency: API_CONCURRENCY,
         permissionPageSize: PERMISSION_PAGE_SIZE,
         maxPermissionPagesPerFile: MAX_PERMISSION_PAGES
       },
       inventory: {
-        sourceRecords: inventory.fileMap.reduce((sum, item) => sum + item.references.length, 0) + inventory.unresolvedReferences.length,
+        sourceRecords:
+          inventory.fileMap.reduce((sum, item) => sum + item.references.length, 0) +
+          inventory.folderMap.reduce((sum, item) => sum + item.references.length, 0) +
+          inventory.unresolvedReferences.length,
         unresolvedDriveReferences: inventory.unresolvedReferences.length,
         distinctDriveFileIds: allItems.length,
         attemptedDriveFileIds: audited.length,
         scannedSuccessfullyDriveFileIds: audited.filter((item) => item.scanned).length,
         failedToScanDriveFileIds: audited.filter((item) => !item.scanned).length,
         notAttemptedDriveFileIds: Math.max(0, allItems.length - audited.length),
-        truncated: inventory.inventoryTruncated || allItems.length > rawMaxFiles,
+        distinctDriveFolderIds: allFolders.length,
+        attemptedDriveFolderIds: auditedFolders.length,
+        scannedSuccessfullyDriveFolderIds: auditedFolders.filter((item) => item.scanned).length,
+        failedToScanDriveFolderIds: auditedFolders.filter((item) => !item.scanned).length,
+        notAttemptedDriveFolderIds: Math.max(0, allFolders.length - auditedFolders.length),
+        folderInventoryTruncated: inventory.folderInventoryTruncated,
+        truncated: inventory.inventoryTruncated || inventory.folderInventoryTruncated ||
+          allItems.length > rawMaxFiles || allFolders.length > MAX_FOLDERS,
         permissionLedgerAvailable: inventory.ledgerAvailable,
         permissionLedgerTablePresent: inventory.ledgerTableAvailable,
         permissionLedgerSchemaIncomplete: inventory.ledgerTableAvailable && !inventory.ledgerAvailable
@@ -909,9 +947,18 @@ export async function runGoogleDrivePermissionAudit(prisma, schoolId, rawMaxFile
         fileReadFailures:
           countIssue("DRIVE_FILE_NOT_ACCESSIBLE_TO_RECORDED_OWNER") +
           countIssue("DRIVE_FILE_METADATA_READ_FAILED") +
-          countIssue("DRIVE_PERMISSION_LIST_READ_FAILED")
+          countIssue("DRIVE_PERMISSION_LIST_READ_FAILED"),
+        folderDirectPublicPermissions: countFolderIssue("DIRECT_PUBLIC_PERMISSION"),
+        folderInheritedPublicPermissions: countFolderIssue("INHERITED_PUBLIC_PERMISSION"),
+        folderDomainWidePermissions: countFolderIssue("DOMAIN_WIDE_PERMISSION"),
+        folderInheritedPermissions: countFolderIssue("INHERITED_PERMISSION_PRESENT"),
+        folderReadFailures:
+          countFolderIssue("DRIVE_FILE_NOT_ACCESSIBLE_TO_RECORDED_OWNER") +
+          countFolderIssue("DRIVE_FILE_METADATA_READ_FAILED") +
+          countFolderIssue("DRIVE_PERMISSION_LIST_READ_FAILED")
       },
       items: reportItems,
+      folders: reportFolders,
       unresolvedReferences: inventory.unresolvedReferences,
       coverage: {
         currentOAuthScope: "Existing drive.file connection only; no new or broader Google OAuth scope is requested by this audit.",
@@ -922,13 +969,14 @@ export async function runGoogleDrivePermissionAudit(prisma, schoolId, rawMaxFile
           "ActivitySubmissionFile Drive IDs and Drive URLs",
           "ClassActivity.materialUrl legacy Drive URLs",
           "ActivitySubmission.driveUrl legacy Drive URLs",
+          "Up to two explicitly referenced Google Drive folders, inspected separately from the six-file scan cap",
           "SAGA GoogleDriveFilePermission ledger when the table and ownerGoogleSubject column are present"
         ],
         notIncluded: [
           "Drive URLs embedded inside ActivitySubmission.files JSON",
           "Drive URLs embedded in lesson HTML/body content",
-          "Drive files not referenced by the selected school records",
-          "Shared-drive and folder-level membership outside per-file permissionDetails"
+          "Drive files and folders not referenced by the selected school records",
+          "Recursive enumeration of folder contents or unrelated folders"
         ]
       }
     };

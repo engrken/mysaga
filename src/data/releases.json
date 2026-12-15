@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.54.0-beta.2",
+    "date": "2026-12-15",
+    "kind": "fix",
+    "changes": [
+      "Correctly parse canonical, account-indexed and legacy hash-style Google Drive folder URLs.",
+      "Inspect up to two referenced folders separately from the six-file audit cap, while keeping a shared maximum of two concurrent Drive requests and GET-only read-only behavior."
+    ],
+    "deploymentBuildId": null
+  },
+  {
     "version": "0.54.0-beta.1",
     "date": "2026-12-15",
     "kind": "feature",

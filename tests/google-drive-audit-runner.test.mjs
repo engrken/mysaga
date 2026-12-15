@@ -4,7 +4,7 @@ import path from "node:path";
 import test from "node:test";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { diagnoseDriveFileReference } from "../src/lib/google-drive-audit-core.mjs";
+import { diagnoseDriveFileReference, parseDriveFileReference } from "../src/lib/google-drive-audit-core.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const read = (relative) => fs.readFileSync(path.join(root, relative), "utf8");
@@ -41,6 +41,9 @@ test("the shared audit core performs read-only inventory and GET-only Drive perm
   assert.match(core, /urlDiagnosis: diagnoseDriveFileReference/);
   assert.match(core, /const API_CONCURRENCY = 2/);
   assert.match(core, /const MAX_PERMISSION_PAGES = 2/);
+  assert.match(core, /const MAX_FOLDERS = 2/);
+  assert.match(core, /folderMap/);
+  assert.match(core, /folders: reportFolders/);
   assert.match(core, /AbortSignal\.timeout\(4_000\)/);
   assert.match(core, /AbortSignal\.timeout\(5_000\)/);
   assert.match(core, /readOnlyAccessTokenForOwner/);
@@ -68,7 +71,8 @@ test("the browser response serializer removes all file-level and identity-level 
   assert.match(responseBlock, /findings: report\.findings/);
   assert.match(responseBlock, /issueCounts/);
   assert.match(responseBlock, /map\(\(\[code, count\]\)/);
-  assert.doesNotMatch(responseBlock, /\bitems\b|\bunresolvedReferences\b|\bschoolId\b/);
+  assert.doesNotMatch(responseBlock, /\bitems\b|\bfolders\b|\bunresolvedReferences\b|\bschoolId\b/);
+  assert.match(summary, /Omit<RawGoogleDriveAuditReport, "items" \| "folders" \| "unresolvedReferences" \| "schoolId">/);
 });
 
 test("the administrator page and UI disclose the fixed scope and do not render raw audit items", () => {
@@ -132,7 +136,7 @@ test("the detail report is returned only from the existing authenticated, passwo
   assert.match(route, /serializeGoogleDriveAuditDetails\(report\)/);
   assert.match(route, /return NextResponse\.json\(\{ summary, details \}/);
   assert.ok(route.indexOf("bcrypt.compare") < route.indexOf("serializeGoogleDriveAuditDetails(report)"));
-  assert.match(component, /Restricted file-level findings/);
+  assert.match(component, /Restricted file and folder findings/);
   assert.match(component, /Google Drive owner account/);
   assert.match(component, /Sharing permissions/);
   assert.match(component, /Unresolved legacy references/);
@@ -140,6 +144,39 @@ test("the detail report is returned only from the existing authenticated, passwo
   assert.match(component, /Do not revoke or edit sharing/);
 });
 
+
+test("canonical, account-indexed and legacy hash-style Drive folder URLs resolve as folders", () => {
+  const canonical = parseDriveFileReference("https://drive.google.com/drive/folders/folder_12345");
+  assert.deepEqual(canonical, { fileId: "folder_12345", resourceType: "FOLDER" });
+
+  const indexed = parseDriveFileReference("https://drive.google.com/drive/u/0/folders/folder_67890?usp=sharing");
+  assert.deepEqual(indexed, { fileId: "folder_67890", resourceType: "FOLDER" });
+
+  const legacy = parseDriveFileReference("https://drive.google.com/drive/#folders/folder_abcde");
+  assert.deepEqual(legacy, { fileId: "folder_abcde", resourceType: "FOLDER" });
+
+  assert.equal(parseDriveFileReference("https://example.com/drive/folders/folder_12345"), null);
+  assert.equal(parseDriveFileReference("https://drive.google.com/drive/folders/bad$id"), null);
+  assert.equal(parseDriveFileReference("https://drive.google.com/folders/d/folder_12345"), null);
+
+  const diagnostic = diagnoseDriveFileReference("https://drive.google.com/drive/folders/folder_12345");
+  assert.equal(diagnostic.category, "SUPPORTED_DRIVE_FOLDER_REFERENCE");
+  assert.equal(diagnostic.pathClass, "FOLDER_PATH");
+  assert.equal("fileId" in diagnostic, false);
+});
+
+test("folder inspections have a separate two-folder cap and share the two-request concurrency queue", () => {
+  const core = read("src/lib/google-drive-audit-core.mjs");
+  assert.match(core, /const MAX_FOLDERS = 2/);
+  assert.match(core, /const folderMap = new Map\(\)/);
+  assert.match(core, /const allItems = inventory\.fileMap\.sort/);
+  assert.match(core, /const allFolders = inventory\.folderMap\.sort/);
+  assert.match(core, /const itemsToScan = allItems\.slice\(0, rawMaxFiles\)/);
+  assert.match(core, /const foldersToScan = allFolders\.slice\(0, MAX_FOLDERS\)/);
+  assert.match(core, /\[\.\.\.itemsToScan, \.\.\.foldersToScan\]/);
+  assert.match(core, /mapWithConcurrency\([\s\S]*API_CONCURRENCY[\s\S]*auditOneFile/);
+  assert.match(core, /distinctDriveFolderIds: allFolders\.length/);
+});
 
 test("legacy Drive URL diagnosis returns safe format metadata without echoing URLs or identifiers", () => {
   const valid = diagnoseDriveFileReference("https://drive.google.com/file/d/abcde_12345/view?usp=sharing");
@@ -175,6 +212,9 @@ test("detail allowlist exposes per-entry inheritance and checksum match counts, 
   assert.match(component, /Sanitized URL diagnosis/);
   assert.match(component, /SHA-256 \+ size/);
   assert.match(component, /contentComparisonLabel\(file\)/);
+  assert.match(component, /details\.folders/);
+  assert.match(component, /Google Drive folder/);
+  assert.match(component, /Folder metadata and sharing permissions only/);
 });
 
 test("file size parsing uses decimal byte counts for checksum matching", () => {

@@ -23,6 +23,7 @@ type RawReference = {
 };
 
 type RawFileItem = {
+  resourceType?: "FILE" | "FOLDER";
   issues?: string[];
   fileId?: string;
   scanned?: boolean;
@@ -83,6 +84,7 @@ function contentFingerprint(item: RawFileItem) {
  */
 export function serializeGoogleDriveAuditDetails(report: RawGoogleDriveAuditReport) {
   const rawItems = (report.items || []) as RawFileItem[];
+  const rawFolders = (report.folders || []) as RawFileItem[];
   const fingerprintByItem = new Map<RawFileItem, { key: string; basis: string }>();
   const fingerprintCounts = new Map<string, number>();
 
@@ -93,7 +95,7 @@ export function serializeGoogleDriveAuditDetails(report: RawGoogleDriveAuditRepo
     fingerprintCounts.set(fingerprint.key, (fingerprintCounts.get(fingerprint.key) || 0) + 1);
   }
 
-  const files = rawItems.map((item) => {
+  const serializeResource = (item: RawFileItem) => {
     const metadata = item.metadata || null;
     const references = item.references || [];
     const permissions = item.permissions || [];
@@ -105,7 +107,8 @@ export function serializeGoogleDriveAuditDetails(report: RawGoogleDriveAuditRepo
     const matchingFileCount = fingerprint ? fingerprintCounts.get(fingerprint.key) || 1 : null;
 
     return {
-      name: metadata?.name || firstReferenceName || "Unnamed Drive file",
+      resourceType: item.resourceType === "FOLDER" ? "FOLDER" as const : "FILE" as const,
+      name: metadata?.name || firstReferenceName || (item.resourceType === "FOLDER" ? "Unnamed Drive folder" : "Unnamed Drive file"),
       mimeType: metadata?.mimeType || null,
       fileSizeBytes,
       contentComparison: {
@@ -149,7 +152,9 @@ export function serializeGoogleDriveAuditDetails(report: RawGoogleDriveAuditRepo
       })),
       issues: [...new Set(item.issues || [])]
     };
-  });
+  };
+  const files = rawItems.map(serializeResource);
+  const folders = rawFolders.map(serializeResource);
 
   const unresolvedReferences = ((report.unresolvedReferences || []) as RawUnresolved[]).map((reference) => ({
     source: reference.source || "UNKNOWN",
@@ -166,6 +171,7 @@ export function serializeGoogleDriveAuditDetails(report: RawGoogleDriveAuditRepo
 
   return {
     files,
+    folders,
     unresolvedReferences,
     disclosure: {
       containsProviderPermissionIds: false,
