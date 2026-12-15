@@ -107,6 +107,6 @@ test("published class and LMS material batches resolve the roster once for all D
   assert.ok(permissions.includes("prisma.enrollment.findMany("));
   assert.ok(teacherApi.includes("files: published.attachments.flatMap("));
   assert.ok(lmsApi.includes("files: driveFiles.flatMap("));
-  assert.equal((teacherApi.match(/grantClassMaterialDriveAccess\\(/g) || []).length, 1);
-  assert.equal((lmsApi.match(/grantClassMaterialDriveAccess\\(/g) || []).length, 1);
+  assert.equal(teacherApi.split("grantClassMaterialDriveAccess(").length - 1, 1);
+  assert.equal(lmsApi.split("grantClassMaterialDriveAccess(").length - 1, 1);
 });
