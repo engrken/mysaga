@@ -4,7 +4,7 @@
 **Planning horizon:** Next 90 days, followed by gated strategic work  
 **Repository:** `engrken/mysaga` (`main`)  
 **Production:** https://my.sagaportal.online  
-**Status:** Engineering recommendation based on repository, PR, deployment, and Neon metadata checked on 14 December 2026.
+**Status:** Engineering recommendation reconciled against repository, PR, production deployment and recorded migration evidence checked on 15 December 2026.
 
 ---
 
@@ -38,34 +38,36 @@ The codebase already contains a substantial academic portal. The roadmap should 
 | Learning Hub | Ten initial articles across five topic areas; ad reservations and public content routes | Build quality content and useful student discovery before scaling ad inventory |
 | Plans and billing | FREE/PREMIUM/ENTERPRISE limits; tenant invoices and manually recorded payments | Productize plan entitlements and improve financial correctness before online payments |
 
-### 2.2 Stack and release state checked on 14 December 2026
+### 2.2 Verified stack and production release state (15 December 2026)
 
-- Next.js 16.4.6, React 19.3, Node.js 24.x, Prisma 7.10.1 and PostgreSQL on Neon.
-- Private Cloudflare R2 attachment paths and Google Drive teacher/student connections are present.
-- The production deployment for commit `4d930f99f866bb542706b144bd3df314337cd87f` is **READY**. That commit refreshed teacher Learning & Grade Insights. The same day's mainline releases also included the enrollment-chart scrolling refinement, role-aware activity badges, and mobile/tablet PDF preview range support.
-- The project is on Vercel Hobby. Recent production deployments were close together; release batching should be treated as a quota-control requirement.
-- The `mysaga-db` Neon project is in `aws-ap-southeast-1`. The current metadata shows **five branches**: `main`, three `preview/...` branches, and one `pre-parent-budget-rollout-backup-2026-12-04` branch. The owner metadata reports a ten-branch limit. Keep the backup until its purpose is verified; remove preview branches only after confirming their PRs are completed or abandoned.
-- The production release policy should remain main-only. Do not create Vercel Preview deployments for routine changes unless there is a specific need and an available deployment budget.
+- Runtime baseline: Next.js 16.4.6, React 19.3, Node.js 24.x, Prisma 7.10.1 and PostgreSQL on Neon. The current production package version is `0.55.0-beta.1`.
+- Production is deployed from `main` at merge commit `3f6b8171a259ef3cb1f894a74e2bc31c60e406f0` (PR #285). Vercel deployment `dpl_H179wCFLaqvhS7HkSeyGPjfvLuLL` is `READY`; the footer build identifier is the first seven characters of the deployed Git SHA (`3f6b817`).
+- Vercel project: `faculty-grade-portal`, Hobby plan. `vercel.json` explicitly disables Git deployments for every branch except `main`; routine feature/documentation branches must not create Preview deployments.
+- The restricted-Drive-access Prisma migration `20261215000000_private_google_drive_access` was applied to production Neon `main` and recorded in `_prisma_migrations` on 15 December 2026. The development log records checksum `2b4d3349b480ac4db7d49dd5ea20be5ee301b6ed463edb5e6e606eb6b5ddf282` and 22 applied statements.
+- The latest recorded Neon branch inventory after that migration was two branches: production `main` and the existing pre-parent-budget backup. This branch count was not re-queried during this documentation pass; do not delete the backup without verifying its purpose and obtaining an explicit cleanup decision.
+- No production Google Drive ACL audit or legacy permission remediation is recorded as completed. Historical direct, inherited, shared-drive and externally-managed permissions must be treated as unknown until the bounded read-only audit is reviewed.
 
-### 2.3 Open pull requests that affect planning
+### 2.3 Pull requests and dependency status
 
-| PR | Current state | Roadmap decision |
+| PR | Current state (15 Dec 2026) | Roadmap decision |
 |---|---|---|
-| #267 — Tiptap dependency alignment | Open, mergeable; no status rows were returned by the combined-status check at review time | Finish the stated `npm ci`, type-check, regression, lint and production-build verification before merging. No deployment until checks are confirmed. |
-| #224 — Live Quiz engine | Draft; branch is substantially ahead of main; runtime and flags disabled | Keep draft and do not merge/deploy as part of routine LMS work. Use the explicit Live Quiz production gate in Section 9. |
-| #160 — Cognix database health reporting | Draft, opt-in | Park until basic operational observability and privacy review are in place; it is not a substitute for SAGA-native monitoring. |
+| #284 — Drive audit scan-status correction | Merged | Included in current main; truncated permission listings remain PARTIAL rather than being reported as fully scanned. |
+| #285 — Restricted Google Drive access | Merged; production deployment READY | New SAGA-managed Drive files use restricted recipient permissions and lifecycle tracking. Continue with the separate legacy ACL audit and pilot gates. |
+| #267 — Tiptap dependency alignment | Closed without merging | Do not treat as an open release blocker. Recheck current package/lockfile alignment only if dependency drift or a reproducible issue is observed. |
+| #224 — Live Quiz engine | Open draft; unmerged | Keep disabled and out of the routine release path. Apply the explicit production-readiness gate in Cycle 6. |
+| #160 — Cognix database health reporting | Open draft; unmerged | Keep parked; it is opt-in and does not replace SAGA-native operational monitoring. |
 
-### 2.4 Confirmed technical debt and risk items
+### 2.4 Current technical debt and risk items
 
-**Priority security issue — public Google Drive permissions.** On the checked `main` commit, the shared Drive helper still creates or updates `type: "anyone"`, `role: "reader"` permissions. Repository search found calls in teacher activity materials, LMS activity/lesson attachments, student assignment attachments and submission finalization. The Privacy Notice also discloses this behavior. This is the first major security workstream.
+**Legacy Google Drive permissions remain unverified.** PR #285 prevents automatic public sharing for new SAGA-managed files and adds recipient-specific direct permissions. It does not automatically change historical ACLs. The FCU legacy audit is still outstanding; do not infer that older files are private or revoke any permission before reviewing actual findings.
 
-**Activity badge API performs repeated role checks.** The current endpoint calls `requireRole("STUDENT")` and then `requireRole("TEACHER")`. Refactor to resolve and validate the session once, then branch by role. Do not remove the fresh database-backed authorization/session checks; the goal is to avoid redundant reads, not weaken security.
+**Activity badge API and query budget.** Badge authorization efficiency remains a Cycle 2 candidate. Reinspect the current route and measure query frequency before changing it. Preserve fresh, database-backed tenant, account and role validation; optimize duplicate work without weakening authorization.
 
-**Financial amounts use floating-point fields.** `TenantPayment.amount` and `TenantInvoice.amount` are `Float`. Convert to a safe fixed-precision representation before implementing automated charging, refunds, proration or reconciliation. Do not silently reinterpret existing data.
+**LMS attachment journey.** The historical LMS attachment issue still needs an end-to-end teacher-upload → publish → student-preview → submission/review acceptance pass. Do not treat isolated PDF preview work as proof that the full workflow is healthy.
 
-**LMS attachment error should be rechecked, not assumed fixed.** A historical production error reported a missing supported host or private R2 upload for an LMS activity. The later PDF preview work is positive, but the full teacher-upload → publish → student-preview → submission/review path still needs end-to-end regression.
+**Financial precision.** `TenantPayment.amount` and `TenantInvoice.amount` were previously identified as floating-point fields. Reconfirm the current schema before planning any billing conversion; do not silently reinterpret financial records.
 
-**Live Quiz is not production-ready.** Its PR description explicitly lists missing authenticated HTTP/browser E2E, real provider verification, scheduler/monitoring, operator recovery tooling and further question/review workflows. It must remain disabled until these are completed.
+**Live Quiz is not production-ready.** Keep PR #224 in draft and flags disabled until authenticated HTTP/browser E2E, real provider/reconnect verification, scheduler and monitoring, operator recovery, remaining question/review workflows, load testing and a pilot/rollback plan are all complete.
 
 ---
 
@@ -76,24 +78,28 @@ Estimates below are relative development cycles, not fixed calendar promises. A 
 ### Cycle 0 — Release hygiene and production baseline
 
 **Priority:** P0  
-**Target effort:** 1 short cycle
+**Status:** Mainline production baseline established; the full functional smoke checklist is not yet documented as complete.
 
-**Work**
-- Complete PR #267 verification. Confirm dependency tree consistency, `npm ci`, TypeScript, focused regression tests, lint and production build. Merge only when all required checks pass.
-- Record the production baseline: current main SHA, deployment ID, version footer, health check, login, teacher gradebook, student dashboard, LMS materials, submissions and class communications.
-- Re-test the historical LMS attachment failure on current production behavior; capture sanitized evidence if it recurs.
-- Keep PR #224 and PR #160 parked in draft.
-- Publish a simple release/runbook checklist for a single production release batch.
+**Current evidence (15 December 2026)**
+- Current `main` commit `3f6b8171a259ef3cb1f894a74e2bc31c60e406f0` is deployed to Vercel production and the deployment is `READY`.
+- Production version is `0.55.0-beta.1`; the deployed build identifier is `3f6b817`.
+- PR #267 (Tiptap dependency alignment) is closed without merging. It is not an outstanding PR; reopen dependency work only if current package/lockfile inspection shows drift or a reproducible defect.
+- PR #224 (Live Quiz) and PR #160 (Cognix reporting) remain open drafts and are excluded from this release path.
+- Keep the main-only deployment policy and batch future production changes. Do not create Preview deployments for routine verification.
+
+**Remaining close-out check**
+- Record a controlled production smoke test for sign-in, teacher gradebook, student dashboard, roster, LMS materials, submissions and class communications when the owner is available. Do not claim these workflows passed solely because the Vercel deployment is READY.
 
 **Exit criteria**
 - Main is green and the production deployment is READY.
-- No unresolved P0/P1 regression in login, grades, roster, LMS, submissions or attachment access.
-- A rollback candidate is identified before the release.
+- A current rollback candidate and the deployed SHA/version are recorded.
+- The core teacher/student smoke checklist is completed with sanitized evidence, and no unresolved P0/P1 regression is found.
+- PR #267 is either intentionally left closed or reopened only on new evidence; it is not silently carried as a blocker.
 
 ### Cycle 1 — Google Drive security and legacy attachment migration
 
 
-**Implementation checkpoint — restricted Drive access (15 December 2026):** PR #285 is rebased directly onto current `main` at `ca6c43a9284bb917b97ef6fc6dd22a90034447e5` and is ready for review. It removes automatic public sharing for new SAGA-managed Drive files; adds verified tenant-scoped Google identities, direct recipient permissions, a lifecycle ledger/reconciler, Google-first invitation onboarding and a 15-minute atomic student sync cooldown; and preserves the current FCU browser audit. All five required GitHub Actions workflows passed on final head `ad090688f0a2e8b55efe1ebc2111c39cb10fe0a9`; release candidate `0.55.0-beta.1`. The additive database migration has been applied to production Neon `main` and recorded in Prisma migration history; application merge and the single production deployment are pending. Historical public/inherited/shared-drive permissions remain untouched pending a bounded read-only audit, restricted account-access pilot and separately approved per-file remediation.
+**Implementation checkpoint — restricted Drive access (15 December 2026):** PR #285 was merged into `main` at `3f6b8171a259ef3cb1f894a74e2bc31c60e406f0`; the linked Vercel production deployment `dpl_H179wCFLaqvhS7HkSeyGPjfvLuLL` is `READY`. Production version is `0.55.0-beta.1`. The implementation removes automatic public sharing for new SAGA-managed Drive files, adds verified tenant-scoped Google identities, direct recipient permissions, a permission lifecycle ledger/reconciler, Google-first invitation onboarding and bounded student synchronization. The additive migration `20261215000000_private_google_drive_access` is recorded as applied on Neon production `main`. All five required GitHub Actions workflows passed on the tested application implementation head `ad090688f0a2e8b55efe1ebc2111c39cb10fe0a9`, as recorded in `docs/DEV_LOG.md`. This does **not** complete legacy ACL migration: the bounded FCU read-only audit remains outstanding, and historical direct/inherited/shared-drive permissions remain unchanged. Next gate: run the initial 100-file read-only audit, review its sanitized summary and unresolved items, then separately authorize a restricted-access pilot.
 
 **Priority:** P0 / highest product risk  
 **Target effort:** 2–3 cycles
@@ -402,15 +408,17 @@ Track a small set of measurable signals rather than adding a large analytics sub
 
 ## 9. Roadmap decision summary
 
-**Current Cycle 1 position (15 December 2026):** the FCU-only read-only browser audit, administrator detail report, per-permission inheritance/checksum diagnostics and canonical folder-reference scanner are deployed through v0.54.0-beta.2. The audit scans at most six explicitly referenced files and two folders, shares one two-request Drive API concurrency queue, uses the existing per-identity three-runs-per-15-minutes administrator throttle, and never enumerates folder contents. PR #284 has completed final code review and all five required GitHub Actions workflows passed on implementation head `0f19af31a0a25c23dce2967c662d595602e7bbf2`. It corrects the edge case where a permission list truncated at the existing two-page cap could be reported as SCANNED; such resources now remain PARTIAL, with regression coverage and a matching TypeScript declaration. The change retains the existing read-only audit, limits and protections. It is ready for the owner-authorized merge and one production release; no ACL remediation, broader OAuth scopes, schema migration or file cleanup is included. Keep all six historical public file permissions unchanged until each file has a verified replacement-access path, licensing review and a separately approved remediation decision.
+**Current Cycle 1 position (15 December 2026):** the restricted-Drive-access foundation in PR #285 is merged and deployed to production as `0.55.0-beta.1` (main SHA `3f6b8171a259ef3cb1f894a74e2bc31c60e406f0`; Vercel deployment `dpl_H179wCFLaqvhS7HkSeyGPjfvLuLL`, READY). The additive permission-ledger migration is applied and recorded on Neon production `main`. New SAGA-managed Drive uploads no longer receive automatic `anyone` access; exact recipient grants and lifecycle reconciliation are implemented. PR #284's bounded audit scan-state correction is also merged. **Still outstanding:** run the live FCU GET-only audit from a trusted Node 24 workstation, verify that the database inventory is complete and the permission ledger schema is present, review direct/inherited/domain/untracked permission findings and unsupported legacy references, and document a disposition owner for every unresolved item. The current FCU database-only inventory (15 December 2026, explicit PostgreSQL READ ONLY transaction) found 7 class-activity attachment rows with 6 distinct Drive file IDs, 2 Google Drive material URLs without a file ID, 16 LMS lesson-attachment rows with no Drive file IDs, no FCU activity submissions or submission-file rows, 1 teacher Drive owner connection, 0 student Drive connections, 0 linked GoogleIdentity rows, and 0 FCU permission-ledger rows. The ledger table exists. These are aggregate database references and state counts, not current Drive ACL findings or a substitute for the live provider-side GET audit. See `docs/DEV_LOG.md` and the rollout runbook for details. Keep all historical public, inherited, shared-drive and external permissions unchanged until the audit is reviewed and any later per-file remediation is separately authorized.
 
-**Do after security:** optimize badge DB access, close critical LMS workflow gaps, improve mobile/accessibility, and run a full teacher-to-student acceptance journey.
+**Do after Cycle 1 security validation:** optimize badge authorization and database access based on measured query behavior, complete the teacher-to-student LMS attachment/submission acceptance journey, and improve mobile/accessibility.
 
 **Do when the platform is stable:** pilot DWG/DXF viewing with Autodesk APS, use a separate Microsoft/converted preview approach for Visio, and use static preview plus native download for Packet Tracer.
 
 **Do for revenue:** sell onboarding, migration, training and premium support first; improve plan packaging and fixed-precision billing next; grow Learning Hub digital products and compliant ads after quality and approval gates.
 
-**Do not rush:** broad legacy Drive permission revocation, online payment processing, Autodesk conversion for every upload, or production Live Quiz.
+**Do not rush:** bulk legacy Drive permission revocation, online payment processing, Autodesk conversion for every upload, or production Live Quiz.
+
+
 
 ---
 

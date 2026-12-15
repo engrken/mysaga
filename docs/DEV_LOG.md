@@ -1,3 +1,65 @@
+## 2026-12-15 — FCU Drive security audit preflight (DATABASE READ-ONLY; PROVIDER AUDIT PENDING)
+
+**Production branch:** Neon project `mysaga-db`, branch `main` (`br-withered-sky-b324zlc3`). **Tenant:** `school_fcu` only.  
+**Execution:** aggregate-only SQL inside `SET TRANSACTION READ ONLY`; no identifiers, raw URLs, file IDs or permission IDs were selected.
+
+### Current aggregate findings
+**FCU database-only inventory (15 December 2026; explicit PostgreSQL READ ONLY transaction):**
+- FCU subjects: 15.
+- `ClassActivityAttachment`: 7 rows, 6 distinct Drive file IDs; one row has no Drive file ID. No Drive URL-without-ID rows were found in this attachment table.
+- `ClassActivity.materialUrl`: 2 populated legacy URLs, both matching Google Drive URL patterns; unsupported by the file-ID-based permission scan.
+- `LmsLessonAttachment`: 16 rows, 0 Drive file IDs and 0 detected Google Drive URL-without-ID rows.
+- `ActivitySubmission` and `ActivitySubmissionFile`: 0 FCU rows.
+- Teacher Drive connections: 1 owner connection for 1 teacher. Student Drive connections: 0.
+- `GoogleIdentity`: 0 FCU linked identity rows.
+- `GoogleDriveFilePermission`: table exists; 0 FCU ledger rows (0 ACTIVE, 0 FAILED, 0 REVOKED).
+- Neon `mysaga-db`: two active branches observed — production `main` and `pre-parent-budget-rollout-backup-2026-12-04`.
+
+These are aggregate database references and connection/ledger counts only. No emails, user IDs, file IDs, permission IDs, raw URLs, OAuth tokens or file contents were selected. The empty ledger does **not** prove existing files have no direct, inherited, domain-wide or public Drive permissions. The two URL-only material references and six file IDs still require a live provider-side GET audit. No Google Drive API request was executed in this environment.
+
+### What was not done
+- No Google Drive API call was made. This environment has no connected Google Drive API tool or access to the FCU Drive-owner OAuth context and decryption environment required by `scripts/audit-google-drive-access.mjs`.
+- No OAuth scope was changed; no token was decrypted, refreshed or persisted.
+- No Drive permission was listed, created, updated or revoked. No folder was created or enumerated.
+- No Neon data/schema write, migration, seed or branch create/delete occurred.
+
+### Next steps
+1. Run the documented `audit:google-drive:legacy-readonly` command from a trusted Node 24 workstation with the existing private `.env.local` and pooled production `DATABASE_URL`.
+2. Use `--school-id school_fcu --max-files 100`; keep raw JSON private and share only a reviewed sanitized summary.
+3. Treat the two URL-only references, truncated/unreadable files, and public/inherited/domain/untracked permission findings as unresolved until the original owner/reviewer records a disposition.
+4. Stop after the read-only provider scan. The pilot and every permission mutation require separate explicit approval.
+
+---
+
+## 2026-12-15 — Cycle 1 Drive audit-readiness documentation correction (POST-WORK)
+
+**Working branch:** `docs/cycle1-drive-audit-readiness-20261215`  
+**Source main commit:** `3f6b8171a259ef3cb1f894a74e2bc31c60e406f0`.  
+**Milestone:** Cycle 1 / P0 — reconcile the restricted-Drive-access release and prepare the FCU bounded read-only legacy-permission audit.  
+**Production release:** `0.55.0-beta.1`, main commit `3f6b8171a259ef3cb1f894a74e2bc31c60e406f0`, Vercel deployment `dpl_H179wCFLaqvhS7HkSeyGPjfvLuLL` (`READY`).  
+**Scope:** Documentation-only; no application/runtime or database code was changed.
+
+### Exact changes made
+- `ROADMAP.md`: corrected the current stack/release baseline, PR #284/#285 merge status, PR #267 closed-without-merge state, open draft status for #224/#160, Cycle 0 release-baseline evidence, Cycle 1 deployment/migration checkpoint and the outstanding FCU audit gate.
+- `docs/google-drive-access-rollout-runbook.md`: replaced stale PR #278/pre-production instructions with a current-`main` procedure; documented Node 24.x, the existing `audit:google-drive:legacy-readonly` package script, the deployed permission-ledger schema expectation, the initial 100-file cap, sanitized output, stop conditions, and separate pilot/remediation approval gates.
+- `docs/DEV_LOG.md`: recorded this post-work state above the pre-work plan. The pre-work entry records the planned scope and targets before the documentation implementation.
+
+### Verification and limits
+- Rechecked the repository main SHA, PR #284/#285 status, PR #267/#224/#160 status, production Vercel deployment state, `vercel.json` main-only deployment setting, current package version/script and relevant document contents.
+- Performed structural consistency checks on the revised Markdown content before writing it: current commit/version/deployment references; removal of stale PR #278/pre-migration instructions; audit safety and stop conditions; and consistency of the runbook's npm command with `package.json`.
+- This environment has no local repository checkout and no GitHub network path for cloning; it provides Node `v22.16.0`, while SAGA declares Node `24.x`. Therefore `npm ci`, `tsc --noEmit`, ESLint and `npm run build` were **not run**. These Markdown-only changes are not represented as having passed local application build checks.
+- No PR was created. No merge to `main`, Vercel Preview or production deployment was triggered. No version/build bump was made because no production release is being requested.
+- During the documentation implementation itself, no Neon query, branch, migration, seed, schema/data write, or environment-variable change was made. The subsequent, separately recorded FCU database-only inventory below used explicit READ ONLY SQL and made no writes. No Google Drive API call or permission create/update/delete/revocation occurred. No folder creation or enumeration occurred.
+
+### Current state and next agent instructions
+1. Review this documentation branch; do not merge merely to run the audit.
+2. From a trusted Node 24 workstation, update local `main`, keep the private production runtime pooled `.env.local` out of Git, and run the FCU audit exactly as documented with `--max-files 100`.
+3. Keep the raw audit JSON private. Produce and review the sanitized summary; confirm the database inventory is complete and the ledger table/schema are present.
+4. Assign an FCU owner/reviewer and disposition to each issue/unresolved reference. Treat 403/404, unsupported URLs, inherited/shared-drive access and truncated lists as unresolved.
+5. Stop after the read-only audit. The restricted-access pilot, any permission creation/removal, and all per-file legacy remediation require separate explicit approval. Never bulk-revoke permissions.
+
+---
+
 ## 2026-12-15 — Cycle 1 Drive audit-readiness documentation correction (PRE-WORK PLAN)
 
 **Milestone:** Cycle 1 / P0 — reconcile the shipped restricted-Drive-access foundation with the current production state and prepare the bounded FCU read-only legacy-permission audit.
