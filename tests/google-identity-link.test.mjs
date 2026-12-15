@@ -70,6 +70,6 @@ test("existing Google callback routes identity-only state without changing ordin
   assert.match(callback, /isGoogleIdentityLinkOAuthState/);
   assert.match(callback, /completeGoogleIdentityLinkOAuth/);
   assert.match(callback, /completeGoogleSignInOAuth/);
-  assert.match(callback, /identityLinkState\\s*\\?/);
+  assert.ok(callback.includes("const result = identityLinkState"));
 });
 
