@@ -219,8 +219,8 @@ Make Google the preferred identity and onboarding path for students joining clas
 **Implementation checkpoint — Phase 1a (15 December 2026; review-only PR branch)**
 
 - Clarified link-only attachment actions in the shared LMS document viewer: external references now display **Open shared link** rather than the ambiguous **Open file** label.
-- Added a visible note that external links open outside SAGA and that the file provider controls recipient access. SAGA does not inspect the provider's permissions; the intended recipient must use an account authorized by the owner.
-- Added regression coverage for teacher-shared Google Drive folder URLs, safe anchor sanitization (`target="_blank"` / `rel="noopener noreferrer"`), unsupported lookalike hosts, and the external-attachment UI/API contract.
+- Added visible provider-access notices both beside external attachment cards and above student-facing activity instructions (including the teacher's student-preview modal) when sanitized HTML contains a supported external storage link. SAGA does not inspect the provider's permissions; the intended recipient must use an account authorized by the owner.
+- Added regression coverage for teacher-shared Google Drive folder URLs, safe anchor sanitization (`target="_blank"` / `rel="noopener noreferrer"`), provider-link detection in HTML, unsupported lookalike hosts, and the external-attachment UI/API contract.
 - This change does not convert a folder reference into a SAGA upload. It does not enumerate folders, call the Drive API, change Google OAuth scopes, grant/revoke permissions, or alter submission/grade data.
 - The two FCU teacher-shared folder references remain external teacher-managed resources. Preserve their original links and have the owner verify sharing directly when the school resumes. Do not repeat the previous ACL audit solely for this UI clarification.
 - Automated source and workflow checks are in progress on the branch. Real teacher/student account-level acceptance remains deferred until students return after 3 January 2027.
