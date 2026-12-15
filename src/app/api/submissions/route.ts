@@ -4,7 +4,7 @@ import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { activitiesExplorationOnly, assertActivitiesWritable } from "@/lib/activity-feature-flags";
-import { activityEnrollmentIdentity, activityHeaders, isPublicationDue, sanitizeLessonHtml } from "@/lib/class-activities";
+import { activityEnrollmentIdentity, activityHeaders, isPublicationDue, isAssignmentAcceptingSubmissions, sanitizeLessonHtml } from "@/lib/class-activities";
 import { validDriveLink, validExternalStorageLink } from "@/lib/drive-link";
 import { getGoogleDriveStudentFile, googleDriveStudentAccessToken } from "@/lib/google-drive-student";
 import { grantStudentSubmissionFilesToTeacher } from "@/lib/google-drive-permissions";
@@ -198,13 +198,43 @@ export async function POST(request: Request) {
   if (!enrollment) return error("Class enrollment not found.", 404);
 
   const saved = await prisma.$transaction(async tx => {
-    const subject = await tx.subject.findFirst({
-      where: { id: activity.subjectId, schoolId: student.schoolId },
-      select: { gradeStatus: true }
-    });
-    if (!subject || (!activity.practice && subject.gradeStatus !== "DRAFT")) return null;
+    // Serialize the final submission write against teacher close/unpublish/finalize actions.
+    // Teacher activity mutations use the same Subject row lock before changing activity state.
+    const locked = await tx.$queryRaw<Array<{ gradeStatus: string }>>`
+      SELECT "gradeStatus" FROM "Subject"
+      WHERE id = ${activity.subjectId} AND "schoolId" = ${student.schoolId}
+      FOR UPDATE`;
+    if (!locked.length) return null;
 
-    const key = { activityId_enrollmentId: { activityId: activity.id, enrollmentId: enrollment.id } };
+    const transactionNow = new Date();
+    const currentActivity = await tx.classActivity.findFirst({
+      where: { id: activity.id, subjectId: activity.subjectId, kind: "ASSIGNMENT" },
+      select: {
+        id: true, subjectId: true, status: true, publishAt: true, availableAt: true,
+        practice: true, assessmentId: true
+      }
+    });
+    if (!currentActivity ||
+        !isAssignmentAcceptingSubmissions(currentActivity, transactionNow) ||
+        (!currentActivity.practice && locked[0].gradeStatus !== "DRAFT")) return null;
+
+    // Revalidate enrollment in the same transaction; the pre-upload lookup is only a fast preflight.
+    const currentEnrollment = await tx.enrollment.findFirst({
+      where: {
+        id: enrollment.id,
+        subjectId: currentActivity.subjectId,
+        OR: activityEnrollmentIdentity(student)
+      },
+      select: { id: true }
+    });
+    if (!currentEnrollment) return null;
+
+    const key = {
+      activityId_enrollmentId: {
+        activityId: currentActivity.id,
+        enrollmentId: currentEnrollment.id
+      }
+    };
     const existing = await tx.activitySubmission.findUnique({
       where: key,
       select: {
@@ -221,8 +251,8 @@ export async function POST(request: Request) {
     const row = await tx.activitySubmission.upsert({
       where: key,
       create: {
-        activityId: activity.id,
-        enrollmentId: enrollment.id,
+        activityId: currentActivity.id,
+        enrollmentId: currentEnrollment.id,
         text: input.text ? sanitizeLessonHtml(input.text) : null,
         driveUrl: null,
         files: [],
@@ -236,7 +266,7 @@ export async function POST(request: Request) {
         points: null,
         feedback: null,
         gradedAt: null,
-        submittedAt: now
+        submittedAt: transactionNow
       },
       update: {
         submissionCount: { increment: 1 },
@@ -255,14 +285,14 @@ export async function POST(request: Request) {
         points: null,
         feedback: null,
         gradedAt: null,
-        submittedAt: now
+        submittedAt: transactionNow
       },
       select: { id: true }
     });
 
-    if (existing && activity.assessmentId) {
+    if (existing && currentActivity.assessmentId) {
       await tx.score.deleteMany({
-        where: { enrollmentId: enrollment.id, assessmentId: activity.assessmentId }
+        where: { enrollmentId: currentEnrollment.id, assessmentId: currentActivity.assessmentId }
       });
     }
 
@@ -287,7 +317,7 @@ export async function POST(request: Request) {
     return { submissionId: row.id, previousFileKeys, previousDriveFileIds };
   });
 
-  if (!saved) return error("The class record is locked or this work was recorded offline by the teacher.", 409);
+  if (!saved) return error("This assignment is closed or unavailable, the class record is locked, your enrollment changed, or this work was recorded offline by the teacher.", 409);
   const retainedKeys = new Set(verifiedAttachments
     .filter(file => file.storageProvider === "CLOUDFLARE_R2" && file.fileKey)
     .map(file => file.fileKey as string));
