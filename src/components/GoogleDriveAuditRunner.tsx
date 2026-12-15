@@ -3,6 +3,38 @@
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import type { GoogleDriveAuditSummary } from "@/lib/google-drive-audit-summary";
+import type { GoogleDriveStudentAccessReadiness } from "@/lib/google-drive-student-access-readiness.mjs";
+
+type LegacyPilotStudent = {
+  selectionToken: string | null;
+  displayName: string;
+  studentNumber: string | null;
+  maskedGoogleEmail: string | null;
+  status: string;
+  eligible: boolean;
+};
+type LegacyPilotCandidate = {
+  attachmentId: string;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  activityTitle: string;
+  classLabel: string;
+  ownerDriveConnected: boolean;
+  maskedOwnerGoogleEmail: string | null;
+  eligibleStudentCount: number;
+  students: LegacyPilotStudent[];
+};
+type LegacyPilotGrantResponse = {
+  completedAt: string;
+  activityTitle: string;
+  fileName: string;
+  results: Array<{ displayName: string; status: "SAGA_MANAGED_ACCESS" | "EXTERNAL_DIRECT_ACCESS" | "FAILED" }>;
+  counts: { sagaManagedAccess: number; externalDirectAccess: number; failed: number };
+  auditRecorded: boolean;
+  publicPermissionRemovalAllowed: false;
+  permissionRevocations: 0;
+};
 
 type AuditPermissionDetail = {
   permissionType: string | null;
@@ -120,6 +152,12 @@ function scanStatusClass(status: AuditFileDetail["scanStatus"]) {
   return "text-bg-secondary";
 }
 
+function isTeacherSharedFolderReference(file: AuditFileDetail) {
+  return file.resourceType === "FOLDER" && file.sourceReferences.some(reference =>
+    reference.source === "LEGACY_CLASS_ACTIVITY_MATERIAL_URL"
+  );
+}
+
 function readFailureLabel(category: NonNullable<AuditFileDetail["readFailureCategory"]>) {
   switch (category) {
     case "APP_NOT_AUTHORIZED_TO_FILE":
@@ -140,6 +178,20 @@ export default function GoogleDriveAuditRunner({ administratorName }: { administ
   const [error, setError] = useState("");
   const [summary, setSummary] = useState<GoogleDriveAuditSummary | null>(null);
   const [details, setDetails] = useState<AuditDetails | null>(null);
+  const [readiness, setReadiness] = useState<GoogleDriveStudentAccessReadiness | null>(null);
+  const [readinessGeneratedAt, setReadinessGeneratedAt] = useState<string | null>(null);
+  const [readinessLoading, setReadinessLoading] = useState(false);
+  const [readinessError, setReadinessError] = useState("");
+  const [pilotCandidates, setPilotCandidates] = useState<LegacyPilotCandidate[]>([]);
+  const [pilotSelectedAttachmentId, setPilotSelectedAttachmentId] = useState("");
+  const [pilotSelectedTokens, setPilotSelectedTokens] = useState<string[]>([]);
+  const [pilotCandidatesLoading, setPilotCandidatesLoading] = useState(false);
+  const [pilotGranting, setPilotGranting] = useState(false);
+  const [pilotPassword, setPilotPassword] = useState("");
+  const [pilotConfirmed, setPilotConfirmed] = useState(false);
+  const [pilotError, setPilotError] = useState("");
+  const [pilotResults, setPilotResults] = useState<LegacyPilotGrantResponse | null>(null);
+
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -169,6 +221,95 @@ export default function GoogleDriveAuditRunner({ administratorName }: { administ
     }
   }
 
+  async function checkStudentIdentityReadiness() {
+    if (readinessLoading) return;
+    setReadinessLoading(true);
+    setReadinessError("");
+    try {
+      const response = await fetch("/api/tenant-management/google-drive-audit/readiness", {
+        method: "GET",
+        cache: "no-store"
+      });
+      const payload = await response.json().catch(() => null);
+      if (!response.ok) {
+        throw new Error(typeof payload?.error === "string" ? payload.error : "The readiness check could not be completed.");
+      }
+      setReadiness(payload.readiness as GoogleDriveStudentAccessReadiness);
+      setReadinessGeneratedAt(typeof payload.generatedAt === "string" ? payload.generatedAt : null);
+    } catch (cause) {
+      setReadinessError(cause instanceof Error ? cause.message : "The readiness check could not be completed.");
+    } finally {
+      setReadinessLoading(false);
+    }
+  }
+
+
+  async function loadLegacyPilotCandidates() {
+    if (pilotCandidatesLoading) return;
+    setPilotCandidatesLoading(true);
+    setPilotError("");
+    setPilotResults(null);
+    try {
+      const response = await fetch("/api/tenant-management/google-drive-audit/legacy-pilot", {
+        method: "GET",
+        cache: "no-store"
+      });
+      const payload = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(typeof payload?.error === "string" ? payload.error : "Pilot candidates could not be loaded.");
+      const candidates = Array.isArray(payload?.candidates) ? payload.candidates as LegacyPilotCandidate[] : [];
+      setPilotCandidates(candidates);
+      setPilotSelectedAttachmentId(candidates[0]?.attachmentId ?? "");
+      setPilotSelectedTokens([]);
+    } catch (cause) {
+      setPilotError(cause instanceof Error ? cause.message : "Pilot candidates could not be loaded.");
+    } finally {
+      setPilotCandidatesLoading(false);
+    }
+  }
+
+  function toggleLegacyPilotStudent(selectionToken: string, checked: boolean) {
+    setPilotError("");
+    setPilotResults(null);
+    setPilotSelectedTokens((current) => {
+      if (!checked) return current.filter((token) => token !== selectionToken);
+      if (current.includes(selectionToken) || current.length >= 2) return current;
+      return [...current, selectionToken];
+    });
+  }
+
+  async function grantLegacyPilotAccess(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (pilotGranting || pilotSelectedTokens.length !== 2 || !pilotSelectedAttachmentId || !pilotPassword || !pilotConfirmed) return;
+    setPilotGranting(true);
+    setPilotError("");
+    setPilotResults(null);
+    try {
+      const response = await fetch("/api/tenant-management/google-drive-audit/legacy-pilot", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        cache: "no-store",
+        body: JSON.stringify({
+          attachmentId: pilotSelectedAttachmentId,
+          selectionTokens: pilotSelectedTokens,
+          currentPassword: pilotPassword,
+          confirmed: true
+        })
+      });
+      const payload = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(typeof payload?.error === "string" ? payload.error : "The restricted-access pilot could not be completed.");
+      setPilotResults(payload as LegacyPilotGrantResponse);
+      setPilotPassword("");
+      setPilotConfirmed(false);
+      setPilotSelectedTokens([]);
+    } catch (cause) {
+      setPilotError(cause instanceof Error ? cause.message : "The restricted-access pilot could not be completed.");
+    } finally {
+      setPilotGranting(false);
+    }
+  }
+
+  const selectedPilotCandidate = pilotCandidates.find((candidate) => candidate.attachmentId === pilotSelectedAttachmentId) ?? null;
+
   const inventory = summary?.inventory;
   const findings = summary?.findings;
   const reviewResources = details ? [...details.files, ...details.folders] : [];
@@ -193,6 +334,217 @@ export default function GoogleDriveAuditRunner({ administratorName }: { administ
         </div>
         <Link className="btn btn-outline-secondary" href="/manage">Back to management</Link>
       </div>
+
+      <section className="card border-0 shadow-sm mb-4">
+        <div className="card-body p-3 p-md-4">
+          <div className="d-flex flex-wrap align-items-start justify-content-between gap-3">
+            <div>
+              <h2 className="h5 fw-semibold mb-1">Student identity readiness</h2>
+              <p className="small text-secondary mb-0">
+                A separate database-only check of active class enrollments and verified Google identities.
+                It does not call Google Drive, repeat the ACL audit, or change permissions.
+              </p>
+            </div>
+            <button className="btn btn-outline-primary" type="button" onClick={checkStudentIdentityReadiness} disabled={readinessLoading}>
+              {readinessLoading ? "Checking roster…" : "Check student identity coverage"}
+            </button>
+          </div>
+          {readinessError && <div className="alert alert-danger mt-3 mb-0" role="alert">{readinessError}</div>}
+          {readiness && (
+            <div className="mt-3" aria-live="polite">
+              {readinessGeneratedAt && <p className="small text-secondary mb-2">Database snapshot: {new Date(readinessGeneratedAt).toLocaleString()}</p>}
+              <div className="row g-2">
+                {[
+                  ["Drive files referenced", readiness.distinctDriveFiles],
+                  ["Classes with file references", readiness.referencedClassCount],
+                  ["Active enrollment rows", readiness.activeEnrollmentRows],
+                  ["Active roster members", readiness.distinctActiveRosterMembers],
+                  ["Roster entries without SAGA accounts", readiness.rosterEntriesWithoutPortalAccount],
+                  ["Verified Google identities", readiness.studentsWithVerifiedGoogleIdentity],
+                  ["Missing verified identities", readiness.studentsMissingVerifiedGoogleIdentity]
+                ].map(([label, value]) => (
+                  <div className="col-6 col-md-4" key={label}>
+                    <div className="rounded border p-3 h-100">
+                      <div className="small text-secondary">{label}</div>
+                      <div className="fs-4 fw-semibold"><Count value={value as number} /></div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <div className={`alert mt-3 mb-2 ${readiness.readyForRestrictedGrantProvisioning ? "alert-info" : "alert-warning"}`} role="status">
+                {readiness.status === "NO_FILE_REFERENCES" && "No FCU class-activity Drive file references are currently available for this check."}
+                {readiness.status === "NO_ACTIVE_ENROLLMENTS" && "No active student enrollments were found for the classes referencing these files. Keep existing file permissions unchanged and review the class roster."}
+                {readiness.status === "BLOCKED_MISSING_VERIFIED_IDENTITIES" && "Restricted access provisioning is blocked until every active roster member has a SAGA account and a verified Google identity linked to that account."}
+                {readiness.status === "IDENTITIES_COMPLETE_ACCESS_NOT_YET_VERIFIED" && "Identity coverage is complete. This only establishes eligibility to begin restricted-grant provisioning; it does not mean the students can open the Drive files yet."}
+              </div>
+              {readiness.classes.length > 0 && (
+                <div className="table-responsive">
+                  <table className="table table-sm align-middle mb-2">
+                    <thead><tr><th scope="col">Class</th><th scope="col" className="text-end">Active roster entries</th><th scope="col" className="text-end">Verified identities</th><th scope="col" className="text-end">Missing identities</th><th scope="col" className="text-end">Without SAGA accounts</th></tr></thead>
+                    <tbody>
+                      {readiness.classes.map((item, index) => (
+                        <tr key={`${item.classLabel}-${index}`}>
+                          <td>{item.classLabel}</td>
+                          <td className="text-end"><Count value={item.activeRosterEntries} /></td>
+                          <td className="text-end"><Count value={item.verifiedGoogleIdentities} /></td>
+                          <td className="text-end"><Count value={item.missingVerifiedGoogleIdentities} /></td>
+                          <td className="text-end"><Count value={item.rosterEntriesWithoutPortalAccount} /></td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+              <p className="small text-secondary mb-0">
+                Public permission removal remains blocked. The next stage must provision direct access, verify each intended student can open each file, and confirm an unrelated account is denied. No Drive permission is changed by this check.
+              </p>
+            </div>
+          )}
+        </div>
+      </section>
+
+      <section className="card border-0 shadow-sm mb-4" aria-labelledby="legacy-drive-pilot-heading">
+        <div className="card-body p-3 p-md-4">
+          <div className="d-flex flex-wrap align-items-start justify-content-between gap-2">
+            <div>
+              <h2 id="legacy-drive-pilot-heading" className="h5 fw-semibold">Legacy Drive grant-only pilot</h2>
+              <p className="text-secondary mb-2">
+                Provision direct reader access for one existing FCU class-activity PDF and exactly two selected students.
+                This does not remove public access or alter inherited permissions.
+              </p>
+            </div>
+            <button className="btn btn-outline-primary" type="button" onClick={loadLegacyPilotCandidates} disabled={pilotCandidatesLoading || pilotGranting}>
+              {pilotCandidatesLoading ? "Loading candidates…" : "Load legacy pilot candidates"}
+            </button>
+          </div>
+
+          <div className="alert alert-warning small mt-2 mb-3" role="note">
+            This action creates only individual Google Drive user/reader grants through the existing SAGA permission ledger.
+            It does not rerun the ACL audit, enumerate folders, revoke public access, or change inherited permissions.
+            The two teacher-shared folder links remain outside this pilot.
+          </div>
+
+          {pilotError && <div className="alert alert-danger" role="alert">{pilotError}</div>}
+
+          {pilotCandidates.length === 0 ? (
+            <p className="small text-secondary mb-0">Load candidates to inspect the current FCU class-activity attachments and roster identity eligibility. This lookup is database-only.</p>
+          ) : (
+            <>
+              <div className="mb-3">
+                <label className="form-label fw-semibold" htmlFor="legacy-pilot-attachment">Existing class-activity PDF</label>
+                <select
+                  id="legacy-pilot-attachment"
+                  className="form-select"
+                  value={pilotSelectedAttachmentId}
+                  onChange={(event) => {
+                    setPilotSelectedAttachmentId(event.target.value);
+                    setPilotSelectedTokens([]);
+                    setPilotResults(null);
+                  }}
+                >
+                  {pilotCandidates.map((candidate) => (
+                    <option key={candidate.attachmentId} value={candidate.attachmentId}>
+                      {candidate.classLabel} · {candidate.activityTitle} · {candidate.fileName}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {selectedPilotCandidate && (
+                <>
+                  <div className="small text-secondary mb-3">
+                    <div><strong>Class:</strong> {selectedPilotCandidate.classLabel}</div>
+                    <div><strong>Activity:</strong> {selectedPilotCandidate.activityTitle}</div>
+                    <div><strong>File:</strong> {selectedPilotCandidate.fileName}</div>
+                    <div><strong>Original teacher Drive:</strong> {selectedPilotCandidate.ownerDriveConnected ? "Connected" : "Not connected"}{selectedPilotCandidate.maskedOwnerGoogleEmail ? " · " + selectedPilotCandidate.maskedOwnerGoogleEmail : ""}</div>
+                    <div><strong>Eligible verified students:</strong> {selectedPilotCandidate.eligibleStudentCount}</div>
+                  </div>
+
+                  <p className="fw-semibold mb-2">Select exactly two eligible students</p>
+                  {selectedPilotCandidate.students.length === 0 ? (
+                    <p className="small text-warning">No active roster entries were found for this class.</p>
+                  ) : (
+                    <div className="list-group mb-3">
+                      {selectedPilotCandidate.students.map((student, index) => {
+                        const token = student.selectionToken;
+                        const checked = Boolean(token && pilotSelectedTokens.includes(token));
+                        return (
+                          <label key={token ?? student.displayName + (student.studentNumber ?? "") + index} className={`list-group-item d-flex align-items-center gap-3 ${student.eligible ? "" : "text-secondary"}`}>
+                            <input
+                              className="form-check-input flex-shrink-0"
+                              type="checkbox"
+                              checked={checked}
+                              disabled={!student.eligible || !token || (!checked && pilotSelectedTokens.length >= 2) || pilotGranting}
+                              onChange={(event) => token && toggleLegacyPilotStudent(token, event.currentTarget.checked)}
+                            />
+                            <span className="flex-grow-1">
+                              <span className="d-block fw-semibold">{student.displayName}{student.studentNumber ? " · " + student.studentNumber : ""}</span>
+                              <span className="small text-secondary">{student.eligible ? "Verified Google account · " + (student.maskedGoogleEmail ?? "email unavailable") : student.status.replaceAll("_", " ")}</span>
+                            </span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  <form onSubmit={grantLegacyPilotAccess} className="border rounded p-3">
+                    <p className="small mb-2"><strong>Selected:</strong> {pilotSelectedTokens.length} of 2</p>
+                    <div className="mb-3">
+                      <label htmlFor="legacy-pilot-password" className="form-label">Confirm with your current SAGA password</label>
+                      <input
+                        id="legacy-pilot-password"
+                        className="form-control"
+                        type="password"
+                        autoComplete="current-password"
+                        value={pilotPassword}
+                        onChange={(event) => setPilotPassword(event.target.value)}
+                        required
+                        maxLength={100}
+                      />
+                    </div>
+                    <div className="form-check mb-3">
+                      <input
+                        id="legacy-pilot-confirm"
+                        className="form-check-input"
+                        type="checkbox"
+                        checked={pilotConfirmed}
+                        onChange={(event) => setPilotConfirmed(event.currentTarget.checked)}
+                      />
+                      <label className="form-check-label small" htmlFor="legacy-pilot-confirm">
+                        I authorize direct reader grants for only these two students and this one PDF. Existing public and inherited permissions must remain unchanged.
+                      </label>
+                    </div>
+                    <button
+                      className="btn btn-primary"
+                      type="submit"
+                      disabled={pilotGranting || !selectedPilotCandidate.ownerDriveConnected || pilotSelectedTokens.length !== 2 || !pilotPassword || !pilotConfirmed}
+                    >
+                      {pilotGranting ? "Provisioning reader access…" : "Grant restricted reader access to the two selected students"}
+                    </button>
+                  </form>
+                </>
+              )}
+            </>
+          )}
+
+          {pilotResults && (
+            <div className="alert alert-info mt-3 mb-0" role="status">
+              <strong>Grant-only pilot result</strong>
+              <div>{pilotResults.fileName} · {pilotResults.activityTitle}</div>
+              <div className="small mt-1">
+                SAGA-managed access: {pilotResults.counts.sagaManagedAccess} · Existing external direct access: {pilotResults.counts.externalDirectAccess} · Failed: {pilotResults.counts.failed}
+              </div>
+              <ul className="small mt-2 mb-2">
+                {pilotResults.results.map((item, index) => (
+                  <li key={index}>{item.displayName}: {item.status.replaceAll("_", " ")}</li>
+                ))}
+              </ul>
+              <div className="small">Administrator audit event: {pilotResults.auditRecorded ? "recorded" : "not recorded; administrator review required"}</div>
+              <div className="small">Public permission removal: not performed · Revocations: 0</div>
+            </div>
+          )}
+        </div>
+      </section>
 
       <section className="card border-0 shadow-sm mb-4">
         <div className="card-body p-3 p-md-4">
@@ -276,7 +628,9 @@ export default function GoogleDriveAuditRunner({ administratorName }: { administ
               Number(inventory.failedToScanDriveFolderIds) > 0 ||
               Number(inventory.notAttemptedDriveFolderIds) > 0) && (
               <div className="alert alert-warning" role="alert">
-                This inventory is incomplete. Do not use it to authorize a permission migration or revoke any sharing.
+                {Number(inventory.failedToScanDriveFileIds) === 0 && Number(inventory.notAttemptedDriveFileIds) === 0 && !inventory.truncated
+                  ? "All in-scope file IDs were scanned. Teacher-shared folder references could not be inspected by the connected app; preserve their links and request owner-side sharing verification. This does not establish that the folders are missing or private."
+                  : "The file inventory is incomplete. Do not use it to authorize a permission migration or revoke any sharing."}
               </div>
             )}
             {!inventory.permissionLedgerAvailable && (
@@ -296,7 +650,7 @@ export default function GoogleDriveAuditRunner({ administratorName }: { administ
                 ["Inherited public permissions · folders", findings.folderInheritedPublicPermissions],
                 ["Domain-wide permissions · folders", findings.folderDomainWidePermissions],
                 ["Inherited permissions · folders", findings.folderInheritedPermissions],
-                ["Folder read failures", findings.folderReadFailures],
+                ["Teacher-shared folder references · owner review", findings.folderReadFailures],
                 ["Shared-drive files", findings.sharedDriveFiles],
                 ["Owner metadata mismatches", findings.ownerMetadataMismatch],
                 ["Missing owner connections", findings.ownerConnectionMissing],
@@ -369,13 +723,17 @@ export default function GoogleDriveAuditRunner({ administratorName }: { administ
                         <p className="small text-secondary mb-0">Folder metadata and sharing permissions only; folder contents are not enumerated.</p>
                       )}
                     </div>
-                    <span className={`badge ${scanStatusClass(file.scanStatus)}`}>{file.scanStatus.replaceAll("_", " ")}</span>
+                    <span className={`badge ${isTeacherSharedFolderReference(file) ? "text-bg-warning" : scanStatusClass(file.scanStatus)}`}>{isTeacherSharedFolderReference(file) && file.scanStatus !== "SCANNED" ? "OWNER REVIEW" : file.scanStatus.replaceAll("_", " ")}</span>
                   </div>
-                  {file.readFailureCategory && (
+                  {file.readFailureCategory && isTeacherSharedFolderReference(file) ? (
+                    <p className="small text-warning mt-2 mb-0">
+                      This is a teacher-supplied external folder link in an activity instruction, not a SAGA upload. SAGA could not read its Drive metadata; this does not establish that the folder is missing or private. Preserve the link and have the owner verify sharing directly in Google Drive. Folder contents are not enumerated.
+                    </p>
+                  ) : file.readFailureCategory ? (
                     <p className="small text-danger mt-2 mb-0">
                       Drive read diagnosis: {readFailureLabel(file.readFailureCategory)}
                     </p>
-                  )}
+                  ) : null}
                   {file.scanStatus === "PARTIAL" && (
                     <p className="small text-warning mt-1 mb-0">
                       Metadata was read, but the permissions list did not complete.

@@ -4,6 +4,7 @@ import path from "node:path";
 import test from "node:test";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { summarizeGoogleDriveStudentAccessReadiness } from "../src/lib/google-drive-student-access-readiness.mjs";
 import {
   classifyDriveApiFailure,
   diagnoseDriveFileReference,
@@ -289,4 +290,87 @@ test("detailed audit output exposes only safe provider failure categories and ne
   assert.match(component, /"PARTIAL" \| "FAILED" \| "NOT_ATTEMPTED"/);
   assert.match(component, /Drive read diagnosis:/);
   assert.match(component, /metadata was read, but the permissions list did not complete/i);
+});
+
+
+test("student identity readiness aggregates active students without exposing identities", () => {
+  const attachments = [
+    { fileId: "file-a", subjectId: "subject-1", subject: { code: "ECE 15", title: "Methods of Research" } },
+    { fileId: "file-a", subjectId: "subject-1", subject: { code: "ECE 15", title: "Methods of Research" } },
+    { fileId: "file-b", subjectId: "subject-2", subject: { code: "ECE 16", title: "Communications" } }
+  ];
+  const enrollments = [
+    { subjectId: "subject-1", studentUserId: "student-1", student: { googleIdentity: { schoolId: "school_fcu", googleSubject: "sub-1", googleEmail: "one@example.test", emailVerifiedAt: new Date() } } },
+    { subjectId: "subject-1", studentUserId: "student-2", student: { googleIdentity: null } },
+    { subjectId: "subject-2", studentUserId: "student-1", student: { googleIdentity: { schoolId: "school_fcu", googleSubject: "sub-1", googleEmail: "one@example.test", emailVerifiedAt: new Date() } } },
+    { subjectId: "subject-2", studentUserId: "student-3", student: { googleIdentity: { schoolId: "other_school", googleSubject: "sub-3", googleEmail: "three@example.test", emailVerifiedAt: new Date() } } },
+    { enrollmentId: "unlinked-enrollment", subjectId: "subject-1", studentUserId: null, student: null }
+  ];
+
+  const result = summarizeGoogleDriveStudentAccessReadiness(attachments, enrollments, "school_fcu");
+  assert.equal(result.distinctDriveFiles, 2);
+  assert.equal(result.referencedClassCount, 2);
+  assert.equal(result.activeEnrollmentRows, 5);
+  assert.equal(result.distinctActiveRosterMembers, 4);
+  assert.equal(result.studentsWithVerifiedGoogleIdentity, 1);
+  assert.equal(result.studentsMissingVerifiedGoogleIdentity, 3);
+  assert.equal(result.rosterEntriesWithoutPortalAccount, 1);
+  assert.equal(result.status, "BLOCKED_MISSING_VERIFIED_IDENTITIES");
+  assert.equal(result.readyForRestrictedGrantProvisioning, false);
+  assert.equal(result.publicPermissionRemovalAllowed, false);
+  assert.equal(result.classes[0].rosterEntriesWithoutPortalAccount, 1);
+  assert.equal("studentUserId" in result, false);
+  assert.equal("googleEmail" in result, false);
+  assert.equal("googleSubject" in result, false);
+});
+
+test("student identity readiness never treats a complete identity set as proof of file access", () => {
+  const attachments = [{ fileId: "file-a", subjectId: "subject-1", subject: { code: "ECE 15", title: "Methods" } }];
+  const enrollments = [
+    { subjectId: "subject-1", studentUserId: "student-1", student: { googleIdentity: { schoolId: "school_fcu", googleSubject: "sub-1", googleEmail: "one@example.test", emailVerifiedAt: "2026-12-15T00:00:00.000Z" } } }
+  ];
+  const result = summarizeGoogleDriveStudentAccessReadiness(attachments, enrollments, "school_fcu");
+  assert.equal(result.status, "IDENTITIES_COMPLETE_ACCESS_NOT_YET_VERIFIED");
+  assert.equal(result.readyForRestrictedGrantProvisioning, true);
+  assert.equal(result.publicPermissionRemovalAllowed, false);
+});
+
+test("student identity readiness reports missing file references or active enrollments as blocked states", () => {
+  const noFiles = summarizeGoogleDriveStudentAccessReadiness([], [], "school_fcu");
+  assert.equal(noFiles.status, "NO_FILE_REFERENCES");
+  assert.equal(noFiles.readyForRestrictedGrantProvisioning, false);
+
+  const noStudents = summarizeGoogleDriveStudentAccessReadiness(
+    [{ fileId: "file-a", subjectId: "subject-1", subject: { code: "ECE 15", title: "Methods" } }],
+    [],
+    "school_fcu"
+  );
+  assert.equal(noStudents.status, "NO_ACTIVE_ENROLLMENTS");
+  assert.equal(noStudents.readyForRestrictedGrantProvisioning, false);
+  assert.equal(noStudents.publicPermissionRemovalAllowed, false);
+});
+
+test("the independent readiness endpoint is FCU-admin-only and uses a read-only database transaction without Drive API calls", () => {
+  const route = read("src/app/api/tenant-management/google-drive-audit/readiness/route.ts");
+  assert.match(route, /export async function GET/);
+  assert.match(route, /user\.isTenantManager/);
+  assert.match(route, /user\.isSchoolAdmin && user\.schoolId === SCHOOL_ID/);
+  assert.match(route, /SET TRANSACTION READ ONLY/);
+  assert.match(route, /classActivityAttachment\.findMany/);
+  assert.match(route, /enrollment\.findMany/);
+  assert.match(route, /studentUserId: null/);
+  assert.match(route, /enrollmentId: row\.id/);
+  assert.match(route, /googleIdentity/);
+  assert.match(route, /summarizeGoogleDriveStudentAccessReadiness/);
+  assert.doesNotMatch(route, /googleDriveRequest|runGoogleDrivePermissionAudit|permissions\/|method: "POST"/);
+});
+
+test("the browser UI separates identity coverage from the Drive audit and classifies teacher-shared folders for owner review", () => {
+  const component = read("src/components/GoogleDriveAuditRunner.tsx");
+  assert.match(component, /Check student identity coverage/);
+  assert.match(component, /method: "GET"/);
+  assert.match(component, /does not call Google Drive, repeat the ACL audit, or change permissions/);
+  assert.match(component, /Public permission removal remains blocked/);
+  assert.match(component, /teacher-supplied external folder link in an activity instruction, not a SAGA upload/);
+  assert.match(component, /Teacher-shared folder references · owner review/);
 });

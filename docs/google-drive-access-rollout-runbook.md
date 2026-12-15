@@ -1,84 +1,103 @@
-# Google Drive Access Audit and Restricted-Access Pilot Runbook
+# Google Drive Legacy Permission Audit and Restricted-Access Pilot Runbook
 
-**Applies to:** SAGA Portal PR #278, branch `security/private-google-drive-acl-20261215`  
+**Applies to:** SAGA Portal current `main` after PR #285  
 **Tenant:** Filamer Christian University, Inc. (`school_fcu`)  
-**State:** Pre-production. The feature branch is not merged, its Prisma migration is not applied, and the live audit has not been run.
+**Production release:** `0.55.0-beta.1`, main commit `3f6b8171a259ef3cb1f894a74e2bc31c60e406f0`  
+**State:** Restricted-access foundation is deployed. The bounded FCU browser audit completed on 15 December 2026; six legacy PDF files have confirmed direct public reader grants. Two teacher-shared folder links are external references with unreadable metadata. No permission changes have been made. Student identity coverage and restricted-access grant verification are the next gates; any public permission removal requires separate per-file approval.
 
 ## 1. Safety boundary
 
-This procedure is an operator-run, bounded, read-only inventory. It is not a migration or permission cleanup procedure.
+The first audit is an operator-run, bounded inventory. It is **not** a migration, pilot, or permission-cleanup command.
 
-The audit tool is designed to:
+The existing `audit:google-drive:legacy-readonly` script is designed to:
+- Read the explicitly selected school/tenant only.
 - Start its database inventory in a PostgreSQL transaction marked `READ ONLY`.
 - Use Google Drive API `GET` requests only; it does not create, update or delete Drive permissions.
-- Refresh an expired Google access token in memory only. It does not persist a refreshed access token.
-- Limit the scan to the explicitly selected school, at most 500 distinct Drive file IDs, two concurrent Drive API requests, and at most ten permission pages per file.
-- Use the existing `drive.file` connection scope. It does not request broader Google OAuth scopes.
+- Refresh an expired Google access token in memory only; it does not persist a refreshed token.
+- Use at most two concurrent Drive API workers.
+- Inspect at most the requested number of distinct Drive file IDs. The CLI supports an initial cap of 100 and a hard maximum of 500, but it is an optional broader follow-up — the bounded production browser audit has already completed for the six currently referenced files. Do not repeat it merely to rediscover the same six-file findings.
+- Read at most ten permission pages per file.
+- Use the existing Drive connection and OAuth scope. Do not broaden scopes to make an inaccessible legacy file appear readable.
+- Avoid folder enumeration and folder creation.
 
-**Do not** put credentials, access tokens, raw audit output, Drive file IDs, student/teacher emails, or the full report in GitHub issues, pull-request comments, chat, or other public locations. Do not run the tool with a migration/owner database credential. Do not revoke or modify any permission based only on this report.
+**Do not** put credentials, access tokens, raw audit output, Drive file IDs, student/teacher emails, or the full report in GitHub issues, pull-request comments, chat, or other public locations. Use the production runtime's pooled database credential, not a migration/owner credential. Do not revoke or modify any permission based only on this report.
 
-A 403/404, missing owner connection, or unreadable legacy file is an unresolved review item—not evidence that the file is private or safe.
+A 403/404, missing owner connection, unreadable legacy file, truncated permission listing, or unsupported reference is an unresolved review item—not evidence that the file is private or safe.
 
-## 2. Run the FCU read-only audit locally
+## 2. Preconditions
 
-Run this in a trusted Windows PowerShell session using the repository checkout and your existing private `.env.local`. The environment file must contain the production runtime `DATABASE_URL` (or `MAIN_POSTGRES_PRISMA_URL` fallback), `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `GOOGLE_TOKEN_ENCRYPTION_KEY`.
+Run from a trusted workstation with the current repository and the Node version declared by SAGA.
 
-Never paste these values into chat or commit the environment file. Do not use `MIGRATION_DATABASE_URL` or a database-owner credential.
+- Confirm `git switch main` and `git pull --ff-only origin main` complete successfully.
+- Confirm `node --version` reports Node 24.x. Do not run this operational script using Node 22.
+- Keep the existing private `.env.local` outside Git. It must contain the production runtime pooled `DATABASE_URL` (or the documented `MAIN_POSTGRES_PRISMA_URL` fallback), `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `GOOGLE_TOKEN_ENCRYPTION_KEY`.
+- Do not use `MIGRATION_DATABASE_URL`, a Neon owner connection, or an unpooled migration credential.
+- Do not paste environment values into chat or commit the file.
+
+## 3. Optional broader FCU CLI audit
+
+The production browser audit has already completed for the six file IDs and two folder references currently surfaced by the administrator audit page. Do **not** rerun that browser audit unchanged. Use the CLI below only when a separately reviewed scope requires coverage beyond the browser page's six-file/two-folder cap, or after the underlying references/owner access materially change. It is not required to complete the current identity-coverage implementation.
+
+Use Windows PowerShell from the repository root:
 
 ```powershell
 git fetch origin
-git switch security/private-google-drive-acl-20261215
-git pull --ff-only origin security/private-google-drive-acl-20261215
+git switch main
+git pull --ff-only origin main
+node --version
 npm ci
 
-# dotenv/config will load this trusted local file.
+# dotenv/config loads the trusted local file via this path.
 $env:DOTENV_CONFIG_PATH = ".env.local"
 
 npm run audit:google-drive:legacy-readonly -- --school-id school_fcu --max-files 100 > fcu-drive-audit.json
 ```
 
-The run must complete with a JSON report. If it fails because a connection/token is unavailable, stop and retain the error locally for troubleshooting. Do not work around a 403/404 by broadening OAuth scopes or switching to a more privileged credential.
+The package script invokes `scripts/audit-google-drive-access.mjs`. Do not copy an old feature-branch command from earlier versions of this runbook.
 
-The output file `fcu-drive-audit.json` contains sensitive file-level metadata. Keep it local and private; do not upload or paste it.
+The output `fcu-drive-audit.json` contains sensitive file-level metadata. Keep it local and private; do not upload or paste it. If the run fails because a connection/token is unavailable, a ledger table/schema is missing, a permission list is truncated, or an inventory cap is reached, stop and retain the raw report privately for the authorized operator. Do not work around the failure by using a more privileged database credential or broader OAuth scope.
 
-## 3. Produce a safe summary for review
+Do not increase the file cap, add another tenant, enumerate folders, or rerun repeatedly to work around errors without reviewing the first result and approving the expanded scope.
 
-The following PowerShell-compatible Node command removes file IDs, owner/recipient email addresses, provider permission IDs, permission objects and other file-level metadata. It retains only the run guarantees, aggregate counts, issue codes, and unresolved-reference source/issue labels.
+## 4. Produce a sanitized summary
+
+The following PowerShell-compatible Node command removes file IDs, owner/recipient email addresses, provider permission IDs, permission objects and other file-level metadata. It retains run guarantees, aggregate counts, issue codes and unresolved-reference labels.
 
 ```powershell
 node -e "const fs=require('node:fs'); const r=JSON.parse(fs.readFileSync('fcu-drive-audit.json','utf8')); const out={auditVersion:r.auditVersion,generatedAt:r.generatedAt,readOnly:r.readOnly,guarantees:r.guarantees,limits:r.limits,inventory:r.inventory,findings:r.findings,items:(r.items||[]).map(x=>({scanned:x.scanned,issues:x.issues})),unresolvedReferences:(r.unresolvedReferences||[]).map(({source,issue})=>({source,issue})),coverage:r.coverage}; console.log(JSON.stringify(out,null,2))" > fcu-drive-audit-summary.json
 ```
 
-Review the generated summary locally first. Share only `fcu-drive-audit-summary.json` for engineering review after confirming it contains no identifiers or personal information. Keep the original JSON private.
+Review the summary locally first. Share only `fcu-drive-audit-summary.json` after confirming it contains no identifiers or personal information. Keep the original JSON private.
 
-## 4. Audit acceptance and stop conditions
+## 5. Audit acceptance and stop conditions
 
-The audit is complete only when all of the following are true:
+The audit is acceptable for review only when all of the following are true:
 
-- `readOnly` is `true`; the guarantees state database transaction `READ ONLY`, Drive requests `GET only`, in-memory-only OAuth refresh, and no permission create/update/delete.
+- `readOnly` is `true`; guarantees state the database transaction is `READ ONLY`, Drive permission requests are `GET only`, token refresh is in-memory only, and no permission create/update/delete occurs.
 - `inventory.truncated` is `false`.
 - `inventory.attemptedDriveFileIds` equals `inventory.distinctDriveFileIds`.
-- Every file is accounted for as scanned or explicitly failed; there are no silently omitted references.
-- The permission-ledger state is understood. A missing table or incomplete schema is expected before the PR migration is applied, but must not be interpreted as an empty permission history.
-- Every unresolved reference and every issue code has an owner/reviewer and a recorded disposition.
+- Every discovered file is accounted for as scanned or explicitly failed; no references are silently omitted.
+- `inventory.permissionLedgerTablePresent` is `true` and `inventory.permissionLedgerSchemaIncomplete` is `false`. The migration is already applied; a missing table or incomplete schema is now a stop condition, not an expected pre-migration state.
+- Interpret an empty permission-ledger result carefully: the table can exist while older files have no SAGA-created ledger entries. An empty ledger is not proof that the Google Drive file has no ACLs.
+- Every unresolved reference and issue code has an owner/reviewer and a recorded disposition.
 
-**Stop the migration/pilot decision** if any of these are present or unexplained:
+**Stop the pilot/remediation decision** if any of these are present or unexplained:
 - Direct or inherited public permissions.
 - Domain-wide or inherited permissions.
-- Untracked direct user grants.
+- Untracked direct user grants or ledger/provider permission mismatches.
 - Shared-drive files or inherited folder access.
-- Owner identity/context missing, ambiguous or mismatched.
+- Missing, ambiguous or mismatched owner identity/context.
 - Owner token/connection unavailable, file metadata/permission-list read failures, or a truncated permission listing.
 - Any legacy reference without a supported file ID.
-- An inventory cap/truncation or a file that was not attempted.
+- Inventory truncation or any discovered file that was not attempted.
 
-Do not classify unreadable files or 403/404 responses as private. They require the original Drive owner to inspect the file in Google Drive or a separately approved access design. The existing `drive.file` scope may not expose older files that were not created or opened through the integration.
+Do not classify unreadable files or 403/404 responses as private. They require the original Drive owner to inspect the file in Google Drive or a separately approved access design. The existing Drive scope may not expose older files that were not created or opened through the integration.
 
-## 5. Restricted-access pilot (after separate rollout approval)
+## 6. Restricted-access pilot — separate approval required
 
-The pilot is a later production gate. It must not begin until PR #278 is reviewed and merged, its migration is reviewed and applied in a separately approved change, the application is deployed through the normal single-production-release process, and the audit findings are reviewed.
+The PR #285 implementation and its migration are already deployed. However, **approval to run the read-only audit does not authorize the pilot or any legacy permission change**. Do not begin the pilot until the sanitized audit findings have been reviewed, unresolved items have owners, and the owner has separately approved a pilot plan.
 
-Use test accounts and non-sensitive sample files only:
+Use non-sensitive sample materials and test accounts only:
 - One FCU teacher/Drive owner.
 - One test class.
 - Two enrolled test student accounts, each linked to the intended verified Google identity.
@@ -87,29 +106,89 @@ Use test accounts and non-sensitive sample files only:
 Verify and record each case:
 
 1. **Draft state:** class/LMS material remains a draft; neither enrolled nor unrelated student can open a protected file through SAGA.
-2. **Published entitlement:** only the two enrolled identities receive direct `user` / `reader` access required by the class. Confirm the unrelated account is denied.
-3. **Multiple entitlements:** when the same student has two valid SAGA entitlements to one file, removing one entitlement does not remove the provider permission still required by the other.
+2. **Published entitlement:** only the two enrolled identities receive the direct `user` / `reader` access required by the class. Confirm the unrelated account is denied.
+3. **Multiple entitlements:** removing one of two valid SAGA entitlements does not remove provider access still required by the other.
 4. **Withdrawal/transfer:** after the last applicable entitlement ends, only the exact SAGA-managed direct reader grant is eligible for cleanup.
-5. **Owner mismatch:** a different Google Drive account reconnecting must not be allowed to revoke grants made by the original owner account.
+5. **Owner mismatch:** a different Google Drive account reconnecting cannot revoke grants made by the original owner account.
 6. **External or modified grant:** a manually-created grant, changed role, inherited grant or shared-drive grant is preserved and raised for manual review.
-7. **File replacement:** replacing an LMS attachment or student submission file reconciles access for the old and new file without disturbing unrelated recipients.
-8. **Retry behavior:** simulate a safe, recoverable cleanup failure in a non-production test fixture; confirm it remains pending and retries only after the original owner reconnects.
-9. **No public sharing:** newly managed uploads must not create `type=anyone` permissions.
+7. **File replacement:** replacing an LMS attachment or student submission reconciles access for the old and new file without disturbing unrelated recipients.
+8. **Retry behavior:** in a non-production fixture, confirm a recoverable cleanup failure remains pending and retries only after the original owner reconnects.
+9. **No public sharing:** newly managed uploads do not create `type=anyone` permissions.
 
-Capture sanitized test outcomes, actor/account roles, expected versus actual access, and relevant correlation IDs. Do not record tokens or private file contents in the test evidence.
+Capture sanitized outcomes, actor/account roles, expected versus actual access, and correlation IDs. Do not record tokens or private file contents in test evidence.
 
-## 6. Rollout decision record
+## 7. Future legacy permission remediation
 
-The pilot owner must record:
-- Audit run date, code commit, tenant, scan cap, distinct/attempted/scanned/failed counts, and whether the inventory was truncated.
-- Aggregate finding counts and the disposition owner for every unresolved item.
-- Test cases passed/failed, any manual exceptions, and rollback/containment steps.
-- Explicit approval for any future per-file permission migration. This approval must not be inferred from approval to run the read-only audit.
+Any legacy remediation is a separate, explicitly approved change. It must use a verified per-file allowlist, confirm the original owner and exact provider permission ID/role/recipient, preserve unrelated and inherited permissions, and prove replacement access before an individual revocation. Never perform a bulk revoke.
 
-Legacy permission cleanup is a separate change. It must use a verified per-file allowlist, confirm the original owner and exact provider permission ID/role/recipient, preserve unrelated and inherited permissions, and verify replacement access before any individual revocation. Never perform a bulk revoke.
+The first audit and its summary are read-only. Do not run a script or command that calls Drive permissions create/update/delete as part of this procedure.
 
-## 7. Current known FCU preflight (database references only)
+## 8. FCU database-only inventory — 15 December 2026
 
-The prior production database-only preflight found six class-activity attachment rows with six distinct Drive file IDs and one teacher owner/connection. It also found two legacy class-material URLs without a supported file ID. No LMS attachment, student submission attachment, or legacy submission Drive URL rows were found in that preflight. The production permission-ledger table was absent because the feature migration has not been applied.
+The current snapshot was collected using aggregate-only SQL inside an explicit PostgreSQL `READ ONLY` transaction against Neon production branch `main`. No Google Drive ACL was queried and no personal identifiers, raw URLs, file IDs, permission IDs, tokens or file contents were selected.
 
-These are **database reference counts only**. They do not describe the current Google Drive ACLs. The live Drive audit remains outstanding.
+| FCU data source | Rows | Drive file IDs / notes |
+|---|---:|---|
+| Subjects | 15 | Tenant scope |
+| Class activity attachments | 7 | 6 distinct Drive file IDs; one row has no Drive file ID |
+| Class activity material URLs | 2 | Both match Google Drive URL patterns; no attachment file ID |
+| LMS lesson attachments | 16 | No Drive file IDs or detected Google Drive URL-without-ID rows |
+| Activity submissions | 0 | No FCU rows |
+| Activity submission files | 0 | No FCU rows |
+| Teacher Drive connections | 1 | One connected teacher/owner |
+| Student Drive connections | 0 | None in this snapshot |
+| Google identities | 0 | No FCU `GoogleIdentity` rows |
+| Drive permission ledger | 0 | Table exists; no FCU ledger rows |
+
+Neon showed two active branches: production `main` and the retained `pre-parent-budget-rollout-backup-2026-12-04`. No branch was created or deleted.
+
+**Interpretation and limitations**
+- This database snapshot is inventory metadata; the separately recorded browser audit is the provider-side ACL evidence for the six files.
+- The two material URLs resolve to folder references. The administrator confirms they are teacher-shared folder links embedded in activity instructions, not files uploaded to SAGA. Preserve both references and classify them as external teacher-managed folders. The browser scan could not read their metadata; the original Drive owner must verify access directly if required.
+- The empty permission ledger does not prove historical files have no ACLs. The browser scan independently confirmed direct public reader grants on all six file IDs.
+- The earlier zero GoogleIdentity / zero student Drive connection counts are a prior database snapshot, not a current readiness measurement. An aggregate-only endpoint has been implemented on the PR #286 review branch at `/api/tenant-management/google-drive-audit/readiness`; after it is approved and deployed, the administrator page's separate **Check student identity coverage** control will query current active enrollments and verified same-school GoogleIdentity rows without calling Drive or repeating the ACL scan.
+- No permission creation, update, or revocation has been authorized or performed. No folder creation or folder enumeration is required.
+
+## 9. FCU browser audit baseline — 15 December 2026, 19:22:33 Asia/Manila
+
+| Resource | Audit result | Disposition |
+|---|---|---|
+| Six pre-existing teacher-owned PDF file IDs | 6/6 scanned; 6 direct `anyone` / `reader` grants; inherited permission entries on 6/6; 0 inherited-public; 0 domain-wide | Confirmed legacy exposure. Preserve owner and unrelated grants. Provision/verify class-entitled student access before any separately approved exact direct-public removal. |
+| Group Activity - ACTIVITY 2 folder link | Folder metadata unreadable; no permission entries returned | External teacher-shared link. Preserve; owner-side sharing verification only. |
+| Individual Activity - ACTIVITY 1 folder link | Folder metadata unreadable; no permission entries returned | External teacher-shared link. Preserve; owner-side sharing verification only. |
+
+Additional file-scan results: six files scanned, zero file read failures, zero owner/token/ledger mismatch findings, zero missing owner connections. The two folder metadata failures mean the folder ACLs remain unknown; they are not proof that the links are broken or private. The audit did not change any permissions.
+
+**No-loop rule:** this browser audit is the baseline for these six files and two external folder references. Do not repeat the same six-file/two-folder audit until source references, connected owner access, student identity coverage, or permissions change. The next step is an aggregate-only active-enrollment / verified-Google-identity readiness check. A post-grant verification is a distinct operation and must verify intended recipients plus an unrelated account before an exact per-file public grant can be considered for removal.
+
+## 10. Student identity readiness implementation — review branch only
+
+The next implementation adds an FCU-administrator-only GET endpoint at `/api/tenant-management/google-drive-audit/readiness` and a separate **Check student identity coverage** control on the audit page. It is part of PR #286 and is not available in production until that code is approved, merged and deployed.
+
+- The endpoint uses a PostgreSQL `READ ONLY` transaction to read distinct Drive file references from FCU class-activity attachments and active, same-school student enrollments for those classes.
+- It includes every current class-roster entry, including entries with `studentUserId = null` (no SAGA portal account), as an expected recipient. Such entries block readiness. A linked Google identity counts only when it belongs to FCU and has a non-empty Google subject/email plus a verification timestamp.
+- Its response contains only aggregate counts and class labels; it does not return student IDs, names, emails, Google subjects, Drive file IDs or permission IDs.
+- It does not call the Google Drive API, repeat the file/folder ACL audit, grant permissions, or revoke public sharing.
+- `BLOCKED_MISSING_VERIFIED_IDENTITIES` includes roster entries with no SAGA account, missing Google identity, or a non-FCU identity.
+- `IDENTITIES_COMPLETE_ACCESS_NOT_YET_VERIFIED` means every roster entry has an active SAGA account and a verified same-school Google identity. It is not proof that students can open the PDFs.
+- `publicPermissionRemovalAllowed` remains `false` in every response. The later grant/proof/revocation workflow is a separate implementation and approval gate.
+
+Use this separate readiness control to monitor roster identity coverage. Do not rerun the six-file/two-folder provider audit simply to refresh student counts.
+
+
+## Grant-only legacy pilot (Cycle 1 Phase 5)
+
+The FCU browser audit baseline from 15 December 2026 identified six pre-existing PDF file IDs with direct `anyone` / `reader` permissions and inherited permission entries. It also identified two teacher-supplied folder links that are external owner-managed references, not SAGA uploads. Do not repeat the unchanged ACL scan as a prerequisite for this pilot. Preserve those folder links and keep both folders outside file remediation.
+
+The protected Google Drive audit page provides a separate **Legacy Drive grant-only pilot** section. Candidate discovery is a database-only, read-only lookup of up to six distinct, currently available FCU class-activity PDF references. It does not call Drive or repeat the ACL scan. The administrator selects one attachment relationship and exactly two active roster entries with an FCU Google identity whose stable subject, verified email and verification timestamp are present. Student enrollment identifiers are represented in the browser by short-lived AES-256-GCM encrypted opaque selectors, bound to the administrator who loaded the candidates, not raw SAGA student or enrollment IDs.
+
+On submission, SAGA requires the administrator's current SAGA password and explicit confirmation. The server rechecks the class/activity/attachment relationship, active same-school student accounts, distinct verified Google identities, original teacher Drive connection and Drive metadata owner. Existing SAGA app-properties, when present, must not conflict with the FCU/class/teacher relationship. Only then does it reuse the current permission service to create individual direct `user` / `reader` grants and record the results in `GoogleDriveFilePermission` plus a sanitized `AuditEvent`.
+
+This action is deliberately grant-only:
+- One attachment; exactly two students; no bulk action.
+- No `anyone` permission removal, no inherited permission change, and no folder listing.
+- Existing direct user access is preserved and recorded as existing access rather than downgraded.
+- Partial failures remain visible in the permission ledger; a retry is bounded and idempotent. The result labels distinguish SAGA-managed access from pre-existing direct permissions and do not call a reused SAGA permission a new grant.
+- The page does not claim that a grant was tested. The owner must verify each selected student can open the file and an unrelated account cannot before any separate revocation approval.
+- The two external teacher-shared folders remain preserve-and-owner-review items. They are not uploaded files and are not candidates for this operation.
+- The pilot implementation is not deployed and the grant action has not been executed.

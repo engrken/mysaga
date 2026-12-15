@@ -1,3 +1,195 @@
+## 2026-12-15 — FCU browser Drive audit baseline and legacy resource disposition (READ-ONLY; NO ACL CHANGES)
+
+**Production audited:** SAGA `main` / FCU tenant `school_fcu`.
+**Audit page:** `/manage/google-drive-audit`.
+**Completed:** 15 December 2026, 19:22:33 Asia/Manila.
+**Scope:** Up to six distinct file IDs plus two separately counted folder references; max two concurrent Drive requests and two permission pages/resource.
+**Execution guarantees shown by the production page:** PostgreSQL `READ ONLY`; Google Drive permission calls `GET only`; OAuth refresh in-memory only; no permission create/update/delete. Detailed report remained in administrator page memory and was not persisted by the application. This engineering log records only the sanitized evidence supplied by the authorized FCU administrator.
+
+### Confirmed results — files
+- Source records: 8.
+- Distinct Drive files: 6; scanned: 6; not scanned: 0.
+- All six are pre-existing teacher-owned PDF resources that predate the restricted-access roadmap implementation; they are not new uploads created by PR #285.
+- Direct public `anyone` / `reader` permissions: 6 files.
+- Inherited permission entries present: 6 files. The report did not classify these as inherited-public permissions.
+- Inherited public permissions: 0; domain-wide permissions: 0.
+- Shared-drive files: 0.
+- Owner metadata mismatches: 0; missing owner connections: 0; unavailable owner tokens: 0; file read failures: 0.
+- Permission-ledger metadata mismatches: 0; ledger relationship problems: 0; revoked ledger grants still present: 0.
+- Two scanned entries for the Frenzel electronic-communications title matched on Drive-provided SHA-256 plus size within the scanned set. This is a review signal only; do not infer that the attachment records or Drive files can be consolidated.
+- Issue counts: `DIRECT_PUBLIC_PERMISSION=6`, `INHERITED_PERMISSION_PRESENT=6`.
+
+### Confirmed results — external folder references
+- Distinct Drive folders: 2; scanned: 0; not scanned: 2.
+- Folder metadata read failures: 2; issue counts: `DRIVE_RESOURCE_METADATA_READ_FAILED=2` and `FOLDER_REFERENCE_REQUIRES_SEPARATE_REVIEW=2`.
+- The FCU administrator confirmed these references are teacher-shared Google Drive folders linked in activity instructions: **Group Activity - ACTIVITY 2** and **Individual Activity - ACTIVITY 1**. They are not file uploads or folders created/managed by SAGA.
+- Disposition: preserve the original activity links; do not recreate, move, enumerate, or migrate folder contents. The folder ACLs remain unknown to SAGA. The connected teacher/owner must verify the sharing settings directly in Google Drive if access needs to be confirmed.
+
+### Migration decision and no-loop rule
+- No Drive permission was created, updated or revoked during this audit.
+- Treat this run as the authoritative baseline for the six file IDs and two external folder references. **Do not repeat the same browser audit unchanged.** A new provider scan is justified only after an underlying reference/owner connection changes, identities have been linked and grant provisioning needs verification, a permission change has been separately authorized, or new Drive resources enter scope.
+- The two folder links are permanently classified for this baseline as external teacher-managed references requiring owner-side verification. Do not reclassify them as missing SAGA uploads on subsequent reviews.
+- The six file records are legacy/pre-roadmap materials. The direct public grants are confirmed exposure; preserve owner and unrelated permissions and do not remove any `anyone` grant yet.
+- The next implementation adds an aggregate-only roster/verified-Google-identity coverage gate for the subjects referencing these attachments. It must not disclose student IDs/emails, create grants, or revoke permissions. If any entitled active student lacks a verified linked Google identity, the gate must report BLOCKED.
+- Public permission removal remains a separate per-file operation. It is allowed only after all entitled students have valid identities, direct recipient access has been provisioned, the intended students can open each file, and an unrelated test account is denied. Inherited permissions remain untouched.
+
+---
+## 2026-12-15 — FCU Drive security audit preflight (DATABASE READ-ONLY; PROVIDER AUDIT PENDING)
+
+**Production branch:** Neon project `mysaga-db`, branch `main` (`br-withered-sky-b324zlc3`). **Tenant:** `school_fcu` only.  
+**Execution:** aggregate-only SQL inside `SET TRANSACTION READ ONLY`; no identifiers, raw URLs, file IDs or permission IDs were selected.
+
+### Current aggregate findings
+**FCU database-only inventory (15 December 2026; explicit PostgreSQL READ ONLY transaction):**
+- FCU subjects: 15.
+- `ClassActivityAttachment`: 7 rows, 6 distinct Drive file IDs; one row has no Drive file ID. No Drive URL-without-ID rows were found in this attachment table.
+- `ClassActivity.materialUrl`: 2 populated legacy URLs, both matching Google Drive URL patterns; unsupported by the file-ID-based permission scan.
+- `LmsLessonAttachment`: 16 rows, 0 Drive file IDs and 0 detected Google Drive URL-without-ID rows.
+- `ActivitySubmission` and `ActivitySubmissionFile`: 0 FCU rows.
+- Teacher Drive connections: 1 owner connection for 1 teacher. Student Drive connections: 0.
+- `GoogleIdentity`: 0 FCU linked identity rows.
+- `GoogleDriveFilePermission`: table exists; 0 FCU ledger rows (0 ACTIVE, 0 FAILED, 0 REVOKED).
+- Neon `mysaga-db`: two active branches observed — production `main` and `pre-parent-budget-rollout-backup-2026-12-04`.
+
+These are aggregate database references and connection/ledger counts only. No emails, user IDs, file IDs, permission IDs, raw URLs, OAuth tokens or file contents were selected. The empty ledger does **not** prove existing files have no direct, inherited, domain-wide or public Drive permissions. The two URL-only material references and six file IDs still require a live provider-side GET audit. No Google Drive API request was executed in this environment.
+
+### What was not done
+- No Google Drive API call was made. This environment has no connected Google Drive API tool or access to the FCU Drive-owner OAuth context and decryption environment required by `scripts/audit-google-drive-access.mjs`.
+- No OAuth scope was changed; no token was decrypted, refreshed or persisted.
+- No Drive permission was listed, created, updated or revoked. No folder was created or enumerated.
+- No Neon data/schema write, migration, seed or branch create/delete occurred.
+
+### Next steps
+1. Run the documented `audit:google-drive:legacy-readonly` command from a trusted Node 24 workstation with the existing private `.env.local` and pooled production `DATABASE_URL`.
+2. Use `--school-id school_fcu --max-files 100`; keep raw JSON private and share only a reviewed sanitized summary.
+3. Treat the two URL-only references, truncated/unreadable files, and public/inherited/domain/untracked permission findings as unresolved until the original owner/reviewer records a disposition.
+4. Stop after the read-only provider scan. The pilot and every permission mutation require separate explicit approval.
+
+---
+
+## 2026-12-15 — Legacy Drive student identity readiness gate (POST-WORK; REVIEW PENDING)
+
+**Branch / PR:** `docs/cycle1-drive-audit-readiness-20261215` / PR #286 (review branch; not merged).
+**Base production commit:** `3f6b8171a259ef3cb1f894a74e2bc31c60e406f0`.
+**Milestone:** Cycle 1 / P0 — add an aggregate-only student identity readiness gate before restricted access provisioning for the six confirmed legacy class-activity PDFs.
+
+### Implementation delivered
+- Added `src/app/api/tenant-management/google-drive-audit/readiness/route.ts`, an FCU-administrator-only, rate-limited GET endpoint.
+- The endpoint wraps attachment-reference and active-roster reads in an explicit PostgreSQL `READ ONLY` transaction. It scopes attachment references and roster rows to `school_fcu`. It includes entries whose `studentUserId` is null (no SAGA portal account) as expected recipients and blocks readiness for them. A Google identity counts only for a linked same-school account with a Google subject, verified email, and verification timestamp.
+- Added a pure aggregate helper and type declaration in `src/lib/google-drive-student-access-readiness.mjs` and `.d.mts`. The response contains counts and class labels only; it does not return student names/IDs, email addresses, Google subjects, Drive file IDs, or permission IDs.
+- Added a separate **Check student identity coverage** page control. It calls the database-only GET endpoint and does not rerun the Drive ACL audit or call Google APIs.
+- Reclassified the two `LEGACY_CLASS_ACTIVITY_MATERIAL_URL` folder findings in the detailed report as teacher-shared external folder links requiring owner review. The UI now tells administrators to preserve these links and verify sharing directly with the owner, rather than inferring that the folders are missing SAGA uploads.
+- Extended regression tests for duplicate enrollments, distinct students, unlinked roster entries without SAGA accounts, same-school identity verification, missing identities, no-enrollment/no-file states, no PII in the response, independent read-only endpoint behavior, and folder disposition messaging.
+- Added the new endpoint/helper/type files to the explicit ESLint target list in `package.json`.
+
+### Safety boundaries
+- No Google Drive API call is made by the new readiness endpoint (`driveApiRequests=0`). It does not create, update, or revoke permissions.
+- No OAuth scope, Prisma schema, migration, Neon data, environment value, folder contents or Drive ACL was changed.
+- `publicPermissionRemovalAllowed` is hard-coded false in the readiness result. Even 100% verified identity coverage only permits planning grant provisioning; it does not prove access.
+- The six-file/two-folder provider audit result remains the baseline. No repeated provider audit was run during this implementation.
+- No version/footer bump, Vercel Preview, merge to main, or production deployment was triggered.
+
+### Verification status and handoff
+- Source, route, component, helper, tests and docs were reviewed through GitHub file retrieval and diff inspection.
+- GitHub Actions `validate`, `audit`, and `gitleaks` checks were triggered on the PR branch and were in progress at the time of this entry; no pass is claimed yet. Recheck the latest head before approval.
+- Local `npm ci`, TypeScript, ESLint and production build were not run in this environment. The implementation must pass the repository's Node 24 CI checks before merge.
+- After the code is approved and deployed, use the separate student identity readiness control. Do not rerun the Drive ACL audit solely to refresh identity counts.
+- A roster entry with no SAGA account, a missing Google identity, or a non-FCU identity is a readiness blocker; it is not omitted from the denominator. The next milestone after the complete roster has linked identities is to provision direct restricted access and verify every intended student plus an unrelated account. Only then may a separately approved per-file `anyone` permission removal be designed. Never bulk-revoke, and never alter inherited permissions.
+
+---
+
+## 2026-12-15 — Legacy Drive student-access readiness gate (PRE-WORK PLAN)
+
+**Milestone:** Cycle 1 / P0 — add a read-only identity-coverage gate before provisioning restricted access for the six confirmed legacy PDFs.
+**Base:** the audit-baseline documentation branch `docs/cycle1-drive-audit-readiness-20261215` after the 15 December 2026 FCU browser-audit disposition update.
+**Scope:** Application reporting only. Compute aggregate active-enrollment and verified Google identity coverage for subjects referenced by scanned file attachments. Clarify external teacher-shared folder findings in the existing admin report.
+
+### Planned target files
+- `src/app/api/tenant-management/google-drive-audit/route.ts` — derive referenced subject scope from file references, query active same-school student enrollments and linked verified Google identities, and return aggregate-only readiness data.
+- `src/lib/google-drive-audit-summary.ts` — define the readiness response contract without exposing student IDs, emails, or Google subjects.
+- `src/lib/google-drive-student-access-readiness.mjs` plus `.d.mts` — pure, testable aggregate helper.
+- `src/components/GoogleDriveAuditRunner.tsx` — display class-level identity coverage and explicitly keep public-permission removal blocked; classify the two confirmed teacher-shared folder links as owner-review references rather than missing SAGA uploads.
+- `tests/google-drive-audit-runner.test.mjs` — regression coverage for identity aggregation, tenant verification, and report presentation.
+
+### Safety and acceptance rules
+- No Google Drive API permission create/update/delete request; no OAuth scope change.
+- No student names, SAGA IDs, Google emails, Google subjects, Drive file IDs, permission IDs, or raw URLs in the API response or browser summary.
+- No permission grants or revocations; this milestone only reports identity eligibility. A complete identity count does not mean Drive access has been provisioned or verified.
+- Public-permission removal remains blocked until direct student access is provisioned, tested per file, and an unrelated Google account is denied.
+- The two teacher-shared folder references remain outside SAGA attachment migration; preserve links and do not enumerate folder contents.
+- Do not rerun the same six-file/two-folder provider audit as part of this implementation. Use the recorded 19:22:33 Asia/Manila audit as the baseline.
+- No Prisma schema/migration, Neon write, branch create/delete, Vercel Preview, production deployment, or release version/footer change.
+
+### Verification plan
+- Add unit tests for distinct active students, duplicate enrollment rows, verified same-school identities, missing identities, and empty roster.
+- Add static route/UI assertions that the readiness response is aggregate-only and no ACL mutation is introduced.
+- Run GitHub Actions checks on the implementation branch. Local `npm ci`, TypeScript, lint and production build cannot be claimed from this environment without a Node 24 checkout.
+- Stop before merge/deployment; require review of the exact diff and checks.
+
+---
+
+## 2026-12-15 — Cycle 1 Drive audit-readiness documentation correction (POST-WORK)
+
+**Working branch:** `docs/cycle1-drive-audit-readiness-20261215`  
+**Source main commit:** `3f6b8171a259ef3cb1f894a74e2bc31c60e406f0`.  
+**Milestone:** Cycle 1 / P0 — reconcile the restricted-Drive-access release and prepare the FCU bounded read-only legacy-permission audit.  
+**Production release:** `0.55.0-beta.1`, main commit `3f6b8171a259ef3cb1f894a74e2bc31c60e406f0`, Vercel deployment `dpl_H179wCFLaqvhS7HkSeyGPjfvLuLL` (`READY`).  
+**Scope:** Documentation-only; no application/runtime or database code was changed.
+
+### Exact changes made
+- `ROADMAP.md`: corrected the current stack/release baseline, PR #284/#285 merge status, PR #267 closed-without-merge state, open draft status for #224/#160, Cycle 0 release-baseline evidence, Cycle 1 deployment/migration checkpoint and the outstanding FCU audit gate.
+- `docs/google-drive-access-rollout-runbook.md`: replaced stale PR #278/pre-production instructions with a current-`main` procedure; documented Node 24.x, the existing `audit:google-drive:legacy-readonly` package script, the deployed permission-ledger schema expectation, the initial 100-file cap, sanitized output, stop conditions, and separate pilot/remediation approval gates.
+- `docs/DEV_LOG.md`: recorded this post-work state above the pre-work plan. The pre-work entry records the planned scope and targets before the documentation implementation.
+
+### Verification and limits
+- Rechecked the repository main SHA, PR #284/#285 status, PR #267/#224/#160 status, production Vercel deployment state, `vercel.json` main-only deployment setting, current package version/script and relevant document contents.
+- Performed structural consistency checks on the revised Markdown content before writing it: current commit/version/deployment references; removal of stale PR #278/pre-migration instructions; audit safety and stop conditions; and consistency of the runbook's npm command with `package.json`.
+- This environment has no local repository checkout and no GitHub network path for cloning; it provides Node `v22.16.0`, while SAGA declares Node `24.x`. Therefore `npm ci`, `tsc --noEmit`, ESLint and `npm run build` were **not run**. These Markdown-only changes are not represented as having passed local application build checks.
+- No PR was created. No merge to `main`, Vercel Preview or production deployment was triggered. No version/build bump was made because no production release is being requested.
+- During the documentation implementation itself, no Neon query, branch, migration, seed, schema/data write, or environment-variable change was made. The subsequent, separately recorded FCU database-only inventory below used explicit READ ONLY SQL and made no writes. No Google Drive API call or permission create/update/delete/revocation occurred. No folder creation or enumeration occurred.
+
+### Current state and next agent instructions
+1. Review this documentation branch; do not merge merely to run the audit.
+2. From a trusted Node 24 workstation, update local `main`, keep the private production runtime pooled `.env.local` out of Git, and run the FCU audit exactly as documented with `--max-files 100`.
+3. Keep the raw audit JSON private. Produce and review the sanitized summary; confirm the database inventory is complete and the ledger table/schema are present.
+4. Assign an FCU owner/reviewer and disposition to each issue/unresolved reference. Treat 403/404, unsupported URLs, inherited/shared-drive access and truncated lists as unresolved.
+5. Stop after the read-only audit. The restricted-access pilot, any permission creation/removal, and all per-file legacy remediation require separate explicit approval. Never bulk-revoke permissions.
+
+---
+
+## 2026-12-15 — Cycle 1 Drive audit-readiness documentation correction (PRE-WORK PLAN)
+
+**Milestone:** Cycle 1 / P0 — reconcile the shipped restricted-Drive-access foundation with the current production state and prepare the bounded FCU read-only legacy-permission audit.
+**Base:** `main` at `3f6b8171a259ef3cb1f894a74e2bc31c60e406f0` (PR #285 merged; production deployment READY).
+**Working branch:** `docs/cycle1-drive-audit-readiness-20261215`.
+**Release version:** `0.55.0-beta.1` remains unchanged; this documentation-only change is not a production release.
+**Scope:** Documentation only. No Prisma, application runtime, OAuth, Drive ACL, environment, or release-manifest changes.
+
+### Planned target files
+1. `ROADMAP.md` — correct the Cycle 0/1 status, latest production baseline, PR status and next audit gate.
+2. `docs/DEV_LOG.md` — record the actual PR #285 merge/deployment and the documentation correction's final handoff.
+3. `docs/google-drive-access-rollout-runbook.md` — replace the obsolete PR #278/pre-production instructions with the merged `main` procedure, confirm the deployed migration is present, and preserve the read-only/no-revocation boundaries.
+
+### Pre-work checklist
+- [x] Reconfirm `main` SHA, PR #285 merge state, current production deployment and version.
+- [x] Inspect current `ROADMAP.md`, `docs/DEV_LOG.md`, rollout runbook, package scripts and Vercel Git deployment configuration.
+- [ ] Update the three documentation files in one cohesive implementation commit after this plan record.
+- [ ] Check all commands and branch/PR references against current repository files.
+- [ ] Confirm no application code, schema, environment, Drive permission, Neon branch or database data is changed.
+- [ ] Stop before PR creation/merge and production deployment; no Vercel deployment is authorized by this work.
+
+### Verification and infrastructure controls
+- This environment has no repository checkout or network path to clone GitHub, and only Node `v22.16.0` is available while SAGA requires Node `24.x`. Full local `npm ci`, type-check, lint and `npm run build` cannot be truthfully claimed here.
+- The planned changes are Markdown-only. Perform structural/content consistency checks against the fetched repository files; do not trigger CI merely to decorate a documentation-only update.
+- No Neon query, migration, seed, branch creation/deletion, or production database operation.
+- No Google Drive API call and no permission create/update/delete/revocation.
+- `vercel.json` disables Git deployments for all branches except `main`; keep this work on the documentation branch and do not merge it to `main`.
+
+### Following handoff
+After the documentation branch is reviewed, run the documented FCU audit from a trusted Node 24 workstation using the existing private `.env.local` and `audit:google-drive:legacy-readonly` npm script. Share only a reviewed sanitized summary. Audit findings and any restricted-access pilot or per-file ACL remediation require separate review and explicit authorization.
+
+---
+
 ## 2026-12-15 — PR #285 restricted Google Drive access foundation (POST-WORK)
 
 **PR:** [#285 — Replace public Drive links with managed recipient access](https://github.com/engrken/mysaga/pull/285) — open, ready for review, unmerged.  
@@ -780,3 +972,79 @@ Existing SAGA Drive connections use `drive.file`. Google may refuse metadata or 
 - Neon: untouched; the feature migration is unapplied.
 - Vercel: no preview or production deployment.
 - PR #278 remains draft/unmerged. No merge, migration, rollout or legacy revocation is authorized by this code-only phase.
+
+---
+
+## 2026-12-15 — Cycle 1 Phase 5: Legacy Drive grant-only pilot (PRE-WORK)
+
+**Branch:** `security/cycle1-legacy-drive-pilot-20261215`  
+**Base:** PR #286 head `01d7d6a7f0c4aa2c8b33d3f2e909243b49bc005b` (readiness gate; PR #286 remains unmerged)  
+**Scope:** One existing FCU class-activity Drive attachment and exactly two explicitly selected, currently enrolled students with same-school verified Google identities.
+
+### Pre-work decision
+
+- Reuse the deployed `GoogleDriveFilePermission` entitlement ledger and existing `grantGoogleDriveFileReaderAccess` / Drive token helpers. Do not create a second grant/revocation implementation.
+- Add an FCU-administrator-only candidate-list endpoint and grant-only pilot action. Resolve the attachment from its SAGA database relationship; never accept a raw Drive file ID from the browser.
+- Require exactly two unique active roster members whose Google identity has the expected FCU school ID, stable Google subject, verified email, and verification timestamp. Do not grant when the class/attachment/owner relationship is ambiguous.
+- Verify the source Drive file metadata through the original teacher connection and confirm the connected Google account is one of the Drive owners before granting.
+- Grant only direct `user` / `reader` permissions for the two selected accounts. Preserve any existing direct grants. Record entitlement outcomes and a sanitized administrator audit event. Keep operations idempotent and bounded.
+- No `anyone` permission removal, inherited permission mutation, folder enumeration, broad OAuth scope request, student submission change, schema migration, seed, Neon branch or database maintenance action.
+- Keep the two teacher-shared folder URLs outside the migration; preserve their references and owner-side verification requirement.
+
+### Acceptance tests
+
+1. Non-FCU and non-administrator requests are denied; cross-origin and unconfirmed requests are denied.
+2. Candidate discovery is tenant-scoped and read-only; its response contains only the attachment/activity selection fields and the minimum student display data needed by an FCU administrator. It never returns Drive file IDs, permission IDs, OAuth tokens, or student IDs.
+3. A pilot action requires exactly two distinct active roster members with same-school verified Google identities.
+4. The activity is published/available, the teacher connection belongs to the class owner, and Drive metadata confirms the connected account owns the file.
+5. The action uses the existing SAGA ledger/grant helper; partial failures are reported without raw provider errors. Retry is idempotent.
+6. No permission DELETE/PATCH/PUT request or folder enumeration exists in the pilot route.
+
+### Release boundary
+
+This entry records the work plan only. The candidate/action endpoints, UI, regression tests, roadmap update, and post-work record will be separate commits. Do not merge or deploy this branch. The pilot grant action is not executed during development; actual Drive grants require a separate explicit administrator action from the protected SAGA page.
+
+
+---
+
+## 2026-12-15 — Cycle 1 Phase 5: Legacy Drive grant-only pilot (POST-WORK)
+
+**PR:** [#286 — Legacy Drive readiness and grant-only pilot](https://github.com/engrken/mysaga/pull/286) — open, unmerged, targets `main`.  
+**Implementation branch:** `docs/cycle1-drive-audit-readiness-20261215`  
+**Feature work branch:** `security/cycle1-legacy-drive-pilot-20261215` (consolidated into the PR head; PR #288 is superseded by that fast-forward).  
+**Scope:** One existing FCU class-activity PDF and exactly two explicitly selected active students with distinct, same-school verified Google identities.
+
+### Delivered
+- Added a separate Legacy Drive grant-only pilot card to the protected FCU audit page.
+- Added an FCU-admin-only GET/POST endpoint. Candidate discovery runs in a PostgreSQL READ ONLY transaction, makes zero Drive API calls, is capped at six distinct PDF file IDs and keeps every SAGA class/activity relationship for those file IDs.
+- Student selectors are AES-256-GCM encrypted opaque values with a 30-minute expiry; browser payloads do not expose student or enrollment IDs or full Google email addresses.
+- The grant action requires two unique selections, current SAGA password, explicit confirmation, active same-school student accounts and verified FCU Google identities.
+- The server rechecks class/activity/attachment eligibility, the original teacher Drive connection and the PDF owner metadata. Conflicting SAGA app-properties cause a fail-closed response.
+- Reuses `grantGoogleDriveFileReaderAccess` and the existing `GoogleDriveFilePermission` ledger; writes a sanitized `AuditEvent` with only activity context and outcome counts.
+- Added focused regression assertions and wired them into `test:google-drive` and the lint target list.
+- Updated `ROADMAP.md` and `docs/google-drive-access-rollout-runbook.md`.
+
+### Safety and execution status
+- The endpoint can create only direct `user` / `reader` grants for the two selected accounts on one PDF.
+- It does not remove `anyone` permissions, change inherited ACLs, enumerate folders, broaden OAuth scopes, or operate on teacher-shared folder URLs.
+- The grant action has **not** been executed. No student grant, public permission revocation or folder mutation has occurred during this implementation.
+- No schema migration, Neon branch operation, seed, Vercel Preview or production deployment was performed. Footer version/build remain unchanged.
+- GitHub Actions are pending/running on the updated PR head at log time. The environment does not provide a Node 24 repository checkout, so local `npm ci`, type-check, lint and production build are not claimed.
+
+
+### Final PR-head verification update — 15 December 2026
+
+**PR head:** `6c6a4b1af9eb3e9ebc84704615a003dcd266e371`  
+**PR:** [#286](https://github.com/engrken/mysaga/pull/286) — open, mergeable, unmerged; base `main` remains at `3f6b8171a259ef3cb1f894a74e2bc31c60e406f0`.
+
+All five GitHub Actions workflows completed successfully on this PR head:
+
+- [Learning workspace regression](https://github.com/engrken/mysaga/actions/runs/49542086372) — passed, including TypeScript, lint and Next.js production compilation.
+- [Google Chat integration validation](https://github.com/engrken/mysaga/actions/runs/49542086276) — passed, including Prisma validation, Drive/Chat OAuth contract tests, TypeScript and the full application build/test suite.
+- [SAGA class messenger validation](https://github.com/engrken/mysaga/actions/runs/49542086257) — passed.
+- [Dependency security](https://github.com/engrken/mysaga/actions/runs/49542086500) — passed.
+- [Secret scan](https://github.com/engrken/mysaga/actions/runs/49542086270) — passed.
+
+The separate PR #288 was consolidated into the PR #286 feature branch by fast-forwarding the feature branch; its closure does not represent a merge to production `main`.
+
+Local Node 24 `npm ci`, type-check, lint and build were not run in this environment. GitHub Actions performed the applicable repository validation. No Preview/Production deployment, Neon migration/write/branch operation, OAuth scope change, or Google Drive permission mutation occurred. Footer version/build remain unchanged.
