@@ -303,19 +303,22 @@ test("student identity readiness aggregates active students without exposing ide
     { subjectId: "subject-1", studentUserId: "student-1", student: { googleIdentity: { schoolId: "school_fcu", googleSubject: "sub-1", googleEmail: "one@example.test", emailVerifiedAt: new Date() } } },
     { subjectId: "subject-1", studentUserId: "student-2", student: { googleIdentity: null } },
     { subjectId: "subject-2", studentUserId: "student-1", student: { googleIdentity: { schoolId: "school_fcu", googleSubject: "sub-1", googleEmail: "one@example.test", emailVerifiedAt: new Date() } } },
-    { subjectId: "subject-2", studentUserId: "student-3", student: { googleIdentity: { schoolId: "other_school", googleSubject: "sub-3", googleEmail: "three@example.test", emailVerifiedAt: new Date() } } }
+    { subjectId: "subject-2", studentUserId: "student-3", student: { googleIdentity: { schoolId: "other_school", googleSubject: "sub-3", googleEmail: "three@example.test", emailVerifiedAt: new Date() } } },
+    { enrollmentId: "unlinked-enrollment", subjectId: "subject-1", studentUserId: null, student: null }
   ];
 
   const result = summarizeGoogleDriveStudentAccessReadiness(attachments, enrollments, "school_fcu");
   assert.equal(result.distinctDriveFiles, 2);
   assert.equal(result.referencedClassCount, 2);
-  assert.equal(result.activeEnrollmentRows, 4);
-  assert.equal(result.distinctActiveStudents, 3);
+  assert.equal(result.activeEnrollmentRows, 5);
+  assert.equal(result.distinctActiveRosterMembers, 4);
   assert.equal(result.studentsWithVerifiedGoogleIdentity, 1);
-  assert.equal(result.studentsMissingVerifiedGoogleIdentity, 2);
+  assert.equal(result.studentsMissingVerifiedGoogleIdentity, 3);
+  assert.equal(result.rosterEntriesWithoutPortalAccount, 1);
   assert.equal(result.status, "BLOCKED_MISSING_VERIFIED_IDENTITIES");
   assert.equal(result.readyForRestrictedGrantProvisioning, false);
   assert.equal(result.publicPermissionRemovalAllowed, false);
+  assert.equal(result.classes[0].rosterEntriesWithoutPortalAccount, 1);
   assert.equal("studentUserId" in result, false);
   assert.equal("googleEmail" in result, false);
   assert.equal("googleSubject" in result, false);
@@ -355,6 +358,8 @@ test("the independent readiness endpoint is FCU-admin-only and uses a read-only 
   assert.match(route, /SET TRANSACTION READ ONLY/);
   assert.match(route, /classActivityAttachment\.findMany/);
   assert.match(route, /enrollment\.findMany/);
+  assert.match(route, /studentUserId: null/);
+  assert.match(route, /enrollmentId: row\.id/);
   assert.match(route, /googleIdentity/);
   assert.match(route, /summarizeGoogleDriveStudentAccessReadiness/);
   assert.doesNotMatch(route, /googleDriveRequest|runGoogleDrivePermissionAudit|permissions\/|method: "POST"/);
