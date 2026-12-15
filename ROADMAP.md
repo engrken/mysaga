@@ -97,6 +97,16 @@ Estimates below are relative development cycles, not fixed calendar promises. A 
 
 **Design decision**
 
+
+
+**Attachment-storage direction — 15 December 2026**
+
+For new SAGA class materials, lessons, and student submissions, use SAGA-managed individual attachments rather than Google Drive folders. New browser uploads up to **100 MB per file** should go directly to the existing private Cloudflare R2 bucket using short-lived presigned uploads and the existing SAGA-authorized download routes. This is a conservative single-request product cap, not the R2 provider maximum. Larger files may be referenced through an HTTPS link to an individual file on a supported storage provider; reject identifiable Google Drive folder URLs for new or changed references.
+
+Do not remove existing `materialUrl` values, enumerate legacy folder contents, change existing Drive permissions, disconnect Drive accounts, or delete legacy Drive records in this stage. Existing folder-linked activities remain readable while the owner maps and migrates their dependencies. Preserve existing individual Drive file references and submissions. Do not require Google Drive OAuth just to upload or view new SAGA-managed attachments.
+
+The first implementation stage is deliberately schema-free: reuse current R2 object keys, attachment rows, ownership checks, HeadObject verification, and authenticated download handlers. No Neon migration, new branch, broad folder scan, or bucket-visibility setting change is part of the stage. Treat the 100 MB cap as an application guardrail; multipart uploads and resumability require a later, separately validated cycle.
+
 Do not use `Anyone with the link · Viewer` for new SAGA uploads. For Google Drive-owned files, the efficient default is for SAGA to manage restricted `user`/`reader` permissions for the exact Google accounts authorized for that class or submission. Record the Google account identity separately from the SAGA login email; never assume that those addresses match. For files requiring stronger SAGA-only authorization or where direct Drive ACLs are unsuitable, move the file to private R2 and issue short-lived access only after SAGA checks the user's enrollment/ownership.
 
 Do not make Vercel function proxying the default delivery path for every large file. It adds runtime/bandwidth cost and introduces response streaming, range-request and operational complexity. Keep large-file delivery on Drive's own permission enforcement or private object storage where appropriate.

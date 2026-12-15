@@ -1,3 +1,40 @@
+## 2026-12-15 — SAGA-native private attachments and Drive-folder retirement (PRE-WORK)
+
+**Branch:** `feat/saga-native-private-attachments-20261215`  
+**Base main:** `ca6c43a9284bb917b97ef6fc6dd22a90034447e5`  
+**Production baseline:** `0.54.0-beta.3`; no production deployment is part of this work.  
+**Status:** Repository and existing upload/download paths inspected; implementation scope recorded before application code changes.
+
+**Current-state findings**
+- Teacher lesson and activity attachments and student submissions already use direct browser-to-private-R2 uploads for files up to 3 MB, followed by SAGA ownership checks and authenticated downloads.
+- Files above 3 MB are currently routed through Google Drive resumable uploads and automatically receive an `Anyone with the link · Viewer` grant.
+- Activity and resource editors also expose free-form learning-material URL fields. The legacy `ClassActivity.materialUrl` is the source of the two folder references surfaced by the read-only FCU audit; SAGA does not need to create Drive folders to support an individual file attachment.
+- The existing schema already supports R2, Drive, and external-link attachment records. The initial implementation can avoid a schema migration.
+
+**Single milestone — SAGA-native individual attachments**
+1. Raise the application-level private R2 direct-upload limit from 3 MB to 100 MB per file (conservative single-PUT cap; no multipart support in this stage).
+2. Route new uploads up to that cap to private R2 for teacher lessons, teacher class materials, and student submissions. Do not automatically upload new files to Google Drive or create public Drive permissions.
+3. Replace new editor use of free-form learning-material/folder links with individual attachment links. Reject recognizable Google Drive folder URLs in new or changed attachment references. Keep existing unchanged legacy `materialUrl` values renderable and save-safe.
+4. Keep Google Drive as a transitional source for existing file records and as a user-provided individual-file link; do not remove legacy Drive models, tokens, read paths, or records.
+5. Update storage setup, privacy/terms disclosures, reviewer documentation, and regression tests to describe the new limits and behavior.
+
+**Safety boundaries**
+- No database schema or migration; no Neon query, branch, or quota use.
+- No Drive folder/file enumeration, permission grant/revoke, file deletion, or OAuth scope change.
+- No Cloudflare bucket visibility, CORS, credential, lifecycle, or Vercel environment mutation.
+- Existing Drive files, public grants, activity URLs, submissions, and student access remain unchanged.
+- Files above 100 MB use a manually supplied individual-file HTTPS link; multipart/resumable R2 upload is explicitly deferred.
+- No Vercel Preview or production deployment. Open one cohesive PR and run isolated GitHub Actions CI on its exact application source head. Production release requires a separate owner instruction after verification.
+
+**Validation plan**
+- Add regression tests for the 100 MB server/client cap, private-R2-first paths, no automatic new Drive upload/public-share path, Google Drive folder-link rejection, and preservation of existing legacy attachment read paths.
+- Run the focused attachment/Drive tests plus the repository's required CI workflows. Record the exact checked commit and accurately distinguish CI checks from local Node 24 validation.
+- Review the diff for accidental changes to grading, roster, LMS assessment, student submission replacement, and attachment authorization behavior.
+
+**Provider reference:** Cloudflare R2 documents single-request `PUT` uploads up to 5 GiB and recommends single uploads for small/medium files (roughly under 100 MB); the application deliberately caps new uploads at 100 MB. https://developers.cloudflare.com/r2/objects/upload-objects/
+
+---
+
 ## 2026-12-15 — PR #284 final verification and release handoff (PRE-MERGE)
 
 **Final implementation head:** `0f19af31a0a25c23dce2967c662d595602e7bbf2`  
