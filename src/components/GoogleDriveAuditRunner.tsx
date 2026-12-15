@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import Link from "next/link";
 import type { GoogleDriveAuditSummary } from "@/lib/google-drive-audit-summary";
 
 function Count({ value }: { value: number | boolean | undefined }) {
@@ -59,7 +60,7 @@ export default function GoogleDriveAuditRunner({ administratorName }: { administ
           <h1 className="h3 fw-bold mb-1">Google Drive access audit</h1>
           <p className="text-secondary mb-0">Filamer Christian University, Inc.</p>
         </div>
-        <a className="btn btn-outline-secondary" href="/manage">Back to management</a>
+        <Link className="btn btn-outline-secondary" href="/manage">Back to management</Link>
       </div>
 
       <section className="card border-0 shadow-sm mb-4">
