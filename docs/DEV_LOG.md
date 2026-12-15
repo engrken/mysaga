@@ -9,7 +9,7 @@
 - `getGoogleDriveAuditScanStatus()` now requires all three completion flags (`scanned`, `metadataRead`, and `permissionsRead`) before returning `SCANNED`. An inconsistent `scanned: true` flag cannot override a known incomplete permission read.
 - Regression tests cover the truncated/inconsistent state and confirm that the two-page cap is unchanged.
 
-**Files changed for this correction:** `src/lib/google-drive-audit-core.mjs`, `tests/google-drive-audit-runner.test.mjs`, `ROADMAP.md`, `docs/DEV_LOG.md`.
+**Files changed for this correction:** `src/lib/google-drive-audit-core.mjs`, `src/lib/google-drive-audit-core.d.mts` (keeps the exported helper declaration aligned with its new input field), `tests/google-drive-audit-runner.test.mjs`, `ROADMAP.md`, `docs/DEV_LOG.md`.
 
 **Safety:** No extra provider request or page, no altered permission cap, no extra production audit/throttle consumption, no Drive ACL mutation, no OAuth scope change, no database/schema/migration/Neon operation, no environment change, no Vercel Preview, no merge and no deployment.
 

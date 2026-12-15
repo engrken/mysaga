@@ -36,5 +36,6 @@ export function classifyDriveApiFailure(error: {
 export function getGoogleDriveAuditScanStatus(item: {
   scanned?: boolean;
   metadataRead?: boolean;
+  permissionsRead?: boolean;
   scanAttempted?: boolean;
 } | null | undefined): GoogleDriveAuditScanStatus;
