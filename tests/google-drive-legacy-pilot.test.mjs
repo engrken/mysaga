@@ -24,7 +24,9 @@ test("candidate lookup is tenant scoped, read-only, Drive-API-free, and capped a
   assert.match(route, /activityIsAvailable/);
   assert.match(route, /driveApiRequests: 0/);
   assert.match(route, /selectionToken/);
-  assert.match(route, /createHmac/);
+  assert.match(route, /createCipheriv\("aes-256-gcm"/);
+  assert.match(route, /createDecipheriv\("aes-256-gcm"/);
+  assert.match(route, /cipher\.getAuthTag\(\)/);
   const getHandler = route.slice(route.indexOf("export async function GET"), route.indexOf("export async function POST"));
   assert.doesNotMatch(getHandler, /googleDriveRequest|googleDriveAccessToken/);
 });
