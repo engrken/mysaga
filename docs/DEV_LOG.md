@@ -75,11 +75,11 @@ These are aggregate database references and connection/ledger counts only. No em
 
 ### Implementation delivered
 - Added `src/app/api/tenant-management/google-drive-audit/readiness/route.ts`, an FCU-administrator-only, rate-limited GET endpoint.
-- The endpoint wraps attachment-reference and active-enrollment reads in an explicit PostgreSQL `READ ONLY` transaction. It scopes attachment references and students to `school_fcu`, requires active STUDENT accounts, and counts a Google identity only when the linked identity belongs to FCU and includes a Google subject, verified email, and verification timestamp.
+- The endpoint wraps attachment-reference and active-roster reads in an explicit PostgreSQL `READ ONLY` transaction. It scopes attachment references and roster rows to `school_fcu`. It includes entries whose `studentUserId` is null (no SAGA portal account) as expected recipients and blocks readiness for them. A Google identity counts only for a linked same-school account with a Google subject, verified email, and verification timestamp.
 - Added a pure aggregate helper and type declaration in `src/lib/google-drive-student-access-readiness.mjs` and `.d.mts`. The response contains counts and class labels only; it does not return student names/IDs, email addresses, Google subjects, Drive file IDs, or permission IDs.
 - Added a separate **Check student identity coverage** page control. It calls the database-only GET endpoint and does not rerun the Drive ACL audit or call Google APIs.
 - Reclassified the two `LEGACY_CLASS_ACTIVITY_MATERIAL_URL` folder findings in the detailed report as teacher-shared external folder links requiring owner review. The UI now tells administrators to preserve these links and verify sharing directly with the owner, rather than inferring that the folders are missing SAGA uploads.
-- Extended regression tests for duplicate enrollments, distinct students, same-school identity verification, missing identities, no-enrollment/no-file states, no PII in the response, independent read-only endpoint behavior, and folder disposition messaging.
+- Extended regression tests for duplicate enrollments, distinct students, unlinked roster entries without SAGA accounts, same-school identity verification, missing identities, no-enrollment/no-file states, no PII in the response, independent read-only endpoint behavior, and folder disposition messaging.
 - Added the new endpoint/helper/type files to the explicit ESLint target list in `package.json`.
 
 ### Safety boundaries
@@ -94,7 +94,7 @@ These are aggregate database references and connection/ledger counts only. No em
 - GitHub Actions `validate`, `audit`, and `gitleaks` checks were triggered on the PR branch and were in progress at the time of this entry; no pass is claimed yet. Recheck the latest head before approval.
 - Local `npm ci`, TypeScript, ESLint and production build were not run in this environment. The implementation must pass the repository's Node 24 CI checks before merge.
 - After the code is approved and deployed, use the separate student identity readiness control. Do not rerun the Drive ACL audit solely to refresh identity counts.
-- The next milestone after identity coverage is to provision direct restricted access and verify every intended student plus an unrelated account. Only then may a separately approved per-file `anyone` permission removal be designed. Never bulk-revoke, and never alter inherited permissions.
+- A roster entry with no SAGA account, a missing Google identity, or a non-FCU identity is a readiness blocker; it is not omitted from the denominator. The next milestone after the complete roster has linked identities is to provision direct restricted access and verify every intended student plus an unrelated account. Only then may a separately approved per-file `anyone` permission removal be designed. Never bulk-revoke, and never alter inherited permissions.
 
 ---
 
