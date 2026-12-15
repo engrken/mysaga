@@ -1,7 +1,7 @@
 import "dotenv/config";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../src/generated/prisma/client.ts";
-import { runGoogleDrivePermissionAudit } from "../src/lib/google-drive-audit-core.ts";
+import { runGoogleDrivePermissionAudit } from "../src/lib/google-drive-audit-core.mjs";
 
 function readOption(name, fallback = null) {
   const prefix = name + "=";
