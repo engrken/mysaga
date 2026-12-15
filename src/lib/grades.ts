@@ -47,6 +47,52 @@ export function isNumericGradeSuppressedRemark(remark: string | null | undefined
   return normalized === "INC" || normalized === "DROPPED";
 }
 
+export type ClassAnalyticsEnrollment = {
+  finalPercent: number | null;
+  remarks: string | null;
+};
+
+export type ClassAnalyticsBand = { label: string; count: number };
+
+/**
+ * Build mutually exclusive class-level grade counts from computed course
+ * percentages. Legacy class remarks are normalized before deciding whether
+ * a row is eligible for numeric analytics.
+ */
+export function buildClassAnalyticsSummary<T extends ClassAnalyticsEnrollment>(
+  enrollments: readonly T[],
+  attendanceDanger = 0
+) {
+  const graded = enrollments.filter(enrollment =>
+    enrollment.finalPercent !== null
+    && Number.isFinite(enrollment.finalPercent)
+    && !["INC", "NP", "DROPPED"].includes(normalizeRemark(enrollment.remarks))
+  );
+  const average = graded.length
+    ? graded.reduce((sum, enrollment) => sum + (enrollment.finalPercent ?? 0), 0) / graded.length
+    : null;
+  const bands: ClassAnalyticsBand[] = [
+    { label: "90–100%", count: 0 },
+    { label: "75–89%", count: 0 },
+    { label: "60–74%", count: 0 },
+    { label: "Below 60%", count: 0 }
+  ];
+  for (const enrollment of graded) {
+    const score = enrollment.finalPercent ?? 0;
+    bands[score >= 90 ? 0 : score >= 75 ? 1 : score >= 60 ? 2 : 3].count++;
+  }
+  return {
+    graded,
+    average,
+    passing: graded.filter(enrollment => (enrollment.finalPercent ?? 0) >= 75).length,
+    atRisk: graded.filter(enrollment => (enrollment.finalPercent ?? 0) >= 60 && (enrollment.finalPercent ?? 0) < 75).length,
+    failing: graded.filter(enrollment => (enrollment.finalPercent ?? 0) < 60).length,
+    attendanceDanger: Math.max(0, Math.trunc(attendanceDanger)),
+    leader: [...graded].sort((a, b) => (b.finalPercent ?? 0) - (a.finalPercent ?? 0))[0] || null,
+    bands
+  };
+}
+
 /** Root category weights are course percentage points. Direct children of a
  * root divide that root's score using a 100-point scale. At deeper levels,
  * children are allocated percentage points from their immediate parent's
