@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.53.0-beta.1",
+    "date": "2026-12-15",
+    "kind": "feature",
+    "changes": [
+      "Added a restricted FCU administrator-only Google Drive file-level audit report showing file names, Drive owner accounts, SAGA owner role, sharing principals, roles, link-discovery and inherited-access indicators, and unresolved legacy references.",
+      "The detail response uses an explicit allowlist, omits Drive/permission/SAGA IDs, raw URLs and provider errors, is held only in page memory, and performs no permission changes."
+    ],
+    "deploymentBuildId": null
+  },
+  {
     "version": "0.52.0-beta.1",
     "date": "2026-12-15",
     "kind": "feature",
