@@ -465,11 +465,11 @@ export default function GoogleDriveAuditRunner({ administratorName }: { administ
                     <p className="small text-warning">No active roster entries were found for this class.</p>
                   ) : (
                     <div className="list-group mb-3">
-                      {selectedPilotCandidate.students.map((student) => {
+                      {selectedPilotCandidate.students.map((student, index) => {
                         const token = student.selectionToken;
                         const checked = Boolean(token && pilotSelectedTokens.includes(token));
                         return (
-                          <label key={student.displayName + (student.studentNumber ?? "")} className={`list-group-item d-flex align-items-center gap-3 ${student.eligible ? "" : "text-secondary"}`}>
+                          <label key={token ?? student.displayName + (student.studentNumber ?? "") + index} className={`list-group-item d-flex align-items-center gap-3 ${student.eligible ? "" : "text-secondary"}`}>
                             <input
                               className="form-check-input flex-shrink-0"
                               type="checkbox"
