@@ -1,3 +1,19 @@
+## 2026-12-15 — Cycle 1 operational gate: Drive audit and restricted-access pilot runbook
+
+**Branch:** `security/private-google-drive-acl-20261215`  
+**PR:** [#278](https://github.com/engrken/mysaga/pull/278) — draft, unmerged.  
+**Commit before documentation update:** `150fa98e886f712ecb422d7279015d5a8fef05eb`.
+
+Added [Google Drive Access Audit and Restricted-Access Pilot Runbook](google-drive-access-rollout-runbook.md). It documents the Windows PowerShell execution path for the FCU-only read-only audit, private report handling, a sanitized summary command, audit acceptance/stop conditions, the restricted-access pilot cases, and the separate approval boundary for any legacy permission migration.
+
+The CLI was checked before writing the instructions: it requires `--school-id`, defaults to a 100-file cap (the procedure explicitly uses 100), starts its database inventory in a read-only transaction, uses Drive GET requests only, refreshes access tokens in memory, and emits its JSON report to stdout. Required production runtime environment variables are read locally; no secret values are copied to GitHub or chat.
+
+**Current gate remains unchanged:** the production audit has not been executed; the six file IDs and two unresolved legacy URLs from the earlier FCU preflight are database reference counts, not Drive ACL findings. The production permission ledger remains absent because the migration is unapplied. Do not start the restricted-access pilot or revoke any permission until the read-only audit has been run and reviewed, PR #278 and migration have separately passed approval, and a production release has been explicitly authorized.
+
+No Neon migration/query, Vercel preview/production deployment, Drive permission mutation/revocation, or merge was performed for this documentation update.
+
+---
+
 ## 2026-12-15 — Cycle 1 next gate: Google-first class invitation onboarding (POST-WORK)
 
 **Implementation commit:** `49522dd0d31d4a0c43249ca2a737eef963820415`.  
