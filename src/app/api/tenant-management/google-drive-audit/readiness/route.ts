@@ -130,7 +130,7 @@ export async function GET(request: Request) {
 
     return NextResponse.json({
       generatedAt: new Date().toISOString(),
-      readOnly: true,
+      inventoryTransaction: "READ ONLY",
       source: "FCU class-activity Drive attachment references and active enrollments",
       driveApiRequests: 0,
       noPermissionChanges: true,
