@@ -6,8 +6,8 @@
 
 ### Delivered
 - External link-only attachments now use the explicit **Open shared link** action in the shared document viewer.
-- Students and teachers see that link access is controlled by the external provider and that SAGA cannot verify whether intended recipients are authorized to open the link.
-- Added test cases for Google Drive folder URLs in both canonical and account-indexed forms, lookalike-host rejection, and sanitized activity-instruction anchors with safe new-tab attributes.
+- Students and teachers see that link access is controlled by the external provider and that SAGA cannot verify whether intended recipients are authorized to open the link. A small note also appears above activity instructions containing a supported provider-managed link, including the FCU-style teacher-shared Drive folder reference.
+- Added test cases for Google Drive folder URLs in both canonical and account-indexed forms, lookalike-host rejection, provider-link detection from already-sanitized HTML, and activity-instruction anchors with safe new-tab attributes.
 - Added attachment-path assertions that external references are serialized as provider-managed URLs, not private R2 objects or SAGA-managed Drive uploads.
 - Existing external-link behavior is preserved: no file copy or Google API read is performed for a link-only attachment. SAGA-managed Drive uploads remain a separate verified-file/recipient-permission path.
 
