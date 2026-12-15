@@ -43,7 +43,7 @@ export type RawGoogleDriveAuditReport = {
   };
 };
 
-export type GoogleDriveAuditSummary = Omit<RawGoogleDriveAuditReport, "items" | "unresolvedReferences" | "schoolId"> & {
+export type GoogleDriveAuditSummary = Omit<RawGoogleDriveAuditReport, "items" | "folders" | "unresolvedReferences" | "schoolId"> & {
   school: "Filamer Christian University, Inc.";
   issueCounts: GoogleDriveAuditFindingCount[];
 };
