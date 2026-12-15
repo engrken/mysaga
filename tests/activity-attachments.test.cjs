@@ -158,6 +158,23 @@ test("student activity instructions explain links hosted outside SAGA", () => {
   assert.doesNotMatch(helper, /fetch\(|googleapis|drive\.permissions/);
 });
 
+test("supported PDF and Word attachments retain their in-SAGA preview paths", () => {
+  const viewer = read("src/components/lms/DocumentAttachmentViewer.tsx");
+
+  // PDF preview prefers the Drive embed or SAGA's authorized inline route,
+  // while retaining a browser-tab fallback for mobile/blocked embeds.
+  assert.match(viewer, /const pdfSource = isPdf \? \(drivePreview \|\| internalPreviewUrl \|\| safeUrl\) : ""/);
+  assert.match(viewer, /expanded && isPdf && <>[\s\S]*?src=\{pdfSource\}/);
+  assert.match(viewer, /Open PDF in browser tab/);
+  assert.match(viewer, /target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer"/);
+
+  // Drive-hosted Word documents use the provider preview; SAGA-managed
+  // Word documents keep the authorized inline fetch and local DOCX renderer.
+  assert.match(viewer, /expanded && isDocx && useDrivePreview && <iframe[\s\S]*?src=\{drivePreview\}/);
+  assert.match(viewer, /expanded && isDocx && internalPreviewUrl && <>/);
+  assert.match(viewer, /renderDocxPreview\(await response\.arrayBuffer\(\)\)/);
+});
+
 test("schema migration adds separate student Drive credentials and class-material attachments", () => {
   const schema = read("prisma/schema.prisma");
   const migration = read("prisma/migrations/20261130000200_google_drive_student_and_activity_attachments/migration.sql");
