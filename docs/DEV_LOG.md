@@ -1,3 +1,19 @@
+## 2026-12-15 — PR #284 code-review correction (PRE-WORK)
+
+**Finding:** During final code review, `listAllPermissions()` was confirmed to return `truncated: true` when a next-page token remains after the existing two-page permission cap. The caller recorded `PERMISSION_LIST_TRUNCATED` but still set `permissionsRead = true`, which allowed `scanned = true` and a misleading `SCANNED` status despite an incomplete permission inventory.
+
+**Planned narrow correction**
+1. Preserve the existing two-page cap, page size, shared concurrency, timeout, GET-only behavior and all administrator protections.
+2. Treat a truncated permission list as not fully read; retain the `PERMISSION_LIST_TRUNCATED` issue and set the resource status to `PARTIAL` after successful metadata retrieval.
+3. Make the exported scan-status helper require metadata and a completed permission read before returning `SCANNED`, so inconsistent state cannot be reported as complete.
+4. Add focused regression tests covering truncated permission reads and the strict `SCANNED` invariant.
+5. Update the roadmap and development log to reflect the review correction.
+6. Rerun the applicable GitHub Actions checks on the updated code commit. No local Node 24 workstation is available; the previously approved isolated CI substitute remains in force, but all relevant checks must pass again after code changes.
+
+**Safety:** No larger page limit, recursive scan, extra Drive request, extra throttle consumption, production audit, database query/branch/schema migration, environment mutation, Preview deployment, merge, production deployment, permission change, or file deletion. The next step is to implement this correction on the existing PR branch and keep release gated on fresh CI.
+ 
+---
+
 ## 2026-12-15 — PR #284 verification decision: isolated CI accepted as workstation substitute
 
 **Decision:** The owner approved using the successful isolated GitHub Actions validation as the verification substitute for the unavailable local Node 24 workstation run. This is an explicit exception to the preferred local-checkout procedure for this PR; it does **not** mean local commands were executed.
