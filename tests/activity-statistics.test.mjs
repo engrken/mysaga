@@ -42,8 +42,9 @@ test("question discrimination uses fully graded totals, not partial automatic su
   ];
 
   const stats = buildQuizStatisticsCore("Mixed quiz", questions, attempts, "HIGHEST", 3, (question, row) => {
-    const source = question.type === "ESSAY" ? row.manualGrades : row.answers;
-    return source?.[question.id];
+    if (question.type === "ESSAY") return row.manualGrades?.[question.id];
+    const answer = row.answers?.[question.id];
+    return answer === undefined ? undefined : answer === question.answer ? question.points : 0;
   });
   assert.equal(stats.attempts, 4);
   assert.equal(stats.gradedAttempts, 2);
@@ -92,7 +93,7 @@ test("class summary applies the configured grading method to completed attempts 
 });
 
 test("empty and insufficient discrimination samples return stable empty metrics", () => {
-  const stats = buildQuizStatisticsCore("No attempts", [objectiveQuestion("q1")], [], "HIGHEST", 1, (question, row) => row.answers?.[question.id]);
+  const stats = buildQuizStatisticsCore("No attempts", [objectiveQuestion("q1")], [], "HIGHEST", 1, (question, row) => { const answer = row.answers?.[question.id]; return answer === undefined ? undefined : answer === question.answer ? question.points : 0; });
   assert.equal(stats.attempts, 0);
   assert.equal(stats.gradedAttempts, 0);
   assert.equal(stats.students, 0);
@@ -105,7 +106,7 @@ test("empty and insufficient discrimination samples return stable empty metrics"
 
   const oneGraded = buildQuizStatisticsCore("One student", [objectiveQuestion("q1")], [
     attempt("student-1", { q1: 0 }, 1, {}, at(1))
-  ], "HIGHEST", 1, (question, row) => row.answers?.[question.id]);
+  ], "HIGHEST", 1, (question, row) => { const answer = row.answers?.[question.id]; return answer === undefined ? undefined : answer === question.answer ? question.points : 0; });
   assert.equal(oneGraded.questions[0].discriminationAttempts, 1);
   assert.equal(oneGraded.questions[0].discriminationIndex, null);
 });
