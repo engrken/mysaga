@@ -132,6 +132,49 @@ test("teacher submission viewer displays student external links without exposing
   assert.match(page, /Open shared link/);
 });
 
+test("external class materials clearly identify provider-managed link access", () => {
+  const preview = read("src/components/lms/DocumentAttachmentViewer.tsx");
+  const teacherApi = read("src/app/api/teacher/activities/route.ts");
+  const studentApi = read("src/app/api/student/activities/route.ts");
+
+  assert.match(preview, /file\.storageProvider === "EXTERNAL_LINK"/);
+  assert.match(preview, /"Open shared link"/);
+  assert.match(preview, /The file provider controls access; SAGA cannot verify whether the intended recipients can open it/);
+  assert.match(preview, /target="_blank" rel="noopener noreferrer"/);
+
+  // External references are stored as URLs only; they do not use the SAGA
+  // managed-Drive verification/grant path or the private R2 download route.
+  assert.match(teacherApi, /storageProvider: "EXTERNAL_LINK", fileKey: null, fileUrl: attachment\.url,[\s\S]*?driveFileId: null/);
+  assert.match(studentApi, /file\.storageProvider === "CLOUDFLARE_R2"[\s\S]*?: file\.fileUrl \?\? ""/);
+});
+
+test("student activity instructions explain links hosted outside SAGA", () => {
+  const page = read("src/components/ClassActivities.tsx");
+  const helper = read("src/lib/drive-link.ts");
+  assert.match(page, /containsExternalStorageLink\(active\.instructions\)/);
+  assert.match(page, /containsExternalStorageLink\(legacyPreview\.instructions\)/);
+  assert.match(page, /The provider controls access/);
+  assert.match(helper, /validExternalStorageLink\(href\)/);
+  assert.doesNotMatch(helper, /fetch\(|googleapis|drive\.permissions/);
+});
+
+test("supported PDF and Word attachments retain their in-SAGA preview paths", () => {
+  const viewer = read("src/components/lms/DocumentAttachmentViewer.tsx");
+
+  // PDF preview prefers the Drive embed or SAGA's authorized inline route,
+  // while retaining a browser-tab fallback for mobile/blocked embeds.
+  assert.match(viewer, /const pdfSource = isPdf \? \(drivePreview \|\| internalPreviewUrl \|\| safeUrl\) : ""/);
+  assert.match(viewer, /expanded && isPdf && <>[\s\S]*?src=\{pdfSource\}/);
+  assert.match(viewer, /Open PDF in browser tab/);
+  assert.match(viewer, /target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer"/);
+
+  // Drive-hosted Word documents use the provider preview; SAGA-managed
+  // Word documents keep the authorized inline fetch and local DOCX renderer.
+  assert.match(viewer, /expanded && isDocx && useDrivePreview && <iframe[\s\S]*?src=\{drivePreview\}/);
+  assert.match(viewer, /expanded && isDocx && internalPreviewUrl && <>/);
+  assert.match(viewer, /renderDocxPreview\(await response\.arrayBuffer\(\)\)/);
+});
+
 test("schema migration adds separate student Drive credentials and class-material attachments", () => {
   const schema = read("prisma/schema.prisma");
   const migration = read("prisma/migrations/20261130000200_google_drive_student_and_activity_attachments/migration.sql");

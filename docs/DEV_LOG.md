@@ -1,3 +1,37 @@
+## 2026-12-15 — Cycle 3 Phase 1a: External attachment and shared-folder link clarity (IN REVIEW)
+
+**Branch:** `fix/cycle3-external-link-preview-clarity-20261215`.  
+**Base:** production `main` commit `68e83f3ceacdf097458f2175a289c406ee1595d1`.  
+**Scope:** LMS attachment viewer, link validation/sanitization regression tests and roadmap tracking.
+
+### Delivered
+- External link-only attachments now use the explicit **Open shared link** action in the shared document viewer.
+- Students and teachers see that link access is controlled by the external provider and that SAGA cannot verify whether intended recipients are authorized to open the link. A small note also appears above activity instructions containing a supported provider-managed link, including the FCU-style teacher-shared Drive folder reference.
+- Added test cases for Google Drive folder URLs in both canonical and account-indexed forms, lookalike-host rejection, provider-link detection from already-sanitized HTML, and activity-instruction anchors with safe new-tab attributes.
+- Added attachment-path assertions that external references are serialized as provider-managed URLs, not private R2 objects or SAGA-managed Drive uploads.
+- Existing external-link behavior is preserved: no file copy or Google API read is performed for a link-only attachment. SAGA-managed Drive uploads remain a separate verified-file/recipient-permission path.
+- Extracted `getGoogleDrivePreviewUrl` as a pure helper and added executable URL tests. Drive file/Docs URLs resolve to the Google preview endpoint; folder URLs and unrelated/unsafe hosts return no file-preview URL. The shared viewer retains in-SAGA PDF preview plus browser-tab fallback and both Drive-hosted and SAGA-rendered DOCX preview paths.
+
+### Verification and release boundary
+- The new tests are already included in the repository's regular `test` and production `build` scripts through `test:activity-attachments`.
+- GitHub Actions validation passed on application-code head `a676c6d1758d3dc89a2e52e50089c02ccd3589d3` using Node 24: [Learning Workspace regression](https://github.com/engrken/mysaga/actions/runs/49568380736), [Google Chat integration validation](https://github.com/engrken/mysaga/actions/runs/49568380715), [Dependency security](https://github.com/engrken/mysaga/actions/runs/49568380708), and [Secret scan](https://github.com/engrken/mysaga/actions/runs/49568380735) all succeeded. The separate class-messenger workflow was skipped by its path filter because this PR changes no messenger files. No local build result is claimed.
+- The preview-preservation follow-up was validated on code/test head `c698a570a4323d97a656267173343041c7e91e9`: [Learning Workspace regression](https://github.com/engrken/mysaga/actions/runs/49570774771), [Google Chat integration validation](https://github.com/engrken/mysaga/actions/runs/49570774689), [Dependency security](https://github.com/engrken/mysaga/actions/runs/49570774821), and [Secret scan](https://github.com/engrken/mysaga/actions/runs/49570774870) all completed successfully. The separate class-messenger workflow was skipped by its path filter. The subsequent roadmap and development-log updates are documentation-only; no local build result is claimed.
+- This work is a UI clarity and regression-coverage change, not proof that an external provider granted access. The original teacher-shared folders remain owner-managed; no folder enumeration or permission mutation occurred.
+- No Drive API request, OAuth scope change, Drive ACL action, Neon query/write, schema migration, branch operation, Vercel Preview or Production deployment occurred.
+- Actual teacher/student acceptance (including opening with an intended student and denying an unrelated account) remains deferred until classes resume after 3 January 2027.
+
+
+### Deployment verification
+- Vercel reported no deployment records for the feature branch. The production deployment remains `dpl_6cVYG38J2Tx9t7Mkq53oxa9NwxQA` (`READY`) from `main` commit `68e83f3ceacdf097458f2175a289c406ee1595d1`, with `my.sagaportal.online`, `sagaportal.online` and `mysaga.vercel.app` aliases intact.
+- PR #292 remains draft/open/unmerged; no production deployment or Preview deployment was created.
+
+### Subsequent production status correction
+- PR #289 was later merged and released to `main` at `68e83f3ceacdf097458f2175a289c406ee1595d1`; Vercel deployment `dpl_6cVYG38J2Tx9t7Mkq53oxa9NwxQA` is `READY`. The live aliases remain `my.sagaportal.online`, `sagaportal.online` and `mysaga.vercel.app`.
+- PR #290 was closed without merging and superseded by the newer PR #291. PR #291 and #292 are both draft/unmerged at this checkpoint.
+- Vercel returned zero deployments for the PR #292 feature branch. Production remains unchanged.
+
+---
+
 ## 2026-12-15 — Cycle 1 Phase 6b: Unlinked student Google identity reminder (DEVELOPMENT ONLY)
 
 **PR:** [#289 — Student Google identity self-link and reminder](https://github.com/engrken/mysaga/pull/289) — open, unmerged; extended existing identity-link work.
