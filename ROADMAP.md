@@ -62,7 +62,7 @@ The codebase already contains a substantial academic portal. The roadmap should 
 | #293 — Scheduled class-material availability gate | Open draft; source/test CI passed | Student feed attachments and SAGA-managed Drive grant queries honor `availableAt`; account-level acceptance remains deferred. |
 | #294 — Assignment submission close-race protection | Open draft; source/test CI passed | Final submission transaction rechecks live assignment, enrollment and class grade state under the shared lock. |
 | #295 — Pending-review gate for grade finalization | Open draft; source/test CI passed | Grade finalization now waits for all non-practice assignment and quiz reviews; legacy quiz submit shares the class lock. |
-| #296 — Grade notification preference switch | Open draft; implementation/test added, final-head CI pending | Teacher can choose automatic email or manual recipient selection when verifying official grades. |
+| #296 — Grade notification preference switch | Open draft; all five CI workflows passed on implementation/docs head | Teacher can choose automatic email or manual recipient selection when verifying official grades. |
 | #267 — Tiptap dependency alignment | Closed without merging | Do not treat as an open release blocker. Recheck current package/lockfile alignment only if dependency drift or a reproducible issue is observed. |
 | #224 — Live Quiz engine | Open draft; unmerged | Keep disabled and out of the routine release path. Apply the explicit production-readiness gate in Cycle 6. |
 | #160 — Cognix database health reporting | Open draft; unmerged | Keep parked; it is opt-in and does not replace SAGA-native operational monitoring. |
@@ -264,7 +264,8 @@ Make Google the preferred identity and onboarding path for students joining clas
 - Add regression assertions for native switch semantics, its accessible label/state, and the manual-defer wording. The existing route behavior continues to honor `sendEmailNotifications: false` without cancelling verification or deleting pending outbox rows.
 - PR #296 is stacked after PR #295. Release order remains #293 → #294 → #295 → #296; rebase/retarget dependent branches and rerun final-head CI after each predecessor lands.
 - No email was sent during development. No schema/migration, Neon, Drive ACL/OAuth, SMTP configuration, Vercel Preview or Production operation is included. Teacher/student acceptance remains deferred until classes resume after 3 January 2027.
-- Final documentation-inclusive PR-head CI verification is pending.
+- All five GitHub Actions workflows passed on implementation/documentation head `fa499721946b3bcfd088a297317df1df2ff27e27`: [Dependency security](https://github.com/engrken/mysaga/actions/runs/49587365035), [SAGA class messenger validation](https://github.com/engrken/mysaga/actions/runs/49587365116), [Google Chat integration validation](https://github.com/engrken/mysaga/actions/runs/49587365146), [Learning Workspace regression](https://github.com/engrken/mysaga/actions/runs/49587365147), and [Secret scan](https://github.com/engrken/mysaga/actions/runs/49587365126).
+- Learning Workspace and Google Chat validation completed Prisma/schema checks, relevant regression tests, TypeScript, and application build steps; the full Google Chat workflow also completed the full application test/build suite. The follow-up documentation-only status commit is subject to another final-head CI pass before merge.
 
 **Exit criteria**
 - Acceptance tests pass with teacher and student test accounts in separate school tenants.
