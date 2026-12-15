@@ -64,7 +64,7 @@ The codebase already contains a substantial academic portal. The roadmap should 
 | #295 — Pending-review gate for grade finalization | Open draft; source/test CI passed | Grade finalization now waits for all non-practice assignment and quiz reviews; legacy quiz submit shares the class lock. |
 | #296 — Grade notification preference switch | Open draft; all five CI workflows passed on final head `c99ecc6` | Teacher can choose automatic email or manual recipient selection when verifying official grades. |
 | #297 — Quiz analytics manual-grading reconciliation | Open draft; all five CI workflows passed on implementation/test head `a74c7a7` | Discrimination metrics now pair item responses only with fully graded quiz totals; pending manual-review subtotals are excluded. |
-| #298 — Class analytics status and attendance reconciliation | Open draft; implementation/regressions added, final-head CI pending | Normalize legacy non-numeric class remarks in analytics, reconcile grade-band totals, and use the same 20% attendance high-risk threshold throughout. |
+| #298 — Class analytics status and attendance reconciliation | Open draft; all five CI workflows passed on implementation/test head `3ee6f8f` | Normalize legacy non-numeric class remarks in analytics, reconcile grade-band totals, and use the same 20% attendance high-risk threshold throughout. |
 | #267 — Tiptap dependency alignment | Closed without merging | Do not treat as an open release blocker. Recheck current package/lockfile alignment only if dependency drift or a reproducible issue is observed. |
 | #224 — Live Quiz engine | Open draft; unmerged | Keep disabled and out of the routine release path. Apply the explicit production-readiness gate in Cycle 6. |
 | #160 — Cognix database health reporting | Open draft; unmerged | Keep parked; it is opt-in and does not replace SAGA-native operational monitoring. |
@@ -292,7 +292,9 @@ Make Google the preferred identity and onboarding path for students joining clas
 - Keep the existing thresholds and grade formulas unchanged apart from enforcing the already documented 20% inclusive high-risk boundary. Do not alter enrollment, scores, remarks, attendance records, or official grade exports.
 - PR #298 is stacked after PR #297, which carries PRs #293–#296. Release order is #293 → #294 → #295 → #296 → #297 → #298; retarget/reconcile downstream branches and rerun final-head CI after each predecessor lands.
 - No schema/migration, Neon, Drive ACL/OAuth, external provider, email, Vercel Preview or Production operation is included. Teacher/student account-level acceptance remains deferred until classes resume after 3 January 2027.
-- Final documentation-inclusive PR-head CI verification is pending.
+- All five GitHub Actions workflows passed on implementation/test head `3ee6f8ff804e9edea8852695842215fc4e63f29f`: [Learning Workspace regression](https://github.com/engrken/mysaga/actions/runs/49678685702), [Google Chat integration validation](https://github.com/engrken/mysaga/actions/runs/49678685695), [SAGA class messenger validation](https://github.com/engrken/mysaga/actions/runs/49678685720), [Secret scan](https://github.com/engrken/mysaga/actions/runs/49678685692), and [Dependency security](https://github.com/engrken/mysaga/actions/runs/49678685690).
+- Learning Workspace passed the updated grade regression suite, full test suite, TypeScript, lint and Next.js production compilation. Google Chat passed the full application build/test suite. The class-messenger workflow passed its regression, TypeScript and lint checks. The documentation update below is a separate commit and must also pass final-head CI before merge.
+- No local build/test execution is claimed.
 
 **Exit criteria**
 - Acceptance tests pass with teacher and student test accounts in separate school tenants.
