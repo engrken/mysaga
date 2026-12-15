@@ -1,3 +1,35 @@
+## 2026-12-16 — Cycle 3 Phase 1f: Quiz analytics manual-grading reconciliation (IN REVIEW)
+
+**PR:** #297 — quiz analytics manual-grading reconciliation (draft; stacked after PR #296).  
+**Branch:** `fix/cycle3-quiz-analytics-manual-grading-20261216`.  
+**Base:** PR #296 final head `c99ecc68baa13ae8b06dd3686e3795047a4f0c17`, carrying PRs #293–#296; Production `main` baseline `68e83f3ceacdf097458f2175a289c406ee1595d1`.  
+**Scope:** Quiz item-analysis calculation, teacher statistics display, and dedicated unit/regression coverage.
+
+### Audit finding
+- The teacher statistics API loads submitted `QuizAttempt` rows and passes question answers, `points`, `manualGrades` and `gradedAt` into `buildQuizStatistics`.
+- A mixed quiz with an essay/short-answer item can have an automatic-only score subtotal while the attempt is still pending manual grading (`gradedAt = null`). The completed total is not known yet.
+- The existing discrimination coefficient paired every submitted response with `attempt.points ?? 0`, so a pending manual-review attempt was incorrectly treated as a fully graded zero/subtotal in the item-total correlation.
+
+### Delivered in this branch
+- Keep every submitted objective response in that item's facility index, standard deviation and response count.
+- Restrict the discrimination coefficient's paired item/total sample to attempts where `gradedAt` is present and `points` is non-null. Compute the paired item mean, total mean, covariance and both variances from exactly that completed sample.
+- Return `discriminationAttempts` for each question and expose the number of fully graded attempts used for the coefficient in the teacher's **Question analysis** panel.
+- Add `tests/activity-statistics.test.mjs` covering mixed auto/manual quizzes, partial automatic subtotals, completed item-total correlation, grading methods across retakes, score distribution totals, and empty/insufficient sample behavior.
+- Wire the new test into `test:activities` and the ESLint file set.
+
+### Compatibility and release boundaries
+- Per-student class averages and configured FIRST/LAST/AVERAGE/HIGHEST behavior remain unchanged and continue using fully graded attempts only.
+- Quiz answers, scoring, gradebook synchronization, submission and manual-review flows are unchanged. No official grade calculations or export formats are changed.
+- No schema/migration, Neon branch/data, Drive ACL/OAuth, external provider, email, Vercel environment or Production operation.
+- PR #297 is stacked after PR #296. Release order is #293 → #294 → #295 → #296 → #297; teacher/student account acceptance remains deferred until classes resume after 3 January 2027.
+
+### Verification status
+- Added dedicated unit coverage and wired it into the existing activity validation script and lint set.
+- Final documentation-inclusive PR-head GitHub Actions verification is pending; no local build/test execution is claimed.
+- No Vercel Preview or Production deployment was performed.
+
+---
+
 ## 2026-12-16 — Cycle 3 Phase 1e: Teacher-controlled grade-verification email switch (IN REVIEW)
 
 **PR:** #296 — grade notification preference switch (draft; stacked after PR #295).  
