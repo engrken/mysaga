@@ -315,7 +315,7 @@ This phase intentionally does not promise that all existing Drive files are priv
 **Branch:** `security/private-google-drive-acl-20261215`  
 **PR:** [#278](https://github.com/engrken/mysaga/pull/278) — draft, unmerged  
 **Audit CLI:** `scripts/audit-google-drive-permissions.mjs`  
-**Validation status:** pending GitHub Actions on the new audit-tool head
+**Validation status:** all five GitHub Actions workflows passed on code commit `a13e371ce278581c5e105e4342255d363d199d74`
 
 ### Audit design
 
@@ -333,7 +333,7 @@ Existing SAGA Drive connections use `drive.file`. Google may refuse metadata or 
 
 ### Operational status
 
-- Audit script and static guard tests: added to the feature branch; CI pending on the latest PR head.
+- The audit has **not** been executed against production or Neon. No live Drive permission data has been retrieved.
 - The audit has **not** been executed against production or Neon. No live Drive permission data has been retrieved.
 - No permission has been created, updated or deleted; OAuth token refreshes are not persisted.
 - Neon: untouched; the feature migration is unapplied.
