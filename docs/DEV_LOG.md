@@ -1,9 +1,9 @@
 ## 2026-12-15 — PR #285 restricted Google Drive access foundation (POST-WORK)
 
-**PR:** [#285 — Replace public Drive links with managed recipient access](https://github.com/engrken/mysaga/pull/285) — open, draft, unmerged.  
+**PR:** [#285 — Replace public Drive links with managed recipient access](https://github.com/engrken/mysaga/pull/285) — open, ready for review, unmerged.  
 **Branch:** `security/private-drive-access-mainline-20261215`  
 **Base:** `main` at `ca6c43a9284bb917b97ef6fc6dd22a90034447e5`  
-**Validated application-code head:** `7d3ad6644af75a8fa15a2143c071bb5e66b9b45a`  
+**Validated application-code head:** `ad090688f0a2e8b55efe1ebc2111c39cb10fe0a9`  
 **Release candidate:** `0.55.0-beta.1`  
 **Scope:** Cycle 1 / P0 — prevent public Google Drive sharing for new SAGA-managed class materials and student submissions.
 
@@ -19,7 +19,7 @@
 - Updated Privacy Notice, Terms, Drive/LMS upload guidance, reviewer guidance, rollout instructions and regression tests. Kept large-file uploads in the connected My Drive root; no SAGA folder creation or folder enumeration was introduced.
 
 ### Main files and release metadata
-- Prisma: `prisma/schema.prisma`; additive, unapplied migration `prisma/migrations/20261215000000_private_google_drive_access/migration.sql`.
+- Prisma: `prisma/schema.prisma`; additive migration `prisma/migrations/20261215000000_private_google_drive_access/migration.sql` applied to production Neon `main` on 2026-12-15 at 08:27:38 UTC. All 22 SQL statements completed; the matching checksum and `applied_steps_count=22` are recorded in `_prisma_migrations`.
 - Authorization and permissions: `src/lib/google-auth.ts`, `src/lib/google-drive.ts`, `src/lib/google-drive-student.ts`, new `src/lib/google-drive-permissions.ts`, new `src/lib/google-drive-permission-lifecycle.ts`.
 - Routes: Google sign-in/class invitation callbacks; teacher activity and LMS activity publishing; student submission upload/finalization; subject/roster lifecycle and Drive reconnect cleanup.
 - Regression coverage: `tests/google-drive-review.test.cjs` (including batched roster provisioning regression), `tests/google-drive-audit.test.cjs`, `tests/activity-attachments.test.cjs`, `tests/google-sign-in.test.mjs`, `tests/student-class-invite-login.test.cjs`.
@@ -27,19 +27,19 @@
 - Version synchronized across `package.json`, `package-lock.json` and `src/data/releases.json`: `0.55.0-beta.1`. Footer build ID continues to use the normal Vercel Git SHA prefix.
 
 ### Validation — all passed on the exact application-code head
-- [Learning Workspace regression, type-check, lint and Next.js production compilation](https://github.com/engrken/mysaga/actions/runs/49493841870) — success.
-- [Google Chat integration, Drive/OAuth contracts and full application build/test suite](https://github.com/engrken/mysaga/actions/runs/49493841895) — success.
-- [SAGA class messenger validation](https://github.com/engrken/mysaga/actions/runs/49493841878) — success.
-- [Dependency security](https://github.com/engrken/mysaga/actions/runs/49493841880) — success.
-- [Secret scan](https://github.com/engrken/mysaga/actions/runs/49493841879) — success.
+- [Learning Workspace regression, type-check, lint and Next.js production compilation](https://github.com/engrken/mysaga/actions/runs/49495150455) — success.
+- [Google Chat integration, Drive/OAuth contracts and full application build/test suite](https://github.com/engrken/mysaga/actions/runs/49495150469) — success.
+- [SAGA class messenger validation](https://github.com/engrken/mysaga/actions/runs/49495150456) — success.
+- [Dependency security](https://github.com/engrken/mysaga/actions/runs/49495150579) — success.
+- [Secret scan](https://github.com/engrken/mysaga/actions/runs/49495150581) — success.
 - CI ran with Node `24.22.3`, matching the repository's Node `24.x` engine. The environment did not have a local checkout or Node 24, so local type-check/lint/build were not run; isolated GitHub Actions were used as the verification substitute. Database-backed CI used ephemeral PostgreSQL service containers, not Neon.
 
 ### Production and migration boundary
-- No PR merge, Vercel Preview or production deployment was initiated. The feature branch is not eligible for Vercel deployment under the current main-only deployment configuration.
-- Neon was not queried for this implementation, branched, migrated, seeded or written. The additive migration remains unapplied.
+- PR #285 is ready for review and remains unmerged. No Vercel Preview or production deployment has been initiated. The feature branch is not eligible for Vercel deployment under the current main-only deployment configuration.
+- The additive migration was tested on a temporary Neon copy of production, applied to production Neon `main`, and its temporary branch was deleted. Production `_prisma_migrations` records checksum `2b4d3349b480ac4db7d49dd5ea20be5ee301b6ed463edb5e6e606eb6b5ddf282`, finished at `2026-12-15T08:27:38.835Z`, with 22 applied statements. The two new tables are empty; the migration did not alter existing user, grade, enrollment or submission rows. The project currently has two branches: production `main` and the existing pre-parent-budget backup.
 - No production Google Drive ACL was enumerated, created, updated or deleted. OAuth scopes and production environment variables were not changed.
 - Historical public, inherited, shared-drive and externally-managed permissions remain untouched. The earlier six known file references and two unresolved legacy URLs are not verified live ACL findings. They require the bounded read-only audit and manual resolution before any separately approved per-file migration.
-- Rollout gates remain: review/approve PR #285; authorize the single mainline production release and additive migration; run the protected read-only FCU audit; pilot one teacher, one class, at least two enrolled students and one unrelated Google account; verify intended and denied access; stress-test concurrent grant/revoke; provide an operator retry/status path; only then plan individually verified legacy ACL remediation. Do not bulk-revoke.
+- Remaining rollout gates: merge PR #285; allow the single automatic main-branch production deployment; verify the deployed commit, health and runtime errors; then run the protected read-only FCU audit and pilot one teacher, one class, at least two enrolled students and one unrelated Google account. Verify intended and denied access, stress-test concurrent grant/revoke and provide an operator retry/status path before considering individually verified legacy ACL remediation. Do not bulk-revoke.
 
 ---
 
