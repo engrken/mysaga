@@ -59,7 +59,7 @@ export function serializeGoogleDriveAuditDetails(report: RawGoogleDriveAuditRepo
     return {
       name: metadata?.name || firstReferenceName || "Unnamed Drive file",
       mimeType: metadata?.mimeType || null,
-      storageLocation: metadata?.driveId ? "Shared drive" : "Owner's Drive",
+      storageLocation: metadata ? (metadata.driveId ? "Shared drive" : "Owner's Drive") : "Unavailable",
       shared: Boolean(metadata?.shared),
       scanStatus: item.scanned ? "SCANNED" : "NOT_SCANNED",
       owner: {
