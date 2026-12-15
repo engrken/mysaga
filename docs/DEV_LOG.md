@@ -24,7 +24,9 @@
 
 ### Verification status
 - Added a focused regression test to `tests/grade-verification-email.test.cjs`.
-- Final documentation-inclusive PR-head GitHub Actions verification is pending; no local build/test execution is claimed.
+- All five GitHub Actions workflows passed on implementation/documentation head `fa499721946b3bcfd088a297317df1df2ff27e27`: [Dependency security](https://github.com/engrken/mysaga/actions/runs/49587365035), [SAGA class messenger validation](https://github.com/engrken/mysaga/actions/runs/49587365116), [Google Chat integration validation](https://github.com/engrken/mysaga/actions/runs/49587365146), [Learning Workspace regression](https://github.com/engrken/mysaga/actions/runs/49587365147), and [Secret scan](https://github.com/engrken/mysaga/actions/runs/49587365126).
+- The Google Chat workflow completed the full application build/test suite. Learning Workspace completed the relevant regressions, TypeScript, lint and Next.js production compilation. No local build/test execution is claimed.
+- This evidence update changes documentation only; rerun all applicable workflows on the new final PR head before merge.
 - No Vercel Preview or Production deployment was performed.
 
 ---
