@@ -94,10 +94,14 @@ export function DocumentAttachmentViewer({ file, compact = false }: {
           </button>}
           {downloadHref
             ? <a className="btn btn-sm btn-outline-secondary" href={downloadHref}
-                target="_blank" rel="noopener noreferrer">{isInternalAttachmentUrl(file.url) ? "Download" : "Open file"} ↗</a>
+                target="_blank" rel="noopener noreferrer">{isInternalAttachmentUrl(file.url) ? "Download" : file.storageProvider === "EXTERNAL_LINK" ? "Open shared link" : "Open file"} ↗</a>
             : <span className="small text-secondary align-self-center">Save the lesson to activate this file.</span>}
         </div>
       </div>
+      {file.storageProvider === "EXTERNAL_LINK" &&
+        <small className="text-secondary">
+          This link opens outside SAGA. The file provider controls access; SAGA cannot verify whether the intended recipients can open it. Ask the file owner to grant access if you see a permission error.
+        </small>}
       {expanded && isPdf && <>
         <iframe className="w-100 border rounded"
           title={"PDF preview: " + file.name} src={pdfSource}
