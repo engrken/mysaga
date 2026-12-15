@@ -35,9 +35,10 @@ Vercel built the main commit successfully and marked the deployment READY. The d
 
 ## 2026-12-15 — Cycle 2 Phase 1: Activity badge request-budget optimization (POST-WORK; REPLACEMENT BRANCH)
 
+**PR:** [#291 — Activity badge authorization and refresh overhead](https://github.com/engrken/mysaga/pull/291) — open draft, unmerged.
 **Branch:** `performance/cycle2-activity-badges-post-release-20261215`.
 **Base:** Deployed production main `68e83f3ceacdf097458f2175a289c406ee1595d1`.
-**Supersedes:** The earlier draft PR #290 branch was based on `ebc2b9d` and is being replaced so Cycle 2 includes the just-released Portal identity reminder without losing either change.
+**Supersedes:** The earlier draft PR #290 branch was based on `ebc2b9d`; PR #291 carries the same implementation onto the post-PR #289 mainline.
 
 ### Delivered
 
