@@ -37,7 +37,7 @@ test("the shared audit core performs read-only inventory and GET-only Drive perm
   assert.match(core, /method: "GET"/);
   assert.match(core, /files\/.*\/permissions/);
   assert.match(core, /permissionDetails\(inherited,inheritedFrom,permissionType,role\)/);
-  assert.match(core, /size,md5Checksum/);
+  assert.match(core, /size,md5Checksum,sha256Checksum/);
   assert.match(core, /urlDiagnosis: diagnoseDriveFileReference/);
   assert.match(core, /const API_CONCURRENCY = 2/);
   assert.match(core, /const MAX_PERMISSION_PAGES = 2/);
@@ -165,6 +165,7 @@ test("detail allowlist exposes per-entry inheritance and checksum match counts, 
   assert.match(details, /permissionDetails: \(permission\.permissionDetails \|\| \[\]\)\.map/);
   assert.match(details, /inheritanceSourcePresent: Boolean\(detail\.inheritedFrom\)/);
   assert.match(details, /MATCHED_IN_SCANNED_SET/);
+  assert.match(details, /DRIVE_SHA256_AND_SIZE/);
   assert.match(details, /DRIVE_MD5_AND_SIZE/);
   assert.match(details, /containsRawChecksums: false/);
   assert.doesNotMatch(details, /md5Checksum:/);
