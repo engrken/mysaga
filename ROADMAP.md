@@ -62,6 +62,7 @@ The codebase already contains a substantial academic portal. The roadmap should 
 | #293 — Scheduled class-material availability gate | Open draft; source/test CI passed | Student feed attachments and SAGA-managed Drive grant queries honor `availableAt`; account-level acceptance remains deferred. |
 | #294 — Assignment submission close-race protection | Open draft; source/test CI passed | Final submission transaction rechecks live assignment, enrollment and class grade state under the shared lock. |
 | #295 — Pending-review gate for grade finalization | Open draft; source/test CI passed | Grade finalization now waits for all non-practice assignment and quiz reviews; legacy quiz submit shares the class lock. |
+| #296 — Grade notification preference switch | Open draft; implementation/test added, final-head CI pending | Teacher can choose automatic email or manual recipient selection when verifying official grades. |
 | #267 — Tiptap dependency alignment | Closed without merging | Do not treat as an open release blocker. Recheck current package/lockfile alignment only if dependency drift or a reproducible issue is observed. |
 | #224 — Live Quiz engine | Open draft; unmerged | Keep disabled and out of the routine release path. Apply the explicit production-readiness gate in Cycle 6. |
 | #160 — Cognix database health reporting | Open draft; unmerged | Keep parked; it is opt-in and does not replace SAGA-native operational monitoring. |
@@ -253,6 +254,17 @@ Make Google the preferred identity and onboarding path for students joining clas
 - All four applicable GitHub Actions passed on source/test head `dbee1f3868ab4eac1b252aae5bfd1a28ccc97e49`: [Learning Workspace regression](https://github.com/engrken/mysaga/actions/runs/49584110291), [Google Chat integration validation](https://github.com/engrken/mysaga/actions/runs/49584110533), [Dependency security](https://github.com/engrken/mysaga/actions/runs/49584110385), and [Secret scan](https://github.com/engrken/mysaga/actions/runs/49584110288).
 - No change to grade formulas, grade-band conversion, rubric scoring, exports or notification rules. No schema/migration, Neon operation, Drive ACL/OAuth, external provider, or Production deployment is included.
 - PR #295 is stacked after PR #294 (which itself carries PR #293). Merge #293, then #294, then review/merge #295 against the updated `main`; rerun final-head CI after any retargeting or conflict resolution.
+
+**Implementation checkpoint — Phase 1e: teacher-controlled grade-verification email switch (16 December 2026; stacked review branch)**
+
+- Replace the plain checkbox with an accessible Bootstrap on/off switch in the `SUBMITTED` grade-record state, immediately before the teacher's **Verified to Registrar** action.
+- The enabled state sends the existing verification notice to all eligible students only after the teacher successfully confirms Registrar submission. The disabled state still completes grade verification but defers delivery; the teacher can later select recipients through the existing **Send student notices** control.
+- Keep the distinction between submitting the class grade record and confirming Registrar verification. The earlier `Submit grades to students` action does not send the verification email; this avoids notifying students before the verification event described by the email.
+- Preserve the existing per-student outbox, recipient eligibility checks, idempotent delivery claims, sent-notice deduplication, retries and manual selection. No notification helper, SMTP behavior, email content, schema, or migration change is needed.
+- Add regression assertions for native switch semantics, its accessible label/state, and the manual-defer wording. The existing route behavior continues to honor `sendEmailNotifications: false` without cancelling verification or deleting pending outbox rows.
+- PR #296 is stacked after PR #295. Release order remains #293 → #294 → #295 → #296; rebase/retarget dependent branches and rerun final-head CI after each predecessor lands.
+- No email was sent during development. No schema/migration, Neon, Drive ACL/OAuth, SMTP configuration, Vercel Preview or Production operation is included. Teacher/student acceptance remains deferred until classes resume after 3 January 2027.
+- Final documentation-inclusive PR-head CI verification is pending.
 
 **Exit criteria**
 - Acceptance tests pass with teacher and student test accounts in separate school tenants.
