@@ -1,3 +1,22 @@
+## 2026-12-15 — PR #284 permission-list truncation correction (POST-WORK)
+
+**Branch:** `fix/fcu-drive-audit-status-20261215`  
+**Review finding:** A permission list that returned a continuation token after the existing two-page cap was correctly flagged `PERMISSION_LIST_TRUNCATED`, but was incorrectly marked as fully read. That could make the overall resource status `SCANNED` even though some ACL entries remained uninspected.
+
+**Correction implemented**
+- `permissionsRead` is now true only when the permission list did not return a continuation token at the configured cap.
+- The resource remains `PARTIAL` when metadata succeeds but the bounded permission list is truncated; the existing `PERMISSION_LIST_TRUNCATED` issue remains visible.
+- `getGoogleDriveAuditScanStatus()` now requires all three completion flags (`scanned`, `metadataRead`, and `permissionsRead`) before returning `SCANNED`. An inconsistent `scanned: true` flag cannot override a known incomplete permission read.
+- Regression tests cover the truncated/inconsistent state and confirm that the two-page cap is unchanged.
+
+**Files changed for this correction:** `src/lib/google-drive-audit-core.mjs`, `tests/google-drive-audit-runner.test.mjs`, `ROADMAP.md`, `docs/DEV_LOG.md`.
+
+**Safety:** No extra provider request or page, no altered permission cap, no extra production audit/throttle consumption, no Drive ACL mutation, no OAuth scope change, no database/schema/migration/Neon operation, no environment change, no Vercel Preview, no merge and no deployment.
+
+**Validation:** Fresh GitHub Actions validation is required on the updated implementation commit. The owner-approved isolated CI substitute remains in effect; the current assistant container cannot run the required Node 24 local checks. Do not treat earlier CI passes as validating this new code change.
+
+---
+
 ## 2026-12-15 — PR #284 code-review correction (PRE-WORK)
 
 **Finding:** During final code review, `listAllPermissions()` was confirmed to return `truncated: true` when a next-page token remains after the existing two-page permission cap. The caller recorded `PERMISSION_LIST_TRUNCATED` but still set `permissionsRead = true`, which allowed `scanned = true` and a misleading `SCANNED` status despite an incomplete permission inventory.

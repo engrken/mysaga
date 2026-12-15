@@ -191,7 +191,11 @@ export function classifyDriveApiFailure(error) {
 }
 
 export function getGoogleDriveAuditScanStatus(item) {
-  if (item?.scanned === true) return "SCANNED";
+  if (
+    item?.scanned === true &&
+    item?.metadataRead === true &&
+    item?.permissionsRead === true
+  ) return "SCANNED";
   if (item?.metadataRead === true) return "PARTIAL";
   if (item?.scanAttempted === true) return "FAILED";
   return "NOT_ATTEMPTED";
@@ -834,7 +838,7 @@ async function auditOneFile(item, connectionMaps) {
     )) {
       pushUniqueIssue(item, "UNTRACKED_DIRECT_USER_PERMISSION");
     }
-    item.permissionsRead = true;
+    item.permissionsRead = permissionResult.truncated !== true;
   } catch (error) {
     pushUniqueIssue(item, "DRIVE_RESOURCE_PERMISSION_LIST_READ_FAILED");
     item.readFailureCategory = classifyDriveApiFailure(error);

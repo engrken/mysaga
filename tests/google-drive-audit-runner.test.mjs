@@ -254,8 +254,18 @@ test("Drive API errors are reduced to safe diagnostic categories", () => {
 });
 
 test("audit scan states distinguish success, partial access, attempted failure and skipped resources", () => {
-  assert.equal(getGoogleDriveAuditScanStatus({ scanned: true, metadataRead: true, scanAttempted: true }), "SCANNED");
-  assert.equal(getGoogleDriveAuditScanStatus({ scanned: false, metadataRead: true, scanAttempted: true }), "PARTIAL");
+  assert.equal(
+    getGoogleDriveAuditScanStatus({ scanned: true, metadataRead: true, permissionsRead: true, scanAttempted: true }),
+    "SCANNED"
+  );
+  assert.equal(
+    getGoogleDriveAuditScanStatus({ scanned: true, metadataRead: true, permissionsRead: false, scanAttempted: true }),
+    "PARTIAL"
+  );
+  assert.equal(
+    getGoogleDriveAuditScanStatus({ scanned: false, metadataRead: true, permissionsRead: false, scanAttempted: true }),
+    "PARTIAL"
+  );
   assert.equal(getGoogleDriveAuditScanStatus({ scanned: false, metadataRead: false, scanAttempted: true }), "FAILED");
   assert.equal(getGoogleDriveAuditScanStatus({ scanned: false, metadataRead: false, scanAttempted: false }), "NOT_ATTEMPTED");
   assert.equal(getGoogleDriveAuditScanStatus({}), "NOT_ATTEMPTED");
@@ -265,6 +275,7 @@ test("audit scan states distinguish success, partial access, attempted failure a
   assert.match(core, /partiallyScannedDriveFolderIds/);
   assert.match(core, /countAttempted\(audited\)/);
   assert.match(core, /countStatus\(auditedFolders, "PARTIAL"\)/);
+  assert.match(core, /item\.permissionsRead = permissionResult\.truncated !== true/);
 });
 
 test("detailed audit output exposes only safe provider failure categories and never raw provider errors", () => {
