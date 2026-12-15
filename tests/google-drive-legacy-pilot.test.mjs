@@ -26,6 +26,10 @@ test("candidate lookup is tenant scoped, read-only, Drive-API-free, and capped a
   assert.match(route, /selectionToken/);
   assert.match(route, /createCipheriv\("aes-256-gcm"/);
   assert.match(route, /createDecipheriv\("aes-256-gcm"/);
+  assert.match(route, /administratorId !== expectedAdministratorId/);
+  assert.match(route, /SAGA_MANAGED_ACCESS/);
+  assert.match(route, /EXTERNAL_DIRECT_ACCESS/);
+  assert.doesNotMatch(route, /grantedBySaga|accessAlreadyPresent/);
   assert.match(route, /cipher\.getAuthTag\(\)/);
   const getHandler = route.slice(route.indexOf("export async function GET"), route.indexOf("export async function POST"));
   assert.doesNotMatch(getHandler, /googleDriveRequest|googleDriveAccessToken/);
