@@ -10,7 +10,7 @@
 1. Preserve the existing FCU-only, active-administrator, same-origin, current-password-confirmed and rate-limited route.
 2. Preserve the six-file cap, two concurrent Drive requests, two permission pages per file, GET-only Drive API use and PostgreSQL read-only inventory transaction.
 3. Show each provider `permissionDetails[]` entry separately, including its permission type, role, inherited boolean and whether an inheritance source reference was returned. Never expose the inherited source ID.
-4. Fetch only the documented Drive `size` and `md5Checksum` metadata fields for content comparison. Compare the pair within the scanned set; return size and match count/status only, never raw checksum or file ID. A matching pair is a deduplication candidate, not permission to delete either file.
+4. Fetch only the documented Drive `size`, `sha256Checksum` and `md5Checksum` metadata fields for content comparison. Prefer SHA-256 and fall back to MD5 when SHA-256 is unavailable. Compare the selected checksum plus size within the scanned set; return size and match count/status only, never raw checksum or file ID. A matching pair is a deduplication candidate, not permission to delete either file.
 5. For unresolved links, return only sanitized URL diagnosis enums (protocol class, supported-host class, path class, parser category and whether an `id` query parameter exists). Never return or persist the original URL or extracted identifier.
 6. Extend focused regression tests and update the roadmap, release manifest and footer version using the existing release scheme.
 
