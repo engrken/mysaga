@@ -1,3 +1,25 @@
+## 2026-12-15 — Cycle 3 Phase 1a: External attachment and shared-folder link clarity (IN REVIEW)
+
+**Branch:** `fix/cycle3-external-link-preview-clarity-20261215`.  
+**Base:** production `main` commit `68e83f3ceacdf097458f2175a289c406ee1595d1`.  
+**Scope:** LMS attachment viewer, link validation/sanitization regression tests and roadmap tracking.
+
+### Delivered
+- External link-only attachments now use the explicit **Open shared link** action in the shared document viewer.
+- Students and teachers see that link access is controlled by the external provider and that SAGA cannot verify whether intended recipients are authorized to open the link.
+- Added test cases for Google Drive folder URLs in both canonical and account-indexed forms, lookalike-host rejection, and sanitized activity-instruction anchors with safe new-tab attributes.
+- Added attachment-path assertions that external references are serialized as provider-managed URLs, not private R2 objects or SAGA-managed Drive uploads.
+- Existing external-link behavior is preserved: no file copy or Google API read is performed for a link-only attachment. SAGA-managed Drive uploads remain a separate verified-file/recipient-permission path.
+
+### Verification and release boundary
+- The new tests are already included in the repository's regular `test` and production `build` scripts through `test:activity-attachments`.
+- GitHub Actions will be the authoritative Node 24 validation for the PR branch; no local build result is claimed.
+- This work is a UI clarity and regression-coverage change, not proof that an external provider granted access. The original teacher-shared folders remain owner-managed; no folder enumeration or permission mutation occurred.
+- No Drive API request, OAuth scope change, Drive ACL action, Neon query/write, schema migration, branch operation, Vercel Preview or Production deployment occurred.
+- Actual teacher/student acceptance (including opening with an intended student and denying an unrelated account) remains deferred until classes resume after 3 January 2027.
+
+---
+
 ## 2026-12-15 — Cycle 1 Phase 6b: Unlinked student Google identity reminder (DEVELOPMENT ONLY)
 
 **PR:** [#289 — Student Google identity self-link and reminder](https://github.com/engrken/mysaga/pull/289) — open, unmerged; extended existing identity-link work.
