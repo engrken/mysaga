@@ -29,8 +29,8 @@ type LegacyPilotGrantResponse = {
   completedAt: string;
   activityTitle: string;
   fileName: string;
-  results: Array<{ displayName: string; status: "GRANTED_BY_SAGA" | "ACCESS_ALREADY_PRESENT" | "FAILED" }>;
-  counts: { grantedBySaga: number; accessAlreadyPresent: number; failed: number };
+  results: Array<{ displayName: string; status: "SAGA_MANAGED_ACCESS" | "EXTERNAL_DIRECT_ACCESS" | "FAILED" }>;
+  counts: { sagaManagedAccess: number; externalDirectAccess: number; failed: number };
   auditRecorded: boolean;
   publicPermissionRemovalAllowed: false;
   permissionRevocations: 0;
@@ -532,7 +532,7 @@ export default function GoogleDriveAuditRunner({ administratorName }: { administ
               <strong>Grant-only pilot result</strong>
               <div>{pilotResults.fileName} · {pilotResults.activityTitle}</div>
               <div className="small mt-1">
-                New grants: {pilotResults.counts.grantedBySaga} · Existing access: {pilotResults.counts.accessAlreadyPresent} · Failed: {pilotResults.counts.failed}
+                SAGA-managed access: {pilotResults.counts.sagaManagedAccess} · Existing external direct access: {pilotResults.counts.externalDirectAccess} · Failed: {pilotResults.counts.failed}
               </div>
               <ul className="small mt-2 mb-2">
                 {pilotResults.results.map((item, index) => (
