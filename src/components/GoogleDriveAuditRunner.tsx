@@ -4,6 +4,13 @@ import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import type { GoogleDriveAuditSummary } from "@/lib/google-drive-audit-summary";
 
+type AuditPermissionDetail = {
+  permissionType: string | null;
+  role: string | null;
+  inherited: boolean;
+  inheritanceSourcePresent: boolean;
+};
+
 type AuditPermission = {
   type: string;
   role: string;
@@ -12,12 +19,19 @@ type AuditPermission = {
   publicLinkDiscoverable: boolean | null;
   inherited: boolean;
   inheritanceSourcePresent: boolean;
+  permissionDetails: AuditPermissionDetail[];
   deleted: boolean;
 };
 
 type AuditFileDetail = {
   name: string;
   mimeType: string | null;
+  fileSizeBytes: number | null;
+  contentComparison: {
+    status: "MATCHED_IN_SCANNED_SET" | "NO_MATCH_IN_SCANNED_SET" | "UNAVAILABLE";
+    matchingFileCount: number | null;
+    basis: string;
+  };
   storageLocation: string;
   shared: boolean;
   scanStatus: string;
@@ -31,14 +45,23 @@ type AuditFileDetail = {
   issues: string[];
 };
 
+type AuditUrlDiagnosis = {
+  category: string;
+  protocol: string;
+  hostClass: string;
+  pathClass: string;
+  hasIdQueryParameter: boolean;
+};
+
 type AuditDetails = {
   files: AuditFileDetail[];
-  unresolvedReferences: Array<{ source: string; label: string | null; issue: string }>;
+  unresolvedReferences: Array<{ source: string; label: string | null; issue: string; urlDiagnosis: AuditUrlDiagnosis | null }>;
   disclosure: {
     containsProviderPermissionIds: boolean;
     containsDriveFileIds: boolean;
     containsSagaUserIds: boolean;
     containsRawUrls: boolean;
+    containsRawChecksums: boolean;
     containsOAuthTokens: boolean;
     containsRawProviderErrors: boolean;
     persisted: boolean;
@@ -54,6 +77,19 @@ function permissionLabel(permission: AuditPermission) {
   if (permission.type === "domain") return permission.domain ? `Domain: ${permission.domain}` : "Domain-wide";
   if (permission.type === "user" || permission.type === "group") return permission.emailAddress || permission.type;
   return permission.type;
+}
+
+function formatFileSize(bytes: number | null) {
+  if (bytes === null) return "Not returned";
+  if (bytes < 1024) return `${bytes} B`;
+  const units = ["KB", "MB", "GB", "TB"];
+  let value = bytes / 1024;
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit += 1;
+  }
+  return `${value.toFixed(1)} ${units[unit]}`;
 }
 
 export default function GoogleDriveAuditRunner({ administratorName }: { administratorName: string }) {
@@ -270,6 +306,15 @@ export default function GoogleDriveAuditRunner({ administratorName }: { administ
                     <div className="me-2">
                       <h3 className="h6 fw-semibold mb-1">{file.name}</h3>
                       <p className="small text-secondary mb-0">{file.mimeType || "File type unavailable"} · {file.storageLocation}</p>
+                      <p className="small text-secondary mb-0">
+                        Size: {formatFileSize(file.fileSizeBytes)} · Content comparison: {
+                          file.contentComparison.status === "MATCHED_IN_SCANNED_SET"
+                            ? `Matches ${file.contentComparison.matchingFileCount} scanned files by Drive MD5 + size`
+                            : file.contentComparison.status === "NO_MATCH_IN_SCANNED_SET"
+                              ? "No MD5 + size match in this scanned set"
+                              : "Drive size/checksum not available"
+                        }
+                      </p>
                     </div>
                     <span className={file.scanStatus === "SCANNED" ? "badge text-bg-success" : "badge text-bg-secondary"}>{file.scanStatus}</span>
                   </div>
@@ -299,7 +344,7 @@ export default function GoogleDriveAuditRunner({ administratorName }: { administ
                   ) : (
                     <div className="table-responsive">
                       <table className="table table-sm align-middle mb-2">
-                        <thead><tr><th scope="col">Principal</th><th scope="col">Role</th><th scope="col">Inheritance</th><th scope="col">Link discovery</th></tr></thead>
+                        <thead><tr><th scope="col">Principal</th><th scope="col">Role</th><th scope="col">Inheritance summary</th><th scope="col">Per-entry details</th><th scope="col">Link discovery</th></tr></thead>
                         <tbody>
                           {file.permissions.map((permission, permissionIndex) => (
                             <tr key={permissionIndex}>
@@ -308,7 +353,19 @@ export default function GoogleDriveAuditRunner({ administratorName }: { administ
                                 {permission.deleted && <span className="d-block text-secondary">Deleted permission record</span>}
                               </td>
                               <td className="small">{permission.role}</td>
-                              <td className="small">{permission.inherited ? "Inherited" : "Direct"}</td>
+                              <td className="small">{permission.inherited ? "One or more inherited entries" : "No inherited entries reported"}</td>
+                              <td className="small">
+                                {permission.permissionDetails.length > 0 ? (
+                                  <ul className="list-unstyled mb-0">
+                                    {permission.permissionDetails.map((detail, detailIndex) => (
+                                      <li key={detailIndex} className="mb-1">
+                                        {(detail.permissionType || "Unknown type") + " · " + (detail.role || "Unknown role")} · {detail.inherited ? "Inherited" : "Direct"}
+                                        {" · "}{detail.inheritanceSourcePresent ? "Source reference returned" : "No source reference returned"}
+                                      </li>
+                                    ))}
+                                  </ul>
+                                ) : "No per-entry inheritance details returned"}
+                              </td>
                               <td className="small">{permission.type === "anyone" ? (permission.publicLinkDiscoverable ? "Discoverable" : "Link-only") : "—"}</td>
                             </tr>
                           ))}
@@ -344,13 +401,23 @@ export default function GoogleDriveAuditRunner({ administratorName }: { administ
               ) : (
                 <div className="table-responsive">
                   <table className="table table-sm align-middle mb-0">
-                    <thead><tr><th scope="col">Source</th><th scope="col">Label</th><th scope="col">Issue</th></tr></thead>
+                    <thead><tr><th scope="col">Source</th><th scope="col">Label</th><th scope="col">Issue</th><th scope="col">Sanitized URL diagnosis</th></tr></thead>
                     <tbody>
                       {details.unresolvedReferences.map((reference, index) => (
                         <tr key={index}>
                           <td className="small">{reference.source}</td>
                           <td className="small">{reference.label || "No label stored"}</td>
                           <td><code>{reference.issue}</code></td>
+                          <td className="small">
+                            {reference.urlDiagnosis ? (
+                              <>
+                                <code>{reference.urlDiagnosis.category}</code>
+                                <div className="text-secondary">
+                                  {reference.urlDiagnosis.protocol} · {reference.urlDiagnosis.hostClass} · {reference.urlDiagnosis.pathClass} · id parameter: {reference.urlDiagnosis.hasIdQueryParameter ? "present" : "absent"}
+                                </div>
+                              </>
+                            ) : "Not available"}
+                          </td>
                         </tr>
                       ))}
                     </tbody>
@@ -360,7 +427,8 @@ export default function GoogleDriveAuditRunner({ administratorName }: { administ
             </div>
 
             <div className="alert alert-info small mt-3 mb-0" role="note">
-              This report omits Drive file IDs, permission IDs, SAGA user IDs, raw URLs, OAuth tokens and raw provider errors.
+              This report omits Drive file IDs, permission IDs, SAGA user IDs, raw URLs, raw checksums, OAuth tokens and raw provider errors.
+              Content matches are based only on Drive MD5 checksum plus size within this scanned set; they are comparison candidates, not an automatic deduplication decision.
               It is not a permission-change tool. Do not revoke or edit sharing based solely on this report.
             </div>
           </div>
