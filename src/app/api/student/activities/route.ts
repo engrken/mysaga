@@ -5,7 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { activitiesExplorationOnly, assertActivitiesWritable } from "@/lib/activity-feature-flags";
 import {
   activityEnrollmentIdentity, activityHeaders, gradeQuizAnswers, QuizAnswer,
-  quizSnapshotSchema, sanitizeLessonHtml, isPublicationDue
+  quizSnapshotSchema, sanitizeLessonHtml, isPublicationDue, filterStudentActivityAttachments
 } from "@/lib/class-activities";
 
 
@@ -104,17 +104,18 @@ export async function GET(request: Request) {
     }));
     return {
       ...row, subject,
-      attachments: attachments.filter(file => !file.fileKey?.startsWith("content-images/activity/")).map(file => ({
-        id: file.id,
-        name: file.fileName,
-        url: file.storageProvider === "CLOUDFLARE_R2"
-          ? "/api/activities/materials/download?attachmentId=" + encodeURIComponent(file.id)
-          : file.fileUrl ?? "",
-        storageProvider: file.storageProvider,
-        fileType: file.mimeType,
-        sizeBytes: Number(file.fileSize),
-        extension: file.fileName.split(".").pop()?.toLowerCase() ?? ""
-      })),
+      attachments: filterStudentActivityAttachments(attachments, row.availableAt, now)
+        .filter(file => !file.fileKey?.startsWith("content-images/activity/")).map(file => ({
+          id: file.id,
+          name: file.fileName,
+          url: file.storageProvider === "CLOUDFLARE_R2"
+            ? "/api/activities/materials/download?attachmentId=" + encodeURIComponent(file.id)
+            : file.fileUrl ?? "",
+          storageProvider: file.storageProvider,
+          fileType: file.mimeType,
+          sizeBytes: Number(file.fileSize),
+          extension: file.fileName.split(".").pop()?.toLowerCase() ?? ""
+        })),
       instructions: typeof row.instructions === "string" ? sanitizeLessonHtml(row.instructions) : "",
       questions: activityId && row.kind === "QUIZ" && questions
         ? quizSnapshotSchema.parse(questions).map(question => ({
