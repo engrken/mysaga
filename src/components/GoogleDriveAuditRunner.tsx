@@ -3,6 +3,7 @@
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import type { GoogleDriveAuditSummary } from "@/lib/google-drive-audit-summary";
+import type { GoogleDriveStudentAccessReadiness } from "@/lib/google-drive-student-access-readiness.mjs";
 
 type AuditPermissionDetail = {
   permissionType: string | null;
@@ -120,6 +121,12 @@ function scanStatusClass(status: AuditFileDetail["scanStatus"]) {
   return "text-bg-secondary";
 }
 
+function isTeacherSharedFolderReference(file: AuditFileDetail) {
+  return file.resourceType === "FOLDER" && file.sourceReferences.some(reference =>
+    reference.source === "LEGACY_CLASS_ACTIVITY_MATERIAL_URL"
+  );
+}
+
 function readFailureLabel(category: NonNullable<AuditFileDetail["readFailureCategory"]>) {
   switch (category) {
     case "APP_NOT_AUTHORIZED_TO_FILE":
@@ -140,6 +147,10 @@ export default function GoogleDriveAuditRunner({ administratorName }: { administ
   const [error, setError] = useState("");
   const [summary, setSummary] = useState<GoogleDriveAuditSummary | null>(null);
   const [details, setDetails] = useState<AuditDetails | null>(null);
+  const [readiness, setReadiness] = useState<GoogleDriveStudentAccessReadiness | null>(null);
+  const [readinessGeneratedAt, setReadinessGeneratedAt] = useState<string | null>(null);
+  const [readinessLoading, setReadinessLoading] = useState(false);
+  const [readinessError, setReadinessError] = useState("");
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -169,6 +180,28 @@ export default function GoogleDriveAuditRunner({ administratorName }: { administ
     }
   }
 
+  async function checkStudentIdentityReadiness() {
+    if (readinessLoading) return;
+    setReadinessLoading(true);
+    setReadinessError("");
+    try {
+      const response = await fetch("/api/tenant-management/google-drive-audit/readiness", {
+        method: "GET",
+        cache: "no-store"
+      });
+      const payload = await response.json().catch(() => null);
+      if (!response.ok) {
+        throw new Error(typeof payload?.error === "string" ? payload.error : "The readiness check could not be completed.");
+      }
+      setReadiness(payload.readiness as GoogleDriveStudentAccessReadiness);
+      setReadinessGeneratedAt(typeof payload.generatedAt === "string" ? payload.generatedAt : null);
+    } catch (cause) {
+      setReadinessError(cause instanceof Error ? cause.message : "The readiness check could not be completed.");
+    } finally {
+      setReadinessLoading(false);
+    }
+  }
+
   const inventory = summary?.inventory;
   const findings = summary?.findings;
   const reviewResources = details ? [...details.files, ...details.folders] : [];
@@ -193,6 +226,72 @@ export default function GoogleDriveAuditRunner({ administratorName }: { administ
         </div>
         <Link className="btn btn-outline-secondary" href="/manage">Back to management</Link>
       </div>
+
+      <section className="card border-0 shadow-sm mb-4">
+        <div className="card-body p-3 p-md-4">
+          <div className="d-flex flex-wrap align-items-start justify-content-between gap-3">
+            <div>
+              <h2 className="h5 fw-semibold mb-1">Student identity readiness</h2>
+              <p className="small text-secondary mb-0">
+                A separate database-only check of active class enrollments and verified Google identities.
+                It does not call Google Drive, repeat the ACL audit, or change permissions.
+              </p>
+            </div>
+            <button className="btn btn-outline-primary" type="button" onClick={checkStudentIdentityReadiness} disabled={readinessLoading}>
+              {readinessLoading ? "Checking roster…" : "Check student identity coverage"}
+            </button>
+          </div>
+          {readinessError && <div className="alert alert-danger mt-3 mb-0" role="alert">{readinessError}</div>}
+          {readiness && (
+            <div className="mt-3" aria-live="polite">
+              {readinessGeneratedAt && <p className="small text-secondary mb-2">Database snapshot: {new Date(readinessGeneratedAt).toLocaleString()}</p>}
+              <div className="row g-2">
+                {[
+                  ["Drive files referenced", readiness.distinctDriveFiles],
+                  ["Classes with file references", readiness.referencedClassCount],
+                  ["Active enrollment rows", readiness.activeEnrollmentRows],
+                  ["Distinct active students", readiness.distinctActiveStudents],
+                  ["Verified Google identities", readiness.studentsWithVerifiedGoogleIdentity],
+                  ["Missing verified identities", readiness.studentsMissingVerifiedGoogleIdentity]
+                ].map(([label, value]) => (
+                  <div className="col-6 col-md-4" key={label}>
+                    <div className="rounded border p-3 h-100">
+                      <div className="small text-secondary">{label}</div>
+                      <div className="fs-4 fw-semibold"><Count value={value as number} /></div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <div className={`alert mt-3 mb-2 ${readiness.readyForRestrictedGrantProvisioning ? "alert-info" : "alert-warning"}`} role="status">
+                {readiness.status === "NO_FILE_REFERENCES" && "No FCU class-activity Drive file references are currently available for this check."}
+                {readiness.status === "NO_ACTIVE_ENROLLMENTS" && "No active student enrollments were found for the classes referencing these files. Keep existing file permissions unchanged and review the class roster."}
+                {readiness.status === "BLOCKED_MISSING_VERIFIED_IDENTITIES" && "Restricted access provisioning is blocked until every active student entitled to these class materials has a verified Google identity linked to their SAGA account."}
+                {readiness.status === "IDENTITIES_COMPLETE_ACCESS_NOT_YET_VERIFIED" && "Identity coverage is complete. This only establishes eligibility to begin restricted-grant provisioning; it does not mean the students can open the Drive files yet."}
+              </div>
+              {readiness.classes.length > 0 && (
+                <div className="table-responsive">
+                  <table className="table table-sm align-middle mb-2">
+                    <thead><tr><th scope="col">Class</th><th scope="col" className="text-end">Active students</th><th scope="col" className="text-end">Verified identities</th><th scope="col" className="text-end">Missing identities</th></tr></thead>
+                    <tbody>
+                      {readiness.classes.map((item, index) => (
+                        <tr key={`${item.classLabel}-${index}`}>
+                          <td>{item.classLabel}</td>
+                          <td className="text-end"><Count value={item.activeStudents} /></td>
+                          <td className="text-end"><Count value={item.verifiedGoogleIdentities} /></td>
+                          <td className="text-end"><Count value={item.missingVerifiedGoogleIdentities} /></td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+              <p className="small text-secondary mb-0">
+                Public permission removal remains blocked. The next stage must provision direct access, verify each intended student can open each file, and confirm an unrelated account is denied. No Drive permission is changed by this check.
+              </p>
+            </div>
+          )}
+        </div>
+      </section>
 
       <section className="card border-0 shadow-sm mb-4">
         <div className="card-body p-3 p-md-4">
@@ -276,7 +375,9 @@ export default function GoogleDriveAuditRunner({ administratorName }: { administ
               Number(inventory.failedToScanDriveFolderIds) > 0 ||
               Number(inventory.notAttemptedDriveFolderIds) > 0) && (
               <div className="alert alert-warning" role="alert">
-                This inventory is incomplete. Do not use it to authorize a permission migration or revoke any sharing.
+                {Number(inventory.failedToScanDriveFileIds) === 0 && Number(inventory.notAttemptedDriveFileIds) === 0 && !inventory.truncated
+                  ? "All in-scope file IDs were scanned. Teacher-shared folder references could not be inspected by the connected app; preserve their links and request owner-side sharing verification. This does not establish that the folders are missing or private."
+                  : "The file inventory is incomplete. Do not use it to authorize a permission migration or revoke any sharing."}
               </div>
             )}
             {!inventory.permissionLedgerAvailable && (
@@ -296,7 +397,7 @@ export default function GoogleDriveAuditRunner({ administratorName }: { administ
                 ["Inherited public permissions · folders", findings.folderInheritedPublicPermissions],
                 ["Domain-wide permissions · folders", findings.folderDomainWidePermissions],
                 ["Inherited permissions · folders", findings.folderInheritedPermissions],
-                ["Folder read failures", findings.folderReadFailures],
+                ["Teacher-shared folder references · owner review", findings.folderReadFailures],
                 ["Shared-drive files", findings.sharedDriveFiles],
                 ["Owner metadata mismatches", findings.ownerMetadataMismatch],
                 ["Missing owner connections", findings.ownerConnectionMissing],
@@ -369,13 +470,17 @@ export default function GoogleDriveAuditRunner({ administratorName }: { administ
                         <p className="small text-secondary mb-0">Folder metadata and sharing permissions only; folder contents are not enumerated.</p>
                       )}
                     </div>
-                    <span className={`badge ${scanStatusClass(file.scanStatus)}`}>{file.scanStatus.replaceAll("_", " ")}</span>
+                    <span className={`badge ${isTeacherSharedFolderReference(file) ? "text-bg-warning" : scanStatusClass(file.scanStatus)}`}>{isTeacherSharedFolderReference(file) && file.scanStatus !== "SCANNED" ? "OWNER REVIEW" : file.scanStatus.replaceAll("_", " ")}</span>
                   </div>
-                  {file.readFailureCategory && (
+                  {file.readFailureCategory && isTeacherSharedFolderReference(file) ? (
+                    <p className="small text-warning mt-2 mb-0">
+                      This is a teacher-supplied external folder link in an activity instruction, not a SAGA upload. SAGA could not read its Drive metadata; this does not establish that the folder is missing or private. Preserve the link and have the owner verify sharing directly in Google Drive. Folder contents are not enumerated.
+                    </p>
+                  ) : file.readFailureCategory ? (
                     <p className="small text-danger mt-2 mb-0">
                       Drive read diagnosis: {readFailureLabel(file.readFailureCategory)}
                     </p>
-                  )}
+                  ) : null}
                   {file.scanStatus === "PARTIAL" && (
                     <p className="small text-warning mt-1 mb-0">
                       Metadata was read, but the permissions list did not complete.
