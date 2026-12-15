@@ -31,7 +31,7 @@ test("the production audit endpoint is FCU-only, administrator-only, password-co
 });
 
 test("the shared audit core performs read-only inventory and GET-only Drive permission inspection", () => {
-  const core = read("src/lib/google-drive-audit-core.ts");
+  const core = read("src/lib/google-drive-audit-core.mjs");
   assert.match(core, /SET TRANSACTION READ ONLY/);
   assert.match(core, /method: "GET"/);
   assert.match(core, /files\/.*\/permissions/);
@@ -48,7 +48,7 @@ test("the shared audit core performs read-only inventory and GET-only Drive perm
 });
 
 test("optional permission-ledger SQL is guarded by schema detection and remains in the read-only transaction", () => {
-  const core = read("src/lib/google-drive-audit-core.ts");
+  const core = read("src/lib/google-drive-audit-core.mjs");
   assert.match(core, /SET TRANSACTION READ ONLY/);
   assert.match(core, /to_regclass/);
   assert.match(core, /hasOwnerSubject/);
@@ -89,7 +89,7 @@ test("the standalone CLI delegates to the shared audit core and never writes the
   assert.doesNotMatch(cli, /writeFile|createWriteStream/);
 });
 
-test("the audit CLI and TypeScript core pass Node syntax checks without executing services", () => {
+test("the audit CLI and ESM core passes Node syntax checks without executing services", () => {
   const cli = spawnSync(process.execPath, ["--check", "scripts/audit-google-drive-permissions.mjs"], {
     cwd: root, encoding: "utf8"
   });
