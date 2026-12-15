@@ -4,6 +4,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
+const { spawnSync } = require("node:child_process");
 
 const root = path.resolve(__dirname, "..");
 const read = (relative) => fs.readFileSync(path.join(root, relative), "utf8");
@@ -86,4 +87,15 @@ test("the standalone CLI delegates to the shared audit core and never writes the
   assert.match(cli, /process\.stdout\.write\(JSON\.stringify\(report/);
   assert.match(cli, /await prisma\.\$disconnect\(\)/);
   assert.doesNotMatch(cli, /writeFile|createWriteStream/);
+});
+
+test("the audit CLI and TypeScript core pass Node syntax checks without executing services", () => {
+  const cli = spawnSync(process.execPath, ["--check", "scripts/audit-google-drive-permissions.mjs"], {
+    cwd: root, encoding: "utf8"
+  });
+  assert.equal(cli.status, 0, cli.stderr || cli.stdout);
+  const core = spawnSync(process.execPath, ["--experimental-strip-types", "--check", "src/lib/google-drive-audit-core.ts"], {
+    cwd: root, encoding: "utf8"
+  });
+  assert.equal(core.status, 0, core.stderr || core.stdout);
 });
