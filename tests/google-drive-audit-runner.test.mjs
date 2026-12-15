@@ -135,7 +135,7 @@ test("the detail report is returned only from the existing authenticated, passwo
   assert.match(route, /serializeGoogleDriveAuditDetails\(report\)/);
   assert.match(route, /return NextResponse\.json\(\{ summary, details \}/);
   assert.ok(route.indexOf("bcrypt.compare") < route.indexOf("serializeGoogleDriveAuditDetails(report)"));
-  assert.match(component, /Restricted file-level findings/);
+  assert.match(component, /Restricted file and folder findings/);
   assert.match(component, /Google Drive owner account/);
   assert.match(component, /Sharing permissions/);
   assert.match(component, /Unresolved legacy references/);
