@@ -99,3 +99,40 @@ test("the audit CLI and ESM core passes Node syntax checks without executing ser
   });
   assert.equal(core.status, 0, core.stderr || core.stdout);
 });
+
+
+test("the restricted detail serializer exposes only an administrator review allowlist", () => {
+  const details = read("src/lib/google-drive-audit-details.ts");
+  assert.match(details, /export function serializeGoogleDriveAuditDetails/);
+  assert.match(details, /name: metadata\?\.name/);
+  assert.match(details, /connectedGoogleAccount/);
+  assert.match(details, /driveOwnerAccounts/);
+  assert.match(details, /sourceReferences/);
+  assert.match(details, /publicLinkDiscoverable/);
+  assert.match(details, /inheritanceSourcePresent/);
+  assert.match(details, /unresolvedReferences/);
+  assert.match(details, /containsProviderPermissionIds: false/);
+  assert.match(details, /containsDriveFileIds: false/);
+  assert.match(details, /containsSagaUserIds: false/);
+  assert.match(details, /containsRawUrls: false/);
+  assert.match(details, /persisted: false/);
+  assert.doesNotMatch(details, /permissionId:/);
+  assert.doesNotMatch(details, /userId:/);
+  assert.doesNotMatch(details, /ownerGoogleSubject:/);
+  assert.doesNotMatch(details, /inheritedFrom:/);
+  assert.doesNotMatch(details, /fileId:/);
+});
+
+test("the detail report is returned only from the existing authenticated, password-confirmed FCU audit route", () => {
+  const route = read("src/app/api/tenant-management/google-drive-audit/route.ts");
+  const component = read("src/components/GoogleDriveAuditRunner.tsx");
+  assert.match(route, /serializeGoogleDriveAuditDetails\(report\)/);
+  assert.match(route, /return NextResponse\.json\(\{ summary, details \}/);
+  assert.ok(route.indexOf("bcrypt.compare") < route.indexOf("serializeGoogleDriveAuditDetails(report)"));
+  assert.match(component, /Restricted file-level findings/);
+  assert.match(component, /Google Drive owner account/);
+  assert.match(component, /Sharing permissions/);
+  assert.match(component, /Unresolved legacy references/);
+  assert.match(component, /Report is held in page memory and is not saved/);
+  assert.match(component, /Do not revoke or edit sharing/);
+});
