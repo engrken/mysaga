@@ -1,8 +1,9 @@
-import test from "node:test";
-import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { readFileSync } = require("node:fs");
+const { resolve } = require("node:path");
 
-const read = path => readFileSync(new URL(path, import.meta.url), "utf8");
+const read = path => readFileSync(resolve(__dirname, path), "utf8");
 
 test("Google login uses short-lived signed state, nonce, and PKCE", () => {
   const auth = read("../src/lib/google-auth.ts");
@@ -85,9 +86,9 @@ test("first verified Google sign-in links a stable tenant-scoped subject to the 
 
 
 test("student Google Drive synchronization is cooldown-limited and concurrency-claimed", () => {
-  const schema = read("prisma/schema.prisma");
-  const migration = read("prisma/migrations/20261215000000_private_google_drive_access/migration.sql");
-  const auth = read("src/lib/google-auth.ts");
+  const schema = read("../prisma/schema.prisma");
+  const migration = read("../prisma/migrations/20261215000000_private_google_drive_access/migration.sql");
+  const auth = read("../src/lib/google-auth.ts");
   assert.ok(schema.includes("lastDrivePermissionSyncAt DateTime?"));
   assert.ok(migration.includes('ADD COLUMN "lastDrivePermissionSyncAt" TIMESTAMP(3)'));
   assert.ok(auth.includes("DRIVE_PERMISSION_SYNC_COOLDOWN_MS = 15 * 60 * 1000"));
