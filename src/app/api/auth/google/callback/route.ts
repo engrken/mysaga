@@ -28,6 +28,7 @@ async function identityLinkErrorRedirect(origin: string, code: string) {
     "email-mismatch",
     "identity-conflict",
     "identity-already-linked",
+    "throttled",
     "cancelled"
   ]);
   const reason = allowed.has(code) ? code : "failed";
