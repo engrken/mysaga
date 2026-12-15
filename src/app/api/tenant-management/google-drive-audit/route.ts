@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { checkAuthThrottle } from "@/lib/rate-limit";
 import { runGoogleDrivePermissionAudit } from "@/lib/google-drive-audit-core.mjs";
 import { summarizeGoogleDriveAudit } from "@/lib/google-drive-audit-summary";
+import { serializeGoogleDriveAuditDetails } from "@/lib/google-drive-audit-details";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -84,7 +85,8 @@ export async function POST(request: Request) {
   try {
     const report = await runGoogleDrivePermissionAudit(prisma, SCHOOL_ID, MAX_FILES);
     const summary = summarizeGoogleDriveAudit(report);
-    return NextResponse.json(summary, {
+    const details = serializeGoogleDriveAuditDetails(report);
+    return NextResponse.json({ summary, details }, {
       headers: {
         "Cache-Control": "private, no-store, max-age=0",
         Pragma: "no-cache",

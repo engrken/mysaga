@@ -4,8 +4,56 @@ import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import type { GoogleDriveAuditSummary } from "@/lib/google-drive-audit-summary";
 
+type AuditPermission = {
+  type: string;
+  role: string;
+  emailAddress: string | null;
+  domain: string | null;
+  publicLinkDiscoverable: boolean | null;
+  inherited: boolean;
+  inheritanceSourcePresent: boolean;
+  deleted: boolean;
+};
+
+type AuditFileDetail = {
+  name: string;
+  mimeType: string | null;
+  storageLocation: string;
+  shared: boolean;
+  scanStatus: string;
+  owner: {
+    role: string;
+    connectedGoogleAccount: string | null;
+    driveOwnerAccounts: string[];
+  };
+  sourceReferences: Array<{ source: string; label: string | null }>;
+  permissions: AuditPermission[];
+  issues: string[];
+};
+
+type AuditDetails = {
+  files: AuditFileDetail[];
+  unresolvedReferences: Array<{ source: string; label: string | null; issue: string }>;
+  disclosure: {
+    containsProviderPermissionIds: boolean;
+    containsDriveFileIds: boolean;
+    containsSagaUserIds: boolean;
+    containsRawUrls: boolean;
+    containsOAuthTokens: boolean;
+    containsRawProviderErrors: boolean;
+    persisted: boolean;
+  };
+};
+
 function Count({ value }: { value: number | boolean | undefined }) {
   return <strong className="tabular-nums">{typeof value === "boolean" ? (value ? "Yes" : "No") : (value ?? 0).toLocaleString()}</strong>;
+}
+
+function permissionLabel(permission: AuditPermission) {
+  if (permission.type === "anyone") return "Anyone with the link";
+  if (permission.type === "domain") return permission.domain ? `Domain: ${permission.domain}` : "Domain-wide";
+  if (permission.type === "user" || permission.type === "group") return permission.emailAddress || permission.type;
+  return permission.type;
 }
 
 export default function GoogleDriveAuditRunner({ administratorName }: { administratorName: string }) {
@@ -14,6 +62,7 @@ export default function GoogleDriveAuditRunner({ administratorName }: { administ
   const [running, setRunning] = useState(false);
   const [error, setError] = useState("");
   const [summary, setSummary] = useState<GoogleDriveAuditSummary | null>(null);
+  const [details, setDetails] = useState<AuditDetails | null>(null);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -21,6 +70,7 @@ export default function GoogleDriveAuditRunner({ administratorName }: { administ
     setRunning(true);
     setError("");
     setSummary(null);
+    setDetails(null);
     try {
       const response = await fetch("/api/tenant-management/google-drive-audit", {
         method: "POST",
@@ -32,7 +82,8 @@ export default function GoogleDriveAuditRunner({ administratorName }: { administ
       if (!response.ok) {
         throw new Error(typeof payload?.error === "string" ? payload.error : "The audit could not be completed.");
       }
-      setSummary(payload as GoogleDriveAuditSummary);
+      setSummary(payload.summary as GoogleDriveAuditSummary);
+      setDetails(payload.details as AuditDetails);
       setCurrentPassword("");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "The audit could not be completed.");
@@ -53,7 +104,7 @@ export default function GoogleDriveAuditRunner({ administratorName }: { administ
   ] as const : [];
 
   return (
-    <main className="container py-4" style={{ maxWidth: 960 }}>
+    <main className="container py-4" style={{ maxWidth: 1040 }}>
       <div className="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
         <div>
           <p className="text-uppercase small fw-semibold text-primary mb-1">SAGA Portal · Security tools</p>
@@ -67,9 +118,9 @@ export default function GoogleDriveAuditRunner({ administratorName }: { administ
         <div className="card-body p-3 p-md-4">
           <h2 className="h5 fw-semibold">Read-only audit</h2>
           <p className="text-secondary">
-            This tool inspects SAGA-linked FCU Drive files and reports access-risk counts.
-            It does not create, update or revoke Google Drive permissions, and it does not
-            save the detailed file-level report.
+            This tool inspects SAGA-linked FCU Drive files and reports access-risk counts plus a restricted
+            file-level report for authorized FCU administrators. It does not create, update or revoke Google
+            Drive permissions, and it does not save the detailed file-level report.
           </p>
           <div className="alert alert-info small mb-3" role="note">
             The audit is limited to six distinct Drive file IDs, two concurrent Drive requests,
@@ -118,7 +169,7 @@ export default function GoogleDriveAuditRunner({ administratorName }: { administ
       </section>
 
       {summary && inventory && findings && (
-        <section className="card border-0 shadow-sm" aria-live="polite">
+        <section className="card border-0 shadow-sm mb-4" aria-live="polite">
           <div className="card-body p-3 p-md-4">
             <div className="d-flex flex-wrap align-items-start justify-content-between gap-2 mb-3">
               <div>
@@ -146,8 +197,7 @@ export default function GoogleDriveAuditRunner({ administratorName }: { administ
             )}
             {!inventory.permissionLedgerAvailable && (
               <div className="alert alert-warning" role="alert">
-                The SAGA permission ledger is not available in the current production schema. This is expected
-                before its separate migration, but it means no ledger history was available for comparison.
+                The SAGA permission ledger is not available in the current production schema. No ledger history was available for comparison.
               </div>
             )}
 
@@ -196,6 +246,122 @@ export default function GoogleDriveAuditRunner({ administratorName }: { administ
               <p className="mb-2"><strong>Coverage:</strong> {summary.coverage.scopeLimitation}</p>
               <p className="mb-1">Database: {summary.guarantees.databaseTransaction}. Drive permission calls: {summary.guarantees.drivePermissionRequests}.</p>
               <p className="mb-0">OAuth refresh: {summary.guarantees.oauthRefresh}. No permission create, update or delete operations were performed.</p>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {details && (
+        <section className="card border-0 shadow-sm" aria-live="polite">
+          <div className="card-body p-3 p-md-4">
+            <div className="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+              <div>
+                <h2 className="h5 fw-semibold mb-1">Restricted file-level findings</h2>
+                <p className="small text-secondary mb-0">Visible only in this authorized FCU administrator session. Report is held in page memory and is not saved.</p>
+              </div>
+              <span className="badge text-bg-warning">{details.files.length} files</span>
+            </div>
+
+            {details.files.length === 0 && <p className="text-secondary mb-0">No resolved Drive files were available in this scan.</p>}
+            <div className="d-grid gap-3">
+              {details.files.map((file, index) => (
+                <article className="border rounded p-3" key={index}>
+                  <div className="d-flex flex-wrap align-items-start justify-content-between gap-2">
+                    <div className="me-2">
+                      <h3 className="h6 fw-semibold mb-1">{file.name}</h3>
+                      <p className="small text-secondary mb-0">{file.mimeType || "File type unavailable"} · {file.storageLocation}</p>
+                    </div>
+                    <span className={file.scanStatus === "SCANNED" ? "badge text-bg-success" : "badge text-bg-secondary"}>{file.scanStatus}</span>
+                  </div>
+
+                  <div className="row g-2 mt-2">
+                    <div className="col-12 col-md-6">
+                      <div className="small text-secondary">Drive reports shared</div>
+                      <div className="small fw-semibold">{file.shared ? "Yes" : "No / not reported"}</div>
+                    </div>
+                    <div className="col-12 col-md-6">
+                      <div className="small text-secondary">SAGA owner role</div>
+                      <div className="small fw-semibold">{file.owner.role}</div>
+                    </div>
+                    <div className="col-12 col-md-6">
+                      <div className="small text-secondary">Connected Google account</div>
+                      <div className="small fw-semibold text-break">{file.owner.connectedGoogleAccount || "Unavailable"}</div>
+                    </div>
+                    <div className="col-12">
+                      <div className="small text-secondary">Google Drive owner account(s)</div>
+                      <div className="small text-break">{file.owner.driveOwnerAccounts.length ? file.owner.driveOwnerAccounts.join(", ") : "Not returned by Drive"}</div>
+                    </div>
+                  </div>
+
+                  <h4 className="small fw-semibold mt-3 mb-2">Sharing permissions ({file.permissions.length})</h4>
+                  {file.permissions.length === 0 ? (
+                    <p className="small text-secondary mb-0">No permission entries returned.</p>
+                  ) : (
+                    <div className="table-responsive">
+                      <table className="table table-sm align-middle mb-2">
+                        <thead><tr><th scope="col">Principal</th><th scope="col">Role</th><th scope="col">Inheritance</th><th scope="col">Link discovery</th></tr></thead>
+                        <tbody>
+                          {file.permissions.map((permission, permissionIndex) => (
+                            <tr key={permissionIndex}>
+                              <td className="small text-break">
+                                {permissionLabel(permission)}
+                                {permission.deleted && <span className="d-block text-secondary">Deleted permission record</span>}
+                              </td>
+                              <td className="small">{permission.role}</td>
+                              <td className="small">{permission.inherited ? "Inherited" : "Direct"}</td>
+                              <td className="small">{permission.type === "anyone" ? (permission.publicLinkDiscoverable ? "Discoverable" : "Link-only") : "—"}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+
+                  {file.sourceReferences.length > 0 && (
+                    <>
+                      <h4 className="small fw-semibold mt-3 mb-1">SAGA references</h4>
+                      <ul className="small mb-2">
+                        {file.sourceReferences.map((reference, referenceIndex) => (
+                          <li key={referenceIndex}>{reference.source}{reference.label ? ` — ${reference.label}` : ""}</li>
+                        ))}
+                      </ul>
+                    </>
+                  )}
+
+                  {file.issues.length > 0 && (
+                    <div className="small mt-2">
+                      <strong>Review flags:</strong> {file.issues.map((issue) => <code className="me-2" key={issue}>{issue}</code>)}
+                    </div>
+                  )}
+                </article>
+              ))}
+            </div>
+
+            <div className="border-top mt-4 pt-3">
+              <h3 className="h6 fw-semibold">Unresolved legacy references ({details.unresolvedReferences.length})</h3>
+              {details.unresolvedReferences.length === 0 ? (
+                <p className="small text-secondary mb-0">No unresolved legacy references in this scan.</p>
+              ) : (
+                <div className="table-responsive">
+                  <table className="table table-sm align-middle mb-0">
+                    <thead><tr><th scope="col">Source</th><th scope="col">Label</th><th scope="col">Issue</th></tr></thead>
+                    <tbody>
+                      {details.unresolvedReferences.map((reference, index) => (
+                        <tr key={index}>
+                          <td className="small">{reference.source}</td>
+                          <td className="small">{reference.label || "No label stored"}</td>
+                          <td><code>{reference.issue}</code></td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+
+            <div className="alert alert-info small mt-3 mb-0" role="note">
+              This report omits Drive file IDs, permission IDs, SAGA user IDs, raw URLs, OAuth tokens and raw provider errors.
+              It is not a permission-change tool. Do not revoke or edit sharing based solely on this report.
             </div>
           </div>
         </section>
