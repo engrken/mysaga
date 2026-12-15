@@ -9,16 +9,18 @@ export type GoogleDriveStudentAccessReadiness = {
   distinctDriveFiles: number;
   referencedClassCount: number;
   activeEnrollmentRows: number;
-  distinctActiveStudents: number;
+  distinctActiveRosterMembers: number;
   studentsWithVerifiedGoogleIdentity: number;
   studentsMissingVerifiedGoogleIdentity: number;
+  rosterEntriesWithoutPortalAccount: number;
   readyForRestrictedGrantProvisioning: boolean;
   publicPermissionRemovalAllowed: false;
   classes: Array<{
     classLabel: string;
-    activeStudents: number;
+    activeRosterEntries: number;
     verifiedGoogleIdentities: number;
     missingVerifiedGoogleIdentities: number;
+    rosterEntriesWithoutPortalAccount: number;
   }>;
 };
 
@@ -29,6 +31,7 @@ export function summarizeGoogleDriveStudentAccessReadiness(
     subject?: { code?: string | null; title?: string | null } | null;
   }>,
   enrollmentRows: Array<{
+    enrollmentId?: string | null;
     subjectId?: string | null;
     studentUserId?: string | null;
     student?: {
