@@ -1079,3 +1079,38 @@ Local Node 24 `npm ci`, type-check, lint and build were not run in this environm
 - No Google OAuth scope expansion, Prisma migration, seed, Neon branch operation, or database migration.
 - No Vercel Preview or Production deployment until the new flow passes CI and is reviewed.
 - After release, students will link their own accounts; the FCU administrator must reload readiness and then select two eligible students for the still-separate one-file grant-only pilot.
+
+
+---
+
+## 2026-12-15 — Cycle 1 Phase 6: Student self-service Google identity linking (POST-WORK)
+
+**PR:** [#289 — Identity-only Google self-link for students](https://github.com/engrken/mysaga/pull/289) — open, unmerged, targets `main`.  
+**Implementation head validated:** `cb42ed14710a24117367831a50d2eb8b81567b74`.  
+**Production baseline remains:** `ebc2b9d5fa5606fd7ffc10c936533c3958dab0e0`, Vercel production deployment `dpl_433KPVMcL87Wfy9YjcRZzBEFnYVg`, version `0.55.0-beta.1`.
+
+### Delivered
+- Added a student-only Profile panel under **Account menu → Edit profile → Verified Google identity** with current status, masked linked address, and a self-service link action.
+- Added authenticated same-school student identity status and OAuth initiation routes with account-scoped rate limiting.
+- Added a dedicated identity-only OAuth state, nonce and PKCE path on the existing Google callback; it uses the existing callback URI/client and `openid email profile` scopes only.
+- Callback requires the original, still-active same-school SAGA student session, a verified Google ID token, exact equality between the verified SAGA email and Google email, and conflict-free school-scoped stable Google subject.
+- The action upserts only `GoogleIdentity` and a minimal `AuditEvent`.
+- Deliberately does **not** invoke `syncStudentClassMaterialDrivePermissionsIfDue`, `syncStudentClassMaterialDrivePermissions`, a Drive upload connection flow, any Drive API request or any Drive permission grant. The identity link cannot expand access to other class files.
+- Updated the administrator readiness and pilot UI to show students how to link their own identity, distinguish that from a Drive upload connection, and explain that identity linking alone does not grant file access.
+- Updated `ROADMAP.md`, `docs/google-drive-access-rollout-runbook.md` and `docs/google-sign-in-setup.md`.
+- Added `tests/google-identity-link.test.mjs` to the Google Drive test script and ESLint paths.
+
+### Verification — implementation head `cb42ed1`
+All five main-target GitHub Actions workflows passed:
+- [Learning workspace regression](https://github.com/engrken/mysaga/actions/runs/49549520111) — passed: Prisma validation, LMS/Class Workspace navigation regressions, release manifest tests, TypeScript, lint and Next.js production compilation.
+- [Google Chat integration validation](https://github.com/engrken/mysaga/actions/runs/49549520226) — passed: Prisma schema/baseline validation, Chat and Drive OAuth contract tests, TypeScript and full application build/test suite.
+- [SAGA class messenger validation](https://github.com/engrken/mysaga/actions/runs/49549520217) — passed.
+- [Dependency security](https://github.com/engrken/mysaga/actions/runs/49549520425) — passed.
+- [Secret scan](https://github.com/engrken/mysaga/actions/runs/49549520151) — passed.
+
+### Safety and release boundary
+- The implementation is **not deployed** and PR #289 remains unmerged pending review/approval.
+- No Google Drive permission was created, updated or revoked. Existing six public grants and inherited permissions remain unchanged; both teacher-shared folders remain untouched.
+- No Google OAuth scope change, Prisma migration/schema change, seed, Neon branch/database operation, Vercel Preview or Production deployment was performed.
+- Student accounts must link their own Google identity after the feature is released. The FCU administrator can then refresh readiness and select exactly two eligible students for the already-deployed one-file pilot. A separate administrator-confirmed grant action and student/unrelated-account access verification remain required.
+- App version/footer build remain unchanged; the next production deployment is reserved for the approved main-only release.
