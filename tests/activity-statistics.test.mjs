@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildQuizStatistics } from "../src/lib/activity-statistics.ts";
+import { buildQuizStatisticsCore } from "../src/lib/activity-statistics-core.ts";
 
 const objectiveQuestion = (id, answer = 0) => ({
   id,
@@ -41,7 +41,10 @@ test("question discrimination uses fully graded totals, not partial automatic su
     attempt("student-4", { q1: 0, q2: 1, essay: "pending" }, 1, {}, null)
   ];
 
-  const stats = buildQuizStatistics("Mixed quiz", questions, attempts, "HIGHEST", 3);
+  const stats = buildQuizStatisticsCore("Mixed quiz", questions, attempts, "HIGHEST", 3, (question, row) => {
+    const source = question.type === "ESSAY" ? row.manualGrades : row.answers;
+    return source?.[question.id];
+  });
   assert.equal(stats.attempts, 4);
   assert.equal(stats.gradedAttempts, 2);
   assert.equal(stats.students, 2);
@@ -79,7 +82,7 @@ test("class summary applies the configured grading method to completed attempts 
   ]);
 
   for (const [method, average] of expected) {
-    const stats = buildQuizStatistics("Retake quiz", [], attempts, method, 4);
+    const stats = buildQuizStatisticsCore("Retake quiz", [], attempts, method, 4, () => undefined);
     assert.equal(stats.attempts, 4);
     assert.equal(stats.gradedAttempts, 3);
     assert.equal(stats.students, 1);
@@ -89,7 +92,7 @@ test("class summary applies the configured grading method to completed attempts 
 });
 
 test("empty and insufficient discrimination samples return stable empty metrics", () => {
-  const stats = buildQuizStatistics("No attempts", [objectiveQuestion("q1")], [], "HIGHEST", 1);
+  const stats = buildQuizStatisticsCore("No attempts", [objectiveQuestion("q1")], [], "HIGHEST", 1, (question, row) => row.answers?.[question.id]);
   assert.equal(stats.attempts, 0);
   assert.equal(stats.gradedAttempts, 0);
   assert.equal(stats.students, 0);
@@ -100,9 +103,9 @@ test("empty and insufficient discrimination samples return stable empty metrics"
   assert.equal(stats.questions[0].facilityIndex, null);
   assert.equal(stats.questions[0].discriminationIndex, null);
 
-  const oneGraded = buildQuizStatistics("One student", [objectiveQuestion("q1")], [
+  const oneGraded = buildQuizStatisticsCore("One student", [objectiveQuestion("q1")], [
     attempt("student-1", { q1: 0 }, 1, {}, at(1))
-  ], "HIGHEST", 1);
+  ], "HIGHEST", 1, (question, row) => row.answers?.[question.id]);
   assert.equal(oneGraded.questions[0].discriminationAttempts, 1);
   assert.equal(oneGraded.questions[0].discriminationIndex, null);
 });
