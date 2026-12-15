@@ -76,7 +76,8 @@ async function driveGet(accessToken, path) {
   const response = await fetch("https://www.googleapis.com/drive/v3/" + path.replace(/^\/+/, ""), {
     method: "GET",
     headers: { Authorization: "Bearer " + accessToken },
-    cache: "no-store"
+    cache: "no-store",
+    signal: AbortSignal.timeout(5_000)
   });
   const payload = await response.json().catch(() => null);
   if (!response.ok) {
