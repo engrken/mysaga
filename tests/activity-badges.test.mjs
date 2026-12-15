@@ -66,6 +66,25 @@ test("badge summary API is authenticated, tenant-scoped, period-filtered, and re
   assert.match(route, /Cache-Control.*private, no-store/);
 });
 
+test("activity badge route emits only redacted request timing metrics", () => {
+  const route = read("src/app/api/portal/activity-badges/route.ts");
+  assert.match(route, /randomUUID\(\)/);
+  assert.match(route, /event: "saga\.activity_badges"/);
+  assert.match(route, /durationMs: elapsedMs\(startedAt\)/);
+  assert.match(route, /sessionMs/);
+  assert.match(route, /enrollmentQueryMs/);
+  assert.match(route, /badgeQueryMs/);
+
+  const logStart = route.indexOf('console.info("[saga:performance] activity-badges"');
+  assert.notEqual(logStart, -1, "badge performance log must use the stable search prefix");
+  const logEnd = route.indexOf("));", logStart);
+  assert.notEqual(logEnd, -1, "badge performance log payload must be complete");
+  const logBlock = route.slice(logStart, logEnd);
+  assert.doesNotMatch(logBlock, /schoolId|studentId|teacherId|studentNumber|email|subjectId|academicYear|term|unreadLessons|pendingAssignments|pendingReviews|error\.message/i);
+  assert.match(route, /catch \(error\) \{\s*outcome = "exception";\s*statusCode = 500;\s*throw error;/);
+  assert.match(route, /Cache-Control.*private, no-store/);
+});
+
 test("student and teacher navigation display the appropriate live badge counts", () => {
   const portal = read("src/components/Portal.tsx");
   const mobileNav = read("src/components/MobileBottomNavigation.tsx");
