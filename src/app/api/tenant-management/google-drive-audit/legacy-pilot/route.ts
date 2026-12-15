@@ -1,4 +1,4 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 import { NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
@@ -53,26 +53,39 @@ function authSecret() {
   return value;
 }
 
+function selectorKey() {
+  return createHash("sha256").update(authSecret()).digest();
+}
+
 function createSelectionToken(subjectId: string, enrollmentId: string) {
+  const iv = randomBytes(12);
+  const cipher = createCipheriv("aes-256-gcm", selectorKey(), iv);
   const payload = Buffer.from(JSON.stringify({
     schoolId: SCHOOL_ID,
     subjectId,
     enrollmentId,
     expiresAt: Date.now() + SELECTOR_TTL_MS
-  })).toString("base64url");
-  const signature = createHmac("sha256", authSecret()).update(payload).digest("base64url");
-  return payload + "." + signature;
+  }));
+  const ciphertext = Buffer.concat([cipher.update(payload), cipher.final()]);
+  return [
+    iv.toString("base64url"),
+    ciphertext.toString("base64url"),
+    cipher.getAuthTag().toString("base64url")
+  ].join(".");
 }
 
 function readSelectionToken(token: string, expectedSubjectId: string) {
-  const [payload, signature, extra] = token.split(".");
-  if (!payload || !signature || extra) return null;
-  const expected = createHmac("sha256", authSecret()).update(payload).digest("base64url");
-  const actualBytes = Buffer.from(signature);
-  const expectedBytes = Buffer.from(expected);
-  if (actualBytes.length !== expectedBytes.length || !timingSafeEqual(actualBytes, expectedBytes)) return null;
+  const [ivPart, ciphertextPart, tagPart, extra] = token.split(".");
+  if (!ivPart || !ciphertextPart || !tagPart || extra) return null;
   try {
-    const parsed = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as {
+    const iv = Buffer.from(ivPart, "base64url");
+    const ciphertext = Buffer.from(ciphertextPart, "base64url");
+    const tag = Buffer.from(tagPart, "base64url");
+    if (iv.length !== 12 || !ciphertext.length || tag.length !== 16) return null;
+    const decipher = createDecipheriv("aes-256-gcm", selectorKey(), iv);
+    decipher.setAuthTag(tag);
+    const plaintext = Buffer.concat([decipher.update(ciphertext), decipher.final()]);
+    const parsed = JSON.parse(plaintext.toString("utf8")) as {
       schoolId?: string;
       subjectId?: string;
       enrollmentId?: string;
