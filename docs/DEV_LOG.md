@@ -1,3 +1,34 @@
+## 2026-12-16 — Cycle 3 Phase 1g: Class analytics status and attendance reconciliation (IN REVIEW)
+
+**PR:** #298 — class analytics status and attendance reconciliation (draft; stacked after PR #297).  
+**Branch:** `fix/cycle3-class-analytics-status-reconciliation-20261216`.  
+**Base:** PR #297 final head `f053371f0046217c235177b0f916f4d585c49e92`, carrying PRs #293–#297; Production `main` baseline `68e83f3ceacdf097458f2175a289c406ee1595d1`.  
+**Scope:** Teacher class analytics eligibility/aggregation, shared attendance alert classification, and regression coverage.
+
+### Audit findings
+- The teacher Class Analytics filter checked literal values `INC`, `NP` and `DROPPED` without calling the shared grade remark normalizer. Legacy values `INCOMPLETE`, `NO EXAMINATION PERMIT`, `DRP` and `DROP` could consequently be included in numeric class averages, distribution bands, leading students and students-to-review even though the grade engine recognizes them as non-numeric statuses.
+- The Attendance tab labels high risk as starting at 20%. The attendance summary's visible `alertLevel` classified exactly 20% as critical, but its `atRisk` boolean used a strict greater-than comparison. Class Analytics uses that boolean for its danger count and therefore disagreed with the Attendance tab at the exact boundary.
+
+### Delivered in this branch
+- Add `buildClassAnalyticsSummary` to the shared grade helper. It filters computed numeric rows using canonical `normalizeRemark`, excludes null and non-finite percentages, and calculates the class average, passing / at-risk / failing totals, leader and four mutually exclusive grade bands.
+- Keep counts reconcilable: the sum of the four distribution bands equals the numeric eligible roster; passing + at-risk + failing also equals that roster.
+- Add `attendanceAlertLevel` to the shared attendance helper and use it for both the Attendance tab's label and the `atRisk` boolean used by Class Analytics. Exactly 20% is now critical in both locations, matching the existing “High risk starts at 20%” message.
+- Update the Class Analytics copy to “20% or more absent days.”
+- Add regression cases for canonical/legacy remarks, pending and non-finite percentages, averages and grade band reconciliation, empty metrics, exact 10%/20% boundaries, and the Portal's integration with the shared helpers.
+
+### Compatibility and release boundaries
+- No grade formula, transmutation boundary, raw score, stored remark, enrollment, attendance entry, student visibility or official export behavior is changed.
+- The 20% inclusive attendance boundary is already the published Attendance tab rule; this change aligns the analytics count with it.
+- No schema/migration, Neon branch/data, Drive ACL/OAuth, external provider, email, Vercel environment or Production operation.
+- PR #298 is stacked after PR #297. Merge order is #293 → #294 → #295 → #296 → #297 → #298; teacher/student account acceptance remains deferred until classes resume after 3 January 2027.
+
+### Verification status
+- Added unit and integration assertions to `tests/grades.test.cjs`, already included in the existing `test:grades`, regular test and production-build scripts.
+- Final documentation-inclusive PR-head GitHub Actions verification is pending; no local build/test execution is claimed.
+- No Vercel Preview or Production deployment was performed.
+
+---
+
 ## 2026-12-16 — Cycle 3 Phase 1f: Quiz analytics manual-grading reconciliation (IN REVIEW)
 
 **PR:** #297 — quiz analytics manual-grading reconciliation (draft; stacked after PR #296).  
