@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.52.0-beta.1",
+    "date": "2026-12-15",
+    "kind": "feature",
+    "changes": [
+      "Added a password-confirmed FCU-only Google Drive access audit page for authorized school administrators and the platform tenant manager.",
+      "The bounded audit uses a PostgreSQL read-only inventory, memory-only OAuth refresh, Drive GET-only permission inspection, and an aggregate-only response; it does not modify sharing permissions or persist file-level audit output."
+    ],
+    "deploymentBuildId": null
+  },
+  {
     "version": "0.51.0-beta.1",
     "date": "2026-12-14",
     "kind": "feature",
