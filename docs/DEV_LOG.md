@@ -1,3 +1,27 @@
+## 2026-12-15 — Cycle 1 Phase 6b: Unlinked student Google identity reminder (DEVELOPMENT ONLY)
+
+**PR:** [#289 — Student Google identity self-link and reminder](https://github.com/engrken/mysaga/pull/289) — open, unmerged; extended existing identity-link work.
+**Branch:** `feature/student-google-identity-link-20261215`
+**Base production commit:** `ebc2b9d5fa5606fd7ffc10c936533c3958dab0e0`.
+**Purpose:** Prompt all regular signed-in students without a verified same-school Google identity to complete the student-controlled identity-only flow.
+
+### Delivered
+- Added a student-only reminder component to the portal shell. It checks the authenticated `/api/student/google-identity` status endpoint and shows only when the identity is not linked.
+- Teachers, demo accounts, linked students and users for whom the status endpoint fails are not shown the popup.
+- The popup explains why the Google identity is requested, provides **Link Google account** and **Remind me later**, and falls back to the profile page when linking cannot yet be started.
+- **Remind me later** uses a student-specific `sessionStorage` key, suppressing the popup for the current browser tab session only. It can appear again in a later session while the student remains unlinked. Successful identity linking makes subsequent status checks suppress the popup.
+- Added Escape dismissal, keyboard focus trapping, focus restoration and background scroll locking. The modal does not block the portal if identity status cannot be fetched.
+- The link action uses the existing identity-only connect endpoint and only `openid email profile`. The popup explicitly states that it does not connect Google Drive or grant class-file permissions.
+- Added a regression test for student-only visibility, linked-status suppression, session dismissal and scope separation. Updated the rollout runbook, Google sign-in guide and roadmap.
+
+### Release and operational boundary
+- Popup plus self-link are bundled in PR #289 so students are not prompted to use a link flow that is absent from production.
+- CI must pass on the final documentation-inclusive PR head before merging. This entry does not claim production deployment.
+- No Google Drive ACL, sharing permission, OAuth scope, Prisma schema/migration, Neon branch/data, Vercel environment or production record was changed during implementation.
+- Do not run the legacy Drive audit again just to validate this popup. Student identity status is read through the existing private status endpoint; real student acceptance and the restricted-access grant pilot remain deferred until students are available after 3 January 2027.
+
+---
+
 ## 2026-12-15 — FCU browser Drive audit baseline and legacy resource disposition (READ-ONLY; NO ACL CHANGES)
 
 **Production audited:** SAGA `main` / FCU tenant `school_fcu`.
@@ -1048,3 +1072,69 @@ All five GitHub Actions workflows completed successfully on this PR head:
 The separate PR #288 was consolidated into the PR #286 feature branch by fast-forwarding the feature branch; its closure does not represent a merge to production `main`.
 
 Local Node 24 `npm ci`, type-check, lint and build were not run in this environment. GitHub Actions performed the applicable repository validation. No Preview/Production deployment, Neon migration/write/branch operation, OAuth scope change, or Google Drive permission mutation occurred. Footer version/build remain unchanged.
+
+
+---
+
+## 2026-12-15 — Cycle 1 Phase 6: Student self-service Google identity linking (PRE-WORK)
+
+**Production baseline:** merge commit `ebc2b9d5fa5606fd7ffc10c936533c3958dab0e0`; release `0.55.0-beta.1`.  
+**Affected feature:** FCU Legacy Drive grant-only pilot on the production Google Drive audit page.  
+**Observed blocker:** student identity readiness reports 0 verified Google identities for 10 active roster accounts; all current entries are shown as `GOOGLE_IDENTITY_NOT_LINKED`, so the pilot correctly disables their selectors.
+
+### Audit findings
+- `GoogleIdentity` is created by the existing verified Google Sign-In flow after school-scoped account matching.
+- That ordinary student sign-in flow also triggers `syncStudentClassMaterialDrivePermissionsIfDue`, which can grant direct access to all currently published class/LMS Drive materials for that student. It is broader than the one-PDF/two-student pilot.
+- `GoogleDriveStudentConnection` is a separate OAuth record used for student uploads. It is not equivalent to a Google Sign-In identity and must not be used as a substitute for `GoogleIdentity`.
+- The separate identity-link path must authenticate the currently signed-in student, require a verified SAGA account email and a cryptographically verified Google email matching it exactly, and enforce same-school identity-conflict checks.
+
+### Pre-work plan — no code yet
+1. Add a dedicated student-initiated Google identity link action in Profile / Account settings and an authenticated status endpoint.
+2. Reuse the existing Google SSO client configuration and callback URI with the existing `openid email profile` scopes only. Do not add Drive, Chat, or other OAuth scopes.
+3. Use independent signed OAuth state, nonce and PKCE cookies for this link flow. Require the same active student session at callback and reject account/email/tenant/Google-subject conflicts.
+4. Upsert only the existing `GoogleIdentity` record and write a minimal SAGA audit event. Do **not** invoke Drive permission synchronization, connect student Drive, create Drive permissions, or change ACLs.
+5. Add regression coverage for exact-email matching, same-school restriction, already-linked/conflicting Google identities, cancelled/expired OAuth state, and the absence of Drive scope/grant calls.
+6. Update `ROADMAP.md`, this development log, and concise student instructions.
+
+### Explicit exclusions
+- No direct Drive grants or revocations; no public or inherited permission changes.
+- No student Drive connection or student submission upload behavior changes.
+- No bulk/backfill linking and no administrator impersonation.
+- No Google OAuth scope expansion, Prisma migration, seed, Neon branch operation, or database migration.
+- No Vercel Preview or Production deployment until the new flow passes CI and is reviewed.
+- After release, students will link their own accounts; the FCU administrator must reload readiness and then select two eligible students for the still-separate one-file grant-only pilot.
+
+
+---
+
+## 2026-12-15 — Cycle 1 Phase 6: Student self-service Google identity linking (POST-WORK)
+
+**PR:** [#289 — Identity-only Google self-link for students](https://github.com/engrken/mysaga/pull/289) — open, unmerged, targets `main`.  
+**Implementation head validated:** `cb42ed14710a24117367831a50d2eb8b81567b74`.  
+**Production baseline remains:** `ebc2b9d5fa5606fd7ffc10c936533c3958dab0e0`, Vercel production deployment `dpl_433KPVMcL87Wfy9YjcRZzBEFnYVg`, version `0.55.0-beta.1`.
+
+### Delivered
+- Added a student-only Profile panel under **Account menu → Edit profile → Verified Google identity** with current status, masked linked address, and a self-service link action.
+- Added authenticated same-school student identity status and OAuth initiation routes with account-scoped rate limiting.
+- Added a dedicated identity-only OAuth state, nonce and PKCE path on the existing Google callback; it uses the existing callback URI/client and `openid email profile` scopes only.
+- Callback requires the original, still-active same-school SAGA student session, a verified Google ID token, exact equality between the verified SAGA email and Google email, and conflict-free school-scoped stable Google subject.
+- The action upserts only `GoogleIdentity` and a minimal `AuditEvent`.
+- Deliberately does **not** invoke `syncStudentClassMaterialDrivePermissionsIfDue`, `syncStudentClassMaterialDrivePermissions`, a Drive upload connection flow, any Drive API request or any Drive permission grant. The identity link cannot expand access to other class files.
+- Updated the administrator readiness and pilot UI to show students how to link their own identity, distinguish that from a Drive upload connection, and explain that identity linking alone does not grant file access.
+- Updated `ROADMAP.md`, `docs/google-drive-access-rollout-runbook.md` and `docs/google-sign-in-setup.md`.
+- Added `tests/google-identity-link.test.mjs` to the Google Drive test script and ESLint paths.
+
+### Verification — implementation head `cb42ed1`
+All five main-target GitHub Actions workflows passed:
+- [Learning workspace regression](https://github.com/engrken/mysaga/actions/runs/49549520111) — passed: Prisma validation, LMS/Class Workspace navigation regressions, release manifest tests, TypeScript, lint and Next.js production compilation.
+- [Google Chat integration validation](https://github.com/engrken/mysaga/actions/runs/49549520226) — passed: Prisma schema/baseline validation, Chat and Drive OAuth contract tests, TypeScript and full application build/test suite.
+- [SAGA class messenger validation](https://github.com/engrken/mysaga/actions/runs/49549520217) — passed.
+- [Dependency security](https://github.com/engrken/mysaga/actions/runs/49549520425) — passed.
+- [Secret scan](https://github.com/engrken/mysaga/actions/runs/49549520151) — passed.
+
+### Safety and release boundary
+- The implementation is **not deployed** and PR #289 remains unmerged pending review/approval.
+- No Google Drive permission was created, updated or revoked. Existing six public grants and inherited permissions remain unchanged; both teacher-shared folders remain untouched.
+- No Google OAuth scope change, Prisma migration/schema change, seed, Neon branch/database operation, Vercel Preview or Production deployment was performed.
+- Student accounts must link their own Google identity after the feature is released. The FCU administrator can then refresh readiness and select exactly two eligible students for the already-deployed one-file pilot. A separate administrator-confirmed grant action and student/unrelated-account access verification remain required.
+- App version/footer build remain unchanged; the next production deployment is reserved for the approved main-only release.

@@ -374,7 +374,10 @@ export default function GoogleDriveAuditRunner({ administratorName }: { administ
               <div className={`alert mt-3 mb-2 ${readiness.readyForRestrictedGrantProvisioning ? "alert-info" : "alert-warning"}`} role="status">
                 {readiness.status === "NO_FILE_REFERENCES" && "No FCU class-activity Drive file references are currently available for this check."}
                 {readiness.status === "NO_ACTIVE_ENROLLMENTS" && "No active student enrollments were found for the classes referencing these files. Keep existing file permissions unchanged and review the class roster."}
-                {readiness.status === "BLOCKED_MISSING_VERIFIED_IDENTITIES" && "Restricted access provisioning is blocked until every active roster member has a SAGA account and a verified Google identity linked to that account."}
+                {readiness.status === "BLOCKED_MISSING_VERIFIED_IDENTITIES" && <>
+                  <span>Full-class restricted-access provisioning is blocked until every active roster member has a SAGA account and a verified Google identity linked to that account.</span>
+                  <p className="small mt-2 mb-0">For the separate two-student pilot, each intended student should open <strong>Account menu → Edit profile → Verified Google identity → Link my Google account</strong>. Their Google email must match their verified SAGA email. A Google Drive upload connection does not count, and identity linking alone does not grant file access.</p>
+                </>}
                 {readiness.status === "IDENTITIES_COMPLETE_ACCESS_NOT_YET_VERIFIED" && "Identity coverage is complete. This only establishes eligibility to begin restricted-grant provisioning; it does not mean the students can open the Drive files yet."}
               </div>
               {readiness.classes.length > 0 && (
@@ -479,7 +482,7 @@ export default function GoogleDriveAuditRunner({ administratorName }: { administ
                             />
                             <span className="flex-grow-1">
                               <span className="d-block fw-semibold">{student.displayName}{student.studentNumber ? " · " + student.studentNumber : ""}</span>
-                              <span className="small text-secondary">{student.eligible ? "Verified Google account · " + (student.maskedGoogleEmail ?? "email unavailable") : student.status.replaceAll("_", " ")}</span>
+                              <span className="small text-secondary">{student.eligible ? "Verified Google identity · " + (student.maskedGoogleEmail ?? "email unavailable") : student.status === "GOOGLE_IDENTITY_NOT_LINKED" ? "Not linked — student must link their Google identity in SAGA Profile settings." : student.status.replaceAll("_", " ")}</span>
                             </span>
                           </label>
                         );

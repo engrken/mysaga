@@ -1,8 +1,8 @@
 # Google Drive Legacy Permission Audit and Restricted-Access Pilot Runbook
 
-**Applies to:** SAGA Portal current `main` after PR #285  
+**Applies to:** SAGA Portal current `main` after PRs #285 and #286  
 **Tenant:** Filamer Christian University, Inc. (`school_fcu`)  
-**Production release:** `0.55.0-beta.1`, main commit `3f6b8171a259ef3cb1f894a74e2bc31c60e406f0`  
+**Production release:** `0.55.0-beta.1`, main commit `ebc2b9d5fa5606fd7ffc10c936533c3958dab0e0`  
 **State:** Restricted-access foundation is deployed. The bounded FCU browser audit completed on 15 December 2026; six legacy PDF files have confirmed direct public reader grants. Two teacher-shared folder links are external references with unreadable metadata. No permission changes have been made. Student identity coverage and restricted-access grant verification are the next gates; any public permission removal requires separate per-file approval.
 
 ## 1. Safety boundary
@@ -191,4 +191,24 @@ This action is deliberately grant-only:
 - Partial failures remain visible in the permission ledger; a retry is bounded and idempotent. The result labels distinguish SAGA-managed access from pre-existing direct permissions and do not call a reused SAGA permission a new grant.
 - The page does not claim that a grant was tested. The owner must verify each selected student can open the file and an unrelated account cannot before any separate revocation approval.
 - The two external teacher-shared folders remain preserve-and-owner-review items. They are not uploaded files and are not candidates for this operation.
-- The pilot implementation is not deployed and the grant action has not been executed.
+- The pilot implementation is deployed in Production; the grant action has not been executed.
+
+
+## Student Google identity linking before the pilot (Cycle 1 Phase 6)
+
+The pilot's student checkboxes are disabled until the selected roster entries have a verified same-school `GoogleIdentity`. A student Drive upload connection is a separate credential record and is **not** a substitute for this identity.
+
+Students should link their own identity while signed in to their existing SAGA account. When the reminder is released, every regular student without a linked identity will see a one-time-per-browser-session popup after SAGA checks their identity status:
+1. The popup explains why the identity is needed and offers **Link Google account** or **Remind me later**.
+2. **Remind me later** closes the popup for the current browser session; it may appear again in a later session while the account remains unlinked.
+3. Selecting **Link Google account** starts the same student-initiated identity-only OAuth flow. Students must choose the Google account whose email exactly matches their already-verified SAGA sign-in email.
+4. The popup is not shown to teachers, demo users, linked students, or when the status endpoint is unavailable. A student can always open **Account menu → Edit profile → Verified Google identity** to check/link manually.
+5. After a successful callback, the identity status endpoint reports the account as linked and subsequent visits do not show the popup.
+
+The popup is a reminder only. It does not link an account automatically, connect Google Drive, or grant a file permission.
+
+This is a dedicated identity-only OAuth flow using the existing Google SSO callback, client configuration and `openid email profile` scopes. It does not request Drive or Chat scopes and does not connect the student's Drive upload account. It requires the original active student session at callback, a verified Google ID token, exact email equality, and conflict-free same-school Google subject linkage.
+
+**Important isolation rule:** ordinary Google student sign-in currently runs a class-material Drive synchronization after linking an identity. The identity-only Profile action deliberately does not call that synchronization. It only writes the verified `GoogleIdentity` record and a minimal SAGA audit event. It creates no Drive permission, changes no ACL, and cannot make the pilot grant for the student automatically.
+
+After the selected two students complete the link action, the FCU administrator should reload **Student identity readiness**. Only students whose own identity is linked and verified will become selectable. If all other students remain unlinked, the aggregate readiness gate may still correctly report that the whole roster is incomplete; the grant-only pilot itself requires only the two selected students to meet its per-action checks. Do not select different students just to make the button available, and do not use the student's Drive upload connection as an identity workaround.

@@ -2,7 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { createRemoteJWKSet, SignJWT, jwtVerify } from "jose";
 import { cookies } from "next/headers";
 import { prisma } from "@/lib/prisma";
-import { createSession, tenantManagerIdentity } from "@/lib/auth";
+import { createSession, getSession, tenantManagerIdentity } from "@/lib/auth";
 import { syncStudentClassMaterialDrivePermissions } from "@/lib/google-drive-permissions";
 import { syncGoogleChatEnrollment } from "@/lib/google-chat";
 import { ClassEnrollmentError, enrollVerifiedStudentInTransaction } from "@/lib/class-enrollment";
@@ -13,6 +13,9 @@ const VERIFIER_COOKIE = "saga_google_login_verifier";
 // Short-lived display cookie: the Google name/picture shown once after sign-in
 // (userinfo.profile). Never stored in the database and never contains a token.
 const PROFILE_COOKIE = "saga_google_profile";
+const IDENTITY_LINK_NONCE_COOKIE = "saga_google_identity_link_nonce";
+const IDENTITY_LINK_VERIFIER_COOKIE = "saga_google_identity_link_verifier";
+
 export const CURRENT_TERMS_VERSION = "2026-12-10.2";
 type GoogleClassInvitationState = {
   inviteHash: string;
@@ -719,4 +722,262 @@ export async function completeGoogleSignInOAuth(code: string, state: string) {
   }
 
   return { redirectTo: `/${encodeURIComponent(user.school.slug)}/overview?googleSignIn=success` };
+}
+
+
+export class GoogleIdentityLinkError extends Error {
+  constructor(readonly code: string, message: string) {
+    super(message);
+    this.name = "GoogleIdentityLinkError";
+  }
+}
+
+/**
+ * Starts an identity-only link for the currently authenticated student.
+ * It deliberately uses only OpenID identity scopes and does not synchronize or
+ * provision any class-material Drive permissions.
+ */
+export async function createGoogleIdentityLinkOAuthUrl() {
+  const student = await getSession();
+  if (!student || student.role !== "STUDENT" || student.isDemo || !student.emailVerifiedAt) {
+    throw new GoogleIdentityLinkError(
+      "account-unavailable",
+      "Only a signed-in, verified student account can link a Google identity."
+    );
+  }
+
+  const clientId = requiredGoogleEnv("GOOGLE_CLIENT_ID");
+  const redirectUri = callbackUri();
+  const nonce = randomBytes(32).toString("base64url");
+  const verifier = randomBytes(32).toString("base64url");
+  const challenge = createHash("sha256").update(verifier).digest("base64url");
+  const state = await new SignJWT({
+    purpose: "google-identity-link",
+    userId: student.id,
+    schoolId: student.schoolId,
+    nonce,
+    redirectUri
+  })
+    .setProtectedHeader({ alg: "HS256" })
+    .setIssuedAt()
+    .setExpirationTime("10m")
+    .setJti(randomBytes(16).toString("hex"))
+    .sign(stateKey());
+
+  const jar = await cookies();
+  jar.set(IDENTITY_LINK_NONCE_COOKIE, nonce, cookieOptions);
+  jar.set(IDENTITY_LINK_VERIFIER_COOKIE, verifier, cookieOptions);
+
+  const url = new URL("https://accounts.google.com/o/oauth2/v2/auth");
+  url.search = new URLSearchParams({
+    client_id: clientId,
+    redirect_uri: redirectUri,
+    response_type: "code",
+    scope: "openid email profile",
+    state,
+    nonce,
+    code_challenge: challenge,
+    code_challenge_method: "S256",
+    prompt: "select_account"
+  }).toString();
+  return url.toString();
+}
+
+export async function isGoogleIdentityLinkOAuthState(state: string) {
+  try {
+    const { payload } = await jwtVerify(state, stateKey(), { algorithms: ["HS256"] });
+    return payload.purpose === "google-identity-link";
+  } catch {
+    return false;
+  }
+}
+
+export async function clearGoogleIdentityLinkCookies() {
+  const jar = await cookies();
+  jar.delete(IDENTITY_LINK_NONCE_COOKIE);
+  jar.delete(IDENTITY_LINK_VERIFIER_COOKIE);
+}
+
+export async function completeGoogleIdentityLinkOAuth(code: string, state: string) {
+  const jar = await cookies();
+  const nonceCookie = jar.get(IDENTITY_LINK_NONCE_COOKIE)?.value;
+  const verifierCookie = jar.get(IDENTITY_LINK_VERIFIER_COOKIE)?.value;
+  await clearGoogleIdentityLinkCookies();
+
+  let statePayload;
+  try {
+    const verifiedState = await jwtVerify(state, stateKey(), { algorithms: ["HS256"] });
+    statePayload = verifiedState.payload;
+  } catch {
+    throw new GoogleIdentityLinkError("invalid-state", "This Google identity-link request expired. Please try again.");
+  }
+
+  const expectedRedirectUri = callbackUri();
+  if (
+    statePayload.purpose !== "google-identity-link" ||
+    typeof statePayload.userId !== "string" ||
+    typeof statePayload.schoolId !== "string" ||
+    typeof statePayload.nonce !== "string" ||
+    statePayload.redirectUri !== expectedRedirectUri ||
+    !nonceCookie ||
+    nonceCookie !== statePayload.nonce ||
+    !verifierCookie
+  ) {
+    throw new GoogleIdentityLinkError("invalid-state", "This Google identity-link request expired. Please try again.");
+  }
+
+  const clientId = requiredGoogleEnv("GOOGLE_CLIENT_ID");
+  const tokenResponse = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      code,
+      client_id: clientId,
+      client_secret: requiredGoogleEnv("GOOGLE_CLIENT_SECRET"),
+      redirect_uri: expectedRedirectUri,
+      grant_type: "authorization_code",
+      code_verifier: verifierCookie
+    }),
+    cache: "no-store"
+  });
+  const tokens = await tokenResponse.json().catch(() => null) as null | { id_token?: string };
+  if (!tokenResponse.ok || !tokens?.id_token) {
+    throw new GoogleIdentityLinkError("token-exchange-failed", "Google could not complete identity verification. Please try again.");
+  }
+
+  let identity: { sub?: string; email?: string; email_verified?: boolean; nonce?: string };
+  try {
+    const verifiedToken = await jwtVerify(tokens.id_token, GOOGLE_JWKS, {
+      algorithms: ["RS256"],
+      issuer: ["accounts.google.com", "https://accounts.google.com"],
+      audience: clientId
+    });
+    identity = verifiedToken.payload as typeof identity;
+  } catch {
+    throw new GoogleIdentityLinkError("identity-unverified", "Google could not verify this account. Please try again.");
+  }
+
+  if (
+    identity.nonce !== nonceCookie ||
+    typeof identity.sub !== "string" ||
+    !identity.sub ||
+    typeof identity.email !== "string" ||
+    identity.email_verified !== true
+  ) {
+    throw new GoogleIdentityLinkError("identity-unverified", "Google must provide a verified email address for this account.");
+  }
+
+  // The student must still be signed into the exact SAGA account that began
+  // the link. Never infer account ownership from an email supplied by the browser.
+  const sessionStudent = await getSession();
+  if (
+    !sessionStudent ||
+    sessionStudent.role !== "STUDENT" ||
+    sessionStudent.isDemo ||
+    sessionStudent.id !== statePayload.userId ||
+    sessionStudent.schoolId !== statePayload.schoolId ||
+    !sessionStudent.emailVerifiedAt
+  ) {
+    throw new GoogleIdentityLinkError("session-required", "Sign in to the same verified student account and try again.");
+  }
+
+  const email = identity.email.trim().toLowerCase();
+  const student = await prisma.user.findFirst({
+    where: {
+      id: statePayload.userId,
+      schoolId: statePayload.schoolId,
+      role: "STUDENT",
+      disabledAt: null,
+      emailVerifiedAt: { not: null }
+    },
+    select: {
+      id: true,
+      schoolId: true,
+      email: true,
+      school: { select: { slug: true, isActive: true, subscriptionStatus: true, subscriptionExpiresAt: true } }
+    }
+  });
+  if (
+    !student ||
+    !student.school.isActive ||
+    student.school.subscriptionStatus !== "ACTIVE" ||
+    (student.school.subscriptionExpiresAt && student.school.subscriptionExpiresAt <= new Date())
+  ) {
+    throw new GoogleIdentityLinkError("account-unavailable", "This verified student account is no longer available.");
+  }
+  if (
+    student.email.trim().toLowerCase() !== email ||
+    sessionStudent.email.trim().toLowerCase() !== email
+  ) {
+    throw new GoogleIdentityLinkError(
+      "email-mismatch",
+      "Choose the Google account with the exact same verified email address as your SAGA student account."
+    );
+  }
+
+  try {
+    await prisma.$transaction(async tx => {
+      const bySubject = await tx.googleIdentity.findUnique({
+        where: { schoolId_googleSubject: { schoolId: student.schoolId, googleSubject: identity.sub! } },
+        select: { userId: true }
+      });
+      if (bySubject && bySubject.userId !== student.id) {
+        throw new GoogleIdentityLinkError(
+          "identity-conflict",
+          "This Google account is already linked to a different SAGA account at this school."
+        );
+      }
+
+      const byUser = await tx.googleIdentity.findUnique({
+        where: { userId: student.id },
+        select: { schoolId: true, googleSubject: true }
+      });
+      if (byUser && (byUser.schoolId !== student.schoolId || byUser.googleSubject !== identity.sub)) {
+        throw new GoogleIdentityLinkError(
+          "identity-already-linked",
+          "This SAGA account is already linked to a different Google account. Contact your school administrator."
+        );
+      }
+
+      await tx.googleIdentity.upsert({
+        where: { userId: student.id },
+        create: {
+          schoolId: student.schoolId,
+          userId: student.id,
+          googleSubject: identity.sub!,
+          googleEmail: email,
+          emailVerifiedAt: new Date(),
+          lastSeenAt: new Date()
+        },
+        update: {
+          googleEmail: email,
+          emailVerifiedAt: new Date(),
+          lastSeenAt: new Date()
+        }
+      });
+
+      await tx.auditEvent.create({
+        data: {
+          actorId: student.id,
+          action: "linked verified Google sign-in identity",
+          entity: "user",
+          entityId: student.id
+        }
+      });
+    });
+  } catch (cause) {
+    if (cause instanceof GoogleIdentityLinkError) throw cause;
+    if (cause && typeof cause === "object" && "code" in cause && cause.code === "P2002") {
+      throw new GoogleIdentityLinkError("identity-conflict", "This Google account is already linked to another SAGA account.");
+    }
+    throw cause;
+  }
+
+  // Intentionally do not call syncStudentClassMaterialDrivePermissionsIfDue here.
+  // Identity linking must not grant access to any class file; the FCU administrator
+  // will separately select the one-file/two-student grant-only pilot.
+
+  return {
+    redirectTo: `/${encodeURIComponent(student.school.slug)}/profile?googleIdentityLink=success`
+  };
 }
