@@ -17,7 +17,7 @@ SAGA should develop in this order:
 3. **Control infrastructure consumption.** Reduce unnecessary database round trips, avoid preview deployment churn, and keep Neon branches within quota.
 4. **Add the engineering file-viewing advantage.** Introduce AutoCAD and other engineering-file previews through separately gated integrations.
 5. **Make revenue operational.** Package onboarding, training, support, and premium school features; then improve subscription billing and Learning Hub monetization.
-6. **Release advanced realtime features only after production-readiness gates pass.** Live Quiz remains a separate, disabled feature until its remaining testing and operations work is complete.
+6. **Release advanced realtime features only after production-readiness gates pass.** Live Quiz remains a separate, disabled feature until its remaining testing and operations work is complete. The SAGA Chat ↔ Google Chat bridge is the final planned feature implementation for the current development cycle; after its gated release, pause new feature expansion and return to maintenance, security, reliability and support.
 
 The main principle is to strengthen SAGA's reliability and trust before expanding its feature surface. The roadmap is intentionally sequenced to avoid unnecessary Neon schema changes and repeated Vercel deployments.
 
@@ -299,6 +299,72 @@ Do not enable automatic grade import. Any future grade integration must be a sep
 
 ---
 
+### Cycle 7 — SAGA Chat ↔ Google Chat bidirectional bridge (final planned feature implementation for now)
+
+**Priority:** P2 / gated final feature milestone  
+**Target effort:** gated; do not set a release date until the OAuth and Chat-app feasibility checks pass.
+
+**Outcome**
+
+Allow students and teachers to communicate across the existing SAGA class chat space and its mapped Google Chat space. A message posted in either platform should appear in the other with clear sender attribution, preserved chronology and thread relationships. Keep SAGA as the canonical class conversation history.
+
+**Non-negotiable product and data decisions**
+
+- Existing SAGA Chat history is retained in place. Do not replace, truncate, reset or re-seed it from Google Chat.
+- Import accessible Google Chat history into the matching SAGA class conversation where authorization permits. Preserve the original provider timestamp, sender identity/display name, Google message ID and thread relationship. Do not promise access to deleted, inaccessible or otherwise unavailable Google messages.
+- Persist every new SAGA-originated message in SAGA first, then relay it to Google Chat. Persist every accepted Google-originated event in SAGA with its source and provider identifiers.
+- Maintain a strict one-to-one school/class-to-Google-space mapping. Enforce tenant and class membership checks on both directions.
+- Prevent echo loops and duplicates using origin metadata, provider message IDs, event IDs and idempotent writes. Never deduplicate by matching message text alone.
+- Google Chat messages relayed by the SAGA app must be visibly attributed to the original SAGA sender in the message content/card. The app must not impersonate a student's or teacher's Google account.
+- Initial scope: text messages, historical backfill where authorized, and threaded replies. Do not include attachment transfer, reaction parity, or full edit/delete parity until those behaviors and their permission boundaries are separately validated.
+
+**OAuth and Google authorization boundary**
+
+- Do not expand the existing teacher Google OAuth grant as the default implementation path. Do not request the broader `chat.messages` scope merely to make the bridge work.
+- For SAGA → Google Chat delivery, evaluate a dedicated SAGA Chat app identity using app authentication with `chat.bot`. Add the Chat app to each mapped Google Chat space and verify that it can post there. Outbound posts appear as the SAGA Chat app, not as the original student's Google identity.
+- For Google Chat → SAGA event ingestion, reuse the existing teacher user authorization only when the actual stored grant already includes `chat.messages.readonly` and that connected account is a member of the mapped space. This read-only scope supports listing messages and message-created/updated event subscriptions; it does not grant message sending.
+- If the existing grant does not contain `chat.messages.readonly`, stop before implementation of inbound history/event reads. Do not silently add or request a user scope. Separately evaluate Google Chat app authentication with `chat.app.messages.readonly`, including its administrator-approval requirement and documented access/visibility limitations, or obtain a separately approved authorization decision. Treat this as a gate, not an assumption.
+- Keep the existing user OAuth tokens, the SAGA Chat app identity and any service-account credentials distinct. Store secrets server-side only; never expose them to the browser.
+
+**Synchronization architecture**
+
+- Use the Google Chat API for outbound message creation and authorized historical message listing.
+- Use the Google Workspace Events API for message-created and message-updated events, delivered through Google Cloud Pub/Sub. Configure topic permissions, push delivery, subscription renewal and least-privilege access before the pilot.
+- Acknowledge an event only after its SAGA write is durable. Add idempotent retries, dead-letter/replay handling and periodic reconciliation so temporary outages do not silently lose history.
+- Persist external-space mapping, source platform, provider message/event IDs, original timestamps, sender mapping, thread mapping, sync status and retry metadata. Reuse the existing SAGA message model where possible; add schema only where the current model cannot safely represent these fields.
+- Treat delivery as near-real-time, not a hard synchronous guarantee. Show a clear pending/failed synchronization state where appropriate while allowing internal SAGA messaging to continue during a Google outage.
+
+**History migration and privacy**
+
+- Backfill Google messages using paginated history reads only within the connected account's actual authorization and space membership. Record the backfill cursor/watermark and make reruns safe.
+- Keep the pre-existing SAGA conversation history untouched and merge imported Google messages chronologically without changing their original timestamps.
+- Update the Privacy Notice, Terms, retention/deletion rules and class-level connection disclosures before enabling content synchronization. Explain that message content originating in Google Chat will be copied into SAGA's message history.
+- Do not use chat content for AI training or unrelated analytics. Define the retention and account/class-disconnection behavior before rollout.
+
+**Implementation and release sequence**
+
+1. Audit the current Google OAuth grants and token metadata, Google Chat app configuration, existing class-to-space mapping, message schema, and current Chat event handling. Record the actual scopes; do not infer them from the consent configuration alone.
+2. Prove the smallest outbound bot-authenticated message in a dedicated test space, without changing teacher OAuth grants.
+3. Prove inbound message events using the already-granted read-only scope. If that scope is absent, stop and present the app-auth/admin-approval alternative before proceeding.
+4. Prove paginated historical import and thread mapping while preserving all existing SAGA messages.
+5. Implement idempotency, loop prevention, retry/replay, subscription renewal, reconciliation, tenant checks, sender attribution and privacy updates.
+6. Pilot with one teacher, one class, the mapped Google Chat space and at least two student test accounts. Test both directions, history, threaded replies, disconnected/reconnected accounts and temporary Pub/Sub/API outages.
+7. Run authenticated teacher/student E2E tests, cross-tenant denial tests, duplicate/loop tests, mobile checks and a measured Neon/Google Cloud usage review.
+8. Keep the feature disabled by default outside the pilot. Release only in one verified production batch after local/CI checks, a rollback plan and owner approval.
+
+**Exit criteria**
+
+- Existing SAGA history is unchanged and all imported Google messages are authorized, correctly attributed and chronologically placed.
+- SAGA → Google and Google → SAGA text messages and threaded replies work in the pilot without expanding existing teacher OAuth scopes.
+- No duplicate messages, echo loops, cross-tenant visibility or false sender impersonation occurs under retries and reconnects.
+- Historical backfill is repeatable and explicitly reports inaccessible/missing history rather than silently omitting it.
+- Event subscriptions renew, failed deliveries recover, and SAGA messaging remains usable when Google Chat is unavailable.
+- Privacy/retention disclosures and operational runbooks are approved; all tests and the production build pass before the single production release.
+
+**After Cycle 7:** pause new feature implementation. Continue only maintenance, security remediation, defect fixes, reliability/performance work, support documentation and infrastructure cost control until a new roadmap review explicitly reopens feature development.
+
+---
+
 ## 4. Cross-cutting engineering standards
 
 Every production change should meet these standards:
@@ -345,6 +411,7 @@ Every production change should meet these standards:
 | P1 | Fixed-precision invoice/payment model and subscription entitlements | Foundation for reliable SaaS revenue |
 | P2 | Learning Hub product catalogue, affiliate/sponsorship and compliant ads | Grow public reach after content quality and eligibility are stable |
 | P2 | Live Quiz production pilot | Defer until provider, scheduler, E2E and operations gates pass |
+| P2 | SAGA Chat ↔ Google Chat bidirectional bridge | Final planned feature milestone; preserve SAGA history and avoid expanding teacher OAuth scopes; release only after app-auth, inbound-read, history and event-recovery gates pass |
 | P3 | Advanced integrations, offline features and broader content marketplace | Only after retention, cost and support load are understood |
 
 ## 6. Recommended team development cadence
@@ -410,7 +477,9 @@ Track a small set of measurable signals rather than adding a large analytics sub
 
 **Do for revenue:** sell onboarding, migration, training and premium support first; improve plan packaging and fixed-precision billing next; grow Learning Hub digital products and compliant ads after quality and approval gates.
 
-**Do not rush:** broad legacy Drive permission revocation, online payment processing, Autodesk conversion for every upload, or production Live Quiz.
+**Do not rush:** broad legacy Drive permission revocation, online payment processing, Autodesk conversion for every upload, production Live Quiz, or the Google Chat bridge before its authorization and event-delivery gates pass.
+
+**Final planned feature implementation for now:** complete the gated Live Quiz programme and then Cycle 7, the SAGA Chat ↔ Google Chat bidirectional bridge. After Cycle 7, pause new feature expansion and focus on maintenance, security, reliability, support and infrastructure cost control until a new roadmap review.
 
 ---
 
@@ -425,5 +494,10 @@ Track a small set of measurable signals rather than adding a large analytics sub
 - Cisco Networking Academy, Packet Tracer introduction: https://www.netacad.com/courses/getting-started-cisco-packet-tracer/1000
 - Google Drive API, create permissions: https://developers.google.com/workspace/drive/api/reference/rest/v3/permissions/create
 - Vercel Functions limits: https://vercel.com/docs/functions/limitations
+
+- Google Chat API authentication and authorization: https://developers.google.com/workspace/chat/authenticate-authorize
+- Google Workspace Events API authorization scopes: https://developers.google.com/workspace/events/guides/auth
+- Google Workspace Events API subscription setup: https://developers.google.com/workspace/events/guides/create-subscription
+- Google Chat API list messages (history and pagination): https://developers.google.com/workspace/chat/api/reference/rest/v1/spaces.messages/list
 
 **Roadmap maintenance:** Review after each completed cycle, and re-order only when production evidence, customer feedback, security findings or infrastructure limits justify a change.
