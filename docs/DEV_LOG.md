@@ -19,13 +19,13 @@
 
 ### Files changed
 
-- `src/lib/google-drive-audit-core.ts` (new)
+- `src/lib/google-drive-audit-core.mjs` and `.d.mts` (new shared Node ESM core + typed declaration)
 - `src/lib/google-drive-audit-summary.ts` (new)
 - `src/app/api/tenant-management/google-drive-audit/route.ts` (new)
 - `src/app/manage/google-drive-audit/page.tsx` (new)
 - `src/components/GoogleDriveAuditRunner.tsx` (new)
 - `scripts/audit-google-drive-permissions.mjs` (new shared-core CLI wrapper)
-- `tests/google-drive-audit-runner.test.cjs` (new)
+- `tests/google-drive-audit-runner.test.mjs` (new)
 - `package.json`, `package-lock.json`, `src/data/releases.json`
 - `ROADMAP.md`
 - `docs/DEV_LOG.md`
@@ -40,6 +40,8 @@
 - Footer reads the package version and Vercel commit SHA automatically. The release candidate is `0.52.0-beta.1`; deployment build ID will be the first seven characters of the deployed commit SHA.
 
 ### Validation
+
+The first PR CI attempt passed TypeScript but reported lint issues in the initial implementation (internal navigation anchor, TypeScript suppression in the extracted core, and CommonJS test imports). These were corrected by switching the core to ESM with a typed declaration, using Next.js `Link`, converting the tests to ESM, and explicitly whitelisting summary fields. The final corrected branch head is now awaiting a fresh CI run.
 
 CI is pending on the final branch/PR head. Do not mark the milestone complete or deploy until Prisma validation, TypeScript, lint, the complete build/test suite, dependency security and secret scan all pass. GitHub Actions uses its isolated PostgreSQL service; do not point CI at Neon.
 
