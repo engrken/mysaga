@@ -42,6 +42,20 @@ export function isPublicationDue(publishAt: Date | string | null | undefined, no
   return Number.isFinite(timestamp) && timestamp <= now.getTime();
 }
 
+/**
+ * Keeps unpublished-in-time class materials out of a student's activity feed
+ * until the teacher-configured opening time. Invalid timestamps fail closed.
+ */
+export function filterStudentActivityAttachments<T>(
+  attachments: T[],
+  availableAt: Date | string | null | undefined,
+  now = new Date()
+): T[] {
+  if (availableAt === null || availableAt === undefined) return attachments;
+  const timestamp = availableAt instanceof Date ? availableAt.getTime() : Date.parse(availableAt);
+  return Number.isFinite(timestamp) && timestamp <= now.getTime() ? attachments : [];
+}
+
 export function gradeQuiz(questions: QuizQuestion[], answers: Record<string, number>) {
   if (Object.keys(answers).length !== questions.length ||
       questions.some(question => !Number.isInteger(answers[question.id]) ||
