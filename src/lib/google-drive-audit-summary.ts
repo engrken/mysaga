@@ -60,15 +60,15 @@ export function summarizeGoogleDriveAudit(
     }
   }
 
-  const {
-    items: _items,
-    unresolvedReferences: _unresolvedReferences,
-    schoolId: _schoolId,
-    ...safeReport
-  } = report;
-
   return {
-    ...safeReport,
+    auditVersion: report.auditVersion,
+    generatedAt: report.generatedAt,
+    readOnly: report.readOnly,
+    guarantees: report.guarantees,
+    limits: report.limits,
+    inventory: report.inventory,
+    findings: report.findings,
+    coverage: report.coverage,
     school: "Filamer Christian University, Inc.",
     issueCounts: [...counts.entries()]
       .map(([code, count]) => ({ code, count }))
