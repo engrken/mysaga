@@ -198,11 +198,14 @@ This action is deliberately grant-only:
 
 The pilot's student checkboxes are disabled until the selected roster entries have a verified same-school `GoogleIdentity`. A student Drive upload connection is a separate credential record and is **not** a substitute for this identity.
 
-Students should link their own identity while signed in to their existing SAGA account:
-1. Open **Account menu → Edit profile**.
-2. In **Verified Google identity**, choose **Link my Google account**.
-3. Select the Google account whose email exactly matches the student's already-verified SAGA sign-in email.
-4. Return to SAGA Profile and confirm the account is shown as linked.
+Students should link their own identity while signed in to their existing SAGA account. When the reminder is released, every regular student without a linked identity will see a one-time-per-browser-session popup after SAGA checks their identity status:
+1. The popup explains why the identity is needed and offers **Link Google account** or **Remind me later**.
+2. **Remind me later** closes the popup for the current browser session; it may appear again in a later session while the account remains unlinked.
+3. Selecting **Link Google account** starts the same student-initiated identity-only OAuth flow. Students must choose the Google account whose email exactly matches their already-verified SAGA sign-in email.
+4. The popup is not shown to teachers, demo users, linked students, or when the status endpoint is unavailable. A student can always open **Account menu → Edit profile → Verified Google identity** to check/link manually.
+5. After a successful callback, the identity status endpoint reports the account as linked and subsequent visits do not show the popup.
+
+The popup is a reminder only. It does not link an account automatically, connect Google Drive, or grant a file permission.
 
 This is a dedicated identity-only OAuth flow using the existing Google SSO callback, client configuration and `openid email profile` scopes. It does not request Drive or Chat scopes and does not connect the student's Drive upload account. It requires the original active student session at callback, a verified Google ID token, exact email equality, and conflict-free same-school Google subject linkage.
 
