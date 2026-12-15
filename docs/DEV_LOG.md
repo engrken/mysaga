@@ -21,12 +21,13 @@
 - This prevents future early URL delivery and future early SAGA-managed Drive grants. It does **not** revoke permissions that may have been granted before this fix; any retroactive permission review/revocation requires a separate approval and entitlement-safe reconciliation plan.
 - No external provider link is copied, inspected or mutated. No Drive audit or folder enumeration was run.
 - No Google OAuth scopes, Prisma schema, migration, Neon branch/data, Vercel environment or production code were changed.
-- Actual teacher/student account-level acceptance remains deferred until classes resume after 3 January 2027.
+- Actual teacher/student account-level acceptance remains deferred until classes resume after 3 January 2027. A student already signed in before the activity opens may receive its new Drive reader permission only on the next eligible Google identity sign-in permission-sync run, which uses a 15-minute cooldown. Do not solve this by calling the broad cross-class sync from the student activity/detail GET or identity-link flow; that would risk bypassing the FCU one-file/two-student grant-only pilot. A narrowly scoped, explicitly reviewed post-opening grant mechanism would be a separate follow-up if needed.
 
 ### Verification status
-- GitHub Actions validation is pending on the implementation head. Record final workflow results after the PR head completes; do not claim local execution or a successful build before CI confirms it.
-- PR #293 will remain draft/unmerged until the latest source and documentation head is reviewed and all applicable checks pass.
-- No Vercel Preview or Production deployment was created; the main-only deployment policy is unchanged.
+- The first CI attempt exposed three stale static assertions in `tests/activity-attachments.test.cjs` that still expected the previous attachment serialization expression. The implementation was retained; those assertions were updated to require the new availability helper while preserving their enrollment/download/UI contract checks.
+- All four applicable GitHub Actions passed on final source/test head `b39bed6c5b5e531877d9d439c05031d6b23dbbb0`: [Learning Workspace regression](https://github.com/engrken/mysaga/actions/runs/49574551655), [Google Chat integration validation](https://github.com/engrken/mysaga/actions/runs/49574551712), [Dependency security](https://github.com/engrken/mysaga/actions/runs/49574551696), and [Secret scan](https://github.com/engrken/mysaga/actions/runs/49574551473). Learning Workspace included Prisma schema validation, LMS/class workspace regression, TypeScript, lint and Next.js production compilation; Google Chat validation included schema baseline, Chat/Drive OAuth contract tests, TypeScript and the full application build/test suite.
+- The subsequent roadmap/development-log updates are documentation-only; no local build/test execution is claimed.
+- PR #293 remains draft/open/unmerged for review. No Vercel Preview or Production deployment was created; the main-only deployment policy is unchanged.
 
 ### Production chronology correction
 - PR #289 was subsequently merged to Production `main` at `68e83f3ceacdf097458f2175a289c406ee1595d1`; deployment `dpl_6cVYG38J2Tx9t7Mkq53oxa9NwxQA` is `READY` with the `my.sagaportal.online`, `sagaportal.online` and `mysaga.vercel.app` aliases.
