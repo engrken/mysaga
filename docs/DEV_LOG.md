@@ -1,3 +1,36 @@
+## 2026-12-15 — Cycle 3 Phase 1c: Assignment submission close-race protection (IN REVIEW)
+
+**PR:** #294 — assignment submission close-race protection (draft; stacked on PR #293).  
+**Branch:** `fix/cycle3-submission-close-race-20261215`.  
+**Base:** PR #293 branch `fix/cycle3-scheduled-material-access-gate-20261215` at `ae7e496518cab7a93c2583e2f651090c03b23fa7` (Production baseline `main` at `68e83f3ceacdf097458f2175a289c406ee1595d1`).  
+**Scope:** Final student assignment submission transaction, shared assignment-availability policy helper, and focused regression coverage.
+
+### Audit finding
+- `POST /api/submissions` authenticates the student, checks same-school class enrollment and verifies each R2/Google Drive/external attachment before saving the submission.
+- The final database transaction previously checked only the class `gradeStatus`. It did not re-read the assignment's live `status`, `publishAt` or `availableAt`, nor revalidate the enrollment.
+- Teacher close/unpublish actions already take a row lock on the same `Subject` record before changing assignment state. Without a matching student-side lock and final recheck, an upload that began while open could be committed after the teacher closed or unpublished the assignment.
+
+### Delivered in this branch
+- Added `isAssignmentAcceptingSubmissions` to `src/lib/class-activities.ts`. It requires `status === OPEN` and inclusive publication/opening timestamps; malformed timestamps fail closed.
+- Updated the final student submission transaction to acquire the `Subject` row lock using the same lock order as teacher class-activity mutations, then re-read the current assignment and revalidate the student's enrollment before the submission upsert.
+- The transaction checks the current class grade state for non-practice assignments and rejects closed, draft, not-yet-published, not-yet-open, offline-recorded or no-longer-enrolled cases.
+- The transaction timestamp is assigned after the lock and state recheck, so the stored `submittedAt` reflects the commit attempt rather than the earlier upload preflight.
+- Added pure helper tests for open/closed/draft, publication and opening boundaries, including invalid timestamps; added regression assertions for shared row locking and live activity/enrollment rechecks before upsert.
+
+### Compatibility and boundaries
+- Late work remains accepted while the teacher leaves the assignment `OPEN`; this change does not introduce a new hard rejection based on `dueAt`.
+- No change to R2/Drive upload limits, upload protocols, attachment access policy, Drive scopes/ACLs, rubric scoring, grade calculations, assessment exports or notification behavior.
+- No schema/migration, Neon operation, external provider mutation or production action is included.
+- The PR is stacked on PR #293 because the scheduled-opening guard and final submission guard are sequential Cycle 3 reliability fixes. Merge #293 first, then retarget/review #294 against `main`.
+- Account-level teacher/student acceptance remains deferred until classes resume after 3 January 2027.
+
+### Verification status
+- GitHub Actions validation is pending on this branch. Do not claim test/build success until every applicable workflow passes on the final documentation-inclusive head.
+- No local test/build execution is claimed.
+- No Vercel Preview or Production deployment is expected; the Vercel project remains main-only for automatic Git deployments.
+
+---
+
 ## 2026-12-15 — Cycle 3 Phase 1b: Scheduled class-material availability gate (IN REVIEW)
 
 **Branch:** `fix/cycle3-scheduled-material-access-gate-20261215`.  
