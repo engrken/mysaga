@@ -55,3 +55,17 @@ export function validExternalStorageLink(value: string): boolean {
     return false;
   }
 }
+
+
+/**
+ * Detect provider-managed URLs inside already-sanitized activity HTML.
+ * The check is intentionally metadata-only: it never contacts the provider.
+ */
+export function containsExternalStorageLink(html: string): boolean {
+  const hrefPattern = /\\bhref\\s*=\\s*(?:"([^"]*)"|'([^']*)')/gi;
+  for (const match of html.matchAll(hrefPattern)) {
+    const href = (match[1] ?? match[2] ?? "").replace(/&amp;/gi, "&");
+    if (validExternalStorageLink(href)) return true;
+  }
+  return false;
+}
