@@ -1,3 +1,36 @@
+## 2026-12-15 — Cycle 3 Phase 1d: Pending-review gate for official grade finalization (IN REVIEW)
+
+**PR:** #295 — pending-review gate for grade finalization (draft; stacked after PR #294).  
+**Branch:** `fix/cycle3-pending-review-before-grade-submit-20261215`.  
+**Base:** PR #294 source/test head `2fb55cec283f19f595a04f19b40809e94f5736b1`, carrying PR #293 and #294, with Production `main` baseline `68e83f3ceacdf097458f2175a289c406ee1595d1`.  
+**Scope:** Teacher class-grade submission guard, legacy Class Activities quiz final-submit transaction, and grading regression coverage.
+
+### Audit finding
+- The teacher `submitGrades` path validated grade allocation, completed gradebook cells and the absence of open graded activities. It did not check whether submitted non-practice assignment work or written quiz responses were still awaiting review.
+- A teacher could close an assignment/quiz that already had student work and then submit the class grade record while `ActivitySubmission.gradedAt` or `QuizAttempt.gradedAt` remained null. The later teacher grading actions require the class grade record to remain `DRAFT`, so that pending work could become inaccessible for grading after submission.
+- The newer LMS quiz path already serializes final attempt submission with the `Subject` row lock. The legacy Class Activities `submit-quiz` path updated `QuizAttempt` and synchronized its automatic score outside that lock, leaving a race in which an already-loaded quiz could complete after official grade finalization.
+
+### Delivered in this branch
+- Under the existing `Subject` row lock, official grade submission now counts ungraded, non-offline Class Activities assignment submissions; submitted legacy quiz attempts with no `gradedAt`; and LMS quiz attempts in `NEEDS_MANUAL_GRADING`.
+- Any pending review blocks official grade submission with HTTP 409 and a count of outstanding submissions. The teacher can complete grading and retry.
+- Practice activities are excluded from this official grade gate; teacher-recorded offline assignment grades are excluded because the records are already graded.
+- The legacy student `submit-quiz` final write now uses a transaction with the same `Subject` lock as teacher close/finalization. It rechecks the quiz is still open/published/available and before deadline, the class is still in `DRAFT` for non-practice work, the student remains enrolled, and the attempt remains active and within its time limit.
+- Automatic attempt scoring and gradebook `Score` synchronization now complete inside that transaction. Written-response attempts remain pending manual grading and are therefore visible to the finalization guard.
+- Added regression coverage for all three pending-review sources and for the legacy quiz final-submit lock, activity/enrollment/attempt revalidation and in-transaction score update.
+
+### Compatibility and release boundaries
+- No changes to grade formulas, weighted category calculations, equivalent conversion, rubric scoring, official export formats, grade verification email logic, or notification rules.
+- No schema/migration, Neon branch/data, Google Drive scope/ACL, external provider, Vercel environment, or Production operation.
+- The previous submission-close-race fix remains in PR #294 and the scheduled-availability gate remains in PR #293. PR #295 is stacked after them; merge/rebase order is #293 → #294 → #295.
+- Teacher/student account-level acceptance remains deferred until classes resume after 3 January 2027.
+
+### Verification status
+- GitHub Actions validation is pending on the implementation/documentation branch. Do not claim test/build success until all applicable workflows complete on the final PR head.
+- No local test/build execution is claimed.
+- No Vercel Preview or Production deployment is expected under the repository's main-only deployment policy.
+
+---
+
 ## 2026-12-15 — Cycle 3 Phase 1c: Assignment submission close-race protection (IN REVIEW)
 
 **PR:** #294 — assignment submission close-race protection (draft; stacked on PR #293).  
