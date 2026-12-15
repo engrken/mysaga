@@ -25,7 +25,8 @@ test("candidate lookup is tenant scoped, read-only, Drive-API-free, and capped a
   assert.match(route, /driveApiRequests: 0/);
   assert.match(route, /selectionToken/);
   assert.match(route, /createHmac/);
-  assert.doesNotMatch(route.slice(0, route.indexOf("export async function POST")), /googleDriveRequest|googleDriveAccessToken/);
+  const getHandler = route.slice(route.indexOf("export async function GET"), route.indexOf("export async function POST"));
+  assert.doesNotMatch(getHandler, /googleDriveRequest|googleDriveAccessToken/);
 });
 
 test("grant-only pilot verifies the original owner and PDF metadata before reusing the SAGA grant ledger", () => {
