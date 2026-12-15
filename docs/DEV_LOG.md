@@ -1,3 +1,48 @@
+## 2026-12-15 — PR #285 restricted Google Drive access foundation (POST-WORK)
+
+**PR:** [#285 — Replace public Drive links with managed recipient access](https://github.com/engrken/mysaga/pull/285) — open, draft, unmerged.  
+**Branch:** `security/private-drive-access-mainline-20261215`  
+**Base:** `main` at `ca6c43a9284bb917b97ef6fc6dd22a90034447e5`  
+**Validated application-code head:** `7d3ad6644af75a8fa15a2143c071bb5e66b9b45a`  
+**Release candidate:** `0.55.0-beta.1`  
+**Scope:** Cycle 1 / P0 — prevent public Google Drive sharing for new SAGA-managed class materials and student submissions.
+
+### Implementation delivered
+- Removed the `Anyone with the link · Viewer` helper and all upload/finalization call sites that automatically made new SAGA-managed Drive files public.
+- Added tenant-scoped `GoogleIdentity` records using Google's verified OIDC `sub` as the durable identity and keeping the verified Google email separate from the SAGA login email. First-time linking is conflict-checked; a Google subject cannot silently replace an existing linked identity.
+- Added direct Drive `user` / `reader` grants for the exact entitled account. Teacher-owned class and LMS materials are granted only after publication and only to active same-school class enrollments. Student-owned Drive submissions are granted to the teacher's verified Google identity / connected Drive identity; missing teacher identity is reported as pending rather than creating a public link.
+- Added the `GoogleDriveFilePermission` entitlement ledger, recording the original owner connection subject, recipient subject, provider permission ID, file/class/activity/submission relationship and lifecycle status.
+- Added exact-scope lifecycle reconciliation for student removal, class/LMS material changes, attachment replacement and submission file replacement. Cleanup removes only a direct SAGA-managed `user` / `reader` permission from the original owner connection, and only when no other tracked entitlement still needs it. Unmanaged, inherited, shared-drive, altered and external grants are left unchanged.
+- Added a 15-minute atomic claim/cooldown for student material synchronization so repeat/parallel Google sign-ins do not trigger repeated full Drive access sweeps. Provider failures remain retryable after the cooldown; sign-in is not rejected solely because Drive is temporarily unavailable.
+- Added Google-first class invitation onboarding with signed short-lived OAuth state/PKCE, verified ID token and nonce, Student Directory/Student ID checks, terms/privacy acknowledgement and atomic enrollment. Drive and Google Chat consent remain separate from identity-only sign-in.
+- Preserved the current mainline FCU browser audit and its scan/detail diagnostics. Moved the broader tenant-scoped GET-only legacy CLI to `scripts/audit-google-drive-access.mjs` and added the `audit:google-drive:legacy-readonly` command.
+- Updated Privacy Notice, Terms, Drive/LMS upload guidance, reviewer guidance, rollout instructions and regression tests. Kept large-file uploads in the connected My Drive root; no SAGA folder creation or folder enumeration was introduced.
+
+### Main files and release metadata
+- Prisma: `prisma/schema.prisma`; additive, unapplied migration `prisma/migrations/20261215000000_private_google_drive_access/migration.sql`.
+- Authorization and permissions: `src/lib/google-auth.ts`, `src/lib/google-drive.ts`, `src/lib/google-drive-student.ts`, new `src/lib/google-drive-permissions.ts`, new `src/lib/google-drive-permission-lifecycle.ts`.
+- Routes: Google sign-in/class invitation callbacks; teacher activity and LMS activity publishing; student submission upload/finalization; subject/roster lifecycle and Drive reconnect cleanup.
+- Regression coverage: `tests/google-drive-review.test.cjs`, `tests/google-drive-audit.test.cjs`, `tests/activity-attachments.test.cjs`, `tests/google-sign-in.test.mjs`, `tests/student-class-invite-login.test.cjs`.
+- Policy/docs: `src/app/privacy/page.tsx`, `src/app/terms/page.tsx`, `src/components/StudentR2Uploader.tsx`, `src/components/lms/LessonEditorWorkspace.tsx`, `docs/cloudflare-r2-setup.md`, `docs/google-chat-oauth-reviewer-guide.md`, `docs/google-drive-access-rollout-runbook.md`.
+- Version synchronized across `package.json`, `package-lock.json` and `src/data/releases.json`: `0.55.0-beta.1`. Footer build ID continues to use the normal Vercel Git SHA prefix.
+
+### Validation — all passed on the exact application-code head
+- [Learning Workspace regression, type-check, lint and Next.js production compilation](https://github.com/engrken/mysaga/actions/runs/49493841870) — success.
+- [Google Chat integration, Drive/OAuth contracts and full application build/test suite](https://github.com/engrken/mysaga/actions/runs/49493841895) — success.
+- [SAGA class messenger validation](https://github.com/engrken/mysaga/actions/runs/49493841878) — success.
+- [Dependency security](https://github.com/engrken/mysaga/actions/runs/49493841880) — success.
+- [Secret scan](https://github.com/engrken/mysaga/actions/runs/49493841879) — success.
+- CI ran with Node `24.22.3`, matching the repository's Node `24.x` engine. The environment did not have a local checkout or Node 24, so local type-check/lint/build were not run; isolated GitHub Actions were used as the verification substitute. Database-backed CI used ephemeral PostgreSQL service containers, not Neon.
+
+### Production and migration boundary
+- No PR merge, Vercel Preview or production deployment was initiated. The feature branch is not eligible for Vercel deployment under the current main-only deployment configuration.
+- Neon was not queried for this implementation, branched, migrated, seeded or written. The additive migration remains unapplied.
+- No production Google Drive ACL was enumerated, created, updated or deleted. OAuth scopes and production environment variables were not changed.
+- Historical public, inherited, shared-drive and externally-managed permissions remain untouched. The earlier six known file references and two unresolved legacy URLs are not verified live ACL findings. They require the bounded read-only audit and manual resolution before any separately approved per-file migration.
+- Rollout gates remain: review/approve PR #285; authorize the single mainline production release and additive migration; run the protected read-only FCU audit; pilot one teacher, one class, at least two enrolled students and one unrelated Google account; verify intended and denied access; stress-test concurrent grant/revoke; provide an operator retry/status path; only then plan individually verified legacy ACL remediation. Do not bulk-revoke.
+
+---
+
 ## 2026-12-15 — Rebase restricted Google Drive access onto current main (PRE-WORK PLAN)
 
 **Milestone:** Cycle 1 / P0 — remove automatic public Drive sharing from new SAGA-managed uploads and replace it with exact, tenant-scoped Google account permissions.
