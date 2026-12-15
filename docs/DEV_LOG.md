@@ -81,10 +81,11 @@ The deployed v0.54.0-beta.2 audit correctly recognizes legacy folder URLs, but t
 **Database / environment / infrastructure:** no Prisma schema or migration; no database inventory query was run during development; no Neon branch, compute, seed or write operation; no environment variable or secret change; no Drive permission mutation; no OAuth scope change; no Vercel deployment was requested. Existing production runtime audit remains read-only and GET-only.
 
 **Validation status and next-agent handoff**
-- Local `npm ci`, `npm run type-check`, `npm run lint` and `npm run build` could not be executed here because the environment could not resolve `github.com` to obtain a local checkout. Do not mark these gates as passed.
-- Run the full local checks with Node 24.x in a clean checkout, using only a local/CI PostgreSQL service if required; never use the production Neon URL for tests.
-- Confirm the applicable required GitHub CI checks on the final PR head, and verify that no Vercel Preview deployment is created.
-- Review the sanitized error/status output, then present the release summary for owner approval. Do not merge, deploy, revoke permissions, delete duplicates, or widen OAuth consent until explicitly authorized.
+- A local workstation run of `npm ci`, `npm run type-check`, `npm run lint` and `npm run build` was not performed. The assistant container has Node `v22.16.0`, SAGA requires Node `24.x`, and there is no local repository checkout. This remains explicitly recorded as **not run locally**.
+- The owner subsequently approved the isolated GitHub Actions results as the verification substitute for this PR. On implementation commit `11a85315a01968f9b20e69f9283654b3a3c0a6c1`, all five workflows passed: runs `49469883845`, `49469883972`, `49469884154`, `49469883970`, and `49469883872`. The successful build runner used Node `v24.22.3`, performed clean dependency installation, type-check, lint, the configured test suite and Next.js production compilation. Where database-backed CI validation was needed, it used isolated PostgreSQL service containers, not Neon.
+- This is an owner-approved **CI substitute**, not a claim that local commands were run. The verification-record commit changes only `docs/DEV_LOG.md`; it does not change the tested application source, dependencies, lockfile, Prisma schema or build scripts.
+- Recheck applicable actions and the no-Preview condition on the final PR head. If any source or build-input file changes during review, rerun the relevant CI checks on that new code head before release.
+- Review the sanitized error/status output and present the release summary for separate owner approval. Do not merge, deploy, revoke permissions, delete duplicates, or widen OAuth consent without explicit authorization.
 - Following milestone: once audit status/error reporting is accepted, prepare a separate design/pilot gate for restricted Drive access on new uploads and verified legacy files. Do not combine that migration with this diagnostics fix.
 
 ---
