@@ -1,3 +1,39 @@
+## 2026-12-15 — FCU browser Drive audit baseline and legacy resource disposition (READ-ONLY; NO ACL CHANGES)
+
+**Production audited:** SAGA `main` / FCU tenant `school_fcu`.
+**Audit page:** `/manage/google-drive-audit`.
+**Completed:** 15 December 2026, 19:22:33 Asia/Manila.
+**Scope:** Up to six distinct file IDs plus two separately counted folder references; max two concurrent Drive requests and two permission pages/resource.
+**Execution guarantees shown by the production page:** PostgreSQL `READ ONLY`; Google Drive permission calls `GET only`; OAuth refresh in-memory only; no permission create/update/delete. Detailed report remained in administrator page memory and was not persisted by the application. This engineering log records only the sanitized evidence supplied by the authorized FCU administrator.
+
+### Confirmed results — files
+- Source records: 8.
+- Distinct Drive files: 6; scanned: 6; not scanned: 0.
+- All six are pre-existing teacher-owned PDF resources that predate the restricted-access roadmap implementation; they are not new uploads created by PR #285.
+- Direct public `anyone` / `reader` permissions: 6 files.
+- Inherited permission entries present: 6 files. The report did not classify these as inherited-public permissions.
+- Inherited public permissions: 0; domain-wide permissions: 0.
+- Shared-drive files: 0.
+- Owner metadata mismatches: 0; missing owner connections: 0; unavailable owner tokens: 0; file read failures: 0.
+- Permission-ledger metadata mismatches: 0; ledger relationship problems: 0; revoked ledger grants still present: 0.
+- Two scanned entries for the Frenzel electronic-communications title matched on Drive-provided SHA-256 plus size within the scanned set. This is a review signal only; do not infer that the attachment records or Drive files can be consolidated.
+- Issue counts: `DIRECT_PUBLIC_PERMISSION=6`, `INHERITED_PERMISSION_PRESENT=6`.
+
+### Confirmed results — external folder references
+- Distinct Drive folders: 2; scanned: 0; not scanned: 2.
+- Folder metadata read failures: 2; issue counts: `DRIVE_RESOURCE_METADATA_READ_FAILED=2` and `FOLDER_REFERENCE_REQUIRES_SEPARATE_REVIEW=2`.
+- The FCU administrator confirmed these references are teacher-shared Google Drive folders linked in activity instructions: **Group Activity - ACTIVITY 2** and **Individual Activity - ACTIVITY 1**. They are not file uploads or folders created/managed by SAGA.
+- Disposition: preserve the original activity links; do not recreate, move, enumerate, or migrate folder contents. The folder ACLs remain unknown to SAGA. The connected teacher/owner must verify the sharing settings directly in Google Drive if access needs to be confirmed.
+
+### Migration decision and no-loop rule
+- No Drive permission was created, updated or revoked during this audit.
+- Treat this run as the authoritative baseline for the six file IDs and two external folder references. **Do not repeat the same browser audit unchanged.** A new provider scan is justified only after an underlying reference/owner connection changes, identities have been linked and grant provisioning needs verification, a permission change has been separately authorized, or new Drive resources enter scope.
+- The two folder links are permanently classified for this baseline as external teacher-managed references requiring owner-side verification. Do not reclassify them as missing SAGA uploads on subsequent reviews.
+- The six file records are legacy/pre-roadmap materials. The direct public grants are confirmed exposure; preserve owner and unrelated permissions and do not remove any `anyone` grant yet.
+- The next implementation adds an aggregate-only roster/verified-Google-identity coverage gate for the subjects referencing these attachments. It must not disclose student IDs/emails, create grants, or revoke permissions. If any entitled active student lacks a verified linked Google identity, the gate must report BLOCKED.
+- Public permission removal remains a separate per-file operation. It is allowed only after all entitled students have valid identities, direct recipient access has been provisioned, the intended students can open each file, and an unrelated test account is denied. Inherited permissions remain untouched.
+
+---
 ## 2026-12-15 — FCU Drive security audit preflight (DATABASE READ-ONLY; PROVIDER AUDIT PENDING)
 
 **Production branch:** Neon project `mysaga-db`, branch `main` (`br-withered-sky-b324zlc3`). **Tenant:** `school_fcu` only.  
