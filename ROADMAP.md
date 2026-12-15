@@ -60,7 +60,7 @@ The codebase already contains a substantial academic portal. The roadmap should 
 | #291 — Activity badge optimization and redacted timing | Open draft; unmerged | Cycle 2 follow-up; runtime instrumentation is not deployed or measured yet. |
 | #292 — External attachment clarity and preview regression | Open draft; unmerged | Cycle 3 attachment-viewer clarification; not a Production release. |
 | #293 — Scheduled class-material availability gate | Open draft; source/test CI passed | Student feed attachments and SAGA-managed Drive grant queries honor `availableAt`; account-level acceptance remains deferred. |
-| #294 — Assignment submission close-race protection | Draft implementation; CI pending | Recheck assignment state, enrollment and class grade state under the shared class transaction lock before committing student work. |
+| #294 — Assignment submission close-race protection | Open draft; source/test CI passed | Final submission transaction rechecks live assignment, enrollment and class grade state under the shared lock. |
 | #267 — Tiptap dependency alignment | Closed without merging | Do not treat as an open release blocker. Recheck current package/lockfile alignment only if dependency drift or a reproducible issue is observed. |
 | #224 — Live Quiz engine | Open draft; unmerged | Keep disabled and out of the routine release path. Apply the explicit production-readiness gate in Cycle 6. |
 | #160 — Cognix database health reporting | Open draft; unmerged | Keep parked; it is opt-in and does not replace SAGA-native operational monitoring. |
@@ -237,6 +237,7 @@ Make Google the preferred identity and onboarding path for students joining clas
 - This gives teacher close/unpublish and student submission a deterministic order: whichever transaction obtains the class lock first completes first. A student submission that commits first is valid; one that reaches the lock after the teacher closes the assignment is rejected.
 - Preserve the existing late-work policy: `dueAt` is not converted into a hard rejection here. Late work remains accepted while the teacher keeps the assignment open.
 - Add unit tests for status/publication/opening-time combinations and regression assertions proving the final transaction takes the class lock and rechecks assignment and enrollment before upsert.
+- All four applicable GitHub Actions passed on source/test head `a1e2d539ba9d6755ccecb11bff8f6d5b8833cea3`: [Learning Workspace regression](https://github.com/engrken/mysaga/actions/runs/49579280363), [Google Chat integration validation](https://github.com/engrken/mysaga/actions/runs/49579280339), [Dependency security](https://github.com/engrken/mysaga/actions/runs/49579280335), and [Secret scan](https://github.com/engrken/mysaga/actions/runs/49579280493).
 - This does not change upload limits, attachment providers, rubric scoring, grade calculations, Drive scopes/permissions or external storage behavior. No schema/migration, Neon operation, Vercel environment or production change is included.
 - PR #294 is stacked on PR #293's scheduled-access branch so the two Cycle 3 fixes can be reviewed and merged in order. Real account-level acceptance remains deferred until classes resume after 3 January 2027.
 
