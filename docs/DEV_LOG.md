@@ -1,3 +1,39 @@
+## 2026-12-15 — Cycle 3 Phase 1b: Scheduled class-material availability gate (IN REVIEW)
+
+**Branch:** `fix/cycle3-scheduled-material-access-gate-20261215`.  
+**Base:** Production `main` at `68e83f3ceacdf097458f2175a289c406ee1595d1`.  
+**Scope:** Student Class Activities feed, teacher publication-time Drive permission provisioning, student Google identity Drive synchronization, and targeted regression tests.
+
+### Audit finding
+- The student activity-list query intentionally allows a forthcoming activity card to appear before its separate `availableAt` opening time.
+- The same list query also selected class-activity attachments, and the response serialized their R2 download endpoints and provider URLs without checking `availableAt`. This could disclose usable attachment URLs before the student detail endpoint allowed the activity to open.
+- The post-publication teacher Drive grant query filtered on `publishAt` but not `availableAt`. The student Google identity sign-in/retry synchronization query also filtered on publication status/time but omitted `availableAt` for legacy `ClassActivity` materials. The newer LMS lesson path already applied its opening-time filter.
+- The R2 download route and assignment/quiz submission actions already enforced `availableAt`; this implementation aligns the list and Drive-grant paths with those existing server-side checks.
+
+### Delivered
+- Added `filterStudentActivityAttachments`, a fail-closed helper that returns no student attachment records while `availableAt` is in the future or invalid, and preserves attachments when the time is null or due.
+- Applied the helper to the student Class Activities feed. A scheduled activity card remains visible, but its attachment names, R2 routes, Google Drive URLs and external provider URLs are withheld until opening time.
+- Added an `availableAt` condition to the teacher's post-publication Google Drive grant lookup.
+- Added the same condition to the student's Google identity Drive permission synchronization query for legacy Class Activities. The existing LMS lesson filter remains unchanged.
+- Added executable tests for before/equal/after/null/invalid availability and regression assertions covering the student feed, material download boundary and both Drive grant paths.
+
+### Safety and release boundary
+- This prevents future early URL delivery and future early SAGA-managed Drive grants. It does **not** revoke permissions that may have been granted before this fix; any retroactive permission review/revocation requires a separate approval and entitlement-safe reconciliation plan.
+- No external provider link is copied, inspected or mutated. No Drive audit or folder enumeration was run.
+- No Google OAuth scopes, Prisma schema, migration, Neon branch/data, Vercel environment or production code were changed.
+- Actual teacher/student account-level acceptance remains deferred until classes resume after 3 January 2027.
+
+### Verification status
+- GitHub Actions validation is pending on the implementation head. Record final workflow results after the PR head completes; do not claim local execution or a successful build before CI confirms it.
+- PR #293 will remain draft/unmerged until the latest source and documentation head is reviewed and all applicable checks pass.
+- No Vercel Preview or Production deployment was created; the main-only deployment policy is unchanged.
+
+### Production chronology correction
+- PR #289 was subsequently merged to Production `main` at `68e83f3ceacdf097458f2175a289c406ee1595d1`; deployment `dpl_6cVYG38J2Tx9t7Mkq53oxa9NwxQA` is `READY` with the `my.sagaportal.online`, `sagaportal.online` and `mysaga.vercel.app` aliases.
+- PR #290 was closed without merging and superseded by PR #291. PR #291 and PR #292 remain separate draft/unmerged changes.
+
+---
+
 ## 2026-12-15 — Cycle 1 Phase 6b: Unlinked student Google identity reminder (DEVELOPMENT ONLY)
 
 **PR:** [#289 — Student Google identity self-link and reminder](https://github.com/engrken/mysaga/pull/289) — open, unmerged; extended existing identity-link work.
