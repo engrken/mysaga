@@ -4,7 +4,7 @@ import { z } from "zod";
 import { getSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { checkAuthThrottle } from "@/lib/rate-limit";
-import { runGoogleDrivePermissionAudit } from "@/lib/google-drive-audit-core";
+import { runGoogleDrivePermissionAudit } from "@/lib/google-drive-audit-core.mjs";
 import { summarizeGoogleDriveAudit } from "@/lib/google-drive-audit-summary";
 
 export const runtime = "nodejs";
