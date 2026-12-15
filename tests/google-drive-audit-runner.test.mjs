@@ -4,7 +4,12 @@ import path from "node:path";
 import test from "node:test";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { diagnoseDriveFileReference, parseDriveFileReference } from "../src/lib/google-drive-audit-core.mjs";
+import {
+  classifyDriveApiFailure,
+  diagnoseDriveFileReference,
+  getGoogleDriveAuditScanStatus,
+  parseDriveFileReference
+} from "../src/lib/google-drive-audit-core.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const read = (relative) => fs.readFileSync(path.join(root, relative), "utf8");
@@ -221,4 +226,67 @@ test("file size parsing uses decimal byte counts for checksum matching", () => {
   const details = read("src/lib/google-drive-audit-details.ts");
   assert.match(details, /\/\^\\d\+\$\//);
   assert.match(details, /Number\.isSafeInteger\(size\)/);
+});
+
+test("Drive API errors are reduced to safe diagnostic categories", () => {
+  assert.equal(
+    classifyDriveApiFailure({ status: 403, providerReason: "appNotAuthorizedToFile" }),
+    "APP_NOT_AUTHORIZED_TO_FILE"
+  );
+  assert.equal(
+    classifyDriveApiFailure({ status: 404, providerReason: "notFound" }),
+    "NOT_FOUND_OR_NO_READ_ACCESS"
+  );
+  assert.equal(
+    classifyDriveApiFailure({ status: 403, providerReason: "domainPolicy" }),
+    "PERMISSION_DENIED"
+  );
+  assert.equal(classifyDriveApiFailure({ status: 429 }), "OTHER_READ_FAILURE");
+  assert.equal(classifyDriveApiFailure({ status: 500 }), "OTHER_READ_FAILURE");
+  assert.equal(classifyDriveApiFailure(null), "OTHER_READ_FAILURE");
+
+  const core = read("src/lib/google-drive-audit-core.mjs");
+  assert.match(core, /payload\?\.error\?\.errors/);
+  assert.match(core, /entry\?\.reason/);
+  assert.match(core, /DRIVE_RESOURCE_METADATA_READ_FAILED/);
+  assert.match(core, /DRIVE_RESOURCE_PERMISSION_LIST_READ_FAILED/);
+  assert.doesNotMatch(core, /DRIVE_FILE_NOT_ACCESSIBLE_TO_RECORDED_OWNER/);
+});
+
+test("audit scan states distinguish success, partial access, attempted failure and skipped resources", () => {
+  assert.equal(
+    getGoogleDriveAuditScanStatus({ scanned: true, metadataRead: true, permissionsRead: true, scanAttempted: true }),
+    "SCANNED"
+  );
+  assert.equal(
+    getGoogleDriveAuditScanStatus({ scanned: true, metadataRead: true, permissionsRead: false, scanAttempted: true }),
+    "PARTIAL"
+  );
+  assert.equal(
+    getGoogleDriveAuditScanStatus({ scanned: false, metadataRead: true, permissionsRead: false, scanAttempted: true }),
+    "PARTIAL"
+  );
+  assert.equal(getGoogleDriveAuditScanStatus({ scanned: false, metadataRead: false, scanAttempted: true }), "FAILED");
+  assert.equal(getGoogleDriveAuditScanStatus({ scanned: false, metadataRead: false, scanAttempted: false }), "NOT_ATTEMPTED");
+  assert.equal(getGoogleDriveAuditScanStatus({}), "NOT_ATTEMPTED");
+
+  const core = read("src/lib/google-drive-audit-core.mjs");
+  assert.match(core, /partiallyScannedDriveFileIds/);
+  assert.match(core, /partiallyScannedDriveFolderIds/);
+  assert.match(core, /countAttempted\(audited\)/);
+  assert.match(core, /countStatus\(auditedFolders, "PARTIAL"\)/);
+  assert.match(core, /item\.permissionsRead = permissionResult\.truncated !== true/);
+});
+
+test("detailed audit output exposes only safe provider failure categories and never raw provider errors", () => {
+  const details = read("src/lib/google-drive-audit-details.ts");
+  const component = read("src/components/GoogleDriveAuditRunner.tsx");
+  assert.match(details, /getGoogleDriveAuditScanStatus\(item\)/);
+  assert.match(details, /APP_NOT_AUTHORIZED_TO_FILE/);
+  assert.match(details, /NOT_FOUND_OR_NO_READ_ACCESS/);
+  assert.match(details, /scanStatus: getGoogleDriveAuditScanStatus/);
+  assert.doesNotMatch(details, /item\.error|error\.message|providerReason/);
+  assert.match(component, /"PARTIAL" \| "FAILED" \| "NOT_ATTEMPTED"/);
+  assert.match(component, /Drive read diagnosis:/);
+  assert.match(component, /metadata was read, but the permissions list did not complete/i);
 });
