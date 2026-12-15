@@ -1003,3 +1003,30 @@ Existing SAGA Drive connections use `drive.file`. Google may refuse metadata or 
 ### Release boundary
 
 This entry records the work plan only. The candidate/action endpoints, UI, regression tests, roadmap update, and post-work record will be separate commits. Do not merge or deploy this branch. The pilot grant action is not executed during development; actual Drive grants require a separate explicit administrator action from the protected SAGA page.
+
+
+---
+
+## 2026-12-15 — Cycle 1 Phase 5: Legacy Drive grant-only pilot (POST-WORK)
+
+**PR:** [#286 — Legacy Drive readiness and grant-only pilot](https://github.com/engrken/mysaga/pull/286) — open, unmerged, targets `main`.  
+**Implementation branch:** `docs/cycle1-drive-audit-readiness-20261215`  
+**Feature work branch:** `security/cycle1-legacy-drive-pilot-20261215` (consolidated into the PR head; PR #288 is superseded by that fast-forward).  
+**Scope:** One existing FCU class-activity PDF and exactly two explicitly selected active students with distinct, same-school verified Google identities.
+
+### Delivered
+- Added a separate Legacy Drive grant-only pilot card to the protected FCU audit page.
+- Added an FCU-admin-only GET/POST endpoint. Candidate discovery runs in a PostgreSQL READ ONLY transaction, makes zero Drive API calls, is capped at six distinct PDF file IDs and keeps every SAGA class/activity relationship for those file IDs.
+- Student selectors are AES-256-GCM encrypted opaque values with a 30-minute expiry; browser payloads do not expose student or enrollment IDs or full Google email addresses.
+- The grant action requires two unique selections, current SAGA password, explicit confirmation, active same-school student accounts and verified FCU Google identities.
+- The server rechecks class/activity/attachment eligibility, the original teacher Drive connection and the PDF owner metadata. Conflicting SAGA app-properties cause a fail-closed response.
+- Reuses `grantGoogleDriveFileReaderAccess` and the existing `GoogleDriveFilePermission` ledger; writes a sanitized `AuditEvent` with only activity context and outcome counts.
+- Added focused regression assertions and wired them into `test:google-drive` and the lint target list.
+- Updated `ROADMAP.md` and `docs/google-drive-access-rollout-runbook.md`.
+
+### Safety and execution status
+- The endpoint can create only direct `user` / `reader` grants for the two selected accounts on one PDF.
+- It does not remove `anyone` permissions, change inherited ACLs, enumerate folders, broaden OAuth scopes, or operate on teacher-shared folder URLs.
+- The grant action has **not** been executed. No student grant, public permission revocation or folder mutation has occurred during this implementation.
+- No schema migration, Neon branch operation, seed, Vercel Preview or production deployment was performed. Footer version/build remain unchanged.
+- GitHub Actions are pending/running on the updated PR head at log time. The environment does not provide a Node 24 repository checkout, so local `npm ci`, type-check, lint and production build are not claimed.
