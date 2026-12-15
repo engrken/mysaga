@@ -45,7 +45,7 @@ The codebase already contains a substantial academic portal. The roadmap should 
 - Vercel project: `faculty-grade-portal`, Hobby plan. `vercel.json` explicitly disables Git deployments for every branch except `main`; routine feature/documentation branches must not create Preview deployments.
 - The restricted-Drive-access Prisma migration `20261215000000_private_google_drive_access` was applied to production Neon `main` and recorded in `_prisma_migrations` on 15 December 2026. The development log records checksum `2b4d3349b480ac4db7d49dd5ea20be5ee301b6ed463edb5e6e606eb6b5ddf282` and 22 applied statements.
 - The latest recorded Neon branch inventory after that migration was two branches: production `main` and the existing pre-parent-budget backup. This branch count was not re-queried during this documentation pass; do not delete the backup without verifying its purpose and obtaining an explicit cleanup decision.
-- No production Google Drive ACL audit or legacy permission remediation is recorded as completed. Historical direct, inherited, shared-drive and externally-managed permissions must be treated as unknown until the bounded read-only audit is reviewed.
+- The bounded FCU provider-side ACL audit is complete for its six legacy PDF files and two external folder references. It found six direct public reader grants and inherited permission entries on all six files, but no inherited-public or domain-wide permissions. No ACL has been modified; wider legacy references and unrelated Drive resources remain outside that audit's coverage.
 
 ### 2.3 Pull requests and dependency status
 
