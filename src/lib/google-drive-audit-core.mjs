@@ -156,6 +156,7 @@ export function diagnoseDriveFileReference(value) {
   if (protocol === "OTHER") category = "UNSUPPORTED_SCHEME";
   else if (!supportedHost) category = "UNSUPPORTED_HOST";
   else if (candidateId && !/^[a-zA-Z0-9_-]{5,256}$/.test(candidateId)) category = "INVALID_FILE_ID";
+  else if (candidateId) category = pathClass === "FOLDER_D" ? "SUPPORTED_DRIVE_FOLDER_REFERENCE" : "SUPPORTED_DRIVE_REFERENCE";
   else if (hasIdQueryParameter || hasResourcePath) category = "MISSING_FILE_ID";
   else category = "UNSUPPORTED_GOOGLE_DRIVE_PATH";
 
@@ -692,7 +693,7 @@ async function auditOneFile(item, connectionMaps) {
   try {
     const params = new URLSearchParams({
       supportsAllDrives: "true",
-      fields: "id,name,mimeType,driveId,shared,size,md5Checksum,owners(emailAddress)"
+      fields: "id,name,mimeType,driveId,shared,size,md5Checksum,sha256Checksum,owners(emailAddress)"
     });
     metadata = await driveGet(
       token.accessToken,
@@ -706,6 +707,7 @@ async function auditOneFile(item, connectionMaps) {
       shared: Boolean(metadata.shared),
       size: metadata.size ?? null,
       md5Checksum: metadata.md5Checksum || null,
+      sha256Checksum: metadata.sha256Checksum || null,
       ownerEmails: (metadata.owners || []).map((ownerRecord) => ownerRecord.emailAddress).filter(Boolean)
     };
     if (metadata.id !== item.fileId) pushUniqueIssue(item, "DRIVE_FILE_ID_MISMATCH");
