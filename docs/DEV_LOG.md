@@ -1,3 +1,59 @@
+## 2026-12-15 — One-time FCU Google Drive audit runner (POST-WORK; CI pending)
+
+**Branch:** `ops/fcu-drive-audit-runner-20261215`  
+**Base:** `main` at `9d416dc390f20fc00dca90eb255dd16b95e93cce`.  
+**Release candidate:** `0.52.0-beta.1`.  
+**Status:** Implementation committed to the isolated branch. Awaiting GitHub Actions; not merged or deployed.
+
+### Implemented
+
+- Extracted the existing audit into a reusable application-side core. The standalone CLI now delegates to that core and retains its private detailed JSON output for trusted operator use.
+- The application runner reuses the existing pooled Prisma client and is fixed to `school_fcu`, with a six-distinct-file cap. The request cannot choose the tenant or scan limit.
+- The API requires an active TEACHER session with FCU school-admin or platform tenant-manager authorization, exact same-origin JSON POST, explicit confirmation, current-password verification, and a per-identity rate limit of three attempts/runs per 15 minutes.
+- The inventory uses PostgreSQL `SET TRANSACTION READ ONLY` as its first transaction statement. It uses the existing encrypted owner Drive connection. OAuth refresh is held in memory and is not persisted. Google Drive permission inspection uses GET only.
+- The optional ACL ledger is inspected only after a table/column existence check and uses parameterized raw SQL in the read-only transaction. This avoids requiring PR #278's not-yet-applied Prisma model or migration.
+- Bounded the route to 60 seconds, API calls to short timeouts, two concurrent Drive requests, two permission pages per file, and a 15-second inventory transaction. The same owner token promise is reused only within the current request.
+- Added an aggregate-only response serializer and mobile-friendly administrator page. No file IDs, filenames, student/teacher emails, user IDs, Google subjects, provider permission IDs, per-file ACLs or detailed raw error messages are returned to the browser. No report is persisted.
+- Added tests for route authorization/scope, password confirmation, rate limiting, read-only and GET-only behavior, optional ledger SQL, summary redaction, UI/CLI wiring and Node syntax checks.
+- Updated the technical roadmap and release metadata to `0.52.0-beta.1`.
+
+### Files changed
+
+- `src/lib/google-drive-audit-core.ts` (new)
+- `src/lib/google-drive-audit-summary.ts` (new)
+- `src/app/api/tenant-management/google-drive-audit/route.ts` (new)
+- `src/app/manage/google-drive-audit/page.tsx` (new)
+- `src/components/GoogleDriveAuditRunner.tsx` (new)
+- `scripts/audit-google-drive-permissions.mjs` (new shared-core CLI wrapper)
+- `tests/google-drive-audit-runner.test.cjs` (new)
+- `package.json`, `package-lock.json`, `src/data/releases.json`
+- `ROADMAP.md`
+- `docs/DEV_LOG.md`
+
+### Database, environment and deployment
+
+- No Prisma schema change, migration, seed, Neon branch or database branch was created.
+- No new environment variable or secret was added.
+- The production runtime uses the existing `DATABASE_URL` / pooled application Prisma client and existing Google OAuth/token-encryption settings. The only database writes related to the control plane are the existing `AuthThrottle` rate-limit counters; the audit inventory itself is in a read-only transaction.
+- No Google Drive permission create/update/delete request is made. No detailed report is stored.
+- No Vercel Preview or production deployment has been created. No merge to `main`.
+- Footer reads the package version and Vercel commit SHA automatically. The release candidate is `0.52.0-beta.1`; deployment build ID will be the first seven characters of the deployed commit SHA.
+
+### Validation
+
+CI is pending on the final branch/PR head. Do not mark the milestone complete or deploy until Prisma validation, TypeScript, lint, the complete build/test suite, dependency security and secret scan all pass. GitHub Actions uses its isolated PostgreSQL service; do not point CI at Neon.
+
+### Next steps for the following agent
+
+1. Open a draft PR against `main` and verify no Vercel Preview deployment is created.
+2. Confirm all required GitHub Actions checks pass; repair any failures in one cohesive follow-up commit.
+3. Verify PR diff includes only this audit-runner milestone plus required version/log/roadmap files; do not merge PR #278 as part of this task.
+4. If all gates pass, perform one mainline production release (owner approved conditional release); verify Vercel reports READY and the footer shows v`0.52.0-beta.1` plus the correct build SHA.
+5. Sign in as an authorized FCU school administrator or platform tenant manager and open `/manage/google-drive-audit`. Enter the current SAGA password and confirm the read-only scan. The route is designed to return sanitized counts only.
+6. Review truncation, failed/unreadable files, public/inherited/domain grants and unresolved legacy references. Do not revoke or change any permission. Keep PR #278 and the restricted-access pilot gated on those findings.
+
+---
+
 # SAGA Portal Development Log
 
 ## 2026-12-15 — One-time FCU Google Drive audit runner (PRE-WORK PLAN)
