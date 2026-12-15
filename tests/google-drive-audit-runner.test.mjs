@@ -176,3 +176,9 @@ test("detail allowlist exposes per-entry inheritance and checksum match counts, 
   assert.match(component, /SHA-256 \+ size/);
   assert.match(component, /contentComparisonLabel\(file\)/);
 });
+
+test("file size parsing uses decimal byte counts for checksum matching", () => {
+  const details = read("src/lib/google-drive-audit-details.ts");
+  assert.match(details, /\/\^\\d\+\$\//);
+  assert.match(details, /Number\.isSafeInteger\(size\)/);
+});
