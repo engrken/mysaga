@@ -555,3 +555,39 @@ test("official grade submission waits for all non-practice assignment and quiz w
   assert.match(submit, /pendingReviewCount: submitted\.pendingReviewCount/);
   assert.match(submit, /Complete grading before submitting the class grade record/);
 });
+
+
+test("legacy quiz final submission is serialized with teacher close and official grade finalization", () => {
+  const route = fs.readFileSync(
+    path.join(__dirname, "../src/app/api/student/activities/route.ts"),
+    "utf8"
+  );
+  const start = route.indexOf('if (input.action === "submit-quiz")');
+  const end = route.indexOf('if ("failure" in submitted)', start);
+  assert.ok(start >= 0 && end > start);
+  const submit = route.slice(start, end);
+  const transactionStart = submit.indexOf("const submitted = await prisma.$transaction");
+  assert.ok(transactionStart >= 0);
+  const transaction = submit.slice(transactionStart);
+
+  const subjectLock = transaction.indexOf('FOR UPDATE');
+  const activityRead = transaction.indexOf("tx.classActivity.findFirst");
+  const enrollmentRead = transaction.indexOf("tx.enrollment.findFirst");
+  const attemptRead = transaction.indexOf("tx.quizAttempt.findFirst");
+  const attemptWrite = transaction.indexOf("tx.quizAttempt.update");
+  const scoreWrite = transaction.indexOf("tx.score.upsert");
+
+  assert.ok(subjectLock >= 0);
+  for (const position of [activityRead, enrollmentRead, attemptRead, attemptWrite]) {
+    assert.ok(position > subjectLock);
+  }
+  assert.ok(activityRead < attemptWrite && enrollmentRead < attemptWrite && attemptRead < attemptWrite);
+  assert.ok(scoreWrite > attemptWrite);
+  assert.match(transaction, /status: "OPEN"/);
+  assert.match(transaction, /currentActivity\.availableAt/);
+  assert.match(transaction, /currentActivity\.dueAt/);
+  assert.match(transaction, /!currentActivity\.practice && locked\[0\]\.gradeStatus !== "DRAFT"/);
+  assert.match(transaction, /OR: activityEnrollmentIdentity\(student\)/);
+  assert.match(transaction, /submittedAt: transactionNow/);
+  assert.match(transaction, /gradedAt: grade\.manualGradingRequired \? null : transactionNow/);
+});
