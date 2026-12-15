@@ -59,12 +59,13 @@ test("optional permission-ledger SQL is guarded by schema detection and remains 
 
 test("the browser response serializer removes all file-level and identity-level detail", () => {
   const summary = read("src/lib/google-drive-audit-summary.ts");
-  assert.match(summary, /items: _items/);
-  assert.match(summary, /unresolvedReferences: _unresolvedReferences/);
-  assert.match(summary, /schoolId: _schoolId/);
-  assert.match(summary, /issueCounts/);
-  assert.match(summary, /map\(\(\[code, count\]\)/);
-  assert.doesNotMatch(summary, /report\.items\.map\(item => item\)/);
+  const responseBlock = summary.slice(summary.lastIndexOf("  return {"));
+  assert.match(responseBlock, /auditVersion: report\.auditVersion/);
+  assert.match(responseBlock, /inventory: report\.inventory/);
+  assert.match(responseBlock, /findings: report\.findings/);
+  assert.match(responseBlock, /issueCounts/);
+  assert.match(responseBlock, /map\(\(\[code, count\]\)/);
+  assert.doesNotMatch(responseBlock, /\bitems\b|\bunresolvedReferences\b|\bschoolId\b/);
 });
 
 test("the administrator page and UI disclose the fixed scope and do not render raw audit items", () => {
