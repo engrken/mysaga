@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.54.0-beta.3",
+    "date": "2026-12-15",
+    "kind": "fix",
+    "changes": [
+      "Distinguish fully scanned, partially scanned, attempted-but-failed and not-attempted Drive resources in the protected audit report.",
+      "Classify Drive read failures using sanitized provider categories and resource-neutral issue codes without exposing raw provider errors or changing permissions."
+    ],
+    "deploymentBuildId": null
+  },
+  {
     "version": "0.54.0-beta.2",
     "date": "2026-12-15",
     "kind": "fix",

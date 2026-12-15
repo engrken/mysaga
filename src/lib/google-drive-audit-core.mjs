@@ -94,6 +94,10 @@ async function driveGet(accessToken, path) {
       : "Google Drive read request failed.";
     const error = new Error(message.slice(0, 400));
     error.status = response.status;
+    const providerErrors = Array.isArray(payload?.error?.errors) ? payload.error.errors : [];
+    error.providerReason = providerErrors.find((entry) =>
+      typeof entry?.reason === "string"
+    )?.reason || null;
     throw error;
   }
   return payload;
@@ -179,6 +183,20 @@ function pushUniqueIssue(item, code) {
   if (!item.issues.includes(code)) item.issues.push(code);
 }
 
+export function classifyDriveApiFailure(error) {
+  if (error?.providerReason === "appNotAuthorizedToFile") return "APP_NOT_AUTHORIZED_TO_FILE";
+  if (Number(error?.status) === 404 || error?.providerReason === "notFound") return "NOT_FOUND_OR_NO_READ_ACCESS";
+  if (Number(error?.status) === 403) return "PERMISSION_DENIED";
+  return "OTHER_READ_FAILURE";
+}
+
+export function getGoogleDriveAuditScanStatus(item) {
+  if (item?.scanned === true) return "SCANNED";
+  if (item?.metadataRead === true) return "PARTIAL";
+  if (item?.scanAttempted === true) return "FAILED";
+  return "NOT_ATTEMPTED";
+}
+
 function addReference(fileMap, reference) {
   const parsedUrl = parseDriveFileReference(reference.fileUrl);
   const fileId = reference.fileId || parsedUrl?.fileId;
@@ -194,6 +212,10 @@ function addReference(fileMap, reference) {
       issues: [],
       metadata: null,
       permissions: [],
+      scanAttempted: false,
+      metadataRead: false,
+      permissionsRead: false,
+      readFailureCategory: null,
       scanned: false
     };
     fileMap.set(fileId, item);
@@ -712,6 +734,7 @@ async function auditOneFile(item, connectionMaps) {
       supportsAllDrives: "true",
       fields: "id,name,mimeType,driveId,shared,size,md5Checksum,sha256Checksum,owners(emailAddress)"
     });
+    item.scanAttempted = true;
     metadata = await driveGet(
       token.accessToken,
       "files/" + encodeURIComponent(item.fileId) + "?" + params.toString()
@@ -727,6 +750,7 @@ async function auditOneFile(item, connectionMaps) {
       sha256Checksum: metadata.sha256Checksum || null,
       ownerEmails: (metadata.owners || []).map((ownerRecord) => ownerRecord.emailAddress).filter(Boolean)
     };
+    item.metadataRead = true;
     if (metadata.id !== item.fileId) pushUniqueIssue(item, "DRIVE_FILE_ID_MISMATCH");
     if (metadata.driveId) pushUniqueIssue(item, "SHARED_DRIVE_FILE_REQUIRES_REVIEW");
     const ownerEmails = item.metadata.ownerEmails.map((email) => email.toLowerCase());
@@ -737,10 +761,9 @@ async function auditOneFile(item, connectionMaps) {
       pushUniqueIssue(item, "DRIVE_FILE_OWNER_EMAIL_MISMATCH");
     }
   } catch (error) {
-    pushUniqueIssue(item, error.status === 403 || error.status === 404
-      ? "DRIVE_FILE_NOT_ACCESSIBLE_TO_RECORDED_OWNER"
-      : "DRIVE_FILE_METADATA_READ_FAILED");
-    item.error = String(error.message || "Drive file metadata read failed.").slice(0, 300);
+    pushUniqueIssue(item, "DRIVE_RESOURCE_METADATA_READ_FAILED");
+    item.readFailureCategory = classifyDriveApiFailure(error);
+    item.error = String(error.message || "Drive resource metadata read failed.").slice(0, 300);
     return item;
   }
 
@@ -811,12 +834,14 @@ async function auditOneFile(item, connectionMaps) {
     )) {
       pushUniqueIssue(item, "UNTRACKED_DIRECT_USER_PERMISSION");
     }
+    item.permissionsRead = true;
   } catch (error) {
-    pushUniqueIssue(item, "DRIVE_PERMISSION_LIST_READ_FAILED");
-    item.error = String(error.message || "Drive permission list read failed.").slice(0, 300);
+    pushUniqueIssue(item, "DRIVE_RESOURCE_PERMISSION_LIST_READ_FAILED");
+    item.readFailureCategory = classifyDriveApiFailure(error);
+    item.error = String(error.message || "Drive resource permission list read failed.").slice(0, 300);
   }
 
-  item.scanned = true;
+  item.scanned = item.metadataRead === true && item.permissionsRead === true;
   return item;
 }
 
@@ -832,6 +857,9 @@ async function mapWithConcurrency(items, concurrency, callback) {
       } catch (error) {
         const item = items[index];
         pushUniqueIssue(item, "AUDIT_ITEM_UNEXPECTED_ERROR");
+        if (item.scanAttempted && !item.readFailureCategory) {
+          item.readFailureCategory = classifyDriveApiFailure(error);
+        }
         item.error = String(error.message || "Unexpected audit failure.").slice(0, 300);
         output[index] = item;
       }
@@ -872,6 +900,8 @@ export async function runGoogleDrivePermissionAudit(prisma, schoolId, rawMaxFile
 
   const countIssue = (code) => audited.filter((item) => item.issues.includes(code)).length;
   const countFolderIssue = (code) => auditedFolders.filter((item) => item.issues.includes(code)).length;
+  const countStatus = (items, status) => items.filter((item) => getGoogleDriveAuditScanStatus(item) === status).length;
+  const countAttempted = (items) => items.filter((item) => item.scanAttempted === true).length;
   const makeSafeReportItems = (items) => items.map((item) => ({
     ...item,
     permissionLedger: item.permissionLedger.map((row) => {
@@ -883,7 +913,7 @@ export async function runGoogleDrivePermissionAudit(prisma, schoolId, rawMaxFile
   const reportItems = makeSafeReportItems(audited);
   const reportFolders = makeSafeReportItems(auditedFolders);
     const report = {
-      auditVersion: 1,
+      auditVersion: 2,
       generatedAt: new Date().toISOString(),
       schoolId,
       readOnly: true,
@@ -907,15 +937,17 @@ export async function runGoogleDrivePermissionAudit(prisma, schoolId, rawMaxFile
           inventory.unresolvedReferences.length,
         unresolvedDriveReferences: inventory.unresolvedReferences.length,
         distinctDriveFileIds: allItems.length,
-        attemptedDriveFileIds: audited.length,
-        scannedSuccessfullyDriveFileIds: audited.filter((item) => item.scanned).length,
-        failedToScanDriveFileIds: audited.filter((item) => !item.scanned).length,
-        notAttemptedDriveFileIds: Math.max(0, allItems.length - audited.length),
+        attemptedDriveFileIds: countAttempted(audited),
+        scannedSuccessfullyDriveFileIds: countStatus(audited, "SCANNED"),
+        partiallyScannedDriveFileIds: countStatus(audited, "PARTIAL"),
+        failedToScanDriveFileIds: countStatus(audited, "FAILED"),
+        notAttemptedDriveFileIds: Math.max(0, allItems.length - countAttempted(audited)),
         distinctDriveFolderIds: allFolders.length,
-        attemptedDriveFolderIds: auditedFolders.length,
-        scannedSuccessfullyDriveFolderIds: auditedFolders.filter((item) => item.scanned).length,
-        failedToScanDriveFolderIds: auditedFolders.filter((item) => !item.scanned).length,
-        notAttemptedDriveFolderIds: Math.max(0, allFolders.length - auditedFolders.length),
+        attemptedDriveFolderIds: countAttempted(auditedFolders),
+        scannedSuccessfullyDriveFolderIds: countStatus(auditedFolders, "SCANNED"),
+        partiallyScannedDriveFolderIds: countStatus(auditedFolders, "PARTIAL"),
+        failedToScanDriveFolderIds: countStatus(auditedFolders, "FAILED"),
+        notAttemptedDriveFolderIds: Math.max(0, allFolders.length - countAttempted(auditedFolders)),
         folderInventoryTruncated: inventory.folderInventoryTruncated,
         truncated: inventory.inventoryTruncated || inventory.folderInventoryTruncated ||
           allItems.length > rawMaxFiles || allFolders.length > MAX_FOLDERS,
@@ -945,17 +977,15 @@ export async function runGoogleDrivePermissionAudit(prisma, schoolId, rawMaxFile
           countIssue("LEDGER_SUBMISSION_RELATIONSHIP_MISSING") +
           countIssue("LEDGER_CLASS_RELATIONSHIP_MISMATCH"),
         fileReadFailures:
-          countIssue("DRIVE_FILE_NOT_ACCESSIBLE_TO_RECORDED_OWNER") +
-          countIssue("DRIVE_FILE_METADATA_READ_FAILED") +
-          countIssue("DRIVE_PERMISSION_LIST_READ_FAILED"),
+          countIssue("DRIVE_RESOURCE_METADATA_READ_FAILED") +
+          countIssue("DRIVE_RESOURCE_PERMISSION_LIST_READ_FAILED"),
         folderDirectPublicPermissions: countFolderIssue("DIRECT_PUBLIC_PERMISSION"),
         folderInheritedPublicPermissions: countFolderIssue("INHERITED_PUBLIC_PERMISSION"),
         folderDomainWidePermissions: countFolderIssue("DOMAIN_WIDE_PERMISSION"),
         folderInheritedPermissions: countFolderIssue("INHERITED_PERMISSION_PRESENT"),
         folderReadFailures:
-          countFolderIssue("DRIVE_FILE_NOT_ACCESSIBLE_TO_RECORDED_OWNER") +
-          countFolderIssue("DRIVE_FILE_METADATA_READ_FAILED") +
-          countFolderIssue("DRIVE_PERMISSION_LIST_READ_FAILED")
+          countFolderIssue("DRIVE_RESOURCE_METADATA_READ_FAILED") +
+          countFolderIssue("DRIVE_RESOURCE_PERMISSION_LIST_READ_FAILED")
       },
       items: reportItems,
       folders: reportFolders,

@@ -1,4 +1,5 @@
 import type { RawGoogleDriveAuditReport } from "./google-drive-audit-summary";
+import { getGoogleDriveAuditScanStatus } from "./google-drive-audit-core.mjs";
 
 type RawPermission = {
   type?: string | null;
@@ -27,6 +28,10 @@ type RawFileItem = {
   issues?: string[];
   fileId?: string;
   scanned?: boolean;
+  scanAttempted?: boolean;
+  metadataRead?: boolean;
+  permissionsRead?: boolean;
+  readFailureCategory?: string | null;
   references?: RawReference[];
   owner?: { role?: string; googleEmail?: string | null };
   metadata?: {
@@ -120,7 +125,15 @@ export function serializeGoogleDriveAuditDetails(report: RawGoogleDriveAuditRepo
       },
       storageLocation: metadata ? (metadata.driveId ? "Shared drive" : "Owner's Drive") : "Unavailable",
       shared: Boolean(metadata?.shared),
-      scanStatus: item.scanned ? "SCANNED" : "NOT_SCANNED",
+      scanStatus: getGoogleDriveAuditScanStatus(item),
+      readFailureCategory: new Set([
+        "APP_NOT_AUTHORIZED_TO_FILE",
+        "NOT_FOUND_OR_NO_READ_ACCESS",
+        "PERMISSION_DENIED",
+        "OTHER_READ_FAILURE"
+      ]).has(item.readFailureCategory || "")
+        ? item.readFailureCategory
+        : null,
       owner: {
         role: item.owner?.role || references.find((reference) => reference.ownerRole)?.ownerRole || "UNKNOWN",
         connectedGoogleAccount: item.owner?.googleEmail || null,

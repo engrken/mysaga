@@ -35,7 +35,13 @@ type AuditFileDetail = {
   };
   storageLocation: string;
   shared: boolean;
-  scanStatus: string;
+  scanStatus: "SCANNED" | "PARTIAL" | "FAILED" | "NOT_ATTEMPTED";
+  readFailureCategory:
+    | "APP_NOT_AUTHORIZED_TO_FILE"
+    | "NOT_FOUND_OR_NO_READ_ACCESS"
+    | "PERMISSION_DENIED"
+    | "OTHER_READ_FAILURE"
+    | null;
   owner: {
     role: string;
     connectedGoogleAccount: string | null;
@@ -105,6 +111,26 @@ function contentComparisonLabel(file: AuditFileDetail) {
     return `Matches ${file.contentComparison.matchingFileCount} scanned files by ${basis}`;
   }
   return `No ${basis} match in this scanned set`;
+}
+
+function scanStatusClass(status: AuditFileDetail["scanStatus"]) {
+  if (status === "SCANNED") return "text-bg-success";
+  if (status === "PARTIAL") return "text-bg-warning";
+  if (status === "FAILED") return "text-bg-danger";
+  return "text-bg-secondary";
+}
+
+function readFailureLabel(category: NonNullable<AuditFileDetail["readFailureCategory"]>) {
+  switch (category) {
+    case "APP_NOT_AUTHORIZED_TO_FILE":
+      return "The connected SAGA Drive app has not been authorized to read this resource.";
+    case "NOT_FOUND_OR_NO_READ_ACCESS":
+      return "Drive reports that the resource is missing or the connected account lacks read access.";
+    case "PERMISSION_DENIED":
+      return "Google Drive denied the read request.";
+    default:
+      return "Google Drive returned another read failure.";
+  }
 }
 
 export default function GoogleDriveAuditRunner({ administratorName }: { administratorName: string }) {
@@ -343,8 +369,18 @@ export default function GoogleDriveAuditRunner({ administratorName }: { administ
                         <p className="small text-secondary mb-0">Folder metadata and sharing permissions only; folder contents are not enumerated.</p>
                       )}
                     </div>
-                    <span className={file.scanStatus === "SCANNED" ? "badge text-bg-success" : "badge text-bg-secondary"}>{file.scanStatus}</span>
+                    <span className={`badge ${scanStatusClass(file.scanStatus)}`}>{file.scanStatus.replaceAll("_", " ")}</span>
                   </div>
+                  {file.readFailureCategory && (
+                    <p className="small text-danger mt-2 mb-0">
+                      Drive read diagnosis: {readFailureLabel(file.readFailureCategory)}
+                    </p>
+                  )}
+                  {file.scanStatus === "PARTIAL" && (
+                    <p className="small text-warning mt-1 mb-0">
+                      Metadata was read, but the permissions list did not complete.
+                    </p>
+                  )}
 
                   <div className="row g-2 mt-2">
                     <div className="col-12 col-md-6">

@@ -1,3 +1,64 @@
+## 2026-12-15 — Drive audit failure classification and scan-state accuracy (PRE-WORK / POST-WORK)
+
+**Branch:** `fix/fcu-drive-audit-status-20261215`  
+**Base:** `main` at `a11d84b024a77d5580d625c3117cb5257e9a20d5`.  
+**Release candidate:** `0.54.0-beta.3`.  
+**Roadmap:** Cycle 1 / P0 — read-only Google Drive security audit hardening.  
+**Status:** Implementation committed to the isolated branch for review; local validation is blocked by the current execution environment's inability to resolve GitHub for a source checkout. No merge or production deployment.
+
+### Pre-work plan
+
+The deployed v0.54.0-beta.2 audit correctly recognizes legacy folder URLs, but the latest owner-run report exposed two presentation/diagnostic gaps: metadata failures are displayed as `NOT_SCANNED` even after a Drive request was attempted, and folder failures reuse a file-specific issue code. The current Drive response parser also discards the structured provider reason, preventing differentiation between app-specific authorization, missing/no-read-access and other permission failures.
+
+**Planned scope**
+1. Preserve the FCU-only administrator route, current-password confirmation, existing three-runs-per-15-minutes throttle, read-only inventory, GET-only Drive API calls, six-file/two-folder caps and shared concurrency of two.
+2. Track whether a metadata request was actually attempted, whether metadata was read, whether the permission list completed, and whether the entire resource scan succeeded.
+3. Distinguish `SCANNED`, `PARTIAL`, `FAILED` and `NOT_ATTEMPTED` states, and make inventory counts use those states rather than inferring attempts from list positions.
+4. Parse Google's structured error reason internally and expose only four safe categories: `APP_NOT_AUTHORIZED_TO_FILE`, `NOT_FOUND_OR_NO_READ_ACCESS`, `PERMISSION_DENIED`, `OTHER_READ_FAILURE`.
+5. Replace file-specific metadata/permission read issue codes with resource-neutral codes for both files and folders; never expose raw provider reason/message.
+6. Keep all Drive access read-only. Do not grant/revoke permissions, change OAuth scopes, modify Prisma schema, create Neon branches, delete files, or alter environment variables.
+
+**Target files**
+- `src/lib/google-drive-audit-core.mjs`
+- `src/lib/google-drive-audit-core.d.mts`
+- `src/lib/google-drive-audit-details.ts`
+- `src/components/GoogleDriveAuditRunner.tsx`
+- `tests/google-drive-audit-runner.test.mjs`
+- `package.json`, `package-lock.json`, `src/data/releases.json`
+- `ROADMAP.md`, `docs/DEV_LOG.md`
+
+**Acceptance checklist**
+- [ ] Scan state and counts distinguish complete, partial, failed and not-attempted resources.
+- [ ] Failure categories are derived from structured Drive API errors and restricted to the safe allowlist.
+- [ ] Folder and file failures use resource-neutral issue codes.
+- [ ] No raw provider errors, file/permission IDs, URLs, checksums or tokens are added to the browser response.
+- [ ] Existing FCU admin/password/throttle controls and read-only/GET-only behavior are unchanged.
+- [ ] Focused regression tests, TypeScript, lint and production build pass on a clean local Node 24 checkout.
+- [ ] Required GitHub CI checks pass on the final PR head.
+- [ ] No Neon query, branch, migration, seed, environment mutation, Vercel Preview, merge or production deployment occurs before approval.
+
+### Post-work implementation
+
+- `driveGet` now retains Google's structured error reason only on the in-memory Error object; the UI receives only a safe category from the strict allowlist.
+- Scan metadata is tracked separately from permission-list completion. Report states are `SCANNED`, `PARTIAL`, `FAILED` and `NOT_ATTEMPTED`; attempted counts now count actual metadata requests.
+- Added separate partial-scan counters for files and folders. Read-failure findings now use resource-neutral issue codes.
+- The protected detail UI displays the sanitized failure category and an explicit partial-scan explanation.
+- Added unit tests for category mapping and state mapping, plus regression assertions for neutral issue codes and output redaction.
+- Updated the roadmap current-state paragraph and release metadata to `0.54.0-beta.3`. The footer version is derived from package metadata; its production build identifier remains the deployed Vercel commit SHA prefix and will be assigned only by the eventual approved deployment.
+
+**Exact files changed:** `src/lib/google-drive-audit-core.mjs`, `src/lib/google-drive-audit-core.d.mts`, `src/lib/google-drive-audit-details.ts`, `src/components/GoogleDriveAuditRunner.tsx`, `tests/google-drive-audit-runner.test.mjs`, `package.json`, `package-lock.json`, `src/data/releases.json`, `ROADMAP.md`, `docs/DEV_LOG.md`.
+
+**Database / environment / infrastructure:** no Prisma schema or migration; no database inventory query was run during development; no Neon branch, compute, seed or write operation; no environment variable or secret change; no Drive permission mutation; no OAuth scope change; no Vercel deployment was requested. Existing production runtime audit remains read-only and GET-only.
+
+**Validation status and next-agent handoff**
+- Local `npm ci`, `npm run type-check`, `npm run lint` and `npm run build` could not be executed here because the environment could not resolve `github.com` to obtain a local checkout. Do not mark these gates as passed.
+- Run the full local checks with Node 24.x in a clean checkout, using only a local/CI PostgreSQL service if required; never use the production Neon URL for tests.
+- Confirm the applicable required GitHub CI checks on the final PR head, and verify that no Vercel Preview deployment is created.
+- Review the sanitized error/status output, then present the release summary for owner approval. Do not merge, deploy, revoke permissions, delete duplicates, or widen OAuth consent until explicitly authorized.
+- Following milestone: once audit status/error reporting is accepted, prepare a separate design/pilot gate for restricted Drive access on new uploads and verified legacy files. Do not combine that migration with this diagnostics fix.
+
+---
+
 ## 2026-12-15 — FCU Google Drive audit diagnostics refinement (PRE-WORK / IMPLEMENTATION)
 
 **Branch:** `ops/fcu-drive-audit-diagnostics-20261215`  
