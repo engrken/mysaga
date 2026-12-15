@@ -352,7 +352,10 @@ export async function syncStudentClassMaterialDrivePermissions(input: {
         activities: {
           where: {
             status: "OPEN",
-            OR: [{ publishAt: null }, { publishAt: { lte: now } }]
+            AND: [
+              { OR: [{ publishAt: null }, { publishAt: { lte: now } }] },
+              { OR: [{ availableAt: null }, { availableAt: { lte: now } }] }
+            ]
           },
           select: {
             id: true,
