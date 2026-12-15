@@ -399,7 +399,7 @@ Track a small set of measurable signals rather than adding a large analytics sub
 
 ## 9. Roadmap decision summary
 
-**Do next:** use the protected FCU browser-based read-only Google Drive audit runner and its restricted file-level report (v0.53.0-beta.1 release candidate) to identify each affected file, owner account and permission principal; review unresolved legacy references; then complete PR #278 review and decide whether the restricted-access pilot is safe. Keep historical public/inherited permissions unchanged until the audit and pilot prove a safe per-file migration path.
+**Current Cycle 1 position (15 December 2026):** the protected FCU browser audit and administrator-only file report are deployed as v0.53.0-beta.1. The next inspection milestone is to expose each individual `permissionDetails[]` entry without inherited-source IDs, diagnose unresolved legacy URLs using sanitized format/host/path categories, and compare scanned binary files using Drive-provided size plus SHA-256 metadata where available, with an MD5 fallback. The report must show match counts only; it must never return raw checksums, file IDs or URLs. These diagnostics remain read-only. After the FCU administrator reviews the refreshed report, verify teaching-resource licensing and pilot restricted access for intended student accounts. Keep all six historical public permissions unchanged until each file has a verified replacement-access path and a separately approved remediation decision.
 
 **Do after security:** optimize badge DB access, close critical LMS workflow gaps, improve mobile/accessibility, and run a full teacher-to-student acceptance journey.
 

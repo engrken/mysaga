@@ -5,3 +5,11 @@ export function runGoogleDrivePermissionAudit(
   schoolId: string,
   maxFiles?: number
 ): Promise<RawGoogleDriveAuditReport>;
+
+export function diagnoseDriveFileReference(value: unknown): {
+  category: string;
+  protocol: string;
+  hostClass: string;
+  pathClass: string;
+  hasIdQueryParameter: boolean;
+};

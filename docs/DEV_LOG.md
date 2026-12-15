@@ -1,9 +1,41 @@
-## 2026-12-15 — Restricted FCU Google Drive file-level audit report (PRE-WORK / IMPLEMENTATION)
+## 2026-12-15 — FCU Google Drive audit diagnostics refinement (PRE-WORK / IMPLEMENTATION)
+
+**Branch:** `ops/fcu-drive-audit-diagnostics-20261215`  
+**Base:** production mainline commit `3e7555e0486c7a74f521c136290af31fbeadf43f`.  
+**Release candidate:** `0.54.0-beta.1`.  
+**Scope:** read-only refinement of the existing FCU administrator-only Drive audit. No ACL remediation, file migration, permission grant/revoke, OAuth scope change, schema change or data persistence.
+
+### Approved work
+
+1. Preserve the existing FCU-only, active-administrator, same-origin, current-password-confirmed and rate-limited route.
+2. Preserve the six-file cap, two concurrent Drive requests, two permission pages per file, GET-only Drive API use and PostgreSQL read-only inventory transaction.
+3. Show each provider `permissionDetails[]` entry separately, including its permission type, role, inherited boolean and whether an inheritance source reference was returned. Never expose the inherited source ID.
+4. Fetch only the documented Drive `size`, `sha256Checksum` and `md5Checksum` metadata fields for content comparison. Prefer SHA-256 and fall back to MD5 when SHA-256 is unavailable. Compare the selected checksum plus size within the scanned set; return size and match count/status only, never raw checksum or file ID. A matching pair is a deduplication candidate, not permission to delete either file.
+5. For unresolved links, return only sanitized URL diagnosis enums (protocol class, supported-host class, path class, parser category and whether an `id` query parameter exists). Never return or persist the original URL or extracted identifier.
+6. Extend focused regression tests and update the roadmap, release manifest and footer version using the existing release scheme.
+
+### Safety and validation gates
+
+- All database inventory remains within `SET TRANSACTION READ ONLY`; no schema migration or Neon branch.
+- Drive requests remain GET only; no permission create/update/delete calls and no new OAuth scopes.
+- No detailed report persistence, export, email or external delivery.
+- Confirm the strict allowlist excludes provider IDs, raw URLs, raw checksums, tokens and raw errors.
+- Run the focused Drive audit suite, TypeScript, lint and production build through GitHub Actions; also require dependency-security and secret-scan checks.
+- Do not create a Vercel Preview deployment. If all gates pass, merge as one mainline production release and verify READY, footer version/build SHA and route runtime errors.
+- Do not change any of the six public sharing grants. Licensing review and the restricted-access pilot remain separate gates.
+
+### Implementation results
+
+Pending CI and production release. Append final PR, check and deployment results after the gates complete.
+
+---
+
+## 2026-12-15 — Restricted FCU Google Drive file-level audit report (POST-WORK)
 
 **Branch:** `ops/fcu-drive-audit-details-20261215`  
 **Base:** production mainline commit `70d7288999e3432aa7b92496f87100db95767ed9`.  
 **Release candidate:** `0.53.0-beta.1`.  
-**Status:** Implementation on an isolated branch; CI and production release gates pending. The previous audit runner is already deployed as `0.52.0-beta.1`; its historical post-work note below predates that release and should not be read as the current deployment state.
+**Status:** Merged as PR #280 and deployed to production as `0.53.0-beta.1`; production deployment `dpl_2JHZ6gM8aRQHrc6dYbn5JvCsoxLp` is READY. The user completed the restricted report review; no Google Drive permissions were changed.
 
 ### User-approved scope
 
@@ -29,12 +61,12 @@ After the FCU administrator completed the aggregate audit and reported six direc
 
 ---
 
-## 2026-12-15 — One-time FCU Google Drive audit runner (POST-WORK; CI pending)
+## 2026-12-15 — One-time FCU Google Drive audit runner (POST-WORK)
 
 **Branch:** `ops/fcu-drive-audit-runner-20261215`  
 **Base:** `main` at `9d416dc390f20fc00dca90eb255dd16b95e93cce`.  
 **Release candidate:** `0.52.0-beta.1`.  
-**Status:** Implementation committed to the isolated branch. Awaiting GitHub Actions; not merged or deployed.
+**Status:** Merged as PR #279 at `70d7288999e3432aa7b92496f87100db95767ed9` and deployed as `0.52.0-beta.1` (production deployment READY). All five required workflows passed on the final PR head.
 
 ### Implemented
 
@@ -76,14 +108,12 @@ The first PR CI attempt passed TypeScript but reported lint issues in the initia
 
 CI is pending on the final branch/PR head. Do not mark the milestone complete or deploy until Prisma validation, TypeScript, lint, the complete build/test suite, dependency security and secret scan all pass. GitHub Actions uses its isolated PostgreSQL service; do not point CI at Neon.
 
-### Next steps for the following agent
+### Post-release verification
 
-1. Open a draft PR against `main` and verify no Vercel Preview deployment is created.
-2. Confirm all required GitHub Actions checks pass; repair any failures in one cohesive follow-up commit.
-3. Verify PR diff includes only this audit-runner milestone plus required version/log/roadmap files; do not merge PR #278 as part of this task.
-4. If all gates pass, perform one mainline production release (owner approved conditional release); verify Vercel reports READY and the footer shows v`0.52.0-beta.1` plus the correct build SHA.
-5. Sign in as an authorized FCU school administrator or platform tenant manager and open `/manage/google-drive-audit`. Enter the current SAGA password and confirm the read-only scan. The route is designed to return sanitized counts only.
-6. Review truncation, failed/unreadable files, public/inherited/domain grants and unresolved legacy references. Do not revoke or change any permission. Keep PR #278 and the restricted-access pilot gated on those findings.
+- PR #279 is merged and production deployment is READY at version `0.52.0-beta.1`; the page and API are available at `/manage/google-drive-audit`.
+- The owner ran the aggregate-only audit on 15 December 2026. It scanned six distinct Drive file IDs successfully, reported six direct public permissions and two unresolved legacy class-material URLs, and recorded no read failures.
+- PR #280 subsequently added the restricted browser-only file-level report and was deployed as `0.53.0-beta.1`. The detailed output showed six link-reader grants, owner permission entries, and two unresolved legacy activity links. No ACL changes were authorized or made.
+- The next engineering step is read-only diagnostic refinement; do not revoke or edit any permission as part of these audit milestones.
 
 ---
 
