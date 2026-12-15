@@ -233,7 +233,7 @@ export async function POST(request: Request) {
       // Match teacher close and official grade submission on the same class lock.
       const locked = await tx.$queryRaw<Array<{ gradeStatus: string }>>`
         SELECT "gradeStatus" FROM "Subject"
-        WHERE id = ${activity.subjectId} AND "schoolId" = ${student.schoolId}
+        WHERE id = ${target.subjectId} AND "schoolId" = ${student.schoolId}
         FOR UPDATE`;
       if (!locked.length) return { failure: "Class enrollment not found.", status: 404 as const };
 
@@ -241,7 +241,7 @@ export async function POST(request: Request) {
       const currentActivity = await tx.classActivity.findFirst({
         where: {
           id: activity.id,
-          subjectId: activity.subjectId,
+          subjectId: target.subjectId,
           kind: "QUIZ",
           status: "OPEN",
           AND: [{ OR: [{ publishAt: null }, { publishAt: { lte: transactionNow } }] }]
@@ -267,7 +267,7 @@ export async function POST(request: Request) {
       const currentEnrollment = await tx.enrollment.findFirst({
         where: {
           id: enrollment.id,
-          subjectId: activity.subjectId,
+          subjectId: target.subjectId,
           OR: activityEnrollmentIdentity(student)
         },
         select: { id: true }
@@ -306,7 +306,7 @@ export async function POST(request: Request) {
       }
       return { attempt: updated, manualGrading: grade.manualGradingRequired };
     });
-    if ("failure" in submitted) return error(submitted.failure, submitted.status);
+    if ("failure" in submitted) return error(submitted.failure, submitted.status ?? 409);
     return reply({
       ok: true,
       attemptId: submitted.attempt.id,
