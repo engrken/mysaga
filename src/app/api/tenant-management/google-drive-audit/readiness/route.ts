@@ -82,16 +82,21 @@ export async function GET(request: Request) {
         ? await tx.enrollment.findMany({
             where: {
               subjectId: { in: subjectIds },
-              studentUserId: { not: null },
-              student: {
-                is: {
-                  schoolId: SCHOOL_ID,
-                  role: "STUDENT",
-                  disabledAt: null
+              OR: [
+                { studentUserId: null },
+                {
+                  student: {
+                    is: {
+                      schoolId: SCHOOL_ID,
+                      role: "STUDENT",
+                      disabledAt: null
+                    }
+                  }
                 }
-              }
+              ]
             },
             select: {
+              id: true,
               subjectId: true,
               studentUserId: true,
               student: {
@@ -118,7 +123,12 @@ export async function GET(request: Request) {
           subjectId: row.activity.subjectId,
           subject: row.activity.subject
         })),
-        enrollments
+        enrollments: enrollments.map((row) => ({
+          enrollmentId: row.id,
+          subjectId: row.subjectId,
+          studentUserId: row.studentUserId,
+          student: row.student
+        }))
       };
     }, { maxWait: 5_000, timeout: 15_000 });
 
