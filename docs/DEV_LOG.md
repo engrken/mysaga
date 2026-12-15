@@ -1,3 +1,36 @@
+## 2026-12-15 — Cycle 1 Drive audit-readiness documentation correction (PRE-WORK PLAN)
+
+**Milestone:** Cycle 1 / P0 — reconcile the shipped restricted-Drive-access foundation with the current production state and prepare the bounded FCU read-only legacy-permission audit.
+**Base:** `main` at `3f6b8171a259ef3cb1f894a74e2bc31c60e406f0` (PR #285 merged; production deployment READY).
+**Working branch:** `docs/cycle1-drive-audit-readiness-20261215`.
+**Release version:** `0.55.0-beta.1` remains unchanged; this documentation-only change is not a production release.
+**Scope:** Documentation only. No Prisma, application runtime, OAuth, Drive ACL, environment, or release-manifest changes.
+
+### Planned target files
+1. `ROADMAP.md` — correct the Cycle 0/1 status, latest production baseline, PR status and next audit gate.
+2. `docs/DEV_LOG.md` — record the actual PR #285 merge/deployment and the documentation correction's final handoff.
+3. `docs/google-drive-access-rollout-runbook.md` — replace the obsolete PR #278/pre-production instructions with the merged `main` procedure, confirm the deployed migration is present, and preserve the read-only/no-revocation boundaries.
+
+### Pre-work checklist
+- [x] Reconfirm `main` SHA, PR #285 merge state, current production deployment and version.
+- [x] Inspect current `ROADMAP.md`, `docs/DEV_LOG.md`, rollout runbook, package scripts and Vercel Git deployment configuration.
+- [ ] Update the three documentation files in one cohesive implementation commit after this plan record.
+- [ ] Check all commands and branch/PR references against current repository files.
+- [ ] Confirm no application code, schema, environment, Drive permission, Neon branch or database data is changed.
+- [ ] Stop before PR creation/merge and production deployment; no Vercel deployment is authorized by this work.
+
+### Verification and infrastructure controls
+- This environment has no repository checkout or network path to clone GitHub, and only Node `v22.16.0` is available while SAGA requires Node `24.x`. Full local `npm ci`, type-check, lint and `npm run build` cannot be truthfully claimed here.
+- The planned changes are Markdown-only. Perform structural/content consistency checks against the fetched repository files; do not trigger CI merely to decorate a documentation-only update.
+- No Neon query, migration, seed, branch creation/deletion, or production database operation.
+- No Google Drive API call and no permission create/update/delete/revocation.
+- `vercel.json` disables Git deployments for all branches except `main`; keep this work on the documentation branch and do not merge it to `main`.
+
+### Following handoff
+After the documentation branch is reviewed, run the documented FCU audit from a trusted Node 24 workstation using the existing private `.env.local` and `audit:google-drive:legacy-readonly` npm script. Share only a reviewed sanitized summary. Audit findings and any restricted-access pilot or per-file ACL remediation require separate review and explicit authorization.
+
+---
+
 ## 2026-12-15 — PR #285 restricted Google Drive access foundation (POST-WORK)
 
 **PR:** [#285 — Replace public Drive links with managed recipient access](https://github.com/engrken/mysaga/pull/285) — open, ready for review, unmerged.  
