@@ -41,7 +41,7 @@ The codebase already contains a substantial academic portal. The roadmap should 
 ### 2.2 Verified stack and production release state (15 December 2026)
 
 - Runtime baseline: Next.js 16.4.6, React 19.3, Node.js 24.x, Prisma 7.10.1 and PostgreSQL on Neon. The current production package version is `0.55.0-beta.1`.
-- Production is deployed from `main` at merge commit `3f6b8171a259ef3cb1f894a74e2bc31c60e406f0` (PR #285). Vercel deployment `dpl_H179wCFLaqvhS7HkSeyGPjfvLuLL` is `READY`; the footer build identifier is the first seven characters of the deployed Git SHA (`3f6b817`).
+- Production is deployed from `main` at merge commit `ebc2b9d5fa5606fd7ffc10c936533c3958dab0e0` (PR #286). Vercel deployment `dpl_433KPVMcL87Wfy9YjcRZzBEFnYVg` is `READY`; the footer build identifier is `ebc2b9d`.
 - Vercel project: `faculty-grade-portal`, Hobby plan. `vercel.json` explicitly disables Git deployments for every branch except `main`; routine feature/documentation branches must not create Preview deployments.
 - The restricted-Drive-access Prisma migration `20261215000000_private_google_drive_access` was applied to production Neon `main` and recorded in `_prisma_migrations` on 15 December 2026. The development log records checksum `2b4d3349b480ac4db7d49dd5ea20be5ee301b6ed463edb5e6e606eb6b5ddf282` and 22 applied statements.
 - The latest recorded Neon branch inventory after that migration was two branches: production `main` and the existing pre-parent-budget backup. This branch count was not re-queried during this documentation pass; do not delete the backup without verifying its purpose and obtaining an explicit cleanup decision.
@@ -52,7 +52,11 @@ The codebase already contains a substantial academic portal. The roadmap should 
 | PR | Current state (15 Dec 2026) | Roadmap decision |
 |---|---|---|
 | #284 — Drive audit scan-status correction | Merged | Included in current main; truncated permission listings remain PARTIAL rather than being reported as fully scanned. |
-| #285 — Restricted Google Drive access | Merged; production deployment READY | New SAGA-managed Drive files use restricted recipient permissions and lifecycle tracking. Continue with the separate legacy ACL audit and pilot gates. |
+| #285 — Restricted Google Drive access | Merged; production deployment READY | New SAGA-managed Drive files use restricted recipient permissions and lifecycle tracking. |
+| #286 — FCU legacy Drive readiness and grant-only pilot | Merged; production deployment READY | Adds database-only identity readiness and a one-file/two-student grant-only pilot. No Drive grants or revocations have been executed. |
+| #287 — SAGA Chat ↔ Google Chat final roadmap milestone | Open draft; documentation only | Adds Cycle 7 as the final planned feature implementation, followed by a maintenance-focused pause. |
+| #289 — Student Google identity self-link and reminder | Open; release candidate | Identity-only linking plus a dismissible reminder for unlinked regular students; pending final CI and main-only production release. |
+| #290 — Activity badge request-budget reduction | Open draft; unmerged | Cycle 2 optimization; runtime query plans and production request metrics remain unmeasured. |
 | #267 — Tiptap dependency alignment | Closed without merging | Do not treat as an open release blocker. Recheck current package/lockfile alignment only if dependency drift or a reproducible issue is observed. |
 | #224 — Live Quiz engine | Open draft; unmerged | Keep disabled and out of the routine release path. Apply the explicit production-readiness gate in Cycle 6. |
 | #160 — Cognix database health reporting | Open draft; unmerged | Keep parked; it is opt-in and does not replace SAGA-native operational monitoring. |
