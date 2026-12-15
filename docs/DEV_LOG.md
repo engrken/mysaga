@@ -25,7 +25,11 @@
 
 ### Verification status
 - Added dedicated unit coverage and wired it into the existing activity validation script and lint set.
-- Final documentation-inclusive PR-head GitHub Actions verification is pending; no local build/test execution is claimed.
+- The initial CI run rejected a .ts extension in a production import when used by Node's native TypeScript test runner. The calculations were extracted into a dependency-free core module, keeping the application's existing grader import and avoiding a global TypeScript setting change.
+- The next run exposed a test-fixture mismatch between answer-choice indexes and scored marks. The fixtures were corrected to convert choices into question points, matching the production grading semantics.
+- All five GitHub Actions workflows then passed on implementation/test head a74c7a77377787bc6f262d683a8acdcbe424eb5d: [Learning Workspace regression](https://github.com/engrken/mysaga/actions/runs/49591412882), [Google Chat integration validation](https://github.com/engrken/mysaga/actions/runs/49591412962), [SAGA class messenger validation](https://github.com/engrken/mysaga/actions/runs/49591412731), [Dependency security](https://github.com/engrken/mysaga/actions/runs/49591412901), and [Secret scan](https://github.com/engrken/mysaga/actions/runs/49591412683).
+- Learning Workspace passed the new quiz-statistics tests, broader activity suite, full test suite, TypeScript, lint and Next.js production compilation. Google Chat completed the full application build/test suite; class-messenger completed its regression, TypeScript and lint checks. No local build/test execution is claimed.
+- This verification-evidence update is a separate documentation-only commit; the final PR checks must also pass before merge.
 - No Vercel Preview or Production deployment was performed.
 
 ---
