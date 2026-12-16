@@ -51,6 +51,18 @@ test("the feature is disabled by default, without a tenant flag or authorized vi
   assert.equal(disabledTenant.status, "disabled");
 });
 
+test("unknown or elevated runtime roles fail closed", () => {
+  for (const role of ["ADMIN", "REGISTRAR", "UNKNOWN"]) {
+    const result = resolveEngineeringFileExperience({
+      ...managedTeacher,
+      role,
+      fileName: "restricted-plan.dwg",
+      mimeType: "application/acad"
+    });
+    assert.equal(result.status, "disabled");
+  }
+});
+
 test("a student may receive the CAD capability only when the tenant explicitly enables it", () => {
   const result = resolveEngineeringFileExperience({
     tenantPreviewEnabled: true,
