@@ -680,17 +680,21 @@ test("submitted grade corrections require confirmation and return the class to R
   assert.match(handler, /subject\.gradeStatus !== "SUBMITTED" && subject\.gradeStatus !== "VERIFIED"/);
   const lock = handler.indexOf('FOR UPDATE');
   const latestStatus = handler.indexOf("tx.subject.findFirst");
+  const enrollmentRead = handler.indexOf("tx.enrollment.findFirst");
   const enrollmentWrite = handler.indexOf("tx.enrollment.updateMany");
   const subjectWrite = handler.indexOf("tx.subject.update(");
   const historyWrite = handler.indexOf("tx.gradeChangeHistory.create");
   const auditWrite = handler.indexOf("tx.auditEvent.create");
 
   assert.ok(lock >= 0);
-  for (const position of [latestStatus, enrollmentWrite, subjectWrite, historyWrite, auditWrite]) {
+  for (const position of [latestStatus, enrollmentRead, enrollmentWrite, subjectWrite, historyWrite, auditWrite]) {
     assert.ok(position > lock);
   }
-  assert.ok(latestStatus < enrollmentWrite);
+  assert.ok(latestStatus < enrollmentRead && enrollmentRead < enrollmentWrite);
   assert.ok(enrollmentWrite < subjectWrite && subjectWrite < historyWrite && historyWrite < auditWrite);
+  assert.match(handler, /currentEnrollment\.finalGradeOverride/);
+  assert.match(handler, /currentEnrollment\.scores\.filter/);
+  assert.doesNotMatch(handler, /const previousFinalGrade = enrollment\.finalGradeOverride/);
   assert.match(handler, /data: \{ gradeStatus: "SUBMITTED", submittedAt: now, verifiedAt: null \}/);
   assert.match(handler, /registrarResubmissionRequired: true/);
   assert.match(handler, /returned the class record to Registrar review/);
@@ -703,6 +707,9 @@ test("teacher grade correction prompts for Registrar resubmission before saving"
   assert.ok(start >= 0 && end > start);
   const handler = portal.slice(start, end);
 
+  const confirmation = handler.indexOf("if (!window.confirm(confirmMessage)) return;");
+  const mutation = handler.indexOf("await api(");
+  assert.ok(confirmation >= 0 && mutation > confirmation, "confirmation must precede the API mutation");
   assert.match(handler, /window\.confirm\(confirmMessage\)/);
   assert.match(handler, /confirmRegistrarResubmission: true/);
   assert.match(handler, /await loadDetail\(\);[\s\S]*await loadSubjects\(\)/);
