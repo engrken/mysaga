@@ -387,6 +387,8 @@ The production inspection was limited to aggregate row counts, table/index defin
 **Priority:** P1 / differentiator  
 **Target effort:** 2–3 cycles after the restricted-access implementation and automated authorization safeguards are stable; live account-level acceptance is scheduled after the technical roadmap
 
+**Implementation checkpoint — Phase A foundation in progress (16 December 2026):** PR #304 has been squash-merged to `main` as `a4c396e6fdd017a30bcfe5543e6c4b337db88ebe`; its Production deployment is being validated. The default-off engineering-format resolver and fallback presentation are being developed on `feature/cycle4-engineering-viewer-foundation-20261216`. This branch performs metadata classification only; no APS credentials, source transfer, conversion, schema migration, tenant flag activation or provider spend is included.
+
 Build this as a viewer capability within the existing LMS attachment experience, not a separate engineering-only LMS.
 
 | Format | Recommended SAGA experience | Important limitation |
