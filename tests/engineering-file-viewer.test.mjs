@@ -4,8 +4,8 @@ import { resolveEngineeringFileExperience } from "../src/lib/engineering-file-vi
 
 const managedTeacher = {
   tenantPreviewEnabled: true,
-  role: "TEACHER" as const,
-  storageProvider: "CLOUDFLARE_R2" as const
+  role: "TEACHER",
+  storageProvider: "CLOUDFLARE_R2"
 };
 
 test("DWG and DXF are recognized only with explicit matching MIME types", () => {
