@@ -121,7 +121,8 @@ export function resolveEngineeringFileExperience(input: {
   const extension = extensionOf(input.fileName);
   const definition = FORMAT_BY_EXTENSION[extension];
 
-  if (input.tenantPreviewEnabled !== true || !input.role) {
+  if (input.tenantPreviewEnabled !== true ||
+      (input.role !== "TEACHER" && input.role !== "STUDENT")) {
     return {
       category: definition?.category ?? "OTHER",
       extension,
