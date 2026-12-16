@@ -1,7 +1,10 @@
 import { randomBytes } from "node:crypto";
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { Prisma } from "@/generated/prisma/client";
 import { requireTenantManager } from "@/lib/auth";
+import { normalizePositivePhpAmount } from "@/lib/money";
+import { isTenantBillingMaintenanceEnabled, TENANT_BILLING_MAINTENANCE_MESSAGE } from "@/lib/tenant-billing-maintenance";
 import { sendPortalEmail } from "@/lib/mailer";
 import { prisma } from "@/lib/prisma";
 
@@ -9,7 +12,7 @@ type Context = { params: Promise<{ schoolId: string }> };
 const dateOnly = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const createSchema = z.object({
   description: z.string().trim().min(2).max(200),
-  amount: z.number().positive().max(10000000),
+  amount: z.string().trim().refine(value => normalizePositivePhpAmount(value) !== null, "Enter a positive PHP amount up to 10,000,000.00 with no more than two decimal places."),
   dueAt: dateOnly,
   note: z.string().trim().max(500).optional()
 });
@@ -17,6 +20,10 @@ const createSchema = z.object({
 export async function GET(_request: Request, { params }: Context) {
   const manager = await requireTenantManager();
   if (!manager) return NextResponse.json({ error: "Platform administrator access is required." }, { status: 403 });
+  if (isTenantBillingMaintenanceEnabled()) return NextResponse.json(
+    { error: TENANT_BILLING_MAINTENANCE_MESSAGE },
+    { status: 503, headers: { "Cache-Control": "no-store", "Retry-After": "300" } }
+  );
   const { schoolId } = await params;
   const school = await prisma.school.findUnique({ where: { id: schoolId }, select: { id: true } });
   if (!school) return NextResponse.json({ error: "School workspace not found." }, { status: 404 });
@@ -29,15 +36,21 @@ export async function GET(_request: Request, { params }: Context) {
       issuedAt: true, dueAt: true, status: true, paidAt: true, note: true
     }
   });
-  return NextResponse.json({ invoices }, { headers: { "Cache-Control": "private, no-store" } });
+  return NextResponse.json({ invoices: invoices.map(invoice => ({ ...invoice, amount: invoice.amount.toFixed(2) })) }, { headers: { "Cache-Control": "private, no-store" } });
 }
 
 export async function POST(request: Request, { params }: Context) {
   const manager = await requireTenantManager();
   if (!manager) return NextResponse.json({ error: "Platform administrator access is required." }, { status: 403 });
+  if (isTenantBillingMaintenanceEnabled()) return NextResponse.json(
+    { error: TENANT_BILLING_MAINTENANCE_MESSAGE },
+    { status: 503, headers: { "Cache-Control": "no-store", "Retry-After": "300" } }
+  );
   const { schoolId } = await params;
   const parsed = createSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "Enter an invoice description, amount, and valid due date." }, { status: 400 });
+  const normalizedAmount = normalizePositivePhpAmount(parsed.data.amount);
+  if (!normalizedAmount) return NextResponse.json({ error: "Enter a valid PHP amount with no more than two decimal places." }, { status: 400 });
   const dueAt = new Date(`${parsed.data.dueAt}T00:00:00.000Z`);
   if (Number.isNaN(dueAt.getTime()) || dueAt.toISOString().slice(0, 10) !== parsed.data.dueAt) {
     return NextResponse.json({ error: "Choose a valid invoice due date." }, { status: 400 });
@@ -52,7 +65,7 @@ export async function POST(request: Request, { params }: Context) {
     const created = await tx.tenantInvoice.create({
       data: {
         schoolId, invoiceNumber, description: parsed.data.description,
-        amount: parsed.data.amount, dueAt, note: parsed.data.note || null,
+        amount: new Prisma.Decimal(normalizedAmount), dueAt, note: parsed.data.note || null,
         recordedBy: manager.email
       },
       select: {
@@ -79,7 +92,7 @@ export async function POST(request: Request, { params }: Context) {
       console.error("SAGA_TENANT_INVOICE_EMAIL_FAILED", error instanceof Error ? error.message : "unknown");
     }
   }
-  return NextResponse.json({ ok: true, invoice, emailSent }, { status: 201, headers: { "Cache-Control": "no-store" } });
+  return NextResponse.json({ ok: true, invoice: { ...invoice, amount: invoice.amount.toFixed(2) }, emailSent }, { status: 201, headers: { "Cache-Control": "no-store" } });
 }
 
 const updateSchema = z.object({
@@ -92,6 +105,10 @@ const updateSchema = z.object({
 export async function PATCH(request: Request, { params }: Context) {
   const manager = await requireTenantManager();
   if (!manager) return NextResponse.json({ error: "Platform administrator access is required." }, { status: 403 });
+  if (isTenantBillingMaintenanceEnabled()) return NextResponse.json(
+    { error: TENANT_BILLING_MAINTENANCE_MESSAGE },
+    { status: 503, headers: { "Cache-Control": "no-store", "Retry-After": "300" } }
+  );
   const { schoolId } = await params;
   const parsed = updateSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "Choose a valid invoice status and payment method." }, { status: 400 });
@@ -137,9 +154,10 @@ export async function PATCH(request: Request, { params }: Context) {
         select: { id: true, invoiceNumber: true, description: true, amount: true, currency: true, issuedAt: true, dueAt: true, status: true, paidAt: true, note: true }
       });
     });
-    return NextResponse.json({ ok: true, invoice: updated }, { headers: { "Cache-Control": "no-store" } });
+    return NextResponse.json({ ok: true, invoice: { ...updated, amount: updated.amount.toFixed(2) } }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
-    if (error instanceof Error && error.message === "DUPLICATE_PAYMENT_REFERENCE") {
+    if ((error instanceof Error && error.message === "DUPLICATE_PAYMENT_REFERENCE") ||
+      (typeof error === "object" && error !== null && "code" in error && error.code === "P2002")) {
       return NextResponse.json({ error: "That payment reference is already recorded for this school." }, { status: 409 });
     }
     if (error instanceof Error && error.message === "INVOICE_CHANGED") {
