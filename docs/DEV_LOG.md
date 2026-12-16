@@ -1,3 +1,24 @@
+## 2026-12-16 — Roadmap request: amend submitted class records and resubmit to registrar (DOCS ONLY)
+
+**Request:** Keep teacher editing available after a class record/grade has been submitted to the registrar. When a submitted grade is changed and saved, prompt the teacher to resubmit the updated record.
+
+**Planning placement:** Cycle 3 — Complete and polish the core teaching workflow.
+
+**Recorded behavior and acceptance requirements**
+- Submission to the registrar must not permanently lock an otherwise authorized teacher out of editing the class record.
+- Saving a change to a submitted record prompts the teacher to confirm resubmission.
+- Confirm creates a new registrar-facing submission revision. Cancel leaves the previously submitted revision unchanged; the registrar's copy must not be silently overwritten.
+- Retain an auditable history of the prior and new submitted revisions, including the teacher, timestamp and changed grade values.
+- Preserve school/tenant, teacher, class, academic-period and grade-validation rules; make resubmission safe against duplicate clicks/retries.
+- Inspect the existing grade submission/history implementation before choosing persistence changes. Do not add a migration or new schema unless a demonstrated gap requires it.
+- Email notification behavior is not implied by this request; reuse existing notification settings and verify the current workflow before implementing.
+
+**Scope boundary:** This is a roadmap/documentation addition only. No application source, tests, dependencies, Prisma schema, migration, production database, Vercel deployment, OAuth scope or Google Drive permission was changed.
+
+**Next implementation handoff:** During Cycle 3, trace the current teacher gradebook save path, registrar submission state and revision/audit model first. Then implement the smallest compatible workflow and cover confirm, cancel, authorization, tenant isolation, grade validation, revision history and idempotent resubmission with regression tests.
+
+---
+
 ## 2026-12-16 — Cycle 2 Phase 2: Post-release telemetry checkpoint (POST-WORK; READ ONLY)
 
 **PR:** [#291 — Activity badge authorization and refresh overhead](https://github.com/engrken/mysaga/pull/291) — merged.
