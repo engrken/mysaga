@@ -836,7 +836,7 @@ test("open class editor, roster and attendance dialogs remain read-only after su
   assert.match(editModal, /editDetails\.title[\s\S]*disabled=\{busy\|\|detail\.gradeStatus!==\"DRAFT\"\}/);
   assert.match(editModal, /row\.label[\s\S]*disabled=\{busy\|\|detail\.gradeStatus!==\"DRAFT\"\}/);
   assert.ok(editModal.includes('<TimeDropdown label="Starts" value={row.startTime} disabled={busy||detail.gradeStatus!=="DRAFT"}'));
-  assert.match(editModal, /disabled=\{busy\|\|detail\.gradeStatus!==\"DRAFT\"\}\\>Save class details/);
+  assert.ok(editModal.includes('disabled={busy||detail.gradeStatus!=="DRAFT"}>Save class details'));
 
   const attendanceStart = portal.indexOf("{attendanceOpen && detail");
   const attendanceEnd = portal.indexOf("{editOpen && detail", attendanceStart);
@@ -845,22 +845,22 @@ test("open class editor, roster and attendance dialogs remain read-only after su
   assert.match(attendanceModal, /attendanceDate[\s\S]*disabled=\{busy\|\|detail\.gradeStatus!==\"DRAFT\"\}/);
   assert.match(attendanceModal, /attendanceType[\s\S]*disabled=\{busy\|\|detail\.gradeStatus!==\"DRAFT\"\}/);
   assert.match(attendanceModal, /PhilippineHolidayCalendar selectedDate=\{attendanceDate\}[\s\S]*disabled=\{busy\|\|detail\.gradeStatus!==\"DRAFT\"\}/);
-  assert.match(attendanceModal, /disabled=\{busy\|\|detail\.gradeStatus!==\"DRAFT\"\}\\>Add attendance day/);
+  assert.ok(attendanceModal.includes('disabled={busy||detail.gradeStatus!=="DRAFT"}>Add attendance day'));
 
   const rosterStart = portal.indexOf("{rosterOpen &&");
   const rosterEnd = portal.indexOf("{((teacher &&", rosterStart);
   assert.ok(rosterStart >= 0 && rosterEnd > rosterStart);
   const rosterModal = portal.slice(rosterStart, rosterEnd);
   assert.match(rosterModal, /rosterText[\s\S]*disabled=\{busy\|\|detail\?\.gradeStatus!==\"DRAFT\"\}/);
-  assert.match(rosterModal, /disabled=\{busy\|\|detail\?\.gradeStatus!==\"DRAFT\"\}\\>Add roster records/);
+  assert.ok(rosterModal.includes('disabled={busy||detail?.gradeStatus!=="DRAFT"}>Add roster records'));
 
   const assessmentStart = portal.indexOf("{assessmentOpen && detail");
   const assessmentEnd = portal.indexOf("<OnboardingGuide", assessmentStart);
   assert.ok(assessmentStart >= 0 && assessmentEnd > assessmentStart);
   const assessmentModal = portal.slice(assessmentStart, assessmentEnd);
-  assert.match(assessmentModal, /name="title"[\\s\\S]*disabled=\\{busy\\|\\|detail\\.gradeStatus!==\"DRAFT\"\\}/);
-  assert.match(assessmentModal, /name="categoryId"[\\s\\S]*disabled=\\{busy\\|\\|detail\\.gradeStatus!==\"DRAFT\"\\}/);
-  assert.match(assessmentModal, /disabled=\\{busy\\|\\|detail\\.gradeStatus!==\"DRAFT\"\\}\\>Add assessment/);
+  assert.match(assessmentModal, /name="title"[\s\S]*disabled=\{busy\|\|detail\.gradeStatus!=="DRAFT"\}/);
+  assert.match(assessmentModal, /name="categoryId"[\s\S]*disabled=\{busy\|\|detail\.gradeStatus!=="DRAFT"\}/);
+  assert.ok(assessmentModal.includes('disabled={busy||detail.gradeStatus!=="DRAFT"}>Add assessment'));
   assert.ok(portal.includes('<input id="bulk-score-file" className="form-control" type="file" accept=".csv,text/csv" disabled={busy||detail.gradeStatus!=="DRAFT"}'));
 
   const timeStart = portal.indexOf("function TimeDropdown(");
@@ -909,7 +909,7 @@ test("roster deletion serializes Google Chat removal with the Draft check and de
   const chatRemoval = handler.indexOf("removeGoogleChatEnrollment(currentEnrollment.id, teacher.schoolId)", lock);
   const enrollmentDelete = handler.indexOf("tx.enrollment.deleteMany", lock);
   const auditWrite = handler.indexOf("tx.auditEvent.create", enrollmentDelete);
-  const transactionEnd = handler.indexOf("    });", enrollmentDelete);
+  const transactionEnd = handler.indexOf("}, { timeout: 20000 });", enrollmentDelete);
   const driveCleanup = handler.indexOf("reconcileGoogleDrivePermissionEntitlements", transactionEnd);
 
   assert.ok(transactionStart >= 0);
