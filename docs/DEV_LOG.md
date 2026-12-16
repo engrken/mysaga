@@ -1,3 +1,96 @@
+## 2026-12-16 — Cycle 5 Phase B — fixed-precision tenant billing implementation prepared (PR #312 PENDING)
+
+**Tracking:** Issue [#310](https://github.com/engrken/mysaga/issues/310); implementation branch `feat/tenant-billing-decimal-maintenance-20261216`; stacked after audit PR #311 and cleanup PR #309.  
+**Base:** Audit branch `docs/cycle5-revenue-onboarding-audit-20261216`, based on Production baseline `cc70b385c534ad9322b1887534f0fd543566a0eb`.
+
+### Approved decisions and scope
+- Owner approved the controlled Decimal migration approach and current PHP amount policy: positive amount, at most two decimal places, maximum ₱10,000,000.00 per record.
+- Replaced `Float` with Prisma `Decimal @db.Decimal(12,2)` in both `TenantPayment` and `TenantInvoice`.
+- Added a guarded Prisma migration that checks amount range/precision, rejects non-finite and invalid values, stops on duplicate or blank payment references, converts both columns to `NUMERIC(12,2)`, adds amount range checks and creates a school-scoped unique reference index. It intentionally fails instead of silently rounding an unexpected amount.
+- Added `src/lib/money.ts` for strict string parsing, exact BigInt-cent aggregation and stable PHP formatting.
+- Changed tenant payment and invoice UI/API paths to preserve decimal strings; Prisma Decimal objects are serialized explicitly as two-decimal strings. CSV and billing email output are formatted to two decimal places. Invoice settlement continues creating its ledger entry atomically from the invoice Decimal.
+- Added a tenant billing maintenance flag. It returns 503 on tenant billing directory/plan reads and plan/payment writes, invoice GET/POST/PATCH, and payment CSV export; billing reminders skip processing while the flag is active. School workspace setup and academic workflows do not consume the flag.
+- Added regression tests for boundaries, exact-cent addition, formatting, string-only API contracts, schema/migration guards, uniqueness and maintenance-route coverage. Added a PostgreSQL 16 isolated-schema test (`scripts/validate-tenant-billing-migration.mjs`) that executes the actual SQL migration and verifies successful type conversion, constraint/index behavior and atomic rollback for sub-cent/duplicate/blank-reference data. The `test:tenant-migration` command is wired into the Google Chat integration CI workflow, which provisions PostgreSQL 16. Added unit tests to the tenant check and the new money helpers/API routes to lint. The touched TenantManagement component remains covered by TypeScript and the app build; whole-file lint is excluded because the pre-existing component contains unrelated effect-state and API-anchor lint violations.
+- Updated `docs/cycle5-revenue-onboarding-audit.md` and `ROADMAP.md` to reflect the approved implementation and still-pending cutover.
+
+### Validation and release boundary
+- This is an implementation candidate only. GitHub PR and exact-head CI verification are pending.
+- No local workstation build is claimed; the user does not currently have a local development workstation.
+- No Neon SQL write, DDL, migration, branch creation or Production data mutation was performed. The previous Production audit remains a read-only historical snapshot and must be repeated after maintenance is live, immediately before migration.
+- Release metadata/package version is prepared as `v0.57.0-beta.1` in this PR and will be displayed by the existing footer with the deployed Vercel commit ID; it is not live until Production deployment. No Production `TENANT_BILLING_MAINTENANCE` environment variable was changed. No Vercel Preview or Production deployment was created.
+- The migration is not applied. Production remains on the old Float / `DOUBLE PRECISION` contract until a separately verified controlled cutover.
+- No payment provider, hosted checkout, automatic charge, refund flow, plan-price/entitlement change, partial-payment/installment support or direct invoice foreign key was added.
+
+### Handoff
+Review PR #312 and its exact CI head. The production sequence remains maintenance-gated and ordered: enable/deploy the maintenance release; verify billing is blocked and academic paths work; rerun aggregate preconditions; apply migration; verify schema and financial totals; deploy/verify Decimal application; only then disable the flag and redeploy. Do not apply the migration before the maintenance gate is live.
+
+---
+
+## 2026-12-16 — Cycle 5 Phase A — Neon Production billing audit completed (READ-ONLY)
+
+**Tracking:** [Issue #310](https://github.com/engrken/mysaga/issues/310); documentation report [PR #311](https://github.com/engrken/mysaga/pull/311), stacked on removal PR #309.  
+**Target:** Neon project `mysaga-db`, default Production branch `main` (`br-withered-sky-b324zlc3`), database `neondb`, region `aws-ap-southeast-1`.
+
+### Aggregate-only results
+- `TenantPayment`: 0 rows.
+- `TenantInvoice`: 0 rows.
+- Both amount columns remain `double precision` in the live Production schema.
+- Meaningful >2-decimal values, non-finite values, negative/zero values, and values above the current ₱10,000,000 API cap: all 0 because no rows exist.
+- Duplicate nonblank school/payment-reference groups: 0.
+- Paid invoices without ledger entries, multiple linked ledger entries, amount/currency mismatches, issued invoices with ledger entries, and orphan invoice markers: all 0.
+- The aggregate query output contained no school identifiers, invoice numbers, payment references, names, billing emails or notes.
+
+### Interpretation and next gate
+- There are no historical payment/invoice values to migrate or reconcile on Production `main` at this time. This does not resolve the future precision problem: Prisma `Float` / PostgreSQL `DOUBLE PRECISION` remain inappropriate as the long-term exact PHP money contract.
+- Prepare a deployment-compatible Prisma Decimal / PostgreSQL `NUMERIC(12,2)` migration and decimal-string API contract. Review old/new application compatibility, rollback and release ordering before applying it.
+- The existing backup branch was not queried or changed.
+
+### Explicit non-actions
+Only read-only `SELECT` aggregate statements were run. No Neon write, DDL, migration, branch creation, compute configuration change, financial record change, application code change, payment provider, Preview deployment or Production deployment occurred.
+
+---
+
+## 2026-12-16 — Cycle 5 Phase A revenue/onboarding repository audit (READ-ONLY)
+
+**Tracking:** [Issue #310 — revenue foundations and school onboarding audit](https://github.com/engrken/mysaga/issues/310).  
+**Audit document:** `docs/cycle5-revenue-onboarding-audit.md`.  
+**Stack:** Documentation branch is based on the open cleanup PR #309 head `17e84fdcf236835eac471f34f66721c502431765`; it must follow #309 in merge order.
+
+### Confirmed repository facts
+- `TenantPayment.amount` and `TenantInvoice.amount` are Prisma `Float` / PostgreSQL `DOUBLE PRECISION`.
+- Tenant billing is manual; invoice issue/settlement, payment ledger, reminders and CSV export exist; no automatic customer charging or hosted checkout was found in the reviewed path.
+- Payment/invoice input passes through JavaScript `Number` and API schemas do not enforce a two-decimal scale.
+- Plan limits are centralized in `src/lib/plans.ts` and enforced at teacher registration, class creation and student enrollment.
+- School workspace creation issues a seven-day initial administrator invitation and establishes the billing contact.
+- The current Premium price label (₱499/school/month) is a static administration UI string, not a canonical pricing/checkout catalogue.
+- Subscription access checks are repeated in account registration/login/Google flows and need a consistency review before automated plan transitions.
+
+### Proposed next gates
+1. Complete the code-path audit and test inventory.
+2. Obtain separate approval before any read-only aggregate Neon production data audit.
+3. Approve the Decimal(12,2)/NUMERIC(12,2) migration, data reconciliation and rollback strategy before any schema or financial-code change.
+4. Reconcile invoice-payment linkage and school-scoped payment-reference idempotency before automated billing.
+5. Complete the tenant onboarding/support checklist.
+
+### Explicit non-actions
+No Neon operation, production-data read, schema/migration, financial-record change, payment provider, checkout, auto-charge, plan/price change, app version bump, Preview deployment or Production deployment.
+
+---
+
+## 2026-12-16 — Owner decision: cancel Autodesk/CAD preview and remove dormant foundation (PR #309 OPEN; FIVE WORKFLOWS PASSED)
+
+**Decision:** The engineering-file preview programme is discontinued. Do not proceed with Autodesk Platform Services (APS), another paid CAD conversion provider, or a browser-based DWG/DXF viewer under the current roadmap.
+
+**Removal scope:** Remove the Phase A engineering-format resolver, its disabled DWG/DXF/Visio/Packet Tracer viewer status UI and optional props, its dedicated regression test, and the associated package-script/lint hooks. Keep the existing private PDF/DOCX preview paths, external-provider access disclosure, authenticated attachment routes, and original-file download/open behavior intact.
+
+**Already-deployed boundary:** PR #306 had previously shipped only a default-off metadata/fallback foundation. No caller enabled the capability; no CAD file was rendered; no Autodesk account, credential, token, source upload, translation, derivative, webhook, paid API call, billing change, or tenant activation was performed. This cleanup removes dormant application code rather than rolling back an external service.
+
+**Data and release boundaries:** No Prisma schema/migration, Neon query/branch/seed, R2 object mutation, Google Drive ACL/OAuth change, app-version bump, Vercel plan change, Preview deployment, or Production deployment is part of this cleanup.
+
+**Next development direction:** Continue with Cycle 5 — Revenue foundations and school onboarding. First audit existing entitlements, invoices/payments, monetary precision, and onboarding workflows using repository code/tests only. Do not write financial data or perform a production schema migration until the audit and migration plan are independently reviewed.
+
+---
+
 ## 2026-12-16 — Cycle 4 Phase A engineering-format foundation (POST-WORK; FIVE WORKFLOWS PASSED)
 
 **Base:** `main` at PR #304 squash merge `a4c396e6fdd017a30bcfe5543e6c4b337db88ebe`.  

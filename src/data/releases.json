@@ -1,5 +1,17 @@
 [
   {
+    "version": "0.57.0-beta.1",
+    "date": "2026-12-16",
+    "kind": "feature",
+    "footerSummary": "Improved fixed-precision school billing and safer document handling.",
+    "changes": [
+      "Changed manual school invoices and payment records to fixed two-decimal PHP amounts, with strict input validation, exact-cent dashboard totals, and explicit two-decimal API, CSV, and billing-email output.",
+      "Added a tenant-billing-only maintenance gate, database-enforced reference uniqueness and amount limits, and an atomic migration that rejects unexpected historical values instead of silently rounding them.",
+      "Removed the cancelled Autodesk CAD preview foundation while retaining existing private document previews and native download/open behavior."
+    ],
+    "deploymentBuildId": null
+  },
+  {
     "version": "0.56.0-beta.1",
     "date": "2026-12-16",
     "kind": "feature",

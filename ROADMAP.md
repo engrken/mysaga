@@ -4,7 +4,7 @@
 **Planning horizon:** Next 90 days, followed by gated strategic work  
 **Repository:** `engrken/mysaga` (`main`)  
 **Production:** https://my.sagaportal.online  
-**Status:** Reconciled against production `main` after PR #304 merged and deployed on 16 December 2026; production remains `0.56.0-beta.1` at `a4c396e`. Continue the technical cycles first; consolidated teacher/student account-level acceptance follows completion of the technical roadmap. Legacy public Drive permission revocation remains separately blocked until its recipient-access pilot passes and is approved.
+**Status:** Reconciled against Production `main` at PR #306 squash merge `cc70b385c534ad9322b1887534f0fd543566a0eb`; Vercel deployment `dpl_2bcR4Y5yX4sLMBqGU9ZyAxXqMTv3` is `READY` and the deployed package remains `0.56.0-beta.1`. The owner has cancelled the engineering-file preview programme; the current cleanup removes its dormant foundation. Continue the remaining technical roadmap; consolidated teacher/student account-level acceptance follows completion. Legacy Drive permission revocation remains separately gated.
 
 ---
 
@@ -15,7 +15,7 @@ SAGA should develop in this order:
 1. **Protect student and teacher data.** Remove automatic public Google Drive sharing and safely migrate existing attachments.
 2. **Stabilize the workflows already in daily use.** Grades, LMS activities, submissions, attendance, class communications, and mobile access must be predictable before adding more major features.
 3. **Control infrastructure consumption.** Reduce unnecessary database round trips, avoid preview deployment churn, and keep Neon branches within quota.
-4. **Add the engineering file-viewing advantage.** Introduce AutoCAD and other engineering-file previews through separately gated integrations.
+4. **Keep attachment handling focused and safe.** Preserve private PDF/DOCX previews, provider-access disclosures and authenticated native-file downloads; do not add paid CAD conversion.
 5. **Make revenue operational.** Package onboarding, training, support, and premium school features; then improve subscription billing and Learning Hub monetization.
 6. **Release advanced realtime features only after production-readiness gates pass.** Live Quiz remains a separate, disabled feature until its remaining testing and operations work is complete.
 
@@ -64,7 +64,8 @@ The codebase already contains a substantial academic portal. The roadmap should 
 | #300 — Cycle 2 telemetry/Registrar roadmap documentation | Open draft | Documentation-only branch predates the latest production baseline; reconcile against this updated roadmap before any merge. |
 | #292 — External attachment link and preview clarity | Superseded stale draft; based on pre-#301 main | Do not merge the old 22-commit branch; its bounded attachment-clarity changes are carried forward on current production main in #304. |
 | #304 — External attachment clarity and Drive preview safety | Merged and deployed 16 Dec as `a4c396e` | Clear provider-managed links, preserve PDF/DOCX preview paths, and keep Drive folder shares out of individual file previews. No ACL/OAuth/storage changes. |
-| #306 — Engineering File Viewer Phase A foundation | Ready for review; six commits ahead of production `main`; five required workflows passed | Adds fail-closed DWG/DXF/Visio/Packet Tracer format classification and fallback messaging; no APS credentials, conversion, tenant activation, schema/storage/ACL change or provider cost. |
+| #307 / #308 — Autodesk APS viewer design | Cancelled by owner; PR closed without merge | No Autodesk account, credentials, conversion, billing or viewer activation was performed. The design branch is not part of Production `main`. |
+| #306 — Engineering File Viewer Phase A foundation | Merged and deployed 16 Dec as `cc70b385`; subsequently cancelled by owner | Its dormant metadata-only viewer foundation is being removed in the current cleanup. Existing PDF/DOCX previews and native downloads remain. |
 
 | #275 — Activity badge single-session optimization | Open; superseded by #291 | Do not merge; #291 is the released replacement. |
 | #267 — Tiptap dependency alignment | Closed without merging | Not an active blocker; reopen only on evidence of dependency drift or a reproducible defect. |
@@ -79,7 +80,7 @@ The codebase already contains a substantial academic portal. The roadmap should 
 
 **LMS attachment journey.** The historical LMS attachment issue still needs an end-to-end teacher-upload → publish → student-preview → submission/review account-level acceptance pass. Per the 16 December sequencing decision, consolidate that live-account journey after the technical roadmap is complete. PR #304 adds provider-access disclosures and safer external-link preview routing, but it does not verify provider ACLs or prove intended-student access. PR #293 addresses a separate scheduled-opening boundary: student activity feeds and SAGA-managed Drive grant queries must not disclose or provision class materials before `availableAt`. Neither change revokes existing grants or authorizes a bulk ACL change.
 
-**Financial precision.** `TenantPayment.amount` and `TenantInvoice.amount` were previously identified as floating-point fields. Reconfirm the current schema before planning any billing conversion; do not silently reinterpret financial records.
+**Financial precision — Cycle 5 implementation in progress.** The read-only Production audit on 16 December 2026 found both billing tables empty. Owner approved the ₱10,000,000.00 PHP cap and the gated Decimal design. The development branch `feat/tenant-billing-decimal-maintenance-20261216` now changes both Prisma amounts to `Decimal @db.Decimal(12,2)`, adds a guarded migration, strict decimal-string validation/serialization, exact-cent dashboard aggregation, and a tenant-billing-only maintenance flag. Review and CI are pending. The migration has not run; Production remains on Float/DOUBLE PRECISION and no Production maintenance flag or deployment was changed.
 
 **Live Quiz is not production-ready.** Keep PR #224 in draft and flags disabled until authenticated HTTP/browser E2E, real provider/reconnect verification, scheduler and monitoring, operator recovery, remaining question/review workflows, load testing and a pilot/rollback plan are all complete.
 
@@ -103,7 +104,7 @@ Estimates below are relative development cycles, not fixed calendar promises. A 
 **Status:** Production baseline and core release implementation established. The owner-controlled teacher/student smoke checklist remains an operational acceptance gate, not a new P0 development cycle.
 
 **Current evidence (16 December 2026)**
-- Production `main` is at `f651526c5837a85e3390a9b8644f0977bc16a383` (PR #303), deployed as `dpl_qqESnrbm3Adjr7oroEUm5Rgohxtp`, status `READY`.
+- Production `main` is at `cc70b385c534ad9322b1887534f0fd543566a0eb` (PR #306), deployed as `dpl_2bcR4Y5yX4sLMBqGU9ZyAxXqMTv3`, status `READY`.
 - Production package version is `0.56.0-beta.1`; deployed footer build identifier is `f651526`. The previous PR #301 production deployment `dpl_3oKgpFMVxuFGmNkafcB7rHtFCF7B` remains in deployment history.
 - PR #267 (Tiptap dependency alignment) is closed without merging and is not an outstanding blocker.
 - PR #224 (Live Quiz) and PR #160 (Cognix reporting) remain open drafts and are excluded from the routine release path.
@@ -384,46 +385,20 @@ The production inspection was limited to aggregate row counts, table/index defin
 **Post-roadmap acceptance (tracked separately)**
 - Complete real teacher/student account journeys in separate school tenants and the full mobile acceptance pass after all planned technical cycles are complete.
 
-### Cycle 4 — Engineering File Viewer (DWG/DXF first; Visio and Packet Tracer as distinct experiences)
+### Cycle 4 — Engineering File Viewer (cancelled by owner, 16 December 2026)
 
-**Priority:** P1 / differentiator  
-**Target effort:** 2–3 cycles after the restricted-access implementation and automated authorization safeguards are stable; live account-level acceptance is scheduled after the technical roadmap
+**Status:** Not proceeding. The owner has chosen not to add Autodesk-backed DWG/DXF previews or a separate engineering-file viewer programme. The dormant Phase A metadata resolver and UI integration are being removed. No APS account, credential, conversion, token, paid usage, tenant flag or storage workflow was activated.
 
-**Implementation checkpoint — Phase A foundation ready for review (16 December 2026):** PR #304 is squash-merged to `main` as `a4c396e6fdd017a30bcfe5543e6c4b337db88ebe`, with Production deployment `dpl_HkrLfg3KwV5GWSFPrpvBMCX8VvqJ` `READY`. PR #306 on `feature/cycle4-engineering-viewer-foundation-20261216` implements the default-off format resolver and safe fallback presentation; all five required workflows passed on its final implementation head. This remains metadata classification only: no APS credentials, source transfer, conversion, schema migration, tenant flag activation or provider spend is included.
-
-Build this as a viewer capability within the existing LMS attachment experience, not a separate engineering-only LMS.
-
-| Format | Recommended SAGA experience | Important limitation |
-|---|---|---|
-| DWG / DXF | Autodesk Platform Services Model Derivative + Viewer for browser-based 2D/3D viewing, with cached derivatives | Confirm supported translation for each file and Autodesk cost/terms. Translation is asynchronous and must be reused, not repeated on every open. |
-| VSD / VSDX | First offer a clear “Open in Visio for the web” path where the learner has the required Microsoft account and the file can be opened from OneDrive/SharePoint; otherwise provide a validated PDF/SVG preview fallback | Visio for the web is a Microsoft-hosted experience and its format, licensing and feature support vary. SAGA currently stores most student/teacher materials in Google Drive, so a native embedded Visio viewer is not automatic. Do not expose an unrestricted Microsoft/Drive share link. |
-| PKT / PKA / PKZ | Show a SAGA preview card with teacher-provided topology screenshot/PDF (or a separately generated static preview where authorized), plus a controlled native-file download | Do not claim a full interactive browser simulator. Students should open the native file in Cisco Packet Tracer. Do not execute proprietary Packet Tracer files on SAGA servers or emulate the Cisco runtime without Cisco authorization. |
-| PDF / common images | Continue browser-native preview with private access; preserve byte-range support for PDFs | Keep access checks at the file-serving boundary. |
-| Other engineering formats | File-type-aware fallback: supported converter, static preview, or download | Never promise rendering solely from file extension; validate MIME, size and real sample files. |
-
-**DWG/DXF delivery architecture**
-- Teacher uploads to private storage/Drive; SAGA records the file's stable attachment ID and ownership.
-- A background conversion workflow submits the source to Autodesk APS using server-only credentials.
-- Persist translation state and derivative identifiers. Reuse completed derivatives for subsequent viewers.
-- Issue a least-privilege, short-lived viewer access token only after SAGA checks school, class, role and attachment entitlement.
-- Never send Autodesk client secrets or broad management tokens to the browser.
-- Add size limits, quotas by school, conversion status/retry controls and a non-CAD fallback.
-
-**Validation set**
-- Test DWG/DXF containing multiple layouts, layers, fonts, xrefs, large drawings and different export origins.
-- Test Visio files with ordinary shapes and unsupported/advanced features.
-- Test Packet Tracer `.pkt` and `.pka` uploads, filename preservation, permission behavior and native download/open instructions.
-- Validate desktop and mobile preview fallback, but do not force a complex CAD viewer into small mobile screens; offer “open on a larger screen” guidance.
-
-**Exit criteria**
-- No viewer exposes a public source file URL or reusable privileged provider token.
-- Each supported format has a defined preview, download and unsupported-state behavior.
-- Conversion costs are measured, derivatives are cached, and feature access can be disabled per tenant.
+**Decision:** Do not replace Autodesk with another paid CAD provider as part of this roadmap. Reconsider only through a new, separately approved product decision. Continue using teacher-provided PDF/image exports and the normal authenticated original-file download where a file format is not natively previewable.
 
 ### Cycle 5 — Revenue foundations and school onboarding
 
 **Priority:** P1  
 **Target effort:** 2 cycles; start validation interviews earlier
+
+**Phase A audit — completed 16 December 2026:** Issue [#310](https://github.com/engrken/mysaga/issues/310) and [PR #311](https://github.com/engrken/mysaga/pull/311) record the source/schema review and aggregate-only Production audit. Neon `mysaga-db` → default `main` → `neondb` returned zero `TenantPayment` rows and zero `TenantInvoice` rows. No historical amounts, duplicate references or invoice/ledger rows exist on the inspected Production branch at audit time.
+
+**Phase B — fixed-precision application candidate (16 December 2026):** Owner approved proceeding with PHP-only `NUMERIC(12,2)` / Prisma Decimal while retaining the current ₱10,000,000.00 per-record cap. Implementation is prepared on `feat/tenant-billing-decimal-maintenance-20261216` (PR #312 to follow): decimal-string payment/invoice APIs, exact-cent summary aggregation, explicit two-decimal API/CSV/email output, database range/precision/reference guards, and a tenant billing maintenance switch that does not gate academic workflows. Automated checks and review are pending. No merge, Neon migration, billing env change, Preview or Production deployment has occurred; Production still runs the old Float schema until a controlled cutover.
 
 **Revenue should not depend only on SaaS subscriptions and AdSense.** Add revenue streams that are aligned with SAGA's academic audience and can be delivered before complex payment automation.
 
@@ -516,7 +491,7 @@ Every production change should meet these standards:
 | P0 | Complete dependency PR #267 only after all checks pass | Keep the production dependency tree healthy |
 | P1 | Optimize badge authorization and database access | Reduce unnecessary Neon workload without weakening security |
 | P1 | Mobile accessibility and core LMS workflow polish | Most student/teacher value comes from reliable daily use |
-| P1 | DWG/DXF viewer pilot; Visio and Packet Tracer fallback paths | Strong engineering differentiator after secure file delivery |
+| P1 | LMS attachment reliability and native-file handling | Preserve private PDF/DOCX previews, accurate provider disclosures and authenticated original-file downloads |
 | P1 | Paid onboarding, training, migration and premium support | Earlier revenue path than complex billing automation |
 | P1 | Fixed-precision invoice/payment model and subscription entitlements | Foundation for reliable SaaS revenue |
 | P2 | Learning Hub product catalogue, affiliate/sponsorship and compliant ads | Grow public reach after content quality and eligibility are stable |
@@ -569,34 +544,24 @@ Track a small set of measurable signals rather than adding a large analytics sub
 | Revoking old Drive links locks out a class | Dry-run audit, restricted-permission pilot, batch migration, per-file rollback/review log |
 | SAGA email differs from connected Google identity | Store and verify the connected Google account email separately; show a reconnection flow |
 | Shared Drive/folder inheritance prevents file-level revocation | Detect inherited access and route it to the file/folder owner or administrator |
-| CAD conversion becomes expensive | Convert on demand, cache derivatives, impose per-tenant quotas and keep a static/PDF fallback |
-| Visio browser access requires Microsoft services/licenses | Treat Microsoft-hosted preview as optional; provide PDF/SVG fallback and explicit unsupported states |
-| Packet Tracer is treated as a fully browser-native file | Support native file delivery and static preview only; require Cisco Packet Tracer for simulation |
 | More features increase Neon and Vercel consumption | Release batching, branch TTL/cleanup, bounded query patterns and direct object-store delivery |
 | Automated payments corrupt financial records | Fixed-precision amounts, immutable transaction references, idempotent webhooks and reconciliation |
 | Live Quiz is launched before operational readiness | Keep draft/flags off until all explicit production gates pass |
 
 ## 9. Roadmap decision summary
 
-**Production baseline (16 December 2026):** SAGA production is deployed from `main` at `f651526c5837a85e3390a9b8644f0977bc16a383`, Vercel deployment `dpl_qqESnrbm3Adjr7oroEUm5Rgohxtp` is `READY`, package version is `0.56.0-beta.1`, and footer build is `f651526`. PR #301 released the Cycle 3 academic workflow stack; PR #303 released the public footer/release-history update. No engineering-viewer integration or provider credentials have been provisioned.
+**Production baseline (16 December 2026):** SAGA production is deployed from `main` at `cc70b385c534ad9322b1887534f0fd543566a0eb`, Vercel deployment `dpl_2bcR4Y5yX4sLMBqGU9ZyAxXqMTv3` is `READY`, package version is `0.56.0-beta.1`, and footer release history is live. PR #301 released the Cycle 3 academic workflow stack; PR #303 released the public footer/release-history update; PR #304 improved attachment clarity; PR #306 briefly added the disabled engineering-file foundation, now being removed under the owner's cancellation decision.
 
 **P0 implementation position:** The restricted Drive-upload foundation, FCU legacy-readiness/audit foundation, student identity self-link, and core Cycle 3 grade/LMS safeguards are implemented and deployed. Continue the technical roadmap using automated authorization regressions and synthetic fixtures; the live teacher/student attachment-to-submission acceptance journey is intentionally scheduled after the planned technical cycles. The bounded FCU legacy-file recipient-access pilot and any public/inherited ACL revocation also remain post-roadmap security gates: preserve existing permissions until intended recipients pass access checks and the owner separately approves a revocation plan. The previous six-file/two-folder browser audit is the baseline; do not repeat it unchanged.
 
 **Cycle 2 position:** PR #291 is merged and deployed. A small 50-minute telemetry sample recorded 13 successful teacher events, with median total duration 3.48 s and median badge-query duration 1.56 s. No student events were observed. This does not establish representative performance or justify database changes. Re-measure across multiple active days and both roles when classroom use resumes; do not install `pg_stat_statements` or pay for Observability Plus without a separate approval.
 
-**Cycle 3 position:** PR #301 and the user-facing release update PR #303 are merged and deployed. Grade correction/Registrar resubmission, review-gating, notice preference, analytics, scheduled-material safeguards, badge improvements and footer release notes are live. PR #304 is the rebased current-main attachment-clarity follow-up; it is not merged, not deployed, and does not prove provider-side access. Authenticated teacher/student workflow acceptance remains outstanding.
+**Cycle 3 position:** PR #301, PR #303, PR #304 and PR #306 are merged and deployed. Grade correction/Registrar resubmission, review-gating, notice preference, analytics, scheduled-material safeguards, badge improvements, footer release notes and attachment-clarity safeguards are live. PR #306's dormant engineering-file preview foundation is being removed by the current cleanup; no CAD preview was activated. Authenticated teacher/student workflow acceptance remains outstanding.
 
-**Next feature direction:** Continue with the Engineering File Viewer (Cycle 4) as the next planned P1 technical programme. Start with a bounded DWG/DXF proof of concept, synthetic fixtures, private-access contracts, asynchronous conversion design and cached-derivative tests. Keep Autodesk credentials, real provider activation and paid conversion usage behind separate approval. Revenue foundations (Cycle 5) follow; Live Quiz remains disabled until Cycle 6 technical-readiness gates pass. Consolidate live teacher/student account-level acceptance after the planned technical cycles, before enabling any feature whose security depends on those unverified provider permissions.
+**Next feature direction:** Engineering-file preview has been cancelled. Cycle 5's repository and read-only Production audit are complete in PR #311; the owner approved the fixed-precision design and the Decimal application/migration candidate is being prepared on the Cycle 5 branch for CI/review as PR #312. Production remains unchanged: no billing maintenance flag, schema migration, merge or deployment has occurred. Next release work must follow the controlled sequence documented in `docs/cycle5-revenue-onboarding-audit.md`: deploy the billing maintenance gate first, repeat aggregate preconditions, apply the guarded migration, deploy/verify Decimal-aware code while gated, then deliberately re-enable billing. Live Quiz remains disabled until its separate production-readiness gates pass. Consolidate live teacher/student account-level acceptance after the technical roadmap.
 
 ## 10. Reference links
 
-- Autodesk Platform Services, Model Derivative API overview: https://aps.autodesk.com/en/docs/model-derivative/v2/overview
-- Autodesk Platform Services, supported translation formats: https://aps.autodesk.com/en/docs/model-derivative/v2/overview/supported-translations
-- Microsoft Support, Visio for the web FAQ: https://support.microsoft.com/en-us/visio/visio-for-the-web-faq
-- Microsoft Support, Visio file support: https://support.microsoft.com/en-us/outlook/visio-file-support
-- Microsoft Support, view/create/edit a diagram in Visio for the web: https://support.microsoft.com/en-us/visio/view-create-and-edit-a-diagram-in-visio-for-the-web
-- Cisco Packet Tracer software special terms (PDF): https://www.cisco.com/c/dam/en_us/about/doing_business/legal/seula/cisco-packet-tracer-software.pdf
-- Cisco Networking Academy, Packet Tracer introduction: https://www.netacad.com/courses/getting-started-cisco-packet-tracer/1000
 - Google Drive API, create permissions: https://developers.google.com/workspace/drive/api/reference/rest/v3/permissions/create
 - Vercel Functions limits: https://vercel.com/docs/functions/limitations
 

@@ -101,7 +101,7 @@ model School {
 model TenantPayment {
   id           String    @id @default(cuid())
   schoolId     String
-  amount       Float
+  amount       Decimal   @db.Decimal(12, 2)
   currency     String    @default("PHP")
   method       String
   reference    String?
@@ -114,6 +114,7 @@ model TenantPayment {
   school       School    @relation(fields: [schoolId], references: [id], onDelete: Cascade)
 
   @@index([schoolId, paidAt])
+  @@unique([schoolId, reference])
 }
 
 model User {
@@ -197,7 +198,7 @@ model TenantInvoice {
   schoolId      String
   invoiceNumber String             @unique
   description   String
-  amount        Float
+  amount        Decimal            @db.Decimal(12, 2)
   currency      String             @default("PHP")
   issuedAt      DateTime           @default(now())
   dueAt         DateTime
