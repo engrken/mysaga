@@ -24,9 +24,11 @@ test("grade verification creates a durable per-student outbox in the same transa
   const verifyStart = route.indexOf('if ("verifyGrades" in input)');
   const verifyEnd = route.indexOf('if (subject.gradeStatus === "VERIFIED")', verifyStart);
   const verify = route.slice(verifyStart, verifyEnd);
+  assert.match(verify, /FOR UPDATE/);
   assert.match(verify, /updateMany[\s\S]*gradeStatus: "SUBMITTED"[\s\S]*gradeStatus: "VERIFIED"/);
+  assert.match(verify, /expectedSubmittedAt\?\.getTime\(\)/);
   assert.match(verify, /gradeVerificationEmailDelivery\.createMany/);
-  assert.ok(verify.indexOf("gradeVerificationEmailDelivery.createMany") < verify.indexOf("return true;"));
+  assert.ok(verify.indexOf("gradeVerificationEmailDelivery.createMany") < verify.indexOf("return { ok: true as const"));
 });
 
 test("delivery claims are concurrency-safe and already-sent students are not emailed again", () => {
