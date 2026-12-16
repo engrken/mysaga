@@ -113,7 +113,7 @@ Estimates below are relative development cycles, not fixed calendar promises. A 
 **Exit criteria**
 - Main is green and the production deployment is READY.
 - A current rollback candidate and the deployed SHA/version are recorded.
-- The core teacher/student smoke checklist is completed with sanitized evidence, and no unresolved P0/P1 regression is found.
+- The core teacher/student smoke checklist is documented for the post-roadmap account-level acceptance phase; automated release checks show no unresolved P0/P1 regression.
 - PR #267 is either intentionally left closed or reopened only on new evidence; it is not silently carried as a blocker.
 
 ### Cycle 1 — Google Drive security and legacy attachment migration
@@ -171,11 +171,11 @@ Make Google the preferred identity and onboarding path for students joining clas
 4. Build a read-only legacy audit first. Report direct public permissions, inherited folder/shared-drive permissions, missing owners/connections, missing class/activity relationships and mismatched metadata. Do not mutate permissions in the audit stage.
 5. Add a restricted, administrator-only file-level report after the aggregate audit. Show file names, Drive owner accounts, SAGA owner role, permission principal type/role, direct-versus-inherited status, link discoverability and unresolved legacy reference labels. Use a strict response allowlist; omit Drive file IDs, permission IDs, SAGA user IDs, raw URLs, tokens and provider errors. Keep the report in browser memory only and do not persist it.
 6. Review the detailed report with the FCU administrator and classify intentionally public teaching resources separately from potentially sensitive student/institutional files. No permission change is authorized by the report itself.
-7. Pilot restricted permissions on a small set of teacher materials and assignment submissions. Verify teacher, enrolled student, student-submitter and unrelated-account behavior with separate test accounts.
+7. Build fixture-backed positive/negative authorization tests for teacher, enrolled student, student-submitter and unrelated-account cases; reserve real-account access verification for the post-roadmap acceptance phase.
 8. Add lifecycle synchronization: enrollment, class removal/transfer, teacher ownership change, class archival and attachment deletion should reconcile the corresponding Drive permissions. Make operations idempotent and retryable.
 9. Migrate old files in batches. Remove public permissions only after the replacement access works. Keep per-file outcomes: migrated, already private, inherited access needs owner action, owner disconnected, failed and manual review.
 10. Update Privacy Notice, Terms, teacher instructions and student-facing download/preview messages to match the new behavior.
-11. Run the grant-only pilot on one allowlisted existing PDF and exactly two verified students; record the per-recipient ledger outcomes and verify access with both intended accounts plus one unrelated account before any public-grant removal.
+11. Record the one-file/two-student grant-only pilot as a post-roadmap acceptance task. Execute it on one allowlisted existing PDF with exactly two verified students, retain per-recipient ledger outcomes, and test both intended accounts plus one unrelated account before any public-grant removal.
 
 **Important migration rules**
 - Existing file IDs and files remain in Google Drive; changing permissions does not delete or re-upload the file.
