@@ -731,7 +731,7 @@ test("Registrar verification serializes with grade corrections and rejects a sta
 
   assert.match(route, /verifyGradesSchema = z\.object\([\s\S]*expectedSubmittedAt: z\.union\(\[z\.iso\.datetime\(\{ offset: true \}\), z\.null\(\)\]\)/);
   const start = route.indexOf('if ("verifyGrades" in input)');
-  const end = route.indexOf('if (subject.gradeStatus === "VERIFIED")', start);
+  const end = route.indexOf('if (subject.gradeStatus !== "DRAFT") return NextResponse.json({ error: "This class record is locked after grade submission.', start);
   assert.ok(start >= 0 && end > start);
   const handler = route.slice(start, end);
 
