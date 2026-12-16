@@ -8,9 +8,10 @@ import AccountMenu, { type AccountTheme } from "./AccountMenu";
 import { saveSagaTheme } from "./ThemeSync";
 import { planDisplayName, SCHOOL_PLAN_LIMITS } from "@/lib/plans";
 import { csvCell, daysUntil, tenantHealth, todayManila } from "@/lib/tenant-operations";
+import { addPhpAmounts, formatPhpAmount } from "@/lib/money";
 
 type Payment = {
-  id: string; amount: number; method: string; reference: string | null;
+  id: string; amount: string; method: string; reference: string | null;
   paidAt: string; coverageFrom: string | null; coverageTo: string | null; note: string | null;
 };
 type Plan = "FREE" | "PREMIUM" | "ENTERPRISE";
@@ -26,7 +27,7 @@ type Tenant = {
   teacherCount: number; verifiedTeacherCount: number;
   studentCount: number; verifiedStudentCount: number; directoryCount: number;
   classCount: number; publishedClasses: number; studentSeats: number;
-  paymentCount: number; totalPayments: number; tenantPayments: Payment[];
+  paymentCount: number; totalPayments: string; tenantPayments: Payment[];
 };
 type Activity = {
   id: string; entity: string; action: string; createdAt: string;
@@ -34,12 +35,12 @@ type Activity = {
 };
 type Invitation = { id: string; invitedEmail: string; role: "TEACHER" | "SCHOOL_ADMIN"; expiresAt: string };
 type Invoice = {
-  id: string; invoiceNumber: string; description: string; amount: number; currency: string;
+  id: string; invoiceNumber: string; description: string; amount: string; currency: string;
   issuedAt: string; dueAt: string; status: "ISSUED" | "PAID" | "VOID"; paidAt: string | null; note: string | null;
 };
 
 const planLabel = planDisplayName;
-const money = (amount: number) => new Intl.NumberFormat("en-PH", { style: "currency", currency: "PHP", maximumFractionDigits: 2 }).format(amount);
+const money = formatPhpAmount;
 const dateLabel = (value: string | null | undefined) => value ? new Date(value).toLocaleDateString("en-PH", { year: "numeric", month: "short", day: "numeric", timeZone: "Asia/Manila" }) : "Not set";
 
 function downloadSchoolReport(tenants: Tenant[]) {
@@ -213,7 +214,7 @@ export default function TenantManagement({ managerName, managerEmail, managerSch
     attention: tenants.filter(tenant => tenantHealth(tenant).level !== "good").length,
     teachers: tenants.reduce((sum, tenant) => sum + tenant.teacherCount, 0),
     students: tenants.reduce((sum, tenant) => sum + tenant.studentCount, 0),
-    receipts: tenants.reduce((sum, tenant) => sum + tenant.totalPayments, 0)
+    receipts: addPhpAmounts(tenants.map(tenant => tenant.totalPayments))
   }), [tenants]);
 
   useEffect(() => {
@@ -273,7 +274,7 @@ export default function TenantManagement({ managerName, managerEmail, managerSch
     setBusy(true); setError(""); setNotice("");
     try {
       const payment = amount ? {
-        amount: Number(amount), method, reference: reference || undefined,
+        amount: amount.trim(), method, reference: reference || undefined,
         coverageTo: coverageTo || undefined, note: note || undefined
       } : undefined;
       const response = await fetch("/api/tenant-management/schools", {
@@ -419,7 +420,7 @@ export default function TenantManagement({ managerName, managerEmail, managerSch
         try {
           const response = await fetch(`/api/tenant-management/schools/${encodeURIComponent(active.id)}/invoices`, {
             method: "POST", headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ description: invoiceDescription, amount: Number(invoiceAmount), dueAt: invoiceDueAt })
+            body: JSON.stringify({ description: invoiceDescription, amount: invoiceAmount.trim(), dueAt: invoiceDueAt })
           });
           const data = await response.json();
           if (!response.ok) throw new Error(data.error || "Could not issue invoice.");
@@ -641,7 +642,7 @@ export default function TenantManagement({ managerName, managerEmail, managerSch
               </div>
               <div className="tenant-section-header"><h3>Record payment</h3><span>Optional · manual entry</span></div>
               <div className="row g-3">
-                <div className="col-12 col-sm-6"><label className="form-label" htmlFor="tenant-amount">Amount (PHP)</label><input id="tenant-amount" className="form-control" type="number" min="0.01" step="0.01" value={amount} disabled={busy} onChange={event => setAmount(event.target.value)}/></div>
+                <div className="col-12 col-sm-6"><label className="form-label" htmlFor="tenant-amount">Amount (PHP)</label><input id="tenant-amount" className="form-control" type="text" inputMode="decimal" maxLength={11} placeholder="0.00" value={amount} disabled={busy} onChange={event => setAmount(event.target.value)}/></div>
                 <div className="col-12 col-sm-6"><label className="form-label" htmlFor="tenant-method">Method</label><input id="tenant-method" className="form-control" value={method} maxLength={40} disabled={busy} onChange={event => setMethod(event.target.value)}/></div>
                 <div className="col-12"><label className="form-label" htmlFor="tenant-reference">Reference</label><input id="tenant-reference" className="form-control" value={reference} maxLength={120} disabled={busy} onChange={event => setReference(event.target.value)}/></div>
                 <div className="col-12"><label className="form-label" htmlFor="tenant-coverage">Coverage through</label><input id="tenant-coverage" className="form-control" type="date" value={coverageTo} disabled={busy} onChange={event => setCoverageTo(event.target.value)}/></div>
@@ -711,7 +712,7 @@ export default function TenantManagement({ managerName, managerEmail, managerSch
               <div className="tenant-panel-header"><div><h3>Invoices &amp; due-date reminders</h3><small>Manual billing records; no automatic charges.</small></div><span className="badge text-bg-light">{invoices.filter(invoice => invoice.status === "ISSUED").length} open</span></div>
               <form className="row g-2 align-items-end" onSubmit={createInvoice}>
                 <div className="col-12"><label className="form-label" htmlFor="invoice-description">Description</label><input id="invoice-description" className="form-control" value={invoiceDescription} maxLength={200} required disabled={busy} onChange={event => setInvoiceDescription(event.target.value)}/></div>
-                <div className="col-6"><label className="form-label" htmlFor="invoice-amount">Amount (PHP)</label><input id="invoice-amount" className="form-control" type="number" min="0.01" max="10000000" step="0.01" value={invoiceAmount} required disabled={busy} onChange={event => setInvoiceAmount(event.target.value)}/></div>
+                <div className="col-6"><label className="form-label" htmlFor="invoice-amount">Amount (PHP)</label><input id="invoice-amount" className="form-control" type="text" inputMode="decimal" maxLength={11} placeholder="0.00" value={invoiceAmount} required disabled={busy} onChange={event => setInvoiceAmount(event.target.value)}/></div>
                 <div className="col-6"><label className="form-label" htmlFor="invoice-due">Due date</label><input id="invoice-due" className="form-control" type="date" value={invoiceDueAt} required disabled={busy} onChange={event => setInvoiceDueAt(event.target.value)}/></div>
                 <div className="col-12 d-flex justify-content-end"><button type="submit" className="btn btn-outline-primary btn-sm" disabled={busy}>{busy ? "Working…" : "Issue invoice"}</button></div>
               </form>
