@@ -1,3 +1,29 @@
+## 2026-12-16 — Cycle 2 private file-delivery telemetry (candidate; exact-head CI pending)
+
+**Tracking:** Branch `fix/cycle2-file-delivery-telemetry-20261216`; based on Production `main` commit `4b8611a337ebd9ce8d3e588fa637a1cd6d2e56b4`.  
+**Candidate release:** `0.59.0-beta.1`; current Production remains `0.58.0-beta.1` until this change is merged and deployed.
+
+### Production baseline reconciliation
+- PR #313 is merged as `4b8611a337ebd9ce8d3e588fa637a1cd6d2e56b4`; Production deployment `dpl_2GGoiauayfL6aJoyuxa7r5g6aSMr` is `READY` at `https://my.sagaportal.online`, version `0.58.0-beta.1`.
+- Cycle 5 Phase C is complete: the role-gated Tenant Manager Manual and the internal onboarding runbook are live. The manual invoice/payment smoke test and teacher/student account acceptance remain operational gates; no financial test records were fabricated.
+- Earlier Phase C planning text below is retained as historical evidence of the pre-merge plan, not current release status.
+
+### Current milestone — privacy-safe private file-delivery telemetry
+- Added `src/lib/portal-performance.ts` as a small allowlisted event helper for the R2 submission-file redirect route and the private Blob activity-file delivery route.
+- Each route emits one completion event in `finally` and captures only a random request ID, role category, outcome, HTTP status, handler duration, session-resolution duration, database/record lookup duration, and provider response-setup duration.
+- The payload intentionally excludes student/school/class IDs, activity/submission/attachment IDs, student numbers or emails, filenames, Blob/R2 object keys, URLs or signed URLs, provider response data, and raw exceptions.
+- The file-stream route measures authorization and response setup only; it does not claim to measure the later stream transfer. The R2 route measures record lookup and signed-URL creation, not the subsequent object download.
+- Removed raw provider exception logging from the instrumented R2 signing path; failures are represented by a sanitized status/outcome only.
+- Added a Node 24 strip-types test for event payload allowlisting, role/outcome classification, single-finalization behavior, and both route integrations. Wired it into `test:activity-attachments` and lint. No database, permission, OAuth scope, storage, or billing behavior is changed.
+
+### Verification and release boundary
+- GitHub Actions have not yet run against the completed candidate head. Do not call this implementation validated until all required exact-head workflows pass.
+- No local workstation build is claimed. The user's workstation is unavailable; remote GitHub Actions is the verification path.
+- No Neon read/write, schema migration, Vercel environment change, provider permission change, billing-record change, synthetic student traffic, or Preview/Production deployment has been performed for this candidate.
+- Version and release notes are prepared as `0.59.0-beta.1`; the current live footer remains v0.58.0-beta.1 until the single approved main-only deployment.
+
+---
+
 ## 2026-12-16 — Cycle 5 Phase C — tenant manager onboarding and support manual (PR/CI pending)
 
 **Tracking:** Cycle 5 issue [#310](https://github.com/engrken/mysaga/issues/310); branch `docs/tenant-manager-onboarding-manual-20261216`, based on Production main commit `c78a4e7d20dce514b467d4098fb5a10bbe8a6f5e`.  
