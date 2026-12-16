@@ -184,7 +184,6 @@ export async function PATCH(request: Request, context: Context) {
 
     const requestedFinalGradeOverride = change.finalGrade === "AUTO" ? null : change.finalGrade;
     const requestedRemarks = normalizedChangeRemark === "AUTO" ? null : normalizedChangeRemark;
-    const now = new Date();
     const saved = await prisma.$transaction(async tx => {
       // Serialize amendments with Registrar verification and other corrections.
       // Read the prior grade only after this lock so concurrent requests cannot
@@ -192,11 +191,15 @@ export async function PATCH(request: Request, context: Context) {
       await tx.$queryRaw`SELECT id FROM "Subject" WHERE id = ${subjectId} AND "teacherId" = ${teacher.id} AND "schoolId" = ${teacher.schoolId} FOR UPDATE`;
       const currentSubject = await tx.subject.findFirst({
         where: { id: subjectId, teacherId: teacher.id, schoolId: teacher.schoolId },
-        select: { gradeStatus: true }
+        select: { gradeStatus: true, submittedAt: true }
       });
       if (!currentSubject || (currentSubject.gradeStatus !== "SUBMITTED" && currentSubject.gradeStatus !== "VERIFIED")) {
         return { ok: false as const, reason: "state" as const };
       }
+      const nextSubmittedAt = new Date(Math.max(
+        Date.now(),
+        (currentSubject.submittedAt?.getTime() ?? 0) + 1
+      ));
 
       const currentEnrollment = await tx.enrollment.findFirst({
         where: { id: change.enrollmentId, subjectId },
@@ -242,7 +245,7 @@ export async function PATCH(request: Request, context: Context) {
 
       await tx.subject.update({
         where: { id: subjectId },
-        data: { gradeStatus: "SUBMITTED", submittedAt: now, verifiedAt: null }
+        data: { gradeStatus: "SUBMITTED", submittedAt: nextSubmittedAt, verifiedAt: null }
       });
       await tx.gradeChangeHistory.create({
         data: {
@@ -263,7 +266,7 @@ export async function PATCH(request: Request, context: Context) {
           entityId: currentEnrollment.id
         }
       });
-      return { ok: true as const };
+      return { ok: true as const, submittedAt: nextSubmittedAt };
     });
     if (!saved.ok) {
       if (saved.reason === "unchanged") {
@@ -274,7 +277,7 @@ export async function PATCH(request: Request, context: Context) {
       }
       return NextResponse.json({ error: "The class record changed before this correction could be saved. Refresh the record and try again." }, { status: 409 });
     }
-    return NextResponse.json({ ok: true, gradeStatus: "SUBMITTED", submittedAt: now, verifiedAt: null, registrarResubmissionRequired: true });
+    return NextResponse.json({ ok: true, gradeStatus: "SUBMITTED", submittedAt: saved.submittedAt, verifiedAt: null, registrarResubmissionRequired: true });
   }
   if ("recallGrades" in input) {
     if (input.recallGrades !== true) return NextResponse.json({ error: "Confirm recall of the submitted grades." }, { status: 400 });
