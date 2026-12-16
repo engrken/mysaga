@@ -3,7 +3,7 @@
 **Branch:** `feat/cycle3-registrar-grade-resubmission-20261216`.  
 **Base:** PR #299 head `46023d14af36e966f4a808bed86b2378a9e40161`, carrying the pending Cycle 3 sequence PRs #293–#299.  
 **Production baseline:** `da84eb25bd1880e1e7f868ec57ea0dd91aec28dc` (PR #291 merged and deployed).  
-**Source commits:** API `ab691326c49a00d0f5c88960856c7a45f991f138`; teacher UI `aba8ad880aad8584d321e02090cc80f4b644a2c4`; regression tests `5bd19a6002cf897120adeb2db846272986463449`; roadmap update `dfa341e8794fd02d22d8ab75a8952a4ea527b301`.
+**Source commits:** API baseline `ab691326c49a00d0f5c88960856c7a45f991f138`, stale-history concurrency correction `d94316b4aac97ef820f9bc3083fffcdb80e3882f`; teacher UI `aba8ad880aad8584d321e02090cc80f4b644a2c4`, status-specific confirmation copy `ed72d7ba3f5c9da3ebf0b29b5c42278d39297c40`; regression tests `5bd19a6002cf897120adeb2db846272986463449`, strengthened transaction/confirmation assertions `fe0c9728a905f8d9eef73301a048134e6573f8f0`; roadmap update `dfa341e8794fd02d22d8ab75a8952a4ea527b301`.
 
 ### Audit findings
 - The existing **Change / history** teacher action only appeared for `VERIFIED` records. The API accepted `gradeChange` only in `VERIFIED` state and wrote the existing `GradeChangeHistory` plus an audit event.
@@ -18,6 +18,8 @@
 - Preserve `isPublished`; student visibility remains an independent control. Do not send email during the correction save. The existing automatic/manual verification-email preference remains associated with the subsequent **Verified to Registrar** action.
 - Add regression assertions for the API confirmation requirement, transactional lock/status sequence, audit/history behavior, pending-Registrar state, and teacher confirmation UI.
 - No new Prisma model, schema edit or migration was added.
+- The ordinary raw assessment-score workbook remains governed by its existing separate workflow/lock. This change addresses the existing final-grade correction modal (manual final-grade equivalent and remark); it does not unlock every assessment cell or class-structure field after Registrar verification.
+- The transaction now re-reads the current enrollment and its scores after acquiring the class lock before calculating the previous/new grade values. This prevents concurrent corrections from writing stale prior-grade values into the audit history; a retry that repeats an already-applied value is rejected as unchanged.
 
 ### Validation and release boundary
 - The repository regression tests were added to the existing `test:grades` suite; GitHub Actions validation is pending creation of the draft PR.
