@@ -48,8 +48,11 @@ test("does not count locked lessons without a prerequisite or completed progress
 
 test("badge summary API is authenticated, tenant-scoped, period-filtered, and read-only", () => {
   const route = read("src/app/api/portal/activity-badges/route.ts");
-  assert.match(route, /requireRole\("STUDENT"\)/);
-  assert.match(route, /requireRole\("TEACHER"\)/);
+  assert.match(route, /const actor = await getSession\(\)/);
+  assert.equal((route.match(/\bgetSession\(/g) ?? []).length, 1, "badge route must resolve the session once");
+  assert.doesNotMatch(route, /requireRole\(/);
+  assert.match(route, /actor\.role !== "STUDENT" && actor\.role !== "TEACHER"/);
+  assert.match(route, /if \(actor\.role === "STUDENT"\)/);
   assert.match(route, /activityEnrollmentIdentity\(student\)/);
   assert.match(route, /schoolId: student\.schoolId/);
   assert.match(route, /teacherId: teacher\.id/);
@@ -60,6 +63,25 @@ test("badge summary API is authenticated, tenant-scoped, period-filtered, and re
   assert.match(route, /submissions: \{ none:/);
   assert.match(route, /gradedAt: null/);
   assert.match(route, /status: \{ in: \["OPEN", "CLOSED"\] \}/);
+  assert.match(route, /Cache-Control.*private, no-store/);
+});
+
+test("activity badge route emits only redacted request timing metrics", () => {
+  const route = read("src/app/api/portal/activity-badges/route.ts");
+  assert.match(route, /randomUUID\(\)/);
+  assert.match(route, /event: "saga\.activity_badges"/);
+  assert.match(route, /durationMs: elapsedMs\(startedAt\)/);
+  assert.match(route, /sessionMs/);
+  assert.match(route, /enrollmentQueryMs/);
+  assert.match(route, /badgeQueryMs/);
+
+  const logStart = route.indexOf('console.info("[saga:performance] activity-badges"');
+  assert.notEqual(logStart, -1, "badge performance log must use the stable search prefix");
+  const logEnd = route.indexOf("));", logStart);
+  assert.notEqual(logEnd, -1, "badge performance log payload must be complete");
+  const logBlock = route.slice(logStart, logEnd);
+  assert.doesNotMatch(logBlock, /schoolId|studentId|teacherId|studentNumber|email|subjectId|academicYear|term|unreadLessons|pendingAssignments|pendingReviews|error\.message/i);
+  assert.match(route, /catch \(error\) \{\s*outcome = "exception";\s*statusCode = 500;\s*throw error;/);
   assert.match(route, /Cache-Control.*private, no-store/);
 });
 
@@ -75,6 +97,12 @@ test("student and teacher navigation display the appropriate live badge counts",
   assert.match(portal, /pendingReviews/);
   assert.match(portal, /unreadLessons/);
   assert.match(portal, /saga:activity-badges-refresh/);
+  assert.match(portal, /ACTIVITY_BADGE_BACKGROUND_REFRESH_COOLDOWN_MS = 15_000/);
+  assert.match(portal, /const handleActivityChange = \(\) => \{ void refresh\(true\); \};/);
+  assert.match(portal, /refreshInFlight/);
+  assert.match(portal, /refreshRequested/);
+  assert.match(portal, /\}, \[user\.role, user\.isDemo, academicYear, activeTerm\]\);/);
+  assert.doesNotMatch(portal, /\[user\.role, user\.isDemo, academicYear, activeTerm, tab\]/);
   assert.match(mobileNav, /mobile-bottom-nav__badge/);
   assert.match(dashboard, /student-activity-badge-summary/);
   assert.match(studentUploader, /saga:activity-badges-refresh/);

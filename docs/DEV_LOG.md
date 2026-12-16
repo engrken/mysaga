@@ -1,3 +1,165 @@
+## 2026-12-16 — Cycle 2 Phase 1 validation and handoff refresh (POST-WORK; DOCS ONLY)
+
+**PR:** [#291 — Activity badge authorization and refresh overhead](https://github.com/engrken/mysaga/pull/291) — draft, open, unmerged.
+**Source-code head audited:** `73d3505c2b88fa3ea58c279881d957be6f9ccca4`.
+**Branch:** `performance/cycle2-activity-badges-post-release-20261215`.
+**Production baseline:** `68e83f3ceacdf097458f2175a289c406ee1595d1`; deployed version `0.55.0-beta.1`, footer build `68e83f3`.
+
+### Final CI verification on source-code head `73d3505`
+
+All five GitHub Actions workflows completed successfully:
+- Learning workspace regression — [run 49562918907](https://github.com/engrken/mysaga/actions/runs/49562918907): Prisma validation, LMS/workspace tests, release manifest tests, TypeScript, changed-page lint and Next.js production compilation all passed.
+- Google Chat integration validation — [run 49562918928](https://github.com/engrken/mysaga/actions/runs/49562918928): schema checks, Chat/Drive OAuth contract tests, TypeScript and full application build/test suite all passed.
+- SAGA class messenger validation — [run 49562919058](https://github.com/engrken/mysaga/actions/runs/49562919058): regression tests, Prisma validation, type-check and affected-file lint all passed.
+- Dependency security — [run 49562918844](https://github.com/engrken/mysaga/actions/runs/49562918844): passed.
+- Secret scan — [run 49562918857](https://github.com/engrken/mysaga/actions/runs/49562918857): passed.
+
+### Local Node 24 validation — COMPLETE
+
+Validated a clean checkout of the PR branch at commit `6c51abde44c008cf2b50dad9f9b2292500a37ae3` in an isolated Node 24 sandbox.
+
+- Runtime: Node `v24.24.0`; npm `11.21.3`.
+- `npm ci`: **PASS**; installed 614 packages and generated Prisma Client `7.10.1`. npm reported one low-severity audit finding during install; no dependency remediation was attempted in this focused milestone.
+- `npm run type-check`: **PASS**, exit code 0 (`tsc --noEmit`).
+- `npm run lint`: **PASS**, exit code 0 (`eslint --max-warnings=0` using the repository's configured lint target list).
+- `npm run build`: **PASS**, exit code 0; the script completed the repository's regression test sequence, lint, Next.js production compilation and the post-build activity-attachment/external-link tests.
+- Final `git status --porcelain`: clean; `git diff --check`: passed.
+- The checkout contained no `.env` file. Both `DATABASE_URL` and `DIRECT_URL` were set only to dummy `127.0.0.1` connection strings for Prisma tooling. No Neon hostname or production credential was configured. No production database connection was made.
+- This local validation does not substitute for post-merge production smoke testing; the deployment remains gated on owner approval.
+
+### Exact changes in this continuation
+
+- No application source, regression test, dependency manifest/lockfile, schema or migration file changed.
+- Updated this handoff log to replace the previously recorded local-validation limitation with the completed Node 24 results.
+- No package/lockfile/release-manifest version change; no footer version/build change.
+- No Neon query, branch, migration, seed, extension, database write or environment-variable change.
+- No Vercel Preview or Production deployment; no Google OAuth or Drive ACL action.
+
+### Next-agent handoff
+
+1. Review the final PR diff and this validation record. The PR remains draft/unmerged pending owner review and explicit release approval.
+2. Do not increment the release version or change the footer build until a production release is explicitly approved. Use the actual production commit SHA for the footer build identity.
+3. After a separately approved main-only deployment, collect a sufficient sample of the redacted `[saga:performance] activity-badges` events and report event count plus median/P95 `durationMs`, `sessionMs`, `enrollmentQueryMs` and `badgeQueryMs`. Phase 2 remains incomplete until real traffic is measured.
+4. Do not add indexes, caching, schema changes or install `pg_stat_statements` without production evidence and separate approval.
+
+---
+
+## 2026-12-15 — Production release: Student Google identity linking and reminder (POST-WORK)
+
+**PR:** [#289 — Student Google identity self-link and reminder](https://github.com/engrken/mysaga/pull/289) — merged.
+**Production main SHA:** `68e83f3ceacdf097458f2175a289c406ee1595d1`.
+**Vercel deployment:** `dpl_6cVYG38J2Tx9t7Mkq53oxa9NwxQA` — `READY`.
+**Production domains:** `my.sagaportal.online`, `sagaportal.online`, `mysaga.vercel.app`.
+**Application version/build:** `0.55.0-beta.1` / `68e83f3`.
+
+### Final verification
+
+All five required GitHub Actions workflows passed on final PR head `029fd0bd69545d216846fc543f1705dfd64a3062`:
+- Learning workspace regression — [run 49553421952](https://github.com/engrken/mysaga/actions/runs/49553421952) — passed, including production compilation.
+- Google Chat integration validation — [run 49553421960](https://github.com/engrken/mysaga/actions/runs/49553421960) — passed, including OAuth contract checks, TypeScript and the full application build/test suite.
+- SAGA class messenger validation — [run 49553421985](https://github.com/engrken/mysaga/actions/runs/49553421985) — passed.
+- Dependency security — [run 49553422128](https://github.com/engrken/mysaga/actions/runs/49553422128) — passed.
+- Secret scan — [run 49553421959](https://github.com/engrken/mysaga/actions/runs/49553421959) — passed.
+
+Vercel built the main commit successfully and marked the deployment READY. The deployment alias lookup for `my.sagaportal.online` resolved to this deployment with `aliasError = null`. One new Production deployment was created; the feature branch created zero Preview deployments. The prior `ebc2b9d` deployment remains the rollback candidate.
+
+### Delivered behavior
+
+- Every regular signed-in student whose same-school verified Google identity is not linked receives the portal popup after the status check.
+- **Link Google account** invokes the existing identity-only OAuth action. **Remind me later** suppresses the reminder for the current browser-tab session; it can return in a later session until the student links the account.
+- Teachers, demo accounts and linked students do not see the popup. Failure to load identity status does not interrupt portal access.
+- The modal supports Escape dismissal, keyboard focus trapping, focus restoration and background-scroll locking.
+- Google authorization remains limited to `openid email profile`. Identity linking does not connect student Drive, synchronize permissions, grant file access or change existing Drive ACLs.
+
+### Operational boundary
+
+- No Neon schema/migration/branch/data operation, Google OAuth scope expansion, Google Drive grant/revocation, public/inherited ACL mutation or production-record update occurred.
+- The six-file/two-folder FCU ACL audit remains the baseline. Do not repeat it unchanged.
+- Real student acceptance of the reminder/link flow and the one-file/two-student Drive access pilot are deferred until students return after 3 January 2027. A teacher/developer account cannot substitute for a student-only acceptance run.
+
+---
+
+## 2026-12-15 — Cycle 2 Phase 1: Activity badge request-budget optimization (POST-WORK; REPLACEMENT BRANCH)
+
+**PR:** [#291 — Activity badge authorization and refresh overhead](https://github.com/engrken/mysaga/pull/291) — open draft, unmerged.
+**Branch:** `performance/cycle2-activity-badges-post-release-20261215`.
+**Base:** Deployed production main `68e83f3ceacdf097458f2175a289c406ee1595d1`.
+**Supersedes:** The earlier draft PR #290 branch was based on `ebc2b9d`; PR #291 carries the same implementation onto the post-PR #289 mainline.
+
+### Delivered
+
+- Replaced the two role-helper calls in `/api/portal/activity-badges` with one `getSession()` resolution. It still allows only STUDENT/TEACHER, and retains database-backed account/school validation, demo responses, tenant/teacher filters, academic period filters and response contract.
+- Removed `tab` from the Portal badge effect dependencies, so changing navigation tabs no longer triggers duplicate fetches.
+- Added a 15-second cooldown for passive focus/visibility refreshes; explicit `saga:activity-badges-refresh` events remain forced/immediate.
+- Coalesced concurrent refreshes and queue one forced follow-up if a meaningful activity event occurs while a request is already in flight.
+- Extended `tests/activity-badges.test.mjs` to assert the one-session pattern, supported roles, passive cooldown and immediate/coalesced refresh behavior.
+- No badge count formula or SQL query predicate changed.
+
+### Measurement and release boundary
+
+- Source inspection established the redundant session and refresh triggers, but no production query plan, request-volume or latency figure is claimed. Those measurements remain Phase 2; no index, cache, Prisma schema or Neon change was made.
+- The replacement PR is for review/CI only. No production deployment, Preview deployment, database operation or Drive ACL mutation is included in this Cycle 2 change.
+- The next development checkpoint is read-only measurement of representative badge query plans, actual request frequency and latency, followed by evidence-based review of other high-volume query paths.
+
+---
+
+## 2026-12-15 — Cycle 2 Phase 2: Read-only activity badge performance measurement (INCOMPLETE)
+
+**PR:** [#291 — Activity badge authorization and refresh overhead](https://github.com/engrken/mysaga/pull/291) — open draft, unmerged.  
+**Branch:** `performance/cycle2-activity-badges-post-release-20261215`.  
+**Production inspected:** Neon project `mysaga-db`, branch `main`, database `neondb`; Vercel project `faculty-grade-portal` on the Hobby plan.  
+**Scope:** Aggregate counts, schema/index inspection, planner estimates and available read-only telemetry. No student-level rows or submission contents were retrieved.
+
+### Production snapshot
+
+Aggregate row counts at inspection time:
+
+| Table | Rows |
+|---|---:|
+| `Enrollment` | 201 |
+| `Subject` | 21 |
+| `LmsActivity` | 15 |
+| `LmsModule` | 8 |
+| `LmsLesson` | 15 |
+| `LmsLessonProgress` | 2 |
+| `ClassActivity` | 11 |
+| `ActivitySubmission` | 0 |
+
+### Query-plan findings
+
+All plans used `EXPLAIN` with `ANALYZE` disabled. Representative statements used synthetic placeholder IDs; the planner cost is an estimate, not elapsed time.
+
+- Student enrollment lookup: sequential scans on `Enrollment` and `Subject`, then sort/limit; estimated total cost approximately 10.01. At the observed 201 enrollment / 21 subject rows, this does not justify a new index.
+- Student published-lesson lookup: existing indexes selected were `LmsActivity_type_isPublished_idx`, `LmsLesson_activityId_key` and `LmsModule_classId_orderIndex_idx`; the module published predicate remained a filter.
+- Student progress lookup: uses existing unique index `LmsLessonProgress_studentId_lessonId_key`.
+- Student pending-assignment count: uses `ClassActivity_subjectId_status_publishAt_idx` and `ActivitySubmission_enrollmentId_idx` for the anti-join. `ActivitySubmission` currently has zero rows.
+- Teacher pending-review count: sequential scan of the small `Subject` table, existing `ClassActivity_subjectId_status_publishAt_idx`, and `ActivitySubmission_activityId_enrollmentId_key`. `ActivitySubmission` currently has zero rows.
+
+### Telemetry limitations
+
+- Vercel route-level invocation counts and response-time mean/P95 could not be read: the project is on the Hobby plan and the Observability API returned HTTP 402 stating Observability Plus is required (available on Pro/Enterprise). No plan, billing or observability setting was changed.
+- A `activity-badges` runtime-log query over the previous 50 minutes returned no matching application log records. Runtime application logs are not access logs; this is not evidence of zero requests.
+- Neon `pg_stat_statements` is not installed. The slow-query/call metrics API refused to run and said that installing the extension would write to the production database. The extension was not installed, and no call counts or historical query timings were available.
+- **Hobby-compatible instrumentation added in the PR (not deployed):** `/api/portal/activity-badges` now emits one structured `[saga:performance] activity-badges` runtime event per invocation, with a random request ID, role category, outcome/status, total duration, session duration, enrollment-query duration and badge-query duration where applicable. The log deliberately excludes user/tenant/class identifiers, email, academic period, request parameters, badge counts, raw exception text, grades, submissions and OAuth material. This instrumentation is in the open PR only; it will produce production records only after a later approved `main` deployment.
+- Once deployed, retained Vercel runtime records can provide an approximate request count and per-request duration sample within the plan's log-retention window. This is the preferred first collection path on Hobby; it does not provide PostgreSQL statement-call statistics.
+- The production Neon branch inventory was rechecked and contains exactly two branches: `main` and `pre-parent-budget-rollout-backup-2026-12-04`. No branch was created or deleted.
+
+### Decision and remaining work
+
+No index, cache, SQL rewrite, schema migration or Neon change is justified by the current evidence. The tables are small, current plan shapes use existing indexes for lesson/progress and submission access, and planner estimates are not substitutes for measured workload.
+
+**Phase 2 remains incomplete.** The new redacted badge-request event offers a Hobby-compatible route: after PR #291 is approved, merged and deployed to `main`, inspect retained runtime events and record the request count plus median/P95 `durationMs`, `sessionMs`, `enrollmentQueryMs` and `badgeQueryMs` where available. Do not claim these measurements before deployment and enough real traffic. Install `pg_stat_statements` only with explicit approval if PostgreSQL statement-call statistics are still required; a Vercel plan upgrade is not required for this application-log path.
+
+### Safety / execution record
+
+- Only SELECT counts, catalog/schema reads, and non-ANALYZE EXPLAIN plans were run.
+- No data rows, student IDs, submissions, OAuth material or Drive resources were accessed by the measurement queries.
+- No database writes, extension install, migration, index, cache, branch operation, Vercel deployment, preview deployment, environment-variable change, plan change or Drive ACL action occurred.
+- The source-level redacted runtime instrumentation is committed only to the open draft; it is not deployed and has not generated production records.
+- PR #291 remains draft/unmerged; production remains at `68e83f3ceacdf097458f2175a289c406ee1595d1`.
+
+---
+
 ## 2026-12-15 — Cycle 1 Phase 6b: Unlinked student Google identity reminder (DEVELOPMENT ONLY)
 
 **PR:** [#289 — Student Google identity self-link and reminder](https://github.com/engrken/mysaga/pull/289) — open, unmerged; extended existing identity-link work.
@@ -1107,11 +1269,11 @@ Local Node 24 `npm ci`, type-check, lint and build were not run in this environm
 
 ---
 
-## 2026-12-15 — Cycle 1 Phase 6: Student self-service Google identity linking (POST-WORK)
+## 2026-12-15 — Cycle 1 Phase 6: Student self-service Google identity linking (POST-WORK; HISTORICAL PRE-RELEASE SNAPSHOT)
 
-**PR:** [#289 — Identity-only Google self-link for students](https://github.com/engrken/mysaga/pull/289) — open, unmerged, targets `main`.  
+**PR:** [#289 — Identity-only Google self-link for students](https://github.com/engrken/mysaga/pull/289) — subsequently merged; production deployment READY (see Production release entry at the top of this log).  
 **Implementation head validated:** `cb42ed14710a24117367831a50d2eb8b81567b74`.  
-**Production baseline remains:** `ebc2b9d5fa5606fd7ffc10c936533c3958dab0e0`, Vercel production deployment `dpl_433KPVMcL87Wfy9YjcRZzBEFnYVg`, version `0.55.0-beta.1`.
+**Pre-release implementation baseline:** `ebc2b9d5fa5606fd7ffc10c936533c3958dab0e0`; the current production baseline after the subsequent merge is `68e83f3ceacdf097458f2175a289c406ee1595d1` / deployment `dpl_6cVYG38J2Tx9t7Mkq53oxa9NwxQA`.
 
 ### Delivered
 - Added a student-only Profile panel under **Account menu → Edit profile → Verified Google identity** with current status, masked linked address, and a self-service link action.
@@ -1133,7 +1295,7 @@ All five main-target GitHub Actions workflows passed:
 - [Secret scan](https://github.com/engrken/mysaga/actions/runs/49549520151) — passed.
 
 ### Safety and release boundary
-- The implementation is **not deployed** and PR #289 remains unmerged pending review/approval.
+- Historical status at the time this pre-release implementation snapshot was recorded: not yet deployed and awaiting merge. PR #289 was subsequently merged and deployed; see the Production release entry at the start of this log.
 - No Google Drive permission was created, updated or revoked. Existing six public grants and inherited permissions remain unchanged; both teacher-shared folders remain untouched.
 - No Google OAuth scope change, Prisma migration/schema change, seed, Neon branch/database operation, Vercel Preview or Production deployment was performed.
 - Student accounts must link their own Google identity after the feature is released. The FCU administrator can then refresh readiness and select exactly two eligible students for the already-deployed one-file pilot. A separate administrator-confirmed grant action and student/unrelated-account access verification remain required.
