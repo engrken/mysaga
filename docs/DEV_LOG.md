@@ -1,3 +1,31 @@
+## 2026-12-16 — Cycle 5 Phase B — fixed-precision tenant billing implementation prepared (PR #312 PENDING)
+
+**Tracking:** Issue [#310](https://github.com/engrken/mysaga/issues/310); implementation branch `feat/tenant-billing-decimal-maintenance-20261216`; stacked after audit PR #311 and cleanup PR #309.  
+**Base:** Audit branch `docs/cycle5-revenue-onboarding-audit-20261216`, based on Production baseline `cc70b385c534ad9322b1887534f0fd543566a0eb`.
+
+### Approved decisions and scope
+- Owner approved the controlled Decimal migration approach and current PHP amount policy: positive amount, at most two decimal places, maximum ₱10,000,000.00 per record.
+- Replaced `Float` with Prisma `Decimal @db.Decimal(12,2)` in both `TenantPayment` and `TenantInvoice`.
+- Added a guarded Prisma migration that checks amount range/precision, rejects non-finite and invalid values, stops on duplicate or blank payment references, converts both columns to `NUMERIC(12,2)`, adds amount range checks and creates a school-scoped unique reference index. It intentionally fails instead of silently rounding an unexpected amount.
+- Added `src/lib/money.ts` for strict string parsing, exact BigInt-cent aggregation and stable PHP formatting.
+- Changed tenant payment and invoice UI/API paths to preserve decimal strings; Prisma Decimal objects are serialized explicitly as two-decimal strings. CSV and billing email output are formatted to two decimal places. Invoice settlement continues creating its ledger entry atomically from the invoice Decimal.
+- Added a tenant billing maintenance flag. It returns 503 on tenant billing directory/plan reads and plan/payment writes, invoice GET/POST/PATCH, and payment CSV export; billing reminders skip processing while the flag is active. School workspace setup and academic workflows do not consume the flag.
+- Added regression tests for boundaries, exact-cent addition, formatting, string-only API contracts, schema/migration guards, uniqueness and maintenance-route coverage. Added these tests and changed files to the tenant check/lint commands.
+- Updated `docs/cycle5-revenue-onboarding-audit.md` and `ROADMAP.md` to reflect the approved implementation and still-pending cutover.
+
+### Validation and release boundary
+- This is an implementation candidate only. GitHub PR and exact-head CI verification are pending.
+- No local workstation build is claimed; the user does not currently have a local development workstation.
+- No Neon SQL write, DDL, migration, branch creation or Production data mutation was performed. The previous Production audit remains a read-only historical snapshot and must be repeated after maintenance is live, immediately before migration.
+- No Production `TENANT_BILLING_MAINTENANCE` environment variable was changed. No Vercel Preview or Production deployment was created. No app-version/footer release update was made.
+- The migration is not applied. Production remains on the old Float / `DOUBLE PRECISION` contract until a separately verified controlled cutover.
+- No payment provider, hosted checkout, automatic charge, refund flow, plan-price/entitlement change, partial-payment/installment support or direct invoice foreign key was added.
+
+### Handoff
+Review PR #312 and its exact CI head. The production sequence remains maintenance-gated and ordered: enable/deploy the maintenance release; verify billing is blocked and academic paths work; rerun aggregate preconditions; apply migration; verify schema and financial totals; deploy/verify Decimal application; only then disable the flag and redeploy. Do not apply the migration before the maintenance gate is live.
+
+---
+
 ## 2026-12-16 — Cycle 5 Phase A — Neon Production billing audit completed (READ-ONLY)
 
 **Tracking:** [Issue #310](https://github.com/engrken/mysaga/issues/310); documentation report [PR #311](https://github.com/engrken/mysaga/pull/311), stacked on removal PR #309.  
