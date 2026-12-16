@@ -88,7 +88,7 @@ function mixesAssessmentWeights(items: ReadonlyArray<{ weight?: number | null }>
 const assessmentSchema = z.object({ categoryId: z.string(), title: z.string().trim().min(1).max(120), maxScore: z.number().positive().max(100000), weight: z.number().min(0).max(100).nullable().optional(), dueDate: assessmentDateSchema.optional(), scheduleOverrideReason: z.string().trim().max(120).optional(), attendanceType: z.enum(["FACE_TO_FACE", "ONLINE"]).nullable().optional() });
 const assessmentUpdatesSchema = z.object({ assessmentItems: z.array(z.object({ id: z.string(), categoryId: z.string(), title: z.string().trim().min(1).max(120), maxScore: z.number().positive().max(100000), weight: z.number().min(0).max(100).nullable(), dueDate: assessmentDateSchema.nullable().optional(), scheduleOverrideReason: z.string().trim().max(120).nullable().optional(), attendanceType: z.enum(["FACE_TO_FACE", "ONLINE"]).nullable().optional(), sortOrder: z.number().int().min(0).max(1000).optional() })).min(1).max(200) });
 const remarkSchema = z.object({ enrollmentId: z.string(), remark: z.string().trim().max(40).nullable() });
-const gradeChangeSchema = z.object({ gradeChange: z.object({ enrollmentId: z.string(), finalGrade: z.string().trim().min(1).max(12), remarks: z.string().trim().max(40), reason: z.string().trim().min(10).max(500) }) });
+const gradeChangeSchema = z.object({ gradeChange: z.object({ enrollmentId: z.string(), finalGrade: z.string().trim().min(1).max(12), remarks: z.string().trim().max(40), reason: z.string().trim().min(10).max(500), confirmRegistrarResubmission: z.literal(true) }) });
 const copyGradingSchema = z.object({ copyGradingFromSubjectId: z.string() });
 const bandsSchema = z.object({ gradeBands: z.array(z.object({ id: z.string().optional(), minPercent: z.number().min(0).max(100), finalGrade: z.string().trim().min(1).max(12), remarks: z.string().trim().min(1).max(40) })).min(2).max(30) });
 const subjectDetailsSchema = z.object({ updateSubject: z.object({ classId: z.string().trim().max(40).nullable().transform(value => value || null), code: z.string().trim().min(1).max(30), title: z.string().trim().min(2).max(160), term: z.string().trim().min(1).max(40), academicYear: z.string().trim().min(4).max(20), schedule: z.string().trim().max(4000).nullable(), courseYear: z.string().trim().max(80).nullable(), courseProgram: z.string().trim().max(120).nullable().optional(), yearLevel: z.string().trim().max(40).nullable().optional(), section: z.string().trim().max(40).nullable().optional() }) });
@@ -165,9 +165,11 @@ export async function PATCH(request: Request, context: Context) {
     return NextResponse.json({ ok: true, isPublished: visible }, { headers: { "Cache-Control": "no-store" } });
   }
   if ("gradeChange" in input) {
-    if (subject.gradeStatus !== "VERIFIED") return NextResponse.json({ error: "Grade changes are available after this class is verified to the Registrar." }, { status: 409 });
+    if (subject.gradeStatus !== "SUBMITTED" && subject.gradeStatus !== "VERIFIED") {
+      return NextResponse.json({ error: "Grade corrections are available only after the class record has been submitted." }, { status: 409 });
+    }
     const parsed = gradeChangeSchema.safeParse(input);
-    if (!parsed.success) return NextResponse.json({ error: "Choose a valid grade and remark, and enter a reason of at least 10 characters." }, { status: 400 });
+    if (!parsed.success) return NextResponse.json({ error: "Choose a valid grade and remark, enter a reason of at least 10 characters, and confirm Registrar resubmission." }, { status: 400 });
     const change = parsed.data.gradeChange;
     const enrollment = subject.enrollments.find(item => item.id === change.enrollmentId);
     if (!enrollment) return NextResponse.json({ error: "Student roster record not found in this class." }, { status: 404 });
@@ -184,12 +186,53 @@ export async function PATCH(request: Request, context: Context) {
     const nextFinalGrade = finalGradeOverride ?? automatic.finalGrade;
     const nextRemarks = remarks ?? normalizeRemark(automatic.remarks);
     if (previousFinalGrade === nextFinalGrade && previousRemarks === nextRemarks) return NextResponse.json({ error: "The selected grade and remark match the current record." }, { status: 400 });
-    await prisma.$transaction(async tx => {
-      await tx.enrollment.update({ where: { id: enrollment.id }, data: { finalGradeOverride, remarks } });
-      await tx.gradeChangeHistory.create({ data: { enrollmentId: enrollment.id, actorId: teacher.id, previousFinalGrade, previousRemarks, newFinalGrade: nextFinalGrade, newRemarks: nextRemarks, reason: change.reason } });
-      await tx.auditEvent.create({ data: { actorId: teacher.id, action: `changed verified grade from ${previousFinalGrade ?? "—"} to ${nextFinalGrade ?? "—"}: ${change.reason}`, entity: "enrollment", entityId: enrollment.id } });
+
+    const now = new Date();
+    const saved = await prisma.$transaction(async tx => {
+      // Serialize amendments with grade verification so a stale edit cannot silently
+      // overwrite a newer Registrar state.
+      await tx.$queryRaw`SELECT id FROM "Subject" WHERE id = ${subjectId} AND "teacherId" = ${teacher.id} AND "schoolId" = ${teacher.schoolId} FOR UPDATE`;
+      const currentSubject = await tx.subject.findFirst({
+        where: { id: subjectId, teacherId: teacher.id, schoolId: teacher.schoolId },
+        select: { gradeStatus: true }
+      });
+      if (!currentSubject || (currentSubject.gradeStatus !== "SUBMITTED" && currentSubject.gradeStatus !== "VERIFIED")) return false;
+
+      const enrollmentUpdate = await tx.enrollment.updateMany({
+        where: { id: enrollment.id, subjectId },
+        data: { finalGradeOverride, remarks }
+      });
+      if (!enrollmentUpdate.count) return false;
+
+      await tx.subject.update({
+        where: { id: subjectId },
+        data: { gradeStatus: "SUBMITTED", submittedAt: now, verifiedAt: null }
+      });
+      await tx.gradeChangeHistory.create({
+        data: {
+          enrollmentId: enrollment.id,
+          actorId: teacher.id,
+          previousFinalGrade,
+          previousRemarks,
+          newFinalGrade: nextFinalGrade,
+          newRemarks: nextRemarks,
+          reason: change.reason
+        }
+      });
+      await tx.auditEvent.create({
+        data: {
+          actorId: teacher.id,
+          action: `amended submitted grade from ${previousFinalGrade ?? "—"} to ${nextFinalGrade ?? "—"} and returned the class record to Registrar review: ${change.reason}`,
+          entity: "enrollment",
+          entityId: enrollment.id
+        }
+      });
+      return true;
     });
-    return NextResponse.json({ ok: true });
+    if (!saved) {
+      return NextResponse.json({ error: "The class record changed before this correction could be saved. Refresh the record and try again." }, { status: 409 });
+    }
+    return NextResponse.json({ ok: true, gradeStatus: "SUBMITTED", submittedAt: now, verifiedAt: null, registrarResubmissionRequired: true });
   }
   if ("recallGrades" in input) {
     if (input.recallGrades !== true) return NextResponse.json({ error: "Confirm recall of the submitted grades." }, { status: 400 });
