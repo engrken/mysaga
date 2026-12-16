@@ -764,6 +764,9 @@ export async function PATCH(request: Request, context: Context) {
     });
     if (changed.length) {
       const synchronized = await prisma.$transaction(async tx => {
+        if (!await lockDraftSubject(tx, subjectId, teacher.id, teacher.schoolId)) {
+          return { error: "The class was submitted before assessment changes could be saved. Recall it to Draft and retry." };
+        }
         // Validate LMS quiz score changes before writing anything. Assessment ID
         // is the stable one-to-one link; titles are editable display labels.
         const quizQuestionUpdates = new Map<string, Array<{ id: string; points: number }>>();
@@ -891,7 +894,8 @@ export async function PATCH(request: Request, context: Context) {
     if (new Set(values.map(b => b.finalGrade)).size !== values.length || new Set(values.map(b => b.minPercent)).size !== values.length) return NextResponse.json({ error: "Each grade and threshold must be unique." }, { status: 400 });
     if (values.filter(b => b.minPercent === 0).length !== 1) return NextResponse.json({ error: "Include exactly one grade band starting at 0%." }, { status: 400 });
     if (values.some(band => band.id && !subject.gradeBands.some(existing => existing.id === band.id))) return NextResponse.json({ error: "A grade band does not belong to this subject." }, { status: 400 });
-    await prisma.$transaction(async tx => {
+    const saved = await prisma.$transaction(async tx => {
+      if (!await lockDraftSubject(tx, subjectId, teacher.id, teacher.schoolId)) return false;
       const retainedIds = values.flatMap(band => band.id && !band.id.startsWith("draft-") ? [band.id] : []);
       for (const band of values) {
         const data = { minPercent: band.minPercent, finalGrade: band.finalGrade, remarks: band.remarks };
@@ -899,8 +903,10 @@ export async function PATCH(request: Request, context: Context) {
         else await tx.gradeBand.create({ data: { ...data, subjectId, sortOrder: values.indexOf(band) } });
       }
       await tx.gradeBand.deleteMany({ where: { subjectId, ...(retainedIds.length ? { id: { notIn: retainedIds } } : {}) } });
+      await tx.auditEvent.create({ data: { actorId: teacher.id, action: "updated grade scale", entity: "subject", entityId: subjectId } });
+      return true;
     });
-    await prisma.auditEvent.create({ data: { actorId: teacher.id, action: "updated grade scale", entity: "subject", entityId: subjectId } });
+    if (!saved) return NextResponse.json({ error: "The class was submitted before the grade scale could be saved. Recall it to Draft and retry." }, { status: 409 });
     return NextResponse.json({ ok: true });
   }
   if ("categories" in input) {
@@ -942,16 +948,19 @@ export async function PATCH(request: Request, context: Context) {
         category.weight !== old.weight || category.conversionBase !== old.conversionBase || (category.sortOrder !== undefined && category.sortOrder !== old.sortOrder);
     });
     if (changed.length) {
-      await prisma.$transaction([
-        ...changed.map(category => {
+      const saved = await prisma.$transaction(async tx => {
+        if (!await lockDraftSubject(tx, subjectId, teacher.id, teacher.schoolId)) return false;
+        for (const category of changed) {
           const existing = subject.categories.find(item => item.id === category.id)!;
-          return prisma.gradeCategory.update({
+          await tx.gradeCategory.update({
             where: { id: category.id },
             data: { parentId: category.parentId ?? null, name: category.name, weight: category.weight, conversionBase: category.conversionBase, sortOrder: category.sortOrder ?? existing.sortOrder }
           });
-        }),
-        prisma.auditEvent.create({ data: { actorId: teacher.id, action: "updated grading category structure, weights, or order", entity: "subject", entityId: subjectId } })
-      ]);
+        }
+        await tx.auditEvent.create({ data: { actorId: teacher.id, action: "updated grading category structure, weights, or order", entity: "subject", entityId: subjectId } });
+        return true;
+      });
+      if (!saved) return NextResponse.json({ error: "The class was submitted before the grading path could be saved. Recall it to Draft and retry." }, { status: 409 });
     }
     return NextResponse.json({ ok: true });
   }
@@ -1021,6 +1030,7 @@ export async function POST(request: Request, context: Context) {
     const siblings = existingCategories.filter(category => (category.parentId ?? null) === parentId);
     const parentBase = parentId ? existingCategories.find(category => category.id === parentId)?.conversionBase ?? 50 : 50;
     const category = await prisma.$transaction(async tx => {
+      if (!await lockDraftSubject(tx, subjectId, teacher.id, teacher.schoolId)) return null;
       const originals = new Map(subject.categories.map(item => [item.id, item]));
       for (const item of existingCategories) {
         const previous = originals.get(item.id)!;
@@ -1028,9 +1038,11 @@ export async function POST(request: Request, context: Context) {
           await tx.gradeCategory.update({ where: { id: item.id }, data: { name: item.name, weight: item.weight, conversionBase: item.conversionBase } });
         }
       }
-      return tx.gradeCategory.create({ data: { subjectId, parentId, name: parsed.data.name, weight: requested, conversionBase: parsed.data.conversionBase ?? parentBase, sortOrder: siblings.length } });
+      const created = await tx.gradeCategory.create({ data: { subjectId, parentId, name: parsed.data.name, weight: requested, conversionBase: parsed.data.conversionBase ?? parentBase, sortOrder: siblings.length } });
+      await tx.auditEvent.create({ data: { actorId: teacher.id, action: "created grading category and saved pending grading edits", entity: "grade-category", entityId: created.id } });
+      return created;
     });
-    await prisma.auditEvent.create({ data: { actorId: teacher.id, action: "created grading category and saved pending grading edits", entity: "grade-category", entityId: category.id } });
+    if (!category) return NextResponse.json({ error: "The class was submitted before the category could be created. Recall it to Draft and retry." }, { status: 409 });
     return NextResponse.json({ category }, { status: 201 });
   }
   if ("students" in input) {
@@ -1057,6 +1069,7 @@ export async function POST(request: Request, context: Context) {
     let created;
     try {
       created = await prisma.$transaction(async tx => {
+        if (!await lockDraftSubject(tx, subjectId, teacher.id, teacher.schoolId)) return null;
         const rows = await tx.enrollment.createManyAndReturn({
           data: normalized.map(student => ({
             subjectId, studentName: student.studentName,
@@ -1074,6 +1087,7 @@ export async function POST(request: Request, context: Context) {
       }
       throw error;
     }
+    if (!created) return NextResponse.json({ error: "The class was submitted before the roster import could be saved. Recall it to Draft and retry." }, { status: 409 });
     for (const row of created) if (row.studentUserId) { try { await syncGoogleChatEnrollment(row.id, teacher.schoolId); } catch { /* Optional integration; roster import remains successful. */ } }
     const updatedRoster = await prisma.enrollment.findMany({
       where: { subjectId },
@@ -1111,10 +1125,12 @@ export async function POST(request: Request, context: Context) {
     return NextResponse.json({ error: "Match this category’s item weighting. Use weights for every assessment or leave all item weights blank." }, { status: 400 });
   }
   const assessment = await prisma.$transaction(async tx => {
+    if (!await lockDraftSubject(tx, subjectId, teacher.id, teacher.schoolId)) return null;
     const created = await tx.assessment.create({ data: { ...parsed.data, weight: parsed.data.weight ?? null, subjectId, sortOrder: Math.max(-1, ...subject.assessments.filter(item => item.categoryId === parsed.data.categoryId).map(item => item.sortOrder)) + 1, dueDate: parsed.data.dueDate ? new Date(parsed.data.dueDate) : null, scheduleOverrideReason: parsed.data.scheduleOverrideReason || null, attendanceType: parsed.data.attendanceType || null } });
     if (isAttendance && subject.enrollments.length) await tx.score.createMany({ data: subject.enrollments.map(enrollment => ({ enrollmentId: enrollment.id, assessmentId: created.id, points: null, remark: "PRESENT" })) });
+    await tx.auditEvent.create({ data: { actorId: teacher.id, action: "created assessment", entity: "assessment", entityId: created.id } });
     return created;
   });
-  await prisma.auditEvent.create({ data: { actorId: teacher.id, action: "created assessment", entity: "assessment", entityId: assessment.id } });
+  if (!assessment) return NextResponse.json({ error: "The class was submitted before the assessment could be created. Recall it to Draft and retry." }, { status: 409 });
   return NextResponse.json({ assessment }, { status: 201 });
 }
