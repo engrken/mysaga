@@ -74,6 +74,31 @@ test("student submissions accept private R2, managed Drive, and external HTTPS l
   assert.match(read("src/components/StudentR2Uploader.tsx"), /Add external download link/);
 });
 
+
+test("final assignment submission rechecks activity state, enrollment, and grade state under the teacher's class lock", () => {
+  const studentApi = read("src/app/api/submissions/route.ts");
+  const teacherApi = read("src/app/api/teacher/activities/route.ts");
+  const transactionStart = studentApi.indexOf("const saved = await prisma.$transaction");
+  const transactionEnd = studentApi.indexOf("\n\n  if (!saved)", transactionStart);
+  assert.ok(transactionStart >= 0 && transactionEnd > transactionStart);
+  const transaction = studentApi.slice(transactionStart, transactionEnd);
+  const teacherMutation = teacherApi.slice(teacherApi.indexOf("export async function POST"));
+
+  assert.match(transaction, /SELECT "gradeStatus" FROM "Subject"[\s\S]*?FOR UPDATE/);
+  assert.match(transaction, /tx\.classActivity\.findFirst/);
+  assert.match(transaction, /isAssignmentAcceptingSubmissions\(currentActivity, transactionNow\)/);
+  assert.match(transaction, /status: true, publishAt: true, availableAt: true/);
+  assert.match(transaction, /tx\.enrollment\.findFirst/);
+  assert.match(transaction, /OR: activityEnrollmentIdentity\(student\)/);
+  assert.match(transaction, /locked\[0\]\.gradeStatus !== "DRAFT"/);
+  assert.ok(transaction.indexOf("isAssignmentAcceptingSubmissions(currentActivity, transactionNow)") <
+    transaction.indexOf("tx.activitySubmission.upsert"));
+  assert.ok(transaction.indexOf("tx.enrollment.findFirst") <
+    transaction.indexOf("tx.activitySubmission.upsert"));
+  assert.match(teacherMutation, /SELECT "gradeStatus" FROM "Subject"[\s\S]*?FOR UPDATE/);
+  assert.match(teacherMutation, /if \(input\.action === "close"\)[\s\S]*?status: "CLOSED"/);
+});
+
 test("teacher Assignment and Resource Studio supports multi-file class materials", () => {
   const studio = read("src/components/lms/ActivityStudioWorkspace.tsx");
   const uploader = read("src/components/lms/LessonEditorWorkspace.tsx");

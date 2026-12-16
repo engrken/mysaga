@@ -43,6 +43,21 @@ export function isPublicationDue(publishAt: Date | string | null | undefined, no
 }
 
 /**
+ * A final transaction-level guard for assignment submissions.
+ * Late work remains accepted while the teacher leaves the assignment OPEN;
+ * publication and the separate opening time must both have arrived.
+ */
+export function isAssignmentAcceptingSubmissions(input: {
+  status: string;
+  publishAt: Date | string | null | undefined;
+  availableAt: Date | string | null | undefined;
+}, now = new Date()): boolean {
+  return input.status === "OPEN" &&
+    isPublicationDue(input.publishAt, now) &&
+    isPublicationDue(input.availableAt, now);
+}
+
+/**
  * Keeps unpublished-in-time class materials out of a student's activity feed
  * until the teacher-configured opening time. Invalid timestamps fail closed.
  */
