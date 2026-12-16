@@ -4,7 +4,7 @@
 **Tracking:** [Issue #310 — Cycle 5 Phase A audit](https://github.com/engrken/mysaga/issues/310)  
 **Production baseline reviewed:** `main` / PR #306 at `cc70b385c534ad9322b1887534f0fd543566a0eb`  
 **Audit method:** Read-only repository source, schema, migration and test inspection.  
-**Status:** Consolidated PR #312 merged to `main` and SAGA v0.57.0-beta.1 is deployed to Production at commit `8f9a1d36fca5e92406067434774d205b900b4ddb`. The billing maintenance gate was enabled for cutover. The guarded migration is applied and verified on Neon Production `main`; both amount columns are `NUMERIC(12,2)`. Billing remains gated pending the controlled re-enable deployment.
+**Status:** Consolidated PR #312 merged to `main`; SAGA v0.57.0-beta.1 is deployed to Production at commit `8f9a1d36fca5e92406067434774d205b900b4ddb`. The guarded migration is applied and verified on Neon Production `main`; both amount columns are `NUMERIC(12,2)`. The controlled re-enable deployment `dpl_EphpLgyW2g2uqEETHe2NhCjaQS1S` is `READY` from main commit `c78a4e7d20dce514b467d4098fb5a10bbe8a6f5e`, and Production `TENANT_BILLING_MAINTENANCE` is verified `false`. Cycle 5 Phase C onboarding materials are being prepared for release candidate v0.58.0-beta.1 on branch `docs/tenant-manager-onboarding-manual-20261216`.
 
 ## 1. Executive findings
 
@@ -144,7 +144,7 @@ The owner approved the controlled cutover design and the current PHP amount poli
 4. **Completed:** Applied migration `20261216120000_tenant_billing_decimal_precision` in an atomic transaction with a 5-second lock timeout. It rechecked amount range and precision, rejected duplicate school/reference pairs and blank references, altered both columns to `NUMERIC(12,2)`, added amount-range checks and the unique school/reference index. The exact SQL had already passed the PostgreSQL 16 isolated-schema integration test in CI.
 5. **Completed:** Deployed the Decimal-aware app while maintenance remained enabled. The Prisma schema, route input validation, API serialization, dashboard totals, CSV and reminder/invoice email paths use the Decimal contract.
 6. **Completed:** Verified both column types as `numeric(12,2)`, amount checks, unique reference index, migration-history checksum, and aggregate payment/invoice counts and totals. Both tables still contain zero rows; invalid amount and duplicate-reference counts are zero. PostgreSQL 16 fixture tests cover invoice/payment schema rules, one-time migration, and rollback behavior.
-7. **Remaining:** After the documentation/release checkpoint is committed, set Production `TENANT_BILLING_MAINTENANCE=false` and deploy the controlled re-enable release. Confirm the new deployment is READY and the maintenance flag is off. A bounded live invoice/payment smoke test and monitoring of the first real record remain operational follow-ups. Automated checkout and payment-provider work remain outside this milestone.
+7. **Completed:** After the first deployment and schema verification, set Production `TENANT_BILLING_MAINTENANCE=false` and deploy the controlled re-enable release. Deployment `dpl_EphpLgyW2g2uqEETHe2NhCjaQS1S` is `READY`, and the Production variable was read back as `false`. A bounded authorized live invoice/payment smoke test and monitoring of the first real record remain operational follow-ups. Automated checkout and payment-provider work remain outside this milestone.
 
 **Rollback/recovery**
 - If the migration fails, leave billing maintenance active and keep the prior deployment. Do not attempt a speculative reverse cast.
@@ -161,8 +161,8 @@ The owner approved the controlled cutover design and the current PHP amount poli
 - JSON/CSV/email serialization and dashboard receipt aggregation updated.
 - Maintenance gate applied to tenant billing routes, payment export and invoice reminder cron.
 - Regression tests cover amount boundaries, exact-cent aggregation, formatting, API string contracts, schema safeguards and maintenance-route coverage. A PostgreSQL 16 integration script (`scripts/validate-tenant-billing-migration.mjs`) exercises the actual SQL migration against isolated disposable schemas, including successful conversion, NULL-reference behavior, unique/range checks and atomic rollback for sub-cent/duplicate/blank-reference preconditions. The Google Chat CI workflow runs this test against its ephemeral PostgreSQL service.
-- Release metadata is prepared as `v0.57.0-beta.1` in `package.json`, `package-lock.json` and `src/data/releases.json`; the global footer will identify the deployed commit automatically when the Production build is available.
-- PR #312 merged to `main`; the first Production release is READY and includes the billing maintenance gate. The migration was applied to Neon Production `main`; the controlled re-enable deployment is still pending.
+- Release metadata `v0.57.0-beta.1` is live in Production. The first deployment included the maintenance gate; the controlled re-enable deployment is also `READY` with the Production variable `false`.
+- A new platform Tenant Manager Manual and internal onboarding runbook are prepared on branch `docs/tenant-manager-onboarding-manual-20261216` for candidate version `v0.58.0-beta.1`; they are not merged or deployed yet.
 
 ## 7. School onboarding checklist
 
@@ -177,7 +177,7 @@ This checklist reflects the existing workflow and highlights what support/operat
 7. **Validate entitlements:** create the first teacher/class and roster only within plan limits. Confirm that exhausted limits fail server-side rather than only in the UI.
 8. **Confirm access policy:** test the expected behavior for active, past-due, suspended, cancelled and expired workspaces through each sign-in/registration path.
 9. **Review billing records:** for each manual invoice, verify description, currency, amount, due date, recipient email, paid/void outcome and audit history. For any payment, verify reference uniqueness and ledger evidence.
-10. **Close onboarding:** provide the tenant administrator with the support channel, plan limits, renewal date/expiry and school-specific operating checklist.
+10. **Close onboarding:** provide the tenant administrator with the support channel, plan limits, renewal date/expiry and school-specific operating checklist. Use [`docs/tenant-manager-onboarding-runbook.md`](tenant-manager-onboarding-runbook.md) for the platform-side procedure; the signed-in portal exposes a separate **Tenant manager** manual only to the designated manager, while the school administrator retains the school-level manual.
 
 ## 8. Recommended implementation order
 
@@ -187,17 +187,17 @@ This checklist reflects the existing workflow and highlights what support/operat
 | 2 | Bounded read-only Production data audit | Completed 16 December 2026; both billing tables were empty |
 | 3 | Owner approval of precision and migration design | Approved 16 December 2026; ₱10,000,000.00 PHP limit and reference policy fixed |
 | 4 | Implement Decimal API/storage and regression coverage | Completed in PR #312; five CI workflows passed and the first Production release is READY |
-| 5 | Complete school onboarding/support materials | Repeatable checklist and administrator handoff |
+| 5 | Complete school onboarding/support materials | Tenant Manager Manual and internal onboarding runbook prepared in `docs/tenant-manager-onboarding-manual-20261216`; PR/CI/deployment still pending |
 | 6 | Reassess hosted checkout only after operational billing controls mature | Separate provider, fee, webhook, reconciliation and owner approval |
 
 ## 9. Explicit non-actions and release boundary
 
 - The approved Neon migration was applied to Production `main`; no financial rows were inserted, updated, deleted or backfilled.
 - The migration is recorded in Production `public."_prisma_migrations"` with the exact checksum shown in section 4.
-- Production `TENANT_BILLING_MAINTENANCE=true` remains active during cutover; the first Production deployment is READY. The flag will be switched off only for the controlled re-enable deployment.
+- Production `TENANT_BILLING_MAINTENANCE=false` is verified after the second Production deployment reached `READY`; the manual billing workflow is re-enabled.
 - No payment-provider integration, checkout, auto-charge, payment collection, refund execution, price change or plan-cap change.
 - No direct invoice foreign key or partial-payment/installment behavior was added.
-- SAGA v0.57.0-beta.1 is live in the first Production deployment. No Vercel Preview deployment was created; the repository remains main-only for Vercel Git deployments.
+- SAGA v0.57.0-beta.1 is live after the controlled re-enable deployment. Candidate v0.58.0-beta.1 prepares the tenant-manager support manual. No Vercel Preview deployment was created; the repository remains main-only for Vercel Git deployments.
 - Teacher/student live-account acceptance remains the separate post-roadmap gate.
 
-**Handoff:** PR #312 is merged. The Autodesk preview foundation is removed, the Decimal application is deployed, and the guarded Production migration is applied and verified. The only remaining cutover action is to disable the Production billing maintenance variable and perform the controlled re-enable deployment. Do not re-run the migration.
+**Handoff:** PR #312 is merged. The Autodesk preview foundation is removed, the Decimal application is deployed, and the guarded Production migration is applied and verified. The controlled re-enable deployment is `READY` and the Production maintenance variable is `false`. Do not re-run the migration. The next Cycle 5 task is to complete CI/review and release the tenant-manager onboarding materials; afterward, carry out the separately scheduled live billing smoke test.
