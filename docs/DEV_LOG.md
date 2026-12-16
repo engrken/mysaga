@@ -30,7 +30,9 @@
 
 ### Verification status
 - Badge regressions remain included in `test:student-submissions`, which is already run by the regular test and production-build scripts.
-- Final documentation-inclusive PR-head GitHub Actions validation is pending; no local build/test execution is claimed.
+- All five GitHub Actions workflows passed on implementation/test head `9e90ae30aee9c4fa69bc3518eb9bf084f3b98e4b`: [Google Chat integration validation](https://github.com/engrken/mysaga/actions/runs/49680789243), [SAGA class messenger validation](https://github.com/engrken/mysaga/actions/runs/49680789226), [Learning Workspace regression](https://github.com/engrken/mysaga/actions/runs/49680789222), [Dependency security](https://github.com/engrken/mysaga/actions/runs/49680789252), and [Secret scan](https://github.com/engrken/mysaga/actions/runs/49680789225).
+- Learning Workspace passed the student badge regressions within the full test suite, type-check, lint and Next.js production compilation. Google Chat completed the full application test/build suite; class-messenger completed its regression, type-check and lint checks. No local build/test execution is claimed.
+- This verification-evidence update is a separate documentation-only commit; all applicable workflows must pass again on the final PR head before merge.
 - No Vercel Preview or Production deployment was performed.
 
 ---
