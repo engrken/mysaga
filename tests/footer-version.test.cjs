@@ -83,10 +83,10 @@ test("public release page shows executive notes and build IDs without PR impleme
   assert.ok(releases.every(entry => Object.hasOwn(entry, "deploymentBuildId")));
   assert.equal(releases[0].version, JSON.parse(read("package.json")).version);
   assert.equal(releases[0].date, "2026-12-16");
-  assert.equal(releases[0].footerSummary, "Added a dedicated tenant-manager onboarding and billing operations manual.");
-  assert.ok(releases[0].changes.some(change => change.includes("Tenant Manager Manual")));
-  assert.ok(releases[0].changes.some(change => change.includes("seven-day administrator invitation")));
-  assert.ok(releases[0].changes.some(change => change.includes("single-settlement boundary")));
+  assert.equal(releases[0].footerSummary, "Added privacy-safe performance telemetry for private file delivery.");
+  assert.ok(releases[0].changes.some(change => change.includes("private R2 submission downloads")));
+  assert.ok(releases[0].changes.some(change => change.includes("role, outcome, HTTP status")));
+  assert.ok(releases[0].changes.some(change => change.includes("aggregate-only")));
   assert.equal(releases[0].deploymentBuildId, null, "The current deployment build is supplied by Vercel at runtime.");
 });
 
