@@ -1,3 +1,37 @@
+## 2026-12-16 — Public Cycle 3 release notes and footer update (POST-WORK; VALIDATION PENDING)
+
+**Branch:** `release/public-cycle3-updates-20261216`.  
+**Production source recorded:** `1ff7e0709a617d2ff3964ce51450d471b2a73c5d` / deployment `dpl_3oKgpFMVxuFGmNkafcB7rHtFCF7B` (`READY`).  
+**Release candidate:** `0.56.0-beta.1` (feature increment from `0.55.0-beta.1`).
+
+### Exact changes
+- `package.json` and `package-lock.json`: advanced both version fields to `0.56.0-beta.1`.
+- `src/data/releases.json`: added the public feature-release summary for the December 16 Cycle 2/3 production improvements, with a concise `footerSummary`; `deploymentBuildId` remains null so the deployed build is resolved from Vercel at runtime.
+- `src/components/SiteFooter.tsx`: imports the release manifest and visibly renders a linked **Latest update** teaser in the global footer, while preserving Privacy Notice, Terms, What's New navigation and the version/build link.
+- `src/app/site-footer.css`: added compact desktop styling and a two-line mobile clamp for the latest-update teaser.
+- `tests/footer-version.test.cjs`: replaced the old no-teaser expectation with coverage for footer visibility, link/accessibility, release/version consistency and responsive styling.
+- `ROADMAP.md`: reconciled production main/deployment, PR #293–#301 status, Cycle 3 release state and the latest partial badge-telemetry sample.
+- `src/app/updates/page.tsx` was inspected and did not require modification: it already renders the shared release manifest and current Vercel build identifier.
+
+### Infrastructure and release boundary
+- No database/schema/migration changes; no Neon connection, query, branch operation, seed or extension install.
+- No Vercel project/environment/plan change; no Preview or Production deployment.
+- No Drive ACL, OAuth scope, email, R2 or other external-provider mutation.
+- This branch is non-main and must remain outside the Production deployment path. The feature version/build must not be presented as live until approved, merged and deployed.
+
+### Validation status at code-completion checkpoint
+- Validation pending. Run `npm run test:release`, `npm run type-check`, `npm run lint`, and `npm run build` under Node 24.x before requesting production approval.
+- If a local Node 24 runtime is unavailable, report that limitation and use the repository's pull-request GitHub Actions as supplementary evidence; do not claim local checks passed.
+- Stop before merge/deployment and obtain explicit owner approval.
+
+### Next-agent handoff
+1. Confirm the latest-update teaser fits desktop, tablet and mobile footer layouts and the full release history is navigable.
+2. Run the required focused and full validation; update this entry with exact run URLs/results and any local-environment limitation.
+3. Review the pending feature release `0.56.0-beta.1`, current production rollback candidate and main-only Vercel behavior.
+4. Wait for explicit owner approval before merging to `main` or triggering Production deployment.
+
+---
+
 ## 2026-12-16 — Public Cycle 3 release notes and footer update (PRE-WORK PLAN)
 
 **Production baseline:** `main` commit `1ff7e0709a617d2ff3964ce51450d471b2a73c5d`, Vercel Production deployment `dpl_3oKgpFMVxuFGmNkafcB7rHtFCF7B` (`READY`), application version `0.55.0-beta.1`, deployed footer build `1ff7e07`.
