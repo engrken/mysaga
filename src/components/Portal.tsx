@@ -2128,7 +2128,9 @@ export default function Portal({
   async function saveGradeChange(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!detail || !gradeChangeEnrollmentId) return;
-    const confirmMessage = "This class grade record has already been submitted to the Registrar. Saving this correction will return it to Awaiting teacher confirmation to Registrar. Resubmit the corrected grade sheet through the school's official records, then confirm it in SAGA. Continue?";
+    const confirmMessage = detail.gradeStatus === "VERIFIED"
+      ? "This class record is already marked Verified to Registrar. Saving this correction will remove that final status and return it to Awaiting teacher confirmation. Resubmit the corrected grade sheet through the school's official records, then confirm it again in SAGA. Continue?"
+      : "This class record has already been submitted in SAGA and is awaiting Registrar confirmation. Saving this correction updates the pending record. Make sure the corrected grade sheet is included in the official Registrar submission before confirming it in SAGA. Continue?";
     if (!window.confirm(confirmMessage)) return;
     await run(async () => {
       await api(`/api/teacher/subjects/${detail.id}`, {
