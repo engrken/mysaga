@@ -1,3 +1,37 @@
+## 2026-12-16 — Cycle 3 external attachment clarity rebased on production main (POST-WORK; CI PENDING)
+
+**PR:** [#304 — External attachment clarity and preview safety](https://github.com/engrken/mysaga/pull/304) — draft, unmerged.
+**Base:** `main` at production commit `f651526c5837a85e3390a9b8644f0977bc16a383` (PR #303, version `0.56.0-beta.1`, Vercel Production deployment `dpl_qqESnrbm3Adjr7oroEUm5Rgohxtp`, `READY`).
+**Branch:** `fix/lms-external-attachment-clarity-main-rebase-20261216`.
+**Predecessor:** PR #292 was based on `68e83f3`, before PR #301/#303. Its 22-commit branch is not merged as-is; only the bounded external-attachment clarity work was transplanted onto current production main.
+
+### Exact implementation
+- `src/components/ClassActivities.tsx`: detect supported provider-managed links inside sanitized activity instructions and display a notice in both the student activity view and teacher student-preview.
+- `src/components/lms/DocumentAttachmentViewer.tsx`: use the isolated Google Drive preview helper; label external-provider actions **Open shared link**; disclose that provider ACLs control access and SAGA cannot verify intended recipients. Drive-hosted folders do not fall through to the generic PDF iframe source.
+- `src/lib/drive-link.ts`: add a metadata-only, null-safe detector for supported external-storage URLs in already-sanitized HTML. It makes no provider request.
+- `src/lib/drive-preview.ts`: add a pure resolver limited to HTTPS Google Drive file/document paths or supported file-ID query paths; reject folder shares, invalid IDs, credentials, nonstandard ports and lookalike hosts.
+- `tests/activity-attachments.test.cjs`: add assertions for access disclosure, the link action label and retained PDF/DOCX preview contracts, including Drive folder exclusion.
+- `tests/external-storage-links.test.mjs`: cover sanitized folder links, null/empty content, supported Google Drive file/document URLs and unsafe/folder URL rejection.
+- `package.json`: include the touched viewer/helper and external-link tests in the configured lint gate. No package version, dependency, or lockfile change.
+- `ROADMAP.md`: update the production baseline to PR #303 / `0.56.0-beta.1`, mark #292 as a stale predecessor, and record #304 as a draft Cycle 3 follow-up.
+
+### Validation and release boundary
+- GitHub Actions are running against the docs-inclusive branch head; no result is claimed until each required workflow completes successfully on that final head.
+- No local Node 24 build is claimed from this execution environment.
+- Vercel deployment history was checked for the feature branch and returned zero deployment records; `vercel.json` remains unchanged and main-only.
+- No Prisma/schema/migration, Neon connection/query/write, branch, seed or extension operation.
+- No Google Drive API request, ACL grant/revocation, OAuth scope/token change, Google Chat change, external provider call, email or R2 mutation.
+- No version bump, Preview deployment, Production merge or Production deployment.
+- External URL validation and UI messaging do not demonstrate provider-side recipient access. Actual teacher/student account acceptance remains separately gated until school use resumes after 3 January 2027.
+
+### Next-agent handoff
+1. Require all five PR #304 workflows to pass on the final docs-inclusive head; investigate any failed check rather than relying on predecessor PR #292 runs.
+2. Keep PR #304 unmerged until review and automated validation are complete. Do not deploy Production without separate owner approval.
+3. After classes resume, complete account-level teacher/student external-link and private attachment tests, then the separate one-file/two-student FCU legacy Drive pilot before any public ACL revocation.
+4. Keep Cycle 4 Engineering File Viewer gated until private attachment access and its acceptance journey are stable; do not provision Autodesk credentials or trigger conversion costs yet.
+
+---
+
 ## 2026-12-16 — Cycle 3: external attachment clarity and preview-path hardening (PRE-WORK PLAN)
 
 **Base:** Production `main` at `f651526c5837a85e3390a9b8644f0977bc16a383` (PR #303 merged; Vercel Production READY as `0.56.0-beta.1`, build `f651526`).
