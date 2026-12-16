@@ -134,11 +134,16 @@ test("unknown formats use an explicit unsupported fallback", () => {
   assert.equal(result.status, "unsupported");
 });
 
-test("PDF and safe common image formats retain their existing preview path", () => {
+test("PDF, DOCX, and safe common image formats retain their existing preview path", () => {
   const pdf = resolveEngineeringFileExperience({
     ...managedTeacher,
     fileName: "worksheet.pdf",
     mimeType: "application/pdf"
+  });
+  const docx = resolveEngineeringFileExperience({
+    ...managedTeacher,
+    fileName: "schematic-notes.docx",
+    mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
   });
   const image = resolveEngineeringFileExperience({
     ...managedTeacher,
@@ -147,6 +152,8 @@ test("PDF and safe common image formats retain their existing preview path", () 
   });
 
   assert.equal(pdf.status, "existing-preview");
+  assert.equal(docx.category, "DOCUMENT");
+  assert.equal(docx.status, "existing-preview");
   assert.equal(image.status, "existing-preview");
 });
 
