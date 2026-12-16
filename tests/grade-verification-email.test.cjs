@@ -95,3 +95,28 @@ test("email notification links use the canonical SAGA application domain", () =>
   assert.ok(!helper.includes("mysaga.vercel.app"));
   assert.ok(portalLinks.includes('https://my.sagaportal.online'));
 });
+
+test("grade correction supersedes unsent notices from the previous verification revision", () => {
+  const start = route.indexOf('if ("gradeChange" in input)');
+  const end = route.indexOf('if ("recallGrades" in input)', start);
+  assert.ok(start >= 0 && end > start);
+  const correction = route.slice(start, end);
+
+  const transactionStart = correction.indexOf("const saved = await prisma.$transaction");
+  const transactionEnd = correction.indexOf("if (!saved.ok)", transactionStart);
+  assert.ok(transactionStart >= 0 && transactionEnd > transactionStart);
+  const transaction = correction.slice(transactionStart, transactionEnd);
+
+  const classUpdate = transaction.indexOf("tx.subject.update(");
+  const outboxUpdate = transaction.indexOf("tx.gradeVerificationEmailDelivery.updateMany(");
+  const historyWrite = transaction.indexOf("tx.gradeChangeHistory.create(");
+  const auditWrite = transaction.indexOf("tx.auditEvent.create(");
+
+  assert.ok(classUpdate >= 0 && outboxUpdate > classUpdate);
+  assert.ok(historyWrite > outboxUpdate && auditWrite > historyWrite);
+  assert.match(transaction, /status: \{ in: \["PENDING", "FAILED"\] \}/);
+  assert.match(transaction, /status: "SKIPPED"/);
+  assert.match(transaction, /prior verification notice was superseded/);
+  assert.match(transaction, /leave already-claimed SENDING/);
+  assert.doesNotMatch(transaction, /status: \{ in: \["PENDING", "FAILED", "SENDING", "SENT"\] \}/);
+});
