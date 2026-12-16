@@ -1,10 +1,10 @@
 # SAGA Portal — Technical Roadmap & Development Cycle
 
-**Roadmap date:** 15 December 2026  
+**Roadmap date:** 16 December 2026  
 **Planning horizon:** Next 90 days, followed by gated strategic work  
 **Repository:** `engrken/mysaga` (`main`)  
 **Production:** https://my.sagaportal.online  
-**Status:** Engineering recommendation reconciled against repository, PR, production deployment and recorded migration evidence checked on 15 December 2026.
+**Status:** Engineering recommendation reconciled against repository, merged PR #291, production deployment and recorded evidence checked on 16 December 2026.
 
 ---
 
@@ -38,10 +38,10 @@ The codebase already contains a substantial academic portal. The roadmap should 
 | Learning Hub | Ten initial articles across five topic areas; ad reservations and public content routes | Build quality content and useful student discovery before scaling ad inventory |
 | Plans and billing | FREE/PREMIUM/ENTERPRISE limits; tenant invoices and manually recorded payments | Productize plan entitlements and improve financial correctness before online payments |
 
-### 2.2 Verified stack and production release state (15 December 2026)
+### 2.2 Verified stack and production release state (16 December 2026)
 
 - Runtime baseline: Next.js 16.4.6, React 19.3, Node.js 24.x, Prisma 7.10.1 and PostgreSQL on Neon. The current production package version is `0.55.0-beta.1`.
-- Production is deployed from `main` at merge commit `68e83f3ceacdf097458f2175a289c406ee1595d1` (PR #289). Vercel deployment `dpl_6cVYG38J2Tx9t7Mkq53oxa9NwxQA` is `READY`; the production aliases are `my.sagaportal.online`, `sagaportal.online`, and `mysaga.vercel.app`; the footer build identifier is `68e83f3`.
+- Production is deployed from `main` at merge commit `da84eb25bd1880e1e7f868ec57ea0dd91aec28dc` (PR #291). Vercel deployment `dpl_J8f64155fCrJALBn3naBWfJ8bNAH` is `READY`; the production aliases are `my.sagaportal.online`, `sagaportal.online`, and `mysaga.vercel.app`; the footer build identifier is `da84eb2`. Application version remains `0.55.0-beta.1`.
 - Vercel project: `faculty-grade-portal`, Hobby plan. `vercel.json` explicitly disables Git deployments for every branch except `main`; routine feature/documentation branches must not create Preview deployments.
 - The restricted-Drive-access Prisma migration `20261215000000_private_google_drive_access` was applied to production Neon `main` and recorded in `_prisma_migrations` on 15 December 2026. The development log records checksum `2b4d3349b480ac4db7d49dd5ea20be5ee301b6ed463edb5e6e606eb6b5ddf282` and 22 applied statements.
 - The Neon branch inventory was rechecked read-only on 15 December 2026 and contains exactly two branches: production `main` (`br-withered-sky-b324zlc3`) and the existing `pre-parent-budget-rollout-backup-2026-12-04` (`br-bold-wildflower-b3v8kwk8`). Retain the backup until its purpose and rollback requirement are verified; do not delete it without an explicit cleanup decision.
@@ -49,7 +49,7 @@ The codebase already contains a substantial academic portal. The roadmap should 
 
 ### 2.3 Pull requests and dependency status
 
-| PR | Current state (15 Dec 2026) | Roadmap decision |
+| PR | Current state (16 Dec 2026) | Roadmap decision |
 |---|---|---|
 | #284 — Drive audit scan-status correction | Merged | Included in current main; truncated permission listings remain PARTIAL rather than being reported as fully scanned. |
 | #285 — Restricted Google Drive access | Merged; production deployment READY | New SAGA-managed Drive files use restricted recipient permissions and lifecycle tracking. |
@@ -57,7 +57,8 @@ The codebase already contains a substantial academic portal. The roadmap should 
 | #287 — SAGA Chat ↔ Google Chat final roadmap milestone | Open draft; documentation only | Adds Cycle 7 as the final planned feature implementation, followed by a maintenance-focused pause. |
 | #289 — Student Google identity self-link and reminder | Merged; production deployment READY | Students can link their own verified Google identity and receive a session-dismissible reminder while unlinked. No Drive scopes or permissions are added. |
 | #290 — Activity badge request-budget reduction | Closed; superseded | Original branch targeted the pre-PR #289 baseline. Its implementation was carried forward to the new production mainline in PR #291. |
-| #291 — Activity badge request-budget reduction | Open draft; unmerged | One session resolution, no tab-triggered refresh, coalesced passive refreshes and immediate activity-event refreshes. Production request/query metrics remain unmeasured. |
+| #291 — Activity badge request-budget reduction | Merged 16 Dec; production deployment READY | One session resolution, no tab-change refetches, coalesced passive refreshes, immediate activity-event refreshes and redacted per-request timing events. Representative production measurement remains pending. |
+| #293 — Scheduled class-material availability gate | Open draft; all four applicable GitHub Actions passed | Student feed attachment metadata/URLs and SAGA-managed Drive grant queries are withheld until `availableAt`; account-level acceptance remains deferred until classes resume. |
 | #267 — Tiptap dependency alignment | Closed without merging | Do not treat as an open release blocker. Recheck current package/lockfile alignment only if dependency drift or a reproducible issue is observed. |
 | #224 — Live Quiz engine | Open draft; unmerged | Keep disabled and out of the routine release path. Apply the explicit production-readiness gate in Cycle 6. |
 | #160 — Cognix database health reporting | Open draft; unmerged | Keep parked; it is opt-in and does not replace SAGA-native operational monitoring. |
@@ -66,9 +67,9 @@ The codebase already contains a substantial academic portal. The roadmap should 
 
 **Legacy Google Drive exposure confirmed; migration remains gated.** The FCU browser audit on 15 December 2026 found direct `anyone` / `reader` permissions on all six scanned pre-existing Drive files. It also found inherited permissions on all six files, but no inherited-public or domain-wide permissions. Do not assume the inherited entries are safe to remove; do not remove any access until the intended student recipients have verified Google identities and replacement access has been tested. Two teacher-supplied folder links are external references, not SAGA-uploaded attachments; their metadata checks failed and require owner-side sharing verification rather than file migration.
 
-**Activity badge API and query budget.** Cycle 2 Phase 1 is implemented in draft PR #291: one session resolution per badge request, removal of tab-change refetches, coalesced passive refreshes and immediate activity-event refreshes. The draft now also emits a per-request, redacted runtime timing event so a future main deployment can be measured on the current Hobby plan without Observability Plus. It is not deployed, so no production request-frequency or timing data from this instrumentation exists yet. Neon `pg_stat_statements` is not installed. Do not add indexes or caches until representative production workload measurements justify them.
+**Activity badge API and query budget.** Cycle 2 Phase 1 was merged in PR #291 and deployed to production on 16 December 2026: one session resolution per badge request, no tab-change refetches, coalesced passive refreshes, immediate activity-event refreshes and redacted per-request timing events. The instrumentation is active, but a representative production sample has not yet been collected; see the Cycle 2 Phase 2 checkpoint. Neon `pg_stat_statements` remains uninstalled. Do not add indexes or caches until representative production workload measurements justify them.
 
-**LMS attachment journey.** The historical LMS attachment issue still needs an end-to-end teacher-upload → publish → student-preview → submission/review acceptance pass. Do not treat isolated PDF preview work as proof that the full workflow is healthy.
+**LMS attachment journey.** The historical LMS attachment issue still needs an end-to-end teacher-upload → publish → student-preview → submission/review acceptance pass. PR #293 addresses a separate scheduled-opening boundary: student activity feeds and SAGA-managed Drive grant queries must not disclose or provision class materials before `availableAt`. The scheduled-access fix does not revoke grants created before the change and does not replace the post-break account-level acceptance journey.
 
 **Financial precision.** `TenantPayment.amount` and `TenantInvoice.amount` were previously identified as floating-point fields. Reconfirm the current schema before planning any billing conversion; do not silently reinterpret financial records.
 
@@ -85,9 +86,9 @@ Estimates below are relative development cycles, not fixed calendar promises. A 
 **Priority:** P0  
 **Status:** Mainline production baseline established; the full functional smoke checklist is not yet documented as complete.
 
-**Current evidence (15 December 2026)**
-- Current `main` commit `68e83f3ceacdf097458f2175a289c406ee1595d1` (PR #289) is deployed to Vercel Production deployment `dpl_6cVYG38J2Tx9t7Mkq53oxa9NwxQA`, status `READY`.
-- Production version is `0.55.0-beta.1`; the deployed footer build identifier is `68e83f3`. The previous `ebc2b9d` production deployment remains the rollback candidate.
+**Current evidence (16 December 2026)**
+- Current `main` commit `da84eb25bd1880e1e7f868ec57ea0dd91aec28dc` (PR #291) is deployed to Vercel Production deployment `dpl_J8f64155fCrJALBn3naBWfJ8bNAH`, status `READY`.
+- Production version is `0.55.0-beta.1`; the deployed footer build identifier is `da84eb2`. The prior `68e83f3` production deployment remains available in Vercel history.
 - PR #267 (Tiptap dependency alignment) is closed without merging. It is not an outstanding PR; reopen dependency work only if current package/lockfile inspection shows drift or a reproducible defect.
 - PR #224 (Live Quiz) and PR #160 (Cognix reporting) remain open drafts and are excluded from this release path.
 - Keep the main-only deployment policy and batch future production changes. Do not create Preview deployments for routine verification.
@@ -243,6 +244,16 @@ The production inspection was limited to aggregate row counts, table/index defin
 - Verify notification badge logic: correct role, correct academic period, no duplicate counts, and updates after submission/teacher review.
 - Add a student dashboard entry point to the Learning Hub, clearly separated from grades and required class work.
 - Improve help/support documentation and onboarding guides for teachers, students and tenant managers.
+
+**Implementation checkpoint — Phase 1b: scheduled class-material availability gate (16 December 2026; [PR #293](https://github.com/engrken/mysaga/pull/293), review branch)**
+
+- Keep a scheduled class activity visible as a forthcoming item, but withhold its attachment list and all corresponding R2, Google Drive and external-link URLs from the student activity feed until its `availableAt` timestamp is due. Invalid timestamps fail closed.
+- Apply the same opening-time condition to both SAGA-managed Google Drive permission paths: the teacher's immediate post-publication grant query and the student's Google identity sign-in/retry synchronization query. Existing LMS lesson activities already filter by `availableAt`.
+- Preserve existing detail, material-download and submission gates. The class card can remain visible without exposing attachment metadata or URLs ahead of opening time.
+- Add executable helper tests for before/equal/after/null/invalid availability and regression assertions for student feed filtering and both Drive grant paths.
+- All four applicable GitHub Actions passed on final documentation-inclusive head `ae7e496518cab7a93c2583e2f651090c03b23fa7`: [Learning Workspace regression](https://github.com/engrken/mysaga/actions/runs/49575424271), [Google Chat integration validation](https://github.com/engrken/mysaga/actions/runs/49575424177), [Dependency security](https://github.com/engrken/mysaga/actions/runs/49575424633), and [Secret scan](https://github.com/engrken/mysaga/actions/runs/49575425215).
+- This is forward-looking gating only. It does not revoke existing Google Drive permissions, mutate external provider sharing, change OAuth scopes, alter the schema, or perform Neon/Vercel operations. Account-level acceptance remains deferred until school resumes after 3 January 2027.
+- A student who remains signed in through the opening time may receive the new Drive reader permission on the next eligible Google identity sign-in permission-sync run (15-minute cooldown). This PR deliberately does not add a student detail-GET grant side effect or broad cross-class sync that could bypass the FCU one-file/two-student grant-only pilot.
 
 **Exit criteria**
 - Acceptance tests pass with teacher and student test accounts in separate school tenants.

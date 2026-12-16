@@ -116,7 +116,7 @@ test("students can download R2 class materials only when enrolled", () => {
   const studentApi = read("src/app/api/student/activities/route.ts");
   const download = read("src/app/api/activities/materials/download/route.ts");
   const classPage = read("src/components/ClassActivities.tsx");
-  assert.match(studentApi, /attachments: attachments\.filter\(file => !file\.fileKey\?\.startsWith\("content-images\/activity\/"\)\)\.map/);
+  assert.match(studentApi, /attachments: filterStudentActivityAttachments\(attachments, row\.availableAt, now\)\s*\.filter\(file => !file\.fileKey\?\.startsWith\("content-images\/activity\/"\)\)\.map/);
   assert.match(studentApi, /\/api\/activities\/materials\/download/);
   assert.match(download, /user\.role !== "TEACHER" && user\.role !== "STUDENT"/);
   assert.match(download, /prisma\.enrollment\.findFirst/);
@@ -194,7 +194,7 @@ test("Assignment and Resource attachments are returned to teachers and enrolled 
   const studio = read("src/components/lms/ActivityStudioWorkspace.tsx");
   assert.match(teacherApi, /classActivityAttachment/);
   assert.match(teacherApi, /api\/activities\/materials\/download\?attachmentId=/);
-  assert.match(studentApi, /attachments: attachments\.filter\(file => !file\.fileKey\?\.startsWith\("content-images\/activity\/"\)\)\.map/);
+  assert.match(studentApi, /attachments: filterStudentActivityAttachments\(attachments, row\.availableAt, now\)\s*\.filter\(file => !file\.fileKey\?\.startsWith\("content-images\/activity\/"\)\)\.map/);
   assert.match(studentApi, /api\/activities\/materials\/download\?attachmentId=/);
   assert.match(download, /user\.role === "STUDENT"/);
   assert.match(download, /prisma\.enrollment\.findFirst/);
@@ -249,7 +249,7 @@ test("Resource accepts supported storage-provider links and the teacher preview 
   assert.match(teacherApi, /Add resource content, a supported file-storage link, or at least one attachment before publishing/);
   assert.match(teacherApi, /instructions: sanitizeLessonHtml\(activity\.instructions\)/);
   assert.match(studentApi, /\? \{ questions: true, instructions: true, materialUrl: true, lessonPages: true \}/);
-  assert.match(studentApi, /attachments: attachments\.filter\(file => !file\.fileKey\?\.startsWith\("content-images\/activity\/"\)\)\.map/);
+  assert.match(studentApi, /attachments: filterStudentActivityAttachments\(attachments, row\.availableAt, now\)\s*\.filter\(file => !file\.fileKey\?\.startsWith\("content-images\/activity\/"\)\)\.map/);
   assert.match(classPage, /dangerouslySetInnerHTML=\{\{ __html: legacyPreview\.instructions \}\}/);
   assert.match(classPage, /safeExternalAttachmentUrl\(legacyPreview\.materialUrl\)/);
   assert.match(classPage, /legacyPreview\.attachments\?\.map\(file => <DocumentAttachmentViewer/);

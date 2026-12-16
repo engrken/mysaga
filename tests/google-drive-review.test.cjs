@@ -110,3 +110,15 @@ test("published class and LMS material batches resolve the roster once for all D
   assert.equal(teacherApi.split("grantClassMaterialDriveAccess(").length - 1, 1);
   assert.equal(lmsApi.split("grantClassMaterialDriveAccess(").length - 1, 1);
 });
+
+test("scheduled class-material Drive permissions wait until availableAt", () => {
+  const permissions = read("../src/lib/google-drive-permissions.ts");
+  const teacherApi = read("../src/app/api/teacher/activities/route.ts");
+  const studentSync = permissions.slice(permissions.indexOf("export async function syncStudentClassMaterialDrivePermissions("));
+  const classActivitySync = studentSync.slice(0, studentSync.indexOf("lmsModules:"));
+  const publishGrant = teacherApi.slice(teacherApi.indexOf("const publishAccessActivityId"));
+
+  assert.match(classActivitySync, /status: "OPEN",[\s\S]*?AND: \[[\s\S]*?availableAt: null[\s\S]*?availableAt: \{ lte: now \}/);
+  assert.match(publishGrant, /status: "OPEN",[\s\S]*?AND: \[[\s\S]*?availableAt: null[\s\S]*?availableAt: \{ lte: accessNow \}/);
+  assert.match(studentSync, /availableAt: \{ lte: now \}/);
+});

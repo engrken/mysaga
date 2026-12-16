@@ -860,12 +860,16 @@ export async function POST(request: Request) {
       : null;
   if (publishAccessActivityId && response.status < 400) {
     try {
+      const accessNow = new Date();
       const published = await prisma.classActivity.findFirst({
         where: {
           id: publishAccessActivityId,
           subjectId: input.subjectId,
           status: "OPEN",
-          OR: [{ publishAt: null }, { publishAt: { lte: new Date() } }]
+          AND: [
+            { OR: [{ publishAt: null }, { publishAt: { lte: accessNow } }] },
+            { OR: [{ availableAt: null }, { availableAt: { lte: accessNow } }] }
+          ]
         },
         select: {
           attachments: {
