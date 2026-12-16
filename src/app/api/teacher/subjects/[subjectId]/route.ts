@@ -302,7 +302,7 @@ export async function PATCH(request: Request, context: Context) {
     return NextResponse.json({ ok: true, deleted: true });
   }
   if ("submitGrades" in input) {
-    if (subject.gradeStatus === "VERIFIED") return NextResponse.json({ error: "These grades have already been finalized. Recall them before making a correction." }, { status: 409 });
+    if (subject.gradeStatus !== "DRAFT") return NextResponse.json({ error: "Only a Draft class record can be submitted. Recall the record to Draft before making further changes." }, { status: 409 });
     if (input.submitGrades !== true) return NextResponse.json({ error: "Confirm grade submission." }, { status: 400 });
     if (!subject.categories.length || !subject.assessments.length || !subject.enrollments.length) return NextResponse.json({ error: "Add grading categories, assessment items, and students before submitting grades." }, { status: 400 });
     const gradingCategories = subject.categories;
@@ -486,7 +486,7 @@ export async function PATCH(request: Request, context: Context) {
       emailNotifications: emailSummary
     });
   }
-  if (subject.gradeStatus === "VERIFIED") return NextResponse.json({ error: "This grade record has been finalized. Recall it before making changes." }, { status: 409 });
+  if (subject.gradeStatus !== "DRAFT") return NextResponse.json({ error: "This class record is locked after grade submission. Recall it to Draft before editing scores, remarks, assessment items, or grading setup." }, { status: 409 });
   if ("updateEnrollment" in input) {
     const parsed = enrollmentUpdateSchema.safeParse(input); if (!parsed.success) return NextResponse.json({ error: "Enter a valid student name and number." }, { status: 400 });
     const { enrollmentId, studentName, studentNumber } = parsed.data.updateEnrollment;
@@ -923,7 +923,7 @@ export async function POST(request: Request, context: Context) {
     }
   });
   if (!subject) return NextResponse.json({ error: "Subject not found" }, { status: 404 });
-  if (subject.gradeStatus === "VERIFIED") return NextResponse.json({ error: "This grade record has been finalized. Recall it before making changes." }, { status: 409 });
+  if (subject.gradeStatus !== "DRAFT") return NextResponse.json({ error: "This class record is locked after grade submission. Recall it to Draft before adding students, assessments, or grading categories." }, { status: 409 });
   const input = await request.json().catch(() => null);
   if (!input || typeof input !== "object" || Array.isArray(input)) return NextResponse.json({ error: "Invalid request." }, { status: 400 });
   if ("category" in input) {
