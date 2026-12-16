@@ -755,3 +755,64 @@ test("Registrar verification serializes with grade corrections and rejects a sta
   const uiHandler = portal.slice(startUi, endUi);
   assert.match(uiHandler, /expectedSubmittedAt: detail\.submittedAt/);
 });
+
+test("submitted and verified grade records are immutable outside the audited correction and visibility flows", () => {
+  const route = fs.readFileSync(
+    path.join(__dirname, "../src/app/api/teacher/subjects/[subjectId]/route.ts"),
+    "utf8"
+  );
+  const bulk = fs.readFileSync(
+    path.join(__dirname, "../src/app/api/teacher/subjects/[subjectId]/bulk-scores/route.ts"),
+    "utf8"
+  );
+  const attendance = fs.readFileSync(
+    path.join(__dirname, "../src/app/api/teacher/subjects/[subjectId]/attendance/route.ts"),
+    "utf8"
+  );
+  const portal = fs.readFileSync(path.join(__dirname, "../src/components/Portal.tsx"), "utf8");
+
+  const correctionStart = route.indexOf('if ("gradeChange" in input)');
+  const recallStart = route.indexOf('if ("recallGrades" in input)', correctionStart);
+  const submitStart = route.indexOf('if ("submitGrades" in input)');
+  const verifyStart = route.indexOf('if ("verifyGrades" in input)');
+  const ordinaryPatchGuard = route.indexOf('if (subject.gradeStatus !== "DRAFT") return NextResponse.json({ error: "This class record is locked after grade submission.');
+  assert.ok(correctionStart >= 0 && recallStart > correctionStart);
+  assert.ok(submitStart > recallStart && verifyStart > submitStart);
+  assert.ok(ordinaryPatchGuard > verifyStart, "ordinary score/remark/assessment PATCH actions must be guarded after explicit correction, recall, and verification actions");
+  assert.match(route.slice(submitStart, verifyStart), /if \(subject\.gradeStatus !== "DRAFT"\)/);
+
+  const postStart = route.indexOf("export async function POST(");
+  const postGuard = route.indexOf('if (subject.gradeStatus !== "DRAFT")', postStart);
+  assert.ok(postStart >= 0 && postGuard > postStart, "roster, assessment and category creation must require Draft");
+
+  const bulkStart = bulk.indexOf("export async function POST(");
+  const bulkLock = bulk.indexOf("FOR UPDATE", bulkStart);
+  const bulkStatusRead = bulk.indexOf("tx.subject.findFirst", bulkLock);
+  const bulkWrite = bulk.indexOf('INSERT INTO "Score"', bulkLock);
+  assert.ok(bulkStart >= 0 && bulkLock > bulkStart && bulkStatusRead > bulkLock && bulkWrite > bulkStatusRead);
+  assert.match(bulk, /currentSubject\.gradeStatus !== "DRAFT"/);
+
+  const attendancePostStart = attendance.indexOf("export async function POST(");
+  const attendancePutStart = attendance.indexOf("export async function PUT(");
+  const attendancePost = attendance.slice(attendancePostStart, attendancePutStart);
+  const attendancePut = attendance.slice(attendancePutStart);
+  assert.match(attendancePost, /subject\.gradeStatus !== "DRAFT"/);
+  assert.match(attendancePut, /subject\.gradeStatus !== "DRAFT"/);
+  for (const handler of [attendancePost, attendancePut]) {
+    const lock = handler.indexOf("FOR UPDATE");
+    const latestStatus = handler.indexOf("tx.subject.findFirst", lock);
+    const write = Math.max(handler.indexOf("tx.assessment.create", lock), handler.indexOf('INSERT INTO "Score"', lock));
+    assert.ok(lock >= 0 && latestStatus > lock && write > latestStatus);
+    assert.match(handler, /currentSubject\.gradeStatus !== "DRAFT"/);
+  }
+
+  const saveScoreStart = portal.indexOf("function saveScore(");
+  const saveScoreEnd = portal.indexOf("async function loadGradeEmailRecipients(", saveScoreStart);
+  const scoreFunctions = portal.slice(saveScoreStart, saveScoreEnd);
+  assert.match(scoreFunctions, /if \(!detail \|\| detail\.gradeStatus !== "DRAFT"\) return/);
+  assert.match(portal, /async function saveRemark\(enrollmentId: string, remark: string\) \{\s*if \(!detail \|\| detail\.gradeStatus !== "DRAFT"\) return/);
+  assert.match(portal, /disabled=\{detail\.gradeStatus!==\"DRAFT\"\}/);
+  assert.match(portal, /disabled=\{busy\|\|detail\.gradeStatus!==\"DRAFT\"\}/);
+  assert.match(portal, /Read-only until recalled to Draft/);
+  assert.match(portal, /gradeStatus === "SUBMITTED" \|\| detail\.gradeStatus === "VERIFIED"/);
+});
