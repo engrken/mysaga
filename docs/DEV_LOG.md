@@ -1,4 +1,31 @@
-## 2026-12-16 — Owner decision: cancel Autodesk/CAD preview and remove dormant foundation (CLEANUP IN PROGRESS)
+## 2026-12-16 — Cycle 5 Phase A revenue/onboarding repository audit (READ-ONLY)
+
+**Tracking:** [Issue #310 — revenue foundations and school onboarding audit](https://github.com/engrken/mysaga/issues/310).  
+**Audit document:** `docs/cycle5-revenue-onboarding-audit.md`.  
+**Stack:** Documentation branch is based on the open cleanup PR #309 head `17e84fdcf236835eac471f34f66721c502431765`; it must follow #309 in merge order.
+
+### Confirmed repository facts
+- `TenantPayment.amount` and `TenantInvoice.amount` are Prisma `Float` / PostgreSQL `DOUBLE PRECISION`.
+- Tenant billing is manual; invoice issue/settlement, payment ledger, reminders and CSV export exist; no automatic customer charging or hosted checkout was found in the reviewed path.
+- Payment/invoice input passes through JavaScript `Number` and API schemas do not enforce a two-decimal scale.
+- Plan limits are centralized in `src/lib/plans.ts` and enforced at teacher registration, class creation and student enrollment.
+- School workspace creation issues a seven-day initial administrator invitation and establishes the billing contact.
+- The current Premium price label (₱499/school/month) is a static administration UI string, not a canonical pricing/checkout catalogue.
+- Subscription access checks are repeated in account registration/login/Google flows and need a consistency review before automated plan transitions.
+
+### Proposed next gates
+1. Complete the code-path audit and test inventory.
+2. Obtain separate approval before any read-only aggregate Neon production data audit.
+3. Approve the Decimal(12,2)/NUMERIC(12,2) migration, data reconciliation and rollback strategy before any schema or financial-code change.
+4. Reconcile invoice-payment linkage and school-scoped payment-reference idempotency before automated billing.
+5. Complete the tenant onboarding/support checklist.
+
+### Explicit non-actions
+No Neon operation, production-data read, schema/migration, financial-record change, payment provider, checkout, auto-charge, plan/price change, app version bump, Preview deployment or Production deployment.
+
+---
+
+## 2026-12-16 — Owner decision: cancel Autodesk/CAD preview and remove dormant foundation (PR #309 OPEN; FIVE WORKFLOWS PASSED)
 
 **Decision:** The engineering-file preview programme is discontinued. Do not proceed with Autodesk Platform Services (APS), another paid CAD conversion provider, or a browser-based DWG/DXF viewer under the current roadmap.
 
