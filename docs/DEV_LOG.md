@@ -1,3 +1,39 @@
+## 2026-12-16 — Cycle 3 Phase 1d: Pending-review gate for official grade finalization (RECONCILED; REVIEW)
+
+**PR:** #295 — pending-review gate for grade finalization (draft; stacked after PR #294).  
+**Branch:** `fix/cycle3-pending-review-before-grade-submit-20261215`.  
+**Initial base:** PR #294 branch at `2fb55cec283f19f595a04f19b40809e94f5736b1`, carrying PR #293, originally based on production `68e83f3`.  
+**Reconciliation target:** PR #294 branch now at `effed218c3554e81a0dc2e7fa1a3bd9b095d5838`, which contains PR #293 reconciled with production `main` at `da84eb25bd1880e1e7f868ec57ea0dd91aec28dc`.
+**Scope:** Teacher class-grade submission guard, legacy Class Activities quiz final-submit transaction, and grading regression coverage.
+
+### Audit finding
+- The teacher `submitGrades` path validated grade allocation, completed gradebook cells and the absence of open graded activities. It did not check whether submitted non-practice assignment work or written quiz responses were still awaiting review.
+- A teacher could close an assignment/quiz that already had student work and then submit the class grade record while `ActivitySubmission.gradedAt` or `QuizAttempt.gradedAt` remained null. The later teacher grading actions require the class grade record to remain `DRAFT`, so that pending work could become inaccessible for grading after submission.
+- The newer LMS quiz path already serializes final attempt submission with the `Subject` row lock. The legacy Class Activities `submit-quiz` path updated `QuizAttempt` and synchronized its automatic score outside that lock, leaving a race in which an already-loaded quiz could complete after official grade finalization.
+
+### Delivered in this branch
+- Under the existing `Subject` row lock, official grade submission now counts ungraded, non-offline Class Activities assignment submissions; submitted legacy quiz attempts with no `gradedAt`; and LMS quiz attempts in `NEEDS_MANUAL_GRADING`.
+- Any pending review blocks official grade submission with HTTP 409 and a count of outstanding submissions. The teacher can complete grading and retry.
+- Practice activities are excluded from this official grade gate; teacher-recorded offline assignment grades are excluded because the records are already graded.
+- The legacy student `submit-quiz` final write now uses a transaction with the same `Subject` lock as teacher close/finalization. It rechecks the quiz is still open/published/available and before deadline, the class is still in `DRAFT` for non-practice work, the student remains enrolled, and the attempt remains active and within its time limit.
+- Automatic attempt scoring and gradebook `Score` synchronization now complete inside that transaction. Written-response attempts remain pending manual grading and are therefore visible to the finalization guard.
+- Added regression coverage for all three pending-review sources and for the legacy quiz final-submit lock, activity/enrollment/attempt revalidation and in-transaction score update.
+
+### Compatibility and release boundaries
+- No changes to grade formulas, weighted category calculations, equivalent conversion, rubric scoring, official export formats, grade verification email logic, or notification rules.
+- No schema/migration, Neon branch/data, Google Drive scope/ACL, external provider, Vercel environment, or Production operation.
+- The previous submission-close-race fix remains in PR #294 and the scheduled-availability gate remains in PR #293. PR #295 is stacked after them; merge/rebase order is #293 → #294 → #295.
+- Teacher/student account-level acceptance remains deferred until classes resume after 3 January 2027.
+
+### Verification status
+- The first CI attempt caught TypeScript errors in the new legacy quiz transaction: the preflight activity projection did not select `subjectId`, and the union's failure message was inferred as optional. The transaction now uses the already validated `target.subjectId` and safe error-message/status fallbacks.
+- All four applicable GitHub Actions passed on corrected source/test head `dbee1f3868ab4eac1b252aae5bfd1a28ccc97e49`: [Learning Workspace regression](https://github.com/engrken/mysaga/actions/runs/49584110291), [Google Chat integration validation](https://github.com/engrken/mysaga/actions/runs/49584110533), [Dependency security](https://github.com/engrken/mysaga/actions/runs/49584110385), and [Secret scan](https://github.com/engrken/mysaga/actions/runs/49584110288).
+- Learning Workspace validation passed Prisma validation, LMS/Class Workspace regression, TypeScript, lint and Next.js production compilation. Google Chat validation passed schema baseline, Google Chat/Drive OAuth contract checks, TypeScript and the full application test/build suite.
+- No local test/build execution is claimed. The source/test validation above predates the reconciled merge commit; verify the new final PR head before merge.
+- No Vercel Preview or Production deployment is expected under the repository's main-only deployment policy.
+
+---
+
 ## 2026-12-16 — Cycle 3 Phase 1c: Assignment submission close-race protection (RECONCILED; REVIEW)
 
 **PR:** #294 — assignment submission close-race protection (draft; stacked on PR #293).  

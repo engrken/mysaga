@@ -241,13 +241,68 @@ export async function PATCH(request: Request, context: Context) {
     const now = new Date();
     const submitted = await prisma.$transaction(async tx => {
       await tx.$queryRaw`SELECT id FROM "Subject" WHERE id = ${subjectId} FOR UPDATE`;
-      if (await tx.classActivity.count({ where: { subjectId, practice: false, status: "OPEN" } })) return false;
-      const result = await tx.subject.updateMany({ where: { id: subjectId, gradeStatus: subject.gradeStatus }, data: { gradeStatus: "SUBMITTED", submittedAt: now, verifiedAt: null } });
-      if (!result.count) return false;
-      await tx.auditEvent.create({ data: { actorId: teacher.id, action: "submitted class grade record; student visibility unchanged", entity: "subject", entityId: subjectId } });
-      return true;
+      const openActivities = await tx.classActivity.count({
+        where: { subjectId, practice: false, status: "OPEN" }
+      });
+      if (openActivities) return { ok: false as const, reason: "open-activities" as const };
+
+      // Do not finalize the official class record while any graded assignment
+      // or quiz still has submitted work waiting for teacher review.
+      const [pendingAssignments, pendingLegacyQuizAttempts, pendingLmsQuizAttempts] = await Promise.all([
+        tx.activitySubmission.count({
+          where: {
+            gradedAt: null,
+            offline: false,
+            activity: { subjectId, kind: "ASSIGNMENT", practice: false }
+          }
+        }),
+        tx.quizAttempt.count({
+          where: {
+            submittedAt: { not: null },
+            gradedAt: null,
+            activity: { subjectId, kind: "QUIZ", practice: false }
+          }
+        }),
+        tx.lmsQuizAttempt.count({
+          where: {
+            status: "NEEDS_MANUAL_GRADING",
+            quiz: { activity: { practice: false, module: { classId: subjectId } } }
+          }
+        })
+      ]);
+      const pendingReviewCount = pendingAssignments + pendingLegacyQuizAttempts + pendingLmsQuizAttempts;
+      if (pendingReviewCount) {
+        return { ok: false as const, reason: "pending-review" as const, pendingReviewCount };
+      }
+
+      const result = await tx.subject.updateMany({
+        where: { id: subjectId, gradeStatus: subject.gradeStatus },
+        data: { gradeStatus: "SUBMITTED", submittedAt: now, verifiedAt: null }
+      });
+      if (!result.count) return { ok: false as const, reason: "stale" as const };
+      await tx.auditEvent.create({
+        data: {
+          actorId: teacher.id,
+          action: "submitted class grade record; student visibility unchanged",
+          entity: "subject",
+          entityId: subjectId
+        }
+      });
+      return { ok: true as const };
     });
-    if (!submitted) return NextResponse.json({ error: "Close all graded activities and refresh the class record before submitting grades." }, { status: 409 });
+    if (!submitted.ok) {
+      if (submitted.reason === "pending-review") {
+        const countLabel = submitted.pendingReviewCount === 1 ? "submission is" : "submissions are";
+        return NextResponse.json({
+          error: `${submitted.pendingReviewCount} non-practice assignment or quiz ${countLabel} awaiting teacher review. Complete grading before submitting the class grade record.`,
+          pendingReviewCount: submitted.pendingReviewCount
+        }, { status: 409 });
+      }
+      if (submitted.reason === "open-activities") {
+        return NextResponse.json({ error: "Close all graded activities and refresh the class record before submitting grades." }, { status: 409 });
+      }
+      return NextResponse.json({ error: "The class grade record changed while you were submitting. Refresh and review it again." }, { status: 409 });
+    }
     return NextResponse.json({ ok: true, gradeStatus: "SUBMITTED", submittedAt: now, verifiedAt: null });
   }
   if ("verifyGrades" in input) {
