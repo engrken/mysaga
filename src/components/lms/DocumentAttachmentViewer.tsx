@@ -27,6 +27,15 @@ function inlineUrl(value: string) {
   return value + (value.includes("?") ? "&" : "?") + "inline=1";
 }
 
+function isGoogleDriveHost(value: string) {
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && (url.hostname === "drive.google.com" || url.hostname === "docs.google.com");
+  } catch {
+    return false;
+  }
+}
+
 export function DocumentAttachmentViewer({ file, compact = false }: {
   file: LessonAttachment;
   compact?: boolean;
@@ -40,7 +49,8 @@ export function DocumentAttachmentViewer({ file, compact = false }: {
   const internalPreviewUrl = inlineUrl(file.url);
   const safeUrl = isInternalAttachmentUrl(file.url) ? file.url : safeExternalAttachmentUrl(file.url);
   const drivePreview = getGoogleDrivePreviewUrl(file.url);
-  const pdfSource = isPdf ? (drivePreview || internalPreviewUrl || safeUrl) : "";
+  const isDriveHostLink = !internalPreviewUrl && isGoogleDriveHost(file.url);
+  const pdfSource = isPdf ? (drivePreview || internalPreviewUrl || (isDriveHostLink ? "" : safeUrl)) : "";
   const canPreview = Boolean(file.url && ((isPdf && pdfSource) || (isDocx && (internalPreviewUrl || drivePreview))));
   const useDrivePreview = Boolean(drivePreview && !internalPreviewUrl);
 
