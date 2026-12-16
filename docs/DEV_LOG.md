@@ -1,3 +1,41 @@
+## 2026-12-16 — Cycle 2 Phase 1 validation and handoff refresh (POST-WORK; DOCS ONLY)
+
+**PR:** [#291 — Activity badge authorization and refresh overhead](https://github.com/engrken/mysaga/pull/291) — draft, open, unmerged.
+**Source-code head audited:** `73d3505c2b88fa3ea58c279881d957be6f9ccca4`.
+**Branch:** `performance/cycle2-activity-badges-post-release-20261215`.
+**Production baseline:** `68e83f3ceacdf097458f2175a289c406ee1595d1`; deployed version `0.55.0-beta.1`, footer build `68e83f3`.
+
+### Final CI verification on source-code head `73d3505`
+
+All five GitHub Actions workflows completed successfully:
+- Learning workspace regression — [run 49562918907](https://github.com/engrken/mysaga/actions/runs/49562918907): Prisma validation, LMS/workspace tests, release manifest tests, TypeScript, changed-page lint and Next.js production compilation all passed.
+- Google Chat integration validation — [run 49562918928](https://github.com/engrken/mysaga/actions/runs/49562918928): schema checks, Chat/Drive OAuth contract tests, TypeScript and full application build/test suite all passed.
+- SAGA class messenger validation — [run 49562919058](https://github.com/engrken/mysaga/actions/runs/49562919058): regression tests, Prisma validation, type-check and affected-file lint all passed.
+- Dependency security — [run 49562918844](https://github.com/engrken/mysaga/actions/runs/49562918844): passed.
+- Secret scan — [run 49562918857](https://github.com/engrken/mysaga/actions/runs/49562918857): passed.
+
+### Local validation limitation
+
+A clean local Node 24 checkout and local `npm run type-check`, `npm run lint` and `npm run build` were not performed. The available execution container has Node `22.16.0` only, and outbound GitHub access is unavailable. The successful GitHub Actions results are CI evidence, not local execution. Do not report local validation as passed.
+
+### Exact changes in this continuation
+
+- No application source, test, dependency, schema or migration files changed.
+- Updated this handoff log with the exact CI evidence and the remaining release gate.
+- No package/lockfile/release-manifest version change; no footer version/build change.
+- No Neon query, branch, migration, seed, extension, database write or environment-variable change.
+- No Vercel Preview or Production deployment; no Google OAuth or Drive ACL action.
+
+### Next-agent handoff
+
+1. Obtain a clean Node 24 checkout of this exact review branch and run `npm ci`, `npm run type-check`, `npm run lint` and `npm run build`; keep database/test connections isolated from Neon.
+2. Review the final PR diff. Keep PR #291 draft/unmerged until local validation and owner review are complete.
+3. Do not increment the release version or change the footer build until a production release is explicitly approved. Use the actual production commit SHA for the footer build identity.
+4. After a separately approved main-only deployment, collect a sufficient sample of the redacted `[saga:performance] activity-badges` events and report event count plus median/P95 `durationMs`, `sessionMs`, `enrollmentQueryMs` and `badgeQueryMs`. Phase 2 remains incomplete until real traffic is measured.
+5. Do not add indexes, caching, schema changes or install `pg_stat_statements` without production evidence and separate approval.
+
+---
+
 ## 2026-12-15 — Production release: Student Google identity linking and reminder (POST-WORK)
 
 **PR:** [#289 — Student Google identity self-link and reminder](https://github.com/engrken/mysaga/pull/289) — merged.
