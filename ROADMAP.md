@@ -224,10 +224,15 @@ Make Google the preferred identity and onboarding path for students joining clas
 - A confirmed amendment returns the class status to `SUBMITTED`, refreshes `submittedAt`, and clears `verifiedAt`. The class is therefore no longer marked final until the teacher completes the revised official Registrar submission and confirms **Verified to Registrar** again.
 - Preserve student visibility (`isPublished`) independently; do not hide grades or change visibility as a side effect of amendment. Existing email-notification preferences remain tied to the later verification action; do not send notices during the correction save.
 - No new schema or migration is required for this focused grade-correction path. The previous and new grade values, reason, actor and timestamp are retained in the existing history model.
+- Enforce the class grade state as a server-side write boundary: ordinary scorebook edits/imports, class remarks, assessment items, grading categories/weights/equivalents, class details, roster changes, and attendance creation/marks are allowed only while the record is `DRAFT`. A `SUBMITTED` or `VERIFIED` record is read-only except for the explicit audited final-grade correction and the separate student-visibility control. Display-only grade-sheet components do not alter academic results.
+- A shared tenant-scoped `lockDraftSubject` helper locks the `Subject` row and re-reads its live state inside mutation transactions. Bulk score and attendance writes use the same row-lock/recheck sequence. Submit, Recall, correction and Registrar verification serialize against these edits; correction and verification compare the submitted revision token.
+- Recall is the supported route back to normal editing: it locks the current class state, returns it to `DRAFT`, hides grades from students, and clears submission/verification timestamps. Teachers may then amend scores and setup and submit a new grade sheet.
+- Update the teacher workspace to disable the scorebook, grading setup, roster, attendance and class-details controls for non-DRAFT records, including dialogs that were already open. Keep **Change / history** available for submitted/verified records with a clear Registrar-resubmission confirmation.
 
 **Work**
 - Run a teacher-to-student acceptance journey: create class → register/import roster → verify students → publish learning material → issue assignment/quiz → receive submission → grade with rubric → verify/finalize grade → export/notify.
 - Verify post-submission grade amendments: authorized teachers can correct final grades in submitted/verified records, confirm Registrar resubmission, retain correction history, and restore the pending Registrar-confirmation state.
+- Verify the grade state machine end to end: ordinary scorebook/setup/roster/attendance edits are possible in Draft, rejected after Submit/Verify, and available again only after Recall; confirm student visibility remains independent except that Recall hides the record.
 - Regression-test grade calculations: nested weight percentages, rounding, incomplete/dropped/no-performance states, draft/final masking, and Generic/ISO/OOXML exports.
 - Verify class and assessment analytics against raw records. Chart totals must reconcile with class rosters, attendance and assessment records; show empty states and filters correctly.
 - Polish student mobile navigation around LMS, grades, pending work, notifications and class communications. Prioritize quick access and resilient PDF viewing on common mobile browsers.
@@ -327,6 +332,8 @@ Make Google the preferred identity and onboarding path for students joining clas
 - Acceptance tests pass with teacher and student test accounts in separate school tenants.
 - Grade-correction confirmation is tested for both `SUBMITTED` and `VERIFIED` records; cancel causes no write, confirm records the prior/new values and moves the record back to `SUBMITTED` with `verifiedAt` cleared.
 - Existing teacher/tenant authorization, student visibility, grade calculations, history retrieval and optional verification-email behavior remain intact.
+- Every normal grade-affecting mutation path and its corresponding open UI form is Draft-only; its final transaction locks and rechecks the tenant-owned class status before writing. Bulk score and attendance writes must serialize with Submit/Recall/Verify.
+- Recall remains the explicit transition back to editable Draft and hides the class results; student visibility changes outside Recall remain a separate control.
 - Export regression tests are unchanged or intentionally updated with approval.
 - Mobile acceptance is complete for core tasks, not merely screenshots of the dashboard.
 
