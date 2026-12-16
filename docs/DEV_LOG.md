@@ -1,28 +1,38 @@
-## 2026-12-16 — Cycle 5 Phase B — fixed-precision tenant billing implementation prepared (PR #312 PENDING)
+## 2026-12-16 — Cycle 5 Phase B — Decimal tenant billing deployed; Production migration applied
 
-**Tracking:** Issue [#310](https://github.com/engrken/mysaga/issues/310); implementation branch `feat/tenant-billing-decimal-maintenance-20261216`; stacked after audit PR #311 and cleanup PR #309.  
-**Base:** Audit branch `docs/cycle5-revenue-onboarding-audit-20261216`, based on Production baseline `cc70b385c534ad9322b1887534f0fd543566a0eb`.
+**Tracking:** [Issue #310](https://github.com/engrken/mysaga/issues/310); [consolidated PR #312](https://github.com/engrken/mysaga/pull/312) merged to `main`.  
+**Production commit:** `8f9a1d36fca5e92406067434774d205b900b4ddb`.  
+**Vercel:** project `faculty-grade-portal`; Production deployment `dpl_9J9qS3mrDnn2wtcMA3CaoptEFc5s` is `READY`, aliases include `my.sagaportal.online`. Package version `0.57.0-beta.1`.  
+**Neon:** project `mysaga-db` (`dawn-art-13305174`), default Production branch `main` (`br-withered-sky-b324zlc3`), database `neondb`.
 
-### Approved decisions and scope
-- Owner approved the controlled Decimal migration approach and current PHP amount policy: positive amount, at most two decimal places, maximum ₱10,000,000.00 per record.
-- Replaced `Float` with Prisma `Decimal @db.Decimal(12,2)` in both `TenantPayment` and `TenantInvoice`.
-- Added a guarded Prisma migration that checks amount range/precision, rejects non-finite and invalid values, stops on duplicate or blank payment references, converts both columns to `NUMERIC(12,2)`, adds amount range checks and creates a school-scoped unique reference index. It intentionally fails instead of silently rounding an unexpected amount.
-- Added `src/lib/money.ts` for strict string parsing, exact BigInt-cent aggregation and stable PHP formatting.
-- Changed tenant payment and invoice UI/API paths to preserve decimal strings; Prisma Decimal objects are serialized explicitly as two-decimal strings. CSV and billing email output are formatted to two decimal places. Invoice settlement continues creating its ledger entry atomically from the invoice Decimal.
-- Added a tenant billing maintenance flag. It returns 503 on tenant billing directory/plan reads and plan/payment writes, invoice GET/POST/PATCH, and payment CSV export; billing reminders skip processing while the flag is active. School workspace setup and academic workflows do not consume the flag.
-- Added regression tests for boundaries, exact-cent addition, formatting, string-only API contracts, schema/migration guards, uniqueness and maintenance-route coverage. Added a PostgreSQL 16 isolated-schema test (`scripts/validate-tenant-billing-migration.mjs`) that executes the actual SQL migration and verifies successful type conversion, constraint/index behavior and atomic rollback for sub-cent/duplicate/blank-reference data. The `test:tenant-migration` command is wired into the Google Chat integration CI workflow, which provisions PostgreSQL 16. Added unit tests to the tenant check and the new money helpers/API routes to lint. The touched TenantManagement component remains covered by TypeScript and the app build; whole-file lint is excluded because the pre-existing component contains unrelated effect-state and API-anchor lint violations.
-- Updated `docs/cycle5-revenue-onboarding-audit.md` and `ROADMAP.md` to reflect the approved implementation and still-pending cutover.
+### Consolidated release
+- PR #312 consolidated the cancelled Autodesk CAD preview cleanup, the Cycle 5 audit, and fixed-precision tenant billing in one main release. PRs #309 and #311 were closed as superseded without separate merges/deployments.
+- Existing private PDF/DOCX previews, authentication and native attachment open/download behavior were retained. The Autodesk metadata-only foundation and its resolver/test were removed. No Autodesk account, credentials, conversion, derivative, or paid API request was created.
+- v0.57.0-beta.1 release metadata is in `package.json`, `package-lock.json`, and `src/data/releases.json`; the footer continues to derive the deployment build identifier from Vercel at runtime.
+- CI passed on implementation/test head `0c550212f0d4b2fdc1f99a5c4b21214333fb4a03`: Learning Workspace (`49794070207`), Google Chat integration (`49794070091`), SAGA class messenger (`49794069979`), dependency security (`49794070038`), and secret scan (`49794070069`). The Google Chat run included the PostgreSQL 16 integration test which executes the actual migration against disposable schemas.
+- No Vercel Preview deployment was created. The Production deployment built Prisma Client 7.10.1, passed ESLint, TypeScript and Next.js production compilation, and reached `READY`.
 
-### Validation and release boundary
-- This is an implementation candidate only. GitHub PR and exact-head CI verification are pending.
-- No local workstation build is claimed; the user does not currently have a local development workstation.
-- No Neon SQL write, DDL, migration, branch creation or Production data mutation was performed. The previous Production audit remains a read-only historical snapshot and must be repeated after maintenance is live, immediately before migration.
-- Release metadata/package version is prepared as `v0.57.0-beta.1` in this PR and will be displayed by the existing footer with the deployed Vercel commit ID; it is not live until Production deployment. No Production `TENANT_BILLING_MAINTENANCE` environment variable was changed. No Vercel Preview or Production deployment was created.
-- The migration is not applied. Production remains on the old Float / `DOUBLE PRECISION` contract until a separately verified controlled cutover.
-- No payment provider, hosted checkout, automatic charge, refund flow, plan-price/entitlement change, partial-payment/installment support or direct invoice foreign key was added.
+### Fixed-precision contract
+- Tenant payments and invoices now use Prisma `Decimal @db.Decimal(12,2)` / PostgreSQL `NUMERIC(12,2)`.
+- Existing PHP-only manual billing is preserved. Amounts must be positive, supplied as decimal strings, at most two decimal places, and no more than ₱10,000,000.00 per record.
+- Payment/invoice values remain strings across UI/API boundaries; the server constructs Prisma Decimal values; dashboard lifetime receipts use exact integer cents; JSON/CSV and invoice/reminder email outputs format two decimals.
+- Invoice settlement remains an atomic one-time PAID/VOID transition. No partial-payment/installment model, payment provider, hosted checkout, auto-charge, refund process, subscription price change or entitlement-limit change was introduced.
+- The migration adds amount range checks and school-scoped uniqueness for non-NULL payment references. Multiple NULL references remain allowed. The optional direct invoice foreign key remains deferred.
 
-### Handoff
-Review PR #312 and its exact CI head. The production sequence remains maintenance-gated and ordered: enable/deploy the maintenance release; verify billing is blocked and academic paths work; rerun aggregate preconditions; apply migration; verify schema and financial totals; deploy/verify Decimal application; only then disable the flag and redeploy. Do not apply the migration before the maintenance gate is live.
+### Production cutover and database verification
+- Before the first deployment, Production-only Vercel variable `TENANT_BILLING_MAINTENANCE=true` was created and read back. It was present during the READY deployment, so the billing gate is enabled while the database is changed.
+- After the deployment became READY, the aggregate-only pre-migration audit was repeated against Production `main` immediately before DDL. `TenantPayment` and `TenantInvoice` both still had zero rows; no invalid/sub-cent/out-of-cap amounts, blank/duplicate references, or invoice/ledger mismatches were found.
+- Applied `20261216120000_tenant_billing_decimal_precision` in one transaction with a 5-second lock timeout. Its guard checks the current data again, aborts on unexpected amount/reference values, converts the two fields to `NUMERIC(12,2)`, adds range constraints and creates `TenantPayment_schoolId_reference_key`.
+- Prisma migration history now records checksum `0bee7e16156882f085b66c3a13f67844e857f1a425e8ee05e397785e71882841`, `applied_steps_count=7`, with `finished_at=2026-12-16T13:23:42.112Z`.
+- Post-migration schema inspection confirmed both amount columns have `data_type=numeric`, `numeric_precision=12`, `numeric_scale=2`; both range checks and the unique reference index are present.
+- Post-migration aggregate verification returned payment rows 0, invoice rows 0, totals ₱0.00, invalid amounts 0 and duplicate reference groups 0. No financial rows were inserted, updated, deleted or backfilled.
+
+### Current release boundary / next action
+- Production billing maintenance remains `true` at this log entry. The current Production deployment is READY and the schema migration is applied; do not run the migration again.
+- The remaining controlled step is to update the Production-only variable to `TENANT_BILLING_MAINTENANCE=false` and make the second main-only Production deployment. Verify that deployment reaches READY and read back the variable. Do not create a Preview deployment.
+- After re-enable, perform a bounded authorized manual invoice/payment smoke test and monitor the first real record. No financial fixture or test row was inserted into Production as part of this cutover.
+- No Neon branch was created, no backup branch was changed, and no unrelated database schema or data was modified.
+- Teacher/student live-account acceptance remains a post-roadmap closeout, as previously directed.
 
 ---
 
