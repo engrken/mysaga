@@ -4,7 +4,7 @@
 **Planning horizon:** Next 90 days, followed by gated strategic work  
 **Repository:** `engrken/mysaga` (`main`)  
 **Production:** https://my.sagaportal.online  
-**Status:** Reconciled against production `main` after PR #301 merged and deployed on 16 December 2026; Cycle 3 implementation is released, while production acceptance and the gated legacy Drive pilot remain outstanding.
+**Status:** Reconciled against production `main` after PR #303 merged and deployed on 16 December 2026; production is `0.56.0-beta.1` (build `f651526`). Cycle 3 implementation is released, while authenticated attachment acceptance and the gated legacy Drive pilot remain outstanding.
 
 ---
 
@@ -40,8 +40,8 @@ The codebase already contains a substantial academic portal. The roadmap should 
 
 ### 2.2 Verified stack and production release state (16 December 2026)
 
-- Runtime baseline: Next.js 16.4.6, React 19.3, Node.js 24.x, Prisma 7.10.1 and PostgreSQL on Neon. The current deployed package version is `0.55.0-beta.1`; the next public feature release is being prepared separately.
-- Production is deployed from `main` at merge commit `1ff7e0709a617d2ff3964ce51450d471b2a73c5d` (PR #301). Vercel deployment `dpl_3oKgpFMVxuFGmNkafcB7rHtFCF7B` is `READY`; the production aliases are `my.sagaportal.online`, `sagaportal.online`, and `mysaga.vercel.app`; the deployed footer build identifier is `1ff7e07`. The preceding production deployment is PR #291 at `da84eb25` (`dpl_J8f64155fCrJALBn3naBWfJ8bNAH`).
+- Runtime baseline: Next.js 16.4.6, React 19.3, Node.js 24.x, Prisma 7.10.1 and PostgreSQL on Neon. The current deployed package version is `0.56.0-beta.1`.
+- Production is deployed from `main` at merge commit `f651526c5837a85e3390a9b8644f0977bc16a383` (PR #303). Vercel deployment `dpl_qqESnrbm3Adjr7oroEUm5Rgohxtp` is `READY`; the production aliases are `my.sagaportal.online`, `sagaportal.online`, and `mysaga.vercel.app`; the deployed footer build identifier is `f651526`. The preceding production deployment is PR #301 at `1ff7e07` (`dpl_3oKgpFMVxuFGmNkafcB7rHtFCF7B`).
 - Vercel project: `faculty-grade-portal`, Hobby plan. `vercel.json` explicitly disables Git deployments for every branch except `main`; routine feature/documentation branches must not create Preview deployments.
 - The restricted-Drive-access Prisma migration `20261215000000_private_google_drive_access` was applied to production Neon `main` and recorded in `_prisma_migrations` on 15 December 2026. The development log records checksum `2b4d3349b480ac4db7d49dd5ea20be5ee301b6ed463edb5e6e606eb6b5ddf282` and 22 applied statements.
 - The Neon branch inventory was rechecked read-only on 15 December 2026 and contains exactly two branches: production `main` (`br-withered-sky-b324zlc3`) and the existing `pre-parent-budget-rollout-backup-2026-12-04` (`br-bold-wildflower-b3v8kwk8`). Retain the backup until its purpose and rollback requirement are verified; do not delete it without an explicit cleanup decision.
@@ -91,8 +91,8 @@ Estimates below are relative development cycles, not fixed calendar promises. A 
 **Status:** Production baseline and core release implementation established. The owner-controlled teacher/student smoke checklist remains an operational acceptance gate, not a new P0 development cycle.
 
 **Current evidence (16 December 2026)**
-- Production `main` is at `1ff7e0709a617d2ff3964ce51450d471b2a73c5d` (PR #301), deployed as `dpl_3oKgpFMVxuFGmNkafcB7rHtFCF7B`, status `READY`.
-- Production package version is `0.55.0-beta.1`; deployed footer build identifier is `1ff7e07`. The previous PR #291 production deployment `dpl_J8f64155fCrJALBn3naBWfJ8bNAH` remains in deployment history.
+- Production `main` is at `f651526c5837a85e3390a9b8644f0977bc16a383` (PR #303), deployed as `dpl_qqESnrbm3Adjr7oroEUm5Rgohxtp`, status `READY`.
+- Production package version is `0.56.0-beta.1`; deployed footer build identifier is `f651526`. The previous PR #301 production deployment `dpl_3oKgpFMVxuFGmNkafcB7rHtFCF7B` remains in deployment history.
 - PR #267 (Tiptap dependency alignment) is closed without merging and is not an outstanding blocker.
 - PR #224 (Live Quiz) and PR #160 (Cognix reporting) remain open drafts and are excluded from the routine release path.
 - Keep the main-only deployment policy and batch future production changes. Do not create Preview deployments for routine verification.
@@ -247,7 +247,7 @@ The production inspection was limited to aggregate row counts, table/index defin
 **Priority:** P1  
 **Target effort:** 2 cycles
 
-**Release checkpoint (16 December 2026):** PR #301 was merged into `main` as `1ff7e0709a617d2ff3964ce51450d471b2a73c5d` and is deployed to Vercel Production (`dpl_3oKgpFMVxuFGmNkafcB7rHtFCF7B`, `READY`). PRs #293–#299 were closed as stacked child PRs after their changes were consolidated into #301; they are not outstanding implementation work. The release includes scheduled-material availability enforcement, assignment close-race protection, pending-review grade-finalization gates, configurable Registrar verification notices, quiz/class analytics corrections, teacher review badges and post-submission grade correction/resubmission. Automated five-workflow validation passed on integrated source/test head `8f6d54b`; separate account-level acceptance and the core mobile/desktop journey remain operational follow-ups. Do not describe the previous draft PR states below as current status.
+**Release checkpoint (16 December 2026):** PR #301 was merged into `main` as `1ff7e0709a617d2ff3964ce51450d471b2a73c5d` and deployed to Vercel Production (`dpl_3oKgpFMVxuFGmNkafcB7rHtFCF7B`, `READY`). The subsequent PR #303 added the public release-history/footer teaser and is live at `f651526c5837a85e3390a9b8644f0977bc16a383` (`dpl_qqESnrbm3Adjr7oroEUm5Rgohxtp`, `READY`), version `0.56.0-beta.1`. PRs #293–#299 were closed as stacked child PRs after their changes were consolidated into #301; they are not outstanding implementation work. The release includes scheduled-material availability enforcement, assignment close-race protection, pending-review grade-finalization gates, configurable Registrar verification notices, quiz/class analytics corrections, teacher review badges and post-submission grade correction/resubmission. Automated five-workflow validation passed on integrated source/test head `8f6d54b`; separate account-level acceptance and the core mobile/desktop journey remain operational follow-ups. Do not describe the previous draft PR states below as current status.
 
 **Work**
 - Run a teacher-to-student acceptance journey: create class → register/import roster → verify students → publish learning material → issue assignment/quiz → receive submission → grade with rubric → verify/finalize grade → export/notify.
@@ -549,13 +549,13 @@ Track a small set of measurable signals rather than adding a large analytics sub
 
 ## 9. Roadmap decision summary
 
-**Production baseline (16 December 2026):** SAGA production is deployed from `main` at `1ff7e0709a617d2ff3964ce51450d471b2a73c5d`, Vercel deployment `dpl_3oKgpFMVxuFGmNkafcB7rHtFCF7B` is `READY`, package version is `0.55.0-beta.1`, and footer build is `1ff7e07`. PR #301 consolidated and released the Cycle 3 stack. The application's next public feature version is being prepared on a non-main branch; it is not deployed yet.
+**Production baseline (16 December 2026):** SAGA production is deployed from `main` at `f651526c5837a85e3390a9b8644f0977bc16a383`, Vercel deployment `dpl_qqESnrbm3Adjr7oroEUm5Rgohxtp` is `READY`, package version is `0.56.0-beta.1`, and footer build is `f651526`. PR #301 released the Cycle 3 academic workflow stack; PR #303 released the public footer/release-history update. No engineering-viewer integration or provider credentials have been provisioned.
 
 **P0 implementation position:** The restricted Drive-upload foundation, FCU legacy-readiness/audit foundation, student identity self-link, and core Cycle 3 grade/LMS safeguards are implemented and deployed. P0 is substantially complete as an implementation programme, but two operational safety gates remain: (1) verify intended student replacement access on the bounded FCU legacy-file pilot before any public-permission revocation, and (2) complete the teacher/student attachment-to-submission acceptance journey when school accounts are available. Preserve existing public/inherited permissions until access testing and a separate revocation approval. The previous six-file/two-folder browser audit is the baseline; do not repeat it unchanged.
 
 **Cycle 2 position:** PR #291 is merged and deployed. A small 50-minute telemetry sample recorded 13 successful teacher events, with median total duration 3.48 s and median badge-query duration 1.56 s. No student events were observed. This does not establish representative performance or justify database changes. Re-measure across multiple active days and both roles when classroom use resumes; do not install `pg_stat_statements` or pay for Observability Plus without a separate approval.
 
-**Cycle 3 position:** PR #301 is merged and deployed. Its grade correction, Registrar resubmission, review-gating, notice preference, analytics, scheduled material and badge improvements are part of the production baseline. Remaining teacher/student account and mobile acceptance is operational validation, not a reason to reopen the already-merged child PRs.
+**Cycle 3 position:** PR #301 and the user-facing release update PR #303 are merged and deployed. Grade correction/Registrar resubmission, review-gating, notice preference, analytics, scheduled-material safeguards, badge improvements and footer release notes are live. The rebased external-attachment clarity follow-up is now being implemented on current production main; actual provider-side access and authenticated teacher/student journeys remain separate acceptance gates.
 
 **Next feature direction:** Keep the engineering viewer (Cycle 4) as the next planned P1 product programme after the attachment-access/acceptance gates are satisfied. Start with a bounded DWG/DXF proof of concept using private file access, asynchronous conversion and cached derivatives; do not provision Autodesk credentials or incur conversion costs before its design and budget are approved. Revenue foundations (Cycle 5) follow; Live Quiz remains disabled until Cycle 6 gates pass.
 
