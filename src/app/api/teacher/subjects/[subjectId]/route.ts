@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import type { Prisma } from "@/generated/prisma/client";
 import { calculateCategoryPercent, calculateFinal, calculateGradeBreakdown, equivalentFromBands, LECTURE_LAB_GRADING_TEMPLATE, LECTURE_ONLY_GRADING_TEMPLATE, LABORATORY_ONLY_GRADING_TEMPLATE, scaleGradingTemplateWeights, expectedChildAllocation, remainingChildAllocation, firstOverallocatedCategoryGroup, CLASS_REMARK_OPTIONS, normalizeRemark, isClassRemark } from "@/lib/grades";
 import { scheduleWeekdays, weekdayFromDate } from "@/lib/schedule-days";
 import { emailVerifiedGradeNotifications } from "@/lib/grade-verification-email";
@@ -12,6 +13,15 @@ import { reconcileGoogleDrivePermissionEntitlements } from "@/lib/google-drive-p
 import { syncStudentClassMaterialDrivePermissions } from "@/lib/google-drive-permissions";
 
 type Context = { params: Promise<{ subjectId: string }> };
+
+async function lockDraftSubject(tx: Prisma.TransactionClient, subjectId: string, teacherId: string, schoolId: string): Promise<boolean> {
+  await tx.$queryRaw`SELECT id FROM "Subject" WHERE id = ${subjectId} AND "teacherId" = ${teacherId} AND "schoolId" = ${schoolId} FOR UPDATE`;
+  const current = await tx.subject.findFirst({
+    where: { id: subjectId, teacherId, schoolId },
+    select: { gradeStatus: true }
+  });
+  return current?.gradeStatus === "DRAFT";
+}
 async function ownedSubject(subjectId: string, teacherId: string, schoolId: string) {
   return prisma.subject.findFirst({ where: { id: subjectId, teacherId, schoolId }, include: { categories: { orderBy: { sortOrder: "asc" } }, gradeBands: { orderBy: { sortOrder: "asc" } }, assessments: { orderBy: [{ categoryId: "asc" }, { sortOrder: "asc" }, { createdAt: "asc" }], include: {
       activity: { select: { kind: true, topic: true, status: true, dueAt: true } },
