@@ -1,3 +1,68 @@
+## 2026-12-16 — Roadmap request: amend submitted class records and resubmit to registrar (DOCS ONLY)
+
+**Request:** Keep teacher editing available after a class record/grade has been submitted to the registrar. When a submitted grade is changed and saved, prompt the teacher to resubmit the updated record.
+
+**Planning placement:** Cycle 3 — Complete and polish the core teaching workflow.
+
+**Recorded behavior and acceptance requirements**
+- Submission to the registrar must not permanently lock an otherwise authorized teacher out of editing the class record.
+- Saving a change to a submitted record prompts the teacher to confirm resubmission.
+- Confirm creates a new registrar-facing submission revision. Cancel leaves the previously submitted revision unchanged; the registrar's copy must not be silently overwritten.
+- Retain an auditable history of the prior and new submitted revisions, including the teacher, timestamp and changed grade values.
+- Preserve school/tenant, teacher, class, academic-period and grade-validation rules; make resubmission safe against duplicate clicks/retries.
+- Inspect the existing grade submission/history implementation before choosing persistence changes. Do not add a migration or new schema unless a demonstrated gap requires it.
+- Email notification behavior is not implied by this request; reuse existing notification settings and verify the current workflow before implementing.
+
+**Scope boundary:** This is a roadmap/documentation addition only. No application source, tests, dependencies, Prisma schema, migration, production database, Vercel deployment, OAuth scope or Google Drive permission was changed.
+
+**Next implementation handoff:** During Cycle 3, trace the current teacher gradebook save path, registrar submission state and revision/audit model first. Then implement the smallest compatible workflow and cover confirm, cancel, authorization, tenant isolation, grade validation, revision history and idempotent resubmission with regression tests.
+
+---
+
+## 2026-12-16 — Cycle 2 Phase 2: Post-release telemetry checkpoint (POST-WORK; READ ONLY)
+
+**PR:** [#291 — Activity badge authorization and refresh overhead](https://github.com/engrken/mysaga/pull/291) — merged.
+**Production main SHA:** `da84eb25bd1880e1e7f868ec57ea0dd91aec28dc`.
+**Vercel deployment:** `dpl_J8f64155fCrJALBn3naBWfJ8bNAH` — `READY`, target `production`.
+**Production domains:** `my.sagaportal.online`, `sagaportal.online`, `mysaga.vercel.app`.
+**Application version/build:** `0.55.0-beta.1` / `da84eb2`.
+
+### Production checks
+
+- Public homepage returned HTTP 200.
+- `/api/health` returned HTTP 200 with `database: ok`.
+- The deployed Next.js build included `/api/portal/activity-badges`.
+- Vercel runtime error aggregation returned no matching errors in the selected one-hour period. This is only a short post-release check.
+
+### Measurement results and limits
+
+- Queried production runtime logs for `activity-badges`, scoped to the new deployment and the available 55-minute window ending around 02:40:56 UTC on 16 December. No matching log records were returned.
+- The deployment reached READY around 02:39:44 UTC, so this search contained only about one minute of post-READY runtime. It is not a representative workload sample and does not establish zero endpoint requests.
+- Project-wide function runtime-log grouping by request path returned no groups during the same short window.
+- A read-only Vercel Observability query for `vercel.function_invocation.count` returned HTTP 402: Observability Plus is required for the team. No plan or billing change was made.
+- The documented CLI fallback was unavailable in the execution container: Vercel CLI was not installed and no local CLI credential variables were present. No new sandbox was provisioned.
+- No synthetic request was sent to the authenticated badge endpoint to manufacture a log sample. No student/teacher identity or academic data was accessed for these checks.
+
+### Delivered implementation now active in production
+
+The redacted `[saga:performance] activity-badges` event is now enabled by PR #291's production release. On actual endpoint invocation it records a random request ID, role category, outcome/status, total duration and relevant session/enrollment/badge-query durations. It omits user, school, class, academic-period, badge-count, submission, grade and OAuth details.
+
+### Explicit no-change boundary
+
+- No application source, test, dependency, schema or migration file changed in this checkpoint.
+- No Neon connection/query, database write, migration, seed, branch operation or `pg_stat_statements` installation.
+- No Vercel deployment, Preview deployment, plan change, billing change or environment-variable change.
+- No Google OAuth scope change or Drive permission grant/revocation.
+- This is a partial measurement checkpoint only; Cycle 2 Phase 2 remains open.
+
+### Next-agent handoff
+
+1. After representative student and teacher use resumes following the school break (expected after 3 January 2027), inspect the retained `activity-badges` runtime events across multiple active days.
+2. Confirm real `STUDENT` and `TEACHER` samples separately, then report sample counts and median/P95 for `durationMs`, `sessionMs`, `enrollmentQueryMs` and `badgeQueryMs`.
+3. Do not add indexes, caching, schema changes or install `pg_stat_statements` without measured evidence and explicit owner approval. Do not upgrade Vercel or enable paid Observability Plus without a separate decision.
+
+---
+
 ## 2026-12-16 — Cycle 2 Phase 1 validation and handoff refresh (POST-WORK; DOCS ONLY)
 
 **PR:** [#291 — Activity badge authorization and refresh overhead](https://github.com/engrken/mysaga/pull/291) — draft, open, unmerged.
