@@ -261,7 +261,7 @@ test("SAGA Support Center documents current onboarding and the student account l
   assert.ok(guides.includes('tab === "tenant-manager" && isTenantManager'));
   assert.ok(guides.includes('initialTab === "tenant-manager" && !isTenantManager'));
   assert.ok(docs.includes("export const tenantManagerManual"));
-  for (const phrase of ["single-use SCHOOL_ADMIN invitation", "₱10,000,000.00", "5,000 seats", "automatic charge", "does not allocate partial payments", "seven and one days before"]) {
+  for (const phrase of ["single-use SCHOOL_ADMIN invitation", "₱10,000,000.00", "5,000 seats", "charge the school automatically", "does not allocate partial payments", "seven and one days before"]) {
     assert.ok(docs.toLowerCase().includes(phrase.toLowerCase()), "Tenant manager guidance is missing: " + phrase);
   }
 
