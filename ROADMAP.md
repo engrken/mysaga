@@ -30,7 +30,7 @@ The codebase already contains a substantial academic portal. The roadmap should 
 | Area | Current baseline | Roadmap treatment |
 |---|---|---|
 | Tenant and identity | School-scoped teachers/students, role checks, school plans, tenant management, encrypted Google OAuth tokens | Harden permissions and operational controls; avoid reworking working authentication without evidence |
-| Gradebook | Weighted grading hierarchy, grade calculation, exports, grade verification workflow | Regression-test edge cases and preserve existing export formats |
+| Gradebook | Weighted grading hierarchy, grade calculation, exports, grade verification workflow, and post-submission amendments with registrar resubmission | Preserve grade validation and export formats; retain immutable submitted revisions and auditable resubmission history |
 | LMS | Learning Management activities, lessons, quizzes, assignments, resources, submissions, rubrics, student notes and responses | Reliability, access control, mobile QA and workflow polish |
 | Attendance and reporting | Attendance and teacher Learning & Grade Insights charts | Validate calculations, labels, date/term filters and accessibility |
 | Class communication | Google Chat integration and SAGA class messaging features | Keep access tenant-scoped; improve monitoring and mobile usability |
@@ -249,8 +249,19 @@ The production inspection was limited to aggregate row counts, table/index defin
 **Priority:** P1  
 **Target effort:** 2 cycles
 
+**Registrar-submission amendment requirement (requested 16 December 2026)**
+
+Teachers must remain able to correct a class record after it has been submitted to the registrar; submission must not become a permanent edit lock. When a teacher saves a change to a previously submitted grade/class record, show a clear confirmation prompt such as: **“This class record has already been submitted to the registrar. Resubmit the updated record?”**
+
+- Confirming must submit the updated record as a new revision/resubmission and make that latest submitted revision available to the registrar.
+- Cancelling the prompt must leave the previously submitted record unchanged; do not silently overwrite the registrar's submitted copy.
+- Preserve the previous submitted revision and an audit trail of the teacher, timestamp, affected grade values and revision/resubmission relationship. Reuse the existing workflow/history model where possible; do not add schema until the current implementation is inspected and a gap is demonstrated.
+- Apply the existing teacher, school/tenant, class, academic-period and grade-validation rules to both the edit and the resubmission. Prevent duplicate resubmissions on repeated clicks/retries.
+- Do not assume an email is sent. Respect the existing submission-notification settings and document any registrar notification behavior separately.
+
 **Work**
 - Run a teacher-to-student acceptance journey: create class → register/import roster → verify students → publish learning material → issue assignment/quiz → receive submission → grade with rubric → verify/finalize grade → export/notify.
+- Implement and acceptance-test post-submission class-record amendments: authorized teachers can edit a submitted grade, receive a resubmission confirmation prompt, and submit a new revision to the registrar without overwriting the prior submitted revision.
 - Regression-test grade calculations: nested weight percentages, rounding, incomplete/dropped/no-performance states, draft/final masking, and Generic/ISO/OOXML exports.
 - Verify class and assessment analytics against raw records. Chart totals must reconcile with class rosters, attendance and assessment records; show empty states and filters correctly.
 - Polish student mobile navigation around LMS, grades, pending work, notifications and class communications. Prioritize quick access and resilient PDF viewing on common mobile browsers.
@@ -261,6 +272,8 @@ The production inspection was limited to aggregate row counts, table/index defin
 
 **Exit criteria**
 - Acceptance tests pass with teacher and student test accounts in separate school tenants.
+- A submitted class record can be amended by its authorized teacher; confirming creates a new registrar-facing revision, cancelling preserves the prior submitted revision, and the change history is auditable.
+- Unauthorized teachers and users from other schools/classes/academic periods cannot edit or resubmit the record; repeated submission attempts do not create duplicates.
 - Export regression tests are unchanged or intentionally updated with approval.
 - Mobile acceptance is complete for core tasks, not merely screenshots of the dashboard.
 
