@@ -61,7 +61,8 @@ export function validExternalStorageLink(value: string): boolean {
  * Detect provider-managed URLs inside already-sanitized activity HTML.
  * This metadata-only check never contacts the provider or verifies sharing ACLs.
  */
-export function containsExternalStorageLink(html: string): boolean {
+export function containsExternalStorageLink(html: string | null | undefined): boolean {
+  if (!html) return false;
   const hrefPattern = /\bhref\s*=\s*(?:"([^"]*)"|'([^']*)')/gi;
   for (const match of html.matchAll(hrefPattern)) {
     const href = (match[1] ?? match[2] ?? "").replace(/&amp;/gi, "&");
