@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.59.0-beta.1",
+    "date": "2026-12-16",
+    "kind": "feature",
+    "footerSummary": "Added privacy-safe performance telemetry for private file delivery.",
+    "changes": [
+      "Added structured performance events for private R2 submission downloads and private activity-file delivery, recording role, outcome, HTTP status, request ID and response-handler timing.",
+      "Kept file-delivery telemetry aggregate-only: no student, school, class, activity, submission, attachment, filename, object-key, URL, signed-URL or raw provider-error details are logged."
+    ],
+    "deploymentBuildId": null
+  },
+  {
     "version": "0.58.0-beta.1",
     "date": "2026-12-16",
     "kind": "feature",

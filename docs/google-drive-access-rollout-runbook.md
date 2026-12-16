@@ -1,9 +1,9 @@
 # Google Drive Legacy Permission Audit and Restricted-Access Pilot Runbook
 
-**Applies to:** SAGA Portal current `main` after PRs #285 and #286  
+**Applies to:** SAGA Portal current `main`, including PRs #285, #286, #289 and subsequent production releases  
 **Tenant:** Filamer Christian University, Inc. (`school_fcu`)  
-**Production release:** `0.55.0-beta.1`, main commit `ebc2b9d5fa5606fd7ffc10c936533c3958dab0e0`  
-**State:** Restricted-access foundation is deployed. The bounded FCU browser audit completed on 15 December 2026; six legacy PDF files have confirmed direct public reader grants. Two teacher-shared folder links are external references with unreadable metadata. No permission changes have been made. Student identity coverage and restricted-access grant verification are the next gates; any public permission removal requires separate per-file approval.
+**Production baseline:** `0.58.0-beta.1`, main commit `4b8611a337ebd9ce8d3e588fa637a1cd6d2e56b4`  
+**State:** Restricted-access foundation, administrator-only detail audit, identity-readiness gate and bounded two-student grant-only pilot controls are deployed. The 15 December 2026 FCU browser audit found six legacy PDF files with direct public reader grants and inherited permission entries; it did not identify inherited-public or domain-wide grants. Two teacher-shared folder links are external references with unreadable metadata and remain owner-review items. The students' identity self-link path is now available, but the one-file/two-student grant-only pilot has not been executed. No permission changes have been made. Any legacy ACL removal requires verified recipient access and separate per-file approval.
 
 ## 1. Safety boundary
 
