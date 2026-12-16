@@ -1,7 +1,10 @@
 import { NextResponse } from "next/server";
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
+import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
+import { normalizePositivePhpAmount } from "@/lib/money";
+import { isTenantBillingMaintenanceEnabled, TENANT_BILLING_MAINTENANCE_MESSAGE } from "@/lib/tenant-billing-maintenance";
 import { sendPortalEmail } from "@/lib/mailer";
 import { requireTenantManager } from "@/lib/auth";
 import { createTenantInvitationToken, tenantInvitationUrl } from "@/lib/tenant-invitations";
@@ -12,6 +15,10 @@ import { checkAuthThrottle } from "@/lib/rate-limit";
 export async function GET() {
   const manager = await requireTenantManager();
   if (!manager) return NextResponse.json({ error: "Tenant manager access is not enabled for this account." }, { status: 403 });
+  if (isTenantBillingMaintenanceEnabled()) return NextResponse.json(
+    { error: TENANT_BILLING_MAINTENANCE_MESSAGE },
+    { status: 503, headers: { "Cache-Control": "no-store", "Retry-After": "300" } }
+  );
 
   const [schools, enrollmentCounts, accountCounts, verifiedCounts, classCounts, paymentTotals] = await Promise.all([
     prisma.school.findMany({
@@ -70,8 +77,9 @@ export async function GET() {
       verifiedTeacherCount: verified.get(`${school.id}:TEACHER`) ?? 0,
       studentCount: accounts.get(`${school.id}:STUDENT`) ?? 0,
       verifiedStudentCount: verified.get(`${school.id}:STUDENT`) ?? 0,
-      totalPayments: payment?._sum.amount ?? 0,
+      totalPayments: payment?._sum.amount?.toFixed(2) ?? "0.00",
       paymentCount: payment?._count._all ?? 0,
+      tenantPayments: school.tenantPayments.map(entry => ({ ...entry, amount: entry.amount.toFixed(2) })),
       _count: undefined
     };
   });
@@ -170,7 +178,7 @@ const updateSchema = z.object({
   subscriptionStatus: z.enum(["ACTIVE", "PAST_DUE", "SUSPENDED", "CANCELLED"]),
   subscriptionExpiresAt: z.string().nullable().optional(),
   payment: z.object({
-    amount: z.number().positive().max(10000000).optional(),
+    amount: z.string().trim().refine(value => normalizePositivePhpAmount(value) !== null, "Enter a positive PHP amount up to 10,000,000.00 with no more than two decimal places.").optional(),
     method: z.string().trim().min(2).max(40).optional(),
     reference: z.string().trim().max(120).optional(),
     paidAt: z.string().optional(),
@@ -183,13 +191,18 @@ const updateSchema = z.object({
 export async function PATCH(request: Request) {
   const manager = await requireTenantManager();
   if (!manager) return NextResponse.json({ error: "Tenant manager access is not enabled for this account." }, { status: 403 });
+  if (isTenantBillingMaintenanceEnabled()) return NextResponse.json(
+    { error: TENANT_BILLING_MAINTENANCE_MESSAGE },
+    { status: 503, headers: { "Cache-Control": "no-store", "Retry-After": "300" } }
+  );
   const parsed = updateSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "Check the selected plan, activation status, expiry date, and payment details." }, { status: 400 });
   const { schoolId, plan, subscriptionStatus, subscriptionExpiresAt, payment } = parsed.data;
+  const normalizedPaymentAmount = payment?.amount ? normalizePositivePhpAmount(payment.amount) : null;
   const school = await prisma.school.findUnique({ where: { id: schoolId }, select: { id: true, name: true, plan: true, isActive: true, subscriptionStatus: true, subscriptionExpiresAt: true } });
   if (!school) return NextResponse.json({ error: "School workspace not found." }, { status: 404 });
   if (school.id === manager.schoolId && subscriptionStatus !== "ACTIVE") return NextResponse.json({ error: "The tenant manager’s own school workspace cannot be suspended from this account." }, { status: 409 });
-  if (payment && (!payment.amount || !payment.method)) return NextResponse.json({ error: "A payment record needs an amount and payment method." }, { status: 400 });
+  if (payment && (!normalizedPaymentAmount || !payment.method)) return NextResponse.json({ error: "A payment record needs a valid amount and payment method." }, { status: 400 });
   const expiry = subscriptionExpiresAt ? new Date(subscriptionExpiresAt) : null;
   if (subscriptionExpiresAt && (!/^\d{4}-\d{2}-\d{2}$/.test(subscriptionExpiresAt) || !expiry || Number.isNaN(expiry.getTime()) || expiry.toISOString().slice(0, 10) !== subscriptionExpiresAt)) {
     return NextResponse.json({ error: "Choose a valid subscription expiry date." }, { status: 400 });
@@ -212,7 +225,7 @@ export async function PATCH(request: Request) {
         select: { id: true, plan: true, subscriptionStatus: true, isActive: true, subscriptionExpiresAt: true, updatedAt: true }
       });
       if (payment?.amount && payment.method) await tx.tenantPayment.create({ data: {
-        schoolId, amount: payment.amount, method: payment.method,
+        schoolId, amount: new Prisma.Decimal(normalizedPaymentAmount!), method: payment.method,
         reference: payment.reference || null, paidAt: payment.paidAt ? new Date(payment.paidAt) : now,
         coverageFrom: payment.coverageFrom ? new Date(payment.coverageFrom) : null,
         coverageTo: payment.coverageTo ? new Date(payment.coverageTo) : null,
@@ -223,7 +236,8 @@ export async function PATCH(request: Request) {
     });
     return NextResponse.json({ ok: true, school: savedSchool }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
-    if (error instanceof Error && error.message === "DUPLICATE_PAYMENT_REFERENCE") {
+    if ((error instanceof Error && error.message === "DUPLICATE_PAYMENT_REFERENCE") ||
+      (typeof error === "object" && error !== null && "code" in error && error.code === "P2002")) {
       return NextResponse.json({ error: "A payment with this reference is already recorded for this school. Check its payment history before retrying." }, { status: 409 });
     }
     throw error;
