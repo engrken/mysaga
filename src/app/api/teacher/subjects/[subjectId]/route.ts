@@ -14,13 +14,17 @@ import { syncStudentClassMaterialDrivePermissions } from "@/lib/google-drive-per
 
 type Context = { params: Promise<{ subjectId: string }> };
 
-async function lockDraftSubject(tx: Prisma.TransactionClient, subjectId: string, teacherId: string, schoolId: string): Promise<boolean> {
+async function lockSubjectAndReadGradeStatus(tx: Prisma.TransactionClient, subjectId: string, teacherId: string, schoolId: string): Promise<"DRAFT" | "SUBMITTED" | "VERIFIED" | null> {
   await tx.$queryRaw`SELECT id FROM "Subject" WHERE id = ${subjectId} AND "teacherId" = ${teacherId} AND "schoolId" = ${schoolId} FOR UPDATE`;
   const current = await tx.subject.findFirst({
     where: { id: subjectId, teacherId, schoolId },
     select: { gradeStatus: true }
   });
-  return current?.gradeStatus === "DRAFT";
+  return current?.gradeStatus ?? null;
+}
+
+async function lockDraftSubject(tx: Prisma.TransactionClient, subjectId: string, teacherId: string, schoolId: string): Promise<boolean> {
+  return (await lockSubjectAndReadGradeStatus(tx, subjectId, teacherId, schoolId)) === "DRAFT";
 }
 async function ownedSubject(subjectId: string, teacherId: string, schoolId: string) {
   return prisma.subject.findFirst({ where: { id: subjectId, teacherId, schoolId }, include: { categories: { orderBy: { sortOrder: "asc" } }, gradeBands: { orderBy: { sortOrder: "asc" } }, assessments: { orderBy: [{ categoryId: "asc" }, { sortOrder: "asc" }, { createdAt: "asc" }], include: {
