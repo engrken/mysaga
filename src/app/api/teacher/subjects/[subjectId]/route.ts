@@ -316,10 +316,13 @@ export async function PATCH(request: Request, context: Context) {
     if (driveCleanup.pending) return NextResponse.json({ error: "Reconnect the original Google Drive account(s) before deleting this class so SAGA can safely reconcile all tracked file permissions.", driveAccessCleanupPending: driveCleanup.pending }, { status: 502 });
     const chatCleanup = await removeGoogleChatSubjectMembers(subjectId, teacher.schoolId);
     if (!chatCleanup.ok) return NextResponse.json({ error: "Could not remove all students from the linked Google Chat Space. Reconnect Google Chat and retry." }, { status: 502 });
-    await prisma.$transaction(async tx => {
+    const deleted = await prisma.$transaction(async tx => {
+      if (!await lockDraftSubject(tx, subjectId, teacher.id, teacher.schoolId)) return false;
       await tx.auditEvent.create({ data: { actorId: teacher.id, action: `deleted draft class ${subject.classId || subject.code}`, entity: "subject", entityId: subjectId } });
-      await tx.subject.delete({ where: { id: subjectId } });
+      const result = await tx.subject.deleteMany({ where: { id: subjectId, teacherId: teacher.id, schoolId: teacher.schoolId } });
+      return result.count > 0;
     });
+    if (!deleted) return NextResponse.json({ error: "The class was submitted before it could be deleted. Refresh the record; recall it to Draft before deleting." }, { status: 409 });
     return NextResponse.json({ ok: true, deleted: true });
   }
   if ("submitGrades" in input) {
@@ -349,7 +352,7 @@ export async function PATCH(request: Request, context: Context) {
     if (missingScores) return NextResponse.json({ error: `${missingScores} student record(s) have missing assessment scores. Enter a score or set an item status such as Excused, Absent, or Did not submit.` }, { status: 400 });
     const now = new Date();
     const submitted = await prisma.$transaction(async tx => {
-      await tx.$queryRaw`SELECT id FROM "Subject" WHERE id = ${subjectId} FOR UPDATE`;
+      if (!await lockDraftSubject(tx, subjectId, teacher.id, teacher.schoolId)) return { ok: false as const, reason: "stale" as const };
       const openActivities = await tx.classActivity.count({
         where: { subjectId, practice: false, status: "OPEN" }
       });
@@ -580,8 +583,14 @@ export async function PATCH(request: Request, context: Context) {
         driveAccessCleanupPending = true;
       }
     }
-    await prisma.enrollment.delete({ where: { id: enrollment.id } });
-    await prisma.auditEvent.create({ data: { actorId: teacher.id, action: "removed student and scores from class roster", entity: "enrollment", entityId: enrollment.id } });
+    const deleted = await prisma.$transaction(async tx => {
+      if (!await lockDraftSubject(tx, subjectId, teacher.id, teacher.schoolId)) return false;
+      const result = await tx.enrollment.deleteMany({ where: { id: enrollment.id, subjectId } });
+      if (!result.count) return false;
+      await tx.auditEvent.create({ data: { actorId: teacher.id, action: "removed student and scores from class roster", entity: "enrollment", entityId: enrollment.id } });
+      return true;
+    });
+    if (!deleted) return NextResponse.json({ error: "The class was submitted before this roster change could finish. Refresh and recall the class to Draft before retrying." }, { status: 409 });
     return NextResponse.json({ ok: true, driveAccessCleanupPending });
   }
   if ("copyGradingFromSubjectId" in input) {
