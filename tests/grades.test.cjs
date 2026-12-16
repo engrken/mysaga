@@ -854,6 +854,15 @@ test("open class editor, roster and attendance dialogs remain read-only after su
   assert.match(rosterModal, /rosterText[\s\S]*disabled=\{busy\|\|detail\?\.gradeStatus!==\"DRAFT\"\}/);
   assert.match(rosterModal, /disabled=\{busy\|\|detail\?\.gradeStatus!==\"DRAFT\"\}\\>Add roster records/);
 
+  const assessmentStart = portal.indexOf("{assessmentOpen && detail");
+  const assessmentEnd = portal.indexOf("<OnboardingGuide", assessmentStart);
+  assert.ok(assessmentStart >= 0 && assessmentEnd > assessmentStart);
+  const assessmentModal = portal.slice(assessmentStart, assessmentEnd);
+  assert.match(assessmentModal, /name="title"[\\s\\S]*disabled=\\{busy\\|\\|detail\\.gradeStatus!==\"DRAFT\"\\}/);
+  assert.match(assessmentModal, /name="categoryId"[\\s\\S]*disabled=\\{busy\\|\\|detail\\.gradeStatus!==\"DRAFT\"\\}/);
+  assert.match(assessmentModal, /disabled=\\{busy\\|\\|detail\\.gradeStatus!==\"DRAFT\"\\}\\>Add assessment/);
+  assert.ok(portal.includes('<input id="bulk-score-file" className="form-control" type="file" accept=".csv,text/csv" disabled={busy||detail.gradeStatus!=="DRAFT"}'));
+
   const timeStart = portal.indexOf("function TimeDropdown(");
   const timeEnd = portal.indexOf("function parseCsv(", timeStart);
   const timeDropdown = portal.slice(timeStart, timeEnd);
