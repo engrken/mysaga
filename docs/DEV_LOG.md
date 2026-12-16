@@ -1,3 +1,36 @@
+## 2026-12-16 — Cycle 3: external attachment clarity and preview-path hardening (PRE-WORK PLAN)
+
+**Base:** Production `main` at `f651526c5837a85e3390a9b8644f0977bc16a383` (PR #303 merged; Vercel Production READY as `0.56.0-beta.1`, build `f651526`).
+**Predecessor:** Draft PR #292 was prepared against the older `68e83f3` mainline. This implementation will carry forward only its reviewed attachment-clarity changes on current production main; its old branch will not be merged as-is.
+**Branch:** `fix/lms-external-attachment-clarity-main-rebase-20261216`.
+
+### Objective
+Finish the Cycle 3 user-facing handling of external/provider-managed attachment links while preserving the existing SAGA-authorized PDF and DOCX preview paths. Clearly tell users when SAGA cannot verify access to an externally hosted file. Keep folder links as external links, not individual file previews.
+
+### Planned files
+1. `src/components/ClassActivities.tsx` — show provider-access notices for external links embedded in student instructions and teacher student-preview instructions.
+2. `src/components/lms/DocumentAttachmentViewer.tsx` — use a pure Google Drive preview URL resolver, label provider-managed links as **Open shared link**, and disclose that provider permissions control recipient access.
+3. `src/lib/drive-link.ts` — add metadata-only detection for supported external-storage links in already-sanitized activity HTML.
+4. `src/lib/drive-preview.ts` — add a pure, allowlisted Google Drive file/document preview resolver; do not treat folder links or unsafe/lookalike hosts as file previews.
+5. `tests/activity-attachments.test.cjs` and `tests/external-storage-links.test.mjs` — cover UI disclosure, safe link handling, supported file URL shapes, folder/lookalike rejection and preservation of PDF/DOCX preview contracts.
+6. `ROADMAP.md` and this log — reconcile the deployed `0.56.0-beta.1` / `f651526` baseline, mark PR #303 released, and record Cycle 3 status and the Cycle 4 access gate.
+
+### Checklist
+- [ ] Confirm current-main versions of every touched file before transplanting PR #292 changes.
+- [ ] Implement the smallest source/test diff; do not modify grade, submission, OAuth, Drive permission or storage lifecycles.
+- [ ] Run the focused attachment tests and the applicable full GitHub Actions suite on the rebased branch.
+- [ ] Verify the main-only Vercel configuration remains unchanged; no Preview deployment is intended.
+- [ ] Record exact commit, files, CI runs, limitations and handoff after implementation.
+
+### Explicit boundaries
+- No Prisma schema/migration, Neon connection/query/write, branch, seed or extension operation.
+- No Google Drive API calls, ACL grants/revocations, OAuth scope/token changes, external-account login, R2 mutation or outbound email.
+- No Vercel project/environment/plan change and no Preview or Production deployment.
+- No version bump; the current production release remains `0.56.0-beta.1` until a separately approved release.
+- Stop before merging to `main` or deploying Production; provide the PR and validation evidence for review.
+
+---
+
 ## 2026-12-16 — Public Cycle 3 release notes and footer update (POST-WORK; VALIDATION PENDING)
 
 **Branch:** `release/public-cycle3-updates-20261216`.  
