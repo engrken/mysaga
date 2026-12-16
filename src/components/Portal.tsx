@@ -2160,7 +2160,7 @@ export default function Portal({
     if (!detail || detail.gradeStatus !== "SUBMITTED" || !window.confirm("Confirm that you have officially submitted this class's grades on the school's official records and to the Registrar? This will mark student results as final.")) return;
     if (!await ensureWorkbookSaved()) { setErr("Save pending workbook changes before changing grade status."); return; }
     await run(async () => {
-      const result = await api(`/api/teacher/subjects/${detail.id}`, { method: "PATCH", body: JSON.stringify({ verifyGrades: true, sendEmailNotifications: autoSendGradeNotifications }) });
+      const result = await api(`/api/teacher/subjects/${detail.id}`, { method: "PATCH", body: JSON.stringify({ verifyGrades: true, expectedSubmittedAt: detail.submittedAt, sendEmailNotifications: autoSendGradeNotifications }) });
       setAutoSendGradeNotifications(true);
       await loadDetail(); await loadSubjects();
       const delivery = result.emailNotifications;
