@@ -30,7 +30,7 @@ The codebase already contains a substantial academic portal. The roadmap should 
 | Area | Current baseline | Roadmap treatment |
 |---|---|---|
 | Tenant and identity | School-scoped teachers/students, role checks, school plans, tenant management, encrypted Google OAuth tokens | Harden permissions and operational controls; avoid reworking working authentication without evidence |
-| Gradebook | Weighted grading hierarchy, grade calculation, exports, grade verification workflow | Regression-test edge cases and preserve existing export formats |
+| Gradebook | Weighted grading hierarchy, grade calculation, exports, grade verification workflow, and post-submission grade amendments | Preserve grade validation and export formats; require Registrar resubmission and retain auditable correction history |
 | LMS | Learning Management activities, lessons, quizzes, assignments, resources, submissions, rubrics, student notes and responses | Reliability, access control, mobile QA and workflow polish |
 | Attendance and reporting | Attendance and teacher Learning & Grade Insights charts | Validate calculations, labels, date/term filters and accessibility |
 | Class communication | Google Chat integration and SAGA class messaging features | Keep access tenant-scoped; improve monitoring and mobile usability |
@@ -215,8 +215,18 @@ Make Google the preferred identity and onboarding path for students joining clas
 **Priority:** P1  
 **Target effort:** 2 cycles
 
+**Implementation checkpoint — post-submission grade correction and Registrar resubmission (16 December 2026; stacked review branch)**
+
+- The existing audited **Change / history** action can amend a student's manual final grade and remark after the class record is submitted or verified. It now supports both `SUBMITTED` and `VERIFIED` records; a teacher must explicitly confirm that the correction is intended to return the amended record to Registrar review.
+- The teacher confirmation prompt explains that the corrected grade sheet must be resubmitted through the school's official records and then reconfirmed in SAGA. Cancelling the prompt makes no server request and leaves the record unchanged.
+- The API requires the explicit resubmission confirmation, locks and rechecks the school-owned class record in a transaction, applies the grade correction, records the previous/new grade and reason in the existing `GradeChangeHistory`, and writes an audit event.
+- A confirmed amendment returns the class status to `SUBMITTED`, refreshes `submittedAt`, and clears `verifiedAt`. The class is therefore no longer marked final until the teacher completes the revised official Registrar submission and confirms **Verified to Registrar** again.
+- Preserve student visibility (`isPublished`) independently; do not hide grades or change visibility as a side effect of amendment. Existing email-notification preferences remain tied to the later verification action; do not send notices during the correction save.
+- No new schema or migration is required for this focused grade-correction path. The previous and new grade values, reason, actor and timestamp are retained in the existing history model.
+
 **Work**
 - Run a teacher-to-student acceptance journey: create class → register/import roster → verify students → publish learning material → issue assignment/quiz → receive submission → grade with rubric → verify/finalize grade → export/notify.
+- Verify post-submission grade amendments: authorized teachers can correct final grades in submitted/verified records, confirm Registrar resubmission, retain correction history, and restore the pending Registrar-confirmation state.
 - Regression-test grade calculations: nested weight percentages, rounding, incomplete/dropped/no-performance states, draft/final masking, and Generic/ISO/OOXML exports.
 - Verify class and assessment analytics against raw records. Chart totals must reconcile with class rosters, attendance and assessment records; show empty states and filters correctly.
 - Polish student mobile navigation around LMS, grades, pending work, notifications and class communications. Prioritize quick access and resilient PDF viewing on common mobile browsers.
@@ -314,6 +324,8 @@ Make Google the preferred identity and onboarding path for students joining clas
 
 **Exit criteria**
 - Acceptance tests pass with teacher and student test accounts in separate school tenants.
+- Grade-correction confirmation is tested for both `SUBMITTED` and `VERIFIED` records; cancel causes no write, confirm records the prior/new values and moves the record back to `SUBMITTED` with `verifiedAt` cleared.
+- Existing teacher/tenant authorization, student visibility, grade calculations, history retrieval and optional verification-email behavior remain intact.
 - Export regression tests are unchanged or intentionally updated with approval.
 - Mobile acceptance is complete for core tasks, not merely screenshots of the dashboard.
 
