@@ -1,3 +1,33 @@
+## 2026-12-16 — Public Cycle 3 release notes and footer update (PRE-WORK PLAN)
+
+**Production baseline:** `main` commit `1ff7e0709a617d2ff3964ce51450d471b2a73c5d`, Vercel Production deployment `dpl_3oKgpFMVxuFGmNkafcB7rHtFCF7B` (`READY`), application version `0.55.0-beta.1`, deployed footer build `1ff7e07`.
+
+### Objective
+Publish a user-facing summary of the recently deployed Cycle 2/3 improvements through the existing global footer and `/updates` release-history page, in addition to the engineering details in GitHub documentation. Use the existing beta-feature versioning convention for the next production release.
+
+### Planned scope and target files
+1. `package.json` and `package-lock.json` — advance the feature release version consistently to `0.56.0-beta.1`.
+2. `src/data/releases.json` — add the public release entry for the December 16 production improvements, including a concise footer summary and runtime-derived deployment build identifier.
+3. `src/components/SiteFooter.tsx` and `src/app/site-footer.css` — show a compact, accessible latest-update teaser in the global footer and link it to `/updates`; retain the legal links and version/build identification.
+4. `tests/footer-version.test.cjs` — replace the old no-teaser expectation with assertions for latest-update visibility, accessible navigation, release manifest/version consistency and responsive footer styling.
+5. `ROADMAP.md` — reconcile the production baseline and PR #293–#301 status with the merged/deployed Cycle 3 release; record the latest partial performance sample without overstating it.
+6. `docs/DEV_LOG.md` — preserve this pre-work plan and append exact post-work changes, validation evidence, infrastructure boundaries and next-agent handoff.
+
+### Implementation checklist
+- [ ] Confirm Cycle 3 PR #301 and its deployed production build; do not describe draft/stacked PRs as still open implementation work.
+- [ ] Add a public-facing release entry for post-submission grade correction/Registrar resubmission, review-gated grade finalization, teacher-controlled notices, analytics reconciliation, scheduled-material visibility and submission/badge reliability.
+- [ ] Surface a short latest-update summary directly in the global footer with a clear link to the full release history.
+- [ ] Keep detailed technical rationale in GitHub documentation; do not expose internal PR implementation logs or sensitive identifiers in the public release page.
+- [ ] Keep package, lockfile and release-manifest versions aligned.
+- [ ] Run focused release/footer tests, TypeScript, lint and the full production build where a Node 24 environment is available; use repository CI as additional evidence.
+- [ ] Stop before merge or production deployment and request explicit owner approval.
+
+### Infrastructure and release boundary
+- Work only on this non-main branch. The repository's main-only Vercel deployment policy must remain unchanged; no Preview deployment is wanted.
+- No Neon connection/query/write, branch creation/deletion, migration, seed or extension installation.
+- No Google Drive ACL, Google OAuth scope, email, R2 or other provider mutation.
+- No production merge or deployment before explicit owner approval.
+
 ## 2026-12-16 — Roster-delete Chat membership rollback compensation and final cumulative validation
 
 - The class-lock roster-delete fix removes the tracked Google Chat membership while holding the tenant-owned Subject lock, then deletes/audits the enrollment and reconciles Drive permissions after commit.
