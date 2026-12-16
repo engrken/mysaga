@@ -22,7 +22,7 @@
 - The transaction now re-reads the current enrollment and its scores after acquiring the class lock before calculating the previous/new grade values. This prevents concurrent corrections from writing stale prior-grade values into the audit history; a retry that repeats an already-applied value is rejected as unchanged.
 
 ### Validation and release boundary
-- The repository regression tests were added to the existing `test:grades` suite; GitHub Actions validation is pending creation of the draft PR.
+- PR #301 is open as a draft: https://github.com/engrken/mysaga/pull/301 (stacked after PR #299; keep unmerged). On source head `1d0df7f878628406819170d8ba958aad980dc5ef`, Dependency security run `49706637234` and Secret scan run `49706637236` both completed successfully. The pull-request run query did not return the Learning Workspace regression, TypeScript/build, Google Chat or class-messenger workflows, so application regression/build validation remains incomplete.
 - Local Node 24 type-check/lint/build could not be run in this execution container: it provides Node `v22.16.0`, and direct GitHub checkout failed because the container could not resolve `github.com`. Do not claim local validation.
 - No Neon connection/query/write, migration, seed, extension install or branch operation. No Vercel Preview or Production deployment. No email delivery, OAuth scope or Drive ACL changes.
 - This branch is stacked on PR #299 and must not merge ahead of its prerequisite stack. Keep the PR draft; do not merge or deploy without explicit approval.
