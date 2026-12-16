@@ -161,6 +161,7 @@ The owner approved proceeding with the controlled cutover design and the current
 - JSON/CSV/email serialization and dashboard receipt aggregation updated.
 - Maintenance gate applied to tenant billing routes, payment export and invoice reminder cron.
 - Regression tests cover amount boundaries, exact-cent aggregation, formatting, API string contracts, schema safeguards and maintenance-route coverage. A PostgreSQL 16 integration script (`scripts/validate-tenant-billing-migration.mjs`) exercises the actual SQL migration against isolated disposable schemas, including successful conversion, NULL-reference behavior, unique/range checks and atomic rollback for sub-cent/duplicate/blank-reference preconditions. The Google Chat CI workflow runs this test against its ephemeral PostgreSQL service.
+- Release metadata is prepared as `v0.57.0-beta.1` in `package.json`, `package-lock.json` and `src/data/releases.json`; the global footer will identify the deployed commit automatically when the Production build is available.
 - The code has not been merged or deployed, and the migration has not been run against Neon. Production remains unchanged until the owner approves the release cutover.
 
 ## 7. School onboarding checklist
@@ -196,7 +197,7 @@ This checklist reflects the existing workflow and highlights what support/operat
 - No production billing maintenance flag has been changed and no Production deployment has been made.
 - No payment-provider integration, checkout, auto-charge, payment collection, refund execution, price change or plan-cap change.
 - No direct invoice foreign key or partial-payment/installment behavior was added.
-- No app-version bump and no Vercel Preview deployment; the repository remains main-only for Vercel Git deployments.
+- Release metadata is prepared as `v0.57.0-beta.1` in this PR; it is not yet live. No Vercel Preview deployment; the repository remains main-only for Vercel Git deployments.
 - Teacher/student live-account acceptance remains the separate post-roadmap gate.
 
 **Handoff:** PR #312 is the implementation candidate, stacked after cleanup PR #309 and audit PR #311. Review its exact CI head and migration SQL. The next production sequence is: release the maintenance gate with the Production env flag set, re-audit current data, apply the reviewed migration, verify, then redeploy with the gate disabled. Do not apply the migration before the maintenance gate is live.
