@@ -140,15 +140,28 @@ The owner approved the bounded Neon Production read. The aggregate-only audit re
 
 Do not return names, billing contacts, references, notes, or other personally identifying payment details in an audit summary. The query should report grouped counts and monetary aggregates only. The completed audit returned no tenant payment or invoice rows. Do not repeat it unchanged unless new payment/invoice records have been created.
 
-### Gate B — migration design and recovery
+### Gate B — migration design and recovery (PROPOSED; NOT APPROVED OR APPLIED)
 
-If the audit confirms two-decimal values and the owner confirms the accounting policy:
-- capture a verified backup/export and record aggregate reconciliation totals before writes;
-- select an expand/backfill/contract or carefully staged type-conversion strategy compatible with the live application version;
-- validate every converted value, row count, per-school total, invoice/receipt pairing and reference uniqueness;
-- retain a documented rollback path and avoid dropping old values until the new application version has been verified.
+The current Production billing tables are empty, but the audit result can become stale as soon as the live application records a payment or invoice. Repeat the aggregate preconditions after the billing-maintenance gate is active and immediately before DDL.
 
-If any stored amount has meaningful precision beyond two decimals, stop and obtain an explicit accounting decision. Do not silently round historical payment records.
+**Preferred cutover: controlled billing-maintenance window**
+1. Prepare a small release that explicitly disables tenant billing reads and writes (plan/payment/invoice controls and their API routes) with a clear maintenance response. Do not disable ordinary student/teacher academic workflows.
+2. Deploy that guard to Production first, then verify no billing route can read or mutate payment/invoice records. Keep billing maintenance active for the schema cutover.
+3. Re-run the aggregate preconditions: row counts, non-finite/negative/zero values, sub-cent precision, value bounds, duplicate school/reference pairs, currency distribution, invoice states and ledger matches. Abort if any value is outside the accepted policy; never round an unexpected record automatically.
+4. Apply one reviewed Prisma migration that alters `TenantPayment.amount` and `TenantInvoice.amount` from `DOUBLE PRECISION` to `NUMERIC(12,2)`. Include a migration-time validation guard so any unexpected value that cannot be represented exactly to two decimal places or exceeds the supported precision causes the migration to fail instead of rounding silently.
+5. Deploy the Decimal-aware application release while the maintenance guard remains in effect. Update Prisma models to `Decimal @db.Decimal(12,2)`, strict decimal-string request validation, decimal-safe aggregation, and explicit two-decimal string serialization to the client/CSV/email paths.
+6. Validate the deployed schema and app contract, confirm aggregate counts/totals are unchanged, run the bounded billing smoke tests with non-production fixtures, then re-enable billing endpoints and tenant billing UI.
+7. Monitor a first manually recorded invoice/payment pair before considering the migration complete. Keep automated checkout and payment-provider work out of this milestone.
+
+**Rollback/recovery**
+- If the migration fails, leave billing maintenance active, retain the prior deployment and do not attempt a speculative reverse cast.
+- If the Decimal-aware release fails after DDL, keep billing actions disabled and fix forward or restore from the verified Neon recovery point after assessing the effect on any writes since cutover.
+- A reverse cast from `NUMERIC` to `DOUBLE PRECISION` is not guaranteed to preserve exact monetary values; do not describe it as lossless.
+- The pre-existing backup branch is not a current-point-in-time rollback target. It was last forked on 4 December 2026 and was not inspected in this audit. Do not use it to restore billing state without a separate freshness and reconciliation review.
+
+**Open implementation decisions:** confirm the supported maximum amount and currency policy; decide whether to add an optional direct `TenantPayment.invoiceId` relation; decide whether a school-scoped unique reference constraint is required for all nonblank references. PostgreSQL's ordinary unique constraint allows multiple NULL reference values, but blank strings must be normalized to NULL before relying on that behavior.
+
+If any future stored amount has meaningful precision beyond two decimals or the precondition audit finds duplicate references/unreconciled invoices, stop and obtain an explicit accounting decision. Do not silently round historical payment records.
 
 ### Gate C — application implementation
 
