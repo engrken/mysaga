@@ -695,7 +695,9 @@ test("submitted grade corrections require confirmation and return the class to R
   assert.match(handler, /currentEnrollment\.finalGradeOverride/);
   assert.match(handler, /currentEnrollment\.scores\.filter/);
   assert.doesNotMatch(handler, /const previousFinalGrade = enrollment\.finalGradeOverride/);
-  assert.match(handler, /data: \{ gradeStatus: "SUBMITTED", submittedAt: now, verifiedAt: null \}/);
+  assert.match(handler, /const nextSubmittedAt = new Date\(Math\.max\([\s\S]*Date\.now\(\)[\s\S]*currentSubject\.submittedAt\?\.getTime\(\)[\s\S]*\+ 1/);
+  assert.match(handler, /data: \{ gradeStatus: "SUBMITTED", submittedAt: nextSubmittedAt, verifiedAt: null \}/);
+  assert.match(handler, /submittedAt: saved\.submittedAt/);
   assert.match(handler, /registrarResubmissionRequired: true/);
   assert.match(handler, /returned the class record to Registrar review/);
 });
