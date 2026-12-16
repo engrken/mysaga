@@ -48,7 +48,8 @@
     "test:student-submissions": "node --experimental-strip-types --test tests/student-submissions.test.mjs tests/activity-badges.test.mjs",
     "test:live-quiz-teaser": "node --test tests/live-quiz-teaser.test.cjs",
     "audit:google-drive:readonly": "node --experimental-strip-types scripts/audit-google-drive-permissions.mjs",
-    "audit:google-drive:legacy-readonly": "node --experimental-strip-types scripts/audit-google-drive-access.mjs"
+    "audit:google-drive:legacy-readonly": "node --experimental-strip-types scripts/audit-google-drive-access.mjs",
+    "test:tenant-migration": "node scripts/validate-tenant-billing-migration.mjs"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.1",
