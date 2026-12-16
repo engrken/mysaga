@@ -4,7 +4,7 @@
 **Planning horizon:** Next 90 days, followed by gated strategic work  
 **Repository:** `engrken/mysaga` (`main`)  
 **Production:** https://my.sagaportal.online  
-**Status:** Reconciled against production `main` after PR #304 merged and deployed on 16 December 2026; production remains `0.56.0-beta.1` at `a4c396e`. Continue the technical cycles first; consolidated teacher/student account-level acceptance follows completion of the technical roadmap. Legacy public Drive permission revocation remains separately blocked until its recipient-access pilot passes and is approved.
+**Status:** Reconciled against production `main` after PR #306 merged and deployed on 16 December 2026; production is `0.56.0-beta.1` at `cc70b38` (Vercel deployment `dpl_2bcR4Y5yX4sLMBqGU9ZyAxXqMTv3`, `READY`). Continue the technical cycles first; consolidated teacher/student account-level acceptance follows completion of the technical roadmap. Legacy public Drive permission revocation remains separately blocked until its recipient-access pilot passes and is approved.
 
 ---
 
@@ -41,7 +41,7 @@ The codebase already contains a substantial academic portal. The roadmap should 
 ### 2.2 Verified stack and production release state (16 December 2026)
 
 - Runtime baseline: Next.js 16.4.6, React 19.3, Node.js 24.x, Prisma 7.10.1 and PostgreSQL on Neon. The current deployed package version is `0.56.0-beta.1`.
-- Production is deployed from `main` at PR #304 squash merge `a4c396e6fdd017a30bcfe5543e6c4b337db88ebe`. Vercel deployment `dpl_HkrLfg3KwV5GWSFPrpvBMCX8VvqJ` is `READY`; production aliases include `my.sagaportal.online`, `sagaportal.online`, and `mysaga.vercel.app`. Application version remains `0.56.0-beta.1`; the preceding PR #303 release introduced the public footer/update history at build `f651526`. 
+- Production is deployed from `main` at PR #306 squash merge `cc70b385c534ad9322b1887534f0fd543566a0eb`. Vercel deployment `dpl_2bcR4Y5yX4sLMBqGU9ZyAxXqMTv3` is `READY`; production aliases include `my.sagaportal.online`, `sagaportal.online`, and `mysaga.vercel.app`. Application version remains `0.56.0-beta.1`; PR #303 introduced the public footer/update history and the application version has not been bumped for the default-off engineering foundation.
 - Vercel project: `faculty-grade-portal`, Hobby plan. `vercel.json` explicitly disables Git deployments for every branch except `main`; routine feature/documentation branches must not create Preview deployments.
 - The restricted-Drive-access Prisma migration `20261215000000_private_google_drive_access` was applied to production Neon `main` and recorded in `_prisma_migrations` on 15 December 2026. The development log records checksum `2b4d3349b480ac4db7d49dd5ea20be5ee301b6ed463edb5e6e606eb6b5ddf282` and 22 applied statements.
 - The Neon branch inventory was rechecked read-only on 15 December 2026 and contains exactly two branches: production `main` (`br-withered-sky-b324zlc3`) and the existing `pre-parent-budget-rollout-backup-2026-12-04` (`br-bold-wildflower-b3v8kwk8`). Retain the backup until its purpose and rollback requirement are verified; do not delete it without an explicit cleanup decision.
@@ -64,7 +64,7 @@ The codebase already contains a substantial academic portal. The roadmap should 
 | #300 — Cycle 2 telemetry/Registrar roadmap documentation | Open draft | Documentation-only branch predates the latest production baseline; reconcile against this updated roadmap before any merge. |
 | #292 — External attachment link and preview clarity | Superseded stale draft; based on pre-#301 main | Do not merge the old 22-commit branch; its bounded attachment-clarity changes are carried forward on current production main in #304. |
 | #304 — External attachment clarity and Drive preview safety | Merged and deployed 16 Dec as `a4c396e` | Clear provider-managed links, preserve PDF/DOCX preview paths, and keep Drive folder shares out of individual file previews. No ACL/OAuth/storage changes. |
-| #306 — Engineering File Viewer Phase A foundation | Ready for review; six commits ahead of production `main`; five required workflows passed | Adds fail-closed DWG/DXF/Visio/Packet Tracer format classification and fallback messaging; no APS credentials, conversion, tenant activation, schema/storage/ACL change or provider cost. |
+| #306 — Engineering File Viewer Phase A foundation | Merged and deployed 16 Dec as `cc70b38`; Production `READY` | Adds fail-closed DWG/DXF/Visio/Packet Tracer format classification and fallback messaging; no APS credentials, conversion, tenant activation, schema/storage/ACL change or provider cost. |
 
 | #275 — Activity badge single-session optimization | Open; superseded by #291 | Do not merge; #291 is the released replacement. |
 | #267 — Tiptap dependency alignment | Closed without merging | Not an active blocker; reopen only on evidence of dependency drift or a reproducible defect. |
@@ -389,7 +389,7 @@ The production inspection was limited to aggregate row counts, table/index defin
 **Priority:** P1 / differentiator  
 **Target effort:** 2–3 cycles after the restricted-access implementation and automated authorization safeguards are stable; live account-level acceptance is scheduled after the technical roadmap
 
-**Implementation checkpoint — Phase A foundation ready for review (16 December 2026):** PR #304 is squash-merged to `main` as `a4c396e6fdd017a30bcfe5543e6c4b337db88ebe`, with Production deployment `dpl_HkrLfg3KwV5GWSFPrpvBMCX8VvqJ` `READY`. PR #306 on `feature/cycle4-engineering-viewer-foundation-20261216` implements the default-off format resolver and safe fallback presentation; all five required workflows passed on its final implementation head. This remains metadata classification only: no APS credentials, source transfer, conversion, schema migration, tenant flag activation or provider spend is included.
+**Implementation checkpoint — Phase A deployed; Phase B architecture in review (16 December 2026):** PR #306 is squash-merged to `main` as `cc70b385c534ad9322b1887534f0fd543566a0eb`; Vercel Production deployment `dpl_2bcR4Y5yX4sLMBqGU9ZyAxXqMTv3` is `READY` on `my.sagaportal.online`. Phase A added only the default-off engineering format resolver and safe fallback presentation; it does not render CAD files. All five required workflows passed on final PR head `3b866801bc3c7a2f9586a2eef6a86c9b1d9679f0`. Phase B architecture is being documented under [Issue #307](https://github.com/engrken/mysaga/issues/307); no APS credentials, source transfer, translation, schema migration, tenant flag activation or provider spend is included.
 
 Build this as a viewer capability within the existing LMS attachment experience, not a separate engineering-only LMS.
 
@@ -419,6 +419,9 @@ Build this as a viewer capability within the existing LMS attachment experience,
 - No viewer exposes a public source file URL or reusable privileged provider token.
 - Each supported format has a defined preview, download and unsupported-state behavior.
 - Conversion costs are measured, derivatives are cached, and feature access can be disabled per tenant.
+
+
+**Cycle 4 Phase B design checkpoint (16 December 2026):** The current design proposal is tracked by [Issue #307](https://github.com/engrken/mysaga/issues/307) and `docs/engineering-viewer-aps-integration-design.md`. It recommends a SAGA-authorized derivative proxy because APS's normal Viewer scope is not object/bucket-isolated, webhook-first job completion, private source streaming, idempotent durable state, temporary APS staging, manifest-based cleanup and hard cost gates. This is architecture-only; all provider setup and runtime implementation require separate approval.
 
 ### Cycle 5 — Revenue foundations and school onboarding
 
@@ -584,9 +587,9 @@ Track a small set of measurable signals rather than adding a large analytics sub
 
 **Cycle 2 position:** PR #291 is merged and deployed. A small 50-minute telemetry sample recorded 13 successful teacher events, with median total duration 3.48 s and median badge-query duration 1.56 s. No student events were observed. This does not establish representative performance or justify database changes. Re-measure across multiple active days and both roles when classroom use resumes; do not install `pg_stat_statements` or pay for Observability Plus without a separate approval.
 
-**Cycle 3 position:** PR #301 and the user-facing release update PR #303 are merged and deployed. Grade correction/Registrar resubmission, review-gating, notice preference, analytics, scheduled-material safeguards, badge improvements and footer release notes are live. PR #304 is the rebased current-main attachment-clarity follow-up; it is not merged, not deployed, and does not prove provider-side access. Authenticated teacher/student workflow acceptance remains outstanding.
+**Cycle 3 position:** PR #301 and the user-facing release update PR #303 are merged and deployed. Grade correction/Registrar resubmission, review-gating, notice preference, analytics, scheduled-material safeguards, badge improvements and footer release notes are live. PR #304 is merged and deployed, improving provider-link disclosures and attachment preview handling without modifying Drive ACLs or OAuth scopes. PR #306 adds the default-off engineering viewer foundation; it does not prove provider-side recipient access. Authenticated teacher/student workflow acceptance remains outstanding.
 
-**Next feature direction:** Continue with the Engineering File Viewer (Cycle 4) as the next planned P1 technical programme. Start with a bounded DWG/DXF proof of concept, synthetic fixtures, private-access contracts, asynchronous conversion design and cached-derivative tests. Keep Autodesk credentials, real provider activation and paid conversion usage behind separate approval. Revenue foundations (Cycle 5) follow; Live Quiz remains disabled until Cycle 6 technical-readiness gates pass. Consolidate live teacher/student account-level acceptance after the planned technical cycles, before enabling any feature whose security depends on those unverified provider permissions.
+**Next feature direction:** Cycle 4 Phase A is merged and deployed. Continue with Phase B APS architecture review under [Issue #307](https://github.com/engrken/mysaga/issues/307) and the design document `docs/engineering-viewer-aps-integration-design.md`. The proposed implementation remains gated by source authorization, per-request Viewer proxy isolation, durable event/job handling, transfer limits, retention, account pricing and rollback approval. Do not provision APS, make provider calls, add schema or enable the feature until those gates are explicitly approved. Revenue foundations (Cycle 5) follow Cycle 4; Live Quiz remains disabled until Cycle 6 technical-readiness gates pass. Consolidate live teacher/student account-level acceptance after the technical roadmap.
 
 ## 10. Reference links
 
