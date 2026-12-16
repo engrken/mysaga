@@ -836,7 +836,7 @@ test("open class editor, roster and attendance dialogs remain read-only after su
   assert.match(editModal, /editDetails\.title[\s\S]*disabled=\{busy\|\|detail\.gradeStatus!==\"DRAFT\"\}/);
   assert.match(editModal, /row\.label[\s\S]*disabled=\{busy\|\|detail\.gradeStatus!==\"DRAFT\"\}/);
   assert.ok(editModal.includes('<TimeDropdown label="Starts" value={row.startTime} disabled={busy||detail.gradeStatus!=="DRAFT"}'));
-  assert.match(editModal, /Save class details[\s\S]*disabled=\{busy\|\|detail\.gradeStatus!==\"DRAFT\"\}/);
+  assert.match(editModal, /disabled=\{busy\|\|detail\.gradeStatus!==\"DRAFT\"\}\\>Save class details/);
 
   const attendanceStart = portal.indexOf("{attendanceOpen && detail");
   const attendanceEnd = portal.indexOf("{editOpen && detail", attendanceStart);
@@ -845,14 +845,14 @@ test("open class editor, roster and attendance dialogs remain read-only after su
   assert.match(attendanceModal, /attendanceDate[\s\S]*disabled=\{busy\|\|detail\.gradeStatus!==\"DRAFT\"\}/);
   assert.match(attendanceModal, /attendanceType[\s\S]*disabled=\{busy\|\|detail\.gradeStatus!==\"DRAFT\"\}/);
   assert.match(attendanceModal, /PhilippineHolidayCalendar selectedDate=\{attendanceDate\}[\s\S]*disabled=\{busy\|\|detail\.gradeStatus!==\"DRAFT\"\}/);
-  assert.match(attendanceModal, /Add attendance day[\s\S]*disabled=\{busy\|\|detail\.gradeStatus!==\"DRAFT\"\}/);
+  assert.match(attendanceModal, /disabled=\{busy\|\|detail\.gradeStatus!==\"DRAFT\"\}\\>Add attendance day/);
 
   const rosterStart = portal.indexOf("{rosterOpen &&");
   const rosterEnd = portal.indexOf("{((teacher &&", rosterStart);
   assert.ok(rosterStart >= 0 && rosterEnd > rosterStart);
   const rosterModal = portal.slice(rosterStart, rosterEnd);
   assert.match(rosterModal, /rosterText[\s\S]*disabled=\{busy\|\|detail\?\.gradeStatus!==\"DRAFT\"\}/);
-  assert.match(rosterModal, /Add roster records[\s\S]*disabled=\{busy\|\|detail\?\.gradeStatus!==\"DRAFT\"\}/);
+  assert.match(rosterModal, /disabled=\{busy\|\|detail\?\.gradeStatus!==\"DRAFT\"\}\\>Add roster records/);
 
   const timeStart = portal.indexOf("function TimeDropdown(");
   const timeEnd = portal.indexOf("function parseCsv(", timeStart);
