@@ -1,10 +1,10 @@
 # SAGA Portal — Technical Roadmap & Development Cycle
 
-**Roadmap date:** 15 December 2026  
+**Roadmap date:** 16 December 2026  
 **Planning horizon:** Next 90 days, followed by gated strategic work  
 **Repository:** `engrken/mysaga` (`main`)  
 **Production:** https://my.sagaportal.online  
-**Status:** Engineering recommendation reconciled against repository, PR, production deployment and recorded migration evidence checked on 15 December 2026.
+**Status:** Engineering recommendation reconciled against repository, merged PR #291, production deployment and read-only telemetry evidence checked on 16 December 2026.
 
 ---
 
@@ -38,10 +38,10 @@ The codebase already contains a substantial academic portal. The roadmap should 
 | Learning Hub | Ten initial articles across five topic areas; ad reservations and public content routes | Build quality content and useful student discovery before scaling ad inventory |
 | Plans and billing | FREE/PREMIUM/ENTERPRISE limits; tenant invoices and manually recorded payments | Productize plan entitlements and improve financial correctness before online payments |
 
-### 2.2 Verified stack and production release state (15 December 2026)
+### 2.2 Verified stack and production release state (16 December 2026)
 
 - Runtime baseline: Next.js 16.4.6, React 19.3, Node.js 24.x, Prisma 7.10.1 and PostgreSQL on Neon. The current production package version is `0.55.0-beta.1`.
-- Production is deployed from `main` at merge commit `68e83f3ceacdf097458f2175a289c406ee1595d1` (PR #289). Vercel deployment `dpl_6cVYG38J2Tx9t7Mkq53oxa9NwxQA` is `READY`; the production aliases are `my.sagaportal.online`, `sagaportal.online`, and `mysaga.vercel.app`; the footer build identifier is `68e83f3`.
+- Production is deployed from `main` at merge commit `da84eb25bd1880e1e7f868ec57ea0dd91aec28dc` (PR #291). Vercel deployment `dpl_J8f64155fCrJALBn3naBWfJ8bNAH` is `READY`; the production aliases are `my.sagaportal.online`, `sagaportal.online`, and `mysaga.vercel.app`; the footer build identifier is `da84eb2`. Application version remains `0.55.0-beta.1`.
 - Vercel project: `faculty-grade-portal`, Hobby plan. `vercel.json` explicitly disables Git deployments for every branch except `main`; routine feature/documentation branches must not create Preview deployments.
 - The restricted-Drive-access Prisma migration `20261215000000_private_google_drive_access` was applied to production Neon `main` and recorded in `_prisma_migrations` on 15 December 2026. The development log records checksum `2b4d3349b480ac4db7d49dd5ea20be5ee301b6ed463edb5e6e606eb6b5ddf282` and 22 applied statements.
 - The Neon branch inventory was rechecked read-only on 15 December 2026 and contains exactly two branches: production `main` (`br-withered-sky-b324zlc3`) and the existing `pre-parent-budget-rollout-backup-2026-12-04` (`br-bold-wildflower-b3v8kwk8`). Retain the backup until its purpose and rollback requirement are verified; do not delete it without an explicit cleanup decision.
@@ -49,7 +49,7 @@ The codebase already contains a substantial academic portal. The roadmap should 
 
 ### 2.3 Pull requests and dependency status
 
-| PR | Current state (15 Dec 2026) | Roadmap decision |
+| PR | Current state (16 Dec 2026) | Roadmap decision |
 |---|---|---|
 | #284 — Drive audit scan-status correction | Merged | Included in current main; truncated permission listings remain PARTIAL rather than being reported as fully scanned. |
 | #285 — Restricted Google Drive access | Merged; production deployment READY | New SAGA-managed Drive files use restricted recipient permissions and lifecycle tracking. |
@@ -57,7 +57,8 @@ The codebase already contains a substantial academic portal. The roadmap should 
 | #287 — SAGA Chat ↔ Google Chat final roadmap milestone | Open draft; documentation only | Adds Cycle 7 as the final planned feature implementation, followed by a maintenance-focused pause. |
 | #289 — Student Google identity self-link and reminder | Merged; production deployment READY | Students can link their own verified Google identity and receive a session-dismissible reminder while unlinked. No Drive scopes or permissions are added. |
 | #290 — Activity badge request-budget reduction | Closed; superseded | Original branch targeted the pre-PR #289 baseline. Its implementation was carried forward to the new production mainline in PR #291. |
-| #291 — Activity badge request-budget reduction | Open draft; unmerged | One session resolution, no tab-triggered refresh, coalesced passive refreshes and immediate activity-event refreshes. Production request/query metrics remain unmeasured. |
+| #292 — External attachment link and preview clarity | Open draft; documentation and UI/test changes | Keep separate from Cycle 2. No provider ACL, OAuth scope, database or production change until independently reviewed and approved. |
+| #291 — Activity badge request-budget reduction | Merged 16 Dec; production deployment READY | One session resolution, no tab-triggered refresh, coalesced passive refreshes, immediate activity-event refreshes and redacted per-request timing logs. Production measurement is now enabled; representative traffic evidence is still pending. |
 | #267 — Tiptap dependency alignment | Closed without merging | Do not treat as an open release blocker. Recheck current package/lockfile alignment only if dependency drift or a reproducible issue is observed. |
 | #224 — Live Quiz engine | Open draft; unmerged | Keep disabled and out of the routine release path. Apply the explicit production-readiness gate in Cycle 6. |
 | #160 — Cognix database health reporting | Open draft; unmerged | Keep parked; it is opt-in and does not replace SAGA-native operational monitoring. |
@@ -180,7 +181,7 @@ Make Google the preferred identity and onboarding path for students joining clas
 **Priority:** P0 / P1  
 **Target effort:** 1–2 cycles; can overlap with migration testing
 
-**Implementation checkpoint — Phase 1 (15 December 2026; [PR #291](https://github.com/engrken/mysaga/pull/291), draft/unmerged; based on deployed main)**
+**Implementation checkpoint — Phase 1 (16 December 2026; [PR #291](https://github.com/engrken/mysaga/pull/291), merged and deployed to production)**
 
 - The activity-badge endpoint now calls `getSession()` exactly once and accepts only the STUDENT or TEACHER roles. Database-backed session/account/school validation, demo behavior, teacher/student role paths, tenant filters, academic period filters, count semantics and the API response shape remain unchanged.
 - The portal no longer refetches badge counts on every active-tab change. Initial load and academic-period changes still refresh immediately. Focus/visibility refreshes use a 15-second passive cooldown, while explicit submission/grading events bypass it and force an immediate refresh.
@@ -188,7 +189,7 @@ Make Google the preferred identity and onboarding path for students joining clas
 - Source inspection identified the duplicate teacher session resolution and tab-change trigger. No production request-frequency, query-plan or latency measurement is claimed. Student badge calculation still needs enrollment, lesson/progress and pending-assignment reads; teacher badge calculation still needs the pending-review count.
 - No database schema, index, cache or Neon change is justified by the current evidence. The next measurement phase must use read-only query plans and controlled request/latency evidence before recommending database optimization.
 
-**Measurement checkpoint — Phase 2 (15 December 2026; read-only; incomplete)**
+**Historical measurement checkpoint — Phase 2 baseline (15 December 2026; read-only; incomplete)**
 
 The production inspection was limited to aggregate row counts, table/index definitions, PostgreSQL planner estimates (`EXPLAIN` without `ANALYZE`) and available platform telemetry. No student records, submission content, identities or per-user activity were retrieved.
 
@@ -200,11 +201,25 @@ The production inspection was limited to aggregate row counts, table/index defin
 - **Teacher pending-review count:** the planner scans the small `Subject` table, uses `ClassActivity(subjectId, status, publishAt)` and uses `ActivitySubmission(activityId, enrollmentId)` for submission lookup. The submissions table currently contains zero rows.
 - **Plan limitation:** these were estimates only (`EXPLAIN`, not `EXPLAIN ANALYZE`), built with synthetic placeholder identifiers to avoid accessing student rows. Estimated cost is not measured duration and should not be interpreted as production latency.
 - **Vercel telemetry limitation:** the linked project is on the Hobby plan. Route-level function-invocation count and response-time queries returned HTTP 402 because Observability Plus is required for those queries (available on Pro/Enterprise). No Vercel plan or billing setting was changed. A production runtime-log search for `activity-badges` over the last 50 minutes returned no matching application log entries; application logs are not an access log, so this does not establish zero requests.
-- **Hobby-compatible collection path (draft only):** PR #291 now logs one structured `[saga:performance] activity-badges` event per endpoint invocation, with random request ID, role category, outcome/status, total duration, session duration and relevant enrollment/badge-query durations. It omits student/teacher/school/class identifiers, email, academic period, request parameters, badge counts, exception text and academic content. After this PR is merged and deployed to `main`, retained Vercel runtime events can be collected to estimate request volume and duration percentiles. This is not yet a production measurement and is not enabled in the current deployment.
+- **Hobby-compatible collection path (planned on 15 December, before merge):** PR #291 added one structured `[saga:performance] activity-badges` event per endpoint invocation, with random request ID, role category, outcome/status, total duration, session duration and relevant enrollment/badge-query durations. It omits student/teacher/school/class identifiers, email, academic period, request parameters, badge counts, exception text and academic content. The 16 December production deployment now enables this event; the post-release observation is recorded below.
 - **Neon telemetry limitation:** `pg_stat_statements` is not installed on production `neondb`. Neon refused the slow-query/call metrics request and explicitly requires installing the extension, which changes database configuration. It was not installed; no `calls`/outlier data or historical query latency was available.
 - **Infrastructure confirmation:** read-only Neon branch inventory returned exactly two branches: production `main` and `pre-parent-budget-rollout-backup-2026-12-04`. No branch was created or deleted.
 
-**Decision:** the current evidence does not justify an index, cache, schema change or query rewrite. Phase 2 remains **open** because request frequency and real latency have not been measured. PR #291 now includes a Hobby-compatible, redacted per-request log so request frequency and response-duration percentiles can be collected from retained runtime events after an approved main deployment. Historical database-level call counts still require explicit authorization to install `pg_stat_statements` on production Neon; Vercel Observability Plus is an optional paid alternative, not a prerequisite for the new endpoint log. No database configuration or billing change is included in PR #291.
+**Production telemetry checkpoint — Phase 2 (16 December 2026; read-only; partial)**
+
+- **Release identity:** PR #291 merged to `main` as `da84eb25bd1880e1e7f868ec57ea0dd91aec28dc`. Vercel production deployment `dpl_J8f64155fCrJALBn3naBWfJ8bNAH` reached `READY` at 02:39:44 UTC (10:39:44 Asia/Manila) on 16 December. The deployed footer reports version `0.55.0-beta.1` and build `da84eb2`.
+- **Live smoke checks:** `https://my.sagaportal.online` returned HTTP 200. `/api/health` returned HTTP 200 with `database: ok`. These confirm the public homepage and health endpoint only; they do not exercise an authenticated teacher or student badge request.
+- **Application runtime logs:** a production search for `activity-badges` scoped to the new deployment returned no matching records during the available 55-minute lookback (`2026-12-16T01:45:56Z` to approximately `02:40:56Z`). The deployment had been `READY` for only about one minute at the end of that window, so the sample is too short to be representative. A separate project-level function-log grouping by request path returned no groups in that window. This is not evidence that the endpoint received zero requests.
+- **Runtime errors:** Vercel's one-hour clustered runtime-error query returned no matching runtime errors. This is a short post-release observation, not a long-term stability conclusion.
+- **Platform metrics:** the read-only production function-invocation query (`vercel.function_invocation.count`) returned HTTP 402 `payment_required`; Vercel stated that Observability Plus is required for this team. No paid plan or billing change was made. The local CLI fallback could not be run because the execution environment has no Vercel CLI installed or local Vercel CLI credentials configured. No new sandbox was provisioned.
+- **Sampling integrity:** no synthetic requests were sent to the activity-badge endpoint to manufacture measurement events. No student/teacher identities, submissions, grades or private records were read for telemetry. The existing instrumentation emits only its documented redacted fields when a real endpoint invocation reaches the route.
+- **Operational boundary:** no Neon connection, query, branch, migration, seed, extension install, database write, Vercel deployment, preview deployment, OAuth change, Drive ACL action, plan change or billing change occurred during this measurement checkpoint.
+
+**Next measurement gate**
+- Recheck the redacted event logs after representative student and teacher use resumes after the school break (expected after 3 January 2027). Collect multiple active days, confirm both `STUDENT` and `TEACHER` paths have real samples, then report event count and median/P95 for `durationMs`, `sessionMs`, `enrollmentQueryMs` and `badgeQueryMs`.
+- Keep the existing query plans and indexes unchanged until a measured bottleneck is demonstrated. Do not install `pg_stat_statements` or enable paid Observability Plus without separate approval.
+
+**Decision (updated 16 December):** no index, cache, schema change or query rewrite is justified. Phase 2 remains **open** because the post-release observation window is too short to establish representative request frequency or latency. The redacted per-request event is deployed, but no matching `activity-badges` log records appeared in the first approximately one-minute post-READY observation window. A Vercel Observability Query for production function-invocation counts returned HTTP 402 because the team requires Observability Plus; the local CLI fallback was unavailable, and no plan/billing change was made. Application logs are not a request-access ledger, and the absence of matching records does not prove zero requests. Neon `pg_stat_statements` remains uninstalled; any extension installation still requires explicit owner approval. No database, plan, billing or configuration change was made in this checkpoint.
 
 **Work**
 - [x] Refactor `/api/portal/activity-badges` to perform one session/role resolution per request while retaining database-backed account, school and role validation.
