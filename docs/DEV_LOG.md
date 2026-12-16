@@ -1,3 +1,39 @@
+## 2026-12-16 — Cycle 3: post-submission grade correction and Registrar resubmission (DRAFT; STACKED)
+
+**Branch:** `feat/cycle3-registrar-grade-resubmission-20261216`.  
+**Base:** PR #299 head `46023d14af36e966f4a808bed86b2378a9e40161`, carrying the pending Cycle 3 sequence PRs #293–#299.  
+**Production baseline:** `da84eb25bd1880e1e7f868ec57ea0dd91aec28dc` (PR #291 merged and deployed).  
+**Source commits:** API `ab691326c49a00d0f5c88960856c7a45f991f138`; teacher UI `aba8ad880aad8584d321e02090cc80f4b644a2c4`; regression tests `5bd19a6002cf897120adeb2db846272986463449`; roadmap update `dfa341e8794fd02d22d8ab75a8952a4ea527b301`.
+
+### Audit findings
+- The existing **Change / history** teacher action only appeared for `VERIFIED` records. The API accepted `gradeChange` only in `VERIFIED` state and wrote the existing `GradeChangeHistory` plus an audit event.
+- A successful correction left `Subject.gradeStatus` as `VERIFIED`, so SAGA continued displaying a record as final even though the grade had changed after the Registrar submission.
+- Existing class status semantics already support the intended handoff: `SUBMITTED` means the record awaits the teacher's confirmation that the amended school/Registrar submission has been completed; `VERIFIED` means that confirmation has been recorded.
+
+### Delivered implementation on this branch
+- Show the audited grade-correction action for both `SUBMITTED` and `VERIFIED` records.
+- Before saving, display a clear confirmation explaining that the correction returns the class to pending Registrar confirmation and that the amended grade sheet must be resubmitted through the school's official records. Cancel performs no API request.
+- Require `confirmRegistrarResubmission: true` in the API payload.
+- In a transaction, lock the tenant-owned `Subject` row, re-read its current status, update the selected enrollment, write the prior/new grade and reason to `GradeChangeHistory`, add an audit event, and set the subject to `SUBMITTED` with a fresh `submittedAt` and `verifiedAt: null`.
+- Preserve `isPublished`; student visibility remains an independent control. Do not send email during the correction save. The existing automatic/manual verification-email preference remains associated with the subsequent **Verified to Registrar** action.
+- Add regression assertions for the API confirmation requirement, transactional lock/status sequence, audit/history behavior, pending-Registrar state, and teacher confirmation UI.
+- No new Prisma model, schema edit or migration was added.
+
+### Validation and release boundary
+- The repository regression tests were added to the existing `test:grades` suite; GitHub Actions validation is pending creation of the draft PR.
+- Local Node 24 type-check/lint/build could not be run in this execution container: it provides Node `v22.16.0`, and direct GitHub checkout failed because the container could not resolve `github.com`. Do not claim local validation.
+- No Neon connection/query/write, migration, seed, extension install or branch operation. No Vercel Preview or Production deployment. No email delivery, OAuth scope or Drive ACL changes.
+- This branch is stacked on PR #299 and must not merge ahead of its prerequisite stack. Keep the PR draft; do not merge or deploy without explicit approval.
+
+### Acceptance checks still required
+1. Correct a grade on a verified test class; confirm the prompt; verify history, `SUBMITTED` status, new `submittedAt`, cleared `verifiedAt`, and unchanged visibility.
+2. Cancel the prompt and verify no API mutation occurs.
+3. Correct another grade while the record is already `SUBMITTED`; confirm the record remains pending Registrar confirmation and both corrections remain auditable.
+4. Verify the corrected official grade sheet through the school's Registrar process, then use **Verified to Registrar** and validate the existing optional email preference/outbox behavior.
+5. Verify wrong-teacher/cross-school access is denied and duplicate/retry attempts do not create duplicate history entries.
+
+---
+
 ## 2026-12-16 — Cycle 3 Phase 1h: Teacher review badge coverage and refresh (IN REVIEW)
 
 **PR:** #299 — teacher review badge coverage and refresh (draft; stacked after PR #298).  
