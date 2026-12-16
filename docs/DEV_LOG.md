@@ -17,7 +17,7 @@
 - This is an implementation candidate only. GitHub PR and exact-head CI verification are pending.
 - No local workstation build is claimed; the user does not currently have a local development workstation.
 - No Neon SQL write, DDL, migration, branch creation or Production data mutation was performed. The previous Production audit remains a read-only historical snapshot and must be repeated after maintenance is live, immediately before migration.
-- No Production `TENANT_BILLING_MAINTENANCE` environment variable was changed. No Vercel Preview or Production deployment was created. No app-version/footer release update was made.
+- Release metadata/package version is prepared as `v0.57.0-beta.1` in this PR and will be displayed by the existing footer with the deployed Vercel commit ID; it is not live until Production deployment. No Production `TENANT_BILLING_MAINTENANCE` environment variable was changed. No Vercel Preview or Production deployment was created.
 - The migration is not applied. Production remains on the old Float / `DOUBLE PRECISION` contract until a separately verified controlled cutover.
 - No payment provider, hosted checkout, automatic charge, refund flow, plan-price/entitlement change, partial-payment/installment support or direct invoice foreign key was added.
 
