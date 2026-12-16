@@ -24,9 +24,11 @@ test("grade verification creates a durable per-student outbox in the same transa
   const verifyStart = route.indexOf('if ("verifyGrades" in input)');
   const verifyEnd = route.indexOf('if (subject.gradeStatus === "VERIFIED")', verifyStart);
   const verify = route.slice(verifyStart, verifyEnd);
+  assert.match(verify, /FOR UPDATE/);
   assert.match(verify, /updateMany[\s\S]*gradeStatus: "SUBMITTED"[\s\S]*gradeStatus: "VERIFIED"/);
+  assert.match(verify, /expectedSubmittedAt\?\.getTime\(\)/);
   assert.match(verify, /gradeVerificationEmailDelivery\.createMany/);
-  assert.ok(verify.indexOf("gradeVerificationEmailDelivery.createMany") < verify.indexOf("return true;"));
+  assert.ok(verify.indexOf("gradeVerificationEmailDelivery.createMany") < verify.indexOf("return { ok: true as const"));
 });
 
 test("delivery claims are concurrency-safe and already-sent students are not emailed again", () => {
@@ -70,7 +72,7 @@ test("selected email sends are scoped to chosen current enrollments and preserve
 });
 
 test("teacher controls automatic grade-verification email delivery with an accessible on/off switch", () => {
-  assert.ok(route.includes("input.sendEmailNotifications !== false"));
+  assert.ok(route.includes("parsed.data.sendEmailNotifications !== false"));
   assert.ok(route.includes("deferred: true"));
   assert.ok(portal.includes("className=\"form-check form-switch"));
   assert.ok(portal.includes('role="switch"'));
@@ -92,4 +94,29 @@ test("email notification links use the canonical SAGA application domain", () =>
   assert.ok(!portalAccount.includes("mysaga.vercel.app"));
   assert.ok(!helper.includes("mysaga.vercel.app"));
   assert.ok(portalLinks.includes('https://my.sagaportal.online'));
+});
+
+test("grade correction supersedes unsent notices from the previous verification revision", () => {
+  const start = route.indexOf('if ("gradeChange" in input)');
+  const end = route.indexOf('if ("recallGrades" in input)', start);
+  assert.ok(start >= 0 && end > start);
+  const correction = route.slice(start, end);
+
+  const transactionStart = correction.indexOf("const saved = await prisma.$transaction");
+  const transactionEnd = correction.indexOf("if (!saved.ok)", transactionStart);
+  assert.ok(transactionStart >= 0 && transactionEnd > transactionStart);
+  const transaction = correction.slice(transactionStart, transactionEnd);
+
+  const classUpdate = transaction.indexOf("tx.subject.update(");
+  const outboxUpdate = transaction.indexOf("tx.gradeVerificationEmailDelivery.updateMany(");
+  const historyWrite = transaction.indexOf("tx.gradeChangeHistory.create(");
+  const auditWrite = transaction.indexOf("tx.auditEvent.create(");
+
+  assert.ok(classUpdate >= 0 && outboxUpdate > classUpdate);
+  assert.ok(historyWrite > outboxUpdate && auditWrite > historyWrite);
+  assert.match(transaction, /status: \{ in: \["PENDING", "FAILED"\] \}/);
+  assert.match(transaction, /status: "SKIPPED"/);
+  assert.match(transaction, /prior verification notice was superseded/);
+  assert.match(transaction, /leave already-claimed SENDING/);
+  assert.doesNotMatch(transaction, /status: \{ in: \["PENDING", "FAILED", "SENDING", "SENT"\] \}/);
 });

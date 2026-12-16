@@ -1,9 +1,61 @@
-## 2026-12-16 — Risk-review follow-up: restore PR #291 badge protections in PR #299
+## 2026-12-16 — Risk-review follow-up: preserve production activity-badge request budget in PRs #299/#301
 
-- PR #299's incremental API/Portal changes had been based on a pre-PR-291 source snapshot, unintentionally reverting the single-session badge authentication, redacted request timing, 15-second ambient refresh cooldown, explicit-event in-flight follow-up and no-tab-trigger refresh behavior.
-- Restored the production protections while keeping the new teacher review counts for assignments, legacy quizzes and LMS manual grading, plus immediate event-driven badge refresh and visible-only 60-second teacher polling.
-- Added regressions for getSession call count, telemetry redaction, cooldown/coalescing and the absence of a tab dependency. Earlier all-green workflow runs are historical for the pre-correction head; rerun cumulative CI on the corrected downstream #301 stack before merge review.
-- No production, Neon, OAuth, Drive ACL, email or external provider changes were made.
+- A final risk-focused review found PR #299's Portal/API edits had been carried forward from a pre-PR-291 source snapshot. The incremental diff would have reverted production safeguards: one getSession() per badge request, redacted timing telemetry, the 15-second passive refresh cooldown, coalescing with a forced follow-up when an explicit badge event arrives during a refresh, and the removal of tab-change-triggered refreshes.
+- Restored these protections in PR #299's badge endpoint and Portal effect while retaining assignment + legacy quiz + LMS quiz review counts, immediate event-driven refresh, and visible-only 60-second teacher polling. Added regression assertions for auth call count, redacted telemetry, refresh throttling/coalescing, and no tab dependency.
+- PR #301 is being reconciled onto the corrected #299 tree. Its Portal file carries the new badge effect alongside the Registrar correction UI and Draft-only controls. No application behavior outside these targeted paths was intentionally changed.
+- This is a review-discovered regression correction; the previously recorded five-workflow green run on d643ea4 predates this source update. Fresh cumulative validation is required on the new integrated head. No merge/deploy or Neon/provider operation is authorized by this checkpoint.
+
+## 2026-12-16 — Cycle 3: post-submission grade correction and Registrar resubmission (DRAFT; STACKED)
+
+**Branch:** `feat/cycle3-registrar-grade-resubmission-20261216`.  
+**Initial base:** PR #299 head `46023d14af36e966f4a808bed86b2378a9e40161`, carrying PRs #293–#299 before production-base reconciliation.  
+**Reconciliation target:** PR #299 branch now at `7d3a5fccf4fb349af7276cd12f33b6dd6ac52a8a`, which incorporates the reconciled #293–#298 sequence, production `main` at `da84eb25bd1880e1e7f868ec57ea0dd91aec28dc`, and the badge request-budget preservation follow-up.
+**Production baseline:** `da84eb25bd1880e1e7f868ec57ea0dd91aec28dc` (PR #291 merged and deployed).  
+**Application implementation head:** `344d1bee93687af39848708193c4dd00825cd007` (roster deletion lock/order fix, 20-second transaction bound, and regression test).  
+**Latest validated source/test head:** `d643ea4e7b3200f1466fc0c86dfd5f0e0586e8df` (test-only corrections for Draft-state markup, timed roster transaction boundaries, assessment transaction lock mocks, Registrar handler slicing, Google Chat enrollment cleanup and the parsed email preference; no application-source changes after the implementation head).
+
+### Audit findings
+- The existing **Change / history** teacher action only appeared for `VERIFIED` records. The API accepted `gradeChange` only in `VERIFIED` state and wrote the existing `GradeChangeHistory` plus an audit event.
+- A successful correction left `Subject.gradeStatus` as `VERIFIED`, so SAGA continued displaying a record as final even though the grade had changed after the Registrar submission.
+- Existing class status semantics already support the intended handoff: `SUBMITTED` means the record awaits the teacher's confirmation that the amended school/Registrar submission has been completed; `VERIFIED` means that confirmation has been recorded.
+
+### Delivered implementation on this branch
+- Show the audited grade-correction action for both `SUBMITTED` and `VERIFIED` records.
+- Before saving, display a clear confirmation explaining that the correction returns the class to pending Registrar confirmation and that the amended grade sheet must be resubmitted through the school's official records. Cancel performs no API request.
+- Require `confirmRegistrarResubmission: true` in the API payload.
+- In a transaction, lock the tenant-owned `Subject` row, re-read its current status, update the selected enrollment, write the prior/new grade and reason to `GradeChangeHistory`, add an audit event, and set the subject to `SUBMITTED` with a fresh `submittedAt` and `verifiedAt: null`.
+- Preserve `isPublished`; student visibility remains an independent control. Do not send email during the correction save. The existing automatic/manual verification-email preference remains associated with the subsequent **Verified to Registrar** action.
+- Add regression assertions for the API confirmation requirement, transactional lock/status sequence, audit/history behavior, pending-Registrar state, and teacher confirmation UI. Also verify Registrar finalization takes the same row lock and rejects stale `submittedAt` revisions.
+- No new Prisma model, schema edit or migration was added.
+- The shared `lockSubjectAndReadGradeStatus` / `lockDraftSubject` helper serializes Draft-only class updates with Submit and Recall. Grade correction and Registrar verification use the same tenant-owned row lock. The verifier compares the exact `submittedAt` revision supplied by the teacher's current record, and corrections advance that revision monotonically.
+- Recall is the supported route back to normal class editing after submission: it takes the class lock, moves the status to `DRAFT`, sets `isPublished = false`, and clears `submittedAt` and `verifiedAt`. The teacher then edits and submits a new grade sheet.
+- The Portal disables scorebook, grading setup, roster, class-details, schedule and attendance controls for non-DRAFT records, including forms already open when status is refreshed. The holiday calendar and reusable schedule time selector also support disabled/read-only state.
+- Ordinary assessment score entry, bulk imports, class remarks, attendance, roster, class identity, assessment items, grading categories/weights, and grade equivalents are writable only in `DRAFT`. The teacher API enforces the state on the server and rechecks it under a tenant-scoped `Subject` row lock inside each mutation transaction; bulk-score and attendance endpoints use the same lock/recheck sequence. `SUBMITTED` and `VERIFIED` records are read-only except for the audited individual final-grade correction and the independent grade-visibility control. Display-only grade-sheet components remain a non-academic preference.
+- The transaction now re-reads the current enrollment and its scores after acquiring the class lock before calculating the previous/new grade values. This prevents concurrent corrections from writing stale prior-grade values into the audit history; a retry that repeats an already-applied value is rejected as unchanged. The new `submittedAt` value is made monotonic under the same lock (at least one millisecond later than the prior revision), so two corrections in one clock millisecond cannot reuse a revision token.
+- Registrar verification now acquires the same tenant-owned `Subject` row lock, re-reads `gradeStatus` and `submittedAt`, and compares the timestamp against the value sent from the teacher's loaded class record. If a concurrent amendment has refreshed `submittedAt`, the stale verification request returns HTTP 409 and cannot finalize the amended sheet. The verification transaction still writes the audit record and email outbox only after the locked state/revision check passes.
+- A further email-outbox review found that pending/failed notices tied to a previous verification revision were no longer visible after a grade correction and later re-verification. The correction transaction now marks old `PENDING` and `FAILED` deliveries `SKIPPED` with a supersession reason. It retains `SENT` history and does not overwrite already-claimed `SENDING` rows. A fresh email batch is created only by the subsequent Registrar-verification transaction.
+- Added a regression test to `tests/grade-verification-email.test.cjs` verifying that outbox supersession occurs atomically after the class status update and before history/audit completion, only targets `PENDING`/`FAILED`, and leaves `SENDING` / `SENT` untouched.
+- The teacher's verification request now sends `detail.submittedAt` as `expectedSubmittedAt`. A new `test:grades` regression asserts the shared lock, revision comparison, write order, stale error and client timestamp payload.
+- A concurrency review found roster deletion called Google Chat membership removal and Drive-permission reconciliation before the `lockDraftSubject` transaction. Submit could win after the first Draft read, leaving the roster intact after external access had already changed. The delete flow now obtains the tenant-scoped class lock first, re-reads the enrollment, removes the cascade-linked Google Chat membership while the class lock is held, then deletes/audits the enrollment. Drive entitlement reconciliation runs only after the transaction commits successfully. Added a regression to `tests/grades.test.cjs` that asserts the ordering and the conflict path. The interactive transaction is capped at 20 seconds so the external Google Chat membership cleanup has a bounded lock window; the potentially multi-entitlement Drive reconciliation remains after commit.
+
+### Validation and release boundary
+- PR #301 remains open as a draft and is stacked on corrected PR #299 head 0f2b20e20e9b759d6cda21a3118b6445f822e2a0.
+- The previous full five-workflow run on d643ea4 passed, but it predates the badge API/Portal preservation correction described above. Do not use it as final validation for the current integrated branch. New cumulative Learning Workspace, Google Chat, class messenger, dependency-security and secret-scan results are required on the updated #301 source/test head.
+- PR #301's Portal source is based on the corrected #299 refresh effect and retains the post-submission correction and non-DRAFT UI protections. Full CI must verify the combined changes.
+- Local Node 24 execution was not performed in this container. GitHub Actions is the validation path; no local npm ci / type-check / lint / build is claimed.
+- No Neon connection/query/write, migration, seed, extension install or branch operation. No email delivery, OAuth scope or Drive ACL change. No school-account acceptance is claimed; account-level acceptance remains deferred until classes resume after 3 January 2027.
+- Keep PR #301 draft and do not merge or deploy without explicit owner approval.
+
+### Acceptance checks still required
+1. Verify Draft-only behavior for scorebook single-cell edits, bulk import, class remarks, grading setup, assessment items, roster, class details, and attendance. Confirm these paths return HTTP 409 in `SUBMITTED` / `VERIFIED`, and verify Recall returns the class to hidden `DRAFT`.
+2. Correct a grade on a verified test class; confirm the prompt; verify history, `SUBMITTED` status, a newer `submittedAt`, cleared `verifiedAt`, and unchanged visibility.
+3. Cancel the prompt and verify no API mutation occurs.
+4. Correct another grade while the record is already `SUBMITTED`; confirm the record remains pending Registrar confirmation and both corrections remain auditable.
+5. Verify the corrected official grade sheet through the school's Registrar process, then use **Verified to Registrar** and validate the existing optional email preference/outbox behavior.
+6. Verify an in-flight bulk score/attendance/setup request and Submit/Recall serialize on the class lock: the edit either commits before the transition or returns a conflict without partial writes.
+7. Verify wrong-teacher/cross-school access is denied and duplicate/retry attempts do not create duplicate history entries.
+
+---
 
 ## 2026-12-16 — Cycle 3 Phase 1h: Teacher review badge coverage and refresh (RECONCILED; REVIEW)
 

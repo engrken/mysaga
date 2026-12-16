@@ -38,6 +38,7 @@ function route(assessments, options = {}) {
       update: async ({ where, data }) => { writes.push({ model: "lmsQuizQuestion", where, data }); return { where, data }; }
     },
     auditEvent: { create: async ({ data }) => { writes.push({ model: "auditEvent", data }); return {}; } },
+    $queryRaw: async () => [],
     $transaction: async operations => typeof operations === "function"
       ? operations(prisma) : writes.push(...operations)
   };
