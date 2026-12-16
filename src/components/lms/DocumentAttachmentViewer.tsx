@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import type { LessonAttachment } from "@/lib/lms-workspace";
 import { renderDocxPreview } from "@/lib/docx-preview";
+import { getGoogleDrivePreviewUrl } from "@/lib/drive-preview";
 
 const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 
@@ -26,19 +27,6 @@ function inlineUrl(value: string) {
   return value + (value.includes("?") ? "&" : "?") + "inline=1";
 }
 
-function drivePreviewUrl(value: string) {
-  const safe = safeExternalAttachmentUrl(value);
-  if (!safe) return "";
-  try {
-    const url = new URL(safe);
-    if (url.hostname !== "drive.google.com" && url.hostname !== "docs.google.com") return "";
-    const id = url.pathname.match(/\/(?:file|document)\/d\/([^/]+)/)?.[1] ?? url.searchParams.get("id");
-    return id ? "https://drive.google.com/file/d/" + encodeURIComponent(id) + "/preview" : "";
-  } catch {
-    return "";
-  }
-}
-
 export function DocumentAttachmentViewer({ file, compact = false }: {
   file: LessonAttachment;
   compact?: boolean;
@@ -51,7 +39,7 @@ export function DocumentAttachmentViewer({ file, compact = false }: {
   const isDocx = extension === "docx" || file.fileType.toLowerCase() === DOCX_MIME;
   const internalPreviewUrl = inlineUrl(file.url);
   const safeUrl = isInternalAttachmentUrl(file.url) ? file.url : safeExternalAttachmentUrl(file.url);
-  const drivePreview = drivePreviewUrl(file.url);
+  const drivePreview = getGoogleDrivePreviewUrl(file.url);
   const pdfSource = isPdf ? (drivePreview || internalPreviewUrl || safeUrl) : "";
   const canPreview = Boolean(file.url && ((isPdf && pdfSource) || (isDocx && (internalPreviewUrl || drivePreview))));
   const useDrivePreview = Boolean(drivePreview && !internalPreviewUrl);
@@ -94,10 +82,14 @@ export function DocumentAttachmentViewer({ file, compact = false }: {
           </button>}
           {downloadHref
             ? <a className="btn btn-sm btn-outline-secondary" href={downloadHref}
-                target="_blank" rel="noopener noreferrer">{isInternalAttachmentUrl(file.url) ? "Download" : "Open file"} ↗</a>
+                target="_blank" rel="noopener noreferrer">{isInternalAttachmentUrl(file.url) ? "Download" : file.storageProvider === "EXTERNAL_LINK" ? "Open shared link" : "Open file"} ↗</a>
             : <span className="small text-secondary align-self-center">Save the lesson to activate this file.</span>}
         </div>
       </div>
+      {file.storageProvider === "EXTERNAL_LINK" &&
+        <small className="text-secondary">
+          This link opens outside SAGA. The file provider controls access; SAGA cannot verify whether the intended recipients can open it. Ask the file owner to grant access if you see a permission error.
+        </small>}
       {expanded && isPdf && <>
         <iframe className="w-100 border rounded"
           title={"PDF preview: " + file.name} src={pdfSource}
