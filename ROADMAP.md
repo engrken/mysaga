@@ -4,7 +4,7 @@
 **Planning horizon:** Next 90 days, followed by gated strategic work  
 **Repository:** `engrken/mysaga` (`main`)  
 **Production:** https://my.sagaportal.online  
-**Status:** Reconciled against Production `main` at PR #306 squash merge `cc70b385c534ad9322b1887534f0fd543566a0eb`; Vercel deployment `dpl_2bcR4Y5yX4sLMBqGU9ZyAxXqMTv3` is `READY` and the deployed package remains `0.56.0-beta.1`. The owner has cancelled the engineering-file preview programme; the current cleanup removes its dormant foundation. Continue the remaining technical roadmap; consolidated teacher/student account-level acceptance follows completion. Legacy Drive permission revocation remains separately gated.
+**Status:** Consolidated PR #312 is merged to `main` at `8f9a1d36fca5e92406067434774d205b900b4ddb`; Vercel Production deployment `dpl_9J9qS3mrDnn2wtcMA3CaoptEFc5s` is `READY` with SAGA `v0.57.0-beta.1`. The cancelled Autodesk CAD preview foundation is removed. Tenant billing now uses Prisma Decimal/PostgreSQL `NUMERIC(12,2)`; the guarded Neon Production migration is applied and verified. The Production billing maintenance gate remains active until the controlled re-enable release. Teacher/student account-level acceptance remains consolidated after the technical roadmap; legacy Drive permission revocation remains separately gated.
 
 ---
 
@@ -40,8 +40,8 @@ The codebase already contains a substantial academic portal. The roadmap should 
 
 ### 2.2 Verified stack and production release state (16 December 2026)
 
-- Runtime baseline: Next.js 16.4.6, React 19.3, Node.js 24.x, Prisma 7.10.1 and PostgreSQL on Neon. The current deployed package version is `0.56.0-beta.1`.
-- Production is deployed from `main` at PR #304 squash merge `a4c396e6fdd017a30bcfe5543e6c4b337db88ebe`. Vercel deployment `dpl_HkrLfg3KwV5GWSFPrpvBMCX8VvqJ` is `READY`; production aliases include `my.sagaportal.online`, `sagaportal.online`, and `mysaga.vercel.app`. Application version remains `0.56.0-beta.1`; the preceding PR #303 release introduced the public footer/update history at build `f651526`. 
+- Runtime baseline: Next.js 16.4.6, React 19.3, Node.js 24.x, Prisma 7.10.1 and PostgreSQL on Neon. The current deployed package version is `0.57.0-beta.1`.
+- Production is deployed from `main` at consolidated PR #312 squash merge `8f9a1d36fca5e92406067434774d205b900b4ddb`. Vercel deployment `dpl_9J9qS3mrDnn2wtcMA3CaoptEFc5s` is `READY`; aliases include `my.sagaportal.online`, `sagaportal.online`, and `mysaga.vercel.app`. Application version is `0.57.0-beta.1`; the footer resolves the active Vercel commit identifier at runtime.
 - Vercel project: `faculty-grade-portal`, Hobby plan. `vercel.json` explicitly disables Git deployments for every branch except `main`; routine feature/documentation branches must not create Preview deployments.
 - The restricted-Drive-access Prisma migration `20261215000000_private_google_drive_access` was applied to production Neon `main` and recorded in `_prisma_migrations` on 15 December 2026. The development log records checksum `2b4d3349b480ac4db7d49dd5ea20be5ee301b6ed463edb5e6e606eb6b5ddf282` and 22 applied statements.
 - The Neon branch inventory was rechecked read-only on 15 December 2026 and contains exactly two branches: production `main` (`br-withered-sky-b324zlc3`) and the existing `pre-parent-budget-rollout-backup-2026-12-04` (`br-bold-wildflower-b3v8kwk8`). Retain the backup until its purpose and rollback requirement are verified; do not delete it without an explicit cleanup decision.
@@ -65,7 +65,7 @@ The codebase already contains a substantial academic portal. The roadmap should 
 | #292 — External attachment link and preview clarity | Superseded stale draft; based on pre-#301 main | Do not merge the old 22-commit branch; its bounded attachment-clarity changes are carried forward on current production main in #304. |
 | #304 — External attachment clarity and Drive preview safety | Merged and deployed 16 Dec as `a4c396e` | Clear provider-managed links, preserve PDF/DOCX preview paths, and keep Drive folder shares out of individual file previews. No ACL/OAuth/storage changes. |
 | #307 / #308 — Autodesk APS viewer design | Cancelled by owner; PR closed without merge | No Autodesk account, credentials, conversion, billing or viewer activation was performed. The design branch is not part of Production `main`. |
-| #306 — Engineering File Viewer Phase A foundation | Merged and deployed 16 Dec as `cc70b385`; subsequently cancelled by owner | Its dormant metadata-only viewer foundation is being removed in the current cleanup. Existing PDF/DOCX previews and native downloads remain. |
+| #306 — Engineering File Viewer Phase A foundation | Merged/deployed briefly, then removed by consolidated PR #312 | Existing private PDF/DOCX previews and native downloads remain; no Autodesk account, conversion, credential or paid API use occurred. |
 
 | #275 — Activity badge single-session optimization | Open; superseded by #291 | Do not merge; #291 is the released replacement. |
 | #267 — Tiptap dependency alignment | Closed without merging | Not an active blocker; reopen only on evidence of dependency drift or a reproducible defect. |
@@ -80,7 +80,7 @@ The codebase already contains a substantial academic portal. The roadmap should 
 
 **LMS attachment journey.** The historical LMS attachment issue still needs an end-to-end teacher-upload → publish → student-preview → submission/review account-level acceptance pass. Per the 16 December sequencing decision, consolidate that live-account journey after the technical roadmap is complete. PR #304 adds provider-access disclosures and safer external-link preview routing, but it does not verify provider ACLs or prove intended-student access. PR #293 addresses a separate scheduled-opening boundary: student activity feeds and SAGA-managed Drive grant queries must not disclose or provision class materials before `availableAt`. Neither change revokes existing grants or authorizes a bulk ACL change.
 
-**Financial precision — Cycle 5 implementation in progress.** The read-only Production audit on 16 December 2026 found both billing tables empty. Owner approved the ₱10,000,000.00 PHP cap and the gated Decimal design. The development branch `feat/tenant-billing-decimal-maintenance-20261216` now changes both Prisma amounts to `Decimal @db.Decimal(12,2)`, adds a guarded migration, strict decimal-string validation/serialization, exact-cent dashboard aggregation, and a tenant-billing-only maintenance flag. Review and CI are pending. The migration has not run; Production remains on Float/DOUBLE PRECISION and no Production maintenance flag or deployment was changed.
+**Financial precision — Cycle 5 implementation deployed; re-enable gate pending.** Consolidated PR #312 changed `TenantPayment.amount` and `TenantInvoice.amount` to Prisma `Decimal @db.Decimal(12,2)`, added strict decimal-string input/serialization, exact-cent dashboard aggregation, a tenant-billing-only maintenance gate, and a guarded migration. Five CI workflows passed, including the PostgreSQL 16 migration integration test. The Production rollout is READY at `8f9a1d3`; the migration `20261216120000_tenant_billing_decimal_precision` is applied on Neon `main` with checksum `0bee7e16156882f085b66c3a13f67844e857f1a425e8ee05e397785e71882841`. Both columns are `numeric(12,2)`, range checks and the school/reference unique index are present, and both tables remain empty. The Production maintenance gate remains active until the follow-up re-enable deployment.
 
 **Live Quiz is not production-ready.** Keep PR #224 in draft and flags disabled until authenticated HTTP/browser E2E, real provider/reconnect verification, scheduler and monitoring, operator recovery, remaining question/review workflows, load testing and a pilot/rollback plan are all complete.
 
@@ -105,7 +105,7 @@ Estimates below are relative development cycles, not fixed calendar promises. A 
 
 **Current evidence (16 December 2026)**
 - Production `main` is at `cc70b385c534ad9322b1887534f0fd543566a0eb` (PR #306), deployed as `dpl_2bcR4Y5yX4sLMBqGU9ZyAxXqMTv3`, status `READY`.
-- Production package version is `0.56.0-beta.1`; deployed footer build identifier is `f651526`. The previous PR #301 production deployment `dpl_3oKgpFMVxuFGmNkafcB7rHtFCF7B` remains in deployment history.
+- Production package version is `0.57.0-beta.1`; deployed commit `8f9a1d3` is `READY` in Vercel deployment `dpl_9J9qS3mrDnn2wtcMA3CaoptEFc5s`. The footer uses the committed version and runtime build identifier.
 - PR #267 (Tiptap dependency alignment) is closed without merging and is not an outstanding blocker.
 - PR #224 (Live Quiz) and PR #160 (Cognix reporting) remain open drafts and are excluded from the routine release path.
 - Keep the main-only deployment policy and batch future production changes. Do not create Preview deployments for routine verification.
@@ -558,7 +558,7 @@ Track a small set of measurable signals rather than adding a large analytics sub
 
 **Cycle 3 position:** PR #301, PR #303, PR #304 and PR #306 are merged and deployed. Grade correction/Registrar resubmission, review-gating, notice preference, analytics, scheduled-material safeguards, badge improvements, footer release notes and attachment-clarity safeguards are live. PR #306's dormant engineering-file preview foundation is being removed by the current cleanup; no CAD preview was activated. Authenticated teacher/student workflow acceptance remains outstanding.
 
-**Next feature direction:** Engineering-file preview has been cancelled. Cycle 5's repository and read-only Production audit are complete in PR #311; the owner approved the fixed-precision design and the Decimal application/migration candidate is being prepared on the Cycle 5 branch for CI/review as PR #312. Production remains unchanged: no billing maintenance flag, schema migration, merge or deployment has occurred. Next release work must follow the controlled sequence documented in `docs/cycle5-revenue-onboarding-audit.md`: deploy the billing maintenance gate first, repeat aggregate preconditions, apply the guarded migration, deploy/verify Decimal-aware code while gated, then deliberately re-enable billing. Live Quiz remains disabled until its separate production-readiness gates pass. Consolidate live teacher/student account-level acceptance after the technical roadmap.
+**Next feature direction:** Engineering-file preview has been cancelled and its dormant foundation was removed by PR #312. Cycle 5 audit, Decimal billing implementation and the guarded Production migration are complete. The remaining immediate release action is to re-enable tenant billing through the documented second deployment after schema/data verification. Next roadmap work is the school onboarding/support-material package, followed by a separately reviewed hosted-checkout decision only after manual billing operations mature. Live Quiz remains disabled until its separate production-readiness gates pass. Consolidate live teacher/student account-level acceptance after the technical roadmap.
 
 ## 10. Reference links
 
