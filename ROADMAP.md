@@ -64,6 +64,7 @@ The codebase already contains a substantial academic portal. The roadmap should 
 | #296 — Teacher-controlled grade-verification email switch | Open draft; all five GitHub Actions passed on implementation/documentation head | Exposes an accessible On/Off switch for automatic student notices after Registrar verification; Off preserves manual recipient selection. |
 | #297 — Quiz analytics manual-grading reconciliation | Open draft; all five GitHub Actions passed on implementation/test head | Excludes pending manual-review subtotals from discrimination correlation while retaining their submitted objective responses in facility metrics. |
 | #298 — Class analytics and attendance reconciliation | Open draft; all five GitHub Actions passed on implementation/test head | Normalizes legacy grade remarks and reconciles grade distributions/roster counts; aligns the 20% attendance high-risk boundary across tabs. |
+| #299 — Teacher review badge coverage and refresh | Open draft; all five GitHub Actions passed on implementation/test head | Aligns teacher review badge sources with grade-finalization blockers, dispatches refresh after quiz grading and polls visible portals every 60 seconds. |
 | #267 — Tiptap dependency alignment | Closed without merging | Do not treat as an open release blocker. Recheck current package/lockfile alignment only if dependency drift or a reproducible issue is observed. |
 | #224 — Live Quiz engine | Open draft; unmerged | Keep disabled and out of the routine release path. Apply the explicit production-readiness gate in Cycle 6. |
 | #160 — Cognix database health reporting | Open draft; unmerged | Keep parked; it is opt-in and does not replace SAGA-native operational monitoring. |
@@ -315,6 +316,21 @@ The production inspection was limited to aggregate row counts, table/index defin
 - All five GitHub Actions passed on implementation/test head `3ee6f8ff804e9edea8852695842215fc4e63f29f`: [Learning Workspace regression](https://github.com/engrken/mysaga/actions/runs/49678685702), [Google Chat integration validation](https://github.com/engrken/mysaga/actions/runs/49678685695), [SAGA class messenger validation](https://github.com/engrken/mysaga/actions/runs/49678685720), [Secret scan](https://github.com/engrken/mysaga/actions/runs/49678685692), and [Dependency security](https://github.com/engrken/mysaga/actions/runs/49678685690). These checks predate the production-base reconciliation.
 - No grade formula, transmutation boundary, raw score, stored remark, attendance record, schema/migration, Neon, Drive ACL/OAuth, external provider, email, Vercel or Production operation is included.
 - PR #298 remains stacked after #297, #296, #295, #294 and #293. Re-run final-head application validation after reconciliation before any merge decision.
+
+**Implementation checkpoint — Phase 1h: teacher review badge coverage and refresh (16 December 2026; [PR #299](https://github.com/engrken/mysaga/pull/299), stacked review branch)**
+
+- Align the teacher navigation **Submissions** badge with the three pending-review sources used by official grade finalization:
+  1. Non-offline, ungraded assignment submissions for non-practice activities, scoped to teacher, school and academic period.
+  2. Submitted legacy Class Activities quiz attempts awaiting manual grading, under the same subject scope.
+  3. LMS quiz attempts in `NEEDS_MANUAL_GRADING` for non-practice LMS activities, scoped to the same class/teacher/school/period.
+- Keep submitted assignment work available for review even after an activity closes or is unpublished. Exclude offline teacher-recorded grades and practice activities; do not add derived gradebook score rows as duplicate review items.
+- Dispatch a badge refresh after legacy quiz essay grading and LMS written-answer grading, preserving the existing assignment/rubric refreshes.
+- Poll teacher review counts every 60 seconds while the Portal is visible. Coalesce overlapping refreshes, preserve immediate focus/visibility/local-event refresh behavior, and clear the timer on cleanup. Student badge categories and refresh semantics remain unchanged.
+- Update desktop/mobile accessible labels to describe both assignment submissions and quiz attempts.
+- Add regression tests for the three count sources, scoping, practice/offline exclusions, sum semantics, grading refresh events, accessible labels and visible-page polling.
+- All five GitHub Actions passed on implementation/test head `9e90ae30aee9c4fa69bc3518eb9bf084f3b98e4b`: [Google Chat integration validation](https://github.com/engrken/mysaga/actions/runs/49680789243), [SAGA class messenger validation](https://github.com/engrken/mysaga/actions/runs/49680789226), [Learning Workspace regression](https://github.com/engrken/mysaga/actions/runs/49680789222), [Dependency security](https://github.com/engrken/mysaga/actions/runs/49680789252), and [Secret scan](https://github.com/engrken/mysaga/actions/runs/49680789225). These checks predate the production-base reconciliation.
+- Student badge categories, schema, grade calculation, quiz scoring, roster, stored submissions, Drive ACL/OAuth, email and external providers are unchanged. No Neon, Vercel or Production operation is included.
+- PR #299 remains stacked after #298, #297, #296, #295, #294 and #293. Re-run final-head application validation after reconciliation before any merge decision.
 
 **Exit criteria**
 - Acceptance tests pass with teacher and student test accounts in separate school tenants.

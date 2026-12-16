@@ -1,3 +1,42 @@
+## 2026-12-16 — Cycle 3 Phase 1h: Teacher review badge coverage and refresh (RECONCILED; REVIEW)
+
+**PR:** #299 — teacher review badge coverage and refresh (draft; stacked after PR #298).  
+**Branch:** `fix/cycle3-review-badge-quiz-coverage-20261216`.  
+**Base:** PR #298 final head `bf807bfa3ede42f59e74d168029809b5b3edb1eb`, carrying PRs #293–#298; Production `main` baseline `68e83f3ceacdf097458f2175a289c406ee1595d1`.  
+**Scope:** Teacher pending-review badge query, badge refresh behavior, and regression coverage.
+
+### Audit findings
+- Teacher navigation's **Submissions** badge counted only ungraded, non-offline assignment submissions. However, the official grade-finalization guard in PR #295 blocks on three review sources: assignment submissions, legacy Class Activities quiz attempts and LMS quiz attempts requiring manual grading.
+- As a result, the badge under-reported teacher review work and could show zero while official class-grade finalization remained blocked by an ungraded quiz.
+- The legacy quiz grading action (`grade-quiz`) and LMS written-answer grading handler completed successfully but did not dispatch the Portal's local `saga:activity-badges-refresh` event. Cross-device student submissions likewise do not dispatch browser-local events to the teacher's portal.
+
+### Delivered in this branch
+- Extend the teacher badge with three disjoint database counts matching the finalization guard:
+  1. non-offline assignment submissions with `gradedAt = null`, non-practice activity, scoped to teacher/school/academic period;
+  2. submitted legacy quiz attempts with `gradedAt = null`, non-practice Class Activities quiz and the same subject scope;
+  3. LMS quiz attempts with `status = NEEDS_MANUAL_GRADING`, non-practice LMS activity, related class/teacher/school/academic period.
+- Keep previously submitted assignment work visible for review even when the activity is subsequently closed or unpublished. Do not count offline teacher-recorded work or practice activities.
+- Sum the three independent source counts once each; do not count derived gradebook score rows as separate work.
+- Dispatch the badge refresh after legacy quiz essay grading and LMS written-answer grading, in addition to the existing assignment and rubric grading refresh.
+- Poll teacher review counts once every 60 seconds while the Portal document is visible, alongside immediate focus/visibility/local-event refreshes. Avoid overlapping refresh requests and clear the timer on effect cleanup. Student counts retain immediate refresh after student assignment submission and lesson completion.
+- Update desktop and mobile accessible labels to describe submissions and quiz attempts rather than assignments alone.
+- Add regression assertions for the three count sources, scope, practice exclusion, review-count summation, manual-review refresh events, accessible labels, and visible-page polling.
+
+### Compatibility and release boundaries
+- Student badge categories remain unread accessible lessons plus open, published/available assignments without a saved submission. No new student badge categories are added.
+- No schema/migration, grade calculation, quiz scoring, roster, stored submission, Drive ACL/OAuth, email, or external provider change.
+- PR #299 is stacked after PR #298. Release order is #293 → #294 → #295 → #296 → #297 → #298 → #299; teacher/student account acceptance remains deferred until classes resume after 3 January 2027.
+- No Vercel Preview or Production deployment was performed.
+
+### Verification status
+- Badge regressions remain included in `test:student-submissions`, which is already run by the regular test and production-build scripts.
+- All five GitHub Actions workflows passed on implementation/test head `9e90ae30aee9c4fa69bc3518eb9bf084f3b98e4b`: [Google Chat integration validation](https://github.com/engrken/mysaga/actions/runs/49680789243), [SAGA class messenger validation](https://github.com/engrken/mysaga/actions/runs/49680789226), [Learning Workspace regression](https://github.com/engrken/mysaga/actions/runs/49680789222), [Dependency security](https://github.com/engrken/mysaga/actions/runs/49680789252), and [Secret scan](https://github.com/engrken/mysaga/actions/runs/49680789225).
+- Learning Workspace passed the student badge regressions within the full test suite, type-check, lint and Next.js production compilation. Google Chat completed the full application test/build suite; class-messenger completed its regression, type-check and lint checks. No local build/test execution is claimed.
+- The implementation/test validation above predates the production-base reconciliation commit; all applicable workflows must pass again on the reconciled final PR head before any merge decision.
+- No Vercel Preview or Production deployment was performed.
+
+---
+
 ## 2026-12-16 — Cycle 3 Phase 1g: Class analytics status and attendance reconciliation (RECONCILED; REVIEW)
 
 **PR:** #298 — class analytics status and attendance reconciliation (draft; stacked after PR #297).  
