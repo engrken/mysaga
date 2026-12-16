@@ -127,10 +127,13 @@ export async function PATCH(request: Request, context: Context) {
       where: { schoolId: teacher.schoolId, id: { not: subjectId }, classId: { equals: details.classId, mode: "insensitive" } },
       select: { id: true }
     })) return NextResponse.json({ error: "That Class ID is already used in this school." }, { status: 409 });
-    await prisma.$transaction([
-      prisma.subject.update({ where: { id: subjectId }, data: details }),
-      prisma.auditEvent.create({ data: { actorId: teacher.id, action: "updated class identity, schedule, or course details", entity: "subject", entityId: subjectId } })
-    ]);
+    const saved = await prisma.$transaction(async tx => {
+      if (!await lockDraftSubject(tx, subjectId, teacher.id, teacher.schoolId)) return false;
+      await tx.subject.update({ where: { id: subjectId }, data: details });
+      await tx.auditEvent.create({ data: { actorId: teacher.id, action: "updated class identity, schedule, or course details", entity: "subject", entityId: subjectId } });
+      return true;
+    });
+    if (!saved) return NextResponse.json({ error: "This class was submitted before its details could be changed. Recall it to Draft and retry." }, { status: 409 });
     return NextResponse.json({ ok: true });
   }
   const subject = await ownedSubjectForMutation(subjectId, teacher.id, teacher.schoolId);
@@ -296,10 +299,14 @@ export async function PATCH(request: Request, context: Context) {
   if ("recallGrades" in input) {
     if (input.recallGrades !== true) return NextResponse.json({ error: "Confirm recall of the submitted grades." }, { status: 400 });
     if (subject.gradeStatus === "DRAFT") return NextResponse.json({ error: "This class has no submitted grades to recall." }, { status: 409 });
-    await prisma.$transaction([
-      prisma.subject.update({ where: { id: subjectId }, data: { gradeStatus: "DRAFT", isPublished: false, submittedAt: null, verifiedAt: null } }),
-      prisma.auditEvent.create({ data: { actorId: teacher.id, action: "recalled submitted grades to draft", entity: "subject", entityId: subjectId } })
-    ]);
+    const recalled = await prisma.$transaction(async tx => {
+      const currentStatus = await lockSubjectAndReadGradeStatus(tx, subjectId, teacher.id, teacher.schoolId);
+      if (!currentStatus || currentStatus === "DRAFT") return false;
+      await tx.subject.update({ where: { id: subjectId }, data: { gradeStatus: "DRAFT", isPublished: false, submittedAt: null, verifiedAt: null } });
+      await tx.auditEvent.create({ data: { actorId: teacher.id, action: "recalled submitted grades to draft", entity: "subject", entityId: subjectId } });
+      return true;
+    });
+    if (!recalled) return NextResponse.json({ error: "This class status changed before it could be recalled. Refresh and try again." }, { status: 409 });
     return NextResponse.json({ ok: true, gradeStatus: "DRAFT" });
   }
   if ("deleteSubject" in input) {
@@ -509,8 +516,17 @@ export async function PATCH(request: Request, context: Context) {
     const number = studentNumber?.trim().toUpperCase() || null;
     if (number && subject.enrollments.some(item => item.id !== enrollmentId && item.studentNumber?.toLocaleLowerCase() === number.toLocaleLowerCase())) return NextResponse.json({ error: "That student number is already in this class roster." }, { status: 409 });
     const matchingStudent = number ? await prisma.user.findFirst({ where: { schoolId: teacher.schoolId, role: "STUDENT", disabledAt: null, studentNumber: number }, select: { id: true, googleIdentity: { select: { googleSubject: true, googleEmail: true } } } }) : null;
-    await prisma.enrollment.update({ where: { id: enrollmentId }, data: { studentName, studentNumber: number, studentUserId: matchingStudent?.id ?? null } });
-    await prisma.auditEvent.create({ data: { actorId: teacher.id, action: "updated class roster details", entity: "enrollment", entityId: enrollmentId } });
+    const updated = await prisma.$transaction(async tx => {
+      if (!await lockDraftSubject(tx, subjectId, teacher.id, teacher.schoolId)) return false;
+      const result = await tx.enrollment.updateMany({
+        where: { id: enrollmentId, subjectId },
+        data: { studentName, studentNumber: number, studentUserId: matchingStudent?.id ?? null }
+      });
+      if (!result.count) return false;
+      await tx.auditEvent.create({ data: { actorId: teacher.id, action: "updated class roster details", entity: "enrollment", entityId: enrollmentId } });
+      return true;
+    });
+    if (!updated) return NextResponse.json({ error: "The roster or grade-record status changed. Recall the class to Draft and refresh before editing students." }, { status: 409 });
     let driveAccessCleanupPending = false;
     if (enrollment.studentUserId && enrollment.studentUserId !== (matchingStudent?.id ?? null)) {
       try {
@@ -575,7 +591,8 @@ export async function PATCH(request: Request, context: Context) {
     const source = await ownedSubject(parsed.data.copyGradingFromSubjectId, teacher.id, teacher.schoolId);
     if (!source) return NextResponse.json({ error: "Source class not found." }, { status: 404 });
     if (source.academicYear !== subject.academicYear) return NextResponse.json({ error: "Choose a source class from the same academic year." }, { status: 409 });
-    await prisma.$transaction(async tx => {
+    const copied = await prisma.$transaction(async tx => {
+      if (!await lockDraftSubject(tx, subjectId, teacher.id, teacher.schoolId)) return false;
       await tx.gradeCategory.deleteMany({ where: { subjectId } });
       await tx.gradeBand.deleteMany({ where: { subjectId } });
       const categoryIds = new Map<string, string>();
@@ -589,7 +606,9 @@ export async function PATCH(request: Request, context: Context) {
       }
       for (const band of source.gradeBands) await tx.gradeBand.create({ data: { subjectId, minPercent: band.minPercent, finalGrade: band.finalGrade, remarks: band.remarks, sortOrder: band.sortOrder } });
       await tx.auditEvent.create({ data: { actorId: teacher.id, action: `copied grading setup from ${source.code}`, entity: "subject", entityId: subjectId } });
+      return true;
     });
+    if (!copied) return NextResponse.json({ error: "The class was submitted before its grading setup could be replaced. Recall it to Draft and retry." }, { status: 409 });
     return NextResponse.json({ ok: true });
   }
   if (["LECTURE_ONLY", "LABORATORY_ONLY", "LECTURE_LAB", "LECTURE_LAB_60_40"].includes(input.gradingTemplate)) {
@@ -632,7 +651,8 @@ export async function PATCH(request: Request, context: Context) {
     const templateKeys = new Set<string>(template.map(category => category.key));
     const unmapped = remap.filter(item => !item.key || !templateKeys.has(item.key));
     if (unmapped.length) return NextResponse.json({ error: `Could not safely place these assessment items: ${unmapped.map(item => item.title).join(", ")}. Rename or move them to a clear grading category first; no changes were made.` }, { status: 409 });
-    await prisma.$transaction(async tx => {
+    const applied = await prisma.$transaction(async tx => {
+      if (!await lockDraftSubject(tx, subjectId, teacher.id, teacher.schoolId)) return false;
       const oldCategoryIds = subject.categories.map(category => category.id);
       for (const category of subject.categories) await tx.gradeCategory.update({ where: { id: category.id }, data: { name: `__template_replaced_${category.id}` } });
       const categoryIds = new Map<string, string>();
@@ -654,17 +674,24 @@ export async function PATCH(request: Request, context: Context) {
       if (oldCategoryIds.length) await tx.gradeCategory.deleteMany({ where: { subjectId, id: { in: oldCategoryIds } } });
       const action = lectureOnly ? "applied lecture-only grading template" : laboratoryOnly ? "applied laboratory-only grading template" : `applied Lecture ${lectureWeight}% / Laboratory ${laboratoryWeight}% grading template`;
       await tx.auditEvent.create({ data: { actorId: teacher.id, action, entity: "subject", entityId: subjectId } });
+      return true;
     });
+    if (!applied) return NextResponse.json({ error: "The class was submitted before the grading template could be applied. Recall it to Draft and retry." }, { status: 409 });
     return NextResponse.json({ ok: true });
   }
   if ("remark" in input) {
     const parsed = remarkSchema.safeParse(input); if (!parsed.success) return NextResponse.json({ error: "Choose a valid class remark." }, { status: 400 });
     const normalizedRemark = parsed.data.remark === null ? null : normalizeRemark(parsed.data.remark);
     if (normalizedRemark !== null && !isClassRemark(normalizedRemark)) return NextResponse.json({ error: "Choose a valid class remark." }, { status: 400 });
-    const enrollment = await prisma.enrollment.findFirst({ where: { id: parsed.data.enrollmentId, subjectId } });
-    if (!enrollment) return NextResponse.json({ error: "Student roster record not found." }, { status: 404 });
-    await prisma.enrollment.update({ where: { id: enrollment.id }, data: { remarks: normalizedRemark } });
-    await prisma.auditEvent.create({ data: { actorId: teacher.id, action: normalizedRemark ? `set student remark ${normalizedRemark}` : "cleared student remark", entity: "enrollment", entityId: enrollment.id } });
+    const saved = await prisma.$transaction(async tx => {
+      if (!await lockDraftSubject(tx, subjectId, teacher.id, teacher.schoolId)) return false;
+      const enrollment = await tx.enrollment.findFirst({ where: { id: parsed.data.enrollmentId, subjectId }, select: { id: true } });
+      if (!enrollment) return false;
+      await tx.enrollment.update({ where: { id: enrollment.id }, data: { remarks: normalizedRemark } });
+      await tx.auditEvent.create({ data: { actorId: teacher.id, action: normalizedRemark ? `set student remark ${normalizedRemark}` : "cleared student remark", entity: "enrollment", entityId: enrollment.id } });
+      return true;
+    });
+    if (!saved) return NextResponse.json({ error: "The class grade record was submitted or the roster changed. Recall it to Draft and refresh before changing remarks." }, { status: 409 });
     return NextResponse.json({ ok: true });
   }
   if ("deleteCategoryId" in input) {
@@ -672,10 +699,13 @@ export async function PATCH(request: Request, context: Context) {
     const category = subject.categories.find(item => item.id === categoryId.data);
     if (!category) return NextResponse.json({ error: "Category not found." }, { status: 404 });
     if (subject.assessments.some(item => item.categoryId === category.id) || subject.categories.some(item => item.parentId === category.id)) return NextResponse.json({ error: "Move its assessment items and subcategories before removing it." }, { status: 409 });
-    await prisma.$transaction(async tx => {
+    const deleted = await prisma.$transaction(async tx => {
+      if (!await lockDraftSubject(tx, subjectId, teacher.id, teacher.schoolId)) return false;
       await tx.gradeCategory.delete({ where: { id: category.id } });
       await tx.auditEvent.create({ data: { actorId: teacher.id, action: "deleted empty grading category", entity: "grade-category", entityId: category.id } });
+      return true;
     });
+    if (!deleted) return NextResponse.json({ error: "The class was submitted before the category could be removed. Recall it to Draft and retry." }, { status: 409 });
     return NextResponse.json({ ok: true });
   }
   if ("deleteAssessmentId" in input) {
@@ -683,8 +713,14 @@ export async function PATCH(request: Request, context: Context) {
     const assessment = subject.assessments.find(item => item.id === assessmentId.data);
     if (!assessment) return NextResponse.json({ error: "Assessment not found." }, { status: 404 });
     if (assessment.activity || assessment.lmsActivity) return NextResponse.json({ error: "This assessment is linked to a Learning Management item. Remove the learning item first so its submissions and gradebook scores remain consistent." }, { status: 409 });
-    await prisma.assessment.delete({ where: { id: assessment.id } });
-    await prisma.auditEvent.create({ data: { actorId: teacher.id, action: "deleted assessment and its associated score records", entity: "assessment", entityId: assessment.id } });
+    const deleted = await prisma.$transaction(async tx => {
+      if (!await lockDraftSubject(tx, subjectId, teacher.id, teacher.schoolId)) return false;
+      const result = await tx.assessment.deleteMany({ where: { id: assessment.id, subjectId } });
+      if (!result.count) return false;
+      await tx.auditEvent.create({ data: { actorId: teacher.id, action: "deleted assessment and its associated score records", entity: "assessment", entityId: assessment.id } });
+      return true;
+    });
+    if (!deleted) return NextResponse.json({ error: "The class was submitted before the assessment could be removed. Recall it to Draft and retry." }, { status: 409 });
     return NextResponse.json({ ok: true });
   }
   if ("assessmentItems" in input) {
