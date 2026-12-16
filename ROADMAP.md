@@ -405,8 +405,9 @@ Build this as a viewer capability within the existing LMS attachment experience,
 - Teacher uploads to private storage/Drive; SAGA records the file's stable attachment ID and ownership.
 - A background conversion workflow submits the source to Autodesk APS using server-only credentials.
 - Persist translation state and derivative identifiers. Reuse completed derivatives for subsequent viewers.
-- Issue a least-privilege, short-lived viewer access token only after SAGA checks school, class, role and attachment entitlement.
-- Never send Autodesk client secrets or broad management tokens to the browser.
+- Serve derivatives through a SAGA-authorized proxy by default. Keep APS credentials and Viewer access tokens on the server; re-check school, class, role and attachment entitlement for each model asset request.
+- Do not send a browser-visible `viewables:read` token as the tenant boundary: APS documents that it is not limited to one object or bucket. Consider direct Viewer-token delivery only if a future proof establishes per-attachment/cross-tenant isolation and owner approval.
+- Never send Autodesk client secrets, translation/management tokens or signed OSS URLs to the browser.
 - Add size limits, quotas by school, conversion status/retry controls and a non-CAD fallback.
 
 **Validation set**
