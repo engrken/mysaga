@@ -61,6 +61,7 @@ The codebase already contains a substantial academic portal. The roadmap should 
 | #293 — Scheduled class-material availability gate | Open draft; all four applicable GitHub Actions passed | Student feed attachment metadata/URLs and SAGA-managed Drive grant queries are withheld until `availableAt`; account-level acceptance remains deferred until classes resume. |
 | #294 — Assignment submission close-race protection | Open draft; all four applicable GitHub Actions passed on source/test head | Final submission locks the tenant-scoped class record and rechecks live assignment state and enrollment before saving; late work policy is unchanged. |
 | #295 — Pending-review gate for official grade finalization | Open draft; all four applicable GitHub Actions passed on source/test head | Prevents final grade submission while assignment or quiz work is awaiting grading; serializes the legacy quiz final write with the same class lock. |
+| #296 — Teacher-controlled grade-verification email switch | Open draft; all five GitHub Actions passed on implementation/documentation head | Exposes an accessible On/Off switch for automatic student notices after Registrar verification; Off preserves manual recipient selection. |
 | #267 — Tiptap dependency alignment | Closed without merging | Do not treat as an open release blocker. Recheck current package/lockfile alignment only if dependency drift or a reproducible issue is observed. |
 | #224 — Live Quiz engine | Open draft; unmerged | Keep disabled and out of the routine release path. Apply the explicit production-readiness gate in Cycle 6. |
 | #160 — Cognix database health reporting | Open draft; unmerged | Keep parked; it is opt-in and does not replace SAGA-native operational monitoring. |
@@ -279,6 +280,17 @@ The production inspection was limited to aggregate row counts, table/index defin
 - All four applicable GitHub Actions passed on source/test head `dbee1f3868ab4eac1b252aae5bfd1a28ccc97e49`: [Learning Workspace regression](https://github.com/engrken/mysaga/actions/runs/49584110291), [Google Chat integration validation](https://github.com/engrken/mysaga/actions/runs/49584110533), [Dependency security](https://github.com/engrken/mysaga/actions/runs/49584110385), and [Secret scan](https://github.com/engrken/mysaga/actions/runs/49584110288). These checks predate the production-baseline reconciliation commit.
 - No changes to grade formulas, grade-band conversion, rubric scoring, exports or notification rules. No schema/migration, Neon operation, Drive ACL/OAuth, external provider, or Production deployment is included.
 - PR #295 remains stacked after PR #294 and PR #293. Run the application validation on the reconciled commit before considering merge; preserve the merge order.
+
+**Implementation checkpoint — Phase 1e: teacher-controlled grade-verification email switch (16 December 2026; [PR #296](https://github.com/engrken/mysaga/pull/296), stacked review branch)**
+
+- Replace the plain checkbox in the grade-finalization UI with a native accessible on/off switch. The preference appears for a `SUBMITTED` class record immediately before the teacher confirms **Verified to Registrar**.
+- **On** automatically emails eligible students after successful Registrar verification. **Off** completes verification without automatic email and leaves the existing durable outbox available through **Send student notices** for later manual recipient selection.
+- Keep the earlier **Submit grades to students** action independent; it must not send a notice that claims Registrar verification before that separate verification succeeds.
+- Preserve the existing API preference contract, recipient eligibility, deduplication, retry behavior, email content, delivery outbox and verification state transition.
+- Add regression assertions for the switch role, accessible state/label, clear On/Off copy, and continued manual-defer integration.
+- All five applicable GitHub Actions passed on implementation/documentation head `fa499721946b3bcfd088a297317df1df2ff27e27`: [Dependency security](https://github.com/engrken/mysaga/actions/runs/49587365035), [SAGA class messenger validation](https://github.com/engrken/mysaga/actions/runs/49587365116), [Google Chat integration validation](https://github.com/engrken/mysaga/actions/runs/49587365146), [Learning Workspace regression](https://github.com/engrken/mysaga/actions/runs/49587365147), and [Secret scan](https://github.com/engrken/mysaga/actions/runs/49587365126). These checks precede production-base reconciliation.
+- No email was sent; no SMTP configuration, schema/migration, Neon, Drive ACL/OAuth, external provider, Vercel or Production state was changed.
+- PR #296 remains stacked after #295, #294 and #293. Re-run the applicable application checks on the reconciled head before any merge decision.
 
 **Exit criteria**
 - Acceptance tests pass with teacher and student test accounts in separate school tenants.

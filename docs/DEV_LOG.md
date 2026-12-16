@@ -1,3 +1,37 @@
+## 2026-12-16 — Cycle 3 Phase 1e: Teacher-controlled grade-verification email switch (RECONCILED; REVIEW)
+
+**PR:** #296 — grade notification preference switch (draft; stacked after PR #295).  
+**Branch:** `feat/cycle3-grade-email-notification-switch-20261216`.  
+**Initial base:** PR #295 head `87e4e71e7fed93db2180204f671792abd0f260e1`, carrying PRs #293–#295, originally based on production `68e83f3`.  
+**Reconciliation target:** PR #295 branch now at `a973fb0cf1d1d97817c3786bd43f1af0c7cd01ca`, which contains PR #293 and #294 reconciled with production `main` at `da84eb25bd1880e1e7f868ec57ea0dd91aec28dc`.
+**Scope:** Teacher UI control and regression coverage only; existing email-delivery API/outbox is reused unchanged.
+
+### Audit finding
+- The grade-finalization workflow already accepted `sendEmailNotifications` and could defer notices into the per-student outbox, but the Portal presented this choice as a plain checkbox.
+- The choice appears after the class record is `SUBMITTED`, immediately before **Verified to Registrar**. This is intentional: the email states that grades have been verified and submitted to the Registrar, so the notice must remain coupled to the final verification action rather than the earlier grade-record submission action.
+
+### Delivered
+- Replaced the checkbox with a native checkbox rendered as an accessible on/off switch (`form-check form-switch`, `role="switch"`, `aria-checked`, and an associated label).
+- The enabled state automatically emails all eligible students after successful Registrar verification.
+- The disabled state completes verification without sending automatic emails. The durable delivery outbox remains available for the teacher to select recipients later through **Send student notices**.
+- Clarified the switch copy to describe both outcomes and the exact timing of automatic delivery.
+- Added regression assertions for the switch semantics, accessibility attributes, wording and continued manual-defer integration.
+- Preserved the existing recipient rules, outbox records, retry/deduplication behavior, verification status transition and email content.
+
+### Compatibility and release boundaries
+- No grade calculation, student visibility, official export, email helper/API, SMTP configuration, email content or database behavior changed.
+- No email was sent during development. No schema/migration, Neon branch/data, Drive ACL/OAuth, external provider, Vercel environment or Production operation.
+- PR #296 is stacked after PR #295. Release order remains #293 → #294 → #295 → #296; account-level teacher/student acceptance remains deferred until classes resume after 3 January 2027.
+
+### Verification status
+- Added a focused regression test to `tests/grade-verification-email.test.cjs`.
+- All five GitHub Actions workflows passed on implementation/documentation head `fa499721946b3bcfd088a297317df1df2ff27e27`: [Dependency security](https://github.com/engrken/mysaga/actions/runs/49587365035), [SAGA class messenger validation](https://github.com/engrken/mysaga/actions/runs/49587365116), [Google Chat integration validation](https://github.com/engrken/mysaga/actions/runs/49587365146), [Learning Workspace regression](https://github.com/engrken/mysaga/actions/runs/49587365147), and [Secret scan](https://github.com/engrken/mysaga/actions/runs/49587365126).
+- The Google Chat workflow completed the full application build/test suite. Learning Workspace completed the relevant regressions, TypeScript, lint and Next.js production compilation. No local build/test execution is claimed.
+- The source/test validation above predates the production-base reconciliation commit; rerun all applicable workflows on the reconciled final PR head before any merge decision.
+- No Vercel Preview or Production deployment was performed.
+
+---
+
 ## 2026-12-16 — Cycle 3 Phase 1d: Pending-review gate for official grade finalization (RECONCILED; REVIEW)
 
 **PR:** #295 — pending-review gate for grade finalization (draft; stacked after PR #294).  

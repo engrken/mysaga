@@ -47,7 +47,6 @@ import { buildScorebookHeaderLayout, buildWorkbookPages, workbookWidths } from "
 
 type User = { id: string; role: string; fullName: string; positionTitle: string | null; notedByName: string | null; notedByPosition: string | null; email: string; isDemo?: boolean; isTenantManager?: boolean; isSchoolAdmin?: boolean; emailDeliveryEnabled?: boolean; profileImagePath: string | null; facultyId?: string | null; defaultGradeSheetComponents?: string | null; courseProgram?: string | null; yearLevel?: string | null; school: { id: string; slug: string; name: string; shortName: string; portalTitle: string; logoText: string; logoPath: string | null; departmentLogoPath: string | null; primaryColor: string; address: string | null; departmentName: string | null; isoHeaderConfig: string | null } };
 type ActivityBadgeCounts = { role: "STUDENT" | "TEACHER"; unreadLessons?: number; pendingAssignments?: number; pendingReviews?: number; total: number };
-const ACTIVITY_BADGE_BACKGROUND_REFRESH_COOLDOWN_MS = 15_000;
 type WorkbookChange = { subjectId: string; enrollmentId: string; assessmentId: string; points: number | null; remark: "EXCUSED" | "ABSENT" | "DID_NOT_SUBMIT" | null };
 type AttendanceMark = { subjectId: string; enrollmentId: string; assessmentId: string; remark: "PRESENT" | "LATE" | "ABSENT" | "EXCUSED" | null };
 type Subject = { id: string; classId: string | null; code: string; title: string; term: string; academicYear: string; schedule: string | null; courseYear: string | null; courseProgram?: string | null; yearLevel?: string | null; section?: string | null; gradeSheetComponents?: string | null; isPublished: boolean; gradeStatus: "DRAFT" | "SUBMITTED" | "VERIFIED"; submittedAt: string | null; verifiedAt: string | null; _count?: { enrollments: number } };
@@ -1456,19 +1455,7 @@ export default function Portal({
   useEffect(() => {
     if (user.isDemo) { setActivityBadgeCounts(null); return; }
     const controller = new AbortController();
-    let lastRefreshStartedAt = 0;
-    let refreshInFlight = false;
-    let refreshRequested = false;
-    const refresh = async (force = false) => {
-      if (controller.signal.aborted) return;
-      const now = Date.now();
-      if (!force && now - lastRefreshStartedAt < ACTIVITY_BADGE_BACKGROUND_REFRESH_COOLDOWN_MS) return;
-      if (refreshInFlight) {
-        if (force) refreshRequested = true;
-        return;
-      }
-      refreshInFlight = true;
-      lastRefreshStartedAt = now;
+    const refresh = async () => {
       try {
         const params = new URLSearchParams({ academicYear, term: activeTerm });
         const response = await fetch("/api/portal/activity-badges?" + params.toString(), { cache: "no-store", signal: controller.signal });
@@ -1481,28 +1468,21 @@ export default function Portal({
         if (!controller.signal.aborted) setActivityBadgeCounts(data);
       } catch {
         if (!controller.signal.aborted) setActivityBadgeCounts(null);
-      } finally {
-        refreshInFlight = false;
-        if (refreshRequested && !controller.signal.aborted) {
-          refreshRequested = false;
-          void refresh(true);
-        }
       }
     };
-    const handleAmbientRefresh = () => { void refresh(); };
-    const handleActivityChange = () => { void refresh(true); };
+    const handleFocus = () => { void refresh(); };
     const handleVisibility = () => { if (document.visibilityState === "visible") void refresh(); };
-    void refresh(true);
-    window.addEventListener("focus", handleAmbientRefresh);
-    window.addEventListener("saga:activity-badges-refresh", handleActivityChange);
+    void refresh();
+    window.addEventListener("focus", handleFocus);
+    window.addEventListener("saga:activity-badges-refresh", handleFocus);
     document.addEventListener("visibilitychange", handleVisibility);
     return () => {
       controller.abort();
-      window.removeEventListener("focus", handleAmbientRefresh);
-      window.removeEventListener("saga:activity-badges-refresh", handleActivityChange);
+      window.removeEventListener("focus", handleFocus);
+      window.removeEventListener("saga:activity-badges-refresh", handleFocus);
       document.removeEventListener("visibilitychange", handleVisibility);
     };
-  }, [user.role, user.isDemo, academicYear, activeTerm]);
+  }, [user.role, user.isDemo, academicYear, activeTerm, tab]);
   const academicYears = [...Array.from({length: 10}, (_, index) => 2016 + index), ...Array.from({length: 10}, (_, index) => 2026 + index)].map(start => `${start}-${start + 1}`).sort((a,b) => b.localeCompare(a)); const [classDirectoryQuery, setClassDirectoryQuery] = useState(""); const [rosterEdit, setRosterEdit] = useState<{ id: string; studentName: string; studentNumber: string } | null>(null); const [printMode, setPrintMode] = useState<"roster" | "grades" | "iso-grades" | null>(null); const [notedByName, setNotedByName] = useState(user.notedByName || ""); const [teacherPosition, setTeacherPosition] = useState(user.positionTitle || ""); const [notedByPosition, setNotedByPosition] = useState(user.notedByPosition || ""); const [gradeExcelExporting, setGradeExcelExporting] = useState<"generic" | "iso" | null>(null);
   const [schoolAddress, setSchoolAddress] = useState(user.school.address || "");
   const [departmentName, setDepartmentName] = useState(user.school.departmentName || "");
@@ -3598,7 +3578,7 @@ export default function Portal({
                   })}
                 </tbody>
               </table>
-            </div>{detail.gradeStatus === "DRAFT" && <button className="btn btn-success mt-3" onClick={submitGrades} disabled={busy||submissionProblems.length>0}>Submit grades to students</button>}{detail.gradeStatus === "SUBMITTED" && <div className="mt-3"><label className="d-flex align-items-start gap-2 mb-2 small"><input className="form-check-input mt-1" type="checkbox" checked={autoSendGradeNotifications} onChange={event => setAutoSendGradeNotifications(event.target.checked)} disabled={busy} /><span><strong>Automatically email all eligible students</strong><span className="d-block muted">Turn this off to choose students manually after verification.</span></span></label><button className="btn btn-primary" onClick={verifyGrades} disabled={busy}>Verified to Registrar</button></div>}{detail.gradeStatus === "VERIFIED" && <div className="grade-notice final mt-3">Verified to Registrar · {detail.verifiedAt ? new Date(detail.verifiedAt).toLocaleString() : "Confirmed"}</div>}<p className="privacy-note text-start mt-3">Student visibility is separate from submission: open Manage grade visibility to show or hide results, including drafts. Submitting locks the class record but does not change visibility. Teacher verification records a confirmation of Registrar submission; final and official grades are published by the school’s official student portal. Recall reopens the record and hides it until you make it visible again.</p></section>}
+            </div>{detail.gradeStatus === "DRAFT" && <button className="btn btn-success mt-3" onClick={submitGrades} disabled={busy||submissionProblems.length>0}>Submit grades to students</button>}{detail.gradeStatus === "SUBMITTED" && <div className="mt-3"><div className="form-check form-switch mb-2 small"><input className="form-check-input" id="gradeEmailNotifyToggle" type="checkbox" role="switch" aria-checked={autoSendGradeNotifications} checked={autoSendGradeNotifications} onChange={event => setAutoSendGradeNotifications(event.target.checked)} disabled={busy} /><label className="form-check-label" htmlFor="gradeEmailNotifyToggle"><strong>Notify students by email when grades are verified</strong><span className="d-block muted">On: automatically email all eligible students after Registrar verification. Off: keep notices pending so you can choose recipients manually.</span></label></div><button className="btn btn-primary" onClick={verifyGrades} disabled={busy}>Verified to Registrar</button></div>}{detail.gradeStatus === "VERIFIED" && <div className="grade-notice final mt-3">Verified to Registrar · {detail.verifiedAt ? new Date(detail.verifiedAt).toLocaleString() : "Confirmed"}</div>}<p className="privacy-note text-start mt-3">Student visibility is separate from submission: open Manage grade visibility to show or hide results, including drafts. Submitting locks the class record but does not change visibility. Teacher verification records a confirmation of Registrar submission; final and official grades are published by the school’s official student portal. Recall reopens the record and hides it until you make it visible again.</p></section>}
         </>}
       </>}</> : <>{tab === "overview" && <>
         <section className="overview-hero student-overview-hero">
