@@ -256,6 +256,14 @@ test("SAGA Support Center documents current onboarding and the student account l
   assert.ok(guides.includes('SAGA PORTAL SUPPORT'));
   assert.ok(guides.includes('canManageSchool &&'));
   assert.ok(portal.includes("canManageSchool={Boolean(user.isSchoolAdmin || user.isTenantManager)}"));
+  assert.ok(portal.includes("isTenantManager={Boolean(user.isTenantManager)}"));
+  assert.ok(guides.includes('isTenantManager && <button'));
+  assert.ok(guides.includes('tab === "tenant-manager" && isTenantManager'));
+  assert.ok(guides.includes('initialTab === "tenant-manager" && !isTenantManager'));
+  assert.ok(docs.includes("export const tenantManagerManual"));
+  for (const phrase of ["single-use SCHOOL_ADMIN invitation", "₱10,000,000.00", "5,000 seats", "no automatic charge", "does not allocate partial payments", "seven and one days before"]) {
+    assert.ok(docs.toLowerCase().includes(phrase.toLowerCase()), "Tenant manager guidance is missing: " + phrase);
+  }
 
   for (const phrase of [
     "24 hours", "Create Portal Account", "Resend activation", "manual verification",
