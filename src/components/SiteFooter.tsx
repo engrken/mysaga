@@ -6,7 +6,9 @@ import releases from "@/data/releases.json";
 export default function SiteFooter() {
   const version = packageJson.version;
   const latestRelease = releases[0];
-  const latestUpdate = latestRelease?.footerSummary ?? latestRelease?.changes?.[0] ?? "See the latest SAGA Portal updates.";
+  const latestUpdate = latestRelease && "footerSummary" in latestRelease && latestRelease.footerSummary
+    ? latestRelease.footerSummary
+    : latestRelease?.changes?.[0] ?? "See the latest SAGA Portal updates.";
   const build = (process.env.VERCEL_GIT_COMMIT_SHA || process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA || "")
     .trim().slice(0, 7);
   const releaseTitle = build ? "Release notes · Deployment " + build : "Release notes";
