@@ -1,4 +1,4 @@
-## 2026-12-16 — Cycle 3 external attachment clarity rebased on production main (POST-WORK; CI PENDING)
+## 2026-12-16 — Cycle 3 external attachment clarity rebased on production main (POST-WORK; FIVE WORKFLOWS PASSED)
 
 **PR:** [#304 — External attachment clarity and preview safety](https://github.com/engrken/mysaga/pull/304) — draft, unmerged.
 **Base:** `main` at production commit `f651526c5837a85e3390a9b8644f0977bc16a383` (PR #303, version `0.56.0-beta.1`, Vercel Production deployment `dpl_qqESnrbm3Adjr7oroEUm5Rgohxtp`, `READY`).
@@ -16,8 +16,13 @@
 - `ROADMAP.md`: update the production baseline to PR #303 / `0.56.0-beta.1`, mark #292 as a stale predecessor, and record #304 as a draft Cycle 3 follow-up.
 
 ### Validation and release boundary
-- GitHub Actions are running against the docs-inclusive branch head; no result is claimed until each required workflow completes successfully on that final head.
-- No local Node 24 build is claimed from this execution environment.
+- All five GitHub Actions passed on the final docs-inclusive PR head `024b44b03d80220da23c24095c95d4d83058815b`:
+  - [Learning Workspace regression — run 49741405002](https://github.com/engrken/mysaga/actions/runs/49741405002): passed Prisma schema, LMS/workspace and Class Workspace regressions, release/version tests, TypeScript, lint for changed components, and Next.js production compilation.
+  - [Google Chat integration validation — run 49741404947](https://github.com/engrken/mysaga/actions/runs/49741404947): passed Prisma/schema baseline, Class Chats migration presence, Google Chat OAuth contracts, Google Drive/Learning upload contracts, TypeScript, and the full application build/test suite.
+  - [SAGA class messenger validation — run 49741404925](https://github.com/engrken/mysaga/actions/runs/49741404925): passed class/messenger regression tests, public demo simulation, Google Chat regression, TypeScript and affected-file lint.
+  - [Dependency security — run 49741404914](https://github.com/engrken/mysaga/actions/runs/49741404914): passed.
+  - [Secret scan — run 49741404955](https://github.com/engrken/mysaga/actions/runs/49741404955): passed.
+- The repository CI runners use the configured Node 24 runtime. A separate local Node 24 `npm ci`, focused test invocation, type-check, lint and `npm run build` were not performed in this execution environment; do not represent CI as a local validation run.
 - Vercel deployment history was checked for the feature branch and returned zero deployment records; `vercel.json` remains unchanged and main-only.
 - No Prisma/schema/migration, Neon connection/query/write, branch, seed or extension operation.
 - No Google Drive API request, ACL grant/revocation, OAuth scope/token change, Google Chat change, external provider call, email or R2 mutation.
@@ -25,8 +30,8 @@
 - External URL validation and UI messaging do not demonstrate provider-side recipient access. Actual teacher/student account acceptance remains separately gated until school use resumes after 3 January 2027.
 
 ### Next-agent handoff
-1. Require all five PR #304 workflows to pass on the final docs-inclusive head; investigate any failed check rather than relying on predecessor PR #292 runs.
-2. Keep PR #304 unmerged until review and automated validation are complete. Do not deploy Production without separate owner approval.
+1. PR #304 has all five workflows green on the final head; review the current diff and keep the PR unmerged until the owner explicitly authorizes a production release.
+2. Do not deploy Production or create a Preview deployment for this branch.
 3. After classes resume, complete account-level teacher/student external-link and private attachment tests, then the separate one-file/two-student FCU legacy Drive pilot before any public ACL revocation.
 4. Keep Cycle 4 Engineering File Viewer gated until private attachment access and its acceptance journey are stable; do not provision Autodesk credentials or trigger conversion costs yet.
 
@@ -50,11 +55,11 @@ Finish the Cycle 3 user-facing handling of external/provider-managed attachment 
 6. `ROADMAP.md` and this log — reconcile the deployed `0.56.0-beta.1` / `f651526` baseline, mark PR #303 released, and record Cycle 3 status and the Cycle 4 access gate.
 
 ### Checklist
-- [ ] Confirm current-main versions of every touched file before transplanting PR #292 changes.
-- [ ] Implement the smallest source/test diff; do not modify grade, submission, OAuth, Drive permission or storage lifecycles.
-- [ ] Run the focused attachment tests and the applicable full GitHub Actions suite on the rebased branch.
-- [ ] Verify the main-only Vercel configuration remains unchanged; no Preview deployment is intended.
-- [ ] Record exact commit, files, CI runs, limitations and handoff after implementation.
+- [x] Confirm current-main versions of every touched file before transplanting PR #292 changes.
+- [x] Implement the smallest source/test diff; do not modify grade, submission, OAuth, Drive permission or storage lifecycles.
+- [x] Run the focused attachment tests and the applicable full GitHub Actions suite on the rebased branch; all five workflows passed.
+- [x] Verify the main-only Vercel configuration remains unchanged; zero branch deployments returned.
+- [x] Record exact commit, files, CI runs, limitations and handoff after implementation.
 
 ### Explicit boundaries
 - No Prisma schema/migration, Neon connection/query/write, branch, seed or extension operation.
