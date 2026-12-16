@@ -3,7 +3,7 @@
 **Branch:** `feat/cycle3-registrar-grade-resubmission-20261216`.  
 **Base:** PR #299 head `46023d14af36e966f4a808bed86b2378a9e40161`, carrying the pending Cycle 3 sequence PRs #293–#299.  
 **Production baseline:** `da84eb25bd1880e1e7f868ec57ea0dd91aec28dc` (PR #291 merged and deployed).  
-**Latest code/test head:** `446832ec807244eb39abfff5861fece778c3ad81`; **latest documentation head:** `4f8249a282b771814f5de1b1bf48583d9412846e`.
+**Latest feature code/test head:** `446832ec807244eb39abfff5861fece778c3ad81` (followed by roadmap, development-log, and PR-metadata updates).
 
 ### Audit findings
 - The existing **Change / history** teacher action only appeared for `VERIFIED` records. The API accepted `gradeChange` only in `VERIFIED` state and wrote the existing `GradeChangeHistory` plus an audit event.
@@ -29,7 +29,7 @@
 - The teacher's verification request now sends `detail.submittedAt` as `expectedSubmittedAt`. A new `test:grades` regression asserts the shared lock, revision comparison, write order, stale error and client timestamp payload.
 
 ### Validation and release boundary
-- PR #301 remains open as a draft: https://github.com/engrken/mysaga/pull/301 (stacked after PR #299; keep unmerged). On the earlier source head `9307350434cb796cb0bc11c49b7fdd2a632a3f2f`, Dependency security run `49717027361` and Secret scan run `49717027326` both completed successfully. The subsequent outbox supersession source/test commits are newer and require their own security rerun. The Learning Workspace, Google Chat and class-messenger workflows require pull requests targeting `main` (or the legacy LMS branch) and are not triggered by this PR's feature-branch base. A separate CI-only PR #302 was closed unmerged; GitHub did not create those application workflow runs against the stale/merge-conflicting mainline. Application regression, TypeScript, lint and production build therefore remain unverified.
+- PR #301 remains open as a draft: https://github.com/engrken/mysaga/pull/301 (stacked after PR #299; keep unmerged). On current PR head `30ea74b2371315f14203ca1e6744b8ca84e9ef9b`, Dependency security run `49717888749` and Secret scan run `49717888810` both completed successfully; the dependency workflow completed `npm audit`, `npm ci` and the email-verification regression step, and Gitleaks passed. The Learning Workspace, Google Chat and class-messenger workflows require pull requests targeting `main` (or the legacy LMS branch) and are not triggered by this PR's feature-branch base. A separate CI-only PR #302 was closed unmerged; GitHub did not create those application workflow runs against the stale/merge-conflicting mainline. Application regression, TypeScript, lint and production build therefore remain unverified.
 - Local Node 24 type-check/lint/build could not be run in this execution container: it provides Node `v22.16.0`, and direct GitHub checkout failed because the container could not resolve `github.com`. Do not claim local validation.
 - No Neon connection/query/write, migration, seed, extension install or branch operation. No Vercel Preview or Production deployment. No email delivery, OAuth scope or Drive ACL changes.
 - This branch is stacked on PR #299 and must not merge ahead of its prerequisite stack. Keep the PR draft; do not merge or deploy without explicit approval.
