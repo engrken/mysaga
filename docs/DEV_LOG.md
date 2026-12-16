@@ -1,3 +1,27 @@
+## 2026-12-16 — Roadmap sequence update: account-level acceptance after technical development (OWNER DIRECTION)
+
+**Decision:** Complete the planned technical roadmap cycles first. Consolidate live teacher/student account-level acceptance after the technical roadmap, rather than making real-account acceptance a prerequisite to starting each next technical cycle.
+
+### How development proceeds
+- Continue technical implementation with unit/regression tests, tenant/role/class/period authorization-denial tests, synthetic fixtures, provider mocks/contracts and CI production builds.
+- Report these as automated/fixture validation only; do not describe them as proof of real teacher/student provider access.
+- Keep live account acceptance as a distinct post-roadmap phase covering the teacher upload → publish → student preview → assignment submission/review workflow, mobile/desktop checks, tenant isolation, unrelated-account denial, Google identity linking and the bounded FCU one-file/two-student pilot.
+- The technical roadmap may implement prototypes on non-main branches or behind disabled feature flags while real provider activation remains gated.
+
+### Security constraints remain unchanged
+- Do not revoke existing public or inherited Google Drive permissions until the exact intended students have verified replacement access and the owner separately approves a revocation plan.
+- Do not treat the sequencing change as permission to expose an unverified access path in Production, grant broad provider permissions, or incur Autodesk conversion costs.
+- Keep the current main-only Vercel release policy and Neon/branch budget controls.
+
+### Files updated
+- `ROADMAP.md`: added the owner-directed sequencing rule, moved live account acceptance out of intermediate-cycle exit criteria, clarified Cycle 1 legacy ACL security gate, and allowed Cycle 4 technical prototype work to proceed on automated evidence while keeping activation/credentials separately gated.
+- This entry records a documentation/sequence decision only; no application source, tests, dependencies, schema, migration, database, provider permissions or deployment were changed.
+
+### Handoff
+Proceed with the next technical roadmap milestone after the current PR #304. Do not pause technical development for real-account acceptance; retain the post-roadmap account-level acceptance programme and legacy ACL revocation as explicit closeout gates.
+
+---
+
 ## 2026-12-16 — Cycle 3 external attachment clarity rebased on production main (POST-WORK; FIVE WORKFLOWS PASSED)
 
 **PR:** [#304 — External attachment clarity and preview safety](https://github.com/engrken/mysaga/pull/304) — draft, unmerged.
@@ -32,7 +56,7 @@
 ### Next-agent handoff
 1. PR #304 has all five workflows green on the final head; review the current diff and keep the PR unmerged until the owner explicitly authorizes a production release.
 2. Do not deploy Production or create a Preview deployment for this branch.
-3. After classes resume, complete account-level teacher/student external-link and private attachment tests, then the separate one-file/two-student FCU legacy Drive pilot before any public ACL revocation.
+3. Complete the consolidated teacher/student account-level acceptance phase after the planned technical roadmap cycles; include external-link/private attachment access and the separate one-file/two-student FCU legacy Drive pilot before any public ACL revocation.
 4. Keep Cycle 4 Engineering File Viewer gated until private attachment access and its acceptance journey are stable; do not provision Autodesk credentials or trigger conversion costs yet.
 
 ---
