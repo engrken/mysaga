@@ -78,7 +78,8 @@ export async function POST(request: Request, context: Context) {
       }
       return true;
     }, { timeout: 20000 });
-    if (!saved) return NextResponse.json({ error: "The class grade record was submitted while this score batch was being saved. Recall it to Draft before editing scores." }, { status: 409 });ch (error) {
+    if (!saved) return NextResponse.json({ error: "The class grade record was submitted while this score batch was being saved. Recall it to Draft before editing scores." }, { status: 409 });
+  } catch (error) {
     console.error("Bulk score import failed", error);
     return NextResponse.json({ error: "The score batch could not be saved. No changes were kept; retry the import, or split a very large file into smaller batches." }, { status: 500 });
   }
