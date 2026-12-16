@@ -1,5 +1,17 @@
 [
   {
+    "version": "0.58.0-beta.1",
+    "date": "2026-12-16",
+    "kind": "feature",
+    "footerSummary": "Added a dedicated tenant-manager onboarding and billing operations manual.",
+    "changes": [
+      "Added a Tenant Manager Manual to signed-in Help & guides, visible only to the designated platform tenant manager and distinct from the school administrator manual.",
+      "Documented the complete school workspace onboarding handoff, including the initial seven-day administrator invitation, school profile and billing contacts, plan entitlements, subscription states and operational ownership.",
+      "Clarified manual PHP payment and invoice handling, payment-reference rules, reminder timing, audit/export limits, and the current single-settlement boundary with no automatic charge or installment allocation."
+    ],
+    "deploymentBuildId": null
+  },
+  {
     "version": "0.57.0-beta.1",
     "date": "2026-12-16",
     "kind": "feature",

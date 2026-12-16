@@ -3,10 +3,10 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import packageJson from "../../package.json";
-import { facultyManual, schoolAdminManual, studentManual, supportFaqs } from "@/data/support-guides";
+import { facultyManual, schoolAdminManual, studentManual, supportFaqs, tenantManagerManual } from "@/data/support-guides";
 
 type GuideRole = "TEACHER" | "STUDENT";
-type GuideTab = "quick" | "faq" | "student" | "faculty" | "admin";
+type GuideTab = "quick" | "faq" | "student" | "faculty" | "admin" | "tenant-manager";
 
 const steps = {
   TEACHER: [
@@ -56,13 +56,17 @@ export function OnboardingGuide({ role, open, onClose, onOpenHelp }: { role: Gui
   </div>;
 }
 
-export function HelpCenter({ role, open, initialTab = "quick", pageContext, onClose, onStartTour, canManageSchool = false }: {
-  role: GuideRole; open: boolean; initialTab?: GuideTab; pageContext: string; onClose: () => void; onStartTour: () => void; canManageSchool?: boolean;
+export function HelpCenter({ role, open, initialTab = "quick", pageContext, onClose, onStartTour, canManageSchool = false, isTenantManager = false }: {
+  role: GuideRole; open: boolean; initialTab?: GuideTab; pageContext: string; onClose: () => void; onStartTour: () => void; canManageSchool?: boolean; isTenantManager?: boolean;
 }) {
   const [tab, setTab] = useState<GuideTab>(initialTab);
   useEffect(() => {
-    if (open) setTab(initialTab === "admin" && !canManageSchool ? "quick" : initialTab);
-  }, [open, initialTab, canManageSchool]);
+    if (open) {
+      const deniedSchoolGuide = initialTab === "admin" && !canManageSchool;
+      const deniedTenantGuide = initialTab === "tenant-manager" && !isTenantManager;
+      setTab(deniedSchoolGuide || deniedTenantGuide ? "quick" : initialTab);
+    }
+  }, [open, initialTab, canManageSchool, isTenantManager]);
   if (!open) return null;
   return <div className="guide-overlay" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}>
     <section className="guide-dialog help-dialog" role="dialog" aria-modal="true" aria-labelledby="help-title">
@@ -73,6 +77,7 @@ export function HelpCenter({ role, open, initialTab = "quick", pageContext, onCl
         <button type="button" className={tab === "student" ? "active" : ""} onClick={() => setTab("student")}>Student manual</button>
         <button type="button" className={tab === "faculty" ? "active" : ""} onClick={() => setTab("faculty")}>Faculty manual</button>
         {canManageSchool && <button type="button" className={tab === "admin" ? "active" : ""} onClick={() => setTab("admin")}>School admin</button>}
+        {isTenantManager && <button type="button" className={tab === "tenant-manager" ? "active" : ""} onClick={() => setTab("tenant-manager")}>Tenant manager</button>}
       </nav>
       <div className="help-content">
         {tab === "quick" && <div className="help-quick-guide">
@@ -89,7 +94,8 @@ export function HelpCenter({ role, open, initialTab = "quick", pageContext, onCl
         {tab === "faq" && <div className="help-faq-list">{supportFaqs.map(({ question, answer }) => <details key={question}><summary>{question}</summary><p>{answer}</p></details>)}</div>}
         {tab === "student" && <><p className="help-intro">Student instructions for account setup, class access, grades, and account security.</p><ArticleList articles={studentManual}/></>}
         {tab === "faculty" && <><p className="help-intro">Faculty instructions for class setup, roster maintenance, grading, attendance, and learning tools.</p><ArticleList articles={facultyManual}/></>}
-        {tab === "admin" && canManageSchool && <><p className="help-intro">For authorized school administrators and tenant managers. Always verify school records before changing an account or roster status.</p><ArticleList articles={schoolAdminManual}/></>}
+        {tab === "admin" && canManageSchool && <><p className="help-intro">For authorized school administrators. Always verify school records before changing an account or roster status.</p><ArticleList articles={schoolAdminManual}/></>}
+        {tab === "tenant-manager" && isTenantManager && <><p className="help-intro">For the designated SAGA platform tenant manager. Covers workspace creation, administrator invitations, plan and subscription controls, manual billing, and the school handoff.</p><ArticleList articles={tenantManagerManual}/></>}
       </div>
       <footer className="help-footer"><span>Need assistance? Contact your school portal administrator.</span><Link href="/support">Full Support Center</Link><button type="button" className="btn btn-outline-secondary btn-sm" onClick={onClose}>Close</button></footer>
     </section>
@@ -104,7 +110,7 @@ export function SupportPageView() {
       <header className="saga-support-header">
         <span className="guide-eyebrow">SAGA PORTAL SUPPORT</span>
         <h1>Help &amp; guides for every user</h1>
-        <p>Step-by-step onboarding, account help, and practical guides for students, faculty, and authorized school administrators.</p>
+        <p>Step-by-step onboarding, account help, and practical guides for students, faculty, and authorized school administrators. The designated tenant manager receives an additional platform-operations manual after signing in.</p>
         <span className="saga-support-version">Current release: v{packageJson.version}</span>
       </header>
       <section className="saga-support-start-grid" aria-label="Choose your onboarding guide">
@@ -122,7 +128,7 @@ export function SupportPageView() {
       <section className="saga-support-panel" aria-live="polite">
         {tab === "quick" && <div className="saga-support-start">
           <h2>Choose the guide for your role</h2>
-          <p>New students should start with the Student Manual. Teachers should follow the Faculty Manual. School administrators and tenant managers should use the School Admin guide for sensitive roster and account actions.</p>
+          <p>New students should start with the Student Manual. Teachers should follow the Faculty Manual. School administrators should use the School Admin guide for school-level directory and account actions. The designated tenant manager can open the separate Tenant Manager Manual inside the signed-in portal.</p>
           <div className="saga-support-links">
             <Link href="/register">Create an account</Link>
             <Link href="/login">Sign in</Link>
