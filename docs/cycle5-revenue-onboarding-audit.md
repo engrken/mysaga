@@ -78,7 +78,41 @@ No production financial rows were queried for this audit. It is not yet known wh
 
 The current focused `tests/tenant-operations.test.cjs` file covers subscription-date helpers, tenant health labels and CSV escaping. It does not provide tests for exact-cent amount parsing, monetary aggregation or invoice-to-payment reconciliation. Broader route-level money coverage should be inventoried as implementation begins.
 
-## 4. Fixed-precision design proposal — not implemented
+## 4. Production data audit results — read-only (16 December 2026)
+
+**Target verified:** Neon project `mysaga-db`; default Production branch `main` (`br-withered-sky-b324zlc3`); database `neondb`; AWS `aws-ap-southeast-1`. The project had two branches at the time of inspection: Production `main` and the pre-existing backup branch. No branch was created.
+
+**Method:** Three aggregate-only `SELECT` queries against `public."TenantPayment"` and `public."TenantInvoice"`. The queries returned counts, sums and quality flags only. They did not select school IDs, invoice numbers, payment references, names, billing contacts or notes.
+
+| Production check | TenantPayment | TenantInvoice |
+|---|---:|---:|
+| Rows | 0 | 0 |
+| Non-finite amounts (NaN / +/-Infinity) | 0 | 0 |
+| Negative amounts | 0 | 0 |
+| Zero amounts | 0 | 0 |
+| Amounts above current ₱10,000,000 API cap | 0 | 0 |
+| Meaningful precision beyond 2 decimal places (threshold > ₱0.000001) | 0 | 0 |
+| Raw amount total | ₱0.00 | ₱0.00 |
+| Sum if rounded to 2 decimal places | ₱0.00 | ₱0.00 |
+| Aggregate absolute rounding delta | ₱0.00 | ₱0.00 |
+
+**Reference and reconciliation results:**
+- Payment rows: 0; missing/blank references: 0.
+- Duplicate nonblank `(schoolId, reference)` groups: 0; excess duplicate rows: 0.
+- Invoices: 0 issued, 0 paid, 0 void; outstanding and paid invoice totals are both ₱0.00.
+- Paid invoices without a linked ledger row: 0.
+- Paid invoices with multiple linked ledger rows: 0.
+- Paid invoice/payment total or currency mismatches: 0.
+- Issued invoices with a payment-ledger entry: 0.
+- Payment rows carrying an unmatched invoice-note marker: 0.
+
+**Interpretation:** These billing tables are empty in the inspected Production database. There are no historic payment or invoice amounts to backfill, round, or reconcile on this branch at this time. This is not evidence that binary floating-point storage is safe for future payments; the existing schema remains `DOUBLE PRECISION` and still needs a fixed-precision design before new financial records are accepted.
+
+**Migration implication:** A conversion of the two currently empty columns should not require a historical row-by-row reconciliation on this Production branch. It still requires a reviewed migration and deployment plan because the live application and any older code instance may be using the existing Prisma `Float` contract. Do not assume a type-only database change is automatically backward-compatible. Check the pre-existing backup branch separately only if it is part of the approved recovery plan; this production audit did not query or alter it.
+
+**Safety confirmation:** The audit used `SELECT` statements only. No SQL write, schema operation, migration, branch creation, data export or PII retrieval occurred.
+
+## 5. Fixed-precision design proposal — not implemented
 
 For PHP amounts, the intended target should be PostgreSQL `NUMERIC(12,2)` / Prisma `Decimal @db.Decimal(12,2)`, subject to owner confirmation of the maximum supported invoice/receipt amount. This accommodates amounts up to 9,999,999,999.99, which exceeds the current PHP 10,000,000 API cap.
 
@@ -92,11 +126,11 @@ Recommended contract:
 6. Audit current references before adding a school-scoped unique constraint. Prefer a database-enforced idempotency rule after duplicates/null behavior and existing records have been reconciled.
 7. Consider adding an optional invoice relation to payment entries (or a dedicated invoice-payment allocation model) so reconciliation does not depend only on a free-text note/reference.
 
-## 5. Safe data audit and migration sequence
+## 6. Safe data audit and migration sequence
 
-### Gate A — read-only production data audit (requires separate approval)
+### Gate A — read-only Production data audit (COMPLETED 16 December 2026)
 
-After the owner expressly approves a bounded Neon production read, use an aggregate-only audit to determine:
+The owner approved the bounded Neon Production read. The aggregate-only audit returned zero payment rows and zero invoice rows. It therefore found no historical amounts, duplicates or invoice-payment records to reconcile. The exact results are recorded above. The original audit plan below defines the checks performed:
 - row counts, minimum/maximum and null/negative amounts;
 - the number of values that differ from two-decimal rounding beyond an explicitly chosen floating-point tolerance;
 - old floating-point totals versus per-row rounded totals, overall and by school;
@@ -104,7 +138,7 @@ After the owner expressly approves a bounded Neon production read, use an aggreg
 - paid invoices and the corresponding payment-ledger evidence, including entries without an unambiguous invoice relationship;
 - values above the existing API ceiling and any unusual currency codes.
 
-Do not return names, billing contacts, references, notes, or other personally identifying payment details in an audit summary. The query should report grouped counts and monetary aggregates only. No such query has been run as part of this work.
+Do not return names, billing contacts, references, notes, or other personally identifying payment details in an audit summary. The query should report grouped counts and monetary aggregates only. The completed audit returned no tenant payment or invoice rows. Do not repeat it unchanged unless new payment/invoice records have been created.
 
 ### Gate B — migration design and recovery
 
@@ -127,7 +161,7 @@ Only after Gates A and B are accepted:
 
 No production migration or billing code change is authorized by this repository audit.
 
-## 6. School onboarding checklist
+## 7. School onboarding checklist
 
 This checklist reflects the existing workflow and highlights what support/operations should verify:
 
@@ -142,7 +176,7 @@ This checklist reflects the existing workflow and highlights what support/operat
 9. **Review billing records:** for each manual invoice, verify description, currency, amount, due date, recipient email, paid/void outcome and audit history. For any payment, verify reference uniqueness and ledger evidence.
 10. **Close onboarding:** provide the tenant administrator with the support channel, plan limits, renewal date/expiry and school-specific operating checklist.
 
-## 7. Recommended implementation order
+## 8. Recommended implementation order
 
 | Order | Milestone | Exit condition |
 |---|---|---|
@@ -153,7 +187,7 @@ This checklist reflects the existing workflow and highlights what support/operat
 | 5 | Improve onboarding/support materials | Repeatable checklist and school administrator handoff |
 | 6 | Reassess hosted checkout only after operational billing controls mature | Separate provider, fee, webhook, reconciliation and owner approval |
 
-## 8. Explicit non-actions in this audit
+## 9. Explicit non-actions in this audit
 
 - No Neon query, branch, compute, migration, seed, SQL write or production data export.
 - No change to payment, invoice, school, plan or subscription records.
@@ -162,4 +196,4 @@ This checklist reflects the existing workflow and highlights what support/operat
 - No new package dependency, schema change, application route, version bump or Production release.
 - No Preview deployment; the repository remains main-only for Vercel Git deployments.
 
-**Handoff:** Issue #310 tracks the next implementation gates. The first external dependency is explicit owner approval for a narrowly scoped, aggregate-only Production data audit.
+**Handoff:** Issue #310 tracks the next implementation gates. Production data audit Gate A is complete. Next, finalize a deployment-compatible Prisma Decimal / PostgreSQL NUMERIC(12,2) migration, strict decimal-string API contract, compatibility strategy, and recovery plan. This is still a proposal; do not apply a schema migration or change billing code until the plan is separately reviewed and approved.
