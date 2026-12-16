@@ -396,6 +396,8 @@ The production inspection was limited to aggregate row counts, table/index defin
 **Priority:** P1  
 **Target effort:** 2 cycles; start validation interviews earlier
 
+**Implementation checkpoint — Phase A repository audit (16 December 2026):** Issue [#310](https://github.com/engrken/mysaga/issues/310) is open. The initial source audit confirms that payment and invoice amounts use `Float` / `DOUBLE PRECISION`, billing is manually administered, plan caps are centralized, and the UI displays Premium at ₱499 per school/month without a separate checkout/pricing catalogue. See [`docs/cycle5-revenue-onboarding-audit.md`](docs/cycle5-revenue-onboarding-audit.md) for the exact source map, precision risks, access-gate questions, migration proposal and onboarding checklist. This is repository-only work: no Neon query or production financial data inspection has been performed.
+
 **Revenue should not depend only on SaaS subscriptions and AdSense.** Add revenue streams that are aligned with SAGA's academic audience and can be delivered before complex payment automation.
 
 1. **School onboarding and migration service:** configuration, roster import, gradebook setup, learning-material migration and launch support.
@@ -554,7 +556,7 @@ Track a small set of measurable signals rather than adding a large analytics sub
 
 **Cycle 3 position:** PR #301, PR #303, PR #304 and PR #306 are merged and deployed. Grade correction/Registrar resubmission, review-gating, notice preference, analytics, scheduled-material safeguards, badge improvements, footer release notes and attachment-clarity safeguards are live. PR #306's dormant engineering-file preview foundation is being removed by the current cleanup; no CAD preview was activated. Authenticated teacher/student workflow acceptance remains outstanding.
 
-**Next feature direction:** With engineering-file preview cancelled, continue to Cycle 5 — Revenue foundations and school onboarding. Start with a read-only audit of current plan entitlements, tenant invoices/payments, monetary storage precision and existing onboarding flows; do not alter billing data or introduce a migration until the audit and rollback plan are reviewed. Live Quiz remains disabled until its separate production-readiness gates pass. Consolidate live teacher/student account-level acceptance after the technical roadmap.
+**Next feature direction:** Engineering-file preview has been cancelled. Cycle 5 Phase A is tracked in Issue #310 and the initial source-level findings are documented in `docs/cycle5-revenue-onboarding-audit.md`. Next, complete the code-path and access-gate audit, then request separate approval for the bounded read-only Production data audit required before any fixed-precision migration. Live Quiz remains disabled until its separate production-readiness gates pass. Consolidate live teacher/student account-level acceptance after the technical roadmap.
 
 ## 10. Reference links
 
