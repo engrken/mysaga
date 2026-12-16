@@ -891,3 +891,33 @@ test("class editor handlers refuse stale non-draft writes before calling the API
     assert.match(handler, /detail\.gradeStatus !== "DRAFT"/, name + " must guard the Draft state");
   }
 });
+
+
+test("roster deletion serializes Google Chat removal with the Draft check and defers Drive cleanup until commit", () => {
+  const route = fs.readFileSync(
+    path.join(__dirname, "../src/app/api/teacher/subjects/[subjectId]/route.ts"),
+    "utf8"
+  );
+  const start = route.indexOf('if ("deleteEnrollmentId" in input)');
+  const end = route.indexOf('if ("copyGradingFromSubjectId" in input)', start);
+  assert.ok(start >= 0 && end > start);
+  const handler = route.slice(start, end);
+
+  const transactionStart = handler.indexOf("const deleted = await prisma.$transaction");
+  const lock = handler.indexOf("lockDraftSubject(tx, subjectId, teacher.id, teacher.schoolId)", transactionStart);
+  const enrollmentRead = handler.indexOf("tx.enrollment.findFirst", lock);
+  const chatRemoval = handler.indexOf("removeGoogleChatEnrollment(currentEnrollment.id, teacher.schoolId)", lock);
+  const enrollmentDelete = handler.indexOf("tx.enrollment.deleteMany", lock);
+  const auditWrite = handler.indexOf("tx.auditEvent.create", enrollmentDelete);
+  const transactionEnd = handler.indexOf("    });", enrollmentDelete);
+  const driveCleanup = handler.indexOf("reconcileGoogleDrivePermissionEntitlements", transactionEnd);
+
+  assert.ok(transactionStart >= 0);
+  assert.ok(lock > transactionStart);
+  assert.ok(enrollmentRead > lock);
+  assert.ok(chatRemoval > enrollmentRead && chatRemoval < enrollmentDelete);
+  assert.ok(enrollmentDelete < auditWrite && auditWrite < transactionEnd);
+  assert.ok(driveCleanup > transactionEnd, "Drive access cleanup must not run when the Draft lock rejects deletion");
+  assert.match(handler.slice(transactionEnd), /if \(!deleted\.ok\)[\s\S]*?const cleanup = await reconcileGoogleDrivePermissionEntitlements/);
+  assert.match(handler, /The class was submitted before this roster change could finish/);
+});
