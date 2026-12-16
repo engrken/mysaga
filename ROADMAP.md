@@ -4,7 +4,7 @@
 **Planning horizon:** Next 90 days, followed by gated strategic work  
 **Repository:** `engrken/mysaga` (`main`)  
 **Production:** https://my.sagaportal.online  
-**Status:** Reconciled against production `main` after PR #303 merged and deployed on 16 December 2026; production is `0.56.0-beta.1` (build `f651526`). Cycle 3 implementation is released, while authenticated attachment acceptance and the gated legacy Drive pilot remain outstanding.
+**Status:** Reconciled against production `main` after PR #303 merged and deployed on 16 December 2026; production is `0.56.0-beta.1` (build `f651526`). Continue the technical cycles first; consolidated teacher/student account-level acceptance follows completion of the technical roadmap. Legacy public Drive permission revocation remains separately blocked until its recipient-access pilot passes and is approved.
 
 ---
 
@@ -75,7 +75,7 @@ The codebase already contains a substantial academic portal. The roadmap should 
 
 **Activity badge API and query budget.** Cycle 2 Phase 1 was merged in PR #291 and deployed on 16 December 2026. A later read-only 50-minute production sample captured 13 successful teacher requests and no student-role events: median total duration was 3.48 s, median session duration 1.92 s, and median badge-query duration 1.56 s. This is a small, role-limited sample, not representative workload evidence. Neon `pg_stat_statements` remains uninstalled. Do not add indexes, caches or schema changes until a broader sample justifies them.
 
-**LMS attachment journey.** The historical LMS attachment issue still needs an end-to-end teacher-upload → publish → student-preview → submission/review acceptance pass. PR #304 adds provider-access disclosures and safer external-link preview routing, but it does not verify provider ACLs or prove intended-student access. PR #293 addresses a separate scheduled-opening boundary: student activity feeds and SAGA-managed Drive grant queries must not disclose or provision class materials before `availableAt`. Neither change revokes existing grants or replaces the post-break account-level acceptance journey.
+**LMS attachment journey.** The historical LMS attachment issue still needs an end-to-end teacher-upload → publish → student-preview → submission/review account-level acceptance pass. Per the 16 December sequencing decision, consolidate that live-account journey after the technical roadmap is complete. PR #304 adds provider-access disclosures and safer external-link preview routing, but it does not verify provider ACLs or prove intended-student access. PR #293 addresses a separate scheduled-opening boundary: student activity feeds and SAGA-managed Drive grant queries must not disclose or provision class materials before `availableAt`. Neither change revokes existing grants or authorizes a bulk ACL change.
 
 **Financial precision.** `TenantPayment.amount` and `TenantInvoice.amount` were previously identified as floating-point fields. Reconfirm the current schema before planning any billing conversion; do not silently reinterpret financial records.
 
@@ -85,7 +85,15 @@ The codebase already contains a substantial academic portal. The roadmap should 
 
 ## 3. Priority roadmap: next 90 days
 
-Estimates below are relative development cycles, not fixed calendar promises. A cycle should close only when its exit criteria pass.
+Estimates below are relative development cycles, not fixed calendar promises. A cycle should close only when its technical exit criteria pass.
+
+### Roadmap sequencing decision — complete technical cycles before account-level acceptance (owner direction, 16 December 2026)
+
+- Continue implementation through the remaining technical roadmap cycles without pausing each cycle for live teacher/student account-level acceptance.
+- Use automated unit/regression tests, authorization-denial tests, synthetic fixtures, mocked provider responses and CI builds during technical development. Clearly distinguish these results from real-account acceptance; never claim a fixture or URL-shape test proves a student's provider access.
+- Consolidate the live teacher/student account-level acceptance programme after the planned technical roadmap cycles are complete. Include the end-to-end teacher upload → publish → student preview → assignment submission/review journey, mobile/desktop checks, cross-tenant and unrelated-account denial, Google identity linking and the bounded FCU one-file/two-student pilot.
+- This sequencing decision does **not** authorize production exposure of an unverified new access path, bulk permission changes, or revocation of existing public/inherited Drive grants. Preserve the current least-privilege checks and keep legacy ACL revocation blocked until the post-roadmap recipient-access test and a separate approval pass.
+- Technical prototypes may be implemented behind disabled flags or within non-production branches while their real provider activation, credentials and paid usage remain separately gated.
 
 ### Cycle 0 — Release hygiene and production baseline
 
@@ -99,8 +107,8 @@ Estimates below are relative development cycles, not fixed calendar promises. A 
 - PR #224 (Live Quiz) and PR #160 (Cognix reporting) remain open drafts and are excluded from the routine release path.
 - Keep the main-only deployment policy and batch future production changes. Do not create Preview deployments for routine verification.
 
-**Remaining close-out check**
-- Record a controlled production smoke test for sign-in, teacher gradebook, student dashboard, roster, LMS materials, submissions and class communications when the owner is available. Do not claim these workflows passed solely because the Vercel deployment is READY.
+**Post-roadmap account-level acceptance**
+- After the planned technical cycles are complete, record controlled teacher/student production smoke tests for sign-in, gradebook, dashboard, roster, LMS materials, submissions and class communications. Do not treat a READY deployment or CI result as a substitute for this account-level evidence.
 
 **Exit criteria**
 - Main is green and the production deployment is READY.
@@ -148,8 +156,8 @@ Make Google the preferred identity and onboarding path for students joining clas
 - On class withdrawal, transfer, account deactivation or file deletion, remove only the SAGA-managed direct permissions that are no longer justified by any active entitlement. Preserve access where the same student remains legitimately enrolled through another applicable class or relationship. Never assume an inherited folder/shared-drive permission can be deleted from an individual file.
 - If a student changes their Google account, verify the new identity, grant and test replacement access first, then revoke the old SAGA-managed permission only when no remaining entitlement requires it. Record failures and provide a recovery path rather than silently breaking access.
 
-**Pilot and rollout gates**
-- Pilot with one teacher, one class and at least two student test accounts, including a wrong/unrelated Google account.
+**Post-roadmap account-level acceptance and rollout gates (not a blocker to continuing technical cycles)**
+- After the planned technical cycles are complete, pilot with one teacher, one class and at least two student test accounts, including a wrong/unrelated Google account.
 - Verify new Google-first registration, existing-account linking, same-email enforcement, invitation expiry/replay, duplicate-account prevention, tenant isolation, student removal, account switching and mobile-browser recovery.
 - Demonstrate that the intended Google account can open a private teacher Drive file while an unrelated Google account cannot. Verify that class enrollment remains complete and retryable if Google Drive is temporarily unavailable.
 - Keep the existing password path available during the pilot. Do not force all users to relink in one release.
@@ -179,8 +187,11 @@ Make Google the preferred identity and onboarding path for students joining clas
 **Exit criteria**
 - All new Drive uploads use restricted access.
 - Cross-tenant, wrong-class, unenrolled-student and unrelated-Google-account access tests fail closed.
-- Pilot legacy files remain usable by intended users after revocation of `anyone` access.
 - Unresolved/inherited cases remain visible in a migration report and are not silently changed.
+
+**Separate post-roadmap security gate — must pass before legacy ACL revocation**
+- Pilot legacy files remain usable by intended users using restricted recipient permissions, and the unrelated-account denial test passes.
+- No public or inherited permission is revoked until the intended students have verified replacement access and the owner separately approves the revocation plan.
 
 ### Cycle 2 — Performance, query budget and operational reliability
 
@@ -363,15 +374,18 @@ The production inspection was limited to aggregate row counts, table/index defin
 - A failure after Google Chat removal but before the database transaction commits could otherwise leave the student in the roster without the linked Chat membership. The route now best-effort calls the existing idempotent enrollment-sync path to restore membership when the transaction throws or the delete returns a non-success result. A regression test covers both compensation branches.
 - The corrected integrated PR #301 source/test head passed all five cumulative GitHub workflows. The branch remains a draft and is not deployed.
 
-**Exit criteria**
-- Acceptance tests pass with teacher and student test accounts in separate school tenants.
-- Export regression tests are unchanged or intentionally updated with approval.
-- Mobile acceptance is complete for core tasks, not merely screenshots of the dashboard.
+**Technical exit criteria**
+- Grade/export regression tests pass and export formats remain unchanged unless intentionally updated with approval.
+- Automated tenant, role, class, period and unrelated-account authorization tests pass using isolated fixtures.
+- Desktop/mobile component behavior passes CI and available responsive/UI regression checks.
+
+**Post-roadmap acceptance (tracked separately)**
+- Complete real teacher/student account journeys in separate school tenants and the full mobile acceptance pass after all planned technical cycles are complete.
 
 ### Cycle 4 — Engineering File Viewer (DWG/DXF first; Visio and Packet Tracer as distinct experiences)
 
 **Priority:** P1 / differentiator  
-**Target effort:** 2–3 cycles after private attachment access is stable
+**Target effort:** 2–3 cycles after the restricted-access implementation and automated authorization safeguards are stable; live account-level acceptance is scheduled after the technical roadmap
 
 Build this as a viewer capability within the existing LMS attachment experience, not a separate engineering-only LMS.
 
@@ -562,13 +576,13 @@ Track a small set of measurable signals rather than adding a large analytics sub
 
 **Production baseline (16 December 2026):** SAGA production is deployed from `main` at `f651526c5837a85e3390a9b8644f0977bc16a383`, Vercel deployment `dpl_qqESnrbm3Adjr7oroEUm5Rgohxtp` is `READY`, package version is `0.56.0-beta.1`, and footer build is `f651526`. PR #301 released the Cycle 3 academic workflow stack; PR #303 released the public footer/release-history update. No engineering-viewer integration or provider credentials have been provisioned.
 
-**P0 implementation position:** The restricted Drive-upload foundation, FCU legacy-readiness/audit foundation, student identity self-link, and core Cycle 3 grade/LMS safeguards are implemented and deployed. P0 is substantially complete as an implementation programme, but two operational safety gates remain: (1) verify intended student replacement access on the bounded FCU legacy-file pilot before any public-permission revocation, and (2) complete the teacher/student attachment-to-submission acceptance journey when school accounts are available. Preserve existing public/inherited permissions until access testing and a separate revocation approval. The previous six-file/two-folder browser audit is the baseline; do not repeat it unchanged.
+**P0 implementation position:** The restricted Drive-upload foundation, FCU legacy-readiness/audit foundation, student identity self-link, and core Cycle 3 grade/LMS safeguards are implemented and deployed. Continue the technical roadmap using automated authorization regressions and synthetic fixtures; the live teacher/student attachment-to-submission acceptance journey is intentionally scheduled after the planned technical cycles. The bounded FCU legacy-file recipient-access pilot and any public/inherited ACL revocation also remain post-roadmap security gates: preserve existing permissions until intended recipients pass access checks and the owner separately approves a revocation plan. The previous six-file/two-folder browser audit is the baseline; do not repeat it unchanged.
 
 **Cycle 2 position:** PR #291 is merged and deployed. A small 50-minute telemetry sample recorded 13 successful teacher events, with median total duration 3.48 s and median badge-query duration 1.56 s. No student events were observed. This does not establish representative performance or justify database changes. Re-measure across multiple active days and both roles when classroom use resumes; do not install `pg_stat_statements` or pay for Observability Plus without a separate approval.
 
 **Cycle 3 position:** PR #301 and the user-facing release update PR #303 are merged and deployed. Grade correction/Registrar resubmission, review-gating, notice preference, analytics, scheduled-material safeguards, badge improvements and footer release notes are live. PR #304 is the rebased current-main attachment-clarity follow-up; it is not merged, not deployed, and does not prove provider-side access. Authenticated teacher/student workflow acceptance remains outstanding.
 
-**Next feature direction:** Keep the engineering viewer (Cycle 4) as the next planned P1 product programme after the attachment-access/acceptance gates are satisfied. Start with a bounded DWG/DXF proof of concept using private file access, asynchronous conversion and cached derivatives; do not provision Autodesk credentials or incur conversion costs before its design and budget are approved. Revenue foundations (Cycle 5) follow; Live Quiz remains disabled until Cycle 6 gates pass.
+**Next feature direction:** Continue with the Engineering File Viewer (Cycle 4) as the next planned P1 technical programme. Start with a bounded DWG/DXF proof of concept, synthetic fixtures, private-access contracts, asynchronous conversion design and cached-derivative tests. Keep Autodesk credentials, real provider activation and paid conversion usage behind separate approval. Revenue foundations (Cycle 5) follow; Live Quiz remains disabled until Cycle 6 technical-readiness gates pass. Consolidate live teacher/student account-level acceptance after the planned technical cycles, before enabling any feature whose security depends on those unverified provider permissions.
 
 ## 10. Reference links
 
