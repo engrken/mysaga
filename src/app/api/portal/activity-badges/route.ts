@@ -134,8 +134,7 @@ export async function GET(request: Request) {
         activity: {
           kind: "ASSIGNMENT",
           practice: false,
-          // Closed assignments may still contain work that needs grading.
-          status: { in: ["OPEN", "CLOSED"] },
+          // Prior student work can still need review after a teacher closes or unpublishes the activity.
           subject: subjectScope
         }
       }
