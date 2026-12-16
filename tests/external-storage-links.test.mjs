@@ -60,6 +60,8 @@ test("activity instruction detector identifies supported provider-managed links 
     containsExternalStorageLink('<p><a href="javascript:alert(1)">Unsafe link</a></p>'),
     false
   );
+  assert.equal(containsExternalStorageLink(null), false);
+  assert.equal(containsExternalStorageLink(undefined), false);
 });
 
 test("teacher-shared Google Drive folder links remain safe external links in activity instructions", () => {
