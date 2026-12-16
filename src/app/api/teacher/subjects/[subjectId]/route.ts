@@ -584,28 +584,51 @@ export async function PATCH(request: Request, context: Context) {
     // Google Chat membership is cascade-linked to Enrollment, so remove it
     // while the enrollment exists. Hold the class-row lock first so Submit
     // cannot win between the live Draft check and this external side effect.
-    const deleted = await prisma.$transaction(async tx => {
-      if (!await lockDraftSubject(tx, subjectId, teacher.id, teacher.schoolId)) {
-        return { ok: false as const, reason: "state" as const };
+    // Google Chat is an external side effect, so restore the enrolled member
+    // if the database transaction rolls back after membership removal succeeds.
+    let chatRemovalEnrollmentId: string | null = null;
+    const restoreGoogleChatMembership = async () => {
+      if (!chatRemovalEnrollmentId) return;
+      try {
+        const restored = await syncGoogleChatEnrollment(chatRemovalEnrollmentId, teacher.schoolId);
+        if (!restored.synced && restored.reason !== "not-configured") {
+          console.error("Google Chat roster membership restoration deferred:", restored.reason);
+        }
+      } catch (cause) {
+        console.error("Google Chat roster membership restoration failed:", cause);
       }
-      const currentEnrollment = await tx.enrollment.findFirst({
-        where: { id: enrollmentId.data, subjectId },
-        select: { id: true, studentUserId: true }
-      });
-      if (!currentEnrollment) return { ok: false as const, reason: "enrollment" as const };
+    };
 
-      // This is one bounded Chat membership removal. Keep it inside the
-      // serialization window; otherwise a concurrent grade submission could
-      // leave the roster intact after its external class membership was removed.
-      const chatRemoval = await removeGoogleChatEnrollment(currentEnrollment.id, teacher.schoolId);
-      if (!chatRemoval.ok) return { ok: false as const, reason: "chat" as const };
+    let deleted: { ok: true; studentUserId: string | null } | { ok: false; reason: "state" | "enrollment" | "chat" };
+    try {
+      deleted = await prisma.$transaction(async tx => {
+        if (!await lockDraftSubject(tx, subjectId, teacher.id, teacher.schoolId)) {
+          return { ok: false as const, reason: "state" as const };
+        }
+        const currentEnrollment = await tx.enrollment.findFirst({
+          where: { id: enrollmentId.data, subjectId },
+          select: { id: true, studentUserId: true }
+        });
+        if (!currentEnrollment) return { ok: false as const, reason: "enrollment" as const };
 
-      const result = await tx.enrollment.deleteMany({ where: { id: currentEnrollment.id, subjectId } });
-      if (!result.count) return { ok: false as const, reason: "enrollment" as const };
-      await tx.auditEvent.create({ data: { actorId: teacher.id, action: "removed student and scores from class roster", entity: "enrollment", entityId: currentEnrollment.id } });
-      return { ok: true as const, studentUserId: currentEnrollment.studentUserId };
-    }, { timeout: 20000 });
+        // This is one bounded Chat membership removal. Keep it inside the
+        // serialization window; otherwise a concurrent grade submission could
+        // leave the roster intact after its external class membership was removed.
+        chatRemovalEnrollmentId = currentEnrollment.id;
+        const chatRemoval = await removeGoogleChatEnrollment(currentEnrollment.id, teacher.schoolId);
+        if (!chatRemoval.ok) return { ok: false as const, reason: "chat" as const };
+
+        const result = await tx.enrollment.deleteMany({ where: { id: currentEnrollment.id, subjectId } });
+        if (!result.count) return { ok: false as const, reason: "enrollment" as const };
+        await tx.auditEvent.create({ data: { actorId: teacher.id, action: "removed student and scores from class roster", entity: "enrollment", entityId: currentEnrollment.id } });
+        return { ok: true as const, studentUserId: currentEnrollment.studentUserId };
+      }, { timeout: 20000 });
+    } catch (cause) {
+      await restoreGoogleChatMembership();
+      throw cause;
+    }
     if (!deleted.ok) {
+      await restoreGoogleChatMembership();
       if (deleted.reason === "chat") return NextResponse.json({ error: "Could not remove this student from the linked Google Chat Space. Reconnect Google Chat and retry." }, { status: 502 });
       if (deleted.reason === "enrollment") return NextResponse.json({ error: "Student roster record not found. Refresh the class roster and try again." }, { status: 404 });
       return NextResponse.json({ error: "The class was submitted before this roster change could finish. Refresh and recall the class to Draft before retrying." }, { status: 409 });

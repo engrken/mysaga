@@ -893,6 +893,25 @@ test("class editor handlers refuse stale non-draft writes before calling the API
 });
 
 
+test("roster deletion restores Google Chat membership when the locked database deletion does not commit", () => {
+  const route = fs.readFileSync(
+    path.join(__dirname, "../src/app/api/teacher/subjects/[subjectId]/route.ts"),
+    "utf8"
+  );
+  const start = route.indexOf('if ("deleteEnrollmentId" in input)');
+  const end = route.indexOf('if ("copyGradingFromSubjectId" in input)', start);
+  assert.ok(start >= 0 && end > start);
+  const handler = route.slice(start, end);
+
+  assert.match(handler, /let chatRemovalEnrollmentId: string \| null = null/);
+  assert.match(handler, /const restoreGoogleChatMembership = async \(\) =>/);
+  assert.match(handler, /syncGoogleChatEnrollment\(chatRemovalEnrollmentId, teacher.schoolId\)/);
+  assert.match(handler, /catch \(cause\) \{\s*await restoreGoogleChatMembership\(\);\s*throw cause;/);
+  assert.match(handler, /if \(!deleted\.ok\) \{\s*await restoreGoogleChatMembership\(\);/);
+  assert.match(handler, /if \(!restored\.synced && restored\.reason !== "not-configured"\)/);
+});
+
+
 test("roster deletion serializes Google Chat removal with the Draft check and defers Drive cleanup until commit", () => {
   const route = fs.readFileSync(
     path.join(__dirname, "../src/app/api/teacher/subjects/[subjectId]/route.ts"),
