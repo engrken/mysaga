@@ -604,7 +604,7 @@ export async function PATCH(request: Request, context: Context) {
       if (!result.count) return { ok: false as const, reason: "enrollment" as const };
       await tx.auditEvent.create({ data: { actorId: teacher.id, action: "removed student and scores from class roster", entity: "enrollment", entityId: currentEnrollment.id } });
       return { ok: true as const, studentUserId: currentEnrollment.studentUserId };
-    });
+    }, { timeout: 20000 });
     if (!deleted.ok) {
       if (deleted.reason === "chat") return NextResponse.json({ error: "Could not remove this student from the linked Google Chat Space. Reconnect Google Chat and retry." }, { status: 502 });
       if (deleted.reason === "enrollment") return NextResponse.json({ error: "Student roster record not found. Refresh the class roster and try again." }, { status: 404 });
