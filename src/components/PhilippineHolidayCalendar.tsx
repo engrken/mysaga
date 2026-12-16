@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 
 type Holiday = { date: string; name: string; localName?: string; types?: string[] };
 
-export function PhilippineHolidayCalendar({ selectedDate, onSelect }: { selectedDate: string; onSelect: (date: string) => void }) {
+export function PhilippineHolidayCalendar({ selectedDate, onSelect, disabled = false }: { selectedDate: string; onSelect: (date: string) => void; disabled?: boolean }) {
   const initial = selectedDate ? new Date(`${selectedDate}T00:00:00`) : new Date();
   const [month, setMonth] = useState({ year: initial.getFullYear(), month: initial.getMonth() });
   const [holidays, setHolidays] = useState<Holiday[]>([]);
@@ -48,9 +48,9 @@ export function PhilippineHolidayCalendar({ selectedDate, onSelect }: { selected
 
   return <section className="ph-holiday-calendar" aria-label="Philippine holiday calendar">
     <div className="ph-calendar-toolbar">
-      <button type="button" className="ph-calendar-nav" aria-label="Previous month" onClick={() => moveMonth(-1)}>‹</button>
+      <button type="button" className="ph-calendar-nav" aria-label="Previous month" onClick={() => moveMonth(-1)} disabled={disabled}>‹</button>
       <strong>{monthLabel}</strong>
-      <button type="button" className="ph-calendar-nav" aria-label="Next month" onClick={() => moveMonth(1)}>›</button>
+      <button type="button" className="ph-calendar-nav" aria-label="Next month" onClick={() => moveMonth(1)} disabled={disabled}>›</button>
     </div>
     <div className="ph-calendar-grid" role="grid" aria-label={monthLabel}>
       {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map(day => <span key={day} className="ph-calendar-weekday" role="columnheader">{day}</span>)}
@@ -60,7 +60,7 @@ export function PhilippineHolidayCalendar({ selectedDate, onSelect }: { selected
         const value = dateValue(day);
         const holiday = holidayByDate.get(value);
         const isSelected = value === selectedDate;
-        return <button key={value} type="button" role="gridcell" aria-pressed={isSelected} aria-label={holiday ? `${monthNames[month.month]} ${day}, ${month.year}, ${holiday.localName || holiday.name} holiday or observance` : `${monthNames[month.month]} ${day}, ${month.year}`} title={holiday ? holiday.localName || holiday.name : undefined} className={`ph-calendar-day${isSelected ? " is-selected" : ""}${holiday ? " is-holiday" : ""}`} onClick={() => onSelect(value)}>
+        return <button key={value} type="button" role="gridcell" aria-pressed={isSelected} aria-label={holiday ? `${monthNames[month.month]} ${day}, ${month.year}, ${holiday.localName || holiday.name} holiday or observance` : `${monthNames[month.month]} ${day}, ${month.year}`} title={holiday ? holiday.localName || holiday.name : undefined} className={`ph-calendar-day${isSelected ? " is-selected" : ""}${holiday ? " is-holiday" : ""}`} onClick={() => onSelect(value)} disabled={disabled}>
           {day}{holiday && <span className="ph-holiday-dot" aria-hidden="true" />}
         </button>;
       })}

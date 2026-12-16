@@ -56,7 +56,7 @@ type QuizAttempt = { id: string; enrollmentId: string; attemptNumber: number; an
   gradedAt: string | null; enrollment: { studentName: string; studentNumber: string | null } };
 type QuizStats = { title: string; attempts: number; gradedAttempts: number; students: number; classAverage: number | null;
   maxScore: number; distribution: { range: string; count: number }[];
-  questions: { id: string; prompt: string; type: QuestionType; attempts: number; facilityIndex: number | null;
+  questions: { id: string; prompt: string; type: QuestionType; attempts: number; discriminationAttempts: number; facilityIndex: number | null;
     standardDeviation: number; discriminationIndex: number | null }[] };
 type LmsPersistedQuestion = {
   id: string;
@@ -498,7 +498,7 @@ export function TeacherActivities({
     try {
       await request(teacherPath, body);
       const action = (body as { action?: string }).action;
-      if (action === "grade" || action === "grade-rubric") {
+      if (action === "grade" || action === "grade-rubric" || action === "grade-quiz") {
         window.dispatchEvent(new Event("saga:activity-badges-refresh"));
       }
       setMessage(done);
@@ -770,6 +770,7 @@ export function TeacherActivities({
           questionFeedback: manualFeedback
         }
       );
+      window.dispatchEvent(new Event("saga:activity-badges-refresh"));
       setManualGrading(null);
       setManualScores({});
       setManualFeedback({});
@@ -1962,7 +1963,7 @@ export function TeacherActivities({
           <h6 className="small mt-3">Question analysis</h6>
           {stats.questions.map((question, index) => <div className="border-top py-2" key={question.id}>
             <strong>{index + 1}. {question.prompt}</strong>
-            <div className="small text-secondary">Average % correct: {question.facilityIndex === null ? "—" : question.facilityIndex.toFixed(1) + "%"} · SD: {question.standardDeviation.toFixed(2)} · Discrimination: {question.discriminationIndex === null ? "—" : question.discriminationIndex.toFixed(2)} · Responses: {question.attempts}</div>
+            <div className="small text-secondary">Average % correct: {question.facilityIndex === null ? "—" : question.facilityIndex.toFixed(1) + "%"} · SD: {question.standardDeviation.toFixed(2)} · Discrimination: {question.discriminationIndex === null ? "—" : question.discriminationIndex.toFixed(2)} · Responses: {question.attempts} · Fully graded for discrimination: {question.discriminationAttempts}</div>
           </div>)}
         </section>}
       </>}

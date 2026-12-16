@@ -4,7 +4,9 @@ import {
   questionSchema,
   gradeQuizAnswers,
   lessonPagesSchema,
-  sanitizeLessonHtml
+  sanitizeLessonHtml,
+  filterStudentActivityAttachments,
+  isAssignmentAcceptingSubmissions
 } from "../src/lib/class-activities.ts";
 import { validDriveLink } from "../src/lib/drive-link.ts";
 
@@ -91,4 +93,54 @@ test("scheduled activities stay hidden until their publication time", async () =
   assert.equal(isPublicationDue("2026-11-29T07:59:59.000Z", now), true);
   assert.equal(isPublicationDue(now, now), true);
   assert.equal(isPublicationDue("2026-11-29T08:00:01.000Z", now), false);
+});
+
+
+test("student class-material attachment links stay hidden until availableAt", () => {
+  const attachments = [
+    { id: "drive", url: "https://drive.google.com/file/d/FILE_ID/view" },
+    { id: "external", url: "https://drive.google.com/drive/folders/FOLDER_ID" },
+    { id: "r2", url: "/api/activities/materials/download?attachmentId=R2_ID" }
+  ];
+  const now = new Date("2026-12-15T08:00:00.000Z");
+
+  assert.deepEqual(
+    filterStudentActivityAttachments(attachments, "2026-12-15T08:00:01.000Z", now),
+    []
+  );
+  assert.deepEqual(
+    filterStudentActivityAttachments(attachments, "2026-12-15T08:00:00.000Z", now),
+    attachments
+  );
+  assert.deepEqual(filterStudentActivityAttachments(attachments, null, now), attachments);
+  assert.deepEqual(filterStudentActivityAttachments(attachments, undefined, now), attachments);
+  assert.deepEqual(filterStudentActivityAttachments(attachments, "invalid-date", now), []);
+});
+
+
+
+test("assignment submissions require an open activity whose publication and opening times have arrived", () => {
+  const now = new Date("2026-12-15T08:00:00.000Z");
+  const base = { status: "OPEN", publishAt: null, availableAt: null };
+
+  assert.equal(isAssignmentAcceptingSubmissions(base, now), true);
+  assert.equal(isAssignmentAcceptingSubmissions({
+    ...base, publishAt: "2026-12-15T08:00:00.000Z",
+    availableAt: "2026-12-15T08:00:00.000Z"
+  }, now), true);
+  assert.equal(isAssignmentAcceptingSubmissions({
+    ...base, publishAt: "2026-12-15T08:00:01.000Z"
+  }, now), false);
+  assert.equal(isAssignmentAcceptingSubmissions({
+    ...base, availableAt: "2026-12-15T08:00:01.000Z"
+  }, now), false);
+  assert.equal(isAssignmentAcceptingSubmissions({
+    ...base, status: "CLOSED"
+  }, now), false);
+  assert.equal(isAssignmentAcceptingSubmissions({
+    ...base, status: "DRAFT"
+  }, now), false);
+  assert.equal(isAssignmentAcceptingSubmissions({
+    ...base, availableAt: "invalid-date"
+  }, now), false);
 });

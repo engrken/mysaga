@@ -4,6 +4,15 @@ export const LATES_PER_ABSENCE = 3;
 export const EARLY_ABSENCE_PERCENT = 10;
 export const HIGH_RISK_ABSENCE_PERCENT = 20;
 
+export type AttendanceAlertLevel = "none" | "early" | "critical";
+
+export function attendanceAlertLevel(absencePercent: number | null): AttendanceAlertLevel {
+  if (absencePercent === null || !Number.isFinite(absencePercent)) return "none";
+  if (absencePercent >= HIGH_RISK_ABSENCE_PERCENT) return "critical";
+  if (absencePercent >= EARLY_ABSENCE_PERCENT) return "early";
+  return "none";
+}
+
 export function attendanceMark(score?: { remark: string | null; points: number | null }) {
   if (score?.remark === "LATE") return "late";
   if (score?.remark === "EXCUSED") return "excused";

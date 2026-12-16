@@ -1,3 +1,335 @@
+## 2026-12-16 — Roster-delete Chat membership rollback compensation and final cumulative validation
+
+- The class-lock roster-delete fix removes the tracked Google Chat membership while holding the tenant-owned Subject lock, then deletes/audits the enrollment and reconciles Drive permissions after commit.
+- Review identified the external-side-effect rollback case: Google Chat removal can succeed but a later database error/timeout can roll back the enrollment deletion. The route now makes a best-effort call to the existing idempotent sync routine when the transaction throws or returns a rejected deletion result, restoring the still-enrolled learner's Chat membership when possible. A regression test asserts both compensation paths.
+- Final integrated application/source-test head: 8f6d54b1595d0ccfb34766e807c1a47ab4d8249b. The complete five-workflow cumulative suite passed:
+  - Learning Workspace regression [49726811438](https://github.com/engrken/mysaga/actions/runs/49726811438) — passed Prisma validation, LMS/Workspace and class navigation tests, release/version checks, TypeScript, lint and Next.js production build.
+  - Google Chat integration validation [49726811403](https://github.com/engrken/mysaga/actions/runs/49726811403) — passed schema/OAuth/Drive contracts, TypeScript and the full application build/test suite.
+  - SAGA class messenger validation [49726811513](https://github.com/engrken/mysaga/actions/runs/49726811513) — passed regression/demo checks, Google Chat integration regression, TypeScript and lint.
+  - Dependency security [49726811331](https://github.com/engrken/mysaga/actions/runs/49726811331) — passed.
+  - Secret scan [49726811492](https://github.com/engrken/mysaga/actions/runs/49726811492) — passed.
+- The CI run was triggered through the main-targeted PR workflow path; no Vercel Preview or Production deployment was created. #301 is to remain stacked on #299 and in draft.
+- No Neon operation, Google Chat or Drive live API request, email delivery, OAuth scope change, Drive ACL change, merge or deployment was performed. Local Node 24 execution was not performed; the listed GitHub Actions runs are the validation evidence.
+
+## 2026-12-16 — Risk-review follow-up: preserve production activity-badge request budget in PRs #299/#301
+
+- A final risk-focused review found PR #299's Portal/API edits had been carried forward from a pre-PR-291 source snapshot. The incremental diff would have reverted production safeguards: one getSession() per badge request, redacted timing telemetry, the 15-second passive refresh cooldown, coalescing with a forced follow-up when an explicit badge event arrives during a refresh, and the removal of tab-change-triggered refreshes.
+- Restored these protections in PR #299's badge endpoint and Portal effect while retaining assignment + legacy quiz + LMS quiz review counts, immediate event-driven refresh, and visible-only 60-second teacher polling. Added regression assertions for auth call count, redacted telemetry, refresh throttling/coalescing, and no tab dependency.
+- PR #301 is being reconciled onto the corrected #299 tree. Its Portal file carries the new badge effect alongside the Registrar correction UI and Draft-only controls. No application behavior outside these targeted paths was intentionally changed.
+- This is a review-discovered regression correction; the previously recorded five-workflow green run on d643ea4 predates this source update. Fresh cumulative validation is required on the new integrated head. No merge/deploy or Neon/provider operation is authorized by this checkpoint.
+
+## 2026-12-16 — Cycle 3: post-submission grade correction and Registrar resubmission (DRAFT; STACKED)
+
+**Branch:** `feat/cycle3-registrar-grade-resubmission-20261216`.  
+**Initial base:** PR #299 head `46023d14af36e966f4a808bed86b2378a9e40161`, carrying PRs #293–#299 before production-base reconciliation.  
+**Reconciliation target:** PR #299 branch now at `7d3a5fccf4fb349af7276cd12f33b6dd6ac52a8a`, which incorporates the reconciled #293–#298 sequence, production `main` at `da84eb25bd1880e1e7f868ec57ea0dd91aec28dc`, and the badge request-budget preservation follow-up.
+**Production baseline:** `da84eb25bd1880e1e7f868ec57ea0dd91aec28dc` (PR #291 merged and deployed).  
+**Application implementation head:** `344d1bee93687af39848708193c4dd00825cd007` (roster deletion lock/order fix, 20-second transaction bound, and regression test).  
+**Latest validated source/test head:** `8f6d54b1595d0ccfb34766e807c1a47ab4d8249b` (includes the badge-refresh safeguard restoration, roster-delete Chat-membership compensation, and current regression assertions).
+
+### Audit findings
+- The existing **Change / history** teacher action only appeared for `VERIFIED` records. The API accepted `gradeChange` only in `VERIFIED` state and wrote the existing `GradeChangeHistory` plus an audit event.
+- A successful correction left `Subject.gradeStatus` as `VERIFIED`, so SAGA continued displaying a record as final even though the grade had changed after the Registrar submission.
+- Existing class status semantics already support the intended handoff: `SUBMITTED` means the record awaits the teacher's confirmation that the amended school/Registrar submission has been completed; `VERIFIED` means that confirmation has been recorded.
+
+### Delivered implementation on this branch
+- Show the audited grade-correction action for both `SUBMITTED` and `VERIFIED` records.
+- Before saving, display a clear confirmation explaining that the correction returns the class to pending Registrar confirmation and that the amended grade sheet must be resubmitted through the school's official records. Cancel performs no API request.
+- Require `confirmRegistrarResubmission: true` in the API payload.
+- In a transaction, lock the tenant-owned `Subject` row, re-read its current status, update the selected enrollment, write the prior/new grade and reason to `GradeChangeHistory`, add an audit event, and set the subject to `SUBMITTED` with a fresh `submittedAt` and `verifiedAt: null`.
+- Preserve `isPublished`; student visibility remains an independent control. Do not send email during the correction save. The existing automatic/manual verification-email preference remains associated with the subsequent **Verified to Registrar** action.
+- Add regression assertions for the API confirmation requirement, transactional lock/status sequence, audit/history behavior, pending-Registrar state, and teacher confirmation UI. Also verify Registrar finalization takes the same row lock and rejects stale `submittedAt` revisions.
+- No new Prisma model, schema edit or migration was added.
+- The shared `lockSubjectAndReadGradeStatus` / `lockDraftSubject` helper serializes Draft-only class updates with Submit and Recall. Grade correction and Registrar verification use the same tenant-owned row lock. The verifier compares the exact `submittedAt` revision supplied by the teacher's current record, and corrections advance that revision monotonically.
+- Recall is the supported route back to normal class editing after submission: it takes the class lock, moves the status to `DRAFT`, sets `isPublished = false`, and clears `submittedAt` and `verifiedAt`. The teacher then edits and submits a new grade sheet.
+- The Portal disables scorebook, grading setup, roster, class-details, schedule and attendance controls for non-DRAFT records, including forms already open when status is refreshed. The holiday calendar and reusable schedule time selector also support disabled/read-only state.
+- Ordinary assessment score entry, bulk imports, class remarks, attendance, roster, class identity, assessment items, grading categories/weights, and grade equivalents are writable only in `DRAFT`. The teacher API enforces the state on the server and rechecks it under a tenant-scoped `Subject` row lock inside each mutation transaction; bulk-score and attendance endpoints use the same lock/recheck sequence. `SUBMITTED` and `VERIFIED` records are read-only except for the audited individual final-grade correction and the independent grade-visibility control. Display-only grade-sheet components remain a non-academic preference.
+- The transaction now re-reads the current enrollment and its scores after acquiring the class lock before calculating the previous/new grade values. This prevents concurrent corrections from writing stale prior-grade values into the audit history; a retry that repeats an already-applied value is rejected as unchanged. The new `submittedAt` value is made monotonic under the same lock (at least one millisecond later than the prior revision), so two corrections in one clock millisecond cannot reuse a revision token.
+- Registrar verification now acquires the same tenant-owned `Subject` row lock, re-reads `gradeStatus` and `submittedAt`, and compares the timestamp against the value sent from the teacher's loaded class record. If a concurrent amendment has refreshed `submittedAt`, the stale verification request returns HTTP 409 and cannot finalize the amended sheet. The verification transaction still writes the audit record and email outbox only after the locked state/revision check passes.
+- A further email-outbox review found that pending/failed notices tied to a previous verification revision were no longer visible after a grade correction and later re-verification. The correction transaction now marks old `PENDING` and `FAILED` deliveries `SKIPPED` with a supersession reason. It retains `SENT` history and does not overwrite already-claimed `SENDING` rows. A fresh email batch is created only by the subsequent Registrar-verification transaction.
+- Added a regression test to `tests/grade-verification-email.test.cjs` verifying that outbox supersession occurs atomically after the class status update and before history/audit completion, only targets `PENDING`/`FAILED`, and leaves `SENDING` / `SENT` untouched.
+- The teacher's verification request now sends `detail.submittedAt` as `expectedSubmittedAt`. A new `test:grades` regression asserts the shared lock, revision comparison, write order, stale error and client timestamp payload.
+- A concurrency review found roster deletion called Google Chat membership removal and Drive-permission reconciliation before the `lockDraftSubject` transaction. Submit could win after the first Draft read, leaving the roster intact after external access had already changed. The delete flow now obtains the tenant-scoped class lock first, re-reads the enrollment, removes the cascade-linked Google Chat membership while the class lock is held, then deletes/audits the enrollment. Drive entitlement reconciliation runs only after the transaction commits successfully. Added a regression to `tests/grades.test.cjs` that asserts the ordering and the conflict path. The interactive transaction is capped at 20 seconds so the external Google Chat membership cleanup has a bounded lock window; the potentially multi-entitlement Drive reconciliation remains after commit.
+
+### Validation and release boundary
+- PR #301 remains open as a draft and is stacked on PR #299 branch fix/cycle3-review-badge-quiz-coverage-20261216, head 7d3a5fccf4fb349af7276cd12f33b6dd6ac52a8a.
+- Final integrated source/test head 8f6d54b1595d0ccfb34766e807c1a47ab4d8249b passed all five cumulative GitHub Actions workflows:
+  - Learning Workspace regression [49726811438](https://github.com/engrken/mysaga/actions/runs/49726811438): Prisma validation, LMS/Workspace and class navigation regressions, release/version checks, TypeScript, lint and Next.js production build.
+  - Google Chat integration validation [49726811403](https://github.com/engrken/mysaga/actions/runs/49726811403): schema baseline, OAuth scope and Drive/Learning upload contracts, TypeScript and full application build/test suite.
+  - SAGA class messenger validation [49726811513](https://github.com/engrken/mysaga/actions/runs/49726811513): class/messenger regression, public demo simulation, Google Chat regression, TypeScript and lint.
+  - Dependency security [49726811331](https://github.com/engrken/mysaga/actions/runs/49726811331): passed.
+  - Secret scan [49726811492](https://github.com/engrken/mysaga/actions/runs/49726811492): passed.
+- The workflows were run using a temporary main-targeted PR base, then the base was restored to #299. The repository's Vercel policy remains main-only; no Preview or Production deployment was created.
+- Local Node 24 execution was not performed in this container. These GitHub Actions runs are the validation evidence; do not report a separate local npm ci / type-check / lint / build.
+- No Neon connection/query/write, migration, seed, extension install or branch operation. No live Google Chat/Drive API request, email delivery, OAuth scope or Drive ACL change. No school-account acceptance is claimed; account-level acceptance remains deferred until classes resume after 3 January 2027.
+- Keep PR #301 draft. Do not merge or deploy without explicit owner approval.
+
+### Acceptance checks still required
+1. Verify Draft-only behavior for scorebook single-cell edits, bulk import, class remarks, grading setup, assessment items, roster, class details, and attendance. Confirm these paths return HTTP 409 in `SUBMITTED` / `VERIFIED`, and verify Recall returns the class to hidden `DRAFT`.
+2. Correct a grade on a verified test class; confirm the prompt; verify history, `SUBMITTED` status, a newer `submittedAt`, cleared `verifiedAt`, and unchanged visibility.
+3. Cancel the prompt and verify no API mutation occurs.
+4. Correct another grade while the record is already `SUBMITTED`; confirm the record remains pending Registrar confirmation and both corrections remain auditable.
+5. Verify the corrected official grade sheet through the school's Registrar process, then use **Verified to Registrar** and validate the existing optional email preference/outbox behavior.
+6. Verify an in-flight bulk score/attendance/setup request and Submit/Recall serialize on the class lock: the edit either commits before the transition or returns a conflict without partial writes.
+7. Verify wrong-teacher/cross-school access is denied and duplicate/retry attempts do not create duplicate history entries.
+
+---
+
+## 2026-12-16 — Cycle 3 Phase 1h: Teacher review badge coverage and refresh (RECONCILED; REVIEW)
+
+**PR:** #299 — teacher review badge coverage and refresh (draft; stacked after PR #298).  
+**Branch:** `fix/cycle3-review-badge-quiz-coverage-20261216`.  
+**Base:** PR #298 final head `bf807bfa3ede42f59e74d168029809b5b3edb1eb`, carrying PRs #293–#298; Production `main` baseline `68e83f3ceacdf097458f2175a289c406ee1595d1`.  
+**Scope:** Teacher pending-review badge query, badge refresh behavior, and regression coverage.
+
+### Audit findings
+- Teacher navigation's **Submissions** badge counted only ungraded, non-offline assignment submissions. However, the official grade-finalization guard in PR #295 blocks on three review sources: assignment submissions, legacy Class Activities quiz attempts and LMS quiz attempts requiring manual grading.
+- As a result, the badge under-reported teacher review work and could show zero while official class-grade finalization remained blocked by an ungraded quiz.
+- The legacy quiz grading action (`grade-quiz`) and LMS written-answer grading handler completed successfully but did not dispatch the Portal's local `saga:activity-badges-refresh` event. Cross-device student submissions likewise do not dispatch browser-local events to the teacher's portal.
+
+### Delivered in this branch
+- Extend the teacher badge with three disjoint database counts matching the finalization guard:
+  1. non-offline assignment submissions with `gradedAt = null`, non-practice activity, scoped to teacher/school/academic period;
+  2. submitted legacy quiz attempts with `gradedAt = null`, non-practice Class Activities quiz and the same subject scope;
+  3. LMS quiz attempts with `status = NEEDS_MANUAL_GRADING`, non-practice LMS activity, related class/teacher/school/academic period.
+- Keep previously submitted assignment work visible for review even when the activity is subsequently closed or unpublished. Do not count offline teacher-recorded work or practice activities.
+- Sum the three independent source counts once each; do not count derived gradebook score rows as separate work.
+- Dispatch the badge refresh after legacy quiz essay grading and LMS written-answer grading, in addition to the existing assignment and rubric grading refresh.
+- Poll teacher review counts once every 60 seconds while the Portal document is visible, alongside immediate focus/visibility/local-event refreshes. Avoid overlapping refresh requests and clear the timer on effect cleanup. Student counts retain immediate refresh after student assignment submission and lesson completion.
+- Update desktop and mobile accessible labels to describe submissions and quiz attempts rather than assignments alone.
+- Add regression assertions for the three count sources, scope, practice exclusion, review-count summation, manual-review refresh events, accessible labels, and visible-page polling.
+
+### Compatibility and release boundaries
+- Student badge categories remain unread accessible lessons plus open, published/available assignments without a saved submission. No new student badge categories are added.
+- No schema/migration, grade calculation, quiz scoring, roster, stored submission, Drive ACL/OAuth, email, or external provider change.
+- PR #299 is stacked after PR #298. Release order is #293 → #294 → #295 → #296 → #297 → #298 → #299; teacher/student account acceptance remains deferred until classes resume after 3 January 2027.
+- No Vercel Preview or Production deployment was performed.
+
+### Verification status
+- Badge regressions remain included in `test:student-submissions`, which is already run by the regular test and production-build scripts.
+- All five GitHub Actions workflows passed on implementation/test head `9e90ae30aee9c4fa69bc3518eb9bf084f3b98e4b`: [Google Chat integration validation](https://github.com/engrken/mysaga/actions/runs/49680789243), [SAGA class messenger validation](https://github.com/engrken/mysaga/actions/runs/49680789226), [Learning Workspace regression](https://github.com/engrken/mysaga/actions/runs/49680789222), [Dependency security](https://github.com/engrken/mysaga/actions/runs/49680789252), and [Secret scan](https://github.com/engrken/mysaga/actions/runs/49680789225).
+- Learning Workspace passed the student badge regressions within the full test suite, type-check, lint and Next.js production compilation. Google Chat completed the full application test/build suite; class-messenger completed its regression, type-check and lint checks. No local build/test execution is claimed.
+- The implementation/test validation above predates the production-base reconciliation commit; all applicable workflows must pass again on the reconciled final PR head before any merge decision.
+- No Vercel Preview or Production deployment was performed.
+
+---
+
+## 2026-12-16 — Cycle 3 Phase 1g: Class analytics status and attendance reconciliation (RECONCILED; REVIEW)
+
+**PR:** #298 — class analytics status and attendance reconciliation (draft; stacked after PR #297).  
+**Branch:** `fix/cycle3-class-analytics-status-reconciliation-20261216`.  
+**Initial base:** PR #297 head `f053371f0046217c235177b0f916f4d585c49e92`, carrying PRs #293–#297, originally based on production `68e83f3`.  
+**Reconciliation target:** PR #297 branch now at `9b961c97bb7fb24e7d9467536a4efda7b63980a1`, which incorporates PRs #293–#296 reconciled with production `main` at `da84eb25bd1880e1e7f868ec57ea0dd91aec28dc`.
+**Scope:** Teacher class analytics eligibility/aggregation, shared attendance alert classification, and regression coverage.
+
+### Audit findings
+- The teacher Class Analytics filter checked literal values `INC`, `NP` and `DROPPED` without calling the shared grade remark normalizer. Legacy values `INCOMPLETE`, `NO EXAMINATION PERMIT`, `DRP` and `DROP` could consequently be included in numeric class averages, distribution bands, leading students and students-to-review even though the grade engine recognizes them as non-numeric statuses.
+- The Attendance tab labels high risk as starting at 20%. The attendance summary's visible `alertLevel` classified exactly 20% as critical, but its `atRisk` boolean used a strict greater-than comparison. Class Analytics uses that boolean for its danger count and therefore disagreed with the Attendance tab at the exact boundary.
+
+### Delivered in this branch
+- Add `buildClassAnalyticsSummary` to the shared grade helper. It filters computed numeric rows using canonical `normalizeRemark`, excludes null and non-finite percentages, and calculates the class average, passing / at-risk / failing totals, leader and four mutually exclusive grade bands.
+- Keep counts reconcilable: the sum of the four distribution bands equals the numeric eligible roster; passing + at-risk + failing also equals that roster.
+- Add `attendanceAlertLevel` to the shared attendance helper and use it for both the Attendance tab's label and the `atRisk` boolean used by Class Analytics. Exactly 20% is now critical in both locations, matching the existing “High risk starts at 20%” message.
+- Update the Class Analytics copy to “20% or more absent days.”
+- Add regression cases for canonical/legacy remarks, pending and non-finite percentages, averages and grade band reconciliation, empty metrics, exact 10%/20% boundaries, and the Portal's integration with the shared helpers.
+
+### Compatibility and release boundaries
+- No grade formula, transmutation boundary, raw score, stored remark, enrollment, attendance entry, student visibility or official export behavior is changed.
+- The 20% inclusive attendance boundary is already the published Attendance tab rule; this change aligns the analytics count with it.
+- No schema/migration, Neon branch/data, Drive ACL/OAuth, external provider, email, Vercel environment or Production operation.
+- PR #298 is stacked after PR #297. Merge order is #293 → #294 → #295 → #296 → #297 → #298; teacher/student account acceptance remains deferred until classes resume after 3 January 2027.
+
+### Verification status
+- Added unit and integration assertions to `tests/grades.test.cjs`, already included in the existing `test:grades`, regular test and production-build scripts.
+- All five GitHub Actions workflows passed on implementation/test head `3ee6f8ff804e9edea8852695842215fc4e63f29f`: [Learning Workspace regression](https://github.com/engrken/mysaga/actions/runs/49678685702), [Google Chat integration validation](https://github.com/engrken/mysaga/actions/runs/49678685695), [SAGA class messenger validation](https://github.com/engrken/mysaga/actions/runs/49678685720), [Secret scan](https://github.com/engrken/mysaga/actions/runs/49678685692), and [Dependency security](https://github.com/engrken/mysaga/actions/runs/49678685690).
+- Learning Workspace passed the updated grade regression suite, full test suite, TypeScript, lint and Next.js production compilation. Google Chat completed the full application build/test suite; class-messenger completed its regression, TypeScript and lint checks. No local build/test execution is claimed.
+- The implementation/test validation above predates the production-base reconciliation commit; all applicable workflows must pass again on the reconciled final PR head before any merge decision.
+- No Vercel Preview or Production deployment was performed.
+
+---
+
+## 2026-12-16 — Cycle 3 Phase 1f: Quiz analytics manual-grading reconciliation (RECONCILED; REVIEW)
+
+**PR:** #297 — quiz analytics manual-grading reconciliation (draft; stacked after PR #296).  
+**Branch:** `fix/cycle3-quiz-analytics-manual-grading-20261216`.  
+**Initial base:** PR #296 head `c99ecc68baa13ae8b06dd3686e3795047a4f0c17`, carrying PRs #293–#296, originally based on production `68e83f3`.  
+**Reconciliation target:** PR #296 branch now at `3ec373ec3a85e7494d587ecae382f1601dd89bf5`, which incorporates PRs #293–#295 reconciled with production `main` at `da84eb25bd1880e1e7f868ec57ea0dd91aec28dc`.
+**Scope:** Quiz item-analysis calculation, teacher statistics display, and dedicated unit/regression coverage.
+
+### Audit finding
+- The teacher statistics API loads submitted `QuizAttempt` rows and passes question answers, `points`, `manualGrades` and `gradedAt` into `buildQuizStatistics`.
+- A mixed quiz with an essay/short-answer item can have an automatic-only score subtotal while the attempt is still pending manual grading (`gradedAt = null`). The completed total is not known yet.
+- The existing discrimination coefficient paired every submitted response with `attempt.points ?? 0`, so a pending manual-review attempt was incorrectly treated as a fully graded zero/subtotal in the item-total correlation.
+
+### Delivered in this branch
+- Keep every submitted objective response in that item's facility index, standard deviation and response count.
+- Restrict the discrimination coefficient's paired item/total sample to attempts where `gradedAt` is present and `points` is non-null. Compute the paired item mean, total mean, covariance and both variances from exactly that completed sample.
+- Return `discriminationAttempts` for each question and expose the number of fully graded attempts used for the coefficient in the teacher's **Question analysis** panel.
+- Add `tests/activity-statistics.test.mjs` covering mixed auto/manual quizzes, partial automatic subtotals, completed item-total correlation, grading methods across retakes, score distribution totals, and empty/insufficient sample behavior.
+- Wire the new test into `test:activities` and the ESLint file set.
+
+### Compatibility and release boundaries
+- Per-student class averages and configured FIRST/LAST/AVERAGE/HIGHEST behavior remain unchanged and continue using fully graded attempts only.
+- Quiz answers, scoring, gradebook synchronization, submission and manual-review flows are unchanged. No official grade calculations or export formats are changed.
+- No schema/migration, Neon branch/data, Drive ACL/OAuth, external provider, email, Vercel environment or Production operation.
+- PR #297 is stacked after PR #296. Release order is #293 → #294 → #295 → #296 → #297; teacher/student account acceptance remains deferred until classes resume after 3 January 2027.
+
+### Verification status
+- Added dedicated unit coverage and wired it into the existing activity validation script and lint set.
+- The initial CI run rejected a .ts extension in a production import when used by Node's native TypeScript test runner. The calculations were extracted into a dependency-free core module, keeping the application's existing grader import and avoiding a global TypeScript setting change.
+- The next run exposed a test-fixture mismatch between answer-choice indexes and scored marks. The fixtures were corrected to convert choices into question points, matching the production grading semantics.
+- All five GitHub Actions workflows then passed on implementation/test head a74c7a77377787bc6f262d683a8acdcbe424eb5d: [Learning Workspace regression](https://github.com/engrken/mysaga/actions/runs/49591412882), [Google Chat integration validation](https://github.com/engrken/mysaga/actions/runs/49591412962), [SAGA class messenger validation](https://github.com/engrken/mysaga/actions/runs/49591412731), [Dependency security](https://github.com/engrken/mysaga/actions/runs/49591412901), and [Secret scan](https://github.com/engrken/mysaga/actions/runs/49591412683).
+- Learning Workspace passed the new quiz-statistics tests, broader activity suite, full test suite, TypeScript, lint and Next.js production compilation. Google Chat completed the full application build/test suite; class-messenger completed its regression, TypeScript and lint checks. No local build/test execution is claimed.
+- The source/test validation above predates the production-base reconciliation commit; rerun all applicable application workflows on the reconciled final PR head before any merge decision.
+- No Vercel Preview or Production deployment was performed.
+
+---
+
+## 2026-12-16 — Cycle 3 Phase 1e: Teacher-controlled grade-verification email switch (RECONCILED; REVIEW)
+
+**PR:** #296 — grade notification preference switch (draft; stacked after PR #295).  
+**Branch:** `feat/cycle3-grade-email-notification-switch-20261216`.  
+**Initial base:** PR #295 head `87e4e71e7fed93db2180204f671792abd0f260e1`, carrying PRs #293–#295, originally based on production `68e83f3`.  
+**Reconciliation target:** PR #295 branch now at `a973fb0cf1d1d97817c3786bd43f1af0c7cd01ca`, which contains PR #293 and #294 reconciled with production `main` at `da84eb25bd1880e1e7f868ec57ea0dd91aec28dc`.
+**Scope:** Teacher UI control and regression coverage only; existing email-delivery API/outbox is reused unchanged.
+
+### Audit finding
+- The grade-finalization workflow already accepted `sendEmailNotifications` and could defer notices into the per-student outbox, but the Portal presented this choice as a plain checkbox.
+- The choice appears after the class record is `SUBMITTED`, immediately before **Verified to Registrar**. This is intentional: the email states that grades have been verified and submitted to the Registrar, so the notice must remain coupled to the final verification action rather than the earlier grade-record submission action.
+
+### Delivered
+- Replaced the checkbox with a native checkbox rendered as an accessible on/off switch (`form-check form-switch`, `role="switch"`, `aria-checked`, and an associated label).
+- The enabled state automatically emails all eligible students after successful Registrar verification.
+- The disabled state completes verification without sending automatic emails. The durable delivery outbox remains available for the teacher to select recipients later through **Send student notices**.
+- Clarified the switch copy to describe both outcomes and the exact timing of automatic delivery.
+- Added regression assertions for the switch semantics, accessibility attributes, wording and continued manual-defer integration.
+- Preserved the existing recipient rules, outbox records, retry/deduplication behavior, verification status transition and email content.
+
+### Compatibility and release boundaries
+- No grade calculation, student visibility, official export, email helper/API, SMTP configuration, email content or database behavior changed.
+- No email was sent during development. No schema/migration, Neon branch/data, Drive ACL/OAuth, external provider, Vercel environment or Production operation.
+- PR #296 is stacked after PR #295. Release order remains #293 → #294 → #295 → #296; account-level teacher/student acceptance remains deferred until classes resume after 3 January 2027.
+
+### Verification status
+- Added a focused regression test to `tests/grade-verification-email.test.cjs`.
+- All five GitHub Actions workflows passed on implementation/documentation head `fa499721946b3bcfd088a297317df1df2ff27e27`: [Dependency security](https://github.com/engrken/mysaga/actions/runs/49587365035), [SAGA class messenger validation](https://github.com/engrken/mysaga/actions/runs/49587365116), [Google Chat integration validation](https://github.com/engrken/mysaga/actions/runs/49587365146), [Learning Workspace regression](https://github.com/engrken/mysaga/actions/runs/49587365147), and [Secret scan](https://github.com/engrken/mysaga/actions/runs/49587365126).
+- The Google Chat workflow completed the full application build/test suite. Learning Workspace completed the relevant regressions, TypeScript, lint and Next.js production compilation. No local build/test execution is claimed.
+- The source/test validation above predates the production-base reconciliation commit; rerun all applicable workflows on the reconciled final PR head before any merge decision.
+- No Vercel Preview or Production deployment was performed.
+
+---
+
+## 2026-12-16 — Cycle 3 Phase 1d: Pending-review gate for official grade finalization (RECONCILED; REVIEW)
+
+**PR:** #295 — pending-review gate for grade finalization (draft; stacked after PR #294).  
+**Branch:** `fix/cycle3-pending-review-before-grade-submit-20261215`.  
+**Initial base:** PR #294 branch at `2fb55cec283f19f595a04f19b40809e94f5736b1`, carrying PR #293, originally based on production `68e83f3`.  
+**Reconciliation target:** PR #294 branch now at `effed218c3554e81a0dc2e7fa1a3bd9b095d5838`, which contains PR #293 reconciled with production `main` at `da84eb25bd1880e1e7f868ec57ea0dd91aec28dc`.
+**Scope:** Teacher class-grade submission guard, legacy Class Activities quiz final-submit transaction, and grading regression coverage.
+
+### Audit finding
+- The teacher `submitGrades` path validated grade allocation, completed gradebook cells and the absence of open graded activities. It did not check whether submitted non-practice assignment work or written quiz responses were still awaiting review.
+- A teacher could close an assignment/quiz that already had student work and then submit the class grade record while `ActivitySubmission.gradedAt` or `QuizAttempt.gradedAt` remained null. The later teacher grading actions require the class grade record to remain `DRAFT`, so that pending work could become inaccessible for grading after submission.
+- The newer LMS quiz path already serializes final attempt submission with the `Subject` row lock. The legacy Class Activities `submit-quiz` path updated `QuizAttempt` and synchronized its automatic score outside that lock, leaving a race in which an already-loaded quiz could complete after official grade finalization.
+
+### Delivered in this branch
+- Under the existing `Subject` row lock, official grade submission now counts ungraded, non-offline Class Activities assignment submissions; submitted legacy quiz attempts with no `gradedAt`; and LMS quiz attempts in `NEEDS_MANUAL_GRADING`.
+- Any pending review blocks official grade submission with HTTP 409 and a count of outstanding submissions. The teacher can complete grading and retry.
+- Practice activities are excluded from this official grade gate; teacher-recorded offline assignment grades are excluded because the records are already graded.
+- The legacy student `submit-quiz` final write now uses a transaction with the same `Subject` lock as teacher close/finalization. It rechecks the quiz is still open/published/available and before deadline, the class is still in `DRAFT` for non-practice work, the student remains enrolled, and the attempt remains active and within its time limit.
+- Automatic attempt scoring and gradebook `Score` synchronization now complete inside that transaction. Written-response attempts remain pending manual grading and are therefore visible to the finalization guard.
+- Added regression coverage for all three pending-review sources and for the legacy quiz final-submit lock, activity/enrollment/attempt revalidation and in-transaction score update.
+
+### Compatibility and release boundaries
+- No changes to grade formulas, weighted category calculations, equivalent conversion, rubric scoring, official export formats, grade verification email logic, or notification rules.
+- No schema/migration, Neon branch/data, Google Drive scope/ACL, external provider, Vercel environment, or Production operation.
+- The previous submission-close-race fix remains in PR #294 and the scheduled-availability gate remains in PR #293. PR #295 is stacked after them; merge/rebase order is #293 → #294 → #295.
+- Teacher/student account-level acceptance remains deferred until classes resume after 3 January 2027.
+
+### Verification status
+- The first CI attempt caught TypeScript errors in the new legacy quiz transaction: the preflight activity projection did not select `subjectId`, and the union's failure message was inferred as optional. The transaction now uses the already validated `target.subjectId` and safe error-message/status fallbacks.
+- All four applicable GitHub Actions passed on corrected source/test head `dbee1f3868ab4eac1b252aae5bfd1a28ccc97e49`: [Learning Workspace regression](https://github.com/engrken/mysaga/actions/runs/49584110291), [Google Chat integration validation](https://github.com/engrken/mysaga/actions/runs/49584110533), [Dependency security](https://github.com/engrken/mysaga/actions/runs/49584110385), and [Secret scan](https://github.com/engrken/mysaga/actions/runs/49584110288).
+- Learning Workspace validation passed Prisma validation, LMS/Class Workspace regression, TypeScript, lint and Next.js production compilation. Google Chat validation passed schema baseline, Google Chat/Drive OAuth contract checks, TypeScript and the full application test/build suite.
+- No local test/build execution is claimed. The source/test validation above predates the reconciled merge commit; verify the new final PR head before merge.
+- No Vercel Preview or Production deployment is expected under the repository's main-only deployment policy.
+
+---
+
+## 2026-12-16 — Cycle 3 Phase 1c: Assignment submission close-race protection (RECONCILED; REVIEW)
+
+**PR:** #294 — assignment submission close-race protection (draft; stacked on PR #293).  
+**Branch:** `fix/cycle3-submission-close-race-20261215`.  
+**Initial base:** PR #293 branch at `ae7e496518cab7a93c2583e2f651090c03b23fa7`, originally based on production `68e83f3`.  
+**Reconciliation target:** PR #293 branch now at `f04ad18869e48a519b3f6c6c0e8073ad4bf5805f`, which incorporates production `main` at `da84eb25bd1880e1e7f868ec57ea0dd91aec28dc`.
+**Scope:** Final student assignment submission transaction, shared assignment-availability policy helper, and focused regression coverage.
+
+### Audit finding
+- `POST /api/submissions` authenticates the student, checks same-school class enrollment and verifies each R2/Google Drive/external attachment before saving the submission.
+- The final database transaction previously checked only the class `gradeStatus`. It did not re-read the assignment's live `status`, `publishAt` or `availableAt`, nor revalidate the enrollment.
+- Teacher close/unpublish actions already take a row lock on the same `Subject` record before changing assignment state. Without a matching student-side lock and final recheck, an upload that began while open could be committed after the teacher closed or unpublished the assignment.
+
+### Delivered in this branch
+- Added `isAssignmentAcceptingSubmissions` to `src/lib/class-activities.ts`. It requires `status === OPEN` and inclusive publication/opening timestamps; malformed timestamps fail closed.
+- Updated the final student submission transaction to acquire the `Subject` row lock using the same lock order as teacher class-activity mutations, then re-read the current assignment and revalidate the student's enrollment before the submission upsert.
+- The transaction checks the current class grade state for non-practice assignments and rejects closed, draft, not-yet-published, not-yet-open, offline-recorded or no-longer-enrolled cases.
+- The transaction timestamp is assigned after the lock and state recheck, so the stored `submittedAt` reflects the commit attempt rather than the earlier upload preflight.
+- Added pure helper tests for open/closed/draft, publication and opening boundaries, including invalid timestamps; added regression assertions for shared row locking and live activity/enrollment rechecks before upsert.
+
+### Compatibility and boundaries
+- Late work remains accepted while the teacher leaves the assignment `OPEN`; this change does not introduce a new hard rejection based on `dueAt`.
+- No change to R2/Drive upload limits, upload protocols, attachment access policy, Drive scopes/ACLs, rubric scoring, grade calculations, assessment exports or notification behavior.
+- No schema/migration, Neon operation, external provider mutation or production action is included.
+- The PR remains stacked on PR #293 because the scheduled-opening guard and final submission guard are sequential Cycle 3 reliability fixes. Keep the dependency order intact; reconcile against the new predecessor head before a future merge.
+- Account-level teacher/student acceptance remains deferred until classes resume after 3 January 2027.
+
+### Verification status
+- All four applicable GitHub Actions passed on source/test head `a1e2d539ba9d6755ccecb11bff8f6d5b8833cea3`: [Learning Workspace regression](https://github.com/engrken/mysaga/actions/runs/49579280363), [Google Chat integration validation](https://github.com/engrken/mysaga/actions/runs/49579280339), [Dependency security](https://github.com/engrken/mysaga/actions/runs/49579280335), and [Secret scan](https://github.com/engrken/mysaga/actions/runs/49579280493).
+- Learning Workspace included LMS/Class Workspace tests, TypeScript, lint, and Next.js production compilation. Google Chat validation included schema baseline, Google Chat/Drive OAuth contracts, TypeScript, and the full application build/test suite.
+- No local test/build execution is claimed. Any later documentation-only commits must be checked on their final PR head before merge.
+- No Vercel Preview or Production deployment is expected; the Vercel project remains main-only for automatic Git deployments.
+
+---
+
+> **Production-state correction (16 December 2026):** PR #291 is merged to production `main` at `da84eb25bd1880e1e7f868ec57ea0dd91aec28dc`; Vercel deployment `dpl_J8f64155fCrJALBn3naBWfJ8bNAH` is `READY`, with footer build `da84eb2`. Earlier entries below retain the status recorded when they were written.
+
+## 2026-12-16 — Cycle 3 Phase 1b: Scheduled class-material availability gate (RECONCILED; REVIEW)
+
+**Branch:** `fix/cycle3-scheduled-material-access-gate-20261215`.  
+**Initial base:** Production `main` at `68e83f3ceacdf097458f2175a289c406ee1595d1`.  
+**Reconciliation target:** Current production `main` at `da84eb25bd1880e1e7f868ec57ea0dd91aec28dc` (PR #291).
+**Scope:** Student Class Activities feed, teacher publication-time Drive permission provisioning, student Google identity Drive synchronization, and targeted regression tests.
+
+### Audit finding
+- The student activity-list query intentionally allows a forthcoming activity card to appear before its separate `availableAt` opening time.
+- The same list query also selected class-activity attachments, and the response serialized their R2 download endpoints and provider URLs without checking `availableAt`. This could disclose usable attachment URLs before the student detail endpoint allowed the activity to open.
+- The post-publication teacher Drive grant query filtered on `publishAt` but not `availableAt`. The student Google identity sign-in/retry synchronization query also filtered on publication status/time but omitted `availableAt` for legacy `ClassActivity` materials. The newer LMS lesson path already applied its opening-time filter.
+- The R2 download route and assignment/quiz submission actions already enforced `availableAt`; this implementation aligns the list and Drive-grant paths with those existing server-side checks.
+
+### Delivered
+- Added `filterStudentActivityAttachments`, a fail-closed helper that returns no student attachment records while `availableAt` is in the future or invalid, and preserves attachments when the time is null or due.
+- Applied the helper to the student Class Activities feed. A scheduled activity card remains visible, but its attachment names, R2 routes, Google Drive URLs and external provider URLs are withheld until opening time.
+- Added an `availableAt` condition to the teacher's post-publication Google Drive grant lookup.
+- Added the same condition to the student's Google identity Drive permission synchronization query for legacy Class Activities. The existing LMS lesson filter remains unchanged.
+- Added executable tests for before/equal/after/null/invalid availability and regression assertions covering the student feed, material download boundary and both Drive grant paths.
+
+### Safety and release boundary
+- This prevents future early URL delivery and future early SAGA-managed Drive grants. It does **not** revoke permissions that may have been granted before this fix; any retroactive permission review/revocation requires a separate approval and entitlement-safe reconciliation plan.
+- No external provider link is copied, inspected or mutated. No Drive audit or folder enumeration was run.
+- No Google OAuth scopes, Prisma schema, migration, Neon branch/data, Vercel environment or production code were changed.
+- Actual teacher/student account-level acceptance remains deferred until classes resume after 3 January 2027. A student already signed in before the activity opens may receive its new Drive reader permission only on the next eligible Google identity sign-in permission-sync run, which uses a 15-minute cooldown. Do not solve this by calling the broad cross-class sync from the student activity/detail GET or identity-link flow; that would risk bypassing the FCU one-file/two-student grant-only pilot. A narrowly scoped, explicitly reviewed post-opening grant mechanism would be a separate follow-up if needed.
+
+### Verification status
+- The first CI attempt exposed three stale static assertions in `tests/activity-attachments.test.cjs` that still expected the previous attachment serialization expression. The implementation was retained; those assertions were updated to require the new availability helper while preserving their enrollment/download/UI contract checks.
+- All four applicable GitHub Actions passed on final source/test head `b39bed6c5b5e531877d9d439c05031d6b23dbbb0`: [Learning Workspace regression](https://github.com/engrken/mysaga/actions/runs/49574551655), [Google Chat integration validation](https://github.com/engrken/mysaga/actions/runs/49574551712), [Dependency security](https://github.com/engrken/mysaga/actions/runs/49574551696), and [Secret scan](https://github.com/engrken/mysaga/actions/runs/49574551473). Learning Workspace included Prisma schema validation, LMS/class workspace regression, TypeScript, lint and Next.js production compilation; Google Chat validation included schema baseline, Chat/Drive OAuth contract tests, TypeScript and the full application build/test suite.
+- The subsequent roadmap/development-log updates are documentation-only; no local build/test execution is claimed.
+- PR #293 remains draft/open/unmerged for review. No Vercel Preview or Production deployment was created; the main-only deployment policy is unchanged.
+
+### Production chronology correction
+- PR #289 was subsequently merged to Production `main` at `68e83f3ceacdf097458f2175a289c406ee1595d1`; deployment `dpl_6cVYG38J2Tx9t7Mkq53oxa9NwxQA` is `READY` with the `my.sagaportal.online`, `sagaportal.online` and `mysaga.vercel.app` aliases.
+- PR #290 was closed without merging and superseded by PR #291. PR #291 is now merged and deployed at `da84eb25bd1880e1e7f868ec57ea0dd91aec28dc`. PR #292 remains a separate draft/unmerged change.
+
+---
+
 ## 2026-12-16 — Cycle 2 Phase 1 validation and handoff refresh (POST-WORK; DOCS ONLY)
 
 **PR:** [#291 — Activity badge authorization and refresh overhead](https://github.com/engrken/mysaga/pull/291) — draft, open, unmerged.

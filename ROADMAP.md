@@ -1,10 +1,10 @@
 # SAGA Portal — Technical Roadmap & Development Cycle
 
-**Roadmap date:** 15 December 2026  
+**Roadmap date:** 16 December 2026  
 **Planning horizon:** Next 90 days, followed by gated strategic work  
 **Repository:** `engrken/mysaga` (`main`)  
 **Production:** https://my.sagaportal.online  
-**Status:** Engineering recommendation reconciled against repository, PR, production deployment and recorded migration evidence checked on 15 December 2026.
+**Status:** Engineering recommendation reconciled against repository, merged PR #291, production deployment and recorded evidence checked on 16 December 2026.
 
 ---
 
@@ -38,10 +38,10 @@ The codebase already contains a substantial academic portal. The roadmap should 
 | Learning Hub | Ten initial articles across five topic areas; ad reservations and public content routes | Build quality content and useful student discovery before scaling ad inventory |
 | Plans and billing | FREE/PREMIUM/ENTERPRISE limits; tenant invoices and manually recorded payments | Productize plan entitlements and improve financial correctness before online payments |
 
-### 2.2 Verified stack and production release state (15 December 2026)
+### 2.2 Verified stack and production release state (16 December 2026)
 
 - Runtime baseline: Next.js 16.4.6, React 19.3, Node.js 24.x, Prisma 7.10.1 and PostgreSQL on Neon. The current production package version is `0.55.0-beta.1`.
-- Production is deployed from `main` at merge commit `68e83f3ceacdf097458f2175a289c406ee1595d1` (PR #289). Vercel deployment `dpl_6cVYG38J2Tx9t7Mkq53oxa9NwxQA` is `READY`; the production aliases are `my.sagaportal.online`, `sagaportal.online`, and `mysaga.vercel.app`; the footer build identifier is `68e83f3`.
+- Production is deployed from `main` at merge commit `da84eb25bd1880e1e7f868ec57ea0dd91aec28dc` (PR #291). Vercel deployment `dpl_J8f64155fCrJALBn3naBWfJ8bNAH` is `READY`; the production aliases are `my.sagaportal.online`, `sagaportal.online`, and `mysaga.vercel.app`; the footer build identifier is `da84eb2`. Application version remains `0.55.0-beta.1`.
 - Vercel project: `faculty-grade-portal`, Hobby plan. `vercel.json` explicitly disables Git deployments for every branch except `main`; routine feature/documentation branches must not create Preview deployments.
 - The restricted-Drive-access Prisma migration `20261215000000_private_google_drive_access` was applied to production Neon `main` and recorded in `_prisma_migrations` on 15 December 2026. The development log records checksum `2b4d3349b480ac4db7d49dd5ea20be5ee301b6ed463edb5e6e606eb6b5ddf282` and 22 applied statements.
 - The Neon branch inventory was rechecked read-only on 15 December 2026 and contains exactly two branches: production `main` (`br-withered-sky-b324zlc3`) and the existing `pre-parent-budget-rollout-backup-2026-12-04` (`br-bold-wildflower-b3v8kwk8`). Retain the backup until its purpose and rollback requirement are verified; do not delete it without an explicit cleanup decision.
@@ -49,7 +49,7 @@ The codebase already contains a substantial academic portal. The roadmap should 
 
 ### 2.3 Pull requests and dependency status
 
-| PR | Current state (15 Dec 2026) | Roadmap decision |
+| PR | Current state (16 Dec 2026) | Roadmap decision |
 |---|---|---|
 | #284 — Drive audit scan-status correction | Merged | Included in current main; truncated permission listings remain PARTIAL rather than being reported as fully scanned. |
 | #285 — Restricted Google Drive access | Merged; production deployment READY | New SAGA-managed Drive files use restricted recipient permissions and lifecycle tracking. |
@@ -57,7 +57,15 @@ The codebase already contains a substantial academic portal. The roadmap should 
 | #287 — SAGA Chat ↔ Google Chat final roadmap milestone | Open draft; documentation only | Adds Cycle 7 as the final planned feature implementation, followed by a maintenance-focused pause. |
 | #289 — Student Google identity self-link and reminder | Merged; production deployment READY | Students can link their own verified Google identity and receive a session-dismissible reminder while unlinked. No Drive scopes or permissions are added. |
 | #290 — Activity badge request-budget reduction | Closed; superseded | Original branch targeted the pre-PR #289 baseline. Its implementation was carried forward to the new production mainline in PR #291. |
-| #291 — Activity badge request-budget reduction | Open draft; unmerged | One session resolution, no tab-triggered refresh, coalesced passive refreshes and immediate activity-event refreshes. Production request/query metrics remain unmeasured. |
+| #291 — Activity badge request-budget reduction | Merged 16 Dec; production deployment READY | One session resolution, no tab-change refetches, coalesced passive refreshes, immediate activity-event refreshes and redacted per-request timing events. Representative production measurement remains pending. |
+| #293 — Scheduled class-material availability gate | Open draft; all four applicable GitHub Actions passed | Student feed attachment metadata/URLs and SAGA-managed Drive grant queries are withheld until `availableAt`; account-level acceptance remains deferred until classes resume. |
+| #294 — Assignment submission close-race protection | Open draft; all four applicable GitHub Actions passed on source/test head | Final submission locks the tenant-scoped class record and rechecks live assignment state and enrollment before saving; late work policy is unchanged. |
+| #295 — Pending-review gate for official grade finalization | Open draft; all four applicable GitHub Actions passed on source/test head | Prevents final grade submission while assignment or quiz work is awaiting grading; serializes the legacy quiz final write with the same class lock. |
+| #296 — Teacher-controlled grade-verification email switch | Open draft; all five GitHub Actions passed on implementation/documentation head | Exposes an accessible On/Off switch for automatic student notices after Registrar verification; Off preserves manual recipient selection. |
+| #297 — Quiz analytics manual-grading reconciliation | Open draft; all five GitHub Actions passed on implementation/test head | Excludes pending manual-review subtotals from discrimination correlation while retaining their submitted objective responses in facility metrics. |
+| #298 — Class analytics and attendance reconciliation | Open draft; all five GitHub Actions passed on implementation/test head | Normalizes legacy grade remarks and reconciles grade distributions/roster counts; aligns the 20% attendance high-risk boundary across tabs. |
+| #299 — Teacher review badge coverage and refresh | Open draft; PR #291 request-budget safeguards preserved; cumulative five-workflow validation passed with #301 |
+| #301 — Post-submission grade correction and Registrar resubmission | Open draft; cumulative five-workflow GitHub Actions validation passed on source/test head `8f6d54b` | Audited post-submission corrections require explicit Registrar resubmission; ordinary class edits remain Draft-only. | Aligns teacher review badge sources with grade-finalization blockers and visible-only teacher polling while preserving PR #291's single-session API and refresh cooldown. |
 | #267 — Tiptap dependency alignment | Closed without merging | Do not treat as an open release blocker. Recheck current package/lockfile alignment only if dependency drift or a reproducible issue is observed. |
 | #224 — Live Quiz engine | Open draft; unmerged | Keep disabled and out of the routine release path. Apply the explicit production-readiness gate in Cycle 6. |
 | #160 — Cognix database health reporting | Open draft; unmerged | Keep parked; it is opt-in and does not replace SAGA-native operational monitoring. |
@@ -66,9 +74,9 @@ The codebase already contains a substantial academic portal. The roadmap should 
 
 **Legacy Google Drive exposure confirmed; migration remains gated.** The FCU browser audit on 15 December 2026 found direct `anyone` / `reader` permissions on all six scanned pre-existing Drive files. It also found inherited permissions on all six files, but no inherited-public or domain-wide permissions. Do not assume the inherited entries are safe to remove; do not remove any access until the intended student recipients have verified Google identities and replacement access has been tested. Two teacher-supplied folder links are external references, not SAGA-uploaded attachments; their metadata checks failed and require owner-side sharing verification rather than file migration.
 
-**Activity badge API and query budget.** Cycle 2 Phase 1 is implemented in draft PR #291: one session resolution per badge request, removal of tab-change refetches, coalesced passive refreshes and immediate activity-event refreshes. The draft now also emits a per-request, redacted runtime timing event so a future main deployment can be measured on the current Hobby plan without Observability Plus. It is not deployed, so no production request-frequency or timing data from this instrumentation exists yet. Neon `pg_stat_statements` is not installed. Do not add indexes or caches until representative production workload measurements justify them.
+**Activity badge API and query budget.** Cycle 2 Phase 1 was merged in PR #291 and deployed to production on 16 December 2026: one session resolution per badge request, no tab-change refetches, coalesced passive refreshes, immediate activity-event refreshes and redacted per-request timing events. The instrumentation is active, but a representative production sample has not yet been collected; see the Cycle 2 Phase 2 checkpoint. Neon `pg_stat_statements` remains uninstalled. Do not add indexes or caches until representative production workload measurements justify them.
 
-**LMS attachment journey.** The historical LMS attachment issue still needs an end-to-end teacher-upload → publish → student-preview → submission/review acceptance pass. Do not treat isolated PDF preview work as proof that the full workflow is healthy.
+**LMS attachment journey.** The historical LMS attachment issue still needs an end-to-end teacher-upload → publish → student-preview → submission/review acceptance pass. PR #293 addresses a separate scheduled-opening boundary: student activity feeds and SAGA-managed Drive grant queries must not disclose or provision class materials before `availableAt`. The scheduled-access fix does not revoke grants created before the change and does not replace the post-break account-level acceptance journey.
 
 **Financial precision.** `TenantPayment.amount` and `TenantInvoice.amount` were previously identified as floating-point fields. Reconfirm the current schema before planning any billing conversion; do not silently reinterpret financial records.
 
@@ -85,9 +93,9 @@ Estimates below are relative development cycles, not fixed calendar promises. A 
 **Priority:** P0  
 **Status:** Mainline production baseline established; the full functional smoke checklist is not yet documented as complete.
 
-**Current evidence (15 December 2026)**
-- Current `main` commit `68e83f3ceacdf097458f2175a289c406ee1595d1` (PR #289) is deployed to Vercel Production deployment `dpl_6cVYG38J2Tx9t7Mkq53oxa9NwxQA`, status `READY`.
-- Production version is `0.55.0-beta.1`; the deployed footer build identifier is `68e83f3`. The previous `ebc2b9d` production deployment remains the rollback candidate.
+**Current evidence (16 December 2026)**
+- Current `main` commit `da84eb25bd1880e1e7f868ec57ea0dd91aec28dc` (PR #291) is deployed to Vercel Production deployment `dpl_J8f64155fCrJALBn3naBWfJ8bNAH`, status `READY`.
+- Production version is `0.55.0-beta.1`; the deployed footer build identifier is `da84eb2`. The prior `68e83f3` production deployment remains available in Vercel history.
 - PR #267 (Tiptap dependency alignment) is closed without merging. It is not an outstanding PR; reopen dependency work only if current package/lockfile inspection shows drift or a reproducible defect.
 - PR #224 (Live Quiz) and PR #160 (Cognix reporting) remain open drafts and are excluded from this release path.
 - Keep the main-only deployment policy and batch future production changes. Do not create Preview deployments for routine verification.
@@ -243,6 +251,99 @@ The production inspection was limited to aggregate row counts, table/index defin
 - Verify notification badge logic: correct role, correct academic period, no duplicate counts, and updates after submission/teacher review.
 - Add a student dashboard entry point to the Learning Hub, clearly separated from grades and required class work.
 - Improve help/support documentation and onboarding guides for teachers, students and tenant managers.
+
+**Implementation checkpoint — Phase 1b: scheduled class-material availability gate (16 December 2026; [PR #293](https://github.com/engrken/mysaga/pull/293), review branch)**
+
+- Keep a scheduled class activity visible as a forthcoming item, but withhold its attachment list and all corresponding R2, Google Drive and external-link URLs from the student activity feed until its `availableAt` timestamp is due. Invalid timestamps fail closed.
+- Apply the same opening-time condition to both SAGA-managed Google Drive permission paths: the teacher's immediate post-publication grant query and the student's Google identity sign-in/retry synchronization query. Existing LMS lesson activities already filter by `availableAt`.
+- Preserve existing detail, material-download and submission gates. The class card can remain visible without exposing attachment metadata or URLs ahead of opening time.
+- Add executable helper tests for before/equal/after/null/invalid availability and regression assertions for student feed filtering and both Drive grant paths.
+- All four applicable GitHub Actions passed on final documentation-inclusive head `ae7e496518cab7a93c2583e2f651090c03b23fa7`: [Learning Workspace regression](https://github.com/engrken/mysaga/actions/runs/49575424271), [Google Chat integration validation](https://github.com/engrken/mysaga/actions/runs/49575424177), [Dependency security](https://github.com/engrken/mysaga/actions/runs/49575424633), and [Secret scan](https://github.com/engrken/mysaga/actions/runs/49575425215).
+- This is forward-looking gating only. It does not revoke existing Google Drive permissions, mutate external provider sharing, change OAuth scopes, alter the schema, or perform Neon/Vercel operations. Account-level acceptance remains deferred until school resumes after 3 January 2027.
+- A student who remains signed in through the opening time may receive the new Drive reader permission on the next eligible Google identity sign-in permission-sync run (15-minute cooldown). This PR deliberately does not add a student detail-GET grant side effect or broad cross-class sync that could bypass the FCU one-file/two-student grant-only pilot.
+
+**Implementation checkpoint — Phase 1c: assignment submission close-race protection (16 December 2026; [PR #294](https://github.com/engrken/mysaga/pull/294), stacked review branch)**
+
+- The student assignment POST validated publication/opening state before remote R2/Drive file verification, then previously checked only the class grade state inside its final Prisma transaction. A teacher could close or unpublish the assignment while file verification was in progress and the request could still save work.
+- Acquire the same tenant-scoped `Subject` row lock used by teacher class-activity mutations before the final write. Re-read the live assignment status, publication time and opening time under that lock; revalidate the student's same-class enrollment in the transaction; and reject the save when the assignment is no longer open or the class is locked.
+- This gives teacher close/unpublish and student submission a deterministic order: whichever transaction obtains the class lock first completes first. A student submission that commits first is valid; one that reaches the lock after the teacher closes the assignment is rejected.
+- Preserve the existing late-work policy: `dueAt` is not converted into a hard rejection here. Late work remains accepted while the teacher keeps the assignment open.
+- Add unit tests for status/publication/opening-time combinations and regression assertions proving the final transaction takes the class lock and rechecks assignment and enrollment before upsert.
+- All four applicable GitHub Actions passed on source/test head `a1e2d539ba9d6755ccecb11bff8f6d5b8833cea3`: [Learning Workspace regression](https://github.com/engrken/mysaga/actions/runs/49579280363), [Google Chat integration validation](https://github.com/engrken/mysaga/actions/runs/49579280339), [Dependency security](https://github.com/engrken/mysaga/actions/runs/49579280335), and [Secret scan](https://github.com/engrken/mysaga/actions/runs/49579280493). These checks predate the production-base reconciliation commit.
+- No change to upload limits, attachment providers, rubric scoring, grade calculations, Drive scopes/permissions or external storage behavior. No schema/migration, Neon operation, Vercel environment or production change is included.
+- PR #294 remains stacked on PR #293. The new reconciled branch includes the current production baseline and retains the original feature commit ancestry; run application validation against the reconciled commit before treating it as merge-ready. Real account-level acceptance remains deferred until classes resume after 3 January 2027.
+
+**Implementation checkpoint — Phase 1d: pending-review gate for official grade finalization (16 December 2026; [PR #295](https://github.com/engrken/mysaga/pull/295), stacked review branch)**
+
+- The official `submitGrades` path already required valid grade allocations, completed score/status cells and no open graded activities, but it could still submit the class grade record after a teacher closed an activity with submitted work that had not been graded. Once submitted, the grade-state lock prevents the remaining manual grading path from completing.
+- Under the existing tenant-scoped `Subject` row lock, count pending non-practice review work from all three supported sources: assignment `ActivitySubmission` rows with `gradedAt = null` and `offline = false`; submitted legacy `QuizAttempt` rows with `gradedAt = null`; and newer `LmsQuizAttempt` rows in `NEEDS_MANUAL_GRADING`.
+- If any pending review remains, reject official grade submission with HTTP 409 and the pending count. Teacher-recorded offline grades are excluded because they are already graded; practice activities are excluded because they do not contribute to the official class grade record.
+- The legacy Class Activities quiz `submit-quiz` write previously committed outside the class lock. Move its final attempt revalidation, submitted-at update and automatic score synchronization into a transaction that shares the same `Subject` lock as teacher close and grade finalization. Recheck activity OPEN/publication/opening/deadline state, enrollment, attempt still unsubmitted, time limit and grade status before writing.
+- Automatic quiz scores now synchronize inside that transaction; written responses remain `gradedAt = null` until the teacher reviews them, and therefore block finalization.
+- Add regression tests for all three pending-review sources and for the legacy quiz final-submit lock/order.
+- All four applicable GitHub Actions passed on source/test head `dbee1f3868ab4eac1b252aae5bfd1a28ccc97e49`: [Learning Workspace regression](https://github.com/engrken/mysaga/actions/runs/49584110291), [Google Chat integration validation](https://github.com/engrken/mysaga/actions/runs/49584110533), [Dependency security](https://github.com/engrken/mysaga/actions/runs/49584110385), and [Secret scan](https://github.com/engrken/mysaga/actions/runs/49584110288). These checks predate the production-baseline reconciliation commit.
+- No changes to grade formulas, grade-band conversion, rubric scoring, exports or notification rules. No schema/migration, Neon operation, Drive ACL/OAuth, external provider, or Production deployment is included.
+- PR #295 remains stacked after PR #294 and PR #293. Run the application validation on the reconciled commit before considering merge; preserve the merge order.
+
+**Implementation checkpoint — Phase 1e: teacher-controlled grade-verification email switch (16 December 2026; [PR #296](https://github.com/engrken/mysaga/pull/296), stacked review branch)**
+
+- Replace the plain checkbox in the grade-finalization UI with a native accessible on/off switch. The preference appears for a `SUBMITTED` class record immediately before the teacher confirms **Verified to Registrar**.
+- **On** automatically emails eligible students after successful Registrar verification. **Off** completes verification without automatic email and leaves the existing durable outbox available through **Send student notices** for later manual recipient selection.
+- Keep the earlier **Submit grades to students** action independent; it must not send a notice that claims Registrar verification before that separate verification succeeds.
+- Preserve the existing API preference contract, recipient eligibility, deduplication, retry behavior, email content, delivery outbox and verification state transition.
+- Add regression assertions for the switch role, accessible state/label, clear On/Off copy, and continued manual-defer integration.
+- All five applicable GitHub Actions passed on implementation/documentation head `fa499721946b3bcfd088a297317df1df2ff27e27`: [Dependency security](https://github.com/engrken/mysaga/actions/runs/49587365035), [SAGA class messenger validation](https://github.com/engrken/mysaga/actions/runs/49587365116), [Google Chat integration validation](https://github.com/engrken/mysaga/actions/runs/49587365146), [Learning Workspace regression](https://github.com/engrken/mysaga/actions/runs/49587365147), and [Secret scan](https://github.com/engrken/mysaga/actions/runs/49587365126). These checks precede production-base reconciliation.
+- No email was sent; no SMTP configuration, schema/migration, Neon, Drive ACL/OAuth, external provider, Vercel or Production state was changed.
+- PR #296 remains stacked after #295, #294 and #293. Re-run the applicable application checks on the reconciled head before any merge decision.
+
+**Implementation checkpoint — Phase 1f: quiz analytics manual-grading reconciliation (16 December 2026; [PR #297](https://github.com/engrken/mysaga/pull/297), stacked review branch)**
+
+- Correct the Class Activities quiz item-analysis discrimination coefficient so an automatic-only subtotal from an attempt awaiting manual grading is never treated as a completed quiz total.
+- Keep all submitted objective responses in item facility, standard-deviation and response-count metrics. Restrict the discrimination coefficient's paired item/total sample to attempts with both `gradedAt` present and a non-null `points` value; compute both means, covariance and variances from that exact completed sample.
+- Return `discriminationAttempts` for each question and show the fully graded sample count in the teacher's **Question analysis** panel.
+- Add focused tests for mixed objective/essay quizzes, automatic-only partial subtotals, completed item-total correlation, grading methods across retakes, score-distribution reconciliation and empty/insufficient samples. Wire the suite into `test:activities` and the lint set.
+- Preserve per-student averages and configured FIRST/LAST/AVERAGE/HIGHEST behavior. Do not change answer submission, scoring, gradebook sync, manual-review flow, official grade calculations or export formats.
+- All five GitHub Actions passed on implementation/test head `a74c7a77377787bc6f262d683a8acdcbe424eb5d`: [Learning Workspace regression](https://github.com/engrken/mysaga/actions/runs/49591412882), [Google Chat integration validation](https://github.com/engrken/mysaga/actions/runs/49591412962), [SAGA class messenger validation](https://github.com/engrken/mysaga/actions/runs/49591412731), [Dependency security](https://github.com/engrken/mysaga/actions/runs/49591412901), and [Secret scan](https://github.com/engrken/mysaga/actions/runs/49591412683). These checks precede the production-base reconciliation.
+- No schema/migration, Neon operation, Drive ACL/OAuth, external provider, email, Vercel or Production operation is included.
+- PR #297 remains stacked after #296, #295, #294 and #293. Run the application checks on the reconciled head before any merge decision.
+
+**Implementation checkpoint — Phase 1g: class analytics status and attendance reconciliation (16 December 2026; [PR #298](https://github.com/engrken/mysaga/pull/298), stacked review branch)**
+
+- Normalize legacy class remarks before including learners in numeric Class Analytics. Values such as `INCOMPLETE`, `NO EXAMINATION PERMIT`, `DRP` and `DROP` must be treated consistently with their canonical grade-engine statuses rather than included in averages or bands.
+- Move the class analytics calculation into the shared grade helper. Calculate the average, passing / at-risk / failing totals, leader and four mutually exclusive grade bands from the canonical numeric-eligible roster.
+- Keep the totals reconcilable: the four distribution bands sum to the numeric eligible roster; passing + at-risk + failing also sums to that roster. Exclude null and non-finite percentages.
+- Centralize the attendance alert classifier and use the same inclusive 20% high-risk threshold for the Attendance tab and the Class Analytics danger count. Exactly 20% absent days is critical, matching the published “High risk starts at 20%” rule.
+- Update Class Analytics wording to “20% or more absent days” and test legacy statuses, non-finite values, averages/bands, empty states and the 10%/20% boundaries.
+- All five GitHub Actions passed on implementation/test head `3ee6f8ff804e9edea8852695842215fc4e63f29f`: [Learning Workspace regression](https://github.com/engrken/mysaga/actions/runs/49678685702), [Google Chat integration validation](https://github.com/engrken/mysaga/actions/runs/49678685695), [SAGA class messenger validation](https://github.com/engrken/mysaga/actions/runs/49678685720), [Secret scan](https://github.com/engrken/mysaga/actions/runs/49678685692), and [Dependency security](https://github.com/engrken/mysaga/actions/runs/49678685690). These checks predate the production-base reconciliation.
+- No grade formula, transmutation boundary, raw score, stored remark, attendance record, schema/migration, Neon, Drive ACL/OAuth, external provider, email, Vercel or Production operation is included.
+- PR #298 remains stacked after #297, #296, #295, #294 and #293. Re-run final-head application validation after reconciliation before any merge decision.
+
+**Implementation checkpoint — Phase 1h: teacher review badge coverage and refresh (16 December 2026; [PR #299](https://github.com/engrken/mysaga/pull/299), stacked review branch)**
+
+- Align the teacher navigation **Submissions** badge with the three pending-review sources used by official grade finalization:
+  1. Non-offline, ungraded assignment submissions for non-practice activities, scoped to teacher, school and academic period.
+  2. Submitted legacy Class Activities quiz attempts awaiting manual grading, under the same subject scope.
+  3. LMS quiz attempts in `NEEDS_MANUAL_GRADING` for non-practice LMS activities, scoped to the same class/teacher/school/period.
+- Keep submitted assignment work available for review even after an activity closes or is unpublished. Exclude offline teacher-recorded grades and practice activities; do not add derived gradebook score rows as duplicate review items.
+- Dispatch a badge refresh after legacy quiz essay grading and LMS written-answer grading, preserving the existing assignment/rubric refreshes.
+- Poll teacher review counts every 60 seconds while the Portal is visible. Coalesce overlapping refreshes, preserve immediate focus/visibility/local-event refresh behavior, and clear the timer on cleanup. Student badge categories and refresh semantics remain unchanged.
+- Update desktop/mobile accessible labels to describe both assignment submissions and quiz attempts.
+- Add regression tests for the three count sources, scoping, practice/offline exclusions, sum semantics, grading refresh events, accessible labels and visible-page polling.
+- All five GitHub Actions passed on implementation/test head `9e90ae30aee9c4fa69bc3518eb9bf084f3b98e4b`: [Google Chat integration validation](https://github.com/engrken/mysaga/actions/runs/49680789243), [SAGA class messenger validation](https://github.com/engrken/mysaga/actions/runs/49680789226), [Learning Workspace regression](https://github.com/engrken/mysaga/actions/runs/49680789222), [Dependency security](https://github.com/engrken/mysaga/actions/runs/49680789252), and [Secret scan](https://github.com/engrken/mysaga/actions/runs/49680789225). These checks predate the production-base reconciliation.
+- Student badge categories, schema, grade calculation, quiz scoring, roster, stored submissions, Drive ACL/OAuth, email and external providers are unchanged. No Neon, Vercel or Production operation is included.
+- PR #299 remains stacked after #298, #297, #296, #295, #294 and #293. Re-run final-head application validation after reconciliation before any merge decision.
+
+**Risk-review follow-up — preserve production activity-badge request budget (16 December 2026)**
+
+- The PR #299 source originally reverted parts of merged PR #291 because its Portal/API edits came from a pre-#291 snapshot. The correction restores one getSession() call per badge request, redacted timing telemetry, a 15-second ambient refresh cooldown, queued forced refresh after in-flight event changes, and no tab-triggered refetches.
+- The three-source teacher badge remains intact (assignment, legacy quiz, and LMS quiz manual-review work), with immediate event-driven refresh and visible-only 60-second teacher polling.
+- Added regression assertions for authentication call count, telemetry redaction, cooldown, in-flight coalescing and the absence of tab dependency. The previous five-workflow result predates this correction; cumulative CI must be rerun before merge consideration.
+
+**Risk-review follow-up — roster deletion external-side-effect compensation (16 December 2026)**
+
+- Roster deletion continues to hold the tenant-scoped class-row lock while Google Chat membership is removed, then deletes/audits the enrollment; Drive entitlement cleanup remains post-commit.
+- A failure after Google Chat removal but before the database transaction commits could otherwise leave the student in the roster without the linked Chat membership. The route now best-effort calls the existing idempotent enrollment-sync path to restore membership when the transaction throws or the delete returns a non-success result. A regression test covers both compensation branches.
+- The corrected integrated PR #301 source/test head passed all five cumulative GitHub workflows. The branch remains a draft and is not deployed.
 
 **Exit criteria**
 - Acceptance tests pass with teacher and student test accounts in separate school tenants.

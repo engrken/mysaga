@@ -59,12 +59,31 @@ test("badge summary API is authenticated, tenant-scoped, period-filtered, and re
   assert.match(route, /schoolId: teacher\.schoolId/);
   assert.match(route, /periodFilter\(academicYear, term\)/);
   assert.match(route, /kind: "ASSIGNMENT"/);
-  assert.match(route, /status: "OPEN"/);
   assert.match(route, /submissions: \{ none:/);
-  assert.match(route, /gradedAt: null/);
-  assert.match(route, /status: \{ in: \["OPEN", "CLOSED"\] \}/);
   assert.match(route, /Cache-Control.*private, no-store/);
+
+  const assignmentCount = route.slice(route.indexOf("prisma.activitySubmission.count"), route.indexOf("prisma.quizAttempt.count"));
+  assert.match(assignmentCount, /offline: false/);
+  assert.match(assignmentCount, /gradedAt: null/);
+  assert.match(assignmentCount, /practice: false/);
+  assert.match(assignmentCount, /subject: subjectScope/);
+  assert.doesNotMatch(assignmentCount, /status:/,
+    "previously submitted work remains reviewable even if the activity is later unpublished");
+
+  const legacyQuizCount = route.slice(route.indexOf("prisma.quizAttempt.count"), route.indexOf("prisma.lmsQuizAttempt.count"));
+  assert.match(legacyQuizCount, /submittedAt: \{ not: null \}/);
+  assert.match(legacyQuizCount, /gradedAt: null/);
+  assert.match(legacyQuizCount, /kind: "QUIZ"/);
+  assert.match(legacyQuizCount, /practice: false/);
+  assert.match(legacyQuizCount, /subject: subjectScope/);
+
+  const lmsQuizCount = route.slice(route.indexOf("prisma.lmsQuizAttempt.count"));
+  assert.match(lmsQuizCount, /status: "NEEDS_MANUAL_GRADING"/);
+  assert.match(lmsQuizCount, /practice: false/);
+  assert.match(lmsQuizCount, /module: \{ subject: subjectScope \}/);
+  assert.match(route, /pendingReviews = pendingAssignments \+ pendingLegacyQuizAttempts \+ pendingLmsQuizAttempts/);
 });
+
 
 test("activity badge route emits only redacted request timing metrics", () => {
   const route = read("src/app/api/portal/activity-badges/route.ts");
@@ -97,15 +116,43 @@ test("student and teacher navigation display the appropriate live badge counts",
   assert.match(portal, /pendingReviews/);
   assert.match(portal, /unreadLessons/);
   assert.match(portal, /saga:activity-badges-refresh/);
+  assert.match(portal, /window\.setInterval\(\(\) => \{/);
   assert.match(portal, /ACTIVITY_BADGE_BACKGROUND_REFRESH_COOLDOWN_MS = 15_000/);
-  assert.match(portal, /const handleActivityChange = \(\) => \{ void refresh\(true\); \};/);
   assert.match(portal, /refreshInFlight/);
   assert.match(portal, /refreshRequested/);
-  assert.match(portal, /\}, \[user\.role, user\.isDemo, academicYear, activeTerm\]\);/);
-  assert.doesNotMatch(portal, /\[user\.role, user\.isDemo, academicYear, activeTerm, tab\]/);
+  assert.match(portal, /if \(force\) refreshRequested = true/);
+  assert.match(portal, /const handleActivityChange = \(\) => \{ void refresh\(true\); \}/);
+  assert.match(portal, /const handleAmbientRefresh = \(\) => \{ void refresh\(\); \}/);
+  const badgeEffectStart = portal.indexOf("useEffect(() => {\n    if (user.isDemo) { setActivityBadgeCounts(null); return; }");
+  const badgeEffectEnd = portal.indexOf("const academicYears =", badgeEffectStart);
+  const badgeEffect = portal.slice(badgeEffectStart, badgeEffectEnd);
+  assert.ok(badgeEffectStart >= 0 && badgeEffectEnd > badgeEffectStart);
+  assert.doesNotMatch(badgeEffect, /tab\]/);
+  assert.match(portal, /document\.visibilityState === "visible"/);
+  assert.match(portal, /window\.clearInterval\(reviewPoll\)/);
+  assert.match(portal, /submissions or quiz attempts awaiting review/);
   assert.match(mobileNav, /mobile-bottom-nav__badge/);
+  assert.match(mobileNav, /submissions or quiz attempts awaiting review/);
   assert.match(dashboard, /student-activity-badge-summary/);
   assert.match(studentUploader, /saga:activity-badges-refresh/);
   assert.match(lessonViewer, /if \(completed\) window\.dispatchEvent/);
-  assert.match(teacherActivities, /action === "grade-rubric"/);
+  assert.match(teacherActivities, /action === "grade-rubric" \|\| action === "grade-quiz"/);
+  assert.match(teacherActivities, /saga:activity-badges-refresh/);
+  const manualGrade = teacherActivities.slice(teacherActivities.indexOf("async function submitManualGrading"), teacherActivities.indexOf("async function persistLmsStudio"));
+  assert.match(manualGrade, /window\.dispatchEvent\(new Event\("saga:activity-badges-refresh"\)\)/);
+});
+
+test("teacher review badge sources match official pending-review categories without double counting", () => {
+  const route = read("src/app/api/portal/activity-badges/route.ts");
+  const gradeRoute = read("src/app/api/teacher/subjects/[subjectId]/route.ts");
+  assert.match(route, /pendingAssignments/);
+  assert.match(route, /pendingLegacyQuizAttempts/);
+  assert.match(route, /pendingLmsQuizAttempts/);
+  assert.match(route, /Promise\.all\(\[/);
+  assert.match(route, /const pendingReviews = pendingAssignments \+ pendingLegacyQuizAttempts \+ pendingLmsQuizAttempts/);
+
+  assert.match(gradeRoute, /tx\.activitySubmission\.count/);
+  assert.match(gradeRoute, /tx\.quizAttempt\.count/);
+  assert.match(gradeRoute, /tx\.lmsQuizAttempt\.count/);
+  assert.match(gradeRoute, /pendingReviewCount = pendingAssignments \+ pendingLegacyQuizAttempts \+ pendingLmsQuizAttempts/);
 });

@@ -148,26 +148,55 @@ export async function GET(request: Request) {
     }
 
     const badgeStartedAt = performance.now();
-    const pendingReviews = await prisma.activitySubmission.count({
-      where: {
-        offline: false,
-        gradedAt: null,
-        activity: {
-          kind: "ASSIGNMENT",
-          practice: false,
-          // Closed assignments may still contain work that needs grading.
-          status: { in: ["OPEN", "CLOSED"] },
-          subject: {
-            schoolId: teacher.schoolId,
-            teacherId: teacher.id,
-            ...periodFilter(academicYear, term)
+    const subjectScope = {
+      schoolId: teacher.schoolId,
+      teacherId: teacher.id,
+      ...periodFilter(academicYear, term)
+    };
+    const [pendingAssignments, pendingLegacyQuizAttempts, pendingLmsQuizAttempts] = await Promise.all([
+      prisma.activitySubmission.count({
+        where: {
+          offline: false,
+          gradedAt: null,
+          activity: {
+            kind: "ASSIGNMENT",
+            practice: false,
+            // Prior student work can still need review after a teacher closes or unpublishes the activity.
+            subject: subjectScope
           }
         }
-      }
-    });
+      }),
+      prisma.quizAttempt.count({
+        where: {
+          submittedAt: { not: null },
+          gradedAt: null,
+          activity: {
+            kind: "QUIZ",
+            practice: false,
+            subject: subjectScope
+          }
+        }
+      }),
+      prisma.lmsQuizAttempt.count({
+        where: {
+          status: "NEEDS_MANUAL_GRADING",
+          quiz: {
+            activity: {
+              practice: false,
+              module: { subject: subjectScope }
+            }
+          }
+        }
+      })
+    ]);
     badgeQueryMs = elapsedMs(badgeStartedAt);
+    const pendingReviews = pendingAssignments + pendingLegacyQuizAttempts + pendingLmsQuizAttempts;
 
-    return respond({ role: "TEACHER", pendingReviews, total: pendingReviews });
+    return respond({
+      role: "TEACHER",
+      pendingReviews,
+      total: pendingReviews
+    });
   } catch (error) {
     outcome = "exception";
     statusCode = 500;

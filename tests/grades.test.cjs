@@ -15,8 +15,9 @@ function loadCalculator(name, imports = {}) {
   return exports;
 }
 const attendance = loadCalculator("attendance");
+const { attendanceAlertLevel } = attendance;
 const calculatorExports = loadCalculator("grades", { "./attendance": attendance });
-const { calculateCategoryPercent, calculateAssessmentBreakdown, calculateGradeBreakdown, calculateFinal, convertRawPercent, normalizeAssessmentRawPoints, expectedChildAllocation, remainingChildAllocation, firstOverallocatedCategoryGroup, categoryAllocationError, scaleGradingTemplateWeights, LECTURE_LAB_GRADING_TEMPLATE, normalizeRemark, gradeRemarkExportCode, isClassRemark, isDroppedRemark, isNumericGradeSuppressedRemark, roundGradeForEquivalency, defaultEquivalent, equivalentFromBands, findEquivalentBand, calculateCategoryHierarchySummaries, calculateEffectiveCategoryCourseWeights, CLASS_REMARK_OPTIONS } = calculatorExports;
+const { calculateCategoryPercent, calculateAssessmentBreakdown, calculateGradeBreakdown, calculateFinal, convertRawPercent, normalizeAssessmentRawPoints, expectedChildAllocation, remainingChildAllocation, firstOverallocatedCategoryGroup, categoryAllocationError, scaleGradingTemplateWeights, LECTURE_LAB_GRADING_TEMPLATE, normalizeRemark, gradeRemarkExportCode, isClassRemark, isDroppedRemark, isNumericGradeSuppressedRemark, buildClassAnalyticsSummary, roundGradeForEquivalency, defaultEquivalent, equivalentFromBands, findEquivalentBand, calculateCategoryHierarchySummaries, calculateEffectiveCategoryCourseWeights, CLASS_REMARK_OPTIONS } = calculatorExports;
 const scored = (points, maxScore = 100, title = "Exam", remark = null, weight = null) =>
   ({ title, maxScore, weight, scores: [{ points, remark }] });
 const pending = (maxScore = 100, title = "Exam", weight = null) =>
@@ -518,4 +519,425 @@ test("student grade details can display effective course weights through nested 
  assert.equal(weights.get("oral"),3.6);assert.equal(weights.get("written"),8.4);
  assert.equal(weights.get("finals"),18);assert.equal(weights.get("quizzes"),15);
  assert.equal(weights.get("activities"),9);assert.equal(weights.get("attendance"),6);assert.equal(weights.get("lab-work"),40);
+});
+
+
+test("official grade submission waits for all non-practice assignment and quiz work to be reviewed", () => {
+  const route = fs.readFileSync(
+    path.join(__dirname, "../src/app/api/teacher/subjects/[subjectId]/route.ts"),
+    "utf8"
+  );
+  const start = route.indexOf('if ("submitGrades" in input)');
+  const end = route.indexOf('if ("verifyGrades" in input)', start);
+  assert.ok(start >= 0 && end > start);
+  const submit = route.slice(start, end);
+  const transactionStart = submit.indexOf("const submitted = await prisma.$transaction");
+  const transactionEnd = submit.indexOf("if (!submitted.ok)", transactionStart);
+  assert.ok(transactionStart >= 0 && transactionEnd > transactionStart);
+  const transaction = submit.slice(transactionStart, transactionEnd);
+
+  const subjectLock = transaction.indexOf("lockDraftSubject(tx, subjectId, teacher.id, teacher.schoolId)");
+  const lockHelper = route.slice(0, route.indexOf("async function ownedSubject("));
+  assert.match(lockHelper, /FOR UPDATE/);
+  const assignmentCount = transaction.indexOf("tx.activitySubmission.count");
+  const legacyQuizCount = transaction.indexOf("tx.quizAttempt.count");
+  const lmsQuizCount = transaction.indexOf("tx.lmsQuizAttempt.count");
+  const pendingGuard = transaction.indexOf("if (pendingReviewCount)");
+  const gradeSubmit = transaction.indexOf("tx.subject.updateMany");
+
+  assert.ok(subjectLock >= 0);
+  for (const position of [assignmentCount, legacyQuizCount, lmsQuizCount, pendingGuard, gradeSubmit]) {
+    assert.ok(position > subjectLock);
+  }
+  assert.ok(assignmentCount < pendingGuard && legacyQuizCount < pendingGuard && lmsQuizCount < pendingGuard);
+  assert.ok(pendingGuard < gradeSubmit);
+
+  assert.match(transaction, /gradedAt: null,[\s\S]*?offline: false,[\s\S]*?activity: \{ subjectId, kind: "ASSIGNMENT", practice: false \}/);
+  assert.match(transaction, /submittedAt: \{ not: null \},[\s\S]*?gradedAt: null,[\s\S]*?activity: \{ subjectId, kind: "QUIZ", practice: false \}/);
+  assert.match(transaction, /status: "NEEDS_MANUAL_GRADING",[\s\S]*?quiz: \{ activity: \{ practice: false, module: \{ classId: subjectId \} \} \}/);
+  assert.match(submit, /pendingReviewCount: submitted\.pendingReviewCount/);
+  assert.match(submit, /Complete grading before submitting the class grade record/);
+});
+
+
+test("legacy quiz final submission is serialized with teacher close and official grade finalization", () => {
+  const route = fs.readFileSync(
+    path.join(__dirname, "../src/app/api/student/activities/route.ts"),
+    "utf8"
+  );
+  const start = route.indexOf('if (input.action === "submit-quiz")');
+  const end = route.indexOf('if ("failure" in submitted)', start);
+  assert.ok(start >= 0 && end > start);
+  const submit = route.slice(start, end);
+  const transactionStart = submit.indexOf("const submitted = await prisma.$transaction");
+  assert.ok(transactionStart >= 0);
+  const transaction = submit.slice(transactionStart);
+
+  const subjectLock = transaction.indexOf('FOR UPDATE');
+  const activityRead = transaction.indexOf("tx.classActivity.findFirst");
+  const enrollmentRead = transaction.indexOf("tx.enrollment.findFirst");
+  const attemptRead = transaction.indexOf("tx.quizAttempt.findFirst");
+  const attemptWrite = transaction.indexOf("tx.quizAttempt.update");
+  const scoreWrite = transaction.indexOf("tx.score.upsert");
+
+  assert.ok(subjectLock >= 0);
+  for (const position of [activityRead, enrollmentRead, attemptRead, attemptWrite]) {
+    assert.ok(position > subjectLock);
+  }
+  assert.ok(activityRead < attemptWrite && enrollmentRead < attemptWrite && attemptRead < attemptWrite);
+  assert.ok(scoreWrite > attemptWrite);
+  assert.match(transaction, /status: "OPEN"/);
+  assert.match(transaction, /currentActivity\.availableAt/);
+  assert.match(transaction, /currentActivity\.dueAt/);
+  assert.match(transaction, /!currentActivity\.practice && locked\[0\]\.gradeStatus !== "DRAFT"/);
+  assert.match(transaction, /OR: activityEnrollmentIdentity\(student\)/);
+  assert.match(transaction, /submittedAt: transactionNow/);
+  assert.match(transaction, /gradedAt: grade\.manualGradingRequired \? null : transactionNow/);
+});
+
+
+test("class analytics normalizes legacy class remarks and reconciles grade distribution counts", () => {
+  const rows = [
+    { id: "pass-95", finalPercent: 95, remarks: null },
+    { id: "pass-75", finalPercent: 75, remarks: "PASS" },
+    { id: "risk-60", finalPercent: 60, remarks: "FAILED" },
+    { id: "fail-59", finalPercent: 59, remarks: null },
+    { id: "inc-code", finalPercent: 100, remarks: "INC" },
+    { id: "inc-legacy", finalPercent: 98, remarks: "INCOMPLETE" },
+    { id: "np-legacy", finalPercent: 90, remarks: "NO EXAMINATION PERMIT" },
+    { id: "np-code", finalPercent: 88, remarks: "NP" },
+    { id: "drop-code", finalPercent: 86, remarks: "DROPPED" },
+    { id: "drop-drp", finalPercent: 84, remarks: "DRP" },
+    { id: "drop-word", finalPercent: 82, remarks: "DROP" },
+    { id: "pending", finalPercent: null, remarks: null },
+    { id: "invalid", finalPercent: Number.NaN, remarks: null }
+  ];
+
+  const summary = buildClassAnalyticsSummary(rows, 2);
+  assert.deepEqual(summary.graded.map(row => row.id), ["pass-95", "pass-75", "risk-60", "fail-59"]);
+  assert.equal(summary.average, 72.25);
+  assert.equal(summary.passing, 2);
+  assert.equal(summary.atRisk, 1);
+  assert.equal(summary.failing, 1);
+  assert.equal(summary.attendanceDanger, 2);
+  assert.equal(summary.leader?.id, "pass-95");
+  assert.deepEqual(summary.bands, [
+    { label: "90–100%", count: 1 },
+    { label: "75–89%", count: 1 },
+    { label: "60–74%", count: 1 },
+    { label: "Below 60%", count: 1 }
+  ]);
+  assert.equal(summary.bands.reduce((total, band) => total + band.count, 0), summary.graded.length);
+  assert.equal(summary.passing + summary.atRisk + summary.failing, summary.graded.length);
+});
+
+test("class analytics returns stable empty metrics when the roster has no numeric grades", () => {
+  const summary = buildClassAnalyticsSummary([
+    { finalPercent: null, remarks: null },
+    { finalPercent: 100, remarks: "INCOMPLETE" },
+    { finalPercent: 90, remarks: "DRP" },
+    { finalPercent: 80, remarks: "NP" }
+  ]);
+  assert.deepEqual(summary.graded, []);
+  assert.equal(summary.average, null);
+  assert.equal(summary.passing, 0);
+  assert.equal(summary.atRisk, 0);
+  assert.equal(summary.failing, 0);
+  assert.equal(summary.attendanceDanger, 0);
+  assert.equal(summary.leader, null);
+  assert.deepEqual(summary.bands.map(band => band.count), [0, 0, 0, 0]);
+});
+
+test("attendance alert labels and analytics use the same exact 20 percent high-risk boundary", () => {
+  assert.equal(attendanceAlertLevel(null), "none");
+  assert.equal(attendanceAlertLevel(9.99), "none");
+  assert.equal(attendanceAlertLevel(10), "early");
+  assert.equal(attendanceAlertLevel(19.99), "early");
+  assert.equal(attendanceAlertLevel(20), "critical");
+  assert.equal(attendanceAlertLevel(20.01), "critical");
+});
+
+
+test("teacher Class Analytics uses the shared grade summary and attendance risk classifier", () => {
+  const portal = fs.readFileSync(path.join(__dirname, "../src/components/Portal.tsx"), "utf8");
+  assert.match(portal, /buildClassAnalyticsSummary\(\s*detail\?\.enrollments\s*\?\?\s*\[\]/);
+  assert.match(portal, /const alertLevel = attendanceAlertLevel\(absencePercent\)/);
+  assert.match(portal, /atRisk: alertLevel === "critical"/);
+  assert.match(portal, /20% or more absent days/);
+  assert.doesNotMatch(portal, /!\["INC", "NP", "DROPPED"\]\.includes\(enrollment\.remarks/);
+});
+
+test("submitted grade corrections require confirmation and return the class to Registrar review", () => {
+  const route = fs.readFileSync(
+    path.join(__dirname, "../src/app/api/teacher/subjects/[subjectId]/route.ts"),
+    "utf8"
+  );
+  assert.match(route, /confirmRegistrarResubmission: z\.literal\(true\)/);
+
+  const start = route.indexOf('if ("gradeChange" in input)');
+  const end = route.indexOf('if ("recallGrades" in input)', start);
+  assert.ok(start >= 0 && end > start);
+  const handler = route.slice(start, end);
+
+  assert.match(handler, /subject\.gradeStatus !== "SUBMITTED" && subject\.gradeStatus !== "VERIFIED"/);
+  const lock = handler.indexOf('FOR UPDATE');
+  const latestStatus = handler.indexOf("tx.subject.findFirst");
+  const enrollmentRead = handler.indexOf("tx.enrollment.findFirst");
+  const enrollmentWrite = handler.indexOf("tx.enrollment.updateMany");
+  const subjectWrite = handler.indexOf("tx.subject.update(");
+  const historyWrite = handler.indexOf("tx.gradeChangeHistory.create");
+  const auditWrite = handler.indexOf("tx.auditEvent.create");
+
+  assert.ok(lock >= 0);
+  for (const position of [latestStatus, enrollmentRead, enrollmentWrite, subjectWrite, historyWrite, auditWrite]) {
+    assert.ok(position > lock);
+  }
+  assert.ok(latestStatus < enrollmentRead && enrollmentRead < enrollmentWrite);
+  assert.ok(enrollmentWrite < subjectWrite && subjectWrite < historyWrite && historyWrite < auditWrite);
+  assert.match(handler, /currentEnrollment\.finalGradeOverride/);
+  assert.match(handler, /currentEnrollment\.scores\.filter/);
+  assert.doesNotMatch(handler, /const previousFinalGrade = enrollment\.finalGradeOverride/);
+  assert.match(handler, /const nextSubmittedAt = new Date\(Math\.max\([\s\S]*Date\.now\(\)[\s\S]*currentSubject\.submittedAt\?\.getTime\(\)[\s\S]*\+ 1/);
+  assert.match(handler, /data: \{ gradeStatus: "SUBMITTED", submittedAt: nextSubmittedAt, verifiedAt: null \}/);
+  assert.match(handler, /submittedAt: saved\.submittedAt/);
+  assert.match(handler, /registrarResubmissionRequired: true/);
+  assert.match(handler, /returned the class record to Registrar review/);
+});
+
+test("teacher grade correction prompts for Registrar resubmission before saving", () => {
+  const portal = fs.readFileSync(path.join(__dirname, "../src/components/Portal.tsx"), "utf8");
+  const start = portal.indexOf("async function saveGradeChange(");
+  const end = portal.indexOf("async function submitGrades()", start);
+  assert.ok(start >= 0 && end > start);
+  const handler = portal.slice(start, end);
+
+  const confirmation = handler.indexOf("if (!window.confirm(confirmMessage)) return;");
+  const mutation = handler.indexOf("await api(");
+  assert.ok(confirmation >= 0 && mutation > confirmation, "confirmation must precede the API mutation");
+  assert.match(handler, /window\.confirm\(confirmMessage\)/);
+  assert.match(handler, /confirmRegistrarResubmission: true/);
+  assert.match(handler, /await loadDetail\(\);[\s\S]*await loadSubjects\(\)/);
+  assert.match(handler, /corrected grade sheet through the school's official records/);
+  assert.match(portal, /\(detail\.gradeStatus === "SUBMITTED" \|\| detail\.gradeStatus === "VERIFIED"\) && !suppressNumericGrade/);
+  assert.match(portal, /Save correction and request resubmission/);
+});
+
+test("Registrar verification serializes with grade corrections and rejects a stale submission timestamp", () => {
+  const route = fs.readFileSync(
+    path.join(__dirname, "../src/app/api/teacher/subjects/[subjectId]/route.ts"),
+    "utf8"
+  );
+  const portal = fs.readFileSync(path.join(__dirname, "../src/components/Portal.tsx"), "utf8");
+
+  assert.match(route, /verifyGradesSchema = z\.object\([\s\S]*expectedSubmittedAt: z\.union\(\[z\.iso\.datetime\(\{ offset: true \}\), z\.null\(\)\]\)/);
+  const start = route.indexOf('if ("verifyGrades" in input)');
+  const end = route.indexOf('if (subject.gradeStatus !== "DRAFT") return NextResponse.json({ error: "This class record is locked after grade submission.', start);
+  assert.ok(start >= 0 && end > start);
+  const handler = route.slice(start, end);
+
+  const lock = handler.indexOf("FOR UPDATE");
+  const latestSubjectRead = handler.indexOf("tx.subject.findFirst");
+  const staleTimestampGuard = handler.indexOf("expectedSubmittedAt?.getTime()");
+  const verifyWrite = handler.indexOf("tx.subject.updateMany");
+  const auditWrite = handler.indexOf("tx.auditEvent.create");
+  const outboxWrite = handler.indexOf("tx.gradeVerificationEmailDelivery.createMany");
+
+  assert.ok(lock >= 0);
+  for (const position of [latestSubjectRead, staleTimestampGuard, verifyWrite, auditWrite, outboxWrite]) {
+    assert.ok(position > lock);
+  }
+  assert.ok(latestSubjectRead < staleTimestampGuard);
+  assert.ok(staleTimestampGuard < verifyWrite && verifyWrite < auditWrite && auditWrite < outboxWrite);
+  assert.match(handler, /submittedAt: currentSubject\.submittedAt/);
+  assert.match(handler, /This grade sheet was amended after the verification prompt opened/);
+
+  const startUi = portal.indexOf("async function verifyGrades()");
+  const endUi = portal.indexOf("async function recallSubmittedGrades()", startUi);
+  assert.ok(startUi >= 0 && endUi > startUi);
+  const uiHandler = portal.slice(startUi, endUi);
+  assert.match(uiHandler, /expectedSubmittedAt: detail\.submittedAt/);
+});
+
+test("submitted and verified grade records are immutable outside the audited correction and visibility flows", () => {
+  const route = fs.readFileSync(
+    path.join(__dirname, "../src/app/api/teacher/subjects/[subjectId]/route.ts"),
+    "utf8"
+  );
+  const bulk = fs.readFileSync(
+    path.join(__dirname, "../src/app/api/teacher/subjects/[subjectId]/bulk-scores/route.ts"),
+    "utf8"
+  );
+  const attendance = fs.readFileSync(
+    path.join(__dirname, "../src/app/api/teacher/subjects/[subjectId]/attendance/route.ts"),
+    "utf8"
+  );
+  const portal = fs.readFileSync(path.join(__dirname, "../src/components/Portal.tsx"), "utf8");
+
+  const correctionStart = route.indexOf('if ("gradeChange" in input)');
+  const recallStart = route.indexOf('if ("recallGrades" in input)', correctionStart);
+  const submitStart = route.indexOf('if ("submitGrades" in input)');
+  const verifyStart = route.indexOf('if ("verifyGrades" in input)');
+  const ordinaryPatchGuard = route.indexOf('if (subject.gradeStatus !== "DRAFT") return NextResponse.json({ error: "This class record is locked after grade submission.');
+  assert.ok(correctionStart >= 0 && recallStart > correctionStart);
+  assert.ok(submitStart > recallStart && verifyStart > submitStart);
+  assert.ok(ordinaryPatchGuard > verifyStart, "ordinary score/remark/assessment PATCH actions must be guarded after explicit correction, recall, and verification actions");
+  assert.match(route.slice(submitStart, verifyStart), /if \(subject\.gradeStatus !== "DRAFT"\)/);
+
+  const postStart = route.indexOf("export async function POST(");
+  const postGuard = route.indexOf('if (subject.gradeStatus !== "DRAFT")', postStart);
+  assert.ok(postStart >= 0 && postGuard > postStart, "roster, assessment and category creation must require Draft");
+  const postHandlers = route.slice(postStart);
+  assert.match(postHandlers, /lockDraftSubject\(tx, subjectId, teacher\.id, teacher\.schoolId\)/);
+  assert.match(postHandlers, /The class was submitted before the roster import could be saved/);
+  assert.match(postHandlers, /The class was submitted before the assessment could be created/);
+
+  const bulkStart = bulk.indexOf("export async function POST(");
+  const bulkLock = bulk.indexOf("FOR UPDATE", bulkStart);
+  const bulkStatusRead = bulk.indexOf("tx.subject.findFirst", bulkLock);
+  const bulkWrite = bulk.indexOf('INSERT INTO "Score"', bulkLock);
+  assert.ok(bulkStart >= 0 && bulkLock > bulkStart && bulkStatusRead > bulkLock && bulkWrite > bulkStatusRead);
+  assert.match(bulk, /currentSubject\.gradeStatus !== "DRAFT"/);
+
+  const attendancePostStart = attendance.indexOf("export async function POST(");
+  const attendancePutStart = attendance.indexOf("export async function PUT(");
+  const attendancePost = attendance.slice(attendancePostStart, attendancePutStart);
+  const attendancePut = attendance.slice(attendancePutStart);
+  assert.match(attendancePost, /subject\.gradeStatus !== "DRAFT"/);
+  assert.match(attendancePut, /subject\.gradeStatus !== "DRAFT"/);
+  for (const handler of [attendancePost, attendancePut]) {
+    const lock = handler.indexOf("FOR UPDATE");
+    const latestStatus = handler.indexOf("tx.subject.findFirst", lock);
+    const write = Math.max(handler.indexOf("tx.assessment.create", lock), handler.indexOf('INSERT INTO "Score"', lock));
+    assert.ok(lock >= 0 && latestStatus > lock && write > latestStatus);
+    assert.match(handler, /currentSubject\.gradeStatus !== "DRAFT"/);
+  }
+
+  const saveScoreStart = portal.indexOf("function saveScore(");
+  const saveScoreEnd = portal.indexOf("async function loadGradeEmailRecipients(", saveScoreStart);
+  const scoreFunctions = portal.slice(saveScoreStart, saveScoreEnd);
+  assert.match(scoreFunctions, /if \(!detail \|\| detail\.gradeStatus !== "DRAFT"\) return/);
+  assert.match(portal, /async function saveRemark\(enrollmentId: string, remark: string\) \{\s*if \(!detail \|\| detail\.gradeStatus !== "DRAFT"\) return/);
+  assert.match(portal, /disabled=\{detail\.gradeStatus!==\"DRAFT\"\}/);
+  assert.match(portal, /disabled=\{busy\|\|detail\.gradeStatus!==\"DRAFT\"\}/);
+  assert.match(portal, /Read-only until recalled to Draft/);
+  assert.match(portal, /gradeStatus === "SUBMITTED" \|\| detail\.gradeStatus === "VERIFIED"/);
+});
+
+test("open class editor, roster and attendance dialogs remain read-only after submission", () => {
+  const portal = fs.readFileSync(path.join(__dirname, "../src/components/Portal.tsx"), "utf8");
+  const calendar = fs.readFileSync(path.join(__dirname, "../src/components/PhilippineHolidayCalendar.tsx"), "utf8");
+
+  const editStart = portal.indexOf("{editOpen && detail");
+  const editEnd = portal.indexOf("{createOpen &&", editStart);
+  assert.ok(editStart >= 0 && editEnd > editStart);
+  const editModal = portal.slice(editStart, editEnd);
+  assert.match(editModal, /editDetails\.classId[\s\S]*disabled=\{busy\|\|detail\.gradeStatus!==\"DRAFT\"\}/);
+  assert.match(editModal, /editDetails\.code[\s\S]*disabled=\{busy\|\|detail\.gradeStatus!==\"DRAFT\"\}/);
+  assert.match(editModal, /editDetails\.title[\s\S]*disabled=\{busy\|\|detail\.gradeStatus!==\"DRAFT\"\}/);
+  assert.match(editModal, /row\.label[\s\S]*disabled=\{busy\|\|detail\.gradeStatus!==\"DRAFT\"\}/);
+  assert.ok(editModal.includes('<TimeDropdown label="Starts" value={row.startTime} disabled={busy||detail.gradeStatus!=="DRAFT"}'));
+  assert.ok(editModal.includes('disabled={busy||detail.gradeStatus!=="DRAFT"}>Save class details'));
+
+  const attendanceStart = portal.indexOf("{attendanceOpen && detail");
+  const attendanceEnd = portal.indexOf("{editOpen && detail", attendanceStart);
+  assert.ok(attendanceStart >= 0 && attendanceEnd > attendanceStart);
+  const attendanceModal = portal.slice(attendanceStart, attendanceEnd);
+  assert.match(attendanceModal, /attendanceDate[\s\S]*disabled=\{busy\|\|detail\.gradeStatus!==\"DRAFT\"\}/);
+  assert.match(attendanceModal, /attendanceType[\s\S]*disabled=\{busy\|\|detail\.gradeStatus!==\"DRAFT\"\}/);
+  assert.match(attendanceModal, /PhilippineHolidayCalendar selectedDate=\{attendanceDate\}[\s\S]*disabled=\{busy\|\|detail\.gradeStatus!==\"DRAFT\"\}/);
+  assert.ok(attendanceModal.includes('disabled={busy||detail.gradeStatus!=="DRAFT"}>Add attendance day'));
+
+  const rosterStart = portal.indexOf("{rosterOpen &&");
+  const rosterEnd = portal.indexOf("{((teacher &&", rosterStart);
+  assert.ok(rosterStart >= 0 && rosterEnd > rosterStart);
+  const rosterModal = portal.slice(rosterStart, rosterEnd);
+  assert.match(rosterModal, /rosterText[\s\S]*disabled=\{busy\|\|detail\?\.gradeStatus!==\"DRAFT\"\}/);
+  assert.ok(rosterModal.includes('disabled={busy||detail?.gradeStatus!=="DRAFT"}>Add roster records'));
+
+  const assessmentStart = portal.indexOf("{assessmentOpen && detail");
+  const assessmentEnd = portal.indexOf("<OnboardingGuide", assessmentStart);
+  assert.ok(assessmentStart >= 0 && assessmentEnd > assessmentStart);
+  const assessmentModal = portal.slice(assessmentStart, assessmentEnd);
+  assert.match(assessmentModal, /name="title"[\s\S]*disabled=\{busy\|\|detail\.gradeStatus!=="DRAFT"\}/);
+  assert.match(assessmentModal, /name="categoryId"[\s\S]*disabled=\{busy\|\|detail\.gradeStatus!=="DRAFT"\}/);
+  assert.ok(assessmentModal.includes('disabled={busy||detail.gradeStatus!=="DRAFT"}>Add assessment'));
+  assert.ok(portal.includes('<input id="bulk-score-file" className="form-control" type="file" accept=".csv,text/csv" disabled={busy||detail.gradeStatus!=="DRAFT"}'));
+
+  const timeStart = portal.indexOf("function TimeDropdown(");
+  const timeEnd = portal.indexOf("function parseCsv(", timeStart);
+  const timeDropdown = portal.slice(timeStart, timeEnd);
+  assert.match(timeDropdown, /disabled\?: boolean/);
+  assert.ok(timeDropdown.includes("disabled={disabled}"));
+  assert.match(calendar, /disabled = false/);
+  assert.match(calendar, /ph-calendar-day[\s\S]*disabled=\{disabled\}/);
+  assert.match(calendar, /Previous month[\s\S]*disabled=\{disabled\}/);
+  assert.match(calendar, /Next month[\s\S]*disabled=\{disabled\}/);
+});
+
+test("class editor handlers refuse stale non-draft writes before calling the API", () => {
+  const portal = fs.readFileSync(path.join(__dirname, "../src/components/Portal.tsx"), "utf8");
+  const cases = [
+    ["async function saveSubjectDetails(", "async function deleteSubject()"],
+    ["async function addRoster(", "async function addAssessment("],
+    ["async function addAssessment(", "async function addAttendanceSession("],
+    ["async function createAttendanceDay(", "async function saveWeights()"],
+    ["async function saveRosterStudent(", "async function deleteRosterStudent("]
+  ];
+  for (const [name, endName] of cases) {
+    const start = portal.indexOf(name);
+    const end = portal.indexOf(endName, start);
+    assert.ok(start >= 0 && end > start, "missing handler boundaries for " + name);
+    const handler = portal.slice(start, end);
+    assert.match(handler, /detail\.gradeStatus !== "DRAFT"/, name + " must guard the Draft state");
+  }
+});
+
+
+test("roster deletion restores Google Chat membership when the locked database deletion does not commit", () => {
+  const route = fs.readFileSync(
+    path.join(__dirname, "../src/app/api/teacher/subjects/[subjectId]/route.ts"),
+    "utf8"
+  );
+  const start = route.indexOf('if ("deleteEnrollmentId" in input)');
+  const end = route.indexOf('if ("copyGradingFromSubjectId" in input)', start);
+  assert.ok(start >= 0 && end > start);
+  const handler = route.slice(start, end);
+
+  assert.match(handler, /let chatRemovalEnrollmentId: string \| null = null/);
+  assert.match(handler, /const restoreGoogleChatMembership = async \(\) =>/);
+  assert.match(handler, /syncGoogleChatEnrollment\(chatRemovalEnrollmentId, teacher.schoolId\)/);
+  assert.match(handler, /catch \(cause\) \{\s*await restoreGoogleChatMembership\(\);\s*throw cause;/);
+  assert.match(handler, /if \(!deleted\.ok\) \{\s*await restoreGoogleChatMembership\(\);/);
+  assert.match(handler, /if \(!restored\.synced && restored\.reason !== "not-configured"\)/);
+});
+
+
+test("roster deletion serializes Google Chat removal with the Draft check and defers Drive cleanup until commit", () => {
+  const route = fs.readFileSync(
+    path.join(__dirname, "../src/app/api/teacher/subjects/[subjectId]/route.ts"),
+    "utf8"
+  );
+  const start = route.indexOf('if ("deleteEnrollmentId" in input)');
+  const end = route.indexOf('if ("copyGradingFromSubjectId" in input)', start);
+  assert.ok(start >= 0 && end > start);
+  const handler = route.slice(start, end);
+
+  const transactionStart = handler.indexOf("deleted = await prisma.$transaction");
+  const lock = handler.indexOf("lockDraftSubject(tx, subjectId, teacher.id, teacher.schoolId)", transactionStart);
+  const enrollmentRead = handler.indexOf("tx.enrollment.findFirst", lock);
+  const chatRemoval = handler.indexOf("removeGoogleChatEnrollment(currentEnrollment.id, teacher.schoolId)", lock);
+  const enrollmentDelete = handler.indexOf("tx.enrollment.deleteMany", lock);
+  const auditWrite = handler.indexOf("tx.auditEvent.create", enrollmentDelete);
+  const transactionEnd = handler.indexOf("}, { timeout: 20000 });", enrollmentDelete);
+  const driveCleanup = handler.indexOf("reconcileGoogleDrivePermissionEntitlements", transactionEnd);
+
+  assert.ok(transactionStart >= 0);
+  assert.ok(lock > transactionStart);
+  assert.match(handler, /\}, \{ timeout: 20000 \}\);/);
+  assert.ok(enrollmentRead > lock);
+  assert.ok(chatRemoval > enrollmentRead && chatRemoval < enrollmentDelete);
+  assert.ok(enrollmentDelete < auditWrite && auditWrite < transactionEnd);
+  assert.ok(driveCleanup > transactionEnd, "Drive access cleanup must not run when the Draft lock rejects deletion");
+  assert.match(handler.slice(transactionEnd), /if \(!deleted\.ok\)[\s\S]*?const cleanup = await reconcileGoogleDrivePermissionEntitlements/);
+  assert.match(handler, /The class was submitted before this roster change could finish/);
 });
