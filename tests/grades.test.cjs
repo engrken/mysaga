@@ -922,7 +922,7 @@ test("roster deletion serializes Google Chat removal with the Draft check and de
   assert.ok(start >= 0 && end > start);
   const handler = route.slice(start, end);
 
-  const transactionStart = handler.indexOf("const deleted = await prisma.$transaction");
+  const transactionStart = handler.indexOf("deleted = await prisma.$transaction");
   const lock = handler.indexOf("lockDraftSubject(tx, subjectId, teacher.id, teacher.schoolId)", transactionStart);
   const enrollmentRead = handler.indexOf("tx.enrollment.findFirst", lock);
   const chatRemoval = handler.indexOf("removeGoogleChatEnrollment(currentEnrollment.id, teacher.schoolId)", lock);
