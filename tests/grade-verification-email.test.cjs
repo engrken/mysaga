@@ -72,7 +72,7 @@ test("selected email sends are scoped to chosen current enrollments and preserve
 });
 
 test("teacher controls automatic grade-verification email delivery with an accessible on/off switch", () => {
-  assert.ok(route.includes("input.sendEmailNotifications !== false"));
+  assert.ok(route.includes("parsed.data.sendEmailNotifications !== false"));
   assert.ok(route.includes("deferred: true"));
   assert.ok(portal.includes("className=\"form-check form-switch"));
   assert.ok(portal.includes('role="switch"'));
