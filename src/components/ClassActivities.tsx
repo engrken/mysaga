@@ -498,7 +498,7 @@ export function TeacherActivities({
     try {
       await request(teacherPath, body);
       const action = (body as { action?: string }).action;
-      if (action === "grade" || action === "grade-rubric") {
+      if (action === "grade" || action === "grade-rubric" || action === "grade-quiz") {
         window.dispatchEvent(new Event("saga:activity-badges-refresh"));
       }
       setMessage(done);
@@ -770,6 +770,7 @@ export function TeacherActivities({
           questionFeedback: manualFeedback
         }
       );
+      window.dispatchEvent(new Event("saga:activity-badges-refresh"));
       setManualGrading(null);
       setManualScores({});
       setManualFeedback({});
