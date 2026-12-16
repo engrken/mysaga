@@ -139,7 +139,7 @@ export default function MobileBottomNavigation({
       <button
         type="button"
         className={`mobile-bottom-nav__item mobile-bottom-nav__more${(!isTeacher && (activePage === "profile" || activePage === "my-submissions" || activePage === "announcements")) || (isTeacher && activePage === "submissions") || moreExpanded ? " is-active" : ""}`}
-        aria-label={pendingReviewCount > 0 ? `More navigation options, ${pendingReviewCount} assignments awaiting review` : "More navigation options"}
+        aria-label={pendingReviewCount > 0 ? `More navigation options, ${pendingReviewCount} submissions or quiz attempts awaiting review` : "More navigation options"}
         aria-controls="portal-primary-navigation"
         aria-expanded={moreExpanded}
         onClick={onOpenMore}
