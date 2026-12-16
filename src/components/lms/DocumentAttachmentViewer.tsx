@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import type { LessonAttachment } from "@/lib/lms-workspace";
 import { renderDocxPreview } from "@/lib/docx-preview";
 import { getGoogleDrivePreviewUrl } from "@/lib/drive-preview";
-import { resolveEngineeringFileExperience, type EngineeringViewerRole } from "@/lib/engineering-file-viewer";
 
 const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 
@@ -37,25 +36,14 @@ function isGoogleDriveHost(value: string) {
   }
 }
 
-export function DocumentAttachmentViewer({ file, compact = false, engineeringPreviewEnabled = false, viewerRole }: {
+export function DocumentAttachmentViewer({ file, compact = false }: {
   file: LessonAttachment;
   compact?: boolean;
-  /** Server-provided, tenant-specific entitlement. Defaults closed until wired to an approved tenant setting. */
-  engineeringPreviewEnabled?: boolean;
-  /** Server-resolved SAGA role; absence keeps the capability disabled. */
-  viewerRole?: EngineeringViewerRole;
 }) {
   const [expanded, setExpanded] = useState(false);
   const [docxHtml, setDocxHtml] = useState("");
   const [docxError, setDocxError] = useState("");
   const extension = (file.extension || file.name.split(".").pop() || "").toLowerCase();
-  const engineeringExperience = resolveEngineeringFileExperience({
-    fileName: file.name,
-    mimeType: file.fileType,
-    storageProvider: file.storageProvider,
-    tenantPreviewEnabled: engineeringPreviewEnabled,
-    role: viewerRole
-  });
   const isPdf = extension === "pdf" || file.fileType.toLowerCase() === "application/pdf";
   const isDocx = extension === "docx" || file.fileType.toLowerCase() === DOCX_MIME;
   const internalPreviewUrl = inlineUrl(file.url);
@@ -108,8 +96,6 @@ export function DocumentAttachmentViewer({ file, compact = false, engineeringPre
             : <span className="small text-secondary align-self-center">Save the lesson to activate this file.</span>}
         </div>
       </div>
-      {engineeringExperience.status !== "disabled" && engineeringExperience.status !== "existing-preview" &&
-        <div className="alert alert-light py-2 small mb-0" role="status">{engineeringExperience.message}</div>}
       {file.storageProvider === "EXTERNAL_LINK" &&
         <small className="text-secondary">
           This link opens outside SAGA. The file provider controls access; SAGA cannot verify whether the intended recipients can open it. Ask the file owner to grant access if you see a permission error.
