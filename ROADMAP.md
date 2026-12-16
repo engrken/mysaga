@@ -4,7 +4,7 @@
 **Planning horizon:** Next 90 days, followed by gated strategic work  
 **Repository:** `engrken/mysaga` (`main`)  
 **Production:** https://my.sagaportal.online  
-**Status:** Reconciled against production `main` after PR #303 merged and deployed on 16 December 2026; production is `0.56.0-beta.1` (build `f651526`). Continue the technical cycles first; consolidated teacher/student account-level acceptance follows completion of the technical roadmap. Legacy public Drive permission revocation remains separately blocked until its recipient-access pilot passes and is approved.
+**Status:** Reconciled against production `main` after PR #304 merged and deployed on 16 December 2026; production remains `0.56.0-beta.1` at `a4c396e`. Continue the technical cycles first; consolidated teacher/student account-level acceptance follows completion of the technical roadmap. Legacy public Drive permission revocation remains separately blocked until its recipient-access pilot passes and is approved.
 
 ---
 
@@ -41,7 +41,7 @@ The codebase already contains a substantial academic portal. The roadmap should 
 ### 2.2 Verified stack and production release state (16 December 2026)
 
 - Runtime baseline: Next.js 16.4.6, React 19.3, Node.js 24.x, Prisma 7.10.1 and PostgreSQL on Neon. The current deployed package version is `0.56.0-beta.1`.
-- Production is deployed from `main` at merge commit `f651526c5837a85e3390a9b8644f0977bc16a383` (PR #303). Vercel deployment `dpl_qqESnrbm3Adjr7oroEUm5Rgohxtp` is `READY`; the production aliases are `my.sagaportal.online`, `sagaportal.online`, and `mysaga.vercel.app`; the deployed footer build identifier is `f651526`. The preceding production deployment is PR #301 at `1ff7e07` (`dpl_3oKgpFMVxuFGmNkafcB7rHtFCF7B`).
+- Production is deployed from `main` at PR #304 squash merge `a4c396e6fdd017a30bcfe5543e6c4b337db88ebe`. Vercel deployment `dpl_HkrLfg3KwV5GWSFPrpvBMCX8VvqJ` is `READY`; production aliases include `my.sagaportal.online`, `sagaportal.online`, and `mysaga.vercel.app`. Application version remains `0.56.0-beta.1`; the preceding PR #303 release introduced the public footer/update history at build `f651526`. 
 - Vercel project: `faculty-grade-portal`, Hobby plan. `vercel.json` explicitly disables Git deployments for every branch except `main`; routine feature/documentation branches must not create Preview deployments.
 - The restricted-Drive-access Prisma migration `20261215000000_private_google_drive_access` was applied to production Neon `main` and recorded in `_prisma_migrations` on 15 December 2026. The development log records checksum `2b4d3349b480ac4db7d49dd5ea20be5ee301b6ed463edb5e6e606eb6b5ddf282` and 22 applied statements.
 - The Neon branch inventory was rechecked read-only on 15 December 2026 and contains exactly two branches: production `main` (`br-withered-sky-b324zlc3`) and the existing `pre-parent-budget-rollout-backup-2026-12-04` (`br-bold-wildflower-b3v8kwk8`). Retain the backup until its purpose and rollback requirement are verified; do not delete it without an explicit cleanup decision.
@@ -63,7 +63,9 @@ The codebase already contains a substantial academic portal. The roadmap should 
 | #303 — Public release-history and footer teaser | Merged 16 Dec; Production deployment READY | Adds the public latest-update footer teaser and version/build-linked release history; live as `0.56.0-beta.1` at `f651526`. |
 | #300 — Cycle 2 telemetry/Registrar roadmap documentation | Open draft | Documentation-only branch predates the latest production baseline; reconcile against this updated roadmap before any merge. |
 | #292 — External attachment link and preview clarity | Superseded stale draft; based on pre-#301 main | Do not merge the old 22-commit branch; its bounded attachment-clarity changes are carried forward on current production main in #304. |
-| #304 — External attachment clarity and Drive preview safety | Open draft; rebased on production `f651526` | Clear provider-managed links, preserve PDF/DOCX preview paths, and keep Drive folder shares out of individual file previews. No ACL/OAuth/storage changes. |
+| #304 — External attachment clarity and Drive preview safety | Merged and deployed 16 Dec as `a4c396e` | Clear provider-managed links, preserve PDF/DOCX preview paths, and keep Drive folder shares out of individual file previews. No ACL/OAuth/storage changes. |
+| #306 — Engineering File Viewer Phase A foundation | Ready for review; six commits ahead of production `main`; five required workflows passed | Adds fail-closed DWG/DXF/Visio/Packet Tracer format classification and fallback messaging; no APS credentials, conversion, tenant activation, schema/storage/ACL change or provider cost. |
+
 | #275 — Activity badge single-session optimization | Open; superseded by #291 | Do not merge; #291 is the released replacement. |
 | #267 — Tiptap dependency alignment | Closed without merging | Not an active blocker; reopen only on evidence of dependency drift or a reproducible defect. |
 | #224 — Live Quiz engine | Open draft; unmerged | Keep disabled and out of the routine release path until Cycle 6 gates pass. |
@@ -386,6 +388,8 @@ The production inspection was limited to aggregate row counts, table/index defin
 
 **Priority:** P1 / differentiator  
 **Target effort:** 2–3 cycles after the restricted-access implementation and automated authorization safeguards are stable; live account-level acceptance is scheduled after the technical roadmap
+
+**Implementation checkpoint — Phase A foundation ready for review (16 December 2026):** PR #304 is squash-merged to `main` as `a4c396e6fdd017a30bcfe5543e6c4b337db88ebe`, with Production deployment `dpl_HkrLfg3KwV5GWSFPrpvBMCX8VvqJ` `READY`. PR #306 on `feature/cycle4-engineering-viewer-foundation-20261216` implements the default-off format resolver and safe fallback presentation; all five required workflows passed on its final implementation head. This remains metadata classification only: no APS credentials, source transfer, conversion, schema migration, tenant flag activation or provider spend is included.
 
 Build this as a viewer capability within the existing LMS attachment experience, not a separate engineering-only LMS.
 

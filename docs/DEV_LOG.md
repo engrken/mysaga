@@ -1,3 +1,43 @@
+## 2026-12-16 — Cycle 4 Phase A engineering-format foundation (POST-WORK; FIVE WORKFLOWS PASSED)
+
+**Base:** `main` at PR #304 squash merge `a4c396e6fdd017a30bcfe5543e6c4b337db88ebe`.  
+**Branch:** `feature/cycle4-engineering-viewer-foundation-20261216`.  
+**Tracking:** Issue [#305 — DWG/DXF engineering viewer foundation](https://github.com/engrken/mysaga/issues/305).
+
+### Scope implemented
+- `src/lib/engineering-file-viewer.ts`: add a pure format registry for DWG/DXF, VSD/VSDX, PKT/PKA/PKZ, PDF, DOCX and safe common image types. Require an explicit MIME match; generic `application/octet-stream` does not qualify for a CAD preview. DOCX is explicitly classified as an existing preview so the current renderer is preserved.
+- Require both an explicit tenant capability flag and a server-resolved TEACHER/STUDENT role. The resolver also enforces that role allowlist at runtime; unknown/elevated roles fail closed. Missing role or entitlement defaults to disabled.
+- Require a SAGA-managed R2/Drive source for a potential CAD conversion path. External links never qualify as converter input.
+- Keep DWG/DXF in a not-configured fallback state; Visio and Packet Tracer have separate native-file guidance. PDF/image classifications preserve their existing preview path.
+- `src/components/lms/DocumentAttachmentViewer.tsx`: accept optional entitlement/role inputs, both defaulting closed, and display a format-specific fallback only when explicitly enabled. No existing caller enables the new capability.
+- `tests/engineering-file-viewer.test.mjs`: add pure tests for DWG/DXF MIME matching, default-off policy, role/tenant gating, unexpected/elevated role rejection, external-link rejection, mismatch handling, Visio/Packet Tracer distinction, unknown extensions and existing PDF/DOCX/image preview preservation.
+- `package.json`: wire the new tests into the engineering activity regression, standard test/build scripts and configured lint paths.
+- `ROADMAP.md`: record the Cycle 4 Phase A checkpoint and its provider/production boundary.
+
+### Explicit non-actions
+- No Autodesk APS account/credential setup, OSS upload, Model Derivative translation, Viewer token, API spend or billing change.
+- No database schema/migration/query, Neon branch, seed, data operation or R2 object mutation.
+- No Google Drive ACL/scope change, public sharing, OAuth change or source-file movement.
+- No tenant feature activation, production merge/deployment, version bump or Preview deployment. This is a technical branch only.
+
+### Validation
+- All five GitHub Actions workflows passed on final implementation head `6c5cd2f684918569c13272fa63de3401e40ef618`:
+  - Learning Workspace regression — [49753384104](https://github.com/engrken/mysaga/actions/runs/49753384104): passed TypeScript, lint and Next.js production compile.
+  - Google Chat integration — [49753384518](https://github.com/engrken/mysaga/actions/runs/49753384518): passed schema, OAuth/Drive contracts, TypeScript and full application build/test suite.
+  - SAGA class messenger — [49753384391](https://github.com/engrken/mysaga/actions/runs/49753384391): passed regression/demo, Google Chat, TypeScript and lint.
+  - Dependency security — [49753384279](https://github.com/engrken/mysaga/actions/runs/49753384279): passed.
+  - Secret scan — [49753384384](https://github.com/engrken/mysaga/actions/runs/49753384384): passed.
+- The repository CI used its configured Node 24 environment. A separate local Node 24 install/test/type-check/lint/build was not performed; do not describe CI as local validation.
+- Unit fixtures are not evidence of real provider access or teacher/student account-level acceptance.
+- The Vercel Production build for the preceding PR #304 merge is being monitored separately; this Cycle 4 branch is excluded by the main-only deployment rule.
+
+### Handoff
+- Keep the capability disabled until a server-resolved tenant entitlement and role are wired from the correct trusted SAGA school context.
+- Do not implement APS source-transfer or durable conversion orchestration until source authorization, token separation, job persistence/idempotency, derivative retention, retries, quota/cost controls and rollback are reviewed.
+- Consolidate live account-level acceptance after the full technical roadmap, as directed by the owner.
+  
+---
+
 ## 2026-12-16 — Roadmap sequence update: account-level acceptance after technical development (OWNER DIRECTION)
 
 **Decision:** Complete the planned technical roadmap cycles first. Consolidate live teacher/student account-level acceptance after the technical roadmap, rather than making real-account acceptance a prerequisite to starting each next technical cycle.
