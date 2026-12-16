@@ -313,3 +313,37 @@ test("editing and republishing an LMS lesson preserves private R2 and Google Dri
   assert.ok(classPage.includes(': file),'));
   assert.ok(lessonApi.includes("if (!attachment.fileKey || attachment.url)"));
 });
+
+
+test("external class materials clearly identify provider-managed link access", () => {
+  const viewer = read("src/components/lms/DocumentAttachmentViewer.tsx");
+  const classPage = read("src/components/ClassActivities.tsx");
+
+  assert.match(viewer, /file\.storageProvider === "EXTERNAL_LINK"/);
+  assert.match(viewer, /"Open shared link"/);
+  assert.match(viewer, /The file provider controls access; SAGA cannot verify whether the intended recipients can open it/);
+  assert.match(viewer, /target="_blank" rel="noopener noreferrer"/);
+
+  // External links remain provider-managed; this UI does not create a SAGA file
+  // proxy or claim that SAGA has verified the recipient's provider permissions.
+  assert.match(classPage, /containsExternalStorageLink\(active\.instructions\)/);
+  assert.match(classPage, /containsExternalStorageLink\(legacyPreview\.instructions\)/);
+  assert.match(classPage, /The provider controls access/);
+});
+
+test("supported PDF and Word attachments retain their in-SAGA preview paths", () => {
+  const viewer = read("src/components/lms/DocumentAttachmentViewer.tsx");
+
+  // PDF preview prefers a Drive embed or SAGA's authorized inline route,
+  // while retaining a browser-tab fallback for mobile/blocked embeds.
+  assert.match(viewer, /const pdfSource = isPdf \? \(drivePreview \|\| internalPreviewUrl \|\| safeUrl\) : ""/);
+  assert.match(viewer, /expanded && isPdf && <>[\s\S]*?src=\{pdfSource\}/);
+  assert.match(viewer, /Open PDF in browser tab/);
+  assert.match(viewer, /target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer"/);
+
+  // Drive-hosted Word documents use the provider preview; SAGA-managed
+  // Word documents retain the authenticated inline fetch and local renderer.
+  assert.match(viewer, /expanded && isDocx && useDrivePreview && <iframe[\s\S]*?src=\{drivePreview\}/);
+  assert.match(viewer, /expanded && isDocx && internalPreviewUrl && <>/);
+  assert.match(viewer, /renderDocxPreview\(await response\.arrayBuffer\(\)\)/);
+});
