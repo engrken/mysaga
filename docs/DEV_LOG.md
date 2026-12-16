@@ -19,9 +19,17 @@
 - No Drive ACL, OAuth scope, email, R2 or other external-provider mutation.
 - This branch is non-main and must remain outside the Production deployment path. The feature version/build must not be presented as live until approved, merged and deployed.
 
-### Validation status at code-completion checkpoint
-- Validation pending. Run `npm run test:release`, `npm run type-check`, `npm run lint`, and `npm run build` under Node 24.x before requesting production approval.
-- If a local Node 24 runtime is unavailable, report that limitation and use the repository's pull-request GitHub Actions as supplementary evidence; do not claim local checks passed.
+### Validation results — GitHub Actions (all passed on corrected PR head `3a2bb2e7875e7f435d5b9716eb22ae5e851a4832`)
+- [Learning workspace regression — run 49737570074](https://github.com/engrken/mysaga/actions/runs/49737570074): passed. Prisma schema, LMS/workspace regression, Class Workspace navigation, release manifest/version tests, TypeScript, configured lint and Next.js production compilation all passed.
+- [Google Chat integration validation — run 49737570073](https://github.com/engrken/mysaga/actions/runs/49737570073): passed. ISO workbook tests, Prisma/main-schema checks, Google Chat OAuth contracts, Google Drive/Learning upload contracts, TypeScript and the full application build/test suite passed.
+- [SAGA class messenger validation — run 49737570089](https://github.com/engrken/mysaga/actions/runs/49737570089): passed. Prisma schema, class/messenger regressions, public demo simulation, Google Chat integration regression, TypeScript and affected-file lint passed.
+- [Secret scan — run 49737570094](https://github.com/engrken/mysaga/actions/runs/49737570094): passed.
+- [Dependency security — run 49737570123](https://github.com/engrken/mysaga/actions/runs/49737570123): passed.
+- The first run on the initial implementation head exposed a test assertion that expected optional-chaining syntax rather than the type-safe `"footerSummary" in latestRelease` check. The assertion was corrected; all five runs above are on the corrected head.
+- A separate local Node 24 `npm ci`, `npm run test:release`, `npm run type-check`, `npm run lint`, and `npm run build` was **not** performed. The container had Node 22 and could not clone from GitHub due unavailable DNS. Do not describe CI as local validation.
+
+### Release gate
+- The branch and PR are not merged. No Production deployment or Preview deployment was triggered. Keep the release at `0.56.0-beta.1` pending owner approval.
 - Stop before merge/deployment and obtain explicit owner approval.
 
 ### Next-agent handoff
