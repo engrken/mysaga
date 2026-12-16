@@ -1,3 +1,27 @@
+## 2026-12-16 — Cycle 5 Phase A — Neon Production billing audit completed (READ-ONLY)
+
+**Tracking:** [Issue #310](https://github.com/engrken/mysaga/issues/310); documentation report [PR #311](https://github.com/engrken/mysaga/pull/311), stacked on removal PR #309.  
+**Target:** Neon project `mysaga-db`, default Production branch `main` (`br-withered-sky-b324zlc3`), database `neondb`, region `aws-ap-southeast-1`.
+
+### Aggregate-only results
+- `TenantPayment`: 0 rows.
+- `TenantInvoice`: 0 rows.
+- Both amount columns remain `double precision` in the live Production schema.
+- Meaningful >2-decimal values, non-finite values, negative/zero values, and values above the current ₱10,000,000 API cap: all 0 because no rows exist.
+- Duplicate nonblank school/payment-reference groups: 0.
+- Paid invoices without ledger entries, multiple linked ledger entries, amount/currency mismatches, issued invoices with ledger entries, and orphan invoice markers: all 0.
+- The aggregate query output contained no school identifiers, invoice numbers, payment references, names, billing emails or notes.
+
+### Interpretation and next gate
+- There are no historical payment/invoice values to migrate or reconcile on Production `main` at this time. This does not resolve the future precision problem: Prisma `Float` / PostgreSQL `DOUBLE PRECISION` remain inappropriate as the long-term exact PHP money contract.
+- Prepare a deployment-compatible Prisma Decimal / PostgreSQL `NUMERIC(12,2)` migration and decimal-string API contract. Review old/new application compatibility, rollback and release ordering before applying it.
+- The existing backup branch was not queried or changed.
+
+### Explicit non-actions
+Only read-only `SELECT` aggregate statements were run. No Neon write, DDL, migration, branch creation, compute configuration change, financial record change, application code change, payment provider, Preview deployment or Production deployment occurred.
+
+---
+
 ## 2026-12-16 — Cycle 5 Phase A revenue/onboarding repository audit (READ-ONLY)
 
 **Tracking:** [Issue #310 — revenue foundations and school onboarding audit](https://github.com/engrken/mysaga/issues/310).  
