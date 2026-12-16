@@ -914,6 +914,7 @@ test("roster deletion serializes Google Chat removal with the Draft check and de
 
   assert.ok(transactionStart >= 0);
   assert.ok(lock > transactionStart);
+  assert.match(handler, /\}, \{ timeout: 20000 \}\);/);
   assert.ok(enrollmentRead > lock);
   assert.ok(chatRemoval > enrollmentRead && chatRemoval < enrollmentDelete);
   assert.ok(enrollmentDelete < auditWrite && auditWrite < transactionEnd);
