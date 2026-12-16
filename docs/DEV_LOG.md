@@ -1,3 +1,16 @@
+## 2026-12-16 — Roster-delete Chat membership rollback compensation and final cumulative validation
+
+- The class-lock roster-delete fix removes the tracked Google Chat membership while holding the tenant-owned Subject lock, then deletes/audits the enrollment and reconciles Drive permissions after commit.
+- Review identified the external-side-effect rollback case: Google Chat removal can succeed but a later database error/timeout can roll back the enrollment deletion. The route now makes a best-effort call to the existing idempotent sync routine when the transaction throws or returns a rejected deletion result, restoring the still-enrolled learner's Chat membership when possible. A regression test asserts both compensation paths.
+- Final integrated application/source-test head: 8f6d54b1595d0ccfb34766e807c1a47ab4d8249b. The complete five-workflow cumulative suite passed:
+  - Learning Workspace regression [49726811438](https://github.com/engrken/mysaga/actions/runs/49726811438) — passed Prisma validation, LMS/Workspace and class navigation tests, release/version checks, TypeScript, lint and Next.js production build.
+  - Google Chat integration validation [49726811403](https://github.com/engrken/mysaga/actions/runs/49726811403) — passed schema/OAuth/Drive contracts, TypeScript and the full application build/test suite.
+  - SAGA class messenger validation [49726811513](https://github.com/engrken/mysaga/actions/runs/49726811513) — passed regression/demo checks, Google Chat integration regression, TypeScript and lint.
+  - Dependency security [49726811331](https://github.com/engrken/mysaga/actions/runs/49726811331) — passed.
+  - Secret scan [49726811492](https://github.com/engrken/mysaga/actions/runs/49726811492) — passed.
+- The CI run was triggered through the main-targeted PR workflow path; no Vercel Preview or Production deployment was created. #301 is to remain stacked on #299 and in draft.
+- No Neon operation, Google Chat or Drive live API request, email delivery, OAuth scope change, Drive ACL change, merge or deployment was performed. Local Node 24 execution was not performed; the listed GitHub Actions runs are the validation evidence.
+
 ## 2026-12-16 — Risk-review follow-up: preserve production activity-badge request budget in PRs #299/#301
 
 - A final risk-focused review found PR #299's Portal/API edits had been carried forward from a pre-PR-291 source snapshot. The incremental diff would have reverted production safeguards: one getSession() per badge request, redacted timing telemetry, the 15-second passive refresh cooldown, coalescing with a forced follow-up when an explicit badge event arrives during a refresh, and the removal of tab-change-triggered refreshes.
@@ -12,7 +25,7 @@
 **Reconciliation target:** PR #299 branch now at `7d3a5fccf4fb349af7276cd12f33b6dd6ac52a8a`, which incorporates the reconciled #293–#298 sequence, production `main` at `da84eb25bd1880e1e7f868ec57ea0dd91aec28dc`, and the badge request-budget preservation follow-up.
 **Production baseline:** `da84eb25bd1880e1e7f868ec57ea0dd91aec28dc` (PR #291 merged and deployed).  
 **Application implementation head:** `344d1bee93687af39848708193c4dd00825cd007` (roster deletion lock/order fix, 20-second transaction bound, and regression test).  
-**Latest validated source/test head:** `d643ea4e7b3200f1466fc0c86dfd5f0e0586e8df` (test-only corrections for Draft-state markup, timed roster transaction boundaries, assessment transaction lock mocks, Registrar handler slicing, Google Chat enrollment cleanup and the parsed email preference; no application-source changes after the implementation head).
+**Latest validated source/test head:** `8f6d54b1595d0ccfb34766e807c1a47ab4d8249b` (includes the badge-refresh safeguard restoration, roster-delete Chat-membership compensation, and current regression assertions).
 
 ### Audit findings
 - The existing **Change / history** teacher action only appeared for `VERIFIED` records. The API accepted `gradeChange` only in `VERIFIED` state and wrote the existing `GradeChangeHistory` plus an audit event.
@@ -39,12 +52,17 @@
 - A concurrency review found roster deletion called Google Chat membership removal and Drive-permission reconciliation before the `lockDraftSubject` transaction. Submit could win after the first Draft read, leaving the roster intact after external access had already changed. The delete flow now obtains the tenant-scoped class lock first, re-reads the enrollment, removes the cascade-linked Google Chat membership while the class lock is held, then deletes/audits the enrollment. Drive entitlement reconciliation runs only after the transaction commits successfully. Added a regression to `tests/grades.test.cjs` that asserts the ordering and the conflict path. The interactive transaction is capped at 20 seconds so the external Google Chat membership cleanup has a bounded lock window; the potentially multi-entitlement Drive reconciliation remains after commit.
 
 ### Validation and release boundary
-- PR #301 remains open as a draft and is stacked on corrected PR #299 head 0f2b20e20e9b759d6cda21a3118b6445f822e2a0.
-- The previous full five-workflow run on d643ea4 passed, but it predates the badge API/Portal preservation correction described above. Do not use it as final validation for the current integrated branch. New cumulative Learning Workspace, Google Chat, class messenger, dependency-security and secret-scan results are required on the updated #301 source/test head.
-- PR #301's Portal source is based on the corrected #299 refresh effect and retains the post-submission correction and non-DRAFT UI protections. Full CI must verify the combined changes.
-- Local Node 24 execution was not performed in this container. GitHub Actions is the validation path; no local npm ci / type-check / lint / build is claimed.
-- No Neon connection/query/write, migration, seed, extension install or branch operation. No email delivery, OAuth scope or Drive ACL change. No school-account acceptance is claimed; account-level acceptance remains deferred until classes resume after 3 January 2027.
-- Keep PR #301 draft and do not merge or deploy without explicit owner approval.
+- PR #301 remains open as a draft and is stacked on PR #299 branch fix/cycle3-review-badge-quiz-coverage-20261216, head 7d3a5fccf4fb349af7276cd12f33b6dd6ac52a8a.
+- Final integrated source/test head 8f6d54b1595d0ccfb34766e807c1a47ab4d8249b passed all five cumulative GitHub Actions workflows:
+  - Learning Workspace regression [49726811438](https://github.com/engrken/mysaga/actions/runs/49726811438): Prisma validation, LMS/Workspace and class navigation regressions, release/version checks, TypeScript, lint and Next.js production build.
+  - Google Chat integration validation [49726811403](https://github.com/engrken/mysaga/actions/runs/49726811403): schema baseline, OAuth scope and Drive/Learning upload contracts, TypeScript and full application build/test suite.
+  - SAGA class messenger validation [49726811513](https://github.com/engrken/mysaga/actions/runs/49726811513): class/messenger regression, public demo simulation, Google Chat regression, TypeScript and lint.
+  - Dependency security [49726811331](https://github.com/engrken/mysaga/actions/runs/49726811331): passed.
+  - Secret scan [49726811492](https://github.com/engrken/mysaga/actions/runs/49726811492): passed.
+- The workflows were run using a temporary main-targeted PR base, then the base was restored to #299. The repository's Vercel policy remains main-only; no Preview or Production deployment was created.
+- Local Node 24 execution was not performed in this container. These GitHub Actions runs are the validation evidence; do not report a separate local npm ci / type-check / lint / build.
+- No Neon connection/query/write, migration, seed, extension install or branch operation. No live Google Chat/Drive API request, email delivery, OAuth scope or Drive ACL change. No school-account acceptance is claimed; account-level acceptance remains deferred until classes resume after 3 January 2027.
+- Keep PR #301 draft. Do not merge or deploy without explicit owner approval.
 
 ### Acceptance checks still required
 1. Verify Draft-only behavior for scorebook single-cell edits, bulk import, class remarks, grading setup, assessment items, roster, class details, and attendance. Confirm these paths return HTTP 409 in `SUBMITTED` / `VERIFIED`, and verify Recall returns the class to hidden `DRAFT`.

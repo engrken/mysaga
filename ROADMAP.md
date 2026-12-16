@@ -64,7 +64,8 @@ The codebase already contains a substantial academic portal. The roadmap should 
 | #296 — Teacher-controlled grade-verification email switch | Open draft; all five GitHub Actions passed on implementation/documentation head | Exposes an accessible On/Off switch for automatic student notices after Registrar verification; Off preserves manual recipient selection. |
 | #297 — Quiz analytics manual-grading reconciliation | Open draft; all five GitHub Actions passed on implementation/test head | Excludes pending manual-review subtotals from discrimination correlation while retaining their submitted objective responses in facility metrics. |
 | #298 — Class analytics and attendance reconciliation | Open draft; all five GitHub Actions passed on implementation/test head | Normalizes legacy grade remarks and reconciles grade distributions/roster counts; aligns the 20% attendance high-risk boundary across tabs. |
-| #299 — Teacher review badge coverage and refresh | Open draft; request-budget/refresh safeguards restored after review; cumulative revalidation pending | Aligns teacher review badge sources with grade-finalization blockers and visible-only teacher polling while preserving PR #291's single-session API and refresh cooldown. |
+| #299 — Teacher review badge coverage and refresh | Open draft; PR #291 request-budget safeguards preserved; cumulative five-workflow validation passed with #301 |
+| #301 — Post-submission grade correction and Registrar resubmission | Open draft; cumulative five-workflow GitHub Actions validation passed on source/test head `8f6d54b` | Audited post-submission corrections require explicit Registrar resubmission; ordinary class edits remain Draft-only. | Aligns teacher review badge sources with grade-finalization blockers and visible-only teacher polling while preserving PR #291's single-session API and refresh cooldown. |
 | #267 — Tiptap dependency alignment | Closed without merging | Do not treat as an open release blocker. Recheck current package/lockfile alignment only if dependency drift or a reproducible issue is observed. |
 | #224 — Live Quiz engine | Open draft; unmerged | Keep disabled and out of the routine release path. Apply the explicit production-readiness gate in Cycle 6. |
 | #160 — Cognix database health reporting | Open draft; unmerged | Keep parked; it is opt-in and does not replace SAGA-native operational monitoring. |
@@ -337,6 +338,12 @@ The production inspection was limited to aggregate row counts, table/index defin
 - The PR #299 source originally reverted parts of merged PR #291 because its Portal/API edits came from a pre-#291 snapshot. The correction restores one getSession() call per badge request, redacted timing telemetry, a 15-second ambient refresh cooldown, queued forced refresh after in-flight event changes, and no tab-triggered refetches.
 - The three-source teacher badge remains intact (assignment, legacy quiz, and LMS quiz manual-review work), with immediate event-driven refresh and visible-only 60-second teacher polling.
 - Added regression assertions for authentication call count, telemetry redaction, cooldown, in-flight coalescing and the absence of tab dependency. The previous five-workflow result predates this correction; cumulative CI must be rerun before merge consideration.
+
+**Risk-review follow-up — roster deletion external-side-effect compensation (16 December 2026)**
+
+- Roster deletion continues to hold the tenant-scoped class-row lock while Google Chat membership is removed, then deletes/audits the enrollment; Drive entitlement cleanup remains post-commit.
+- A failure after Google Chat removal but before the database transaction commits could otherwise leave the student in the roster without the linked Chat membership. The route now best-effort calls the existing idempotent enrollment-sync path to restore membership when the transaction throws or the delete returns a non-success result. A regression test covers both compensation branches.
+- The corrected integrated PR #301 source/test head passed all five cumulative GitHub workflows. The branch remains a draft and is not deployed.
 
 **Exit criteria**
 - Acceptance tests pass with teacher and student test accounts in separate school tenants.
