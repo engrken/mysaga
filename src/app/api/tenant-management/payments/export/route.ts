@@ -2,10 +2,15 @@ import { NextResponse } from "next/server";
 import { requireTenantManager } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { csvCell } from "@/lib/tenant-operations";
+import { isTenantBillingMaintenanceEnabled, TENANT_BILLING_MAINTENANCE_MESSAGE } from "@/lib/tenant-billing-maintenance";
 
 export async function GET(request: Request) {
   const manager = await requireTenantManager();
   if (!manager) return NextResponse.json({ error: "Tenant manager access is required." }, { status: 403 });
+  if (isTenantBillingMaintenanceEnabled()) return NextResponse.json(
+    { error: TENANT_BILLING_MAINTENANCE_MESSAGE },
+    { status: 503, headers: { "Cache-Control": "no-store", "Retry-After": "300" } }
+  );
   const schoolId = new URL(request.url).searchParams.get("schoolId")?.trim() ?? "";
   if (schoolId.length > 160) return NextResponse.json({ error: "Invalid school filter." }, { status: 400 });
   if (schoolId) {
@@ -32,7 +37,7 @@ export async function GET(request: Request) {
   const contents = [
     header.map(csvCell).join(","),
     ...rows.map(row => [
-      row.school.name, row.school.slug, row.paidAt, row.currency, row.amount,
+      row.school.name, row.school.slug, row.paidAt, row.currency, row.amount.toFixed(2),
       row.method, row.reference, row.coverageFrom, row.coverageTo,
       row.note, row.recordedBy
     ].map(csvCell).join(","))
