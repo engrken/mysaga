@@ -1,3 +1,40 @@
+## 2026-12-16 — Cycle 3 Phase 1f: Quiz analytics manual-grading reconciliation (RECONCILED; REVIEW)
+
+**PR:** #297 — quiz analytics manual-grading reconciliation (draft; stacked after PR #296).  
+**Branch:** `fix/cycle3-quiz-analytics-manual-grading-20261216`.  
+**Initial base:** PR #296 head `c99ecc68baa13ae8b06dd3686e3795047a4f0c17`, carrying PRs #293–#296, originally based on production `68e83f3`.  
+**Reconciliation target:** PR #296 branch now at `3ec373ec3a85e7494d587ecae382f1601dd89bf5`, which incorporates PRs #293–#295 reconciled with production `main` at `da84eb25bd1880e1e7f868ec57ea0dd91aec28dc`.
+**Scope:** Quiz item-analysis calculation, teacher statistics display, and dedicated unit/regression coverage.
+
+### Audit finding
+- The teacher statistics API loads submitted `QuizAttempt` rows and passes question answers, `points`, `manualGrades` and `gradedAt` into `buildQuizStatistics`.
+- A mixed quiz with an essay/short-answer item can have an automatic-only score subtotal while the attempt is still pending manual grading (`gradedAt = null`). The completed total is not known yet.
+- The existing discrimination coefficient paired every submitted response with `attempt.points ?? 0`, so a pending manual-review attempt was incorrectly treated as a fully graded zero/subtotal in the item-total correlation.
+
+### Delivered in this branch
+- Keep every submitted objective response in that item's facility index, standard deviation and response count.
+- Restrict the discrimination coefficient's paired item/total sample to attempts where `gradedAt` is present and `points` is non-null. Compute the paired item mean, total mean, covariance and both variances from exactly that completed sample.
+- Return `discriminationAttempts` for each question and expose the number of fully graded attempts used for the coefficient in the teacher's **Question analysis** panel.
+- Add `tests/activity-statistics.test.mjs` covering mixed auto/manual quizzes, partial automatic subtotals, completed item-total correlation, grading methods across retakes, score distribution totals, and empty/insufficient sample behavior.
+- Wire the new test into `test:activities` and the ESLint file set.
+
+### Compatibility and release boundaries
+- Per-student class averages and configured FIRST/LAST/AVERAGE/HIGHEST behavior remain unchanged and continue using fully graded attempts only.
+- Quiz answers, scoring, gradebook synchronization, submission and manual-review flows are unchanged. No official grade calculations or export formats are changed.
+- No schema/migration, Neon branch/data, Drive ACL/OAuth, external provider, email, Vercel environment or Production operation.
+- PR #297 is stacked after PR #296. Release order is #293 → #294 → #295 → #296 → #297; teacher/student account acceptance remains deferred until classes resume after 3 January 2027.
+
+### Verification status
+- Added dedicated unit coverage and wired it into the existing activity validation script and lint set.
+- The initial CI run rejected a .ts extension in a production import when used by Node's native TypeScript test runner. The calculations were extracted into a dependency-free core module, keeping the application's existing grader import and avoiding a global TypeScript setting change.
+- The next run exposed a test-fixture mismatch between answer-choice indexes and scored marks. The fixtures were corrected to convert choices into question points, matching the production grading semantics.
+- All five GitHub Actions workflows then passed on implementation/test head a74c7a77377787bc6f262d683a8acdcbe424eb5d: [Learning Workspace regression](https://github.com/engrken/mysaga/actions/runs/49591412882), [Google Chat integration validation](https://github.com/engrken/mysaga/actions/runs/49591412962), [SAGA class messenger validation](https://github.com/engrken/mysaga/actions/runs/49591412731), [Dependency security](https://github.com/engrken/mysaga/actions/runs/49591412901), and [Secret scan](https://github.com/engrken/mysaga/actions/runs/49591412683).
+- Learning Workspace passed the new quiz-statistics tests, broader activity suite, full test suite, TypeScript, lint and Next.js production compilation. Google Chat completed the full application build/test suite; class-messenger completed its regression, TypeScript and lint checks. No local build/test execution is claimed.
+- The source/test validation above predates the production-base reconciliation commit; rerun all applicable application workflows on the reconciled final PR head before any merge decision.
+- No Vercel Preview or Production deployment was performed.
+
+---
+
 ## 2026-12-16 — Cycle 3 Phase 1e: Teacher-controlled grade-verification email switch (RECONCILED; REVIEW)
 
 **PR:** #296 — grade notification preference switch (draft; stacked after PR #295).  
