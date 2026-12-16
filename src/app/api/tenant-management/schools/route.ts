@@ -231,7 +231,7 @@ export async function PATCH(request: Request) {
         coverageTo: payment.coverageTo ? new Date(payment.coverageTo) : null,
         note: payment.note || null, recordedBy: manager.email
       } });
-      await tx.auditEvent.create({ data: { actorId: manager.id, action: `updated SAGA tenant: plan ${school.plan} → ${plan}; status ${school.subscriptionStatus} → ${subscriptionStatus}${payment?.amount ? `; payment recorded PHP ${payment.amount}` : ""}`, entity: "school", entityId: schoolId } });
+      await tx.auditEvent.create({ data: { actorId: manager.id, action: `updated SAGA tenant: plan ${school.plan} → ${plan}; status ${school.subscriptionStatus} → ${subscriptionStatus}${normalizedPaymentAmount ? `; payment recorded PHP ${normalizedPaymentAmount}` : ""}`, entity: "school", entityId: schoolId } });
       return updated;
     });
     return NextResponse.json({ ok: true, school: savedSchool }, { headers: { "Cache-Control": "private, no-store" } });
