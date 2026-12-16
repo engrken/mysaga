@@ -1,3 +1,35 @@
+## 2026-12-16 — Cycle 4 Phase A Production release and Phase B APS design (DOCUMENTATION ONLY)
+
+**Production/main:** `cc70b385c534ad9322b1887534f0fd543566a0eb` (PR #306 squash merge).  
+**Vercel Production:** `dpl_2bcR4Y5yX4sLMBqGU9ZyAxXqMTv3` — `READY`, aliases include `my.sagaportal.online`, `sagaportal.online`, `mysaga.vercel.app`.  
+**Application version:** remains `0.56.0-beta.1`; no version bump.  
+**Phase B tracking:** [Issue #307 — APS integration architecture and security design](https://github.com/engrken/mysaga/issues/307).
+
+### Phase A release verified
+- PR #306 was squash-merged after all five required workflows passed on its final documentation-inclusive branch head `3b866801bc3c7a2f9586a2eef6a86c9b1d9679f0`.
+- Added format classification and fallback logic only. DWG/DXF browser rendering is not yet implemented. The engineering viewer remains default-off because no existing caller supplies the approved tenant entitlement and SAGA-resolved role.
+- Production deployment is `READY`. No Preview deployment was created.
+
+### Phase B architecture work
+- Added `docs/engineering-viewer-aps-integration-design.md` on the documentation branch. It records the current LMS attachment authorization/storage model, server-side source streaming, APS OSS staging, async translation, signed webhook handling, durable/idempotent job state proposal, retention cleanup, Viewer proxy isolation, Vercel/Neon feasibility and usage/cost gates.
+- Design defaults to a SAGA-authorized derivative proxy. A browser-visible `viewables:read` token is not accepted as a per-object/per-tenant boundary.
+- Webhook callback design verifies the raw-body HMAC signature, persists/deduplicates before acknowledgement, responds quickly, then confirms the APS manifest independently.
+- Current APS rate sheet and account entitlement must be verified with the actual account owner; no cost tier/credit or spending change is assumed.
+- State model is proposed only. No Prisma schema or migration is included.
+
+### Explicit non-actions
+- No Autodesk app, credentials, token, bucket, signed URL, upload, translation, manifest request, webhook or paid provider API call.
+- No Neon query/branch/seed, schema migration, R2 object mutation, Google Drive permission/scope change or source movement.
+- No tenant flag activation, Production deployment, Preview deployment, Vercel plan/configuration change or application version bump.
+- No live teacher/student account acceptance; it remains after the full technical roadmap.
+
+### Phase B validation and handoff
+- Documentation must be checked for link/anchor consistency and reviewed against official APS docs; it is not application test evidence.
+- Phase C implementation is blocked pending owner decisions on APS account/billing, region, file size cap, worker/queue/runtime, proxy feasibility, retention, cost ceiling and any required schema migration.
+- Keep the original R2/Drive attachment as the system of record and preserve the current private PDF/DOCX preview behavior.
+ 
+---
+
 ## 2026-12-16 — Cycle 4 Phase A engineering-format foundation (POST-WORK; FIVE WORKFLOWS PASSED)
 
 **Base:** `main` at PR #304 squash merge `a4c396e6fdd017a30bcfe5543e6c4b337db88ebe`.  
