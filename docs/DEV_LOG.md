@@ -1,3 +1,100 @@
+## 2026-12-16 — Roadmap sequence update: account-level acceptance after technical development (OWNER DIRECTION)
+
+**Decision:** Complete the planned technical roadmap cycles first. Consolidate live teacher/student account-level acceptance after the technical roadmap, rather than making real-account acceptance a prerequisite to starting each next technical cycle.
+
+### How development proceeds
+- Continue technical implementation with unit/regression tests, tenant/role/class/period authorization-denial tests, synthetic fixtures, provider mocks/contracts and CI production builds.
+- Report these as automated/fixture validation only; do not describe them as proof of real teacher/student provider access.
+- Keep live account acceptance as a distinct post-roadmap phase covering the teacher upload → publish → student preview → assignment submission/review workflow, mobile/desktop checks, tenant isolation, unrelated-account denial, Google identity linking and the bounded FCU one-file/two-student pilot.
+- The technical roadmap may implement prototypes on non-main branches or behind disabled feature flags while real provider activation remains gated.
+
+### Security constraints remain unchanged
+- Do not revoke existing public or inherited Google Drive permissions until the exact intended students have verified replacement access and the owner separately approves a revocation plan.
+- Do not treat the sequencing change as permission to expose an unverified access path in Production, grant broad provider permissions, or incur Autodesk conversion costs.
+- Keep the current main-only Vercel release policy and Neon/branch budget controls.
+
+### Files updated
+- `ROADMAP.md`: added the owner-directed sequencing rule, moved live account acceptance out of intermediate-cycle exit criteria, clarified Cycle 1 legacy ACL security gate, and allowed Cycle 4 technical prototype work to proceed on automated evidence while keeping activation/credentials separately gated.
+- Final consistency pass: Cycle 0's live smoke checklist and Cycle 1's two-student grant-only pilot are explicitly recorded as post-roadmap tasks; Cycle 1 continues now using fixture-backed positive/negative authorization tests.
+- This entry records a documentation/sequence decision only; no application source, tests, dependencies, schema, migration, database, provider permissions or deployment were changed.
+
+### Handoff
+Proceed with the next technical roadmap milestone after the current PR #304. Do not pause technical development for real-account acceptance; retain the post-roadmap account-level acceptance programme and legacy ACL revocation as explicit closeout gates.
+
+---
+
+## 2026-12-16 — Cycle 3 external attachment clarity rebased on production main (POST-WORK; FIVE WORKFLOWS PASSED)
+
+**PR:** [#304 — External attachment clarity and preview safety](https://github.com/engrken/mysaga/pull/304) — draft, unmerged.
+**Base:** `main` at production commit `f651526c5837a85e3390a9b8644f0977bc16a383` (PR #303, version `0.56.0-beta.1`, Vercel Production deployment `dpl_qqESnrbm3Adjr7oroEUm5Rgohxtp`, `READY`).
+**Branch:** `fix/lms-external-attachment-clarity-main-rebase-20261216`.
+**Predecessor:** PR #292 was based on `68e83f3`, before PR #301/#303. Its 22-commit branch is not merged as-is; only the bounded external-attachment clarity work was transplanted onto current production main.
+
+### Exact implementation
+- `src/components/ClassActivities.tsx`: detect supported provider-managed links inside sanitized activity instructions and display a notice in both the student activity view and teacher student-preview.
+- `src/components/lms/DocumentAttachmentViewer.tsx`: use the isolated Google Drive preview helper; label external-provider actions **Open shared link**; disclose that provider ACLs control access and SAGA cannot verify intended recipients. Drive-hosted folders do not fall through to the generic PDF iframe source.
+- `src/lib/drive-link.ts`: add a metadata-only, null-safe detector for supported external-storage URLs in already-sanitized HTML. It makes no provider request.
+- `src/lib/drive-preview.ts`: add a pure resolver limited to HTTPS Google Drive file/document paths or supported file-ID query paths; reject folder shares, invalid IDs, credentials, nonstandard ports and lookalike hosts.
+- `tests/activity-attachments.test.cjs`: add assertions for access disclosure, the link action label and retained PDF/DOCX preview contracts, including Drive folder exclusion.
+- `tests/external-storage-links.test.mjs`: cover sanitized folder links, null/empty content, supported Google Drive file/document URLs and unsafe/folder URL rejection.
+- `package.json`: include the touched viewer/helper and external-link tests in the configured lint gate. No package version, dependency, or lockfile change.
+- `ROADMAP.md`: update the production baseline to PR #303 / `0.56.0-beta.1`, mark #292 as a stale predecessor, and record #304 as a draft Cycle 3 follow-up.
+
+### Validation and release boundary
+- All five GitHub Actions passed on the final docs-inclusive PR head `024b44b03d80220da23c24095c95d4d83058815b`:
+  - [Learning Workspace regression — run 49741405002](https://github.com/engrken/mysaga/actions/runs/49741405002): passed Prisma schema, LMS/workspace and Class Workspace regressions, release/version tests, TypeScript, lint for changed components, and Next.js production compilation.
+  - [Google Chat integration validation — run 49741404947](https://github.com/engrken/mysaga/actions/runs/49741404947): passed Prisma/schema baseline, Class Chats migration presence, Google Chat OAuth contracts, Google Drive/Learning upload contracts, TypeScript, and the full application build/test suite.
+  - [SAGA class messenger validation — run 49741404925](https://github.com/engrken/mysaga/actions/runs/49741404925): passed class/messenger regression tests, public demo simulation, Google Chat regression, TypeScript and affected-file lint.
+  - [Dependency security — run 49741404914](https://github.com/engrken/mysaga/actions/runs/49741404914): passed.
+  - [Secret scan — run 49741404955](https://github.com/engrken/mysaga/actions/runs/49741404955): passed.
+- The repository CI runners use the configured Node 24 runtime. A separate local Node 24 `npm ci`, focused test invocation, type-check, lint and `npm run build` were not performed in this execution environment; do not represent CI as a local validation run.
+- Vercel deployment history was checked for the feature branch and returned zero deployment records; `vercel.json` remains unchanged and main-only.
+- No Prisma/schema/migration, Neon connection/query/write, branch, seed or extension operation.
+- No Google Drive API request, ACL grant/revocation, OAuth scope/token change, Google Chat change, external provider call, email or R2 mutation.
+- No version bump, Preview deployment, Production merge or Production deployment.
+- External URL validation and UI messaging do not demonstrate provider-side recipient access. Actual teacher/student account acceptance remains separately gated until school use resumes after 3 January 2027.
+
+### Next-agent handoff
+1. PR #304 has all five workflows green on the final head; review the current diff and keep the PR unmerged until the owner explicitly authorizes a production release.
+2. Do not deploy Production or create a Preview deployment for this branch.
+3. Complete the consolidated teacher/student account-level acceptance phase after the planned technical roadmap cycles; include external-link/private attachment access and the separate one-file/two-student FCU legacy Drive pilot before any public ACL revocation.
+4. Keep Cycle 4 Engineering File Viewer gated until private attachment access and its acceptance journey are stable; do not provision Autodesk credentials or trigger conversion costs yet.
+
+---
+
+## 2026-12-16 — Cycle 3: external attachment clarity and preview-path hardening (PRE-WORK PLAN)
+
+**Base:** Production `main` at `f651526c5837a85e3390a9b8644f0977bc16a383` (PR #303 merged; Vercel Production READY as `0.56.0-beta.1`, build `f651526`).
+**Predecessor:** Draft PR #292 was prepared against the older `68e83f3` mainline. This implementation will carry forward only its reviewed attachment-clarity changes on current production main; its old branch will not be merged as-is.
+**Branch:** `fix/lms-external-attachment-clarity-main-rebase-20261216`.
+
+### Objective
+Finish the Cycle 3 user-facing handling of external/provider-managed attachment links while preserving the existing SAGA-authorized PDF and DOCX preview paths. Clearly tell users when SAGA cannot verify access to an externally hosted file. Keep folder links as external links, not individual file previews.
+
+### Planned files
+1. `src/components/ClassActivities.tsx` — show provider-access notices for external links embedded in student instructions and teacher student-preview instructions.
+2. `src/components/lms/DocumentAttachmentViewer.tsx` — use a pure Google Drive preview URL resolver, label provider-managed links as **Open shared link**, and disclose that provider permissions control recipient access.
+3. `src/lib/drive-link.ts` — add metadata-only detection for supported external-storage links in already-sanitized activity HTML.
+4. `src/lib/drive-preview.ts` — add a pure, allowlisted Google Drive file/document preview resolver; do not treat folder links or unsafe/lookalike hosts as file previews.
+5. `tests/activity-attachments.test.cjs` and `tests/external-storage-links.test.mjs` — cover UI disclosure, safe link handling, supported file URL shapes, folder/lookalike rejection and preservation of PDF/DOCX preview contracts.
+6. `ROADMAP.md` and this log — reconcile the deployed `0.56.0-beta.1` / `f651526` baseline, mark PR #303 released, and record Cycle 3 status and the Cycle 4 access gate.
+
+### Checklist
+- [x] Confirm current-main versions of every touched file before transplanting PR #292 changes.
+- [x] Implement the smallest source/test diff; do not modify grade, submission, OAuth, Drive permission or storage lifecycles.
+- [x] Run the focused attachment tests and the applicable full GitHub Actions suite on the rebased branch; all five workflows passed.
+- [x] Verify the main-only Vercel configuration remains unchanged; zero branch deployments returned.
+- [x] Record exact commit, files, CI runs, limitations and handoff after implementation.
+
+### Explicit boundaries
+- No Prisma schema/migration, Neon connection/query/write, branch, seed or extension operation.
+- No Google Drive API calls, ACL grants/revocations, OAuth scope/token changes, external-account login, R2 mutation or outbound email.
+- No Vercel project/environment/plan change and no Preview or Production deployment.
+- No version bump; the current production release remains `0.56.0-beta.1` until a separately approved release.
+- Stop before merging to `main` or deploying Production; provide the PR and validation evidence for review.
+
+---
+
 ## 2026-12-16 — Public Cycle 3 release notes and footer update (POST-WORK; VALIDATION PENDING)
 
 **Branch:** `release/public-cycle3-updates-20261216`.  
