@@ -1,3 +1,8 @@
+BEGIN;
+
+-- Keep DDL atomic and fail rather than waiting behind live traffic.
+SET LOCAL lock_timeout = '5s';
+
 -- Fixed-precision tenant billing cutover.
 -- This migration intentionally aborts on unexpected financial records instead of rounding them.
 DO $$
@@ -68,3 +73,5 @@ ALTER TABLE "TenantInvoice"
 -- every supplied school-scoped reference. The API trims blank values to NULL.
 CREATE UNIQUE INDEX "TenantPayment_schoolId_reference_key"
   ON "TenantPayment"("schoolId", "reference");
+
+COMMIT;
