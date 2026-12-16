@@ -1,3 +1,17 @@
+## 2026-12-16 — Owner decision: cancel Autodesk/CAD preview and remove dormant foundation (CLEANUP IN PROGRESS)
+
+**Decision:** The engineering-file preview programme is discontinued. Do not proceed with Autodesk Platform Services (APS), another paid CAD conversion provider, or a browser-based DWG/DXF viewer under the current roadmap.
+
+**Removal scope:** Remove the Phase A engineering-format resolver, its disabled DWG/DXF/Visio/Packet Tracer viewer status UI and optional props, its dedicated regression test, and the associated package-script/lint hooks. Keep the existing private PDF/DOCX preview paths, external-provider access disclosure, authenticated attachment routes, and original-file download/open behavior intact.
+
+**Already-deployed boundary:** PR #306 had previously shipped only a default-off metadata/fallback foundation. No caller enabled the capability; no CAD file was rendered; no Autodesk account, credential, token, source upload, translation, derivative, webhook, paid API call, billing change, or tenant activation was performed. This cleanup removes dormant application code rather than rolling back an external service.
+
+**Data and release boundaries:** No Prisma schema/migration, Neon query/branch/seed, R2 object mutation, Google Drive ACL/OAuth change, app-version bump, Vercel plan change, Preview deployment, or Production deployment is part of this cleanup.
+
+**Next development direction:** Continue with Cycle 5 — Revenue foundations and school onboarding. First audit existing entitlements, invoices/payments, monetary precision, and onboarding workflows using repository code/tests only. Do not write financial data or perform a production schema migration until the audit and migration plan are independently reviewed.
+
+---
+
 ## 2026-12-16 — Cycle 4 Phase A engineering-format foundation (POST-WORK; FIVE WORKFLOWS PASSED)
 
 **Base:** `main` at PR #304 squash merge `a4c396e6fdd017a30bcfe5543e6c4b337db88ebe`.  
