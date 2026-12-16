@@ -7,6 +7,8 @@ SAGA (School Assessment, Grading & Analytics) is a multi-school grading portal b
 
 The authoritative development sequence, priorities, infrastructure guardrails, release gates, and acceptance criteria are maintained in [ROADMAP.md](ROADMAP.md). Review it before starting any SAGA development milestone.
 
+Operational guidance: the public [SAGA Support Center](/support) contains student, faculty and school administrator manuals. The designated tenant manager receives a separate role-gated manual in signed-in **Help & guides**. The platform-side procedure is documented in [docs/tenant-manager-onboarding-runbook.md](docs/tenant-manager-onboarding-runbook.md).
+
 ## Current features
 
 - Separate teacher and student account roles.
@@ -17,8 +19,8 @@ The authoritative development sequence, priorities, infrastructure guardrails, r
 - Profile name/photo editing, sign-in email changes verified through both inboxes, authenticated password changes, hashed passwords, signed HttpOnly sessions, secure production cookies, request validation, database-backed auth throttling, and grade-change audit events for key teacher actions.
 - Responsive Bootstrap UI with a compact mobile score-entry view and a no-horizontal-scroll workbook layout on wider screens.
 - School-scoped page URLs: `/{schoolSlug}/overview`, `/{schoolSlug}/classes`, and `/{schoolSlug}/profile`; tenant management is at `/manage`.
-- Platform administrators can create school workspaces and issue expiring teacher/school-admin invitations. School administrators can manage only their own school profile, contacts, and rosters.
-- Platform administrators can issue manual invoices and record payments. Vercel Cron emails billing contacts reminders 7 and 1 day before invoices are due, on the due date, and 1 and 7 days after; no online charges are collected.
+- The designated SAGA tenant manager can create school workspaces, issue the initial single-use school-administrator invitation, manage plans/subscription state, and handle platform-level manual billing. School administrators manage only their own school's profile, contacts, teacher invitations and rosters.
+- Tenant invoices and payments are manual records; Vercel Cron emails billing contacts reminders 7 and 1 day before invoices are due, on the due date, and 1 and 7 days after. There is no hosted checkout or automatic charge. The signed-in tenant-manager manual and internal onboarding runbook describe the current single-settlement invoice workflow and its no-installment boundary.
 - SAGA Virtual Assistant for authenticated, non-demo teachers: a workspace-scoped, read-only copilot for SAGA feature guidance and class-level questions about the currently open class (overview, enrollment/assessment counts, due assessments, grade-sheet workflow, attendance-session count, activity metadata, and visibility). Academic facts are queried and answered inside SAGA; COGNIX receives only a fixed allowlisted help-topic code, never teacher free text or class/student academic records. Individual student records remain in the relevant private SAGA screens.
 
 SAGA is an independently operated service and is not an official system of any school unless that school has separately authorized its use. The supplied workbooks are not included in this repository. They contain personal academic information and must be handled securely. Before entering real student data, the portal owner and each participating teacher should establish their respective responsibilities, lawful basis, notice, retention, access, and incident procedures under the Data Privacy Act of 2012. Obtain guidance from the appropriate privacy professional or Data Protection Officer where applicable.
