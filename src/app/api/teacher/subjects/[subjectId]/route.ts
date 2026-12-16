@@ -89,6 +89,7 @@ const assessmentSchema = z.object({ categoryId: z.string(), title: z.string().tr
 const assessmentUpdatesSchema = z.object({ assessmentItems: z.array(z.object({ id: z.string(), categoryId: z.string(), title: z.string().trim().min(1).max(120), maxScore: z.number().positive().max(100000), weight: z.number().min(0).max(100).nullable(), dueDate: assessmentDateSchema.nullable().optional(), scheduleOverrideReason: z.string().trim().max(120).nullable().optional(), attendanceType: z.enum(["FACE_TO_FACE", "ONLINE"]).nullable().optional(), sortOrder: z.number().int().min(0).max(1000).optional() })).min(1).max(200) });
 const remarkSchema = z.object({ enrollmentId: z.string(), remark: z.string().trim().max(40).nullable() });
 const gradeChangeSchema = z.object({ gradeChange: z.object({ enrollmentId: z.string(), finalGrade: z.string().trim().min(1).max(12), remarks: z.string().trim().max(40), reason: z.string().trim().min(10).max(500), confirmRegistrarResubmission: z.literal(true) }) });
+const verifyGradesSchema = z.object({ verifyGrades: z.literal(true), expectedSubmittedAt: z.union([z.iso.datetime({ offset: true }), z.null()]), sendEmailNotifications: z.boolean().optional() });
 const copyGradingSchema = z.object({ copyGradingFromSubjectId: z.string() });
 const bandsSchema = z.object({ gradeBands: z.array(z.object({ id: z.string().optional(), minPercent: z.number().min(0).max(100), finalGrade: z.string().trim().min(1).max(12), remarks: z.string().trim().min(1).max(40) })).min(2).max(30) });
 const subjectDetailsSchema = z.object({ updateSubject: z.object({ classId: z.string().trim().max(40).nullable().transform(value => value || null), code: z.string().trim().min(1).max(30), title: z.string().trim().min(2).max(160), term: z.string().trim().min(1).max(40), academicYear: z.string().trim().min(4).max(20), schedule: z.string().trim().max(4000).nullable(), courseYear: z.string().trim().max(80).nullable(), courseProgram: z.string().trim().max(120).nullable().optional(), yearLevel: z.string().trim().max(40).nullable().optional(), section: z.string().trim().max(40).nullable().optional() }) });
@@ -390,19 +391,54 @@ export async function PATCH(request: Request, context: Context) {
     return NextResponse.json({ ok: true, gradeStatus: "SUBMITTED", submittedAt: now, verifiedAt: null });
   }
   if ("verifyGrades" in input) {
-    if (input.verifyGrades !== true) return NextResponse.json({ error: "Confirm that the official school-record grades have been submitted to the Registrar." }, { status: 400 });
-    if (input.sendEmailNotifications !== undefined && typeof input.sendEmailNotifications !== "boolean") {
-      return NextResponse.json({ error: "Choose whether to email all eligible students automatically or send notices manually." }, { status: 400 });
+    const parsed = verifyGradesSchema.safeParse(input);
+    if (!parsed.success) {
+      return NextResponse.json({
+        error: "Confirm the latest submitted grade sheet and choose whether to email eligible students automatically."
+      }, { status: 400 });
     }
-    if (subject.gradeStatus !== "SUBMITTED") return NextResponse.json({ error: "Submit these grades to students before marking them verified with the Registrar." }, { status: 409 });
+    if (subject.gradeStatus !== "SUBMITTED") {
+      return NextResponse.json({ error: "Submit these grades to students before marking them verified with the Registrar." }, { status: 409 });
+    }
+    const expectedSubmittedAt = parsed.data.expectedSubmittedAt
+      ? new Date(parsed.data.expectedSubmittedAt)
+      : null;
     const now = new Date();
     const verified = await prisma.$transaction(async tx => {
+      // Grade correction and Registrar verification must serialize on the same
+      // class row. The client timestamp prevents an already-open verification
+      // confirmation from finalizing a grade sheet amended while it was in flight.
+      await tx.$queryRaw`SELECT id FROM "Subject" WHERE id = ${subjectId} AND "teacherId" = ${teacher.id} AND "schoolId" = ${teacher.schoolId} FOR UPDATE`;
+      const currentSubject = await tx.subject.findFirst({
+        where: { id: subjectId, teacherId: teacher.id, schoolId: teacher.schoolId },
+        select: { gradeStatus: true, submittedAt: true }
+      });
+      if (!currentSubject || currentSubject.gradeStatus !== "SUBMITTED") {
+        return { ok: false as const, reason: "state" as const };
+      }
+      if ((currentSubject.submittedAt?.getTime() ?? null) !== (expectedSubmittedAt?.getTime() ?? null)) {
+        return { ok: false as const, reason: "stale" as const };
+      }
+
       const result = await tx.subject.updateMany({
-        where: { id: subjectId, teacherId: teacher.id, schoolId: teacher.schoolId, gradeStatus: "SUBMITTED" },
+        where: {
+          id: subjectId,
+          teacherId: teacher.id,
+          schoolId: teacher.schoolId,
+          gradeStatus: "SUBMITTED",
+          submittedAt: currentSubject.submittedAt
+        },
         data: { gradeStatus: "VERIFIED", verifiedAt: now }
       });
-      if (!result.count) return false;
-      await tx.auditEvent.create({ data: { actorId: teacher.id, action: "teacher confirmed official grades submitted to Registrar", entity: "subject", entityId: subjectId } });
+      if (!result.count) return { ok: false as const, reason: "state" as const };
+      await tx.auditEvent.create({
+        data: {
+          actorId: teacher.id,
+          action: "teacher confirmed official grades submitted to Registrar",
+          entity: "subject",
+          entityId: subjectId
+        }
+      });
       await tx.gradeVerificationEmailDelivery.createMany({
         data: subject.enrollments.map(enrollment => ({
           subjectId,
@@ -411,14 +447,23 @@ export async function PATCH(request: Request, context: Context) {
         })),
         skipDuplicates: true
       });
-      return true;
+      return { ok: true as const, submittedAt: currentSubject.submittedAt };
     });
-    if (!verified) return NextResponse.json({ error: "This class was already verified. Refresh the page." }, { status: 409 });
+    if (!verified.ok) {
+      if (verified.reason === "stale") {
+        return NextResponse.json({
+          error: "This grade sheet was amended after the verification prompt opened. Refresh the class record, resubmit the corrected sheet through the Registrar, and confirm again."
+        }, { status: 409 });
+      }
+      return NextResponse.json({
+        error: "This class is no longer awaiting Registrar verification. Refresh the class record and try again."
+      }, { status: 409 });
+    }
 
     // Verification is final even if email delivery is temporarily unavailable.
     // The teacher may retain automatic delivery or defer to the manual recipient selector.
     let emailSummary = { sent: 0, skipped: 0, failed: 0, pending: subject.enrollments.length, configured: true, error: false, deferred: true };
-    if (input.sendEmailNotifications !== false) {
+    if (parsed.data.sendEmailNotifications !== false) {
       emailSummary = { ...emailSummary, deferred: false };
       try {
         const result = await emailVerifiedGradeNotifications({
@@ -430,7 +475,13 @@ export async function PATCH(request: Request, context: Context) {
         emailSummary = { sent: 0, skipped: 0, failed: 0, pending: subject.enrollments.length, configured: false, error: true, deferred: false };
       }
     }
-    return NextResponse.json({ ok: true, gradeStatus: "VERIFIED", submittedAt: subject.submittedAt, verifiedAt: now, emailNotifications: emailSummary });
+    return NextResponse.json({
+      ok: true,
+      gradeStatus: "VERIFIED",
+      submittedAt: verified.submittedAt,
+      verifiedAt: now,
+      emailNotifications: emailSummary
+    });
   }
   if (subject.gradeStatus === "VERIFIED") return NextResponse.json({ error: "This grade record has been finalized. Recall it before making changes." }, { status: 409 });
   if ("updateEnrollment" in input) {
