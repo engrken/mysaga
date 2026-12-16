@@ -717,3 +717,39 @@ test("teacher grade correction prompts for Registrar resubmission before saving"
   assert.match(portal, /\(detail\.gradeStatus === "SUBMITTED" \|\| detail\.gradeStatus === "VERIFIED"\) && !suppressNumericGrade/);
   assert.match(portal, /Save correction and request resubmission/);
 });
+
+test("Registrar verification serializes with grade corrections and rejects a stale submission timestamp", () => {
+  const route = fs.readFileSync(
+    path.join(__dirname, "../src/app/api/teacher/subjects/[subjectId]/route.ts"),
+    "utf8"
+  );
+  const portal = fs.readFileSync(path.join(__dirname, "../src/components/Portal.tsx"), "utf8");
+
+  assert.match(route, /verifyGradesSchema = z\.object\([\s\S]*expectedSubmittedAt: z\.union\(\[z\.iso\.datetime\(\{ offset: true \}\), z\.null\(\)\]\)/);
+  const start = route.indexOf('if ("verifyGrades" in input)');
+  const end = route.indexOf('if (subject.gradeStatus === "VERIFIED")', start);
+  assert.ok(start >= 0 && end > start);
+  const handler = route.slice(start, end);
+
+  const lock = handler.indexOf("FOR UPDATE");
+  const latestSubjectRead = handler.indexOf("tx.subject.findFirst");
+  const staleTimestampGuard = handler.indexOf("expectedSubmittedAt?.getTime()");
+  const verifyWrite = handler.indexOf("tx.subject.updateMany");
+  const auditWrite = handler.indexOf("tx.auditEvent.create");
+  const outboxWrite = handler.indexOf("tx.gradeVerificationEmailDelivery.createMany");
+
+  assert.ok(lock >= 0);
+  for (const position of [latestSubjectRead, staleTimestampGuard, verifyWrite, auditWrite, outboxWrite]) {
+    assert.ok(position > lock);
+  }
+  assert.ok(latestSubjectRead < staleTimestampGuard);
+  assert.ok(staleTimestampGuard < verifyWrite && verifyWrite < auditWrite && auditWrite < outboxWrite);
+  assert.match(handler, /submittedAt: currentSubject\.submittedAt/);
+  assert.match(handler, /This grade sheet was amended after the verification prompt opened/);
+
+  const startUi = portal.indexOf("async function verifyGrades()");
+  const endUi = portal.indexOf("async function recallSubmittedGrades()", startUi);
+  assert.ok(startUi >= 0 && endUi > startUi);
+  const uiHandler = portal.slice(startUi, endUi);
+  assert.match(uiHandler, /expectedSubmittedAt: detail\.submittedAt/);
+});
