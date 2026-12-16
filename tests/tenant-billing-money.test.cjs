@@ -85,4 +85,7 @@ test("Prisma schema and guarded migration use NUMERIC(12,2) with reference uniqu
   assert.match(migration, /CREATE UNIQUE INDEX "TenantPayment_schoolId_reference_key"/);
   assert.match(migration, /TenantPayment_amount_range_check/);
   assert.match(migration, /TenantInvoice_amount_range_check/);
+  assert.match(migration, /^BEGIN;/);
+  assert.match(migration, /SET LOCAL lock_timeout = '5s'/);
+  assert.match(migration, /COMMIT;\\s*$/);
 });
