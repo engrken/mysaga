@@ -15,6 +15,7 @@ export type EngineeringFileCategory =
   | "VISIO"
   | "PACKET_TRACER"
   | "PDF"
+  | "DOCUMENT"
   | "IMAGE"
   | "OTHER";
 
@@ -85,6 +86,10 @@ const FORMAT_BY_EXTENSION: Readonly<Record<string, FormatDefinition>> = {
   pdf: {
     category: "PDF",
     mimeTypes: ["application/pdf"]
+  },
+  docx: {
+    category: "DOCUMENT",
+    mimeTypes: ["application/vnd.openxmlformats-officedocument.wordprocessingml.document"]
   },
   png: { category: "IMAGE", mimeTypes: ["image/png"] },
   jpg: { category: "IMAGE", mimeTypes: ["image/jpeg"] },
@@ -159,7 +164,7 @@ export function resolveEngineeringFileExperience(input: {
     };
   }
 
-  if (definition.category === "PDF" || definition.category === "IMAGE") {
+  if (definition.category === "PDF" || definition.category === "DOCUMENT" || definition.category === "IMAGE") {
     return {
       category: definition.category,
       extension,
