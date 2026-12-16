@@ -63,6 +63,7 @@ The codebase already contains a substantial academic portal. The roadmap should 
 | #295 — Pending-review gate for official grade finalization | Open draft; all four applicable GitHub Actions passed on source/test head | Prevents final grade submission while assignment or quiz work is awaiting grading; serializes the legacy quiz final write with the same class lock. |
 | #296 — Teacher-controlled grade-verification email switch | Open draft; all five GitHub Actions passed on implementation/documentation head | Exposes an accessible On/Off switch for automatic student notices after Registrar verification; Off preserves manual recipient selection. |
 | #297 — Quiz analytics manual-grading reconciliation | Open draft; all five GitHub Actions passed on implementation/test head | Excludes pending manual-review subtotals from discrimination correlation while retaining their submitted objective responses in facility metrics. |
+| #298 — Class analytics and attendance reconciliation | Open draft; all five GitHub Actions passed on implementation/test head | Normalizes legacy grade remarks and reconciles grade distributions/roster counts; aligns the 20% attendance high-risk boundary across tabs. |
 | #267 — Tiptap dependency alignment | Closed without merging | Do not treat as an open release blocker. Recheck current package/lockfile alignment only if dependency drift or a reproducible issue is observed. |
 | #224 — Live Quiz engine | Open draft; unmerged | Keep disabled and out of the routine release path. Apply the explicit production-readiness gate in Cycle 6. |
 | #160 — Cognix database health reporting | Open draft; unmerged | Keep parked; it is opt-in and does not replace SAGA-native operational monitoring. |
@@ -303,6 +304,17 @@ The production inspection was limited to aggregate row counts, table/index defin
 - All five GitHub Actions passed on implementation/test head `a74c7a77377787bc6f262d683a8acdcbe424eb5d`: [Learning Workspace regression](https://github.com/engrken/mysaga/actions/runs/49591412882), [Google Chat integration validation](https://github.com/engrken/mysaga/actions/runs/49591412962), [SAGA class messenger validation](https://github.com/engrken/mysaga/actions/runs/49591412731), [Dependency security](https://github.com/engrken/mysaga/actions/runs/49591412901), and [Secret scan](https://github.com/engrken/mysaga/actions/runs/49591412683). These checks precede the production-base reconciliation.
 - No schema/migration, Neon operation, Drive ACL/OAuth, external provider, email, Vercel or Production operation is included.
 - PR #297 remains stacked after #296, #295, #294 and #293. Run the application checks on the reconciled head before any merge decision.
+
+**Implementation checkpoint — Phase 1g: class analytics status and attendance reconciliation (16 December 2026; [PR #298](https://github.com/engrken/mysaga/pull/298), stacked review branch)**
+
+- Normalize legacy class remarks before including learners in numeric Class Analytics. Values such as `INCOMPLETE`, `NO EXAMINATION PERMIT`, `DRP` and `DROP` must be treated consistently with their canonical grade-engine statuses rather than included in averages or bands.
+- Move the class analytics calculation into the shared grade helper. Calculate the average, passing / at-risk / failing totals, leader and four mutually exclusive grade bands from the canonical numeric-eligible roster.
+- Keep the totals reconcilable: the four distribution bands sum to the numeric eligible roster; passing + at-risk + failing also sums to that roster. Exclude null and non-finite percentages.
+- Centralize the attendance alert classifier and use the same inclusive 20% high-risk threshold for the Attendance tab and the Class Analytics danger count. Exactly 20% absent days is critical, matching the published “High risk starts at 20%” rule.
+- Update Class Analytics wording to “20% or more absent days” and test legacy statuses, non-finite values, averages/bands, empty states and the 10%/20% boundaries.
+- All five GitHub Actions passed on implementation/test head `3ee6f8ff804e9edea8852695842215fc4e63f29f`: [Learning Workspace regression](https://github.com/engrken/mysaga/actions/runs/49678685702), [Google Chat integration validation](https://github.com/engrken/mysaga/actions/runs/49678685695), [SAGA class messenger validation](https://github.com/engrken/mysaga/actions/runs/49678685720), [Secret scan](https://github.com/engrken/mysaga/actions/runs/49678685692), and [Dependency security](https://github.com/engrken/mysaga/actions/runs/49678685690). These checks predate the production-base reconciliation.
+- No grade formula, transmutation boundary, raw score, stored remark, attendance record, schema/migration, Neon, Drive ACL/OAuth, external provider, email, Vercel or Production operation is included.
+- PR #298 remains stacked after #297, #296, #295, #294 and #293. Re-run final-head application validation after reconciliation before any merge decision.
 
 **Exit criteria**
 - Acceptance tests pass with teacher and student test accounts in separate school tenants.
