@@ -822,3 +822,63 @@ test("submitted and verified grade records are immutable outside the audited cor
   assert.match(portal, /Read-only until recalled to Draft/);
   assert.match(portal, /gradeStatus === "SUBMITTED" \|\| detail\.gradeStatus === "VERIFIED"/);
 });
+
+test("open class editor, roster and attendance dialogs remain read-only after submission", () => {
+  const portal = fs.readFileSync(path.join(__dirname, "../src/components/Portal.tsx"), "utf8");
+  const calendar = fs.readFileSync(path.join(__dirname, "../src/components/PhilippineHolidayCalendar.tsx"), "utf8");
+
+  const editStart = portal.indexOf("{editOpen && detail");
+  const editEnd = portal.indexOf("{createOpen &&", editStart);
+  assert.ok(editStart >= 0 && editEnd > editStart);
+  const editModal = portal.slice(editStart, editEnd);
+  assert.match(editModal, /editDetails\.classId[\s\S]*disabled=\{busy\|\|detail\.gradeStatus!==\"DRAFT\"\}/);
+  assert.match(editModal, /editDetails\.code[\s\S]*disabled=\{busy\|\|detail\.gradeStatus!==\"DRAFT\"\}/);
+  assert.match(editModal, /editDetails\.title[\s\S]*disabled=\{busy\|\|detail\.gradeStatus!==\"DRAFT\"\}/);
+  assert.match(editModal, /row\.label[\s\S]*disabled=\{busy\|\|detail\.gradeStatus!==\"DRAFT\"\}/);
+  assert.ok(editModal.includes('<TimeDropdown label="Starts" value={row.startTime} disabled={busy||detail.gradeStatus!=="DRAFT"}'));
+  assert.match(editModal, /Save class details[\s\S]*disabled=\{busy\|\|detail\.gradeStatus!==\"DRAFT\"\}/);
+
+  const attendanceStart = portal.indexOf("{attendanceOpen && detail");
+  const attendanceEnd = portal.indexOf("{editOpen && detail", attendanceStart);
+  assert.ok(attendanceStart >= 0 && attendanceEnd > attendanceStart);
+  const attendanceModal = portal.slice(attendanceStart, attendanceEnd);
+  assert.match(attendanceModal, /attendanceDate[\s\S]*disabled=\{busy\|\|detail\.gradeStatus!==\"DRAFT\"\}/);
+  assert.match(attendanceModal, /attendanceType[\s\S]*disabled=\{busy\|\|detail\.gradeStatus!==\"DRAFT\"\}/);
+  assert.match(attendanceModal, /PhilippineHolidayCalendar selectedDate=\{attendanceDate\}[\s\S]*disabled=\{busy\|\|detail\.gradeStatus!==\"DRAFT\"\}/);
+  assert.match(attendanceModal, /Add attendance day[\s\S]*disabled=\{busy\|\|detail\.gradeStatus!==\"DRAFT\"\}/);
+
+  const rosterStart = portal.indexOf("{rosterOpen &&");
+  const rosterEnd = portal.indexOf("{((teacher &&", rosterStart);
+  assert.ok(rosterStart >= 0 && rosterEnd > rosterStart);
+  const rosterModal = portal.slice(rosterStart, rosterEnd);
+  assert.match(rosterModal, /rosterText[\s\S]*disabled=\{busy\|\|detail\?\.gradeStatus!==\"DRAFT\"\}/);
+  assert.match(rosterModal, /Add roster records[\s\S]*disabled=\{busy\|\|detail\?\.gradeStatus!==\"DRAFT\"\}/);
+
+  const timeStart = portal.indexOf("function TimeDropdown(");
+  const timeEnd = portal.indexOf("function parseCsv(", timeStart);
+  const timeDropdown = portal.slice(timeStart, timeEnd);
+  assert.match(timeDropdown, /disabled\?: boolean/);
+  assert.ok(timeDropdown.includes("disabled={disabled}"));
+  assert.match(calendar, /disabled = false/);
+  assert.match(calendar, /ph-calendar-day[\s\S]*disabled=\{disabled\}/);
+  assert.match(calendar, /Previous month[\s\S]*disabled=\{disabled\}/);
+  assert.match(calendar, /Next month[\s\S]*disabled=\{disabled\}/);
+});
+
+test("class editor handlers refuse stale non-draft writes before calling the API", () => {
+  const portal = fs.readFileSync(path.join(__dirname, "../src/components/Portal.tsx"), "utf8");
+  const cases = [
+    ["async function saveSubjectDetails(", "async function deleteSubject()"],
+    ["async function addRoster(", "async function addAssessment("],
+    ["async function addAssessment(", "async function addAttendanceSession("],
+    ["async function createAttendanceDay(", "async function saveWeights()"],
+    ["async function saveRosterStudent(", "async function deleteRosterStudent("]
+  ];
+  for (const [name, endName] of cases) {
+    const start = portal.indexOf(name);
+    const end = portal.indexOf(endName, start);
+    assert.ok(start >= 0 && end > start, "missing handler boundaries for " + name);
+    const handler = portal.slice(start, end);
+    assert.match(handler, /detail\.gradeStatus !== "DRAFT"/, name + " must guard the Draft state");
+  }
+});
