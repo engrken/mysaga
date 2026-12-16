@@ -1,3 +1,29 @@
+## 2026-12-16 — Cycle 5 Phase C — tenant manager onboarding and support manual (PR/CI pending)
+
+**Tracking:** Cycle 5 issue [#310](https://github.com/engrken/mysaga/issues/310); branch `docs/tenant-manager-onboarding-manual-20261216`, based on Production main commit `c78a4e7d20dce514b467d4098fb5a10bbe8a6f5e`.  
+**Candidate version:** `0.58.0-beta.1`; not yet merged or deployed. Current Production remains `0.57.0-beta.1`.
+
+### Source audit and changes prepared
+- Confirmed the Support Center already contains Student, Faculty and School Administrator manuals, but the platform tenant-manager duties were mixed into the school administrator guidance.
+- Added a separate 12-article `tenantManagerManual` covering role boundaries, workspace intake/create, the initial seven-day single-use SCHOOL_ADMIN invitation, billing contact, profile/privacy handoff, plan entitlements, subscription status/expiry, manual payments, invoice reminders/settlement, the no-installment/no-automatic-charge boundary, audit/export handling and school-administrator handoff.
+- Added an in-portal **Tenant manager** Help & guides tab shown only when the current signed-in session has `isTenantManager=true`. `Portal.tsx` passes the verified session flag; unauthorized initial tab requests reset to the normal help view. The School Administrator Manual remains a separate school-scoped guide and now explicitly says platform-wide operations belong to the designated tenant manager.
+- Added internal `docs/tenant-manager-onboarding-runbook.md` with a 10-part operational procedure, completion checklist and exact code/source map.
+- Added UI/content regression assertions for the tenant-manager role gate, role boundary, plan/payment limits, manual invoice behavior and the existing public/student/faculty/school-admin support paths.
+- Prepared release metadata/package version `0.58.0-beta.1` in `package.json`, `package-lock.json` and `src/data/releases.json`; updated the footer release regression expectation.
+- Updated `ROADMAP.md` and `docs/cycle5-revenue-onboarding-audit.md` to reflect the completed Decimal billing re-enable cutover and the Phase C onboarding milestone.
+
+### Current Production baseline / release boundary
+- PR #312 is merged. Production v0.57.0-beta.1 is READY on main; the first gated release `dpl_9J9qS3mrDnn2wtcMA3CaoptEFc5s` and controlled re-enable release `dpl_EphpLgyW2g2uqEETHe2NhCjaQS1S` are both READY. The latest deployed commit is `c78a4e7d20dce514b467d4098fb5a10bbe8a6f5e`.
+- Production `TENANT_BILLING_MAINTENANCE=false` has been read back from Vercel. Neon Production `TenantPayment.amount` and `TenantInvoice.amount` remain verified as `NUMERIC(12,2)`; do not rerun the migration.
+- No change in this branch writes Neon, creates branches, changes access/permissions, modifies billing records, or alters plan prices/entitlements. No Vercel Preview or Production deployment has been made for Phase C.
+- No live teacher/student account acceptance or real invoice/payment smoke test was performed; those remain separately scheduled operational acceptance.
+- The tenant-manager guide is assistance material only; it does not expand role permissions or replace server-side authorization.
+
+### Handoff
+Open the Phase C PR against `main`, run the exact-head learning, messenger, Google Chat, dependency-security and secret-scan workflows, and review the generated Support Center bundle and footer version assertion. Merge only after all required checks pass; use one main-only Production deployment and verify the footer shows the new release and that non-manager users do not see the Tenant Manager Manual. Do not create a Preview deployment.
+
+---
+
 ## 2026-12-16 — Cycle 5 Phase B — Decimal tenant billing deployed; Production migration applied
 
 **Tracking:** [Issue #310](https://github.com/engrken/mysaga/issues/310); [consolidated PR #312](https://github.com/engrken/mysaga/pull/312) merged to `main`.  
@@ -28,9 +54,8 @@
 - Post-migration aggregate verification returned payment rows 0, invoice rows 0, totals ₱0.00, invalid amounts 0 and duplicate reference groups 0. No financial rows were inserted, updated, deleted or backfilled.
 
 ### Current release boundary / next action
-- Production billing maintenance remains `true` at this log entry. The current Production deployment is READY and the schema migration is applied; do not run the migration again.
-- The remaining controlled step is to update the Production-only variable to `TENANT_BILLING_MAINTENANCE=false` and make the second main-only Production deployment. Verify that deployment reaches READY and read back the variable. Do not create a Preview deployment.
-- After re-enable, perform a bounded authorized manual invoice/payment smoke test and monitor the first real record. No financial fixture or test row was inserted into Production as part of this cutover.
+- Production billing maintenance is `false`; Vercel deployment `dpl_EphpLgyW2g2uqEETHe2NhCjaQS1S` for main commit `c78a4e7d20dce514b467d4098fb5a10bbe8a6f5e` is `READY`. The schema migration is applied and verified; do not run it again.
+- A bounded authorized live invoice/payment smoke test and monitoring of the first real record remain operational acceptance. No financial fixture or test row was inserted into Production as part of this cutover.
 - No Neon branch was created, no backup branch was changed, and no unrelated database schema or data was modified.
 - Teacher/student live-account acceptance remains a post-roadmap closeout, as previously directed.
 
