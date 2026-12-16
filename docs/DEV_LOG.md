@@ -14,25 +14,33 @@ All five GitHub Actions workflows completed successfully:
 - Dependency security — [run 49562918844](https://github.com/engrken/mysaga/actions/runs/49562918844): passed.
 - Secret scan — [run 49562918857](https://github.com/engrken/mysaga/actions/runs/49562918857): passed.
 
-### Local validation limitation
+### Local Node 24 validation — COMPLETE
 
-A clean local Node 24 checkout and local `npm run type-check`, `npm run lint` and `npm run build` were not performed. The available execution container has Node `22.16.0` only, and outbound GitHub access is unavailable. The successful GitHub Actions results are CI evidence, not local execution. Do not report local validation as passed.
+Validated a clean checkout of the PR branch at commit `6c51abde44c008cf2b50dad9f9b2292500a37ae3` in an isolated Node 24 sandbox.
+
+- Runtime: Node `v24.24.0`; npm `11.21.3`.
+- `npm ci`: **PASS**; installed 614 packages and generated Prisma Client `7.10.1`. npm reported one low-severity audit finding during install; no dependency remediation was attempted in this focused milestone.
+- `npm run type-check`: **PASS**, exit code 0 (`tsc --noEmit`).
+- `npm run lint`: **PASS**, exit code 0 (`eslint --max-warnings=0` using the repository's configured lint target list).
+- `npm run build`: **PASS**, exit code 0; the script completed the repository's regression test sequence, lint, Next.js production compilation and the post-build activity-attachment/external-link tests.
+- Final `git status --porcelain`: clean; `git diff --check`: passed.
+- The checkout contained no `.env` file. Both `DATABASE_URL` and `DIRECT_URL` were set only to dummy `127.0.0.1` connection strings for Prisma tooling. No Neon hostname or production credential was configured. No production database connection was made.
+- This local validation does not substitute for post-merge production smoke testing; the deployment remains gated on owner approval.
 
 ### Exact changes in this continuation
 
-- No application source, test, dependency, schema or migration files changed.
-- Updated this handoff log with the exact CI evidence and the remaining release gate.
+- No application source, regression test, dependency manifest/lockfile, schema or migration file changed.
+- Updated this handoff log to replace the previously recorded local-validation limitation with the completed Node 24 results.
 - No package/lockfile/release-manifest version change; no footer version/build change.
 - No Neon query, branch, migration, seed, extension, database write or environment-variable change.
 - No Vercel Preview or Production deployment; no Google OAuth or Drive ACL action.
 
 ### Next-agent handoff
 
-1. Obtain a clean Node 24 checkout of this exact review branch and run `npm ci`, `npm run type-check`, `npm run lint` and `npm run build`; keep database/test connections isolated from Neon.
-2. Review the final PR diff. Keep PR #291 draft/unmerged until local validation and owner review are complete.
-3. Do not increment the release version or change the footer build until a production release is explicitly approved. Use the actual production commit SHA for the footer build identity.
-4. After a separately approved main-only deployment, collect a sufficient sample of the redacted `[saga:performance] activity-badges` events and report event count plus median/P95 `durationMs`, `sessionMs`, `enrollmentQueryMs` and `badgeQueryMs`. Phase 2 remains incomplete until real traffic is measured.
-5. Do not add indexes, caching, schema changes or install `pg_stat_statements` without production evidence and separate approval.
+1. Review the final PR diff and this validation record. The PR remains draft/unmerged pending owner review and explicit release approval.
+2. Do not increment the release version or change the footer build until a production release is explicitly approved. Use the actual production commit SHA for the footer build identity.
+3. After a separately approved main-only deployment, collect a sufficient sample of the redacted `[saga:performance] activity-badges` events and report event count plus median/P95 `durationMs`, `sessionMs`, `enrollmentQueryMs` and `badgeQueryMs`. Phase 2 remains incomplete until real traffic is measured.
+4. Do not add indexes, caching, schema changes or install `pg_stat_statements` without production evidence and separate approval.
 
 ---
 
