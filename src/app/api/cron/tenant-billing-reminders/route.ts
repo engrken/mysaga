@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { sendPortalEmail } from "@/lib/mailer";
 import { prisma } from "@/lib/prisma";
 import { daysUntil, todayManila } from "@/lib/tenant-operations";
+import { isTenantBillingMaintenanceEnabled } from "@/lib/tenant-billing-maintenance";
 
 const reminderDays = new Set([-7, -1, 0, 1, 7]);
 
@@ -16,6 +17,10 @@ function authorized(request: Request) {
 
 export async function GET(request: Request) {
   if (!authorized(request)) return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
+  if (isTenantBillingMaintenanceEnabled()) return NextResponse.json(
+    { sent: 0, skipped: 0, failed: 0, maintenance: true },
+    { headers: { "Cache-Control": "no-store" } }
+  );
   const today = todayManila();
   const start = new Date(`${today}T00:00:00.000Z`);
   const end = new Date(`${today}T00:00:00.000Z`);
