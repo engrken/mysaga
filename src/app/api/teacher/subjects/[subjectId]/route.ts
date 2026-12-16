@@ -264,6 +264,16 @@ export async function PATCH(request: Request, context: Context) {
         where: { id: subjectId },
         data: { gradeStatus: "SUBMITTED", submittedAt: nextSubmittedAt, verifiedAt: null }
       });
+      // Notices from a previous verification no longer describe the current
+      // amended sheet. Preserve SENT history and leave already-claimed SENDING
+      // deliveries to finish, but close any unsent/failed old-cycle outbox rows.
+      await tx.gradeVerificationEmailDelivery.updateMany({
+        where: { subjectId, status: { in: ["PENDING", "FAILED"] } },
+        data: {
+          status: "SKIPPED",
+          lastError: "The grade record was amended; this prior verification notice was superseded. A new notice becomes available after Registrar re-verification."
+        }
+      });
       await tx.gradeChangeHistory.create({
         data: {
           enrollmentId: currentEnrollment.id,
