@@ -3,7 +3,7 @@ import { SupportPageView } from "@/components/PortalGuides";
 
 export const metadata: Metadata = {
   title: "Help & guides | SAGA Portal Support",
-  description: "Current onboarding guides, account help, FAQs, and student, faculty, and school administrator manuals for SAGA Portal."
+  description: "Current onboarding guides, account help, FAQs, and student, faculty, school administrator, and role-gated tenant manager guidance for SAGA Portal."
 };
 
 export default function SupportPage() {
