@@ -1,3 +1,75 @@
+## 2026-12-16 — Public Cycle 3 release notes and footer update (POST-WORK; VALIDATION PENDING)
+
+**Branch:** `release/public-cycle3-updates-20261216`.  
+**Production source recorded:** `1ff7e0709a617d2ff3964ce51450d471b2a73c5d` / deployment `dpl_3oKgpFMVxuFGmNkafcB7rHtFCF7B` (`READY`).  
+**Release candidate:** `0.56.0-beta.1` (feature increment from `0.55.0-beta.1`).
+
+### Exact changes
+- `package.json` and `package-lock.json`: advanced both version fields to `0.56.0-beta.1`.
+- `src/data/releases.json`: added the public feature-release summary for the December 16 Cycle 2/3 production improvements, with a concise `footerSummary`; `deploymentBuildId` remains null so the deployed build is resolved from Vercel at runtime.
+- `src/components/SiteFooter.tsx`: imports the release manifest and visibly renders a linked **Latest update** teaser in the global footer, while preserving Privacy Notice, Terms, What's New navigation and the version/build link.
+- `src/app/site-footer.css`: added compact desktop styling and a two-line mobile clamp for the latest-update teaser.
+- `tests/footer-version.test.cjs`: replaced the old no-teaser expectation with coverage for footer visibility, link/accessibility, release/version consistency and responsive styling.
+- `ROADMAP.md`: reconciled production main/deployment, PR #293–#301 status, Cycle 3 release state and the latest partial badge-telemetry sample.
+- `src/app/updates/page.tsx` was inspected and did not require modification: it already renders the shared release manifest and current Vercel build identifier.
+
+### Infrastructure and release boundary
+- No database/schema/migration changes; no Neon connection, query, branch operation, seed or extension install.
+- No Vercel project/environment/plan change; no Preview or Production deployment.
+- No Drive ACL, OAuth scope, email, R2 or other external-provider mutation.
+- This branch is non-main and must remain outside the Production deployment path. The feature version/build must not be presented as live until approved, merged and deployed.
+
+### Validation results — GitHub Actions (all passed on corrected PR head `3a2bb2e7875e7f435d5b9716eb22ae5e851a4832`)
+- [Learning workspace regression — run 49737570074](https://github.com/engrken/mysaga/actions/runs/49737570074): passed. Prisma schema, LMS/workspace regression, Class Workspace navigation, release manifest/version tests, TypeScript, configured lint and Next.js production compilation all passed.
+- [Google Chat integration validation — run 49737570073](https://github.com/engrken/mysaga/actions/runs/49737570073): passed. ISO workbook tests, Prisma/main-schema checks, Google Chat OAuth contracts, Google Drive/Learning upload contracts, TypeScript and the full application build/test suite passed.
+- [SAGA class messenger validation — run 49737570089](https://github.com/engrken/mysaga/actions/runs/49737570089): passed. Prisma schema, class/messenger regressions, public demo simulation, Google Chat integration regression, TypeScript and affected-file lint passed.
+- [Secret scan — run 49737570094](https://github.com/engrken/mysaga/actions/runs/49737570094): passed.
+- [Dependency security — run 49737570123](https://github.com/engrken/mysaga/actions/runs/49737570123): passed.
+- The first run on the initial implementation head exposed a test assertion that expected optional-chaining syntax rather than the type-safe `"footerSummary" in latestRelease` check. The assertion was corrected; all five runs above are on the corrected head.
+- A separate local Node 24 `npm ci`, `npm run test:release`, `npm run type-check`, `npm run lint`, and `npm run build` was **not** performed. The container had Node 22 and could not clone from GitHub due unavailable DNS. Do not describe CI as local validation.
+
+### Release gate
+- The branch and PR are not merged. No Production deployment or Preview deployment was triggered. Keep the release at `0.56.0-beta.1` pending owner approval.
+- Stop before merge/deployment and obtain explicit owner approval.
+
+### Next-agent handoff
+1. Confirm the latest-update teaser fits desktop, tablet and mobile footer layouts and the full release history is navigable.
+2. Run the required focused and full validation; update this entry with exact run URLs/results and any local-environment limitation.
+3. Review the pending feature release `0.56.0-beta.1`, current production rollback candidate and main-only Vercel behavior.
+4. Wait for explicit owner approval before merging to `main` or triggering Production deployment.
+
+---
+
+## 2026-12-16 — Public Cycle 3 release notes and footer update (PRE-WORK PLAN)
+
+**Production baseline:** `main` commit `1ff7e0709a617d2ff3964ce51450d471b2a73c5d`, Vercel Production deployment `dpl_3oKgpFMVxuFGmNkafcB7rHtFCF7B` (`READY`), application version `0.55.0-beta.1`, deployed footer build `1ff7e07`.
+
+### Objective
+Publish a user-facing summary of the recently deployed Cycle 2/3 improvements through the existing global footer and `/updates` release-history page, in addition to the engineering details in GitHub documentation. Use the existing beta-feature versioning convention for the next production release.
+
+### Planned scope and target files
+1. `package.json` and `package-lock.json` — advance the feature release version consistently to `0.56.0-beta.1`.
+2. `src/data/releases.json` — add the public release entry for the December 16 production improvements, including a concise footer summary and runtime-derived deployment build identifier.
+3. `src/components/SiteFooter.tsx` and `src/app/site-footer.css` — show a compact, accessible latest-update teaser in the global footer and link it to `/updates`; retain the legal links and version/build identification.
+4. `tests/footer-version.test.cjs` — replace the old no-teaser expectation with assertions for latest-update visibility, accessible navigation, release manifest/version consistency and responsive footer styling.
+5. `ROADMAP.md` — reconcile the production baseline and PR #293–#301 status with the merged/deployed Cycle 3 release; record the latest partial performance sample without overstating it.
+6. `docs/DEV_LOG.md` — preserve this pre-work plan and append exact post-work changes, validation evidence, infrastructure boundaries and next-agent handoff.
+
+### Implementation checklist
+- [ ] Confirm Cycle 3 PR #301 and its deployed production build; do not describe draft/stacked PRs as still open implementation work.
+- [ ] Add a public-facing release entry for post-submission grade correction/Registrar resubmission, review-gated grade finalization, teacher-controlled notices, analytics reconciliation, scheduled-material visibility and submission/badge reliability.
+- [ ] Surface a short latest-update summary directly in the global footer with a clear link to the full release history.
+- [ ] Keep detailed technical rationale in GitHub documentation; do not expose internal PR implementation logs or sensitive identifiers in the public release page.
+- [ ] Keep package, lockfile and release-manifest versions aligned.
+- [ ] Run focused release/footer tests, TypeScript, lint and the full production build where a Node 24 environment is available; use repository CI as additional evidence.
+- [ ] Stop before merge or production deployment and request explicit owner approval.
+
+### Infrastructure and release boundary
+- Work only on this non-main branch. The repository's main-only Vercel deployment policy must remain unchanged; no Preview deployment is wanted.
+- No Neon connection/query/write, branch creation/deletion, migration, seed or extension installation.
+- No Google Drive ACL, Google OAuth scope, email, R2 or other provider mutation.
+- No production merge or deployment before explicit owner approval.
+
 ## 2026-12-16 — Roster-delete Chat membership rollback compensation and final cumulative validation
 
 - The class-lock roster-delete fix removes the tracked Google Chat membership while holding the tenant-owned Subject lock, then deletes/audits the enrollment and reconciles Drive permissions after commit.

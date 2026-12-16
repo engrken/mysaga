@@ -1,5 +1,21 @@
 [
   {
+    "version": "0.56.0-beta.1",
+    "date": "2026-12-16",
+    "kind": "feature",
+    "footerSummary": "Teachers can now correct submitted grades and request Registrar resubmission, with stronger LMS review, analytics and notification safeguards.",
+    "changes": [
+      "Teachers can correct grades after Registrar submission. SAGA asks for confirmation, preserves the correction history, and returns the record to pending Registrar confirmation until the amended sheet is resubmitted.",
+      "Submitted class records are protected from ordinary edits; controlled correction and verification flows use class-row locking and revision checks to prevent stale Registrar approvals.",
+      "Grade finalization now waits for outstanding assignment and quiz reviews. Teacher review badges include assignment and quiz work and refresh after grading.",
+      "Teachers can choose whether eligible students are notified automatically after Registrar verification or receive notices later through manual recipient selection.",
+      "Class and quiz analytics now handle legacy non-numeric grade remarks, pending manual grading, and the shared attendance-risk threshold consistently.",
+      "Scheduled class materials do not expose attachment details before their opening time, and assignment submissions are checked against the latest class and activity state before saving.",
+      "Reduced unnecessary activity-badge authorization and refresh work while preserving immediate updates after relevant learning activity."
+    ],
+    "deploymentBuildId": null
+  },
+  {
     "version": "0.55.0-beta.1",
     "date": "2026-12-15",
     "kind": "feature",

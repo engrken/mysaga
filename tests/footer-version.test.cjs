@@ -38,6 +38,9 @@ test("global footer uses committed version and deployment build, including priva
   assert.match(footer, /VERCEL_GIT_COMMIT_SHA/);
   assert.match(footer, /href="\/privacy"/);
   assert.match(footer, /href="\/updates"/);
+  assert.match(footer, /What&apos;s New/);
+  assert.match(footer, /Latest SAGA update/);
+  assert.match(footer, /latestUpdate/);
   assert.match(footer, /All rights reserved/);
   assert.match(footer, /href="\/terms"/);
   assert.match(footer, /saga-site-footer-links/);
@@ -50,11 +53,18 @@ test("global footer uses committed version and deployment build, including priva
   assert.doesNotMatch(read("src/components/LandingPage.tsx"), /<footer className="saga-footer">/);
 });
 
-test("global footer omits the latest-release teaser for all future releases", () => {
+test("global footer surfaces a concise latest-update teaser and links to the full release history", () => {
   const footer = read("src/components/SiteFooter.tsx");
-  assert.doesNotMatch(footer, /import releases from/);
-  assert.doesNotMatch(footer, /latestRelease|latestChange|Latest update|saga-site-footer-update/);
-  assert.ok(footer.includes('href="/updates"'), "The compact version link still opens release history.");
+  const css = read("src/app/site-footer.css");
+  assert.match(footer, /import releases from "@\/data\/releases\.json"/);
+  assert.match(footer, /const latestRelease = releases\[0\]/);
+  assert.match(footer, /"footerSummary" in latestRelease/);
+  assert.match(footer, /latestRelease\.footerSummary/);
+  assert.match(footer, /className="saga-site-footer-latest"/);
+  assert.match(footer, /aria-label=\{\`Latest SAGA update:/);
+  assert.match(css, /\.saga-site-footer-latest-text/);
+  assert.match(css, /-webkit-line-clamp: 2/);
+  assert.ok(footer.includes('href="/updates"'), "The latest update opens the complete public release history.");
 });
 
 test("public release history follows the shared version manifest", () => {
@@ -72,6 +82,11 @@ test("public release page shows executive notes and build IDs without PR impleme
   assert.match(page, /Deployment build/);
   assert.ok(releases.every(entry => Object.hasOwn(entry, "deploymentBuildId")));
   assert.equal(releases[0].version, JSON.parse(read("package.json")).version);
+  assert.equal(releases[0].date, "2026-12-16");
+  assert.equal(releases[0].footerSummary, "Teachers can now correct submitted grades and request Registrar resubmission, with stronger LMS review, analytics and notification safeguards.");
+  assert.ok(releases[0].changes.some(change => change.includes("Registrar submission")));
+  assert.ok(releases[0].changes.some(change => change.includes("assignment and quiz reviews")));
+  assert.equal(releases[0].deploymentBuildId, null, "The current deployment build is supplied by Vercel at runtime.");
 });
 
 
@@ -106,6 +121,8 @@ test("privacy-notice styles support mobile layouts, focus visibility and reduced
   const css = read("src/app/site-footer.css");
   assert.match(css, /@media \(max-width: 760px\)/);
   assert.match(css, /@media \(max-width: 560px\)/);
+  assert.match(css, /saga-site-footer-latest/);
+  assert.match(css, /-webkit-line-clamp: 2/);
   assert.match(css, /:focus-visible/);
   assert.match(css, /prefers-reduced-motion/);
   assert.match(css, /max-height: min\(72dvh, 560px\)/);
