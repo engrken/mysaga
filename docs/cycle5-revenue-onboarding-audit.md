@@ -4,7 +4,7 @@
 **Tracking:** [Issue #310 — Cycle 5 Phase A audit](https://github.com/engrken/mysaga/issues/310)  
 **Production baseline reviewed:** `main` / PR #306 at `cc70b385c534ad9322b1887534f0fd543566a0eb`  
 **Audit method:** Read-only repository source, schema, migration and test inspection.  
-**Status:** Consolidated PR #312 merged to `main`; SAGA v0.57.0-beta.1 is deployed to Production at commit `8f9a1d36fca5e92406067434774d205b900b4ddb`. The guarded migration is applied and verified on Neon Production `main`; both amount columns are `NUMERIC(12,2)`. The controlled re-enable deployment `dpl_EphpLgyW2g2uqEETHe2NhCjaQS1S` is `READY` from main commit `c78a4e7d20dce514b467d4098fb5a10bbe8a6f5e`, and Production `TENANT_BILLING_MAINTENANCE` is verified `false`. Cycle 5 Phase C onboarding materials are being prepared for release candidate v0.58.0-beta.1 on branch `docs/tenant-manager-onboarding-manual-20261216`.
+**Status:** PR #312 completed the fixed-precision billing cutover. PR #313 merged to `main` as `4b8611a337ebd9ce8d3e588fa637a1cd6d2e56b4`; SAGA v0.58.0-beta.1 is deployed to Production at Vercel deployment `dpl_2GGoiauayfL6aJoyuxa7r5g6aSMr` (`READY`). The guarded Neon Production migration remains verified; both amount columns are `NUMERIC(12,2)`, and `TENANT_BILLING_MAINTENANCE=false`. Cycle 5 Phase C is complete: the role-gated Tenant Manager Manual is live and the internal onboarding runbook is committed. The live tenant-manager invoice/payment smoke test remains operational acceptance.
 
 ## 1. Executive findings
 
@@ -187,7 +187,7 @@ This checklist reflects the existing workflow and highlights what support/operat
 | 2 | Bounded read-only Production data audit | Completed 16 December 2026; both billing tables were empty |
 | 3 | Owner approval of precision and migration design | Approved 16 December 2026; ₱10,000,000.00 PHP limit and reference policy fixed |
 | 4 | Implement Decimal API/storage and regression coverage | Completed in PR #312; five CI workflows passed and the first Production release is READY |
-| 5 | Complete school onboarding/support materials | Tenant Manager Manual and internal onboarding runbook prepared in `docs/tenant-manager-onboarding-manual-20261216`; PR/CI/deployment still pending |
+| 5 | Complete school onboarding/support materials | Completed in PR #313; Tenant Manager Manual and internal onboarding runbook are live in Production v0.58.0-beta.1 |
 | 6 | Reassess hosted checkout only after operational billing controls mature | Separate provider, fee, webhook, reconciliation and owner approval |
 
 ## 9. Explicit non-actions and release boundary
@@ -197,7 +197,7 @@ This checklist reflects the existing workflow and highlights what support/operat
 - Production `TENANT_BILLING_MAINTENANCE=false` is verified after the second Production deployment reached `READY`; the manual billing workflow is re-enabled.
 - No payment-provider integration, checkout, auto-charge, payment collection, refund execution, price change or plan-cap change.
 - No direct invoice foreign key or partial-payment/installment behavior was added.
-- SAGA v0.57.0-beta.1 is live after the controlled re-enable deployment. Candidate v0.58.0-beta.1 prepares the tenant-manager support manual. No Vercel Preview deployment was created; the repository remains main-only for Vercel Git deployments.
+- SAGA v0.58.0-beta.1 is live after PR #313 (`4b8611a`); the Tenant Manager Manual and runbook are deployed. No Vercel Preview deployment was created; the repository remains main-only for Vercel Git deployments.
 - Teacher/student live-account acceptance remains the separate post-roadmap gate.
 
-**Handoff:** PR #312 is merged. The Autodesk preview foundation is removed, the Decimal application is deployed, and the guarded Production migration is applied and verified. The controlled re-enable deployment is `READY` and the Production maintenance variable is `false`. Do not re-run the migration. The next Cycle 5 task is to complete CI/review and release the tenant-manager onboarding materials; afterward, carry out the separately scheduled live billing smoke test.
+**Handoff:** PR #312 and PR #313 are merged. The Autodesk preview foundation is removed, the Decimal application is deployed, the guarded Production migration is applied and verified, and the tenant-manager manual/runbook are live in v0.58.0-beta.1. The Production maintenance variable is `false`. Do not re-run the migration. The remaining live billing smoke test is still a bounded manual operational acceptance task; the next Cycle 5 business step is to validate the school onboarding/training service offer with pilot-school feedback before setting prices or introducing checkout.
