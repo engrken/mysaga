@@ -336,7 +336,9 @@ test("supported PDF and Word attachments retain their in-SAGA preview paths", ()
 
   // PDF preview prefers a Drive embed or SAGA's authorized inline route,
   // while retaining a browser-tab fallback for mobile/blocked embeds.
-  assert.match(viewer, /const pdfSource = isPdf \? \(drivePreview \|\| internalPreviewUrl \|\| safeUrl\) : ""/);
+  assert.match(viewer, /function isGoogleDriveHost\(value: string\)/);
+  assert.match(viewer, /const isDriveHostLink = !internalPreviewUrl && isGoogleDriveHost\(file.url\)/);
+  assert.match(viewer, /const pdfSource = isPdf \? \(drivePreview \|\| internalPreviewUrl \|\| \(isDriveHostLink \? "" : safeUrl\)\) : ""/);
   assert.match(viewer, /expanded && isPdf && <>[\s\S]*?src=\{pdfSource\}/);
   assert.match(viewer, /Open PDF in browser tab/);
   assert.match(viewer, /target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer"/);
