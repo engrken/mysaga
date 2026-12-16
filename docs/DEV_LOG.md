@@ -15,6 +15,7 @@
 
 ### Files updated
 - `ROADMAP.md`: added the owner-directed sequencing rule, moved live account acceptance out of intermediate-cycle exit criteria, clarified Cycle 1 legacy ACL security gate, and allowed Cycle 4 technical prototype work to proceed on automated evidence while keeping activation/credentials separately gated.
+- Final consistency pass: Cycle 0's live smoke checklist and Cycle 1's two-student grant-only pilot are explicitly recorded as post-roadmap tasks; Cycle 1 continues now using fixture-backed positive/negative authorization tests.
 - This entry records a documentation/sequence decision only; no application source, tests, dependencies, schema, migration, database, provider permissions or deployment were changed.
 
 ### Handoff
