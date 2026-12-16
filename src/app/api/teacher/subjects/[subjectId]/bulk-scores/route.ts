@@ -25,7 +25,7 @@ export async function POST(request: Request, context: Context) {
     select: { id: true, gradeStatus: true, enrollments: { select: { id: true } }, assessments: { select: { id: true, maxScore: true, title: true, activity: { select: { id: true } } } } }
   });
   if (!subject) return NextResponse.json({ error: "Class not found." }, { status: 404 });
-  if (subject.gradeStatus === "VERIFIED") return NextResponse.json({ error: "Recall this grade record before changing scores." }, { status: 409 });
+  if (subject.gradeStatus !== "DRAFT") return NextResponse.json({ error: "Recall this submitted grade record to Draft before changing scores." }, { status: 409 });
   const parsed = batchSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "The score batch is invalid or exceeds the 5,000-cell limit." }, { status: 400 });
   const enrollmentIds = new Set(subject.enrollments.map(item => item.id));
@@ -43,7 +43,15 @@ export async function POST(request: Request, context: Context) {
     if (entry.remark && entry.points !== null) return NextResponse.json({ error: "Each imported cell must contain either a score or a status, not both." }, { status: 400 });
   }
   try {
-    await prisma.$transaction(async tx => {
+    const saved = await prisma.$transaction(async tx => {
+      // Serialize the score batch with Submit grades and Registrar verification.
+      await tx.$queryRaw`SELECT id FROM "Subject" WHERE id = ${subjectId} AND "teacherId" = ${teacher.id} AND "schoolId" = ${teacher.schoolId} FOR UPDATE`;
+      const currentSubject = await tx.subject.findFirst({
+        where: { id: subjectId, teacherId: teacher.id, schoolId: teacher.schoolId },
+        select: { gradeStatus: true }
+      });
+      if (!currentSubject || currentSubject.gradeStatus !== "DRAFT") return false;
+
       // A single SQL upsert per chunk avoids the 5-second interactive transaction
       // timeout caused by issuing one Prisma upsert per imported cell.
       for (let offset = 0; offset < parsed.data.scores.length; offset += 500) {
@@ -68,7 +76,9 @@ export async function POST(request: Request, context: Context) {
       } else {
         await tx.auditEvent.create({ data: { actorId: teacher.id, action: `bulk imported ${parsed.data.scores.length} score cell(s)`, entity: "subject", entityId: subjectId } });
       }
+      return true;
     }, { timeout: 20000 });
+    if (!saved) return NextResponse.json({ error: "The class grade record was submitted while this score batch was being saved. Recall it to Draft before editing scores." }, { status: 409 });
   } catch (error) {
     console.error("Bulk score import failed", error);
     return NextResponse.json({ error: "The score batch could not be saved. No changes were kept; retry the import, or split a very large file into smaller batches." }, { status: 500 });

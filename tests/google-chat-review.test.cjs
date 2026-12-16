@@ -61,7 +61,7 @@ test("chat.memberships adds verified class members and removes tracked members",
   assert.ok(route.includes("GOOGLE_CHAT_SCOPE.memberships"));
   assert.ok(library.includes("${spaceName}/members"));
   assert.ok(library.includes('method: "DELETE"'));
-  assert.ok(roster.includes("removeGoogleChatEnrollment(enrollment.id, teacher.schoolId)"));
+  assert.ok(roster.includes("removeGoogleChatEnrollment(currentEnrollment.id, teacher.schoolId)"));
 });
 
 test("SAGA class announcements stay separate from Google Chat message creation", () => {

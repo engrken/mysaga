@@ -113,7 +113,7 @@ export async function POST(request: Request, context: Context) {
     }
   });
   if (!subject) return NextResponse.json({ error: "Class not found." }, { status: 404 });
-  if (subject.gradeStatus === "VERIFIED") return NextResponse.json({ error: "Recall verified grades before recording attendance." }, { status: 409 });
+  if (subject.gradeStatus !== "DRAFT") return NextResponse.json({ error: "Recall this submitted grade record to Draft before recording attendance." }, { status: 409 });
 
   const category = subject.categories.find(item => item.id === categoryId);
   if (!category || !category.name.toLocaleLowerCase().includes("attendance") || subject.categories.some(item => item.parentId === categoryId)) {
@@ -133,21 +133,29 @@ export async function POST(request: Request, context: Context) {
     return NextResponse.json({ error: "This category uses individual item weights. Configure the attendance category before adding a meeting." }, { status: 400 });
   }
 
-  const assessment = await prisma.$transaction(async tx => {
-    const created = await tx.assessment.create({
+  const created = await prisma.$transaction(async tx => {
+    await tx.$queryRaw`SELECT id FROM "Subject" WHERE id = ${subjectId} AND "teacherId" = ${teacher.id} AND "schoolId" = ${teacher.schoolId} FOR UPDATE`;
+    const currentSubject = await tx.subject.findFirst({
+      where: { id: subjectId, teacherId: teacher.id, schoolId: teacher.schoolId },
+      select: { gradeStatus: true }
+    });
+    if (!currentSubject || currentSubject.gradeStatus !== "DRAFT") return null;
+
+    const assessment = await tx.assessment.create({
       data: { subjectId, categoryId, title: `Attendance · ${date}`, maxScore: 1, weight: null, dueDate: meetingDate, scheduleOverrideReason: reason, attendanceType, sortOrder: Math.max(-1, ...subject.assessments.filter(item => item.categoryId === categoryId).map(item => item.sortOrder)) + 1 }
     });
     if (subject.enrollments.length) {
       await tx.score.createMany({
         data: subject.enrollments.map(enrollment => ({
-          enrollmentId: enrollment.id, assessmentId: created.id, points: null, remark: "PRESENT"
+          enrollmentId: enrollment.id, assessmentId: assessment.id, points: null, remark: "PRESENT"
         }))
       });
     }
-    await tx.auditEvent.create({ data: { actorId: teacher.id, action: "created attendance day", entity: "assessment", entityId: created.id } });
-    return created;
+    await tx.auditEvent.create({ data: { actorId: teacher.id, action: "created attendance day", entity: "assessment", entityId: assessment.id } });
+    return assessment;
   });
-  return NextResponse.json({ assessment }, { status: 201 });
+  if (!created) return NextResponse.json({ error: "The class grade record was submitted before the attendance day could be created. Recall it to Draft before editing attendance." }, { status: 409 });
+  return NextResponse.json({ assessment: created }, { status: 201 });
 }
 
 /**
@@ -176,14 +184,21 @@ export async function PUT(request: Request, context: Context) {
     }
   });
   if (!subject) return NextResponse.json({ error: "Class not found." }, { status: 404 });
-  if (subject.gradeStatus === "VERIFIED") return NextResponse.json({ error: "Recall verified grades before editing attendance." }, { status: 409 });
+  if (subject.gradeStatus !== "DRAFT") return NextResponse.json({ error: "Recall this submitted grade record to Draft before editing attendance." }, { status: 409 });
   if (subject.enrollments.length !== enrollmentIds.length || subject.assessments.length !== assessmentIds.length) {
     return NextResponse.json({ error: "One or more attendance cells do not belong to this class." }, { status: 400 });
   }
 
   // Use one parameterized SQL upsert for the batch. One Prisma upsert per
   // student would serialize many Neon queries and can hit transaction timeouts.
-  await prisma.$transaction(async tx => {
+  const saved = await prisma.$transaction(async tx => {
+    await tx.$queryRaw`SELECT id FROM "Subject" WHERE id = ${subjectId} AND "teacherId" = ${teacher.id} AND "schoolId" = ${teacher.schoolId} FOR UPDATE`;
+    const currentSubject = await tx.subject.findFirst({
+      where: { id: subjectId, teacherId: teacher.id, schoolId: teacher.schoolId },
+      select: { gradeStatus: true }
+    });
+    if (!currentSubject || currentSubject.gradeStatus !== "DRAFT") return false;
+
     const values = changes.map(change => Prisma.sql`(${randomUUID()}, ${change.enrollmentId}, ${change.assessmentId}, NULL, ${change.remark}, CURRENT_TIMESTAMP)`);
     await tx.$executeRaw(Prisma.sql`
       INSERT INTO "Score" ("id", "enrollmentId", "assessmentId", "points", "remark", "updatedAt")
@@ -201,6 +216,8 @@ export async function PUT(request: Request, context: Context) {
         entityId: `${change.enrollmentId}:${change.assessmentId}`
       }))
     });
+    return true;
   });
+  if (!saved) return NextResponse.json({ error: "The class grade record was submitted before attendance changes could be saved. Recall it to Draft before editing attendance." }, { status: 409 });
   return NextResponse.json({ ok: true, saved: changes.length });
 }
