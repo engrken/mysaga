@@ -579,28 +579,50 @@ export async function PATCH(request: Request, context: Context) {
   if ("deleteEnrollmentId" in input) {
     if (subject.gradeStatus !== "DRAFT") return NextResponse.json({ error: "Remove students from a class only while its grade record is in draft. Recall submitted or verified grades through the approved correction process first." }, { status: 409 });
     const enrollmentId = z.string().safeParse(input.deleteEnrollmentId); if (!enrollmentId.success) return NextResponse.json({ error: "Choose a student roster record to remove." }, { status: 400 });
-    const enrollment = subject.enrollments.find(item => item.id === enrollmentId.data);
-    if (!enrollment) return NextResponse.json({ error: "Student roster record not found." }, { status: 404 });
-    const chatRemoval = await removeGoogleChatEnrollment(enrollment.id, teacher.schoolId);
-    if (!chatRemoval.ok) return NextResponse.json({ error: "Could not remove this student from the linked Google Chat Space. Reconnect Google Chat and retry." }, { status: 502 });
+    if (!subject.enrollments.some(item => item.id === enrollmentId.data)) return NextResponse.json({ error: "Student roster record not found." }, { status: 404 });
+
+    // Google Chat membership is cascade-linked to Enrollment, so remove it
+    // while the enrollment exists. Hold the class-row lock first so Submit
+    // cannot win between the live Draft check and this external side effect.
+    const deleted = await prisma.$transaction(async tx => {
+      if (!await lockDraftSubject(tx, subjectId, teacher.id, teacher.schoolId)) {
+        return { ok: false as const, reason: "state" as const };
+      }
+      const currentEnrollment = await tx.enrollment.findFirst({
+        where: { id: enrollmentId.data, subjectId },
+        select: { id: true, studentUserId: true }
+      });
+      if (!currentEnrollment) return { ok: false as const, reason: "enrollment" as const };
+
+      // This is one bounded Chat membership removal. Keep it inside the
+      // serialization window; otherwise a concurrent grade submission could
+      // leave the roster intact after its external class membership was removed.
+      const chatRemoval = await removeGoogleChatEnrollment(currentEnrollment.id, teacher.schoolId);
+      if (!chatRemoval.ok) return { ok: false as const, reason: "chat" as const };
+
+      const result = await tx.enrollment.deleteMany({ where: { id: currentEnrollment.id, subjectId } });
+      if (!result.count) return { ok: false as const, reason: "enrollment" as const };
+      await tx.auditEvent.create({ data: { actorId: teacher.id, action: "removed student and scores from class roster", entity: "enrollment", entityId: currentEnrollment.id } });
+      return { ok: true as const, studentUserId: currentEnrollment.studentUserId };
+    });
+    if (!deleted.ok) {
+      if (deleted.reason === "chat") return NextResponse.json({ error: "Could not remove this student from the linked Google Chat Space. Reconnect Google Chat and retry." }, { status: 502 });
+      if (deleted.reason === "enrollment") return NextResponse.json({ error: "Student roster record not found. Refresh the class roster and try again." }, { status: 404 });
+      return NextResponse.json({ error: "The class was submitted before this roster change could finish. Refresh and recall the class to Draft before retrying." }, { status: 409 });
+    }
+
+    // Drive reconciliation is intentionally after the class/enrollment commit.
+    // A rejected Draft-state check must never revoke a student's file access.
     let driveAccessCleanupPending = false;
-    if (enrollment.studentUserId) {
+    if (deleted.studentUserId) {
       try {
-        const cleanup = await reconcileGoogleDrivePermissionEntitlements({ schoolId: teacher.schoolId, subjectId, recipientUserId: enrollment.studentUserId, purpose: "CLASS_MATERIAL" });
+        const cleanup = await reconcileGoogleDrivePermissionEntitlements({ schoolId: teacher.schoolId, subjectId, recipientUserId: deleted.studentUserId, purpose: "CLASS_MATERIAL" });
         driveAccessCleanupPending = cleanup.pending > 0;
       } catch (cause) {
         console.error("Withdrawn student Drive permission cleanup deferred:", cause);
         driveAccessCleanupPending = true;
       }
     }
-    const deleted = await prisma.$transaction(async tx => {
-      if (!await lockDraftSubject(tx, subjectId, teacher.id, teacher.schoolId)) return false;
-      const result = await tx.enrollment.deleteMany({ where: { id: enrollment.id, subjectId } });
-      if (!result.count) return false;
-      await tx.auditEvent.create({ data: { actorId: teacher.id, action: "removed student and scores from class roster", entity: "enrollment", entityId: enrollment.id } });
-      return true;
-    });
-    if (!deleted) return NextResponse.json({ error: "The class was submitted before this roster change could finish. Refresh and recall the class to Draft before retrying." }, { status: 409 });
     return NextResponse.json({ ok: true, driveAccessCleanupPending });
   }
   if ("copyGradingFromSubjectId" in input) {
