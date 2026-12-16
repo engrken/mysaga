@@ -64,7 +64,7 @@ The codebase already contains a substantial academic portal. The roadmap should 
 | #296 — Teacher-controlled grade-verification email switch | Open draft; all five GitHub Actions passed on implementation/documentation head | Exposes an accessible On/Off switch for automatic student notices after Registrar verification; Off preserves manual recipient selection. |
 | #297 — Quiz analytics manual-grading reconciliation | Open draft; all five GitHub Actions passed on implementation/test head | Excludes pending manual-review subtotals from discrimination correlation while retaining their submitted objective responses in facility metrics. |
 | #298 — Class analytics and attendance reconciliation | Open draft; all five GitHub Actions passed on implementation/test head | Normalizes legacy grade remarks and reconciles grade distributions/roster counts; aligns the 20% attendance high-risk boundary across tabs. |
-| #299 — Teacher review badge coverage and refresh | Open draft; all five GitHub Actions passed on implementation/test head | Aligns teacher review badge sources with grade-finalization blockers, dispatches refresh after quiz grading and polls visible portals every 60 seconds. |
+| #299 — Teacher review badge coverage and refresh | Open draft; request-budget/refresh safeguards restored after review; cumulative revalidation pending | Aligns teacher review badge sources with grade-finalization blockers and visible-only teacher polling while preserving PR #291's single-session API and refresh cooldown. |
 | #267 — Tiptap dependency alignment | Closed without merging | Do not treat as an open release blocker. Recheck current package/lockfile alignment only if dependency drift or a reproducible issue is observed. |
 | #224 — Live Quiz engine | Open draft; unmerged | Keep disabled and out of the routine release path. Apply the explicit production-readiness gate in Cycle 6. |
 | #160 — Cognix database health reporting | Open draft; unmerged | Keep parked; it is opt-in and does not replace SAGA-native operational monitoring. |
@@ -331,6 +331,12 @@ The production inspection was limited to aggregate row counts, table/index defin
 - All five GitHub Actions passed on implementation/test head `9e90ae30aee9c4fa69bc3518eb9bf084f3b98e4b`: [Google Chat integration validation](https://github.com/engrken/mysaga/actions/runs/49680789243), [SAGA class messenger validation](https://github.com/engrken/mysaga/actions/runs/49680789226), [Learning Workspace regression](https://github.com/engrken/mysaga/actions/runs/49680789222), [Dependency security](https://github.com/engrken/mysaga/actions/runs/49680789252), and [Secret scan](https://github.com/engrken/mysaga/actions/runs/49680789225). These checks predate the production-base reconciliation.
 - Student badge categories, schema, grade calculation, quiz scoring, roster, stored submissions, Drive ACL/OAuth, email and external providers are unchanged. No Neon, Vercel or Production operation is included.
 - PR #299 remains stacked after #298, #297, #296, #295, #294 and #293. Re-run final-head application validation after reconciliation before any merge decision.
+
+**Risk-review follow-up — preserve production activity-badge request budget (16 December 2026)**
+
+- The PR #299 source originally reverted parts of merged PR #291 because its Portal/API edits came from a pre-#291 snapshot. The correction restores one getSession() call per badge request, redacted timing telemetry, a 15-second ambient refresh cooldown, queued forced refresh after in-flight event changes, and no tab-triggered refetches.
+- The three-source teacher badge remains intact (assignment, legacy quiz, and LMS quiz manual-review work), with immediate event-driven refresh and visible-only 60-second teacher polling.
+- Added regression assertions for authentication call count, telemetry redaction, cooldown, in-flight coalescing and the absence of tab dependency. The previous five-workflow result predates this correction; cumulative CI must be rerun before merge consideration.
 
 **Exit criteria**
 - Acceptance tests pass with teacher and student test accounts in separate school tenants.

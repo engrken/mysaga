@@ -1,3 +1,10 @@
+## 2026-12-16 — Risk-review follow-up: restore PR #291 badge protections in PR #299
+
+- PR #299's incremental API/Portal changes had been based on a pre-PR-291 source snapshot, unintentionally reverting the single-session badge authentication, redacted request timing, 15-second ambient refresh cooldown, explicit-event in-flight follow-up and no-tab-trigger refresh behavior.
+- Restored the production protections while keeping the new teacher review counts for assignments, legacy quizzes and LMS manual grading, plus immediate event-driven badge refresh and visible-only 60-second teacher polling.
+- Added regressions for getSession call count, telemetry redaction, cooldown/coalescing and the absence of a tab dependency. Earlier all-green workflow runs are historical for the pre-correction head; rerun cumulative CI on the corrected downstream #301 stack before merge review.
+- No production, Neon, OAuth, Drive ACL, email or external provider changes were made.
+
 ## 2026-12-16 — Cycle 3 Phase 1h: Teacher review badge coverage and refresh (RECONCILED; REVIEW)
 
 **PR:** #299 — teacher review badge coverage and refresh (draft; stacked after PR #298).  
