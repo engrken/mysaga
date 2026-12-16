@@ -58,7 +58,8 @@ test("global footer surfaces a concise latest-update teaser and links to the ful
   const css = read("src/app/site-footer.css");
   assert.match(footer, /import releases from "@\/data\/releases\.json"/);
   assert.match(footer, /const latestRelease = releases\[0\]/);
-  assert.match(footer, /latestRelease\?\.footerSummary/);
+  assert.match(footer, /"footerSummary" in latestRelease/);
+  assert.match(footer, /latestRelease\.footerSummary/);
   assert.match(footer, /className="saga-site-footer-latest"/);
   assert.match(footer, /aria-label=\{\`Latest SAGA update:/);
   assert.match(css, /\.saga-site-footer-latest-text/);
