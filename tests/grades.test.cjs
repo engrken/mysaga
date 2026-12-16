@@ -664,3 +664,49 @@ test("teacher Class Analytics uses the shared grade summary and attendance risk 
   assert.match(portal, /20% or more absent days/);
   assert.doesNotMatch(portal, /!\["INC", "NP", "DROPPED"\]\.includes\(enrollment\.remarks/);
 });
+
+test("submitted grade corrections require confirmation and return the class to Registrar review", () => {
+  const route = fs.readFileSync(
+    path.join(__dirname, "../src/app/api/teacher/subjects/[subjectId]/route.ts"),
+    "utf8"
+  );
+  assert.match(route, /confirmRegistrarResubmission: z\.literal\(true\)/);
+
+  const start = route.indexOf('if ("gradeChange" in input)');
+  const end = route.indexOf('if ("recallGrades" in input)', start);
+  assert.ok(start >= 0 && end > start);
+  const handler = route.slice(start, end);
+
+  assert.match(handler, /subject\.gradeStatus !== "SUBMITTED" && subject\.gradeStatus !== "VERIFIED"/);
+  const lock = handler.indexOf('FOR UPDATE');
+  const latestStatus = handler.indexOf("tx.subject.findFirst");
+  const enrollmentWrite = handler.indexOf("tx.enrollment.updateMany");
+  const subjectWrite = handler.indexOf("tx.subject.update(");
+  const historyWrite = handler.indexOf("tx.gradeChangeHistory.create");
+  const auditWrite = handler.indexOf("tx.auditEvent.create");
+
+  assert.ok(lock >= 0);
+  for (const position of [latestStatus, enrollmentWrite, subjectWrite, historyWrite, auditWrite]) {
+    assert.ok(position > lock);
+  }
+  assert.ok(latestStatus < enrollmentWrite);
+  assert.ok(enrollmentWrite < subjectWrite && subjectWrite < historyWrite && historyWrite < auditWrite);
+  assert.match(handler, /data: \{ gradeStatus: "SUBMITTED", submittedAt: now, verifiedAt: null \}/);
+  assert.match(handler, /registrarResubmissionRequired: true/);
+  assert.match(handler, /returned the class record to Registrar review/);
+});
+
+test("teacher grade correction prompts for Registrar resubmission before saving", () => {
+  const portal = fs.readFileSync(path.join(__dirname, "../src/components/Portal.tsx"), "utf8");
+  const start = portal.indexOf("async function saveGradeChange(");
+  const end = portal.indexOf("async function submitGrades()", start);
+  assert.ok(start >= 0 && end > start);
+  const handler = portal.slice(start, end);
+
+  assert.match(handler, /window\.confirm\(confirmMessage\)/);
+  assert.match(handler, /confirmRegistrarResubmission: true/);
+  assert.match(handler, /await loadDetail\(\);[\s\S]*await loadSubjects\(\)/);
+  assert.match(handler, /corrected grade sheet through the school's official records/);
+  assert.match(portal, /\(detail\.gradeStatus === "SUBMITTED" \|\| detail\.gradeStatus === "VERIFIED"\) && !suppressNumericGrade/);
+  assert.match(portal, /Save correction and request resubmission/);
+});
