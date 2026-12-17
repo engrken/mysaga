@@ -106,8 +106,10 @@ test("login privacy notice is version-aware, accessible, and school-aware", () =
   assert.doesNotMatch(component, /setOpen\(/);
   assert.match(component, /SAGA_PRIVACY_NOTICE_VERSION/);
   assert.match(component, /const privacyHref = schoolId/);
-  assert.match(component, /anyone who obtains the sharing link/);
-  assert.match(component, /Google AdSense/);
+  assert.match(component, /Access to an external/);
+  assert.doesNotMatch(component, /anyone who obtains the sharing link/);
+  assert.match(component, /does not currently load advertising scripts or display advertisements/);
+  assert.doesNotMatch(component, /Google AdSense/);
   assert.match(component, /Republic Act No\. 10173/);
   assert.match(component, /not blanket consent/);
   assert.match(component, /SAGA Portal processes account details and school records/);
@@ -115,7 +117,7 @@ test("login privacy notice is version-aware, accessible, and school-aware", () =
   assert.match(component, /Read the full Privacy Notice/);
   assert.match(fullNotice, /SAGA_PRIVACY_NOTICE_VERSION/);
   assert.match(fullNotice, /SAGA_PRIVACY_NOTICE_EFFECTIVE_DATE/);
-  assert.match(version, /SAGA_PRIVACY_NOTICE_VERSION = "2\.15"/);
+  assert.match(version, /SAGA_PRIVACY_NOTICE_VERSION = "2\.16"/);
 });
 
 test("privacy-notice styles support mobile layouts, focus visibility and reduced motion", () => {
