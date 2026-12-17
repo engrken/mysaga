@@ -2224,3 +2224,33 @@ PR #321 remains **open and draft**. All CI gates are green, but this milestone h
 PR #320 remains a separate open draft that also edits `docs/DEV_LOG.md` and `ROADMAP.md`. Reconcile both development-log additions before either documentation branch is merged; neither draft has been merged or overwritten.
 
 The five R2 private read/download routes and their raw provider-log cleanup remain the next separate follow-up milestone.
+
+---
+
+## 2026-12-17 — Vercel Production deployment gate
+
+**Tracking branch:** `chore/manual-production-deploy-gate-20261217`  
+**Base:** `main` at `5b9524055087e9e1849d16e86eb94fb7c1013925` (PR #320 documentation merge).  
+**Change:** Set `git.deploymentEnabled.main` to `false` in `vercel.json`; retain the existing `"**": false` and `"qa-preview": false` rules.  
+**Purpose:** A Git merge or push to `main` must no longer trigger an automatic Vercel Production build. Production releases will be created deliberately from a validated, exact `main` commit only after explicit release approval.
+
+### Reason and production state
+
+- PR #320 was documentation-only, but its merge to `main` triggered an automatic Vercel Production deployment. The unplanned deployment was rolled back.
+- At the time of this entry, both `my.sagaportal.online` and `sagaportal.online` are confirmed to point to the previously approved Production deployment `dpl_Gu1rqbXRV7aMFp5eQQioPo3B9RW8` (commit `0ff8d1aff230956e01789afa200aaf56c086d65f`, version `0.60.0-beta.1`).
+- The unplanned deployment `dpl_EozFAtnSJPXbNCkSchzw18ouRUxJ` remains in deployment history but is not assigned to either production domain.
+- The change does not alter application source, runtime behavior, cron configuration, environment variables, domains, aliases, deployment protection, package metadata, footer version, or database state.
+
+### Validation and release boundary
+
+- Keep the no-preview policy intact: only explicitly named branches could deploy, and this change continues to disable them all.
+- Merge this configuration change only after its PR checks pass. The new `main: false` rule is intended to prevent that merge from creating another Git-triggered Production deployment.
+- After the gate is merged, PR #321 can be merged and PR #322 can be rebased/validated without an automatic Production deployment. Do not manually create a deployment as part of those merges.
+- When both telemetry changes are merged and verified, stage the release from the exact `main` commit, run the agreed release checks, and promote/assign production traffic only after the owner explicitly approves that release.
+- No local build is claimed for this configuration-only change. Repository CI is the validation source; no Vercel Preview/Production deployment, Neon operation, migration, seed, or environment-variable operation is part of this change.
+
+### CI assertion alignment
+
+- The first applicable Google Chat integration run exposed an existing assertion in `tests/google-chat-review.test.cjs` that required `git.deploymentEnabled.main === true`. That assertion encoded the prior automatic-deployment model and correctly failed against the new safeguard.
+- Updated the existing test to require `main === false`, while continuing to assert that the catch-all branch rule and `qa-preview` remain disabled. This strengthens the regression gate for the new manual-only Production release policy; no test was removed or skipped.
+- The updated test is covered by the Learning Workspace workflow's `tests/**` path filter as well as the Google Chat workflow. Re-run the applicable checks on the new exact PR head before merge.
