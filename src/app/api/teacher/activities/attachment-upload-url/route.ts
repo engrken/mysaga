@@ -8,6 +8,7 @@ import { prisma } from "@/lib/prisma";
 import { assertActivitiesWritable } from "@/lib/activity-feature-flags";
 import { activityHeaders } from "@/lib/class-activities";
 import { getR2BucketName, getR2Client, sanitizeR2FileName } from "@/lib/r2";
+import { withPortalFileUploadUrlTelemetry } from "@/lib/portal-performance";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -23,38 +24,75 @@ const reply = (body: unknown, status = 200) => NextResponse.json(body, { status,
 const error = (message: string, status = 400) => reply({ error: message }, status);
 
 export async function POST(request: Request) {
-  const teacher = await requireRole("TEACHER");
-  if (!teacher) return error("Unauthorized.", 401);
-  if (teacher.isDemo) return error("Demo teacher accounts cannot upload class materials.", 423);
-  if (!assertActivitiesWritable("teacher")) return error("Class Activities is in read-only mode.", 423);
-  const parsed = inputSchema.safeParse(await request.json().catch(() => null));
-  if (!parsed.success) return error("Cloudflare R2 stores class materials up to 3 MB. Connect Google Drive for larger files.");
-  const subject = await prisma.subject.findFirst({
-    where: { id: parsed.data.subjectId, teacherId: teacher.id, schoolId: teacher.schoolId },
-    select: { id: true, gradeStatus: true }
-  });
-  if (!subject) return error("Class not found.", 404);
-  if (subject.gradeStatus !== "DRAFT") return error("Recall the class record to Draft before uploading class materials.", 409);
+  return withPortalFileUploadUrlTelemetry("activity-attachment-upload-url", async telemetry => {
+    const teacher = await telemetry.measureStage("session", () => requireRole("TEACHER"));
+    if (!teacher) return error("Unauthorized.", 401);
+    telemetry.setRole("TEACHER");
 
-  try {
-    const safeName = sanitizeR2FileName(parsed.data.fileName);
-    const fileKey = "activity-materials/" + subject.id + "/" + teacher.id + "-" +
-      Date.now() + "-" + randomUUID() + "-" + safeName;
-    const contentDisposition = 'attachment; filename="' + safeName + '"';
-    const command = new PutObjectCommand({
-      Bucket: getR2BucketName(),
-      Key: fileKey,
-      ContentType: parsed.data.fileType,
-      ContentDisposition: contentDisposition
+    const prepared = await telemetry.measureStage("lookup", async () => {
+      if (teacher.isDemo) {
+        return { kind: "response" as const, response: error("Demo teacher accounts cannot upload class materials.", 423) };
+      }
+      if (!assertActivitiesWritable("teacher")) {
+        return { kind: "response" as const, response: error("Class Activities is in read-only mode.", 423) };
+      }
+      const parsed = inputSchema.safeParse(await request.json().catch(() => null));
+      if (!parsed.success) {
+        return { kind: "response" as const, response: error("Cloudflare R2 stores class materials up to 3 MB. Connect Google Drive for larger files.") };
+      }
+      const subject = await prisma.subject.findFirst({
+        where: { id: parsed.data.subjectId, teacherId: teacher.id, schoolId: teacher.schoolId },
+        select: { id: true, gradeStatus: true }
+      });
+      if (!subject) return { kind: "response" as const, response: error("Class not found.", 404) };
+      if (subject.gradeStatus !== "DRAFT") {
+        return { kind: "response" as const, response: error("Recall the class record to Draft before uploading class materials.", 409) };
+      }
+
+      return {
+        data: {
+          subjectId: subject.id,
+          teacherId: teacher.id,
+          fileName: parsed.data.fileName,
+          contentType: parsed.data.fileType,
+          fileSize: parsed.data.fileSize
+        }
+      };
     });
-    const uploadHeaders = { "Content-Type": parsed.data.fileType, "Content-Disposition": contentDisposition };
-    const uploadUrl = await getSignedUrl(getR2Client(), command, {
-      expiresIn: 15 * 60,
-      signableHeaders: new Set(["content-type", "content-disposition"])
-    });
-    return reply({ uploadUrl, uploadHeaders, fileKey, fileName: safeName, fileSize: parsed.data.fileSize, mimeType: parsed.data.fileType }, 201);
-  } catch (cause) {
-    console.error("Class activity R2 upload URL generation failed:", cause);
-    return error("File storage is not configured. Contact the portal administrator.", 503);
-  }
+    if (prepared.kind === "response") return prepared.response;
+
+    try {
+      const upload = await telemetry.measureStage("provider", async () => {
+        const safeName = sanitizeR2FileName(prepared.data.fileName);
+        const fileKey = "activity-materials/" + prepared.data.subjectId + "/" + prepared.data.teacherId + "-" +
+          Date.now() + "-" + randomUUID() + "-" + safeName;
+        const contentDisposition = 'attachment; filename="' + safeName + '"';
+        const command = new PutObjectCommand({
+          Bucket: getR2BucketName(),
+          Key: fileKey,
+          ContentType: prepared.data.contentType,
+          ContentDisposition: contentDisposition
+        });
+        const uploadHeaders = {
+          "Content-Type": prepared.data.contentType,
+          "Content-Disposition": contentDisposition
+        };
+        const uploadUrl = await getSignedUrl(getR2Client(), command, {
+          expiresIn: 15 * 60,
+          signableHeaders: new Set(["content-type", "content-disposition"])
+        });
+        return { uploadUrl, uploadHeaders, fileKey, fileName: safeName };
+      });
+      return reply({
+        uploadUrl: upload.uploadUrl,
+        uploadHeaders: upload.uploadHeaders,
+        fileKey: upload.fileKey,
+        fileName: upload.fileName,
+        fileSize: prepared.data.fileSize,
+        mimeType: prepared.data.contentType
+      }, 201);
+    } catch {
+      return error("File storage is not configured. Contact the portal administrator.", 503);
+    }
+  });
 }
