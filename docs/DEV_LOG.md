@@ -2315,3 +2315,33 @@ The five R2 private read/download routes and their raw provider-log cleanup rema
 - PR #321 was merged as `d5ff4c1fe3b511466838fa86c8346d919b351d61`; PR #323 established Git deployment disabled for every branch. No Production deployment was created for either merge. Both production domains remain on the previously approved deployment `dpl_Gu1rqbXRV7aMFp5eQQioPo3B9RW8`.
 - No Neon operation, Vercel Preview/Production deployment, environment change, package dependency/release version, release manifest, footer or build identifier update occurred during this restack.
 - Re-run all five relevant GitHub Actions workflows on the exact updated PR head before merge. The eventual combined Production release is separate and remains blocked pending explicit owner approval.
+
+
+---
+
+## 2026-12-18 — Consolidated private R2 telemetry release candidate
+
+**Release candidate:** SAGA `0.60.0-beta.2`  
+**Validated source before this release-preparation PR:** `main` at `df577dc25d1eb35c14afd47105f678a9a913ec06`.  
+**Included merged work:** PR #321 (six private R2 upload-URL issuance routes), PR #322 (five private R2 read/download or image-retrieval routes), and PR #323 (manual Vercel deployment gate).
+
+### Release metadata and regression coverage
+
+- Advanced the beta fix iteration from `0.60.0-beta.1` to `0.60.0-beta.2` using the repository's existing fix-release policy. Updated `package.json`, both version fields in `package-lock.json`, and the first entry in `src/data/releases.json` together.
+- The release note describes the six upload-URL handlers and five read/download/image-retrieval routes. It does not claim that URL issuance proves a browser upload or download completed.
+- The shared footer derives its displayed version from `package.json` and its build identifier from Vercel's commit SHA; no footer component change is required.
+- Reconciled the current roadmap state: #321/#322 are merged, their code is on `main`, and neither is in Production until this intentional release is deployed. Older PR status entries in this log are retained as chronological records.
+
+### Exact-head validation evidence
+
+- PR #322 head `5744b7ff5caf53cdc4f564e650584e31fd580282` passed all five applicable GitHub Actions workflows: Learning Workspace regression (`50089147261`), Google Chat integration (`50089147364`), SAGA Class Messenger (`50089147438`), Dependency Security (`50089147341`), and Secret Scan (`50089147476`). That PR head contains the combined #321/#322 application code.
+- The squash merge `df577dc25d1eb35c14afd47105f678a9a913ec06` then passed its two push-triggered workflows: Dependency Security (`50178360283`) and Secret Scan (`50178360294`). The full functional/test/build workflows passed on the exact pre-merge PR head; they are not misrepresented as push runs on the squash SHA.
+- Local checkout/build execution remains unavailable in this environment because GitHub DNS resolution failed during prior attempts. No local TypeScript, ESLint or Next.js build is claimed; the exact-head GitHub Actions results are the validation evidence.
+
+### Production boundary and rollback
+
+- Vercel project `faculty-grade-portal` uses Node.js `24.x`. `vercel.json` disables Git-triggered deployment for `**`, `main` and `qa-preview`; no automatic build or Preview deployment is allowed from these merges.
+- Vercel's alias records confirm `my.sagaportal.online` and `sagaportal.online` still resolve to the approved Production deployment `dpl_Gu1rqbXRV7aMFp5eQQioPo3B9RW8` (commit `0ff8d1aff230956e01789afa200aaf56c086d65f`, SAGA `0.60.0-beta.1`). The later documentation-triggered deployment `dpl_EozFAtnSJPXbNCkSchzw18ouRUxJ` has no custom-domain aliases.
+- Keep `dpl_Gu1rqbXRV7aMFp5eQQioPo3B9RW8` as the explicit rollback target until the new release has passed production smoke and error checks.
+- No Neon branch/database operation, query, DDL, migration, seed, environment-variable change, OAuth scope change, Google Drive permission change, R2 bucket setting change, or Vercel project-setting/domain change is part of this release preparation.
+- At this entry, the release PR is not yet merged and no new Vercel deployment has been created or promoted. After exact-head checks pass, build only the reviewed `main` commit once; verify the deployment and both custom-domain aliases before closing the release.

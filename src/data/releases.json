@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.60.0-beta.2",
+    "date": "2026-12-18",
+    "kind": "fix",
+    "footerSummary": "Improved visibility into private R2 upload and download handling.",
+    "changes": [
+      "Added privacy-safe timing and outcome telemetry to six existing private R2 presigned upload-URL handlers and five existing read/download or image-retrieval routes.",
+      "Preserved existing tenant, enrollment, publication, attempt, ownership and throttling checks, response contracts, byte-range behavior and signed URL expiry; telemetry excludes personal, tenant, class, file, object-key, URL and provider-exception details."
+    ],
+    "deploymentBuildId": null
+  },
+  {
     "version": "0.60.0-beta.1",
     "date": "2026-12-17",
     "kind": "feature",
