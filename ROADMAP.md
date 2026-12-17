@@ -1,10 +1,10 @@
 # SAGA Portal — Technical Roadmap & Development Cycle
 
-**Roadmap date:** 16 December 2026  
+**Roadmap date:** 17 December 2026  
 **Planning horizon:** Next 90 days, followed by gated strategic work  
 **Repository:** `engrken/mysaga` (`main`)  
 **Production:** https://my.sagaportal.online  
-**Status:** PR #313 is merged to `main` as `4b8611a337ebd9ce8d3e588fa637a1cd6d2e56b4`; SAGA `v0.58.0-beta.1` is deployed to Production by Vercel deployment `dpl_2GGoiauayfL6aJoyuxa7r5g6aSMr` (`READY`). The tenant-manager manual and internal onboarding runbook are live; Cycle 5 Phases A, B and C are complete. Tenant billing remains PHP-only, fixed-precision `NUMERIC(12,2)`, and `TENANT_BILLING_MAINTENANCE=false` was verified after the release; no financial records were created. The next Cycle 2 candidate adds privacy-safe telemetry to private file-delivery routes on branch `fix/cycle2-file-delivery-telemetry-20261216`. Teacher/student account-level acceptance remains after the technical roadmap; legacy Drive permission revocation remains separately gated.
+**Status:** Production main is at `0ff8d1aff230956e01789afa200aaf56c086d65f`, SAGA v0.60.0-beta.1, deployed READY as Vercel deployment dpl_Gu1rqbXRV7aMFp5eQQioPo3B9RW8 on 17 December 2026. PR #314 (privacy-safe private file-delivery telemetry), #315 (AdSense policy/crawler boundaries), #316 (Learning Hub reading-time correction), and #319 (public Learning Hub-only AdSense loader) are merged. Cycle 5 Phases A–C remain complete; billing remains PHP-only with NUMERIC(12,2), and the bounded live invoice/payment smoke test remains an operational follow-up. Cycle 2 representative production telemetry sampling, teacher/student account-level acceptance, and legacy Drive permission revocation remain separately gated. The Portal UI/UX modernization workstream is added below as proposed planning only; implementation has not started.
 
 ---
 
@@ -19,7 +19,7 @@ SAGA should develop in this order:
 5. **Make revenue operational.** Package onboarding, training, support, and premium school features; then improve subscription billing and Learning Hub monetization.
 6. **Release advanced realtime features only after production-readiness gates pass.** Live Quiz remains a separate, disabled feature until its remaining testing and operations work is complete.
 
-The main principle is to strengthen SAGA's reliability and trust before expanding its feature surface. The roadmap is intentionally sequenced to avoid unnecessary Neon schema changes and repeated Vercel deployments.
+The main principle is to strengthen SAGA's reliability and trust before expanding its feature surface. The roadmap is intentionally sequenced to avoid unnecessary Neon schema changes and repeated Vercel deployments. The proposed Portal UI/UX modernization is an incremental cross-cycle workstream, not a replacement application; it must not displace open P0/P1 security, reliability or account-acceptance gates.
 
 ## 2. Verified product and infrastructure baseline
 
@@ -38,10 +38,10 @@ The codebase already contains a substantial academic portal. The roadmap should 
 | Learning Hub | Ten initial articles across five topic areas; ad reservations and public content routes | Build quality content and useful student discovery before scaling ad inventory |
 | Plans and billing | FREE/PREMIUM/ENTERPRISE limits; tenant invoices and manually recorded payments | Productize plan entitlements and improve financial correctness before online payments |
 
-### 2.2 Verified stack and production release state (16 December 2026)
+### 2.2 Verified stack and production release state (17 December 2026)
 
-- Runtime baseline: Next.js 16.4.6, React 19.3, Node.js 24.x, Prisma 7.10.1 and PostgreSQL on Neon. The current deployed package version is `0.58.0-beta.1`.
-- Production is deployed from `main` at PR #313 squash merge `4b8611a337ebd9ce8d3e588fa637a1cd6d2e56b4`. Vercel deployment `dpl_2GGoiauayfL6aJoyuxa7r5g6aSMr` is `READY`; aliases include `my.sagaportal.online`, `sagaportal.online`, and `mysaga.vercel.app`. The Production billing maintenance variable is `false`; the footer resolves the active Vercel commit identifier at runtime. No PR #313 Preview deployment was created.
+- Runtime baseline: Next.js 16.4.6, React 19.3, Node.js 24.x, Prisma 7.10.1 and PostgreSQL on Neon. Production package version is `0.60.0-beta.1`.
+- Production is deployed from `main` at commit `0ff8d1aff230956e01789afa200aaf56c086d65f` (PR #319). Vercel deployment `dpl_Gu1rqbXRV7aMFp5eQQioPo3B9RW8` is `READY`; the canonical authenticated portal remains `https://my.sagaportal.online`. The footer/release manifest reports the current version and Vercel build metadata.
 - Vercel project: `faculty-grade-portal`, Hobby plan. `vercel.json` explicitly disables Git deployments for every branch except `main`; routine feature/documentation branches must not create Preview deployments.
 - The restricted-Drive-access Prisma migration `20261215000000_private_google_drive_access` was applied to production Neon `main` and recorded in `_prisma_migrations` on 15 December 2026. The development log records checksum `2b4d3349b480ac4db7d49dd5ea20be5ee301b6ed463edb5e6e606eb6b5ddf282` and 22 applied statements.
 - The Neon branch inventory was rechecked read-only on 15 December 2026 and contains exactly two branches: production `main` (`br-withered-sky-b324zlc3`) and the existing `pre-parent-budget-rollout-backup-2026-12-04` (`br-bold-wildflower-b3v8kwk8`). Retain the backup until its purpose and rollback requirement are verified; do not delete it without an explicit cleanup decision.
@@ -49,7 +49,7 @@ The codebase already contains a substantial academic portal. The roadmap should 
 
 ### 2.3 Pull requests and dependency status
 
-| PR | Current state (16 Dec 2026) | Roadmap decision |
+| PR | Current state (17 Dec 2026) | Roadmap decision |
 |---|---|---|
 | #284 — Drive audit scan-status correction | Merged | Included in production; truncated permission listings remain PARTIAL rather than being reported as fully scanned. |
 | #285 — Restricted Google Drive access | Merged; production migration applied | New SAGA-managed Drive files use restricted recipient permissions and lifecycle tracking. |
@@ -64,7 +64,12 @@ The codebase already contains a substantial academic portal. The roadmap should 
 | #300 — Cycle 2 telemetry/Registrar roadmap documentation | Open draft | Documentation-only branch predates the latest production baseline; reconcile against this updated roadmap before any merge. |
 | #292 — External attachment link and preview clarity | Superseded stale draft; based on pre-#301 main | Do not merge the old 22-commit branch; its bounded attachment-clarity changes are carried forward on current production main in #304. |
 | #304 — External attachment clarity and Drive preview safety | Merged and deployed 16 Dec as `a4c396e` | Clear provider-managed links, preserve PDF/DOCX preview paths, and keep Drive folder shares out of individual file previews. No ACL/OAuth/storage changes. |
-| #313 — Tenant-manager onboarding manual and internal runbook | Merged and deployed 16 Dec as `4b8611a` (`0.58.0-beta.1`) | Role-gated Tenant Manager Manual and separate school-admin guidance are live; the internal school onboarding and billing-operations runbook is in `docs/tenant-manager-onboarding-runbook.md`. Five exact-head CI workflows passed. |
+| #313 — Tenant-manager onboarding manual and internal runbook | Merged and deployed | Role-gated Tenant Manager Manual and separate school-admin guidance are live; the internal school onboarding and billing-operations runbook is in `docs/tenant-manager-onboarding-runbook.md`. |
+| #314 — Privacy-safe private file-delivery telemetry | Merged and deployed 16 Dec as `7d89c9b` (`0.59.0-beta.1`) | Adds allowlisted, redacted timing events for private R2 submission and private Blob activity-file delivery. Does not record student/class/file identifiers, filenames, object keys, URLs, signed URLs or raw provider exceptions. Role-balanced production sampling remains open. |
+| #315 — AdSense policy cleanup and public crawler boundaries | Merged and deployed 17 Dec | Removes inactive ad reservations and paid partner content from authenticated/login areas, strengthens policy disclosures, enriches public Learning Hub guides and restricts crawler access to authenticated routes. |
+| #316 — Restore Learning Hub article reading-time labels | Merged and deployed 17 Dec | Restores article-specific reading-time estimates; no portal UI or data-model change. |
+| #317 / #318 — Superseded AdSense Auto ads attempts | Closed before merge | Do not treat as deployed; final corrected work was delivered through #319. |
+| #319 — Enable AdSense Auto ads on public Learning Hub only | Merged and deployed 17 Dec as `0ff8d1a` (`0.60.0-beta.1`) | Loads AdSense only on eligible public Learning Hub editorial routes on the apex domain; authenticated portal, login, workflow and legal routes remain ad-free. Account-level AdSense eligibility/consent requirements remain separate. |
 | #307 / #308 — Autodesk APS viewer design | Cancelled by owner; PR closed without merge | No Autodesk account, credentials, conversion, billing or viewer activation was performed. The design branch is not part of Production `main`. |
 | #306 — Engineering File Viewer Phase A foundation | Merged/deployed briefly, then removed by consolidated PR #312 | Existing private PDF/DOCX previews and native downloads remain; no Autodesk account, conversion, credential or paid API use occurred. |
 
@@ -74,6 +79,8 @@ The codebase already contains a substantial academic portal. The roadmap should 
 | #160 — Cognix database health reporting | Open draft; unmerged | Keep parked; it is opt-in and does not replace SAGA-native operational monitoring. |
 
 ### 2.4 Current technical debt and risk items
+
+**Portal UI/UX modernization is proposed, not yet implemented.** A read-only source audit on 17 December 2026 confirms that SAGA already has role-aware navigation, student and teacher dashboards, a responsive scorebook, LMS lesson views, announcements and a live Google Chat inbox. Treat the uploaded prototype as a visual direction only. The detailed cross-cutting workstream below records structural, grading, theme, chat/privacy, accessibility and performance gates. Do not copy its mock data, fake grade formula, simulated save indicator or client-only chat messages into Production.
 
 **Legacy Google Drive exposure confirmed; migration remains gated.** The FCU browser audit on 15 December 2026 found direct `anyone` / `reader` permissions on all six scanned pre-existing Drive files. It also found inherited permissions on all six files, but no inherited-public or domain-wide permissions. Do not assume the inherited entries are safe to remove; do not remove any access until the intended student recipients have verified Google identities and replacement access has been tested. Two teacher-supplied folder links are external references, not SAGA-uploaded attachments; their metadata checks failed and require owner-side sharing verification rather than file migration.
 
@@ -104,9 +111,9 @@ Estimates below are relative development cycles, not fixed calendar promises. A 
 **Priority:** P0  
 **Status:** Production baseline and core release implementation established. The owner-controlled teacher/student smoke checklist remains an operational acceptance gate, not a new P0 development cycle.
 
-**Current evidence (16 December 2026)**
-- Production `main` is at `cc70b385c534ad9322b1887534f0fd543566a0eb` (PR #306), deployed as `dpl_2bcR4Y5yX4sLMBqGU9ZyAxXqMTv3`, status `READY`.
-- Production package version is `0.57.0-beta.1`; deployed commit `8f9a1d3` is `READY` in Vercel deployment `dpl_9J9qS3mrDnn2wtcMA3CaoptEFc5s`. The footer uses the committed version and runtime build identifier.
+**Current evidence (17 December 2026)**
+- Production `main` is at `0ff8d1aff230956e01789afa200aaf56c086d65f`, SAGA `0.60.0-beta.1`, deployed READY as `dpl_Gu1rqbXRV7aMFp5eQQioPo3B9RW8`.
+- The footer/release manifest and runtime build metadata are current. `vercel.json` enables Git deployment only for `main`; routine documentation/feature branches must not create Preview deployments.
 - PR #267 (Tiptap dependency alignment) is closed without merging and is not an outstanding blocker.
 - PR #224 (Live Quiz) and PR #160 (Cognix reporting) remain open drafts and are excluded from the routine release path.
 - Keep the main-only deployment policy and batch future production changes. Do not create Preview deployments for routine verification.
@@ -222,11 +229,11 @@ The production inspection was limited to aggregate row counts, table/index defin
 - **Teacher pending-review count:** the planner scans the small `Subject` table, uses `ClassActivity(subjectId, status, publishAt)` and uses `ActivitySubmission(activityId, enrollmentId)` for submission lookup. The submissions table currently contains zero rows.
 - **Plan limitation:** these were estimates only (`EXPLAIN`, not `EXPLAIN ANALYZE`), built with synthetic placeholder identifiers to avoid accessing student rows. Estimated cost is not measured duration and should not be interpreted as production latency.
 - **Vercel telemetry limitation:** the linked project is on the Hobby plan. Route-level function-invocation count and response-time queries returned HTTP 402 because Observability Plus is required for those queries (available on Pro/Enterprise). No Vercel plan or billing setting was changed. A production runtime-log search for `activity-badges` over the last 50 minutes returned no matching application log entries; application logs are not an access log, so this does not establish zero requests.
-- **Hobby-compatible collection path (draft only):** PR #291 now logs one structured `[saga:performance] activity-badges` event per endpoint invocation, with random request ID, role category, outcome/status, total duration, session duration and relevant enrollment/badge-query durations. It omits student/teacher/school/class identifiers, email, academic period, request parameters, badge counts, exception text and academic content. After this PR is merged and deployed to `main`, retained Vercel runtime events can be collected to estimate request volume and duration percentiles. This is not yet a production measurement and is not enabled in the current deployment.
+- **Hobby-compatible application telemetry:** PR #291 is merged and deployed; it records allowlisted activity-badge request timing and status data without user, school, class, period or academic-content identifiers. PR #314 is also merged and deployed; it adds similarly constrained telemetry to private R2 submission-file and private Blob activity-file delivery handlers. These events measure request-handler work and provider response setup, not the later object-stream transfer or end-to-end browser download. Use retained Hobby runtime events for small, privacy-safe samples; do not claim the sample is representative until both STUDENT and TEACHER activity is observed across multiple active school days.
 - **Neon telemetry limitation:** `pg_stat_statements` is not installed on production `neondb`. Neon refused the slow-query/call metrics request and explicitly requires installing the extension, which changes database configuration. It was not installed; no `calls`/outlier data or historical query latency was available.
 - **Infrastructure confirmation:** read-only Neon branch inventory returned exactly two branches: production `main` and `pre-parent-budget-rollout-backup-2026-12-04`. No branch was created or deleted.
 
-**Decision:** the current evidence does not justify an index, cache, schema change or query rewrite. Phase 2 remains **open** because request frequency and real latency have not been measured. PR #291 now includes a Hobby-compatible, redacted per-request log so request frequency and response-duration percentiles can be collected from retained runtime events after an approved main deployment. Historical database-level call counts still require explicit authorization to install `pg_stat_statements` on production Neon; Vercel Observability Plus is an optional paid alternative, not a prerequisite for the new endpoint log. No database configuration or billing change is included in PR #291.
+**Decision:** the current evidence does not justify an index, cache, schema change or query rewrite. Cycle 2 Phase 2 remains **open** because the available production sample is small and role-limited, and handler timings are not end-to-end download timings. Continue read-only, privacy-safe collection across active school days and report STUDENT and TEACHER samples separately before proposing query or infrastructure changes. `pg_stat_statements` is not installed; do not install it or pay for Vercel Observability Plus without separate approval. PR #291 and #314 add Hobby-compatible redacted events; no database configuration or billing change was included.
 
 **Additional production telemetry sample (16 December 2026; read-only; partial)**
 - Queried the latest available 50-minute production runtime-log window for the deployed PR #301 build, scoped to `GET /api/portal/activity-badges`.
@@ -242,7 +249,8 @@ The production inspection was limited to aggregate row counts, table/index defin
 - [ ] Measure representative badge query plans, request frequency and latency using controlled production evidence. Add indexes only if the plans justify them.
 - Review indexes and high-volume lookups around enrollments, lesson progress, activity submissions, Google Drive permission sync and teacher reports. Add indexes only when supported by query plans and production evidence.
 - Add bounded caching for non-sensitive reference/config data. Do not cache grades, private submissions or permission decisions across users.
-- Add request IDs and structured, redacted logs for upload, preview, download, OAuth refresh, LMS publish and submission review. Never log OAuth tokens, raw student submissions or signed private URLs. A candidate implementation for private R2 submission downloads and private Blob activity-file delivery is under exact-head CI review on `fix/cycle2-file-delivery-telemetry-20261216`; it records only a safe role category, status/outcome, random request ID and request-handler timings. Phase 2 remains open until representative production evidence is collected.
+- [x] Add privacy-safe request IDs and structured, redacted events to the activity-badge endpoint and the private R2 submission-file / Blob activity-file delivery handlers (PRs #291 and #314). Events exclude identities, class/student IDs, attachment/file identifiers, filenames, object keys, URLs, signed URLs, raw student content and raw provider exceptions.
+- [ ] Collect representative production evidence across active school days, with STUDENT and TEACHER samples reported separately. Distinguish handler/setup duration from full object-transfer and browser download time.
 - Establish a weekly restore/backup verification drill and an incident checklist. Test restore, not just backup creation.
 - Review cron and polling frequency; batch background work and use bounded retries/idempotency.
 
@@ -266,13 +274,13 @@ The production inspection was limited to aggregate row counts, table/index defin
 
 **Release checkpoint (16 December 2026):** PR #301 was merged into `main` as `1ff7e0709a617d2ff3964ce51450d471b2a73c5d` and deployed to Vercel Production (`dpl_3oKgpFMVxuFGmNkafcB7rHtFCF7B`, `READY`). The subsequent PR #303 added the public release-history/footer teaser and is live at `f651526c5837a85e3390a9b8644f0977bc16a383` (`dpl_qqESnrbm3Adjr7oroEUm5Rgohxtp`, `READY`), version `0.56.0-beta.1`. PRs #293–#299 were closed as stacked child PRs after their changes were consolidated into #301; they are not outstanding implementation work. The release includes scheduled-material availability enforcement, assignment close-race protection, pending-review grade-finalization gates, configurable Registrar verification notices, quiz/class analytics corrections, teacher review badges and post-submission grade correction/resubmission. Automated five-workflow validation passed on integrated source/test head `8f6d54b`; separate account-level acceptance and the core mobile/desktop journey remain operational follow-ups. Do not describe the previous draft PR states below as current status.
 
-**Attachment-clarity follow-up (16 December 2026; [PR #304](https://github.com/engrken/mysaga/pull/304), draft/rebased on current production main)**
+**Attachment-clarity follow-up (16 December 2026; [PR #304](https://github.com/engrken/mysaga/pull/304), merged and deployed)**
 
 - External/provider-managed attachment cards now say **Open shared link** and state that the external provider controls recipient access; SAGA does not claim to verify a student's provider permissions.
 - Student activity instructions and the teacher's student-preview show the same provider-managed access notice when sanitized HTML contains a supported external-storage link.
 - Google Drive file/document preview resolution is isolated in a pure helper; Drive folder shares, unsafe protocols, credentials, nonstandard ports, lookalike hosts and invalid IDs are rejected as file previews. A Drive folder may still be opened as an ordinary external shared link.
 - Existing SAGA-authorized PDF inline preview/browser-tab fallback, Google Drive DOCX preview and SAGA-managed DOCX fetch/render paths are retained.
-- The rebased branch includes focused regression tests and puts the touched source/helper files in the configured lint gate. CI is pending; do not mark the PR validated until all required current-head checks pass.
+- PR #304 merged after the required validation workflows passed. It preserves existing authorized preview/download paths and does not change Drive permissions, OAuth scopes, R2 storage or the database schema.
 - No Drive API/ACL, OAuth, external provider, R2, Neon, schema, email or production deployment action is part of this change. Actual recipient access remains a separate acceptance test.
 
 **Work**
@@ -453,6 +461,83 @@ Do not enable automatic grade import. Any future grade integration must be a sep
 
 ---
 
+### Additional cross-cycle workstream — Portal UI/UX modernization (proposed 17 December 2026)
+
+**Priority:** P2 / quality and usability improvement; start only after the remaining P0/P1 security and reliability work is stable.  
+**Status:** Proposed and source-audited; no UI implementation has been authorized or started.  
+**Target effort:** 2–3 small, separately reviewable technical slices, scheduled around Cycle 2 / Cycle 3 closure and the existing post-roadmap account-level acceptance plan.
+
+**Objective and implementation principle**
+
+Adapt the uploaded HTML prototype's clearer visual hierarchy, navigation rhythm, summary cards, gradebook presentation and student learning surfaces to SAGA's existing product. This is a progressive enhancement of the current Next.js/React/Bootstrap application, not a rewrite, new portal, new theme system or new data model. Reuse the existing server-authorized data sources and components; replace neither working workflows nor their business rules merely to reproduce mock screenshots.
+
+**Phase 0 — completed read-only feasibility audit (17 December 2026)**
+
+- Inspected the live main source for the portal shell (Portal.tsx), global stylesheet/import order, ThemeSync, role-aware mobile navigation, student dashboard modules, grade calculation/status helpers, LMS viewers, announcements, Class Chats, privacy-oriented tests and current production deployment policy.
+- Confirmed the live portal uses a horizontal .portal-top-nav; the prototype's fixed desktop sidebar is not an existing active shell and cannot safely be layered over the current layout without a deliberate navigation migration.
+- Confirmed existing student and teacher views already contain real dashboard, badge, grade, LMS, announcement and chat workflows. The work should restyle and improve information architecture rather than duplicate these functions.
+- Audit was source-level and read-only. No application file, database, environment variable, OAuth setting, deployment, or live account was changed. Runtime/browser validation is still required when an implementation phase is separately approved.
+
+**Phase 1 — shared portal shell and design foundations**
+
+- Define a small SAGA design-token layer for spacing, typography, surface, border, elevation, focus and semantic states, while retaining Bootstrap components and current CSS ownership. Prefer scoped component styles or CSS Modules for new/refactored surfaces; avoid another all-at-once replacement of the large global stylesheet.
+- Review the prototype's desktop rail idea against current role menus, teacher class selection, account/profile actions, tenant manager access and narrow-window behavior. Choose one coherent desktop navigation model; do not render a duplicate top bar and side rail or hide essential destinations to match a screenshot.
+- Preserve school-specific primary colors, student accent/layout/wallpaper preferences, light/dark theme attributes, ThemeSync persistence and global footer theme synchronization. A tenant's configured brand must remain authoritative; never hard-code FCU or prototype tenant names/colors.
+- Preserve route paths, entry/host routing, menu state, focus restoration, modal/overlay behavior, activity badges and role authorization. Keep the mobile bottom navigation role-specific with its current More drawer and badge behavior unless a separately tested replacement is approved.
+
+**Phase 2 — role-aware dashboards and navigation clarity**
+
+- Improve hierarchy and responsive layout for the existing Teacher Overview and student OverviewDashboard, StudentActionCenter and StudentAcademicDetails; use live API data and existing loading, empty, error and permission states.
+- Refine the order and emphasis of pending LMS tasks, due work, class summaries, grades and Learning Hub shortcuts without inventing new status counts or changing which work is visible to each role.
+- Preserve student draggable modules and their stored preferences unless usability testing demonstrates a specific conflict; do not reset user layouts as a side-effect of a visual refresh.
+- Maintain teacher versus student navigation differences, role-scoped badges and current academic-year/term filtering. Demo fixtures must remain clearly demo-only.
+
+**Phase 3 — ECR / scorebook visual and interaction refinement**
+
+- Restyle the current desktop and mobile scorebook in place. Preserve the weighted hierarchy, conversion bases, rounding, raw/final display rules, Registrar verification and correction/resubmission history, profile-configured Generic/ISO headers, school branding and existing Generic/ISO/OOXML/PDF/CSV outputs.
+- Preserve SAGA's canonical final-grade class remarks: PASSED, FAILED, INC, NP, and DROPPED. INCOMPLETE normalizes to INC; DROPPED exports as DRP. Do not add the prototype's EXC status. Assessment/attendance EXCUSED handling remains a separate domain and must not be conflated with final-grade class remarks.
+- Before redesigning score entry, audit and test the debounced save/dirty-state contract. A source-level review found that ensureWorkbookSaved() is used for grade-state transitions but is not visibly awaited in every PDF/XLSX/CSV export entry point. Treat this as a potential stale-export race requiring reproduction and regression coverage, not as a confirmed production defect. Pending edits must flush successfully before export; a failed save must block the export and remain visible to the teacher.
+- Only add keyboard cell navigation, bulk-paste or spreadsheet-style interactions after validating accessibility, screen-reader labels, validation, undo/retry behavior and compatibility with existing score-save batching. Do not change grade formulas or server authorization as part of a presentation task.
+
+**Phase 4 — LMS, lesson viewing and announcements**
+
+- Apply the visual language to existing class activities, module/lesson outline, LessonStudentViewer, document previews, assignment/submission/review surfaces and SagaAnnouncements.
+- Preserve published/draft/scheduled/expired states, availableAt gating, enrollment and tenant checks, progress persistence, rubric calculations, submission locking, private attachment URLs and existing authorized R2/Drive preview/download flows.
+- Keep the database-backed announcement lifecycle (draft, publish/schedule, pin, expiry/archive and student read state); do not replace it with static prototype notices or a second announcement store.
+- Test the viewer on desktop, tablet and common mobile browsers, including PDF range behavior, safe-area insets, no-content/permission-denied cases and a fallback to authorized open/download where inline preview is unavailable.
+
+**Phase 5 — Class Chats presentation (visual-only scope)**
+
+- Improve the existing live GoogleChatClassInbox layout and mobile master/detail experience without changing the Google Chat API contract, OAuth scopes, membership rules, provider permissions or privacy disclosures.
+- The current live SAGA UI is a send-only Google Chat composer and links users to Google Chat for full conversation history. Keep that contract; do not silently turn the prototype's mock messages into live history, threaded replies, reactions, edits, deletes or pinned posts.
+- SAGA has native historical ClassChatMessage and read-receipt tables/routes in its backend, but the current standard ClassChatsHub does not render those native message records. The schema also has no reply-to or pinned-message relation. Exposing native history or richer messaging therefore requires a separate product, privacy/Terms, access-control and data-model decision, plus new regression tests; it is outside this visual-only workstream.
+- Preserve the current distinction between real accounts and the client-only demo experience. Do not move demo seed conversations into real accounts.
+
+**Cross-cutting verification and Definition of Done**
+
+- Verify all affected routes for teacher, student, tenant-manager-relevant navigation, and demo mode; verify school/tenant isolation and both permitted and denied access paths. No visual hide/show logic may replace server-side authorization.
+- Test at minimum wide desktop, compact laptop, tablet portrait/landscape, and mobile widths around 360/390/430 CSS pixels. Check fixed headers/footers, bottom navigation, overlays, scorebook tools, draggable student modules and PDF viewers for stacking, focus, clipping and safe-area conflicts.
+- Meet WCAG AA contrast for normal text (4.5:1) and non-text controls/focus indicators where applicable (3:1). Test actual rendered light/dark states, role-specific palettes, tenant primary colors, badges, disabled/error/success states and meaningful component boundaries; the existing theme-palette test alone is not a full rendered-state audit.
+- Preserve keyboard operation, visible focus, semantic landmarks, accessible names, reduced-motion preferences and usable touch targets. Use 44×44 CSS pixels as SAGA's preferred touch target where layout permits; document any smaller exception rather than silently shrinking controls.
+- Add targeted regression coverage beside the existing saga-ui-layout, student-spatial-portal, student-dashboard-2, scorebook-layout, grades, theme-palette, lms-workspace, announcements and class-messenger suites. Keep all affected files in lint/type-check/build gates. Visual browser checks must supplement source-string assertions where stacking, contrast or responsive behavior is involved.
+- Do not add new polling, API round trips, database queries, indexes, migrations, Neon branches, paid UI libraries or third-party providers solely for the visual refresh. Avoid broad overflow-x:hidden fixes; find and correct the responsible component/viewport overflow.
+- Do not introduce advertising into authenticated portal routes. AdSense remains restricted to its separately governed eligible public Learning Hub routes.
+- Batch related work into the normal main-only release process. Update version/footer release metadata only in the eventual approved production release; do not create a separate deploy for each visual phase.
+
+**Explicit exclusions / change-control**
+
+- No new tenant/role entitlement, route rewrite, authentication change, Google OAuth scope expansion, Google Chat capability expansion, file-sharing change, academic formula change, grading-policy change, billing behavior, Prisma schema/migration or data backfill.
+- No copying of the prototype's fictional schools/students/subjects, hard-coded ISO headers, fake grade-conversion formula, timeout-based Saved status, or in-memory chat messages into production.
+- Any request for actual native SAGA chat history, message threading/replies, pins, new role behavior or new backend capabilities must be raised as a separate scoped milestone and reviewed for privacy notice, Terms, retention, tenant isolation and authorization impact.
+
+**Release gates**
+
+1. Reconfirm this scope against the current roadmap and production main immediately before coding.
+2. Implement one phase at a time; review its exact changed files and preserve unrelated work.
+3. Pass targeted regression tests, type-check, lint and the full production build on the exact candidate head. Use browser-level responsive/accessibility checks for the affected screens.
+4. Review tenant/role boundaries, grade/export correctness, theme/contrast, private attachment handling and performance impact before merging.
+5. Only then propose bundling the accepted work into one main-only Production deployment. No Preview deployment or Neon branch is part of this proposed workstream.
+
 ## 4. Cross-cutting engineering standards
 
 Every production change should meet these standards:
@@ -553,15 +638,15 @@ Track a small set of measurable signals rather than adding a large analytics sub
 
 ## 9. Roadmap decision summary
 
-**Production baseline (16 December 2026):** SAGA production is deployed from `main` at PR #313 squash commit `4b8611a337ebd9ce8d3e588fa637a1cd6d2e56b4`, Vercel deployment `dpl_2GGoiauayfL6aJoyuxa7r5g6aSMr` `READY`, with deployed version `0.58.0-beta.1`. The footer/release history and the role-gated tenant-manager manual are live.
+**Production baseline (17 December 2026):** SAGA production is deployed from `main` at commit `0ff8d1aff230956e01789afa200aaf56c086d65f`, Vercel deployment `dpl_Gu1rqbXRV7aMFp5eQQioPo3B9RW8` `READY`, with deployed version `0.60.0-beta.1`. The latest release keeps AdSense on eligible public Learning Hub routes only; authenticated portal and workflow routes remain ad-free.
 
 **P0 implementation position:** The restricted Drive-upload foundation, FCU legacy-readiness/audit foundation, student identity self-link, and core Cycle 3 grade/LMS safeguards are implemented and deployed. Continue the technical roadmap using automated authorization regressions and synthetic fixtures; the live teacher/student attachment-to-submission acceptance journey is intentionally scheduled after the planned technical cycles. The bounded FCU legacy-file recipient-access pilot and any public/inherited ACL revocation also remain post-roadmap security gates: preserve existing permissions until intended recipients pass access checks and the owner separately approves a revocation plan. The previous six-file/two-folder browser audit is the baseline; do not repeat it unchanged.
 
-**Cycle 2 position:** PR #291 is merged and deployed. A small 50-minute telemetry sample recorded 13 successful teacher events, with median total duration 3.48 s and median badge-query duration 1.56 s. No student events were observed. This does not establish representative performance or justify database changes. The current branch adds aggregate-only timing events to two private file-delivery handlers; after an approved Production release, collect retained Hobby runtime logs without sending synthetic traffic. Re-measure across active days and both roles when classroom use resumes; do not install `pg_stat_statements` or pay for Observability Plus without separate approval.
+**Cycle 2 position:** PR #291 activity-badge telemetry and PR #314 private file-delivery telemetry are merged and deployed. The available sample remains small and teacher-only; it is not representative and does not justify database changes. Collect role-balanced samples across active school days, distinguish handler setup from full file transfer, and do not install `pg_stat_statements` or pay for Observability Plus without separate approval.
 
 **Cycle 3 position:** PR #301, PR #303, PR #304 and PR #306 are merged and deployed. Grade correction/Registrar resubmission, review-gating, notice preference, analytics, scheduled-material safeguards, badge improvements, footer release notes and attachment-clarity safeguards are live. PR #306's dormant engineering-file preview foundation is being removed by the current cleanup; no CAD preview was activated. Authenticated teacher/student workflow acceptance remains outstanding.
 
-**Next feature direction:** Engineering-file preview has been cancelled and its dormant foundation was removed by PR #312. Cycle 5 Phases A, B and C are complete: the billing audit and Decimal cutover are recorded, and PR #313 released the tenant-manager manual and onboarding runbook in v0.58.0-beta.1. The next technical slice is the privacy-safe private file-delivery telemetry candidate on `fix/cycle2-file-delivery-telemetry-20261216`; do not add database indexes or paid observability without representative evidence and separate approval. After the technical roadmap, complete the bounded live billing smoke test and validate the school onboarding/training service offer with pilot-school feedback before fixing service prices. Consider hosted checkout only after manual billing controls and demand are understood. Live Quiz remains disabled until its separate production-readiness gates pass. Teacher/student account-level acceptance remains after the technical roadmap.
+**Next feature direction:** Engineering-file preview remains cancelled; no paid CAD provider is part of the plan. Cycle 5 Phases A, B and C are complete, including the Decimal billing cutover and tenant-manager onboarding manual. Cycle 2's privacy-safe activity/file-delivery telemetry is deployed; representative role-balanced measurement remains open. Continue the remaining P0/P1 reliability, attachment-security, LMS/grade and operational work before starting the proposed Portal UI/UX modernization workstream. When that work is scheduled, deliver the phases in small slices and preserve current role, theme, grade, LMS, announcement, chat, attachment and infrastructure contracts. After technical roadmap completion, complete the bounded live billing smoke test and teacher/student account-level acceptance; validate the school onboarding/training offer with pilot-school feedback before fixing service prices. Consider hosted checkout only after manual billing controls and demand are understood. Live Quiz remains disabled until its separate production-readiness gates pass.
 
 ## 10. Reference links
 
