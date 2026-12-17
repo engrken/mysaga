@@ -1,3 +1,22 @@
+## 2026-12-17 — PR #321 synchronization after PR #320 merge (PRE-WORK; SOURCE REVIEW ONLY)
+
+**Tracking:** Temporary synchronization branch `rebase-temp/pr321-main-20261217`, created from the updated `main` commit `5b9524055087e9e1849d16e86eb94fb7c1013925`.  
+**PR:** #321 — private R2 upload-URL telemetry. Existing feature branch head before synchronization: `438b179d503e7ee3e3d94870405a6fa164b664dc`.  
+**Status:** PR #320 is merged. PR #321 requires a clean restack onto the updated main before merge. No application code has been changed by this pre-work entry.
+
+### Reconciliation plan
+- Preserve the new main `ROADMAP.md` and the shared `docs/DEV_LOG.md` snapshot already introduced by PR #320; do not restore the older roadmap or duplicate the UI/UX log history.
+- Carry forward only the six existing R2 upload-URL handlers, the shared telemetry helper, and its regression test from the PR #321 branch.
+- Keep the upload URL issuance scope unchanged. Do not add routes, DB queries, provider calls, migrations, retries, polling, or object-transfer confirmation.
+- Re-run all five PR #321 workflows on the synchronized branch head before merge.
+
+### Production deployment correction
+- The PR #320 squash merge triggered Vercel Production deployment `dpl_EozFAtnSJPXbNCkSchzw18ouRUxJ` from commit `5b9524055087e9e1849d16e86eb94fb7c1013925` despite the documentation-only scope.
+- Production traffic was rolled back to the prior approved deployment `dpl_Gu1rqbXRV7aMFp5eQQioPo3B9RW8` (commit `0ff8d1aff230956e01789afa200aaf56c086d65f`). The public aliases were verified on that prior deployment afterward.
+- No package version, application source, Prisma schema, Neon data, or Vercel configuration was changed. Avoid another main merge/deployment until the owner approves a consolidated release.
+
+---
+
 ## 2026-12-17 — Portal UI/UX modernization added to technical roadmap (PLANNING ONLY)
 
 **Tracking:** Documentation-only branch docs/portal-ui-ux-modernization-roadmap-20261217, based on Production main commit 0ff8d1aff230956e01789afa200aaf56c086d65f.  
@@ -136,7 +155,7 @@ These form a separate follow-up milestone for R2 read/download and image-preview
 ### Branch / documentation coordination
 
 - The branch was created from `main` at `0ff8d1aff230956e01789afa200aaf56c086d65f`. The GitHub compare check confirmed it is one commit ahead and zero commits behind, with only `docs/DEV_LOG.md` changed; the `main` copy of `docs/DEV_LOG.md` remains unchanged.
-- PR #320 remains open as a draft and edits both `ROADMAP.md` and `docs/DEV_LOG.md` from the same base. Before creating or merging an implementation PR, reconcile/rebase after PR #320's disposition so the DEV_LOG additions and the v0.60.0 roadmap baseline are both preserved. Do not merge a stale roadmap snapshot over the newer release history.
+- PR #320 was merged into `main` on 17 December 2026 as `5b9524055087e9e1849d16e86eb94fb7c1013925`; the current `ROADMAP.md` and shared development-log content are now on the updated v0.60.0 baseline. Its documentation-only merge triggered an unintended Vercel Production build (`dpl_EozFAtnSJPXbNCkSchzw18ouRUxJ`); traffic was rolled back to the previously approved Production deployment `dpl_Gu1rqbXRV7aMFp5eQQioPo3B9RW8`. The package version and application source were unchanged.
 - The main-branch `ROADMAP.md` still reports the older v0.58.0 baseline; PR #320 proposes the v0.60.0 reconciliation. Treat PR #320 as a pending documentation reconciliation, not as merged main state.
 
 ### Infrastructure and execution boundaries
@@ -2187,7 +2206,7 @@ All five main-target GitHub Actions workflows passed:
 
 - The five private R2 read/download paths and their raw provider exception logging remain a separate follow-up milestone; this change does not instrument or harden them.
 - Production runtime sampling must distinguish URL issuance from the subsequent direct browser-to-R2 PUT. This telemetry does not prove that the upload completed or that the object exists.
-- PR #320 remains a separate open draft for the roadmap/UI-UX documentation reconciliation. Reconcile the two `docs/DEV_LOG.md` additions before either documentation branch is merged; do not overwrite PR #320 or merge a stale roadmap snapshot.
+- PR #320 has since merged into `main` as `5b9524055087e9e1849d16e86eb94fb7c1013925`; its `docs/DEV_LOG.md` content is already present on the new base. This earlier handoff is retained as historical context only; do not append the same UI/UX history again.
 - Stop after exact-head CI and review. Do not merge, bump the release version, or deploy until the owner explicitly approves the production release.
 
 ---
@@ -2221,6 +2240,6 @@ The new upload-URL telemetry tests passed in the Learning Workspace regression r
 
 PR #321 remains **open and draft**. All CI gates are green, but this milestone has not been merged or deployed. Do not merge, change the release version/footer, or deploy until the owner explicitly approves. No Vercel Preview or Production deployment has been created.
 
-PR #320 remains a separate open draft that also edits `docs/DEV_LOG.md` and `ROADMAP.md`. Reconcile both development-log additions before either documentation branch is merged; neither draft has been merged or overwritten.
+PR #320 has since merged into `main` as `5b9524055087e9e1849d16e86eb94fb7c1013925`; its shared `docs/DEV_LOG.md` content is already on this base.
 
 The five R2 private read/download routes and their raw provider-log cleanup remain the next separate follow-up milestone.
