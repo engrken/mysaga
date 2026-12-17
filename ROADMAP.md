@@ -467,7 +467,7 @@ Do not enable automatic grade import. Any future grade integration must be a sep
 
 **Priority:** P2 / quality and usability improvement; start only after the remaining P0/P1 security and reliability work is stable.  
 **Status:** Proposed and source-audited; no UI implementation has been authorized or started.  
-**Target effort:** 2–3 small, separately reviewable technical slices, scheduled around Cycle 2 / Cycle 3 closure and the existing post-roadmap account-level acceptance plan.
+**Target effort:** Five separately reviewable implementation phases (Phases 1–5; Phase 0 is the completed audit), each delivered in small PRs and scheduled around Cycle 2 / Cycle 3 closure and the existing post-roadmap account-level acceptance plan.
 
 **Objective and implementation principle**
 
