@@ -35,7 +35,7 @@ The codebase already contains a substantial academic portal. The roadmap should 
 | Attendance and reporting | Attendance and teacher Learning & Grade Insights charts | Validate calculations, labels, date/term filters and accessibility |
 | Class communication | Google Chat integration and SAGA class messaging features | Keep access tenant-scoped; improve monitoring and mobile usability |
 | Attachments | Private R2 for supported small uploads; Google Drive for larger teacher/student files | Priority security migration; unify preview and permission rules |
-| Learning Hub | Ten initial articles across five topic areas; ad reservations and public content routes | Build quality content and useful student discovery before scaling ad inventory |
+| Learning Hub | Ten initial articles across five topic areas; public editorial routes with AdSense loader restricted to eligible Learning Hub pages | Continue improving technical content and student discovery; keep authenticated portal and workflow routes ad-free |
 | Plans and billing | FREE/PREMIUM/ENTERPRISE limits; tenant invoices and manually recorded payments | Productize plan entitlements and improve financial correctness before online payments |
 
 ### 2.2 Verified stack and production release state (17 December 2026)
@@ -396,7 +396,7 @@ The production inspection was limited to aggregate row counts, table/index defin
 
 ### Cycle 4 — Engineering File Viewer (cancelled by owner, 16 December 2026)
 
-**Status:** Not proceeding. The owner has chosen not to add Autodesk-backed DWG/DXF previews or a separate engineering-file viewer programme. The dormant Phase A metadata resolver and UI integration are being removed. No APS account, credential, conversion, token, paid usage, tenant flag or storage workflow was activated.
+**Status:** Not proceeding. The owner has chosen not to add Autodesk-backed DWG/DXF previews or a separate engineering-file viewer programme. The dormant Phase A metadata resolver and UI integration were removed by PR #312. No APS account, credential, conversion, token, paid usage, tenant flag or storage workflow was activated.
 
 **Decision:** Do not replace Autodesk with another paid CAD provider as part of this roadmap. Reconsider only through a new, separately approved product decision. Continue using teacher-provided PDF/image exports and the normal authenticated original-file download where a file format is not natively previewable.
 
@@ -644,7 +644,7 @@ Track a small set of measurable signals rather than adding a large analytics sub
 
 **Cycle 2 position:** PR #291 activity-badge telemetry and PR #314 private file-delivery telemetry are merged and deployed. The available sample remains small and teacher-only; it is not representative and does not justify database changes. Collect role-balanced samples across active school days, distinguish handler setup from full file transfer, and do not install `pg_stat_statements` or pay for Observability Plus without separate approval.
 
-**Cycle 3 position:** PR #301, PR #303, PR #304 and PR #306 are merged and deployed. Grade correction/Registrar resubmission, review-gating, notice preference, analytics, scheduled-material safeguards, badge improvements, footer release notes and attachment-clarity safeguards are live. PR #306's dormant engineering-file preview foundation is being removed by the current cleanup; no CAD preview was activated. Authenticated teacher/student workflow acceptance remains outstanding.
+**Cycle 3 position:** PR #301, PR #303 and PR #304 are merged and deployed. Grade correction/Registrar resubmission, review-gating, notice preference, analytics, scheduled-material safeguards, badge improvements, footer release notes and attachment-clarity safeguards are live. The short-lived engineering-file preview foundation from PR #306 was removed by PR #312; no CAD preview was activated. Authenticated teacher/student workflow acceptance remains outstanding.
 
 **Next feature direction:** Engineering-file preview remains cancelled; no paid CAD provider is part of the plan. Cycle 5 Phases A, B and C are complete, including the Decimal billing cutover and tenant-manager onboarding manual. Cycle 2's privacy-safe activity/file-delivery telemetry is deployed; representative role-balanced measurement remains open. Continue the remaining P0/P1 reliability, attachment-security, LMS/grade and operational work before starting the proposed Portal UI/UX modernization workstream. When that work is scheduled, deliver the phases in small slices and preserve current role, theme, grade, LMS, announcement, chat, attachment and infrastructure contracts. After technical roadmap completion, complete the bounded live billing smoke test and teacher/student account-level acceptance; validate the school onboarding/training offer with pilot-school feedback before fixing service prices. Consider hosted checkout only after manual billing controls and demand are understood. Live Quiz remains disabled until its separate production-readiness gates pass.
 
