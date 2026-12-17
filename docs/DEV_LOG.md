@@ -1,3 +1,34 @@
+## 2026-12-17 — PR #321 private R2 upload-URL telemetry synchronized onto updated main (POST-WORK; FIVE WORKFLOWS PASS)
+
+**PR:** [#321 — Private R2 upload URL issuance telemetry](https://github.com/engrken/mysaga/pull/321)  
+**Updated base:** `main` at `5b9524055087e9e1849d16e86eb94fb7c1013925` (PR #320 squash merge).  
+**Synchronized application-code head:** `c699536c887b8c1679bd4d0a8f253450d6275786`.  
+**Status:** The six upload-URL route integrations, shared telemetry helper and regression test were carried forward unchanged. The current PR branch is directly based on updated main and is zero commits behind. PR #321 remains open/draft/unmerged.
+
+### Synchronization result
+- Preserved the merged #320 `ROADMAP.md` and current common `docs/DEV_LOG.md` history; did not restore the superseded roadmap snapshot or duplicate the UI/UX planning record.
+- Preserved the six original private R2 presigned-PUT route implementations, `src/lib/portal-performance.ts`, and `tests/portal-file-delivery-observability.test.mjs` exactly from the previously validated PR #321 application head.
+- Added only this synchronization record to the development log. The PR diff is the six route handlers, shared telemetry helper, regression test, and the updated development log. No `package.json`, lockfile, Prisma schema/migration, version, release manifest, or footer file is changed.
+- No authorization, tenant boundary, upload validation, size/count limit, throttling, object-key construction, response shape, URL expiry, or Content Canvas DELETE behavior was changed by the synchronization.
+
+### Exact synchronized application-head CI — all five PASS
+- **Learning Workspace Regression** — PASS (`50084121058`): Prisma validation, LMS/Class Workspace regressions, release checks, TypeScript, lint, and Next.js production compilation.
+- **Google Chat integration validation** — PASS (`50084121056`): isolated PostgreSQL/Prisma checks, Class Chats schema baseline, guarded billing migration tests on isolated PostgreSQL schemas, Google Chat/Drive OAuth contract tests, TypeScript, and full application build/test pipeline.
+- **SAGA Class Messenger validation** — PASS (`50084121050`): Prisma validation, class/messenger/demo/Google Chat regressions, TypeScript, and lint.
+- **Dependency Security** — PASS (`50084121057`): production dependency audit and email-verification regression checks.
+- **Secret Scan** — PASS (`50084121084`): Gitleaks.
+
+The CI database services were isolated GitHub Actions PostgreSQL containers; no Neon Production database was accessed. A local Node 24 checkout and local commands remain unavailable because the execution environment cannot resolve `github.com`.
+
+### Infrastructure and merge/release gate
+- No Neon connection/query/write/DDL/migration/seed/branch operation was performed.
+- No Vercel deployment was created during this branch synchronization. The temporary synchronization branch is protected from Vercel Git deployment by the existing main-only deployment rule; it is retained as a recovery checkpoint.
+- PR #321 remains draft and unmerged. The repository enables Git deployments only on `main`; merging #321 will trigger a Production deployment and requires explicit Production-release authorization.
+- PR #322 remains untouched. Rebase #322 only after #321 is merged; then review its reduced five-route diff and rerun all five exact-head workflows.
+- No version/footer/build metadata change or deployment was made by this synchronization.
+
+---
+
 ## 2026-12-17 — PR #321 synchronization after PR #320 merge (PRE-WORK; SOURCE REVIEW ONLY)
 
 **Tracking:** Temporary synchronization branch `rebase-temp/pr321-main-20261217`, created from the updated `main` commit `5b9524055087e9e1849d16e86eb94fb7c1013925`.  
