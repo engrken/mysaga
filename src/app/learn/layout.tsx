@@ -15,7 +15,7 @@ export default async function LearningHubLayout({
     requestHeaders.get("x-forwarded-host") ||
     ""
   ).split(",")[0].trim();
-  const hostname = rawHost.replace(/:\\d+$/, "").toLowerCase();
+  const hostname = rawHost.replace(/:\d+$/, "").toLowerCase();
   const shouldLoadAds = PUBLIC_HOSTS.has(hostname);
 
   return (
