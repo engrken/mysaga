@@ -191,26 +191,31 @@ test("login form fields use consistent spacing and keep password recovery aligne
   assert.ok(css.includes(".auth-directory-status--matched"));
 });
 
-test("AdSense remains disabled across the SAGA software application", () => {
+test("AdSense loader is restricted to public Learning Hub routes on the apex host", () => {
   const layout = read("src/app/layout.tsx");
+  const loader = read("src/components/PublicLearningAdSense.tsx");
   const portal = read("src/components/Portal.tsx");
   const landing = read("src/components/LandingPage.tsx");
-  const home = read("src/app/page.tsx");
-
-  assert.doesNotMatch(layout, /<Script|adsbygoogle|pagead2[.]googlesyndication[.]com/i);
-  assert.doesNotMatch(portal, /LoginAdPlacement|NEXT_PUBLIC_ADSENSE_LOGIN_SLOT|adsbygoogle/i);
-  assert.doesNotMatch(landing, /LandingPageAdPlacement|NEXT_PUBLIC_ADSENSE_LANDING_SLOT|adsbygoogle/i);
   const login = read("src/app/login/page.tsx");
   const loginPrivacy = read("src/components/LoginPrivacyNotice.tsx");
-  const learn = read("src/app/learn/page.tsx");
-  const article = read("src/app/learn/[slug]/page.tsx");
 
-  assert.doesNotMatch(home, /showLandingAd|LandingPageAdPlacement/i);
-  for (const source of [login, loginPrivacy, learn, article]) {
-    assert.doesNotMatch(source, /adsbygoogle|pagead2[.]googlesyndication[.]com|data-ad-client/i);
-  }
-  assert.doesNotMatch(login, /LoginSponsorPlacement|BahaySuite|SPONSORED PARTNER/i);
-  assert.match(layout, /google-adsense-account/); // Publisher verification only; no ad delivery code.
+  assert.ok(layout.includes("PublicLearningAdSense"));
+  assert.ok(loader.includes('new Set(["sagaportal.online", "www.sagaportal.online"])'));
+  assert.ok(loader.includes('pathname === "/learn"'));
+  assert.ok(loader.includes('pathname.startsWith("/learn/")'));
+  assert.ok(loader.includes("document.head.appendChild(script)"));
+  assert.ok(loader.includes("script.async = true"));
+  assert.ok(loader.includes('script.crossOrigin = "anonymous"'));
+  assert.ok(loader.includes("ca-pub-7416698538862641"));
+  assert.ok(loader.includes("pagead2.googlesyndication.com/pagead/js/adsbygoogle.js"));
+  assert.match(loader, /if \(!isLearningContentPath\)[\s\S]*?window\.location\.reload\(\)/);
+  assert.doesNotMatch(loader, /my\.sagaportal\.online|mysaga\.vercel\.app/);
+  assert.doesNotMatch(layout, /headers\(\)/);
+  assert.doesNotMatch(portal, /LoginAdPlacement|NEXT_PUBLIC_ADSENSE_LOGIN_SLOT|adsbygoogle/i);
+  assert.doesNotMatch(landing, /LandingPageAdPlacement|NEXT_PUBLIC_ADSENSE_LANDING_SLOT|adsbygoogle/i);
+  assert.doesNotMatch(login, /LoginSponsorPlacement|BahaySuite|SPONSORED PARTNER|adsbygoogle/i);
+  assert.ok(loginPrivacy.includes("does not load AdSense or display ads"));
+  assert.match(layout, /google-adsense-account/);
 });
 
 test("the UI regression tests run as part of build and the standard test suite", () => {
