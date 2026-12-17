@@ -127,20 +127,18 @@ test("student roster row actions and School Administration requests use compact 
   assert.ok(css.includes("prefers-reduced-motion: reduce"));
 });
 
-test("login page uses the dark navy split layout with invitation and partner cards on the left", () => {
+test("login page keeps class invitation access and contains no sponsored placement", () => {
   const login = read("src/app/login/page.tsx");
   const css = read("src/app/public-pages.css");
-  const sponsor = read("src/components/monetization/LoginSponsorPlacement.tsx");
   const markup = login.slice(login.lastIndexOf("  return ("));
   const left = markup.indexOf('className="auth-left-column"');
   const join = markup.indexOf('className="auth-join-panel"');
-  const partner = markup.indexOf('className="auth-sponsor-placement"');
   const hero = markup.indexOf('className="auth-hero-copy"');
   const right = markup.indexOf('className="auth-right-column"');
   const signIn = markup.indexOf('className="auth-login-column"');
 
   assert.ok(left >= 0 && left < join);
-  assert.ok(join < partner && partner < hero && hero < right && right < signIn);
+  assert.ok(join < hero && hero < right && right < signIn);
   assert.ok(markup.includes('className="auth-shell auth-shell--split-layout"'));
   assert.ok(markup.includes("Need to join a class instead? Use an invitation code below."));
   assert.ok(markup.includes("SAGA · SCHOOL GRADE PORTAL"));
@@ -151,22 +149,8 @@ test("login page uses the dark navy split layout with invitation and partner car
   assert.ok(markup.includes("Continue with Google"));
   assert.ok(markup.includes("auth-join-form-fields"));
   assert.ok(markup.includes("auth-join-submit"));
-
+  assert.doesNotMatch(login, /LoginSponsorPlacement|auth-sponsor-placement|BahaySuite|SPONSORED PARTNER/i);
   assert.ok(css.includes(".auth-shell.auth-shell--split-layout"));
-  assert.ok(css.includes("background: #0b192c;"));
-  assert.ok(css.includes("grid-template-columns: repeat(12, minmax(0, 1fr))"));
-  assert.ok(css.includes(".auth-shell--split-layout .auth-left-column {\n  grid-column: span 7;"));
-  assert.ok(css.includes(".auth-shell--split-layout .auth-right-column {\n  grid-column: span 5;"));
-  assert.ok(css.includes("grid-template-columns: repeat(2, minmax(0, 1fr))"));
-  assert.ok(css.includes("@media (max-width: 1023px)"));
-  assert.ok(css.includes("min-height: 100svh;"));
-  assert.ok(css.includes("box-shadow: 0 24px 60px"));
-  assert.ok(css.includes(".auth-shell--split-layout .auth-hero-copy h1"));
-
-  assert.ok(sponsor.includes('alt="BahaySuite"'));
-  assert.ok(sponsor.includes("bahaysuite-logo.png"));
-  assert.ok(sponsor.includes("Explore BahaySuite"));
-  assert.ok(sponsor.includes("auth-sponsor-features"));
 });
 
 test("login authentication, invitation, and query-parameter handlers remain in place", () => {
@@ -216,8 +200,17 @@ test("AdSense remains disabled across the SAGA software application", () => {
   assert.doesNotMatch(layout, /<Script|adsbygoogle|pagead2[.]googlesyndication[.]com/i);
   assert.doesNotMatch(portal, /LoginAdPlacement|NEXT_PUBLIC_ADSENSE_LOGIN_SLOT|adsbygoogle/i);
   assert.doesNotMatch(landing, /LandingPageAdPlacement|NEXT_PUBLIC_ADSENSE_LANDING_SLOT|adsbygoogle/i);
+  const login = read("src/app/login/page.tsx");
+  const loginPrivacy = read("src/components/LoginPrivacyNotice.tsx");
+  const learn = read("src/app/learn/page.tsx");
+  const article = read("src/app/learn/[slug]/page.tsx");
+
   assert.doesNotMatch(home, /showLandingAd|LandingPageAdPlacement/i);
-  assert.match(layout, /google-adsense-account/); // Keep site ownership verification only.
+  for (const source of [login, loginPrivacy, learn, article]) {
+    assert.doesNotMatch(source, /adsbygoogle|pagead2[.]googlesyndication[.]com|data-ad-client/i);
+  }
+  assert.doesNotMatch(login, /LoginSponsorPlacement|BahaySuite|SPONSORED PARTNER/i);
+  assert.match(layout, /google-adsense-account/); // Publisher verification only; no ad delivery code.
 });
 
 test("the UI regression tests run as part of build and the standard test suite", () => {

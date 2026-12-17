@@ -148,11 +148,12 @@ export default function LoginPrivacyNotice({ schoolId }: LoginPrivacyNoticeProps
             platform.
           </p>
           <p>
-            Optional Google services and connected file storage may share relevant
-            information with those providers. Google Drive uploads may be viewable by
-            anyone who obtains the sharing link. SAGA also uses an essential sign-in
-            cookie and Google AdSense; providers may process information outside the
-            Philippines.
+            Optional Google services and connected file storage process the
+            information needed for the feature you choose. Access to an external
+            file depends on that provider's sharing settings, so review permissions
+            before distributing a link. SAGA uses an essential sign-in cookie but
+            does not currently load advertising scripts or display advertisements;
+            service providers may process information outside the Philippines.
           </p>
           <p>
             You may have rights under the Philippine Data Privacy Act of 2012

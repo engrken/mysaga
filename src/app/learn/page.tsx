@@ -14,10 +14,6 @@ export const metadata = {
   }
 };
 
-function AdReservation({ label }: { label: string }) {
-  return <aside className="learning-ad-frame" aria-label={label}><span>ADVERTISEMENT</span><strong>Ad space reserved</strong><small>Advertising is not active. This placement is reserved for a future approved publisher unit.</small></aside>;
-}
-
 export default function LearningHubPage() {
   const featured = learningArticles.filter(article => article.featured);
   return (
@@ -44,7 +40,6 @@ export default function LearningHubPage() {
         <div className="learning-topic-grid">
           {learningTopics.map((topic,index)=><a className={"learning-topic learning-topic--"+topic.color} href={"#topic-"+index} key={topic.name}><span>0{index+1}</span><b>{topic.name}</b><small>{topic.description}</small></a>)}
         </div>
-        <AdReservation label="Reserved advertising placement between topic navigation and articles"/>
         <section className="learning-featured" id="latest-guides">
           <div className="learning-section-heading"><div><span className="learning-eyebrow">EDITOR'S STARTING POINTS</span><h2>Good questions make great engineers.</h2></div><span>FEATURED GUIDES</span></div>
           <div className="learning-feature-grid">
