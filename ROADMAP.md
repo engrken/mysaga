@@ -38,7 +38,7 @@ The codebase already contains a substantial academic portal. The roadmap should 
 | Learning Hub | Ten initial articles across five topic areas; public editorial routes with AdSense loader restricted to eligible Learning Hub pages | Continue improving technical content and student discovery; keep authenticated portal and workflow routes ad-free |
 | Plans and billing | FREE/PREMIUM/ENTERPRISE limits; tenant invoices and manually recorded payments | Productize plan entitlements and improve financial correctness before online payments |
 
-### 2.2 Verified stack and production release state (17 December 2026)
+### 2.2 Verified stack and production release state (18 December 2026)
 
 - Runtime baseline: Next.js 16.4.6, React 19.3, Node.js 24.x, Prisma 7.10.1 and PostgreSQL on Neon. Production is SAGA `0.60.0-beta.2` on Vercel deployment `dpl_5L5RveYBzfQ4KPrs4G7F6ZU42CTj` from commit `e98fa294af8a077383feafad1175dccb91eabdb6`.
 - Production serves Vercel deployment `dpl_5L5RveYBzfQ4KPrs4G7F6ZU42CTj` (`READY`, target `production`) from `main` commit `e98fa294af8a077383feafad1175dccb91eabdb6` with app version `0.60.0-beta.2`. Vercel confirms both `my.sagaportal.online` and `sagaportal.online` aliases point to this deployment. The prior deployment `dpl_Gu1rqbXRV7aMFp5eQQioPo3B9RW8` (`0.60.0-beta.1`) remains the rollback target. The canonical authenticated portal remains `https://my.sagaportal.online`.
