@@ -2345,3 +2345,40 @@ The five R2 private read/download routes and their raw provider-log cleanup rema
 - Keep `dpl_Gu1rqbXRV7aMFp5eQQioPo3B9RW8` as the explicit rollback target until the new release has passed production smoke and error checks.
 - No Neon branch/database operation, query, DDL, migration, seed, environment-variable change, OAuth scope change, Google Drive permission change, R2 bucket setting change, or Vercel project-setting/domain change is part of this release preparation.
 - At this entry, the release PR is not yet merged and no new Vercel deployment has been created or promoted. After exact-head checks pass, build only the reviewed `main` commit once; verify the deployment and both custom-domain aliases before closing the release.
+
+
+---
+
+## 2026-12-18 — SAGA `0.60.0-beta.2` Production release completed
+
+**Release PR:** #324 — merged.  
+**Source:** `engrken/mysaga` `main` at `e98fa294af8a077383feafad1175dccb91eabdb6`.  
+**Vercel project:** `faculty-grade-portal` (`prj_g36aPe1eiSyh6yIkjrJv28tiMgE9`).  
+**Production deployment:** `dpl_5L5RveYBzfQ4KPrs4G7F6ZU42CTj` — `READY`, target `production`, build `bld_7f0snwyw7`, region `iad1`.
+
+### Release content
+
+- Released SAGA `0.60.0-beta.2`, with `package.json`, both root package-lock version fields, and `src/data/releases.json` aligned. The shared footer reads the package version and Vercel commit SHA dynamically; no component-specific footer change was needed.
+- Includes PR #321's privacy-safe telemetry for six existing R2 upload-URL handlers and PR #322's read/download telemetry and provider-log hardening for five existing R2 read/image retrieval routes. No endpoint, database schema, migration, storage configuration or OAuth scope was added.
+- Existing tenant, enrollment, publication, attempt, ownership, throttling, response, byte-range and signed-URL-expiry boundaries are retained. Telemetry remains allowlisted and excludes personal, tenant, class, file, object-key, URL and raw provider-exception details.
+
+### CI and build verification
+
+- Exact PR #324 head `d7ee2ebeb95b1fe3a5149d35eff605d92c275c95` passed all five workflows: Learning Workspace regression (`50179389879`), Google Chat integration (`50179389861`), SAGA Class Messenger (`50179389962`), Dependency Security (`50179389925`), and Secret Scan (`50179389866`). This exact head included release-manifest/version regression, TypeScript, ESLint, and Next.js production compile checks.
+- The squash merge SHA `e98fa294af8a077383feafad1175dccb91eabdb6` passed post-merge Dependency Security (`50179770556`) and Secret Scan (`50179770536`).
+- Vercel cloned `main` at the exact merge SHA, restored the prior build cache, generated Prisma Client 7.10.1, ran the package's full `npm run build` test/lint/Next.js production build pipeline, and reported `Build Completed in /vercel/output [59s]` before the deployment reached `READY`.
+- The new R2 telemetry regression suite passed all 10 tests with zero failures during the Vercel build. The Next.js compiler reported successful optimized compilation and TypeScript stage.
+- Build output showed existing npm configuration warnings for `cache-dir` and `allowScripts`, plus the Prisma update notice. They did not fail the build and no dependency changes were made to address them.
+
+### Promotion and routing
+
+- `request_promote` promoted the verified READY deployment. Vercel's alias inventory confirms `my.sagaportal.online` and `sagaportal.online` both resolve to `dpl_5L5RveYBzfQ4KPrs4G7F6ZU42CTj`.
+- The earlier release `dpl_Gu1rqbXRV7aMFp5eQQioPo3B9RW8` (commit `0ff8d1aff230956e01789afa200aaf56c086d65f`, version `0.60.0-beta.1`) is retained as the rollback target.
+- The Git deployment safeguard remains active in `vercel.json`: `**`, `main`, and `qa-preview` are all false. This release used one deliberate Production build and promotion; PR merges did not create Preview or Production deployments.
+
+### Post-deployment observations and limits
+
+- Vercel runtime error aggregation returned no error clusters in the checked one-hour window. A deployment-scoped `error`/`fatal` log query for the most recent 15 minutes returned no records. These empty results do not prove zero requests or broad user acceptance.
+- An HTTP/browser-level smoke request could not be completed from this execution environment: its DNS resolver could not resolve either custom domain, and the available web fetcher also reported the URLs inaccessible. The Vercel control plane alias mapping is verified, but end-user reachability from an independent browser remains unconfirmed here.
+- The owner-controlled teacher/student account-level acceptance checklist, bounded billing/invoice smoke test, representative STUDENT/TEACHER telemetry sampling, and legacy Google Drive permission revocation remain separate gates; this release did not mark them complete.
+- No Neon production query or operation, branch creation, DDL, migration, seed, environment-variable change, OAuth-scope change, Google Drive ACL mutation, R2 bucket setting change or Vercel project/domain setting mutation was performed. CI PostgreSQL services were isolated workflow containers only.
