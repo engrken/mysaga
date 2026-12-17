@@ -21,6 +21,8 @@ test("public Learning Hub has a listing, SEO article routes, and all starter art
   const article = read("src/app/learn/[slug]/page.tsx");
   assert.ok(listing.includes("learningArticles"));
   assert.ok(listing.includes("learningTopics"));
+  assert.doesNotMatch(listing, /from ["']next\/link["']/);
+  assert.doesNotMatch(article, /from ["']next\/link["']/);
   assert.ok(article.includes("generateStaticParams"));
   assert.ok(article.includes("generateMetadata"));
   assert.ok(article.includes("notFound()"));
