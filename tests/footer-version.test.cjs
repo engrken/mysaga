@@ -82,11 +82,10 @@ test("public release page shows executive notes and build IDs without PR impleme
   assert.match(page, /Deployment build/);
   assert.ok(releases.every(entry => Object.hasOwn(entry, "deploymentBuildId")));
   assert.equal(releases[0].version, JSON.parse(read("package.json")).version);
-  assert.equal(releases[0].date, "2026-12-16");
+  assert.equal(releases[0].date, "2026-12-17");
   assert.equal(releases[0].footerSummary, "Enabled Google AdSense Auto ads on public Learning Hub articles only.");
-  assert.ok(releases[0].changes.some(change => change.includes("private R2 submission downloads")));
-  assert.ok(releases[0].changes.some(change => change.includes("role, outcome, HTTP status")));
-  assert.ok(releases[0].changes.some(change => change.includes("aggregate-only")));
+  assert.ok(releases[0].changes.some(change => change.includes("public Learning Hub editorial routes")));
+  assert.ok(releases[0].changes.some(change => change.includes("Google advertising-cookie")));
   assert.equal(releases[0].deploymentBuildId, null, "The current deployment build is supplied by Vercel at runtime.");
 });
 
@@ -108,8 +107,9 @@ test("login privacy notice is version-aware, accessible, and school-aware", () =
   assert.match(component, /const privacyHref = schoolId/);
   assert.match(component, /Access to an external/);
   assert.doesNotMatch(component, /anyone who obtains the sharing link/);
-  assert.match(component, /does not currently load advertising scripts or display advertisements/);
-  assert.doesNotMatch(component, /Google AdSense/);
+  assert.match(component, /does not load AdSense or display ads/);
+  assert.match(component, /public Learning Hub article pages only/);
+  assert.match(component, /Google Ads Settings/);
   assert.match(component, /Republic Act No\. 10173/);
   assert.match(component, /not blanket consent/);
   assert.match(component, /SAGA Portal processes account details and school records/);
