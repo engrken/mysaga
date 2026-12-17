@@ -15,12 +15,18 @@ export default function PublicLearningAdSense() {
     const isPublicHost = PUBLIC_HOSTS.has(hostname);
     const isLearningContentPath =
       pathname === "/learn" || pathname.startsWith("/learn/");
-
-    if (!isPublicHost || !isLearningContentPath) return;
-
     const existingScript = document.head.querySelector(
       'script[src="' + ADSENSE_SCRIPT_SRC + '"]'
     );
+
+    if (!isPublicHost) return;
+
+    // A soft navigation away from the Learning Hub must not carry an active
+    // advertising library onto product, legal, support, or portal screens.
+    if (!isLearningContentPath) {
+      if (existingScript) window.location.reload();
+      return;
+    }
     if (existingScript) return;
 
     const script = document.createElement("script");
