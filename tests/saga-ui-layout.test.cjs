@@ -203,7 +203,7 @@ test("AdSense is server-gated to Learning Hub routes on the public apex host", (
   assert.ok(learningLayout.includes('requestHeaders.get("host")'));
   assert.ok(learningLayout.includes('requestHeaders.get("x-forwarded-host")'));
   assert.ok(learningLayout.includes("PUBLIC_HOSTS.has(hostname)"));
-  assert.ok(learningLayout.includes("export const dynamic = \\"force-dynamic\\""));
+  assert.ok(learningLayout.includes('export const dynamic = "force-dynamic"'));
   assert.ok(learningLayout.includes('<script async src={ADSENSE_SCRIPT_SRC} crossOrigin="anonymous" />'));
   assert.ok(learningLayout.includes("ca-pub-7416698538862641"));
   assert.ok(learningLayout.includes("pagead2.googlesyndication.com/pagead/js/adsbygoogle.js"));
