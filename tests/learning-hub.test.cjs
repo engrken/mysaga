@@ -94,7 +94,7 @@ test("privacy notice accurately scopes AdSense and explains advertising cookies"
   assert.ok(privacy.includes("certified CMP and TCF requirements"));
   assert.ok(privacy.includes("authenticated application"));
   assert.ok(loginPrivacy.includes("does not load AdSense or display ads"));
-  assert.ok(loginPrivacy.includes("public Learning Hub article pages only"));
+  assert.match(loginPrivacy, /public Learning\s+Hub article pages only/);
 });
 
 test("the main public landing page links to the Learning Hub without changing portal destinations", () => {
