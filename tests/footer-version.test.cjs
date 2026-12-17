@@ -83,7 +83,7 @@ test("public release page shows executive notes and build IDs without PR impleme
   assert.ok(releases.every(entry => Object.hasOwn(entry, "deploymentBuildId")));
   assert.equal(releases[0].version, JSON.parse(read("package.json")).version);
   assert.equal(releases[0].date, "2026-12-16");
-  assert.equal(releases[0].footerSummary, "Added privacy-safe performance telemetry for private file delivery.");
+  assert.equal(releases[0].footerSummary, "Enabled Google AdSense Auto ads on public Learning Hub articles only.");
   assert.ok(releases[0].changes.some(change => change.includes("private R2 submission downloads")));
   assert.ok(releases[0].changes.some(change => change.includes("role, outcome, HTTP status")));
   assert.ok(releases[0].changes.some(change => change.includes("aggregate-only")));
