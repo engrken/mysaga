@@ -578,7 +578,7 @@ Every production change should meet these standards:
 |---|---|---|
 | P0 | Remove new public Drive sharing; audit and safely migrate existing permissions | Direct student/teacher file confidentiality risk |
 | P0 | Stabilize attachment and submission journeys | Core LMS trust and classroom continuity |
-| P0 | Complete dependency PR #267 only after all checks pass | Keep the production dependency tree healthy |
+| P2 | Dependency alignment and ongoing package hygiene | PR #267 was closed without merging and is not an active blocker; reopen dependency work only if concrete package drift or a reproducible defect is identified. |
 | P1 | Optimize badge authorization and database access | Reduce unnecessary Neon workload without weakening security |
 | P1 | Mobile accessibility and core LMS workflow polish | Most student/teacher value comes from reliable daily use |
 | P1 | LMS attachment reliability and native-file handling | Preserve private PDF/DOCX previews, accurate provider disclosures and authenticated original-file downloads |
