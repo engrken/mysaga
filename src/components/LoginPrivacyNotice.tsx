@@ -150,7 +150,7 @@ export default function LoginPrivacyNotice({ schoolId }: LoginPrivacyNoticeProps
           <p>
             Optional Google services and connected file storage process the
             information needed for the feature you choose. Access to an external
-            file depends on that provider's sharing settings, so review permissions
+            file depends on that provider&apos;s sharing settings, so review permissions
             before distributing a link. SAGA uses an essential sign-in cookie but
             does not currently load advertising scripts or display advertisements;
             service providers may process information outside the Philippines.
