@@ -41,9 +41,14 @@ test("public Learning Hub has no inactive ad reservations and every guide includ
   assert.equal((data.match(/readTime: "\d+ min read", references:/g) || []).length, 10);
   assert.equal((data.match(/heading: "Practice check"/g) || []).length, 10);
   assert.ok(article.includes("Further reading and technical references"));
-  assert.ok(privacy.includes("do not currently load Google AdSense"));
-  assert.ok(privacy.includes("publisher-verification meta tag"));
-  assert.ok(terms.includes("do not currently load Google"));
+  assert.ok(privacy.includes("Google AdSense Auto ads code is loaded"));
+  assert.ok(privacy.includes("Google Ads Settings"));
+  assert.ok(privacy.includes("aboutads.info"));
+  assert.ok(privacy.includes("certified CMP and TCF"));
+  assert.ok(privacy.includes("authenticated application"));
+  assert.ok(terms.includes("Google AdSense Auto ads code is loaded"));
+  assert.ok(terms.includes("Google Ads Settings"));
+  assert.ok(terms.includes("2026-12-17.1"));
 });
 
 
