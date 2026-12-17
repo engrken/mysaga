@@ -2248,3 +2248,9 @@ The five R2 private read/download routes and their raw provider-log cleanup rema
 - After the gate is merged, PR #321 can be merged and PR #322 can be rebased/validated without an automatic Production deployment. Do not manually create a deployment as part of those merges.
 - When both telemetry changes are merged and verified, stage the release from the exact `main` commit, run the agreed release checks, and promote/assign production traffic only after the owner explicitly approves that release.
 - No local build is claimed for this configuration-only change. Repository CI is the validation source; no Vercel Preview/Production deployment, Neon operation, migration, seed, or environment-variable operation is part of this change.
+
+### CI assertion alignment
+
+- The first applicable Google Chat integration run exposed an existing assertion in `tests/google-chat-review.test.cjs` that required `git.deploymentEnabled.main === true`. That assertion encoded the prior automatic-deployment model and correctly failed against the new safeguard.
+- Updated the existing test to require `main === false`, while continuing to assert that the catch-all branch rule and `qa-preview` remain disabled. This strengthens the regression gate for the new manual-only Production release policy; no test was removed or skipped.
+- The updated test is covered by the Learning Workspace workflow's `tests/**` path filter as well as the Google Chat workflow. Re-run the applicable checks on the new exact PR head before merge.
