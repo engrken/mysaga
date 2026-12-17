@@ -42,7 +42,7 @@ test("public Learning Hub has no inactive ad reservations and every guide includ
   assert.equal((data.match(/heading: "Practice check"/g) || []).length, 10);
   assert.ok(article.includes("Further reading and technical references"));
   assert.ok(privacy.includes("do not currently load Google AdSense"));
-  assert.ok(privacy.includes("publisher verification meta tag"));
+  assert.ok(privacy.includes("publisher-verification meta tag"));
   assert.ok(terms.includes("do not currently load Google"));
 });
 
