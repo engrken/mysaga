@@ -1,3 +1,46 @@
+## 2026-12-17 — Portal UI/UX modernization added to technical roadmap (PLANNING ONLY)
+
+**Tracking:** Documentation-only branch docs/portal-ui-ux-modernization-roadmap-20261217, based on Production main commit 0ff8d1aff230956e01789afa200aaf56c086d65f.  
+**Production baseline:** SAGA v0.60.0-beta.1; Vercel deployment dpl_Gu1rqbXRV7aMFp5eQQioPo3B9RW8 is READY.  
+**Status:** Proposed cross-cycle workstream; no UI implementation is authorized or started.
+
+### Feasibility and source audit
+
+- Reviewed the uploaded HTML prototype against current source for Portal.tsx, global CSS/import order, theme synchronization, mobile navigation, teacher/student dashboards, grade helpers and exports, LMS/lesson readers, class announcements, Class Chats, backend message records, privacy/Terms regressions and Vercel deployment rules.
+- Confirmed that the portal already contains real role-aware dashboards, responsive mobile navigation, a functioning scorebook, LMS readers, database-backed announcements and a live Google Chat class inbox. The prototype can inform a visual refresh, but a wholesale replacement would duplicate these systems and create unnecessary regression risk.
+- Confirmed the current active desktop shell is a horizontal portal-top-nav; the prototype's fixed sidebar requires a deliberate navigation decision and must not be added beside the current top navigation as a second, conflicting shell.
+- Preserved as explicit design contracts: role-specific primary links and the existing mobile More drawer; teacher/student activity badges; tenant school primary color; student appearance/layout preferences; ThemeSync and global footer theme behavior; existing route/host routing and authorization.
+- The prototype's fictional tenant data, hard-coded/fake grade-conversion logic, timeout-based save indicator and client-only sample chat messages are demo-only and must not enter the live application.
+
+### High-risk compatibility findings recorded for future phases
+
+- **Grade status rules:** SAGA's final-grade class remarks are PASSED, FAILED, INC, NP, and DROPPED; INCOMPLETE normalizes to INC and DROPPED exports as DRP. Do not import the prototype's EXC class-final status or conflate assessment/attendance EXCUSED with a final-grade remark.
+- **Save/export consistency:** the current workbook has debounced saves and a shared ensureWorkbookSaved() guard used for grade-state transitions. Source inspection did not find that guard visibly awaited in each PDF/XLSX/CSV export entry point. Record as a potential stale-export race to reproduce and test; do not describe it as a confirmed production defect.
+- **Class Chats contract:** the standard live UI uses the Google Chat inbox/send-only composer and opens full history in Google Chat. Native SAGA historical-message tables/routes exist but are not displayed in the standard Class Chats UI; no reply-to/pin relation exists in the inspected schema. Any native-history, thread, reply, reaction, edit/delete or pin experience requires a separate privacy/Terms, authorization and data-model review. No Google OAuth scopes change in this UI-only workstream.
+- **LMS/announcements/files:** visual work must reuse the current database-backed announcement lifecycle and lesson/submission workflows, preserving scheduled availableAt gates, tenant enrollment checks and private Drive/R2 preview/download authorization.
+- **Theme/accessibility:** existing palette tests do not prove every rendered light/dark, role, tenant, disabled, focus and status combination meets contrast. Add rendered-state checks and keyboard/mobile reviews; do not rely on visual styling or static selectors alone.
+- **Structural/performance risk:** Portal.tsx and globals.css are large central files. Use scoped, incremental component/style changes rather than a broad shell/CSS rewrite. Avoid adding request polling, DB queries, migrations, Neon branches, paid packages or new providers for presentation work.
+
+### Proposed implementation sequence
+
+1. Shared portal shell and design foundations, with a deliberate desktop navigation decision and existing mobile navigation behavior preserved.
+2. Teacher/student dashboard hierarchy using current APIs, data, badges and saved student layout preferences.
+3. ECR/scorebook visual polish only after save/export consistency is audited; preserve calculations, status mapping, ISO/Generic tenant headers and all export formats.
+4. LMS lesson/activity/document and announcements presentation using the current secured workflows.
+5. Visual-only Class Chats refinement; no change to Google Chat capabilities or OAuth scopes.
+
+The complete phases, acceptance criteria, exclusions and release gates are documented in ROADMAP.md under **Additional cross-cycle workstream — Portal UI/UX modernization**.
+
+### Verification and release boundary
+
+- This was a repository/source review and documentation update only. No application component, CSS, route, API, Prisma model/migration, data, Vercel environment, OAuth scope, Google permission, billing record or production configuration was changed.
+- The documentation branch is protected from Vercel Git Preview deployment by the repository's vercel.json main-only deployment rule.
+- No Neon branch was created and no Neon query/write/DDL or seed operation was performed.
+- No local type-check, lint, application test, production build or browser/runtime test is claimed for this documentation-only update. CI and PR review must validate the docs change.
+- Phase 1 implementation remains a separate approval gate; this roadmap inclusion does not authorize UI code changes or a Production deployment.
+
+---
+
 ## 2026-12-16 — Cycle 2 private file-delivery telemetry (candidate; exact-head CI pending)
 
 **Tracking:** Branch `fix/cycle2-file-delivery-telemetry-20261216`; based on Production `main` commit `4b8611a337ebd9ce8d3e588fa637a1cd6d2e56b4`.  
