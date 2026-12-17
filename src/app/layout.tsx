@@ -9,7 +9,6 @@ import "./motion.css";
 import type { Metadata, Viewport } from "next";
 import SiteFooter from "@/components/SiteFooter";
 import ThemeSync from "@/components/ThemeSync";
-import PublicLearningAdSense from "@/components/PublicLearningAdSense";
 
 export const viewport: Viewport = {
   width: "device-width",
@@ -35,7 +34,6 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
     <html lang="en">
       <body className="saga-app-body">
         <ThemeSync />
-        <PublicLearningAdSense />
         <div className="saga-app-content">{children}</div>
         <SiteFooter />
       </body>
