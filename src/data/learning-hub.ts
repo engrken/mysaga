@@ -33,7 +33,7 @@ export const learningArticles: LearningArticle[] = [
     slug: "voltage-current-resistance-ohms-law",
     title: "Voltage, Current, and Resistance: A Clear Guide to Ohm’s Law",
     excerpt: "Stop memorizing V = IR like a magic spell. Understand what each quantity does, how they relate, and how to solve your first circuit confidently.",
-    category: "Electronics Fundamentals", readTime: "3 min read", references: [{"title":"OpenStax — Ohm’s Law","url":"https://openstax.org/books/university-physics-volume-2/pages/9-4-ohms-law"}], level: "Beginner", featured: true,
+    category: "Electronics Fundamentals", readTime: "7 min read", references: [{"title":"OpenStax — Ohm’s Law","url":"https://openstax.org/books/university-physics-volume-2/pages/9-4-ohms-law"}], level: "Beginner", featured: true,
     intro: "If circuits feel like a collection of mysterious symbols, start here. Voltage, current, and resistance are the three ideas that make a huge part of basic circuit analysis easier to reason about.",
     sections: [
       { heading: "Think of a circuit as a controlled path", paragraphs: ["Voltage is the electrical potential difference between two points. It is the energy available per unit of charge to move through a circuit. Current is the rate at which electric charge flows. Resistance describes how strongly a component opposes that flow.", "A useful water analogy can help you begin: voltage is like pressure difference, current is like flow rate, and resistance is like a restriction in the pipe. The analogy is not perfect, but it gives you a mental picture before you work with equations."] },
@@ -48,7 +48,7 @@ export const learningArticles: LearningArticle[] = [
     slug: "resistors-series-parallel-voltage-divider",
     title: "Series vs. Parallel Resistors: The Shortcut to Predicting What Your Circuit Will Do",
     excerpt: "Learn the patterns behind equivalent resistance, current paths, and voltage division—with examples you can sketch before touching a calculator.",
-    category: "Electronics Fundamentals", readTime: "3 min read", references: [{"title":"OpenStax — Resistors in Series and Parallel","url":"https://openstax.org/books/university-physics-volume-2/pages/10-2-resistors-in-series-and-parallel"}], level: "Beginner", featured: false,
+    category: "Electronics Fundamentals", readTime: "8 min read", references: [{"title":"OpenStax — Resistors in Series and Parallel","url":"https://openstax.org/books/university-physics-volume-2/pages/10-2-resistors-in-series-and-parallel"}], level: "Beginner", featured: false,
     intro: "Two resistor networks can use the same components and still behave very differently. The secret is recognizing whether components share one current path or the same two connection nodes.",
     sections: [
       { heading: "Series: one path, shared current", paragraphs: ["Resistors are in series when they are connected end-to-end with no branching node between them. The same current passes through each resistor, and the voltage drops add. Equivalent resistance is the sum: Rₑq = R₁ + R₂ + … ."], bullets: ["A 100 Ω and 220 Ω resistor in series give 320 Ω.", "Adding another series resistor increases total resistance and reduces current for a fixed ideal source."] },
@@ -63,7 +63,7 @@ export const learningArticles: LearningArticle[] = [
     slug: "logic-gates-truth-tables",
     title: "Logic Gates Without the Headache: Read Truth Tables Like a Digital Designer",
     excerpt: "AND, OR, NOT, NAND, NOR, and XOR explained with everyday decision rules and a simple method for building truth tables.",
-    category: "Digital Electronics", readTime: "3 min read", references: [{"title":"All About Circuits — Digital Circuits Textbook","url":"https://www.allaboutcircuits.com/textbook/digital/"}], level: "Beginner", featured: true,
+    category: "Digital Electronics", readTime: "7 min read", references: [{"title":"All About Circuits — Digital Circuits Textbook","url":"https://www.allaboutcircuits.com/textbook/digital/"}], level: "Beginner", featured: true,
     intro: "Digital electronics becomes easier when you stop seeing logic gates as symbols to memorize and start seeing them as rules that turn input conditions into an output.",
     sections: [
       { heading: "Start with binary inputs", paragraphs: ["In basic positive logic, 1 represents the HIGH logic state and 0 represents LOW. A truth table lists every possible input combination and the output produced by the circuit. With n independent binary inputs, there are 2ⁿ possible combinations."] },
@@ -78,7 +78,7 @@ export const learningArticles: LearningArticle[] = [
     slug: "binary-hexadecimal-conversion",
     title: "Binary to Decimal to Hex: A Fast Conversion Method for Microcontroller Students",
     excerpt: "Registers, memory addresses, and bit masks become less intimidating when you can move between number systems without guesswork.",
-    category: "Digital Electronics", readTime: "3 min read", references: [{"title":"All About Circuits — Numbers and Symbols","url":"https://www.allaboutcircuits.com/textbook/digital/chpt-1/numbers-and-symbols/"},{"title":"All About Circuits — Conversion from Decimal Numeration","url":"https://www.allaboutcircuits.com/textbook/digital/chpt-1/conversion-from-decimal-numeration/"}], level: "Beginner", featured: false,
+    category: "Digital Electronics", readTime: "6 min read", references: [{"title":"All About Circuits — Numbers and Symbols","url":"https://www.allaboutcircuits.com/textbook/digital/chpt-1/numbers-and-symbols/"},{"title":"All About Circuits — Conversion from Decimal Numeration","url":"https://www.allaboutcircuits.com/textbook/digital/chpt-1/conversion-from-decimal-numeration/"}], level: "Beginner", featured: false,
     intro: "Microcontrollers speak in bits, datasheets often use hexadecimal, and humans usually count in decimal. Being comfortable with all three makes debugging and digital design much faster.",
     sections: [
       { heading: "Why base matters", paragraphs: ["Decimal is base 10, binary is base 2, and hexadecimal is base 16. A number’s value depends on its place weights. In binary, positions from right to left represent powers of two: 1, 2, 4, 8, 16, and so on."] },
@@ -93,7 +93,7 @@ export const learningArticles: LearningArticle[] = [
     slug: "am-fm-modulation-explained",
     title: "AM vs. FM: What Actually Changes When a Radio Signal Carries Your Audio?",
     excerpt: "A clear, engineering-friendly explanation of amplitude and frequency modulation, bandwidth trade-offs, noise, and where each is used.",
-    category: "Communications Engineering", readTime: "3 min read", references: [{"title":"All About Circuits — Comparing AM, FM, and Phase Modulation","url":"https://www.allaboutcircuits.com/textbook/radio-frequency-analysis-design/radio-frequency-modulation/comparing-and-contrasting-amplitude-frequency-and-phase-modulation/"}], level: "Beginner", featured: true,
+    category: "Communications Engineering", readTime: "8 min read", references: [{"title":"All About Circuits — Comparing AM, FM, and Phase Modulation","url":"https://www.allaboutcircuits.com/textbook/radio-frequency-analysis-design/radio-frequency-modulation/comparing-and-contrasting-amplitude-frequency-and-phase-modulation/"}], level: "Beginner", featured: true,
     intro: "A microphone produces a message signal, but sending that low-frequency audio directly over a practical radio link is often unsuitable. Modulation places information onto a higher-frequency carrier so it can be transmitted through a channel.",
     sections: [
       { heading: "The carrier and the message", paragraphs: ["A carrier is a periodic signal whose property is varied according to the information signal. Modulation lets a transmitter use an allocated radio-frequency band and supports practical antenna dimensions and channel sharing."] },
@@ -108,7 +108,7 @@ export const learningArticles: LearningArticle[] = [
     slug: "sampling-nyquist-aliasing",
     title: "Sampling and Aliasing: Why Your Digital Signal Can Lie to You",
     excerpt: "Understand the Nyquist idea, sampling rate, reconstruction, and the practical reason engineers use anti-aliasing filters.",
-    category: "Communications Engineering", readTime: "3 min read", references: [{"title":"National Instruments — Bandwidth, Nyquist Sampling Theorem, and Aliasing","url":"https://www.ni.com/en/shop/data-acquisition/measurement-fundamentals/analog-fundamentals/acquiring-an-analog-signal--bandwidth--nyquist-sampling-theorem-.html"}], level: "Intermediate", featured: false,
+    category: "Communications Engineering", readTime: "8 min read", references: [{"title":"National Instruments — Bandwidth, Nyquist Sampling Theorem, and Aliasing","url":"https://www.ni.com/en/shop/data-acquisition/measurement-fundamentals/analog-fundamentals/acquiring-an-analog-signal--bandwidth--nyquist-sampling-theorem-.html"}], level: "Intermediate", featured: false,
     intro: "When an analog signal is converted into digital samples, the sampling process must capture enough information to represent the signal’s frequency content. Sampling too slowly can make a high-frequency signal appear to be a different, lower frequency.",
     sections: [
       { heading: "What sampling does", paragraphs: ["Sampling measures a continuous-time signal at discrete time intervals. The sampling frequency fs is the number of samples per second, measured in samples per second or hertz. The sample interval is Ts = 1/fs."] },
@@ -123,7 +123,7 @@ export const learningArticles: LearningArticle[] = [
     slug: "arduino-sensor-first-project",
     title: "Your First Microcontroller Sensor Project: From Breadboard to a Reliable Reading",
     excerpt: "A beginner-friendly workflow for wiring a sensor, reading data, checking the datasheet, and avoiding the mistakes that waste lab time.",
-    category: "Embedded Systems & IoT", readTime: "3 min read", references: [{"title":"Arduino — Built-in Examples","url":"https://docs.arduino.cc/built-in-examples/"},{"title":"Arduino Language Reference — analogRead()","url":"https://docs.arduino.cc/language-reference/en/functions/analog-io/analogRead/"}], level: "Beginner", featured: true,
+    category: "Embedded Systems & IoT", readTime: "9 min read", references: [{"title":"Arduino — Built-in Examples","url":"https://docs.arduino.cc/built-in-examples/"},{"title":"Arduino Language Reference — analogRead()","url":"https://docs.arduino.cc/language-reference/en/functions/analog-io/analogRead/"}], level: "Beginner", featured: true,
     intro: "A sensor project is a great first step into embedded systems—but a working sketch is only part of the job. Reliable results come from understanding the electrical interface, wiring, timing, and measurement limits.",
     sections: [
       { heading: "Before wiring: identify the interface", bullets: ["Analog output: produces a voltage that an ADC can measure within its allowed input range.", "Digital output: provides logic states, sometimes with a threshold or open-drain requirement.", "I²C or SPI: uses a defined digital bus and requires the correct pins, addressing, and timing.", "UART: sends serial data using agreed baud rate and framing."] },
@@ -138,7 +138,7 @@ export const learningArticles: LearningArticle[] = [
     slug: "iot-device-security-basics",
     title: "Before You Connect It to Wi-Fi: 8 Security Habits for Student IoT Projects",
     excerpt: "A small connected device can expose more than you expect. Build safer habits into your prototype before it leaves the lab bench.",
-    category: "Embedded Systems & IoT", readTime: "3 min read", references: [{"title":"Cyber Security Agency of Singapore — IoT Security Advisory","url":"https://www.csa.gov.sg/alerts-and-advisories/advisories/ad-2024-012/"}], level: "Intermediate", featured: false,
+    category: "Embedded Systems & IoT", readTime: "7 min read", references: [{"title":"Cyber Security Agency of Singapore — IoT Security Advisory","url":"https://www.csa.gov.sg/alerts-and-advisories/advisories/ad-2024-012/"}], level: "Intermediate", featured: false,
     intro: "IoT projects combine physical devices, networks, cloud services, and user data. A prototype that works in a classroom can become risky when it is reachable from a shared network or the public internet.",
     sections: [
       { heading: "Treat credentials as secrets", bullets: ["Do not publish Wi-Fi passwords, API keys, tokens, or private certificates in public repositories.", "Use environment variables or a protected secrets store for server-side credentials.", "If a key is exposed, revoke or rotate it; deleting the visible line from a later commit is not enough."] },
@@ -153,7 +153,7 @@ export const learningArticles: LearningArticle[] = [
     slug: "use-multimeter-without-blowing-fuse",
     title: "How to Use a Digital Multimeter Without Blowing Its Fuse (or Your Lab Grade)",
     excerpt: "A practical bench guide to voltage, resistance, and current measurements—plus the one habit that prevents a common beginner mistake.",
-    category: "Engineering How-To Guides", readTime: "3 min read", references: [{"title":"Fluke — How to Use a Multimeter","url":"https://www.fluke.com/en-us/learn/blog/maintenance-monitoring/how-to-use-a-multimeter-guide"}], level: "Beginner", featured: true,
+    category: "Engineering How-To Guides", readTime: "8 min read", references: [{"title":"Fluke — How to Use a Multimeter","url":"https://www.fluke.com/en-us/learn/blog/maintenance-monitoring/how-to-use-a-multimeter-guide"}], level: "Beginner", featured: true,
     intro: "A digital multimeter is one of the most useful tools in an electronics laboratory. It is also easy to misuse if you select the wrong input jack or measurement mode. Build a safe routine before probing a live circuit.",
     sections: [
       { heading: "Know the three common measurements", bullets: ["Voltage: measured across two points; the meter is connected in parallel with the part or source.", "Resistance: measured across an isolated, unpowered component or circuit section. Discharge capacitors first and follow lab procedures.", "Current: measured in series so the circuit current passes through the meter. The current jack and fuse rating must match the expected measurement."] },
@@ -168,7 +168,7 @@ export const learningArticles: LearningArticle[] = [
     slug: "troubleshoot-dead-breadboard-circuit",
     title: "The Circuit Is Not Working. Now What? A 7-Step Breadboard Troubleshooting Method",
     excerpt: "Replace random rewiring with a calm, repeatable fault-finding process that helps you find the problem and explain your fix.",
-    category: "Engineering How-To Guides", readTime: "3 min read", references: [{"title":"SparkFun — How to Use a Breadboard","url":"https://learn.sparkfun.com/tutorials/how-to-use-a-breadboard"}], level: "Beginner", featured: false,
+    category: "Engineering How-To Guides", readTime: "9 min read", references: [{"title":"SparkFun — How to Use a Breadboard","url":"https://learn.sparkfun.com/tutorials/how-to-use-a-breadboard"}], level: "Beginner", featured: false,
     intro: "A circuit that does not work is not a failed laboratory session—it is a debugging problem. The fastest route to a solution is usually to test one assumption at a time.",
     sections: [
       { heading: "Start with the simplest checks", steps: [{ title: "Re-read the target", detail: "Confirm what the circuit should do, the expected input, and the expected output." }, { title: "Check the power rails", detail: "Measure supply voltage at the breadboard, not only at the power source. Verify polarity and current limits." }, { title: "Confirm common ground", detail: "Check that modules and the controller share the reference required by the interface." }, { title: "Trace the wiring", detail: "Compare each connection with the schematic and breadboard row layout. Remember that many breadboards split their power rails." }, { title: "Check component orientation", detail: "Verify LED polarity, diode direction, transistor pinout, IC notch, and polarized capacitor markings." }, { title: "Measure at intermediate nodes", detail: "Work from source to load. Find the first point where the measured value differs from the expected value." }, { title: "Change one thing at a time", detail: "Record the fault, the test, the result, and the correction so the fix is reproducible." }] },
