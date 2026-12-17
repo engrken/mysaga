@@ -13,6 +13,7 @@ import {
   isContentImageMimeType
 } from "@/lib/content-images";
 import { getR2BucketName, getR2Client, sanitizeR2FileName } from "@/lib/r2";
+import { withPortalFileUploadUrlTelemetry } from "@/lib/portal-performance";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -31,78 +32,98 @@ const error = (message: string, status = 400) => reply({ error: message }, statu
 
 async function authorizedClass(classId: string, requireDraft = true) {
   const teacher = await requireRole("TEACHER");
-  if (!teacher) return { error: error("Unauthorized.", 401) } as const;
-  if (teacher.isDemo) return { error: error("Demo teacher accounts cannot upload Content Canvas images.", 423) } as const;
+  if (!teacher) return { ok: false as const, error: error("Unauthorized.", 401) } as const;
+  if (teacher.isDemo) return { ok: false as const, error: error("Demo teacher accounts cannot upload Content Canvas images.", 423) } as const;
   if (requireDraft && !assertActivitiesWritable("teacher")) {
-    return { error: error("LMS uploads are disabled while Activities are in read-only mode.", 423) } as const;
+    return { ok: false as const, error: error("LMS uploads are disabled while Activities are in read-only mode.", 423) } as const;
   }
   const subject = await prisma.subject.findFirst({
     where: { id: classId, teacherId: teacher.id, schoolId: teacher.schoolId },
     select: { id: true, gradeStatus: true }
   });
-  if (!subject) return { error: error("Class not found.", 404) } as const;
+  if (!subject) return { ok: false as const, error: error("Class not found.", 404) } as const;
   if (requireDraft && subject.gradeStatus !== "DRAFT") {
-    return { error: error("Recall the class record to Draft before uploading Content Canvas images.", 409) } as const;
+    return { ok: false as const, error: error("Recall the class record to Draft before uploading Content Canvas images.", 409) } as const;
   }
-  return { teacher, subject } as const;
+  return { ok: true as const, teacher, subject } as const;
 }
 
 export async function POST(request: Request, context: { params: Promise<{ classId: string }> }) {
-  const { classId } = await context.params;
-  const access = await authorizedClass(classId);
-  if ("error" in access) return access.error;
+  return withPortalFileUploadUrlTelemetry("lms-content-image-upload-url", async telemetry => {
+    const { classId } = await context.params;
+    const access = await telemetry.measureStage("session", () => authorizedClass(classId));
+    if (!access.ok) return access.error;
+    telemetry.setRole("TEACHER");
 
-  const parsed = inputSchema.safeParse(await request.json().catch(() => null));
-  if (!parsed.success) {
-    return error("Choose a PNG, JPEG, WebP, or GIF image up to 5 MB.");
-  }
+    const prepared = await telemetry.measureStage("lookup", async () => {
+      const parsed = inputSchema.safeParse(await request.json().catch(() => null));
+      if (!parsed.success) {
+        return { kind: "response" as const, response: error("Choose a PNG, JPEG, WebP, or GIF image up to 5 MB.") };
+      }
 
-  const { id, purpose, fileName, fileType, fileSize } = parsed.data;
-  const key = contentImageObjectKey(purpose as ContentImagePurpose, classId, access.teacher.id, id);
-  try {
+      const { id, purpose, fileName, fileType, fileSize } = parsed.data;
+      const key = contentImageObjectKey(purpose as ContentImagePurpose, classId, access.teacher.id, id);
+      return {
+        data: {
+          id,
+          key,
+          fileName,
+          fileType,
+          fileSize
+        }
+      };
+    });
+    if (prepared.kind === "response") return prepared.response;
+
     try {
-      await getR2Client().send(new HeadObjectCommand({ Bucket: getR2BucketName(), Key: key }));
-      return error("This image reference has already been used. Paste or select the image again.", 409);
-    } catch (cause) {
-      const status = (cause as { $metadata?: { httpStatusCode?: number }; name?: string }).$metadata?.httpStatusCode;
-      const name = (cause as { name?: string }).name;
-      if (status !== 404 && name !== "NotFound" && name !== "NoSuchKey") throw cause;
+      const upload = await telemetry.measureStage("provider", async () => {
+        try {
+          await getR2Client().send(new HeadObjectCommand({ Bucket: getR2BucketName(), Key: prepared.data.key }));
+          return { kind: "response" as const, response: error("This image reference has already been used. Paste or select the image again.", 409) };
+        } catch (cause) {
+          const status = (cause as { $metadata?: { httpStatusCode?: number }; name?: string }).$metadata?.httpStatusCode;
+          const name = (cause as { name?: string }).name;
+          if (status !== 404 && name !== "NotFound" && name !== "NoSuchKey") throw cause;
+        }
+
+        const safeName = sanitizeR2FileName(prepared.data.fileName);
+        const contentDisposition = 'inline; filename="' + safeName + '"';
+        const command = new PutObjectCommand({
+          Bucket: getR2BucketName(),
+          Key: prepared.data.key,
+          ContentType: prepared.data.fileType,
+          ContentDisposition: contentDisposition
+        });
+        const uploadHeaders = {
+          "Content-Type": prepared.data.fileType,
+          "Content-Disposition": contentDisposition
+        };
+        const uploadUrl = await getSignedUrl(getR2Client(), command, {
+          expiresIn: 10 * 60,
+          signableHeaders: new Set(["content-type", "content-disposition"])
+        });
+        return { kind: "data" as const, uploadUrl, uploadHeaders, safeName };
+      });
+      if (upload.kind === "response") return upload.response;
+      return reply({
+        id: prepared.data.id,
+        uploadUrl: upload.uploadUrl,
+        uploadHeaders: upload.uploadHeaders,
+        fileKey: prepared.data.key,
+        fileName: upload.safeName,
+        fileType: prepared.data.fileType,
+        fileSize: prepared.data.fileSize
+      }, 201);
+    } catch {
+      return error("Private image storage is temporarily unavailable. Please try again.", 503);
     }
-    const safeName = sanitizeR2FileName(fileName);
-    const contentDisposition = 'inline; filename="' + safeName + '"';
-    const command = new PutObjectCommand({
-      Bucket: getR2BucketName(),
-      Key: key,
-      ContentType: fileType,
-      ContentDisposition: contentDisposition
-    });
-    const uploadHeaders = {
-      "Content-Type": fileType,
-      "Content-Disposition": contentDisposition
-    };
-    const uploadUrl = await getSignedUrl(getR2Client(), command, {
-      expiresIn: 10 * 60,
-      signableHeaders: new Set(["content-type", "content-disposition"])
-    });
-    return reply({
-      id,
-      uploadUrl,
-      uploadHeaders,
-      fileKey: key,
-      fileName: safeName,
-      fileType,
-      fileSize
-    }, 201);
-  } catch (cause) {
-    console.error("Content Canvas R2 upload URL could not be generated:", cause);
-    return error("Private image storage is temporarily unavailable. Please try again.", 503);
-  }
+  });
 }
 
 export async function DELETE(request: Request, context: { params: Promise<{ classId: string }> }) {
   const { classId } = await context.params;
   const access = await authorizedClass(classId, false);
-  if ("error" in access) return access.error;
+  if (!access.ok) return access.error;
   const parsed = z.object({
     id: z.string().uuid(),
     purpose: z.enum(["LMS_LESSON", "CLASS_ACTIVITY"])
