@@ -1954,7 +1954,7 @@
 
 .auth-shell--split-layout .auth-left-card-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   align-items: start;
   gap: clamp(16px, 2vw, 24px);
 }

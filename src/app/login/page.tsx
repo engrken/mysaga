@@ -5,7 +5,6 @@ import Link from "next/link";
 import { FormEvent, useMemo, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import SchoolSelect from "@/components/SchoolSelect";
-import LoginSponsorPlacement from "@/components/monetization/LoginSponsorPlacement";
 import LoginPrivacyNotice from "@/components/LoginPrivacyNotice";
 
 type LoginType = "EMAIL" | "STUDENT_ID";
@@ -222,7 +221,7 @@ export default function LoginPage() {
     <main className="auth-shell auth-shell--split-layout">
       <LoginPrivacyNotice schoolId={schoolId} />
       <div className="auth-split-grid">
-        <section className="auth-left-column" aria-label="Join classes and sponsored partner">
+        <section className="auth-left-column" aria-label="Join a class">
           <div className="auth-left-card-grid">
             <div className="auth-join-card-wrap">
               <p className="auth-join-helper">Need to join a class instead? Use an invitation code below.</p>
@@ -374,9 +373,6 @@ export default function LoginPage() {
             </form>
           </div>
             </div>
-            <div className="auth-sponsor-placement">
-            <LoginSponsorPlacement />
-          </div>
           </div>
           <div className="auth-hero-copy">
             <p className="auth-hero-kicker">SAGA · SCHOOL GRADE PORTAL</p>

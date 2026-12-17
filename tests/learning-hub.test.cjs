@@ -27,21 +27,25 @@ test("public Learning Hub has a listing, SEO article routes, and all starter art
   assert.ok(article.includes("Educational content is a learning aid"));
 });
 
-test("ad reservations are clearly disclosed and do not load advertising code", () => {
+test("public Learning Hub has no inactive ad reservations and every guide includes study references", () => {
   const listing = read("src/app/learn/page.tsx");
   const article = read("src/app/learn/[slug]/page.tsx");
+  const data = read("src/data/learning-hub.ts");
   const privacy = read("src/app/privacy/page.tsx");
   const terms = read("src/app/terms/page.tsx");
+
   for (const source of [listing, article]) {
-    assert.ok(source.includes("Ad space reserved"));
-    assert.ok(source.includes("Advertising is not active"));
-    assert.ok(!source.includes("adsbygoogle"));
-    assert.ok(!source.includes("pagead2.googlesyndication.com"));
+    assert.doesNotMatch(source, /AdReservation|learning-ad-frame|Ad space reserved|ADVERTISEMENT/i);
+    assert.doesNotMatch(source, /adsbygoogle|pagead2[.]googlesyndication[.]com/i);
   }
-  assert.ok(privacy.includes("at /learn contains"));
-  assert.ok(privacy.includes("no Google-served ads are"));
-  assert.ok(terms.includes("no Google-served advertisements are requested"));
+  assert.equal((data.match(/readTime: "3 min read", references:/g) || []).length, 10);
+  assert.equal((data.match(/heading: "Practice check"/g) || []).length, 10);
+  assert.ok(article.includes("Further reading and technical references"));
+  assert.ok(privacy.includes("do not currently load Google AdSense"));
+  assert.ok(privacy.includes("publisher-verification meta tag"));
+  assert.ok(terms.includes("do not currently load Google"));
 });
+
 
 test("public Learning Hub metadata, crawler routes, and sitemap are configured", () => {
   const listing = read("src/app/learn/page.tsx");
@@ -50,9 +54,22 @@ test("public Learning Hub metadata, crawler routes, and sitemap are configured",
   const sitemap = read("src/app/sitemap.ts");
   const about = read("src/app/about/page.tsx");
   const contact = read("src/app/contact/page.tsx");
+  const adsTxt = read("public/ads.txt");
+  assert.ok(adsTxt.startsWith("google.com, pub-7416698538862641, DIRECT, f08c47fec0942fa0"));
   assert.ok(listing.includes('canonical: "/learn"'));
   assert.ok(article.includes('canonical: "/learn/" + article.slug'));
   assert.ok(robots.includes("sitemap.xml"));
+  assert.ok(robots.includes('host === "my.sagaportal.online"'));
+  assert.ok(robots.includes('host === "mysaga.vercel.app"'));
+  assert.ok(robots.includes('allow: ["/ads.txt"]'));
+  assert.ok(robots.includes('disallow: ["/"]'));
+  assert.ok(robots.includes('"/login"'));
+  for (const route of [
+    "/*/overview", "/*/classes", "/*/classes/*", "/*/profile",
+    "/*/simulator", "/*/chats", "/*/announcements", "/*/submissions",
+    "/*/my-submissions", "/*/academic-assistant", "/*/teacher-summary"
+  ]) assert.ok(robots.includes('"' + route + '"'), "Missing private school route exclusion: " + route);
+
   assert.ok(sitemap.includes("learningArticles"));
   assert.ok(sitemap.includes("https://sagaportal.online"));
   assert.ok(about.includes("Independent educational resource"));
@@ -63,8 +80,10 @@ test("public Learning Hub metadata, crawler routes, and sitemap are configured",
 
 test("privacy notice accurately describes the inactive AdSense state", () => {
   const privacy = read("src/app/privacy/page.tsx");
-  assert.ok(privacy.includes("No Google AdSense script or advertising tag is currently loaded"));
-  assert.ok(!privacy.includes("The Google AdSense script is included by the shared site layout"));
+  assert.ok(privacy.includes("SAGA Portal does not currently load Google AdSense"));
+  assert.ok(privacy.includes("No advertising units or advertising cookies are used"));
+  assert.ok(!privacy.includes("The AdSense integration is separate"));
+  assert.ok(!privacy.includes("Advertising and cookie choices."));
 });
 
 test("the main public landing page links to the Learning Hub without changing portal destinations", () => {

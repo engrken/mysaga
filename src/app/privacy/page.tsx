@@ -458,24 +458,23 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
             SAGA from authorized class metadata and aggregate counts.
           </li>
           <li>
-            <strong>Advertising providers:</strong> The public SAGA Learning Hub
-            at /learn contains clearly marked advertising-reservation areas, but
-            Google AdSense code is not currently loaded and no Google-served ads are
-            being requested or displayed. If advertising is activated on eligible
-            public educational content in the future, this notice, applicable cookie
-            disclosures, consent controls, and the publisher configuration will be
-            reviewed and updated before activation. Advertising will not be placed
-            inside authenticated gradebooks, student records, class communications,
-            or private LMS workspaces.
+            <strong>Advertising:</strong> SAGA Portal and the public Learning Hub
+            do not currently load Google AdSense or other advertising scripts, request
+            advertising impressions, or display advertising units. The publisher
+            verification meta tag and the ads.txt seller declaration identify the
+            publisher relationship; neither one loads advertisements or sets
+            advertising cookies. Any future advertising proposal will be reviewed
+            against the then-current publisher policies and applicable privacy and
+            consent requirements, and this notice will be updated before activation.
           </li>
           <li>
-            <strong>External file and sponsored destinations:</strong> when a user
-            follows a shared OneDrive, Dropbox, Box, MEGA, or other supported
-            external file link, or opens a sponsored-partner link, the browser
-            connects directly to that provider. SAGA may retain the external URL
-            and attachment metadata but does not control the destination&apos;s
-            hosting, access permissions, cookies, or privacy practices. The sponsored
-            partner&apos;s logo is also loaded from its own website.
+            <strong>External file destinations:</strong> when a user follows a
+            OneDrive, Dropbox, Box, MEGA, Google Drive, or other supported external
+            file link, the browser connects directly to that provider. SAGA may
+            retain the external URL and attachment metadata but does not control
+            the destination&apos;s hosting, access permissions, cookies, or privacy
+            practices. Users should check the destination provider&apos;s sharing
+            settings before distributing an external link.
           </li>
           <li>
             <strong>Legal and safety disclosures:</strong> information may be
@@ -492,10 +491,9 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
         <p>
           SAGA Portal is not designed to sell personal information or use student
           education records or Google API user data for advertising or ad targeting.
-          The AdSense integration is separate from SAGA&apos;s school records and Google
-          API integrations; student grades, attendance, submissions, Google Chat
-          data, and Google Drive content are not provided to advertising providers
-          for ad selection.
+          SAGA does not currently send student grades, attendance, submissions,
+          Google Chat data, Google Drive content, or other school records to
+          advertising providers for ad selection.
         </p>
         <p>
           <strong>COGNIX and assistant processing.</strong> The SAGA Virtual
@@ -520,17 +518,12 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
           practices.
         </p>
         <p>
-          <strong>Advertising and cookie choices.</strong> Google&apos;s AdSense
-          documentation explains that advertising cookies may be used to select
-          relevant ads, measure campaign performance, and limit repeated ad
-          impressions. Depending on the user&apos;s settings, Google may personalize
-          ads using information associated with activity across websites and apps.
-          Users can manage Google&apos;s personalized advertising at
-          <a href="https://adssettings.google.com/" target="_blank" rel="noreferrer">Google Ads Settings</a>.
-          Users may also manage or block cookies through their browser. More
-          information is available in Google&apos;s
-          <a href="https://policies.google.com/technologies/partner-sites" target="_blank" rel="noreferrer">site and app partner privacy explanation</a>
-          and <a href="https://support.google.com/adsense/answer/7549925?hl=en" target="_blank" rel="noreferrer">AdSense cookie guidance</a>.
+          <strong>Advertising and cookies.</strong> SAGA does not currently load
+          advertising scripts or set advertising cookies. The essential sign-in
+          cookie and the temporary Google Sign-In cookies are described in the
+          Cookies and session security section above. If advertising is introduced
+          in the future, the Privacy Notice and any required consent controls will
+          be updated before an advertising tag is deployed.
         </p>
 
         <p>
@@ -601,16 +594,13 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
           and is not stored as a profile record in SAGA&apos;s database.
         </p>
         <p>
-          No Google AdSense script or advertising tag is currently loaded by SAGA
-          Portal, and no Google-served advertisements are requested or displayed.
-          The public Learning Hub contains clearly labeled reservation frames only;
-          those frames are inactive and do not set advertising cookies. If SAGA is
-          approved for advertising and the operator later activates eligible public
-          placements, this notice and the applicable cookie and consent disclosures
-          will be updated before the advertising code is introduced. Advertising
-          will be restricted to eligible public Learning Hub content and will not
-          appear inside authenticated academic workspaces, gradebooks, student
-          records, class communications, or private LMS activities.
+          SAGA Portal does not currently load Google AdSense or other advertising
+          tags, request ad impressions, or display Google-served advertisements.
+          The publisher-verification meta tag and ads.txt file do not request ads.
+          No advertising units or advertising cookies are used on the public Learning
+          Hub, the login and registration pages, or authenticated academic
+          workspaces. Any future proposal to introduce advertising will receive a
+          separate policy, privacy, and placement review before implementation.
         </p>
         <p>
           Security measures include password hashing, signed session tokens,

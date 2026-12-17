@@ -322,24 +322,24 @@ export default async function TermsOfServicePage({ searchParams }: { searchParam
           or designated administrator.
         </p>
 
-        <h2>9. Advertising and sponsored links</h2>
+        <h2>9. Advertising</h2>
         <p>
-          The public SAGA Learning Hub at /learn includes clearly marked
-          advertising-reservation areas, but no AdSense code is currently loaded
-          and no Google-served advertisements are requested or displayed.
-          Publisher-verification metadata alone does not cause ads to be served.
-          Any future advertising activation will be evaluated against Google's
-          current publisher policies and applicable privacy and consent requirements.
-          Advertising will remain outside the authenticated academic application
-          and will not be placed alongside private student records or communications.
-          The Privacy Notice will be updated before ads are activated.
+          SAGA Portal and the public Learning Hub do not currently load Google
+          AdSense or other advertising scripts, request ad impressions, or display
+          advertising units. The publisher-verification meta tag and ads.txt
+          declaration identify the publisher relationship; neither one serves ads.
+          Any future advertising proposal will be reviewed against Google's
+          then-current publisher policies and applicable privacy and consent
+          requirements, and the Privacy Notice and these Terms will be updated
+          before an advertising tag is activated. Advertising will not be placed
+          on login, registration, navigation, error, empty-state, or authenticated
+          academic-workspace screens.
         </p>
         <p>
-          Sponsored partner links are identified as sponsored. Clicking a
-          sponsored partner or external file link connects your browser to a
-          third-party destination governed by its own terms and privacy notice.
-          SAGA does not control those destinations and does not guarantee or endorse
-          their content, products, or services.
+          External file links connect your browser to the destination provider and
+          are governed by that provider's terms and privacy notice. SAGA does not
+          control those destinations or guarantee or endorse their content,
+          products, or services.
         </p>
 
         <h2>10. Privacy, content, and intellectual property</h2>
