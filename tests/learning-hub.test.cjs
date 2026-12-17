@@ -64,6 +64,12 @@ test("public Learning Hub metadata, crawler routes, and sitemap are configured",
   assert.ok(robots.includes('allow: ["/ads.txt"]'));
   assert.ok(robots.includes('disallow: ["/"]'));
   assert.ok(robots.includes('"/login"'));
+  for (const route of [
+    "/*/overview", "/*/classes", "/*/classes/*", "/*/profile",
+    "/*/simulator", "/*/chats", "/*/announcements", "/*/submissions",
+    "/*/my-submissions", "/*/academic-assistant", "/*/teacher-summary"
+  ]) assert.ok(robots.includes('"' + route + '"'), "Missing private school route exclusion: " + route);
+
   assert.ok(sitemap.includes("learningArticles"));
   assert.ok(sitemap.includes("https://sagaportal.online"));
   assert.ok(about.includes("Independent educational resource"));
