@@ -38,7 +38,7 @@ test("public Learning Hub has no inactive ad reservations and every guide includ
     assert.doesNotMatch(source, /AdReservation|learning-ad-frame|Ad space reserved|ADVERTISEMENT/i);
     assert.doesNotMatch(source, /adsbygoogle|pagead2[.]googlesyndication[.]com/i);
   }
-  assert.equal((data.match(/readTime: "\\d+ min read", references:/g) || []).length, 10);
+  assert.equal((data.match(/readTime: "\d+ min read", references:/g) || []).length, 10);
   assert.equal((data.match(/heading: "Practice check"/g) || []).length, 10);
   assert.ok(article.includes("Further reading and technical references"));
   assert.ok(privacy.includes("do not currently load Google AdSense"));
