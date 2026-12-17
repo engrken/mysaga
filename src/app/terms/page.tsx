@@ -13,7 +13,7 @@ export default async function TermsOfServicePage({ searchParams }: { searchParam
           <p className="legal-eyebrow">SAGA PORTAL <span aria-hidden="true">·</span> SERVICE TERMS</p>
           <h1 className="legal-title">Terms of Service</h1>
           <p className="privacy-updated legal-meta">
-            Effective December 10, 2026 · Version 2026-12-10.2{school ? ` · ${school.name} workspace` : ""}
+            Effective December 17, 2026 · Version 2026-12-17.1{school ? ` · ${school.name} workspace` : ""}
           </p>
         </header>
 
@@ -324,16 +324,27 @@ export default async function TermsOfServicePage({ searchParams }: { searchParam
 
         <h2>9. Advertising</h2>
         <p>
-          SAGA Portal and the public Learning Hub do not currently load Google
-          AdSense or other advertising scripts, request ad impressions, or display
-          advertising units. The publisher-verification meta tag and ads.txt
-          declaration identify the publisher relationship; neither one serves ads.
-          Any future advertising proposal will be reviewed against Google's
-          then-current publisher policies and applicable privacy and consent
-          requirements, and the Privacy Notice and these Terms will be updated
-          before an advertising tag is activated. Advertising will not be placed
-          on login, registration, navigation, error, empty-state, or authenticated
-          academic-workspace screens.
+          Google AdSense Auto ads code is loaded only on public Learning Hub
+          editorial routes (<code>/learn</code> and individual <code>/learn/...</code>
+          articles) on <code>sagaportal.online</code> and
+          <code>www.sagaportal.online</code>. Google and its advertising partners
+          may use cookies or similar technologies to deliver, measure, limit, and
+          personalize advertisements, including based on a visitor&apos;s prior visits
+          to this or other websites. Visitors can manage personalized advertising
+          through{" "}
+          <a href="https://adssettings.google.com/" target="_blank" rel="noreferrer">
+            Google Ads Settings
+          </a>{" "}
+          or opt out of some third-party personalized advertising at{" "}
+          <a href="https://www.aboutads.info/choices/" target="_blank" rel="noreferrer">
+            aboutads.info
+          </a>. The AdSense loader is not requested on the product landing page,
+          legal or support pages, login or registration pages, or authenticated
+          portal hosts and academic-workspace screens. Personalized advertising
+          for visitors in the EEA, UK, and Switzerland is subject to Google&apos;s
+          certified CMP and TCF requirements. The publisher-verification meta tag
+          and ads.txt declaration identify the publisher but do not themselves
+          request advertisements.
         </p>
         <p>
           External file links connect your browser to the destination provider and
