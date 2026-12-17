@@ -37,7 +37,19 @@ export default async function robots(): Promise<MetadataRoute.Robots> {
         "/student",
         "/quick-check",
         "/support",
-        "/demo"
+        "/demo",
+        "/*/overview",
+        "/*/classes",
+        "/*/classes/",
+        "/*/classes/*",
+        "/*/profile",
+        "/*/simulator",
+        "/*/chats",
+        "/*/announcements",
+        "/*/submissions",
+        "/*/my-submissions",
+        "/*/academic-assistant",
+        "/*/teacher-summary"
       ]
     },
     sitemap: siteUrl + "/sitemap.xml",
