@@ -41,6 +41,115 @@ The complete phases, acceptance criteria, exclusions and release gates are docum
 
 ---
 
+## 2026-12-17 — Cycle 2 milestone re-audit: private R2 upload-URL telemetry coverage (PLANNED; NO SOURCE CHANGES)
+
+**Tracking branch:** `feat/cycle2-student-r2-upload-telemetry-20261217` (branch name was created for the original student-only scope; this audit has expanded the planned scope to the complete existing R2 presigned-PUT route family).  
+**Base:** Production `main` commit `0ff8d1aff230956e01789afa200aaf56c086d65f`.  
+**Production baseline:** SAGA `0.60.0-beta.1`; Vercel deployment `dpl_Gu1rqbXRV7aMFp5eQQioPo3B9RW8` is recorded as READY.  
+**Status:** Plan-only. No application code has been changed. Do not merge, deploy, or bump the release version from this branch.
+
+### Re-audit findings and scope correction
+
+The original plan covered only `POST /api/submissions/upload-url`. That was too narrow to call the R2 upload-URL telemetry slice complete.
+
+The current `main` search for `PutObjectCommand` and `getSignedUrl` identifies six application route handlers that issue private R2 presigned PUT URLs:
+
+1. `src/app/api/submissions/upload-url/route.ts` — student assignment submissions.
+2. `src/app/api/teacher/activities/attachment-upload-url/route.ts` — teacher class-activity materials.
+3. `src/app/api/lms/classes/[classId]/lesson-upload-url/route.ts` — LMS lesson attachments.
+4. `src/app/api/lms/quizzes/[id]/response-upload-url/route.ts` — student quiz essay-response attachments.
+5. `src/app/api/lms/classes/[classId]/content-images/route.ts` — Content Canvas image upload in the POST handler; this route also has a separate cleanup/delete handler that must not be changed by upload instrumentation.
+6. `src/app/api/class-chats/[subjectId]/attachments/upload-url/route.ts` — Class Chats attachments.
+
+A repository search did not find `UploadPartCommand` or `CreateMultipartUploadCommand` usage. Google Drive resumable upload sessions are a separate provider flow and are out of scope for this R2 event.
+
+**Corrected next single milestone:** add one shared, privacy-safe telemetry contract to all six existing R2 presigned-PUT URL handlers. This is one cohesive ingress/URL-issuance milestone, not a general file-transfer instrumentation project.
+
+### Measurement boundary
+
+- Measure server-side request-handler/URL-issuance time and the existing auth/session, authorization/record lookup and R2 signing/preflight stages where available.
+- Emit one event for every request outcome, including unauthorized, invalid input, not-found, locked/expired, rate-limited, provider failure and unexpected exception paths.
+- The event measures issuance of a short-lived PUT URL only. It does **not** prove that the browser subsequently uploaded bytes or that the R2 object exists; the later direct browser-to-R2 PUT happens outside these route handlers.
+- Do not add client polling, object checks, a database query, a provider call, a new upload retry or any new side effect just to improve the metric.
+- Preserve each route's existing role checks, tenant/class/enrollment/attempt checks, publication and time-limit rules, grade-state gates, file-type/size/count rules, throttling, object-key construction, response shape and URL expiry.
+- Preserve the existing Content Canvas POST/DELETE behavior and its preflight duplicate-object check; instrument only the presigned upload path.
+
+### Privacy and logging contract
+
+Use a shared allowlisted event family with a fixed route category for each of the six handlers, random request ID, role category, status/outcome, total handler duration and bounded stage durations. Route categories are static labels; no request-derived value may enter the log payload.
+
+Never log student/teacher IDs, school/class/subject IDs, assignment/quiz/attempt/message/attachment IDs, email/student number, file name, object key, URL/signed URL, request body, MIME type, file size, provider response, access token, raw exception or stack trace. Do not pass the raw error to `console.error` in these upload handlers; represent provider failures only with a sanitized status/outcome. Avoid changing unrelated error logging outside this slice.
+
+Wrap the whole route execution (including authentication and early returns) so every handled path emits exactly one completion event. Ensure unexpected exceptions also finalize a sanitized event before being rethrown or handled using the route's existing response contract.
+
+### Planned target files
+
+**Shared telemetry and six route integrations**
+- `src/lib/portal-performance.ts`
+- `src/app/api/submissions/upload-url/route.ts`
+- `src/app/api/teacher/activities/attachment-upload-url/route.ts`
+- `src/app/api/lms/classes/[classId]/lesson-upload-url/route.ts`
+- `src/app/api/lms/quizzes/[id]/response-upload-url/route.ts`
+- `src/app/api/lms/classes/[classId]/content-images/route.ts` (POST upload branch only)
+- `src/app/api/class-chats/[subjectId]/attachments/upload-url/route.ts`
+
+**Regression coverage**
+- `tests/portal-file-delivery-observability.test.mjs` — exact allowlist, role/outcome/status mapping, exactly-once behavior, all six route integrations and sensitive-field exclusion.
+- `tests/activity-attachments.test.cjs` — student submission, teacher activity and LMS lesson upload contracts.
+- `tests/quiz-response-attachments.test.cjs` — student quiz response-upload authorization, limits and response behavior.
+- `tests/content-canvas.test.cjs` — image-upload and cleanup behavior remains unchanged.
+- `tests/class-chat-files.test.mjs` and/or existing Class Messenger regression suite — tenant access, rate limit and attachment-upload contract remain unchanged.
+
+The existing build pipeline already runs the activity, quiz, content canvas and class-chat test families through the configured test/build scripts. Confirm actual inclusion on the checked-out package scripts; do not add duplicate test commands if already covered. The existing lint command includes the upload route directories, `src/lib/portal-performance.ts` and the telemetry test.
+
+### Adjacent telemetry gaps — explicitly deferred, not silently considered complete
+
+The current telemetry helper covers only:
+- `src/app/api/submissions/download/route.ts` — private R2 submission download.
+- `src/app/api/activities/files/route.ts` — private Vercel Blob activity-submission delivery, not R2 class-material delivery and not an R2 presigned-PUT route.
+
+The current search identified five uninstrumented private R2 read/download paths:
+- `src/app/api/activities/materials/download/route.ts` — class-activity material; does an R2 object read/check before redirecting to a short-lived signed GET URL.
+- `src/app/api/lms/lesson-attachments/[id]/download/route.ts` — LMS lesson attachment; private R2 read/check plus signed GET redirect.
+- `src/app/api/lms/quiz-responses/download/route.ts` — quiz response attachment; signed GET redirect.
+- `src/app/api/class-chats/[subjectId]/messages/[messageId]/attachment/route.ts` — Class Chats attachment; signed GET redirect.
+- `src/app/api/content-images/[id]/route.ts` — private Content Canvas image retrieval/streaming path using R2 HEAD/GET.
+
+The read-route review also found raw `cause` logging in several of those uninstrumented R2 handlers (class materials, lesson attachments, quiz responses, Class Chats and Content Canvas images). That should be included in the separate read/download privacy-hardening review: replace raw provider exception objects with sanitized status/outcome logging, while preserving the existing client-facing error behavior. Do not mix those read handlers into the current PUT URL issuance milestone.
+
+These form a separate follow-up milestone for R2 read/download and image-preview telemetry/privacy hardening. The broader Cycle 2 roadmap still names OAuth refresh, LMS publish and submission-review observability as future candidates; none is made complete by upload-URL telemetry. Do not expand this milestone into those unrelated route families.
+
+### Pre-implementation checklist
+
+- [ ] Obtain a working local checkout; verify `main` still matches the recorded base or rebase onto the latest approved main.
+- [ ] Review all six current handlers and their existing authorization, validation and response contracts.
+- [ ] Add a shared helper/event type without changing the existing download-event schema or prefix.
+- [ ] Instrument all six presigned-PUT handlers, including early returns and exceptional paths, with exactly one completion event.
+- [ ] Reuse existing query/provider results only; do not add Prisma queries or R2 calls for telemetry.
+- [ ] Sanitize raw provider exception logging in the six touched upload handlers.
+- [ ] Add targeted tests for all six paths and prove existing authorization, limits, throttling, Content Canvas cleanup and response payloads are unchanged.
+- [ ] Run relevant suites, `npx tsc --noEmit`, configured ESLint and `npm run build` locally on the exact candidate head; require zero errors.
+- [ ] Update this log with exact changes, full validation output, files modified, database/env impact and next-agent handoff.
+- [ ] Keep package/footer/release version and build identifier unchanged during feature development; prepare the version bump only in the eventual approved production release batch.
+- [ ] Stop before merge/Production deployment and present the complete verification summary for explicit owner approval.
+
+### Branch / documentation coordination
+
+- The branch was created from `main` at `0ff8d1aff230956e01789afa200aaf56c086d65f`. The GitHub compare check confirmed it is one commit ahead and zero commits behind, with only `docs/DEV_LOG.md` changed; the `main` copy of `docs/DEV_LOG.md` remains unchanged.
+- PR #320 remains open as a draft and edits both `ROADMAP.md` and `docs/DEV_LOG.md` from the same base. Before creating or merging an implementation PR, reconcile/rebase after PR #320's disposition so the DEV_LOG additions and the v0.60.0 roadmap baseline are both preserved. Do not merge a stale roadmap snapshot over the newer release history.
+- The main-branch `ROADMAP.md` still reports the older v0.58.0 baseline; PR #320 proposes the v0.60.0 reconciliation. Treat PR #320 as a pending documentation reconciliation, not as merged main state.
+
+### Infrastructure and execution boundaries
+
+- No Neon branch, connection, query, DDL, migration, seed or database write.
+- No Vercel setting, environment variable, OAuth scope, Google Drive permission, R2 bucket setting or provider configuration change.
+- No Vercel Preview or Production deployment; the branch remains non-main.
+- No footer/package/release-manifest version change.
+- A fresh local clone was retried during the re-audit but failed because the execution container could not resolve `github.com`. No local TypeScript, lint or production-build result is claimed. Do not begin source implementation until a working local checkout exists.
+
+---
+---
+
 ## 2026-12-16 — Cycle 2 private file-delivery telemetry (candidate; exact-head CI pending)
 
 **Tracking:** Branch `fix/cycle2-file-delivery-telemetry-20261216`; based on Production `main` commit `4b8611a337ebd9ce8d3e588fa637a1cd6d2e56b4`.  
@@ -2038,3 +2147,80 @@ All five main-target GitHub Actions workflows passed:
 - No Google OAuth scope change, Prisma migration/schema change, seed, Neon branch/database operation, Vercel Preview or Production deployment was performed.
 - Student accounts must link their own Google identity after the feature is released. The FCU administrator can then refresh readiness and select exactly two eligible students for the already-deployed one-file pilot. A separate administrator-confirmed grant action and student/unrelated-account access verification remain required.
 - App version/footer build remain unchanged; the next production deployment is reserved for the approved main-only release.
+
+---
+
+## 2026-12-17 — Cycle 2: Private R2 upload-URL telemetry (POST-WORK; exact-head CI pending)
+
+**Tracking branch:** `feat/cycle2-student-r2-upload-telemetry-20261217`  
+**Base:** Production `main` at `0ff8d1aff230956e01789afa200aaf56c086d65f`.  
+**Implementation head at this entry:** `38a7f5ae4ac6f2b834f33f7e4144fa94a50410f2`.  
+**Status:** The six-route implementation and regression-test changes are committed to the feature branch. This post-work entry supersedes the earlier pre-work status above; the earlier inventory and design constraints remain applicable. No merge or deployment is authorized or performed.
+
+### Delivered
+
+- Added six fixed event categories to `src/lib/portal-performance.ts`: student assignment upload URL, teacher activity attachment upload URL, LMS lesson upload URL, LMS quiz-response upload URL, Content Canvas image upload URL, and Class Chat attachment upload URL.
+- Added `withPortalFileUploadUrlTelemetry`, which wraps each complete handler, captures the returned HTTP status, finalizes exactly once in `finally`, and records a sanitized 500/error event before rethrowing an unexpected exception.
+- Each event uses only the fixed event label, random request ID, role category, outcome, HTTP status, total handler duration, and session/lookup/provider stage durations. No request-derived identity, tenant/class/record identifiers, filenames, MIME types, file sizes, object keys, URLs, signed URLs, provider responses or exception details are included.
+- Integrated the wrapper into all six existing R2 presigned-PUT URL routes. The routes retain their current authorization, tenant/enrollment/attempt checks, publication/time-limit/grade gates, validation and size/count rules, rate limiting, object-key formats, response bodies/headers and URL expiry settings.
+- Removed raw provider exception logging from all six upload handlers. Existing client-facing 503 messages/statuses are preserved; aggregate telemetry supplies the operational outcome.
+- Instrumented only the Content Canvas POST upload path. Its existing DELETE cleanup handler remains outside the wrapper and retains its existing behavior.
+- No new route, UI link, database query, database write, provider call, object-transfer confirmation, polling, retry, schema change, migration, seed, environment setting, storage configuration or OAuth scope was introduced.
+
+### Regression coverage and pipeline inclusion
+
+- Extended `tests/portal-file-delivery-observability.test.mjs` to verify the six event labels, role categories, allowlisted payload shape, stage timing fields, exactly-once completion, status/outcome for unexpected failures, redaction of exception details, route wrapper integration, absence of route-level raw provider logging, and unchanged Content Canvas DELETE boundary.
+- Confirmed the existing `test:activity-attachments` script already runs this telemetry test using Node's experimental TypeScript stripping. The normal `test` and `build` scripts include `test:activity-attachments`; no duplicate test command or package-script change was needed.
+- Confirmed the configured lint command already includes the six route directories, `src/lib/portal-performance.ts`, and the telemetry test.
+
+### Validation and execution boundary
+
+- A local checkout was attempted again with the feature branch but failed because the execution container could not resolve `github.com`. Consequently, local `npm ci`, `npm run type-check`, ESLint, targeted tests and `npm run build` have **not** been run and are not claimed as passing.
+- GitHub Actions had no `push`-event runs for the feature head when checked. Open a draft PR to `main` to trigger the repository's applicable pull-request workflows and require exact-head CI before considering the milestone validated.
+- The branch comparison at the time of implementation showed it ahead of `main` and zero commits behind. The final diff contains this log, the shared helper, six upload handlers and the telemetry regression test; `ROADMAP.md`, `package.json`, `package-lock.json`, release metadata and footer files are unchanged.
+- Neon: no connection, query, write, DDL, migration, seed or branch operation.
+- Vercel: no Preview or Production deployment, project setting or environment-variable change. The main-only deployment policy remains in force.
+- Google Drive, Google Chat, R2 bucket configuration and billing: untouched.
+- Package/release version, footer and build identifier: unchanged.
+
+### Deferred handoff
+
+- The five private R2 read/download paths and their raw provider exception logging remain a separate follow-up milestone; this change does not instrument or harden them.
+- Production runtime sampling must distinguish URL issuance from the subsequent direct browser-to-R2 PUT. This telemetry does not prove that the upload completed or that the object exists.
+- PR #320 remains a separate open draft for the roadmap/UI-UX documentation reconciliation. Reconcile the two `docs/DEV_LOG.md` additions before either documentation branch is merged; do not overwrite PR #320 or merge a stale roadmap snapshot.
+- Stop after exact-head CI and review. Do not merge, bump the release version, or deploy until the owner explicitly approves the production release.
+
+---
+
+## 2026-12-17 — Cycle 2 R2 upload-URL telemetry: CI validation complete
+
+**Validated implementation commit:** `a54ceebad76040141827aabc9a96bb39dfb249ec`  
+**PR:** [#321 — Private R2 upload URL issuance telemetry](https://github.com/engrken/mysaga/pull/321)  
+**Validation status:** All five applicable GitHub Actions workflows completed successfully on the validated implementation commit.
+
+### Exact-head CI results
+
+- **Learning workspace regression** — PASS (`50061647897`): Prisma schema validation; LMS/learning workspace and Class Workspace test suites; release-manifest/version tests; `tsc --noEmit`; ESLint; Next.js production compilation.
+- **Google Chat integration validation** — PASS (`50061647932`): ISO workbook tests; Prisma schema and main-schema baseline verification; guarded billing migration tests in an isolated GitHub Actions PostgreSQL service; Google Chat OAuth and Google Drive contract tests; TypeScript; full `npm run build` test/build pipeline.
+- **SAGA class messenger validation** — PASS (`50061647946`): Prisma validation; class/messenger, demo, and Google Chat tests; TypeScript; lint.
+- **Dependency security** — PASS (`50061648030`): production dependency audit and email-verification regression test.
+- **Secret scan** — PASS (`50061647902`): Gitleaks scan.
+
+The new upload-URL telemetry tests passed in the Learning Workspace regression run. The CI databases above were ephemeral GitHub Actions PostgreSQL services; no Neon project, branch, or production database was accessed.
+
+### Final implementation state
+
+- The six existing R2 upload-URL handlers use the shared aggregate-only telemetry wrapper.
+- Upload authorization, tenancy, eligibility gates, file validation and limits, rate limiting, object-key generation, signed URL expiry, and response contracts are preserved.
+- The Content Canvas POST path is instrumented; its existing DELETE cleanup path remains outside the wrapper and unchanged.
+- The six upload handlers no longer log raw provider exception details. Unexpected errors still finalize a sanitized telemetry event before being rethrown.
+- Regression coverage verifies event labels and roles, allowlisted payload fields, timings, exactly-once completion, sanitized failures, route integration, and the Content Canvas DELETE boundary.
+- No new endpoint, UI link, database operation, migration, provider API operation, environment setting, OAuth scope, version bump, release metadata update, footer change, or deployment was made.
+
+### Release gate / coordination
+
+PR #321 remains **open and draft**. All CI gates are green, but this milestone has not been merged or deployed. Do not merge, change the release version/footer, or deploy until the owner explicitly approves. No Vercel Preview or Production deployment has been created.
+
+PR #320 remains a separate open draft that also edits `docs/DEV_LOG.md` and `ROADMAP.md`. Reconcile both development-log additions before either documentation branch is merged; neither draft has been merged or overwritten.
+
+The five R2 private read/download routes and their raw provider-log cleanup remain the next separate follow-up milestone.
