@@ -2,7 +2,12 @@ import { randomUUID } from "node:crypto";
 
 export type PortalFileDeliveryEvent =
   | "submission-file-download"
-  | "activity-file-download";
+  | "activity-file-download"
+  | "activity-material-download"
+  | "lms-lesson-attachment-download"
+  | "lms-quiz-response-download"
+  | "class-chat-attachment-download"
+  | "content-image-retrieval";
 
 export type PortalActorRole = "TEACHER" | "STUDENT" | "UNKNOWN";
 export type PortalDeliveryStage = "session" | "lookup" | "provider";
@@ -10,7 +15,12 @@ export type PortalDeliveryOutcome = "success" | "rejected" | "error";
 
 const eventLabels: Record<PortalFileDeliveryEvent, string> = {
   "submission-file-download": "saga.submission_file_download",
-  "activity-file-download": "saga.activity_file_download"
+  "activity-file-download": "saga.activity_file_download",
+  "activity-material-download": "saga.activity_material_download",
+  "lms-lesson-attachment-download": "saga.lms_lesson_attachment_download",
+  "lms-quiz-response-download": "saga.lms_quiz_response_download",
+  "class-chat-attachment-download": "saga.class_chat_attachment_download",
+  "content-image-retrieval": "saga.content_image_retrieval"
 };
 
 function elapsedMs(startedAt: number) {
@@ -19,52 +29,7 @@ function elapsedMs(startedAt: number) {
 }
 
 export function createPortalFileDeliveryTelemetry(event: PortalFileDeliveryEvent) {
-  const startedAt = performance.now();
-  const requestId = randomUUID();
-  let role: PortalActorRole = "UNKNOWN";
-  let outcome: PortalDeliveryOutcome = "success";
-  let statusCode = 200;
-  let finished = false;
-  const durations: Record<PortalDeliveryStage, number | null> = {
-    session: null,
-    lookup: null,
-    provider: null
-  };
-
-  return {
-    startStage() {
-      return performance.now();
-    },
-    recordStage(stage: PortalDeliveryStage, stageStartedAt: number) {
-      durations[stage] = elapsedMs(stageStartedAt);
-    },
-    setRole(value: Exclude<PortalActorRole, "UNKNOWN">) {
-      role = value;
-    },
-    setResponse(status: number) {
-      statusCode = Number.isInteger(status) && status >= 100 && status <= 599 ? status : 500;
-      outcome = statusCode >= 500 ? "error" : statusCode >= 400 ? "rejected" : "success";
-    },
-    finish() {
-      if (finished) return;
-      finished = true;
-
-      // Keep this event deliberately aggregate-only. Never add actor, school,
-      // class, activity, submission, attachment, filename, object-key, URL,
-      // signed-URL, provider-response, or exception fields.
-      console.info("[saga:performance] file-delivery", JSON.stringify({
-        event: eventLabels[event],
-        requestId,
-        role,
-        outcome,
-        statusCode,
-        durationMs: elapsedMs(startedAt),
-        sessionMs: durations.session,
-        lookupMs: durations.lookup,
-        providerMs: durations.provider
-      }));
-    }
-  };
+  return createPortalPerformanceTelemetry("file-delivery", eventLabels[event]);
 }
 
 
@@ -99,7 +64,9 @@ function createPortalPerformanceTelemetry(logType: "file-delivery" | "file-uploa
   };
 
   const recordStage = (stage: PortalDeliveryStage, stageStartedAt: number) => {
-    durations[stage] = elapsedMs(stageStartedAt);
+    const duration = elapsedMs(stageStartedAt);
+    if (duration === null) return;
+    durations[stage] = (durations[stage] ?? 0) + duration;
   };
 
   return {
@@ -142,6 +109,29 @@ function createPortalPerformanceTelemetry(logType: "file-delivery" | "file-uploa
       }));
     }
   };
+}
+
+export type PortalFileDeliveryTelemetry = ReturnType<typeof createPortalFileDeliveryTelemetry>;
+
+/**
+ * Wrap an existing private R2 read/download handler so every returned response
+ * and unexpected failure emits exactly one aggregate-only completion event.
+ */
+export async function withPortalFileDeliveryTelemetry<T extends Response>(
+  event: PortalFileDeliveryEvent,
+  handler: (telemetry: PortalFileDeliveryTelemetry) => Promise<T>
+): Promise<T> {
+  const telemetry = createPortalFileDeliveryTelemetry(event);
+  try {
+    const response = await handler(telemetry);
+    telemetry.setResponse(response.status);
+    return response;
+  } catch (cause) {
+    telemetry.setResponse(500);
+    throw cause;
+  } finally {
+    telemetry.finish();
+  }
 }
 
 export function createPortalFileUploadUrlTelemetry(event: PortalFileUploadUrlEvent) {

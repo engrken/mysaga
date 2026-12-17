@@ -6,6 +6,7 @@ import { checkAuthThrottle } from "@/lib/rate-limit";
 import { isAllowedClassChatMimeType } from "@/lib/class-chat-files";
 import { getR2BucketName, getR2Client, sanitizeR2FileName } from "@/lib/r2";
 import { prisma } from "@/lib/prisma";
+import { withPortalFileDeliveryTelemetry } from "@/lib/portal-performance";
 
 export const runtime = "nodejs";
 const json = (message: string, status: number) => NextResponse.json(
@@ -13,16 +14,20 @@ const json = (message: string, status: number) => NextResponse.json(
 );
 
 export async function GET(request: Request, context: { params: Promise<{ subjectId: string; messageId: string }> }) {
+  return withPortalFileDeliveryTelemetry("class-chat-attachment-download", async telemetry => {
   const { subjectId, messageId } = await context.params;
-  const access = await findClassChatAccess(subjectId);
+  const access = await telemetry.measureStage("session", () => findClassChatAccess(subjectId));
   if (!access) return json("File not found.", 404);
-  const throttle = await checkAuthThrottle(request, `class-chat-download:${access.user.id}`, 60, 60_000, "identity");
+  if (access.user.role === "TEACHER" || access.user.role === "STUDENT") telemetry.setRole(access.user.role);
+  const throttle = await telemetry.measureStage("lookup", () =>
+    checkAuthThrottle(request, `class-chat-download:${access.user.id}`, 60, 60_000, "identity")
+  );
   if (!throttle.allowed) return json("Too many file requests. Please try again shortly.", 429);
 
-  const message = await prisma.classChatMessage.findFirst({
+  const message = await telemetry.measureStage("lookup", () => prisma.classChatMessage.findFirst({
     where: { id: messageId, subjectId, fileKey: { not: null }, fileName: { not: null } },
     select: { fileKey: true, fileName: true, mimeType: true }
-  });
+  }));
   if (!message?.fileKey || !message.fileName ||
       !message.fileKey.startsWith(`class-chat-messages/${subjectId}/`) ||
       message.fileKey.includes("..") || message.fileKey.includes("\\")) {
@@ -37,13 +42,13 @@ export async function GET(request: Request, context: { params: Promise<{ subject
       ResponseContentDisposition: 'attachment; filename="' + safeName + '"',
       ResponseCacheControl: "private, no-store"
     });
-    const signedUrl = await getSignedUrl(getR2Client(), command, { expiresIn: 180 });
+    const signedUrl = await telemetry.measureStage("provider", () => getSignedUrl(getR2Client(), command, { expiresIn: 180 }));
     return NextResponse.redirect(signedUrl, {
       status: 302,
       headers: { "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer" }
     });
-  } catch (cause) {
-    console.error("Authorized class chat attachment download could not be signed:", cause);
+  } catch {
     return json("The file is temporarily unavailable. Please try again.", 503);
   }
+  });
 }

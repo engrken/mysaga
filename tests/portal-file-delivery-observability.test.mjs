@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
   createPortalFileDeliveryTelemetry,
+  withPortalFileDeliveryTelemetry,
   withPortalFileUploadUrlTelemetry
 } from "../src/lib/portal-performance.ts";
 
@@ -188,4 +189,143 @@ test("unexpected upload-handler exceptions are finalized without logging excepti
   assert.equal(payload.statusCode, 500);
   assert.equal(payload.outcome, "error");
   assert.doesNotMatch(JSON.stringify(payload), /RAW_PROVIDER_DETAILS|Error:|stack|message/i);
+});
+
+
+test("five private R2 read routes emit one allowlisted completion event with aggregated stage timings", async () => {
+  const events = [
+    ["activity-material-download", "saga.activity_material_download", "TEACHER", 206],
+    ["lms-lesson-attachment-download", "saga.lms_lesson_attachment_download", "STUDENT", 302],
+    ["lms-quiz-response-download", "saga.lms_quiz_response_download", "TEACHER", 302],
+    ["class-chat-attachment-download", "saga.class_chat_attachment_download", "STUDENT", 302],
+    ["content-image-retrieval", "saga.content_image_retrieval", "STUDENT", 200]
+  ];
+  const originalInfo = console.info;
+  const captured = [];
+  console.info = (...args) => captured.push(args);
+  try {
+    for (const [event, , role, status] of events) {
+      const response = await withPortalFileDeliveryTelemetry(event, async telemetry => {
+        await telemetry.measureStage("session", () => telemetry.setRole(role));
+        await telemetry.measureStage("lookup", () => true);
+        await telemetry.measureStage("lookup", () => true);
+        await telemetry.measureStage("provider", () => true);
+        return new Response(null, { status });
+      });
+      assert.equal(response.status, status);
+    }
+  } finally {
+    console.info = originalInfo;
+  }
+
+  assert.equal(captured.length, events.length, "every read request must emit exactly one completion event");
+  for (const [index, [, expectedEvent, expectedRole, expectedStatus]] of events.entries()) {
+    assert.equal(captured[index][0], "[saga:performance] file-delivery");
+    const payload = JSON.parse(captured[index][1]);
+    assert.deepEqual(Object.keys(payload).sort(), [
+      "durationMs", "event", "lookupMs", "providerMs", "requestId",
+      "role", "sessionMs", "outcome", "statusCode"
+    ].sort());
+    assert.equal(payload.event, expectedEvent);
+    assert.match(payload.requestId, /^[0-9a-f-]{36}$/i);
+    assert.equal(payload.role, expectedRole);
+    assert.equal(payload.statusCode, expectedStatus);
+    assert.equal(payload.outcome, "success");
+    for (const key of ["durationMs", "sessionMs", "lookupMs", "providerMs"]) {
+      assert.equal(typeof payload[key], "number");
+      assert.ok(Number.isFinite(payload[key]) && payload[key] >= 0);
+    }
+    assert.doesNotMatch(JSON.stringify(payload), /studentId|teacherId|schoolId|classId|subjectId|quizId|attemptId|messageId|attachmentId|fileKey|filename|signedUrl|email|token|providerResponse/i);
+  }
+});
+
+test("file-delivery stage timings accumulate repeated lookup/provider work", () => {
+  const originalInfo = console.info;
+  const captured = [];
+  console.info = (...args) => captured.push(args);
+  try {
+    const telemetry = createPortalFileDeliveryTelemetry("content-image-retrieval");
+    const simulatedStart = performance.now() - 10;
+    telemetry.recordStage("lookup", simulatedStart);
+    telemetry.recordStage("lookup", simulatedStart);
+    telemetry.recordStage("provider", simulatedStart);
+    telemetry.recordStage("provider", simulatedStart);
+    telemetry.finish();
+  } finally {
+    console.info = originalInfo;
+  }
+
+  const payload = JSON.parse(captured[0][1]);
+  assert.ok(payload.lookupMs >= 19, "repeated lookup durations should accumulate");
+  assert.ok(payload.providerMs >= 19, "repeated provider durations should accumulate");
+});
+
+test("all five private R2 read routes use file-delivery telemetry and retain their access/response boundaries", () => {
+  const routes = [
+    ["../src/app/api/activities/materials/download/route.ts", "activity-material-download"],
+    ["../src/app/api/lms/lesson-attachments/[id]/download/route.ts", "lms-lesson-attachment-download"],
+    ["../src/app/api/lms/quiz-responses/download/route.ts", "lms-quiz-response-download"],
+    ["../src/app/api/class-chats/[subjectId]/messages/[messageId]/attachment/route.ts", "class-chat-attachment-download"],
+    ["../src/app/api/content-images/[id]/route.ts", "content-image-retrieval"]
+  ];
+
+  for (const [path, event] of routes) {
+    const source = read(path);
+    assert.match(source, new RegExp('withPortalFileDeliveryTelemetry\\("' + event + '"'));
+    assert.match(source, /telemetry\.measureStage\("session"/);
+    assert.match(source, /telemetry\.measureStage\("lookup"/);
+    assert.match(source, /telemetry\.measureStage\("provider"/);
+    assert.doesNotMatch(source, /console\.(?:log|info|warn|error)\s*\(/);
+  }
+
+  const materials = read("../src/app/api/activities/materials/download/route.ts");
+  assert.match(materials, /isPublicationDue/);
+  assert.match(materials, /availableAt/);
+  assert.match(materials, /Accept-Ranges/);
+  assert.match(materials, /request\.headers\.get\("range"\)/);
+
+  const lesson = read("../src/app/api/lms/lesson-attachments/[id]/download/route.ts");
+  assert.match(lesson, /activityEnrollmentIdentity/);
+  assert.match(lesson, /prerequisiteId/);
+  assert.match(lesson, /isPreview/);
+  assert.match(lesson, /Accept-Ranges/);
+
+  const quiz = read("../src/app/api/lms/quiz-responses/download/route.ts");
+  assert.match(quiz, /expectedPrefix/);
+  assert.match(quiz, /\.fileKey === fileKey/);
+
+  const chat = read("../src/app/api/class-chats/[subjectId]/messages/[messageId]/attachment/route.ts");
+  assert.match(chat, /checkAuthThrottle/);
+  assert.match(chat, /class-chat-messages/);
+  assert.match(chat, /messageId/);
+
+  const contentImages = read("../src/app/api/content-images/[id]/route.ts");
+  assert.match(contentImages, /HeadObjectCommand/);
+  assert.match(contentImages, /GetObjectCommand/);
+  assert.match(contentImages, /ContentLength > 5 \* 1024 \* 1024/);
+  assert.match(contentImages, /contentImageObjectKey/);
+});
+
+test("unexpected file-delivery exceptions finalize a sanitized event before rethrowing", async () => {
+  const originalInfo = console.info;
+  const captured = [];
+  console.info = (...args) => captured.push(args);
+  try {
+    await assert.rejects(
+      withPortalFileDeliveryTelemetry("activity-material-download", async () => {
+        throw new Error("RAW_R2_READ_EXCEPTION_must_not_be_logged");
+      }),
+      /RAW_R2_READ_EXCEPTION_must_not_be_logged/
+    );
+  } finally {
+    console.info = originalInfo;
+  }
+
+  assert.equal(captured.length, 1, "unexpected exceptions must emit exactly one completion event");
+  assert.equal(captured[0][0], "[saga:performance] file-delivery");
+  const payload = JSON.parse(captured[0][1]);
+  assert.equal(payload.event, "saga.activity_material_download");
+  assert.equal(payload.statusCode, 500);
+  assert.equal(payload.outcome, "error");
+  assert.doesNotMatch(JSON.stringify(payload), /RAW_R2_READ_EXCEPTION|Error:|stack|message/i);
 });

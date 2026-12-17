@@ -5,6 +5,7 @@ import { getSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { activityHeaders } from "@/lib/class-activities";
 import { getR2BucketName, getR2Client, sanitizeR2FileName } from "@/lib/r2";
+import { withPortalFileDeliveryTelemetry } from "@/lib/portal-performance";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -12,10 +13,12 @@ const reply = (message: string, status: number) =>
   NextResponse.json({ error: message }, { status, headers: activityHeaders });
 
 export async function GET(request: Request) {
-  const user = await getSession();
+  return withPortalFileDeliveryTelemetry("lms-quiz-response-download", async telemetry => {
+  const user = await telemetry.measureStage("session", () => getSession());
   if (!user || (user.role !== "TEACHER" && user.role !== "STUDENT")) {
     return reply("Sign in to access this quiz response file.", 401);
   }
+  telemetry.setRole(user.role);
 
   const params = new URL(request.url).searchParams;
   const attemptId = params.get("attemptId")?.trim() || "";
@@ -26,7 +29,7 @@ export async function GET(request: Request) {
     return reply("File not found.", 404);
   }
 
-  const attempt = await prisma.lmsQuizAttempt.findFirst({
+  const attempt = await telemetry.measureStage("lookup", () => prisma.lmsQuizAttempt.findFirst({
     where: {
       id: attemptId,
       ...(user.role === "STUDENT" ? { studentId: user.id } : {}),
@@ -50,7 +53,7 @@ export async function GET(request: Request) {
         select: { studentAnswerJson: true }
       }
     }
-  });
+  }));
   if (!attempt) return reply("File not found.", 404);
 
   const expectedPrefix = "quiz-responses/" + attempt.quizId + "/" + attempt.id + "/" + attempt.studentId + "/";
@@ -75,13 +78,13 @@ export async function GET(request: Request) {
       ResponseContentDisposition: 'attachment; filename="' + sanitizeR2FileName(attachment.fileName) + '"',
       ResponseCacheControl: "private, no-store"
     });
-    const signedUrl = await getSignedUrl(getR2Client(), command, { expiresIn: 180 });
+    const signedUrl = await telemetry.measureStage("provider", () => getSignedUrl(getR2Client(), command, { expiresIn: 180 }));
     return NextResponse.redirect(signedUrl, {
       status: 302,
       headers: { "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer" }
     });
-  } catch (cause) {
-    console.error("Authorized quiz response file download could not be signed:", cause);
+  } catch {
     return reply("The file is temporarily unavailable. Please try again.", 503);
   }
+  });
 }

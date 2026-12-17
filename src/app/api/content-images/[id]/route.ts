@@ -10,6 +10,7 @@ import {
   isContentImageMimeType
 } from "@/lib/content-images";
 import { getR2BucketName, getR2Client, sanitizeR2FileName } from "@/lib/r2";
+import { withPortalFileDeliveryTelemetry } from "@/lib/portal-performance";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -50,10 +51,12 @@ async function loadImage(key: string, expectedType?: string | null) {
 }
 
 export async function GET(request: Request, context: { params: Promise<{ id: string }> }) {
-  const user = await getSession();
+  return withPortalFileDeliveryTelemetry("content-image-retrieval", async telemetry => {
+  const user = await telemetry.measureStage("session", () => getSession());
   if (!user || (user.role !== "TEACHER" && user.role !== "STUDENT")) {
     return reply("Sign in to access this Content Canvas image.", 401);
   }
+  telemetry.setRole(user.role);
   const { id } = await context.params;
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) {
     return reply("Image not found.", 404);
@@ -69,7 +72,7 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
     // performs only one attachment lookup. The fallback supports old/no-purpose
     // image URLs without changing their access rules.
     if (tryLesson) {
-      const lessonImage = await prisma.lmsLessonAttachment.findFirst({
+      const lessonImage = await telemetry.measureStage("lookup", () => prisma.lmsLessonAttachment.findFirst({
         where: {
           id,
           storageProvider: "CLOUDFLARE_R2",
@@ -111,7 +114,7 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
             }
           }
         }
-      });
+      }));
 
       if (lessonImage?.fileKey && !lessonImage.fileKey.includes("..") && !lessonImage.fileKey.includes("\\")) {
         if (user.role === "TEACHER" && lessonImage.lesson.activity.module.subject.teacherId !== user.id) {
@@ -120,13 +123,13 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
         if (user.role === "STUDENT" && lessonImage.lesson.isLocked && !lessonImage.lesson.isPreview) {
           const prerequisiteId = lessonImage.lesson.prerequisiteId;
           if (!prerequisiteId) return reply("This lesson is locked.", 403);
-          const progress = await prisma.lmsLessonProgress.findUnique({
+          const progress = await telemetry.measureStage("lookup", () => prisma.lmsLessonProgress.findUnique({
             where: { studentId_lessonId: { studentId: user.id, lessonId: prerequisiteId } },
             select: { isCompleted: true }
-          });
+          }));
           if (!progress?.isCompleted) return reply("Complete the prerequisite lesson before viewing this image.", 403);
         }
-        const object = await loadImage(lessonImage.fileKey, lessonImage.fileType);
+        const object = await telemetry.measureStage("provider", () => loadImage(lessonImage.fileKey!, lessonImage.fileType));
         return object
           ? imageResponse(object.bytes, object.contentType, lessonImage.fileName)
           : reply("The image is temporarily unavailable.", 503);
@@ -134,7 +137,7 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
     }
 
     if (tryActivity) {
-      const activityImage = await prisma.classActivityAttachment.findFirst({
+      const activityImage = await telemetry.measureStage("lookup", () => prisma.classActivityAttachment.findFirst({
         where: {
           id,
           storageProvider: "CLOUDFLARE_R2",
@@ -161,7 +164,7 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
             }
           }
         }
-      });
+      }));
 
       if (activityImage?.fileKey && !activityImage.fileKey.includes("..") && !activityImage.fileKey.includes("\\")) {
         if (user.role === "TEACHER" && activityImage.activity.subject.teacherId !== user.id) {
@@ -173,16 +176,16 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
               (activityImage.activity.availableAt && activityImage.activity.availableAt > now)) {
             return reply("Image not found.", 404);
           }
-          const enrollment = await prisma.enrollment.findFirst({
+          const enrollment = await telemetry.measureStage("lookup", () => prisma.enrollment.findFirst({
             where: {
               subjectId: activityImage.activity.subjectId,
               OR: activityEnrollmentIdentity(user)
             },
             select: { id: true }
-          });
+          }));
           if (!enrollment) return reply("Image not found.", 404);
         }
-        const object = await loadImage(activityImage.fileKey, activityImage.mimeType);
+        const object = await telemetry.measureStage("provider", () => loadImage(activityImage.fileKey!, activityImage.mimeType));
         return object
           ? imageResponse(object.bytes, object.contentType, activityImage.fileName)
           : reply("The image is temporarily unavailable.", 503);
@@ -195,20 +198,20 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
     if (user.role === "TEACHER") {
       const classId = params.get("classId") ?? "";
       if (classId && (purposeValue === "LMS_LESSON" || purposeValue === "CLASS_ACTIVITY")) {
-        const subject = await prisma.subject.findFirst({
+        const subject = await telemetry.measureStage("lookup", () => prisma.subject.findFirst({
           where: { id: classId, teacherId: user.id, schoolId: user.schoolId, gradeStatus: "DRAFT" },
           select: { id: true }
-        });
+        }));
         if (subject) {
           const key = contentImageObjectKey(purposeValue as ContentImagePurpose, classId, user.id, id);
-          const object = await loadImage(key);
+          const object = await telemetry.measureStage("provider", () => loadImage(key));
           if (object) return imageResponse(object.bytes, object.contentType, id);
         }
       }
     }
     return reply("Image not found.", 404);
-  } catch (cause) {
-    console.error("Authorized Content Canvas image retrieval failed:", cause);
+  } catch {
     return reply("The image is temporarily unavailable. Please try again.", 503);
   }
+  });
 }
