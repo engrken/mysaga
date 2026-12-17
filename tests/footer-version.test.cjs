@@ -109,7 +109,7 @@ test("login privacy notice is version-aware, accessible, and school-aware", () =
   assert.doesNotMatch(component, /anyone who obtains the sharing link/);
   assert.match(component, /does not load AdSense or display ads/);
   assert.match(component, /public Learning\s+Hub article pages only/);
-  assert.match(component, /Google Ads Settings/);
+  assert.match(component, /Google\\s+Ads Settings/);
   assert.match(component, /Republic Act No\. 10173/);
   assert.match(component, /not blanket consent/);
   assert.match(component, /SAGA Portal processes account details and school records/);
