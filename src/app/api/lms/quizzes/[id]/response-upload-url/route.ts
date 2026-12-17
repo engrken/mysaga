@@ -9,6 +9,7 @@ import { activitiesExplorationOnly, assertActivitiesWritable } from "@/lib/activ
 import { findPublishedStudentQuiz } from "@/lib/lms-quiz-access";
 import { isQuizTimeLimitExpired, resolveLmsQuizRuntimeSettings, type LmsQuestionRecord } from "@/lib/lms-quiz-engine";
 import { getR2BucketName, getR2Client, sanitizeR2FileName } from "@/lib/r2";
+import { withPortalFileUploadUrlTelemetry } from "@/lib/portal-performance";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -31,114 +32,136 @@ function snapshotQuestions(value: unknown): LmsQuestionRecord[] {
 }
 
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
-  const student = await requireRole("STUDENT");
-  if (!student || student.isDemo) return error("A regular student account is required.", 401);
-  if (activitiesExplorationOnly || !assertActivitiesWritable("student")) {
-    return error("Quiz file uploads are disabled while Activities are read-only or in exploration mode.", 423);
-  }
+  return withPortalFileUploadUrlTelemetry("lms-quiz-response-upload-url", async telemetry => {
+    const student = await telemetry.measureStage("session", () => requireRole("STUDENT"));
+    if (!student || student.isDemo) return error("A regular student account is required.", 401);
+    telemetry.setRole("STUDENT");
 
-  const parsed = inputSchema.safeParse(await request.json().catch(() => null));
-  if (!parsed.success) return error("Choose a valid file up to 3 MB.");
-  const input = parsed.data;
-  const { id: quizId } = await context.params;
-  const access = await findPublishedStudentQuiz(quizId, student);
-  if (!access) return error("Quiz not found or not available to this student.", 404);
-
-  const attempt = await prisma.lmsQuizAttempt.findFirst({
-    where: {
-      id: input.attemptId,
-      quizId: access.quiz.id,
-      studentId: student.id,
-      enrollmentId: access.enrollment.id,
-      status: "IN_PROGRESS"
-    },
-    include: {
-      responses: {
-        where: { questionId: input.questionId },
-        select: { studentAnswerJson: true }
+    const { id: quizId } = await context.params;
+    const prepared = await telemetry.measureStage("lookup", async () => {
+      if (activitiesExplorationOnly || !assertActivitiesWritable("student")) {
+        return { kind: "response" as const, response: error("Quiz file uploads are disabled while Activities are read-only or in exploration mode.", 423) };
       }
+
+      const parsed = inputSchema.safeParse(await request.json().catch(() => null));
+      if (!parsed.success) return { kind: "response" as const, response: error("Choose a valid file up to 3 MB.") };
+      const input = parsed.data;
+      const access = await findPublishedStudentQuiz(quizId, student);
+      if (!access) return { kind: "response" as const, response: error("Quiz not found or not available to this student.", 404) };
+
+      const attempt = await prisma.lmsQuizAttempt.findFirst({
+        where: {
+          id: input.attemptId,
+          quizId: access.quiz.id,
+          studentId: student.id,
+          enrollmentId: access.enrollment.id,
+          status: "IN_PROGRESS"
+        },
+        include: {
+          responses: {
+            where: { questionId: input.questionId },
+            select: { studentAnswerJson: true }
+          }
+        }
+      });
+      if (!attempt) return { kind: "response" as const, response: error("This quiz attempt is no longer active.", 409) };
+
+      const questions = snapshotQuestions(attempt.questionSnapshot);
+      const question = questions.find(item => item.id === input.questionId);
+      if (!question || question.questionType !== "ESSAY") {
+        return { kind: "response" as const, response: error("File attachments are available only for essay questions.", 422) };
+      }
+      const settings = resolveLmsQuizRuntimeSettings(attempt.settingsSnapshot, {
+        timeLimitMinutes: access.quiz.timeLimitMinutes,
+        hideTimer: access.quiz.hideTimer,
+        displayMode: access.quiz.displayMode,
+        preventBacktracking: access.quiz.preventBacktracking,
+        randomizeQuestions: access.quiz.randomizeQuestions,
+        shuffleChoices: access.quiz.shuffleChoices,
+        questionPoolSize: access.quiz.questionPoolSize,
+        feedbackMode: access.quiz.feedbackMode,
+        passThresholdPercent: access.quiz.passThresholdPercent,
+        partialCredit: access.quiz.partialCredit,
+        maxAttempts: access.quiz.maxAttempts,
+        negativeMarkingFactor: access.quiz.negativeMarkingFactor
+      });
+      if (isQuizTimeLimitExpired(attempt.startedAt, settings.timeLimitMinutes)) {
+        return { kind: "response" as const, response: error("The quiz time limit has expired. Previously saved answers can still be submitted.", 409) };
+      }
+      if (!access.activity.practice) {
+        const subject = await prisma.subject.findFirst({
+          where: { id: access.subject.id, schoolId: student.schoolId },
+          select: { gradeStatus: true }
+        });
+        if (!subject || subject.gradeStatus !== "DRAFT") {
+          return { kind: "response" as const, response: error("The class grade record is closed. Ask the teacher to recall grades before uploading.", 409) };
+        }
+      }
+
+      const currentResponse = attempt.responses[0]?.studentAnswerJson;
+      const currentAttachments = currentResponse && typeof currentResponse === "object" && !Array.isArray(currentResponse)
+        ? (currentResponse as { attachments?: unknown }).attachments
+        : [];
+      if (Array.isArray(currentAttachments)) {
+        if (currentAttachments.length >= 5) {
+          return { kind: "response" as const, response: error("An essay response can include up to five files.", 409) };
+        }
+        const storedBytes = currentAttachments.reduce((total, item) => {
+          if (!item || typeof item !== "object" || Array.isArray(item)) return total;
+          const size = (item as { fileSize?: unknown }).fileSize;
+          return total + (typeof size === "number" && Number.isSafeInteger(size) && size > 0 ? size : 0);
+        }, 0);
+        if (storedBytes + input.fileSize > 10 * 1024 * 1024) {
+          return { kind: "response" as const, response: error("The combined size of essay attachments cannot exceed 10 MB.", 409) };
+        }
+      }
+
+      return {
+        data: {
+          quizId: access.quiz.id,
+          attemptId: attempt.id,
+          studentId: student.id,
+          fileName: input.fileName,
+          fileSize: input.fileSize,
+          mimeType: input.fileType
+        }
+      };
+    });
+    if (prepared.kind === "response") return prepared.response;
+
+    try {
+      const upload = await telemetry.measureStage("provider", async () => {
+        const safeName = sanitizeR2FileName(prepared.data.fileName);
+        const fileKey = "quiz-responses/" + prepared.data.quizId + "/" + prepared.data.attemptId + "/" + prepared.data.studentId + "/" +
+          randomUUID() + "-" + safeName;
+        const uploadHeaders = {
+          "Content-Type": prepared.data.mimeType,
+          "Content-Disposition": 'attachment; filename="' + safeName + '"'
+        };
+        const command = new PutObjectCommand({
+          Bucket: getR2BucketName(),
+          Key: fileKey,
+          ContentType: prepared.data.mimeType,
+          ContentDisposition: uploadHeaders["Content-Disposition"]
+        });
+        const uploadUrl = await getSignedUrl(getR2Client(), command, {
+          expiresIn: 15 * 60,
+          signableHeaders: new Set(["content-type", "content-disposition"])
+        });
+        return { uploadUrl, uploadHeaders, fileKey, safeName };
+      });
+      return reply({
+        uploadUrl: upload.uploadUrl,
+        uploadHeaders: upload.uploadHeaders,
+        attachment: {
+          fileKey: upload.fileKey,
+          fileName: upload.safeName,
+          fileSize: prepared.data.fileSize,
+          mimeType: prepared.data.mimeType
+        }
+      }, 201);
+    } catch {
+      return error("Private file storage is temporarily unavailable. Please try again.", 503);
     }
   });
-  if (!attempt) return error("This quiz attempt is no longer active.", 409);
-
-  const questions = snapshotQuestions(attempt.questionSnapshot);
-  const question = questions.find(item => item.id === input.questionId);
-  if (!question || question.questionType !== "ESSAY") {
-    return error("File attachments are available only for essay questions.", 422);
-  }
-  const settings = resolveLmsQuizRuntimeSettings(attempt.settingsSnapshot, {
-    timeLimitMinutes: access.quiz.timeLimitMinutes,
-    hideTimer: access.quiz.hideTimer,
-    displayMode: access.quiz.displayMode,
-    preventBacktracking: access.quiz.preventBacktracking,
-    randomizeQuestions: access.quiz.randomizeQuestions,
-    shuffleChoices: access.quiz.shuffleChoices,
-    questionPoolSize: access.quiz.questionPoolSize,
-    feedbackMode: access.quiz.feedbackMode,
-    passThresholdPercent: access.quiz.passThresholdPercent,
-    partialCredit: access.quiz.partialCredit,
-    maxAttempts: access.quiz.maxAttempts,
-    negativeMarkingFactor: access.quiz.negativeMarkingFactor
-  });
-  if (isQuizTimeLimitExpired(attempt.startedAt, settings.timeLimitMinutes)) {
-    return error("The quiz time limit has expired. Previously saved answers can still be submitted.", 409);
-  }
-  if (!access.activity.practice) {
-    const subject = await prisma.subject.findFirst({
-      where: { id: access.subject.id, schoolId: student.schoolId },
-      select: { gradeStatus: true }
-    });
-    if (!subject || subject.gradeStatus !== "DRAFT") {
-      return error("The class grade record is closed. Ask the teacher to recall grades before uploading.", 409);
-    }
-  }
-
-  const currentResponse = attempt.responses[0]?.studentAnswerJson;
-  const currentAttachments = currentResponse && typeof currentResponse === "object" && !Array.isArray(currentResponse)
-    ? (currentResponse as { attachments?: unknown }).attachments
-    : [];
-  if (Array.isArray(currentAttachments)) {
-    if (currentAttachments.length >= 5) return error("An essay response can include up to five files.", 409);
-    const storedBytes = currentAttachments.reduce((total, item) => {
-      if (!item || typeof item !== "object" || Array.isArray(item)) return total;
-      const size = (item as { fileSize?: unknown }).fileSize;
-      return total + (typeof size === "number" && Number.isSafeInteger(size) && size > 0 ? size : 0);
-    }, 0);
-    if (storedBytes + input.fileSize > 10 * 1024 * 1024) {
-      return error("The combined size of essay attachments cannot exceed 10 MB.", 409);
-    }
-  }
-
-  try {
-    const safeName = sanitizeR2FileName(input.fileName);
-    const fileKey = "quiz-responses/" + access.quiz.id + "/" + attempt.id + "/" + student.id + "/" +
-      randomUUID() + "-" + safeName;
-    const uploadHeaders = {
-      "Content-Type": input.fileType,
-      "Content-Disposition": 'attachment; filename="' + safeName + '"'
-    };
-    const command = new PutObjectCommand({
-      Bucket: getR2BucketName(),
-      Key: fileKey,
-      ContentType: input.fileType,
-      ContentDisposition: uploadHeaders["Content-Disposition"]
-    });
-    const uploadUrl = await getSignedUrl(getR2Client(), command, {
-      expiresIn: 15 * 60,
-      signableHeaders: new Set(["content-type", "content-disposition"])
-    });
-    return reply({
-      uploadUrl,
-      uploadHeaders,
-      attachment: {
-        fileKey,
-        fileName: safeName,
-        fileSize: input.fileSize,
-        mimeType: input.fileType
-      }
-    }, 201);
-  } catch (cause) {
-    console.error("LMS quiz response upload URL could not be generated:", cause);
-    return error("Private file storage is temporarily unavailable. Please try again.", 503);
-  }
 }

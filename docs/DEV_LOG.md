@@ -2254,3 +2254,27 @@ The five R2 private read/download routes and their raw provider-log cleanup rema
 - The first applicable Google Chat integration run exposed an existing assertion in `tests/google-chat-review.test.cjs` that required `git.deploymentEnabled.main === true`. That assertion encoded the prior automatic-deployment model and correctly failed against the new safeguard.
 - Updated the existing test to require `main === false`, while continuing to assert that the catch-all branch rule and `qa-preview` remain disabled. This strengthens the regression gate for the new manual-only Production release policy; no test was removed or skipped.
 - The updated test is covered by the Learning Workspace workflow's `tests/**` path filter as well as the Google Chat workflow. Re-run the applicable checks on the new exact PR head before merge.
+
+---
+
+## 2026-12-17 — PR #321 upload-URL telemetry restacked after manual Production gate
+
+**PR:** [#321 — Private R2 upload URL issuance telemetry](https://github.com/engrken/mysaga/pull/321)  
+**Updated base:** `main` at `1ed01e03dd0862a456ab059d027720ac6891e433` (PR #323 manual Production deployment gate).  
+**Restacked application-code commit:** `b02191592ee998c1313c3c61490d46db2693821f`.  
+**Status:** Application changes from validated PR #321 head `02333dbb01d307d03a738edadf22bd7b0aca7485` were copied as unchanged Git blobs onto the post-#323 main base. Exact-head CI is being rerun; the prior passing CI results are retained as historical validation of the earlier base, not substituted for the new-head checks.
+
+### Restack and scope
+
+- Rebased/restacked the six existing upload-URL route handlers, shared `src/lib/portal-performance.ts` helper, and `tests/portal-file-delivery-observability.test.mjs` without application-code edits.
+- Preserved the merged #320 roadmap and #323 deployment-gate documentation from current main. Added this new handoff entry rather than reintroducing the stale feature-branch copy of `docs/DEV_LOG.md`.
+- PR diff remains limited to the six upload-URL routes, shared telemetry helper, telemetry regression test, and development log. No `ROADMAP.md`, `vercel.json`, `tests/google-chat-review.test.cjs`, package/lockfile, Prisma schema/migration, release manifest, version or footer file is part of this PR's source diff.
+- No upload endpoint, UI link, authorization rule, tenant/enrollment/attempt guard, validation or size/count limit, rate limit, object-key format, response contract, signed URL expiry, R2 provider call, database query/write, or Content Canvas DELETE behavior is intentionally changed by this restack.
+
+### Production and validation boundary
+
+- PR #323 is merged. Git-triggered Vercel deployments are disabled for all branches, including `main`; Preview deployments remain disabled.
+- Following the #323 merge, no Vercel Production deployment was found for its merge commit, and both `my.sagaportal.online` and `sagaportal.online` remain assigned to the previously approved deployment `dpl_Gu1rqbXRV7aMFp5eQQioPo3B9RW8`.
+- No Vercel deployment, Neon operation, database migration, seed, environment-variable change, package version bump, release-manifest update, or footer update was performed during this restack.
+- Do not merge #321 until all five applicable GitHub Actions workflows pass on the new exact PR head. Only after #321 is merged should PR #322 be restacked and validated.
+- The eventual combined Production release is a separate action and remains blocked pending explicit owner approval.

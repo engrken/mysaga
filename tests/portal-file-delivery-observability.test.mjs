@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { createPortalFileDeliveryTelemetry } from "../src/lib/portal-performance.ts";
+import {
+  createPortalFileDeliveryTelemetry,
+  withPortalFileUploadUrlTelemetry
+} from "../src/lib/portal-performance.ts";
 
 const read = path => readFileSync(new URL(path, import.meta.url), "utf8");
 
@@ -85,4 +88,104 @@ test("private delivery routes always finalize telemetry and never log attachment
     assert.match(source, /telemetry\.recordStage\("provider"/);
     assert.doesNotMatch(source, /console\.(?:log|info|warn|error).*?(?:cause|fileKey|pathname|signedUrl|attachmentId|submissionId)/i);
   }
+});
+
+
+test("R2 upload-URL telemetry emits one allowlisted completion event for each existing route", async () => {
+  const events = [
+    ["submission-upload-url", "saga.submission_upload_url", "STUDENT"],
+    ["activity-attachment-upload-url", "saga.activity_attachment_upload_url", "TEACHER"],
+    ["lms-lesson-upload-url", "saga.lms_lesson_upload_url", "TEACHER"],
+    ["lms-quiz-response-upload-url", "saga.lms_quiz_response_upload_url", "STUDENT"],
+    ["lms-content-image-upload-url", "saga.lms_content_image_upload_url", "TEACHER"],
+    ["class-chat-attachment-upload-url", "saga.class_chat_attachment_upload_url", "TEACHER"]
+  ];
+  const originalInfo = console.info;
+  const captured = [];
+  console.info = (...args) => captured.push(args);
+  try {
+    for (const [event, , role] of events) {
+      const response = await withPortalFileUploadUrlTelemetry(event, async telemetry => {
+        await telemetry.measureStage("session", async () => telemetry.setRole(role));
+        await telemetry.measureStage("lookup", () => true);
+        await telemetry.measureStage("provider", () => true);
+        return new Response(null, { status: 201 });
+      });
+      assert.equal(response.status, 201);
+    }
+  } finally {
+    console.info = originalInfo;
+  }
+
+  assert.equal(captured.length, events.length, "each request must emit exactly one completion event");
+  for (const [index, [, expectedEvent, expectedRole]] of events.entries()) {
+    assert.equal(captured[index][0], "[saga:performance] file-upload-url");
+    const payload = JSON.parse(captured[index][1]);
+    assert.deepEqual(Object.keys(payload).sort(), [
+      "durationMs", "event", "lookupMs", "providerMs", "requestId",
+      "role", "sessionMs", "outcome", "statusCode"
+    ].sort());
+    assert.equal(payload.event, expectedEvent);
+    assert.match(payload.requestId, /^[0-9a-f-]{36}$/i);
+    assert.equal(payload.role, expectedRole);
+    assert.equal(payload.outcome, "success");
+    assert.equal(payload.statusCode, 201);
+    for (const key of ["durationMs", "sessionMs", "lookupMs", "providerMs"]) {
+      assert.equal(typeof payload[key], "number");
+      assert.ok(Number.isFinite(payload[key]) && payload[key] >= 0);
+    }
+    assert.doesNotMatch(JSON.stringify(payload), /studentId|teacherId|schoolId|classId|subjectId|quizId|attemptId|fileKey|filename|signedUrl|email|token|providerResponse/i);
+  }
+});
+
+test("all six existing R2 upload-URL routes use the wrapper and preserve Content Canvas deletion", () => {
+  const routes = [
+    ["../src/app/api/submissions/upload-url/route.ts", "submission-upload-url"],
+    ["../src/app/api/teacher/activities/attachment-upload-url/route.ts", "activity-attachment-upload-url"],
+    ["../src/app/api/lms/classes/[classId]/lesson-upload-url/route.ts", "lms-lesson-upload-url"],
+    ["../src/app/api/lms/quizzes/[id]/response-upload-url/route.ts", "lms-quiz-response-upload-url"],
+    ["../src/app/api/lms/classes/[classId]/content-images/route.ts", "lms-content-image-upload-url"],
+    ["../src/app/api/class-chats/[subjectId]/attachments/upload-url/route.ts", "class-chat-attachment-upload-url"]
+  ];
+
+  for (const [path, event] of routes) {
+    const source = read(path);
+    assert.match(source, new RegExp('withPortalFileUploadUrlTelemetry\\("' + event + '"'));
+    assert.match(source, /telemetry\.measureStage\("session"/);
+    assert.match(source, /telemetry\.measureStage\("lookup"/);
+    assert.match(source, /telemetry\.measureStage\("provider"/);
+    const uploadHandler = path.includes("content-images")
+      ? source.slice(0, source.indexOf("export async function DELETE"))
+      : source;
+    assert.doesNotMatch(uploadHandler, /console\.(?:log|info|warn|error)\s*\(/);
+  }
+
+  const contentCanvas = read("../src/app/api/lms/classes/[classId]/content-images/route.ts");
+  const deleteHandler = contentCanvas.slice(contentCanvas.indexOf("export async function DELETE"));
+  assert.doesNotMatch(deleteHandler, /withPortalFileUploadUrlTelemetry/);
+  assert.match(deleteHandler, /DeleteObjectCommand/);
+});
+
+
+test("unexpected upload-handler exceptions are finalized without logging exception details", async () => {
+  const originalInfo = console.info;
+  const captured = [];
+  console.info = (...args) => captured.push(args);
+  try {
+    await assert.rejects(
+      withPortalFileUploadUrlTelemetry("submission-upload-url", async () => {
+        throw new Error("RAW_PROVIDER_DETAILS_must_not_enter_logs");
+      }),
+      /RAW_PROVIDER_DETAILS_must_not_enter_logs/
+    );
+  } finally {
+    console.info = originalInfo;
+  }
+
+  assert.equal(captured.length, 1, "unexpected exceptions must still emit exactly one event");
+  assert.equal(captured[0][0], "[saga:performance] file-upload-url");
+  const payload = JSON.parse(captured[0][1]);
+  assert.equal(payload.statusCode, 500);
+  assert.equal(payload.outcome, "error");
+  assert.doesNotMatch(JSON.stringify(payload), /RAW_PROVIDER_DETAILS|Error:|stack|message/i);
 });
