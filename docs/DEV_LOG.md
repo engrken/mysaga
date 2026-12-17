@@ -2278,3 +2278,40 @@ The five R2 private read/download routes and their raw provider-log cleanup rema
 - No Vercel deployment, Neon operation, database migration, seed, environment-variable change, package version bump, release-manifest update, or footer update was performed during this restack.
 - Do not merge #321 until all five applicable GitHub Actions workflows pass on the new exact PR head. Only after #321 is merged should PR #322 be restacked and validated.
 - The eventual combined Production release is a separate action and remains blocked pending explicit owner approval.
+
+---
+
+## 2026-12-17 — PR #322 private R2 read/download telemetry restacked after #321 merge
+
+**PR:** [#322 — Private R2 read/download telemetry](https://github.com/engrken/mysaga/pull/322)  
+**Updated base:** `main` at `d5ff4c1fe3b511466838fa86c8346d919b351d61` (PR #321 squash merge).  
+**Restacked application-code commit:** `af943d309b5cf68e874675a6c0fc67a018469819`.  
+**Status:** The stacked follow-up has been reduced to its own read/download scope on the now-current main. New-head CI is required; the previous all-green checks on the old stacked head are historical and do not replace validation of this restack.
+
+### Five existing read/download routes
+
+1. `src/app/api/activities/materials/download/route.ts` — class activity materials, signed GET and inline PDF/DOCX range response.
+2. `src/app/api/lms/lesson-attachments/[id]/download/route.ts` — lesson attachment download/inline preview with existing tenant, enrollment, publication, preview/lock and prerequisite checks.
+3. `src/app/api/lms/quiz-responses/download/route.ts` — quiz response attachment with existing attempt/question/saved-key association checks before signing.
+4. `src/app/api/class-chats/[subjectId]/messages/[messageId]/attachment/route.ts` — Class Chat attachment with existing access, throttle and message/object-key association checks.
+5. `src/app/api/content-images/[id]/route.ts` — private Content Canvas image retrieval for saved images and teacher-owned draft image keys.
+
+### Implementation retained
+
+- Five fixed file-delivery telemetry categories and an exactly-once wrapper cover normal returns and unexpected exceptions.
+- Repeated lookup/provider stage timings accumulate within a request. Content Canvas measurement includes its existing R2 HEAD/GET work and server-side byte buffering, not completion of the client's subsequent network transfer.
+- Raw provider exception-object logging is removed from these five handlers; existing client-facing response text/status is preserved.
+- Regression coverage covers route/event mapping, role and payload allowlisting, redaction, exactly-once finalization, repeated-stage accumulation and access/response boundaries.
+- Added the existing class-material download route to the configured ESLint target.
+
+### Rebase scope and verification
+
+- The original stacked PR also showed six upload URL routes because it inherited PR #321. Those six upload route changes are already on main through #321 and are deliberately excluded from this PR's new diff.
+- Carried only the five download routes, `src/lib/portal-performance.ts`, `tests/portal-file-delivery-observability.test.mjs`, and `package.json` (the one `lint` command addition) from the stacked implementation.
+- Confirmed `package.json` differs from current main only in `scripts.lint`; no dependency, version, other script or lockfile change is included.
+- Preserved the current main `ROADMAP.md`, deployment gate, #321 code, and existing `docs/DEV_LOG.md` history. This restack did not copy the stale feature-branch development-log snapshot.
+- No new endpoint/UI link, database query/write, schema/migration, seed, OAuth scope, provider permission, R2 request/retry/polling or storage configuration is introduced.
+- Existing authorization, tenant/enrollment/publication/prerequisite, quiz attempt/saved-key, Class Chat throttle, Content Canvas draft ownership, PDF range, content-type/length, headers, redirects and signed URL expiry policies remain in scope for regression checks; do not broaden or weaken them.
+- PR #321 was merged as `d5ff4c1fe3b511466838fa86c8346d919b351d61`; PR #323 established Git deployment disabled for every branch. No Production deployment was created for either merge. Both production domains remain on the previously approved deployment `dpl_Gu1rqbXRV7aMFp5eQQioPo3B9RW8`.
+- No Neon operation, Vercel Preview/Production deployment, environment change, package dependency/release version, release manifest, footer or build identifier update occurred during this restack.
+- Re-run all five relevant GitHub Actions workflows on the exact updated PR head before merge. The eventual combined Production release is separate and remains blocked pending explicit owner approval.

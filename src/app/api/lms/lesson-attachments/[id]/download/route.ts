@@ -5,6 +5,7 @@ import { getSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { activityHeaders, activityEnrollmentIdentity } from "@/lib/class-activities";
 import { getR2BucketName, getR2Client, sanitizeR2FileName } from "@/lib/r2";
+import { withPortalFileDeliveryTelemetry } from "@/lib/portal-performance";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -25,15 +26,17 @@ function inlineDisposition(fileName: string) {
 }
 
 export async function GET(request: Request, context: { params: Promise<{ id: string }> }) {
-  const user = await getSession();
+  return withPortalFileDeliveryTelemetry("lms-lesson-attachment-download", async telemetry => {
+  const user = await telemetry.measureStage("session", () => getSession());
   if (!user || (user.role !== "TEACHER" && user.role !== "STUDENT")) {
     return reply("Sign in to access this lesson attachment.", 401);
   }
+  telemetry.setRole(user.role);
   const { id } = await context.params;
   if (!id || id.length > 128) return reply("File not found.", 404);
   const inline = new URL(request.url).searchParams.get("inline") === "1";
 
-  const attachment = await prisma.lmsLessonAttachment.findFirst({
+  const attachment = await telemetry.measureStage("lookup", () => prisma.lmsLessonAttachment.findFirst({
     where: {
       id,
       storageProvider: "CLOUDFLARE_R2",
@@ -77,7 +80,7 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
         }
       }
     }
-  });
+  }));
   if (!attachment?.fileKey || attachment.fileKey.includes("..") || attachment.fileKey.includes("\\")) {
     return reply("File not found.", 404);
   }
@@ -87,10 +90,10 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
   if (user.role === "STUDENT" && attachment.lesson.isLocked && !attachment.lesson.isPreview) {
     const prerequisiteId = attachment.lesson.prerequisiteId;
     if (!prerequisiteId) return reply("This lesson is locked.", 403);
-    const progress = await prisma.lmsLessonProgress.findUnique({
+    const progress = await telemetry.measureStage("lookup", () => prisma.lmsLessonProgress.findUnique({
       where: { studentId_lessonId: { studentId: user.id, lessonId: prerequisiteId } },
       select: { isCompleted: true }
-    });
+    }));
     if (!progress?.isCompleted) return reply("Complete the prerequisite lesson before viewing or downloading this file.", 403);
   }
 
@@ -99,13 +102,13 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
       const contentType = previewContentType(attachment.fileName);
       if (!contentType) return reply("Inline preview is supported for PDF and DOCX files only.", 415);
       const requestedRange = contentType === "application/pdf" ? request.headers.get("range") ?? undefined : undefined;
-      const object = await getR2Client().send(new GetObjectCommand({
+      const object = await telemetry.measureStage("provider", () => getR2Client().send(new GetObjectCommand({
         Bucket: getR2BucketName(),
-        Key: attachment.fileKey,
+        Key: attachment.fileKey!,
         ...(requestedRange ? { Range: requestedRange } : {})
-      }));
+      })));
       if (!object.Body) return reply("The document is temporarily unavailable.", 503);
-      const bytes = await object.Body.transformToByteArray();
+      const bytes = await telemetry.measureStage("provider", () => object.Body!.transformToByteArray());
       const responseBody = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
       const headers = new Headers({
         "Content-Type": contentType,
@@ -131,13 +134,13 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
       ResponseContentDisposition: 'attachment; filename="' + sanitizeR2FileName(attachment.fileName) + '"',
       ResponseCacheControl: "private, no-store"
     });
-    const signedUrl = await getSignedUrl(getR2Client(), command, { expiresIn: 180 });
+    const signedUrl = await telemetry.measureStage("provider", () => getSignedUrl(getR2Client(), command, { expiresIn: 180 }));
     return NextResponse.redirect(signedUrl, {
       status: 302,
       headers: { "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer" }
     });
-  } catch (cause) {
-    console.error("Authorized LMS lesson attachment retrieval could not be completed:", cause);
+  } catch {
     return reply("The file is temporarily unavailable. Please try again.", 503);
   }
+  });
 }
