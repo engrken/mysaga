@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.60.0-beta.1",
+    "date": "2026-12-17",
+    "kind": "feature",
+    "footerSummary": "Enabled Google AdSense Auto ads on public Learning Hub articles only.",
+    "changes": [
+      "Added the publisher Auto ads loader only to public Learning Hub editorial routes on sagaportal.online; the product landing page and all portal, login, workflow, and legal screens remain ad-free.",
+      "Updated the Privacy Notice and Terms of Service with Google advertising-cookie, personalization, opt-out, and regional consent disclosures."
+    ],
+    "deploymentBuildId": null
+  },
+  {
     "version": "0.59.0-beta.1",
     "date": "2026-12-16",
     "kind": "feature",

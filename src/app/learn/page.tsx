@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { learningArticles, learningTopics } from "@/data/learning-hub";
 
 export const metadata = {
@@ -19,8 +18,8 @@ export default function LearningHubPage() {
   return (
     <main className="learning-hub">
       <header className="learning-nav">
-        <Link href="/" className="learning-brand"><span>S</span><b>SAGA <small>LEARNING HUB</small></b></Link>
-        <nav aria-label="Learning Hub navigation"><Link href="/">SAGA Portal</Link><Link href="/about">About</Link><Link href="/contact">Contact</Link><Link href="/privacy">Privacy</Link><Link href="/terms">Terms</Link></nav>
+        <a href="/" className="learning-brand"><span>S</span><b>SAGA <small>LEARNING HUB</small></b></a>
+        <nav aria-label="Learning Hub navigation"><a href="/">SAGA Portal</a><a href="/about">About</a><a href="/contact">Contact</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></nav>
       </header>
       <section className="learning-hero">
         <div className="learning-hero-copy">
@@ -43,13 +42,13 @@ export default function LearningHubPage() {
         <section className="learning-featured" id="latest-guides">
           <div className="learning-section-heading"><div><span className="learning-eyebrow">EDITOR'S STARTING POINTS</span><h2>Good questions make great engineers.</h2></div><span>FEATURED GUIDES</span></div>
           <div className="learning-feature-grid">
-            {featured.map((article,index)=><article className="learning-feature-card" key={article.slug}><div className={"learning-feature-art learning-feature-art--"+index}><span>{["01 / CIRCUITS","02 / LOGIC","03 / SIGNALS","04 / EMBEDDED","05 / LAB NOTES"][index]}</span><b>{["V = I × R","0 1 1 0","~ SIGNAL ~","{ CODE + CIRCUIT }","MEASURE → FIX"][index]}</b></div><div className="learning-card-copy"><span className="learning-category">{article.category}</span><h3><Link href={"/learn/"+article.slug}>{article.title}</Link></h3><p>{article.excerpt}</p><div className="learning-meta">{article.readTime} <span>·</span> {article.level}</div><Link className="learning-read-link" href={"/learn/"+article.slug}>Read the guide <span>→</span></Link></div></article>)}
+            {featured.map((article,index)=><article className="learning-feature-card" key={article.slug}><div className={"learning-feature-art learning-feature-art--"+index}><span>{["01 / CIRCUITS","02 / LOGIC","03 / SIGNALS","04 / EMBEDDED","05 / LAB NOTES"][index]}</span><b>{["V = I × R","0 1 1 0","~ SIGNAL ~","{ CODE + CIRCUIT }","MEASURE → FIX"][index]}</b></div><div className="learning-card-copy"><span className="learning-category">{article.category}</span><h3><a href={"/learn/"+article.slug}>{article.title}</a></h3><p>{article.excerpt}</p><div className="learning-meta">{article.readTime} <span>·</span> {article.level}</div><a className="learning-read-link" href={"/learn/"+article.slug}>Read the guide <span>→</span></a></div></article>)}
           </div>
         </section>
-        {learningTopics.map((topic,index)=>{const articles=learningArticles.filter(article=>article.category===topic.name);return <section className="learning-topic-section" id={"topic-"+index} key={topic.name}><div className="learning-section-heading"><div><span className="learning-eyebrow">TOPIC 0{index+1}</span><h2>{topic.name}</h2><p>{topic.description}</p></div><span>{articles.length} GUIDES</span></div><div className="learning-article-list">{articles.map((article,i)=><article className="learning-list-item" key={article.slug}><span className="learning-list-number">0{i+1}</span><div><span className="learning-category">{article.level} · {article.readTime}</span><h3><Link href={"/learn/"+article.slug}>{article.title}</Link></h3><p>{article.excerpt}</p></div><Link className="learning-arrow" href={"/learn/"+article.slug} aria-label={"Read "+article.title}>↗</Link></article>)}</div></section>})}
-        <section className="learning-newsletter-note"><span className="learning-eyebrow">LEARN IT. BUILD IT. SHARE IT.</span><h2>One concept understood is better than ten formulas memorized.</h2><p>Use these guides as a starting point, then verify component limits, datasheets, laboratory instructions, and local safety requirements before building.</p><Link href="/">Back to SAGA Portal <span>→</span></Link></section>
+        {learningTopics.map((topic,index)=>{const articles=learningArticles.filter(article=>article.category===topic.name);return <section className="learning-topic-section" id={"topic-"+index} key={topic.name}><div className="learning-section-heading"><div><span className="learning-eyebrow">TOPIC 0{index+1}</span><h2>{topic.name}</h2><p>{topic.description}</p></div><span>{articles.length} GUIDES</span></div><div className="learning-article-list">{articles.map((article,i)=><article className="learning-list-item" key={article.slug}><span className="learning-list-number">0{i+1}</span><div><span className="learning-category">{article.level} · {article.readTime}</span><h3><a href={"/learn/"+article.slug}>{article.title}</a></h3><p>{article.excerpt}</p></div><a className="learning-arrow" href={"/learn/"+article.slug} aria-label={"Read "+article.title}>↗</a></article>)}</div></section>})}
+        <section className="learning-newsletter-note"><span className="learning-eyebrow">LEARN IT. BUILD IT. SHARE IT.</span><h2>One concept understood is better than ten formulas memorized.</h2><p>Use these guides as a starting point, then verify component limits, datasheets, laboratory instructions, and local safety requirements before building.</p><a href="/">Back to SAGA Portal <span>→</span></a></section>
       </div>
-      <footer className="learning-footer"><Link href="/">SAGA Portal</Link><span>Independent student learning resources · Engineering notes for curious minds</span><span><Link href="/about">About</Link> · <Link href="/contact">Contact</Link> · <Link href="/privacy">Privacy Notice</Link> · <Link href="/terms">Terms</Link></span></footer>
+      <footer className="learning-footer"><a href="/">SAGA Portal</a><span>Independent student learning resources · Engineering notes for curious minds</span><span><a href="/about">About</a> · <a href="/contact">Contact</a> · <a href="/privacy">Privacy Notice</a> · <a href="/terms">Terms</a></span></footer>
     </main>
   );
 }

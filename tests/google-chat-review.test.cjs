@@ -110,8 +110,8 @@ test("Privacy Notice and Terms describe the actual approved send-only experience
   assert.ok(terms.includes("directly in Google Chat"));
   assert.ok(guide.includes("does **not** read message history"));
   assert.ok(privacy.includes("SAGA_PRIVACY_NOTICE_VERSION"));
-  assert.ok(privacyVersion.includes('SAGA_PRIVACY_NOTICE_VERSION = "2.16"'));
-  assert.ok(terms.includes("Version 2026-12-10.2"));
+  assert.ok(privacyVersion.includes('SAGA_PRIVACY_NOTICE_VERSION = "2.17"'));
+  assert.ok(terms.includes("Version 2026-12-17.1"));
 });
 
 test("new Terms version is synchronized across registration and student activation", () => {
@@ -121,9 +121,9 @@ test("new Terms version is synchronized across registration and student activati
   const activationApi = read("src/app/api/auth/reset-password/route.ts");
   const activationPage = read("src/app/reset-password/page.tsx");
   for (const source of [terms, registerApi, registerPage, activationApi, activationPage]) {
-    assert.ok(source.includes("2026-12-10.2"));
+    assert.ok(source.includes("2026-12-17.1"));
   }
-  assert.ok(activationApi.includes('const TERMS_VERSION = "2026-12-10.2"'));
+  assert.ok(activationApi.includes('const TERMS_VERSION = "2026-12-17.1"'));
 });
 
 test("reviewer seed creates an isolated, pre-verified teacher/student test workspace safely", () => {
