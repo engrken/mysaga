@@ -83,12 +83,16 @@ test("public Learning Hub metadata, crawler routes, and sitemap are configured",
   assert.ok(listing.includes('href="/contact"'));
 });
 
-test("privacy notice accurately describes the inactive AdSense state", () => {
+test("privacy notice accurately scopes AdSense and explains advertising cookies", () => {
   const privacy = read("src/app/privacy/page.tsx");
-  assert.ok(privacy.includes("SAGA Portal does not currently load Google AdSense"));
-  assert.ok(privacy.includes("No advertising units or advertising cookies are used"));
-  assert.ok(!privacy.includes("The AdSense integration is separate"));
-  assert.ok(!privacy.includes("Advertising and cookie choices."));
+  const loginPrivacy = read("src/components/LoginPrivacyNotice.tsx");
+  assert.ok(privacy.includes("only on public Learning Hub content routes"));
+  assert.ok(privacy.includes("Google Ads Settings"));
+  assert.ok(privacy.includes("aboutads.info"));
+  assert.ok(privacy.includes("certified CMP and TCF requirements"));
+  assert.ok(privacy.includes("authenticated application"));
+  assert.ok(loginPrivacy.includes("does not load AdSense or display ads"));
+  assert.ok(loginPrivacy.includes("public Learning Hub article pages only"));
 });
 
 test("the main public landing page links to the Learning Hub without changing portal destinations", () => {
