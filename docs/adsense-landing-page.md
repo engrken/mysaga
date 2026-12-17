@@ -11,7 +11,7 @@ AdSense advertising is intentionally disabled throughout the SAGA Portal applica
 - Keep `public/ads.txt` as the publisher's authorized-seller declaration. It does not itself display advertisements.
 - The previous authenticated ad-slot variable `NEXT_PUBLIC_ADSENSE_LOGIN_SLOT` is retired and must remain empty.
 - Do not configure `NEXT_PUBLIC_ADSENSE_LANDING_SLOT` while the application and Learning Hub are in this no-ad state.
-- The public apex domain may be crawled for its public marketing, legal, and Learning Hub content. Authentication, student-data, support-workflow, demo, and app routes are excluded from crawling.
+- The public apex domain may be crawled for its public marketing, legal, and Learning Hub content. Authentication, student-data, support-workflow, demo, and app routes are excluded from crawling, including the school-slug routes used for overviews, class workspaces, chats, profiles, submissions, academic assistant, and teacher summaries.
 - The `my.sagaportal.online` and `mysaga.vercel.app` hosts allow crawler access only to `/ads.txt`; their application routes are not publisher-content pages.
 
 ## Content quality and future review
