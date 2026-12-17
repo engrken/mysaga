@@ -458,14 +458,28 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
             SAGA from authorized class metadata and aggregate counts.
           </li>
           <li>
-            <strong>Advertising:</strong> SAGA Portal and the public Learning Hub
-            do not currently load Google AdSense or other advertising scripts, request
-            advertising impressions, or display advertising units. The publisher
-            verification meta tag and the ads.txt seller declaration identify the
-            publisher relationship; neither one loads advertisements or sets
-            advertising cookies. Any future advertising proposal will be reviewed
-            against the then-current publisher policies and applicable privacy and
-            consent requirements, and this notice will be updated before activation.
+            <strong>Advertising:</strong> Google AdSense Auto ads code is loaded
+            only on public Learning Hub content routes (<code>/learn</code> and
+            individual <code>/learn/...</code> articles) on <code>sagaportal.online</code>
+            and <code>www.sagaportal.online</code>. Google and its advertising
+            partners may use cookies or similar technologies to deliver, measure,
+            limit, and personalize ads, including based on a visitor&apos;s prior
+            visits to this or other websites. Visitors can manage personalized
+            advertising in{" "}
+            <a href="https://adssettings.google.com/" target="_blank" rel="noreferrer">
+              Google Ads Settings
+            </a>{" "}
+            or opt out of some third-party personalized advertising at{" "}
+            <a href="https://www.aboutads.info/choices/" target="_blank" rel="noreferrer">
+              aboutads.info
+            </a>. The publisher-verification meta tag and ads.txt seller declaration
+            identify the publisher relationship; neither one alone serves ads. The
+            AdSense loader is not requested on the product landing page, legal or
+            support pages, login or registration pages, or authenticated application
+            hosts and workspaces. Personalized advertising for visitors in the EEA,
+            UK, and Switzerland is subject to Google&apos;s certified CMP and TCF
+            requirements; ad personalization depends on a valid compliant consent
+            signal.
           </li>
           <li>
             <strong>External file destinations:</strong> when a user follows a
@@ -518,12 +532,22 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
           practices.
         </p>
         <p>
-          <strong>Advertising and cookies.</strong> SAGA does not currently load
-          advertising scripts or set advertising cookies. The essential sign-in
-          cookie and the temporary Google Sign-In cookies are described in the
-          Cookies and session security section above. If advertising is introduced
-          in the future, the Privacy Notice and any required consent controls will
-          be updated before an advertising tag is deployed.
+          <strong>Advertising and cookies.</strong> The public Learning Hub loads
+          the Google AdSense Auto ads script only on its public editorial routes.
+          Google and its advertising partners may store or read advertising cookies
+          and use similar technologies to deliver, measure, limit, and personalize
+          ads based on prior visits to this or other websites. You can manage
+          personalized advertising through{" "}
+          <a href="https://adssettings.google.com/" target="_blank" rel="noreferrer">
+            Google Ads Settings
+          </a>{" "}
+          and opt out of some third-party personalized advertising through{" "}
+          <a href="https://www.aboutads.info/choices/" target="_blank" rel="noreferrer">
+            aboutads.info
+          </a>. The essential sign-in cookie and temporary Google Sign-In cookies
+          are separate from advertising technologies. For traffic from the EEA, UK,
+          and Switzerland, personalized advertising is subject to Google&apos;s
+          certified CMP and TCF requirements.
         </p>
 
         <p>
@@ -594,13 +618,14 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
           and is not stored as a profile record in SAGA&apos;s database.
         </p>
         <p>
-          SAGA Portal does not currently load Google AdSense or other advertising
-          tags, request ad impressions, or display Google-served advertisements.
-          The publisher-verification meta tag and ads.txt file do not request ads.
-          No advertising units or advertising cookies are used on the public Learning
-          Hub, the login and registration pages, or authenticated academic
-          workspaces. Any future proposal to introduce advertising will receive a
-          separate policy, privacy, and placement review before implementation.
+          Google AdSense Auto ads may be requested only on the public Learning Hub
+          editorial routes at the apex site. The login and registration pages,
+          product landing page, legal and support pages, authenticated portal hosts,
+          and academic workspaces are not configured to load the AdSense script.
+          The publisher-verification meta tag and ads.txt file identify the
+          publisher; they do not themselves request ads. Google advertising cookies
+          and similar technologies may be used on Learning Hub pages as described
+          above.
         </p>
         <p>
           Security measures include password hashing, signed session tokens,
