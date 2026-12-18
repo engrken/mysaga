@@ -39,6 +39,7 @@ test("Portal Chat UI uses native class messages, pagination and private R2 attac
   assert.match(hub, /PortalChatHub/);
   assert.doesNotMatch(hub, /GoogleChatClassInbox|GoogleChatMessages/);
   assert.match(portalChat, /\/api\/class-chats\/.*\/messages/);
+  assert.match(portalChat, /<FeedbackDialog open=\{Boolean\(error\)\}/);
   assert.match(portalChat, /before=/);
   assert.match(portalChat, /attachments\/upload-url/);
   assert.match(portalChat, /attachments\/discard/);
