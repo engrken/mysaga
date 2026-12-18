@@ -76,9 +76,10 @@ test("student Action Center uses assessment-linked submission status from the LM
   assert.match(route, /offline: false/);
   assert.match(route, /submittedAt: \{ not: null \}/);
   assert.match(route, /status: \{ in: \["OPEN", "CLOSED"\]/);
-  assert.match(route, /JSON\.stringify\(\[row\.activity\.subjectId, row\.enrollmentId, row\.activity\.assessmentId\]\)/);
+  assert.match(route, /const enrollmentIds = enrollments\.map\(row => row\.id\)/);
+  assert.match(route, /subjectIdByEnrollmentId\.get\(row\.enrollmentId\) === row\.activity\.subjectId/);
+  assert.match(route, /JSON\.stringify\(\[row\.activity\.subjectId, row\.activity\.assessmentId\]\)/);
   assert.match(route, /hasSubmission: !!activity\.assessmentId/);
-  assert.match(route, /enrollmentIdBySubject\.get\(module\.classId\)/);
 });
 
 test("full student submission history keeps its independent cursor pagination and filters", () => {
