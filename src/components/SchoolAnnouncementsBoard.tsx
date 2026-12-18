@@ -1,7 +1,6 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
-import FeedbackDialog from "./FeedbackDialog";
 import { AnnouncementMarkdown } from "@/lib/announcement-markdown";
 
 type Status = "DRAFT" | "PUBLISHED" | "ARCHIVED";
@@ -133,8 +132,8 @@ export default function SchoolAnnouncementsBoard({ role, isSchoolAdmin, isTenant
   }
 
   async function markRead(item: Announcement) {
-    if (role !== "STUDENT" || item.readAt || expanded.includes(item.id)) return;
-    setExpanded(current => [...current, item.id]);
+    if (role !== "STUDENT" || item.readAt) { setExpanded(current => current.includes(item.id) ? current : [...current, item.id]); return; }
+    setExpanded(current => current.includes(item.id) ? current : [...current, item.id]);
     try {
       const response = await fetch("/api/school-announcements/" + encodeURIComponent(item.id) + "/read", { method: "POST" });
       const data = await response.json().catch(() => null);
@@ -217,6 +216,5 @@ export default function SchoolAnnouncementsBoard({ role, isSchoolAdmin, isTenant
           </div>}
         </article>;
       })}</div> : <div className="empty-state"><div className="empty-icon">▤</div><h3>No school announcements</h3><p>Official school-wide notices will be posted here.</p></div>}
-    <FeedbackDialog open={false} variant="error" title="" message="" onClose={() => undefined}/>
   </main>;
 }
