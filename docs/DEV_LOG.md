@@ -1,3 +1,18 @@
+## 2026-12-18 — PR #332 review follow-up: opt-in submission lookup (PRE-WORK PLAN)
+
+**Review finding:** The added assignment/legacy-quiz lookup runs unconditionally inside `/api/student/lms/activities`. That route is also consumed by the normal LMS workspace, which does not need Action Center submission suppression. Running two extra Prisma reads for every consumer is avoidable under the Production Neon CU-hours constraint.
+**Scope:** Keep the lookup in the same authenticated route, but execute it only when the Student Action Center sends an explicit `includeSubmissionStatus=1` query parameter. Normal LMS workspace calls retain the same response shape with a false `hasSubmission` default and skip both extra reads.
+**Additional regression:** Add a direct helper test proving a row is rejected when its enrollment is mapped to a different subject than its Class Activity, even if both IDs are otherwise present.
+**Target files:**
+1. `src/app/api/student/lms/activities/route.ts` — gate only the two existing parallel submission queries and status-key build behind the opt-in flag; preserve every query filter.
+2. `src/components/student-portal/StudentActionCenter.tsx` — set the flag for the Action Center's request.
+3. `tests/student-submissions.test.mjs` — verify the opt-in gate, confirm the ordinary LMS workspace does not opt in, and cover mismatched enrollment subject.
+4. `docs/DEV_LOG.md` and `ROADMAP.md` — record final review correction and exact CI handoff.
+**Acceptance:** default LMS endpoint calls run zero added submission-status queries; Action Center requests retain identical suppression behavior; enrollment-subject mismatch is fail-closed; type-check, lint, regression, Next.js build and all applicable GitHub workflows pass.
+**Restrictions:** No merge, release-version bump, Vercel deployment, Neon operation, migration, schema/index, environment, OAuth, Drive, R2 or dependency change.
+
+---
+
 ## 2026-12-18 — PR #332 matching-rule test hardening (PRE-WORK PLAN — COMPLETED)
 
 **Milestone:** Add executable, database-independent coverage for the assessment-to-class submission matching used by the Student Action Center. This is a focused follow-up within Cycle 3 / PR #332, not a separate feature or release.
