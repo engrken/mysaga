@@ -1268,3 +1268,77 @@ test("printable Collegiate sheet shows each root group's weighted course contrib
   assert.ok(printTable.includes('rawTotalPercent.toFixed(2)+"%"'), "printable Final Grades shows the raw two-decimal course total");
   assert.ok(source.includes('{classSection === "final" && <section id="class-section-final"'), "the same print component is reached from each class Final Grades preview");
 });
+
+function loadScorebookExportGuard() {
+  const guardSource = fs.readFileSync("src/lib/scorebook-export-guard.ts", "utf8");
+  const compiledGuard = ts.transpileModule(guardSource, {
+    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS }
+  }).outputText;
+  const context = { exports: {} };
+  vm.runInNewContext(compiledGuard, context);
+  return context.exports.ensureScorebookExportReady;
+}
+
+test("scorebook export waits for both pending save queues before becoming ready", async () => {
+  const ensureReady = loadScorebookExportGuard();
+  const calls = [];
+  let releaseWorkbook;
+  let releaseAttendance;
+  const workbookSave = new Promise(resolve => { releaseWorkbook = resolve; });
+  const attendanceSave = new Promise(resolve => { releaseAttendance = resolve; });
+
+  const ready = ensureReady(
+    async () => { calls.push("workbook-start"); return workbookSave; },
+    async () => { calls.push("attendance-start"); return attendanceSave; }
+  );
+
+  await Promise.resolve();
+  assert.deepEqual(calls, ["workbook-start"], "attendance flush waits until score writes finish");
+  releaseWorkbook(true);
+  await Promise.resolve();
+  assert.deepEqual(calls, ["workbook-start", "attendance-start"], "export readiness waits for the attendance queue too");
+  releaseAttendance(true);
+  assert.equal(await ready, true);
+});
+
+test("scorebook export gate fails closed when either save queue fails", async () => {
+  const ensureReady = loadScorebookExportGuard();
+  let attendanceCalled = false;
+  assert.equal(
+    await ensureReady(async () => false, async () => { attendanceCalled = true; return true; }),
+    false,
+    "failed workbook writes block the export"
+  );
+  assert.equal(attendanceCalled, false, "do not start later queue work after the first queue fails");
+
+  assert.equal(
+    await ensureReady(async () => true, async () => false),
+    false,
+    "failed attendance writes block the export"
+  );
+});
+
+test("all data-bearing scorebook export entry points await the shared save gate", () => {
+  const functionBody = (startMarker, endMarker) => {
+    const start = source.indexOf(startMarker);
+    const end = source.indexOf(endMarker, start);
+    assert.ok(start >= 0 && end > start, `expected function section: ${startMarker}`);
+    return source.slice(start, end);
+  };
+
+  const pdf = functionBody('async function printFinalGradesPdf(', 'async function saveProfile(');
+  assert.ok(pdf.indexOf('await ensureScorebookExportSaved()') < pdf.indexOf('setPrintMode('));
+
+  const isoExcel = functionBody('async function exportIsoGradesExcel()', 'async function exportGrades()');
+  assert.ok(isoExcel.indexOf('await ensureScorebookExportSaved()') < isoExcel.indexOf('renderIsoExcelSealPng()'));
+
+  const genericExcel = functionBody('async function exportGrades()', 'async function exportRecordScoresExcel()');
+  assert.ok(genericExcel.indexOf('await ensureScorebookExportSaved()') < genericExcel.indexOf('renderGenericGradeHeaderPng('));
+
+  const recordScores = functionBody('async function exportRecordScoresExcel()', 'async function downloadScoreCsv(');
+  assert.ok(recordScores.indexOf('await ensureScorebookExportSaved()') < recordScores.indexOf('downloadGradeSheetXlsx('));
+
+  const csv = functionBody('async function downloadScoreCsv(blank=false)', 'async function previewBulkScores(');
+  assert.match(csv, /if\s*\(!blank\s*&&\s*!await ensureScorebookExportSaved\(\)\) return;/,
+    "populated CSV waits for saves while the blank template remains independent");
+});
