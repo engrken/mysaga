@@ -39,12 +39,14 @@ export default async function ClassWorkspacePage({ params, searchParams }: Route
     });
     const selected = resolveClassRoute(classSlug, catalog);
     if (!selected) notFound();
+    const selectedClass = catalog.find(item => item.id === selected.id);
+    if (!selectedClass) notFound();
     const canonical = classWorkspaceHref(user.school.slug, selected.id, "announcements", {}, catalog);
     if (schoolId !== user.school.slug || classSlug !== classRouteKey(selected, catalog)) redirect(canonical);
     return <StudentClassWorkspace
       schoolSlug={user.school.slug}
       schoolName={school.name}
-      classInfo={selected}
+      classInfo={selectedClass}
     />;
   }
 
