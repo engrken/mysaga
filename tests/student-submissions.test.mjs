@@ -75,7 +75,8 @@ test("student Action Center uses assessment-linked submission status from the LM
   assert.match(route, /subjectId: \{ in: subjectIds \}/);
   assert.match(route, /offline: false/);
   assert.match(route, /submittedAt: \{ not: null \}/);
-  assert.match(route, /status: \{ in: \["OPEN", "CLOSED"\]/);
+  assert.match(route, /visibleClassActivityStatuses: \("OPEN" \| "CLOSED"\)\[\] = \["OPEN", "CLOSED"\]/);
+  assert.match(route, /status: \{ in: visibleClassActivityStatuses \}/);
   assert.match(route, /const enrollmentIds = enrollments\.map\(row => row\.id\)/);
   assert.match(route, /subjectIdByEnrollmentId\.get\(row\.enrollmentId\) === row\.activity\.subjectId/);
   assert.match(route, /JSON\.stringify\(\[row\.activity\.subjectId, row\.activity\.assessmentId\]\)/);
