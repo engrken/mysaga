@@ -4,7 +4,7 @@
 **Planning horizon:** Next 90 days, followed by gated strategic work  
 **Repository:** `engrken/mysaga` (`main`)  
 **Production:** https://my.sagaportal.online  
-**Status:** SAGA `0.60.0-beta.3` is deployed to Production and `READY` as Vercel deployment `dpl_51AdFsv53SsYd6oAQ9msUHgdANPy`, sourced from `main` application commit `e65b4f28771f41f3fc17e79a4cec3f490e8509a5`. Vercel confirms `my.sagaportal.online`, `sagaportal.online`, and `mysaga.vercel.app` aliases. The current `main` documentation head `c902cad1ee4c5c5f12f7a641d98429aa7e7b7357` is a post-release, documentation-only update; the deployed application remains the `e65b4f2` build. The immediately prior Production release `0.60.0-beta.2` (deployment `dpl_5L5RveYBzfQ4KPrs4G7F6ZU42CTj`) remains available as a rollback candidate. PR #323 disables Git-triggered deployments for every branch, including `main`; future Production releases must be deliberate and based on an exact validated `main` commit. Cycle 5 Phases A–C remain complete; billing remains PHP-only with NUMERIC(12,2), and the bounded live invoice/payment smoke test remains an operational follow-up. Cycle 2 representative production telemetry sampling, teacher/student account-level acceptance, and legacy Drive permission revocation remain separately gated. The Portal UI/UX modernization workstream remains proposed planning only; implementation has not started.
+**Status:** SAGA `0.60.0-beta.3` remains deployed to Production and `READY` as Vercel deployment `dpl_51AdFsv53SsYd6oAQ9msUHgdANPy`, sourced from application commit `e65b4f28771f41f3fc17e79a4cec3f490e8509a5`. `main` has since advanced to `91199f88059d219d6d6f74f1b54f03ab87df73f2` after PR #332 was merged on 18 December; that newer main commit has not been included in the current Production deployment. PR #323 disables Git-triggered deployments for every branch; future Production releases must be deliberate and based on an exact validated `main` commit. PR #287's bidirectional SAGA Chat ↔ Google Chat bridge proposal is closed as not planned. The replacement native Portal Chat / separate Google Chat management / announcement workstream is under review in draft PR #334 and is not deployed. Cycle 5 Phases A–C remain complete; billing remains PHP-only with NUMERIC(12,2), and the bounded live invoice/payment smoke test remains an operational follow-up. Cycle 2 representative production telemetry sampling, teacher/student account-level acceptance, and legacy Drive permission revocation remain separately gated. The Portal UI/UX modernization workstream remains proposed planning only.
 
 ---
 
@@ -49,12 +49,12 @@ The codebase already contains a substantial academic portal. The roadmap should 
 
 ### 2.3 Pull requests and dependency status
 
-| PR | Current state (17 Dec 2026) | Roadmap decision |
+| PR | Current state (19 Dec 2026) | Roadmap decision |
 |---|---|---|
 | #284 — Drive audit scan-status correction | Merged | Included in production; truncated permission listings remain PARTIAL rather than being reported as fully scanned. |
 | #285 — Restricted Google Drive access | Merged; production migration applied | New SAGA-managed Drive files use restricted recipient permissions and lifecycle tracking. |
 | #286 — FCU legacy Drive readiness and grant-only pilot | Merged; production deployed | Adds database-only identity readiness and a one-file/two-student grant-only pilot. No pilot grants or public-permission revocations have been executed. |
-| #287 — SAGA Chat ↔ Google Chat final roadmap milestone | Open draft; documentation only | Keep as a separately gated final feature proposal; do not start before existing chat/security prerequisites are met. |
+| #287 — SAGA Chat ↔ Google Chat bidirectional bridge proposal | Closed as not planned 18 Dec 2026 | Superseded by native SAGA Portal Chat. No Google Chat message bridge, history import/backfill, Pub/Sub sync or bridge-specific OAuth scopes will be implemented. |
 | #289 — Student Google identity self-link and reminder | Merged; production deployed | Students can link their own verified Google identity; the flow does not add Drive scopes or grant class-file access by itself. |
 | #290 — Activity badge request-budget reduction | Closed; superseded | Its implementation was carried forward into PR #291. |
 | #291 — Activity badge request-budget reduction | Merged and deployed | One session resolution, no tab-change refetch, coalesced passive refreshes, immediate activity-event refreshes and redacted per-request timing events. Production sampling is partial; see Cycle 2. |
@@ -74,6 +74,9 @@ The codebase already contains a substantial academic portal. The roadmap should 
 | #322 — Private R2 read/download telemetry | Merged as `df577dc`; deployed in SAGA `0.60.0-beta.2` | Adds privacy-safe server-side handler telemetry and provider-log hardening to five existing private R2 read/download or image-retrieval routes. Does not measure subsequent client transfer. Production deployment: `dpl_5L5RveYBzfQ4KPrs4G7F6ZU42CTj`. |
 | #323 — Manual Vercel Production deployment gate | Merged into `main` as `1ed01e0` | Explicitly disables Git-triggered deployments for all branches (`**`, `main`, and `qa-preview`). Production releases must be deliberate and originate from an exact validated `main` commit. |
 | #324 — SAGA `0.60.0-beta.2` consolidated telemetry release | Merged and deployed 18 Dec 2026 | Aligns package, lockfile, release manifest and regression expectation for PRs #321/#322. Deployed once from exact `main` commit `e98fa29` as `dpl_5L5RveYBzfQ4KPrs4G7F6ZU42CTj`; both production aliases confirmed. |
+| #331 — Student mobile LMS reader reliability | Open draft; exact-head source/CI validation recorded | Keep unmerged pending final review and authenticated mobile acceptance; no Production release yet. |
+| #332 — Bounded Student Action Center submission lookup | Merged into `main` 18 Dec as `91199f8`; not yet in Production | Normal LMS callers skip the two opt-in submission-status queries; student Action Center matching is class/assessment-scoped. |
+| #334 — Native Portal Chat, separated announcements and Google Chat management | Open draft; review and exact-head CI in progress | Canonical internal SAGA chat, separate school/class announcement boards, and optional external Google Chat Space management. No merge or deployment until all review gates pass. |
 | #307 / #308 — Autodesk APS viewer design | Cancelled by owner; PR closed without merge | No Autodesk account, credentials, conversion, billing or viewer activation was performed. The design branch is not part of Production `main`. |
 | #306 — Engineering File Viewer Phase A foundation | Merged/deployed briefly, then removed by consolidated PR #312 | Existing private PDF/DOCX previews and native downloads remain; no Autodesk account, conversion, credential or paid API use occurred. |
 
@@ -295,9 +298,9 @@ The production inspection was limited to aggregate row counts, table/index defin
 - Regression coverage was added/updated in `tests/activity-attachments.test.cjs`, `tests/student-dashboard-2.test.cjs`, and `tests/activity-badges.test.mjs`.
 - Exact application/test head `a9ebaad7c161854579af723a0af7920d7276f540` passed all four applicable GitHub Actions workflows: Learning Workspace Regression (`50267501225`), Google Chat Integration Validation (`50267501221`), Dependency Security (`50267501211`), and Secret Scan (`50267501368`). The Learning Workspace workflow passed Prisma validation, focused regressions, class navigation tests, release tests, TypeScript, lint and Next.js production compilation. The Google Chat workflow passed schema/contract validation, TypeScript and the full application build/test chain, including the attachment regression suite.
 - No database/schema/migration, Neon operation, OAuth/Drive ACL/R2 change, dependency change, environment update, or Vercel Preview/Production deployment is included. PR #331 remains draft and unmerged.
-- Source and CI verification are complete for this implementation slice. Authenticated student mobile/browser acceptance remains outstanding; it must verify real save success/failure/retry and lesson/quiz reader navigation on phone/tablet. The StudentActionCenter's sequential full submission-history scan and assessment-ID mismatch are addressed in draft PR #332; it remains unmerged and un-deployed pending review.
+- Source and CI verification are complete for this implementation slice. Authenticated student mobile/browser acceptance remains outstanding; it must verify real save success/failure/retry and lesson/quiz reader navigation on phone/tablet. The StudentActionCenter's sequential full submission-history scan and assessment-ID mismatch were corrected in PR #332, merged into `main` as `91199f8`; that main change has not yet been included in Production.
 
-**Implementation checkpoint — student Action Center submission lookup (18 December 2026; [PR #332](https://github.com/engrken/mysaga/pull/332), draft)**
+**Implementation checkpoint — student Action Center submission lookup (18 December 2026; [PR #332](https://github.com/engrken/mysaga/pull/332), merged into main; not yet deployed)**
 
 - The previous `StudentActionCenter` awaited every cursor page of the full submission-history endpoint before rendering tasks. This made task loading depend on the student's entire submission history rather than the current LMS task set.
 - It also compared `LmsActivity.id` with `ClassActivity.id`. These are separate model identifiers; their intended relationship is through the shared `assessmentId`. The old comparison could fail to suppress an already-submitted task.
@@ -307,7 +310,7 @@ The production inspection was limited to aggregate row counts, table/index defin
 - The student Action Center now makes one LMS activity request and uses the server-provided status. Its existing LMS quiz attempt, lesson-completion/lock, due-date and task-order logic remain. The separate **My submissions** history page, endpoint, filters and cursor pagination are unchanged.
 - Regression coverage is in `tests/student-submissions.test.mjs` and `tests/student-dashboard-2.test.cjs`; direct pure-helper tests cover exact subject/assessment matching, cross-class isolation, a different assessment, missing or unmapped identifiers, and enrollment-to-subject mismatch. Tests also enforce that only the Action Center opts into the two submission-status reads.
 - Exact application/test head `c119ae71d1e365a45b4f9ec4745762136f263a2b` passed all five applicable workflows: Learning Workspace Regression (`50286565030`), Google Chat Integration Validation (`50286564930`), SAGA Class Messenger Validation (`50286564895`), Dependency Security (`50286564961`) and Secret Scan (`50286565015`). This includes the matching-helper and opt-in-query regression assertions, LMS/student and class-workspace regressions, release tests, TypeScript, ESLint, Next.js production compilation, isolated schema/OAuth/Drive contract checks and the full application build/test chain. The final review correction ensures normal LMS workspace requests do not run the two added submission-status queries.
-- No database/schema/migration, index, Neon operation, OAuth/Drive/R2, dependency, environment, billing or Vercel setting change. No Preview or Production deployment was created. PR #332 remains draft and unmerged.
+- No database/schema/migration, index, Neon operation, OAuth/Drive/R2, dependency, environment, billing or Vercel setting change. No Preview or Production deployment was created. PR #332 was merged into `main` as `91199f88059d219d6d6f74f1b54f03ab87df73f2`; no Vercel Preview or Production deployment was created by that merge.
 - Authenticated student acceptance remains deferred until students return to school; verify that already-submitted assignments are absent from outstanding tasks while the independent submission-history page remains complete.
 
 **Work**
@@ -488,6 +491,47 @@ Do not enable automatic grade import. Any future grade integration must be a sep
 
 ---
 
+### Cycle 7 — Native SAGA Portal Chat and communications separation (draft PR #334; 19 December 2026)
+
+**Priority:** P1 / gated feature delivery  
+**Status:** Implemented on a feature branch and opened as a draft PR; exact-head CI and senior review are in progress. Not merged or deployed.  
+**Target effort:** Complete only after all authorization, migration, mobile and request-budget gates pass.
+
+**Approved product architecture**
+
+- **Portal Chat is the canonical internal class conversation.** Messages remain in SAGA's existing `ClassChatMessage` history and `ClassChatReadReceipt` records. Teachers access only classes they own; students access only same-school classes where they have a matching enrollment.
+- **Google Chat is a separate optional integration.** It provisions/links external class Spaces, manages verified roster membership, and provides an external launch link. It is not an in-app messaging provider.
+- **No SAGA Chat ↔ Google Chat bridge.** Do not sync messages in either direction, import/backfill Google history, add Pub/Sub/Workspace Events messaging, mirror sender identity, or request bridge-specific message scopes. PR #287 is closed as not planned.
+- **School-wide Announcements and Class Announcements remain separate boards and data models.** The new `SchoolAnnouncement` model must not alter the class-scoped `Announcement` and `AnnouncementRead` lifecycle.
+
+**Implementation in draft PR #334**
+
+- Reuse the existing native class-chat access helper, cursor-paged message routes, throttling, read receipts and private R2 upload/discard/download handlers. Keep the 5 MB attachment cap and validated MIME/ownership checks.
+- Replace the live Google Chat composer/inbox in Class Chats with the native Portal Chat class list and conversation interface.
+- Remove the old in-app Google Chat message-create UI/API path and student-only Chat OAuth integration. Retain teacher-owned Google Chat Space administration and membership provisioning.
+- Add a separate school-wide announcement board and student enrollment-scoped class announcement access; preserve public-demo isolation.
+- Reuse existing `R2_*` configuration. Do not add a second storage provider or invent `BLOB_*` environment variables.
+
+**Mandatory review / release gates**
+
+1. All applicable exact-head GitHub Actions must pass: Learning Workspace, SAGA Class Messenger, Google Chat integration, Dependency Security and Secret Scan. The first run exposed stale assertions and a case-sensitive PostgreSQL `regclass` test defect; fixes are on the branch and require a fresh exact-head run.
+2. The migration that removes `GoogleChatStudentConnection` must fail closed while any legacy student OAuth records remain. The migration guard and isolated PostgreSQL test now require a separate approved provider-grant revocation/local-record cleanup before the table can be dropped. Do not query or mutate Production to discover or clean those records as part of this PR.
+3. Review cross-tenant and unrelated-class denial paths for school announcements, class announcements, Portal Chat, and all attachment endpoints.
+4. Verify attachment MIME/size/file-key ownership, R2 upload completion, HeadObject verification, private signed retrieval, and cleanup after failed message send.
+5. Verify that optional Google Chat provisioning cannot block class creation; preserve Space link/replace, membership sync/retry and least-privilege teacher scopes.
+6. The current Portal Chat UI has manual refresh and refreshes after the sender's own message; incoming messages are not automatically pushed. Decide whether a visibility-aware, bounded polling interval is required. Do not introduce unbounded polling or a paid realtime service under the current Neon/Vercel constraints.
+7. Complete desktop, tablet and mobile browser review, plus teacher/student, same-school, wrong-school, unassigned-class and demo-mode acceptance before merge.
+8. Update the support/privacy guidance and retain a rollback plan before a deliberate manual Production release.
+
+**Explicit exclusions**
+
+- No bidirectional Google Chat messaging bridge, Google history import, Pub/Sub, message mirroring or sender impersonation.
+- No Production migration, live token cleanup, database query/seed, Neon branch or index operation in this implementation PR.
+- No Preview or Production deployment, release/version/footer bump, or Vercel setting change until a separate approved release step.
+- Teacher/student account-level acceptance remains a distinct Production gate after the technical implementation is merged and deliberately deployed.
+
+---
+
 ### Additional cross-cycle workstream — Portal UI/UX modernization (proposed 17 December 2026)
 
 **Priority:** P2 / quality and usability improvement; start only after the remaining P0/P1 security and reliability work is stable.  
@@ -537,7 +581,7 @@ Adapt the uploaded HTML prototype's clearer visual hierarchy, navigation rhythm,
 
 - Improve the existing live GoogleChatClassInbox layout and mobile master/detail experience without changing the Google Chat API contract, OAuth scopes, membership rules, provider permissions or privacy disclosures.
 - The current live SAGA UI is a send-only Google Chat composer and links users to Google Chat for full conversation history. Keep that contract; do not silently turn the prototype's mock messages into live history, threaded replies, reactions, edits, deletes or pinned posts.
-- SAGA has native historical ClassChatMessage and read-receipt tables/routes in its backend, but the current standard ClassChatsHub does not render those native message records. The schema also has no reply-to or pinned-message relation. Exposing native history or richer messaging therefore requires a separate product, privacy/Terms, access-control and data-model decision, plus new regression tests; it is outside this visual-only workstream.
+- Native SAGA Portal Chat and its use of the historical ClassChatMessage/read-receipt backend are now scoped separately in Cycle 7 / draft PR #334. This does not turn the visual-only Phase 5 into a messaging backend project or authorize chat threading, pins, edits, deletes or a Google Chat bridge.
 - Preserve the current distinction between real accounts and the client-only demo experience. Do not move demo seed conversations into real accounts.
 
 **Cross-cutting verification and Definition of Done**
@@ -665,7 +709,7 @@ Track a small set of measurable signals rather than adding a large analytics sub
 
 ## 9. Roadmap decision summary
 
-**Production baseline (18 December 2026, after SAGA `0.60.0-beta.2` release):** Production is deployment `dpl_5L5RveYBzfQ4KPrs4G7F6ZU42CTj` (`READY`, target `production`, build `bld_7f0snwyw7`), sourced from `main` commit `e98fa294af8a077383feafad1175dccb91eabdb6`. Vercel alias records confirm `my.sagaportal.online` and `sagaportal.online` both point to this deployment. The prior release `dpl_Gu1rqbXRV7aMFp5eQQioPo3B9RW8` (`0.60.0-beta.1`, commit `0ff8d1aff230956e01789afa200aaf56c086d65f`) remains the rollback target. The earlier documentation-triggered deployment `dpl_EozFAtnSJPXbNCkSchzw18ouRUxJ` is not assigned either custom domain.
+**Production baseline (19 December 2026):** Production remains SAGA `0.60.0-beta.3`, deployment `dpl_51AdFsv53SsYd6oAQ9msUHgdANPy` (`READY`, target `production`), sourced from application commit `e65b4f28771f41f3fc17e79a4cec3f490e8509a5`. The `main` source head is `91199f88059d219d6d6f74f1b54f03ab87df73f2` after PR #332; this newer main state has not yet been released to Production. The immediately prior Production deployment `dpl_5L5RveYBzfQ4KPrs4G7F6ZU42CTj` (`0.60.0-beta.2`) remains available as the rollback candidate. Git-triggered deployments remain disabled; releases are manual and exact-commit based.
 
 **P0 implementation position:** The restricted Drive-upload foundation, FCU legacy-readiness/audit foundation, student identity self-link, and core Cycle 3 grade/LMS safeguards are implemented and deployed. Continue the technical roadmap using automated authorization regressions and synthetic fixtures; the live teacher/student attachment-to-submission acceptance journey is intentionally scheduled after the planned technical cycles. The bounded FCU legacy-file recipient-access pilot and any public/inherited ACL revocation also remain post-roadmap security gates: preserve existing permissions until intended recipients pass access checks and the owner separately approves a revocation plan. The previous six-file/two-folder browser audit is the baseline; do not repeat it unchanged.
 
@@ -673,7 +717,7 @@ Track a small set of measurable signals rather than adding a large analytics sub
 
 **Cycle 3 position:** PR #301, PR #303 and PR #304 are merged and deployed. Grade correction/Registrar resubmission, review-gating, notice preference, analytics, scheduled-material safeguards, badge improvements, footer release notes and attachment-clarity safeguards are live. The short-lived engineering-file preview foundation from PR #306 was removed by PR #312; no CAD preview was activated. Authenticated teacher/student workflow acceptance remains outstanding.
 
-**Next feature direction:** Engineering-file preview remains cancelled; no paid CAD provider is part of the plan. Cycle 5 Phases A, B and C are complete, including the Decimal billing cutover and tenant-manager onboarding manual. Cycle 2's PR #291/#314 activity/file-delivery telemetry is deployed; representative role-balanced measurement remains open. PR #321/#322 are merged and deployed in SAGA `0.60.0-beta.2` as `dpl_5L5RveYBzfQ4KPrs4G7F6ZU42CTj`. Continue the remaining P0/P1 reliability, attachment-security, LMS/grade and operational work before starting the proposed Portal UI/UX modernization workstream. When that work is scheduled, deliver the phases in small slices and preserve current role, theme, grade, LMS, announcement, chat, attachment and infrastructure contracts. After technical roadmap completion, complete the bounded live billing smoke test and teacher/student account-level acceptance; validate the school onboarding/training offer with pilot-school feedback before fixing service prices. Consider hosted checkout only after manual billing controls and demand are understood. Live Quiz remains disabled until its separate production-readiness gates pass.
+**Next feature direction:** Engineering-file preview remains cancelled; no paid CAD provider is part of the plan. Cycle 5 Phases A–C remain complete, including the Decimal billing cutover and tenant-manager onboarding manual. Cycle 2 telemetry is deployed; representative role-balanced measurement remains open. The next approved feature work is the native SAGA Portal Chat / separated announcements package in draft PR #334: SAGA owns internal class messages, while Google Chat remains an optional Space provision/manage/invite/launch tool only. The old bidirectional bridge proposal #287 is closed as not planned. Do not merge or deploy PR #334 until its exact-head workflows, OAuth-token migration guard/cleanup, tenant-isolation review, R2 attachment checks and mobile/browser acceptance pass. No real-time service or unbounded polling should be added without a measured request budget. After this technical work, continue remaining P0/P1 reliability, attachment-security, LMS/grade and operational work; complete the bounded live billing smoke test and teacher/student account-level acceptance after the planned technical cycles. Validate the school onboarding/training offer with pilot-school feedback before fixing service prices. Consider hosted checkout only after manual billing controls and demand are understood. Live Quiz remains disabled until its separate production-readiness gates pass.
 
 ## 10. Reference links
 
