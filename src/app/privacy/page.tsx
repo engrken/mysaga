@@ -168,7 +168,9 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
             sender and class identifiers, creation timestamps, per-user read receipts,
             attachment names/types/sizes, and private R2 object keys for supported
             attachments uploaded through the authenticated Portal Chat workflow.
-          <strong>Optional Google Drive connection details:</strong> when
+          </li>
+          <li>
+            <strong>Optional Google Drive connection details:</strong> when
             a teacher or student separately connects Drive, SAGA processes the
             verified Google account email, the approved <code>drive.file</code>
             permission, encrypted access and refresh tokens, Drive file identifiers
