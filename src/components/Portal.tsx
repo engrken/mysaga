@@ -2533,10 +2533,11 @@ export default function Portal({
     return false;
   }
   async function printFinalGradesPdf(format: "generic" | "iso" = "generic") {
-    if (!ensureSignatoriesConfigured()) return;
+    if (!detail || !ensureSignatoriesConfigured()) return;
+    const subjectId = detail.id;
     if (format === "generic" && !ensureGenericHeaderConfigured()) return;
     if (format === "iso" && !ensureIsoHeaderConfigured()) return;
-    if (!await ensureScorebookExportSaved(detail.id)) return;
+    if (!await ensureScorebookExportSaved(subjectId)) return;
     setErr("");
     setPrintMode(format === "iso" ? "iso-grades" : "grades");
   }
