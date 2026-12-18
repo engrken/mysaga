@@ -96,7 +96,7 @@ export default function MobileBottomNavigation({
     ? [
         { label: "Overview", page: "overview", icon: "home" },
         { label: "Classes", page: "classes", icon: "classes" },
-        { label: "Chats", page: "chats", icon: "chats" },
+        { label: "Portal Chat", page: "chats", icon: "chats" },
         { label: "Profile", page: "profile", icon: "profile" }
       ]
     : [
