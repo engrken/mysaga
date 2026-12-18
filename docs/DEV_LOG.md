@@ -1,3 +1,44 @@
+## 2026-12-18 — Cycle 3 student mobile LMS reliability (implemented; CI verified; PR draft)
+
+**PR:** [#331 — Student LMS progress and mobile reader reliability](https://github.com/engrken/mysaga/pull/331)  
+**Branch:** `fix/student-lms-mobile-reliability-20261218`  
+**Base:** `main` at `c902cad1ee4c5c5f12f7a641d98429aa7e7b7357`  
+**Validated application/test head:** `a9ebaad7c161854579af723a0af7920d7276f540`  
+**Status:** Open draft; no merge and no deployment.
+
+### Audit findings addressed
+
+- Lesson completion previously changed local state before the progress endpoint had confirmed persistence. The parent callback also caught and swallowed API errors, allowing the reader to treat a failed save as successful.
+- The lesson/quiz reader was appended after the full activity list without scrolling to or focusing the new reader region.
+- Student grade-detail retry retained an earlier error after a successful fetch.
+- DOCX preview retry retained an earlier error while reopening the preview.
+
+### Implementation
+
+- `src/components/lms/LessonStudentViewer.tsx`: progress writes are serialized; completion state and badge refresh are applied only after the corresponding `onProgress` promise resolves. A visible saving state, latest-payload retry and inline error state preserve a recoverable path after failure. The scroll-completion trigger is issued once per lesson selection rather than on every subsequent scroll event.
+- `src/components/lms/LmsStudentActivities.tsx`: let progress API failures propagate to the reader, update local module completion only after the server confirms the save, and scroll/focus newly opened lesson/quiz regions. The behavior honors reduced-motion settings.
+- `src/components/student-portal/StudentAcademicDetails.tsx`: clear an old error before retry and after successful data retrieval.
+- `src/components/lms/DocumentAttachmentViewer.tsx`: clear stale DOCX preview errors from the user's explicit close/reopen action; do not set state synchronously inside the effect.
+- Tests updated in `tests/activity-attachments.test.cjs`, `tests/student-dashboard-2.test.cjs`, and `tests/activity-badges.test.mjs`. The activity-badge assertion now enforces that badge refresh occurs after the awaited server completion save.
+
+### Exact-head CI evidence
+
+All four applicable workflows passed on application/test source head `a9ebaad7c161854579af723a0af7920d7276f540`:
+
+- [Learning workspace regression](https://github.com/engrken/mysaga/actions/runs/50267501225) — Prisma validation, LMS/learning-workspace regression, class navigation regression, release tests, TypeScript, lint, and Next.js production compile.
+- [Google Chat integration validation](https://github.com/engrken/mysaga/actions/runs/50267501221) — isolated schema and contract validation, TypeScript, and full application build/test chain (including the attachment preview tests).
+- [Dependency security](https://github.com/engrken/mysaga/actions/runs/50267501211) — passed.
+- [Secret scan](https://github.com/engrken/mysaga/actions/runs/50267501368) — passed.
+
+### Scope and acceptance boundary
+
+- No database schema or migration, Neon production operation, OAuth scope, Google Drive ACL, R2 storage, dependency, environment variable, or Vercel setting change.
+- No Preview or Production deployment was created. Current Production remains SAGA `0.60.0-beta.3` at deployment `dpl_51AdFsv53SsYd6oAQ9msUHgdANPy`.
+- Automated source and CI verification passed. Real authenticated student phone/tablet acceptance remains outstanding and must exercise successful progress saves, failed saves and retry, and lesson/quiz reader navigation.
+- StudentActionCenter's sequential full submission-history pagination is deliberately unchanged and remains a separate performance investigation.
+
+---
+
 ## 2026-12-18 — SAGA v0.60.0-beta.3 Production deployment completed
 
 **Release:** `0.60.0-beta.3`  
