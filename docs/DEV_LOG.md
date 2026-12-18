@@ -1,9 +1,59 @@
-## 2026-12-18 — Cycle 3: scorebook export consistency and pending-save protection (PRE-WORK PLAN)
+## 2026-12-18 — Cycle 3 scorebook export save-boundary protection (IMPLEMENTED; CI VERIFIED)
+
+**Implementation branch:** `fix/scorebook-export-flush-20261218`  
+**Pull request:** [#330 — Flush pending score and attendance saves before exports](https://github.com/engrken/mysaga/pull/330) (OPEN, DRAFT; not merged).  
+**Base:** `main` commit `4411615028e5728a3c6b2172d56b9dd384a72075`.  
+**Implementation commit before release metadata:** `579fb82965eadcfa7ac66fceb76ee9faf3234bcf`.  
+**Release candidate metadata:** `0.60.0-beta.3`; the Production release remains `0.60.0-beta.2` until separately approved and deployed.
+
+### Implemented changes
+
+- `src/components/Portal.tsx`: converted the attendance batch flush into a promise-backed, awaitable queue with in-flight sharing, batching, requeue on failure and retained retry/status messages; added a drain helper. Updated the workbook drain to clear its timer ref after cancellation. Added a shared save gate that flushes workbook scores, then attendance, and rechecks that both queues and timers remain empty before export readiness.
+- The shared gate now protects Generic and ISO final-grade PDF/print, Generic and ISO final-grade Excel, Record Scores Excel, and populated score CSV. A failed save stops the export and reports a clear cancellation message. Blank score-template CSV and class-roster export remain independent.
+- `src/lib/scorebook-export-guard.ts`: added the pure sequential flush/recheck helper.
+- `tests/fcu-grade-format.test.cjs`: added tests for awaited sequential queue flushing, a second drain when a new edit arrives during a flush, fail-closed behavior on either queue, and guards across each data-bearing export entry point.
+- `.github/workflows/learning-workspace-regression.yml`: extended lint to include the new save-gate helper.
+- `ROADMAP.md`: changed the export race from a prospective source-audit item to implemented/CI-verified work, while retaining pre-release teacher acceptance as a gate.
+- Release metadata: bumped `package.json`, root `package-lock.json` version fields, and `src/data/releases.json` to `0.60.0-beta.3`; updated `tests/footer-version.test.cjs` to assert the new release. `deploymentBuildId` stays null until a real Vercel Production deployment provides the build SHA.
+
+### Verification evidence (latest implementation source commit `579fb82965eadcfa7ac66fceb76ee9faf3234bcf`)
+
+All five GitHub Actions workflows on PR #330 completed successfully:
+
+- [Learning workspace regression](https://github.com/engrken/mysaga/actions/runs/50247036946) — passed Prisma validation, `npm run test:activities`, `npm run test` (includes scorebook/export regressions), release-manifest tests, `npm run type-check`, `npm run lint` plus explicit lint of the new helper, and `npx next build`.
+- [Google Chat integration validation](https://github.com/engrken/mysaga/actions/runs/50247037017) — passed its ISO generator tests, Prisma validation, isolated schema checks, Google Chat/Drive scope tests, TypeScript, and `npm run build` (full application build/test chain).
+- [SAGA class messenger validation](https://github.com/engrken/mysaga/actions/runs/50247036976) — passed class/messenger, demo and Google Chat regression checks, TypeScript and lint.
+- [Dependency security](https://github.com/engrken/mysaga/actions/runs/50247036979) — passed.
+- [Secret scan](https://github.com/engrken/mysaga/actions/runs/50247036982) — passed.
+
+The first two CI attempts caught test synchronization/fixture issues; these were corrected, and the latest source commit above passed the full workflow set. No local commands are claimed: this execution container could access the GitHub integration but could not resolve `github.com` for a local clone. GitHub Actions supplied the isolated CI execution instead.
+
+### Scope and infrastructure impact
+
+- Database schema/migrations: none.
+- Neon production reads/writes, branches, seeds or migrations: none. Database checks in GitHub Actions used disposable local PostgreSQL service containers only.
+- Environment variables, secrets, OAuth scopes, Google Drive ACLs, R2 objects, Vercel settings and dependencies: unchanged.
+- Production deployments: none. Git-triggered Vercel deployments remain disabled.
+
+### Acceptance and handoff
+
+- [x] Score/attendance queue drain and export call-site gates implemented.
+- [x] Focused scorebook regressions, full test chain, TypeScript, lint and Next production compilation passed in GitHub Actions.
+- [x] Release metadata prepared at `0.60.0-beta.3`; actual deployment build ID deliberately unset.
+- [ ] Owner/teacher acceptance: perform each PDF/XLSX/CSV export with pending scores and attendance; simulate failed save and retry; verify exports are blocked on failure and resume after successful retry; verify blank template and roster exports remain unaffected.
+- [ ] Owner review and explicit approval to merge PR #330.
+- [ ] Separate explicit Production deployment approval; deploy only the exact approved main commit using the manual Vercel release gate, then record the returned build SHA in the release manifest. Keep Production at `0.60.0-beta.2` until that deployment is completed.
+
+**Next handoff:** Review PR #330 and complete the teacher-led save/export acceptance above. Do not merge or deploy until explicit owner approval. No further source changes are presently required by CI.
+
+---
+
+## 2026-12-18 — Cycle 3: scorebook export consistency and pending-save protection (COMPLETED; CI VERIFIED)
 
 **Milestone:** Ensure every data-bearing scorebook export waits for pending score and attendance saves; block export when either save fails.
 **Base:** `main` at `4411615028e5728a3c6b2172d56b9dd384a72075` (SAGA `0.60.0-beta.2`; Production deployment `dpl_5L5RveYBzfQ4KPrs4G7F6ZU42CTj`, `READY`).
 **Working branch:** `fix/scorebook-export-flush-20261218`.
-**Status:** PRE-WORK ONLY. No application source changes, release version change, merge or deployment has been made.
+**Status:** Implementation and GitHub Actions validation complete on PR #330. PR remains OPEN/DRAFT; no merge or Production deployment has been made.
 
 ### Audit findings
 
@@ -24,16 +74,16 @@
 
 ### Acceptance checklist
 
-- [ ] Audit and classify all PDF, XLSX and CSV entry points, distinguishing data-bearing exports from blank templates/roster exports.
-- [ ] Make pending score writes awaitable; preserve batching, per-class grouping, retry and failure semantics.
-- [ ] Make pending/in-flight attendance writes awaitable where relevant; prevent duplicate flushes and preserve its retry behavior.
-- [ ] Ensure Generic/ISO PDF and XLSX, Record Scores XLSX and populated CSV wait for the required queues before snapshot generation.
-- [ ] Keep blank templates and roster exports unaffected unless the audit proves they include unsaved academic data.
-- [ ] On save failure, do not invoke print/download or generate a Blob; retain a clear error and retry path.
-- [ ] Add regression tests for pending, successful, in-flight, failed and retried save scenarios, including export call ordering.
-- [ ] Run focused scorebook tests, the applicable existing regression suite, TypeScript, ESLint and `npm run build` locally on the exact final source head.
-- [ ] Update roadmap and post-work handoff with exact files, test output, database/env changes (expected: none), and next-agent instructions.
-- [ ] Prepare one cohesive release metadata update using the established versioning policy; no deployment or merge until the owner explicitly approves.
+- [x] Audit and classify all PDF, XLSX and CSV entry points, distinguishing data-bearing exports from blank templates/roster exports.
+- [x] Make pending score writes awaitable; preserve batching, per-class grouping, retry and failure semantics.
+- [x] Make pending/in-flight attendance writes awaitable where relevant; prevent duplicate flushes and preserve its retry behavior.
+- [x] Ensure Generic/ISO PDF and XLSX, Record Scores XLSX and populated CSV wait for the required queues before snapshot generation.
+- [x] Keep blank templates and roster exports unaffected unless the audit proves they include unsaved academic data.
+- [x] On save failure, do not invoke print/download or generate a Blob; retain a clear error and retry path.
+- [x] Add regression tests for pending, successful, in-flight, failed and retried save scenarios, including export call ordering.
+- [x] Run focused scorebook tests, the applicable existing regression suite, TypeScript, ESLint and production compilation in GitHub Actions on the exact implementation source head. Local commands could not run because this container could not resolve github.com; the exact CI workflow results are linked in the implementation record below.
+- [x] Update roadmap and post-work handoff with exact files, test output, database/env changes (none), and next-agent instructions.
+- [x] Prepare one cohesive release metadata update using the established versioning policy; no deployment or merge until the owner explicitly approves.
 
 ### Infrastructure and release guardrails
 
@@ -41,11 +91,12 @@
 - No environment-variable, OAuth, Google Drive, R2 or Vercel project-setting changes are in scope.
 - `vercel.json` disables Git-triggered deployments for all branches; keep the work on this non-production branch.
 - Do not merge, deploy, promote, or change the footer/package version during the implementation phase.
-- Production remains at SAGA `0.60.0-beta.2`; the existing rollback deployment remains `dpl_Gu1rqbXRV7aMFp5eQQioPo3B9RW8`.
+- Production remains at SAGA `0.60.0-beta.2` until approval/deployment; candidate metadata is `0.60.0-beta.3`. The existing rollback deployment remains `dpl_Gu1rqbXRV7aMFp5eQQioPo3B9RW8`.
 
-### Current execution limitation
+### Execution/validation note
 
-The execution workspace has no repository checkout. An attempted `git clone --depth=1 --branch main https://github.com/engrken/mysaga.git` failed because this runtime could not resolve `github.com`. Therefore no local TypeScript, ESLint, focused tests or production build can currently be run or claimed. Resume application implementation only after a working local checkout is available; do not treat remote source inspection or GitHub Actions as a substitute for the requested local checks.
+The execution workspace could not resolve `github.com` for a local clone, so local commands were not run or claimed. GitHub Actions ran the complete validation against the implementation commit. The exact runs and their successful results are documented in the post-work implementation record appended below. All CI PostgreSQL operations used disposable Actions service containers; no production Neon connection or data was used.
+
 
 ---
 
