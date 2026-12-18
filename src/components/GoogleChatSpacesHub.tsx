@@ -9,9 +9,11 @@ type ClassItem = {
   displayName: string | null; spaceUri: string | null; externalUserAllowed: boolean;
 };
 
-export default function GoogleChatSpacesHub({ role, academicYear, term }: {
-  role: "TEACHER" | "STUDENT"; academicYear: string; term: string;
+export default function GoogleChatSpacesHub({ role, userId, academicYear, term }: {
+  role: "TEACHER" | "STUDENT"; userId: string; academicYear: string; term: string;
 }) {
+  const [selectedAcademicYear, setSelectedAcademicYear] = useState(academicYear);
+  const [selectedTerm, setSelectedTerm] = useState(term);
   const [classes, setClasses] = useState<ClassItem[]>([]);
   const [activeId, setActiveId] = useState("");
   const [search, setSearch] = useState("");
@@ -25,14 +27,25 @@ export default function GoogleChatSpacesHub({ role, academicYear, term }: {
   }, [classes, search]);
 
   const refresh = useCallback(async () => {
-    const params = new URLSearchParams({ academicYear, term });
+    const params = new URLSearchParams({ academicYear: selectedAcademicYear, term: selectedTerm });
     const response = await fetch("/api/google-chat/spaces?" + params, { cache: "no-store" });
     const data = await response.json().catch(() => null);
     if (!response.ok || !Array.isArray(data?.classes)) throw new Error(data?.error || "Could not load Google Chat Spaces.");
     const items = data.classes as ClassItem[];
     setClasses(items);
     setActiveId(current => items.some(item => item.subjectId === current) ? current : items[0]?.subjectId ?? "");
-  }, [academicYear, term]);
+  }, [selectedAcademicYear, selectedTerm]);
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem("saga-academic-period:" + userId);
+      if (saved) {
+        const value = JSON.parse(saved) as { academicYear?: unknown; term?: unknown };
+        if (typeof value.academicYear === "string" && /^\\d{4}-\\d{4}$/.test(value.academicYear)) setSelectedAcademicYear(value.academicYear);
+        if (typeof value.term === "string" && value.term.trim()) setSelectedTerm(value.term);
+      }
+    } catch { /* Keep the portal's default academic period when the saved preference is unavailable. */ }
+  }, [userId]);
 
   useEffect(() => {
     let activeRequest = true;
@@ -46,7 +59,7 @@ export default function GoogleChatSpacesHub({ role, academicYear, term }: {
   return <section className="class-chats-messenger-page google-chat-spaces-page min-w-0">
     <header className="class-chats-page-heading">
       <div><span className="eyebrow">EXTERNAL CLASS WORKSPACES</span><h2>Google Chat</h2><p>Manage class Spaces and launch conversations in Google Chat. In-app messages stay in Portal Chat.</p></div>
-      <span className="class-chat-period-pill">{term} · {academicYear}</span>
+      <span className="class-chat-period-pill">{selectedTerm} · {selectedAcademicYear}</span>
     </header>
     {error && <div className="alert alert-warning py-2" role="alert">{error}<button className="btn btn-sm btn-link" type="button" onClick={() => void refresh()}>Retry</button></div>}
     {loading ? <div className="inline-empty" role="status">Loading Google Chat Spaces…</div> :
