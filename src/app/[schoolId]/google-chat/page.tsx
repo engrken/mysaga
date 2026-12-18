@@ -13,6 +13,6 @@ export default async function GoogleChatPage({ params }: Props) {
   const academicYear = "2026-2027";
   const term = "1st Semester";
   return <div className="container-fluid px-3 px-lg-4 py-4 min-w-0">
-    <GoogleChatSpacesHub role={user.role as "TEACHER" | "STUDENT"} academicYear={academicYear} term={term}/>
+    <GoogleChatSpacesHub role={user.role as "TEACHER" | "STUDENT"} userId={user.id} academicYear={academicYear} term={term}/>
   </div>;
 }
