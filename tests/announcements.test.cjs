@@ -113,7 +113,7 @@ test("school board displays pinned Markdown notices with responsive cards and pe
   assert.match(board, /New announcement/);
   assert.match(board, /Archive/);
   assert.match(markdown, /safeHref/);
-  assert.match(markdown, /https:\/\//);
+  assert.match(markdown, /url\.protocol === "https:" \|\| url\.protocol === "http:"/);
   assert.doesNotMatch(markdown, /dangerouslySetInnerHTML/);
   assert.match(css, /school-announcement-grid/);
   assert.match(css, /grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
