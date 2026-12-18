@@ -1396,7 +1396,7 @@ export default function Portal({
   const onboardingStorageKey = "saga-onboarding-complete:" + user.id;
   const [tab, setTab] = useState(initialPage); const [classSection, setClassSection] = useState<ClassSection>(initialClassSection);
   const [pendingStudentSection, setPendingStudentSection] = useState<"learning" | "grades" | null>(null);
-  const isFinalGradesTab = classSection === "final"; const [subjects, setSubjects] = useState<Subject[]>([]); const [activeId, setActiveId] = useState(initialClassId); const [detail, setDetail] = useState<Detail | null>(null); const [grades, setGrades] = useState<Grade[]>([]); const [autoSendGradeNotifications, setAutoSendGradeNotifications] = useState(true); const [gradeEmailDialogOpen, setGradeEmailDialogOpen] = useState(false); const [gradeEmailRecipients, setGradeEmailRecipients] = useState<Array<{ enrollmentId: string; studentName: string; studentNumber: string | null; status: string; sentAt: string | null; eligible: boolean }>>([]); const [gradeEmailSelectedIds, setGradeEmailSelectedIds] = useState<string[]>([]); const [gradeEmailLoading, setGradeEmailLoading] = useState(false); const [gradeEmailConfigured, setGradeEmailConfigured] = useState(true); const [busy, setBusy] = useState(false); const [loading, setLoading] = useState(true); const [loadingDetail, setLoadingDetail] = useState(false); const [notice, setNotice] = useState(""); const [err, setErr] = useState("");
+  const isFinalGradesTab = classSection === "final"; const [subjects, setSubjects] = useState<Subject[]>([]); const [activeId, setActiveId] = useState(initialClassId); const [detail, setDetail] = useState<Detail | null>(null); const detailRef = useRef<Detail | null>(detail); useLayoutEffect(() => { detailRef.current = detail; }, [detail]); const [grades, setGrades] = useState<Grade[]>([]); const [autoSendGradeNotifications, setAutoSendGradeNotifications] = useState(true); const [gradeEmailDialogOpen, setGradeEmailDialogOpen] = useState(false); const [gradeEmailRecipients, setGradeEmailRecipients] = useState<Array<{ enrollmentId: string; studentName: string; studentNumber: string | null; status: string; sentAt: string | null; eligible: boolean }>>([]); const [gradeEmailSelectedIds, setGradeEmailSelectedIds] = useState<string[]>([]); const [gradeEmailLoading, setGradeEmailLoading] = useState(false); const [gradeEmailConfigured, setGradeEmailConfigured] = useState(true); const [busy, setBusy] = useState(false); const [loading, setLoading] = useState(true); const [loadingDetail, setLoadingDetail] = useState(false); const [notice, setNotice] = useState(""); const [err, setErr] = useState("");
   const [createOpen, setCreateOpen] = useState(false); const [editOpen, setEditOpen] = useState(false); const [editDetails, setEditDetails] = useState({ classId: "", code: "", title: "", term: "1st Semester", academicYear: "", courseYear: "", courseProgram: "", yearLevel: "", section: "A" }); const [editScheduleRows, setEditScheduleRows] = useState<ScheduleRow[]>([]); const [rosterOpen, setRosterOpen] = useState(false); const [assessmentOpen, setAssessmentOpen] = useState(false); const [attendanceOpen, setAttendanceOpen] = useState(false); const [attendanceDate, setAttendanceDate] = useState(todayDateInput); const [attendanceType, setAttendanceType] = useState<"FACE_TO_FACE" | "ONLINE">("FACE_TO_FACE"); const [attendanceReason, setAttendanceReason] = useState(""); const [assessmentCategoryOverrides, setAssessmentCategoryOverrides] = useState<Record<string, boolean>>({});
   const [scheduleRows, setScheduleRows] = useState<ScheduleRow[]>([]); const [copyFromId, setCopyFromId] = useState(""); const [gradingSourceSubjects, setGradingSourceSubjects] = useState<Subject[]>([]); const [rosterText, setRosterText] = useState(""); const [rosterFileName, setRosterFileName] = useState(""); const [categoryName, setCategoryName] = useState(""); const [categoryParent, setCategoryParent] = useState(""); const [categoryWeight, setCategoryWeight] = useState("50"); const [categoryOpen, setCategoryOpen] = useState(false);
   const [lectureCourseWeight, setLectureCourseWeight] = useState("60"); const [laboratoryCourseWeight, setLaboratoryCourseWeight] = useState("40");
@@ -2335,7 +2335,7 @@ export default function Portal({
     }
     return true;
   }
-  async function ensureScorebookExportSaved(): Promise<boolean> {
+  async function ensureScorebookExportSaved(subjectId: string): Promise<Detail | null> {
     const saved = await ensureScorebookExportReady(
       ensureWorkbookSaved,
       ensureAttendanceSaved,
@@ -2344,8 +2344,14 @@ export default function Portal({
     );
     if (!saved) {
       setErr("Export canceled because pending score or attendance changes could not be saved. Retry the failed save, then try again.");
+      return null;
     }
-    return saved;
+    const latestDetail = detailRef.current;
+    if (!latestDetail || latestDetail.id !== subjectId) {
+      setErr("Export canceled because the active class changed while saves were completing. Reopen the intended class and try again.");
+      return null;
+    }
+    return latestDetail;
   }
   function saveScore(enrollmentId: string, assessmentId: string, value: string, remark: string | null = null) {
     if (!detail || detail.gradeStatus !== "DRAFT") return;
@@ -2530,7 +2536,7 @@ export default function Portal({
     if (!ensureSignatoriesConfigured()) return;
     if (format === "generic" && !ensureGenericHeaderConfigured()) return;
     if (format === "iso" && !ensureIsoHeaderConfigured()) return;
-    if (!await ensureScorebookExportSaved()) return;
+    if (!await ensureScorebookExportSaved(detail.id)) return;
     setErr("");
     setPrintMode(format === "iso" ? "iso-grades" : "grades");
   }
@@ -2710,12 +2716,13 @@ export default function Portal({
     setGradeExcelExporting("iso");
     setErr("");
     try {
-      if (!await ensureScorebookExportSaved()) return;
       await new Promise<void>(resolve => window.requestAnimationFrame(() => resolve()));
       const sealPng = await renderIsoExcelSealPng();
       const binary = Array.from(sealPng, byte => String.fromCharCode(byte)).join("");
       const logoPngBase64 = window.btoa(binary);
-      const response = await fetch("/api/teacher/subjects/" + encodeURIComponent(detail.id) + "/iso-export", {
+      const exportDetail = await ensureScorebookExportSaved(detail.id);
+      if (!exportDetail) return;
+      const response = await fetch("/api/teacher/subjects/" + encodeURIComponent(exportDetail.id) + "/iso-export", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ componentNames: activeGradeSheetComponents.map(item => item.name), logoPngBase64 })
@@ -2735,7 +2742,7 @@ export default function Portal({
       const downloadUrl = URL.createObjectURL(workbookBlob);
       const link = document.createElement("a");
       link.href = downloadUrl;
-      link.download = classExportFilename(user.school.shortName, detail.code, "xlsx");
+      link.download = classExportFilename(user.school.shortName, exportDetail.code, "xlsx");
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
@@ -2753,14 +2760,15 @@ export default function Portal({
     setGradeExcelExporting("generic");
     setErr("");
     try {
-      if (!await ensureScorebookExportSaved()) return;
       await new Promise<void>(resolve => window.requestAnimationFrame(() => resolve()));
       const headerPng = await renderGenericGradeHeaderPng(detail);
+      const exportDetail = await ensureScorebookExportSaved(detail.id);
+      if (!exportDetail) return;
       await downloadFcuGradeXlsx(
-        classExportFilename(user.school.shortName, detail.code, "xlsx"),
+        classExportFilename(user.school.shortName, exportDetail.code, "xlsx"),
         "Final Grades",
-        detail,
-        detail.categories,
+        exportDetail,
+        exportDetail.categories,
         user.fullName,
         teacherPosition.trim(),
         notedByName.trim(),
@@ -2778,11 +2786,12 @@ export default function Portal({
   }
   async function exportRecordScoresExcel() {
     if (!detail || !ensureSignatoriesConfigured()) return;
-    if (!await ensureScorebookExportSaved()) return;
+    const exportDetail = await ensureScorebookExportSaved(detail.id);
+    if (!exportDetail) return;
     downloadGradeSheetXlsx(
-      classExportFilename(user.school.shortName, detail.code, "xlsx"),
+      classExportFilename(user.school.shortName, exportDetail.code, "xlsx"),
       "Record Scores",
-      detail,
+      exportDetail,
       user.school.name,
       user.school.address || "",
       user.school.departmentName || user.school.name,
@@ -2796,12 +2805,13 @@ export default function Portal({
   }
   async function downloadScoreCsv(blank=false) {
     if(!detail)return;
-    if (!blank && !await ensureScorebookExportSaved()) return;
+    const exportDetail = blank ? detail : await ensureScorebookExportSaved(detail.id);
+    if (!exportDetail) return;
     const items=scorebookAssessments;
     const headers=["Student ID","Student Name",...items.map(item=>`Score:${item.id} - ${item.title} (max ${item.maxScore})`)];
-    const rows=detail.enrollments.map(en=>[en.studentNumber||"",displayStudentName(en),...items.map(item=>{if(blank)return "";const score=en.scores.find(value=>value.assessmentId===item.id);return score?.remark ?? score?.points ?? "";})]);
+    const rows=exportDetail.enrollments.map(en=>[en.studentNumber||"",displayStudentName(en),...items.map(item=>{if(blank)return "";const score=en.scores.find(value=>value.assessmentId===item.id);return score?.remark ?? score?.points ?? "";})]);
     const csv=[headers,...rows].map(row=>row.map(csvValue).join(",")).join("\r\n");
-    const url=URL.createObjectURL(new Blob(["\uFEFF",csv],{type:"text/csv;charset=utf-8"}));const anchor=document.createElement("a");anchor.href=url;anchor.download=`${detail.code.replace(/[^a-z0-9-_]+/gi,"-")}-${blank?"score-template":"scores"}.csv`;anchor.click();URL.revokeObjectURL(url);
+    const url=URL.createObjectURL(new Blob(["\uFEFF",csv],{type:"text/csv;charset=utf-8"}));const anchor=document.createElement("a");anchor.href=url;anchor.download=`${exportDetail.code.replace(/[^a-z0-9-_]+/gi,"-")}-${blank?"score-template":"scores"}.csv`;anchor.click();URL.revokeObjectURL(url);
   }
   async function previewBulkScores(file: File) {
     if(!detail)return; setBulkFileName(file.name);setBulkOperations([]);setBulkRowsPreview([]);setBulkErrors([]);
