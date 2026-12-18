@@ -379,7 +379,7 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
             hosts and serves the application and provides private Blob storage for
             profile images, school logos, and legacy activity files; Neon hosts the
             PostgreSQL database; and Cloudflare R2 stores private Learning materials,
-            assignment submissions, and historical SAGA-native chat attachments.
+            assignment submissions, and private Portal Chat attachments.
             These providers process technical information or stored records as needed
             to operate their services for SAGA.
           </li>
