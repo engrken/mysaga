@@ -20,7 +20,7 @@ export async function GET() {
     orderBy: [{ isPinned: "desc" }, { publishAt: "desc" }, { createdAt: "desc" }],
     include: {
       subject: { select: { id: true, classId: true, code: true, title: true, term: true, academicYear: true } },
-      author: { select: { fullName: true } },
+      author: { select: { id: true, fullName: true, role: true } },
       reads: { where: { studentId: student.id }, select: { readAt: true }, take: 1 }
     }
   });
