@@ -681,3 +681,14 @@ Track a small set of measurable signals rather than adding a large analytics sub
 - Vercel Functions limits: https://vercel.com/docs/functions/limitations
 
 **Roadmap maintenance:** Review after each completed cycle, and re-order only when production evidence, customer feedback, security findings or infrastructure limits justify a change.
+
+
+## New workstream — Portal communications separation (18 December 2026)
+
+**Status:** In progress on branch `feat/portal-communications-separation-20261218`, based on `main` at `91199f88059d219d6d6f74f1b54f03ab87df73f2`. This is a distinct architecture milestone, not the deferred account-level acceptability test.
+
+- Separate tenant-scoped school-wide announcements from the existing subject-scoped Class Workspace bulletin board. Reuse read receipts; school admins alone grant the new faculty publishing permission.
+- Turn the existing native class-message tables and authenticated R2 attachment routes into the user-facing **Portal Chat**. Portal Chat must not request or call Google Chat APIs.
+- Keep Google Chat as a separate **Google Chat** workspace for Space provisioning, listing/status, membership reconciliation/retry, and external launch. Keep the existing teacher Space/roster lifecycle helpers; remove message-create scope and student message OAuth from active flows.
+- Verify the schema migration in isolated CI PostgreSQL, test tenant and role boundaries and attachment ownership, then run focused test suites, TypeScript, lint and production compilation through GitHub Actions.
+- Do not migrate Production Neon, revoke historical Drive permissions, create preview deployments, bump release version, merge or deploy without separate owner approval. Student phone/tablet account acceptance remains deferred to the scheduled school return date.
