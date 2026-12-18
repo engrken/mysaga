@@ -84,7 +84,7 @@ test("school-wide announcements are separate, tenant-scoped, and read-only to or
 
 test("only school administrators or tenant managers can delegate same-school faculty publishing", () => {
   const managers = read("src/app/api/teacher/school-announcements/managers/route.ts");
-  assert.match(managers, /!teacher\\.isSchoolAdmin && !teacher\\.isTenantManager/);
+  assert.match(managers, /!teacher\.isSchoolAdmin && !teacher\.isTenantManager/);
   assert.match(managers, /schoolId: teacher\.schoolId/);
   assert.match(managers, /role: "TEACHER"/);
   assert.match(managers, /canManageSchoolAnnouncements: parsed\.data\.canManage/);
