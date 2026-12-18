@@ -1291,7 +1291,8 @@ test("scorebook export waits for both pending save queues before becoming ready"
 
   const ready = ensureReady(
     async () => { calls.push("workbook-start"); return workbookSave; },
-    async () => { calls.push("attendance-start"); markAttendanceStarted(); return attendanceSave; }
+    async () => { calls.push("attendance-start"); markAttendanceStarted(); return attendanceSave; },
+    () => true
   );
 
   assert.equal(calls.join("|"), "workbook-start", "attendance flush waits until score writes finish");
@@ -1319,14 +1320,14 @@ test("scorebook export gate fails closed when either save queue fails", async ()
   const ensureReady = loadScorebookExportGuard();
   let attendanceCalled = false;
   assert.equal(
-    await ensureReady(async () => false, async () => { attendanceCalled = true; return true; }),
+    await ensureReady(async () => false, async () => { attendanceCalled = true; return true; }, () => true),
     false,
     "failed workbook writes block the export"
   );
   assert.equal(attendanceCalled, false, "do not start later queue work after the first queue fails");
 
   assert.equal(
-    await ensureReady(async () => true, async () => false),
+    await ensureReady(async () => true, async () => false, () => true),
     false,
     "failed attendance writes block the export"
   );
