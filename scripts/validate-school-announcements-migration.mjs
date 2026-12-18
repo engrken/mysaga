@@ -33,6 +33,18 @@ try {
       VALUES ('legacy-chat-link', 'school-1', 'student-1');
   `);
 
+  await assert.rejects(
+    client.query(migration),
+    /GoogleChatStudentConnection still contains legacy student Google Chat OAuth records/
+  );
+  const announcementBeforeCleanup = await client.query(
+    "SELECT table_name FROM information_schema.tables WHERE table_schema = $1 AND table_name = 'SchoolAnnouncement'",
+    [schema]
+  );
+  assert.equal(announcementBeforeCleanup.rowCount, 0, "the guard must stop before applying any schema changes");
+
+  // Simulate the separately approved legacy-token revocation/cleanup pass.
+  await client.query('DELETE FROM "GoogleChatStudentConnection" WHERE "id" = $1', ["legacy-chat-link"]);
   await client.query(migration);
 
   const table = await client.query(
@@ -56,7 +68,7 @@ try {
   assert.ok(indexes.rows.some(row => row.indexname === "SchoolAnnouncement_authorId_createdAt_idx"));
 
   const fks = await client.query(
-    "SELECT conname, confdeltype FROM pg_constraint WHERE conrelid = 'SchoolAnnouncement'::regclass AND contype = 'f'"
+    "SELECT conname, confdeltype FROM pg_constraint WHERE conrelid = '"SchoolAnnouncement"'::regclass AND contype = 'f'"
   );
   assert.equal(fks.rowCount, 2);
   assert.ok(fks.rows.some(row => row.conname === "SchoolAnnouncement_schoolId_fkey" && row.confdeltype === "c"));
