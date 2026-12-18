@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
+import { buildSubmittedAssessmentKeys, hasSubmittedAssessment } from "../src/lib/student-lms-submission-status.ts";
 
 const root = path.resolve(import.meta.dirname, "..");
 const read = relative => fs.readFileSync(path.join(root, relative), "utf8");
@@ -78,9 +79,9 @@ test("student Action Center uses assessment-linked submission status from the LM
   assert.match(route, /visibleClassActivityStatuses: \("OPEN" \| "CLOSED"\)\[\] = \["OPEN", "CLOSED"\]/);
   assert.match(route, /status: \{ in: visibleClassActivityStatuses \}/);
   assert.match(route, /const enrollmentIds = enrollments\.map\(row => row\.id\)/);
-  assert.match(route, /subjectIdByEnrollmentId\.get\(row\.enrollmentId\) === row\.activity\.subjectId/);
-  assert.match(route, /JSON\.stringify\(\[row\.activity\.subjectId, row\.activity\.assessmentId\]\)/);
-  assert.match(route, /hasSubmission: !!activity\.assessmentId/);
+  assert.match(route, /buildSubmittedAssessmentKeys\(/);
+  assert.match(route, /hasSubmittedAssessment\(submittedAssessmentKeys, module\.classId, activity\.assessmentId\)/);
+  assert.doesNotMatch(route, /subjectIdByEnrollmentId\.get\(row\.enrollmentId\)/);
 });
 
 test("full student submission history keeps its independent cursor pagination and filters", () => {
@@ -91,4 +92,61 @@ test("full student submission history keeps its independent cursor pagination an
   const route = read("src/app/api/student/submission-monitoring/route.ts");
   assert.match(route, /parseCursor/);
   assert.match(route, /nextCursor: hasMore/);
+});
+
+
+test("submission status matches the exact enrolled class and assessment", () => {
+  const subjectByEnrollment = new Map([
+    ["enrollment-a", "subject-a"],
+    ["enrollment-b", "subject-b"]
+  ]);
+  const rows = [
+    // Assignment submission from subject A.
+    { enrollmentId: "enrollment-a", activity: { subjectId: "subject-a", assessmentId: "assessment-a" } },
+    // Legacy quiz attempt from subject B.
+    { enrollmentId: "enrollment-b", activity: { subjectId: "subject-b", assessmentId: "assessment-b" } }
+  ];
+
+  const keys = buildSubmittedAssessmentKeys(rows, subjectByEnrollment);
+  assert.equal(hasSubmittedAssessment(keys, "subject-a", "assessment-a"), true);
+  assert.equal(hasSubmittedAssessment(keys, "subject-b", "assessment-b"), true);
+  assert.equal(keys.size, 2);
+});
+
+test("a matching assessment identifier from another class cannot suppress this class task", () => {
+  const keys = buildSubmittedAssessmentKeys(
+    [{
+      enrollmentId: "enrollment-b",
+      activity: { subjectId: "subject-b", assessmentId: "shared-assessment" }
+    }],
+    new Map([["enrollment-b", "subject-b"]])
+  );
+
+  assert.equal(hasSubmittedAssessment(keys, "subject-b", "shared-assessment"), true);
+  assert.equal(hasSubmittedAssessment(keys, "subject-a", "shared-assessment"), false);
+});
+
+test("submission status does not match a different assessment in the same class", () => {
+  const keys = buildSubmittedAssessmentKeys(
+    [{
+      enrollmentId: "enrollment-a",
+      activity: { subjectId: "subject-a", assessmentId: "submitted-assessment" }
+    }],
+    new Map([["enrollment-a", "subject-a"]])
+  );
+
+  assert.equal(hasSubmittedAssessment(keys, "subject-a", "another-assessment"), false);
+});
+
+test("submission matching fails closed for null, empty, or unmapped identifiers", () => {
+  const rows = [
+    { enrollmentId: "enrollment-a", activity: { subjectId: "subject-a", assessmentId: null } },
+    { enrollmentId: "enrollment-a", activity: { subjectId: "subject-a", assessmentId: "" } },
+    { enrollmentId: "missing-enrollment", activity: { subjectId: "subject-a", assessmentId: "unmapped-assessment" } }
+  ];
+  const keys = buildSubmittedAssessmentKeys(rows, new Map([["enrollment-a", "subject-a"]]));
+
+  assert.equal(keys.size, 0);
+  assert.equal(hasSubmittedAssessment(keys, "subject-a", null), false);
+  assert.equal(hasSubmittedAssessment(keys, "subject-a", ""), false);
 });

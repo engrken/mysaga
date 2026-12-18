@@ -3,6 +3,7 @@ import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { activityEnrollmentIdentity, activityHeaders, sanitizeLessonHtml } from "@/lib/class-activities";
 import { estimateReadMinutes } from "@/lib/lms-workspace";
+import { buildSubmittedAssessmentKeys, hasSubmittedAssessment, type SubmittedAssessmentRow } from "@/lib/student-lms-submission-status";
 
 export const dynamic = "force-dynamic";
 const reply = (body: unknown, status = 200) =>
@@ -118,11 +119,7 @@ export async function GET(request: Request) {
     OR: [{ publishAt: null }, { publishAt: { lte: new Date() } }]
   };
 
-  type SubmittedAssessmentRow = {
-    enrollmentId: string;
-    activity: { assessmentId: string | null; subjectId: string };
-  };
-  const noSubmittedAssessments: SubmittedAssessmentRow[] = [];
+  const emptySubmittedAssessments: SubmittedAssessmentRow[] = [];
   const [assignmentSubmissions, legacyQuizAttempts] = await Promise.all([
       candidateAssessmentIds.length ? prisma.activitySubmission.findMany({
         where: {
@@ -134,7 +131,7 @@ export async function GET(request: Request) {
           enrollmentId: true,
           activity: { select: { assessmentId: true, subjectId: true } }
         }
-      }) : Promise.resolve(noSubmittedAssessments),
+      }) : Promise.resolve(emptySubmittedAssessments),
       candidateAssessmentIds.length ? prisma.quizAttempt.findMany({
         where: {
           enrollmentId: { in: enrollmentIds },
@@ -145,18 +142,13 @@ export async function GET(request: Request) {
           enrollmentId: true,
           activity: { select: { assessmentId: true, subjectId: true } }
         }
-      }) : Promise.resolve(noSubmittedAssessments)
+      }) : Promise.resolve(emptySubmittedAssessments)
     ]);
 
-  // Keep the exact class enrollment in the key; a submission from another
-  // enrolled class must never suppress a task in this class.
-  const submittedAssessmentKeys = new Set<string>();
-  for (const row of [...assignmentSubmissions, ...legacyQuizAttempts]) {
-    if (row.activity.assessmentId &&
-        subjectIdByEnrollmentId.get(row.enrollmentId) === row.activity.subjectId) {
-      submittedAssessmentKeys.add(JSON.stringify([row.activity.subjectId, row.activity.assessmentId]));
-    }
-  }
+  const submittedAssessmentKeys = buildSubmittedAssessmentKeys(
+    [...assignmentSubmissions, ...legacyQuizAttempts],
+    subjectIdByEnrollmentId
+  );
   const classRows = [...bySubject.values()].map(row => row.subject);
   const mappedModules = modules.map(module => ({
     id: module.id,
@@ -173,10 +165,7 @@ export async function GET(request: Request) {
       practice: activity.practice,
       availableAt: activity.availableAt,
       dueAt: activity.dueAt,
-      hasSubmission: !!activity.assessmentId && submittedAssessmentKeys.has(JSON.stringify([
-        module.classId,
-        activity.assessmentId
-      ])),
+      hasSubmission: hasSubmittedAssessment(submittedAssessmentKeys, module.classId, activity.assessmentId),
       quiz: activity.quiz ? {
         id: activity.quiz.id,
         maxAttempts: activity.quiz.maxAttempts,
