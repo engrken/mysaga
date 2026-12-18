@@ -203,7 +203,6 @@ export default function GoogleChatControls({ subjectId, onSpaceChanged }: { subj
           <li><code>chat.spaces.readonly</code> lists available Spaces so you can link an existing class Space.</li>
           <li><code>chat.spaces.create</code> creates a new dedicated Space for this class.</li>
           <li><code>chat.memberships</code> invites enrolled students and removes their class membership when they leave the class.</li>
-          <li><code>chat.messages.create</code> sends text messages to the linked class Space. SAGA does not request message-history, message-event, reaction, edit, or delete permissions; open Google Chat to read conversations, reply in threads, and manage reactions.</li>
         </ul>
       </div>
     </details>
