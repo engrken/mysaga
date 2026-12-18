@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type {
   LessonDocument,
   LessonModule,
@@ -221,6 +221,21 @@ export function LmsStudentActivities({
   const [activeQuiz, setActiveQuiz] = useState<QuizOpenState | null>(null);
   const [activeLesson, setActiveLesson] = useState<{ lesson: LessonDocument; modules: LessonModule[]; completedIds: string[] } | null>(null);
   const [dialog, setDialog] = useState<Feedback | null>(null);
+  const activeQuizRegionRef = useRef<HTMLElement | null>(null);
+  const activeLessonRegionRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    const target = activeLesson
+      ? activeLessonRegionRef.current
+      : activeQuiz ? activeQuizRegionRef.current : null;
+    if (!target) return;
+    const frame = window.requestAnimationFrame(() => {
+      const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      target.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
+      target.focus({ preventScroll: true });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [activeLesson?.lesson.id, activeQuiz?.attempt.id]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -288,6 +303,7 @@ export function LmsStudentActivities({
         partialCredit: true,
         defaultNegativeMarking: 0
       };
+      setActiveLesson(null);
       setActiveQuiz({ quizId: activity.quiz.id, title: activity.title, attempt, settings, questions });
     } catch (cause) {
       setDialog({
@@ -317,32 +333,25 @@ export function LmsStudentActivities({
     const completedIds = classModules.flatMap(item => item.lessons)
       .filter(item => !!(item as ListedLesson).progress?.isCompleted)
       .map(item => item.id);
+    setActiveQuiz(null);
     setActiveLesson({ lesson, modules: classModules, completedIds });
   }
 
   async function saveLessonProgress(lessonId: string, progress: {
     lastScrollPosition: number; completed: boolean; videoCompleted: boolean
   }) {
-    try {
-      await fetchJson("/api/lms/lessons/" + encodeURIComponent(lessonId) + "/progress", progress);
-      if (progress.completed) {
-        setModules(current => current.map(module => ({
-          ...module,
-          activities: module.activities.map(activity => activity.lesson?.id === lessonId
-            ? { ...activity, lesson: { ...activity.lesson, progress: {
-              isCompleted: true,
-              completedAt: new Date().toISOString(),
-              lastScrollPosition: Math.max(activity.lesson.progress?.lastScrollPosition ?? 0, progress.lastScrollPosition)
-            } } }
-            : activity)
-        })));
-      }
-    } catch (cause) {
-      setDialog({
-        variant: "error",
-        title: "Lesson progress could not be saved",
-        message: cause instanceof Error ? cause.message : "Your progress could not be recorded. Try again."
-      });
+    await fetchJson("/api/lms/lessons/" + encodeURIComponent(lessonId) + "/progress", progress);
+    if (progress.completed) {
+      setModules(current => current.map(module => ({
+        ...module,
+        activities: module.activities.map(activity => activity.lesson?.id === lessonId
+          ? { ...activity, lesson: { ...activity.lesson, progress: {
+            isCompleted: true,
+            completedAt: new Date().toISOString(),
+            lastScrollPosition: Math.max(activity.lesson.progress?.lastScrollPosition ?? 0, progress.lastScrollPosition)
+          } } }
+          : activity)
+      })));
     }
   }
 
@@ -447,7 +456,7 @@ export function LmsStudentActivities({
           </section>;
         })}
       </div>}
-    {activeQuiz && <div className="border rounded p-2 mt-3">
+    {activeQuiz && <section ref={activeQuizRegionRef} tabIndex={-1} role="region" aria-label={"Active quiz: " + activeQuiz.title} className="border rounded p-2 mt-3">
       <QuizStudentTemplate
         title={activeQuiz.title}
         breadcrumb="Class activities > Course > Quiz"
@@ -477,8 +486,8 @@ export function LmsStudentActivities({
           onSubmit: submitQuiz
         }}
       />
-    </div>}
-    {activeLesson && <div className="border rounded p-2 mt-3">
+    </section>}
+    {activeLesson && <section ref={activeLessonRegionRef} tabIndex={-1} role="region" aria-label={"Active lesson: " + activeLesson.lesson.title} className="border rounded p-2 mt-3">
       <LessonStudentViewer
         lesson={activeLesson.lesson}
         modules={activeLesson.modules}
@@ -486,7 +495,7 @@ export function LmsStudentActivities({
         onProgress={saveLessonProgress}
         onExit={() => { setActiveLesson(null); setRefreshKey(current => current + 1); }}
       />
-    </div>}
+    </section>}
     <FeedbackDialog open={Boolean(dialog)} variant={dialog?.variant ?? "error"}
       title={dialog?.title ?? ""} message={dialog?.message ?? ""}
       onClose={() => setDialog(null)} />

@@ -65,3 +65,14 @@ test("student section shortcuts switch to Overview before scrolling and honor re
   assert.match(portal, /setPendingStudentSection\("learning"\)/);
   assert.match(portal, /setPendingStudentSection\("grades"\)/);
 });
+
+test("student grade-detail retry clears a stale error before and after a successful response", () => {
+  const source = read("src/components/student-portal/StudentAcademicDetails.tsx");
+  const start = source.indexOf("async function load(");
+  const end = source.indexOf("\n return <section", start);
+  assert.ok(start >= 0 && end > start);
+  const load = source.slice(start, end);
+  assert.match(load, /delete next\[id\]/);
+  assert.ok(load.indexOf("delete next[id]") < load.indexOf("fetch("));
+  assert.ok(load.lastIndexOf("delete next[id]") > load.indexOf("setDetails("));
+});

@@ -56,6 +56,7 @@ export function DocumentAttachmentViewer({ file, compact = false }: {
 
   useEffect(() => {
     if (!expanded || !isDocx || !internalPreviewUrl) return;
+    setDocxError("");
     const controller = new AbortController();
     void fetch(internalPreviewUrl, {
       credentials: "same-origin",
