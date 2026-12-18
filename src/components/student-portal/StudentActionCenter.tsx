@@ -7,7 +7,7 @@ const dateLabel=(v:string|null)=>{if(!v)return "No due date";const d=new Date(v)
 export default function StudentActionCenter({academicYear,term}:{academicYear:string;term:string}){
  const [modules,setModules]=useState<Module[]>([]),[loading,setLoading]=useState(true),[failure,setFailure]=useState(""),[now,setNow]=useState(0),[retryCount,setRetryCount]=useState(0),[showAll,setShowAll]=useState(false);
  useEffect(()=>{const controller=new AbortController();(async()=>{setLoading(true);setFailure("");setModules([]);setShowAll(false);try{
-  const activityParams=new URLSearchParams();if(academicYear)activityParams.set("academicYear",academicYear);if(term)activityParams.set("term",term);
+  const activityParams=new URLSearchParams();if(academicYear)activityParams.set("academicYear",academicYear);if(term)activityParams.set("term",term);activityParams.set("includeSubmissionStatus","1");
   const response=await fetch("/api/student/lms/activities?"+activityParams,{cache:"no-store",signal:controller.signal});
   const data=await response.json().catch(()=>null);
   if(!response.ok||!Array.isArray(data?.modules))throw new Error(data?.error||"Could not load your learning tasks.");

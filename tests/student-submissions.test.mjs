@@ -70,6 +70,12 @@ test("student Action Center uses assessment-linked submission status from the LM
   const route = read("src/app/api/student/lms/activities/route.ts");
   assert.match(route, /activityEnrollmentIdentity\(student\)/);
   assert.match(route, /schoolId: student\.schoolId/);
+  assert.match(route, /searchParams\.get\("includeSubmissionStatus"\) === "1"/);
+  assert.match(route, /if \(includeSubmissionStatus\)/);
+  const optionalLookup = route.slice(route.indexOf("if (includeSubmissionStatus)"), route.indexOf("const classRows"));
+  assert.match(optionalLookup, /prisma\.activitySubmission\.findMany/);
+  assert.match(optionalLookup, /prisma\.quizAttempt\.findMany/);
+  assert.match(optionalLookup, /Promise\.all/);
   assert.match(route, /candidateAssessmentIds/);
   assert.match(route, /enrollmentId: \{ in: enrollmentIds \}/);
   assert.match(route, /assessmentId: \{ in: candidateAssessmentIds \}/);
@@ -82,6 +88,11 @@ test("student Action Center uses assessment-linked submission status from the LM
   assert.match(route, /buildSubmittedAssessmentKeys\(/);
   assert.match(route, /hasSubmittedAssessment\(submittedAssessmentKeys, module\.classId, activity\.assessmentId\)/);
   assert.doesNotMatch(route, /subjectIdByEnrollmentId\.get\(row\.enrollmentId\)/);
+
+  const actionCenter = read("src/components/student-portal/StudentActionCenter.tsx");
+  const lmsWorkspace = read("src/components/lms/LmsStudentActivities.tsx");
+  assert.match(actionCenter, /activityParams\.set\("includeSubmissionStatus","1"\)/);
+  assert.doesNotMatch(lmsWorkspace, /includeSubmissionStatus/);
 });
 
 test("full student submission history keeps its independent cursor pagination and filters", () => {
@@ -149,4 +160,18 @@ test("submission matching fails closed for null, empty, or unmapped identifiers"
   assert.equal(keys.size, 0);
   assert.equal(hasSubmittedAssessment(keys, "subject-a", null), false);
   assert.equal(hasSubmittedAssessment(keys, "subject-a", ""), false);
+});
+
+
+test("submission matching rejects rows whose enrollment belongs to a different subject", () => {
+  const keys = buildSubmittedAssessmentKeys(
+    [{
+      enrollmentId: "enrollment-a",
+      activity: { subjectId: "subject-b", assessmentId: "assessment-b" }
+    }],
+    new Map([["enrollment-a", "subject-a"]])
+  );
+
+  assert.equal(keys.size, 0);
+  assert.equal(hasSubmittedAssessment(keys, "subject-b", "assessment-b"), false);
 });

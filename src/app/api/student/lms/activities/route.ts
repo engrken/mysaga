@@ -18,6 +18,7 @@ export async function GET(request: Request) {
   const subjectId = searchParams.get("subjectId")?.trim() || null;
   const academicYear = searchParams.get("academicYear")?.trim() || null;
   const term = searchParams.get("term")?.trim() || null;
+  const includeSubmissionStatus = searchParams.get("includeSubmissionStatus") === "1";
   if (academicYear && !/^\d{4}-\d{4}$/.test(academicYear)) return error("Choose a valid academic year.");
   const enrollments = await prisma.enrollment.findMany({
     where: {
@@ -106,49 +107,56 @@ export async function GET(request: Request) {
     }
   });
 
-  const candidateAssessmentIds = [...new Set(modules.flatMap(module =>
-    module.activities.map(activity => activity.assessmentId).filter((id): id is string => Boolean(id))
-  ))];
-  const enrollmentIds = enrollments.map(row => row.id);
-  const subjectIdByEnrollmentId = new Map(enrollments.map(row => [row.id, row.subjectId]));
-  const visibleClassActivityStatuses: ("OPEN" | "CLOSED")[] = ["OPEN", "CLOSED"];
-  const enrolledActivityScope = {
-    assessmentId: { in: candidateAssessmentIds },
-    subjectId: { in: subjectIds },
-    status: { in: visibleClassActivityStatuses },
-    OR: [{ publishAt: null }, { publishAt: { lte: new Date() } }]
-  };
+  const submittedAssessmentKeys = new Set<string>();
+  if (includeSubmissionStatus) {
+    const candidateAssessmentIds = [...new Set(modules.flatMap(module =>
+      module.activities.map(activity => activity.assessmentId).filter((id): id is string => Boolean(id))
+    ))];
 
-  const emptySubmittedAssessments: SubmittedAssessmentRow[] = [];
-  const [assignmentSubmissions, legacyQuizAttempts] = await Promise.all([
-      candidateAssessmentIds.length ? prisma.activitySubmission.findMany({
-        where: {
-          enrollmentId: { in: enrollmentIds },
-          offline: false,
-          activity: enrolledActivityScope
-        },
-        select: {
-          enrollmentId: true,
-          activity: { select: { assessmentId: true, subjectId: true } }
-        }
-      }) : Promise.resolve(emptySubmittedAssessments),
-      candidateAssessmentIds.length ? prisma.quizAttempt.findMany({
-        where: {
-          enrollmentId: { in: enrollmentIds },
-          submittedAt: { not: null },
-          activity: enrolledActivityScope
-        },
-        select: {
-          enrollmentId: true,
-          activity: { select: { assessmentId: true, subjectId: true } }
-        }
-      }) : Promise.resolve(emptySubmittedAssessments)
-    ]);
+    if (candidateAssessmentIds.length) {
+      const enrollmentIds = enrollments.map(row => row.id);
+      const subjectIdByEnrollmentId = new Map(enrollments.map(row => [row.id, row.subjectId]));
+      const visibleClassActivityStatuses: ("OPEN" | "CLOSED")[] = ["OPEN", "CLOSED"];
+      const enrolledActivityScope = {
+        assessmentId: { in: candidateAssessmentIds },
+        subjectId: { in: subjectIds },
+        status: { in: visibleClassActivityStatuses },
+        OR: [{ publishAt: null }, { publishAt: { lte: new Date() } }]
+      };
 
-  const submittedAssessmentKeys = buildSubmittedAssessmentKeys(
-    [...assignmentSubmissions, ...legacyQuizAttempts],
-    subjectIdByEnrollmentId
-  );
+      const [assignmentSubmissions, legacyQuizAttempts] = await Promise.all([
+        prisma.activitySubmission.findMany({
+          where: {
+            enrollmentId: { in: enrollmentIds },
+            offline: false,
+            activity: enrolledActivityScope
+          },
+          select: {
+            enrollmentId: true,
+            activity: { select: { assessmentId: true, subjectId: true } }
+          }
+        }),
+        prisma.quizAttempt.findMany({
+          where: {
+            enrollmentId: { in: enrollmentIds },
+            submittedAt: { not: null },
+            activity: enrolledActivityScope
+          },
+          select: {
+            enrollmentId: true,
+            activity: { select: { assessmentId: true, subjectId: true } }
+          }
+        })
+      ]);
+
+      for (const key of buildSubmittedAssessmentKeys(
+        [...assignmentSubmissions, ...legacyQuizAttempts],
+        subjectIdByEnrollmentId
+      )) {
+        submittedAssessmentKeys.add(key);
+      }
+    }
+  }
   const classRows = [...bySubject.values()].map(row => row.subject);
   const mappedModules = modules.map(module => ({
     id: module.id,
