@@ -1,3 +1,15 @@
+## 2026-12-18 — PR #331 synchronization after PR #332 merge (PRE-WORK PLAN)
+
+**Base target:** `main` at `91199f88059d219d6d6f74f1b54f03ab87df73f2` (PR #332 squash merge).  
+**Existing PR #331 head:** `9657cf0afe7e5916b36a0cc24e7b3bd2f398be9d`.  
+**Pre-work plan commit:** `2ccb0bc251bceeec5287e9d6782c5bd328b8a2f2`.  
+**Review finding:** After PR #332 merged, PR #331 was marked non-mergeable against its former base. Inspection showed the overlap was limited to `ROADMAP.md`, `docs/DEV_LOG.md`, and `tests/student-dashboard-2.test.cjs`. The old PR #331 dashboard test still expected the sequential submission-history scan removed by PR #332.
+**Plan:** Preserve all PR #331 application changes. Use the current `main` commit as the first parent and retain the existing PR #331 head as the second parent. Keep current main documentation rather than restoring stale branch snapshots. Update the dashboard regression to retain PR #331's grade-detail retry assertion while asserting the PR #332 Action Center behavior.
+**Acceptance:** The synchronized branch is based on current main; no stale sequential-history test remains; existing PR #331 app changes remain intact; exact-head GitHub Actions pass. PR #331 stays draft/unmerged because real authenticated student phone/tablet acceptance is deferred.
+**Restrictions:** No PR #331 merge, version bump, Vercel deployment, Neon operation, schema/index/migration, environment, OAuth/Drive/R2, dependency, grade, score, submission or student-record change.
+
+---
+
 ## 2026-12-18 — PR #332 review follow-up: opt-in submission lookup (PRE-WORK PLAN — COMPLETED)
 
 **Review finding:** The added assignment/legacy-quiz lookup runs unconditionally inside `/api/student/lms/activities`. That route is also consumed by the normal LMS workspace, which does not need Action Center submission suppression. Running two extra Prisma reads for every consumer is avoidable under the Production Neon CU-hours constraint.
@@ -18,7 +30,7 @@
 **Branch:** `perf/student-action-center-submission-lookup-20261218`  
 **Base:** `main` at `c902cad1ee4c5c5f12f7a641d98429aa7e7b7357`  
 **Final application/test commit:** `c119ae71d1e365a45b4f9ec4745762136f263a2b`  
-**Status:** Reviewed; all five exact-head GitHub Actions workflows passed. PR remains unmerged.
+**Status:** Reviewed; all five exact-head GitHub Actions workflows passed. Squash-merged into `main` on 18 December 2026 as `91199f88059d219d6d6f74f1b54f03ab87df73f2`; no Production deployment was created.
 
 ### Review findings and corrective action
 
@@ -44,7 +56,7 @@ All five workflows completed successfully on `c119ae71d1e365a45b4f9ec4745762136f
 - No Vercel Preview/Production deployment or project-setting change. Production remains SAGA `0.60.0-beta.3`, deployed application commit `e65b4f2`.
 - No local clone/build was available; verification evidence is GitHub Actions on the exact application/test commit.
 - Authenticated student acceptance remains required after school resumes: confirm previously submitted class assignments/legacy quizzes disappear from outstanding tasks, a class mismatch does not suppress work, LMS quizzes still follow their submitted-at checks, and the full paginated submission history is intact.
-- **Next agent:** do not merge/deploy without the owner's explicit release approval. Before merge, re-fetch `main`, confirm PR mergeability and exact-head checks, then merge only under owner authorization. For the next Production release, follow the normal version bump and deliberate manual Vercel deployment gate.
+- **Release boundary:** the code merge is not a Production release. Do not bump the release version or create/promote a Vercel deployment until the owner explicitly approves a separate release. Continue authenticated student acceptance after school resumes.
 
 ---
 
