@@ -75,6 +75,8 @@ jobs:
             await client.end();
           }
           NODE
+      - name: Verify school announcements and native chat migration on isolated PostgreSQL schema
+        run: npm run test:school-announcements-migration
       - name: Verify guarded tenant billing migration on isolated PostgreSQL schemas
         run: npm run test:tenant-migration
       - name: Run Google Chat OAuth scope-contract tests
