@@ -1,15 +1,14 @@
 "use client";
 
 import { DemoClassChatsHub } from "./DemoClassChats";
-import GoogleChatClassInbox from "./GoogleChatClassInbox";
+import PortalChatInbox from "./PortalChatInbox";
 
 type ClassChatsPeriodProps = { academicYear: string; term: string; periodReady: boolean };
 
 export default function ClassChatsHub({ role, isDemo = false, academicYear, term, periodReady }: {
-  role: "TEACHER" | "STUDENT";
-  isDemo?: boolean;
+  role: "TEACHER" | "STUDENT"; isDemo?: boolean;
 } & ClassChatsPeriodProps) {
   return isDemo
     ? <DemoClassChatsHub role={role} academicYear={academicYear} term={term} periodReady={periodReady}/>
-    : <GoogleChatClassInbox role={role} academicYear={academicYear} term={term} periodReady={periodReady}/>;
+    : <PortalChatInbox role={role} academicYear={academicYear} term={term} periodReady={periodReady}/>;
 }
