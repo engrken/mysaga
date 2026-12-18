@@ -82,7 +82,7 @@ test("legal and assistant guidance describe native SAGA Portal Chat and Google C
   const privacy = read("src/app/privacy/page.tsx");
   const assistant = read("src/lib/virtual-assistant.ts");
   const scopes = read("src/lib/google-chat-scopes.ts");
-  assert.match(terms, /SAGA class messaging feature/);
+  assert.match(terms, /SAGA Portal Chat is the internal class\\s+messaging feature/);
   assert.doesNotMatch(terms, /Google Chat is a separate conversation tool for ordinary class messages/);
   assert.match(terms, /Messages are stored as SAGA class records/);
   assert.match(terms, /SAGA does not use Google Chat APIs to read or send conversation messages/);
