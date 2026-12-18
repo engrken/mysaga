@@ -1,3 +1,17 @@
+## 2026-12-18 — PR #331 synchronization after PR #332 merge (PRE-WORK PLAN)
+
+**Base target:** `main` at `91199f88059d219d6d6f74f1b54f03ab87df73f2` (PR #332 squash merge).  
+**Existing PR #331 head:** `9657cf0afe7e5916b36a0cc24e7b3bd2f398be9d`.  
+**Review finding:** After PR #332 merged, PR #331 is marked non-mergeable against its former base. Inspection shows the overlap is limited to `ROADMAP.md`, `docs/DEV_LOG.md`, and `tests/student-dashboard-2.test.cjs`. The PR #331 dashboard test still expects the old sequential submission-history scan that PR #332 intentionally removed.
+**Plan:** Preserve all existing PR #331 application changes. Use current `main` as the new first parent and retain the existing PR #331 head as the second parent. Keep current main documentation rather than restoring stale branch snapshots. Update the PR #331 dashboard test to retain its grade-detail retry assertion while asserting the current PR #332 Action Center contract.
+**Target files:**
+1. `src/components/lms/DocumentAttachmentViewer.tsx`, `LessonStudentViewer.tsx`, `LmsStudentActivities.tsx`, and `src/components/student-portal/StudentAcademicDetails.tsx` — carry forward the existing mobile/reader/retry source changes unchanged.
+2. `tests/activity-attachments.test.cjs` and `tests/activity-badges.test.mjs` — carry forward the existing regressions unchanged.
+3. `tests/student-dashboard-2.test.cjs` — preserve main's new Action Center submission-status assertions; add PR #331's grade-detail retry assertion.
+4. `ROADMAP.md` and `docs/DEV_LOG.md` — retain current main history, update PR #332 to merged/not deployed, record this synchronization and keep PR #331 acceptance deferred.
+**Acceptance:** PR #331 branch contains the exact current main commit as first parent; no stale Action Center scan assertion remains; all existing PR #331 app changes remain intact; exact-head GitHub Actions pass. PR #331 stays draft/unmerged because real authenticated student phone/tablet acceptance remains deferred.
+**Restrictions:** No merge of PR #331, release-version bump, Vercel Preview/Production deployment, Neon operation, migration/index/schema, environment, OAuth/Drive/R2, dependency, grade, score, submission, or student-record mutation.
+
 ## 2026-12-18 — Cycle 3 student mobile LMS reliability (implemented; CI verified; PR draft)
 
 **PR:** [#331 — Student LMS progress and mobile reader reliability](https://github.com/engrken/mysaga/pull/331)  
