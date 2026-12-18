@@ -98,8 +98,9 @@ test("school-wide announcement APIs restrict visibility and management by tenant
   assert.match(route, /authorId: user\.id/);
   assert.match(route, /requireRole\("TEACHER"\)/);
   assert.match(itemRoute, /schoolId: teacher\.schoolId/);
-  assert.match(itemRoute, /user\.isSchoolAdmin|teacher\.isSchoolAdmin/);
-  assert.match(itemRoute, /teacher\.id === authorId/);
+  assert.match(itemRoute, /function canManage\(user: \{ id: string; isSchoolAdmin: boolean; isTenantManager: boolean \}, authorId: string\)/);
+  assert.match(itemRoute, /return user\.isSchoolAdmin \|\| user\.isTenantManager \|\| user\.id === authorId/);
+  assert.equal((itemRoute.match(/!canManage\(teacher, existing\.authorId\)/g) || []).length, 2);
   assert.match(itemRoute, /status: "ARCHIVED"/);
 });
 
