@@ -108,7 +108,8 @@ export async function GET(request: Request) {
   const candidateAssessmentIds = [...new Set(modules.flatMap(module =>
     module.activities.map(activity => activity.assessmentId).filter((id): id is string => Boolean(id))
   ))];
-  const enrollmentIds = [...bySubject.values()].map(row => row.id);
+  const enrollmentIds = enrollments.map(row => row.id);
+  const subjectIdByEnrollmentId = new Map(enrollments.map(row => [row.id, row.subjectId]));
   const visibleClassActivityStatuses: ("OPEN" | "CLOSED")[] = ["OPEN", "CLOSED"];
   const enrolledActivityScope = {
     assessmentId: { in: candidateAssessmentIds },
@@ -151,14 +152,11 @@ export async function GET(request: Request) {
   // enrolled class must never suppress a task in this class.
   const submittedAssessmentKeys = new Set<string>();
   for (const row of [...assignmentSubmissions, ...legacyQuizAttempts]) {
-    if (row.activity.assessmentId) {
-      submittedAssessmentKeys.add(
-        JSON.stringify([row.activity.subjectId, row.enrollmentId, row.activity.assessmentId])
-      );
+    if (row.activity.assessmentId &&
+        subjectIdByEnrollmentId.get(row.enrollmentId) === row.activity.subjectId) {
+      submittedAssessmentKeys.add(JSON.stringify([row.activity.subjectId, row.activity.assessmentId]));
     }
   }
-  const enrollmentIdBySubject = new Map([...bySubject.entries()].map(([id, row]) => [id, row.id]));
-
   const classRows = [...bySubject.values()].map(row => row.subject);
   const mappedModules = modules.map(module => ({
     id: module.id,
@@ -177,7 +175,6 @@ export async function GET(request: Request) {
       dueAt: activity.dueAt,
       hasSubmission: !!activity.assessmentId && submittedAssessmentKeys.has(JSON.stringify([
         module.classId,
-        enrollmentIdBySubject.get(module.classId) ?? "",
         activity.assessmentId
       ])),
       quiz: activity.quiz ? {
