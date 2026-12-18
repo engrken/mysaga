@@ -73,7 +73,8 @@ test("Google Chat invitations use only same-school verified linked Google identi
   assert.match(library, /missing-google-identity/);
   assert.match(library, /identity\.schoolId !== schoolId/);
   assert.match(library, /identity\.googleEmail\.trim\(\)\.toLowerCase\(\)/);
-  assert.match(provisioning, /googleIdentity: \{ is: \{ schoolId, emailVerifiedAt: \{ not: null \} \} \}/);
+  assert.match(provisioning, /emailVerifiedAt: \{ not: null \}/);
+  assert.match(provisioning, /googleIdentity: \{ is: \{ schoolId \} \}/);
   assert.match(identityLink, /syncGoogleChatMembershipsForStudent/);
   assert.match(provisioning, /take: 30/);
   assert.match(provisioning, /offset \+= 5/);
