@@ -41,7 +41,7 @@ export default function GoogleChatSpacesHub({ role, userId, academicYear, term }
       const saved = window.localStorage.getItem("saga-academic-period:" + userId);
       if (saved) {
         const value = JSON.parse(saved) as { academicYear?: unknown; term?: unknown };
-        if (typeof value.academicYear === "string" && /^\\d{4}-\\d{4}$/.test(value.academicYear)) setSelectedAcademicYear(value.academicYear);
+        if (typeof value.academicYear === "string" && /^\d{4}-\d{4}$/.test(value.academicYear)) setSelectedAcademicYear(value.academicYear);
         if (typeof value.term === "string" && value.term.trim()) setSelectedTerm(value.term);
       }
     } catch { /* Keep the portal's default academic period when the saved preference is unavailable. */ }
