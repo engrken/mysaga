@@ -271,15 +271,19 @@ export async function getLiveGoogleChatSpace(input: {
 
 export async function syncGoogleChatEnrollment(enrollmentId: string, schoolId: string) {
   const enrollment = await prisma.enrollment.findFirst({
-    where: { id: enrollmentId, subject: { schoolId }, student: { is: { schoolId, role: "STUDENT", emailVerifiedAt: { not: null } } } },
+    where: { id: enrollmentId, subject: { schoolId }, student: { is: { schoolId, role: "STUDENT", emailVerifiedAt: { not: null }, disabledAt: null } } },
     select: {
-      id: true, student: { select: { email: true } },
+      id: true, student: { select: { googleIdentity: { select: { schoolId: true, googleSubject: true, googleEmail: true, emailVerifiedAt: true } } } },
       subject: { select: { id: true, schoolId: true, teacherId: true, googleChatSpace: { select: { spaceName: true } } } }
     }
   });
-  if (!enrollment?.student?.email || !enrollment.subject.googleChatSpace) return { synced: false, reason: "not-configured" };
+  if (!enrollment || !enrollment.subject.googleChatSpace) return { synced: false, reason: "not-configured" };
+  const identity = enrollment.student?.googleIdentity;
+  if (!identity || identity.schoolId !== schoolId || !identity.googleEmail || !identity.emailVerifiedAt) {
+    return { synced: false, reason: "missing-google-identity" };
+  }
   const spaceName = enrollment.subject.googleChatSpace.spaceName;
-  const studentEmail = enrollment.student.email.toLowerCase();
+  const studentEmail = identity.googleEmail.trim().toLowerCase();
   const [connection] = await prisma.googleChatConnection.findMany({
     where: { schoolId, teacherId: enrollment.subject.teacherId }, take: 1
   });

@@ -9,11 +9,12 @@ type RosterSyncSummary = {
   failed: number;
   remaining: number;
   missingVerifiedAccounts: number;
+  missingGoogleAccounts: number;
 };
 
 export async function syncGoogleChatSubjectRoster(subjectId: string, schoolId: string): Promise<RosterSyncSummary> {
   const where = { subjectId, subject: { schoolId } };
-  const [totalRoster, eligibleRoster, pending] = await Promise.all([
+  const [totalRoster, eligibleRoster, linkedGoogleRoster, pending] = await Promise.all([
     prisma.enrollment.count({ where }),
     prisma.enrollment.count({
       where: {
@@ -22,11 +23,18 @@ export async function syncGoogleChatSubjectRoster(subjectId: string, schoolId: s
         student: { is: { schoolId, role: "STUDENT", emailVerifiedAt: { not: null }, disabledAt: null } }
       }
     }),
+    prisma.enrollment.count({
+      where: {
+        ...where,
+        studentUserId: { not: null },
+        student: { is: { schoolId, role: "STUDENT", emailVerifiedAt: { not: null }, disabledAt: null, googleIdentity: { is: { schoolId, emailVerifiedAt: { not: null } } } } }
+      }
+    }),
     prisma.enrollment.findMany({
       where: {
         ...where,
         studentUserId: { not: null },
-        student: { is: { schoolId, role: "STUDENT", emailVerifiedAt: { not: null }, disabledAt: null } },
+        student: { is: { schoolId, role: "STUDENT", emailVerifiedAt: { not: null }, disabledAt: null, googleIdentity: { is: { schoolId, emailVerifiedAt: { not: null } } } } },
         OR: [
           { googleChatMembership: { is: null } },
           { googleChatMembership: { is: { status: { in: ["PENDING", "FAILED"] } } } }
@@ -63,7 +71,8 @@ export async function syncGoogleChatSubjectRoster(subjectId: string, schoolId: s
     synced,
     failed,
     remaining,
-    missingVerifiedAccounts: Math.max(0, totalRoster - eligibleRoster)
+    missingVerifiedAccounts: Math.max(0, totalRoster - eligibleRoster),
+    missingGoogleAccounts: Math.max(0, eligibleRoster - linkedGoogleRoster)
   };
 }
 
@@ -135,3 +144,35 @@ export async function provisionGoogleChatSpaceForSubject(input: {
     return { provisioned: false as const, reason: "provider-unavailable" };
   }
 }
+
+/**
+ * When a student links or signs in with a verified Google identity after class
+ * enrollment, retry only pending/failed memberships for their existing SAGA
+ * enrollments that already have a linked teacher-owned Space.
+ */
+export async function syncGoogleChatMembershipsForStudent(input: { studentId: string; schoolId: string }) {
+  const enrollments = await prisma.enrollment.findMany({
+    where: {
+      studentUserId: input.studentId,
+      subject: { schoolId: input.schoolId, googleChatSpace: { isNot: null } },
+      OR: [
+        { googleChatMembership: { is: null } },
+        { googleChatMembership: { is: { status: { in: ["PENDING", "FAILED"] } } } }
+      ]
+    },
+    select: { id: true },
+    orderBy: { createdAt: "asc" },
+    take: 30
+  });
+  let synced = 0;
+  let failed = 0;
+  for (let offset = 0; offset < enrollments.length; offset += 5) {
+    const results = await Promise.all(enrollments.slice(offset, offset + 5).map(item => syncGoogleChatEnrollment(item.id, input.schoolId)));
+    for (const result of results) {
+      if (result.synced) synced += 1;
+      else if (result.reason !== "missing-google-identity" && result.reason !== "not-configured" && result.reason !== "teacher-not-connected" && result.reason !== "space-deleted") failed += 1;
+    }
+  }
+  return { processed: enrollments.length, synced, failed, remaining: Math.max(0, enrollments.length - synced - failed) };
+}
+

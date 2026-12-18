@@ -87,7 +87,7 @@ export async function POST(_request: Request, context: Context) {
       }, { headers: { "Cache-Control": "no-store" } });
     }
   }
-  const [remaining, totalRoster, verifiedRoster] = await Promise.all([
+  const [remaining, totalRoster, verifiedRoster, linkedGoogleRoster] = await Promise.all([
     prisma.enrollment.count({ where: pendingWhere }),
     prisma.enrollment.count({ where: { subjectId, subject: { schoolId: teacher.schoolId } } }),
     prisma.enrollment.count({
@@ -95,7 +95,7 @@ export async function POST(_request: Request, context: Context) {
         subjectId,
         subject: { schoolId: teacher.schoolId },
         studentUserId: { not: null },
-        student: { is: { schoolId: teacher.schoolId, role: "STUDENT", emailVerifiedAt: { not: null }, disabledAt: null } }
+        student: { is: { schoolId: teacher.schoolId, role: "STUDENT", emailVerifiedAt: { not: null }, disabledAt: null, googleIdentity: { is: { schoolId: teacher.schoolId, emailVerifiedAt: { not: null } } } } }
       }
     })
   ]);
@@ -105,6 +105,7 @@ export async function POST(_request: Request, context: Context) {
     failed,
     remaining,
     totalRoster,
-    missingVerifiedAccounts: Math.max(0, totalRoster - verifiedRoster)
+    missingVerifiedAccounts: Math.max(0, totalRoster - verifiedRoster),
+    missingGoogleAccounts: Math.max(0, verifiedRoster - linkedGoogleRoster)
   }, { headers: { "Cache-Control": "no-store" } });
 }
