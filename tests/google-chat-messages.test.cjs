@@ -83,12 +83,14 @@ test("legal and assistant guidance describe native SAGA Portal Chat and Google C
   const assistant = read("src/lib/virtual-assistant.ts");
   const scopes = read("src/lib/google-chat-scopes.ts");
   assert.match(terms, /SAGA class messaging feature/);
+  assert.doesNotMatch(terms, /Google Chat is a separate conversation tool for ordinary class messages/);
   assert.match(terms, /Messages are stored as SAGA class records/);
   assert.match(terms, /SAGA does not use Google Chat APIs to read or send conversation messages/);
   assert.match(privacy, /Portal Chat records/);
   assert.match(privacy, /private Cloudflare R2/);
   assert.match(privacy, /SAGA does not request/);
   assert.match(privacy, /does not copy that external conversation history into Portal Chat/);
+  assert.doesNotMatch(privacy, /Google Chat messages, attached cards, reactions/);
   assert.match(assistant, /Portal Chat is stored by SAGA/);
   assert.match(assistant, /Messages in the external Google Chat Space are not copied into Portal Chat/);
   assert.doesNotMatch(scopes, /chat\.messages\.create|GOOGLE_CHAT_STUDENT_SCOPES|messagesCreate/);
