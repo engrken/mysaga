@@ -48,7 +48,7 @@ test("Google Chat Space administration retains create, list, link, status, sync,
   assert.match(controls, /Refresh existing Spaces/);
   assert.match(controls, /Link selected Space/);
   assert.match(controls, /Sync members/);
-  assert.match(controls, /Reconnect Google Chat/);
+  assert.match(controls, /Reconnect Google account/);
   assert.doesNotMatch(controls, /chat\.messages\.create/);
 });
 
