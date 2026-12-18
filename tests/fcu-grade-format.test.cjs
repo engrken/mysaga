@@ -1284,19 +1284,20 @@ test("scorebook export waits for both pending save queues before becoming ready"
   const calls = [];
   let releaseWorkbook;
   let releaseAttendance;
+  let markAttendanceStarted;
   const workbookSave = new Promise(resolve => { releaseWorkbook = resolve; });
   const attendanceSave = new Promise(resolve => { releaseAttendance = resolve; });
+  const attendanceStarted = new Promise(resolve => { markAttendanceStarted = resolve; });
 
   const ready = ensureReady(
     async () => { calls.push("workbook-start"); return workbookSave; },
-    async () => { calls.push("attendance-start"); return attendanceSave; }
+    async () => { calls.push("attendance-start"); markAttendanceStarted(); return attendanceSave; }
   );
 
-  await Promise.resolve();
-  assert.deepEqual(calls, ["workbook-start"], "attendance flush waits until score writes finish");
+  assert.equal(calls.join("|"), "workbook-start", "attendance flush waits until score writes finish");
   releaseWorkbook(true);
-  await Promise.resolve();
-  assert.deepEqual(calls, ["workbook-start", "attendance-start"], "export readiness waits for the attendance queue too");
+  await attendanceStarted;
+  assert.equal(calls.join("|"), "workbook-start|attendance-start", "export readiness waits for the attendance queue too");
   releaseAttendance(true);
   assert.equal(await ready, true);
 });
