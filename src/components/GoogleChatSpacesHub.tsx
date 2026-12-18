@@ -78,7 +78,7 @@ export default function GoogleChatSpacesHub({ role, academicYear, term }: {
                 <p className="small text-body-secondary mb-0">{role === "TEACHER" ? "Create or link this class Space, sync the enrolled roster, and retry failed invitations." : "Open the linked external class Space in Google Chat. Membership and access are managed by your instructor."}</p>
                 {active.spaceLinked && !active.spaceUri && <p className="small text-warning mt-2 mb-0">The Space link is not available. Ask the instructor to refresh Space status.</p>}
               </div>
-              {role === "TEACHER" ? <GoogleChatControls subjectId={active.subjectId} onSpaceChanged={() => { void refresh(); }}/> :
+              {role === "TEACHER" ? <GoogleChatControls key={active.subjectId} subjectId={active.subjectId} autoProvision onSpaceChanged={() => { void refresh(); }}/> :
                 openSpace ? <a className="btn btn-primary" href={openSpace} target="_blank" rel="noopener noreferrer">Open in Google Chat ↗</a> :
                 <p className="alert alert-secondary">Your instructor has not linked an external Google Chat Space yet.</p>}
             </div>
