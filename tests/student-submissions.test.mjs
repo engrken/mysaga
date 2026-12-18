@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
+import { buildSubmittedAssessmentKeys, hasSubmittedAssessment } from "../src/lib/student-lms-submission-status.ts";
 
 const root = path.resolve(import.meta.dirname, "..");
 const read = relative => fs.readFileSync(path.join(root, relative), "utf8");
@@ -55,4 +56,122 @@ test("academic-period preference stays personal but is reused across the same us
   assert.match(portal, /calendarSystem/);
   assert.doesNotMatch(portal, /api\("\/api\/academic-period"/);
   assert.doesNotMatch(portal, /schoolActiveAcademicYear/);
+});
+
+
+test("student Action Center uses assessment-linked submission status from the LMS feed instead of paging full history", () => {
+  const component = read("src/components/student-portal/StudentActionCenter.tsx");
+  assert.match(component, /fetch\("\/api\/student\/lms\/activities\?/);
+  assert.doesNotMatch(component, /\/api\/student\/submission-monitoring/);
+  assert.match(component, /if\(x\.hasSubmission\)continue/);
+  assert.match(component, /x\.quiz\?\.attempts/);
+  assert.doesNotMatch(component, /nextCursor|while\(cursor\)/);
+
+  const route = read("src/app/api/student/lms/activities/route.ts");
+  assert.match(route, /activityEnrollmentIdentity\(student\)/);
+  assert.match(route, /schoolId: student\.schoolId/);
+  assert.match(route, /searchParams\.get\("includeSubmissionStatus"\) === "1"/);
+  assert.match(route, /if \(includeSubmissionStatus\)/);
+  const optionalLookup = route.slice(route.indexOf("if (includeSubmissionStatus)"), route.indexOf("const classRows"));
+  assert.match(optionalLookup, /prisma\.activitySubmission\.findMany/);
+  assert.match(optionalLookup, /prisma\.quizAttempt\.findMany/);
+  assert.match(optionalLookup, /Promise\.all/);
+  assert.match(route, /candidateAssessmentIds/);
+  assert.match(route, /enrollmentId: \{ in: enrollmentIds \}/);
+  assert.match(route, /assessmentId: \{ in: candidateAssessmentIds \}/);
+  assert.match(route, /subjectId: \{ in: subjectIds \}/);
+  assert.match(route, /offline: false/);
+  assert.match(route, /submittedAt: \{ not: null \}/);
+  assert.match(route, /visibleClassActivityStatuses: \("OPEN" \| "CLOSED"\)\[\] = \["OPEN", "CLOSED"\]/);
+  assert.match(route, /status: \{ in: visibleClassActivityStatuses \}/);
+  assert.match(route, /const enrollmentIds = enrollments\.map\(row => row\.id\)/);
+  assert.match(route, /buildSubmittedAssessmentKeys\(/);
+  assert.match(route, /hasSubmittedAssessment\(submittedAssessmentKeys, module\.classId, activity\.assessmentId\)/);
+  assert.doesNotMatch(route, /subjectIdByEnrollmentId\.get\(row\.enrollmentId\)/);
+
+  const actionCenter = read("src/components/student-portal/StudentActionCenter.tsx");
+  const lmsWorkspace = read("src/components/lms/LmsStudentActivities.tsx");
+  assert.match(actionCenter, /activityParams\.set\("includeSubmissionStatus","1"\)/);
+  assert.doesNotMatch(lmsWorkspace, /includeSubmissionStatus/);
+});
+
+test("full student submission history keeps its independent cursor pagination and filters", () => {
+  const component = read("src/components/student-portal/StudentSubmissionMonitoring.tsx");
+  assert.match(component, /nextCursor/);
+  assert.match(component, /function loadMore/);
+  assert.match(component, /mode === "all" && nextCursor/);
+  const route = read("src/app/api/student/submission-monitoring/route.ts");
+  assert.match(route, /parseCursor/);
+  assert.match(route, /nextCursor: hasMore/);
+});
+
+
+test("submission status matches the exact enrolled class and assessment", () => {
+  const subjectByEnrollment = new Map([
+    ["enrollment-a", "subject-a"],
+    ["enrollment-b", "subject-b"]
+  ]);
+  const rows = [
+    // Assignment submission from subject A.
+    { enrollmentId: "enrollment-a", activity: { subjectId: "subject-a", assessmentId: "assessment-a" } },
+    // Legacy quiz attempt from subject B.
+    { enrollmentId: "enrollment-b", activity: { subjectId: "subject-b", assessmentId: "assessment-b" } }
+  ];
+
+  const keys = buildSubmittedAssessmentKeys(rows, subjectByEnrollment);
+  assert.equal(hasSubmittedAssessment(keys, "subject-a", "assessment-a"), true);
+  assert.equal(hasSubmittedAssessment(keys, "subject-b", "assessment-b"), true);
+  assert.equal(keys.size, 2);
+});
+
+test("a matching assessment identifier from another class cannot suppress this class task", () => {
+  const keys = buildSubmittedAssessmentKeys(
+    [{
+      enrollmentId: "enrollment-b",
+      activity: { subjectId: "subject-b", assessmentId: "shared-assessment" }
+    }],
+    new Map([["enrollment-b", "subject-b"]])
+  );
+
+  assert.equal(hasSubmittedAssessment(keys, "subject-b", "shared-assessment"), true);
+  assert.equal(hasSubmittedAssessment(keys, "subject-a", "shared-assessment"), false);
+});
+
+test("submission status does not match a different assessment in the same class", () => {
+  const keys = buildSubmittedAssessmentKeys(
+    [{
+      enrollmentId: "enrollment-a",
+      activity: { subjectId: "subject-a", assessmentId: "submitted-assessment" }
+    }],
+    new Map([["enrollment-a", "subject-a"]])
+  );
+
+  assert.equal(hasSubmittedAssessment(keys, "subject-a", "another-assessment"), false);
+});
+
+test("submission matching fails closed for null, empty, or unmapped identifiers", () => {
+  const rows = [
+    { enrollmentId: "enrollment-a", activity: { subjectId: "subject-a", assessmentId: null } },
+    { enrollmentId: "enrollment-a", activity: { subjectId: "subject-a", assessmentId: "" } },
+    { enrollmentId: "missing-enrollment", activity: { subjectId: "subject-a", assessmentId: "unmapped-assessment" } }
+  ];
+  const keys = buildSubmittedAssessmentKeys(rows, new Map([["enrollment-a", "subject-a"]]));
+
+  assert.equal(keys.size, 0);
+  assert.equal(hasSubmittedAssessment(keys, "subject-a", null), false);
+  assert.equal(hasSubmittedAssessment(keys, "subject-a", ""), false);
+});
+
+
+test("submission matching rejects rows whose enrollment belongs to a different subject", () => {
+  const keys = buildSubmittedAssessmentKeys(
+    [{
+      enrollmentId: "enrollment-a",
+      activity: { subjectId: "subject-b", assessmentId: "assessment-b" }
+    }],
+    new Map([["enrollment-a", "subject-a"]])
+  );
+
+  assert.equal(keys.size, 0);
+  assert.equal(hasSubmittedAssessment(keys, "subject-b", "assessment-b"), false);
 });

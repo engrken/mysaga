@@ -1,3 +1,217 @@
+## 2026-12-18 — PR #332 review follow-up: opt-in submission lookup (PRE-WORK PLAN — COMPLETED)
+
+**Review finding:** The added assignment/legacy-quiz lookup runs unconditionally inside `/api/student/lms/activities`. That route is also consumed by the normal LMS workspace, which does not need Action Center submission suppression. Running two extra Prisma reads for every consumer is avoidable under the Production Neon CU-hours constraint.
+**Scope:** Keep the lookup in the same authenticated route, but execute it only when the Student Action Center sends an explicit `includeSubmissionStatus=1` query parameter. Normal LMS workspace calls retain the same response shape with a false `hasSubmission` default and skip both extra reads.
+**Additional regression:** Add a direct helper test proving a row is rejected when its enrollment is mapped to a different subject than its Class Activity, even if both IDs are otherwise present.
+**Target files:**
+1. `src/app/api/student/lms/activities/route.ts` — gate only the two existing parallel submission queries and status-key build behind the opt-in flag; preserve every query filter.
+2. `src/components/student-portal/StudentActionCenter.tsx` — set the flag for the Action Center's request.
+3. `tests/student-submissions.test.mjs` — verify the opt-in gate, confirm the ordinary LMS workspace does not opt in, and cover mismatched enrollment subject.
+4. `docs/DEV_LOG.md` and `ROADMAP.md` — record final review correction and exact CI handoff.
+**Acceptance:** completed. Default LMS endpoint calls skip both added submission-status queries; Action Center requests retain the same suppression behavior; enrollment-subject mismatch fails closed; exact-head tests, type-check, lint, Next.js build and all five GitHub workflows pass.
+**Restrictions:** No merge, release-version bump, Vercel deployment, Neon operation, migration, schema/index, environment, OAuth, Drive, R2 or dependency change.
+
+
+## 2026-12-18 — PR #332 final senior review and verification (POST-WORK)
+
+**PR:** [#332 — Bound Action Center submission lookup](https://github.com/engrken/mysaga/pull/332)  
+**Branch:** `perf/student-action-center-submission-lookup-20261218`  
+**Base:** `main` at `c902cad1ee4c5c5f12f7a641d98429aa7e7b7357`  
+**Final application/test commit:** `c119ae71d1e365a45b4f9ec4745762136f263a2b`  
+**Status:** Reviewed; all five exact-head GitHub Actions workflows passed. PR remains unmerged.
+
+### Review findings and corrective action
+
+- The initial implementation performed the two additional legacy assignment/quiz status reads on every call to `/api/student/lms/activities`, including the separate LMS workspace consumer. That was unnecessary database work under the Neon CU-hours guardrail.
+- The final implementation gates the reads behind `includeSubmissionStatus=1`. Only `StudentActionCenter` sets this parameter. The ordinary `LmsStudentActivities` workspace request does not set it, so it skips both submission-status queries.
+- Existing filters remain unchanged: the student's enrollment IDs, assessment IDs in the published LMS response, enrolled subject IDs, OPEN/CLOSED class activity states, publication timestamp, `offline: false` for assignments, and non-null `submittedAt` for legacy quiz attempts. The two lookups remain parallel.
+- Added a direct helper test for the enrollment-to-subject mismatch case. Such a row is rejected even when its activity has a valid assessment ID.
+- The full paginated `My submissions` history endpoint/UI remains unchanged. The Action Center retains its one-request feed and existing LMS quiz-attempt/lesson progress rules.
+
+### Exact-head CI evidence
+
+All five workflows completed successfully on `c119ae71d1e365a45b4f9ec4745762136f263a2b`:
+- [Learning workspace regression](https://github.com/engrken/mysaga/actions/runs/50286565030) — LMS/student and class navigation regressions, release tests, TypeScript, ESLint and Next.js production compilation.
+- [Google Chat integration validation](https://github.com/engrken/mysaga/actions/runs/50286564930) — isolated Prisma/schema baseline and migration-contract validation, OAuth/Drive contracts, TypeScript, and full application build/test chain.
+- [SAGA class messenger validation](https://github.com/engrken/mysaga/actions/runs/50286564895) — messenger/class regressions, demo checks, TypeScript and affected-file lint.
+- [Dependency security](https://github.com/engrken/mysaga/actions/runs/50286564961) — passed.
+- [Secret scan](https://github.com/engrken/mysaga/actions/runs/50286565015) — passed.
+
+### Scope and remaining acceptance
+
+- Changed application files for this review correction: `src/app/api/student/lms/activities/route.ts`, `src/components/student-portal/StudentActionCenter.tsx`, and `tests/student-submissions.test.mjs`.
+- No schema/migration/index/dependency/environment/OAuth/Drive/R2/billing change. No Neon branch, database query, seed or production data operation.
+- No Vercel Preview/Production deployment or project-setting change. Production remains SAGA `0.60.0-beta.3`, deployed application commit `e65b4f2`.
+- No local clone/build was available; verification evidence is GitHub Actions on the exact application/test commit.
+- Authenticated student acceptance remains required after school resumes: confirm previously submitted class assignments/legacy quizzes disappear from outstanding tasks, a class mismatch does not suppress work, LMS quizzes still follow their submitted-at checks, and the full paginated submission history is intact.
+- **Next agent:** do not merge/deploy without the owner's explicit release approval. Before merge, re-fetch `main`, confirm PR mergeability and exact-head checks, then merge only under owner authorization. For the next Production release, follow the normal version bump and deliberate manual Vercel deployment gate.
+
+---
+
+r dependency change.
+
+---
+
+## 2026-12-18 — PR #332 matching-rule test hardening (PRE-WORK PLAN — COMPLETED)
+
+**Milestone:** Add executable, database-independent coverage for the assessment-to-class submission matching used by the Student Action Center. This is a focused follow-up within Cycle 3 / PR #332, not a separate feature or release.
+**Base branch:** `main` at `c902cad1ee4c5c5f12f7a641d98429aa7e7b7357`  
+**Working branch:** `perf/student-action-center-submission-lookup-20261218`  
+**Pre-work PR head:** `68bfc42ea9ea94c030ad935b1990277570ee6f88`  
+**Status:** Implemented and verified; PR #332 remains open and in draft. This pre-work scope was recorded before application edits.
+
+### Scope and target files
+
+1. `src/lib/student-lms-submission-status.ts` (new) — extract the small pure rule that accepts submitted assessment rows only when the row's enrollment maps to the same subject as its Class Activity, and creates/checks subject-plus-assessment keys.
+2. `src/app/api/student/lms/activities/route.ts` — delegate the existing status-key construction and lookup to that helper; preserve the current Prisma filters, parallel query shape, API response shape, and tenant/enrollment visibility boundaries.
+3. `tests/student-submissions.test.mjs` — directly test same-class matching, same assessment in a different class, mismatched assessment, null/empty assessment, missing enrollment mapping, and merging rows from both assignment-submission and legacy-quiz sources.
+4. `package.json` — include the helper in the existing strict ESLint target list if required; no dependency or script-chain changes otherwise.
+5. `docs/DEV_LOG.md` and `ROADMAP.md` — record exact post-work files, verification evidence and handoff after implementation.
+
+### Acceptance checklist
+
+- [x] Pure helper has no Prisma, Next.js, session, or database dependency.
+- [x] Same subject + same assessment is recognized as submitted.
+- [x] A submission from another subject/class cannot suppress the task, even when its assessment identifier matches.
+- [x] Different, null, empty, or unmapped identifiers fail closed.
+- [x] Both existing legacy assignment and quiz result collections can be combined without changing their query filters.
+- [x] Existing student Action Center API contract and independent full submission-history cursor API are unchanged.
+- [x] Run focused Node tests, TypeScript, ESLint, and the full production build through GitHub Actions on the exact candidate head.
+- [x] Keep PR #332 draft/open; no merge, Preview/Production deployment, release-version change, or production action without separate explicit approval.
+
+### Infrastructure and release guardrails
+
+- No Neon branch, database query/write, migration, seed, index, extension or schema operation.
+- No Vercel Preview/Production build, deploy, promotion, rollback, setting or environment change.
+- No OAuth, Google Drive ACL, R2, dependency, billing or student-record change.
+- The implementation remains on this existing PR branch. Current Production remains SAGA `0.60.0-beta.3`; release metadata will be handled only during a separately approved release-preparation step.
+
+
+## 2026-12-18 — PR #332 matching-rule test hardening (POST-WORK RESULT)
+
+**Pre-work plan commit:** `a4c11a2d328880559046f5d3856ab78c8b26a2bf`  
+**Final application/test commit:** `a18c8b354ecdc264a4ee0c6a17e4f0e1c6b220d8`  
+**PR:** [#332 — Bound Action Center submission lookup](https://github.com/engrken/mysaga/pull/332)  
+**Branch:** `perf/student-action-center-submission-lookup-20261218`  
+**Status:** Exact-head CI passed; PR remains draft/unmerged.
+
+### Implemented changes
+
+- Added `src/lib/student-lms-submission-status.ts`, a pure helper with no database, Prisma, Next.js or authentication dependency. It builds submission keys only when an enrollment's mapped subject matches the Class Activity subject, then checks a subject-plus-assessment key for the LMS task.
+- Updated `src/app/api/student/lms/activities/route.ts` to use the helper. The two existing assignment-submission and legacy-quiz lookups remain parallel and preserve their existing student enrollment IDs, linked assessment IDs, subject IDs, OPEN/CLOSED, publication-time, offline-submission and submitted-at filters.
+- Updated `tests/student-submissions.test.mjs` with direct tests for same-class matching, cross-class isolation, a different assessment in the same class, and null/empty/unmapped identifiers. Existing API source-contract tests still verify the student-scope filters and independent full submission-history cursor endpoint.
+- Added the helper to the existing `package.json` ESLint target. No package/dependency or lockfile change was made.
+
+### CI and correction history
+
+- The first helper candidate `46a745a0ad5fc3bae662c2a7131583f41dc81542` exposed one TypeScript narrowing error (`TS2345`) because a Boolean expression did not narrow an optional assessment ID. This candidate was not accepted as verified.
+- Replaced it with an explicit early-return guard in `a18c8b354ecdc264a4ee0c6a17e4f0e1c6b220d8`. All five workflows then passed on that exact application/test head:
+  - [Learning workspace regression](https://github.com/engrken/mysaga/actions/runs/50281937144) — Prisma validation, LMS/student and class-workspace regression tests, release/version tests, TypeScript, ESLint and Next.js production compile.
+  - [Google Chat integration validation](https://github.com/engrken/mysaga/actions/runs/50281936992) — isolated PostgreSQL/schema and OAuth/Drive contract tests, TypeScript, and full application build/test chain.
+  - [SAGA class messenger validation](https://github.com/engrken/mysaga/actions/runs/50281936925) — class/messenger regression, demo validation, TypeScript and affected-file lint.
+  - [Dependency security](https://github.com/engrken/mysaga/actions/runs/50281937082) — passed.
+  - [Secret scan](https://github.com/engrken/mysaga/actions/runs/50281936886) — passed.
+
+### Files changed in this follow-up
+
+- `src/lib/student-lms-submission-status.ts` (new)
+- `src/app/api/student/lms/activities/route.ts`
+- `tests/student-submissions.test.mjs`
+- `package.json`
+- `ROADMAP.md`
+- `docs/DEV_LOG.md`
+
+### Infrastructure, release and handoff
+
+- No Neon operation, production/preview database connection, query, migration, seed, index, schema or extension change.
+- No Vercel Preview/Production build/deployment, environment or project setting change.
+- No OAuth, Google Drive ACL, R2, billing, email, dependency or student-record change.
+- Production remains `0.60.0-beta.3`, deployed source commit `e65b4f28771f41f3fc17e79a4cec3f490e8509a5` (footer build label `e65b4f2`). No release-version change was made while this PR remains draft. A later approved fix release would advance the beta sequence and obtain its build SHA from the actual Vercel Production commit.
+- No local clone was available in this execution environment; validation evidence is from the exact-head GitHub Actions runs above. Do not characterize CI as local execution.
+- **Next agent:** keep PR #332 draft until the owner authorizes review/merge. Before any merge, recheck that `main` is still the intended base and review the final PR diff. After any separately approved Production release, defer real student acceptance until students return: verify that submitted assignments/quizzes disappear from outstanding tasks, another class's submission does not hide the task, and the independent **My submissions** history remains complete. PR #331's mobile save/retry/reader acceptance remains separately deferred until school resumes.
+
+---
+
+## 2026-12-18 — Student Action Center submission lookup (implemented; CI verified; PR draft)
+
+**PR:** [#332 — Bound Action Center submission lookup](https://github.com/engrken/mysaga/pull/332)  
+**Branch:** `perf/student-action-center-submission-lookup-20261218`  
+**Base:** `main` at `c902cad1ee4c5c5f12f7a641d98429aa7e7b7357`  
+**Validated application/test head:** `dca0dc2b93812890e0368bc2417d08a62e0eb585`  
+**Status:** Open draft; no merge and no deployment.
+
+### Audit findings
+
+- The student Action Center loaded the LMS activity feed and then loaded the submission-history feed, sequentially requesting every additional page before rendering outstanding tasks. The number of requests grew with the student's entire submission history.
+- The dashboard compared `LmsActivity.id` with `ClassActivity.id` returned by submission history. They are distinct record identifiers, so the comparison did not reliably detect a submission. The two models link through the associated `Assessment` record and its `assessmentId`.
+
+### Implementation
+
+- `src/app/api/student/lms/activities/route.ts` now resolves a `hasSubmission` flag for the LMS activities already fetched for the authenticated student's enrolled classes. Only assessment IDs from the returned LMS modules are considered.
+- The status lookup reads non-offline `ActivitySubmission` rows and submitted legacy `QuizAttempt` rows, constrained to the student's enrollment IDs, the linked assessment IDs, enrolled subject IDs and published Class Activity states. It preserves the existing OPEN/CLOSED and `publishAt` visibility rules.
+- All identity-compatible enrollment rows are considered. A row contributes only when its enrollment subject equals the linked Class Activity subject. The status set is keyed by subject and assessment, preventing another class's submission from hiding a task.
+- `StudentActionCenter` now needs one LMS activity request. It no longer walks all submission-history cursors. Existing LmsQuizAttempt submitted-at checks, lesson progress/lock logic, due dates, task sorting and retry/empty/error states remain.
+- The separate `StudentSubmissionMonitoring` history component and `/api/student/submission-monitoring` cursor API are unchanged.
+- Regression contracts were added/updated in `tests/student-submissions.test.mjs` and `tests/student-dashboard-2.test.cjs`.
+
+### Exact-head CI evidence
+
+All four applicable GitHub Actions passed on application/test source head `dca0dc2b93812890e0368bc2417d08a62e0eb585`:
+
+- [Learning workspace regression](https://github.com/engrken/mysaga/actions/runs/50270675586) — LMS/student regression suites, Class Workspace navigation tests, release/version tests, TypeScript, lint and Next.js production compilation.
+- [Google Chat integration validation](https://github.com/engrken/mysaga/actions/runs/50270675582) — isolated schema and OAuth contract validation, TypeScript, and full application build/test suite.
+- [Dependency security](https://github.com/engrken/mysaga/actions/runs/50270675644) — passed.
+- [Secret scan](https://github.com/engrken/mysaga/actions/runs/50270675562) — passed.
+
+### Scope and acceptance boundary
+
+- No schema/migration, index, Neon operation, OAuth/Drive/R2, dependency, environment, billing or Vercel setting change.
+- No existing submission, grade, score or submission-history record is changed or removed. No Preview or Production deployment was created.
+- Authenticated student acceptance is deferred until students return to school. Verify that a previously submitted task is suppressed in the Action Center and remains present in the full submission history, including on mobile.
+
+---
+
+## 2026-12-18 — Cycle 3 student mobile LMS reliability (implemented; CI verified; PR draft)
+
+**PR:** [#331 — Student LMS progress and mobile reader reliability](https://github.com/engrken/mysaga/pull/331)  
+**Branch:** `fix/student-lms-mobile-reliability-20261218`  
+**Base:** `main` at `c902cad1ee4c5c5f12f7a641d98429aa7e7b7357`  
+**Validated application/test head:** `a9ebaad7c161854579af723a0af7920d7276f540`  
+**Status:** Open draft; no merge and no deployment.
+
+### Audit findings addressed
+
+- Lesson completion previously changed local state before the progress endpoint had confirmed persistence. The parent callback also caught and swallowed API errors, allowing the reader to treat a failed save as successful.
+- The lesson/quiz reader was appended after the full activity list without scrolling to or focusing the new reader region.
+- Student grade-detail retry retained an earlier error after a successful fetch.
+- DOCX preview retry retained an earlier error while reopening the preview.
+
+### Implementation
+
+- `src/components/lms/LessonStudentViewer.tsx`: progress writes are serialized; completion state and badge refresh are applied only after the corresponding `onProgress` promise resolves. A visible saving state, latest-payload retry and inline error state preserve a recoverable path after failure. The scroll-completion trigger is issued once per lesson selection rather than on every subsequent scroll event.
+- `src/components/lms/LmsStudentActivities.tsx`: let progress API failures propagate to the reader, update local module completion only after the server confirms the save, and scroll/focus newly opened lesson/quiz regions. The behavior honors reduced-motion settings.
+- `src/components/student-portal/StudentAcademicDetails.tsx`: clear an old error before retry and after successful data retrieval.
+- `src/components/lms/DocumentAttachmentViewer.tsx`: clear stale DOCX preview errors from the user's explicit close/reopen action; do not set state synchronously inside the effect.
+- Tests updated in `tests/activity-attachments.test.cjs`, `tests/student-dashboard-2.test.cjs`, and `tests/activity-badges.test.mjs`. The activity-badge assertion now enforces that badge refresh occurs after the awaited server completion save.
+
+### Exact-head CI evidence
+
+All four applicable workflows passed on application/test source head `a9ebaad7c161854579af723a0af7920d7276f540`:
+
+- [Learning workspace regression](https://github.com/engrken/mysaga/actions/runs/50267501225) — Prisma validation, LMS/learning-workspace regression, class navigation regression, release tests, TypeScript, lint, and Next.js production compile.
+- [Google Chat integration validation](https://github.com/engrken/mysaga/actions/runs/50267501221) — isolated schema and contract validation, TypeScript, and full application build/test chain (including the attachment preview tests).
+- [Dependency security](https://github.com/engrken/mysaga/actions/runs/50267501211) — passed.
+- [Secret scan](https://github.com/engrken/mysaga/actions/runs/50267501368) — passed.
+
+### Scope and acceptance boundary
+
+- No database schema or migration, Neon production operation, OAuth scope, Google Drive ACL, R2 storage, dependency, environment variable, or Vercel setting change.
+- No Preview or Production deployment was created. Current Production remains SAGA `0.60.0-beta.3` at deployment `dpl_51AdFsv53SsYd6oAQ9msUHgdANPy`.
+- Automated source and CI verification passed. Real authenticated student phone/tablet acceptance remains outstanding and must exercise successful progress saves, failed saves and retry, and lesson/quiz reader navigation.
+- StudentActionCenter's sequential full submission-history pagination is deliberately unchanged and remains a separate performance investigation.
+
+---
+
 ## 2026-12-18 — SAGA v0.60.0-beta.3 Production deployment completed
 
 **Release:** `0.60.0-beta.3`  
