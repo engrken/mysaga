@@ -164,7 +164,19 @@ export default function GoogleChatControls({ subjectId, onSpaceChanged, autoProv
       if (!response.ok) throw new Error(data.error || "Could not link this Space.");
       setSpace(data.space);
       onSpaceChanged?.();
-      setMessage("Existing Google Chat Space linked to this class.");
+      let syncMessage = "Member sync can be retried from this panel.";
+      try {
+        const syncResponse = await fetch("/api/teacher/google-chat/subjects/" + encodeURIComponent(subjectId) + "/sync", { method: "POST" });
+        const syncData = await syncResponse.json();
+        if (syncResponse.ok && !syncData.spaceDeleted) {
+          syncMessage = "Membership sync processed " + syncData.processed + ": " + syncData.synced + " invited/already present, " + syncData.failed + " failed, " + syncData.remaining + " remaining.";
+        } else if (syncData.error) {
+          syncMessage = "Membership sync needs a retry: " + syncData.error;
+        }
+      } catch {
+        syncMessage = "Membership sync could not be confirmed. Use Sync class members to retry.";
+      }
+      setMessage("Existing Google Chat Space linked. " + syncMessage);
     } catch (e) { setError(e instanceof Error ? e.message : "Could not link this Space."); }
     finally { setBusy(false); }
   }
