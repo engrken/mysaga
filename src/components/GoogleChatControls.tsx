@@ -1,13 +1,13 @@
 "use client";
 import FeedbackDialog from "./FeedbackDialog";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 type Connection = { connected: boolean; scopesGranted?: boolean; reconnectRequired?: boolean; connection: { googleEmail: string } | null };
 type Space = { spaceName: string; displayName: string; externalUserAllowed: boolean } | null;
 type SpaceOption = { name: string; displayName: string; externalUserAllowed: boolean };
 
-export default function GoogleChatControls({ subjectId, onSpaceChanged }: { subjectId: string; onSpaceChanged?: () => void }) {
+export default function GoogleChatControls({ subjectId, onSpaceChanged, autoProvision = false }: { subjectId: string; onSpaceChanged?: () => void; autoProvision?: boolean }) {
   const [connection, setConnection] = useState<Connection | null>(null);
   const [space, setSpace] = useState<Space>(null);
   const [spaceInaccessible, setSpaceInaccessible] = useState(false);
@@ -17,6 +17,8 @@ export default function GoogleChatControls({ subjectId, onSpaceChanged }: { subj
   const [spacesLoading, setSpacesLoading] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [initialLoadComplete, setInitialLoadComplete] = useState(false);
+  const autoProvisionStarted = useRef(false);
 
   const loadSpaces = useCallback(async () => {
     setSpacesLoading(true);
@@ -79,6 +81,7 @@ export default function GoogleChatControls({ subjectId, onSpaceChanged }: { subj
         setMessage("The linked Google Chat Space was deleted or is no longer available. SAGA removed the stale link; create or link a replacement Space to resume member sync.");
       }
     }
+    setInitialLoadComplete(true);
   }, [subjectId, loadSpaces]);
 
   useEffect(() => {
@@ -90,6 +93,12 @@ export default function GoogleChatControls({ subjectId, onSpaceChanged }: { subj
     return () => window.clearTimeout(initialLoad);
   }, [refresh, refreshSpaceStatus]);
 
+  useEffect(() => {
+    if (!autoProvision || !initialLoadComplete || !connection?.connected || !connection.scopesGranted ||
+        space || spaceInaccessible || busy || autoProvisionStarted.current) return;
+    autoProvisionStarted.current = true;
+    void createSpace();
+  }, [autoProvision, initialLoadComplete, connection?.connected, connection?.scopesGranted, space, spaceInaccessible, busy]);
   function connectGoogleAccount() {
     const returnTo = window.location.pathname + window.location.search;
     const url = new URL("/api/teacher/google-chat/connect", window.location.origin);
@@ -125,7 +134,22 @@ export default function GoogleChatControls({ subjectId, onSpaceChanged }: { subj
       setSpace(result.data.space);
       setSpaceInaccessible(false);
       onSpaceChanged?.();
-      setMessage("Google Chat Space created and linked to this class. Sync class members to invite the current roster.");
+      let syncMessage = "The Space is linked. Member sync can be retried from this panel."; 
+      try {
+        const syncResponse = await fetch("/api/teacher/google-chat/subjects/" + encodeURIComponent(subjectId) + "/sync", { method: "POST" });
+        const syncData = await syncResponse.json();
+        if (syncResponse.ok && !syncData.spaceDeleted) {
+          syncMessage = "Membership sync processed " + syncData.processed + ": " + syncData.synced + " invited/already present, " + syncData.failed + " failed, " + syncData.remaining + " remaining.";
+        } else if (syncData.spaceDeleted) {
+          setSpace(null);
+          syncMessage = "The Space was created, but Google reported that it is no longer available. Refresh status before retrying."; 
+        } else {
+          syncMessage = "The Space was created, but roster sync needs a retry: " + (syncData.error || "membership sync did not complete.");
+        }
+      } catch {
+        syncMessage = "The Space was created, but roster sync could not be confirmed. Use Sync class members to retry."; 
+      }
+      setMessage("Google Chat Space created and linked to this class. " + syncMessage);
     } catch (e) { setError(e instanceof Error ? e.message : "Could not create the class Space."); }
     finally { setBusy(false); }
   }
@@ -170,6 +194,19 @@ export default function GoogleChatControls({ subjectId, onSpaceChanged }: { subj
     finally { setBusy(false); }
   }
 
+  async function unlinkSpace() {
+    if (!window.confirm("Unlink this Space from SAGA? This removes only SAGA\'s class-to-Space association and resets invitation tracking. It does not delete the Google Chat Space or remove its participants.")) return;
+    setBusy(true); setError(""); setMessage("");
+    try {
+      const response = await fetch("/api/teacher/google-chat/subjects/" + encodeURIComponent(subjectId) + "/space", { method: "DELETE" });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Could not unlink the class Space.");
+      setSpace(null); setSpaceInaccessible(false);
+      onSpaceChanged?.();
+      setMessage("SAGA unlinked the class Space. The external Google Chat Space and its participants were not changed.");
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "Could not unlink the class Space."); }
+    finally { setBusy(false); }
+  }
   async function disconnectGoogleAccount() {
     if (!window.confirm("Disconnect this shared Google account from SAGA for all your classes? Existing Google Chat Spaces and memberships will remain in Google Chat.")) return;
     setBusy(true); setError(""); setMessage("");
@@ -190,7 +227,7 @@ export default function GoogleChatControls({ subjectId, onSpaceChanged }: { subj
       <div>
         <span className="eyebrow">LINKED CLASS SPACE</span>
         <h2>Google Chat</h2>
-        <p className="muted">Manage the linked Space and keep class membership aligned. Use the separate SAGA Announcements area for class notices.</p>
+        <p className="muted">Manage the linked Space and keep class membership aligned. Use Portal Chat for in-app messages and the separate Announcement Boards for formal notices.</p>
       </div>
       {space && <span className={`badge ${spaceInaccessible ? "text-bg-warning" : "text-bg-success"}`}>{spaceInaccessible ? "Access unavailable" : "Space linked"}</span>}
     </div>
@@ -203,7 +240,7 @@ export default function GoogleChatControls({ subjectId, onSpaceChanged }: { subj
           <li><code>chat.spaces.readonly</code> lists available Spaces so you can link an existing class Space.</li>
           <li><code>chat.spaces.create</code> creates a new dedicated Space for this class.</li>
           <li><code>chat.memberships</code> invites enrolled students and removes their class membership when they leave the class.</li>
-          <li><code>chat.messages.create</code> sends text messages to the linked class Space. SAGA does not request message-history, message-event, reaction, edit, or delete permissions; open Google Chat to read conversations, reply in threads, and manage reactions.</li>
+          
         </ul>
       </div>
     </details>
@@ -227,7 +264,7 @@ export default function GoogleChatControls({ subjectId, onSpaceChanged }: { subj
       </div>
     </div>}
 
-    {connection?.connected && connection.scopesGranted === false && <p className="class-chat-google-notice is-warning">Reconnect this Google account and approve the four approved permissions: <code>chat.spaces.readonly</code>, <code>chat.memberships</code>, <code>chat.messages.create</code>, and <code>chat.spaces.create</code>. Existing Spaces and membership records will be preserved.</p>}
+    {connection?.connected && connection.scopesGranted === false && <p className="class-chat-google-notice is-warning">Reconnect this Google account and approve the three Space-management permissions: <code>chat.spaces.readonly</code>, <code>chat.memberships</code>, and <code>chat.spaces.create</code>. Existing Spaces and membership records will be preserved.</p>}
 
     {connection?.connected && connection.scopesGranted && <div className="class-chat-google-space-row">
       <div className="class-chat-google-space-summary">
@@ -241,7 +278,7 @@ export default function GoogleChatControls({ subjectId, onSpaceChanged }: { subj
       </div>
       <div className="class-chat-google-space-actions">
         {space ? <>
-          <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => {
+          <button type="button" className="btn btn-outline-danger btn-sm" onClick={() => void unlinkSpace()} disabled={busy}>Unlink SAGA Space</button><button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => {
             setBusy(true); setError(""); setMessage("");
             void refreshSpaceStatus(true).catch(e => setError(e instanceof Error ? e.message : "Could not verify the linked Google Chat Space."))
               .finally(() => setBusy(false));
