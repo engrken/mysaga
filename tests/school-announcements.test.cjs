@@ -25,7 +25,10 @@ test("school announcement writes require a teacher and restrict edits to author 
   assert.match(create, /authorId: teacher\.id/);
   assert.match(create, /auditEvent\.create/);
   assert.match(manage, /where: \{ id: announcementId, schoolId: teacher\.schoolId \}/);
-  assert.match(manage, /user\.isSchoolAdmin \|\| user\.isTenantManager \|\| user\.id === authorId/);
+  assert.match(manage, /function canManage\(user: \{ id: string; isSchoolAdmin: boolean; isTenantManager: boolean \}, authorId: string\)/);
+  assert.match(manage, /return user\.isSchoolAdmin \|\| user\.isTenantManager \|\| user\.id === authorId/);
+  assert.equal((manage.match(/!canManage\(teacher, existing\.authorId\)/g) || []).length, 2);
+  assert.match(manage, /where: \{ id: announcementId, schoolId: teacher\.schoolId \}/);
   assert.match(manage, /schoolAnnouncement\.update/);
   assert.match(manage, /schoolAnnouncement\.delete/);
 });
