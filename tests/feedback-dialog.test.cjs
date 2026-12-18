@@ -42,7 +42,7 @@ test("primary SAGA workflows use the shared feedback dialog for errors or action
     "src/components/ChangeEmailForm.tsx",
     "src/components/AccountMenu.tsx",
     "src/components/ActualDemoEntry.tsx",
-    "src/components/GoogleChatClassInbox.tsx",
+    "src/components/PortalChatHub.tsx",
     "src/components/AcademicAssistant.tsx",
     "src/components/GoogleChatControls.tsx",
     "src/components/StudentR2Uploader.tsx",
