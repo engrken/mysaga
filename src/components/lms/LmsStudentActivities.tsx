@@ -223,11 +223,13 @@ export function LmsStudentActivities({
   const [dialog, setDialog] = useState<Feedback | null>(null);
   const activeQuizRegionRef = useRef<HTMLElement | null>(null);
   const activeLessonRegionRef = useRef<HTMLElement | null>(null);
+  const activeQuizAttemptId = activeQuiz?.attempt.id;
+  const activeLessonId = activeLesson?.lesson.id;
 
   useEffect(() => {
-    const target = activeLesson
+    const target = activeLessonId
       ? activeLessonRegionRef.current
-      : activeQuiz ? activeQuizRegionRef.current : null;
+      : activeQuizAttemptId ? activeQuizRegionRef.current : null;
     if (!target) return;
     const frame = window.requestAnimationFrame(() => {
       const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -235,7 +237,7 @@ export function LmsStudentActivities({
       target.focus({ preventScroll: true });
     });
     return () => window.cancelAnimationFrame(frame);
-  }, [activeLesson?.lesson.id, activeQuiz?.attempt.id]);
+  }, [activeLessonId, activeQuizAttemptId]);
 
   useEffect(() => {
     const controller = new AbortController();

@@ -379,12 +379,11 @@ test("opened student LMS readers scroll into view and receive focus accessibly",
   assert.match(source, /prefers-reduced-motion: reduce/);
 });
 
-test("DOCX retry clears an earlier preview error before requesting the document again", () => {
+test("DOCX retry clears a prior preview error on explicit close or reopen without effect-state updates", () => {
   const source = read("src/components/lms/DocumentAttachmentViewer.tsx");
+  assert.match(source, /onClick=\{\(\) => \{ setDocxError\(""); setExpanded\(value => !value\); \}\}/);
   const start = source.indexOf("useEffect(() =>");
   const end = source.indexOf("  const downloadHref", start);
   assert.ok(start >= 0 && end > start);
-  const effect = source.slice(start, end);
-  assert.ok(effect.indexOf('setDocxError("")') >= 0);
-  assert.ok(effect.indexOf('setDocxError("")') < effect.indexOf("fetch(internalPreviewUrl"));
+  assert.doesNotMatch(source.slice(start, end), /setDocxError/);
 });

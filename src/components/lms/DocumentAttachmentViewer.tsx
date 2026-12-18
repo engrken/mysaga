@@ -56,7 +56,6 @@ export function DocumentAttachmentViewer({ file, compact = false }: {
 
   useEffect(() => {
     if (!expanded || !isDocx || !internalPreviewUrl) return;
-    setDocxError("");
     const controller = new AbortController();
     void fetch(internalPreviewUrl, {
       credentials: "same-origin",
@@ -88,7 +87,7 @@ export function DocumentAttachmentViewer({ file, compact = false }: {
         </div>
         <div className="d-flex flex-wrap gap-2">
           {canPreview && <button type="button" className="btn btn-sm btn-outline-primary"
-            aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>
+            aria-expanded={expanded} onClick={() => { setDocxError(""); setExpanded(value => !value); }}>
             {expanded ? "Close preview" : "Preview"}
           </button>}
           {downloadHref
