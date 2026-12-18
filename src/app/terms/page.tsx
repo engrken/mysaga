@@ -13,7 +13,7 @@ export default async function TermsOfServicePage({ searchParams }: { searchParam
           <p className="legal-eyebrow">SAGA PORTAL <span aria-hidden="true">·</span> SERVICE TERMS</p>
           <h1 className="legal-title">Terms of Service</h1>
           <p className="privacy-updated legal-meta">
-            Effective December 17, 2026 · Version 2026-12-18.1{school ? ` · ${school.name} workspace` : ""}
+            Effective December 19, 2026 · Version 2026-12-19.1{school ? ` · ${school.name} workspace` : ""}
           </p>
         </header>
 
@@ -105,9 +105,10 @@ export default async function TermsOfServicePage({ searchParams }: { searchParam
           and deletion. Students can view published, currently available announcements
           for their enrolled classes; the service may record a student’s read status.
           These notices are created and maintained in SAGA's dedicated Announcements
-          area. Google Chat is a separate conversation tool for ordinary class messages;
-          the integration does not provide another SAGA announcement composer or send
-          SAGA class notices to a linked Space.
+          area, separate from Portal Chat. Portal Chat is SAGA's internal class
+          conversation feature. Google Chat is an optional external Space-management
+          and launch integration; SAGA does not send or read conversation messages
+          through the Google Chat API.
         </p>
         <p>
           Depending on school and service configuration, teachers may publish lessons,
