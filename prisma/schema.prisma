@@ -1057,7 +1057,7 @@ model GoogleDriveFilePermission {
   ownerUserId     String
   ownerGoogleSubject String
   recipientUserId String
-  subjectId       String
+  subjectId       String?
   activityId      String?
   lmsActivityId   String?
   submissionId    String?
@@ -1073,7 +1073,7 @@ model GoogleDriveFilePermission {
   school          School                       @relation(fields: [schoolId], references: [id], onDelete: Cascade)
   owner           User                         @relation("GoogleDrivePermissionOwner", fields: [ownerUserId], references: [id], onDelete: Cascade)
   recipient       User                         @relation("GoogleDrivePermissionRecipient", fields: [recipientUserId], references: [id], onDelete: Cascade)
-  subject         Subject                      @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  subject         Subject?                     @relation(fields: [subjectId], references: [id], onDelete: SetNull)
   activity        ClassActivity?               @relation(fields: [activityId], references: [id], onDelete: SetNull)
   lmsActivity     LmsActivity?                  @relation(fields: [lmsActivityId], references: [id], onDelete: SetNull)
   submission      ActivitySubmission?          @relation(fields: [submissionId], references: [id], onDelete: SetNull)

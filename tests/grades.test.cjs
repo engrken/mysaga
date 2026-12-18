@@ -941,3 +941,65 @@ test("roster deletion serializes Google Chat removal with the Draft check and de
   assert.match(handler.slice(transactionEnd), /if \(!deleted\.ok\)[\s\S]*?const cleanup = await reconcileGoogleDrivePermissionEntitlements/);
   assert.match(handler, /The class was submitted before this roster change could finish/);
 });
+
+test("draft class deletion does not reconcile Drive until the locked database delete commits and restores removed Chat members on failure", () => {
+  const route = fs.readFileSync(
+    path.join(__dirname, "../src/app/api/teacher/subjects/[subjectId]/route.ts"),
+    "utf8"
+  );
+  const start = route.indexOf('if ("deleteSubject" in input)');
+  const end = route.indexOf('if ("submitGrades" in input)', start);
+  assert.ok(start >= 0 && end > start);
+  const handler = route.slice(start, end);
+
+  const chatRemoval = handler.indexOf("removeGoogleChatSubjectMembers(subjectId, teacher.schoolId)");
+  const transactionStart = handler.indexOf("deleted = await prisma.$transaction");
+  const lock = handler.indexOf("lockDraftSubject(tx, subjectId, teacher.id, teacher.schoolId)", transactionStart);
+  const ledgerRead = handler.indexOf("tx.googleDriveFilePermission.findMany", transactionStart);
+  const subjectDelete = handler.indexOf("tx.subject.deleteMany", transactionStart);
+  const transactionReturn = handler.indexOf("return { permissionRecordIds:", subjectDelete);
+  const transactionEnd = handler.indexOf("});", transactionReturn);
+  const driveCleanup = handler.indexOf("reconcileGoogleDrivePermissionEntitlements", transactionEnd);
+
+  assert.ok(chatRemoval > 0 && chatRemoval < transactionStart);
+  assert.ok(transactionStart > chatRemoval);
+  assert.ok(lock > transactionStart);
+  assert.ok(ledgerRead > lock && ledgerRead < subjectDelete);
+  assert.ok(subjectDelete > ledgerRead && transactionReturn > subjectDelete);
+  assert.ok(transactionEnd > transactionReturn);
+  assert.ok(driveCleanup > transactionEnd, "Drive cleanup must run only after the class delete commits");
+  assert.match(handler, /permissionRecordIds: permissionRecords\.map\(record => record\.id\)/);
+  assert.match(handler, /permissionRecordIds\s*\n\s*\}/);
+  assert.match(handler, /permissionBatchSize = 100/);
+  assert.match(handler, /restoreRemovedGoogleChatMemberships/);
+  assert.match(handler, /syncGoogleChatEnrollment\(enrollmentId, teacher\.schoolId\)/);
+  assert.match(handler, /restoreRemovedGoogleChatMemberships\(chatCleanup\.removedEnrollmentIds\)/);
+  assert.match(handler, /if \(!chatCleanup\.ok\) \{[\s\S]*?restoreRemovedGoogleChatMemberships\(chatCleanup\.removedEnrollmentIds\)/);
+  assert.match(handler, /catch \(cause\) \{[\s\S]*?restoreRemovedGoogleChatMemberships\(chatCleanup\.removedEnrollmentIds\)[\s\S]*?throw cause;/);
+  assert.match(handler, /if \(!deleted\) \{[\s\S]*?restoreRemovedGoogleChatMemberships\(chatCleanup\.removedEnrollmentIds\)/);
+});
+
+
+test("whole-class Google Drive cleanup keeps ledger rows after the Subject is deleted", () => {
+  const schema = fs.readFileSync(path.join(__dirname, "../prisma/schema.prisma"), "utf8");
+  const migration = fs.readFileSync(
+    path.join(__dirname, "../prisma/migrations/20261218140000_preserve_drive_permission_ledger_on_class_delete/migration.sql"),
+    "utf8"
+  );
+  const lifecycle = fs.readFileSync(path.join(__dirname, "../src/lib/google-drive-permission-lifecycle.ts"), "utf8");
+
+  const modelStart = schema.indexOf("model GoogleDriveFilePermission");
+  const modelEnd = schema.indexOf("\nmodel ", modelStart + 8);
+  const model = schema.slice(modelStart, modelEnd);
+  assert.match(model, /subjectId\s+String\?/);
+  assert.match(model, /subject\s+Subject\?\s+@relation\(fields: \[subjectId\], references: \[id\], onDelete: SetNull\)/);
+  assert.match(migration, /DROP CONSTRAINT "GoogleDriveFilePermission_subjectId_fkey"/);
+  assert.match(migration, /ALTER COLUMN "subjectId" DROP NOT NULL/);
+  assert.match(migration, /FOREIGN KEY \("subjectId"\) REFERENCES "Subject"\("id"\)[\s\S]*?ON DELETE SET NULL ON UPDATE CASCADE/);
+  assert.match(lifecycle, /permissionRecordIds\?: string\[\]/);
+  assert.match(lifecycle, /at most 100 exact ledger IDs per batch/);
+  assert.match(lifecycle, /input\.permissionRecordIds \? \["PENDING", "ACTIVE", "FAILED"\] : \["ACTIVE", "FAILED"\]/);
+  assert.match(lifecycle, /id: \{ in: \[\.\.\.new Set\(exactRecordIds\)\] \}/);
+  assert.match(lifecycle, /status: \{ in: \["PENDING", "ACTIVE", "FAILED"\] \}/);
+});
+

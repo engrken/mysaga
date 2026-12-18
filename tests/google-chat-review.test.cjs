@@ -209,3 +209,19 @@ test("replacing an inaccessible Google Chat Space requires confirmation and unli
   assert.ok(controls.includes("does NOT delete the old Google Chat Space"));
   assert.ok(controls.includes("Replace inaccessible Space"));
 });
+
+
+test("Google Chat class cleanup reports only memberships actually deleted for safe compensation", () => {
+  const library = read("src/lib/google-chat.ts");
+  const remove = library.slice(
+    library.indexOf("export async function removeGoogleChatEnrollment"),
+    library.indexOf("export async function removeGoogleChatSubjectMembers")
+  );
+  const subject = library.slice(library.indexOf("export async function removeGoogleChatSubjectMembers"));
+  assert.match(remove, /let removedByProvider = false;[\s\S]*?await googleChatRequest<unknown>\(token, membershipName, \{ method: "DELETE" \}\);[\s\S]*?removedByProvider = true/);
+  assert.match(remove, /catch \(error\)[\s\S]*?return \{ ok: false as const, removed: removedByProvider, error: message \}/);
+  assert.match(remove, /status === 404 \|\| status === 410[\s\S]*?removed: false/);
+  assert.match(subject, /const removedEnrollmentIds: string\[\] = \[\]/);
+  assert.match(subject, /if \(result\.removed\) removedEnrollmentIds\.push\(record\.enrollmentId\)/);
+  assert.match(subject, /if \(!result\.ok\) return \{ ok: false as const, error: result\.error, removedEnrollmentIds \}/);
+});

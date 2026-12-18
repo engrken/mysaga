@@ -122,3 +122,23 @@ test("scheduled class-material Drive permissions wait until availableAt", () => 
   assert.match(publishGrant, /status: "OPEN",[\s\S]*?AND: \[[\s\S]*?availableAt: null[\s\S]*?availableAt: \{ lte: accessNow \}/);
   assert.match(studentSync, /availableAt: \{ lte: now \}/);
 });
+
+test("whole-class deletion retains the Drive permission ledger until exact-record reconciliation", () => {
+  const schema = read("../prisma/schema.prisma");
+  const migration = read("../prisma/migrations/20261218140000_preserve_drive_permission_ledger_on_class_delete/migration.sql");
+  const lifecycle = read("../src/lib/google-drive-permission-lifecycle.ts");
+  const subjectStart = schema.indexOf("model GoogleDriveFilePermission");
+  const subjectEnd = schema.indexOf("\nmodel ", subjectStart + 8);
+  const model = schema.slice(subjectStart, subjectEnd);
+
+  assert.match(model, /subjectId\s+String\?/);
+  assert.match(model, /subject\s+Subject\?\s+@relation\(fields: \[subjectId\], references: \[id\], onDelete: SetNull\)/);
+  assert.match(migration, /DROP CONSTRAINT "GoogleDriveFilePermission_subjectId_fkey"/);
+  assert.match(migration, /ALTER COLUMN "subjectId" DROP NOT NULL/);
+  assert.match(migration, /ON DELETE SET NULL ON UPDATE CASCADE/);
+  assert.match(lifecycle, /permissionRecordIds\?: string\[\]/);
+  assert.match(lifecycle, /at most 100 exact ledger IDs per batch/);
+  assert.match(lifecycle, /input\.permissionRecordIds \? \["PENDING", "ACTIVE", "FAILED"\] : \["ACTIVE", "FAILED"\]/);
+  assert.match(lifecycle, /status: \{ in: \["PENDING", "ACTIVE", "FAILED"\] \}/);
+});
+

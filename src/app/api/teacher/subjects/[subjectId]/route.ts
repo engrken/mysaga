@@ -322,18 +322,95 @@ export async function PATCH(request: Request, context: Context) {
   if ("deleteSubject" in input) {
     if (input.deleteSubject !== true) return NextResponse.json({ error: "Confirm class deletion." }, { status: 400 });
     if (subject.gradeStatus !== "DRAFT") return NextResponse.json({ error: "Recall submitted grades before deleting this class." }, { status: 409 });
-    const driveCleanup = await reconcileGoogleDrivePermissionEntitlements({ schoolId: teacher.schoolId, subjectId });
-    if (driveCleanup.pending) return NextResponse.json({ error: "Reconnect the original Google Drive account(s) before deleting this class so SAGA can safely reconcile all tracked file permissions.", driveAccessCleanupPending: driveCleanup.pending }, { status: 502 });
+
+    // Chat membership removal is an external side effect. If any later step
+    // cannot commit the class deletion, restore only memberships we removed.
+    const restoreRemovedGoogleChatMemberships = async (enrollmentIds: string[]) => {
+      let pending = false;
+      for (const enrollmentId of enrollmentIds) {
+        try {
+          const restored = await syncGoogleChatEnrollment(enrollmentId, teacher.schoolId);
+          if (!restored.synced && restored.reason !== "not-configured") pending = true;
+        } catch {
+          pending = true;
+        }
+      }
+      return pending;
+    };
+
     const chatCleanup = await removeGoogleChatSubjectMembers(subjectId, teacher.schoolId);
-    if (!chatCleanup.ok) return NextResponse.json({ error: "Could not remove all students from the linked Google Chat Space. Reconnect Google Chat and retry." }, { status: 502 });
-    const deleted = await prisma.$transaction(async tx => {
-      if (!await lockDraftSubject(tx, subjectId, teacher.id, teacher.schoolId)) return false;
-      await tx.auditEvent.create({ data: { actorId: teacher.id, action: `deleted draft class ${subject.classId || subject.code}`, entity: "subject", entityId: subjectId } });
-      const result = await tx.subject.deleteMany({ where: { id: subjectId, teacherId: teacher.id, schoolId: teacher.schoolId } });
-      return result.count > 0;
-    });
-    if (!deleted) return NextResponse.json({ error: "The class was submitted before it could be deleted. Refresh the record; recall it to Draft before deleting." }, { status: 409 });
-    return NextResponse.json({ ok: true, deleted: true });
+    if (!chatCleanup.ok) {
+      const chatAccessRestorePending = await restoreRemovedGoogleChatMemberships(chatCleanup.removedEnrollmentIds);
+      return NextResponse.json({
+        error: "Could not remove all students from the linked Google Chat Space. Reconnect Google Chat and retry.",
+        chatAccessRestorePending
+      }, { status: 502 });
+    }
+
+    let deleted: { permissionRecordIds: string[] } | null;
+    try {
+      deleted = await prisma.$transaction(async tx => {
+        if (!await lockDraftSubject(tx, subjectId, teacher.id, teacher.schoolId)) return null;
+
+        // Preserve ledger rows across Subject deletion. Provider revocation
+        // happens only after this transaction commits successfully.
+        const permissionRecords = await tx.googleDriveFilePermission.findMany({
+          where: {
+            schoolId: teacher.schoolId,
+            subjectId,
+            status: { in: ["PENDING", "ACTIVE", "FAILED"] }
+          },
+          select: { id: true }
+        });
+        const result = await tx.subject.deleteMany({
+          where: { id: subjectId, teacherId: teacher.id, schoolId: teacher.schoolId }
+        });
+        if (!result.count) return null;
+
+        await tx.auditEvent.create({
+          data: {
+            actorId: teacher.id,
+            action: `deleted draft class ${subject.classId || subject.code}`,
+            entity: "subject",
+            entityId: subjectId
+          }
+        });
+        return { permissionRecordIds: permissionRecords.map(record => record.id) };
+      });
+    } catch (cause) {
+      const chatAccessRestorePending = await restoreRemovedGoogleChatMemberships(chatCleanup.removedEnrollmentIds);
+      if (chatAccessRestorePending) {
+        console.error("Google Chat membership restoration after class deletion failure remains pending.");
+      }
+      throw cause;
+    }
+
+    if (!deleted) {
+      const chatAccessRestorePending = await restoreRemovedGoogleChatMemberships(chatCleanup.removedEnrollmentIds);
+      return NextResponse.json({
+        error: "The class status changed before deletion could commit. Refresh the record; recall it to Draft before deleting.",
+        chatAccessRestorePending
+      }, { status: 409 });
+    }
+
+    // The class is now deleted. Reconcile exact ledger IDs in bounded batches;
+    // failures remain in the ledger for the original Drive owner to retry.
+    let driveAccessCleanupPending = false;
+    const permissionBatchSize = 100;
+    for (let offset = 0; offset < deleted.permissionRecordIds.length; offset += permissionBatchSize) {
+      const permissionRecordIds = deleted.permissionRecordIds.slice(offset, offset + permissionBatchSize);
+      try {
+        const cleanup = await reconcileGoogleDrivePermissionEntitlements({
+          schoolId: teacher.schoolId,
+          permissionRecordIds
+        });
+        if (cleanup.pending > 0) driveAccessCleanupPending = true;
+      } catch (cause) {
+        driveAccessCleanupPending = true;
+        console.error("Deleted class Google Drive permission cleanup deferred:", cause);
+      }
+    }
+    return NextResponse.json({ ok: true, deleted: true, driveAccessCleanupPending });
   }
   if ("submitGrades" in input) {
     if (subject.gradeStatus !== "DRAFT") return NextResponse.json({ error: "Only a Draft class record can be submitted. Recall the record to Draft before making further changes." }, { status: 409 });
