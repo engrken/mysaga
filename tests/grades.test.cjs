@@ -969,7 +969,7 @@ test("draft class deletion does not reconcile Drive until the locked database de
   assert.ok(transactionEnd > transactionReturn);
   assert.ok(driveCleanup > transactionEnd, "Drive cleanup must run only after the class delete commits");
   assert.match(handler, /permissionRecordIds: permissionRecords\.map\(record => record\.id\)/);
-  assert.match(handler, /permissionRecordIds,\s*\}/);
+  assert.match(handler, /permissionRecordIds\s*\n\s*\}/);
   assert.match(handler, /permissionBatchSize = 100/);
   assert.match(handler, /restoreRemovedGoogleChatMemberships/);
   assert.match(handler, /removedEnrollmentIds: string\[\]/);
