@@ -325,30 +325,22 @@ export async function PATCH(request: Request, context: Context) {
 
     // Chat membership removal is an external side effect. If any later step
     // cannot commit the class deletion, restore only memberships we removed.
-    const restoreRemovedGoogleChatMemberships = async () => {
+    const restoreRemovedGoogleChatMemberships = async (enrollmentIds: string[]) => {
       let pending = false;
-      try {
-        const removed = await prisma.googleChatMembershipSync.findMany({
-          where: { schoolId: teacher.schoolId, subjectId, status: "REMOVED" },
-          select: { enrollmentId: true }
-        });
-        for (const membership of removed) {
-          try {
-            const restored = await syncGoogleChatEnrollment(membership.enrollmentId, teacher.schoolId);
-            if (!restored.synced && restored.reason !== "not-configured") pending = true;
-          } catch {
-            pending = true;
-          }
+      for (const enrollmentId of enrollmentIds) {
+        try {
+          const restored = await syncGoogleChatEnrollment(enrollmentId, teacher.schoolId);
+          if (!restored.synced && restored.reason !== "not-configured") pending = true;
+        } catch {
+          pending = true;
         }
-      } catch {
-        pending = true;
       }
       return pending;
     };
 
     const chatCleanup = await removeGoogleChatSubjectMembers(subjectId, teacher.schoolId);
     if (!chatCleanup.ok) {
-      const chatAccessRestorePending = await restoreRemovedGoogleChatMemberships();
+      const chatAccessRestorePending = await restoreRemovedGoogleChatMemberships(chatCleanup.removedEnrollmentIds);
       return NextResponse.json({
         error: "Could not remove all students from the linked Google Chat Space. Reconnect Google Chat and retry.",
         chatAccessRestorePending
@@ -386,7 +378,7 @@ export async function PATCH(request: Request, context: Context) {
         return { permissionRecordIds: permissionRecords.map(record => record.id) };
       });
     } catch (cause) {
-      const chatAccessRestorePending = await restoreRemovedGoogleChatMemberships();
+      const chatAccessRestorePending = await restoreRemovedGoogleChatMemberships(chatCleanup.removedEnrollmentIds);
       if (chatAccessRestorePending) {
         console.error("Google Chat membership restoration after class deletion failure remains pending.");
       }
@@ -394,7 +386,7 @@ export async function PATCH(request: Request, context: Context) {
     }
 
     if (!deleted) {
-      const chatAccessRestorePending = await restoreRemovedGoogleChatMemberships();
+      const chatAccessRestorePending = await restoreRemovedGoogleChatMemberships(chatCleanup.removedEnrollmentIds);
       return NextResponse.json({
         error: "The class status changed before deletion could commit. Refresh the record; recall it to Draft before deleting.",
         chatAccessRestorePending

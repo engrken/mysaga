@@ -972,11 +972,12 @@ test("draft class deletion does not reconcile Drive until the locked database de
   assert.match(handler, /permissionRecordIds,\s*\}/);
   assert.match(handler, /permissionBatchSize = 100/);
   assert.match(handler, /restoreRemovedGoogleChatMemberships/);
-  assert.match(handler, /status: "REMOVED"/);
-  assert.match(handler, /syncGoogleChatEnrollment\(membership\.enrollmentId, teacher\.schoolId\)/);
-  assert.match(handler, /if \(!chatCleanup\.ok\) \{[\s\S]*?restoreRemovedGoogleChatMemberships\(\)/);
-  assert.match(handler, /catch \(cause\) \{[\s\S]*?restoreRemovedGoogleChatMemberships\(\)[\s\S]*?throw cause;/);
-  assert.match(handler, /if \(!deleted\) \{[\s\S]*?restoreRemovedGoogleChatMemberships\(\)/);
+  assert.match(handler, /removedEnrollmentIds: string\[\]/);
+  assert.match(handler, /syncGoogleChatEnrollment\(enrollmentId, teacher\.schoolId\)/);
+  assert.match(handler, /restoreRemovedGoogleChatMemberships\(chatCleanup\.removedEnrollmentIds\)/);
+  assert.match(handler, /if \(!chatCleanup\.ok\) \{[\s\S]*?restoreRemovedGoogleChatMemberships\(chatCleanup\.removedEnrollmentIds\)/);
+  assert.match(handler, /catch \(cause\) \{[\s\S]*?restoreRemovedGoogleChatMemberships\(chatCleanup\.removedEnrollmentIds\)[\s\S]*?throw cause;/);
+  assert.match(handler, /if \(!deleted\) \{[\s\S]*?restoreRemovedGoogleChatMemberships\(chatCleanup\.removedEnrollmentIds\)/);
 });
 
 

@@ -364,17 +364,17 @@ export async function removeGoogleChatEnrollment(enrollmentId: string, schoolId:
       subject: { select: { teacherId: true, googleChatSpace: { select: { spaceName: true } } } }
     }
   });
-  if (!sync) return { ok: true };
+  if (!sync) return { ok: true as const, removed: false };
   if (!sync.subject.googleChatSpace) {
     await prisma.googleChatMembershipSync.update({ where: { id: sync.id }, data: { status: "REMOVED" } });
-    return { ok: true };
+    return { ok: true as const, removed: false };
   }
   const connection = await prisma.googleChatConnection.findUnique({
     where: { schoolId_teacherId: { schoolId, teacherId: sync.subject.teacherId } }
   });
-  if (!connection) return { ok: false, error: "Reconnect the teacher's Google account before removing this member." };
+  if (!connection) return { ok: false as const, removed: false, error: "Reconnect the teacher's Google account before removing this member." };
   if (!hasGoogleChatScopes(connection.scopes, [GOOGLE_CHAT_SCOPE.memberships])) {
-    return { ok: false, error: "Reconnect Google Chat and approve chat.memberships before removing this member." };
+    return { ok: false as const, removed: false, error: "Reconnect Google Chat and approve chat.memberships before removing this member." };
   }
   try {
     const token = await googleChatAccessToken(connection);
@@ -389,28 +389,32 @@ export async function removeGoogleChatEnrollment(enrollmentId: string, schoolId:
         const status = error && typeof error === "object" && "status" in error ? Number(error.status) : 0;
         if (status === 404 || status === 410) {
           await prisma.googleChatMembershipSync.update({ where: { id: sync.id }, data: { status: "REMOVED", lastError: null } });
-          return { ok: true };
+          return { ok: true as const, removed: false };
         }
         throw error;
       }
     }
-    if (membershipName) await googleChatRequest<unknown>(token, membershipName, { method: "DELETE" });
+    let removed = false;
+    if (membershipName) {
+      await googleChatRequest<unknown>(token, membershipName, { method: "DELETE" });
+      removed = true;
+    }
     await prisma.googleChatMembershipSync.update({
       where: { id: sync.id },
       data: { status: "REMOVED", lastError: null, lastAttemptAt: new Date() }
     });
-    return { ok: true };
+    return { ok: true as const, removed };
   } catch (error) {
     const status = error && typeof error === "object" && "status" in error ? Number(error.status) : 0;
     if (status === 404 || status === 410) {
       await prisma.googleChatMembershipSync.update({ where: { id: sync.id }, data: { status: "REMOVED", lastError: null } });
-      return { ok: true };
+      return { ok: true as const, removed: false };
     }
     const message = error instanceof Error ? error.message.slice(0, 500) : "Google Chat member removal failed.";
     await prisma.googleChatMembershipSync.update({
       where: { id: sync.id }, data: { status: "FAILED", attempts: { increment: 1 }, lastAttemptAt: new Date(), lastError: message }
     });
-    return { ok: false, error: message };
+    return { ok: false as const, removed: false, error: message };
   }
 }
 
@@ -419,9 +423,11 @@ export async function removeGoogleChatSubjectMembers(subjectId: string, schoolId
     where: { subjectId, schoolId, status: { not: "REMOVED" } },
     select: { enrollmentId: true }
   });
+  const removedEnrollmentIds: string[] = [];
   for (const record of records) {
     const result = await removeGoogleChatEnrollment(record.enrollmentId, schoolId);
-    if (!result.ok) return result;
+    if (result.removed) removedEnrollmentIds.push(record.enrollmentId);
+    if (!result.ok) return { ok: false as const, error: result.error, removedEnrollmentIds };
   }
-  return { ok: true };
+  return { ok: true as const, removedEnrollmentIds };
 }
