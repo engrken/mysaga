@@ -71,13 +71,13 @@ export default function PortalChatHub({ role, academicYear, term, periodReady, i
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const periodKey = `${academicYear}:${term}`;
   const periodKeyRef = useRef(periodKey);
+  const activeSubjectIdRef = useRef("");
   const activeClass = classes.find(item => item.subjectId === activeSubjectId) ?? null;
   const visibleClasses = useMemo(() => classes.filter(item =>
     [item.classId, item.code, item.title, item.teacherName].filter(Boolean).join(" ").toLowerCase().includes(search.trim().toLowerCase())
   ), [classes, search]);
 
-  const loadClasses = useCallback(async (signal?: AbortSignal, showLoading = false) => {
-    if (showLoading) setLoadingClasses(true);
+  const loadClasses = useCallback(async (signal?: AbortSignal) => {
     const query = new URLSearchParams({ academicYear, term });
     const response = await fetch("/api/portal-chat?" + query.toString(), { cache: "no-store", signal });
     const data = await response.json();
@@ -93,9 +93,17 @@ export default function PortalChatHub({ role, academicYear, term, periodReady, i
       setNextCursor(null);
     }
     const values = Array.isArray(data.classes) ? data.classes as ClassItem[] : [];
+    const currentSubjectId = activeSubjectIdRef.current;
+    const nextSubjectId = values.some(item => item.subjectId === currentSubjectId)
+      ? currentSubjectId
+      : values[0]?.subjectId ?? "";
+    if (changedPeriod || nextSubjectId !== currentSubjectId) {
+      setLoadingMessages(Boolean(nextSubjectId));
+    }
+    activeSubjectIdRef.current = nextSubjectId;
     setClasses(values);
-    setActiveSubjectId(current => values.some(item => item.subjectId === current) ? current : values[0]?.subjectId ?? "");
-  }, [academicYear, term]);
+    setActiveSubjectId(nextSubjectId);
+  }, [academicYear, term, periodKey]);
 
   const loadMessages = useCallback(async (subjectId: string, signal?: AbortSignal) => {
     setLoadingMessages(true);
@@ -122,19 +130,29 @@ export default function PortalChatHub({ role, academicYear, term, periodReady, i
   useEffect(() => {
     if (!periodReady || isDemo) return;
     const controller = new AbortController();
-    void loadClasses(controller.signal).catch(reason => {
-      if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : "Could not load Portal Chat.");
-    }).finally(() => {
-      if (!controller.signal.aborted) setLoadingClasses(false);
-    });
-    return () => controller.abort();
+    const initialLoad = window.setTimeout(() => {
+      void loadClasses(controller.signal).catch(reason => {
+        if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : "Could not load Portal Chat.");
+      }).finally(() => {
+        if (!controller.signal.aborted) setLoadingClasses(false);
+      });
+    }, 0);
+    return () => {
+      window.clearTimeout(initialLoad);
+      controller.abort();
+    };
   }, [periodReady, isDemo, loadClasses]);
 
   useEffect(() => {
     if (!activeSubjectId || isDemo) return;
     const controller = new AbortController();
-    void loadMessages(activeSubjectId, controller.signal);
-    return () => controller.abort();
+    const messageLoad = window.setTimeout(() => {
+      void loadMessages(activeSubjectId, controller.signal);
+    }, 0);
+    return () => {
+      window.clearTimeout(messageLoad);
+      controller.abort();
+    };
   }, [activeSubjectId, academicYear, term, loadMessages, isDemo]);
 
   async function loadOlder() {
@@ -218,7 +236,7 @@ export default function PortalChatHub({ role, academicYear, term, periodReady, i
       {loadingClasses && <div className="class-chat-list-empty" role="status">Loading conversations…</div>}
       {!loadingClasses && classes.length === 0 && <div className="class-chat-list-empty">No enrolled or assigned classes for {academicYear} · {term}.</div>}
       <nav className="class-chat-space-list" aria-label="Class conversation list">
-        {visibleClasses.map(item => <button type="button" key={item.subjectId} className={"class-chat-space" + (item.subjectId === activeSubjectId ? " active" : "")} onClick={() => { setActiveSubjectId(item.subjectId); setMobileThreadOpen(true); setNotice(""); }} aria-current={item.subjectId === activeSubjectId ? "page" : undefined}>
+        {visibleClasses.map(item => <button type="button" key={item.subjectId} className={"class-chat-space" + (item.subjectId === activeSubjectId ? " active" : "")} onClick={() => { activeSubjectIdRef.current = item.subjectId; setActiveSubjectId(item.subjectId); setLoadingMessages(true); setMobileThreadOpen(true); setNotice(""); }} aria-current={item.subjectId === activeSubjectId ? "page" : undefined}>
           <div className="class-chat-space-main"><span className="class-chat-space-code">{item.classId ? item.classId + " · " : ""}{item.code}</span><span className="class-chat-space-time">{item.lastMessage ? timeLabel(item.lastMessage.createdAt) : ""}</span></div>
           <strong>{item.title}</strong>
           <div className="class-chat-space-foot"><span>{item.lastMessage ? (item.lastMessage.authorId === currentUserId ? "You: " : "") + item.lastMessage.text : role === "STUDENT" ? "Message your teacher" : "Start a class conversation"}</span>{item.hasUnread && <span className="class-chat-unread" aria-label="Unread message">New</span>}</div>
