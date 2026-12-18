@@ -3,30 +3,30 @@
 **Implementation branch:** `fix/scorebook-export-flush-20261218`  
 **Pull request:** [#330 — Flush pending score and attendance saves before exports](https://github.com/engrken/mysaga/pull/330) (OPEN, DRAFT; not merged).  
 **Base:** `main` commit `4411615028e5728a3c6b2172d56b9dd384a72075`.  
-**Implementation commit before release metadata:** `579fb82965eadcfa7ac66fceb76ee9faf3234bcf`.  
+**Final validated PR head:** `2729e95ed4cac7d089f6f39018b4f189c7aa412b` (includes latest-class snapshot protection, PDF loaded-class guard, export-filename regression update, and release metadata).  
 **Release candidate metadata:** `0.60.0-beta.3`; the Production release remains `0.60.0-beta.2` until separately approved and deployed.
 
 ### Implemented changes
 
-- `src/components/Portal.tsx`: converted the attendance batch flush into a promise-backed, awaitable queue with in-flight sharing, batching, requeue on failure and retained retry/status messages; added a drain helper. Updated the workbook drain to clear its timer ref after cancellation. Added a shared save gate that flushes workbook scores, then attendance, and rechecks that both queues and timers remain empty before export readiness.
+- `src/components/Portal.tsx`: converted the attendance batch flush into a promise-backed, awaitable queue with in-flight sharing, batching, requeue on failure and retained retry/status messages; added a drain helper. Updated the workbook drain to clear its timer ref after cancellation. Added a shared save gate that flushes workbook scores, then attendance, and rechecks that both queues and timers remain empty before export readiness. Added a `detailRef` synchronized on layout commit so exports use the latest committed class snapshot after the save wait; cancel if the active class changed during the wait. Added an explicit loaded-class guard for PDF export.
 - The shared gate now protects Generic and ISO final-grade PDF/print, Generic and ISO final-grade Excel, Record Scores Excel, and populated score CSV. A failed save stops the export and reports a clear cancellation message. Blank score-template CSV and class-roster export remain independent.
 - `src/lib/scorebook-export-guard.ts`: added the pure sequential flush/recheck helper.
-- `tests/fcu-grade-format.test.cjs`: added tests for awaited sequential queue flushing, a second drain when a new edit arrives during a flush, fail-closed behavior on either queue, and guards across each data-bearing export entry point.
+- `tests/fcu-grade-format.test.cjs`: added tests for awaited sequential queue flushing, a second drain when a new edit arrives during a flush, fail-closed behavior on either queue, guards across each data-bearing export entry point, latest-snapshot use and loaded-class checks. `tests/export-filename.test.cjs`: updated its ISO export filename assertion to use the validated `exportDetail` snapshot.
 - `.github/workflows/learning-workspace-regression.yml`: extended lint to include the new save-gate helper.
 - `ROADMAP.md`: changed the export race from a prospective source-audit item to implemented/CI-verified work, while retaining pre-release teacher acceptance as a gate.
 - Release metadata: bumped `package.json`, root `package-lock.json` version fields, and `src/data/releases.json` to `0.60.0-beta.3`; updated `tests/footer-version.test.cjs` to assert the new release. `deploymentBuildId` stays null until a real Vercel Production deployment provides the build SHA.
 
-### Verification evidence (latest implementation source commit `579fb82965eadcfa7ac66fceb76ee9faf3234bcf`)
+### Verification evidence (final validated PR head `2729e95ed4cac7d089f6f39018b4f189c7aa412b`)
 
-All five GitHub Actions workflows on PR #330 completed successfully:
+All five GitHub Actions workflows on the final PR head completed successfully:
 
-- [Learning workspace regression](https://github.com/engrken/mysaga/actions/runs/50247036946) — passed Prisma validation, `npm run test:activities`, `npm run test` (includes scorebook/export regressions), release-manifest tests, `npm run type-check`, `npm run lint` plus explicit lint of the new helper, and `npx next build`.
-- [Google Chat integration validation](https://github.com/engrken/mysaga/actions/runs/50247037017) — passed its ISO generator tests, Prisma validation, isolated schema checks, Google Chat/Drive scope tests, TypeScript, and `npm run build` (full application build/test chain).
-- [SAGA class messenger validation](https://github.com/engrken/mysaga/actions/runs/50247036976) — passed class/messenger, demo and Google Chat regression checks, TypeScript and lint.
-- [Dependency security](https://github.com/engrken/mysaga/actions/runs/50247036979) — passed.
-- [Secret scan](https://github.com/engrken/mysaga/actions/runs/50247036982) — passed.
+- [Learning workspace regression](https://github.com/engrken/mysaga/actions/runs/50248616823) — passed Prisma validation, `npm run test:activities`, `npm run test` (including scorebook and export-filename regressions), release-manifest tests, `npm run type-check`, `npm run lint` plus explicit lint of the new helper, and `npx next build`.
+- [Google Chat integration validation](https://github.com/engrken/mysaga/actions/runs/50248616779) — passed its ISO generator tests, Prisma validation, isolated schema checks, Google Chat/Drive scope tests, TypeScript, and `npm run build` (full application build/test chain).
+- [SAGA class messenger validation](https://github.com/engrken/mysaga/actions/runs/50248616768) — passed class/messenger, demo and Google Chat regression checks, TypeScript and lint.
+- [Dependency security](https://github.com/engrken/mysaga/actions/runs/50248616829) — passed.
+- [Secret scan](https://github.com/engrken/mysaga/actions/runs/50248616820) — passed.
 
-The first two CI attempts caught test synchronization/fixture issues; these were corrected, and the latest source commit above passed the full workflow set. No local commands are claimed: this execution container could access the GitHub integration but could not resolve `github.com` for a local clone. GitHub Actions supplied the isolated CI execution instead.
+Actions identified and helped correct the test timing/fixture assertions, export filename expectation, and PDF loaded-class type guard during implementation. All checks are green on the exact final head above. No local commands are claimed: this execution container could access the GitHub integration but could not resolve `github.com` for a local clone. GitHub Actions supplied the isolated CI execution instead.
 
 ### Scope and infrastructure impact
 
