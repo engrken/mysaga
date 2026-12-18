@@ -1,3 +1,12 @@
+-- Fail closed rather than silently deleting encrypted student OAuth credentials.
+-- Complete the approved provider-token revocation and local-record cleanup first.
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM "GoogleChatStudentConnection" LIMIT 1) THEN
+    RAISE EXCEPTION 'GoogleChatStudentConnection still contains legacy student Google Chat OAuth records; revoke the grants and remove the records before applying this migration.';
+  END IF;
+END $$;
+
 CREATE TABLE "SchoolAnnouncement" (
   "id" TEXT NOT NULL,
   "schoolId" TEXT NOT NULL,
