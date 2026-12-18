@@ -241,7 +241,7 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
           authenticated SAGA routes; SAGA does not create public source-file links.
           The current interface does not provide per-message editing or deletion.
           Message and attachment records may be retained under participating-school
-          records policies and SAGA's applicable service data-lifecycle rules. No
+          records policies and SAGA&apos;s applicable service data-lifecycle rules. No
           fixed retention period is promised by this notice.
         </p>
         <p>
