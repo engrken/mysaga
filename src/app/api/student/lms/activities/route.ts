@@ -109,16 +109,21 @@ export async function GET(request: Request) {
     module.activities.map(activity => activity.assessmentId).filter((id): id is string => Boolean(id))
   ))];
   const enrollmentIds = [...bySubject.values()].map(row => row.id);
+  const visibleClassActivityStatuses: ("OPEN" | "CLOSED")[] = ["OPEN", "CLOSED"];
   const enrolledActivityScope = {
     assessmentId: { in: candidateAssessmentIds },
     subjectId: { in: subjectIds },
-    status: { in: ["OPEN", "CLOSED"] as const },
+    status: { in: visibleClassActivityStatuses },
     OR: [{ publishAt: null }, { publishAt: { lte: new Date() } }]
   };
 
-  const [assignmentSubmissions, legacyQuizAttempts] = candidateAssessmentIds.length
-    ? await Promise.all([
-      prisma.activitySubmission.findMany({
+  type SubmittedAssessmentRow = {
+    enrollmentId: string;
+    activity: { assessmentId: string | null; subjectId: string };
+  };
+  const noSubmittedAssessments: SubmittedAssessmentRow[] = [];
+  const [assignmentSubmissions, legacyQuizAttempts] = await Promise.all([
+      candidateAssessmentIds.length ? prisma.activitySubmission.findMany({
         where: {
           enrollmentId: { in: enrollmentIds },
           offline: false,
@@ -128,8 +133,8 @@ export async function GET(request: Request) {
           enrollmentId: true,
           activity: { select: { assessmentId: true, subjectId: true } }
         }
-      }),
-      prisma.quizAttempt.findMany({
+      }) : Promise.resolve(noSubmittedAssessments),
+      candidateAssessmentIds.length ? prisma.quizAttempt.findMany({
         where: {
           enrollmentId: { in: enrollmentIds },
           submittedAt: { not: null },
@@ -139,9 +144,8 @@ export async function GET(request: Request) {
           enrollmentId: true,
           activity: { select: { assessmentId: true, subjectId: true } }
         }
-      })
-    ])
-    : [[], []];
+      }) : Promise.resolve(noSubmittedAssessments)
+    ]);
 
   // Keep the exact class enrollment in the key; a submission from another
   // enrolled class must never suppress a task in this class.
