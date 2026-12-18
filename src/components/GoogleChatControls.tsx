@@ -125,7 +125,10 @@ export default function GoogleChatControls({ subjectId, onSpaceChanged }: { subj
       setSpace(result.data.space);
       setSpaceInaccessible(false);
       onSpaceChanged?.();
-      setMessage("Google Chat Space created and linked to this class. Sync class members to invite the current roster.");
+      const roster = result.data.rosterSync;
+      setMessage(roster
+        ? `Google Chat Space created. Invited or confirmed ${roster.synced} linked accounts; ${roster.failed} failed; ${roster.remaining} pending; ${roster.missingGoogleAccounts} students need to link Google; ${roster.missingVerifiedAccounts} roster entries have no verified SAGA student account.`
+        : "Google Chat Space created. Invitations could not be checked automatically; use Sync members to retry.");
     } catch (e) { setError(e instanceof Error ? e.message : "Could not create the class Space."); }
     finally { setBusy(false); }
   }
@@ -140,7 +143,10 @@ export default function GoogleChatControls({ subjectId, onSpaceChanged }: { subj
       if (!response.ok) throw new Error(data.error || "Could not link this Space.");
       setSpace(data.space);
       onSpaceChanged?.();
-      setMessage("Existing Google Chat Space linked to this class.");
+      const roster = data.rosterSync;
+      setMessage(roster
+        ? `Google Chat Space linked. Invited or confirmed ${roster.synced} linked accounts; ${roster.failed} failed; ${roster.remaining} pending; ${roster.missingGoogleAccounts} students need to link Google; ${roster.missingVerifiedAccounts} roster entries have no verified SAGA student account.`
+        : "Google Chat Space linked. Invitations could not be checked automatically; use Sync members to retry.");
     } catch (e) { setError(e instanceof Error ? e.message : "Could not link this Space."); }
     finally { setBusy(false); }
   }
@@ -156,7 +162,7 @@ export default function GoogleChatControls({ subjectId, onSpaceChanged }: { subj
         setMessage("The linked Google Chat Space was deleted or is no longer available. SAGA removed the stale link; create or link a replacement Space to resume member sync.");
         return;
       }
-      setMessage(`Sync processed ${data.processed}: ${data.synced} added or already present; ${data.failed} failed; ${data.remaining} remaining.`);
+      setMessage(`Sync processed ${data.processed}: ${data.synced} invited or already present; ${data.failed} failed; ${data.remaining} linked accounts pending; ${data.missingGoogleAccounts ?? 0} students need to link Google; ${data.missingVerifiedAccounts ?? 0} roster entries have no verified SAGA student account.`);
     } catch (e) { setError(e instanceof Error ? e.message : "Could not sync class members."); }
     finally { setBusy(false); }
   }

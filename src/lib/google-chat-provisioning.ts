@@ -58,7 +58,7 @@ export async function syncGoogleChatSubjectRoster(subjectId: string, schoolId: s
     where: {
       ...where,
       studentUserId: { not: null },
-      student: { is: { schoolId, role: "STUDENT", emailVerifiedAt: { not: null }, disabledAt: null } },
+      student: { is: { schoolId, role: "STUDENT", emailVerifiedAt: { not: null }, disabledAt: null, googleIdentity: { is: { schoolId, emailVerifiedAt: { not: null } } } } },
       OR: [
         { googleChatMembership: { is: null } },
         { googleChatMembership: { is: { status: { in: ["PENDING", "FAILED"] } } } }
@@ -136,7 +136,12 @@ export async function provisionGoogleChatSpaceForSubject(input: {
       },
       select: { spaceName: true, displayName: true, spaceUri: true, externalUserAllowed: true }
     });
-    const rosterSync = await syncGoogleChatSubjectRoster(subject.id, input.schoolId);
+    let rosterSync: RosterSyncSummary | null = null;
+    try {
+      rosterSync = await syncGoogleChatSubjectRoster(subject.id, input.schoolId);
+    } catch (error) {
+      console.warn("Google Chat Space was created but automatic roster invitations need a manual retry:", error);
+    }
     return { provisioned: true as const, existing: false, space, rosterSync };
   } catch (error) {
     const reason = error instanceof Error ? error.message.slice(0, 300) : "Google Chat Space provisioning failed.";
