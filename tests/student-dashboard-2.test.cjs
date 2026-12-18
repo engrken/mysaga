@@ -3,18 +3,18 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const read = path => fs.readFileSync(path, "utf8");
 
-test("student task center uses authenticated LMS and submission feeds", () => {
+test("student task center uses one scoped LMS feed with assessment-linked submission status", () => {
   const source = read("src/components/student-portal/StudentActionCenter.tsx");
   assert.match(source, /\/api\/student\/lms\/activities/);
-  assert.match(source, /\/api\/student\/submission-monitoring/);
-  assert.match(source, /submittedIds\.has\(x\.id\)/);
+  assert.doesNotMatch(source, /\/api\/student\/submission-monitoring/);
+  assert.match(source, /x\.hasSubmission/);
+  assert.match(source, /x\.quiz\?\.attempts/);
   assert.match(source, /progress\?\.isCompleted/);
   assert.match(source, /isLocked/);
   assert.match(source, /overdue/);
   assert.match(source, /Asia\/Manila/);
-  assert.match(source, /while\(cursor\)/);
-  assert.match(source, /nextCursor/);
-  assert.match(source, /submission status can be verified/);
+  assert.doesNotMatch(source, /while\(cursor\)|nextCursor/);
+  assert.match(source, /learning and submission status can be verified/);
   assert.match(source, /Show all \u0024\{tasks.length\} tasks/);
 });
 
