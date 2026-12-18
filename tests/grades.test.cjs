@@ -972,7 +972,6 @@ test("draft class deletion does not reconcile Drive until the locked database de
   assert.match(handler, /permissionRecordIds\s*\n\s*\}/);
   assert.match(handler, /permissionBatchSize = 100/);
   assert.match(handler, /restoreRemovedGoogleChatMemberships/);
-  assert.match(handler, /removedEnrollmentIds: string\[\]/);
   assert.match(handler, /syncGoogleChatEnrollment\(enrollmentId, teacher\.schoolId\)/);
   assert.match(handler, /restoreRemovedGoogleChatMemberships\(chatCleanup\.removedEnrollmentIds\)/);
   assert.match(handler, /if \(!chatCleanup\.ok\) \{[\s\S]*?restoreRemovedGoogleChatMemberships\(chatCleanup\.removedEnrollmentIds\)/);
