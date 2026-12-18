@@ -36,7 +36,7 @@ export async function GET(request: Request, context: { params: Promise<{ subject
   }
   try {
     const safeName = sanitizeR2FileName(message.fileName);
-    const inlineSafe = inlineRequested && Boolean(message.mimeType && /^(image|audio|video)\//.test(message.mimeType));
+    const inlineSafe = inlineRequested && isAllowedClassChatMimeType(message.mimeType) && /^(image|audio|video)\//.test(message.mimeType || "");
     const command = new GetObjectCommand({
       Bucket: getR2BucketName(),
       Key: message.fileKey,

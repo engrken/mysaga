@@ -39,9 +39,11 @@ function dateLabel(value: string | null) {
     : "Date unavailable";
 }
 
-export default function SchoolAnnouncementsBoard({ schoolName, canManage, isDemo = false }: {
+export default function SchoolAnnouncementsBoard({ schoolName, canManage, managerId, canManageAll = false, isDemo = false }: {
   schoolName: string;
   canManage: boolean;
+  managerId?: string;
+  canManageAll?: boolean;
   isDemo?: boolean;
 }) {
   const [items, setItems] = useState<Announcement[]>([]);
@@ -175,7 +177,7 @@ export default function SchoolAnnouncementsBoard({ schoolName, canManage, isDemo
         <h3>{item.title}</h3>
         <AnnouncementBody body={item.body}/>
         <footer><span className="school-announcement-author">{item.author.fullName}</span><span className="badge text-bg-light">{item.author.isSchoolAdmin ? "School Admin" : item.author.role === "TEACHER" ? "Faculty" : "Student"}</span>
-          {canManage && <div className="school-announcement-management"><button className="btn btn-outline-primary btn-sm" type="button" disabled={saving} onClick={() => edit(item)}>Edit</button>{item.status === "PUBLISHED" ? <button className="btn btn-outline-secondary btn-sm" type="button" disabled={saving} onClick={() => void update(item, "ARCHIVED")}>Archive</button> : <button className="btn btn-outline-success btn-sm" type="button" disabled={saving} onClick={() => void update(item, "PUBLISHED")}>Publish</button>}<button className="btn btn-outline-danger btn-sm" type="button" disabled={saving} onClick={() => void remove(item)}>Delete</button></div>}
+          {canManage && (canManageAll || item.author.id === managerId) && <div className="school-announcement-management"><button className="btn btn-outline-primary btn-sm" type="button" disabled={saving} onClick={() => edit(item)}>Edit</button>{item.status === "PUBLISHED" ? <button className="btn btn-outline-secondary btn-sm" type="button" disabled={saving} onClick={() => void update(item, "ARCHIVED")}>Archive</button> : <button className="btn btn-outline-success btn-sm" type="button" disabled={saving} onClick={() => void update(item, "PUBLISHED")}>Publish</button>}<button className="btn btn-outline-danger btn-sm" type="button" disabled={saving} onClick={() => void remove(item)}>Delete</button></div>}
         </footer>
       </article>)}</div>}
   </section>;

@@ -87,6 +87,24 @@ export async function POST(_request: Request, context: Context) {
       }, { headers: { "Cache-Control": "no-store" } });
     }
   }
-  const remaining = await prisma.enrollment.count({ where: pendingWhere });
-  return NextResponse.json({ processed: enrollments.length, synced, failed, remaining }, { headers: { "Cache-Control": "no-store" } });
+  const [remaining, totalRoster, verifiedRoster] = await Promise.all([
+    prisma.enrollment.count({ where: pendingWhere }),
+    prisma.enrollment.count({ where: { subjectId, subject: { schoolId: teacher.schoolId } } }),
+    prisma.enrollment.count({
+      where: {
+        subjectId,
+        subject: { schoolId: teacher.schoolId },
+        studentUserId: { not: null },
+        student: { is: { schoolId: teacher.schoolId, role: "STUDENT", emailVerifiedAt: { not: null }, disabledAt: null } }
+      }
+    })
+  ]);
+  return NextResponse.json({
+    processed: enrollments.length,
+    synced,
+    failed,
+    remaining,
+    totalRoster,
+    missingVerifiedAccounts: Math.max(0, totalRoster - verifiedRoster)
+  }, { headers: { "Cache-Control": "no-store" } });
 }
