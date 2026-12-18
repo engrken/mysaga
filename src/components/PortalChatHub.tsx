@@ -1,6 +1,7 @@
 "use client";
 
 import FeedbackDialog from "./FeedbackDialog";
+import Image from "next/image";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 
 type ClassItem = {
@@ -68,6 +69,8 @@ export default function PortalChatHub({ role, academicYear, term, periodReady, i
   const [mobileThreadOpen, setMobileThreadOpen] = useState(false);
   const threadRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const periodKey = `${academicYear}:${term}`;
+  const periodKeyRef = useRef(periodKey);
   const activeClass = classes.find(item => item.subjectId === activeSubjectId) ?? null;
   const visibleClasses = useMemo(() => classes.filter(item =>
     [item.classId, item.code, item.title, item.teacherName].filter(Boolean).join(" ").toLowerCase().includes(search.trim().toLowerCase())
@@ -80,6 +83,15 @@ export default function PortalChatHub({ role, academicYear, term, periodReady, i
     const data = await response.json();
     if (signal?.aborted) return;
     if (!response.ok) throw new Error(data.error || "Could not load your Portal Chat classes.");
+    const changedPeriod = periodKeyRef.current !== periodKey;
+    if (changedPeriod) {
+      periodKeyRef.current = periodKey;
+      setMobileThreadOpen(false);
+      setMessages([]);
+      setCurrentUserId("");
+      setHasMore(false);
+      setNextCursor(null);
+    }
     const values = Array.isArray(data.classes) ? data.classes as ClassItem[] : [];
     setClasses(values);
     setActiveSubjectId(current => values.some(item => item.subjectId === current) ? current : values[0]?.subjectId ?? "");
@@ -110,7 +122,7 @@ export default function PortalChatHub({ role, academicYear, term, periodReady, i
   useEffect(() => {
     if (!periodReady || isDemo) return;
     const controller = new AbortController();
-    void loadClasses(controller.signal, true).catch(reason => {
+    void loadClasses(controller.signal).catch(reason => {
       if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : "Could not load Portal Chat.");
     }).finally(() => {
       if (!controller.signal.aborted) setLoadingClasses(false);
@@ -119,19 +131,11 @@ export default function PortalChatHub({ role, academicYear, term, periodReady, i
   }, [periodReady, isDemo, loadClasses]);
 
   useEffect(() => {
-    setMobileThreadOpen(false);
-    setMessages([]);
-  }, [academicYear, term]);
-
-  useEffect(() => {
-    if (!activeSubjectId || isDemo) {
-      setMessages([]);
-      return;
-    }
+    if (!activeSubjectId || isDemo) return;
     const controller = new AbortController();
     void loadMessages(activeSubjectId, controller.signal);
     return () => controller.abort();
-  }, [activeSubjectId, loadMessages, isDemo]);
+  }, [activeSubjectId, academicYear, term, loadMessages, isDemo]);
 
   async function loadOlder() {
     if (!activeSubjectId || !nextCursor || loadingOlder) return;
@@ -241,7 +245,7 @@ export default function PortalChatHub({ role, academicYear, term, periodReady, i
                   <div className="class-chat-message-meta"><strong>{mine ? "You" : message.author.fullName}</strong><span>{message.author.role === "TEACHER" ? "Faculty" : "Student"}</span></div>
                   <div className="class-chat-message-bubble">
                     {message.text && <p>{message.text}</p>}
-                    {message.attachment && (message.attachment.mimeType?.startsWith("image/") ? <a className="portal-chat-media-link" href={attachmentHref(message)} target="_blank" rel="noopener noreferrer"><img className="portal-chat-image-preview" src={attachmentHref(message) + "?inline=1"} alt={message.attachment.fileName} loading="lazy" referrerPolicy="no-referrer"/><span>{message.attachment.fileName} · {fileSize(message.attachment.fileSize)}</span></a> : message.attachment.mimeType?.startsWith("video/") ? <video className="portal-chat-media-player" controls preload="metadata" src={attachmentHref(message) + "?inline=1"} aria-label={message.attachment.fileName}/> : message.attachment.mimeType?.startsWith("audio/") ? <audio className="portal-chat-media-player" controls preload="metadata" src={attachmentHref(message) + "?inline=1"} aria-label={message.attachment.fileName}/> : <a className="class-chat-attachment" href={attachmentHref(message)} target="_blank" rel="noopener noreferrer"><span className="class-chat-attachment-icon" aria-hidden="true">↧</span><span><strong>{message.attachment.fileName}</strong><small>{fileSize(message.attachment.fileSize)}</small></span></a>)}
+                    {message.attachment && (message.attachment.mimeType?.startsWith("image/") ? <a className="portal-chat-media-link" href={attachmentHref(message)} target="_blank" rel="noopener noreferrer"><Image className="portal-chat-image-preview" src={attachmentHref(message) + "?inline=1"} alt={message.attachment.fileName} width={360} height={240} unoptimized loading="lazy" referrerPolicy="no-referrer"/><span>{message.attachment.fileName} · {fileSize(message.attachment.fileSize)}</span></a> : message.attachment.mimeType?.startsWith("video/") ? <video className="portal-chat-media-player" controls preload="metadata" src={attachmentHref(message) + "?inline=1"} aria-label={message.attachment.fileName}/> : message.attachment.mimeType?.startsWith("audio/") ? <audio className="portal-chat-media-player" controls preload="metadata" src={attachmentHref(message) + "?inline=1"} aria-label={message.attachment.fileName}/> : <a className="class-chat-attachment" href={attachmentHref(message)} target="_blank" rel="noopener noreferrer"><span className="class-chat-attachment-icon" aria-hidden="true">↧</span><span><strong>{message.attachment.fileName}</strong><small>{fileSize(message.attachment.fileSize)}</small></span></a>)}
                   </div>
                   <time className="class-chat-message-time" dateTime={message.createdAt}>{dateLabel(message.createdAt)} · {timeLabel(message.createdAt)}</time>
                 </div>
