@@ -39,6 +39,6 @@ export function hasSubmittedAssessment(
   subjectId: string,
   assessmentId: string | null | undefined
 ): boolean {
-  return Boolean(assessmentId) &&
-    submittedAssessmentKeys.has(assessmentKey(subjectId, assessmentId));
+  if (!assessmentId) return false;
+  return submittedAssessmentKeys.has(assessmentKey(subjectId, assessmentId));
 }
