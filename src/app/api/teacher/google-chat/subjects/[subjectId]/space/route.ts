@@ -239,3 +239,25 @@ export async function POST(request: Request, context: Context) {
     return NextResponse.json({ error: message, actionStage }, { status: 502 });
   }
 }
+
+
+export async function DELETE(_request: Request, context: Context) {
+  const teacher = await requireRole("TEACHER");
+  if (!teacher) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const { subjectId } = await context.params;
+  const subject = await prisma.subject.findFirst({
+    where: { id: subjectId, schoolId: teacher.schoolId, teacherId: teacher.id },
+    select: { id: true }
+  });
+  if (!subject) return NextResponse.json({ error: "Class not found." }, { status: 404 });
+  await prisma.$transaction(async transaction => {
+    await transaction.googleChatSpace.deleteMany({
+      where: { schoolId: teacher.schoolId, subjectId, teacherId: teacher.id }
+    });
+    await transaction.googleChatMembershipSync.updateMany({
+      where: { schoolId: teacher.schoolId, subjectId },
+      data: { googleMembershipName: null, status: "PENDING", lastError: null }
+    });
+  });
+  return NextResponse.json({ ok: true }, { headers: { "Cache-Control": "private, no-store" } });
+}
