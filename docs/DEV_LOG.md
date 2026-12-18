@@ -20,7 +20,7 @@
 **PR:** [#333 — Transactional Drive/Chat cleanup after draft-class deletion](https://github.com/engrken/mysaga/pull/333)  
 **Branch:** fix/drive-permission-ledger-after-class-delete-20261218  
 **Base:** main at 91199f88059d219d6d6f74f1b54f03ab87df73f2.  
-**Exact implementation/test/migration head:** 3209476881b65e1bb57d5c7b5a6de4e2ae770666.  
+**Exact implementation/test/migration head:** e3c964e4fc705f8e4c7aedf7054ef10aadb01c0c.  
 **Status:** All five applicable GitHub Actions workflows passed; PR remains draft/unmerged. No Production release or Neon migration.
 
 ### Audit finding addressed
@@ -32,7 +32,7 @@ The former deleteSubject handler revoked Drive permissions and removed Chat memb
 - src/app/api/teacher/subjects/[subjectId]/route.ts: Google Drive cleanup no longer runs before the class deletion transaction. The locked transaction rechecks Draft state, snapshots exact pending/active/failed Drive permission record IDs for the class, deletes the Subject and writes its audit event atomically.
 - prisma/schema.prisma and migration 20261218140000_preserve_drive_permission_ledger_on_class_delete: GoogleDriveFilePermission.subjectId is nullable and its FK uses ON DELETE SET NULL. Permission rows, file/permission IDs, owner, recipient, entitlement and purpose survive Subject deletion for reconciliation/retry.
 - src/lib/google-drive-permission-lifecycle.ts: supports bounded batches of up to 100 exact permission-record IDs. Batch deletion reconciliation includes PENDING, ACTIVE and FAILED ledger states; the existing same-file remaining-entitlement checks now count pending records too, so one expired class entitlement does not remove a Drive grant still needed by another class or submission.
-- src/lib/google-chat.ts: removal reports only enrollment IDs for which the Google API DELETE actually succeeded. Already-absent 404/410 memberships are not marked for restoration.
+- src/lib/google-chat.ts: removal reports only enrollment IDs for which the Google API DELETE actually succeeded. Already-absent 404/410 memberships are not marked for restoration. A later correction also retains the provider DELETE outcome if the subsequent SAGA ledger-status update fails, so compensation still restores that exact enrollment.
 - If Chat cleanup or the final transaction fails, the route attempts to restore only those exact removed memberships. If class deletion commits, the route performs bounded Drive reconciliation after commit and reports outstanding cleanup while leaving failed ledger entries retryable by the original owner.
 - No legacy public/inherited ACL is modified. Unmanaged permissions are still ledger-retired without provider deletion; inherited or non-exact provider grants remain protected.
 
@@ -42,12 +42,12 @@ The former deleteSubject handler revoked Drive permissions and removed Chat memb
 - tests/google-chat-review.test.cjs: exact provider DELETE results drive the compensation list; 404/410 already-absent memberships are not re-added.
 - tests/google-drive-review.test.cjs: schema, migration and exact-ID batch contract checks.
 - Added scripts/validate-drive-permission-ledger-migration.mjs, npm run test:drive-permission-migration, and a Google Chat workflow step. It applies the exact migration to a disposable PostgreSQL schema, deletes a test Subject and verifies both ledger rows survive with all permission metadata intact and only subjectId set to NULL.
-- Exact-head CI passed on 3209476881b65e1bb57d5c7b5a6de4e2ae770666:
-  - [Learning Workspace regression](https://github.com/engrken/mysaga/actions/runs/50315290454)
-  - [Google Chat integration validation](https://github.com/engrken/mysaga/actions/runs/50315290499) — includes the new PostgreSQL migration test and full application build/test chain
-  - [SAGA Class Messenger validation](https://github.com/engrken/mysaga/actions/runs/50315290435)
-  - [Dependency security](https://github.com/engrken/mysaga/actions/runs/50315290486)
-  - [Secret scan](https://github.com/engrken/mysaga/actions/runs/50315290468)
+- Exact-head CI passed on e3c964e4fc705f8e4c7aedf7054ef10aadb01c0c:
+  - [Learning Workspace regression](https://github.com/engrken/mysaga/actions/runs/50316442009)
+  - [Google Chat integration validation](https://github.com/engrken/mysaga/actions/runs/50316441968) — includes the new PostgreSQL migration test and full application build/test chain
+  - [SAGA Class Messenger validation](https://github.com/engrken/mysaga/actions/runs/50316441921)
+  - [Dependency security](https://github.com/engrken/mysaga/actions/runs/50316441936)
+  - [Secret scan](https://github.com/engrken/mysaga/actions/runs/50316441941)
 - No local clone/build is claimed; GitHub Actions is the verification source.
 
 ### Scope and release boundary
