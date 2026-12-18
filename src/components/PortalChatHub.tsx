@@ -12,7 +12,7 @@ type ClassItem = {
   teacherName: string;
   rosterCount: number;
   hasUnread: boolean;
-  lastMessage: null | { text: string; authorName: string; authorRole: string; createdAt: string };
+  lastMessage: null | { text: string; authorId: string; authorName: string; authorRole: string; createdAt: string };
 };
 type Message = {
   id: string;
@@ -240,7 +240,7 @@ export default function PortalChatHub({ role, academicYear, term, periodReady, i
                   <div className="class-chat-message-meta"><strong>{mine ? "You" : message.author.fullName}</strong><span>{message.author.role === "TEACHER" ? "Faculty" : "Student"}</span></div>
                   <div className="class-chat-message-bubble">
                     {message.text && <p>{message.text}</p>}
-                    {message.attachment && <a className="class-chat-attachment" href={attachmentHref(message)} target="_blank" rel="noopener noreferrer"><span className="class-chat-attachment-icon" aria-hidden="true">↧</span><span><strong>{message.attachment.fileName}</strong><small>{fileSize(message.attachment.fileSize)}</small></span></a>}
+                    {message.attachment && (message.attachment.mimeType?.startsWith("image/") ? <a className="portal-chat-media-link" href={attachmentHref(message)} target="_blank" rel="noopener noreferrer"><img className="portal-chat-image-preview" src={attachmentHref(message) + "?inline=1"} alt={message.attachment.fileName} loading="lazy" referrerPolicy="no-referrer"/><span>{message.attachment.fileName} · {fileSize(message.attachment.fileSize)}</span></a> : message.attachment.mimeType?.startsWith("video/") ? <video className="portal-chat-media-player" controls preload="metadata" src={attachmentHref(message) + "?inline=1"} aria-label={message.attachment.fileName}/> : message.attachment.mimeType?.startsWith("audio/") ? <audio className="portal-chat-media-player" controls preload="metadata" src={attachmentHref(message) + "?inline=1"} aria-label={message.attachment.fileName}/> : <a className="class-chat-attachment" href={attachmentHref(message)} target="_blank" rel="noopener noreferrer"><span className="class-chat-attachment-icon" aria-hidden="true">↧</span><span><strong>{message.attachment.fileName}</strong><small>{fileSize(message.attachment.fileSize)}</small></span></a>)}
                   </div>
                   <time className="class-chat-message-time" dateTime={message.createdAt}>{dateLabel(message.createdAt)} · {timeLabel(message.createdAt)}</time>
                 </div>
@@ -250,7 +250,7 @@ export default function PortalChatHub({ role, academicYear, term, periodReady, i
         <form className="class-chat-composer" onSubmit={send}>
           {selectedFile && <div className="portal-chat-file-preview"><span>{selectedFile.name} · {fileSize(selectedFile.size)}</span><button type="button" className="btn btn-link btn-sm" onClick={() => { setSelectedFile(null); if (fileInputRef.current) fileInputRef.current.value = ""; }}>Remove</button></div>}
           <div className="class-chat-composer-row">
-            <input ref={fileInputRef} className="portal-chat-file-input" type="file" aria-label="Attach a file" onChange={event => setSelectedFile(event.target.files?.[0] ?? null)} />
+            <input ref={fileInputRef} className="portal-chat-file-input" type="file" accept=".pdf,.rtf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.gif,.jpg,.jpeg,.png,.webp,.mp4,.webm,.mp3,.m4a,.wav,.ogg,.csv,.txt" aria-label="Attach a file" onChange={event => setSelectedFile(event.target.files?.[0] ?? null)} />
             <button type="button" className="portal-chat-attach-button" onClick={() => fileInputRef.current?.click()} aria-label="Attach a file" title="Attach a file">＋</button>
             <textarea value={draft} onChange={event => setDraft(event.target.value)} placeholder="Write a message…" rows={1} maxLength={4000} aria-label="Message text"/>
             <button type="submit" className="btn btn-primary" disabled={sending || (!draft.trim() && !selectedFile)}>{sending ? "Sending…" : "Send"}</button>
