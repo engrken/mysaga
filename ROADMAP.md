@@ -76,7 +76,7 @@ The codebase already contains a substantial academic portal. The roadmap should 
 | #324 — SAGA `0.60.0-beta.2` consolidated telemetry release | Merged and deployed 18 Dec 2026 | Aligns package, lockfile, release manifest and regression expectation for PRs #321/#322. Deployed once from exact `main` commit `e98fa29` as `dpl_5L5RveYBzfQ4KPrs4G7F6ZU42CTj`; both production aliases confirmed. |
 | #331 — Student mobile LMS reader reliability | Open draft; exact-head source/CI validation recorded | Keep unmerged pending final review and authenticated mobile acceptance; no Production release yet. |
 | #332 — Bounded Student Action Center submission lookup | Merged into `main` 18 Dec as `91199f8`; not yet in Production | Normal LMS callers skip the two opt-in submission-status queries; student Action Center matching is class/assessment-scoped. |
-| #334 — Native Portal Chat, separated announcements and Google Chat management | Open draft; review and exact-head CI in progress | Canonical internal SAGA chat, separate school/class announcement boards, and optional external Google Chat Space management. No merge or deployment until all review gates pass. |
+| #334 — Native Portal Chat, separated announcements and Google Chat management | Open draft; all five exact-head GitHub Actions passed on `9c4fc02` | Canonical internal SAGA chat, separate school/class announcement boards, and optional external Google Chat Space management. Await mobile/browser review and Production legacy-token cleanup prerequisite; no merge or deployment yet. |
 | #307 / #308 — Autodesk APS viewer design | Cancelled by owner; PR closed without merge | No Autodesk account, credentials, conversion, billing or viewer activation was performed. The design branch is not part of Production `main`. |
 | #306 — Engineering File Viewer Phase A foundation | Merged/deployed briefly, then removed by consolidated PR #312 | Existing private PDF/DOCX previews and native downloads remain; no Autodesk account, conversion, credential or paid API use occurred. |
 
@@ -494,7 +494,7 @@ Do not enable automatic grade import. Any future grade integration must be a sep
 ### Cycle 7 — Native SAGA Portal Chat and communications separation (draft PR #334; 19 December 2026)
 
 **Priority:** P1 / gated feature delivery  
-**Status:** Implemented on a feature branch and opened as a draft PR; exact-head CI and senior review are in progress. Not merged or deployed.  
+**Status:** Implemented on a feature branch and opened as draft PR #334. All five applicable exact-head GitHub Actions passed on `9c4fc02e2bcede8885c3569c8743c90c488374b2` on 19 December 2026. Desktop/tablet/mobile browser acceptance and the separately approved Production legacy-token cleanup prerequisite remain outstanding. Not merged or deployed.  
 **Target effort:** Complete only after all authorization, migration, mobile and request-budget gates pass.
 
 **Approved product architecture**
@@ -514,7 +514,7 @@ Do not enable automatic grade import. Any future grade integration must be a sep
 
 **Mandatory review / release gates**
 
-1. All applicable exact-head GitHub Actions must pass: Learning Workspace, SAGA Class Messenger, Google Chat integration, Dependency Security and Secret Scan. Initial runs exposed stale legal/version and reconnect-copy assertions, plus JavaScript/SQL quoting defects in the isolated migration verifier. These corrections are on the branch; merge remains blocked until all current exact-head checks pass.
+1. **CI passed on the exact current head** `9c4fc02e2bcede8885c3569c8743c90c488374b2`: [Learning Workspace](https://github.com/engrken/mysaga/actions/runs/50344475829), [SAGA Class Messenger](https://github.com/engrken/mysaga/actions/runs/50344475867), [Google Chat integration](https://github.com/engrken/mysaga/actions/runs/50344475895), [Dependency Security](https://github.com/engrken/mysaga/actions/runs/50344475822), and [Secret Scan](https://github.com/engrken/mysaga/actions/runs/50344475898). Earlier stale assertions, JSX escaping, hook-effect lint issues and retired route lint targets were corrected before this green run. Keep the PR draft until the remaining manual acceptance and Production migration prerequisites are satisfied.
 2. The migration that removes `GoogleChatStudentConnection` must fail closed while any legacy student OAuth records remain. The migration guard and isolated PostgreSQL test now require a separate approved provider-grant revocation/local-record cleanup before the table can be dropped. Do not query or mutate Production to discover or clean those records as part of this PR.
 3. Review cross-tenant and unrelated-class denial paths for school announcements, class announcements, Portal Chat, and all attachment endpoints.
 4. Verify attachment MIME/size/file-key ownership, R2 upload completion, HeadObject verification, private signed retrieval, and cleanup after failed message send.
