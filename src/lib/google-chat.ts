@@ -111,7 +111,7 @@ export async function completeGoogleOAuth(code: string, state: string) {
   }
 
   if (!hasGoogleChatScopes(tokens.scope, GOOGLE_SCOPES)) {
-    throw new Error("Google authorization did not include all four approved Google Chat permissions and the required identity scopes. Reconnect and approve the displayed permissions.");
+    throw new Error("Google authorization did not include all three approved Google Chat Space-management permissions and the required identity scopes. Reconnect and approve the displayed permissions.");
   }
 
   const identityResponse = await fetch("https://openidconnect.googleapis.com/v1/userinfo", {
