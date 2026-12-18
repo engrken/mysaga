@@ -63,13 +63,13 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
           decides why those records are collected and how they are used. The school is
           therefore the primary contact for requests about those records. SAGA Portal
           provides the hosted software and processes school records to operate the
-          service in accordance with the school's configuration and instructions.
+          service in accordance with the school&apos;s configuration and instructions.
         </p>
         <p>
-          SAGA Portal's operator may separately handle account, service, and security
+          SAGA Portal&apos;s operator may separately handle account, service, and security
           information to create accounts, maintain the platform, prevent misuse, and
           provide support. The exact responsibilities of the school and the service
-          operator depend on the school's adoption and service arrangements.
+          operator depend on the school&apos;s adoption and service arrangements.
         </p>
         <p>
           {school ? (
@@ -79,7 +79,7 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
               {school.privacyController || "Not specified by the school"}.
               {school.privacyPolicyUrl && (
                 <>
-                  {" "}Read the school's{" "}
+                  {" "}Read the school&apos;s{" "}
                   <a href={school.privacyPolicyUrl} target="_blank" rel="noreferrer">
                     privacy policy
                   </a>.
@@ -173,9 +173,9 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
           <li>
             <strong>Optional Google Chat Space-management details:</strong> a teacher
             may connect a Google account to list or create Spaces and manage tracked
-            class memberships. SAGA processes the teacher's Google account
+            class memberships. SAGA processes the teacher&apos;s Google account
             identifier, verified email, the approved Space and membership scopes,
-            encrypted teacher access and refresh tokens, enrolled students'
+            encrypted teacher access and refresh tokens, enrolled students&apos;
             verified email addresses, and Google Space or membership identifiers
             and statuses needed for invitations and removals. SAGA does not request
             Google Chat message-reading or message-creation permissions and does
@@ -188,7 +188,7 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
             verified Google account email, the approved <code>drive.file</code>
             permission, encrypted access and refresh tokens, Drive file identifiers
             and links, upload metadata, and information needed to associate a
-            teacher's class material or a student's assignment submission with the
+            teacher&apos;s class material or a student&apos;s assignment submission with the
             relevant SAGA class or activity.
           </li>
         </ul>
@@ -210,14 +210,14 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
         <p>
           The school is responsible for determining and documenting the lawful basis
           for its use of student and academic information under applicable law. A
-          school should not treat a student's use of the portal as blanket consent
+          school should not treat a student&apos;s use of the portal as blanket consent
           for unrelated processing.
         </p>
 
         <h2>4. Google Sign-In and Google Chat integration</h2>
         <p>
           <strong>Google Sign-In (optional).</strong> A teacher or student may sign in
-          to an existing SAGA account with Google instead of a password. Google's
+          to an existing SAGA account with Google instead of a password. Google&apos;s
           authorization response supplies a stable Google account identifier and
           verified email. SAGA stores the stable Google subject and verified email
           in a school-scoped identity link to the existing account. The subject is
@@ -227,7 +227,7 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
           Drive and stores no Google access or refresh token for this sign-in.
         </p>
         <p>
-          <strong>Native SAGA Portal Chat.</strong> Portal Chat is SAGA's internal
+          <strong>Native SAGA Portal Chat.</strong> Portal Chat is SAGA&apos;s internal
           class-messaging feature and does not depend on Google Chat authorization.
           SAGA stores message text, sender and class association, message timestamps,
           and read-receipt information in its own database. Teachers may access
@@ -252,7 +252,7 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
           integration is optional and is not needed to use Portal Chat.
         </p>
         <p>
-          The teacher's Google Chat connection requests only the permissions needed
+          The teacher&apos;s Google Chat connection requests only the permissions needed
           for Space and membership administration:
           <code>chat.spaces.readonly</code> to list and inspect Spaces,
           <code>chat.memberships</code> to view, add, and remove tracked class
@@ -265,17 +265,17 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
           SAGA does not read or send Google Chat message content through the Google
           Chat API. When a user opens an external Google Chat Space, messages,
           attachments, replies, and reactions are handled by Google Chat under
-          Google's controls and terms. SAGA does not copy that external conversation
+          Google&apos;s controls and terms. SAGA does not copy that external conversation
           history into Portal Chat, and Portal Chat messages are not synchronized
           to Google Chat.
         </p>
         <p>
-          To operate Space administration, SAGA processes the connecting teacher's
+          To operate Space administration, SAGA processes the connecting teacher&apos;s
           Google account identifier and verified email, the approved permission
-          list, encrypted access and refresh tokens, enrolled students' verified
+          list, encrypted access and refresh tokens, enrolled students&apos; verified
           email addresses, and Google Space and membership identifiers and statuses
           needed to track invitations and removals. A teacher can disconnect the
-          Google account from SAGA's integration controls or revoke the authorization
+          Google account from SAGA&apos;s integration controls or revoke the authorization
           through their Google Account security settings. Disconnecting the
           integration does not delete an external Google Chat Space or its messages
           and does not automatically remove all existing Space memberships; the
@@ -297,7 +297,7 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
           3 MB are uploaded to private Cloudflare R2 storage and retrieved through
           authenticated class, teacher, or submission access checks. Files larger than
           3 MB are uploaded to the connected teacher&apos;s or student&apos;s own Google Drive
-          through a separate <code>drive.file</code> connection, subject to Google's
+          through a separate <code>drive.file</code> connection, subject to Google&apos;s
           5 TB per-file limit, available Drive storage, account upload quotas, and
           school Workspace policy. SAGA verifies the file metadata and its
           relationship to the relevant class or assignment before attaching it to
@@ -605,8 +605,8 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
           SAGA Portal can calculate scores and grades using settings entered by
           authorized teachers. These calculations are administrative aids and may
           contain errors if source data or settings are incorrect. Teachers and the
-          school must review important results and follow the school's official
-          grading and Registrar procedures. The portal does not replace the school's
+          school must review important results and follow the school&apos;s official
+          grading and Registrar procedures. The portal does not replace the school&apos;s
           authority to determine and correct official academic records.
         </p>
 
@@ -632,7 +632,7 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
           For information handled directly by the SAGA Portal operator, use the
           platform privacy contact below. The operator may coordinate with the
           relevant school where the request concerns records controlled by that
-          school. The service may need to verify the requester's identity and
+          school. The service may need to verify the requester&apos;s identity and
           authority before taking action.
         </p>
 
@@ -663,7 +663,7 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
         ) : (
           <p>
             <strong>School records:</strong> Contact the school administrator or
-            the school's designated Data Protection Officer/privacy contact.{" "}
+            the school&apos;s designated Data Protection Officer/privacy contact.{" "}
             {school ? "The school has not configured a privacy contact email for this workspace." : ""}
           </p>
         )}
@@ -674,7 +674,7 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
           </p>
         ) : (
           <p>
-            <strong>SAGA Portal service privacy contact:</strong> The operator's
+            <strong>SAGA Portal service privacy contact:</strong> The operator&apos;s
             direct privacy email has not yet been configured for publication.
             Please use the official contact channel through which your school or
             organization provided access to the service.
@@ -683,7 +683,7 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
         <p>
           You may also learn about your rights or the complaint process through the{" "}
           <a href="https://privacy.gov.ph/data-subject-rights/" target="_blank" rel="noreferrer">
-            National Privacy Commission's data subject rights guidance
+            National Privacy Commission&apos;s data subject rights guidance
           </a>{" "}
           and its{" "}
           <a href="https://privacy.gov.ph/filing-a-complaint/" target="_blank" rel="noreferrer">
