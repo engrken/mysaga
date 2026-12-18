@@ -385,5 +385,7 @@ test("DOCX retry clears a prior preview error on explicit close or reopen withou
   const start = source.indexOf("useEffect(() =>");
   const end = source.indexOf("  const downloadHref", start);
   assert.ok(start >= 0 && end > start);
-  assert.doesNotMatch(source.slice(start, end), /setDocxError/);
+  const effect = source.slice(start, end);
+  assert.equal(effect.indexOf('setDocxError("")'), -1);
+  assert.match(effect, /\.catch\(cause =>/);
 });
