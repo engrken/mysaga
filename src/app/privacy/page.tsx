@@ -161,25 +161,14 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
             saved as a persistent assistant history.
           </li>
           <li>
-            <strong>Optional Google Chat connection details:</strong> a teacher may
-            connect a Google account to list and create class Spaces, synchronize
-            tracked class memberships, and send text messages to a linked Space.
-            SAGA processes the teacher's Google account identifier, verified email,
-            approved Chat scopes, encrypted access and refresh tokens, enrolled
-            students' verified email addresses, and Google membership identifiers
-            and statuses needed to track invitations and removals. A student may
-            separately connect their own Google Chat account using
-            <code>openid</code>, <code>userinfo.email</code>, and
-            <code>chat.messages.create</code>. SAGA verifies that this Google email
-            matches the student's verified SAGA email and stores the student's
-            encrypted tokens separately. The approved grants allow message creation
-            only; SAGA does not request permission to read message history or message
-            events, view or manage reactions, or edit or delete messages. Conversation
-            history, replies, and reactions are opened directly in Google Chat. Text
-            submitted through the SAGA composer is transmitted to Google for message
-            creation and is not retained as a SAGA message record.</li>
+            <strong>Optional Google Chat Space-management details:</strong> a teacher may connect a Google account to list and create class Spaces and synchronize tracked class memberships. SAGA processes the teacher's verified Google email, the three approved Space-management scopes, encrypted access and refresh tokens, enrolled students' verified email addresses, and Google Space/membership identifiers and statuses. SAGA does not obtain Google Chat message content or send Portal Chat messages through Google's API.
+          </li>
           <li>
-            <strong>Optional Google Drive connection details:</strong> when
+            <strong>Native Portal Chat messages and attachments:</strong> message text,
+            sender and class identifiers, creation timestamps, per-user read receipts,
+            attachment names/types/sizes, and private R2 object keys for supported
+            attachments uploaded through the authenticated Portal Chat workflow.
+          <strong>Optional Google Drive connection details:</strong> when
             a teacher or student separately connects Drive, SAGA processes the
             verified Google account email, the approved <code>drive.file</code>
             permission, encrypted access and refresh tokens, Drive file identifiers
@@ -363,15 +352,13 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
           external sharing permissions; students must make sure their teacher can
           access the link.</p>
         <p>
-          <strong>Historical SAGA-native class conversations.</strong> The current
-          Class Chats interface uses the linked Google Chat Space as its only
-          conversation source. Message records, read receipts, and private
-          attachments created by the older SAGA-native conversation feature may
-          remain in SAGA&apos;s database and file storage under the applicable school
-          retention arrangements. Those historical records are separate from the
-          current Google Chat feed, are not synchronized with Google Chat, and are
-          not automatically migrated or deleted by the interface change. The current
-          Class Chats composer does not upload new SAGA-native chat attachments.
+          <strong>Portal Chat messages and attachments.</strong> Native Portal Chat
+          messages are stored in PostgreSQL with their class, sender, creation time,
+          and attachment metadata. Supported files are stored in private Cloudflare
+          R2 and delivered only after the signed-in user passes the class access
+          checks. Teachers can access only classes they teach; students can access
+          only same-school classes in which they are enrolled. Portal Chat does not
+          call Google Chat APIs or send messages or attachments to Google.
         </p>
 
         <h2>6. Who may receive or access information</h2>
