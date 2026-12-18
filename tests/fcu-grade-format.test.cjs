@@ -461,7 +461,7 @@ test("ISO Excel export uses the authenticated Python openpyxl generator", () => 
   assert.match(source, /function ensureSignatoriesConfigured\(\)/);
   assert.match(source, /const unsavedChanges =/);
   assert.match(source, /Save your Profile Information changes before exporting/);
-  assert.match(source, /if \(!ensureSignatoriesConfigured\(\)\) return;/);
+  assert.match(source, /if \(!detail \|\| !ensureSignatoriesConfigured\(\)\) return;/, "score exports require a loaded class before the save gate");
   assert.match(source, /!ensureSignatoriesConfigured\(\) \|\| !ensureGenericHeaderConfigured\(\)/);
   assert.match(source, /!ensureSignatoriesConfigured\(\) \|\| !ensureIsoHeaderConfigured\(\)/);
   assert.match(source, /className="signature-space"/);
