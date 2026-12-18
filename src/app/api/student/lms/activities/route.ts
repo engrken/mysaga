@@ -105,6 +105,56 @@ export async function GET(request: Request) {
     }
   });
 
+  const candidateAssessmentIds = [...new Set(modules.flatMap(module =>
+    module.activities.map(activity => activity.assessmentId).filter((id): id is string => Boolean(id))
+  ))];
+  const enrollmentIds = [...bySubject.values()].map(row => row.id);
+  const enrolledActivityScope = {
+    assessmentId: { in: candidateAssessmentIds },
+    subjectId: { in: subjectIds },
+    status: { in: ["OPEN", "CLOSED"] as const },
+    OR: [{ publishAt: null }, { publishAt: { lte: new Date() } }]
+  };
+
+  const [assignmentSubmissions, legacyQuizAttempts] = candidateAssessmentIds.length
+    ? await Promise.all([
+      prisma.activitySubmission.findMany({
+        where: {
+          enrollmentId: { in: enrollmentIds },
+          offline: false,
+          activity: enrolledActivityScope
+        },
+        select: {
+          enrollmentId: true,
+          activity: { select: { assessmentId: true, subjectId: true } }
+        }
+      }),
+      prisma.quizAttempt.findMany({
+        where: {
+          enrollmentId: { in: enrollmentIds },
+          submittedAt: { not: null },
+          activity: enrolledActivityScope
+        },
+        select: {
+          enrollmentId: true,
+          activity: { select: { assessmentId: true, subjectId: true } }
+        }
+      })
+    ])
+    : [[], []];
+
+  // Keep the exact class enrollment in the key; a submission from another
+  // enrolled class must never suppress a task in this class.
+  const submittedAssessmentKeys = new Set<string>();
+  for (const row of [...assignmentSubmissions, ...legacyQuizAttempts]) {
+    if (row.activity.assessmentId) {
+      submittedAssessmentKeys.add(
+        JSON.stringify([row.activity.subjectId, row.enrollmentId, row.activity.assessmentId])
+      );
+    }
+  }
+  const enrollmentIdBySubject = new Map([...bySubject.entries()].map(([id, row]) => [id, row.id]));
+
   const classRows = [...bySubject.values()].map(row => row.subject);
   const mappedModules = modules.map(module => ({
     id: module.id,
@@ -121,6 +171,11 @@ export async function GET(request: Request) {
       practice: activity.practice,
       availableAt: activity.availableAt,
       dueAt: activity.dueAt,
+      hasSubmission: !!activity.assessmentId && submittedAssessmentKeys.has(JSON.stringify([
+        module.classId,
+        enrollmentIdBySubject.get(module.classId) ?? "",
+        activity.assessmentId
+      ])),
       quiz: activity.quiz ? {
         id: activity.quiz.id,
         maxAttempts: activity.quiz.maxAttempts,

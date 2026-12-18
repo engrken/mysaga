@@ -56,3 +56,37 @@ test("academic-period preference stays personal but is reused across the same us
   assert.doesNotMatch(portal, /api\("\/api\/academic-period"/);
   assert.doesNotMatch(portal, /schoolActiveAcademicYear/);
 });
+
+
+test("student Action Center uses assessment-linked submission status from the LMS feed instead of paging full history", () => {
+  const component = read("src/components/student-portal/StudentActionCenter.tsx");
+  assert.match(component, /fetch\("\/api\/student\/lms\/activities\?/);
+  assert.doesNotMatch(component, /\/api\/student\/submission-monitoring/);
+  assert.match(component, /if\(x\.hasSubmission\)continue/);
+  assert.match(component, /x\.quiz\?\.attempts/);
+  assert.doesNotMatch(component, /nextCursor|while\(cursor\)/);
+
+  const route = read("src/app/api/student/lms/activities/route.ts");
+  assert.match(route, /activityEnrollmentIdentity\(student\)/);
+  assert.match(route, /schoolId: student\.schoolId/);
+  assert.match(route, /candidateAssessmentIds/);
+  assert.match(route, /enrollmentId: \{ in: enrollmentIds \}/);
+  assert.match(route, /assessmentId: \{ in: candidateAssessmentIds \}/);
+  assert.match(route, /subjectId: \{ in: subjectIds \}/);
+  assert.match(route, /offline: false/);
+  assert.match(route, /submittedAt: \{ not: null \}/);
+  assert.match(route, /status: \{ in: \["OPEN", "CLOSED"\]/);
+  assert.match(route, /JSON\.stringify\(\[row\.activity\.subjectId, row\.enrollmentId, row\.activity\.assessmentId\]\)/);
+  assert.match(route, /hasSubmission: !!activity\.assessmentId/);
+  assert.match(route, /enrollmentIdBySubject\.get\(module\.classId\)/);
+});
+
+test("full student submission history keeps its independent cursor pagination and filters", () => {
+  const component = read("src/components/student-portal/StudentSubmissionMonitoring.tsx");
+  assert.match(component, /nextCursor/);
+  assert.match(component, /function loadMore/);
+  assert.match(component, /mode === "all" && nextCursor/);
+  const route = read("src/app/api/student/submission-monitoring/route.ts");
+  assert.match(route, /parseCursor/);
+  assert.match(route, /nextCursor: hasMore/);
+});
