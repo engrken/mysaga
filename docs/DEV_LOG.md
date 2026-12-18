@@ -1,3 +1,44 @@
+## 2026-12-18 — SAGA v0.60.0-beta.3 Production deployment completed
+
+**Release:** `0.60.0-beta.3`  
+**Merged PR:** [#330 — Flush pending score and attendance saves before exports](https://github.com/engrken/mysaga/pull/330)  
+**Production commit:** `e65b4f28771f41f3fc17e79a4cec3f490e8509a5`  
+**Vercel project:** `faculty-grade-portal` (`prj_g36aPe1eiSyh6yIkjrJv28tiMgE9`)  
+**Production deployment:** `dpl_51AdFsv53SsYd6oAQ9msUHgdANPy` — `READY`  
+**Deployment URL:** https://faculty-grade-portal-fu0j0yiql-kentbsece-7567.vercel.app  
+**Production aliases:** `my.sagaportal.online`, `sagaportal.online`, `mysaga.vercel.app`, plus the two Vercel project aliases. Vercel reports `aliasError: null`.
+
+### Pre-release review and verification
+
+- PR #330 was reviewed against `main` at `4411615028e5728a3c6b2172d56b9dd384a72075`. It was mergeable with a clean merge state. The squash-merge commit tree exactly matched the reviewed PR head tree.
+- The application/test source head `2729e95ed4cac7d089f6f39018b4f189c7aa412b` passed all five GitHub Actions workflows: Learning Workspace Regression, Google Chat Integration Validation, SAGA Class Messenger Validation, Dependency Security, and Secret Scan. The two PR commits after that tested source head were documentation-only changes to `ROADMAP.md` and `docs/DEV_LOG.md`.
+- Vercel Git-triggered deployments remained disabled (`vercel.json` has `deploymentEnabled` false for `**`, `main`, and `qa-preview`). The deployment was created manually for the exact merge commit, not from a preview.
+
+### Vercel build evidence
+
+- Vercel reported the deployment as `READY`; Next.js 16.4.6 compiled successfully, TypeScript completed, and 84 static pages were generated.
+- The production `npm run build` chain completed, including all configured test suites, lint, Next.js build and the final activity-attachment checks. The scorebook export regression tests passed.
+- One non-blocking npm warning was emitted: unknown env config `cache-dir`. The build succeeded; no change to project or environment configuration was made to address it.
+
+### Post-deployment smoke checks
+
+- `https://my.sagaportal.online/api/health` — HTTP 200; response reported `service=saga`, `status=ok`, `database=ok`.
+- `https://sagaportal.online/updates` — HTTP 200; displayed current version `0.60.0-beta.3` and deployment build `e65b4f2`.
+- `https://my.sagaportal.online/login` — HTTP 200.
+- Vercel runtime error query — no runtime error clusters in the sampled post-deployment period.
+- Vercel runtime logs — no matching error/fatal records in the sampled 15-minute window after deployment.
+- The new deployment is marked as a rollback candidate; the immediately previous Production deployment `dpl_5L5RveYBzfQ4KPrs4G7F6ZU42CTj` (`0.60.0-beta.2`) remains available as the prior production version.
+
+### Scope / remaining manual acceptance
+
+- No Prisma schema change or migration was included. No Neon branch, seed, schema update or application data write was performed as part of deployment. The health endpoint confirmed production database connectivity.
+- No environment variable, dependency, OAuth, Google Drive ACL, R2, domain or Vercel project setting was changed during release.
+- [ ] Teacher-led follow-up acceptance: test Generic and ISO final-grade PDF/Excel, Record Scores Excel and populated CSV with pending score and attendance changes; simulate a failed save and successful retry; confirm exports are blocked on failure; verify blank templates and class-roster exports remain unaffected. This requires an authenticated teacher session and was not represented as completed by the automated CI or HTTP smoke checks.
+
+**Release status:** Production is live on `0.60.0-beta.3`. The release build SHA is supplied dynamically by Vercel at runtime; `src/data/releases.json` intentionally retains `deploymentBuildId: null` rather than storing a self-referential deployment identifier.
+
+---
+
 ## 2026-12-18 — Cycle 3 scorebook export save-boundary protection (IMPLEMENTED; CI VERIFIED)
 
 **Implementation branch:** `fix/scorebook-export-flush-20261218`  
