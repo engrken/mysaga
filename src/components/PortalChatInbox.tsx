@@ -71,12 +71,12 @@ export default function PortalChatInbox({ role, academicYear, term, periodReady 
     }
   }, [academicYear, term, periodReady]);
 
-  const loadMessages = useCallback(async (subjectId: string, older = false) => {
+  const loadMessages = useCallback(async (subjectId: string, older = false, beforeId?: string) => {
     if (!subjectId) return;
     if (older) setLoadingOlder(true);
     else setLoadingMessages(true);
     try {
-      const before = older ? messages[0]?.id : undefined;
+      const before = older ? beforeId : undefined;
       const query = before ? "?before=" + encodeURIComponent(before) : "";
       const response = await fetch("/api/class-chats/" + encodeURIComponent(subjectId) + "/messages" + query, { cache: "no-store" });
       const data = await response.json().catch(() => null);
@@ -91,7 +91,7 @@ export default function PortalChatInbox({ role, academicYear, term, periodReady 
       setLoadingMessages(false);
       setLoadingOlder(false);
     }
-  }, [messages]);
+  }, []);
 
   useEffect(() => { void loadClasses(); }, [loadClasses]);
   useEffect(() => {
@@ -108,8 +108,8 @@ export default function PortalChatInbox({ role, academicYear, term, periodReady 
 
   useEffect(() => {
     const thread = threadRef.current;
-    if (thread && messages.length) thread.scrollTop = thread.scrollHeight;
-  }, [activeId]);
+    if (thread && messages.length && !loadingOlder) thread.scrollTop = thread.scrollHeight;
+  }, [activeId, messages.length, loadingOlder]);
 
   async function discardUpload(fileKey: string) {
     await fetch("/api/class-chats/" + encodeURIComponent(activeId) + "/attachments/discard", {
@@ -193,7 +193,7 @@ export default function PortalChatInbox({ role, academicYear, term, periodReady 
             <div className="class-chat-header-actions"><span className="badge text-bg-secondary">Portal Chat</span></div>
           </header>
           <div className="class-chat-thread" ref={threadRef} aria-live="polite" aria-relevant="additions">
-            {hasMore && <div className="class-chat-load-older-wrap"><button type="button" className="btn btn-sm btn-outline-secondary" disabled={loadingOlder} onClick={() => void loadMessages(activeId, true)}>{loadingOlder ? "Loading…" : "Load older messages"}</button></div>}
+            {hasMore && <div className="class-chat-load-older-wrap"><button type="button" className="btn btn-sm btn-outline-secondary" disabled={loadingOlder} onClick={() => void loadMessages(activeId, true, messages[0]?.id)}>{loadingOlder ? "Loading…" : "Load older messages"}</button></div>}
             {loadingMessages && !messages.length ? <div className="class-chat-thread-loading" role="status">Loading conversation…</div>
               : messages.length ? messages.map(message => {
                 const own = currentUser?.id === message.author.id;
