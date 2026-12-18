@@ -349,3 +349,43 @@ test("supported PDF and Word attachments retain their in-SAGA preview paths", ()
   assert.match(viewer, /expanded && isDocx && internalPreviewUrl && <>/);
   assert.match(viewer, /renderDocxPreview\(await response\.arrayBuffer\(\)\)/);
 });
+
+
+test("lesson completion is acknowledged only after the progress API confirms the save", () => {
+  const viewer = read("src/components/lms/LessonStudentViewer.tsx");
+  const persistStart = viewer.indexOf("const persistProgress = useCallback");
+  const persistEnd = viewer.indexOf("const retryPendingProgress", persistStart);
+  assert.ok(persistStart >= 0 && persistEnd > persistStart);
+  const persist = viewer.slice(persistStart, persistEnd);
+  const serverSave = persist.slice(persist.indexOf("try {"));
+  assert.ok(serverSave.indexOf("await request") >= 0);
+  assert.ok(serverSave.indexOf("await request") < serverSave.indexOf("setCompletedLessonIds"));
+  assert.match(persist, /catch \(error\)/);
+  assert.match(viewer, /Retry save/);
+
+  const activities = read("src/components/lms/LmsStudentActivities.tsx");
+  const saveStart = activities.indexOf("async function saveLessonProgress");
+  const saveEnd = activities.indexOf("async function saveAnswer", saveStart);
+  assert.ok(saveStart >= 0 && saveEnd > saveStart);
+  assert.doesNotMatch(activities.slice(saveStart, saveEnd), /catch\s*\(/);
+});
+
+test("opened student LMS readers scroll into view and receive focus accessibly", () => {
+  const source = read("src/components/lms/LmsStudentActivities.tsx");
+  assert.match(source, /activeQuizRegionRef/);
+  assert.match(source, /activeLessonRegionRef/);
+  assert.match(source, /scrollIntoView\(\{ behavior: reduceMotion \? "auto" : "smooth"/);
+  assert.match(source, /target\.focus\(\{ preventScroll: true \}\)/);
+  assert.match(source, /prefers-reduced-motion: reduce/);
+});
+
+test("DOCX retry clears a prior preview error on explicit close or reopen without effect-state updates", () => {
+  const source = read("src/components/lms/DocumentAttachmentViewer.tsx");
+  assert.ok(source.includes('onClick={() => { setDocxError(""); setExpanded(value => !value); }}'));
+  const start = source.indexOf("useEffect(() =>");
+  const end = source.indexOf("  const downloadHref", start);
+  assert.ok(start >= 0 && end > start);
+  const effect = source.slice(start, end);
+  assert.equal(effect.indexOf('setDocxError("")'), -1);
+  assert.match(effect, /\.catch\(cause =>/);
+});

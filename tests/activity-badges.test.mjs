@@ -135,7 +135,7 @@ test("student and teacher navigation display the appropriate live badge counts",
   assert.match(mobileNav, /submissions or quiz attempts awaiting review/);
   assert.match(dashboard, /student-activity-badge-summary/);
   assert.match(studentUploader, /saga:activity-badges-refresh/);
-  assert.match(lessonViewer, /if \(completed\) window\.dispatchEvent/);
+  assert.match(lessonViewer, /await request;[\s\S]*?if \(completed\) \{[\s\S]*?window\.dispatchEvent\(new Event\("saga:activity-badges-refresh"\)\)/);
   assert.match(teacherActivities, /action === "grade-rubric" \|\| action === "grade-quiz"/);
   assert.match(teacherActivities, /saga:activity-badges-refresh/);
   const manualGrade = teacherActivities.slice(teacherActivities.indexOf("async function submitManualGrading"), teacherActivities.indexOf("async function persistLmsStudio"));
