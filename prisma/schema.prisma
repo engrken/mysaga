@@ -92,10 +92,10 @@ model School {
   googleDriveStudentConnections GoogleDriveStudentConnection[]
   googleIdentities      GoogleIdentity[]
   googleDriveFilePermissions GoogleDriveFilePermission[]
-  googleChatStudentConnections GoogleChatStudentConnection[]
   googleChatSpaces      GoogleChatSpace[]
   googleChatMemberships GoogleChatMembershipSync[]
   announcements         Announcement[]
+  schoolAnnouncements   SchoolAnnouncement[]
 }
 
 model TenantPayment {
@@ -161,9 +161,9 @@ model User {
   googleIdentity           GoogleIdentity?
   googleDrivePermissionsGranted GoogleDriveFilePermission[] @relation("GoogleDrivePermissionOwner")
   googleDrivePermissionsReceived GoogleDriveFilePermission[] @relation("GoogleDrivePermissionRecipient")
-  googleChatStudentConnections GoogleChatStudentConnection[]
   googleChatSpaces        GoogleChatSpace[] @relation("GoogleChatSpaceTeacher")
   authoredAnnouncements   Announcement[] @relation("AnnouncementAuthor")
+  authoredSchoolAnnouncements SchoolAnnouncement[] @relation("SchoolAnnouncementAuthor")
   classChatMessages       ClassChatMessage[] @relation("ClassChatMessageAuthor")
   classChatReadReceipts   ClassChatReadReceipt[]
   announcementReads       AnnouncementRead[] @relation("StudentAnnouncementReads")
@@ -1085,25 +1085,6 @@ model GoogleDriveFilePermission {
 }
 
 
-model GoogleChatStudentConnection {
-  id                    String   @id @default(cuid())
-  schoolId              String
-  studentId             String
-  googleSubject         String
-  googleEmail           String
-  encryptedAccessToken  String
-  encryptedRefreshToken String
-  accessTokenExpiresAt  DateTime
-  scopes                String
-  createdAt             DateTime @default(now())
-  updatedAt             DateTime @updatedAt
-  school                School   @relation(fields: [schoolId], references: [id], onDelete: Cascade)
-  student               User     @relation(fields: [studentId], references: [id], onDelete: Cascade)
-
-  @@unique([schoolId, studentId])
-  @@index([schoolId, googleEmail])
-}
-
 model GoogleChatSpace {
   id                  String   @id @default(cuid())
   schoolId            String
@@ -1164,6 +1145,26 @@ model Announcement {
 
   @@index([schoolId, status, publishAt])
   @@index([subjectId, status, isPinned, publishAt])
+  @@index([authorId, createdAt])
+}
+
+
+model SchoolAnnouncement {
+  id        String             @id @default(cuid())
+  schoolId  String
+  authorId  String
+  title     String
+  body      String
+  status    AnnouncementStatus @default(DRAFT)
+  isPinned  Boolean            @default(false)
+  publishAt DateTime?
+  expiresAt DateTime?
+  createdAt DateTime           @default(now())
+  updatedAt DateTime           @updatedAt
+  school    School             @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  author    User               @relation("SchoolAnnouncementAuthor", fields: [authorId], references: [id], onDelete: Restrict)
+
+  @@index([schoolId, status, isPinned, publishAt])
   @@index([authorId, createdAt])
 }
 
