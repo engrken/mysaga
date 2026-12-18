@@ -10,6 +10,28 @@
 
 ---
 
+## 2026-12-18 — PR #331 synchronized after PR #332 merge (POST-WORK)
+
+**Base:** `main` at `91199f88059d219d6d6f74f1b54f03ab87df73f2`.  
+**Original PR #331 head:** `9657cf0afe7e5916b36a0cc24e7b3bd2f398be9d`.  
+**Pre-work plan commit:** `2ccb0bc251bceeec5287e9d6782c5bd328b8a2f2`.  
+**Synchronized source/test commit:** `499bd97c7d293baced5aa8bedaccb052f4ad2795` (first parent is the new main; second parent retains the PR #331 branch history).  
+**Status:** Restack complete; exact-head CI is being re-run. PR #331 remains draft and unmerged.
+
+### Synchronization details
+
+- Preserved PR #331's four application files unchanged: `DocumentAttachmentViewer.tsx`, `LessonStudentViewer.tsx`, `LmsStudentActivities.tsx`, and `StudentAcademicDetails.tsx`.
+- Kept the existing attachment and activity-badge regression suites.
+- Updated `tests/student-dashboard-2.test.cjs` from current main so its Action Center assertion validates PR #332's single LMS feed and assessment-linked submission status; retained PR #331's grade-detail retry regression.
+- Kept the current main `ROADMAP.md` and `docs/DEV_LOG.md) content, recorded PR #332 as merged/not deployed, and avoided restoring the stale documentation snapshot from PR #331's previous base.
+- The refreshed PR comparison is nine intended files, zero commits behind main. No remaining reference expects the old sequential Action Center history scan.
+- PR #331 remains draft because authenticated student phone/tablet acceptance is deferred until students return. Verify progress save success/failure/retry and accessible lesson/quiz reader navigation before merge.
+- No Preview/Production deployment, version bump, Neon operation, migration/index/schema change, environment, OAuth/Drive/R2, dependency, or student-data mutation.
+
+---
+
+---
+
 ## 2026-12-18 — PR #332 review follow-up: opt-in submission lookup (PRE-WORK PLAN — COMPLETED)
 
 **Review finding:** The added assignment/legacy-quiz lookup runs unconditionally inside `/api/student/lms/activities`. That route is also consumed by the normal LMS workspace, which does not need Action Center submission suppression. Running two extra Prisma reads for every consumer is avoidable under the Production Neon CU-hours constraint.
