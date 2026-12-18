@@ -76,3 +76,20 @@ test("Google Chat class membership sync reports students missing a linked Google
   assert.match(route, /missingGoogleAccounts/);
   assert.match(controls, /students need to link Google/);
 });
+
+test("legal and assistant guidance describe native SAGA Portal Chat and Google Chat Space administration accurately", () => {
+  const terms = read("src/app/terms/page.tsx");
+  const privacy = read("src/app/privacy/page.tsx");
+  const assistant = read("src/lib/virtual-assistant.ts");
+  const scopes = read("src/lib/google-chat-scopes.ts");
+  assert.match(terms, /SAGA class messaging feature/);
+  assert.match(terms, /Messages are stored as SAGA class records/);
+  assert.match(terms, /SAGA does not use Google Chat APIs to read or send conversation messages/);
+  assert.match(privacy, /Portal Chat records/);
+  assert.match(privacy, /private Cloudflare R2/);
+  assert.match(privacy, /SAGA does not request/);
+  assert.match(privacy, /does not copy that external conversation history into Portal Chat/);
+  assert.match(assistant, /Portal Chat is stored by SAGA/);
+  assert.match(assistant, /Messages in the external Google Chat Space are not copied into Portal Chat/);
+  assert.doesNotMatch(scopes, /chat\.messages\.create|GOOGLE_CHAT_STUDENT_SCOPES|messagesCreate/);
+});
