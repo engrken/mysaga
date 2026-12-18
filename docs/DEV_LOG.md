@@ -1,3 +1,39 @@
+## 2026-12-18 — PR #332 matching-rule test hardening (PRE-WORK PLAN)
+
+**Milestone:** Add executable, database-independent coverage for the assessment-to-class submission matching used by the Student Action Center. This is a focused follow-up within Cycle 3 / PR #332, not a separate feature or release.
+**Base branch:** `main` at `c902cad1ee4c5c5f12f7a641d98429aa7e7b7357`  
+**Working branch:** `perf/student-action-center-submission-lookup-20261218`  
+**Pre-work PR head:** `68bfc42ea9ea94c030ad935b1990277570ee6f88`  
+**Status:** Planned; no application code changed by this entry.
+
+### Scope and target files
+
+1. `src/lib/student-lms-submission-status.ts` (new) — extract the small pure rule that accepts submitted assessment rows only when the row's enrollment maps to the same subject as its Class Activity, and creates/checks subject-plus-assessment keys.
+2. `src/app/api/student/lms/activities/route.ts` — delegate the existing status-key construction and lookup to that helper; preserve the current Prisma filters, parallel query shape, API response shape, and tenant/enrollment visibility boundaries.
+3. `tests/student-submissions.test.mjs` — directly test same-class matching, same assessment in a different class, mismatched assessment, null/empty assessment, missing enrollment mapping, and merging rows from both assignment-submission and legacy-quiz sources.
+4. `package.json` — include the helper in the existing strict ESLint target list if required; no dependency or script-chain changes otherwise.
+5. `docs/DEV_LOG.md` and `ROADMAP.md` — record exact post-work files, verification evidence and handoff after implementation.
+
+### Acceptance checklist
+
+- [ ] Pure helper has no Prisma, Next.js, session, or database dependency.
+- [ ] Same subject + same assessment is recognized as submitted.
+- [ ] A submission from another subject/class cannot suppress the task, even when its assessment identifier matches.
+- [ ] Different, null, empty, or unmapped identifiers fail closed.
+- [ ] Both existing legacy assignment and quiz result collections can be combined without changing their query filters.
+- [ ] Existing student Action Center API contract and independent full submission-history cursor API are unchanged.
+- [ ] Run focused Node tests, TypeScript, ESLint, and the full production build through GitHub Actions on the exact candidate head.
+- [ ] Keep PR #332 draft/open; no merge, Preview/Production deployment, release-version change, or production action without separate explicit approval.
+
+### Infrastructure and release guardrails
+
+- No Neon branch, database query/write, migration, seed, index, extension or schema operation.
+- No Vercel Preview/Production build, deploy, promotion, rollback, setting or environment change.
+- No OAuth, Google Drive ACL, R2, dependency, billing or student-record change.
+- The implementation remains on this existing PR branch. Current Production remains SAGA `0.60.0-beta.3`; release metadata will be handled only during a separately approved release-preparation step.
+
+---
+
 ## 2026-12-18 — Student Action Center submission lookup (implemented; CI verified; PR draft)
 
 **PR:** [#332 — Bound Action Center submission lookup](https://github.com/engrken/mysaga/pull/332)  
