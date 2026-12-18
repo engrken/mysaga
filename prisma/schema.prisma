@@ -127,6 +127,7 @@ model User {
   disabledAt              DateTime?
   tenantManagerEmail       String?              @unique
   isSchoolAdmin          Boolean              @default(false)
+  canManageSchoolAnnouncements Boolean         @default(false)
   role                    Role
   schoolId                String
   fullName                String
@@ -1147,7 +1148,7 @@ model GoogleChatMembershipSync {
 model Announcement {
   id        String             @id @default(cuid())
   schoolId  String
-  subjectId String
+  subjectId String?
   authorId  String
   title     String
   body      String
@@ -1158,11 +1159,12 @@ model Announcement {
   createdAt DateTime           @default(now())
   updatedAt DateTime           @updatedAt
   school    School             @relation(fields: [schoolId], references: [id], onDelete: Cascade)
-  subject   Subject            @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  subject   Subject?           @relation(fields: [subjectId], references: [id], onDelete: Cascade)
   author    User               @relation("AnnouncementAuthor", fields: [authorId], references: [id], onDelete: Restrict)
   reads     AnnouncementRead[]
 
   @@index([schoolId, status, publishAt])
+  @@index([schoolId, status, isPinned, publishAt])
   @@index([subjectId, status, isPinned, publishAt])
   @@index([authorId, createdAt])
 }
