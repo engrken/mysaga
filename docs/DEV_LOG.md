@@ -1,10 +1,10 @@
-## 2026-12-18 — PR #332 matching-rule test hardening (PRE-WORK PLAN)
+## 2026-12-18 — PR #332 matching-rule test hardening (PRE-WORK PLAN — COMPLETED)
 
 **Milestone:** Add executable, database-independent coverage for the assessment-to-class submission matching used by the Student Action Center. This is a focused follow-up within Cycle 3 / PR #332, not a separate feature or release.
 **Base branch:** `main` at `c902cad1ee4c5c5f12f7a641d98429aa7e7b7357`  
 **Working branch:** `perf/student-action-center-submission-lookup-20261218`  
 **Pre-work PR head:** `68bfc42ea9ea94c030ad935b1990277570ee6f88`  
-**Status:** Planned; no application code changed by this entry.
+**Status:** Implemented and verified; PR #332 remains open and in draft. This pre-work scope was recorded before application edits.
 
 ### Scope and target files
 
@@ -16,14 +16,14 @@
 
 ### Acceptance checklist
 
-- [ ] Pure helper has no Prisma, Next.js, session, or database dependency.
-- [ ] Same subject + same assessment is recognized as submitted.
-- [ ] A submission from another subject/class cannot suppress the task, even when its assessment identifier matches.
-- [ ] Different, null, empty, or unmapped identifiers fail closed.
-- [ ] Both existing legacy assignment and quiz result collections can be combined without changing their query filters.
-- [ ] Existing student Action Center API contract and independent full submission-history cursor API are unchanged.
-- [ ] Run focused Node tests, TypeScript, ESLint, and the full production build through GitHub Actions on the exact candidate head.
-- [ ] Keep PR #332 draft/open; no merge, Preview/Production deployment, release-version change, or production action without separate explicit approval.
+- [x] Pure helper has no Prisma, Next.js, session, or database dependency.
+- [x] Same subject + same assessment is recognized as submitted.
+- [x] A submission from another subject/class cannot suppress the task, even when its assessment identifier matches.
+- [x] Different, null, empty, or unmapped identifiers fail closed.
+- [x] Both existing legacy assignment and quiz result collections can be combined without changing their query filters.
+- [x] Existing student Action Center API contract and independent full submission-history cursor API are unchanged.
+- [x] Run focused Node tests, TypeScript, ESLint, and the full production build through GitHub Actions on the exact candidate head.
+- [x] Keep PR #332 draft/open; no merge, Preview/Production deployment, release-version change, or production action without separate explicit approval.
 
 ### Infrastructure and release guardrails
 
@@ -31,6 +31,52 @@
 - No Vercel Preview/Production build, deploy, promotion, rollback, setting or environment change.
 - No OAuth, Google Drive ACL, R2, dependency, billing or student-record change.
 - The implementation remains on this existing PR branch. Current Production remains SAGA `0.60.0-beta.3`; release metadata will be handled only during a separately approved release-preparation step.
+
+
+## 2026-12-18 — PR #332 matching-rule test hardening (POST-WORK RESULT)
+
+**Pre-work plan commit:** `a4c11a2d328880559046f5d3856ab78c8b26a2bf`  
+**Final application/test commit:** `a18c8b354ecdc264a4ee0c6a17e4f0e1c6b220d8`  
+**PR:** [#332 — Bound Action Center submission lookup](https://github.com/engrken/mysaga/pull/332)  
+**Branch:** `perf/student-action-center-submission-lookup-20261218`  
+**Status:** Exact-head CI passed; PR remains draft/unmerged.
+
+### Implemented changes
+
+- Added `src/lib/student-lms-submission-status.ts`, a pure helper with no database, Prisma, Next.js or authentication dependency. It builds submission keys only when an enrollment's mapped subject matches the Class Activity subject, then checks a subject-plus-assessment key for the LMS task.
+- Updated `src/app/api/student/lms/activities/route.ts` to use the helper. The two existing assignment-submission and legacy-quiz lookups remain parallel and preserve their existing student enrollment IDs, linked assessment IDs, subject IDs, OPEN/CLOSED, publication-time, offline-submission and submitted-at filters.
+- Updated `tests/student-submissions.test.mjs` with direct tests for same-class matching, cross-class isolation, a different assessment in the same class, and null/empty/unmapped identifiers. Existing API source-contract tests still verify the student-scope filters and independent full submission-history cursor endpoint.
+- Added the helper to the existing `package.json` ESLint target. No package/dependency or lockfile change was made.
+
+### CI and correction history
+
+- The first helper candidate `46a745a0ad5fc3bae662c2a7131583f41dc81542` exposed one TypeScript narrowing error (`TS2345`) because a Boolean expression did not narrow an optional assessment ID. This candidate was not accepted as verified.
+- Replaced it with an explicit early-return guard in `a18c8b354ecdc264a4ee0c6a17e4f0e1c6b220d8`. All five workflows then passed on that exact application/test head:
+  - [Learning workspace regression](https://github.com/engrken/mysaga/actions/runs/50281937144) — Prisma validation, LMS/student and class-workspace regression tests, release/version tests, TypeScript, ESLint and Next.js production compile.
+  - [Google Chat integration validation](https://github.com/engrken/mysaga/actions/runs/50281936992) — isolated PostgreSQL/schema and OAuth/Drive contract tests, TypeScript, and full application build/test chain.
+  - [SAGA class messenger validation](https://github.com/engrken/mysaga/actions/runs/50281936925) — class/messenger regression, demo validation, TypeScript and affected-file lint.
+  - [Dependency security](https://github.com/engrken/mysaga/actions/runs/50281937082) — passed.
+  - [Secret scan](https://github.com/engrken/mysaga/actions/runs/50281936886) — passed.
+
+### Files changed in this follow-up
+
+- `src/lib/student-lms-submission-status.ts` (new)
+- `src/app/api/student/lms/activities/route.ts`
+- `tests/student-submissions.test.mjs`
+- `package.json`
+- `ROADMAP.md`
+- `docs/DEV_LOG.md`
+
+### Infrastructure, release and handoff
+
+- No Neon operation, production/preview database connection, query, migration, seed, index, schema or extension change.
+- No Vercel Preview/Production build/deployment, environment or project setting change.
+- No OAuth, Google Drive ACL, R2, billing, email, dependency or student-record change.
+- Production remains `0.60.0-beta.3`, deployed source commit `e65b4f28771f41f3fc17e79a4cec3f490e8509a5` (footer build label `e65b4f2`). No release-version change was made while this PR remains draft. A later approved fix release would advance the beta sequence and obtain its build SHA from the actual Vercel Production commit.
+- No local clone was available in this execution environment; validation evidence is from the exact-head GitHub Actions runs above. Do not characterize CI as local execution.
+- **Next agent:** keep PR #332 draft until the owner authorizes review/merge. Before any merge, recheck that `main` is still the intended base and review the final PR diff. After any separately approved Production release, defer real student acceptance until students return: verify that submitted assignments/quizzes disappear from outstanding tasks, another class's submission does not hide the task, and the independent **My submissions** history remains complete. PR #331's mobile save/retry/reader acceptance remains separately deferred until school resumes.
+
+---
 
 ---
 
