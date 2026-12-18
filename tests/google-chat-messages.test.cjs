@@ -95,7 +95,8 @@ test("legal and assistant guidance describe native SAGA Portal Chat and Google C
   assert.match(privacy, /Portal Chat records/);
   assert.match(privacy, /private Cloudflare R2/);
   assert.match(privacy, /SAGA does not request/);
-  assert.match(privacy, /does not copy that external conversation history into Portal Chat/);
+  assert.ok(privacy.includes("SAGA does not copy that external conversation"));
+  assert.ok(privacy.includes("Portal Chat messages are not synchronized"));
   assert.doesNotMatch(privacy, /Google Chat messages, attached cards, reactions/);
   assert.match(assistant, /Portal Chat is stored by SAGA/);
   assert.match(assistant, /Messages in the external Google Chat Space are not copied into Portal Chat/);
