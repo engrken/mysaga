@@ -1,3 +1,20 @@
+## 2026-12-18 — Draft class deletion: preserve/reconcile Google Drive ledger after commit (PRE-WORK PLAN)
+
+**Base:** `main` at `91199f88059d219d6d6f74f1b54f03ab87df73f2`.  
+**Branch:** `fix/drive-permission-ledger-after-class-delete-20261218`.  
+**Audit finding:** The `deleteSubject` handler in `src/app/api/teacher/subjects/[subjectId]/route.ts` currently performs Google Drive entitlement cleanup and Google Chat membership removal before its final locked Draft-class deletion transaction. A partial provider cleanup failure can therefore leave the class present while some external access was already changed; a concurrent status change can cause the final transaction to reject after Chat memberships were removed. In addition, `GoogleDriveFilePermission.subjectId` currently uses `ON DELETE CASCADE`, so simply moving Drive cleanup after class deletion would erase the ledger rows needed for post-delete revocation or retry.
+**Scope:** Make this specific whole-class deletion sequence safe without revoking legacy/public/inherited Drive grants and without changing the account-level FCU pilot.
+**Planned changes:**
+1. `prisma/schema.prisma` + additive migration — make the permission-ledger `subjectId` nullable and change its FK to `ON DELETE SET NULL`, preserving rows after subject deletion. No data backfill or production migration in this milestone.
+2. `src/lib/google-drive-permission-lifecycle.ts` — allow one bounded batch of exact permission-record IDs to be reconciled after the subject has been deleted; keep all existing school, ownership, recipient, direct-user/reader, permission-ID, managed-by-SAGA and inherited-access protections. Preserve retry behavior for failed rows.
+3. `src/app/api/teacher/subjects/[subjectId]/route.ts` — capture only the class-material permission record IDs inside the successful locked delete transaction; do not contact Drive or Chat before the final Draft check. After commit, perform bounded Drive reconciliation. Restore any removed Chat memberships if the delete transaction fails or throws.
+4. `tests/grades.test.cjs` and `tests/google-drive-review.test.cjs` — cover transaction ordering, cleanup only after committed deletion, Chat restoration on a stale/failed delete, permission ledger FK retention and the new exact-ID reconciliation contract.
+5. `ROADMAP.md` and `docs/DEV_LOG.md` — record the completed lifecycle safeguard, update PR #332 to merged/not deployed and correct the current main/Production baseline.
+**Acceptance:** A failed/stale class deletion performs no Drive cleanup; Chat removal is compensated on a failed database delete; after a successful class deletion all selected permission-ledger rows survive with null subject references and are reconciled by exact IDs; no other school/class/recipient entitlements are selected. Prisma validation, focused regressions, type-check, lint and all applicable GitHub Actions pass.
+**Restrictions:** No legacy public/inherited ACL revocation, no FCU pilot grant, no student data/grade/submission mutation, no Neon operation or production migration, no Vercel Preview/Production deployment, no release version/footer bump, no OAuth/Drive scope or R2 change, no dependency change. Keep the PR draft/unmerged pending separate release approval.
+
+---
+
 ## 2026-12-18 — PR #332 review follow-up: opt-in submission lookup (PRE-WORK PLAN — COMPLETED)
 
 **Review finding:** The added assignment/legacy-quiz lookup runs unconditionally inside `/api/student/lms/activities`. That route is also consumed by the normal LMS workspace, which does not need Action Center submission suppression. Running two extra Prisma reads for every consumer is avoidable under the Production Neon CU-hours constraint.
