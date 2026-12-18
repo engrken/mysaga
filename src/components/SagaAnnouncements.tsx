@@ -1,5 +1,6 @@
 "use client";
 import FeedbackDialog from "./FeedbackDialog";
+import { AnnouncementMarkdown } from "@/lib/announcement-markdown";
 
 import { FormEvent, useEffect, useMemo, useState } from "react";
 
@@ -9,7 +10,7 @@ type AnnouncementItem = {
   publishAt: string | null; expiresAt: string | null; createdAt: string; updatedAt: string;
   readCount?: number; recipientCount?: number; readAt?: string | null;
   subject?: { id: string; classId: string | null; code: string; title: string; term: string; academicYear: string };
-  author?: { fullName: string };
+  author?: { id?: string; fullName: string; role?: string };
 };
 type AnnouncementForm = { title: string; body: string; status: AnnouncementStatus; isPinned: boolean; publishAt: string; expiresAt: string };
 
@@ -139,7 +140,7 @@ export function TeacherClassAnnouncements({ subjectId, readOnly = false }: { sub
       <label className="form-label" htmlFor="class-announcement-title">Title</label>
       <input id="class-announcement-title" className="form-control mb-3" value={form.title} onChange={event => setForm(current => ({ ...current, title: event.target.value }))} maxLength={160} required placeholder="e.g. Change in examination schedule"/>
       <label className="form-label" htmlFor="class-announcement-body">Announcement</label>
-      <textarea id="class-announcement-body" className="form-control mb-3" rows={6} value={form.body} onChange={event => setForm(current => ({ ...current, body: event.target.value }))} maxLength={12000} required placeholder="Write the official notice, instructions, or reminder…"/>
+      <textarea id="class-announcement-body" className="form-control mb-3" rows={6} value={form.body} onChange={event => setForm(current => ({ ...current, body: event.target.value }))} maxLength={12000} required placeholder="Write the official notice, instructions, or reminder…"/><small className="form-text text-body-secondary d-block mb-3">Markdown supported: # headings, **bold**, *emphasis*, lists, blockquotes, code, and HTTPS links.</small>
       <div className="row g-3">
         <div className="col-12 col-md-4"><label className="form-label" htmlFor="class-announcement-status">Publishing</label><select id="class-announcement-status" className="form-select" value={form.status} onChange={event => setForm(current => ({ ...current, status: event.target.value as AnnouncementStatus }))}><option value="PUBLISHED">Publish / schedule</option><option value="DRAFT">Save as draft</option>{editingId && <option value="ARCHIVED">Keep archived</option>}</select></div>
         <div className="col-12 col-md-4"><label className="form-label" htmlFor="class-announcement-publish">Publish date and time (optional)</label><input id="class-announcement-publish" className="form-control" type="datetime-local" value={form.publishAt} disabled={form.status !== "PUBLISHED"} onChange={event => setForm(current => ({ ...current, publishAt: event.target.value }))}/><small className="text-body-secondary">{form.status === "PUBLISHED" ? "Leave blank to publish immediately. Scheduled notices appear when the date arrives." : form.status === "ARCHIVED" ? "Archived notices remain hidden from students until republished." : "Drafts stay private to you until published."}</small></div>
@@ -152,7 +153,7 @@ export function TeacherClassAnnouncements({ subjectId, readOnly = false }: { sub
       : items.length === 0 ? <div className="empty-state"><div className="empty-icon">▤</div><h3>No announcements yet</h3><p>Publish the first formal notice for students in this class.</p></div>
       : <div className="d-flex flex-column gap-3">{items.map(item => <article className="surface p-3" key={item.id}>
         <div className="d-flex flex-wrap justify-content-between align-items-start gap-2"><div className="d-flex flex-wrap align-items-center gap-2"><span className={"badge " + (item.status === "PUBLISHED" ? "text-bg-success" : item.status === "DRAFT" ? "text-bg-secondary" : "text-bg-dark")}>{item.status === "PUBLISHED" ? item.publishAt && new Date(item.publishAt) > new Date() ? "Scheduled" : "Published" : item.status === "DRAFT" ? "Draft" : "Archived"}</span>{item.isPinned && <span className="badge text-bg-warning">Pinned</span>}</div><small className="text-body-secondary">{item.publishAt ? formatDate(item.publishAt) : "Not published"}</small></div>
-        <h3 className="h5 mt-2 mb-2">{item.title}</h3><p className="mb-2" style={{ whiteSpace: "pre-wrap" }}>{item.body}</p>
+        <h3 className="h5 mt-2 mb-2">{item.title}</h3><AnnouncementMarkdown value={item.body}/>
         <div className="d-flex flex-wrap justify-content-between align-items-center gap-2"><small className="text-body-secondary">Read by {item.readCount || 0} of {item.recipientCount || 0} rostered student(s){item.expiresAt ? " · Expires " + formatDate(item.expiresAt) : ""}</small><div className="d-flex flex-wrap gap-2">
           <button type="button" className="btn btn-outline-primary btn-sm" disabled={saving} onClick={() => startEdit(item)}>Edit</button>
           {item.status === "DRAFT" && <button type="button" className="btn btn-outline-success btn-sm" disabled={saving} onClick={() => void updateItem(item, "PUBLISHED")}>Publish now</button>}
@@ -224,8 +225,8 @@ export function StudentAnnouncements({ readOnly = false }: { readOnly?: boolean 
         const isExpanded = expanded.includes(item.id);
         return <article className="surface p-3" key={item.id}>
           <div className="d-flex flex-wrap justify-content-between align-items-start gap-2"><div className="d-flex flex-wrap align-items-center gap-2">{!item.readAt ? <span className="badge text-bg-primary">New</span> : <span className="badge text-bg-light">Read</span>}{item.isPinned && <span className="badge text-bg-warning">Important · Pinned</span>}<span className="badge text-bg-light">{item.subject?.code}</span></div><small className="text-body-secondary">{formatDate(item.publishAt)}</small></div>
-          <h3 className="h5 mt-2 mb-1">{item.title}</h3><p className="text-body-secondary small mb-2">{item.subject?.title} · {item.subject?.term} · {item.subject?.academicYear} · {item.author?.fullName}</p>
-          {isExpanded && <p className="mb-2" style={{ whiteSpace: "pre-wrap" }}>{item.body}</p>}
+          <h3 className="h5 mt-2 mb-1">{item.title}</h3><p className="text-body-secondary small mb-2">{item.subject?.title} · {item.subject?.term} · {item.subject?.academicYear} · {item.author?.fullName} · {item.author?.role === "TEACHER" ? "Teacher" : "Faculty"}</p>
+          {isExpanded && <AnnouncementMarkdown value={item.body}/>}
           <button type="button" className="btn btn-outline-primary btn-sm" disabled={marking.includes(item.id)} onClick={() => void openAnnouncement(item)}>{marking.includes(item.id) ? "Recording…" : isExpanded ? "Show less" : "Read announcement"}</button>
         </article>;
       })}</div>}
