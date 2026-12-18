@@ -218,7 +218,8 @@ test("Google Chat class cleanup reports only memberships actually deleted for sa
     library.indexOf("export async function removeGoogleChatSubjectMembers")
   );
   const subject = library.slice(library.indexOf("export async function removeGoogleChatSubjectMembers"));
-  assert.match(remove, /if \(membershipName\) \{[\s\S]*?method: "DELETE"[\s\S]*?removed = true/);
+  assert.match(remove, /let removedByProvider = false;[\s\S]*?await googleChatRequest<unknown>\(token, membershipName, \{ method: "DELETE" \}\);[\s\S]*?removedByProvider = true/);
+  assert.match(remove, /catch \(error\)[\s\S]*?return \{ ok: false as const, removed: removedByProvider, error: message \}/);
   assert.match(remove, /status === 404 \|\| status === 410[\s\S]*?removed: false/);
   assert.match(subject, /const removedEnrollmentIds: string\[\] = \[\]/);
   assert.match(subject, /if \(result\.removed\) removedEnrollmentIds\.push\(record\.enrollmentId\)/);

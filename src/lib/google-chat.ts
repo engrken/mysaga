@@ -376,6 +376,7 @@ export async function removeGoogleChatEnrollment(enrollmentId: string, schoolId:
   if (!hasGoogleChatScopes(connection.scopes, [GOOGLE_CHAT_SCOPE.memberships])) {
     return { ok: false as const, removed: false, error: "Reconnect Google Chat and approve chat.memberships before removing this member." };
   }
+  let removedByProvider = false;
   try {
     const token = await googleChatAccessToken(connection);
     let membershipName = sync.googleMembershipName;
@@ -394,16 +395,15 @@ export async function removeGoogleChatEnrollment(enrollmentId: string, schoolId:
         throw error;
       }
     }
-    let removed = false;
     if (membershipName) {
       await googleChatRequest<unknown>(token, membershipName, { method: "DELETE" });
-      removed = true;
+      removedByProvider = true;
     }
     await prisma.googleChatMembershipSync.update({
       where: { id: sync.id },
       data: { status: "REMOVED", lastError: null, lastAttemptAt: new Date() }
     });
-    return { ok: true as const, removed };
+    return { ok: true as const, removed: removedByProvider };
   } catch (error) {
     const status = error && typeof error === "object" && "status" in error ? Number(error.status) : 0;
     if (status === 404 || status === 410) {
@@ -411,10 +411,14 @@ export async function removeGoogleChatEnrollment(enrollmentId: string, schoolId:
       return { ok: true as const, removed: false };
     }
     const message = error instanceof Error ? error.message.slice(0, 500) : "Google Chat member removal failed.";
-    await prisma.googleChatMembershipSync.update({
-      where: { id: sync.id }, data: { status: "FAILED", attempts: { increment: 1 }, lastAttemptAt: new Date(), lastError: message }
-    });
-    return { ok: false as const, removed: false, error: message };
+    try {
+      await prisma.googleChatMembershipSync.update({
+        where: { id: sync.id }, data: { status: "FAILED", attempts: { increment: 1 }, lastAttemptAt: new Date(), lastError: message }
+      });
+    } catch {
+      console.error("Google Chat membership sync status update failed after provider cleanup.");
+    }
+    return { ok: false as const, removed: removedByProvider, error: message };
   }
 }
 
