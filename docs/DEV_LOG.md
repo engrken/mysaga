@@ -1,3 +1,38 @@
+## 2026-12-18 — Separate School/Class Announcements, Native Portal Chat and Google Chat Space management (PRE-WORK PLAN)
+
+**Base:** `main` at `91199f88059d219d6d6f74f1b54f03ab87df73f2`.  
+**Branch:** `feat/school-announcements-portal-chat-google-space-20261218`.
+
+### Existing-system audit
+
+- Class announcements already use `Announcement` / `AnnouncementRead`, tenant/teacher scoped routes, draft/publish/schedule/pin/archive/expiry, and read receipts. Their required `subjectId` remains class-scoped; it must not be made nullable or reused for the school-wide board.
+- Native Portal Chat already has `ClassChatMessage` and `ClassChatReadReceipt`, `findClassChatAccess`, cursor-paged GET/POST message routes, rate limiting, and private R2 upload/discard/download routes. The current visible `ClassChatsHub` instead mounts a Google Chat send-only composer. Reuse the existing native backend and switch the UI to it.
+- Google Chat has separate teacher connection tokens, Space create/link/status, membership sync/removal, and manual sync management. Those are retained for Space management and external launch. The only current message-specific pieces to detach are the Google Chat message-create API/UI and student-specific Chat OAuth/token storage.
+- R2 client already reads `R2_BUCKET_NAME`, `R2_ENDPOINT`, `R2_ACCESS_KEY_ID`, and `R2_SECRET_ACCESS_KEY`; no new storage provider or environment variables should be needed.
+
+### Planned changes
+
+1. **School-wide announcements:** add a distinct `SchoolAnnouncement` table/relation, school-admin/teacher write routes and same-school teacher/student read route, plus a school-wide bulletin page. Keep class `Announcement` and `AnnouncementRead` unchanged as the class board. Render safe Markdown/rich-text formatting with responsive, pinned-first announcement cards.
+2. **Class announcements:** preserve teacher class CRUD/pin/archive and compiled class feed. Add the same-school enrollment-scoped student class board to a student-readable class workspace route and add a filtered class-announcement feed mode. No cross-tenant or unassigned-class access.
+3. **Native Portal Chat:** add a Google-independent class list API, reuse the existing native message/read-receipt/R2 APIs, and replace the current Google message UI with a Messenger-style split-pane Portal Chat UI. Reuse pagination/throttle/access protections. Extend only safe MIME allowlists for small image/audio/video attachments, retaining existing 5 MB cap.
+4. **Google Chat:** add a separate Google Chat hub with external `Open in Google Chat` links and existing teacher Space management controls. Keep existing Space routes/helpers and automatic membership syncing on enrollments. Best-effort auto-create a Space when a class is created if the teacher already has a valid Google connection; invite the enrolled verified roster after new/manual Space creation. Keep manual create/link, sync/retry, refresh, replacement/unlink tools.
+5. **Detach messaging OAuth:** remove `chat.messages.create` from new teacher Google Chat OAuth and remove the separate student Chat OAuth connection/model/routes. Remove/retire the in-app Google message POST. Retain only the teacher scopes required for Space view/create and membership administration.
+6. **Navigation/privacy/help/tests:** distinguish `Portal Chat`, `Google Chat`, `School announcements`, and `Class announcements`; preserve the old `/announcements` URL as a compatibility redirect/entry point if needed. Update Privacy/Terms and fixed assistant guidance, add regression tests, and update this roadmap and dev log.
+
+### Verification and restrictions
+
+- Keep every read/write tenant scoped. Teachers manage their own class announcements and owned class Spaces; students read only their enrolled class notices/messages; school-board read access is only for active same-school accounts. School-wide announcement writes are limited to school admins/teachers, reads include same-school students and teachers.
+- No direct database operation against Neon, no production migration execution, no seed/branch/index/extension operation, no Preview or Production deployment, no release/version/footer change, no Google Drive scope/ACL/R2 bucket/policy changes, no dependencies unless strictly necessary.
+- Include additive Prisma migration(s) and verify them against disposable PostgreSQL in GitHub Actions only. Existing `R2_*` env variables remain required; do not invent `BLOB_*` names.
+- Preserve public-demo isolation; demo messages/notices remain local/read-only.
+- PR remains draft/unmerged pending review and explicit release approval.
+
+### Completion criteria
+
+School and class announcement boards are visibly distinct; native Portal Chat is fully usable without Google Chat credentials or endpoints; Portal Chat attachments use private R2; Google Chat is a separate provision/manage/invite/launch tool and has no in-app message composer; mobile split pane has no page-level horizontal overflow; regression/authorization tests, Prisma validation, type-check, lint, Next build and five applicable CI workflows pass.
+ 
+---
+
 ## 2026-12-18 — PR #332 review follow-up: opt-in submission lookup (PRE-WORK PLAN — COMPLETED)
 
 **Review finding:** The added assignment/legacy-quiz lookup runs unconditionally inside `/api/student/lms/activities`. That route is also consumed by the normal LMS workspace, which does not need Action Center submission suppression. Running two extra Prisma reads for every consumer is avoidable under the Production Neon CU-hours constraint.
