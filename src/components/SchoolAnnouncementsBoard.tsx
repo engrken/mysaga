@@ -145,7 +145,7 @@ export default function SchoolAnnouncementsBoard({ schoolName, canManage, manage
     } finally { setSaving(false); }
   }
 
-  if (isDemo) return <section className="section-block"><div className="section-heading"><div><span className="eyebrow">SCHOOL BULLETIN BOARD</span><h2>School announcements</h2></div></div><div className="alert alert-info">The public demo is read-only. Sign in to a school account to view your school's announcements.</div></section>;
+  if (isDemo) return <section className="section-block"><div className="section-heading"><div><span className="eyebrow">SCHOOL BULLETIN BOARD</span><h2>School announcements</h2></div></div><div className="alert alert-info">The public demo is read-only. Sign in to a school account to view your school&apos;s announcements.</div></section>;
 
   return <section className="section-block school-announcements-board">
     <div className="section-heading school-announcements-heading">
