@@ -1342,18 +1342,22 @@ test("all data-bearing scorebook export entry points await the shared save gate"
   };
 
   const pdf = functionBody('async function printFinalGradesPdf(', 'async function saveProfile(');
-  assert.ok(pdf.indexOf('await ensureScorebookExportSaved()') < pdf.indexOf('setPrintMode('));
+  assert.ok(pdf.indexOf('await ensureScorebookExportSaved(detail.id)') < pdf.indexOf('setPrintMode('));
 
   const isoExcel = functionBody('async function exportIsoGradesExcel()', 'async function exportGrades()');
-  assert.ok(isoExcel.indexOf('await ensureScorebookExportSaved()') < isoExcel.indexOf('renderIsoExcelSealPng()'));
+  assert.ok(isoExcel.indexOf('renderIsoExcelSealPng()') < isoExcel.indexOf('await ensureScorebookExportSaved(detail.id)'));
+  assert.ok(isoExcel.indexOf('await ensureScorebookExportSaved(detail.id)') < isoExcel.indexOf('fetch("/api/teacher/subjects/"'));
 
   const genericExcel = functionBody('async function exportGrades()', 'async function exportRecordScoresExcel()');
-  assert.ok(genericExcel.indexOf('await ensureScorebookExportSaved()') < genericExcel.indexOf('renderGenericGradeHeaderPng('));
+  assert.ok(genericExcel.indexOf('renderGenericGradeHeaderPng(') < genericExcel.indexOf('await ensureScorebookExportSaved(detail.id)'));
+  assert.ok(genericExcel.indexOf('await ensureScorebookExportSaved(detail.id)') < genericExcel.indexOf('downloadFcuGradeXlsx('));
 
   const recordScores = functionBody('async function exportRecordScoresExcel()', 'async function downloadScoreCsv(');
-  assert.ok(recordScores.indexOf('await ensureScorebookExportSaved()') < recordScores.indexOf('downloadGradeSheetXlsx('));
+  assert.ok(recordScores.indexOf('await ensureScorebookExportSaved(detail.id)') < recordScores.indexOf('downloadGradeSheetXlsx('));
+  assert.match(recordScores, /const exportDetail = await ensureScorebookExportSaved\(detail\.id\)/);
 
   const csv = functionBody('async function downloadScoreCsv(blank=false)', 'async function previewBulkScores(');
-  assert.match(csv, /if\s*\(!blank\s*&&\s*!await ensureScorebookExportSaved\(\)\) return;/,
+  assert.match(csv, /const exportDetail = blank \? detail : await ensureScorebookExportSaved\(detail\.id\)/,
     "populated CSV waits for saves while the blank template remains independent");
+  assert.match(csv, /exportDetail\.enrollments/, "CSV uses the latest committed class snapshot after saving");
 });
