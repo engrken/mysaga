@@ -1,2 +1,2 @@
-export const SAGA_PRIVACY_NOTICE_VERSION = "2.18";
-export const SAGA_PRIVACY_NOTICE_EFFECTIVE_DATE = "December 18, 2026";
+export const SAGA_PRIVACY_NOTICE_VERSION = "2.19";
+export const SAGA_PRIVACY_NOTICE_EFFECTIVE_DATE = "December 19, 2026";
