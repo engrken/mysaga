@@ -381,7 +381,7 @@ test("opened student LMS readers scroll into view and receive focus accessibly",
 
 test("DOCX retry clears a prior preview error on explicit close or reopen without effect-state updates", () => {
   const source = read("src/components/lms/DocumentAttachmentViewer.tsx");
-  assert.match(source, /onClick=\{\(\) => \{ setDocxError\(""); setExpanded\(value => !value\); \}\}/);
+  assert.ok(source.includes('onClick={() => { setDocxError(""); setExpanded(value => !value); }}'));
   const start = source.indexOf("useEffect(() =>");
   const end = source.indexOf("  const downloadHref", start);
   assert.ok(start >= 0 && end > start);
