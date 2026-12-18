@@ -119,7 +119,7 @@ test("demo sign-in always returns safe JSON and the browser handles empty or mal
   assert.ok(entry.includes('data.redirect.startsWith("//")'));
 });
 
-test("Announcements and Class Chats reuse the same draggable floating appearance window as Overview", () => {
+test("Portal Chat and both announcement boards reuse the same draggable floating appearance window as Overview", () => {
   const portal = read("src/components/Portal.tsx");
   const appearance = read("src/components/student-portal/StudentAppearanceWindow.tsx");
   const window = read("src/components/student-portal/DraggableGlassWindow.tsx");
@@ -128,7 +128,7 @@ test("Announcements and Class Chats reuse the same draggable floating appearance
   assert.ok(portal.includes("student-portal-topbar-inner"));
   assert.ok(portal.includes("<StudentAppearanceWindow"));
   assert.ok(portal.includes("requested={studentCustomizerRequested}"));
-  assert.equal((portal.match(/<StudentAppearanceWindow/g) || []).length, 2);
+  assert.equal((portal.match(/<StudentAppearanceWindow/g) || []).length, 3);
   assert.ok(portal.includes('aria-controls="student-appearance-window-host"'));
   assert.ok(appearance.includes("<DraggableGlassWindow"));
   assert.ok(appearance.includes('title="Customize appearance"'));
@@ -202,7 +202,7 @@ test("secondary-page customization reset preserves the saved Academic Overview l
   const appearance = read("src/components/student-portal/StudentAppearanceWindow.tsx");
   assert.match(portal, /function resetStudentPortalPreferences\(preserveOverviewLayout = false\)/);
   assert.match(portal, /preserveOverviewLayout[\s\S]*?layout: studentPortalPreferences\.layout/);
-  assert.equal((portal.match(/onReset=\{\(\) => resetStudentPortalPreferences\(true\)\}/g) || []).length, 2);
+  assert.equal((portal.match(/onReset=\{\(\) => resetStudentPortalPreferences\(true\)\}/g) || []).length, 3);
   assert.match(appearance, /onChange\(\{ \.\.\.next, layout: preferences\.layout \}\)/);
 });
 
