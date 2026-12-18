@@ -68,7 +68,7 @@ try {
   assert.ok(indexes.rows.some(row => row.indexname === "SchoolAnnouncement_authorId_createdAt_idx"));
 
   const fks = await client.query(
-    "SELECT conname, confdeltype FROM pg_constraint WHERE conrelid = '"SchoolAnnouncement"'::regclass AND contype = 'f'"
+    `SELECT conname, confdeltype FROM pg_constraint WHERE conrelid = '"SchoolAnnouncement"'::regclass AND contype = 'f'`
   );
   assert.equal(fks.rowCount, 2);
   assert.ok(fks.rows.some(row => row.conname === "SchoolAnnouncement_schoolId_fkey" && row.confdeltype === "c"));
