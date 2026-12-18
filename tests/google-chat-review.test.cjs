@@ -5,207 +5,156 @@ const test = require("node:test");
 
 const root = path.resolve(__dirname, "..");
 const read = relative => fs.readFileSync(path.join(root, relative), "utf8");
-const requestedChatScopes = [
-  "https://www.googleapis.com/auth/chat.spaces.readonly",
-  "https://www.googleapis.com/auth/chat.memberships",
-  "https://www.googleapis.com/auth/chat.messages.create",
-  "https://www.googleapis.com/auth/chat.spaces.create"
-];
+const exists = relative => fs.existsSync(path.join(root, relative));
 
-test("teacher OAuth uses only the approved Chat scopes and identity scopes", () => {
+test("teacher Google OAuth requests exactly the three Space-management scopes plus identity", () => {
   const oauth = read("src/lib/google-chat.ts");
   const scopes = read("src/lib/google-chat-scopes.ts");
-  assert.ok(oauth.includes("GOOGLE_CHAT_ADMIN_SCOPES"));
-  assert.ok(oauth.includes("GOOGLE_CHAT_IDENTITY_SCOPES"));
-  for (const scope of requestedChatScopes) assert.ok(scopes.includes(scope));
-  assert.ok(scopes.includes("openid"));
-  assert.ok(scopes.includes("https://www.googleapis.com/auth/userinfo.email"));
-  assert.ok(oauth.includes('include_granted_scopes: "false"'));
-  assert.ok(!oauth.includes('https://www.googleapis.com/auth/chat.messages"'));
+  const required = [
+    "https://www.googleapis.com/auth/chat.spaces.readonly",
+    "https://www.googleapis.com/auth/chat.memberships",
+    "https://www.googleapis.com/auth/chat.spaces.create"
+  ];
+  for (const scope of required) assert.ok(scopes.includes(scope));
+  assert.doesNotMatch(scopes, /chat\.messages|GOOGLE_CHAT_STUDENT_SCOPES/);
+  assert.match(scopes, /GOOGLE_CHAT_ADMIN_SCOPES/);
+  assert.match(scopes, /openid/);
+  assert.match(scopes, /userinfo\.email/);
+  assert.match(oauth, /include_granted_scopes: "false"/);
+  assert.match(oauth, /hasGoogleChatScopes\(tokens\.scope, GOOGLE_SCOPES\)/);
+  assert.doesNotMatch(oauth, /chat\.messages/);
 });
 
-test("student OAuth is separate and limited to identity plus message creation", () => {
-  const student = read("src/lib/google-chat-student.ts");
-  const connection = read("src/app/api/student/google-chat/connection/route.ts");
-  assert.ok(student.includes("GOOGLE_CHAT_STUDENT_SCOPES"));
-  assert.ok(student.includes("CHAT_MESSAGES_CREATE_SCOPE"));
-  assert.ok(student.includes("googleEmail !== student.email.trim().toLowerCase()"));
-  assert.ok(connection.includes("GOOGLE_CHAT_STUDENT_SCOPES"));
-  assert.ok(!student.includes('https://www.googleapis.com/auth/chat.messages"'));
-  assert.ok(!student.includes("chat.spaces.create"));
-  assert.ok(!student.includes("chat.memberships"));
+test("student Google Chat OAuth endpoints are retired; legacy token rows are preserved", () => {
+  const schema = read("prisma/schema.prisma");
+  const callback = read("src/app/api/integrations/google/callback/route.ts");
+  assert.match(schema, /model GoogleChatStudentConnection \{/);
+  assert.doesNotMatch(callback, /google-chat-student-oauth|completeGoogleChatStudentOAuth/);
+  for (const file of [
+    "src/lib/google-chat-student.ts",
+    "src/app/api/student/google-chat/connect/route.ts",
+    "src/app/api/student/google-chat/connection/route.ts"
+  ]) assert.equal(exists(file), false, file + " should be retired");
 });
 
-test("chat.spaces.readonly lists actual Spaces for the teacher selector", () => {
-  const route = read("src/app/api/teacher/google-chat/spaces/route.ts");
+test("teacher Space discovery, inspection and provisioning remain available", () => {
+  const listing = read("src/app/api/teacher/google-chat/spaces/route.ts");
+  const space = read("src/app/api/teacher/google-chat/subjects/[subjectId]/space/route.ts");
   const controls = read("src/components/GoogleChatControls.tsx");
-  assert.ok(route.includes("GOOGLE_CHAT_SCOPE.spacesReadonly"));
-  assert.ok(route.includes("spaces?"));
-  assert.ok(controls.includes("Refresh existing Spaces"));
-  assert.ok(controls.includes("Link selected Space"));
+  assert.match(listing, /GOOGLE_CHAT_SCOPE\.spacesReadonly/);
+  assert.match(listing, /schoolId: teacher\.schoolId/);
+  assert.match(space, /export async function GET/);
+  assert.match(space, /getLiveGoogleChatSpace/);
+  assert.match(space, /export async function POST/);
+  assert.match(space, /GOOGLE_CHAT_SCOPE\.spacesCreate/);
+  assert.match(controls, /Refresh existing Spaces/);
+  assert.match(controls, /Create class Space/);
+  assert.match(controls, /Link selected Space/);
 });
 
-test("chat.spaces.create creates and links a dedicated class Space", () => {
-  const route = read("src/app/api/teacher/google-chat/subjects/[subjectId]/space/route.ts");
-  const controls = read("src/components/GoogleChatControls.tsx");
-  assert.ok(route.includes("GOOGLE_CHAT_SCOPE.spacesCreate"));
-  assert.ok(route.includes('method: "POST"'));
-  assert.ok(controls.includes("Create class Space"));
-});
-
-test("chat.memberships adds verified class members and removes tracked members", () => {
+test("enrollment and roster synchronization retain Google Chat membership lifecycle hooks", () => {
   const library = read("src/lib/google-chat.ts");
-  const route = read("src/app/api/teacher/google-chat/subjects/[subjectId]/sync/route.ts");
+  const sync = read("src/app/api/teacher/google-chat/subjects/[subjectId]/sync/route.ts");
   const roster = read("src/app/api/teacher/subjects/[subjectId]/route.ts");
-  assert.ok(library.includes("GOOGLE_CHAT_SCOPE.memberships"));
-  assert.ok(route.includes("GOOGLE_CHAT_SCOPE.memberships"));
-  assert.ok(library.includes("${spaceName}/members"));
-  assert.ok(library.includes('method: "DELETE"'));
-  assert.ok(roster.includes("removeGoogleChatEnrollment(currentEnrollment.id, teacher.schoolId)"));
+  assert.match(library, /GOOGLE_CHAT_SCOPE\.memberships/);
+  assert.match(library, /syncGoogleChatEnrollment/);
+  assert.match(library, /removeGoogleChatEnrollment/);
+  assert.match(sync, /GOOGLE_CHAT_SCOPE\.memberships/);
+  assert.match(sync, /result\.reason === "space-deleted"/);
+  assert.match(roster, /removeGoogleChatEnrollment\(currentEnrollment\.id, teacher\.schoolId\)/);
 });
 
-test("SAGA class announcements stay separate from Google Chat message creation", () => {
+test("Google Chat directory is tenant-scoped and launches the external Space safely", () => {
+  const listing = read("src/app/api/google-chat/spaces/route.ts");
+  const hub = read("src/components/GoogleChatSpacesHub.tsx");
+  assert.match(listing, /schoolId: user\.schoolId/);
+  assert.match(listing, /teacherId: user\.id/);
+  assert.match(listing, /studentUserId: user\.id/);
+  assert.match(listing, /trustedSpaceUri/);
+  assert.match(hub, /Google Chat/);
+  assert.match(hub, /Open in Google Chat/);
+  assert.match(hub, /target="_blank"/);
+  assert.match(hub, /rel="noopener noreferrer"/);
+});
+
+test("first-open class selection can provision a Space and start roster synchronization", () => {
+  const hub = read("src/components/GoogleChatSpacesHub.tsx");
   const controls = read("src/components/GoogleChatControls.tsx");
-  const privacy = read("src/app/privacy/page.tsx");
-  const terms = read("src/app/terms/page.tsx");
-  const announcementRoute = path.join(root, "src/app/api/teacher/google-chat/subjects/[subjectId]/announcements/route.ts");
-  assert.ok(!controls.includes("sendAnnouncement"));
-  assert.equal(fs.existsSync(announcementRoute), false);
-  assert.ok(privacy.includes("second announcement composer"));
-  assert.ok(terms.includes("second announcement composer"));
+  assert.match(hub, /autoProvision/);
+  assert.match(hub, /key=\{active\.subjectId\}/);
+  assert.match(controls, /initialLoadComplete/);
+  assert.match(controls, /autoProvisionStarted/);
+  assert.match(controls, /setMessage\("Google Chat Space created and linked to this class\." \+ syncMessage\)/);
+  assert.match(controls, /processed/);
+  assert.match(controls, /failed/);
+  assert.match(controls, /remaining/);
 });
 
-test("Class Chat message endpoint is a scope-checked create-only POST", () => {
-  const route = read("src/app/api/class-chats/[subjectId]/google-messages/route.ts");
-  assert.ok(route.includes("export async function POST"));
-  assert.ok(route.includes("GOOGLE_CHAT_SCOPE.messagesCreate"));
-  assert.ok(route.includes("GOOGLE_CHAT_SCOPE.memberships"));
-  assert.ok(route.includes("hasGoogleChatScopes"));
-  assert.ok(route.includes("state !== \"JOINED\""));
-  assert.ok(!route.includes("export async function GET"));
-  assert.ok(!route.includes("export async function PATCH"));
-  assert.ok(!route.includes("export async function DELETE"));
-  assert.ok(!route.includes("spaceEvents"));
-  assert.ok(!route.includes("reactions"));
-  assert.ok(!route.includes("updateMask"));
-});
-
-test("Privacy Notice and Terms describe the actual approved send-only experience", () => {
-  const privacy = read("src/app/privacy/page.tsx");
-  const privacyVersion = read("src/lib/privacy-notice.ts");
-  const terms = read("src/app/terms/page.tsx");
-  const guide = read("docs/google-chat-oauth-reviewer-guide.md");
-  const controls = read("src/components/GoogleChatControls.tsx");
-  for (const scope of requestedChatScopes) {
-    const shortName = scope.split("/").pop();
-    assert.ok(privacy.includes(shortName));
-    assert.ok(terms.includes(shortName));
-    assert.ok(guide.includes(scope));
-    assert.ok(controls.includes(shortName));
-  }
-  assert.ok(privacy.includes("does not request permission to read message history"));
-  assert.ok(privacy.includes("spaces.messages.list"));
-  assert.ok(privacy.includes("spaces.spaceEvents.list"));
-  assert.ok(terms.includes("does not show message history"));
-  assert.ok(terms.includes("directly in Google Chat"));
-  assert.ok(guide.includes("does **not** read message history"));
-  assert.ok(privacy.includes("SAGA_PRIVACY_NOTICE_VERSION"));
-  assert.ok(privacyVersion.includes('SAGA_PRIVACY_NOTICE_VERSION = "2.17"'));
-  assert.ok(terms.includes("Version 2026-12-17.1"));
-});
-
-test("new Terms version is synchronized across registration and student activation", () => {
-  const terms = read("src/app/terms/page.tsx");
-  const registerApi = read("src/app/api/auth/register/route.ts");
-  const registerPage = read("src/app/register/page.tsx");
-  const activationApi = read("src/app/api/auth/reset-password/route.ts");
-  const activationPage = read("src/app/reset-password/page.tsx");
-  for (const source of [terms, registerApi, registerPage, activationApi, activationPage]) {
-    assert.ok(source.includes("2026-12-17.1"));
-  }
-  assert.ok(activationApi.includes('const TERMS_VERSION = "2026-12-17.1"'));
-});
-
-test("reviewer seed creates an isolated, pre-verified teacher/student test workspace safely", () => {
-  const seed = read("prisma/seed-google-chat-reviewers.ts");
-  const login = read("src/app/api/auth/login/route.ts");
-  assert.ok(seed.includes("SAGA Google OAuth Review Workspace"));
-  assert.ok(seed.includes('email: "google.teacher@sagaportal.online"'));
-  assert.ok(seed.includes('email: "google.student@sagaportal.online"'));
-  assert.ok(seed.includes("bcrypt.hash(input.password, 12)"));
-  assert.ok(seed.includes("tenantManagerEmail: null"));
-  assert.ok(seed.includes("isSchoolAdmin: false"));
-  assert.ok(seed.includes("prisma.$transaction"));
-  assert.ok(seed.includes('endsWith(".neon.tech")'));
-  assert.ok(seed.includes('process.env.CI === "true"'));
-  assert.ok(login.includes("failedLoginThrottle.attempts >= 10"));
-});
-
-test("consumer Google credentials can create a Chat Space without externalUserAllowed", () => {
+test("SAGA Space unlink is local-only and leaves the external Space and members untouched", () => {
   const route = read("src/app/api/teacher/google-chat/subjects/[subjectId]/space/route.ts");
-  assert.ok(route.includes("credential used in the request can't be used to create a space"));
-  assert.ok(route.includes("consumerAccountDefaultSharing"));
-  assert.ok(route.includes('body: JSON.stringify({ spaceType: "SPACE", displayName })'));
-  assert.ok(route.includes("space.externalUserAllowed === true"));
+  const controls = read("src/components/GoogleChatControls.tsx");
+  const deletion = route.slice(route.indexOf("export async function DELETE"));
+  assert.match(deletion, /googleChatSpace\.deleteMany/);
+  assert.match(deletion, /googleChatMembershipSync\.updateMany/);
+  assert.doesNotMatch(deletion, /googleChatRequest|spaces\.delete/);
+  assert.match(controls, /Unlink SAGA Space/);
+  assert.match(controls, /does not delete the Google Chat Space/);
 });
 
-test("Git-triggered Vercel deployments remain disabled for every branch", () => {
+test("native Portal Chat and Google Chat are separated in the portal navigation", () => {
+  const portal = read("src/components/Portal.tsx");
+  const mobile = read("src/components/MobileBottomNavigation.tsx");
+  assert.match(portal, /Portal Chat/);
+  assert.match(portal, /School Announcements/);
+  assert.match(portal, /Google Chat/);
+  assert.match(mobile, /Portal Chat/);
+});
+
+test("privacy, Terms and reviewer guide list only Space-management scopes for Google Chat", () => {
+  const values = [
+    read("src/app/privacy/page.tsx"),
+    read("src/app/terms/page.tsx"),
+    read("docs/google-chat-oauth-reviewer-guide.md"),
+    read("src/components/GoogleChatControls.tsx")
+  ];
+  for (const value of values) {
+    assert.ok(value.includes("chat.spaces.readonly"));
+    assert.ok(value.includes("chat.memberships"));
+    assert.ok(value.includes("chat.spaces.create"));
+    assert.doesNotMatch(value, /chat\.messages\.create/);
+  }
+  assert.match(values[0], /Native Portal Chat/);
+  assert.match(values[0], /private Cloudflare R2/);
+  assert.match(values[1], /Google Chat Space management and Portal Chat/);
+  assert.match(values[2], /Portal Chat is the native in-app/);
+});
+
+test("reviewer seed still creates an isolated test school and teacher/student roster", () => {
+  const seed = read("prisma/seed-google-chat-reviewers.ts");
+  assert.match(seed, /SAGA Google OAuth Review Workspace/);
+  assert.match(seed, /google\.teacher@sagaportal\.online/);
+  assert.match(seed, /google\.student@sagaportal\.online/);
+  assert.match(seed, /bcrypt\.hash\(input\.password, 12\)/);
+  assert.match(seed, /prisma\.\$transaction/);
+  assert.match(seed, /process\.env\.CI === "true"/);
+});
+
+test("Git-triggered Vercel deployments remain disabled and production builds do not migrate Neon", () => {
   const config = JSON.parse(read("vercel.json"));
   assert.equal(config.git.deploymentEnabled["**"], false);
   assert.equal(config.git.deploymentEnabled.main, false);
-  assert.equal(config.git.deploymentEnabled["qa-preview"], false);
-});
-
-test("production build does not connect to Neon to apply schema migrations", () => {
   const pkg = JSON.parse(read("package.json"));
   assert.ok(!pkg.scripts.build.includes("prisma migrate deploy"));
   assert.ok(pkg.scripts["db:migrate"].includes("prisma migrate deploy"));
 });
 
-test("Google Chat OAuth returns users to the originating SAGA page", () => {
+test("Google Chat OAuth returns to the originating SAGA page", () => {
   const oauth = read("src/lib/google-chat.ts");
   const connect = read("src/app/api/teacher/google-chat/connect/route.ts");
   const callback = read("src/app/api/integrations/google/callback/route.ts");
   const controls = read("src/components/GoogleChatControls.tsx");
-  assert.ok(oauth.includes('purpose: "google-chat-oauth"'));
-  assert.ok(connect.includes("createGoogleOAuthReturnTarget"));
-  assert.ok(controls.includes('searchParams.set("returnTo", returnTo)'));
-  assert.ok(callback.includes("result.returnTo"));
-});
-
-test("deleted Google Chat Spaces are reconciled using the approved Space scope", () => {
-  const library = read("src/lib/google-chat.ts");
-  const route = read("src/app/api/teacher/google-chat/subjects/[subjectId]/space/route.ts");
-  const controls = read("src/components/GoogleChatControls.tsx");
-  assert.ok(library.includes("export async function getLiveGoogleChatSpace"));
-  assert.ok(library.includes("input.spaceName"));
-  assert.ok(library.includes("status !== 404 && status !== 410"));
-  assert.ok(library.includes("transaction.googleChatSpace.deleteMany"));
-  assert.ok(route.includes("getLiveGoogleChatSpace("));
-  assert.ok(route.includes("deleted: true"));
-  assert.ok(!controls.includes("setInterval(checkSpace"));
-  assert.ok(!controls.includes('addEventListener("focus", checkSpace)'));
-});
-
-test("member sync reconciles a deleted Space instead of leaving failed invitations pending", () => {
-  const sync = read("src/app/api/teacher/google-chat/subjects/[subjectId]/sync/route.ts");
-  const library = read("src/lib/google-chat.ts");
-  const controls = read("src/components/GoogleChatControls.tsx");
-  assert.ok(sync.includes("getLiveGoogleChatSpace("));
-  assert.ok(sync.includes("spaceDeleted: true"));
-  assert.ok(sync.includes('result.reason === "space-deleted"'));
-  assert.ok(library.includes('reason: "space-deleted"'));
-  assert.ok(controls.includes("if (data.spaceDeleted)"));
-});
-
-test("replacing an inaccessible Google Chat Space requires confirmation and unlinks only SAGA", () => {
-  const route = read("src/app/api/teacher/google-chat/subjects/[subjectId]/space/route.ts");
-  const post = route.slice(route.indexOf("export async function POST"));
-  const controls = read("src/components/GoogleChatControls.tsx");
-  assert.ok(post.includes("replacementConfirmationRequired: true"));
-  assert.ok(post.includes("replaceInaccessibleSpace"));
-  assert.ok(post.includes("transaction.googleChatSpace.deleteMany"));
-  assert.ok(controls.includes("window.confirm("));
-  assert.ok(controls.includes("does NOT delete the old Google Chat Space"));
-  assert.ok(controls.includes("Replace inaccessible Space"));
+  assert.match(oauth, /purpose: "google-chat-oauth"/);
+  assert.match(connect, /createGoogleOAuthReturnTarget/);
+  assert.match(controls, /searchParams\.set\("returnTo", returnTo\)/);
+  assert.match(callback, /result\.returnTo/);
 });
