@@ -63,7 +63,7 @@ test("retired Google message creation code has been detached", () => {
   const callback = read("src/app/api/integrations/google/callback/route.ts");
   assert.doesNotMatch(scopes, /chat\.messages\.create|messagesCreate|GOOGLE_CHAT_STUDENT_SCOPES/);
   assert.match(reviewerGuide, /Google Chat Space administration.*Teachers only/);
-  assert.match(reviewerGuide, /Students do not authorize a separate Google Chat connection/);
+  assert.match(reviewerGuide, /Students do \\*\\*not\\*\\* authorize a separate Google Chat connection/);
   assert.match(reviewerGuide, /SAGA does not read or send messages through the Google Chat API/);
   assert.match(reviewerGuide, /native internal class-messaging feature/);
   assert.doesNotMatch(reviewerGuide, /Google Chat message creation.*Students only/);
