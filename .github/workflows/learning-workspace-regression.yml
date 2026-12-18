@@ -47,7 +47,7 @@ jobs:
         run: npm run test:release
       - name: Type-check the application
         run: npm run type-check
-      - name: Lint LMS and changed page components
-        run: npm run lint && npx eslint --max-warnings=0 src/app/updates/page.tsx
+      - name: Lint LMS, changed page components, and the scorebook save guard
+        run: npm run lint && npx eslint --max-warnings=0 src/app/updates/page.tsx src/lib/scorebook-export-guard.ts
       - name: Compile the Next.js production application
         run: npx next build

@@ -31,5 +31,5 @@ test("Excel and PDF export paths share the tenant-aware class filename helper", 
   assert.match(portal, /classExportFilenameBase\(user\.school\.shortName, detail\.code\)/);
   assert.match(portal, /classExportFilename\(user\.school\.shortName, detail\.code, "xlsx"\)/);
   assert.match(route, /classExportFilename\(teacher\.school\.shortName, subject\.code, "xlsx"\)/);
-  assert.match(portal, /link\.download = classExportFilename\(user\.school\.shortName, detail\.code, "xlsx"\)/);
+  assert.match(portal, /link\.download = classExportFilename\(user\.school\.shortName, exportDetail\.code, "xlsx"\)/);
 });

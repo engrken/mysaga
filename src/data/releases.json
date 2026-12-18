@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.60.0-beta.3",
+    "date": "2026-12-18",
+    "kind": "fix",
+    "footerSummary": "Prevented scorebook exports before pending score and attendance changes are saved.",
+    "changes": [
+      "Generic and ISO final-grade PDF/Excel, Record Scores Excel, and populated score CSV exports now wait for pending workbook-score and attendance saves to complete.",
+      "Failed saves block data-bearing exports and preserve the existing retry/error flow; blank score templates and class-roster exports remain independent."
+    ],
+    "deploymentBuildId": null
+  },
+  {
     "version": "0.60.0-beta.2",
     "date": "2026-12-18",
     "kind": "fix",

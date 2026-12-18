@@ -82,12 +82,12 @@ test("public release page shows executive notes and build IDs without PR impleme
   assert.match(page, /Deployment build/);
   assert.ok(releases.every(entry => Object.hasOwn(entry, "deploymentBuildId")));
   assert.equal(releases[0].version, JSON.parse(read("package.json")).version);
-  assert.equal(releases[0].version, "0.60.0-beta.2");
+  assert.equal(releases[0].version, "0.60.0-beta.3");
   assert.equal(releases[0].date, "2026-12-18");
   assert.equal(releases[0].kind, "fix");
-  assert.equal(releases[0].footerSummary, "Improved visibility into private R2 upload and download handling.");
-  assert.ok(releases[0].changes.some(change => change.includes("six existing private R2 presigned upload-URL handlers")));
-  assert.ok(releases[0].changes.some(change => change.includes("five existing read/download or image-retrieval routes")));
+  assert.equal(releases[0].footerSummary, "Prevented scorebook exports before pending score and attendance changes are saved.");
+  assert.ok(releases[0].changes.some(change => change.includes("pending workbook-score and attendance saves")));
+  assert.ok(releases[0].changes.some(change => change.includes("blank score templates and class-roster exports remain independent")));
   assert.equal(releases[0].deploymentBuildId, null, "The current deployment build is supplied by Vercel at runtime.");
 });
 

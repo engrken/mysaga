@@ -1,3 +1,105 @@
+## 2026-12-18 — Cycle 3 scorebook export save-boundary protection (IMPLEMENTED; CI VERIFIED)
+
+**Implementation branch:** `fix/scorebook-export-flush-20261218`  
+**Pull request:** [#330 — Flush pending score and attendance saves before exports](https://github.com/engrken/mysaga/pull/330) (OPEN, DRAFT; not merged).  
+**Base:** `main` commit `4411615028e5728a3c6b2172d56b9dd384a72075`.  
+**Final validated PR head:** `2729e95ed4cac7d089f6f39018b4f189c7aa412b` (includes latest-class snapshot protection, PDF loaded-class guard, export-filename regression update, and release metadata).  
+**Release candidate metadata:** `0.60.0-beta.3`; the Production release remains `0.60.0-beta.2` until separately approved and deployed.
+
+### Implemented changes
+
+- `src/components/Portal.tsx`: converted the attendance batch flush into a promise-backed, awaitable queue with in-flight sharing, batching, requeue on failure and retained retry/status messages; added a drain helper. Updated the workbook drain to clear its timer ref after cancellation. Added a shared save gate that flushes workbook scores, then attendance, and rechecks that both queues and timers remain empty before export readiness. Added a `detailRef` synchronized on layout commit so exports use the latest committed class snapshot after the save wait; cancel if the active class changed during the wait. Added an explicit loaded-class guard for PDF export.
+- The shared gate now protects Generic and ISO final-grade PDF/print, Generic and ISO final-grade Excel, Record Scores Excel, and populated score CSV. A failed save stops the export and reports a clear cancellation message. Blank score-template CSV and class-roster export remain independent.
+- `src/lib/scorebook-export-guard.ts`: added the pure sequential flush/recheck helper.
+- `tests/fcu-grade-format.test.cjs`: added tests for awaited sequential queue flushing, a second drain when a new edit arrives during a flush, fail-closed behavior on either queue, guards across each data-bearing export entry point, latest-snapshot use and loaded-class checks. `tests/export-filename.test.cjs`: updated its ISO export filename assertion to use the validated `exportDetail` snapshot.
+- `.github/workflows/learning-workspace-regression.yml`: extended lint to include the new save-gate helper.
+- `ROADMAP.md`: changed the export race from a prospective source-audit item to implemented/CI-verified work, while retaining pre-release teacher acceptance as a gate.
+- Release metadata: bumped `package.json`, root `package-lock.json` version fields, and `src/data/releases.json` to `0.60.0-beta.3`; updated `tests/footer-version.test.cjs` to assert the new release. `deploymentBuildId` stays null until a real Vercel Production deployment provides the build SHA.
+
+### Verification evidence (final validated PR head `2729e95ed4cac7d089f6f39018b4f189c7aa412b`)
+
+All five GitHub Actions workflows on the final PR head completed successfully:
+
+- [Learning workspace regression](https://github.com/engrken/mysaga/actions/runs/50248616823) — passed Prisma validation, `npm run test:activities`, `npm run test` (including scorebook and export-filename regressions), release-manifest tests, `npm run type-check`, `npm run lint` plus explicit lint of the new helper, and `npx next build`.
+- [Google Chat integration validation](https://github.com/engrken/mysaga/actions/runs/50248616779) — passed its ISO generator tests, Prisma validation, isolated schema checks, Google Chat/Drive scope tests, TypeScript, and `npm run build` (full application build/test chain).
+- [SAGA class messenger validation](https://github.com/engrken/mysaga/actions/runs/50248616768) — passed class/messenger, demo and Google Chat regression checks, TypeScript and lint.
+- [Dependency security](https://github.com/engrken/mysaga/actions/runs/50248616829) — passed.
+- [Secret scan](https://github.com/engrken/mysaga/actions/runs/50248616820) — passed.
+
+Actions identified and helped correct the test timing/fixture assertions, export filename expectation, and PDF loaded-class type guard during implementation. All checks are green on the exact final head above. No local commands are claimed: this execution container could access the GitHub integration but could not resolve `github.com` for a local clone. GitHub Actions supplied the isolated CI execution instead.
+
+### Scope and infrastructure impact
+
+- Database schema/migrations: none.
+- Neon production reads/writes, branches, seeds or migrations: none. Database checks in GitHub Actions used disposable local PostgreSQL service containers only.
+- Environment variables, secrets, OAuth scopes, Google Drive ACLs, R2 objects, Vercel settings and dependencies: unchanged.
+- Production deployments: none. Git-triggered Vercel deployments remain disabled.
+
+### Acceptance and handoff
+
+- [x] Score/attendance queue drain and export call-site gates implemented.
+- [x] Focused scorebook regressions, full test chain, TypeScript, lint and Next production compilation passed in GitHub Actions.
+- [x] Release metadata prepared at `0.60.0-beta.3`; actual deployment build ID deliberately unset.
+- [ ] Owner/teacher acceptance: perform each PDF/XLSX/CSV export with pending scores and attendance; simulate failed save and retry; verify exports are blocked on failure and resume after successful retry; verify blank template and roster exports remain unaffected.
+- [ ] Owner review and explicit approval to merge PR #330.
+- [ ] Separate explicit Production deployment approval; deploy only the exact approved main commit using the manual Vercel release gate, then record the returned build SHA in the release manifest. Keep Production at `0.60.0-beta.2` until that deployment is completed.
+
+**Next handoff:** Review PR #330 and complete the teacher-led save/export acceptance above. Do not merge or deploy until explicit owner approval. No further source changes are presently required by CI.
+
+---
+
+## 2026-12-18 — Cycle 3: scorebook export consistency and pending-save protection (COMPLETED; CI VERIFIED)
+
+**Milestone:** Ensure every data-bearing scorebook export waits for pending score and attendance saves; block export when either save fails.
+**Base:** `main` at `4411615028e5728a3c6b2172d56b9dd384a72075` (SAGA `0.60.0-beta.2`; Production deployment `dpl_5L5RveYBzfQ4KPrs4G7F6ZU42CTj`, `READY`).
+**Working branch:** `fix/scorebook-export-flush-20261218`.
+**Status:** Implementation and GitHub Actions validation complete on PR #330. PR remains OPEN/DRAFT; no merge or Production deployment has been made.
+
+### Audit findings
+
+- `src/components/Portal.tsx` maintains a debounced `workbookPendingRef` queue (300 ms) and `ensureWorkbookSaved()`; the guard is currently used by grade-state transitions and bulk-score import, but is not awaited by all scorebook export handlers.
+- Data-bearing export entry points requiring a save-boundary audit include Generic and ISO final-grade PDF/print, Generic and ISO final-grade Excel, Record Scores Excel, and populated score CSV.
+- Blank score-template CSV and roster exports must remain independent of score-save state; do not block non-data exports unnecessarily.
+- Attendance has a separate pending queue and `flushAttendanceMarks()`. Its in-flight and failed states must be made awaitable without duplicate writes or weakening the existing error/retry behavior wherever an export includes attendance-derived values.
+- The print effect waits for two animation frames before invoking `window.print()`; the selected print mode must not be set until required save queues have completed.
+- A pending score/attendance write failure must prevent export creation, keep the existing data intact, and present a clear retryable error. Do not silently export a stale snapshot.
+
+### Planned scope and target files
+
+1. `src/components/Portal.tsx` — trace every export call site; add one reusable save gate for the appropriate pending score/attendance queues; preserve existing download/print UX and export data contracts.
+2. `tests/fcu-grade-format.test.cjs` — extend source/behavior regression coverage for each guarded export path and verify that exports cannot start before saves resolve or after a failed save.
+3. `tests/scorebook-layout.test.cjs` and/or a narrowly scoped new scorebook export-save test — add only if needed to exercise a pure helper or state machine; avoid broad test-harness refactoring.
+4. `package.json` — modify only if a dedicated test command must be added to the existing test/build chains. No dependency changes planned.
+5. `ROADMAP.md`, `docs/DEV_LOG.md`, `src/data/releases.json`, `package.json`, and root `package-lock.json` — reconcile roadmap, exact implementation/verification handoff and release metadata only after implementation and validation. The release version remains unchanged until the final release candidate is prepared.
+
+### Acceptance checklist
+
+- [x] Audit and classify all PDF, XLSX and CSV entry points, distinguishing data-bearing exports from blank templates/roster exports.
+- [x] Make pending score writes awaitable; preserve batching, per-class grouping, retry and failure semantics.
+- [x] Make pending/in-flight attendance writes awaitable where relevant; prevent duplicate flushes and preserve its retry behavior.
+- [x] Ensure Generic/ISO PDF and XLSX, Record Scores XLSX and populated CSV wait for the required queues before snapshot generation.
+- [x] Keep blank templates and roster exports unaffected unless the audit proves they include unsaved academic data.
+- [x] On save failure, do not invoke print/download or generate a Blob; retain a clear error and retry path.
+- [x] Add regression tests for pending, successful, in-flight, failed and retried save scenarios, including export call ordering.
+- [x] Run focused scorebook tests, the applicable existing regression suite, TypeScript, ESLint and production compilation in GitHub Actions on the exact implementation source head. Local commands could not run because this container could not resolve github.com; the exact CI workflow results are linked in the implementation record below.
+- [x] Update roadmap and post-work handoff with exact files, test output, database/env changes (none), and next-agent instructions.
+- [x] Prepare one cohesive release metadata update using the established versioning policy; no deployment or merge until the owner explicitly approves.
+
+### Infrastructure and release guardrails
+
+- No Neon branch creation, migration, seed, production query or data operation is authorized or expected.
+- No environment-variable, OAuth, Google Drive, R2 or Vercel project-setting changes are in scope.
+- `vercel.json` disables Git-triggered deployments for all branches; keep the work on this non-production branch.
+- Do not merge, deploy, promote, or change the footer/package version during the implementation phase.
+- Production remains at SAGA `0.60.0-beta.2` until approval/deployment; candidate metadata is `0.60.0-beta.3`. The existing rollback deployment remains `dpl_Gu1rqbXRV7aMFp5eQQioPo3B9RW8`.
+
+### Execution/validation note
+
+The execution workspace could not resolve `github.com` for a local clone, so local commands were not run or claimed. GitHub Actions ran the complete validation against the implementation commit. The exact runs and their successful results are documented in the post-work implementation record appended below. All CI PostgreSQL operations used disposable Actions service containers; no production Neon connection or data was used.
+
+
+---
+
 ## 2026-12-17 — Portal UI/UX modernization added to technical roadmap (PLANNING ONLY)
 
 **Tracking:** Documentation-only branch docs/portal-ui-ux-modernization-roadmap-20261217, based on Production main commit 0ff8d1aff230956e01789afa200aaf56c086d65f.  

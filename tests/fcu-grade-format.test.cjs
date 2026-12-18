@@ -461,7 +461,7 @@ test("ISO Excel export uses the authenticated Python openpyxl generator", () => 
   assert.match(source, /function ensureSignatoriesConfigured\(\)/);
   assert.match(source, /const unsavedChanges =/);
   assert.match(source, /Save your Profile Information changes before exporting/);
-  assert.match(source, /if \(!ensureSignatoriesConfigured\(\)\) return;/);
+  assert.match(source, /if \(!detail \|\| !ensureSignatoriesConfigured\(\)\) return;/, "score exports require a loaded class before the save gate");
   assert.match(source, /!ensureSignatoriesConfigured\(\) \|\| !ensureGenericHeaderConfigured\(\)/);
   assert.match(source, /!ensureSignatoriesConfigured\(\) \|\| !ensureIsoHeaderConfigured\(\)/);
   assert.match(source, /className="signature-space"/);
@@ -1267,4 +1267,97 @@ test("printable Collegiate sheet shows each root group's weighted course contrib
   assert.ok(printTable.includes("gradeSheetEnrollmentBreakdown(detail,enrollment)"), "printable Final Grades sheet computes its total from the shared grade engine");
   assert.ok(printTable.includes('rawTotalPercent.toFixed(2)+"%"'), "printable Final Grades shows the raw two-decimal course total");
   assert.ok(source.includes('{classSection === "final" && <section id="class-section-final"'), "the same print component is reached from each class Final Grades preview");
+});
+
+function loadScorebookExportGuard() {
+  const guardSource = fs.readFileSync("src/lib/scorebook-export-guard.ts", "utf8");
+  const compiledGuard = ts.transpileModule(guardSource, {
+    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS }
+  }).outputText;
+  const context = { exports: {} };
+  vm.runInNewContext(compiledGuard, context);
+  return context.exports.ensureScorebookExportReady;
+}
+
+test("scorebook export waits for both pending save queues before becoming ready", async () => {
+  const ensureReady = loadScorebookExportGuard();
+  const calls = [];
+  let releaseWorkbook;
+  let releaseAttendance;
+  let markAttendanceStarted;
+  const workbookSave = new Promise(resolve => { releaseWorkbook = resolve; });
+  const attendanceSave = new Promise(resolve => { releaseAttendance = resolve; });
+  const attendanceStarted = new Promise(resolve => { markAttendanceStarted = resolve; });
+
+  const ready = ensureReady(
+    async () => { calls.push("workbook-start"); return workbookSave; },
+    async () => { calls.push("attendance-start"); markAttendanceStarted(); return attendanceSave; },
+    () => true
+  );
+
+  assert.equal(calls.join("|"), "workbook-start", "attendance flush waits until score writes finish");
+  releaseWorkbook(true);
+  await attendanceStarted;
+  assert.equal(calls.join("|"), "workbook-start|attendance-start", "export readiness waits for the attendance queue too");
+  releaseAttendance(true);
+  assert.equal(await ready, true);
+});
+
+test("scorebook export repeats the flush cycle if a new edit arrives during queue draining", async () => {
+  const ensureReady = loadScorebookExportGuard();
+  const calls = [];
+  let completedCycles = 0;
+  const ready = await ensureReady(
+    async () => { calls.push("workbook"); return true; },
+    async () => { calls.push("attendance"); return true; },
+    () => ++completedCycles >= 2
+  );
+  assert.equal(ready, true);
+  assert.deepEqual(calls, ["workbook", "attendance", "workbook", "attendance"]);
+});
+
+test("scorebook export gate fails closed when either save queue fails", async () => {
+  const ensureReady = loadScorebookExportGuard();
+  let attendanceCalled = false;
+  assert.equal(
+    await ensureReady(async () => false, async () => { attendanceCalled = true; return true; }, () => true),
+    false,
+    "failed workbook writes block the export"
+  );
+  assert.equal(attendanceCalled, false, "do not start later queue work after the first queue fails");
+
+  assert.equal(
+    await ensureReady(async () => true, async () => false, () => true),
+    false,
+    "failed attendance writes block the export"
+  );
+});
+
+test("all data-bearing scorebook export entry points await the shared save gate", () => {
+  const functionBody = (startMarker, endMarker) => {
+    const start = source.indexOf(startMarker);
+    const end = source.indexOf(endMarker, start);
+    assert.ok(start >= 0 && end > start, `expected function section: ${startMarker}`);
+    return source.slice(start, end);
+  };
+
+  const pdf = functionBody('async function printFinalGradesPdf(', 'async function saveProfile(');
+  assert.ok(pdf.indexOf('await ensureScorebookExportSaved(detail.id)') < pdf.indexOf('setPrintMode('));
+
+  const isoExcel = functionBody('async function exportIsoGradesExcel()', 'async function exportGrades()');
+  assert.ok(isoExcel.indexOf('renderIsoExcelSealPng()') < isoExcel.indexOf('await ensureScorebookExportSaved(detail.id)'));
+  assert.ok(isoExcel.indexOf('await ensureScorebookExportSaved(detail.id)') < isoExcel.indexOf('fetch("/api/teacher/subjects/"'));
+
+  const genericExcel = functionBody('async function exportGrades()', 'async function exportRecordScoresExcel()');
+  assert.ok(genericExcel.indexOf('renderGenericGradeHeaderPng(') < genericExcel.indexOf('await ensureScorebookExportSaved(detail.id)'));
+  assert.ok(genericExcel.indexOf('await ensureScorebookExportSaved(detail.id)') < genericExcel.indexOf('downloadFcuGradeXlsx('));
+
+  const recordScores = functionBody('async function exportRecordScoresExcel()', 'async function downloadScoreCsv(');
+  assert.ok(recordScores.indexOf('await ensureScorebookExportSaved(detail.id)') < recordScores.indexOf('downloadGradeSheetXlsx('));
+  assert.match(recordScores, /const exportDetail = await ensureScorebookExportSaved\(detail\.id\)/);
+
+  const csv = functionBody('async function downloadScoreCsv(blank=false)', 'async function previewBulkScores(');
+  assert.match(csv, /const exportDetail = blank \? detail : await ensureScorebookExportSaved\(detail\.id\)/,
+    "populated CSV waits for saves while the blank template remains independent");
+  assert.match(csv, /exportDetail\.enrollments/, "CSV uses the latest committed class snapshot after saving");
 });
