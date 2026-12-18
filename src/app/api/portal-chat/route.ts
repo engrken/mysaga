@@ -27,6 +27,7 @@ function classSummary(subject: {
     rosterCount: subject._count.enrollments,
     lastMessage: last ? {
       text: last.text,
+      authorId: last.authorId,
       authorName: last.author.fullName,
       authorRole: last.author.role,
       createdAt: last.createdAt.toISOString()

@@ -198,7 +198,7 @@ export default function GoogleChatControls({ subjectId, onSpaceChanged }: { subj
     <details className="class-chat-permissions">
       <summary>Google Chat permissions used by SAGA</summary>
       <div className="class-chat-permissions-content">
-        <p>These permissions support the class Space management features currently available in SAGA:</p>
+        <p>These permissions are used only to create or inspect the linked class Space and manage its roster:</p>
         <ul>
           <li><code>chat.spaces.readonly</code> lists available Spaces so you can link an existing class Space.</li>
           <li><code>chat.spaces.create</code> creates a new dedicated Space for this class.</li>
@@ -227,7 +227,7 @@ export default function GoogleChatControls({ subjectId, onSpaceChanged }: { subj
       </div>
     </div>}
 
-    {connection?.connected && connection.scopesGranted === false && <p className="class-chat-google-notice is-warning">Reconnect this Google account and approve the four approved permissions: <code>chat.spaces.readonly</code>, <code>chat.memberships</code>, <code>chat.messages.create</code>, and <code>chat.spaces.create</code>. Existing Spaces and membership records will be preserved.</p>}
+    {connection?.connected && connection.scopesGranted === false && <p className="class-chat-google-notice is-warning">Reconnect this Google account and approve the three approved permissions: <code>chat.spaces.readonly</code>, <code>chat.memberships</code>, and <code>chat.spaces.create</code>. Existing Spaces and membership records will be preserved.</p>}
 
     {connection?.connected && connection.scopesGranted && <div className="class-chat-google-space-row">
       <div className="class-chat-google-space-summary">
