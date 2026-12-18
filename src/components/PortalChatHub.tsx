@@ -1,5 +1,6 @@
 "use client";
 
+import FeedbackDialog from "./FeedbackDialog";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 
 type ClassItem = {
@@ -256,10 +257,11 @@ export default function PortalChatHub({ role, academicYear, term, periodReady, i
             <button type="submit" className="btn btn-primary" disabled={sending || (!draft.trim() && !selectedFile)}>{sending ? "Sending…" : "Send"}</button>
           </div>
           <div className="class-chat-composer-hint">Private SAGA class conversation · Attachments up to 5 MB</div>
-          {error && <p className="portal-chat-inline-error" role="alert">{error}</p>}
+          
           {notice && <p className="portal-chat-inline-notice" role="status">{notice}</p>}
         </form>
       </> : <div className="class-chat-empty-selection"><div className="class-chat-thread-icon">✉</div><strong>Select a class conversation</strong><span>Choose one of your classes to view and send messages.</span></div>}
     </main>
+    <FeedbackDialog open={Boolean(error)} variant="error" title="Portal Chat action failed" message={error} onClose={() => setError("")}/>
   </section>;
 }
