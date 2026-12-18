@@ -78,8 +78,6 @@
 
 ---
 
----
-
 ## 2026-12-18 — Student Action Center submission lookup (implemented; CI verified; PR draft)
 
 **PR:** [#332 — Bound Action Center submission lookup](https://github.com/engrken/mysaga/pull/332)  
