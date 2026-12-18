@@ -1,5 +1,8 @@
 "use client";
 import FeedbackDialog from "./FeedbackDialog";
+import AnnouncementBody from "./AnnouncementBody";
+import Link from "next/link";
+import { classRouteKey } from "@/lib/class-navigation";
 
 import { FormEvent, useEffect, useMemo, useState } from "react";
 
@@ -152,7 +155,7 @@ export function TeacherClassAnnouncements({ subjectId, readOnly = false }: { sub
       : items.length === 0 ? <div className="empty-state"><div className="empty-icon">▤</div><h3>No announcements yet</h3><p>Publish the first formal notice for students in this class.</p></div>
       : <div className="d-flex flex-column gap-3">{items.map(item => <article className="surface p-3" key={item.id}>
         <div className="d-flex flex-wrap justify-content-between align-items-start gap-2"><div className="d-flex flex-wrap align-items-center gap-2"><span className={"badge " + (item.status === "PUBLISHED" ? "text-bg-success" : item.status === "DRAFT" ? "text-bg-secondary" : "text-bg-dark")}>{item.status === "PUBLISHED" ? item.publishAt && new Date(item.publishAt) > new Date() ? "Scheduled" : "Published" : item.status === "DRAFT" ? "Draft" : "Archived"}</span>{item.isPinned && <span className="badge text-bg-warning">Pinned</span>}</div><small className="text-body-secondary">{item.publishAt ? formatDate(item.publishAt) : "Not published"}</small></div>
-        <h3 className="h5 mt-2 mb-2">{item.title}</h3><p className="mb-2" style={{ whiteSpace: "pre-wrap" }}>{item.body}</p>
+        <h3 className="h5 mt-2 mb-2">{item.title}</h3><AnnouncementBody body={item.body}/>
         <div className="d-flex flex-wrap justify-content-between align-items-center gap-2"><small className="text-body-secondary">Read by {item.readCount || 0} of {item.recipientCount || 0} rostered student(s){item.expiresAt ? " · Expires " + formatDate(item.expiresAt) : ""}</small><div className="d-flex flex-wrap gap-2">
           <button type="button" className="btn btn-outline-primary btn-sm" disabled={saving} onClick={() => startEdit(item)}>Edit</button>
           {item.status === "DRAFT" && <button type="button" className="btn btn-outline-success btn-sm" disabled={saving} onClick={() => void updateItem(item, "PUBLISHED")}>Publish now</button>}
@@ -164,7 +167,7 @@ export function TeacherClassAnnouncements({ subjectId, readOnly = false }: { sub
   </section>;
 }
 
-export function StudentAnnouncements({ readOnly = false }: { readOnly?: boolean }) {
+export function StudentAnnouncements({ readOnly = false, subjectId, schoolSlug }: { readOnly?: boolean; subjectId?: string; schoolSlug?: string }) {
   const [items, setItems] = useState<AnnouncementItem[]>([]);
   const [loading, setLoading] = useState(!readOnly);
   const [error, setError] = useState("");
@@ -174,12 +177,12 @@ export function StudentAnnouncements({ readOnly = false }: { readOnly?: boolean 
   useEffect(() => {
     if (readOnly) return;
     let active = true;
-    fetch("/api/student/announcements", { cache: "no-store" })
+    fetch("/api/student/announcements" + (subjectId ? "?subjectId=" + encodeURIComponent(subjectId) : ""), { cache: "no-store" })
       .then(async response => { const data = await response.json(); if (!response.ok) throw new Error(data.error || "Could not load announcements."); if (active) setItems(Array.isArray(data.announcements) ? data.announcements : []); })
       .catch(reason => { if (active) setError(reason instanceof Error ? reason.message : "Could not load announcements."); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [readOnly]);
+  }, [readOnly, subjectId]);
   const courses = useMemo(() => {
     const unique = new Map<string, NonNullable<AnnouncementItem["subject"]>>();
     for (const item of items) if (item.subject) unique.set(item.subject.id, item.subject);
@@ -204,7 +207,7 @@ export function StudentAnnouncements({ readOnly = false }: { readOnly?: boolean 
   async function refresh() {
     setLoading(true); setError("");
     try {
-      const response = await fetch("/api/student/announcements", { cache: "no-store" });
+      const response = await fetch("/api/student/announcements" + (subjectId ? "?subjectId=" + encodeURIComponent(subjectId) : ""), { cache: "no-store" });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Could not refresh announcements.");
       setItems(Array.isArray(data.announcements) ? data.announcements : []);
@@ -213,7 +216,7 @@ export function StudentAnnouncements({ readOnly = false }: { readOnly?: boolean 
   }
   if (readOnly) return <section className="section-block surface"><div className="section-heading"><div><span className="eyebrow">CLASS BULLETIN BOARD</span><h2>Announcements</h2></div></div><p className="alert alert-info mb-0">The public demo is read-only. Sign in to a registered student account to see enrolled-class announcements.</p></section>;
   return <section className="section-block student-announcements">
-    <div className="section-heading"><div><span className="eyebrow">YOUR CLASS BULLETIN BOARD</span><h2>Announcements</h2><p className="muted">Formal notices from teachers of your enrolled classes and subjects, gathered in one place.</p></div>
+    <div className="section-heading"><div><span className="eyebrow">CLASS BULLETIN BOARD</span><h2>{subjectId ? "Class announcements" : "Class announcements"}</h2><p className="muted">Formal notices from teachers of your enrolled classes and subjects, gathered in one place.</p></div>
       <div className="d-flex flex-wrap gap-2 align-items-center"><span className="badge text-bg-primary">{unreadCount} unread</span><button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => void refresh()} disabled={loading}>Refresh</button></div>
     </div>
     <FeedbackDialog open={Boolean(error)} variant="error" title="Announcements could not be loaded" message={error} onClose={() => setError("")} />
@@ -225,7 +228,8 @@ export function StudentAnnouncements({ readOnly = false }: { readOnly?: boolean 
         return <article className="surface p-3" key={item.id}>
           <div className="d-flex flex-wrap justify-content-between align-items-start gap-2"><div className="d-flex flex-wrap align-items-center gap-2">{!item.readAt ? <span className="badge text-bg-primary">New</span> : <span className="badge text-bg-light">Read</span>}{item.isPinned && <span className="badge text-bg-warning">Important · Pinned</span>}<span className="badge text-bg-light">{item.subject?.code}</span></div><small className="text-body-secondary">{formatDate(item.publishAt)}</small></div>
           <h3 className="h5 mt-2 mb-1">{item.title}</h3><p className="text-body-secondary small mb-2">{item.subject?.title} · {item.subject?.term} · {item.subject?.academicYear} · {item.author?.fullName}</p>
-          {isExpanded && <p className="mb-2" style={{ whiteSpace: "pre-wrap" }}>{item.body}</p>}
+          {isExpanded && <AnnouncementBody body={item.body}/>}
+          {!subjectId && schoolSlug && item.subject && <Link className="btn btn-link btn-sm px-0" href={`/${encodeURIComponent(schoolSlug)}/classes/${encodeURIComponent(classRouteKey(item.subject, courses))}`}>Open class workspace</Link>}
           <button type="button" className="btn btn-outline-primary btn-sm" disabled={marking.includes(item.id)} onClick={() => void openAnnouncement(item)}>{marking.includes(item.id) ? "Recording…" : isExpanded ? "Show less" : "Read announcement"}</button>
         </article>;
       })}</div>}
