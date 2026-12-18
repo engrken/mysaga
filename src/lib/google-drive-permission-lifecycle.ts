@@ -14,6 +14,7 @@ type ReconcileInput = {
   submissionId?: string;
   entitlementKey?: string;
   permissionRecordId?: string;
+  permissionRecordIds?: string[];
   purpose?: PermissionPurpose;
   fileIds?: string[];
   fileIdsToKeep?: string[];
@@ -56,6 +57,16 @@ async function markFailed(id: string, cause: unknown) {
 }
 
 export async function reconcileGoogleDrivePermissionEntitlements(input: ReconcileInput): Promise<Summary> {
+  if (input.permissionRecordIds?.length === 0) {
+    return { attempted: 0, revoked: 0, preserved: 0, pending: 0 };
+  }
+  if (input.permissionRecordIds && input.permissionRecordIds.length > 100) {
+    throw new Error("Drive permission reconciliation accepts at most 100 exact ledger IDs per batch.");
+  }
+  const exactRecordIds = [
+    ...(input.permissionRecordIds ?? []),
+    ...(input.permissionRecordId ? [input.permissionRecordId] : [])
+  ];
   const scopedBy = [
     input.subjectId,
     input.recipientUserId,
@@ -63,7 +74,7 @@ export async function reconcileGoogleDrivePermissionEntitlements(input: Reconcil
     input.lmsActivityId,
     input.submissionId,
     input.entitlementKey,
-    input.permissionRecordId
+    ...exactRecordIds
   ].filter(value => typeof value === "string" && value.length > 0);
   if (!input.schoolId || scopedBy.length === 0) {
     throw new Error("Drive permission reconciliation requires a school and an exact entitlement scope.");
@@ -74,14 +85,14 @@ export async function reconcileGoogleDrivePermissionEntitlements(input: Reconcil
 
   const where: Prisma.GoogleDriveFilePermissionWhereInput = {
     schoolId: input.schoolId,
-    status: { in: ["ACTIVE", "FAILED"] },
+    status: { in: input.permissionRecordIds ? ["PENDING", "ACTIVE", "FAILED"] : ["ACTIVE", "FAILED"] },
     ...(input.subjectId ? { subjectId: input.subjectId } : {}),
     ...(input.recipientUserId ? { recipientUserId: input.recipientUserId } : {}),
     ...(input.activityId ? { activityId: input.activityId } : {}),
     ...(input.lmsActivityId ? { lmsActivityId: input.lmsActivityId } : {}),
     ...(input.submissionId ? { submissionId: input.submissionId } : {}),
     ...(input.entitlementKey ? { entitlementKey: input.entitlementKey } : {}),
-    ...(input.permissionRecordId ? { id: input.permissionRecordId } : {}),
+    ...(exactRecordIds.length ? { id: { in: [...new Set(exactRecordIds)] } } : {}),
     ...(input.purpose ? { purpose: input.purpose } : {}),
     ...(input.fileIds ? { fileId: { in: [...new Set(input.fileIds)] } } : {}),
     ...(input.fileIdsToKeep?.length ? { NOT: { fileId: { in: [...new Set(input.fileIdsToKeep)] } } } : {})
@@ -118,7 +129,7 @@ export async function reconcileGoogleDrivePermissionEntitlements(input: Reconcil
           fileId: row.fileId,
           googleSubject: row.googleSubject,
           id: { not: row.id },
-          status: { in: ["ACTIVE", "FAILED"] }
+          status: { in: ["PENDING", "ACTIVE", "FAILED"] }
         }
       });
       if (remainingEntitlements > 0) {
