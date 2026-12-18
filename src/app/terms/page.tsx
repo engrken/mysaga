@@ -104,8 +104,8 @@ export default async function TermsOfServicePage({ searchParams }: { searchParam
           including drafts, publication and scheduling, pinning, expiry, archiving,
           and deletion. Students can view published, currently available announcements
           for their enrolled classes; the service may record a student’s read status.
-          These notices are created and maintained in SAGA's dedicated Announcements
-          area, separate from Portal Chat. Portal Chat is SAGA's internal class
+          These notices are created and maintained in SAGA&apos;s dedicated Announcements
+          area, separate from Portal Chat. Portal Chat is SAGA&apos;s internal class
           conversation feature. Google Chat is an optional external Space-management
           and launch integration; SAGA does not send or read conversation messages
           through the Google Chat API.
@@ -136,7 +136,7 @@ export default async function TermsOfServicePage({ searchParams }: { searchParam
           The service also records read-receipt information so users can see whether
           a class conversation has unread messages. Teachers may access conversations
           for classes they teach; students may access only same-school classes where
-          they have a matching enrollment. SAGA's server checks these permissions
+          they have a matching enrollment. SAGA&apos;s server checks these permissions
           whenever a conversation or attachment is requested.
         </p>
         <p>
@@ -146,7 +146,7 @@ export default async function TermsOfServicePage({ searchParams }: { searchParam
           links. The current interface does not provide per-message editing or
           deletion. Users should not send information they do not want retained in
           the class conversation. Message and attachment records may be retained
-          under the participating school's records policy and SAGA's applicable
+          under the participating school&apos;s records policy and SAGA&apos;s applicable
           service data-lifecycle rules; this notice does not promise a fixed
           retention period.
         </p>
@@ -160,25 +160,25 @@ export default async function TermsOfServicePage({ searchParams }: { searchParam
           to read or send conversation messages.
         </p>
         <p>
-          The teacher's Google authorization is limited to
+          The teacher&apos;s Google authorization is limited to
           <code>chat.spaces.readonly</code> to list and inspect Spaces,
           <code>chat.memberships</code> to manage tracked class memberships, and
           <code>chat.spaces.create</code> to create a class Space. SAGA does not
           request <code>chat.messages.create</code> or message-reading scopes for
           this integration. Students do not need a separate Google Chat connection
           to use Portal Chat. Any messages that users choose to send after opening
-          Google Chat are handled within Google's service and are not copied into
+          Google Chat are handled within Google&apos;s service and are not copied into
           SAGA Portal Chat.
         </p>
         <p>
-          SAGA's native Portal Chat history is not synchronized with Google Chat,
+          SAGA&apos;s native Portal Chat history is not synchronized with Google Chat,
           and Google Chat history is not imported into SAGA. The two services have
           separate conversation records, permissions, and retention controls.
-          Disconnecting a teacher's Google account stops SAGA's Space-management
+          Disconnecting a teacher&apos;s Google account stops SAGA&apos;s Space-management
           operations but does not delete the external Google Chat Space or its
-          messages. Users may review or revoke SAGA's Google access through
+          messages. Users may review or revoke SAGA&apos;s Google access through
           <a href="https://myaccount.google.com/permissions" target="_blank" rel="noreferrer">Google Account Security Settings</a>.
-          Use of Google Chat remains subject to Google's applicable
+          Use of Google Chat remains subject to Google&apos;s applicable
           <a href="https://workspace.google.com/terms/use_policy/" target="_blank" rel="noreferrer">Acceptable Use Policy</a>
           and participating-school rules.
         </p>
@@ -316,7 +316,7 @@ export default async function TermsOfServicePage({ searchParams }: { searchParam
         </p>
         <p>
           External file links connect your browser to the destination provider and
-          are governed by that provider's terms and privacy notice. SAGA does not
+          are governed by that provider&apos;s terms and privacy notice. SAGA does not
           control those destinations or guarantee or endorse their content,
           products, or services.
         </p>
