@@ -69,6 +69,7 @@ export default async function ClassWorkspacePage({ params, searchParams }: Route
   if (schoolId !== user.school.slug || classSlug !== classRouteKey(selected, catalog)) redirect(canonical);
 
   const { studentNumber: _studentNumber, ...portalUser } = user;
+  void _studentNumber;
   return <Portal
     user={portalUser}
     initialPage="classes"
