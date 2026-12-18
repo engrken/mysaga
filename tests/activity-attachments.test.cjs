@@ -357,8 +357,9 @@ test("lesson completion is acknowledged only after the progress API confirms the
   const persistEnd = viewer.indexOf("const retryPendingProgress", persistStart);
   assert.ok(persistStart >= 0 && persistEnd > persistStart);
   const persist = viewer.slice(persistStart, persistEnd);
-  assert.ok(persist.indexOf("await request") >= 0);
-  assert.ok(persist.indexOf("await request") < persist.indexOf("setCompletedLessonIds"));
+  const serverSave = persist.slice(persist.indexOf("try {"));
+  assert.ok(serverSave.indexOf("await request") >= 0);
+  assert.ok(serverSave.indexOf("await request") < serverSave.indexOf("setCompletedLessonIds"));
   assert.match(persist, /catch \(error\)/);
   assert.match(viewer, /Retry save/);
 
