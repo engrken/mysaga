@@ -514,14 +514,14 @@ Do not enable automatic grade import. Any future grade integration must be a sep
 
 **Mandatory review / release gates**
 
-1. All applicable exact-head GitHub Actions must pass: Learning Workspace, SAGA Class Messenger, Google Chat integration, Dependency Security and Secret Scan. The first run exposed stale assertions and a case-sensitive PostgreSQL `regclass` test defect; fixes are on the branch and require a fresh exact-head run.
+1. All applicable exact-head GitHub Actions must pass: Learning Workspace, SAGA Class Messenger, Google Chat integration, Dependency Security and Secret Scan. Initial runs exposed stale legal/version and reconnect-copy assertions, plus JavaScript/SQL quoting defects in the isolated migration verifier. These corrections are on the branch; merge remains blocked until all current exact-head checks pass.
 2. The migration that removes `GoogleChatStudentConnection` must fail closed while any legacy student OAuth records remain. The migration guard and isolated PostgreSQL test now require a separate approved provider-grant revocation/local-record cleanup before the table can be dropped. Do not query or mutate Production to discover or clean those records as part of this PR.
 3. Review cross-tenant and unrelated-class denial paths for school announcements, class announcements, Portal Chat, and all attachment endpoints.
 4. Verify attachment MIME/size/file-key ownership, R2 upload completion, HeadObject verification, private signed retrieval, and cleanup after failed message send.
 5. Verify that optional Google Chat provisioning cannot block class creation; preserve Space link/replace, membership sync/retry and least-privilege teacher scopes.
-6. The current Portal Chat UI has manual refresh and refreshes after the sender's own message; incoming messages are not automatically pushed. Decide whether a visibility-aware, bounded polling interval is required. Do not introduce unbounded polling or a paid realtime service under the current Neon/Vercel constraints.
+6. Portal Chat v1 deliberately uses explicit manual refresh (and refreshes after the sender's own message); incoming messages are not automatically pushed. Keep this request-budget-conscious behavior for the first release rather than adding repeated database reads and read-receipt writes while Neon capacity is constrained. Reconsider visibility-aware bounded polling only after role-balanced production telemetry and real usage demonstrate a need. Do not introduce unbounded polling or a paid realtime service.
 7. Complete desktop, tablet and mobile browser review, plus teacher/student, same-school, wrong-school, unassigned-class and demo-mode acceptance before merge.
-8. Update the support/privacy guidance and retain a rollback plan before a deliberate manual Production release.
+8. Privacy Notice is updated to version 2.19 (effective 19 December 2026), Terms are version 2026-12-19.1, the Google OAuth reviewer guide documents only the teacher Space-management scopes, and fixed assistant guidance directs users to native Portal Chat. Keep those disclosures aligned with future code changes. Update the support guidance and retain a rollback plan before a deliberate manual Production release.
 
 **Explicit exclusions**
 
