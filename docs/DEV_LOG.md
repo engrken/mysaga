@@ -1,4 +1,4 @@
-## 2026-12-18 — Separate School/Class Announcements, Native Portal Chat and Google Chat Space management (PRE-WORK PLAN)
+## 2026-12-18 — Separate School/Class Announcements, Native Portal Chat and Google Chat Space management (IMPLEMENTATION IN REVIEW; draft PR #334)
 
 **Base:** `main` at `91199f88059d219d6d6f74f1b54f03ab87df73f2`.  
 **Branch:** `feat/school-announcements-portal-chat-google-space-20261218`.
@@ -31,6 +31,16 @@
 
 School and class announcement boards are visibly distinct; native Portal Chat is fully usable without Google Chat credentials or endpoints; Portal Chat attachments use private R2; Google Chat is a separate provision/manage/invite/launch tool and has no in-app message composer; mobile split pane has no page-level horizontal overflow; regression/authorization tests, Prisma validation, type-check, lint, Next build and five applicable CI workflows pass.
  
+
+### PR #334 initial implementation checkpoint — 19 December 2026
+
+- The approved architecture is native SAGA Portal Chat as the canonical internal class conversation; Google Chat is separate optional class-Space provisioning, membership management and external launch only. The bidirectional bridge in PR #287 was closed as not planned.
+- Consolidated draft PR: https://github.com/engrken/mysaga/pull/334. Branch: `feat/school-announcements-portal-chat-google-space-20261218`. Base `main`: `91199f88059d219d6d6f74f1b54f03ab87df73f2`.
+- Initial exact-head CI identified three issues: a stale reconnect-label assertion, a stale Content Canvas privacy-version assertion (expected 2.17 while the active notice is 2.18), and a case-sensitive PostgreSQL `regclass` cast in the isolated migration verifier. Corrections have been committed; rerun every applicable workflow on the new exact head before calling CI complete.
+- Security review found the migration was dropping `GoogleChatStudentConnection` regardless of whether encrypted student refresh-token records remained. The migration now fails closed if the legacy table is non-empty; the isolated test must prove that the guard blocks before schema changes and succeeds only after a separate cleanup step. No Production row count, OAuth grant, token or database was queried or changed.
+- Portal Chat currently has manual conversation refresh; it does not yet push or automatically poll incoming messages. Review whether visibility-aware bounded polling is needed, with an explicit Neon request budget. Do not add Pub/Sub, a paid realtime service or an unbounded timer.
+- Draft-only boundary: no merge, Production migration, Neon operation, Vercel Preview/Production deployment, release-version bump or environment/OAuth configuration change.
+
 ---
 
 ## 2026-12-18 — PR #332 review follow-up: opt-in submission lookup (PRE-WORK PLAN — COMPLETED)
