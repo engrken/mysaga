@@ -91,7 +91,7 @@ test("legal and assistant guidance describe native SAGA Portal Chat and Google C
   assert.match(terms, /SAGA Portal Chat is the internal class\s+messaging feature/);
   assert.doesNotMatch(terms, /Google Chat is a separate conversation tool for ordinary class messages/);
   assert.match(terms, /Messages\s+are stored as SAGA class records/);
-  assert.match(terms, /SAGA does not use Google Chat APIs to read or send conversation messages/);
+  assert.ok(terms.includes("SAGA does not use Google Chat APIs\n          to read or send conversation messages"));
   assert.match(privacy, /Portal Chat records/);
   assert.match(privacy, /private Cloudflare R2/);
   assert.match(privacy, /SAGA does not request/);
