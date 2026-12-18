@@ -4,6 +4,7 @@ import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { getLiveGoogleChatSpace, googleChatAccessToken, googleChatRequest } from "@/lib/google-chat";
 import { GOOGLE_CHAT_SCOPE, hasGoogleChatScopes } from "@/lib/google-chat-scopes";
+import { syncGoogleChatSubjectRoster } from "@/lib/google-chat-provisioning";
 
 export const runtime = "nodejs";
 type Context = { params: Promise<{ subjectId: string }> };
@@ -225,7 +226,13 @@ export async function POST(request: Request, context: Context) {
       },
       select: { spaceName: true, displayName: true, spaceUri: true, externalUserAllowed: true, createdAt: true }
     });
-    return NextResponse.json({ space: saved }, { status: 201 });
+    let rosterSync = null;
+    try {
+      rosterSync = await syncGoogleChatSubjectRoster(subjectId, teacher.schoolId);
+    } catch {
+      // Space setup succeeds even if invitations must be retried from the controls.
+    }
+    return NextResponse.json({ space: saved, rosterSync }, { status: 201 });
   } catch (error) {
     const status = error && typeof error === "object" && "status" in error ? Number(error.status) : 0;
     if (status === 403 && actionStage === "create-space") {
