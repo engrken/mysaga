@@ -2336,7 +2336,12 @@ export default function Portal({
     return true;
   }
   async function ensureScorebookExportSaved(): Promise<boolean> {
-    const saved = await ensureScorebookExportReady(ensureWorkbookSaved, ensureAttendanceSaved);
+    const saved = await ensureScorebookExportReady(
+      ensureWorkbookSaved,
+      ensureAttendanceSaved,
+      () => !workbookInflightRef.current && !workbookPendingRef.current.size && !workbookTimerRef.current
+        && !attendanceInflightRef.current && !attendancePendingRef.current.size && !attendanceSaveTimerRef.current
+    );
     if (!saved) {
       setErr("Export canceled because pending score or attendance changes could not be saved. Retry the failed save, then try again.");
     }

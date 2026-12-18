@@ -1301,6 +1301,19 @@ test("scorebook export waits for both pending save queues before becoming ready"
   assert.equal(await ready, true);
 });
 
+test("scorebook export repeats the flush cycle if a new edit arrives during queue draining", async () => {
+  const ensureReady = loadScorebookExportGuard();
+  const calls = [];
+  let completedCycles = 0;
+  const ready = await ensureReady(
+    async () => { calls.push("workbook"); return true; },
+    async () => { calls.push("attendance"); return true; },
+    () => ++completedCycles >= 2
+  );
+  assert.equal(ready, true);
+  assert.deepEqual(calls, ["workbook", "attendance", "workbook", "attendance"]);
+});
+
 test("scorebook export gate fails closed when either save queue fails", async () => {
   const ensureReady = loadScorebookExportGuard();
   let attendanceCalled = false;
