@@ -101,7 +101,7 @@ test("school-wide announcement APIs restrict visibility and management by tenant
   assert.match(itemRoute, /function canManage\(user: \{ id: string; isSchoolAdmin: boolean; isTenantManager: boolean \}, authorId: string\)/);
   assert.match(itemRoute, /return user\.isSchoolAdmin \|\| user\.isTenantManager \|\| user\.id === authorId/);
   assert.equal((itemRoute.match(/!canManage\(teacher, existing\.authorId\)/g) || []).length, 2);
-  assert.match(itemRoute, /status: "ARCHIVED"/);
+  assert.match(itemRoute, /status: z\.enum\(\["DRAFT", "PUBLISHED", "ARCHIVED"\]\)/);
 });
 
 test("school board displays pinned Markdown notices with responsive cards and per-author editing rules", () => {
