@@ -1,0 +1,137 @@
+import { prisma } from "@/lib/prisma";
+import { googleChatAccessToken, googleChatRequest, syncGoogleChatEnrollment } from "@/lib/google-chat";
+import { GOOGLE_CHAT_ADMIN_SCOPES, hasGoogleChatScopes } from "@/lib/google-chat-scopes";
+
+type RosterSyncSummary = {
+  totalRoster: number;
+  processed: number;
+  synced: number;
+  failed: number;
+  remaining: number;
+  missingVerifiedAccounts: number;
+};
+
+export async function syncGoogleChatSubjectRoster(subjectId: string, schoolId: string): Promise<RosterSyncSummary> {
+  const where = { subjectId, subject: { schoolId } };
+  const [totalRoster, eligibleRoster, pending] = await Promise.all([
+    prisma.enrollment.count({ where }),
+    prisma.enrollment.count({
+      where: {
+        ...where,
+        studentUserId: { not: null },
+        student: { is: { schoolId, role: "STUDENT", emailVerifiedAt: { not: null }, disabledAt: null } }
+      }
+    }),
+    prisma.enrollment.findMany({
+      where: {
+        ...where,
+        studentUserId: { not: null },
+        student: { is: { schoolId, role: "STUDENT", emailVerifiedAt: { not: null }, disabledAt: null } },
+        OR: [
+          { googleChatMembership: { is: null } },
+          { googleChatMembership: { is: { status: { in: ["PENDING", "FAILED"] } } } }
+        ]
+      },
+      select: { id: true },
+      orderBy: { createdAt: "asc" },
+      take: 25
+    })
+  ]);
+  let synced = 0;
+  let failed = 0;
+  for (let offset = 0; offset < pending.length; offset += 5) {
+    const results = await Promise.all(pending.slice(offset, offset + 5).map(item => syncGoogleChatEnrollment(item.id, schoolId)));
+    for (const result of results) {
+      if (result.synced) synced += 1;
+      else if (result.reason !== "not-configured" && result.reason !== "teacher-not-connected" && result.reason !== "space-deleted") failed += 1;
+    }
+  }
+  const remaining = await prisma.enrollment.count({
+    where: {
+      ...where,
+      studentUserId: { not: null },
+      student: { is: { schoolId, role: "STUDENT", emailVerifiedAt: { not: null }, disabledAt: null } },
+      OR: [
+        { googleChatMembership: { is: null } },
+        { googleChatMembership: { is: { status: { in: ["PENDING", "FAILED"] } } } }
+      ]
+    }
+  });
+  return {
+    totalRoster,
+    processed: pending.length,
+    synced,
+    failed,
+    remaining,
+    missingVerifiedAccounts: Math.max(0, totalRoster - eligibleRoster)
+  };
+}
+
+/**
+ * Best-effort provisioning for a newly created SAGA class. A missing Google
+ * connection, missing scope, or provider outage never blocks class creation.
+ */
+export async function provisionGoogleChatSpaceForSubject(input: {
+  schoolId: string;
+  teacherId: string;
+  subjectId: string;
+}) {
+  const subject = await prisma.subject.findFirst({
+    where: { id: input.subjectId, schoolId: input.schoolId, teacherId: input.teacherId },
+    select: { id: true, code: true, title: true, googleChatSpace: { select: { spaceName: true, displayName: true, spaceUri: true } } }
+  });
+  if (!subject) return { provisioned: false as const, reason: "class-not-found" };
+  if (subject.googleChatSpace) return { provisioned: true as const, existing: true, space: subject.googleChatSpace };
+  const connection = await prisma.googleChatConnection.findUnique({
+    where: { schoolId_teacherId: { schoolId: input.schoolId, teacherId: input.teacherId } }
+  });
+  if (!connection) return { provisioned: false as const, reason: "teacher-not-connected" };
+  if (!hasGoogleChatScopes(connection.scopes, GOOGLE_CHAT_ADMIN_SCOPES)) {
+    return { provisioned: false as const, reason: "reconnect-required" };
+  }
+
+  try {
+    const token = await googleChatAccessToken(connection);
+    const displayName = `${subject.code} — ${subject.title}`.slice(0, 100);
+    type ChatSpace = { name: string; displayName?: string; spaceUri?: string; externalUserAllowed?: boolean };
+    let remote: ChatSpace;
+    let consumerAccountDefaultSharing = false;
+    try {
+      remote = await googleChatRequest<ChatSpace>(token, "spaces", {
+        method: "POST",
+        body: JSON.stringify({ spaceType: "SPACE", displayName, externalUserAllowed: true })
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "";
+      if (!/credential used in the request can't be used to create a space/i.test(message)) throw error;
+      remote = await googleChatRequest<ChatSpace>(token, "spaces", {
+        method: "POST",
+        body: JSON.stringify({ spaceType: "SPACE", displayName })
+      });
+      consumerAccountDefaultSharing = true;
+    }
+    const externalUserAllowed = remote.externalUserAllowed === true ||
+      (consumerAccountDefaultSharing && remote.externalUserAllowed == null);
+    if (!remote.name || !externalUserAllowed) {
+      return { provisioned: false as const, reason: "external-users-not-allowed" };
+    }
+    const space = await prisma.googleChatSpace.create({
+      data: {
+        schoolId: input.schoolId,
+        subjectId: subject.id,
+        teacherId: input.teacherId,
+        spaceName: remote.name,
+        displayName: remote.displayName || displayName,
+        spaceUri: remote.spaceUri || null,
+        externalUserAllowed
+      },
+      select: { spaceName: true, displayName: true, spaceUri: true, externalUserAllowed: true }
+    });
+    const rosterSync = await syncGoogleChatSubjectRoster(subject.id, input.schoolId);
+    return { provisioned: true as const, existing: false, space, rosterSync };
+  } catch (error) {
+    const reason = error instanceof Error ? error.message.slice(0, 300) : "Google Chat Space provisioning failed.";
+    console.error("Best-effort Google Chat class Space provisioning failed:", reason);
+    return { provisioned: false as const, reason: "provider-unavailable" };
+  }
+}
