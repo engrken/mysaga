@@ -34,7 +34,7 @@ export async function GET(_request: Request, context: Context) {
   const announcements = await prisma.announcement.findMany({
     where: { schoolId: teacher.schoolId, subjectId, authorId: teacher.id },
     orderBy: [{ isPinned: "desc" }, { createdAt: "desc" }],
-    include: { _count: { select: { reads: true } } }
+    include: { _count: { select: { reads: true } }, author: { select: { id: true, fullName: true, role: true } } }
   });
   return NextResponse.json({
     announcements: announcements.map(({ _count, ...item }) => ({ ...item, readCount: _count.reads, recipientCount: subject._count.enrollments }))
