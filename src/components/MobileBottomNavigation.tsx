@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 
-type PortalPage = "overview" | "classes" | "profile" | "simulator" | "chats" | "announcements" | "submissions" | "my-submissions";
+type PortalPage = "overview" | "classes" | "profile" | "simulator" | "chats" | "google-chat" | "school-announcements" | "announcements" | "submissions" | "my-submissions";
 type StudentSection = "learning" | "grades";
 
 type MobileBottomNavigationProps = {
