@@ -42,9 +42,9 @@ test("Portal Chat server access remains authenticated, role-aware, school-scoped
   assert.match(access, /if \(!user \|\| user\.isDemo/);
   assert.match(access, /schoolId: user\.schoolId, teacherId: user\.id/);
   assert.match(access, /enrollments:\s*\{\s*some:/);
-  assert.match(index, /schoolId: user\\.schoolId, teacherId: user\\.id/);
+  assert.match(index, /schoolId: user\.schoolId, teacherId: user\.id/);
   assert.match(index, /enrollments: \{ some: \{ OR: identity \} \}/);
-  assert.match(chatIndex, /schoolId: user\\.schoolId, teacherId: user\\.id/);
+  assert.match(chatIndex, /schoolId: user\.schoolId, teacherId: user\.id/);
   assert.match(chatIndex, /subject: \{\s*schoolId: user\.schoolId/);
   assert.match(messages, /findClassChatAccess\(subjectId\)/);
   assert.match(attachment, /findClassChatAccess\(subjectId\)/);
@@ -87,8 +87,8 @@ test("Google Chat remains optional and its external operations are limited to th
   assert.match(createClass, /provisionGoogleChatSpaceForSubject\(/);
   assert.match(connect, /requireRole\("TEACHER"\)/);
   assert.match(connect, /teacher\.isDemo/);
-  assert.match(space, /schoolId: teacher\\.schoolId, teacherId: teacher\\.id/);
-  assert.match(sync, /schoolId: teacher\\.schoolId, teacherId: teacher\\.id/);
+  assert.match(space, /schoolId: teacher\.schoolId, teacherId: teacher\.id/);
+  assert.match(sync, /schoolId: teacher\.schoolId, teacherId: teacher\.id/);
 });
 
 test("the former allowlist helper and UAT-only test are removed from the source tree", () => {
