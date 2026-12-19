@@ -726,3 +726,15 @@ Track a small set of measurable signals rather than adding a large analytics sub
 - Vercel Functions limits: https://vercel.com/docs/functions/limitations
 
 **Roadmap maintenance:** Review after each completed cycle, and re-order only when production evidence, customer feedback, security findings or infrastructure limits justify a change.
+
+
+## Production deployment update — 2026-12-19
+
+- PR #334 was squash-merged to `main` as `224a8073416f647d9b53f0a0eb5cbb2f1be23609`.
+- Production deployment `dpl_5ZC1zXZ7xCWpJ1pFr26AGK6Jsrrt` is `READY` on Vercel, sourced from the exact merged `main` commit. Production aliases verified on the deployment: `my.sagaportal.online` and `sagaportal.online` (plus the existing Vercel hostnames). No alias error reported.
+- Recovery snapshot created before schema change: `pre-saga-communications-release-2026-12-19` (`snap-flat-paper-b3kxh6u6`).
+- Reviewed migration `20261218180000_school_announcements_native_chat` applied transactionally after confirming `GoogleChatStudentConnection` contained zero rows. The recorded Prisma checksum is `a26e01b3c780cffeb8c09771d614bd8c42175a72a23a1bfeb9aa0fa4fa4e8879`; the migration ledger row, `SchoolAnnouncement` table, indexes and foreign keys were verified. The empty legacy student-connection table was removed; teacher connection rows and external Space memberships were not modified.
+- All five PR workflows passed on the exact PR head. Post-merge Dependency Security and Secret Scan also passed. The Vercel build completed the repository test suite, lint, Next.js compilation and TypeScript validation successfully.
+- Initial Vercel runtime error/fatal log query (first 15 minutes) returned no matching entries. Authenticated browser/device smoke tests with real teacher and student sessions remain outstanding; this tooling session could not complete those signed-in UI checks.
+- Production audit found two existing teacher Google Chat connections still carrying the retired `chat.messages.create` scope. The release keeps those integrations fail-closed until each affected teacher removes the legacy SAGA grant and reconnects with the approved Space-management scopes. Do not revoke the project-wide Google grant as routine cleanup because that can affect SAGA Drive access. No external Google Chat membership reconciliation or mutation was performed.
+- The rollout is available to all regular authenticated teachers and students; there is no cohort allowlist or delayed activation gate. The existing FeedbackDialog is not a written feedback intake form, so the runbook's designated support contact remains the written-feedback path until a dedicated intake form is implemented.
