@@ -4,7 +4,6 @@ import { prisma } from "@/lib/prisma";
 import { googleChatAccessToken, googleChatRequest } from "@/lib/google-chat";
 import { academicPeriodPrismaFilter } from "@/lib/academic-period";
 import { hasApprovedGoogleChatScopes } from "@/lib/google-chat-scopes";
-import { isCommunicationsUatEnabledForUser } from "@/lib/communications-uat";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -32,8 +31,7 @@ function summarizeMemberships(statuses: Array<{ status: string }>) {
 
 export async function GET(request: Request) {
   const user = await getSession();
-  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401, headers: cacheHeaders });
-  if (!isCommunicationsUatEnabledForUser(user)) return NextResponse.json({ error: "Not found." }, { status: 404, headers: cacheHeaders });
+  if (!user || user.isDemo) return NextResponse.json({ error: "Unauthorized" }, { status: 401, headers: cacheHeaders });
 
   const searchParams = new URL(request.url).searchParams;
   const academicYear = searchParams.get("academicYear")?.trim() ?? "";
