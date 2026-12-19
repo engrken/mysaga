@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { GOOGLE_CHAT_ADMIN_SCOPES, hasApprovedGoogleChatScopes, hasRetiredGoogleChatMessageScope } from "@/lib/google-chat-scopes";
+import { hasApprovedGoogleChatScopes, hasRetiredGoogleChatMessageScope } from "@/lib/google-chat-scopes";
 
 export async function GET() {
   const teacher = await requireRole("TEACHER");
