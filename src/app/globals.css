@@ -6173,7 +6173,7 @@ body:has(.portal-layout[data-bs-theme="dark"]) .saga-feedback-secondary:hover{ba
   .student-class-workspace-header>.btn{width:100%}
 }
 @media(max-width:760px){
-  .portal-chat-messenger{height:calc(100dvh - 255px);min-height:480px;max-height:760px}
+  .portal-chat-messenger{height:calc(100dvh - 255px);min-height:min(480px,calc(100dvh - 255px));max-height:calc(100dvh - 255px)}
   .portal-chat-messenger.mobile-thread-open .class-chat-sidebar{display:none}
   .portal-chat-messenger.mobile-thread-open .class-chat-conversation{display:flex}
   .portal-chat-messenger:not(.mobile-thread-open) .class-chat-conversation{display:none}
@@ -6186,7 +6186,7 @@ body:has(.portal-layout[data-bs-theme="dark"]) .saga-feedback-secondary:hover{ba
   .portal-chat-messenger .class-chat-composer-row .btn{min-width:58px;padding-inline:8px}
 }
 @media(max-width:420px){
-  .portal-chat-messenger{height:calc(100dvh - 235px);min-height:430px}
+  .portal-chat-messenger{height:calc(100dvh - 235px);min-height:min(430px,calc(100dvh - 235px));max-height:calc(100dvh - 235px)}
   .portal-chat-messenger .class-chat-space{padding-inline:11px}
   .portal-chat-messenger .class-chat-composer{padding:8px}
   .portal-chat-messenger .class-chat-message-stack{max-width:95%}
