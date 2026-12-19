@@ -74,6 +74,16 @@ test("retired Google message creation code has been detached", () => {
   assert.equal(exists("src/lib/google-chat-student.ts"), false);
 });
 
+test("public demo cannot fetch or display live Google Chat class Spaces", () => {
+  const route = read("src/app/api/class-chats/route.ts");
+  const portal = read("src/components/Portal.tsx");
+  const hub = read("src/components/GoogleChatHub.tsx");
+  assert.match(route, /if \(user\.isDemo\) return NextResponse\.json\(\{ role: user\.role, classes: \[\] \}/);
+  assert.match(portal, /<GoogleChatHub[\\s\\S]*isDemo=\{user\.isDemo\}/);
+  assert.match(hub, /if \(!periodReady \|\| isDemo\)/);
+  assert.match(hub, /public demo does not connect to Google Chat or display live class Spaces/i);
+});
+
 test("Google Chat class membership sync reports students missing a linked Google identity", () => {
   const provision = read("src/lib/google-chat-provisioning.ts");
   const route = read("src/app/api/teacher/google-chat/subjects/[subjectId]/sync/route.ts");
