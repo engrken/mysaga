@@ -41,7 +41,7 @@ export async function syncGoogleChatSubjectRoster(subjectId: string, schoolId: s
     subjectId,
     subject: { schoolId },
     studentUserId: { in: cohortStudentIds },
-    student: { is: { schoolId, role: "STUDENT" } }
+    student: { is: { schoolId, role: "STUDENT" as const } }
   };
   const [totalRoster, eligibleRoster, linkedGoogleRoster, pending] = await Promise.all([
     prisma.enrollment.count({ where }),
