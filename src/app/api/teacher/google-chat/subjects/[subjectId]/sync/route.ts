@@ -10,7 +10,7 @@ type Context = { params: Promise<{ subjectId: string }> };
 
 export async function POST(_request: Request, context: Context) {
   const teacher = await requireRole("TEACHER");
-  if (!teacher) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!teacher || teacher.isDemo) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const { subjectId } = await context.params;
   const subject = await prisma.subject.findFirst({
     where: { id: subjectId, schoolId: teacher.schoolId, teacherId: teacher.id, googleChatSpace: { isNot: null } },
