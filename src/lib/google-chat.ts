@@ -2,7 +2,7 @@ import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { SignJWT, jwtVerify } from "jose";
 import { prisma } from "@/lib/prisma";
 import { readGoogleOAuthReturnTarget, type GoogleOAuthReturnTarget } from "@/lib/google-oauth-return";
-import { GOOGLE_CHAT_ADMIN_SCOPES, GOOGLE_CHAT_IDENTITY_SCOPES, GOOGLE_CHAT_SCOPE, hasGoogleChatScopes } from "@/lib/google-chat-scopes";
+import { GOOGLE_CHAT_ADMIN_SCOPES, GOOGLE_CHAT_IDENTITY_SCOPES, GOOGLE_CHAT_SCOPE, hasGoogleChatScopes, hasApprovedGoogleChatScopes, hasOnlyGoogleChatScopes } from "@/lib/google-chat-scopes";
 
 const GOOGLE_SCOPES = [...GOOGLE_CHAT_IDENTITY_SCOPES, ...GOOGLE_CHAT_ADMIN_SCOPES];
 
@@ -111,7 +111,10 @@ export async function completeGoogleOAuth(code: string, state: string) {
   }
 
   if (!hasGoogleChatScopes(tokens.scope, GOOGLE_SCOPES)) {
-    throw new Error("Google authorization did not include all four approved Google Chat permissions and the required identity scopes. Reconnect and approve the displayed permissions.");
+    throw new Error("Google authorization did not include all approved Google Chat Space-management permissions and the required identity scopes. Reconnect and approve the displayed permissions.");
+  }
+  if (!hasOnlyGoogleChatScopes(tokens.scope)) {
+    throw new Error("Google returned extra permissions from an older SAGA integration. SAGA will not store this authorization. Remove the old SAGA grant in Google Account Security Settings, then reconnect with only the three Space-management permissions. This may require reconnecting Google Drive afterward.");
   }
 
   const identityResponse = await fetch("https://openidconnect.googleapis.com/v1/userinfo", {
@@ -126,10 +129,13 @@ export async function completeGoogleOAuth(code: string, state: string) {
 
   const existingConnection = await prisma.googleChatConnection.findUnique({
     where: { schoolId_teacherId: { schoolId: user.schoolId, teacherId: user.id } },
-    select: { encryptedRefreshToken: true, googleSubject: true }
+    select: { encryptedRefreshToken: true, googleSubject: true, scopes: true }
   });
   if (!tokens.refresh_token && !existingConnection) {
     throw new Error("Google did not grant offline access. Reconnect and approve the requested access.");
+  }
+  if (existingConnection && !tokens.refresh_token && !hasApprovedGoogleChatScopes(existingConnection.scopes)) {
+    throw new Error("Google did not issue a replacement refresh token with the reduced Space-only permissions. Remove SAGA's existing Google grant in Google Account Security Settings, then reconnect. This may require reconnecting Google Drive afterward.");
   }
 
   if (existingConnection && existingConnection.googleSubject !== identity.sub) {
