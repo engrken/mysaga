@@ -36,7 +36,9 @@ const student = { id: "student-uat-1", schoolId: "school-uat-1", role: "STUDENT"
 const enabled = {
   SAGA_COMMUNICATIONS_UAT_ENABLED: "true",
   SAGA_COMMUNICATIONS_UAT_SCHOOL_IDS: "school-uat-1",
-  SAGA_COMMUNICATIONS_UAT_USER_IDS: "teacher-uat-1, student-uat-1"
+  SAGA_COMMUNICATIONS_UAT_USER_IDS: "teacher-uat-1, student-uat-1",
+  VERCEL: "1",
+  VERCEL_ENV: "production"
 };
 
 test("communications UAT is default-deny when the switch or either allowlist is missing", () => {
@@ -54,6 +56,14 @@ test("communications UAT is default-deny when the switch or either allowlist is 
   withEnvironment({ ...enabled, SAGA_COMMUNICATIONS_UAT_ENABLED: "TRUE" }, () => {
     assert.equal(isCommunicationsUatFeatureEnabled(), false);
   });
+  withEnvironment({
+    SAGA_COMMUNICATIONS_UAT_ENABLED: "true",
+    SAGA_COMMUNICATIONS_UAT_SCHOOL_IDS: "school-uat-1",
+    SAGA_COMMUNICATIONS_UAT_USER_IDS: "teacher-uat-1"
+  }, () => {
+    assert.equal(isCommunicationsUatFeatureEnabled(), false);
+    assert.equal(isCommunicationsUatEnabledForUser(teacher), false);
+  });
 });
 
 test("only exact allowlisted teacher/student accounts at the allowlisted school are enabled", () => {
@@ -70,7 +80,7 @@ test("only exact allowlisted teacher/student accounts at the allowlisted school 
   });
 });
 
-test("Vercel Preview and Development deployments cannot enable Production UAT", () => {
+test("local runtimes, Vercel Preview and Development deployments cannot enable Production UAT", () => {
   withEnvironment({ ...enabled, VERCEL: "1", VERCEL_ENV: "preview" }, () => {
     assert.equal(isCommunicationsUatFeatureEnabled(), false);
     assert.equal(isCommunicationsUatEnabledForUser(teacher), false);

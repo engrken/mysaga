@@ -29,7 +29,7 @@ The code recognizes these server-side environment variables:
 
 All three are mandatory. A user must have the allowed role (TEACHER or STUDENT), must not be a demo account, and must match both their own school ID and user ID. Lists are parsed as exact, trimmed comma-separated IDs, not prefixes or partial matches.
 
-Additional runtime protection: when `VERCEL=1`, the gate activates only when `VERCEL_ENV=production`. Preview and Development deployments stay disabled even if variables are accidentally populated.
+Additional runtime protection: the gate activates only when Vercel system variables are explicitly `VERCEL=1` and `VERCEL_ENV=production`. Local runtimes, Preview, Development and any runtime where system variables are not exposed stay disabled even if the three SAGA feature variables are accidentally populated. Before scheduled UAT activation, verify the Vercel project has **Automatically expose System Environment Variables** enabled; Vercel documents both variables as available at build and runtime. See [Vercel system environment variables](https://vercel.com/docs/environment-variables/system-environment-variables).
 
 **Use internal database IDs only.** Do not use school slugs, student numbers, names, emails, or other public identifiers. Obtain IDs from the approved school/account administration process. Never use `NEXT_PUBLIC_*` variables or expose these identifiers in client code.
 

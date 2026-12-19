@@ -15,7 +15,7 @@ function configuredIds(value: string | undefined) {
  */
 export function isCommunicationsUatFeatureEnabled() {
   if (process.env.SAGA_COMMUNICATIONS_UAT_ENABLED !== "true") return false;
-  if (process.env.VERCEL === "1" && process.env.VERCEL_ENV !== "production") return false;
+  if (process.env.VERCEL !== "1" || process.env.VERCEL_ENV !== "production") return false;
 
   const schoolIds = configuredIds(process.env.SAGA_COMMUNICATIONS_UAT_SCHOOL_IDS);
   const userIds = configuredIds(process.env.SAGA_COMMUNICATIONS_UAT_USER_IDS);
