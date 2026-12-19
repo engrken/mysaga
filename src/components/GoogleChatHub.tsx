@@ -18,7 +18,7 @@ type ClassItem = {
   membershipCounts?: Record<string, number>;
   membershipStatus?: string | null;
 };
-type Props = { role: "TEACHER" | "STUDENT"; academicYear: string; term: string; periodReady: boolean };
+type Props = { role: "TEACHER" | "STUDENT"; academicYear: string; term: string; periodReady: boolean; isDemo?: boolean };
 
 function safeSpaceHref(value: string | null) {
   if (!value) return null;
@@ -31,14 +31,14 @@ function safeSpaceHref(value: string | null) {
   }
 }
 
-export default function GoogleChatHub({ role, academicYear, term, periodReady }: Props) {
+export default function GoogleChatHub({ role, academicYear, term, periodReady, isDemo = false }: Props) {
   const [classes, setClasses] = useState<ClassItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [activeManager, setActiveManager] = useState("");
 
   useEffect(() => {
-    if (!periodReady) return;
+    if (!periodReady || isDemo) { setLoading(false); return; }
     let active = true;
     const query = new URLSearchParams({ academicYear, term });
     fetch("/api/class-chats?" + query.toString(), { cache: "no-store" })
@@ -50,7 +50,7 @@ export default function GoogleChatHub({ role, academicYear, term, periodReady }:
       .catch(reason => { if (active) setError(reason instanceof Error ? reason.message : "Could not load Google Chat."); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [academicYear, term, periodReady]);
+  }, [academicYear, term, periodReady, isDemo]);
 
   function reload() {
     setActiveManager("");
@@ -64,6 +64,8 @@ export default function GoogleChatHub({ role, academicYear, term, periodReady }:
       })
       .catch(reason => setError(reason instanceof Error ? reason.message : "Could not reload Google Chat Spaces."));
   }
+
+  if (isDemo) return <section className="section-block"><div className="section-heading"><div><span className="eyebrow">EXTERNAL CLASS SPACES</span><h2>Google Chat</h2></div></div><div className="alert alert-info">The public demo does not connect to Google Chat or display live class Spaces. Sign in to a school account to manage or open an external class Space.</div></section>;
 
   if (!periodReady) return <section className="section-block"><div className="alert alert-info">Select an academic year and term to see linked Google Chat Spaces.</div></section>;
 
