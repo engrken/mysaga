@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { googleChatAccessToken, googleChatRequest } from "@/lib/google-chat";
-import { GOOGLE_CHAT_SCOPE, hasGoogleChatScopes } from "@/lib/google-chat-scopes";
+import { GOOGLE_CHAT_SCOPE, hasApprovedGoogleChatScopes } from "@/lib/google-chat-scopes";
 
 export const runtime = "nodejs";
 
@@ -13,7 +13,7 @@ export async function GET() {
     where: { schoolId_teacherId: { schoolId: teacher.schoolId, teacherId: teacher.id } }
   });
   if (!connection) return NextResponse.json({ error: "Connect your Google account first." }, { status: 409 });
-  if (!hasGoogleChatScopes(connection.scopes, [GOOGLE_CHAT_SCOPE.spacesReadonly])) {
+  if (!hasApprovedGoogleChatScopes(connection.scopes)) {
     return NextResponse.json({ error: "Reconnect Google Chat and approve chat.spaces.readonly to list Spaces.", reconnectRequired: true }, { status: 409, headers: { "Cache-Control": "private, no-store" } });
   }
   try {
