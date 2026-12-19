@@ -224,7 +224,7 @@ test("the UI regression tests run as part of build and the standard test suite",
   assert.ok(pkg.version.includes("-beta."));
   assert.ok(pkg.scripts.build.includes("npm run test:ui-layout"));
   assert.ok(pkg.scripts.test.includes("npm run test:ui-layout"));
-  assert.equal(pkg.scripts["test:ui-layout"], "node --test tests/saga-ui-layout.test.cjs");
+  assert.equal(pkg.scripts["test:ui-layout"], "node --test tests/saga-ui-layout.test.cjs tests/portal-desktop-navigation.test.cjs");
 });
 
 
