@@ -3992,6 +3992,7 @@ export default function Portal({
       <HelpCenter role={teacher ? "TEACHER" : "STUDENT"} open={helpOpen} initialTab={helpInitialTab} pageContext={tab === "classes" ? selectedTitle + " · " + classSection : tab === "simulator" ? "Student grade simulation" : tab === "profile" ? "Profile and account settings" : tab === "chats" ? "Portal Chat" : tab === "google-chat" ? "Google Chat" : teacher ? "Teaching overview" : "Academic overview"} onClose={()=>setHelpOpen(false)} onStartTour={()=>{setHelpOpen(false);setOnboardingOpen(true);}} canManageSchool={Boolean(user.isSchoolAdmin || user.isTenantManager)} isTenantManager={Boolean(user.isTenantManager)}/>
       <MobileBottomNavigation
         isTeacher={teacher}
+        isDemo={user.isDemo}
         activePage={tab}
         activityBadgeCount={!teacher && activityBadgeCounts?.role === "STUDENT" ? activityBadgeCounts.total : 0}
         pendingReviewCount={teacher && activityBadgeCounts?.role === "TEACHER" ? activityBadgeCounts.pendingReviews ?? 0 : 0}
