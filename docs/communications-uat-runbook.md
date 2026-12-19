@@ -7,7 +7,9 @@
 
 The communications features are released to **all regular, authenticated SAGA teachers and students** when the reviewed application is deployed to Production. There is no communications UAT feature switch, school allowlist, user allowlist, cohort membership, or delayed activation step.
 
-The deployment is a broad user-acceptance rollout, not an invitation-only pilot. Teachers and students can use the features available to their roles and provide feedback through the existing SAGA feedback/help channels. This increases coverage across real classes while keeping every request subject to the normal server-side access controls.
+The deployment is a broad user-acceptance rollout, not an invitation-only pilot. Teachers and students can use the features available to their roles and submit feedback through the support/contact channel designated by their school or SAGA operator. This increases coverage across real classes while keeping every request subject to the normal server-side access controls.
+
+**Feedback-intake limitation:** the current reusable SAGA FeedbackDialog displays operational success/error messages; it is not a user-feedback submission form and does not collect written reports. PR #334 does not add a new feedback database or intake endpoint. Before announcing the rollout, publish or confirm the school/operator contact route that should receive feedback. Do not describe this as an in-app feedback form.
 
 Demo/sample accounts remain excluded from live communication surfaces so demonstration content cannot mix with real school conversations or external Google Chat memberships.
 
@@ -38,7 +40,7 @@ Removal of the cohort gate does **not** remove authorization:
 4. After separate merge/release approval, merge the reviewed PR to main, run the approved Production prisma migrate deploy once, and create one deliberate Production deployment from the exact merged commit. Repository safeguards keep ordinary Git changes from automatically creating deployments.
 5. Verify Vercel reports the deployment READY and that https://my.sagaportal.online and https://sagaportal.online resolve to that deployment.
 6. Perform authenticated smoke checks with at least one teacher and one student from each intended school context available to the owner. Verify access and denials before broad feedback is treated as representative.
-7. Announce that Portal Chat, School Announcements and optional Google Chat management are available. Collect feedback through the existing in-app feedback/help route and existing support channels; triage defects by tenant, role, device and feature without copying message bodies, student data or attachment contents into public issue reports.
+7. Announce that Portal Chat, School Announcements and optional Google Chat management are available to all eligible users. Provide the designated school/operator feedback contact in the announcement; this PR does not create a structured in-app feedback form. Triage reports by tenant, role, device and feature without copying message bodies, student data or attachment contents into public issue reports.
 
 ## 5. Smoke-test and feedback checklist
 
