@@ -45,6 +45,12 @@ test("Portal Chat UI uses native class messages, pagination and private R2 attac
   assert.match(portalChat, /attachments\/discard/);
   assert.match(portalChat, /currentUserId/);
   assert.match(portalChat, /hasMore/);
+  assert.match(portalChat, /setClasses\(current => current\.map\(item =>/);
+  assert.match(portalChat, /hasUnread: false/);
+  assert.match(portalChat, /async function refreshConversation\(subjectId: string\)/);
+  assert.match(portalChat, /await loadMessages\(subjectId\);[\s\S]*?await loadClasses\(\);/);
+  assert.match(portalChat, /onClick=\{\(\) => void refreshConversation\(activeClass\.subjectId\)\}/);
+  assert.doesNotMatch(portalChat, /setInterval/);
   assert.match(portalChat, /class-chat-mobile-back/);
   assert.match(portalChat, /image\/|video\/|audio\//);
   assert.doesNotMatch(portalChat, /googleChat|GoogleChat|google-messages/i);
