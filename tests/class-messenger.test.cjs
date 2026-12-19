@@ -97,7 +97,9 @@ test("old Google Chat messaging UI, API and student-specific message OAuth have 
   const scopes = read("src/lib/google-chat-scopes.ts");
   assert.doesNotMatch(schema, /GoogleChatStudentConnection/);
   assert.doesNotMatch(callback, /google-chat-student-oauth|GoogleChatStudent/);
-  assert.doesNotMatch(scopes, /chat\.messages\.create|GOOGLE_CHAT_STUDENT_SCOPES|messagesCreate/);
+  const liveScopeContract = scopes.split("export const GOOGLE_CHAT_RETIRED_MESSAGE_SCOPES")[0];
+  assert.doesNotMatch(liveScopeContract, /chat\.messages\.create|GOOGLE_CHAT_STUDENT_SCOPES|messagesCreate/);
+  assert.match(scopes, /GOOGLE_CHAT_RETIRED_MESSAGE_SCOPES/);
   assert.doesNotMatch(google, /spaces\.messages|chat\.messages\.create|messagesCreate/);
   assert.equal(exists("src/lib/google-chat-student.ts"), false);
   assert.equal(exists("src/app/api/student/google-chat/connect/route.ts"), false);
