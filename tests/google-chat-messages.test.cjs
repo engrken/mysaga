@@ -79,7 +79,8 @@ test("public demo cannot fetch or display live Google Chat class Spaces", () => 
   const route = read("src/app/api/class-chats/route.ts");
   const portal = read("src/components/Portal.tsx");
   const hub = read("src/components/GoogleChatHub.tsx");
-  assert.match(route, /if \(user\.isDemo\) return NextResponse\.json\(\{ role: user\.role, classes: \[\] \}/);
+  assert.match(route, /if \(!isCommunicationsUatEnabledForUser\(user\)\) return NextResponse\.json\(\{ error: "Not found\." \}, \{ status: 404, headers: cacheHeaders \}\)/);
+  assert.match(route, /import \{ isCommunicationsUatEnabledForUser \} from "@\/lib\/communications-uat"/);
   assert.match(portal, /GoogleChatHub/);
   assert.match(portal, /isDemo=\{user\.isDemo\}/);
   assert.match(hub, /if \(!periodReady \|\| isDemo\)/);
