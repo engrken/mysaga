@@ -8,7 +8,7 @@ export const runtime = "nodejs";
 
 export async function GET() {
   const teacher = await requireRole("TEACHER");
-  if (!teacher) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!teacher || teacher.isDemo) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const connection = await prisma.googleChatConnection.findUnique({
     where: { schoolId_teacherId: { schoolId: teacher.schoolId, teacherId: teacher.id } }
   });
