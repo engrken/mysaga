@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { googleChatAccessToken, googleChatRequest } from "@/lib/google-chat";
-import { GOOGLE_CHAT_SCOPE, hasApprovedGoogleChatScopes } from "@/lib/google-chat-scopes";
+import { hasApprovedGoogleChatScopes } from "@/lib/google-chat-scopes";
 
 export const runtime = "nodejs";
 
