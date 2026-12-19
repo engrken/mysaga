@@ -59,7 +59,7 @@ test("desktop utility bar constrains long profile names and keeps dropdown layer
   assert.match(css, /\.portal-desktop-utility\s*\{[\s\S]*?height:60px/s);
   assert.match(css, /\.account-menu-trigger\.is-compact \.account-menu-trigger-copy\{[^}]*max-width:180px/s);
   assert.match(css, /\.account-menu-shell\{z-index:130\}/);
-  assert.match(css, /\.portal-layout > \.main-area\{[\s\S]*?min-width:0/s);
+  assert.match(css, /\.portal-layout\s*>\s*\.main-area\{[\s\S]*?min-width:0/s);
 });
 
 test("desktop KPI cards wrap cleanly beside the expanded sidebar and mobile/tablet drawer remains available below 1024px", () => {
