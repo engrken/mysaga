@@ -1364,10 +1364,9 @@ export default function Portal({
   user, initialPage = "overview", initialClassId = "", initialClassSection = "setup", initialClassStudent = "",
   initialAttendanceToday = false, initialActivityId = "", initialSubmissionId = "", initialQuizAttemptId = "",
   initialLmsAttemptId = "", initialSubmissionsClassId = "", initialSubmissionsAcademicYear = "",
-  initialSubmissionsTerm = "", initialSubmissionsStatus = "ALL", communicationsUatEnabled = false
+  initialSubmissionsTerm = "", initialSubmissionsStatus = "ALL"
 }: {
   user: User;
-  communicationsUatEnabled?: boolean;
   initialPage?: "overview" | "classes" | "profile" | "simulator" | "chats" | "google-chat" | "school-announcements" | "announcements" | "submissions" | "my-submissions";
   initialClassId?: string; initialClassSection?: ClassSection; initialClassStudent?: string; initialAttendanceToday?: boolean;
   initialActivityId?: string; initialSubmissionId?: string; initialQuizAttemptId?: string; initialLmsAttemptId?: string;
@@ -3811,14 +3810,14 @@ export default function Portal({
       {tab === "my-submissions" && !teacher && <div className="student-theme-page">
         <StudentSubmissionMonitoring key={`student-all-submissions-${academicYear}-${activeTerm}`} schoolSlug={user.school.slug} academicYear={academicYear} term={activeTerm} mode="all"/>
       </div>}
-      {communicationsUatEnabled && tab === "chats" && (teacher
+      {tab === "chats" && (teacher
         ? <ClassChatsHub role="TEACHER" isDemo={user.isDemo} academicYear={academicYear} term={activeTerm} periodReady={academicPeriodReady} />
         : <div className="student-theme-page">
             <StudentAppearanceWindow preferences={studentPortalPreferences} onChange={setStudentPortalPreferences} onReset={() => resetStudentPortalPreferences(true)} requested={studentCustomizerRequested} onRequestHandled={() => setStudentCustomizerRequestedRoute(null)} demoMode={user.isDemo}/>
             <ClassChatsHub role="STUDENT" isDemo={user.isDemo} academicYear={academicYear} term={activeTerm} periodReady={academicPeriodReady}/>
           </div>)}
-      {communicationsUatEnabled && tab === "google-chat" && <GoogleChatHub role={teacher ? "TEACHER" : "STUDENT"} academicYear={academicYear} term={activeTerm} periodReady={academicPeriodReady} isDemo={user.isDemo}/>}
-      {communicationsUatEnabled && tab === "school-announcements" && <div className={!teacher ? "student-theme-page" : undefined}>
+      {tab === "google-chat" && <GoogleChatHub role={teacher ? "TEACHER" : "STUDENT"} academicYear={academicYear} term={activeTerm} periodReady={academicPeriodReady} isDemo={user.isDemo}/>}
+      {tab === "school-announcements" && <div className={!teacher ? "student-theme-page" : undefined}>
         {!teacher && <StudentAppearanceWindow preferences={studentPortalPreferences} onChange={setStudentPortalPreferences} onReset={() => resetStudentPortalPreferences(true)} requested={studentCustomizerRequested} onRequestHandled={() => setStudentCustomizerRequestedRoute(null)} demoMode={user.isDemo}/>}
         <SchoolAnnouncementsBoard schoolName={user.school.name} canManage={teacher} managerId={user.id} canManageAll={Boolean(user.isSchoolAdmin || user.isTenantManager)} isDemo={user.isDemo}/>
       </div>}
@@ -3993,7 +3992,6 @@ export default function Portal({
       <HelpCenter role={teacher ? "TEACHER" : "STUDENT"} open={helpOpen} initialTab={helpInitialTab} pageContext={tab === "classes" ? selectedTitle + " · " + classSection : tab === "simulator" ? "Student grade simulation" : tab === "profile" ? "Profile and account settings" : tab === "chats" ? "Portal Chat" : tab === "google-chat" ? "Google Chat" : teacher ? "Teaching overview" : "Academic overview"} onClose={()=>setHelpOpen(false)} onStartTour={()=>{setHelpOpen(false);setOnboardingOpen(true);}} canManageSchool={Boolean(user.isSchoolAdmin || user.isTenantManager)} isTenantManager={Boolean(user.isTenantManager)}/>
       <MobileBottomNavigation
         isTeacher={teacher}
-        communicationsUatEnabled={communicationsUatEnabled}
         activePage={tab}
         activityBadgeCount={!teacher && activityBadgeCounts?.role === "STUDENT" ? activityBadgeCounts.total : 0}
         pendingReviewCount={teacher && activityBadgeCounts?.role === "TEACHER" ? activityBadgeCounts.pendingReviews ?? 0 : 0}
