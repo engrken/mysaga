@@ -3,6 +3,7 @@ import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { googleChatAccessToken, googleChatRequest } from "@/lib/google-chat";
 import { GOOGLE_CHAT_SCOPE, hasGoogleChatScopes, hasApprovedGoogleChatScopes } from "@/lib/google-chat-scopes";
+import { isCommunicationsUatEnabledForUser } from "@/lib/communications-uat";
 
 export const runtime = "nodejs";
 

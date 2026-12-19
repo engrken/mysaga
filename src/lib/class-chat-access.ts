@@ -9,7 +9,7 @@ import { isCommunicationsUatEnabledForUser } from "@/lib/communications-uat";
  */
 export async function findClassChatAccess(subjectId: string) {
   const user = await getSession();
-  if (!isCommunicationsUatEnabledForUser(user)) return null;
+  if (!user || !isCommunicationsUatEnabledForUser(user)) return null;
 
   const subject = user.role === "TEACHER"
     ? await prisma.subject.findFirst({
