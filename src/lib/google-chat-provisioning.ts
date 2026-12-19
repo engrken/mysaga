@@ -38,19 +38,19 @@ export async function syncGoogleChatSubjectRoster(subjectId: string, schoolId: s
     prisma.enrollment.count({
       where: {
         ...where,
-        student: { is: { schoolId, role: "STUDENT", emailVerifiedAt: { not: null }, disabledAt: null } }
+        student: { is: { schoolId, role: "STUDENT", isDemo: false, emailVerifiedAt: { not: null }, disabledAt: null } }
       }
     }),
     prisma.enrollment.count({
       where: {
         ...where,
-        student: { is: { schoolId, role: "STUDENT", emailVerifiedAt: { not: null }, disabledAt: null, googleIdentity: { is: { schoolId } } } }
+        student: { is: { schoolId, role: "STUDENT", isDemo: false, emailVerifiedAt: { not: null }, disabledAt: null, googleIdentity: { is: { schoolId } } } }
       }
     }),
     prisma.enrollment.findMany({
       where: {
         ...where,
-        student: { is: { schoolId, role: "STUDENT", emailVerifiedAt: { not: null }, disabledAt: null, googleIdentity: { is: { schoolId } } } },
+        student: { is: { schoolId, role: "STUDENT", isDemo: false, emailVerifiedAt: { not: null }, disabledAt: null, googleIdentity: { is: { schoolId } } } },
         OR: [
           { googleChatMembership: { is: null } },
           { googleChatMembership: { is: { status: { in: ["PENDING", "FAILED"] } } } }
@@ -73,7 +73,7 @@ export async function syncGoogleChatSubjectRoster(subjectId: string, schoolId: s
   const remaining = await prisma.enrollment.count({
     where: {
       ...where,
-      student: { is: { schoolId, role: "STUDENT", emailVerifiedAt: { not: null }, disabledAt: null, googleIdentity: { is: { schoolId } } } },
+      student: { is: { schoolId, role: "STUDENT", isDemo: false, emailVerifiedAt: { not: null }, disabledAt: null, googleIdentity: { is: { schoolId } } } },
       OR: [
         { googleChatMembership: { is: null } },
         { googleChatMembership: { is: { status: { in: ["PENDING", "FAILED"] } } } }
