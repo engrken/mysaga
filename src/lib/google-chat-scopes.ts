@@ -35,7 +35,7 @@ export function hasGoogleChatScopes(
 export function hasOnlyGoogleChatScopes(grantedScopeValue: string | null | undefined) {
   const granted = (grantedScopeValue ?? "").split(/\s+/).filter(Boolean);
   const allowed = new Set<string>(GOOGLE_CHAT_ALLOWED_SCOPES);
-  return granted.length > 0 && granted.every(scope => allowed.has(scope));
+  return granted.every(scope => allowed.has(scope));
 }
 
 export function hasApprovedGoogleChatScopes(grantedScopeValue: string | null | undefined) {
