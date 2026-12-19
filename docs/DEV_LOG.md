@@ -297,8 +297,7 @@ All four applicable workflows passed on application/test source head `a9ebaad7c1
 
 - No Prisma schema change or migration was included. No Neon branch, seed, schema update or application data write was performed as part of deployment. The health endpoint confirmed production database connectivity.
 - No environment variable, dependency, OAuth, Google Drive ACL, R2, domain or Vercel project setting was changed during release.
-- [ ] Teacher-led follow-up acceptance: test Generic and ISO final-grade PDF/Excel, Record Scores Excel and populated CSV with pending score and attendance changes; simulate a failed save and successful retry; confirm exports are blocked on failure; verify blank templates and class-roster exports remain unaffected. This requires an authenticated teacher session and was not represented as completed by the automated CI or HTTP smoke checks.
-**Release status:** Production is live on `0.60.0-beta.3`. The release build SHA is supplied dynamically by Vercel at runtime; `src/data/releases.json` intentionally retains `deploymentBuildId: null` rather than storing a self-referential deployment identifier.
+- [ ] Teacher-led follow-up acceptance: test Generic and ISO final-grade PDF/Excel, Record Scores Excel and populated CSV with pending score and attendance changes; simulate a failed save and successful retry; confirm exports are blocked on failure; verify blank templates and class-roster exports remain unaffected. This requires an authenticated teacher session and was not represented as completed by the automated CI or HTTP smoke checks.**Release status:** Production is live on `0.60.0-beta.3`. The release build SHA is supplied dynamically by Vercel at runtime; `src/data/releases.json` intentionally retains `deploymentBuildId: null` rather than storing a self-referential deployment identifier.
 
 ---
 
@@ -597,8 +596,7 @@ These form a separate follow-up milestone for R2 read/download and image-preview
 - Updated `ROADMAP.md` and `docs/cycle5-revenue-onboarding-audit.md` to reflect the completed Decimal billing re-enable cutover and the Phase C onboarding milestone.
 
 ### Current Production baseline / release boundary- PR #312 is merged. Production v0.57.0-beta.1 is READY on main; the first gated release `dpl_9J9qS3mrDnn2wtcMA3CaoptEFc5s` and controlled re-enable release `dpl_EphpLgyW2g2uqEETHe2NhCjaQS1S` are both READY. The latest deployed commit is `c78a4e7d20dce514b467d4098fb5a10bbe8a6f5e`.
-- Production `TENANT_BILLING_MAINTENANCE=false` has been read back from Vercel. Neon Production `TenantPayment.amount` and `TenantInvoice.amount` remain verified as `NUMERIC(12,2)`; do not rerun the migration.
-- No change in this branch writes Neon, creates branches, changes access/permissions, modifies billing records, or alters plan prices/entitlements. No Vercel Preview or Production deployment has been made for Phase C.
+- Production `TENANT_BILLING_MAINTENANCE=false` has been read back from Vercel. Neon Production `TenantPayment.amount` and `TenantInvoice.amount` remain verified as `NUMERIC(12,2)`; do not rerun the migration.- No change in this branch writes Neon, creates branches, changes access/permissions, modifies billing records, or alters plan prices/entitlements. No Vercel Preview or Production deployment has been made for Phase C.
 - No live teacher/student account acceptance or real invoice/payment smoke test was performed; those remain separately scheduled operational acceptance.
 - The tenant-manager guide is assistance material only; it does not expand role permissions or replace server-side authorization.
 
@@ -897,8 +895,7 @@ Publish a user-facing summary of the recently deployed Cycle 2/3 improvements th
 
 ### Planned scope and target files1. `package.json` and `package-lock.json` — advance the feature release version consistently to `0.56.0-beta.1`.
 2. `src/data/releases.json` — add the public release entry for the December 16 production improvements, including a concise footer summary and runtime-derived deployment build identifier.
-3. `src/components/SiteFooter.tsx` and `src/app/site-footer.css` — show a compact, accessible latest-update teaser in the global footer and link it to `/updates`; retain the legal links and version/build identification.
-4. `tests/footer-version.test.cjs` — replace the old no-teaser expectation with assertions for latest-update visibility, accessible navigation, release manifest/version consistency and responsive footer styling.
+3. `src/components/SiteFooter.tsx` and `src/app/site-footer.css` — show a compact, accessible latest-update teaser in the global footer and link it to `/updates`; retain the legal links and version/build identification.4. `tests/footer-version.test.cjs` — replace the old no-teaser expectation with assertions for latest-update visibility, accessible navigation, release manifest/version consistency and responsive footer styling.
 5. `ROADMAP.md` — reconcile the production baseline and PR #293–#301 status with the merged/deployed Cycle 3 release; record the latest partial performance sample without overstating it.
 6. `docs/DEV_LOG.md` — preserve this pre-work plan and append exact post-work changes, validation evidence, infrastructure boundaries and next-agent handoff.
 
@@ -1197,8 +1194,7 @@ Publish a user-facing summary of the recently deployed Cycle 2/3 improvements th
 ### Compatibility and boundaries- Late work remains accepted while the teacher leaves the assignment `OPEN`; this change does not introduce a new hard rejection based on `dueAt`.
 - No change to R2/Drive upload limits, upload protocols, attachment access policy, Drive scopes/ACLs, rubric scoring, grade calculations, assessment exports or notification behavior.
 - No schema/migration, Neon operation, external provider mutation or production action is included.
-- The PR remains stacked on PR #293 because the scheduled-opening guard and final submission guard are sequential Cycle 3 reliability fixes. Keep the dependency order intact; reconcile against the new predecessor head before a future merge.
-- Account-level teacher/student acceptance remains deferred until classes resume after 3 January 2027.
+- The PR remains stacked on PR #293 because the scheduled-opening guard and final submission guard are sequential Cycle 3 reliability fixes. Keep the dependency order intact; reconcile against the new predecessor head before a future merge.- Account-level teacher/student acceptance remains deferred until classes resume after 3 January 2027.
 
 ### Verification status
 - All four applicable GitHub Actions passed on source/test head `a1e2d539ba9d6755ccecb11bff8f6d5b8833cea3`: [Learning Workspace regression](https://github.com/engrken/mysaga/actions/runs/49579280363), [Google Chat integration validation](https://github.com/engrken/mysaga/actions/runs/49579280339), [Dependency security](https://github.com/engrken/mysaga/actions/runs/49579280335), and [Secret scan](https://github.com/engrken/mysaga/actions/runs/49579280493).
@@ -1497,8 +1493,7 @@ These are aggregate database references and connection/ledger counts only. No em
 ### Next steps
 1. Run the documented `audit:google-drive:legacy-readonly` command from a trusted Node 24 workstation with the existing private `.env.local` and pooled production `DATABASE_URL`.
 2. Use `--school-id school_fcu --max-files 100`; keep raw JSON private and share only a reviewed sanitized summary.
-3. Treat the two URL-only references, truncated/unreadable files, and public/inherited/domain/untracked permission findings as unresolved until the original owner/reviewer records a disposition.
-4. Stop after the read-only provider scan. The pilot and every permission mutation require separate explicit approval.
+3. Treat the two URL-only references, truncated/unreadable files, and public/inherited/domain/untracked permission findings as unresolved until the original owner/reviewer records a disposition.4. Stop after the read-only provider scan. The pilot and every permission mutation require separate explicit approval.
 
 ---
 
@@ -1797,8 +1792,7 @@ The deployed v0.54.0-beta.2 audit correctly recognizes legacy folder URLs, but t
 **Planned scope**
 1. Preserve the FCU-only administrator route, current-password confirmation, existing three-runs-per-15-minutes throttle, read-only inventory, GET-only Drive API calls, six-file/two-folder caps and shared concurrency of two.
 2. Track whether a metadata request was actually attempted, whether metadata was read, whether the permission list completed, and whether the entire resource scan succeeded.
-3. Distinguish `SCANNED`, `PARTIAL`, `FAILED` and `NOT_ATTEMPTED` states, and make inventory counts use those states rather than inferring attempts from list positions.
-4. Parse Google's structured error reason internally and expose only four safe categories: `APP_NOT_AUTHORIZED_TO_FILE`, `NOT_FOUND_OR_NO_READ_ACCESS`, `PERMISSION_DENIED`, `OTHER_READ_FAILURE`.
+3. Distinguish `SCANNED`, `PARTIAL`, `FAILED` and `NOT_ATTEMPTED` states, and make inventory counts use those states rather than inferring attempts from list positions.4. Parse Google's structured error reason internally and expose only four safe categories: `APP_NOT_AUTHORIZED_TO_FILE`, `NOT_FOUND_OR_NO_READ_ACCESS`, `PERMISSION_DENIED`, `OTHER_READ_FAILURE`.
 5. Replace file-specific metadata/permission read issue codes with resource-neutral codes for both files and folders; never expose raw provider reason/message.
 6. Keep all Drive access read-only. Do not grant/revoke permissions, change OAuth scopes, modify Prisma schema, create Neon branches, delete files, or alter environment variables.
 
@@ -2097,8 +2091,7 @@ No Neon migration/query, Vercel preview/production deployment, Drive permission 
 
 - No Prisma schema changes or migrations were added.
 - No Neon query, branch, migration, seed or connection was run.
-- No Vercel preview or production deployment was created.
-- No merge, production permission mutation or permission revocation occurred.
+- No Vercel preview or production deployment was created.- No merge, production permission mutation or permission revocation occurred.
 - Package/footer version remains `0.51.0-beta.1`; this is pre-production feature work.
 
 ### Validation evidence
@@ -2397,7 +2390,6 @@ This phase intentionally does not promise that all existing Drive files are priv
 Existing SAGA Drive connections use `drive.file`. Google may refuse metadata or permission reads for older files that were not created or opened through the SAGA Drive integration. Those files must be marked inaccessible/manual-review; the audit must not interpret a 403/404 as proof that no public permission exists. A broader read-only consent design, if needed, must be reviewed and separately approved before requesting additional scope.
 
 ### Operational status
-
 - The audit has **not** been executed against production or Neon. No live Drive permission data has been retrieved.
 - The audit has **not** been executed against production or Neon. No live Drive permission data has been retrieved.
 - No permission has been created, updated or deleted; OAuth token refreshes are not persisted.
@@ -2697,8 +2689,7 @@ The five R2 private read/download routes and their raw provider-log cleanup rema
 ### Implementation retained
 
 - Five fixed file-delivery telemetry categories and an exactly-once wrapper cover normal returns and unexpected exceptions.
-- Repeated lookup/provider stage timings accumulate within a request. Content Canvas measurement includes its existing R2 HEAD/GET work and server-side byte buffering, not completion of the client's subsequent network transfer.
-- Raw provider exception-object logging is removed from these five handlers; existing client-facing response text/status is preserved.
+- Repeated lookup/provider stage timings accumulate within a request. Content Canvas measurement includes its existing R2 HEAD/GET work and server-side byte buffering, not completion of the client's subsequent network transfer.- Raw provider exception-object logging is removed from these five handlers; existing client-facing response text/status is preserved.
 - Regression coverage covers route/event mapping, role and payload allowlisting, redaction, exactly-once finalization, repeated-stage accumulation and access/response boundaries.
 - Added the existing class-material download route to the configured ESLint target.
 
@@ -2949,3 +2940,25 @@ The runbook was corrected to describe the all-user rollout and its security boun
 - Reconcile existing external Google Chat Space membership through the owning teacher; removing a SAGA link does not revoke direct provider membership. Avoid project-wide Google OAuth revocation that may affect SAGA Drive.
 - Confirm a current recovery backup and obtain separate approval for Production `prisma migrate deploy` against the exact reviewed `main` commit.
 - Keep merge, migration and Production deployment separately approved. No Production database operation, migration, seed, environment change, OAuth grant mutation, Google Chat membership mutation, Vercel deployment or Neon branch operation was performed by this change.
+
+---
+
+## 2026-12-19 — PR #334 all-user exact-head validation follow-up
+
+**PR:** [#334 — Native Portal Chat, separated announcements and Google Chat management](https://github.com/engrken/mysaga/pull/334)  
+**Validated application/test head:** `fcdc9258fb1b453d006ca53ae36cba87b04c95e2`  
+**PR status:** Open draft, mergeable, unmerged and undeployed.
+
+All five required workflows passed on the validated application/test head:
+
+| Workflow | Run | Result |
+|---|---:|---|
+| Learning Workspace Regression | `50431982496` | PASS |
+| SAGA Class Messenger Validation | `50431982451` | PASS |
+| Google Chat Integration Validation | `50431982549` | PASS |
+| Dependency Security | `50431982506` | PASS |
+| Secret Scan | `50431982498` | PASS |
+
+The additional `tests/communications-access-runner.mjs` assertion checks that communications UAT variables and the old cohort-specific test runner are absent from package scripts and required CI workflows. This follow-up changes documentation only; it records the successful application/test head above and does not change runtime behavior.
+
+The all-user rollout remains the release target: all regular authenticated teacher/student accounts in their own school can use the communications features on the first approved Production deployment, while demo-school users remain isolated. A dedicated user-feedback submission form is not part of PR #334; the release announcement must provide the designated school/operator support contact. No Production migration, environment mutation, OAuth grant cleanup, external Space membership change, merge or deployment has been performed.
