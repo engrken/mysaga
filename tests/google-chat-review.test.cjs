@@ -32,6 +32,8 @@ test("Google Chat Space administration retains create, list, link, status, sync,
   const space = read("src/app/api/teacher/google-chat/subjects/[subjectId]/space/route.ts");
   const sync = read("src/app/api/teacher/google-chat/subjects/[subjectId]/sync/route.ts");
   const controls = read("src/components/GoogleChatControls.tsx");
+  const connectionStatus = read("src/app/api/teacher/google-chat/connection/route.ts");
+  const scopeHelpers = read("src/lib/google-chat-scopes.ts");
   assert.match(scopes, /chat\.spaces\.readonly/);
   assert.match(scopes, /chat\.memberships/);
   assert.match(scopes, /chat\.spaces\.create/);
@@ -50,6 +52,13 @@ test("Google Chat Space administration retains create, list, link, status, sync,
   assert.match(controls, /Sync members/);
   assert.match(controls, /Reconnect Google account/);
   assert.doesNotMatch(controls, /chat\.messages\.create/);
+  assert.match(scopeHelpers, /hasApprovedGoogleChatScopes/);
+  assert.match(scopeHelpers, /hasOnlyGoogleChatScopes/);
+  assert.match(connectionStatus, /scopeCleanupRequired/);
+  assert.match(connectionStatus, /retiredMessageScopePresent/);
+  assert.match(controls, /Google Account Security Settings/);
+  assert.match(controls, /reconnecting Google Drive afterward/);
+  assert.match(controls, /does not revoke Google/);
 });
 
 test("new class creation best-effort provisions a class Space and never blocks SAGA class creation", () => {
