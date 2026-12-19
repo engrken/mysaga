@@ -294,7 +294,7 @@ export async function syncGoogleChatEnrollment(enrollmentId: string, schoolId: s
     where: { schoolId, teacherId: enrollment.subject.teacherId }, take: 1
   });
   if (!connection) return { synced: false, reason: "teacher-not-connected" };
-  if (!hasGoogleChatScopes(connection.scopes, [GOOGLE_CHAT_SCOPE.memberships])) {
+  if (!hasApprovedGoogleChatScopes(connection.scopes)) {
     return { synced: false, reason: "teacher-membership-scope-required" };
   }
 
@@ -383,7 +383,7 @@ export async function removeGoogleChatEnrollment(enrollmentId: string, schoolId:
     where: { schoolId_teacherId: { schoolId, teacherId: sync.subject.teacherId } }
   });
   if (!connection) return { ok: false, error: "Reconnect the teacher's Google account before removing this member." };
-  if (!hasGoogleChatScopes(connection.scopes, [GOOGLE_CHAT_SCOPE.memberships])) {
+  if (!hasApprovedGoogleChatScopes(connection.scopes)) {
     return { ok: false, error: "Reconnect Google Chat and approve chat.memberships before removing this member." };
   }
   try {
