@@ -127,14 +127,14 @@ test("legacy teacher Google Chat message scope is detected and blocked from Spac
   assert.match(scopeModule, /hasApprovedGoogleChatScopes/);
   assert.match(connection, /scopeCleanupRequired/);
   assert.match(connection, /retiredMessageScopePresent/);
-  assert.match(callback, /!hasOnlyGoogleChatScopes\\(tokens\\.scope\\)/);
-  assert.match(callback, /!tokens\\.refresh_token && !hasApprovedGoogleChatScopes\\(existingConnection\\.scopes\\)/);
+  assert.ok(callback.includes("!hasOnlyGoogleChatScopes(tokens.scope)"));
+  assert.ok(callback.includes("!tokens.refresh_token && !hasApprovedGoogleChatScopes(existingConnection.scopes)"));
   assert.match(classIndex, /hasApprovedGoogleChatScopes/);
   assert.match(spaces, /hasApprovedGoogleChatScopes/);
   assert.match(sync, /hasApprovedGoogleChatScopes/);
   assert.match(controls, /Google Account Security Settings/);
   assert.match(controls, /reconnect Google Drive afterward/);
-  assert.doesNotMatch(controls, /oauth2\\.googleapis\\.com\\/revoke/);
+  assert.equal(controls.includes("oauth2.googleapis.com/revoke"), false);
 });
 
 test("legacy teacher Google Chat message scope is detected and blocks over-scoped Space operations", () => {
@@ -152,8 +152,8 @@ test("legacy teacher Google Chat message scope is detected and blocks over-scope
   assert.match(scopes, /hasApprovedGoogleChatScopes/);
   assert.match(connection, /scopeCleanupRequired/);
   assert.match(connection, /retiredMessageScopePresent/);
-  assert.match(callback, /!hasOnlyGoogleChatScopes\\(tokens\\.scope\\)/);
-  assert.match(callback, /!tokens\\.refresh_token && !hasApprovedGoogleChatScopes\\(existingConnection\\.scopes\\)/);
+  assert.ok(callback.includes("!hasOnlyGoogleChatScopes(tokens.scope)"));
+  assert.ok(callback.includes("!tokens.refresh_token && !hasApprovedGoogleChatScopes(existingConnection.scopes)"));
   assert.match(classIndex, /hasApprovedGoogleChatScopes/);
   assert.match(spaceList, /hasApprovedGoogleChatScopes/);
   assert.match(spaceRoute, /hasApprovedGoogleChatScopes/);
@@ -161,5 +161,5 @@ test("legacy teacher Google Chat message scope is detected and blocks over-scope
   assert.match(provisioning, /hasApprovedGoogleChatScopes/);
   assert.match(controls, /Google Account Security Settings/);
   assert.match(controls, /Google revocation can also invalidate SAGA&apos;s separate Google Drive grant/);
-  assert.doesNotMatch(connection, /oauth2\\.googleapis\\.com\\/revoke/);
+  assert.equal(connection.includes("oauth2.googleapis.com/revoke"), false);
 });
