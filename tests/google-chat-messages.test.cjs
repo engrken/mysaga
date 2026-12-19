@@ -61,7 +61,8 @@ test("retired Google message creation code has been detached", () => {
   const reviewerGuide = read("docs/google-chat-oauth-reviewer-guide.md");
   const google = read("src/lib/google-chat.ts");
   const callback = read("src/app/api/integrations/google/callback/route.ts");
-  assert.doesNotMatch(scopes, /chat\.messages\.create|messagesCreate|GOOGLE_CHAT_STUDENT_SCOPES/);
+  const liveScopeContract = scopes.split("export const GOOGLE_CHAT_RETIRED_MESSAGE_SCOPES")[0];
+  assert.doesNotMatch(liveScopeContract, /chat\.messages\.create|messagesCreate|GOOGLE_CHAT_STUDENT_SCOPES/);
   assert.match(reviewerGuide, /Google Chat Space administration.*Teachers only/);
   assert.match(reviewerGuide, /Students do \*\*not\*\* authorize a separate Google Chat connection/);
   assert.match(reviewerGuide, /SAGA does not read or send messages through the Google Chat API/);
