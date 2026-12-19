@@ -216,6 +216,7 @@ export default function PortalDesktopNavigation({
               data-tooltip="My Classes"
               aria-haspopup="true"
               aria-expanded={classesOpen}
+              aria-current={classPageActive ? "page" : undefined}
               aria-controls={classesId}
               onClick={() => setClassesOpen(value => !value)}
             >
@@ -289,7 +290,7 @@ export default function PortalDesktopNavigation({
             <a className="portal-sidebar-item" href="https://chat.google.com/" target="_blank" rel="noopener noreferrer" aria-label="Google Chat (opens in a new tab)" title="Google Chat" data-tooltip="Google Chat">
               <Glyph name="external"/><span className="portal-sidebar-item-label">Google Chat</span><span className="portal-sidebar-external-mark" aria-hidden="true">↗</span>
             </a>
-            <button type="button" className="portal-sidebar-sub-action" title={isTeacher ? "Manage class Google Chat Spaces" : "View linked class Spaces"} onClick={() => onNavigate("google-chat")}>
+            <button type="button" className={"portal-sidebar-sub-action" + (activePage === "google-chat" ? " is-active" : "")} aria-current={activePage === "google-chat" ? "page" : undefined} title={isTeacher ? "Manage class Google Chat Spaces" : "View linked class Spaces"} onClick={() => onNavigate("google-chat")}>
               {isTeacher ? "Manage Spaces" : "Class Space Links"}
             </button>
           </>}
