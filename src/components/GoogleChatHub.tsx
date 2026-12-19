@@ -33,12 +33,12 @@ function safeSpaceHref(value: string | null) {
 
 export default function GoogleChatHub({ role, academicYear, term, periodReady, isDemo = false }: Props) {
   const [classes, setClasses] = useState<ClassItem[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!isDemo);
   const [error, setError] = useState("");
   const [activeManager, setActiveManager] = useState("");
 
   useEffect(() => {
-    if (!periodReady || isDemo) { setLoading(false); return; }
+    if (!periodReady || isDemo) return;
     let active = true;
     const query = new URLSearchParams({ academicYear, term });
     fetch("/api/class-chats?" + query.toString(), { cache: "no-store" })
