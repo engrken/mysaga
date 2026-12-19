@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { googleChatAccessToken, googleChatRequest, syncGoogleChatEnrollment } from "@/lib/google-chat";
 import { GOOGLE_CHAT_ADMIN_SCOPES, hasGoogleChatScopes, hasApprovedGoogleChatScopes } from "@/lib/google-chat-scopes";
-import { isCommunicationsUatEnabledForUser, isCommunicationsUatFeatureEnabled } from "@/lib/communications-uat";
+import { getCommunicationsUatUserIds, isCommunicationsUatEnabledForUser, isCommunicationsUatFeatureEnabled } from "@/lib/communications-uat";
 
 async function isUatTeacher(schoolId: string, teacherId: string) {
   if (!isCommunicationsUatFeatureEnabled()) return false;
@@ -33,27 +33,33 @@ export async function syncGoogleChatSubjectRoster(subjectId: string, schoolId: s
     select: { teacherId: true }
   });
   if (!owner || !(await isUatTeacher(schoolId, owner.teacherId))) return empty;
-  const where = { subjectId, subject: { schoolId } };
+  const cohortStudentIds = getCommunicationsUatUserIds();
+  if (!cohortStudentIds.length) return empty;
+  // Only measure and process linked SAGA student accounts explicitly approved
+  // for this UAT cohort. Other enrolled students are intentionally out of scope.
+  const where = {
+    subjectId,
+    subject: { schoolId },
+    studentUserId: { in: cohortStudentIds },
+    student: { is: { schoolId, role: "STUDENT" } }
+  };
   const [totalRoster, eligibleRoster, linkedGoogleRoster, pending] = await Promise.all([
     prisma.enrollment.count({ where }),
     prisma.enrollment.count({
       where: {
         ...where,
-        studentUserId: { not: null },
         student: { is: { schoolId, role: "STUDENT", emailVerifiedAt: { not: null }, disabledAt: null } }
       }
     }),
     prisma.enrollment.count({
       where: {
         ...where,
-        studentUserId: { not: null },
         student: { is: { schoolId, role: "STUDENT", emailVerifiedAt: { not: null }, disabledAt: null, googleIdentity: { is: { schoolId } } } }
       }
     }),
     prisma.enrollment.findMany({
       where: {
         ...where,
-        studentUserId: { not: null },
         student: { is: { schoolId, role: "STUDENT", emailVerifiedAt: { not: null }, disabledAt: null, googleIdentity: { is: { schoolId } } } },
         OR: [
           { googleChatMembership: { is: null } },
@@ -77,7 +83,6 @@ export async function syncGoogleChatSubjectRoster(subjectId: string, schoolId: s
   const remaining = await prisma.enrollment.count({
     where: {
       ...where,
-      studentUserId: { not: null },
       student: { is: { schoolId, role: "STUDENT", emailVerifiedAt: { not: null }, disabledAt: null, googleIdentity: { is: { schoolId } } } },
       OR: [
         { googleChatMembership: { is: null } },

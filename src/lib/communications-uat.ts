@@ -22,6 +22,12 @@ export function isCommunicationsUatFeatureEnabled() {
   return schoolIds.size > 0 && userIds.size > 0;
 }
 
+/** Returns the configured cohort IDs only while UAT is active; consumers must still enforce role and school. */
+export function getCommunicationsUatUserIds() {
+  if (!isCommunicationsUatFeatureEnabled()) return [];
+  return [...configuredIds(process.env.SAGA_COMMUNICATIONS_UAT_USER_IDS)];
+}
+
 /** Exact school + account allowlisting; demo and non-academic roles are never included. */
 export function isCommunicationsUatEnabledForUser(user: CommunicationsUatUser | null | undefined) {
   if (

@@ -2827,3 +2827,38 @@ The Google Chat integration run completed successfully after its full applicatio
 - Preserve the tenant/class authorization, private R2 attachment ownership and retrieval, migration-compatibility, OAuth-scope cleanup, and no-polling/request-budget gates already documented in PR #334.
 - No Production Neon query, DDL, migration, seed, data cleanup, branch creation, environment/OAuth change, Vercel Preview or Production deployment, release-version/footer update, or public-access change was performed.
 - Keep PR #334 in draft. No merge or deployment is authorized by the green CI result alone.
+
+
+---
+
+## 2026-12-19 — PR #334 production-rollout hardening checkpoint
+
+**PR:** [#334 — Native Portal Chat, separated announcements and Google Chat management](https://github.com/engrken/mysaga/pull/334)  
+**Branch:** `feat/school-announcements-portal-chat-google-space-20261218`  
+**Base:** `main` at `91199f88059d219d6d6f74f1b54f03ab87df73f2`.  
+**Checkpoint before this hardening batch:** `5d03f534b7d53c80734ef1994a4c0ae3d3a64364`.  
+**Status:** Open draft, mergeable, unmerged, not deployed. Final validation on the next combined commit is pending.
+
+### Production isolation added
+
+- Added a shared default-deny communications gate. It requires exact `SAGA_COMMUNICATIONS_UAT_ENABLED=true`, non-empty internal school/user ID allowlists, an eligible TEACHER/STUDENT role and an exact school + user match. Demo accounts are excluded.
+- In Vercel, the gate activates only when `VERCEL_ENV=production`; Preview/Development remain disabled even if variables are accidentally configured.
+- Protected server-rendered communication routes, direct page links, Portal/mobile navigation, class-chat authorization, Portal Chat and School Announcements APIs, Google Chat Space/OAuth routes, and background invitation/provisioning helpers.
+- Normal class creation remains usable when the feature is dormant, but automatic Google Chat Space creation is skipped outside the allowlisted UAT cohort.
+- Automated Google Chat invitations require both the class teacher and student to be allowlisted in the same school. The roster summary and sync query are bounded to the approved student account IDs, so non-UAT classmates are not counted as invitation failures or pending.
+- Added six focused UAT gate regression tests for default-off configuration, exact school/user matching, role/demo exclusion, Vercel environment denial, protected entry points, and external Google Chat side-effect guards.
+
+### CI findings and corrections
+
+- The first hardening run caught a stale public-demo assertion that still expected the old demo-only class-list early return. The assertion was updated to verify the stronger UAT 404 guard.
+- TypeScript then identified nullable-session narrowing in the shared class-chat access helper and a missing UAT-helper import in the Google Chat Space list route. Both were corrected without changing the access policy.
+- The first lint run exposed that the added changed-file lint target had included the legacy `Portal.tsx` shell, mobile navigation and a broad Google Chat API directory, which pulled in unrelated existing lint findings. The target is being narrowed to the exact changed server routes and test files; UI entry-point gating remains covered by regression assertions and application type-checking.
+- All five workflows must be green on the final combined head. Prior green results on `a2732f9` do not validate the later UAT hardening.
+
+### Release and operational boundaries
+
+- Code should be deployed with the UAT gate disabled. Production activation/deactivation requires a new deliberate deployment because Vercel environment-variable edits apply to new deployments only.
+- Before UAT, reconcile existing external Google Chat Space members; hiding SAGA access does not revoke direct access in Google Chat.
+- Before migration, audit and clear legacy student Chat connection rows under separate approval; verify teacher connections with retired message scopes and complete only the separately approved grant-cleanup/reconnect process. Avoid project-wide Google grant revocation that could invalidate Drive access.
+- No Production database read/write, migration, OAuth grant mutation, environment-variable edit, Vercel Preview/Production deployment, release-version/footer bump, external membership cleanup, or Neon branch operation was performed.
+- Do not merge or deploy until exact-head CI is green and developer browser/device, tenant, R2, migration and rollback reviews are complete. Formal authenticated teacher/student acceptance remains one consolidated phase after implementation is complete.

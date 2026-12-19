@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import {
+  getCommunicationsUatUserIds,
   isCommunicationsUatEnabledForUser,
   isCommunicationsUatFeatureEnabled
 } from "../src/lib/communications-uat.ts";
@@ -41,6 +42,7 @@ const enabled = {
 test("communications UAT is default-deny when the switch or either allowlist is missing", () => {
   withEnvironment({}, () => {
     assert.equal(isCommunicationsUatFeatureEnabled(), false);
+    assert.deepEqual(getCommunicationsUatUserIds(), []);
     assert.equal(isCommunicationsUatEnabledForUser(teacher), false);
   });
   withEnvironment({ ...enabled, SAGA_COMMUNICATIONS_UAT_USER_IDS: "" }, () => {
@@ -57,6 +59,7 @@ test("communications UAT is default-deny when the switch or either allowlist is 
 test("only exact allowlisted teacher/student accounts at the allowlisted school are enabled", () => {
   withEnvironment(enabled, () => {
     assert.equal(isCommunicationsUatFeatureEnabled(), true);
+    assert.deepEqual(getCommunicationsUatUserIds(), ["teacher-uat-1", "student-uat-1"]);
     assert.equal(isCommunicationsUatEnabledForUser(teacher), true);
     assert.equal(isCommunicationsUatEnabledForUser(student), true);
     assert.equal(isCommunicationsUatEnabledForUser({ ...teacher, id: "teacher-other" }), false);
@@ -120,10 +123,13 @@ test("Google Chat provisioning and enrollment callbacks cannot create external s
   const chat = read("../src/lib/google-chat.ts");
   const provisioning = read("../src/lib/google-chat-provisioning.ts");
   const classCreate = read("../src/app/api/teacher/subjects/route.ts");
+  const controls = read("../src/components/GoogleChatControls.tsx");
   assert.match(chat, /isCommunicationsUatEnabledForUser\(\{ \.\.\.user, role: "TEACHER" \}\)/);
   assert.match(chat, /not-in-uat-cohort/);
   assert.match(chat, /isCommunicationsUatFeatureEnabled\(\)/);
   assert.match(provisioning, /isUatTeacher\(input\.schoolId, input\.teacherId\)/);
   assert.match(provisioning, /isCommunicationsUatEnabledForUser\(\{ id: input\.studentId, schoolId: input\.schoolId, role: "STUDENT" \}\)/);
+  assert.match(provisioning, /studentUserId: \{ in: cohortStudentIds \}/);
+  assert.match(controls, /UAT cohort sync processed/);
   assert.match(classCreate, /if \(isCommunicationsUatEnabledForUser\(teacher\)\)/);
 });
