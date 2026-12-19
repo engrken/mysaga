@@ -63,13 +63,13 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
           decides why those records are collected and how they are used. The school is
           therefore the primary contact for requests about those records. SAGA Portal
           provides the hosted software and processes school records to operate the
-          service in accordance with the school's configuration and instructions.
+          service in accordance with the school&apos;s configuration and instructions.
         </p>
         <p>
-          SAGA Portal's operator may separately handle account, service, and security
+          SAGA Portal&apos;s operator may separately handle account, service, and security
           information to create accounts, maintain the platform, prevent misuse, and
           provide support. The exact responsibilities of the school and the service
-          operator depend on the school's adoption and service arrangements.
+          operator depend on the school&apos;s adoption and service arrangements.
         </p>
         <p>
           {school ? (
@@ -79,7 +79,7 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
               {school.privacyController || "Not specified by the school"}.
               {school.privacyPolicyUrl && (
                 <>
-                  {" "}Read the school's{" "}
+                  {" "}Read the school&apos;s{" "}
                   <a href={school.privacyPolicyUrl} target="_blank" rel="noreferrer">
                     privacy policy
                   </a>.
@@ -161,30 +161,34 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
             saved as a persistent assistant history.
           </li>
           <li>
-            <strong>Optional Google Chat connection details:</strong> a teacher may
-            connect a Google account to list and create class Spaces, synchronize
-            tracked class memberships, and send text messages to a linked Space.
-            SAGA processes the teacher's Google account identifier, verified email,
-            approved Chat scopes, encrypted access and refresh tokens, enrolled
-            students' verified email addresses, and Google membership identifiers
-            and statuses needed to track invitations and removals. A student may
-            separately connect their own Google Chat account using
-            <code>openid</code>, <code>userinfo.email</code>, and
-            <code>chat.messages.create</code>. SAGA verifies that this Google email
-            matches the student's verified SAGA email and stores the student's
-            encrypted tokens separately. The approved grants allow message creation
-            only; SAGA does not request permission to read message history or message
-            events, view or manage reactions, or edit or delete messages. Conversation
-            history, replies, and reactions are opened directly in Google Chat. Text
-            submitted through the SAGA composer is transmitted to Google for message
-            creation and is not retained as a SAGA message record.</li>
+            <strong>Portal Chat records:</strong> message text, sender and class
+            identifiers, message timestamps, read-receipt timestamps, and attachment
+            metadata for internal class conversations. Supported attachments up to
+            5 MB are stored in private Cloudflare R2 and retrieved through
+            authenticated class-access checks. Teachers may access conversations
+            for classes they teach; students may access only same-school classes
+            where they have a matching enrollment. The current interface does not
+            provide per-message editing or deletion.
+          </li>
+          <li>
+            <strong>Optional Google Chat Space-management details:</strong> a teacher
+            may connect a Google account to list or create Spaces and manage tracked
+            class memberships. SAGA processes the teacher&apos;s Google account
+            identifier, verified email, the approved Space and membership scopes,
+            encrypted teacher access and refresh tokens, enrolled students&apos;
+            verified email addresses, and Google Space or membership identifiers
+            and statuses needed for invitations and removals. SAGA does not request
+            Google Chat message-reading or message-creation permissions and does
+            not use these credentials to read, send, or store Google Chat messages.
+            Students do not need a Google Chat OAuth connection to use Portal Chat.
+          </li>
           <li>
             <strong>Optional Google Drive connection details:</strong> when
             a teacher or student separately connects Drive, SAGA processes the
             verified Google account email, the approved <code>drive.file</code>
             permission, encrypted access and refresh tokens, Drive file identifiers
             and links, upload metadata, and information needed to associate a
-            teacher's class material or a student's assignment submission with the
+            teacher&apos;s class material or a student&apos;s assignment submission with the
             relevant SAGA class or activity.
           </li>
         </ul>
@@ -199,21 +203,21 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
           <li>show students the class content and academic results that their school or teacher makes available to them;</li>
           <li>administer school workspaces, student directories, invitations, platform invoices, and manually recorded payments;</li>
           <li>send verification, invitation, account-recovery, and necessary service emails;</li>
-          <li>operate optional class integrations requested by a teacher, including listing and creating linked Google Chat class Spaces, managing tracked class memberships, sending text messages using the connected account's identity, and handling separate Google Drive Learning uploads;</li>
+          <li>operate native SAGA Portal Chat for authorized class conversations, deliver private chat attachments, and manage optional Google Chat class Spaces and tracked memberships separately from message content;</li>
           <li>maintain system security, investigate suspected misuse, troubleshoot errors, and keep appropriate audit records; and</li>
           <li>meet applicable legal, regulatory, school-record, and service-administration requirements.</li>
         </ul>
         <p>
           The school is responsible for determining and documenting the lawful basis
           for its use of student and academic information under applicable law. A
-          school should not treat a student's use of the portal as blanket consent
+          school should not treat a student&apos;s use of the portal as blanket consent
           for unrelated processing.
         </p>
 
         <h2>4. Google Sign-In and Google Chat integration</h2>
         <p>
           <strong>Google Sign-In (optional).</strong> A teacher or student may sign in
-          to an existing SAGA account with Google instead of a password. Google's
+          to an existing SAGA account with Google instead of a password. Google&apos;s
           authorization response supplies a stable Google account identifier and
           verified email. SAGA stores the stable Google subject and verified email
           in a school-scoped identity link to the existing account. The subject is
@@ -223,100 +227,64 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
           Drive and stores no Google access or refresh token for this sign-in.
         </p>
         <p>
-          Google Chat is an optional teacher-enabled class tool. It is not required
-          to use SAGA's gradebook, attendance, learning activities, or student portal.
-          The teacher initiates the class integration and separately authorizes the
-          following four Google Chat permissions:
-        </p>
-        <ul>
-          <li><strong><code>chat.spaces.readonly</code>:</strong> list and view the teacher's available Google Chat Spaces and check the metadata of a linked Space so the teacher can select and link a class Space.</li>
-          <li><strong><code>chat.memberships</code>:</strong> view, add, and remove tracked memberships in the linked class Space so SAGA can invite verified enrolled students and remove their tracked membership when they leave the class.</li>
-          <li><strong><code>chat.messages.create</code>:</strong> create and send text messages to the linked class Space. SAGA uses this permission only to send a message submitted by the connected account.</li>
-          <li><strong><code>chat.spaces.create</code>:</strong> create a dedicated Google Chat Space when the teacher chooses that option.</li>
-        </ul>
-        <p>
-          A student who chooses to send messages from SAGA may separately connect
-          their own Google account. That optional student request includes
-          <code>openid</code>, <code>userinfo.email</code>, and
-          <code>chat.messages.create</code> only. The student's Google email must
-          match the student's verified SAGA email. The student grant is used only to
-          create text messages; it cannot list or create Spaces or administer
-          memberships. SAGA never uses the teacher's token to send as a student or
-          the student's token to act as the teacher. Google Sign-In and Google Drive
-          are separate authorization flows.
+          <strong>Native SAGA Portal Chat.</strong> Portal Chat is SAGA&apos;s internal
+          class-messaging feature and does not depend on Google Chat authorization.
+          SAGA stores message text, sender and class association, message timestamps,
+          and read-receipt information in its own database. Teachers may access
+          conversations for classes they teach. Students may access only classes in
+          their own school where they have a matching enrollment. SAGA checks these
+          permissions on each message and attachment request.
         </p>
         <p>
-          SAGA class notices are created and maintained in the separate SAGA
-          Announcements area. The Google Chat integration supports Space setup,
-          class-membership synchronization, and text-message creation. It does not
-          provide a second announcement composer or send SAGA class notices to a
-          Google Chat Space.
-        </p>
-        <h3>Google Chat message sending and access limits</h3>
-        <p>
-          The approved Chat scopes do not let SAGA read message history, call
-          <code>spaces.messages.list</code> or <code>spaces.messages.get</code>, or
-          subscribe to message events through <code>spaces.spaceEvents.list</code>.
-          The embedded Class Chats interface therefore does not display a message
-          feed, older messages, unread counts, live message updates, or message
-          search. It provides a text composer that calls
-          <code>spaces.messages.create</code>. The message content is sent to Google
-          for delivery and is not saved to a SAGA message archive. Users open the
-          linked Space directly in Google Chat to read conversations and replies.
+          Portal Chat supports text messages and supported file attachments up to
+          5 MB. Attachments are stored in private Cloudflare R2 and served through
+          authenticated SAGA routes; SAGA does not create public source-file links.
+          The current interface does not provide per-message editing or deletion.
+          Message and attachment records may be retained under participating-school
+          records policies and SAGA&apos;s applicable service data-lifecycle rules. No
+          fixed retention period is promised by this notice.
         </p>
         <p>
-          SAGA checks that the teacher or enrolled student is a joined member of the
-          linked class Space before sending. Student message creation requires the
-          student's own separate Google connection and an exact match between the
-          verified Google email and the verified SAGA email. A pending invitation
-          does not satisfy the joined-membership check. Students cannot send as the
-          teacher, and the teacher's token is never used to post as a student.
+          <strong>Optional Google Chat Space administration.</strong> A teacher may
+          separately connect a Google account to list available Spaces, create a
+          dedicated class Space, link an existing Space, synchronize verified class
+          membership, and open the linked Space directly in Google Chat. The
+          integration is optional and is not needed to use Portal Chat.
         </p>
         <p>
-          The <code>chat.messages.create</code> permission does not provide the read or
-          management capabilities of the broader <code>chat.messages</code> permission.
-          SAGA does not read message contents, show existing cards or attachments,
-          manage reactions, edit or delete messages, or provide embedded threaded
-          replies. Those conversation features remain available directly in Google
-          Chat, subject to Google Chat's own controls and the user's membership.
+          The teacher&apos;s Google Chat connection requests only the permissions needed
+          for Space and membership administration:
+          <code>chat.spaces.readonly</code> to list and inspect Spaces,
+          <code>chat.memberships</code> to view, add, and remove tracked class
+          memberships, and <code>chat.spaces.create</code> to create a dedicated
+          Space. SAGA does not request <code>chat.messages.create</code> or
+          message-reading scopes. Students do not need a separate Google Chat
+          connection to send messages in Portal Chat.
         </p>
         <p>
-          The message text submitted in the composer is processed transiently by the
-          SAGA server to make the Google API request. SAGA does not create a
-          persistent message record, local message cache, or message archive from
-          Google Chat. The separately encrypted teacher OAuth tokens, optional
-          student OAuth tokens, and linked Space and membership administration
-          records remain stored to operate the integration. SAGA does not use Google
-          Chat user data to train, retrain, or improve machine-learning or AI models.
+          SAGA does not read or send Google Chat message content through the Google
+          Chat API. When a user opens an external Google Chat Space, messages,
+          attachments, replies, and reactions are handled by Google Chat under
+          Google&apos;s controls and terms. SAGA does not copy that external conversation
+          history into Portal Chat, and Portal Chat messages are not synchronized
+          to Google Chat.
         </p>
         <p>
-          Historical SAGA-native class conversation records and their private
-          attachments from earlier versions may remain in SAGA storage under the
-          applicable school retention arrangements. They are separate from Google
-          Chat and are not synchronized with it, migrated into it, or deleted by
-          this integration change.
-        </p>
-        <p>
-          To operate the integration, SAGA processes the connecting teacher's Google
-          account identifier and verified email, approved permission list, encrypted
-          access and refresh tokens, enrolled students' verified email addresses,
-          and Google membership identifiers and statuses needed to track
-          invitations and removals. For a student who separately enables in-SAGA
-          message creation, SAGA also processes the student's Google account
-          identifier, matching verified email, approved identity and message-create
-          scopes, and separately encrypted access and refresh tokens.
-        </p>
-        <p>
-          A teacher can disconnect Google from the class integration controls. This
-          deletes the stored teacher Google connection and encrypted tokens from
-          SAGA; it does not delete the Google Chat Space or automatically erase
-          existing Google Chat memberships. A student can disconnect their own
-          student Google Chat connection from the conversation controls, which
-          deletes that student's stored encrypted tokens without affecting the
-          teacher's connection or the class Space. Each user can also revoke SAGA's
-          access from their own Google Account security settings. Google separately
-          processes Chat content and membership activity under its own terms and
-          privacy notices.
+          To operate Space administration, SAGA processes the connecting teacher&apos;s
+          Google account identifier and verified email, the approved permission
+          list, encrypted access and refresh tokens, enrolled students&apos; verified
+          email addresses, and Google Space and membership identifiers and statuses
+          needed to track invitations and removals. A teacher can disconnect the
+          Google account from SAGA&apos;s integration controls or revoke the authorization
+          through their Google Account security settings. Disconnecting in SAGA
+          removes the locally stored Chat tokens and stops Space-management calls;
+          it does not itself revoke the consent saved by Google. It also does not
+          delete an external Google Chat Space or its messages and does not
+          automatically remove existing Space memberships. Google revocation applies
+          across the SAGA Google Cloud project and may invalidate the same account&apos;s
+          separate SAGA Google Drive grant, so Drive may need to be reconnected.
+          SAGA does not use Google Chat user data to train, retrain, or improve
+          machine-learning or AI models.
         </p>
 
         <h2>5. Learning files, profile images, Google Drive, and external links</h2>
@@ -332,7 +300,7 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
           3 MB are uploaded to private Cloudflare R2 storage and retrieved through
           authenticated class, teacher, or submission access checks. Files larger than
           3 MB are uploaded to the connected teacher&apos;s or student&apos;s own Google Drive
-          through a separate <code>drive.file</code> connection, subject to Google's
+          through a separate <code>drive.file</code> connection, subject to Google&apos;s
           5 TB per-file limit, available Drive storage, account upload quotas, and
           school Workspace policy. SAGA verifies the file metadata and its
           relationship to the relevant class or assignment before attaching it to
@@ -396,15 +364,14 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
           external sharing permissions; students must make sure their teacher can
           access the link.</p>
         <p>
-          <strong>Historical SAGA-native class conversations.</strong> The current
-          Class Chats interface uses the linked Google Chat Space as its only
-          conversation source. Message records, read receipts, and private
-          attachments created by the older SAGA-native conversation feature may
-          remain in SAGA&apos;s database and file storage under the applicable school
-          retention arrangements. Those historical records are separate from the
-          current Google Chat feed, are not synchronized with Google Chat, and are
-          not automatically migrated or deleted by the interface change. The current
-          Class Chats composer does not upload new SAGA-native chat attachments.
+          <strong>Portal Chat attachments and class records.</strong> Portal Chat
+          message text, author and class association, timestamps, and read-receipt
+          information are stored by SAGA as internal class-conversation records.
+          Supported attachments up to 5 MB are stored in private Cloudflare R2 and
+          can be retrieved only through authenticated SAGA class-chat routes. The
+          external Google Chat integration does not receive or synchronize these
+          SAGA messages or attachments. The current Portal Chat interface does not
+          offer individual message edit or delete controls.
         </p>
 
         <h2>6. Who may receive or access information</h2>
@@ -551,10 +518,11 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
         </p>
 
         <p>
-          <strong>AI and machine learning restriction.</strong> Google user data,
-          including Google Chat messages, attached cards, reactions, and associated
-          metadata, is never used to train, retrain, or improve machine learning or
-          AI models.
+          <strong>AI and machine learning restriction.</strong> SAGA Portal does not
+          use Portal Chat message content, Portal Chat attachments, or Google user
+          data received for sign-in and Google Chat Space administration to train,
+          retrain, or improve machine-learning or AI models. SAGA does not access
+          external Google Chat message content through the Google Chat API.
         </p>
         <p>
           <strong>Google API Services User Data Policy.</strong> SAGA Portal&apos;s use
@@ -640,8 +608,8 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
           SAGA Portal can calculate scores and grades using settings entered by
           authorized teachers. These calculations are administrative aids and may
           contain errors if source data or settings are incorrect. Teachers and the
-          school must review important results and follow the school's official
-          grading and Registrar procedures. The portal does not replace the school's
+          school must review important results and follow the school&apos;s official
+          grading and Registrar procedures. The portal does not replace the school&apos;s
           authority to determine and correct official academic records.
         </p>
 
@@ -667,7 +635,7 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
           For information handled directly by the SAGA Portal operator, use the
           platform privacy contact below. The operator may coordinate with the
           relevant school where the request concerns records controlled by that
-          school. The service may need to verify the requester's identity and
+          school. The service may need to verify the requester&apos;s identity and
           authority before taking action.
         </p>
 
@@ -698,7 +666,7 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
         ) : (
           <p>
             <strong>School records:</strong> Contact the school administrator or
-            the school's designated Data Protection Officer/privacy contact.{" "}
+            the school&apos;s designated Data Protection Officer/privacy contact.{" "}
             {school ? "The school has not configured a privacy contact email for this workspace." : ""}
           </p>
         )}
@@ -709,7 +677,7 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
           </p>
         ) : (
           <p>
-            <strong>SAGA Portal service privacy contact:</strong> The operator's
+            <strong>SAGA Portal service privacy contact:</strong> The operator&apos;s
             direct privacy email has not yet been configured for publication.
             Please use the official contact channel through which your school or
             organization provided access to the service.
@@ -718,7 +686,7 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
         <p>
           You may also learn about your rights or the complaint process through the{" "}
           <a href="https://privacy.gov.ph/data-subject-rights/" target="_blank" rel="noreferrer">
-            National Privacy Commission's data subject rights guidance
+            National Privacy Commission&apos;s data subject rights guidance
           </a>{" "}
           and its{" "}
           <a href="https://privacy.gov.ph/filing-a-complaint/" target="_blank" rel="noreferrer">

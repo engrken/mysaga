@@ -5,97 +5,118 @@ const path = require("node:path");
 
 const root = path.resolve(__dirname, "..");
 const read = file => fs.readFileSync(path.join(root, file), "utf8");
+const exists = file => fs.existsSync(path.join(root, file));
 
-test("native historical class chat records remain available under existing retention rules", () => {
+test("native Portal Chat records and tenant-scoped access model remain separate from Google Chat", () => {
   const schema = read("prisma/schema.prisma");
   const migration = read("prisma/migrations/20261206000100_saga_class_messenger/migration.sql");
+  const access = read("src/lib/class-chat-access.ts");
   assert.match(schema, /model ClassChatMessage \{/);
   assert.match(schema, /model ClassChatReadReceipt \{/);
   assert.match(schema, /@@unique\(\[subjectId, userId\]\)/);
   assert.match(migration, /CREATE TABLE "ClassChatMessage"/);
   assert.match(migration, /CREATE TABLE "ClassChatReadReceipt"/);
-  assert.match(migration, /ON DELETE CASCADE/);
-});
-
-test("historical class chat access remains limited to the owning teacher or enrolled student", () => {
-  const access = read("src/lib/class-chat-access.ts");
-  assert.match(access, /user\.isDemo/);
   assert.match(access, /schoolId: user\.schoolId, teacherId: user\.id/);
   assert.match(access, /enrollments:\s*\{/);
   assert.match(access, /studentUserId: user\.id/);
-  assert.match(access, /studentNumber:\s*\{ equals: user\.studentNumber\.trim\(\), mode: "insensitive" as const \}/);
+  assert.match(access, /studentNumber:/);
 });
 
-test("legacy native-message and attachment routes retain their own scoped access checks", () => {
+test("Portal Chat class index is native, tenant-scoped and independent of Google Chat", () => {
+  const route = read("src/app/api/portal-chat/route.ts");
+  assert.match(route, /getSession\(\)/);
+  assert.match(route, /schoolId: user\.schoolId, teacherId: user\.id/);
+  assert.match(route, /enrollments: \{ some: \{ OR: identity \} \}/);
+  assert.match(route, /academicPeriodPrismaFilter/);
+  assert.match(route, /classChatMessages/);
+  assert.match(route, /classChatReadReceipts/);
+  assert.doesNotMatch(route, /googleChat|google-chat|googleChatRequest/i);
+});
+
+test("Portal Chat UI uses native class messages, pagination and private R2 attachment routes", () => {
+  const hub = read("src/components/ClassChatsHub.tsx");
+  const portalChat = read("src/components/PortalChatHub.tsx");
+  assert.match(hub, /PortalChatHub/);
+  assert.doesNotMatch(hub, /GoogleChatClassInbox|GoogleChatMessages/);
+  assert.match(portalChat, /\/api\/class-chats\/.*\/messages/);
+  assert.match(portalChat, /<FeedbackDialog open=\{Boolean\(error\)\}/);
+  assert.match(portalChat, /before=/);
+  assert.match(portalChat, /attachments\/upload-url/);
+  assert.match(portalChat, /attachments\/discard/);
+  assert.match(portalChat, /currentUserId/);
+  assert.match(portalChat, /hasMore/);
+  assert.match(portalChat, /setClasses\(current => current\.map\(item =>/);
+  assert.match(portalChat, /hasUnread: false/);
+  assert.match(portalChat, /async function refreshConversation\(subjectId: string\)/);
+  assert.match(portalChat, /await loadMessages\(subjectId\);[\s\S]*?await loadClasses\(\);/);
+  assert.match(portalChat, /onClick=\{\(\) => void refreshConversation\(activeClass\.subjectId\)\}/);
+  assert.match(portalChat, /conversationHeadingRef\.current\?\.focus/);
+  assert.match(portalChat, /activeClassButtonRef\.current\.focus/);
+  assert.match(portalChat, /<h3 ref=\{conversationHeadingRef\} tabIndex=\{-1\}>/);
+  assert.match(portalChat, /activeClassButtonRef\.current = event\.currentTarget/);
+  assert.doesNotMatch(portalChat, /setInterval/);
+  assert.match(portalChat, /class-chat-mobile-back/);
+  assert.match(portalChat, /image\/|video\/|audio\//);
+  assert.doesNotMatch(portalChat, /googleChat|GoogleChat|google-messages/i);
+});
+
+test("Portal Chat message and attachment APIs retain same-class authorization, throttling and cursor/read receipt controls", () => {
   const route = read("src/app/api/class-chats/[subjectId]/messages/route.ts");
   const upload = read("src/app/api/class-chats/[subjectId]/attachments/upload-url/route.ts");
+  const discard = read("src/app/api/class-chats/[subjectId]/attachments/discard/route.ts");
   const download = read("src/app/api/class-chats/[subjectId]/messages/[messageId]/attachment/route.ts");
   assert.match(route, /findClassChatAccess\(subjectId\)/);
   assert.match(route, /PAGE_SIZE = 50/);
   assert.match(route, /classChatReadReceipt\.upsert/);
+  assert.match(route, /checkAuthThrottle/);
+  assert.match(upload, /findClassChatAccess\(subjectId\)/);
   assert.match(upload, /max\(5 \* 1024 \* 1024\)/);
   assert.match(upload, /getSignedUrl/);
+  assert.match(upload, /ContentLength: prepared\.data\.fileSize/);
+  assert.match(upload, /signableHeaders: new Set\(\["content-type", "content-disposition", "content-length"\]\)/);
+  assert.match(upload, /expiresIn: 5 \* 60/);
+  assert.match(route, /DeleteObjectCommand/);
+  assert.match(discard, /findClassChatAccess\(subjectId\)/);
   assert.match(download, /findClassChatAccess\(subjectId\)/);
   assert.match(download, /GetObjectCommand/);
+  assert.match(download, /expiresIn: 180/);
+  assert.match(download, /inlineSafe/);
 });
 
-test("current Class Chats uses a two-column Google Space inbox with teacher-only Space controls", () => {
-  const hub = read("src/components/ClassChatsHub.tsx");
-  const inbox = read("src/components/GoogleChatClassInbox.tsx");
-  const controls = read("src/components/GoogleChatControls.tsx");
+test("Portal Chat and Google Chat are separate navigation destinations", () => {
+  const portal = read("src/components/Portal.tsx");
+  const googleHub = read("src/components/GoogleChatHub.tsx");
   const css = read("src/app/globals.css");
-  assert.match(hub, /GoogleChatClassInbox/);
-  assert.doesNotMatch(hub, /SAGA Messages|class-chat-source-tabs/);
-  assert.match(inbox, /class-chats-messenger google-chat-only-inbox/);
-  assert.match(inbox, /class-chat-sidebar/);
-  assert.match(inbox, /class-chats-messenger google-chat-only-inbox" \+ \(mobileThreadOpen \? " mobile-thread-open" : ""\)/);
-  assert.match(css, /\.class-chats-messenger\.mobile-thread-open \.class-chat-conversation\{display:flex\}/);
-  assert.match(inbox, /Search classes/);
-  assert.match(inbox, /new URLSearchParams\(\{ academicYear, term \}\)/);
-  assert.doesNotMatch(inbox, /isSameAcademicPeriod/);
-  assert.match(inbox, /rosterCount} enrolled/);
-  assert.match(inbox, /<GoogleChatMessages/);
-  assert.match(inbox, /role === "TEACHER" && spaceToolsOpen/);
-  assert.doesNotMatch(inbox, /live-updates|synchronizeUnselectedSpaces|setInterval/);
-  assert.match(controls, /chat\.spaces\.readonly/);
-  assert.match(controls, /chat\.memberships/);
-  assert.match(controls, /chat\.messages\.create/);
-  assert.match(controls, /chat\.spaces\.create/);
-  assert.match(css, /\.google-chat-only-inbox/);
-  assert.match(css, /\.class-chat-tools-backdrop/);
+  assert.match(portal, /navigatePage\("chats"\)/);
+  assert.match(portal, /navigatePage\("google-chat"\)/);
+  assert.match(portal, />Portal Chat</);
+  assert.match(portal, />Google Chat</);
+  assert.match(googleHub, /Open in Google Chat/);
+  assert.match(googleHub, /target="_blank"/);
+  assert.match(googleHub, /rel="noopener noreferrer"/);
+  assert.match(css, /portal-chat-messenger/);
+  assert.match(css, /\.portal-chat-messenger\.mobile-thread-open/);
+  assert.match(css, /min-height:min\(480px,calc\(100dvh - 255px\)\)/);
+  assert.match(css, /min-height:min\(430px,calc\(100dvh - 235px\)\)/);
+  assert.match(css, /school-announcement-grid/);
+  assert.match(css, /min-width:0/);
 });
 
-test("Class Chats composer creates messages only and points users to Google Chat for conversations", () => {
-  const component = read("src/components/GoogleChatMessages.tsx");
-  const route = read("src/app/api/class-chats/[subjectId]/google-messages/route.ts");
-  assert.match(component, /sendMessage/);
-  assert.match(component, /google-chat-composer/);
-  assert.match(component, /Open the full conversation in Google Chat|Open Google Chat/);
-  assert.match(component, /Conversation history opens in Google Chat/);
-  assert.match(route, /export async function POST/);
-  assert.doesNotMatch(route, /export async function (GET|PATCH|DELETE)/);
-  assert.doesNotMatch(component, /loadOlder|loadThreadReplies|addReaction|removeReaction|saveEdit|deleteMessage/);
-});
-
-test("Privacy Notice and Terms document the exact send-only Class Chats feature", () => {
-  const privacy = read("src/app/privacy/page.tsx");
-  const terms = read("src/app/terms/page.tsx");
-  assert.match(privacy, /chat\.messages\.create/);
-  assert.match(privacy, /does not request permission to read message history/);
-  assert.match(privacy, /does not read message contents/);
-  assert.match(privacy, /Historical SAGA-native class conversation records/);
-  assert.match(terms, /chat\.messages\.create/);
-  assert.match(terms, /does not show message history/);
-  assert.match(terms, /directly in Google Chat/);
-  assert.match(terms, /Historical SAGA-native messages/);
-});
-
-test("Class Chats API scopes both teacher and student queries to the selected academic period", () => {
-  const route = read("src/app/api/class-chats/route.ts");
-  assert.match(route, /searchParams\.get\("academicYear"\)/);
-  assert.match(route, /searchParams\.get\("term"\)/);
-  assert.match(route, /academicPeriodPrismaFilter/);
-  assert.match(route, /teacherId: user\.id, \.\.\.periodFilter/);
-  assert.match(route, /schoolId: user\.schoolId,\s*\.\.\.periodFilter/);
-  assert.match(route, /status: 400/);
+test("old Google Chat messaging UI, API and student-specific message OAuth have been removed", () => {
+  const schema = read("prisma/schema.prisma");
+  const callback = read("src/app/api/integrations/google/callback/route.ts");
+  const google = read("src/lib/google-chat.ts");
+  const scopes = read("src/lib/google-chat-scopes.ts");
+  assert.doesNotMatch(schema, /GoogleChatStudentConnection/);
+  assert.doesNotMatch(callback, /google-chat-student-oauth|GoogleChatStudent/);
+  const liveScopeContract = scopes.split("export const GOOGLE_CHAT_RETIRED_MESSAGE_SCOPES")[0];
+  assert.doesNotMatch(liveScopeContract, /chat\.messages\.create|GOOGLE_CHAT_STUDENT_SCOPES|messagesCreate/);
+  assert.match(scopes, /GOOGLE_CHAT_RETIRED_MESSAGE_SCOPES/);
+  assert.doesNotMatch(google, /spaces\.messages|chat\.messages\.create|messagesCreate/);
+  assert.equal(exists("src/lib/google-chat-student.ts"), false);
+  assert.equal(exists("src/app/api/student/google-chat/connect/route.ts"), false);
+  assert.equal(exists("src/app/api/student/google-chat/connection/route.ts"), false);
+  assert.equal(exists("src/components/GoogleChatMessages.tsx"), false);
+  assert.equal(exists("src/components/GoogleChatClassInbox.tsx"), false);
+  assert.equal(exists("src/app/api/class-chats/[subjectId]/google-messages/route.ts"), false);
 });

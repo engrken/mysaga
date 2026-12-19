@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 
-type PortalPage = "overview" | "classes" | "profile" | "simulator" | "chats" | "announcements" | "submissions" | "my-submissions";
+type PortalPage = "overview" | "classes" | "profile" | "simulator" | "chats" | "google-chat" | "school-announcements" | "announcements" | "submissions" | "my-submissions";
 type StudentSection = "learning" | "grades";
 
 type MobileBottomNavigationProps = {
@@ -105,10 +105,11 @@ export default function MobileBottomNavigation({
         { label: "Grades", section: "grades", icon: "grades" },
         { label: "Chats", page: "chats", icon: "chats" }
       ];
+  const visibleItems = items;
 
   return (
     <nav className="mobile-bottom-nav" aria-label={isTeacher ? "Teacher mobile navigation" : "Student mobile navigation"}>
-      {items.map(item => {
+      {visibleItems.map(item => {
         const active = item.section
           ? activeSection === item.section
           : activePage === item.page && !(item.page === "overview" && activeSection);

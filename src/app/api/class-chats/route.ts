@@ -3,6 +3,7 @@ import { getSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { googleChatAccessToken, googleChatRequest } from "@/lib/google-chat";
 import { academicPeriodPrismaFilter } from "@/lib/academic-period";
+import { hasApprovedGoogleChatScopes } from "@/lib/google-chat-scopes";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -30,7 +31,7 @@ function summarizeMemberships(statuses: Array<{ status: string }>) {
 
 export async function GET(request: Request) {
   const user = await getSession();
-  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401, headers: cacheHeaders });
+  if (!user || user.isDemo) return NextResponse.json({ error: "Unauthorized" }, { status: 401, headers: cacheHeaders });
 
   const searchParams = new URL(request.url).searchParams;
   const academicYear = searchParams.get("academicYear")?.trim() ?? "";
@@ -73,7 +74,7 @@ export async function GET(request: Request) {
       const connection = await prisma.googleChatConnection.findUnique({
         where: { schoolId_teacherId: { schoolId: user.schoolId, teacherId: user.id } }
       });
-      if (connection) {
+      if (connection && hasApprovedGoogleChatScopes(connection.scopes)) {
         try {
           const token = await googleChatAccessToken(connection);
           await Promise.allSettled(missingUris.map(async item => {

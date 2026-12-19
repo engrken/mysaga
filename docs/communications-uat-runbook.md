@@ -1,0 +1,75 @@
+# SAGA Communications — Production UAT and Feedback Runbook
+
+**Status:** Release preparation only. This runbook does not itself authorize merge, Production migration, or deployment.  
+**Feature PR:** [#334 — Native Portal Chat, separated announcements and Google Chat management](https://github.com/engrken/mysaga/pull/334)
+
+## 1. Rollout model
+
+The communications features are released to **all regular, authenticated SAGA teachers and students** when the reviewed application is deployed to Production. There is no communications UAT feature switch, school allowlist, user allowlist, cohort membership, or delayed activation step.
+
+The deployment is a broad user-acceptance rollout, not an invitation-only pilot. Teachers and students can use the features available to their roles and submit feedback through the support/contact channel designated by their school or SAGA operator. This increases coverage across real classes while keeping every request subject to the normal server-side access controls.
+
+**Feedback-intake limitation:** the current reusable SAGA FeedbackDialog displays operational success/error messages; it is not a user-feedback submission form and does not collect written reports. PR #334 does not add a new feedback database or intake endpoint. Before announcing the rollout, publish or confirm the school/operator contact route that should receive feedback. Do not describe this as an in-app feedback form.
+
+Demo/sample accounts remain excluded from live communication surfaces so demonstration content cannot mix with real school conversations or external Google Chat memberships.
+
+## 2. What each role can access
+
+- **Portal Chat:** the canonical internal SAGA class conversation. Teachers see only subjects they own in their school; students see only classes with a matching same-school enrollment. Message, read-receipt and private attachment actions resolve class access on the server.
+- **School-wide Announcements:** a board scoped to the signed-in user's school. It is distinct from the existing Class Announcements workflow. Publishing and editing remain subject to the current teacher/author/school-manager permissions.
+- **Google Chat:** an optional external integration for teachers to connect their own Google account, create/link a Space for a class they own, sync enrolled students and open that Space. Students do not receive teacher management controls. Google Chat is not bridged to Portal Chat; messages remain separate and SAGA does not mirror, import or synchronize message content.
+
+## 3. Security boundaries retained
+
+Removal of the cohort gate does **not** remove authorization:
+
+- Every communication API requires an authenticated, eligible, non-demo account.
+- The school identifier is resolved from the signed-in session. A user cannot select another school's tenant by changing a URL, request body or class ID.
+- Teachers can administer only classes they own.
+- Students can access class conversations and class announcements only when enrolled in that same-school class.
+- School announcements are always queried and written with the session's school identifier; teacher-only mutation rules continue to apply.
+- Chat attachments continue using the existing private R2 flow and authenticated class/attachment ownership checks. They are not public objects.
+- Google Chat Space management requires the teacher's own linked Google authorization and the approved Space/membership scopes. Automated invitations are restricted to active, verified, same-school students actually enrolled in the class. The teacher's roster sync is bounded to that teacher-owned class.
+- Disabled and demo accounts are not invited to external Spaces. Google OAuth completion checks the account is still an active, non-demo teacher in the school encoded in the signed OAuth state.
+
+## 4. Production release sequence
+
+1. Finish the exact-head CI and developer technical review recorded on PR #334.
+2. Complete the read-only Production audit for legacy GoogleChatStudentConnection rows and teacher Google Chat connections carrying retired message scopes. The migration is guarded and must not be forced past its legacy-record precondition.
+3. Confirm a current recovery backup. Review the new SchoolAnnouncement / native chat migration and its isolated PostgreSQL validation against the current Production schema.
+4. After separate merge/release approval, merge the reviewed PR to main, run the approved Production prisma migrate deploy once, and create one deliberate Production deployment from the exact merged commit. Repository safeguards keep ordinary Git changes from automatically creating deployments.
+5. Verify Vercel reports the deployment READY and that https://my.sagaportal.online and https://sagaportal.online resolve to that deployment.
+6. Perform authenticated smoke checks with at least one teacher and one student from each intended school context available to the owner. Verify access and denials before broad feedback is treated as representative.
+7. Announce that Portal Chat, School Announcements and optional Google Chat management are available to all eligible users. Provide the designated school/operator feedback contact in the announcement; this PR does not create a structured in-app feedback form. Triage reports by tenant, role, device and feature without copying message bodies, student data or attachment contents into public issue reports.
+
+## 5. Smoke-test and feedback checklist
+
+- Teacher sees only classes owned by their account; student sees only matching enrolled classes.
+- A user from School A cannot read or modify School B announcements, messages, read receipts, class records, attachment metadata or attachment bytes.
+- An unrelated student or teacher cannot access another class by guessing a subject ID.
+- New message, read receipt and manual refresh behave correctly; failed attachment sends do not leave orphaned visible files.
+- Private attachment access requires the correct authenticated class participant and remains within the existing 5 MB policy.
+- School-wide announcements are distinct from class announcements; students can read published items, while non-published and edit/delete operations respect the existing author/school-manager rules.
+- Google Chat is optional. A teacher without a Google Chat connection can still use native Portal Chat. Space creation/linking and roster sync require valid approved scopes, and only the actual same-school class roster is processed.
+- Desktop, tablet and mobile views are checked, including keyboard focus, short viewport behavior and attachment controls.
+- Feedback reports include feature, role, device/browser, approximate time and a description of the symptom. Do not request passwords, OAuth tokens, private message contents, student records or signed attachment URLs.
+
+## 6. Rollback and incident response
+
+- Do not disable the whole communications feature with a shared cohort flag; that flag no longer exists.
+- For a code regression, use the verified previous Production deployment as the Vercel rollback candidate and follow the normal release rollback procedure. A rollback does not reverse database migrations or erase messages.
+- For a narrowly affected feature, prefer a reviewed code fix or a server-side permission correction rather than broadening access or editing tenant data manually.
+- If an external Google Chat Space has incorrect membership, reconcile membership through the owning teacher's connected account and the affected class roster. Hiding a SAGA link does not revoke direct access in Google Chat.
+- Do not revoke project-wide Google OAuth grants as a routine rollback; that can affect the separate SAGA Google Drive integration.
+- Preserve audit evidence while avoiding message bodies, attachment bytes, tokens and student personal data in logs or incident reports.
+
+## 7. Infrastructure and release constraints
+
+- Keep the single manual Production deployment policy; do not create routine Vercel Preview deployments or Neon branches for this rollout.
+- Reuse existing private R2 storage and the current explicit-refresh chat behavior. Do not add polling, websockets, a new storage provider or new database indexes without separate measured justification.
+- The only Production schema change in this feature is the reviewed Prisma migration included in PR #334. No seed or bulk tenant-data update is planned.
+- No SAGA_COMMUNICATIONS_UAT_*, user-ID allowlist, school-ID allowlist, or feature activation environment variable is required.
+
+## 8. Completion criteria
+
+The rollout is complete when the reviewed migration and Production deployment are verified, teacher/student access and denial smoke tests pass, the custom domains point to the intended deployment, and the first round of user feedback has been triaged. Broad availability is intentional; authorization remains least-privilege at the individual school, class, account and external-provider boundaries.

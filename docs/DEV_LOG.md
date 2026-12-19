@@ -1,3 +1,53 @@
+## 2026-12-18 — Separate School/Class Announcements, Native Portal Chat and Google Chat Space management (IMPLEMENTATION IN REVIEW; draft PR #334)
+
+**Base:** `main` at `91199f88059d219d6d6f74f1b54f03ab87df73f2`.  
+**Branch:** `feat/school-announcements-portal-chat-google-space-20261218`.
+
+### Existing-system audit
+
+- Class announcements already use `Announcement` / `AnnouncementRead`, tenant/teacher scoped routes, draft/publish/schedule/pin/archive/expiry, and read receipts. Their required `subjectId` remains class-scoped; it must not be made nullable or reused for the school-wide board.
+- Native Portal Chat already has `ClassChatMessage` and `ClassChatReadReceipt`, `findClassChatAccess`, cursor-paged GET/POST message routes, rate limiting, and private R2 upload/discard/download routes. The current visible `ClassChatsHub` instead mounts a Google Chat send-only composer. Reuse the existing native backend and switch the UI to it.
+- Google Chat has separate teacher connection tokens, Space create/link/status, membership sync/removal, and manual sync management. Those are retained for Space management and external launch. The message-specific Google Chat API/UI and student-specific Chat OAuth/token storage are removed. A follow-up least-privilege pass also detects legacy teacher Chat grants containing `chat.messages.create`, blocks their use, and prevents the old over-scoped refresh token from being silently retained during reconnect.
+- R2 client already reads `R2_BUCKET_NAME`, `R2_ENDPOINT`, `R2_ACCESS_KEY_ID`, and `R2_SECRET_ACCESS_KEY`; no new storage provider or environment variables should be needed.
+
+### Implemented scope (consolidated draft PR #334)
+
+1. **School-wide announcements:** add a distinct `SchoolAnnouncement` table/relation, school-admin/teacher write routes and same-school teacher/student read route, plus a school-wide bulletin page. Keep class `Announcement` and `AnnouncementRead` unchanged as the class board. Render safe Markdown/rich-text formatting with responsive, pinned-first announcement cards.
+2. **Class announcements:** preserve teacher class CRUD/pin/archive and compiled class feed. Add the same-school enrollment-scoped student class board to a student-readable class workspace route and add a filtered class-announcement feed mode. No cross-tenant or unassigned-class access.
+3. **Native Portal Chat:** add a Google-independent class list API, reuse the existing native message/read-receipt/R2 APIs, and replace the current Google message UI with a Messenger-style split-pane Portal Chat UI. Reuse pagination/throttle/access protections. Extend only safe MIME allowlists for small image/audio/video attachments, retaining existing 5 MB cap.
+4. **Google Chat:** add a separate Google Chat hub with external `Open in Google Chat` links and existing teacher Space management controls. Keep existing Space routes/helpers and automatic membership syncing on enrollments. Best-effort auto-create a Space when a class is created if the teacher already has a valid Google connection; invite the enrolled verified roster after new/manual Space creation. Keep manual create/link, sync/retry, refresh, replacement/unlink tools.
+5. **Detach messaging OAuth:** remove `chat.messages.create` from new teacher Google Chat OAuth and remove the separate student Chat OAuth connection/model/routes. Remove/retire the in-app Google message POST. Enforce an exact teacher scope allowlist; detect saved teacher connections still carrying the retired message scope, block their Space actions, and prevent retaining an old over-scoped refresh token when Google does not return a replacement.
+6. **Navigation/privacy/help/tests:** distinguish `Portal Chat`, `Google Chat`, `School announcements`, and `Class announcements`; preserve the old `/announcements` URL as a compatibility redirect/entry point if needed. Update Privacy/Terms and fixed assistant guidance, add regression tests, and update this roadmap and dev log.
+
+### Verification and restrictions
+
+- Keep every read/write tenant scoped. Teachers manage their own class announcements and owned class Spaces; students read only their enrolled class notices/messages; school-board read access is only for active same-school accounts. School-wide announcement writes are limited to school admins/teachers, reads include same-school students and teachers.
+- No direct database operation against Neon, no production migration execution, no seed/branch/index/extension operation, no Preview or Production deployment, no release/version/footer change, no Google Drive scope/ACL/R2 bucket/policy changes, no dependencies unless strictly necessary.
+- Include additive Prisma migration(s) and verify them against disposable PostgreSQL in GitHub Actions only. Existing `R2_*` env variables remain required; do not invent `BLOB_*` names.
+- Preserve public-demo isolation; demo messages/notices remain local/read-only.
+- PR remains draft/unmerged pending review and explicit release approval.
+
+### Completion criteria
+
+School and class announcement boards are visibly distinct; native Portal Chat is fully usable without Google Chat credentials or endpoints; Portal Chat attachments use private R2; Google Chat is a separate provision/manage/invite/launch tool and has no in-app message composer; mobile split pane has no page-level horizontal overflow; regression/authorization tests, Prisma validation, type-check, lint, Next build and five applicable CI workflows pass.
+ 
+
+### PR #334 initial implementation checkpoint — 19 December 2026
+
+- The approved architecture is native SAGA Portal Chat as the canonical internal class conversation; Google Chat is separate optional class-Space provisioning, membership management and external launch only. The bidirectional bridge in PR #287 was closed as not planned.
+- Consolidated draft PR: https://github.com/engrken/mysaga/pull/334. Branch: `feat/school-announcements-portal-chat-google-space-20261218`. Base `main`: `91199f88059d219d6d6f74f1b54f03ab87df73f2`.
+- Initial CI exposed stale reconnect/legal-version assertions, a case-sensitive PostgreSQL `regclass` lookup and JavaScript quoting defects, unescaped JSX text, effect-driven state-update lint violations, and obsolete lint targets. The source/test issues were corrected. All five applicable exact-head GitHub Actions passed on `d4740fc10fb5600859883cfa50e94423c94e394a` on 19 December 2026: Learning Workspace (`50422444964`), SAGA Class Messenger (`50422445162`), Google Chat integration (`50422445005`), Dependency Security (`50422445039`), and Secret Scan (`50422444913`).
+- Updated the public legal/help disclosures for the new architecture: Privacy Notice `2.20` (effective 19 December 2026), Terms `2026-12-19.2`, Google OAuth reviewer guide updated to teacher-only Space and membership scopes, and the fixed Virtual Assistant now distinguishes Portal Chat from external Google Chat.
+- Security review found the migration could otherwise drop `GoogleChatStudentConnection` while encrypted student refresh-token records might remain. The migration now fails closed when that legacy table is non-empty; isolated PostgreSQL tests prove it aborts before schema changes, then applies only after fixture cleanup. A separate review found legacy teacher `GoogleChatConnection` records may retain `chat.messages.create`: the code now detects and blocks those saved connections, rejects new auth responses with extra scopes, and refuses to keep an old over-scoped refresh token if Google does not issue a replacement. SAGA's Disconnect action deletes local Chat tokens only; it does not invoke Google's project-wide revocation endpoint because that can invalidate the user's separate SAGA Drive grant. Teacher grant cleanup and any student grant/local-record cleanup remain separately approved Production prerequisites. No Production row count, OAuth grant, token, or database was queried or changed.
+- Portal Chat v1 deliberately retains explicit manual conversation refresh (and refresh after the sender's own message). Incoming messages are not automatically pushed. Avoid recurring polling/read-receipt writes while Neon capacity is constrained; revisit bounded foreground polling only after role-balanced usage telemetry demonstrates a need. Do not add Pub/Sub, a paid realtime service or an unbounded timer.
+- The UI/test follow-up passed all five required GitHub Actions on code/test head `f3561a1ad355fb0345399e2d7ddc5f9d09a1373e`: Learning Workspace `50423825924`, SAGA Class Messenger `50423825930`, Google Chat integration `50423826027`, Dependency Security `50423825950`, and Secret Scan `50423825926`. The three later branch commits changed only `ROADMAP.md` and `docs/DEV_LOG.md`; no app/test source changed after this validated code/test head.
+- Code-review follow-up: after a successful latest-page read, the UI now clears that class's local unread badge. The Refresh action reloads messages first (so the API commits its read receipt), then reloads the class index so previews/unread state are recalculated. Regression assertions cover both behaviors; no polling or realtime provider was added.
+- Responsive desktop/tablet/mobile review remains developer QA during implementation. Formal authenticated teacher/student acceptance is deferred until all planned implementations are complete and will be scheduled as one consolidated phase before final release; it is not a per-feature implementation gate. Production migration is separately blocked until existing student Chat OAuth grants/records are safely cleaned up and any teacher Chat grant containing the retired message scope is cleaned up under explicit approval. Google project-wide revocation may also invalidate Drive; SAGA will not invoke it automatically. The migration guard and runtime scope checks prevent silent token loss or use.
+- Added R2 upload hardening: direct PUT URLs bind file length, MIME and disposition headers, expire after five minutes, and a failed HEAD size/type check triggers best-effort object deletion. Public demo Google Chat class-space metadata is also isolated; demo requests return an empty class list and the UI does not fetch live Spaces.
+- Draft-only boundary: no merge, Production migration, Neon operation, Vercel Preview/Production deployment, release-version/footer bump or environment/OAuth configuration change.
+
+---
+
 ## 2026-12-18 — PR #332 review follow-up: opt-in submission lookup (PRE-WORK PLAN — COMPLETED)
 
 **Review finding:** The added assignment/legacy-quiz lookup runs unconditionally inside `/api/student/lms/activities`. That route is also consumed by the normal LMS workspace, which does not need Action Center submission suppression. Running two extra Prisma reads for every consumer is avoidable under the Production Neon CU-hours constraint.
@@ -247,9 +297,7 @@ All four applicable workflows passed on application/test source head `a9ebaad7c1
 
 - No Prisma schema change or migration was included. No Neon branch, seed, schema update or application data write was performed as part of deployment. The health endpoint confirmed production database connectivity.
 - No environment variable, dependency, OAuth, Google Drive ACL, R2, domain or Vercel project setting was changed during release.
-- [ ] Teacher-led follow-up acceptance: test Generic and ISO final-grade PDF/Excel, Record Scores Excel and populated CSV with pending score and attendance changes; simulate a failed save and successful retry; confirm exports are blocked on failure; verify blank templates and class-roster exports remain unaffected. This requires an authenticated teacher session and was not represented as completed by the automated CI or HTTP smoke checks.
-
-**Release status:** Production is live on `0.60.0-beta.3`. The release build SHA is supplied dynamically by Vercel at runtime; `src/data/releases.json` intentionally retains `deploymentBuildId: null` rather than storing a self-referential deployment identifier.
+- [ ] Teacher-led follow-up acceptance: test Generic and ISO final-grade PDF/Excel, Record Scores Excel and populated CSV with pending score and attendance changes; simulate a failed save and successful retry; confirm exports are blocked on failure; verify blank templates and class-roster exports remain unaffected. This requires an authenticated teacher session and was not represented as completed by the automated CI or HTTP smoke checks.**Release status:** Production is live on `0.60.0-beta.3`. The release build SHA is supplied dynamically by Vercel at runtime; `src/data/releases.json` intentionally retains `deploymentBuildId: null` rather than storing a self-referential deployment identifier.
 
 ---
 
@@ -547,10 +595,8 @@ These form a separate follow-up milestone for R2 read/download and image-preview
 - Prepared release metadata/package version `0.58.0-beta.1` in `package.json`, `package-lock.json` and `src/data/releases.json`; updated the footer release regression expectation.
 - Updated `ROADMAP.md` and `docs/cycle5-revenue-onboarding-audit.md` to reflect the completed Decimal billing re-enable cutover and the Phase C onboarding milestone.
 
-### Current Production baseline / release boundary
-- PR #312 is merged. Production v0.57.0-beta.1 is READY on main; the first gated release `dpl_9J9qS3mrDnn2wtcMA3CaoptEFc5s` and controlled re-enable release `dpl_EphpLgyW2g2uqEETHe2NhCjaQS1S` are both READY. The latest deployed commit is `c78a4e7d20dce514b467d4098fb5a10bbe8a6f5e`.
-- Production `TENANT_BILLING_MAINTENANCE=false` has been read back from Vercel. Neon Production `TenantPayment.amount` and `TenantInvoice.amount` remain verified as `NUMERIC(12,2)`; do not rerun the migration.
-- No change in this branch writes Neon, creates branches, changes access/permissions, modifies billing records, or alters plan prices/entitlements. No Vercel Preview or Production deployment has been made for Phase C.
+### Current Production baseline / release boundary- PR #312 is merged. Production v0.57.0-beta.1 is READY on main; the first gated release `dpl_9J9qS3mrDnn2wtcMA3CaoptEFc5s` and controlled re-enable release `dpl_EphpLgyW2g2uqEETHe2NhCjaQS1S` are both READY. The latest deployed commit is `c78a4e7d20dce514b467d4098fb5a10bbe8a6f5e`.
+- Production `TENANT_BILLING_MAINTENANCE=false` has been read back from Vercel. Neon Production `TenantPayment.amount` and `TenantInvoice.amount` remain verified as `NUMERIC(12,2)`; do not rerun the migration.- No change in this branch writes Neon, creates branches, changes access/permissions, modifies billing records, or alters plan prices/entitlements. No Vercel Preview or Production deployment has been made for Phase C.
 - No live teacher/student account acceptance or real invoice/payment smoke test was performed; those remain separately scheduled operational acceptance.
 - The tenant-manager guide is assistance material only; it does not expand role permissions or replace server-side authorization.
 
@@ -847,11 +893,9 @@ Finish the Cycle 3 user-facing handling of external/provider-managed attachment 
 ### Objective
 Publish a user-facing summary of the recently deployed Cycle 2/3 improvements through the existing global footer and `/updates` release-history page, in addition to the engineering details in GitHub documentation. Use the existing beta-feature versioning convention for the next production release.
 
-### Planned scope and target files
-1. `package.json` and `package-lock.json` — advance the feature release version consistently to `0.56.0-beta.1`.
+### Planned scope and target files1. `package.json` and `package-lock.json` — advance the feature release version consistently to `0.56.0-beta.1`.
 2. `src/data/releases.json` — add the public release entry for the December 16 production improvements, including a concise footer summary and runtime-derived deployment build identifier.
-3. `src/components/SiteFooter.tsx` and `src/app/site-footer.css` — show a compact, accessible latest-update teaser in the global footer and link it to `/updates`; retain the legal links and version/build identification.
-4. `tests/footer-version.test.cjs` — replace the old no-teaser expectation with assertions for latest-update visibility, accessible navigation, release manifest/version consistency and responsive footer styling.
+3. `src/components/SiteFooter.tsx` and `src/app/site-footer.css` — show a compact, accessible latest-update teaser in the global footer and link it to `/updates`; retain the legal links and version/build identification.4. `tests/footer-version.test.cjs` — replace the old no-teaser expectation with assertions for latest-update visibility, accessible navigation, release manifest/version consistency and responsive footer styling.
 5. `ROADMAP.md` — reconcile the production baseline and PR #293–#301 status with the merged/deployed Cycle 3 release; record the latest partial performance sample without overstating it.
 6. `docs/DEV_LOG.md` — preserve this pre-work plan and append exact post-work changes, validation evidence, infrastructure boundaries and next-agent handoff.
 
@@ -1147,12 +1191,10 @@ Publish a user-facing summary of the recently deployed Cycle 2/3 improvements th
 - The transaction timestamp is assigned after the lock and state recheck, so the stored `submittedAt` reflects the commit attempt rather than the earlier upload preflight.
 - Added pure helper tests for open/closed/draft, publication and opening boundaries, including invalid timestamps; added regression assertions for shared row locking and live activity/enrollment rechecks before upsert.
 
-### Compatibility and boundaries
-- Late work remains accepted while the teacher leaves the assignment `OPEN`; this change does not introduce a new hard rejection based on `dueAt`.
+### Compatibility and boundaries- Late work remains accepted while the teacher leaves the assignment `OPEN`; this change does not introduce a new hard rejection based on `dueAt`.
 - No change to R2/Drive upload limits, upload protocols, attachment access policy, Drive scopes/ACLs, rubric scoring, grade calculations, assessment exports or notification behavior.
 - No schema/migration, Neon operation, external provider mutation or production action is included.
-- The PR remains stacked on PR #293 because the scheduled-opening guard and final submission guard are sequential Cycle 3 reliability fixes. Keep the dependency order intact; reconcile against the new predecessor head before a future merge.
-- Account-level teacher/student acceptance remains deferred until classes resume after 3 January 2027.
+- The PR remains stacked on PR #293 because the scheduled-opening guard and final submission guard are sequential Cycle 3 reliability fixes. Keep the dependency order intact; reconcile against the new predecessor head before a future merge.- Account-level teacher/student acceptance remains deferred until classes resume after 3 January 2027.
 
 ### Verification status
 - All four applicable GitHub Actions passed on source/test head `a1e2d539ba9d6755ccecb11bff8f6d5b8833cea3`: [Learning Workspace regression](https://github.com/engrken/mysaga/actions/runs/49579280363), [Google Chat integration validation](https://github.com/engrken/mysaga/actions/runs/49579280339), [Dependency security](https://github.com/engrken/mysaga/actions/runs/49579280335), and [Secret scan](https://github.com/engrken/mysaga/actions/runs/49579280493).
@@ -1448,12 +1490,10 @@ These are aggregate database references and connection/ledger counts only. No em
 - No OAuth scope was changed; no token was decrypted, refreshed or persisted.
 - No Drive permission was listed, created, updated or revoked. No folder was created or enumerated.
 - No Neon data/schema write, migration, seed or branch create/delete occurred.
-
 ### Next steps
 1. Run the documented `audit:google-drive:legacy-readonly` command from a trusted Node 24 workstation with the existing private `.env.local` and pooled production `DATABASE_URL`.
 2. Use `--school-id school_fcu --max-files 100`; keep raw JSON private and share only a reviewed sanitized summary.
-3. Treat the two URL-only references, truncated/unreadable files, and public/inherited/domain/untracked permission findings as unresolved until the original owner/reviewer records a disposition.
-4. Stop after the read-only provider scan. The pilot and every permission mutation require separate explicit approval.
+3. Treat the two URL-only references, truncated/unreadable files, and public/inherited/domain/untracked permission findings as unresolved until the original owner/reviewer records a disposition.4. Stop after the read-only provider scan. The pilot and every permission mutation require separate explicit approval.
 
 ---
 
@@ -1747,14 +1787,12 @@ After the documentation branch is reviewed, run the documented FCU audit from a 
 **Status:** Implementation committed to the isolated branch for review; local validation is blocked by the current execution environment's inability to resolve GitHub for a source checkout. No merge or production deployment.
 
 ### Pre-work plan
-
 The deployed v0.54.0-beta.2 audit correctly recognizes legacy folder URLs, but the latest owner-run report exposed two presentation/diagnostic gaps: metadata failures are displayed as `NOT_SCANNED` even after a Drive request was attempted, and folder failures reuse a file-specific issue code. The current Drive response parser also discards the structured provider reason, preventing differentiation between app-specific authorization, missing/no-read-access and other permission failures.
 
 **Planned scope**
 1. Preserve the FCU-only administrator route, current-password confirmation, existing three-runs-per-15-minutes throttle, read-only inventory, GET-only Drive API calls, six-file/two-folder caps and shared concurrency of two.
 2. Track whether a metadata request was actually attempted, whether metadata was read, whether the permission list completed, and whether the entire resource scan succeeded.
-3. Distinguish `SCANNED`, `PARTIAL`, `FAILED` and `NOT_ATTEMPTED` states, and make inventory counts use those states rather than inferring attempts from list positions.
-4. Parse Google's structured error reason internally and expose only four safe categories: `APP_NOT_AUTHORIZED_TO_FILE`, `NOT_FOUND_OR_NO_READ_ACCESS`, `PERMISSION_DENIED`, `OTHER_READ_FAILURE`.
+3. Distinguish `SCANNED`, `PARTIAL`, `FAILED` and `NOT_ATTEMPTED` states, and make inventory counts use those states rather than inferring attempts from list positions.4. Parse Google's structured error reason internally and expose only four safe categories: `APP_NOT_AUTHORIZED_TO_FILE`, `NOT_FOUND_OR_NO_READ_ACCESS`, `PERMISSION_DENIED`, `OTHER_READ_FAILURE`.
 5. Replace file-specific metadata/permission read issue codes with resource-neutral codes for both files and folders; never expose raw provider reason/message.
 6. Keep all Drive access read-only. Do not grant/revoke permissions, change OAuth scopes, modify Prisma schema, create Neon branches, delete files, or alter environment variables.
 
@@ -2047,15 +2085,13 @@ No Neon migration/query, Vercel preview/production deployment, Drive permission 
 - `src/app/api/auth/class-invitation/join/route.ts`
 - `src/app/login/page.tsx`
 - `tests/student-class-invite-login.test.cjs`
-- `tests/google-sign-in.test.mjs`
-- `docs/DEV_LOG.md`
+- `tests/google-sign-in.test.mjs`- `docs/DEV_LOG.md`
 
 ### Database and deployment
 
 - No Prisma schema changes or migrations were added.
 - No Neon query, branch, migration, seed or connection was run.
-- No Vercel preview or production deployment was created.
-- No merge, production permission mutation or permission revocation occurred.
+- No Vercel preview or production deployment was created.- No merge, production permission mutation or permission revocation occurred.
 - Package/footer version remains `0.51.0-beta.1`; this is pre-production feature work.
 
 ### Validation evidence
@@ -2347,15 +2383,13 @@ This phase intentionally does not promise that all existing Drive files are priv
 - Inventory sources include class-activity attachments, LMS lesson attachments, submission attachments, legacy class material URLs, legacy submission Drive URLs, and the SAGA permission ledger when available. Missing or conflicting Drive IDs are reported, including legacy URLs whose format does not expose a file ID; these are returned as unresolved references instead of being silently skipped.
 - For accessible files, the script reads Drive metadata and the permissions list, including direct `anyone`, domain, user, inherited and shared-drive permission details. It checks owner connection/metadata, ledger records, relationship mismatches, unknown direct user grants, and stale ledger revocation records.
 - Uses the existing encrypted Drive connection and AES-256-GCM token format. If an access token must be refreshed, the token endpoint response is kept in memory; the script does not persist the refreshed token or change the database.
-- Drive API requests use GET only. No permission create/update/delete route exists in the audit script. File count, page count and parallel requests are capped. Opaque Google subject identifiers are used internally for owner checks but removed from the report.
-- The report explicitly documents coverage gaps: it does not crawl Drive URLs embedded in `ActivitySubmission.files` JSON or lesson HTML/body content, unrelated files not referenced in SAGA records, or all folder/shared-drive membership. It also does not request a broader OAuth scope.
+- Drive API requests use GET only. No permission create/update/delete route exists in the audit script. File count, page count and parallel requests are capped. Opaque Google subject identifiers are used internally for owner checks but removed from the report.- The report explicitly documents coverage gaps: it does not crawl Drive URLs embedded in `ActivitySubmission.files` JSON or lesson HTML/body content, unrelated files not referenced in SAGA records, or all folder/shared-drive membership. It also does not request a broader OAuth scope.
 
 ### OAuth scope limitation
 
 Existing SAGA Drive connections use `drive.file`. Google may refuse metadata or permission reads for older files that were not created or opened through the SAGA Drive integration. Those files must be marked inaccessible/manual-review; the audit must not interpret a 403/404 as proof that no public permission exists. A broader read-only consent design, if needed, must be reviewed and separately approved before requesting additional scope.
 
 ### Operational status
-
 - The audit has **not** been executed against production or Neon. No live Drive permission data has been retrieved.
 - The audit has **not** been executed against production or Neon. No live Drive permission data has been retrieved.
 - No permission has been created, updated or deleted; OAuth token refreshes are not persisted.
@@ -2647,8 +2681,7 @@ The five R2 private read/download routes and their raw provider-log cleanup rema
 
 ### Five existing read/download routes
 
-1. `src/app/api/activities/materials/download/route.ts` — class activity materials, signed GET and inline PDF/DOCX range response.
-2. `src/app/api/lms/lesson-attachments/[id]/download/route.ts` — lesson attachment download/inline preview with existing tenant, enrollment, publication, preview/lock and prerequisite checks.
+1. `src/app/api/activities/materials/download/route.ts` — class activity materials, signed GET and inline PDF/DOCX range response.2. `src/app/api/lms/lesson-attachments/[id]/download/route.ts` — lesson attachment download/inline preview with existing tenant, enrollment, publication, preview/lock and prerequisite checks.
 3. `src/app/api/lms/quiz-responses/download/route.ts` — quiz response attachment with existing attempt/question/saved-key association checks before signing.
 4. `src/app/api/class-chats/[subjectId]/messages/[messageId]/attachment/route.ts` — Class Chat attachment with existing access, throttle and message/object-key association checks.
 5. `src/app/api/content-images/[id]/route.ts` — private Content Canvas image retrieval for saved images and teacher-owned draft image keys.
@@ -2656,8 +2689,7 @@ The five R2 private read/download routes and their raw provider-log cleanup rema
 ### Implementation retained
 
 - Five fixed file-delivery telemetry categories and an exactly-once wrapper cover normal returns and unexpected exceptions.
-- Repeated lookup/provider stage timings accumulate within a request. Content Canvas measurement includes its existing R2 HEAD/GET work and server-side byte buffering, not completion of the client's subsequent network transfer.
-- Raw provider exception-object logging is removed from these five handlers; existing client-facing response text/status is preserved.
+- Repeated lookup/provider stage timings accumulate within a request. Content Canvas measurement includes its existing R2 HEAD/GET work and server-side byte buffering, not completion of the client's subsequent network transfer.- Raw provider exception-object logging is removed from these five handlers; existing client-facing response text/status is preserved.
 - Regression coverage covers route/event mapping, role and payload allowlisting, redaction, exactly-once finalization, repeated-stage accumulation and access/response boundaries.
 - Added the existing class-material download route to the configured ESLint target.
 
@@ -2739,3 +2771,194 @@ The five R2 private read/download routes and their raw provider-log cleanup rema
 - An HTTP/browser-level smoke request could not be completed from this execution environment: its DNS resolver could not resolve either custom domain, and the available web fetcher also reported the URLs inaccessible. The Vercel control plane alias mapping is verified, but end-user reachability from an independent browser remains unconfirmed here.
 - The owner-controlled teacher/student account-level acceptance checklist, bounded billing/invoice smoke test, representative STUDENT/TEACHER telemetry sampling, and legacy Google Drive permission revocation remain separate gates; this release did not mark them complete.
 - No Neon production query or operation, branch creation, DDL, migration, seed, environment-variable change, OAuth-scope change, Google Drive ACL mutation, R2 bucket setting change or Vercel project/domain setting mutation was performed. CI PostgreSQL services were isolated workflow containers only.
+
+
+---
+
+## 2026-12-19 — PR #334 mobile viewport and keyboard-focus follow-up
+
+**PR:** [#334 — Native Portal Chat, separated announcements and Google Chat management](https://github.com/engrken/mysaga/pull/334)  
+**Branch:** `feat/school-announcements-portal-chat-google-space-20261218`  
+**Base:** `main` at `91199f88059d219d6d6f74f1b54f03ab87df73f2`.  
+**Verified application/test head:** `a2732f9678ebde37980238f4f717ea2aca45049b`.  
+**Status:** PR remains open, draft, mergeable, unmerged and undeployed.
+
+### Mobile layout and accessibility refinements
+
+- Constrained the Portal Chat messenger panel against the available dynamic viewport at the mobile breakpoints. At widths up to 760 CSS pixels, the panel uses `100dvh - 255px`; at widths up to 420 CSS pixels, it uses `100dvh - 235px`. The `min-height: min(...)` and `max-height` rules prevent the previous fixed minimum from forcing the conversation beyond a short mobile viewport.
+- Added focus management when opening a conversation: keyboard/screen-reader focus moves to the conversation heading, which is programmatically focusable.
+- On Back, focus returns to the previously selected class button when that control remains mounted. This avoids leaving keyboard focus inside a class list that is hidden by the mobile thread view.
+- Removed the viewport-width early return from the focus effect so the transition also behaves when a user opens a conversation on desktop and subsequently resizes into the mobile layout.
+- Added targeted messenger regression assertions for the focus refs/effect, focusable conversation heading, class-button ref capture, and both viewport-height clamp rules.
+
+### Exact-head CI evidence
+
+All five required GitHub Actions passed on the application/test head `a2732f9678ebde37980238f4f717ea2aca45049b`:
+
+- Learning Workspace Regression — `50424529947`
+- SAGA Class Messenger Validation — `50424529803`
+- Google Chat Integration Validation — `50424529791`
+- Dependency Security — `50424529792`
+- Secret Scan — `50424529802`
+
+The Google Chat integration run completed successfully after its full application build and test-suite job. These checks verify CI assertions, TypeScript/lint and build/test stages defined by the workflows; they do not substitute for a rendered browser/device review at real desktop, tablet and mobile breakpoints.
+
+### Remaining gates and release boundary
+
+- Complete the rendered browser/device layout and accessibility review as part of developer technical QA before merge. Formal authenticated teacher/student/user acceptance remains consolidated after all planned implementations are complete, not a per-feature gate.
+- Preserve the tenant/class authorization, private R2 attachment ownership and retrieval, migration-compatibility, OAuth-scope cleanup, and no-polling/request-budget gates already documented in PR #334.
+- No Production Neon query, DDL, migration, seed, data cleanup, branch creation, environment/OAuth change, Vercel Preview or Production deployment, release-version/footer update, or public-access change was performed.
+- Keep PR #334 in draft. No merge or deployment is authorized by the green CI result alone.
+
+
+---
+
+## 2026-12-19 — PR #334 production-rollout hardening checkpoint
+
+**PR:** [#334 — Native Portal Chat, separated announcements and Google Chat management](https://github.com/engrken/mysaga/pull/334)  
+**Branch:** `feat/school-announcements-portal-chat-google-space-20261218`  
+**Base:** `main` at `91199f88059d219d6d6f74f1b54f03ab87df73f2`.  
+**Checkpoint before this hardening batch:** `5d03f534b7d53c80734ef1994a4c0ae3d3a64364`.  
+**Status:** Open draft, mergeable, unmerged, not deployed. Final validation on the next combined commit is pending.
+
+### Production isolation added
+
+- Added a shared default-deny communications gate. It requires exact `SAGA_COMMUNICATIONS_UAT_ENABLED=true`, non-empty internal school/user ID allowlists, an eligible TEACHER/STUDENT role and an exact school + user match. Demo accounts are excluded.
+- In Vercel, the gate activates only when `VERCEL_ENV=production`; Preview/Development remain disabled even if variables are accidentally configured.
+- Protected server-rendered communication routes, direct page links, Portal/mobile navigation, class-chat authorization, Portal Chat and School Announcements APIs, Google Chat Space/OAuth routes, and background invitation/provisioning helpers.
+- Normal class creation remains usable when the feature is dormant, but automatic Google Chat Space creation is skipped outside the allowlisted UAT cohort.
+- Automated Google Chat invitations require both the class teacher and student to be allowlisted in the same school. The roster summary and sync query are bounded to the approved student account IDs, so non-UAT classmates are not counted as invitation failures or pending.
+- Added six focused UAT gate regression tests for default-off configuration, exact school/user matching, role/demo exclusion, Vercel environment denial, protected entry points, and external Google Chat side-effect guards.
+
+### CI findings and corrections
+
+- The first hardening run caught a stale public-demo assertion that still expected the old demo-only class-list early return. The assertion was updated to verify the stronger UAT 404 guard.
+- TypeScript then identified nullable-session narrowing in the shared class-chat access helper and a missing UAT-helper import in the Google Chat Space list route. Both were corrected without changing the access policy.
+- The first lint run exposed that the added changed-file lint target had included the legacy `Portal.tsx` shell, mobile navigation and a broad Google Chat API directory, which pulled in unrelated existing lint findings. The target is being narrowed to the exact changed server routes and test files; UI entry-point gating remains covered by regression assertions and application type-checking.
+- All five workflows must be green on the final combined head. Prior green results on `a2732f9` do not validate the later UAT hardening.
+
+### Release and operational boundaries
+
+- Code should be deployed with the UAT gate disabled. Production activation/deactivation requires a new deliberate deployment because Vercel environment-variable edits apply to new deployments only.
+- Before UAT, reconcile existing external Google Chat Space members; hiding SAGA access does not revoke direct access in Google Chat.
+- Before migration, audit and clear legacy student Chat connection rows under separate approval; verify teacher connections with retired message scopes and complete only the separately approved grant-cleanup/reconnect process. Avoid project-wide Google grant revocation that could invalidate Drive access.
+- No Production database read/write, migration, OAuth grant mutation, environment-variable edit, Vercel Preview/Production deployment, release-version/footer bump, external membership cleanup, or Neon branch operation was performed.
+- Do not merge or deploy until exact-head CI is green and developer browser/device, tenant, R2, migration and rollback reviews are complete. Formal authenticated teacher/student acceptance remains one consolidated phase after implementation is complete.
+
+
+---
+
+## 2026-12-19 — PR #334 final exact-head CI and Production preflight checkpoint
+
+**PR:** [#334 — Native Portal Chat, separated announcements and Google Chat management](https://github.com/engrken/mysaga/pull/334)  
+**Branch:** `feat/school-announcements-portal-chat-google-space-20261218`  
+**Base `main`:** `91199f88059d219d6d6f74f1b54f03ab87df73f2`  
+**Final application/test head:** `2181e2ff6113bb433b1a2244b03767c2654df7a1`  
+**Status:** Open draft, mergeable, unmerged and not deployed.
+
+### Final exact-head validation
+
+All five required GitHub Actions passed on the final application/test head:
+
+| Workflow | Run | Result |
+|---|---:|---|
+| Learning Workspace Regression | `50428196670` | PASS |
+| SAGA Class Messenger Validation | `50428196665` | PASS |
+| Google Chat Integration Validation | `50428196683` | PASS |
+| Dependency Security | `50428196705` | PASS |
+| Secret Scan | `50428196662` | PASS |
+
+The Google Chat integration workflow completed Prisma schema validation, isolated PostgreSQL validation of the Class Chats/School Announcements migration and guarded billing migration, OAuth scope-contract tests, Google Drive/Learning upload contract tests, TypeScript, and the complete application build/test suite. The Class Messenger workflow completed class/messenger regression tests (including the communications UAT gate tests), public demo simulation, Google Chat regression, TypeScript and affected-file lint. Each of the five jobs completed successfully with no failed steps.
+
+### Final UAT gate behavior
+
+- Communications remain default-deny unless `SAGA_COMMUNICATIONS_UAT_ENABLED` is the exact string `true`, both internal School/User allowlists are non-empty, the signed-in account is a non-demo TEACHER/STUDENT, and the account's own school ID and user ID are exact matches.
+- Runtime activation additionally requires both Vercel system environment values: `VERCEL=1` and `VERCEL_ENV=production`. Local runtime, Preview, Development and any unconfigured environment stay disabled even when SAGA feature variables are accidentally populated.
+- The UAT gate protects server pages/deep links, desktop/mobile navigation, Portal Chat and School Announcements APIs, class-chat attachment/message access, Google Chat OAuth/Space APIs, class-creation auto-provisioning and background membership callbacks.
+- Google Chat invites and roster counts/queues are limited to approved UAT student IDs; the teacher must also be allowlisted in that school.
+- The deployment runbook requires Vercel's **Automatically expose System Environment Variables** option to be confirmed before activation. Environment variable edits take effect only in a new deployment; both UAT activation and deactivation therefore require a new deliberate Production deployment from an approved exact `main` commit.
+
+### Read-only Production baseline inspection
+
+- Identified the connected Vercel project as `faculty-grade-portal` (repository `engrken/mysaga`).
+- Latest Production deployment is `dpl_51AdFsv53SsYd6oAQ9msUHgdANPy`, state `READY`, sourced from `main` commit `e65b4f28771f41f3fc17e79a4cec3f490e8509a5`.
+- Prior READY Production rollback candidate `dpl_5L5RveYBzfQ4KPrs4G7F6ZU42CTj` is retained at `e98fa294af8a077383feafad1175dccb91eabdb6`.
+- The project has both `my.sagaportal.online` and `sagaportal.online` aliases (along with its Vercel hostnames).
+- Environment-variable metadata was queried read-only with decryption disabled, but the API returned a truncated list. Do not infer whether the three communications UAT variables are present/absent from that truncated response. System-variable exposure was not independently confirmed. No secret value was decrypted or changed.
+- No Vercel deployment was created/promoted/rolled back; no domain, project, system-environment-variable setting, or feature environment variable was changed.
+
+### Remaining release gates
+
+- Rendered developer QA at desktop, tablet and mobile sizes, including keyboard/screen-reader focus, short viewport behavior, actual teacher/student sessions, tenant and cross-class denial, attachments, and announcements.
+- Read-only Production audit of legacy `GoogleChatStudentConnection` rows and teacher OAuth records, followed by separately approved provider grant cleanup/reconnect. The migration is guarded and aborts while legacy student connection rows remain.
+- Reconcile any existing external Google Chat Space membership for proposed UAT classes; the SAGA allowlist does not revoke direct access through Google Chat itself.
+- Confirm a recovery backup and get explicit approval for Production `prisma migrate deploy` against the exact validated `main` commit.
+- Merge and Production deployment require separate approval. Keep the initial application deployment with the communications UAT switch off. Activate/deactivate only using a new manual Production deployment after configuring/clearing the exact allowlists.
+- Formal authenticated teacher/student acceptance remains a single consolidated phase after all planned implementations are complete and before final release.
+
+No Production database access, migration, data cleanup, OAuth grant change, external Google Chat member change, Vercel environment mutation, Preview or Production deployment, release/version/footer bump, Neon branch creation, or query/seed/index operation was performed.
+
+---
+
+## 2026-12-19 — PR #334 all-user Production feedback rollout correction
+
+**PR:** [#334 — Native Portal Chat, separated announcements and Google Chat management](https://github.com/engrken/mysaga/pull/334)  
+**Branch:** `feat/school-announcements-portal-chat-google-space-20261218`  
+**Base `main`:** `91199f88059d219d6d6f74f1b54f03ab87df73f2`  
+**Application/test head:** `2a76a998ebe77d46a3f573c1dd7315c74654f922`  
+**Status:** PR remains open, draft, mergeable, unmerged and undeployed.
+
+### Owner decision and rollout correction
+
+- Supersedes the earlier cohort-gated approach documented above. The owner explicitly requested that all regular authenticated SAGA teachers and students can participate in Production UAT and provide feedback on the first approved deployment.
+- Removed the communications default-deny feature helper, Vercel runtime gate, user-ID and school-ID allowlists, and delayed activation workflow. Deleted the old helper and its UAT-specific test.
+- Exposed Portal Chat, School Announcements and optional Google Chat management to all eligible non-demo teacher/student accounts after the reviewed Production deployment. No `SAGA_COMMUNICATIONS_UAT_*` environment configuration or second activation deployment is required.
+- Retained server authorization: every request uses the authenticated session's school, teachers are restricted to owned classes, students need matching same-school enrollment, school announcements remain tenant-scoped, and private message/attachment operations resolve class access on the server.
+- Demo users remain outside live communication screens and APIs. Since `isDemo` is a signed-session value and not a Prisma User column, background Google Chat helpers exclude the actual reserved `DEMO_SCHOOL_ID` rather than querying a non-existent database field.
+- Expanded optional Google Chat roster sync from an allowlisted cohort to the teacher-owned class roster. Invitations remain limited to active, verified, same-school enrolled students with a linked Google identity and approved Space/membership OAuth scopes. Google Chat remains separate from native SAGA messages.
+
+### Exact application/test-head validation
+
+All five required GitHub Actions passed on application/test head `2a76a998ebe77d46a3f573c1dd7315c74654f922`:
+
+| Workflow | Run | Result |
+|---|---:|---|
+| Learning Workspace Regression | `50431503591` | PASS |
+| SAGA Class Messenger Validation | `50431503634` | PASS |
+| Google Chat Integration Validation | `50431503673` | PASS |
+| Dependency Security | `50431503632` | PASS |
+| Secret Scan | `50431503594` | PASS |
+
+The first all-user CI attempt exposed stale tests expecting the previous UAT 404 and cohort wording, which were updated to verify demo denial and complete class-roster copy. The following TypeScript run exposed attempts to query `isDemo` as a persisted Prisma field and corresponding invalid nested filters; these were replaced with the actual demo-school identity boundary. The passing Learning Workspace and Class Messenger runs include TypeScript, navigation/messenger regressions, and lint; the Google Chat integration run completed schema/migration checks, OAuth/Drive contracts, TypeScript and the complete application build/test suite.
+
+The runbook was corrected to describe the all-user rollout and its security boundaries. It also records an important feedback-channel limitation: the existing reusable `FeedbackDialog` presents action success/error messages and is not a structured user-feedback submission form. The rollout announcement must therefore identify the school/operator support contact for reports; a dedicated in-app feedback intake is not delivered by PR #334.
+
+### Remaining release and operational gates
+
+- Complete rendered developer QA at desktop, tablet and mobile, including keyboard/screen-reader focus, short viewport behavior, real teacher/student accounts, same-school and cross-class denials, private attachment upload/retrieval and announcements.
+- Complete read-only Production audit of legacy `GoogleChatStudentConnection` rows and teacher Google Chat connections with retired message scopes. The migration must not be forced past its legacy-record precondition.
+- Reconcile existing external Google Chat Space membership through the owning teacher; removing a SAGA link does not revoke direct provider membership. Avoid project-wide Google OAuth revocation that may affect SAGA Drive.
+- Confirm a current recovery backup and obtain separate approval for Production `prisma migrate deploy` against the exact reviewed `main` commit.
+- Keep merge, migration and Production deployment separately approved. No Production database operation, migration, seed, environment change, OAuth grant mutation, Google Chat membership mutation, Vercel deployment or Neon branch operation was performed by this change.
+
+---
+
+## 2026-12-19 — PR #334 all-user exact-head validation follow-up
+
+**PR:** [#334 — Native Portal Chat, separated announcements and Google Chat management](https://github.com/engrken/mysaga/pull/334)  
+**Validated application/test head:** `fcdc9258fb1b453d006ca53ae36cba87b04c95e2`  
+**PR status:** Open draft, mergeable, unmerged and undeployed.
+
+All five required workflows passed on the validated application/test head:
+
+| Workflow | Run | Result |
+|---|---:|---|
+| Learning Workspace Regression | `50431982496` | PASS |
+| SAGA Class Messenger Validation | `50431982451` | PASS |
+| Google Chat Integration Validation | `50431982549` | PASS |
+| Dependency Security | `50431982506` | PASS |
+| Secret Scan | `50431982498` | PASS |
+
+The additional `tests/communications-access-runner.mjs` assertion checks that communications UAT variables and the old cohort-specific test runner are absent from package scripts and required CI workflows. This follow-up changes documentation only; it records the successful application/test head above and does not change runtime behavior.
+
+The all-user rollout remains the release target: all regular authenticated teacher/student accounts in their own school can use the communications features on the first approved Production deployment, while demo-school users remain isolated. A dedicated user-feedback submission form is not part of PR #334; the release announcement must provide the designated school/operator support contact. No Production migration, environment mutation, OAuth grant cleanup, external Space membership change, merge or deployment has been performed.

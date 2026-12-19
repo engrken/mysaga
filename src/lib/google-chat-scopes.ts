@@ -1,7 +1,6 @@
 export const GOOGLE_CHAT_SCOPE = {
   spacesReadonly: "https://www.googleapis.com/auth/chat.spaces.readonly",
   memberships: "https://www.googleapis.com/auth/chat.memberships",
-  messagesCreate: "https://www.googleapis.com/auth/chat.messages.create",
   spacesCreate: "https://www.googleapis.com/auth/chat.spaces.create"
 } as const;
 
@@ -13,13 +12,16 @@ export const GOOGLE_CHAT_IDENTITY_SCOPES = [
 export const GOOGLE_CHAT_ADMIN_SCOPES = [
   GOOGLE_CHAT_SCOPE.spacesReadonly,
   GOOGLE_CHAT_SCOPE.memberships,
-  GOOGLE_CHAT_SCOPE.messagesCreate,
   GOOGLE_CHAT_SCOPE.spacesCreate
 ] as const;
 
-export const GOOGLE_CHAT_STUDENT_SCOPES = [
+export const GOOGLE_CHAT_RETIRED_MESSAGE_SCOPES = [
+  "https://www.googleapis.com/auth/chat.messages.create"
+] as const;
+
+export const GOOGLE_CHAT_ALLOWED_SCOPES = [
   ...GOOGLE_CHAT_IDENTITY_SCOPES,
-  GOOGLE_CHAT_SCOPE.messagesCreate
+  ...GOOGLE_CHAT_ADMIN_SCOPES
 ] as const;
 
 export function hasGoogleChatScopes(
@@ -28,4 +30,20 @@ export function hasGoogleChatScopes(
 ) {
   const granted = new Set((grantedScopeValue ?? "").split(/\s+/).filter(Boolean));
   return requiredScopes.every(scope => granted.has(scope));
+}
+
+export function hasOnlyGoogleChatScopes(grantedScopeValue: string | null | undefined) {
+  const granted = (grantedScopeValue ?? "").split(/\s+/).filter(Boolean);
+  const allowed = new Set<string>(GOOGLE_CHAT_ALLOWED_SCOPES);
+  return granted.every(scope => allowed.has(scope));
+}
+
+export function hasApprovedGoogleChatScopes(grantedScopeValue: string | null | undefined) {
+  return hasOnlyGoogleChatScopes(grantedScopeValue) &&
+    hasGoogleChatScopes(grantedScopeValue, GOOGLE_CHAT_ALLOWED_SCOPES);
+}
+
+export function hasRetiredGoogleChatMessageScope(grantedScopeValue: string | null | undefined) {
+  const granted = new Set((grantedScopeValue ?? "").split(/\s+/).filter(Boolean));
+  return GOOGLE_CHAT_RETIRED_MESSAGE_SCOPES.some(scope => granted.has(scope));
 }

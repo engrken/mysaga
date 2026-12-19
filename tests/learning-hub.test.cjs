@@ -50,7 +50,7 @@ test("public Learning Hub has no inactive ad reservations and every guide includ
   assert.ok(privacy.includes("authenticated application"));
   assert.ok(terms.includes("Google AdSense Auto ads code is loaded"));
   assert.ok(terms.includes("Google Ads Settings"));
-  assert.ok(terms.includes("2026-12-17.1"));
+  assert.ok(terms.includes("2026-12-19.2"));
 });
 
 

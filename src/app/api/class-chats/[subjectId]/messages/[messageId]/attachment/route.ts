@@ -24,6 +24,7 @@ export async function GET(request: Request, context: { params: Promise<{ subject
   );
   if (!throttle.allowed) return json("Too many file requests. Please try again shortly.", 429);
 
+  const inlineRequested = new URL(request.url).searchParams.get("inline") === "1";
   const message = await telemetry.measureStage("lookup", () => prisma.classChatMessage.findFirst({
     where: { id: messageId, subjectId, fileKey: { not: null }, fileName: { not: null } },
     select: { fileKey: true, fileName: true, mimeType: true }
@@ -35,11 +36,12 @@ export async function GET(request: Request, context: { params: Promise<{ subject
   }
   try {
     const safeName = sanitizeR2FileName(message.fileName);
+    const inlineSafe = inlineRequested && isAllowedClassChatMimeType(message.mimeType) && /^(image|audio|video)\//.test(message.mimeType || "");
     const command = new GetObjectCommand({
       Bucket: getR2BucketName(),
       Key: message.fileKey,
       ResponseContentType: isAllowedClassChatMimeType(message.mimeType) ? message.mimeType : "application/octet-stream",
-      ResponseContentDisposition: 'attachment; filename="' + safeName + '"',
+      ResponseContentDisposition: (inlineSafe ? "inline" : 'attachment; filename="' + safeName + '"'),
       ResponseCacheControl: "private, no-store"
     });
     const signedUrl = await telemetry.measureStage("provider", () => getSignedUrl(getR2Client(), command, { expiresIn: 180 }));

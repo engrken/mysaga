@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { createSession, getSession, tenantManagerIdentity } from "@/lib/auth";
 import { syncStudentClassMaterialDrivePermissions } from "@/lib/google-drive-permissions";
 import { syncGoogleChatEnrollment } from "@/lib/google-chat";
+import { syncGoogleChatMembershipsForStudent } from "@/lib/google-chat-provisioning";
 import { ClassEnrollmentError, enrollVerifiedStudentInTransaction } from "@/lib/class-enrollment";
 import bcrypt from "bcryptjs";
 
@@ -700,6 +701,14 @@ export async function completeGoogleSignInOAuth(code: string, state: string) {
     });
   }
 
+  if (user.role === "STUDENT") {
+    try {
+      await syncGoogleChatMembershipsForStudent({ studentId: user.id, schoolId: user.schoolId });
+    } catch (cause) {
+      console.warn("Student Google Chat membership synchronization deferred:", cause);
+    }
+  }
+
   const managerVerified = (await tenantManagerIdentity(user)) !== null;
   await createSession({
     id: user.id,
@@ -973,9 +982,15 @@ export async function completeGoogleIdentityLinkOAuth(code: string, state: strin
     throw cause;
   }
 
-  // Intentionally do not call syncStudentClassMaterialDrivePermissionsIfDue here.
-  // Identity linking must not grant access to any class file; the FCU administrator
-  // will separately select the one-file/two-student grant-only pilot.
+  // Identity linking must not trigger Drive ACL grants; the FCU administrator
+  // separately controls the one-file/two-student grant-only pilot. Google Chat
+  // membership invites are separate and are safe to retry for already-enrolled
+  // classes that have a teacher-linked Space.
+  try {
+    await syncGoogleChatMembershipsForStudent({ studentId: student.id, schoolId: student.schoolId });
+  } catch (cause) {
+    console.warn("Student Google Chat membership synchronization deferred after identity linking:", cause);
+  }
 
   return {
     redirectTo: `/${encodeURIComponent(student.school.slug)}/profile?googleIdentityLink=success`

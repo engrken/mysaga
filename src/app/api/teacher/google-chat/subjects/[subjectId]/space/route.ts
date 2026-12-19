@@ -3,7 +3,8 @@ import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { getLiveGoogleChatSpace, googleChatAccessToken, googleChatRequest } from "@/lib/google-chat";
-import { GOOGLE_CHAT_SCOPE, hasGoogleChatScopes } from "@/lib/google-chat-scopes";
+import { GOOGLE_CHAT_SCOPE, hasGoogleChatScopes, hasApprovedGoogleChatScopes } from "@/lib/google-chat-scopes";
+import { syncGoogleChatSubjectRoster } from "@/lib/google-chat-provisioning";
 
 export const runtime = "nodejs";
 type Context = { params: Promise<{ subjectId: string }> };
@@ -11,7 +12,7 @@ const schema = z.object({ displayName: z.string().trim().min(1).max(100).optiona
 
 export async function GET(_request: Request, context: Context) {
   const teacher = await requireRole("TEACHER");
-  if (!teacher) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!teacher || teacher.isDemo) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const { subjectId } = await context.params;
   const subject = await prisma.subject.findFirst({
     where: { id: subjectId, schoolId: teacher.schoolId, teacherId: teacher.id },
@@ -31,7 +32,7 @@ export async function GET(_request: Request, context: Context) {
   if (!connection) {
     return NextResponse.json({ space: linkedSpace, checked: false }, { headers: { "Cache-Control": "private, no-store" } });
   }
-  if (!hasGoogleChatScopes(connection.scopes, [GOOGLE_CHAT_SCOPE.spacesReadonly])) {
+  if (!hasApprovedGoogleChatScopes(connection.scopes) || !hasGoogleChatScopes(connection.scopes, [GOOGLE_CHAT_SCOPE.spacesReadonly])) {
     return NextResponse.json({ error: "Reconnect Google Chat and approve chat.spaces.readonly to verify the linked Space.", reconnectRequired: true }, { status: 409, headers: { "Cache-Control": "private, no-store" } });
   }
 
@@ -80,7 +81,7 @@ export async function GET(_request: Request, context: Context) {
 
 export async function POST(request: Request, context: Context) {
   const teacher = await requireRole("TEACHER");
-  if (!teacher) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!teacher || teacher.isDemo) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const { subjectId } = await context.params;
   const parsed = schema.safeParse(await request.json().catch(() => ({})));
   if (!parsed.success) return NextResponse.json({ error: "Enter a valid Google Chat Space name." }, { status: 400 });
@@ -96,7 +97,7 @@ export async function POST(request: Request, context: Context) {
   const requiredActionScopes = subject.googleChatSpace && parsed.data.spaceName
     ? [GOOGLE_CHAT_SCOPE.spacesReadonly, GOOGLE_CHAT_SCOPE.memberships]
     : [GOOGLE_CHAT_SCOPE.spacesReadonly, GOOGLE_CHAT_SCOPE.memberships, ...(parsed.data.spaceName ? [] : [GOOGLE_CHAT_SCOPE.spacesCreate])];
-  if (!hasGoogleChatScopes(connection.scopes, requiredActionScopes)) {
+  if (!hasApprovedGoogleChatScopes(connection.scopes) || !hasGoogleChatScopes(connection.scopes, requiredActionScopes)) {
     return NextResponse.json({ error: "Reconnect Google Chat and approve the Space and membership permissions required for this action.", reconnectRequired: true }, { status: 409 });
   }
   let actionStage = subject.googleChatSpace ? "verify-existing-space" : "create-space";
@@ -225,7 +226,13 @@ export async function POST(request: Request, context: Context) {
       },
       select: { spaceName: true, displayName: true, spaceUri: true, externalUserAllowed: true, createdAt: true }
     });
-    return NextResponse.json({ space: saved }, { status: 201 });
+    let rosterSync = null;
+    try {
+      rosterSync = await syncGoogleChatSubjectRoster(subjectId, teacher.schoolId);
+    } catch {
+      // Space setup succeeds even if invitations must be retried from the controls.
+    }
+    return NextResponse.json({ space: saved, rosterSync }, { status: 201 });
   } catch (error) {
     const status = error && typeof error === "object" && "status" in error ? Number(error.status) : 0;
     if (status === 403 && actionStage === "create-space") {
