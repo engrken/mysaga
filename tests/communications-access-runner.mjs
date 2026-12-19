@@ -99,3 +99,14 @@ test("the former allowlist helper and UAT-only test are removed from the source 
   assert.equal(existsSync(new URL("../src/lib/communications-uat.ts", import.meta.url)), false);
   assert.equal(existsSync(new URL("./communications-uat-gate-runner.mjs", import.meta.url)), false);
 });
+
+test("communications rollout has no feature switch or cohort allowlist wired into runtime or CI", () => {
+  const packageJson = read("../package.json");
+  const messengerWorkflow = read("../.github/workflows/class-messenger-validation.yml");
+  const googleChatWorkflow = read("../.github/workflows/google-chat-integration.yml");
+  for (const source of [packageJson, messengerWorkflow, googleChatWorkflow]) {
+    assert.doesNotMatch(source, /SAGA_COMMUNICATIONS_UAT_|communications-uat-gate-runner/);
+  }
+  assert.match(packageJson, /test:communications/);
+  assert.match(packageJson, /tests\/communications-access-runner\.mjs/);
+});
