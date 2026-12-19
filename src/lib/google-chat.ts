@@ -277,7 +277,7 @@ export async function getLiveGoogleChatSpace(input: {
 
 export async function syncGoogleChatEnrollment(enrollmentId: string, schoolId: string) {
   const enrollment = await prisma.enrollment.findFirst({
-    where: { id: enrollmentId, subject: { schoolId }, student: { is: { schoolId, role: "STUDENT", emailVerifiedAt: { not: null }, disabledAt: null } } },
+    where: { id: enrollmentId, subject: { schoolId }, student: { is: { schoolId, role: "STUDENT", isDemo: false, emailVerifiedAt: { not: null }, disabledAt: null } } },
     select: {
       id: true, student: { select: { id: true, googleIdentity: { select: { schoolId: true, googleSubject: true, googleEmail: true, emailVerifiedAt: true } } } },
       subject: { select: { id: true, schoolId: true, teacherId: true, googleChatSpace: { select: { spaceName: true } } } }
@@ -287,7 +287,7 @@ export async function syncGoogleChatEnrollment(enrollmentId: string, schoolId: s
   const studentId = enrollment.student?.id;
   if (!studentId) return { synced: false, reason: "student-account-not-linked" };
   const participants = await prisma.user.findMany({
-    where: { id: { in: [studentId, enrollment.subject.teacherId] }, schoolId },
+    where: { id: { in: [studentId, enrollment.subject.teacherId] }, schoolId, isDemo: false, disabledAt: null },
     select: { id: true, schoolId: true, role: true }
   });
   const studentUser = participants.find(item => item.id === studentId);
@@ -388,7 +388,7 @@ export async function removeGoogleChatEnrollment(enrollmentId: string, schoolId:
   });
   if (!sync) return { ok: true };
   const teacher = await prisma.user.findFirst({
-    where: { id: sync.subject.teacherId, schoolId, role: "TEACHER" },
+    where: { id: sync.subject.teacherId, schoolId, role: "TEACHER", isDemo: false, disabledAt: null },
     select: { id: true, schoolId: true, role: true }
   });
   if (!teacher) return { ok: true, skipped: true };
