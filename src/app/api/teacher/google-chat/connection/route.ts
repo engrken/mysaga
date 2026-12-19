@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { hasApprovedGoogleChatScopes, hasRetiredGoogleChatMessageScope } from "@/lib/google-chat-scopes";
+import { hasApprovedGoogleChatScopes, hasOnlyGoogleChatScopes, hasRetiredGoogleChatMessageScope } from "@/lib/google-chat-scopes";
 
 export async function GET() {
   const teacher = await requireRole("TEACHER");
@@ -11,7 +11,7 @@ export async function GET() {
     select: { googleEmail: true, createdAt: true, updatedAt: true, scopes: true }
   });
   const scopesGranted = Boolean(connection && hasApprovedGoogleChatScopes(connection.scopes));
-  const scopeCleanupRequired = Boolean(connection && !hasApprovedGoogleChatScopes(connection.scopes));
+  const scopeCleanupRequired = Boolean(connection && !hasOnlyGoogleChatScopes(connection.scopes));
   const retiredMessageScopePresent = Boolean(connection && hasRetiredGoogleChatMessageScope(connection.scopes));
   return NextResponse.json({
     connected: Boolean(connection),
