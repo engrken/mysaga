@@ -76,19 +76,23 @@ test("Google Chat remains optional and its external operations are limited to th
   hasNoCohortGate(chat);
   hasNoCohortGate(provisioning);
   hasNoCohortGate(createClass);
-  assert.match(chat, /schoolId, role: "STUDENT", isDemo: false, emailVerifiedAt: \{ not: null \}, disabledAt: null/);
+  assert.match(chat, /schoolId === DEMO_SCHOOL_ID/);
+  assert.doesNotMatch(chat, /isDemo: false/);
   assert.match(chat, /studentUser\.role !== "STUDENT"/);
   assert.match(chat, /teacherUser\.role !== "TEACHER"/);
   assert.match(chat, /hasApprovedGoogleChatScopes\(connection\.scopes\)/);
   assert.match(provisioning, /subject: \{ schoolId, teacherId: owner\.teacherId \}/);
   assert.match(provisioning, /studentUserId: \{ not: null \}/);
-  assert.match(provisioning, /role: "STUDENT" as const, isDemo: false/);
+  assert.match(provisioning, /schoolId === DEMO_SCHOOL_ID/);
+  assert.doesNotMatch(provisioning, /isDemo: false/);
   assert.match(provisioning, /googleIdentity: \{ is: \{ schoolId \} \}/);
   assert.match(createClass, /provisionGoogleChatSpaceForSubject\(/);
   assert.match(connect, /requireRole\("TEACHER"\)/);
   assert.match(connect, /teacher\.isDemo/);
   assert.match(space, /schoolId: teacher\.schoolId, teacherId: teacher\.id/);
   assert.match(sync, /schoolId: teacher\.schoolId, teacherId: teacher\.id/);
+  assert.match(sync, /teacher\.isDemo/);
+  assert.doesNotMatch(sync, /isDemo: false/);
 });
 
 test("the former allowlist helper and UAT-only test are removed from the source tree", () => {
