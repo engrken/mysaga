@@ -50,6 +50,10 @@ test("Portal Chat UI uses native class messages, pagination and private R2 attac
   assert.match(portalChat, /async function refreshConversation\(subjectId: string\)/);
   assert.match(portalChat, /await loadMessages\(subjectId\);[\s\S]*?await loadClasses\(\);/);
   assert.match(portalChat, /onClick=\{\(\) => void refreshConversation\(activeClass\.subjectId\)\}/);
+  assert.match(portalChat, /conversationHeadingRef\.current\?\.focus/);
+  assert.match(portalChat, /activeClassButtonRef\.current\.focus/);
+  assert.match(portalChat, /<h3 ref=\{conversationHeadingRef\} tabIndex=\{-1\}>/);
+  assert.match(portalChat, /activeClassButtonRef\.current = event\.currentTarget/);
   assert.doesNotMatch(portalChat, /setInterval/);
   assert.match(portalChat, /class-chat-mobile-back/);
   assert.match(portalChat, /image\/|video\/|audio\//);
@@ -92,6 +96,8 @@ test("Portal Chat and Google Chat are separate navigation destinations", () => {
   assert.match(googleHub, /rel="noopener noreferrer"/);
   assert.match(css, /portal-chat-messenger/);
   assert.match(css, /\.portal-chat-messenger\.mobile-thread-open/);
+  assert.match(css, /min-height:min\(480px,calc\(100dvh - 255px\)\)/);
+  assert.match(css, /min-height:min\(430px,calc\(100dvh - 235px\)\)/);
   assert.match(css, /school-announcement-grid/);
   assert.match(css, /min-width:0/);
 });
