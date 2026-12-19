@@ -111,5 +111,28 @@ test("legal and assistant guidance describe native SAGA Portal Chat and Google C
   assert.doesNotMatch(privacy, /Google Chat messages, attached cards, reactions/);
   assert.match(assistant, /Portal Chat is stored by SAGA/);
   assert.match(assistant, /Messages in the external Google Chat Space are not copied into Portal Chat/);
-  assert.doesNotMatch(scopes, /chat\.messages\.create|GOOGLE_CHAT_STUDENT_SCOPES|messagesCreate/);
+  const liveScopeContract = scopes.split("export const GOOGLE_CHAT_RETIRED_MESSAGE_SCOPES")[0];
+  assert.doesNotMatch(liveScopeContract, /chat\.messages\.create|GOOGLE_CHAT_STUDENT_SCOPES|messagesCreate/);
+});
+
+test("legacy teacher Google Chat message scope is detected and blocked from Space management", () => {
+  const scopeModule = read("src/lib/google-chat-scopes.ts");
+  const connection = read("src/app/api/teacher/google-chat/connection/route.ts");
+  const callback = read("src/lib/google-chat.ts");
+  const classIndex = read("src/app/api/class-chats/route.ts");
+  const spaces = read("src/app/api/teacher/google-chat/spaces/route.ts");
+  const sync = read("src/app/api/teacher/google-chat/subjects/[subjectId]/sync/route.ts");
+  const controls = read("src/components/GoogleChatControls.tsx");
+  assert.match(scopeModule, /GOOGLE_CHAT_RETIRED_MESSAGE_SCOPES/);
+  assert.match(scopeModule, /hasApprovedGoogleChatScopes/);
+  assert.match(connection, /scopeCleanupRequired/);
+  assert.match(connection, /retiredMessageScopePresent/);
+  assert.match(callback, /!hasOnlyGoogleChatScopes\\(tokens\\.scope\\)/);
+  assert.match(callback, /!tokens\\.refresh_token && !hasApprovedGoogleChatScopes\\(existingConnection\\.scopes\\)/);
+  assert.match(classIndex, /hasApprovedGoogleChatScopes/);
+  assert.match(spaces, /hasApprovedGoogleChatScopes/);
+  assert.match(sync, /hasApprovedGoogleChatScopes/);
+  assert.match(controls, /Google Account Security Settings/);
+  assert.match(controls, /reconnect Google Drive afterward/);
+  assert.doesNotMatch(controls, /oauth2\\.googleapis\\.com\\/revoke/);
 });
