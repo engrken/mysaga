@@ -5,10 +5,11 @@ import { StudentAnnouncements } from "./SagaAnnouncements";
 
 type ClassInfo = { id: string; code: string; title: string; classId: string | null; academicYear: string; term: string };
 
-export default function StudentClassWorkspace({ schoolSlug, schoolName, classInfo }: {
+export default function StudentClassWorkspace({ schoolSlug, schoolName, classInfo, portalChatEnabled = false }: {
   schoolSlug: string;
   schoolName: string;
   classInfo: ClassInfo;
+  portalChatEnabled?: boolean;
 }) {
   return <main className="student-class-workspace page-shell min-w-0">
     <header className="student-class-workspace-header surface">
@@ -18,7 +19,7 @@ export default function StudentClassWorkspace({ schoolSlug, schoolName, classInf
         <h1>{classInfo.code} — {classInfo.title}</h1>
         <p className="text-body-secondary">{classInfo.classId ? classInfo.classId + " · " : ""}{classInfo.term} · {classInfo.academicYear}</p>
       </div>
-      <Link className="btn btn-outline-primary" href={`/${encodeURIComponent(schoolSlug)}/chats`}>Open Portal Chat</Link>
+      {portalChatEnabled && <Link className="btn btn-outline-primary" href={`/${encodeURIComponent(schoolSlug)}/chats`}>Open Portal Chat</Link>}
     </header>
     <StudentAnnouncements subjectId={classInfo.id} schoolSlug={schoolSlug}/>
   </main>;

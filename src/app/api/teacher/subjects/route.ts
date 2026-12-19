@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { SAMPLE_GRADE_BANDS } from "@/lib/grades";
 import { SCHOOL_PLAN_LIMITS } from "@/lib/plans";
 import { provisionGoogleChatSpaceForSubject } from "@/lib/google-chat-provisioning";
+import { isCommunicationsUatEnabledForUser } from "@/lib/communications-uat";
 
 const schema = z.object({ classId: z.string().trim().max(40).optional().transform(value => value || null), code: z.string().trim().min(1).max(30), title: z.string().trim().min(2).max(160), term: z.string().trim().min(1).max(40), academicYear: z.string().trim().min(4).max(20), schedule: z.string().trim().max(4000).optional(), courseYear: z.string().trim().max(80).optional(), courseProgram: z.string().trim().max(120).optional(), yearLevel: z.string().trim().max(40).optional(), section: z.string().trim().max(40).optional() });
 export async function GET(request: Request) {
@@ -28,14 +29,16 @@ export async function POST(request: Request) {
   if (classCount >= classLimit) return NextResponse.json({ error: `Your school plan allows ${classLimit} classes. Upgrade the school plan to add another class.` }, { status: 402 });
   const subject = await prisma.subject.create({ data: { ...parsed.data, term: parsed.data.term === "Trimester" ? "3rd Semester" : parsed.data.term, schoolId: teacher.schoolId, teacherId: teacher.id, gradeBands: { create: SAMPLE_GRADE_BANDS.map((band, sortOrder) => ({ ...band, sortOrder })) } } });
   await prisma.auditEvent.create({ data: { actorId: teacher.id, action: "created", entity: "subject", entityId: subject.id } });
-  let googleChatProvisioning: unknown = null;
-  try {
-    googleChatProvisioning = await provisionGoogleChatSpaceForSubject({
-      schoolId: teacher.schoolId, teacherId: teacher.id, subjectId: subject.id
-    });
-  } catch {
-    // Google Chat is optional. A provider outage never rolls back SAGA class creation.
-    googleChatProvisioning = { provisioned: false, reason: "provider-unavailable" };
+  let googleChatProvisioning: unknown = { provisioned: false, reason: "not-enabled-for-uat" };
+  if (isCommunicationsUatEnabledForUser(teacher)) {
+    try {
+      googleChatProvisioning = await provisionGoogleChatSpaceForSubject({
+        schoolId: teacher.schoolId, teacherId: teacher.id, subjectId: subject.id
+      });
+    } catch {
+      // Google Chat is optional. A provider outage never rolls back SAGA class creation.
+      googleChatProvisioning = { provisioned: false, reason: "provider-unavailable" };
+    }
   }
   return NextResponse.json({ subject, googleChatProvisioning }, { status: 201 });
 }

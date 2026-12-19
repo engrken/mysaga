@@ -13,7 +13,7 @@
     "type-check": "tsc --noEmit",
     "test:learning-hub": "node --test tests/learning-hub.test.cjs",
     "test:grades": "node --test tests/grades.test.cjs tests/assessment-setup.test.cjs",
-    "test:classes": "node --test tests/class-navigation.test.cjs tests/class-chat-period.test.mjs tests/student-name-sort.test.cjs && node --test && node --experimental-strip-types --test tests/class-chat-files.test.mjs",
+    "test:classes": "node --test tests/class-navigation.test.cjs tests/class-chat-period.test.mjs tests/student-name-sort.test.cjs && node --test && node --experimental-strip-types --test tests/class-chat-files.test.mjs && npm run test:communications-uat",
     "postinstall": "prisma generate",
     "start": "next start",
     "db:push": "prisma db push",
@@ -50,7 +50,8 @@
     "audit:google-drive:readonly": "node --experimental-strip-types scripts/audit-google-drive-permissions.mjs",
     "audit:google-drive:legacy-readonly": "node --experimental-strip-types scripts/audit-google-drive-access.mjs",
     "test:tenant-migration": "node scripts/validate-tenant-billing-migration.mjs",
-    "test:school-announcements-migration": "node scripts/validate-school-announcements-migration.mjs"
+    "test:school-announcements-migration": "node scripts/validate-school-announcements-migration.mjs",
+    "test:communications-uat": "node --experimental-strip-types --test tests/communications-uat-gate-runner.mjs"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.1",

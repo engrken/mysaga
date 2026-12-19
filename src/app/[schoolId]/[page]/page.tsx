@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import Portal from "@/components/Portal";
 import GoogleSignInBanner from "@/components/GoogleSignInBanner";
 import { classWorkspaceHref, parseClassWorkspaceQuery } from "@/lib/class-navigation";
+import { isCommunicationsUatEnabledForUser } from "@/lib/communications-uat";
 
 type PageName = "overview" | "classes" | "profile" | "simulator" | "chats" | "google-chat" | "school-announcements" | "announcements" | "submissions" | "my-submissions";
 type RouteProps = { params: Promise<{ schoolId: string; page: string }>; searchParams: Promise<{
@@ -22,6 +23,10 @@ export default async function SchoolPage({ params, searchParams }: RouteProps) {
   if (user.schoolId !== school.id) redirect(`/${encodeURIComponent(user.school.slug)}/overview`);
   if (schoolId !== user.school.slug) redirect(`/${encodeURIComponent(user.school.slug)}/overview`);
   if (page !== "overview" && page !== "classes" && page !== "profile" && page !== "simulator" && page !== "chats" && page !== "google-chat" && page !== "school-announcements" && page !== "announcements" && page !== "submissions" && page !== "my-submissions") notFound();
+  const communicationsUatEnabled = isCommunicationsUatEnabledForUser(user);
+  if ((page === "chats" || page === "google-chat" || page === "school-announcements") && !communicationsUatEnabled) {
+    redirect(`/${encodeURIComponent(user.school.slug)}/overview`);
+  }
   if ((page === "classes" || page === "submissions") && user.role !== "TEACHER") redirect(`/${encodeURIComponent(user.school.slug)}/overview`);
   if (page === "my-submissions" && user.role !== "STUDENT") redirect(`/${encodeURIComponent(user.school.slug)}/overview`);
   if (page === "simulator" && user.role !== "STUDENT") redirect(`/${encodeURIComponent(user.school.slug)}/overview`);
@@ -48,7 +53,7 @@ export default async function SchoolPage({ params, searchParams }: RouteProps) {
   return (
     <>
       <GoogleSignInBanner />
-      <Portal user={portalUser} initialPage={page as PageName}
+      <Portal user={portalUser} communicationsUatEnabled={communicationsUatEnabled} initialPage={page as PageName}
         initialClassId={classWorkspace?.classId || ""} initialClassSection={classWorkspace?.section || "setup"}
         initialClassStudent={classWorkspace?.student || ""} initialAttendanceToday={classWorkspace?.attendanceToday || false}
         initialActivityId={classWorkspace?.activityId || ""} initialSubmissionId={classWorkspace?.submissionId || ""}

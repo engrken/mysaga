@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { Prisma } from "@/generated/prisma/client";
 import { getLiveGoogleChatSpace, googleChatAccessToken, syncGoogleChatEnrollment } from "@/lib/google-chat";
 import { GOOGLE_CHAT_SCOPE, hasGoogleChatScopes, hasApprovedGoogleChatScopes } from "@/lib/google-chat-scopes";
+import { isCommunicationsUatEnabledForUser } from "@/lib/communications-uat";
 
 export const runtime = "nodejs";
 type Context = { params: Promise<{ subjectId: string }> };
@@ -11,6 +12,7 @@ type Context = { params: Promise<{ subjectId: string }> };
 export async function POST(_request: Request, context: Context) {
   const teacher = await requireRole("TEACHER");
   if (!teacher) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!isCommunicationsUatEnabledForUser(teacher)) return NextResponse.json({ error: "Not found." }, { status: 404 });
   const { subjectId } = await context.params;
   const subject = await prisma.subject.findFirst({
     where: { id: subjectId, schoolId: teacher.schoolId, teacherId: teacher.id, googleChatSpace: { isNot: null } },

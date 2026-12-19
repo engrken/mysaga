@@ -1,6 +1,16 @@
 import { prisma } from "@/lib/prisma";
 import { googleChatAccessToken, googleChatRequest, syncGoogleChatEnrollment } from "@/lib/google-chat";
 import { GOOGLE_CHAT_ADMIN_SCOPES, hasGoogleChatScopes, hasApprovedGoogleChatScopes } from "@/lib/google-chat-scopes";
+import { isCommunicationsUatEnabledForUser, isCommunicationsUatFeatureEnabled } from "@/lib/communications-uat";
+
+async function isUatTeacher(schoolId: string, teacherId: string) {
+  if (!isCommunicationsUatFeatureEnabled()) return false;
+  const teacher = await prisma.user.findFirst({
+    where: { id: teacherId, schoolId, role: "TEACHER" },
+    select: { id: true, schoolId: true, role: true }
+  });
+  return isCommunicationsUatEnabledForUser(teacher);
+}
 
 type RosterSyncSummary = {
   totalRoster: number;
@@ -13,6 +23,16 @@ type RosterSyncSummary = {
 };
 
 export async function syncGoogleChatSubjectRoster(subjectId: string, schoolId: string): Promise<RosterSyncSummary> {
+  const empty: RosterSyncSummary = {
+    totalRoster: 0, processed: 0, synced: 0, failed: 0, remaining: 0,
+    missingVerifiedAccounts: 0, missingGoogleAccounts: 0
+  };
+  if (!isCommunicationsUatFeatureEnabled()) return empty;
+  const owner = await prisma.subject.findFirst({
+    where: { id: subjectId, schoolId },
+    select: { teacherId: true }
+  });
+  if (!owner || !(await isUatTeacher(schoolId, owner.teacherId))) return empty;
   const where = { subjectId, subject: { schoolId } };
   const [totalRoster, eligibleRoster, linkedGoogleRoster, pending] = await Promise.all([
     prisma.enrollment.count({ where }),
@@ -85,6 +105,9 @@ export async function provisionGoogleChatSpaceForSubject(input: {
   teacherId: string;
   subjectId: string;
 }) {
+  if (!(await isUatTeacher(input.schoolId, input.teacherId))) {
+    return { provisioned: false as const, reason: "not-in-uat-cohort" };
+  }
   const subject = await prisma.subject.findFirst({
     where: { id: input.subjectId, schoolId: input.schoolId, teacherId: input.teacherId },
     select: { id: true, code: true, title: true, googleChatSpace: { select: { spaceName: true, displayName: true, spaceUri: true } } }
@@ -156,6 +179,9 @@ export async function provisionGoogleChatSpaceForSubject(input: {
  * enrollments that already have a linked teacher-owned Space.
  */
 export async function syncGoogleChatMembershipsForStudent(input: { studentId: string; schoolId: string }) {
+  if (!isCommunicationsUatEnabledForUser({ id: input.studentId, schoolId: input.schoolId, role: "STUDENT" })) {
+    return { processed: 0, synced: 0, failed: 0, remaining: 0 };
+  }
   const enrollments = await prisma.enrollment.findMany({
     where: {
       studentUserId: input.studentId,

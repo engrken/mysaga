@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import Portal from "@/components/Portal";
 import StudentClassWorkspace from "@/components/StudentClassWorkspace";
 import { classRouteKey, classWorkspaceHref, parseClassWorkspaceQuery, resolveClassRoute } from "@/lib/class-navigation";
+import { isCommunicationsUatEnabledForUser } from "@/lib/communications-uat";
 
 type RouteProps = {
   params: Promise<{ schoolId: string; classSlug: string }>;
@@ -23,6 +24,7 @@ export default async function ClassWorkspacePage({ params, searchParams }: Route
   const user = await getSession();
   if (!user) redirect(`/login?schoolId=${encodeURIComponent(school.id)}`);
   if (user.schoolId !== school.id) redirect(`/${encodeURIComponent(user.school.slug)}/overview`);
+  const communicationsUatEnabled = isCommunicationsUatEnabledForUser(user);
 
   if (user.role === "STUDENT") {
     const identity = [
@@ -47,6 +49,7 @@ export default async function ClassWorkspacePage({ params, searchParams }: Route
       schoolSlug={user.school.slug}
       schoolName={school.name}
       classInfo={selectedClass}
+      portalChatEnabled={communicationsUatEnabled}
     />;
   }
 
@@ -72,6 +75,7 @@ export default async function ClassWorkspacePage({ params, searchParams }: Route
   void _studentNumber;
   return <Portal
     user={portalUser}
+    communicationsUatEnabled={communicationsUatEnabled}
     initialPage="classes"
     initialClassId={selected.id}
     initialClassSection={options.section}

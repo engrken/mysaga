@@ -1,5 +1,6 @@
 import { getSession } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { isCommunicationsUatEnabledForUser } from "@/lib/communications-uat";
 
 /**
  * Resolve a class-chat subject only when the current, non-demo account may
@@ -8,7 +9,7 @@ import { prisma } from "@/lib/prisma";
  */
 export async function findClassChatAccess(subjectId: string) {
   const user = await getSession();
-  if (!user || user.isDemo || (user.role !== "TEACHER" && user.role !== "STUDENT")) return null;
+  if (!isCommunicationsUatEnabledForUser(user)) return null;
 
   const subject = user.role === "TEACHER"
     ? await prisma.subject.findFirst({

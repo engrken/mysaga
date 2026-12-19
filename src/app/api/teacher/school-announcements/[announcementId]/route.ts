@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { isCommunicationsUatEnabledForUser } from "@/lib/communications-uat";
 
 type Context = { params: Promise<{ announcementId: string }> };
 const headers = { "Cache-Control": "private, no-store" };
@@ -22,7 +23,7 @@ function canManage(user: { id: string; isSchoolAdmin: boolean; isTenantManager: 
 export async function PATCH(request: Request, context: Context) {
   const teacher = await requireRole("TEACHER");
   if (!teacher) return NextResponse.json({ error: "Unauthorized." }, { status: 401, headers });
-  if (teacher.isDemo) return NextResponse.json({ error: "The public demo is read-only." }, { status: 403, headers });
+  if (!isCommunicationsUatEnabledForUser(teacher)) return NextResponse.json({ error: "Not found." }, { status: 404, headers });
   const { announcementId } = await context.params;
   const parsed = schema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "Check the announcement title, message, status, and dates." }, { status: 400, headers });
@@ -48,7 +49,7 @@ export async function PATCH(request: Request, context: Context) {
 export async function DELETE(_request: Request, context: Context) {
   const teacher = await requireRole("TEACHER");
   if (!teacher) return NextResponse.json({ error: "Unauthorized." }, { status: 401, headers });
-  if (teacher.isDemo) return NextResponse.json({ error: "The public demo is read-only." }, { status: 403, headers });
+  if (!isCommunicationsUatEnabledForUser(teacher)) return NextResponse.json({ error: "Not found." }, { status: 404, headers });
   const { announcementId } = await context.params;
   const existing = await prisma.schoolAnnouncement.findFirst({
     where: { id: announcementId, schoolId: teacher.schoolId },

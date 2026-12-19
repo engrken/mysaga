@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getSession, requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { isCommunicationsUatEnabledForUser } from "@/lib/communications-uat";
 
 export const dynamic = "force-dynamic";
 const headers = { "Cache-Control": "private, no-store" };
@@ -27,7 +28,7 @@ export async function GET() {
   if (!user || (user.role !== "TEACHER" && user.role !== "STUDENT")) {
     return NextResponse.json({ error: "Unauthorized." }, { status: 401, headers });
   }
-  if (user.isDemo) return NextResponse.json({ announcements: [] }, { headers });
+  if (!isCommunicationsUatEnabledForUser(user)) return NextResponse.json({ error: "Not found." }, { status: 404, headers });
   const now = new Date();
   const published = {
     status: "PUBLISHED" as const,
@@ -54,7 +55,7 @@ export async function GET() {
 export async function POST(request: Request) {
   const teacher = await requireRole("TEACHER");
   if (!teacher) return NextResponse.json({ error: "Unauthorized." }, { status: 401, headers });
-  if (teacher.isDemo) return NextResponse.json({ error: "The public demo is read-only." }, { status: 403, headers });
+  if (!isCommunicationsUatEnabledForUser(teacher)) return NextResponse.json({ error: "Not found." }, { status: 404, headers });
   const parsed = schema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "Enter an announcement title and message, then review its publication and expiration dates." }, { status: 400, headers });
   const dates = resolveDates(parsed.data);

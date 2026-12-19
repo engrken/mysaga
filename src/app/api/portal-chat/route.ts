@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
 import { academicPeriodPrismaFilter } from "@/lib/academic-period";
 import { prisma } from "@/lib/prisma";
+import { isCommunicationsUatEnabledForUser } from "@/lib/communications-uat";
 
 export const dynamic = "force-dynamic";
 const headers = { "Cache-Control": "private, no-store" };
@@ -56,7 +57,7 @@ export async function GET(request: Request) {
   if (!user || (user.role !== "TEACHER" && user.role !== "STUDENT")) {
     return NextResponse.json({ error: "Unauthorized." }, { status: 401, headers });
   }
-  if (user.isDemo) return NextResponse.json({ role: user.role, classes: [] }, { headers });
+  if (!isCommunicationsUatEnabledForUser(user)) return NextResponse.json({ error: "Not found." }, { status: 404, headers });
   const params = new URL(request.url).searchParams;
   const academicYear = params.get("academicYear")?.trim() ?? "";
   const term = params.get("term")?.trim() ?? "";
