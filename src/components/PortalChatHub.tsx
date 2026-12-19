@@ -115,6 +115,11 @@ export default function PortalChatHub({ role, academicYear, term, periodReady, i
       if (!response.ok) throw new Error(data.error || "Could not load the conversation.");
       setMessages(Array.isArray(data.messages) ? data.messages : []);
       setCurrentUserId(data.currentUser?.id ?? "");
+      // The successful latest-page request has advanced this user's read receipt.
+      // Mirror that state locally so the sidebar does not keep showing a stale badge.
+      setClasses(current => current.map(item =>
+        item.subjectId === subjectId ? { ...item, hasUnread: false } : item
+      ));
       setHasMore(Boolean(data.hasMore));
       setNextCursor(data.nextCursor ?? null);
       requestAnimationFrame(() => {
@@ -172,6 +177,17 @@ export default function PortalChatHub({ role, academicYear, term, periodReady, i
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Could not load older messages.");
     } finally { setLoadingOlder(false); }
+  }
+
+  async function refreshConversation(subjectId: string) {
+    // Refresh the thread first so the API commits its read receipt before the
+    // class index is reloaded and recalculates unread indicators.
+    await loadMessages(subjectId);
+    try {
+      await loadClasses();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Could not refresh your conversations.");
+    }
   }
 
   async function uploadAttachment(file: File, subjectId: string): Promise<AttachmentMeta> {
@@ -250,7 +266,7 @@ export default function PortalChatHub({ role, academicYear, term, periodReady, i
         <header className="class-chat-conversation-header">
           <button type="button" className="class-chat-mobile-back" onClick={() => setMobileThreadOpen(false)} aria-label="Back to conversations">‹</button>
           <div className="class-chat-conversation-title"><span className="class-chat-subject-code">{activeClass.classId ? activeClass.classId + " · " : ""}{activeClass.code}</span><h3>{activeClass.title}</h3><span className="class-chat-roster">{role === "STUDENT" ? "Instructor: " + activeClass.teacherName : activeClass.rosterCount + " enrolled students"}</span></div>
-          <div className="class-chat-header-actions"><button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => void loadMessages(activeClass.subjectId)} disabled={loadingMessages}>Refresh</button></div>
+          <div className="class-chat-header-actions"><button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => void refreshConversation(activeClass.subjectId)} disabled={loadingMessages}>Refresh</button></div>
         </header>
         <div className="class-chat-thread" ref={threadRef} aria-live="polite">
           {hasMore && <div className="text-center mb-3"><button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => void loadOlder()} disabled={loadingOlder}>{loadingOlder ? "Loading older…" : "Load older messages"}</button></div>}
