@@ -6361,12 +6361,13 @@ body:has(.portal-layout[data-bs-theme="dark"]) .saga-feedback-secondary:hover{ba
   .portal-sidebar-item[aria-current="page"]{text-decoration:none}
   .portal-sidebar-chevron{
     flex:none;
-    margin-left:auto;
+    margin-left:4px;
     color:#8291a7;
     font-size:1rem;
     line-height:1;
     transition:transform .15s ease;
   }
+  .portal-sidebar-class-toggle .portal-sidebar-item-label{flex:0 1 auto;}
   .portal-sidebar-classes.is-open .portal-sidebar-chevron{transform:rotate(180deg)}
   .portal-sidebar-badge{
     display:inline-flex;
@@ -6390,8 +6391,10 @@ body:has(.portal-layout[data-bs-theme="dark"]) .saga-feedback-secondary:hover{ba
     font-size:.83rem;
   }
   .portal-sidebar-sub-action{
+    position:relative;
     display:flex;
     align-items:center;
+    gap:9px;
     width:calc(100% - 41px);
     min-height:30px;
     margin-left:41px;
@@ -6405,6 +6408,8 @@ body:has(.portal-layout[data-bs-theme="dark"]) .saga-feedback-secondary:hover{ba
     text-align:left;
     cursor:pointer;
   }
+  .portal-sidebar-sub-action>svg{display:block;flex:none;width:16px;height:16px;}
+  .portal-sidebar-sub-action-label{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
   .portal-sidebar-sub-action:hover,.portal-sidebar-sub-action.is-active{background:#edf3ff;color:#174ea6}
   .portal-sidebar-classes{position:relative;min-width:0}
   .portal-sidebar-classes-panel{
