@@ -31,6 +31,7 @@ function summarizeMemberships(statuses: Array<{ status: string }>) {
 export async function GET(request: Request) {
   const user = await getSession();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401, headers: cacheHeaders });
+  if (user.isDemo) return NextResponse.json({ role: user.role, classes: [] }, { headers: cacheHeaders });
 
   const searchParams = new URL(request.url).searchParams;
   const academicYear = searchParams.get("academicYear")?.trim() ?? "";
