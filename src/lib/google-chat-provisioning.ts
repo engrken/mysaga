@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { googleChatAccessToken, googleChatRequest, syncGoogleChatEnrollment } from "@/lib/google-chat";
 import { GOOGLE_CHAT_ADMIN_SCOPES, hasGoogleChatScopes, hasApprovedGoogleChatScopes } from "@/lib/google-chat-scopes";
+import { DEMO_SCHOOL_ID } from "@/lib/demo-access";
 
 type RosterSyncSummary = {
   totalRoster: number;
@@ -21,9 +22,9 @@ export async function syncGoogleChatSubjectRoster(subjectId: string, schoolId: s
     where: { id: subjectId, schoolId },
     select: { teacherId: true }
   });
-  if (!owner) return empty;
+  if (!owner || schoolId === DEMO_SCHOOL_ID) return empty;
   const teacher = await prisma.user.findFirst({
-    where: { id: owner.teacherId, schoolId, role: "TEACHER", isDemo: false, disabledAt: null },
+    where: { id: owner.teacherId, schoolId, role: "TEACHER", disabledAt: null },
     select: { id: true }
   });
   if (!teacher) return empty;
@@ -31,26 +32,26 @@ export async function syncGoogleChatSubjectRoster(subjectId: string, schoolId: s
     subjectId,
     subject: { schoolId, teacherId: owner.teacherId },
     studentUserId: { not: null },
-    student: { is: { schoolId, role: "STUDENT" as const, isDemo: false } }
+    student: { is: { schoolId, role: "STUDENT" as const } }
   };
   const [totalRoster, eligibleRoster, linkedGoogleRoster, pending] = await Promise.all([
     prisma.enrollment.count({ where: { subjectId, subject: { schoolId, teacherId: owner.teacherId } } }),
     prisma.enrollment.count({
       where: {
         ...where,
-        student: { is: { schoolId, role: "STUDENT", isDemo: false, emailVerifiedAt: { not: null }, disabledAt: null } }
+        student: { is: { schoolId, role: "STUDENT", emailVerifiedAt: { not: null }, disabledAt: null } }
       }
     }),
     prisma.enrollment.count({
       where: {
         ...where,
-        student: { is: { schoolId, role: "STUDENT", isDemo: false, emailVerifiedAt: { not: null }, disabledAt: null, googleIdentity: { is: { schoolId } } } }
+        student: { is: { schoolId, role: "STUDENT", emailVerifiedAt: { not: null }, disabledAt: null, googleIdentity: { is: { schoolId } } } }
       }
     }),
     prisma.enrollment.findMany({
       where: {
         ...where,
-        student: { is: { schoolId, role: "STUDENT", isDemo: false, emailVerifiedAt: { not: null }, disabledAt: null, googleIdentity: { is: { schoolId } } } },
+        student: { is: { schoolId, role: "STUDENT", emailVerifiedAt: { not: null }, disabledAt: null, googleIdentity: { is: { schoolId } } } },
         OR: [
           { googleChatMembership: { is: null } },
           { googleChatMembership: { is: { status: { in: ["PENDING", "FAILED"] } } } }
@@ -73,7 +74,7 @@ export async function syncGoogleChatSubjectRoster(subjectId: string, schoolId: s
   const remaining = await prisma.enrollment.count({
     where: {
       ...where,
-      student: { is: { schoolId, role: "STUDENT", isDemo: false, emailVerifiedAt: { not: null }, disabledAt: null, googleIdentity: { is: { schoolId } } } },
+      student: { is: { schoolId, role: "STUDENT", emailVerifiedAt: { not: null }, disabledAt: null, googleIdentity: { is: { schoolId } } } },
       OR: [
         { googleChatMembership: { is: null } },
         { googleChatMembership: { is: { status: { in: ["PENDING", "FAILED"] } } } }
@@ -100,13 +101,14 @@ export async function provisionGoogleChatSpaceForSubject(input: {
   teacherId: string;
   subjectId: string;
 }) {
+  if (input.schoolId === DEMO_SCHOOL_ID) return { provisioned: false as const, reason: "demo-school" };
   const subject = await prisma.subject.findFirst({
     where: { id: input.subjectId, schoolId: input.schoolId, teacherId: input.teacherId },
     select: { id: true, code: true, title: true, googleChatSpace: { select: { spaceName: true, displayName: true, spaceUri: true } } }
   });
   if (!subject) return { provisioned: false as const, reason: "class-not-found" };
   const teacher = await prisma.user.findFirst({
-    where: { id: input.teacherId, schoolId: input.schoolId, role: "TEACHER", isDemo: false, disabledAt: null },
+    where: { id: input.teacherId, schoolId: input.schoolId, role: "TEACHER", disabledAt: null },
     select: { id: true }
   });
   if (!teacher) return { provisioned: false as const, reason: "teacher-unavailable" };
@@ -176,10 +178,11 @@ export async function provisionGoogleChatSpaceForSubject(input: {
  * enrollments that already have a linked teacher-owned Space.
  */
 export async function syncGoogleChatMembershipsForStudent(input: { studentId: string; schoolId: string }) {
+  if (input.schoolId === DEMO_SCHOOL_ID) return { processed: 0, synced: 0, failed: 0, remaining: 0 };
   const enrollments = await prisma.enrollment.findMany({
     where: {
       studentUserId: input.studentId,
-      student: { is: { schoolId: input.schoolId, role: "STUDENT", isDemo: false, emailVerifiedAt: { not: null }, disabledAt: null } },
+      student: { is: { schoolId: input.schoolId, role: "STUDENT", emailVerifiedAt: { not: null }, disabledAt: null } },
       subject: { schoolId: input.schoolId, googleChatSpace: { isNot: null } },
       OR: [
         { googleChatMembership: { is: null } },
