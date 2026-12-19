@@ -57,11 +57,12 @@ export async function POST(request: Request, context: { params: Promise<{ subjec
           Bucket: getR2BucketName(),
           Key: fileKey,
           ContentType: prepared.data.mimeType,
+          ContentLength: prepared.data.fileSize,
           ContentDisposition: contentDisposition
         });
         const uploadUrl = await getSignedUrl(getR2Client(), command, {
-          expiresIn: 15 * 60,
-          signableHeaders: new Set(["content-type", "content-disposition"])
+          expiresIn: 5 * 60,
+          signableHeaders: new Set(["content-type", "content-disposition", "content-length"])
         });
         return { fileKey, uploadUrl, safeName, contentDisposition };
       });
