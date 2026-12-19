@@ -21,6 +21,9 @@ export default async function SchoolPage({ params, searchParams }: RouteProps) {
   if (!user) redirect(`/login?schoolId=${encodeURIComponent(school.id)}`);
   if (user.schoolId !== school.id) redirect(`/${encodeURIComponent(user.school.slug)}/overview`);
   if (schoolId !== user.school.slug) redirect(`/${encodeURIComponent(user.school.slug)}/overview`);
+  if (user.isDemo && (page === "chats" || page === "google-chat" || page === "school-announcements")) {
+    redirect(`/${encodeURIComponent(user.school.slug)}/overview`);
+  }
   if (page !== "overview" && page !== "classes" && page !== "profile" && page !== "simulator" && page !== "chats" && page !== "google-chat" && page !== "school-announcements" && page !== "announcements" && page !== "submissions" && page !== "my-submissions") notFound();
   if ((page === "classes" || page === "submissions") && user.role !== "TEACHER") redirect(`/${encodeURIComponent(user.school.slug)}/overview`);
   if (page === "my-submissions" && user.role !== "STUDENT") redirect(`/${encodeURIComponent(user.school.slug)}/overview`);
