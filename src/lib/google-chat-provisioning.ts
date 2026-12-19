@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { googleChatAccessToken, googleChatRequest, syncGoogleChatEnrollment } from "@/lib/google-chat";
-import { hasApprovedGoogleChatScopes } from "@/lib/google-chat-scopes";
+import { GOOGLE_CHAT_ADMIN_SCOPES, hasGoogleChatScopes, hasApprovedGoogleChatScopes } from "@/lib/google-chat-scopes";
 
 type RosterSyncSummary = {
   totalRoster: number;
@@ -95,7 +95,7 @@ export async function provisionGoogleChatSpaceForSubject(input: {
     where: { schoolId_teacherId: { schoolId: input.schoolId, teacherId: input.teacherId } }
   });
   if (!connection) return { provisioned: false as const, reason: "teacher-not-connected" };
-  if (!hasApprovedGoogleChatScopes(connection.scopes)) {
+  if (!hasApprovedGoogleChatScopes(connection.scopes) || !hasGoogleChatScopes(connection.scopes, GOOGLE_CHAT_ADMIN_SCOPES)) {
     return { provisioned: false as const, reason: "reconnect-required" };
   }
 
