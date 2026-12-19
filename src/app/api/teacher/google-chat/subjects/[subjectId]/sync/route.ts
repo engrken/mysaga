@@ -53,7 +53,7 @@ export async function POST(_request: Request, context: Context) {
   const pendingWhere: Prisma.EnrollmentWhereInput = {
     subjectId,
     studentUserId: { not: null },
-    student: { is: { schoolId: teacher.schoolId, role: "STUDENT", emailVerifiedAt: { not: null }, disabledAt: null, googleIdentity: { is: { schoolId: teacher.schoolId } } } },
+    student: { is: { schoolId: teacher.schoolId, role: "STUDENT", isDemo: false, emailVerifiedAt: { not: null }, disabledAt: null, googleIdentity: { is: { schoolId: teacher.schoolId } } } },
     OR: [
       { googleChatMembership: { is: null } },
       { googleChatMembership: { is: { status: { in: ["PENDING", "FAILED"] } } } }
@@ -96,7 +96,7 @@ export async function POST(_request: Request, context: Context) {
         subjectId,
         subject: { schoolId: teacher.schoolId },
         studentUserId: { not: null },
-        student: { is: { schoolId: teacher.schoolId, role: "STUDENT", emailVerifiedAt: { not: null }, disabledAt: null } }
+        student: { is: { schoolId: teacher.schoolId, role: "STUDENT", isDemo: false, emailVerifiedAt: { not: null }, disabledAt: null } }
       }
     }),
     prisma.enrollment.count({
@@ -107,7 +107,7 @@ export async function POST(_request: Request, context: Context) {
         student: {
           is: {
             schoolId: teacher.schoolId,
-            role: "STUDENT",
+            role: "STUDENT", isDemo: false,
             emailVerifiedAt: { not: null },
             disabledAt: null,
             googleIdentity: { is: { schoolId: teacher.schoolId } }
