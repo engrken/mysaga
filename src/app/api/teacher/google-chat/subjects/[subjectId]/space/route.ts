@@ -12,7 +12,7 @@ const schema = z.object({ displayName: z.string().trim().min(1).max(100).optiona
 
 export async function GET(_request: Request, context: Context) {
   const teacher = await requireRole("TEACHER");
-  if (!teacher) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!teacher || teacher.isDemo) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const { subjectId } = await context.params;
   const subject = await prisma.subject.findFirst({
     where: { id: subjectId, schoolId: teacher.schoolId, teacherId: teacher.id },
@@ -81,7 +81,7 @@ export async function GET(_request: Request, context: Context) {
 
 export async function POST(request: Request, context: Context) {
   const teacher = await requireRole("TEACHER");
-  if (!teacher) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!teacher || teacher.isDemo) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const { subjectId } = await context.params;
   const parsed = schema.safeParse(await request.json().catch(() => ({})));
   if (!parsed.success) return NextResponse.json({ error: "Enter a valid Google Chat Space name." }, { status: 400 });
