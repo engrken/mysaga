@@ -80,14 +80,10 @@ export default function PortalChatHub({ role, academicYear, term, periodReady, i
     [item.classId, item.code, item.title, item.teacherName].filter(Boolean).join(" ").toLowerCase().includes(search.trim().toLowerCase())
   ), [classes, search]);
 
-  // The mobile split-pane hides the previous panel with display:none. Move
-  // keyboard/screen-reader focus into the conversation, then return it to the
-  // selected class when the user goes back to the list.
+  // Move keyboard/screen-reader focus into the selected conversation, then
+  // return it to the selected class when the user goes back to the list. This
+  // also handles a desktop-to-mobile resize while a conversation is active.
   useEffect(() => {
-    if (window.innerWidth > 760) {
-      wasMobileThreadOpenRef.current = mobileThreadOpen;
-      return;
-    }
     if (mobileThreadOpen) {
       conversationHeadingRef.current?.focus({ preventScroll: true });
     } else if (wasMobileThreadOpenRef.current && activeClassButtonRef.current?.isConnected) {
