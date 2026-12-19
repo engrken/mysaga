@@ -26,6 +26,8 @@ test("desktop Portal shell exposes the role-aware navigation groups and tenant-s
   assert.ok(navigation.includes('href="/learn"'));
   assert.ok(navigation.includes('href="https://chat.google.com/" target="_blank" rel="noopener noreferrer"'));
   assert.ok(navigation.includes('onNavigate("google-chat")'), "The in-app Google Chat management route must remain reachable.");
+  assert.ok(navigation.includes('data-tooltip={isTeacher ? "Manage Spaces" : "Class Space Links"}'));
+  assert.ok(navigation.includes('portal-sidebar-sub-action-label'));
   assert.ok(navigation.includes('isTeacher && (isTenantManager || isSchoolAdmin)'), "Administration must remain permission-gated.");
   assert.ok(navigation.includes('!isDemo'), "Live communication navigation must remain hidden for demo accounts.");
   assert.ok(portal.includes("<PortalDesktopNavigation"));
@@ -73,5 +75,6 @@ test("desktop KPI cards wrap cleanly beside the expanded sidebar and mobile/tabl
   assert.ok(css.includes(".portal-mobile-menu-overlay.is-open"));
   assert.ok(css.includes(".portal-mobile-navigation[data-mobile-open=\"true\"] .portal-top-links"));
   assert.ok(css.includes(".portal-desktop-sidebar.is-collapsed .portal-sidebar-classes-panel"));
+  assert.ok(css.includes(".portal-desktop-sidebar.is-collapsed .portal-sidebar-sub-action[data-tooltip]::after"));
   assert.ok(css.includes("overflow:visible"));
 });
