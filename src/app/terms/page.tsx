@@ -13,7 +13,7 @@ export default async function TermsOfServicePage({ searchParams }: { searchParam
           <p className="legal-eyebrow">SAGA PORTAL <span aria-hidden="true">·</span> SERVICE TERMS</p>
           <h1 className="legal-title">Terms of Service</h1>
           <p className="privacy-updated legal-meta">
-            Effective December 19, 2026 · Version 2026-12-19.1{school ? ` · ${school.name} workspace` : ""}
+            Effective December 19, 2026 · Version 2026-12-19.2{school ? ` · ${school.name} workspace` : ""}
           </p>
         </header>
 
@@ -174,10 +174,15 @@ export default async function TermsOfServicePage({ searchParams }: { searchParam
           SAGA&apos;s native Portal Chat history is not synchronized with Google Chat,
           and Google Chat history is not imported into SAGA. The two services have
           separate conversation records, permissions, and retention controls.
-          Disconnecting a teacher&apos;s Google account stops SAGA&apos;s Space-management
-          operations but does not delete the external Google Chat Space or its
-          messages. Users may review or revoke SAGA&apos;s Google access through
+          Disconnecting a teacher&apos;s Google account inside SAGA removes the
+          locally stored Chat tokens and stops SAGA&apos;s Space-management operations,
+          but it does not revoke the authorization saved in Google Account or delete
+          the external Google Chat Space, messages, or memberships. To revoke the
+          Google authorization itself, use
           <a href="https://myaccount.google.com/permissions" target="_blank" rel="noreferrer">Google Account Security Settings</a>.
+          Google revocation applies across the SAGA Google Cloud project and can
+          invalidate other SAGA grants for the same account, including the separate
+          Google Drive connection; you may need to reconnect Drive afterward.
           Use of Google Chat remains subject to Google&apos;s applicable
           <a href="https://workspace.google.com/terms/use_policy/" target="_blank" rel="noreferrer">Acceptable Use Policy</a>
           and participating-school rules.
