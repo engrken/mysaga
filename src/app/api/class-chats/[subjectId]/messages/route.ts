@@ -1,4 +1,4 @@
-import { HeadObjectCommand } from "@aws-sdk/client-s3";
+import { DeleteObjectCommand, HeadObjectCommand } from "@aws-sdk/client-s3";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { findClassChatAccess } from "@/lib/class-chat-access";
@@ -119,6 +119,10 @@ export async function POST(request: Request, context: Context) {
         Key: attachment.fileKey
       }));
       if (head.ContentLength !== attachment.fileSize || (head.ContentType && head.ContentType !== attachment.mimeType)) {
+        await getR2Client().send(new DeleteObjectCommand({
+          Bucket: getR2BucketName(),
+          Key: attachment.fileKey
+        })).catch(() => undefined);
         return reply({ error: "The uploaded attachment could not be verified. Please attach it again." }, 400);
       }
     } catch {
