@@ -2862,3 +2862,56 @@ The Google Chat integration run completed successfully after its full applicatio
 - Before migration, audit and clear legacy student Chat connection rows under separate approval; verify teacher connections with retired message scopes and complete only the separately approved grant-cleanup/reconnect process. Avoid project-wide Google grant revocation that could invalidate Drive access.
 - No Production database read/write, migration, OAuth grant mutation, environment-variable edit, Vercel Preview/Production deployment, release-version/footer bump, external membership cleanup, or Neon branch operation was performed.
 - Do not merge or deploy until exact-head CI is green and developer browser/device, tenant, R2, migration and rollback reviews are complete. Formal authenticated teacher/student acceptance remains one consolidated phase after implementation is complete.
+
+
+---
+
+## 2026-12-19 — PR #334 final exact-head CI and Production preflight checkpoint
+
+**PR:** [#334 — Native Portal Chat, separated announcements and Google Chat management](https://github.com/engrken/mysaga/pull/334)  
+**Branch:** `feat/school-announcements-portal-chat-google-space-20261218`  
+**Base `main`:** `91199f88059d219d6d6f74f1b54f03ab87df73f2`  
+**Final application/test head:** `2181e2ff6113bb433b1a2244b03767c2654df7a1`  
+**Status:** Open draft, mergeable, unmerged and not deployed.
+
+### Final exact-head validation
+
+All five required GitHub Actions passed on the final application/test head:
+
+| Workflow | Run | Result |
+|---|---:|---|
+| Learning Workspace Regression | `50428196670` | PASS |
+| SAGA Class Messenger Validation | `50428196665` | PASS |
+| Google Chat Integration Validation | `50428196683` | PASS |
+| Dependency Security | `50428196705` | PASS |
+| Secret Scan | `50428196662` | PASS |
+
+The Google Chat integration workflow completed Prisma schema validation, isolated PostgreSQL validation of the Class Chats/School Announcements migration and guarded billing migration, OAuth scope-contract tests, Google Drive/Learning upload contract tests, TypeScript, and the complete application build/test suite. The Class Messenger workflow completed class/messenger regression tests (including the communications UAT gate tests), public demo simulation, Google Chat regression, TypeScript and affected-file lint. Each of the five jobs completed successfully with no failed steps.
+
+### Final UAT gate behavior
+
+- Communications remain default-deny unless `SAGA_COMMUNICATIONS_UAT_ENABLED` is the exact string `true`, both internal School/User allowlists are non-empty, the signed-in account is a non-demo TEACHER/STUDENT, and the account's own school ID and user ID are exact matches.
+- Runtime activation additionally requires both Vercel system environment values: `VERCEL=1` and `VERCEL_ENV=production`. Local runtime, Preview, Development and any unconfigured environment stay disabled even when SAGA feature variables are accidentally populated.
+- The UAT gate protects server pages/deep links, desktop/mobile navigation, Portal Chat and School Announcements APIs, class-chat attachment/message access, Google Chat OAuth/Space APIs, class-creation auto-provisioning and background membership callbacks.
+- Google Chat invites and roster counts/queues are limited to approved UAT student IDs; the teacher must also be allowlisted in that school.
+- The deployment runbook requires Vercel's **Automatically expose System Environment Variables** option to be confirmed before activation. Environment variable edits take effect only in a new deployment; both UAT activation and deactivation therefore require a new deliberate Production deployment from an approved exact `main` commit.
+
+### Read-only Production baseline inspection
+
+- Identified the connected Vercel project as `faculty-grade-portal` (repository `engrken/mysaga`).
+- Latest Production deployment is `dpl_51AdFsv53SsYd6oAQ9msUHgdANPy`, state `READY`, sourced from `main` commit `e65b4f28771f41f3fc17e79a4cec3f490e8509a5`.
+- Prior READY Production rollback candidate `dpl_5L5RveYBzfQ4KPrs4G7F6ZU42CTj` is retained at `e98fa294af8a077383feafad1175dccb91eabdb6`.
+- The project has both `my.sagaportal.online` and `sagaportal.online` aliases (along with its Vercel hostnames).
+- Environment-variable metadata was queried read-only with decryption disabled, but the API returned a truncated list. Do not infer whether the three communications UAT variables are present/absent from that truncated response. System-variable exposure was not independently confirmed. No secret value was decrypted or changed.
+- No Vercel deployment was created/promoted/rolled back; no domain, project, system-environment-variable setting, or feature environment variable was changed.
+
+### Remaining release gates
+
+- Rendered developer QA at desktop, tablet and mobile sizes, including keyboard/screen-reader focus, short viewport behavior, actual teacher/student sessions, tenant and cross-class denial, attachments, and announcements.
+- Read-only Production audit of legacy `GoogleChatStudentConnection` rows and teacher OAuth records, followed by separately approved provider grant cleanup/reconnect. The migration is guarded and aborts while legacy student connection rows remain.
+- Reconcile any existing external Google Chat Space membership for proposed UAT classes; the SAGA allowlist does not revoke direct access through Google Chat itself.
+- Confirm a recovery backup and get explicit approval for Production `prisma migrate deploy` against the exact validated `main` commit.
+- Merge and Production deployment require separate approval. Keep the initial application deployment with the communications UAT switch off. Activate/deactivate only using a new manual Production deployment after configuring/clearing the exact allowlists.
+- Formal authenticated teacher/student acceptance remains a single consolidated phase after all planned implementations are complete and before final release.
+
+No Production database access, migration, data cleanup, OAuth grant change, external Google Chat member change, Vercel environment mutation, Preview or Production deployment, release/version/footer bump, Neon branch creation, or query/seed/index operation was performed.
