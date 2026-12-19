@@ -20,6 +20,9 @@ test("desktop Portal shell exposes the role-aware navigation groups and tenant-s
 
   assert.ok(navigation.includes('const teacherSummaryHref = "/" + encodeURIComponent(school.slug) + "/teacher-summary"'));
   assert.ok(navigation.includes('onNavigate("submissions")'));
+  assert.ok(navigation.includes('activePage === "classes" && activeClassId'), "The class-scoped Virtual Assistant shortcut must remain available to teachers.");
+  assert.ok(navigation.includes('academic-assistant?class=${encodeURIComponent(activeClassId)}'));
+  assert.ok(navigation.includes('aria-label="Virtual Assistant"'));
   assert.ok(navigation.includes('onNavigate("chats")'));
   assert.ok(navigation.includes('onNavigate("school-announcements")'));
   assert.ok(navigation.includes('href="/manage"'));

@@ -56,6 +56,8 @@ function Glyph({ name }: { name: string }) {
       return <svg {...common}><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></svg>;
     case "classes":
       return <svg {...common}><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21z"/><path d="M4 5.5v13A2.5 2.5 0 0 1 6.5 16H20M8 7h8M8 10h8"/></svg>;
+    case "assistant":
+      return <svg {...common}><path d="m12 3 1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="m19 15 .8 2.2L22 18l-2.2.8L19 21l-.8-2.2L17 18z"/></svg>;
     case "submissions":
       return <svg {...common}><path d="M12 3v12m0 0 4-4m-4 4-4-4"/><path d="M4 17v3h16v-3"/></svg>;
     case "summary":
@@ -243,6 +245,18 @@ export default function PortalDesktopNavigation({
               )) : <div className="portal-sidebar-classes-empty">No classes for this active period.</div>}
             </div>}
           </div>}
+
+          {isTeacher && activePage === "classes" && activeClassId && (
+            <Link
+              href={`/${encodeURIComponent(school.slug)}/academic-assistant?class=${encodeURIComponent(activeClassId)}`}
+              className={itemClass(false)}
+              aria-label="Virtual Assistant"
+              title="Virtual Assistant"
+              data-tooltip="Virtual Assistant"
+            >
+              <Glyph name="assistant"/><span className="portal-sidebar-item-label">Virtual Assistant</span>
+            </Link>
+          )}
 
           {isTeacher ? <>
             <button type="button" className={itemClass(activePage === "submissions")} aria-label="Submissions" title="Submissions" data-tooltip="Submissions" aria-current={activePage === "submissions" ? "page" : undefined} onClick={() => onNavigate("submissions")}>
