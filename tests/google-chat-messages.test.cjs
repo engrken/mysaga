@@ -79,8 +79,8 @@ test("public demo cannot fetch or display live Google Chat class Spaces", () => 
   const route = read("src/app/api/class-chats/route.ts");
   const portal = read("src/components/Portal.tsx");
   const hub = read("src/components/GoogleChatHub.tsx");
-  assert.match(route, /if \(!isCommunicationsUatEnabledForUser\(user\)\) return NextResponse\.json\(\{ error: "Not found\." \}, \{ status: 404, headers: cacheHeaders \}\)/);
-  assert.match(route, /import \{ isCommunicationsUatEnabledForUser \} from "@\/lib\/communications-uat"/);
+  assert.match(route, /if \(!user \|\| user\.isDemo\) return NextResponse\.json\(\{ error: "Unauthorized" \}, \{ status: 401, headers: cacheHeaders \}\)/);
+  assert.doesNotMatch(route, /isCommunicationsUat|SAGA_COMMUNICATIONS_UAT/);
   assert.match(portal, /GoogleChatHub/);
   assert.match(portal, /isDemo=\{user\.isDemo\}/);
   assert.match(hub, /if \(!periodReady \|\| isDemo\)/);
@@ -93,7 +93,7 @@ test("Google Chat class membership sync reports students missing a linked Google
   const controls = read("src/components/GoogleChatControls.tsx");
   assert.match(provision, /missingGoogleAccounts/);
   assert.match(route, /missingGoogleAccounts/);
-  assert.match(controls, /students need to link Google/);
+  assert.match(controls, /students need to link a Google account/);
 });
 
 test("legal and assistant guidance describe native SAGA Portal Chat and Google Chat Space administration accurately", () => {
