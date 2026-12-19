@@ -210,7 +210,7 @@ export default function PortalDesktopNavigation({
             <button
               ref={classesTriggerRef}
               type="button"
-              className={itemClass(classPageActive)}
+              className={itemClass(classPageActive) + " portal-sidebar-class-toggle"}
               aria-label="My Classes"
               title="My Classes"
               data-tooltip="My Classes"
@@ -290,8 +290,8 @@ export default function PortalDesktopNavigation({
             <a className="portal-sidebar-item" href="https://chat.google.com/" target="_blank" rel="noopener noreferrer" aria-label="Google Chat (opens in a new tab)" title="Google Chat" data-tooltip="Google Chat">
               <Glyph name="external"/><span className="portal-sidebar-item-label">Google Chat</span><span className="portal-sidebar-external-mark" aria-hidden="true">↗</span>
             </a>
-            <button type="button" className={"portal-sidebar-sub-action" + (activePage === "google-chat" ? " is-active" : "")} aria-current={activePage === "google-chat" ? "page" : undefined} title={isTeacher ? "Manage class Google Chat Spaces" : "View linked class Spaces"} onClick={() => onNavigate("google-chat")}>
-              {isTeacher ? "Manage Spaces" : "Class Space Links"}
+            <button type="button" className={"portal-sidebar-sub-action" + (activePage === "google-chat" ? " is-active" : "")} aria-label={isTeacher ? "Manage Spaces" : "Class Space Links"} aria-current={activePage === "google-chat" ? "page" : undefined} title={isTeacher ? "Manage class Google Chat Spaces" : "View linked class Spaces"} data-tooltip={isTeacher ? "Manage Spaces" : "Class Space Links"} onClick={() => onNavigate("google-chat")}>
+              <Glyph name="admin"/><span className="portal-sidebar-sub-action-label">{isTeacher ? "Manage Spaces" : "Class Space Links"}</span>
             </button>
           </>}
         </section>
