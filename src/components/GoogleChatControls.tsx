@@ -3,7 +3,7 @@ import FeedbackDialog from "./FeedbackDialog";
 
 import { useCallback, useEffect, useState } from "react";
 
-type Connection = { connected: boolean; scopesGranted?: boolean; reconnectRequired?: boolean; connection: { googleEmail: string } | null };
+type Connection = { connected: boolean; scopesGranted?: boolean; reconnectRequired?: boolean; scopeCleanupRequired?: boolean; retiredMessageScopePresent?: boolean; connection: { googleEmail: string } | null };
 type Space = { spaceName: string; displayName: string; externalUserAllowed: boolean } | null;
 type SpaceOption = { name: string; displayName: string; externalUserAllowed: boolean };
 
@@ -177,7 +177,7 @@ export default function GoogleChatControls({ subjectId, onSpaceChanged }: { subj
   }
 
   async function disconnectGoogleAccount() {
-    if (!window.confirm("Disconnect this shared Google account from SAGA for all your classes? Existing Google Chat Spaces and memberships will remain in Google Chat.")) return;
+    if (!window.confirm("Remove SAGA’s locally stored Google Chat connection for all your classes? This does not revoke Google’s saved SAGA authorization or delete external Spaces and memberships. You can revoke Google access separately in Google Account Security Settings; doing so may require reconnecting SAGA Google Drive.")) return;
     setBusy(true); setError(""); setMessage("");
     try {
       const response = await fetch("/api/teacher/google-chat/connection", { method: "DELETE" });
@@ -186,7 +186,7 @@ export default function GoogleChatControls({ subjectId, onSpaceChanged }: { subj
       setConnection({ connected: false, connection: null });
       setSpaces([]);
       onSpaceChanged?.();
-      setMessage("Google account disconnected. SAGA removed its stored connection tokens; existing Spaces and memberships remain in Google Chat.");
+      setMessage("Google account disconnected. SAGA removed its locally stored Chat tokens; Google authorization is not revoked by this action. Existing Spaces and memberships remain in Google Chat.");
     } catch (e) { setError(e instanceof Error ? e.message : "Could not disconnect Google."); }
     finally { setBusy(false); }
   }
@@ -232,7 +232,12 @@ export default function GoogleChatControls({ subjectId, onSpaceChanged }: { subj
       </div>
     </div>}
 
-    {connection?.connected && connection.scopesGranted === false && <p className="class-chat-google-notice is-warning">Reconnect this Google account and approve the three approved permissions: <code>chat.spaces.readonly</code>, <code>chat.memberships</code>, and <code>chat.spaces.create</code>. Existing Spaces and membership records will be preserved.</p>}
+    {connection?.connected && connection.scopeCleanupRequired && <p className="class-chat-google-notice is-warning">
+      {connection.retiredMessageScopePresent
+        ? "This saved Google authorization still includes the retired SAGA message-sending permission. SAGA no longer uses it and will block Space-management actions until the old grant is cleaned up."
+        : "This saved Google authorization includes permissions outside the approved Space-management scope set. SAGA will not use this connection until it is cleaned up."} Remove SAGA&apos;s existing grant in <a href="https://myaccount.google.com/permissions" target="_blank" rel="noreferrer">Google Account Security Settings</a>, then reconnect and approve only the three Space-management permissions. Google revocation can also invalidate SAGA&apos;s separate Google Drive grant for the same account, so you may need to reconnect Google Drive afterward.
+    </p>}
+    {connection?.connected && connection.scopesGranted === false && !connection.scopeCleanupRequired && <p className="class-chat-google-notice is-warning">Reconnect this Google account and approve only the three approved permissions: <code>chat.spaces.readonly</code>, <code>chat.memberships</code>, and <code>chat.spaces.create</code>. Existing Spaces and membership records will be preserved.</p>}
 
     {connection?.connected && connection.scopesGranted && <div className="class-chat-google-space-row">
       <div className="class-chat-google-space-summary">
