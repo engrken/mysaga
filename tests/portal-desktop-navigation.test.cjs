@@ -18,7 +18,7 @@ test("desktop Portal shell exposes the role-aware navigation groups and tenant-s
     assert.ok(navigation.includes(label), "Missing desktop navigation label: " + label);
   }
 
-  assert.ok(navigation.includes('href={"/" + encodeURIComponent(school.slug) + "/teacher-summary"}'));
+  assert.ok(navigation.includes('const teacherSummaryHref = "/" + encodeURIComponent(school.slug) + "/teacher-summary"'));
   assert.ok(navigation.includes('onNavigate("submissions")'));
   assert.ok(navigation.includes('onNavigate("chats")'));
   assert.ok(navigation.includes('onNavigate("school-announcements")'));
