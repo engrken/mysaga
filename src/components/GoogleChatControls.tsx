@@ -127,7 +127,7 @@ export default function GoogleChatControls({ subjectId, onSpaceChanged }: { subj
       onSpaceChanged?.();
       const roster = result.data.rosterSync;
       setMessage(roster
-        ? `Google Chat Space created. UAT cohort: ${roster.synced} invited or confirmed; ${roster.failed} failed; ${roster.remaining} pending; ${roster.missingGoogleAccounts} approved students need to link Google; ${roster.missingVerifiedAccounts} approved students need a verified SAGA account.`
+        ? `Google Chat Space created. Class roster sync: ${roster.synced} invited or confirmed; ${roster.failed} failed; ${roster.remaining} pending; ${roster.missingGoogleAccounts} students need to link a Google account; ${roster.missingVerifiedAccounts} students need a verified SAGA account.`
         : "Google Chat Space created. Invitations could not be checked automatically; use Sync members to retry.");
     } catch (e) { setError(e instanceof Error ? e.message : "Could not create the class Space."); }
     finally { setBusy(false); }
@@ -145,7 +145,7 @@ export default function GoogleChatControls({ subjectId, onSpaceChanged }: { subj
       onSpaceChanged?.();
       const roster = data.rosterSync;
       setMessage(roster
-        ? `Google Chat Space linked. UAT cohort: ${roster.synced} invited or confirmed; ${roster.failed} failed; ${roster.remaining} pending; ${roster.missingGoogleAccounts} approved students need to link Google; ${roster.missingVerifiedAccounts} approved students need a verified SAGA account.`
+        ? `Google Chat Space linked. Class roster sync: ${roster.synced} invited or confirmed; ${roster.failed} failed; ${roster.remaining} pending; ${roster.missingGoogleAccounts} students need to link a Google account; ${roster.missingVerifiedAccounts} students need a verified SAGA account.`
         : "Google Chat Space linked. Invitations could not be checked automatically; use Sync members to retry.");
     } catch (e) { setError(e instanceof Error ? e.message : "Could not link this Space."); }
     finally { setBusy(false); }
@@ -162,7 +162,7 @@ export default function GoogleChatControls({ subjectId, onSpaceChanged }: { subj
         setMessage("The linked Google Chat Space was deleted or is no longer available. SAGA removed the stale link; create or link a replacement Space to resume member sync.");
         return;
       }
-      setMessage(`UAT cohort sync processed ${data.processed} students: ${data.synced} invited or already present; ${data.failed} failed; ${data.remaining} linked accounts pending; ${data.missingGoogleAccounts ?? 0} approved students need to link Google; ${data.missingVerifiedAccounts ?? 0} approved students need a verified SAGA account.`);
+      setMessage(`Class roster sync processed ${data.processed} students: ${data.synced} invited or already present; ${data.failed} failed; ${data.remaining} linked accounts pending; ${data.missingGoogleAccounts ?? 0} students need to link a Google account; ${data.missingVerifiedAccounts ?? 0} students need a verified SAGA account.`);
     } catch (e) { setError(e instanceof Error ? e.message : "Could not sync class members."); }
     finally { setBusy(false); }
   }
