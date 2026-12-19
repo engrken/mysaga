@@ -2789,3 +2789,41 @@ The five R2 private read/download routes and their raw provider-log cleanup rema
 - An HTTP/browser-level smoke request could not be completed from this execution environment: its DNS resolver could not resolve either custom domain, and the available web fetcher also reported the URLs inaccessible. The Vercel control plane alias mapping is verified, but end-user reachability from an independent browser remains unconfirmed here.
 - The owner-controlled teacher/student account-level acceptance checklist, bounded billing/invoice smoke test, representative STUDENT/TEACHER telemetry sampling, and legacy Google Drive permission revocation remain separate gates; this release did not mark them complete.
 - No Neon production query or operation, branch creation, DDL, migration, seed, environment-variable change, OAuth-scope change, Google Drive ACL mutation, R2 bucket setting change or Vercel project/domain setting mutation was performed. CI PostgreSQL services were isolated workflow containers only.
+
+
+---
+
+## 2026-12-19 — PR #334 mobile viewport and keyboard-focus follow-up
+
+**PR:** [#334 — Native Portal Chat, separated announcements and Google Chat management](https://github.com/engrken/mysaga/pull/334)  
+**Branch:** `feat/school-announcements-portal-chat-google-space-20261218`  
+**Base:** `main` at `91199f88059d219d6d6f74f1b54f03ab87df73f2`.  
+**Verified application/test head:** `a2732f9678ebde37980238f4f717ea2aca45049b`.  
+**Status:** PR remains open, draft, mergeable, unmerged and undeployed.
+
+### Mobile layout and accessibility refinements
+
+- Constrained the Portal Chat messenger panel against the available dynamic viewport at the mobile breakpoints. At widths up to 760 CSS pixels, the panel uses `100dvh - 255px`; at widths up to 420 CSS pixels, it uses `100dvh - 235px`. The `min-height: min(...)` and `max-height` rules prevent the previous fixed minimum from forcing the conversation beyond a short mobile viewport.
+- Added focus management when opening a conversation: keyboard/screen-reader focus moves to the conversation heading, which is programmatically focusable.
+- On Back, focus returns to the previously selected class button when that control remains mounted. This avoids leaving keyboard focus inside a class list that is hidden by the mobile thread view.
+- Removed the viewport-width early return from the focus effect so the transition also behaves when a user opens a conversation on desktop and subsequently resizes into the mobile layout.
+- Added targeted messenger regression assertions for the focus refs/effect, focusable conversation heading, class-button ref capture, and both viewport-height clamp rules.
+
+### Exact-head CI evidence
+
+All five required GitHub Actions passed on the application/test head `a2732f9678ebde37980238f4f717ea2aca45049b`:
+
+- Learning Workspace Regression — `50424529947`
+- SAGA Class Messenger Validation — `50424529803`
+- Google Chat Integration Validation — `50424529791`
+- Dependency Security — `50424529792`
+- Secret Scan — `50424529802`
+
+The Google Chat integration run completed successfully after its full application build and test-suite job. These checks verify CI assertions, TypeScript/lint and build/test stages defined by the workflows; they do not substitute for a rendered browser/device review at real desktop, tablet and mobile breakpoints.
+
+### Remaining gates and release boundary
+
+- Complete the rendered browser/device layout and accessibility review as part of developer technical QA before merge. Formal authenticated teacher/student/user acceptance remains consolidated after all planned implementations are complete, not a per-feature gate.
+- Preserve the tenant/class authorization, private R2 attachment ownership and retrieval, migration-compatibility, OAuth-scope cleanup, and no-polling/request-budget gates already documented in PR #334.
+- No Production Neon query, DDL, migration, seed, data cleanup, branch creation, environment/OAuth change, Vercel Preview or Production deployment, release-version/footer update, or public-access change was performed.
+- Keep PR #334 in draft. No merge or deployment is authorized by the green CI result alone.
