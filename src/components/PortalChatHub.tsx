@@ -68,6 +68,9 @@ export default function PortalChatHub({ role, academicYear, term, periodReady, i
   const [notice, setNotice] = useState("");
   const [mobileThreadOpen, setMobileThreadOpen] = useState(false);
   const threadRef = useRef<HTMLDivElement | null>(null);
+  const conversationHeadingRef = useRef<HTMLHeadingElement | null>(null);
+  const activeClassButtonRef = useRef<HTMLButtonElement | null>(null);
+  const wasMobileThreadOpenRef = useRef(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const periodKey = `${academicYear}:${term}`;
   const periodKeyRef = useRef(periodKey);
@@ -76,6 +79,22 @@ export default function PortalChatHub({ role, academicYear, term, periodReady, i
   const visibleClasses = useMemo(() => classes.filter(item =>
     [item.classId, item.code, item.title, item.teacherName].filter(Boolean).join(" ").toLowerCase().includes(search.trim().toLowerCase())
   ), [classes, search]);
+
+  // The mobile split-pane hides the previous panel with display:none. Move
+  // keyboard/screen-reader focus into the conversation, then return it to the
+  // selected class when the user goes back to the list.
+  useEffect(() => {
+    if (window.innerWidth > 760) {
+      wasMobileThreadOpenRef.current = mobileThreadOpen;
+      return;
+    }
+    if (mobileThreadOpen) {
+      conversationHeadingRef.current?.focus({ preventScroll: true });
+    } else if (wasMobileThreadOpenRef.current && activeClassButtonRef.current?.isConnected) {
+      activeClassButtonRef.current.focus({ preventScroll: true });
+    }
+    wasMobileThreadOpenRef.current = mobileThreadOpen;
+  }, [mobileThreadOpen, activeSubjectId]);
 
   const loadClasses = useCallback(async (signal?: AbortSignal) => {
     const query = new URLSearchParams({ academicYear, term });
@@ -252,7 +271,7 @@ export default function PortalChatHub({ role, academicYear, term, periodReady, i
       {loadingClasses && <div className="class-chat-list-empty" role="status">Loading conversations…</div>}
       {!loadingClasses && classes.length === 0 && <div className="class-chat-list-empty">No enrolled or assigned classes for {academicYear} · {term}.</div>}
       <nav className="class-chat-space-list" aria-label="Class conversation list">
-        {visibleClasses.map(item => <button type="button" key={item.subjectId} className={"class-chat-space" + (item.subjectId === activeSubjectId ? " active" : "")} onClick={() => { activeSubjectIdRef.current = item.subjectId; setActiveSubjectId(item.subjectId); setLoadingMessages(true); setMobileThreadOpen(true); setNotice(""); }} aria-current={item.subjectId === activeSubjectId ? "page" : undefined}>
+        {visibleClasses.map(item => <button type="button" key={item.subjectId} className={"class-chat-space" + (item.subjectId === activeSubjectId ? " active" : "")} onClick={event => { activeClassButtonRef.current = event.currentTarget; activeSubjectIdRef.current = item.subjectId; setActiveSubjectId(item.subjectId); setLoadingMessages(true); setMobileThreadOpen(true); setNotice(""); }} aria-current={item.subjectId === activeSubjectId ? "page" : undefined}>
           <div className="class-chat-space-main"><span className="class-chat-space-code">{item.classId ? item.classId + " · " : ""}{item.code}</span><span className="class-chat-space-time">{item.lastMessage ? timeLabel(item.lastMessage.createdAt) : ""}</span></div>
           <strong>{item.title}</strong>
           <div className="class-chat-space-foot"><span>{item.lastMessage ? (item.lastMessage.authorId === currentUserId ? "You: " : "") + item.lastMessage.text : role === "STUDENT" ? "Message your teacher" : "Start a class conversation"}</span>{item.hasUnread && <span className="class-chat-unread" aria-label="Unread message">New</span>}</div>
@@ -265,7 +284,7 @@ export default function PortalChatHub({ role, academicYear, term, periodReady, i
       {activeClass ? <>
         <header className="class-chat-conversation-header">
           <button type="button" className="class-chat-mobile-back" onClick={() => setMobileThreadOpen(false)} aria-label="Back to conversations">‹</button>
-          <div className="class-chat-conversation-title"><span className="class-chat-subject-code">{activeClass.classId ? activeClass.classId + " · " : ""}{activeClass.code}</span><h3>{activeClass.title}</h3><span className="class-chat-roster">{role === "STUDENT" ? "Instructor: " + activeClass.teacherName : activeClass.rosterCount + " enrolled students"}</span></div>
+          <div className="class-chat-conversation-title"><span className="class-chat-subject-code">{activeClass.classId ? activeClass.classId + " · " : ""}{activeClass.code}</span><h3 ref={conversationHeadingRef} tabIndex={-1}>{activeClass.title}</h3><span className="class-chat-roster">{role === "STUDENT" ? "Instructor: " + activeClass.teacherName : activeClass.rosterCount + " enrolled students"}</span></div>
           <div className="class-chat-header-actions"><button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => void refreshConversation(activeClass.subjectId)} disabled={loadingMessages}>Refresh</button></div>
         </header>
         <div className="class-chat-thread" ref={threadRef} aria-live="polite">
