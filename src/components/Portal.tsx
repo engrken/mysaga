@@ -3816,7 +3816,7 @@ export default function Portal({
             <StudentAppearanceWindow preferences={studentPortalPreferences} onChange={setStudentPortalPreferences} onReset={() => resetStudentPortalPreferences(true)} requested={studentCustomizerRequested} onRequestHandled={() => setStudentCustomizerRequestedRoute(null)} demoMode={user.isDemo}/>
             <ClassChatsHub role="STUDENT" isDemo={user.isDemo} academicYear={academicYear} term={activeTerm} periodReady={academicPeriodReady}/>
           </div>)}
-      {tab === "google-chat" && <GoogleChatHub role={teacher ? "TEACHER" : "STUDENT"} academicYear={academicYear} term={activeTerm} periodReady={academicPeriodReady}/>}
+      {tab === "google-chat" && <GoogleChatHub role={teacher ? "TEACHER" : "STUDENT"} academicYear={academicYear} term={activeTerm} periodReady={academicPeriodReady} isDemo={user.isDemo}/>}
       {tab === "school-announcements" && <div className={!teacher ? "student-theme-page" : undefined}>
         {!teacher && <StudentAppearanceWindow preferences={studentPortalPreferences} onChange={setStudentPortalPreferences} onReset={() => resetStudentPortalPreferences(true)} requested={studentCustomizerRequested} onRequestHandled={() => setStudentCustomizerRequestedRoute(null)} demoMode={user.isDemo}/>}
         <SchoolAnnouncementsBoard schoolName={user.school.name} canManage={teacher} managerId={user.id} canManageAll={Boolean(user.isSchoolAdmin || user.isTenantManager)} isDemo={user.isDemo}/>
