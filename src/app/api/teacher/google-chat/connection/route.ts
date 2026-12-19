@@ -5,7 +5,7 @@ import { hasApprovedGoogleChatScopes, hasOnlyGoogleChatScopes, hasRetiredGoogleC
 
 export async function GET() {
   const teacher = await requireRole("TEACHER");
-  if (!teacher) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!teacher || teacher.isDemo) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const connection = await prisma.googleChatConnection.findUnique({
     where: { schoolId_teacherId: { schoolId: teacher.schoolId, teacherId: teacher.id } },
     select: { googleEmail: true, createdAt: true, updatedAt: true, scopes: true }
@@ -29,7 +29,7 @@ export async function GET() {
 
 export async function DELETE() {
   const teacher = await requireRole("TEACHER");
-  if (!teacher) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!teacher || teacher.isDemo) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   await prisma.googleChatConnection.deleteMany({ where: { schoolId: teacher.schoolId, teacherId: teacher.id } });
   return NextResponse.json({ ok: true });
 }
