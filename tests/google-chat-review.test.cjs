@@ -19,7 +19,10 @@ test("teacher Google Chat OAuth requests only Space and membership administratio
   assert.match(scopes, /GOOGLE_CHAT_ADMIN_SCOPES/);
   assert.match(scopes, /GOOGLE_CHAT_IDENTITY_SCOPES/);
   for (const scope of requiredSpaceScopes) assert.ok(scopes.includes(scope));
-  assert.doesNotMatch(scopes, /chat\.messages\.create|GOOGLE_CHAT_STUDENT_SCOPES|messagesCreate/);
+  const liveScopeContract = scopes.split("export const GOOGLE_CHAT_RETIRED_MESSAGE_SCOPES")[0];
+  assert.doesNotMatch(liveScopeContract, /chat\.messages\.create|GOOGLE_CHAT_STUDENT_SCOPES|messagesCreate/);
+  assert.match(scopes, /GOOGLE_CHAT_RETIRED_MESSAGE_SCOPES/);
+  assert.match(scopes, /hasApprovedGoogleChatScopes/);
   assert.match(oauth, /GOOGLE_CHAT_ADMIN_SCOPES/);
   assert.match(oauth, /include_granted_scopes: "false"/);
   assert.doesNotMatch(oauth, /spaces\.messages|messagesCreate|chat\.messages\.create/);
