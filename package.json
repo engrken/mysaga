@@ -44,7 +44,7 @@
     "test:google-signin": "node --test tests/google-sign-in.test.mjs",
     "test:grade-verification-email": "node --test tests/grade-verification-email.test.cjs",
     "test:student-directory-request": "node --test tests/student-directory-request.test.cjs",
-    "test:ui-layout": "node --test tests/saga-ui-layout.test.cjs",
+    "test:ui-layout": "node --test tests/saga-ui-layout.test.cjs tests/portal-desktop-navigation.test.cjs",
     "test:student-submissions": "node --experimental-strip-types --test tests/student-submissions.test.mjs tests/activity-badges.test.mjs",
     "test:live-quiz-teaser": "node --test tests/live-quiz-teaser.test.cjs",
     "audit:google-drive:readonly": "node --experimental-strip-types scripts/audit-google-drive-permissions.mjs",

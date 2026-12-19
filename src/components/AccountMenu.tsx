@@ -7,6 +7,7 @@ export type AccountTheme = "light" | "dark";
 
 type Props = {
   fullName: string;
+  compact?: boolean;
   email: string;
   role: "Teacher" | "Student" | "Tenant manager";
   profileImagePath?: string | null;
@@ -27,7 +28,7 @@ const initials = (name: string) => name.trim().split(/\s+/).slice(0, 2).map(part
  */
 export default function AccountMenu({
   fullName, email, role, profileImagePath, theme, onThemeChange,
-  onEditProfile, onLogout, onHelp, onTenantDashboard
+  onEditProfile, onLogout, onHelp, onTenantDashboard, compact = false
 }: Props) {
   const [open, setOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
@@ -82,7 +83,8 @@ export default function AccountMenu({
     <button
       ref={triggerRef}
       type="button"
-      className={`account-menu-trigger${open ? " is-open" : ""}`}
+      className={`account-menu-trigger${compact ? " is-compact" : ""}${open ? " is-open" : ""}`}
+      title={fullName}
       aria-label={`Account menu for ${fullName}`}
       aria-controls={menuId}
       aria-expanded={open}
