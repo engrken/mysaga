@@ -73,3 +73,22 @@ Removal of the cohort gate does **not** remove authorization:
 ## 8. Completion criteria
 
 The rollout is complete when the reviewed migration and Production deployment are verified, teacher/student access and denial smoke tests pass, the custom domains point to the intended deployment, and the first round of user feedback has been triaged. Broad availability is intentional; authorization remains least-privilege at the individual school, class, account and external-provider boundaries.
+
+
+## Actual Production rollout — 2026-12-19
+
+**Released to all eligible users.** The communications feature set is live on the first Production deployment; there is no allowlisted pilot or delayed activation gate.
+
+- Merged commit: `224a8073416f647d9b53f0a0eb5cbb2f1be23609`.
+- Vercel Production deployment: `dpl_5ZC1zXZ7xCWpJ1pFr26AGK6Jsrrt` — `READY`, no alias error. Verified aliases: `my.sagaportal.online` and `sagaportal.online`.
+- Neon recovery snapshot: `snap-flat-paper-b3kxh6u6` (`pre-saga-communications-release-2026-12-19`). The reviewed migration `20261218180000_school_announcements_native_chat` was applied transactionally. Its checksum and migration-ledger entry were verified; the student connection table had zero rows and was removed. The two existing teacher Google Chat connection rows were preserved.
+- Five PR CI workflows passed on the exact head, both post-merge security workflows passed, and the Vercel full test/lint/compile/TypeScript build completed successfully.
+- Initial deployment runtime error/fatal logs: no entries in the first 15 minutes.
+
+### Follow-up still required
+
+1. Complete signed-in teacher/student smoke tests on desktop, tablet and mobile, including wrong-school/unassigned-class denials, attachment authorization, message/read receipts, and school/class announcement permissions. This session did not have authenticated browser access to real teacher/student sessions; automated tests are not a substitute for those checks.
+2. Two existing teacher Google Chat connections still include the retired `chat.messages.create` scope. Their optional external Space management remains fail-closed until each account's old SAGA grant is cleaned up and reconnected with only the approved Space-management scopes. Do not revoke the project-wide Google grant as routine cleanup because it may affect SAGA Drive access. Existing external Space membership was not changed or reconciled during deployment.
+3. Written feedback still goes through the designated school/operator support contact. The current reusable FeedbackDialog does not collect free-text feedback; add a dedicated intake form separately if centralized written feedback is required.
+
+The user-facing rollout announcement should state that all regular authenticated teachers and students can now test Portal Chat and the school-wide Announcement Board, while continuing to report issues through the designated support contact.
