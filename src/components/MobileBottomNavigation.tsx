@@ -7,7 +7,6 @@ type StudentSection = "learning" | "grades";
 
 type MobileBottomNavigationProps = {
   isTeacher: boolean;
-  communicationsUatEnabled?: boolean;
   activePage: PortalPage;
   moreExpanded: boolean;
   onNavigate: (page: PortalPage) => void;
@@ -58,7 +57,6 @@ function NavigationIcon({ name }: { name: NavigationItem["icon"] | "more" }) {
 
 export default function MobileBottomNavigation({
   isTeacher,
-  communicationsUatEnabled = false,
   activePage,
   moreExpanded,
   onNavigate,
@@ -107,7 +105,7 @@ export default function MobileBottomNavigation({
         { label: "Grades", section: "grades", icon: "grades" },
         { label: "Chats", page: "chats", icon: "chats" }
       ];
-  const visibleItems = items.filter(item => communicationsUatEnabled || item.page !== "chats");
+  const visibleItems = items;
 
   return (
     <nav className="mobile-bottom-nav" aria-label={isTeacher ? "Teacher mobile navigation" : "Student mobile navigation"}>
