@@ -276,10 +276,13 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
           email addresses, and Google Space and membership identifiers and statuses
           needed to track invitations and removals. A teacher can disconnect the
           Google account from SAGA&apos;s integration controls or revoke the authorization
-          through their Google Account security settings. Disconnecting the
-          integration does not delete an external Google Chat Space or its messages
-          and does not automatically remove all existing Space memberships; the
-          relevant user or school administrator may need to manage those separately.
+          through their Google Account security settings. Disconnecting in SAGA
+          removes the locally stored Chat tokens and stops Space-management calls;
+          it does not itself revoke the consent saved by Google. It also does not
+          delete an external Google Chat Space or its messages and does not
+          automatically remove existing Space memberships. Google revocation applies
+          across the SAGA Google Cloud project and may invalidate the same account&apos;s
+          separate SAGA Google Drive grant, so Drive may need to be reconnected.
           SAGA does not use Google Chat user data to train, retrain, or improve
           machine-learning or AI models.
         </p>
