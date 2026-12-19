@@ -60,7 +60,7 @@ test("Google Chat Space administration retains create, list, link, status, sync,
   assert.match(connectionStatus, /scopeCleanupRequired/);
   assert.match(connectionStatus, /retiredMessageScopePresent/);
   assert.match(controls, /Google Account Security Settings/);
-  assert.match(controls, /reconnecting Google Drive afterward/);
+  assert.match(controls, /reconnect Google Drive afterward/);
   assert.match(controls, /does not revoke Google/);
   assert.equal(connectionStatus.includes("oauth2.googleapis.com/revoke"), false);
 });
