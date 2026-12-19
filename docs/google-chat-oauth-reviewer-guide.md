@@ -30,7 +30,7 @@ Until Google completes verification, the consent screen may show "Google hasn't 
 | `https://www.googleapis.com/auth/chat.memberships` | **Sync class members** invites verified enrolled students and removes tracked memberships when students leave the SAGA class roster. | Membership synchronization keeps the external Space's tracked roster aligned with the teacher-managed SAGA class. SAGA acts only on the Space linked to that class. |
 | `https://www.googleapis.com/auth/chat.spaces.create` | **Create class Space** creates a dedicated Space for the selected class. | A teacher may create a dedicated external Space instead of linking an existing one. |
 
-The Chat connection also requests `openid` and `userinfo.email` to identify the connected teacher account. It does not request `chat.messages.create`, `chat.messages`, message-event subscriptions, or any other message-content access. Google Drive Learning uploads use separate teacher and student `drive.file` grants; these integrations use separate connection records and encrypted tokens. Google Sign-In is not part of any Drive or Chat grant.
+The Chat connection also requests `openid` and `userinfo.email` to identify the connected teacher account. It does not request `chat.messages.create`, `chat.messages`, message-event subscriptions, or any other message-content access. Google Drive Learning uploads use separate teacher and student `drive.file` grants; these integrations use separate connection records and encrypted tokens. Google Sign-In is not part of any Drive or Chat grant. A saved Chat connection created before the message feature was retired may still contain the old `chat.messages.create` scope. SAGA detects that condition and blocks Space actions until the teacher cleans up the old grant and reconnects with only the Space-management scopes. If Google does not return a replacement refresh token with only the approved scopes, SAGA will not retain the prior over-scoped refresh token.
 
 ## Portal Chat and external Google Chat are separate products
 
@@ -39,6 +39,8 @@ The Chat connection also requests `openid` and `userinfo.email` to identify the 
 The optional **Google Chat** integration is used only to create or link an external Space, synchronize verified class membership, and open the external Space in Google Chat. SAGA does not read or send messages through the Google Chat API, import Google Chat history, or synchronize message content in either direction. Users who choose to converse inside Google Chat do so in Google's application under Google's own controls and terms. Messages in that external Space are not copied into SAGA Portal Chat.
 
 SAGA does not use Portal Chat message content, Portal Chat attachments, or Google user data received for Sign-In and Space administration to train, retrain, or improve machine-learning or AI models.
+
+A disconnect action in SAGA removes the locally stored Chat connection; it does not silently call Google’s project-wide revocation endpoint. A teacher may separately revoke the SAGA grant in Google Account Security Settings. Google revocation applies across the SAGA Google Cloud project and may invalidate the same account’s separate SAGA Google Drive authorization, which may need to be reconnected.
 
 ## Separate Google Drive connections for Learning and assignment submissions
 
