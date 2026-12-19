@@ -3,7 +3,6 @@ import { SignJWT, jwtVerify } from "jose";
 import { prisma } from "@/lib/prisma";
 import { readGoogleOAuthReturnTarget, type GoogleOAuthReturnTarget } from "@/lib/google-oauth-return";
 import { GOOGLE_CHAT_ADMIN_SCOPES, GOOGLE_CHAT_IDENTITY_SCOPES, GOOGLE_CHAT_SCOPE, hasGoogleChatScopes, hasApprovedGoogleChatScopes, hasOnlyGoogleChatScopes } from "@/lib/google-chat-scopes";
-import { isCommunicationsUatEnabledForUser, isCommunicationsUatFeatureEnabled } from "@/lib/communications-uat";
 
 const GOOGLE_SCOPES = [...GOOGLE_CHAT_IDENTITY_SCOPES, ...GOOGLE_CHAT_ADMIN_SCOPES];
 
@@ -46,9 +45,6 @@ export async function createGoogleOAuthUrl(
   user: { id: string; schoolId: string },
   returnTarget: GoogleOAuthReturnTarget
 ) {
-  if (!isCommunicationsUatEnabledForUser({ ...user, role: "TEACHER" })) {
-    throw new Error("Google Chat management is not enabled for this UAT account.");
-  }
   const clientId = requiredEnv("GOOGLE_CLIENT_ID");
   const redirectUri = requiredEnv("GOOGLE_REDIRECT_URI");
   const state = await new SignJWT({
@@ -90,13 +86,10 @@ export async function completeGoogleOAuth(code: string, state: string) {
   const stateData = await verifyGoogleOAuthState(state);
   const { payload } = stateData;
   const user = await prisma.user.findFirst({
-    where: { id: payload.uid as string, schoolId: payload.sid as string, role: "TEACHER", emailVerifiedAt: { not: null } },
+    where: { id: payload.uid as string, schoolId: payload.sid as string, role: "TEACHER", isDemo: false, emailVerifiedAt: { not: null }, disabledAt: null },
     select: { id: true, schoolId: true }
   });
   if (!user) throw new Error("The teacher account is no longer available.");
-  if (!isCommunicationsUatEnabledForUser({ ...user, role: "TEACHER" })) {
-    throw new Error("Google Chat management is not enabled for this UAT account.");
-  }
 
   const tokenResponse = await fetch("https://oauth2.googleapis.com/token", {
     method: "POST",
@@ -283,7 +276,6 @@ export async function getLiveGoogleChatSpace(input: {
 }
 
 export async function syncGoogleChatEnrollment(enrollmentId: string, schoolId: string) {
-  if (!isCommunicationsUatFeatureEnabled()) return { synced: false, reason: "communications-uat-disabled" };
   const enrollment = await prisma.enrollment.findFirst({
     where: { id: enrollmentId, subject: { schoolId }, student: { is: { schoolId, role: "STUDENT", emailVerifiedAt: { not: null }, disabledAt: null } } },
     select: {
@@ -300,10 +292,9 @@ export async function syncGoogleChatEnrollment(enrollmentId: string, schoolId: s
   });
   const studentUser = participants.find(item => item.id === studentId);
   const teacherUser = participants.find(item => item.id === enrollment.subject.teacherId);
-  if (
-    !isCommunicationsUatEnabledForUser(studentUser) ||
-    !isCommunicationsUatEnabledForUser(teacherUser)
-  ) return { synced: false, reason: "not-in-uat-cohort" };
+  if (!studentUser || studentUser.role !== "STUDENT" || !teacherUser || teacherUser.role !== "TEACHER") {
+    return { synced: false, reason: "class-participant-unavailable" };
+  }
   const identity = enrollment.student?.googleIdentity;
   if (!identity || identity.schoolId !== schoolId || !identity.googleEmail || !identity.emailVerifiedAt) {
     return { synced: false, reason: "missing-google-identity" };
@@ -387,7 +378,6 @@ export async function syncGoogleChatEnrollment(enrollmentId: string, schoolId: s
 }
 
 export async function removeGoogleChatEnrollment(enrollmentId: string, schoolId: string) {
-  if (!isCommunicationsUatFeatureEnabled()) return { ok: true, skipped: true };
   const sync = await prisma.googleChatMembershipSync.findFirst({
     where: { enrollmentId, schoolId },
     select: {
@@ -401,9 +391,7 @@ export async function removeGoogleChatEnrollment(enrollmentId: string, schoolId:
     where: { id: sync.subject.teacherId, schoolId, role: "TEACHER" },
     select: { id: true, schoolId: true, role: true }
   });
-  // Revoking an enrolled student's membership remains allowed for a UAT-owned
-  // class, even when that student is not on the current invitation allowlist.
-  if (!isCommunicationsUatEnabledForUser(teacher)) return { ok: true, skipped: true };
+  if (!teacher) return { ok: true, skipped: true };
   if (!sync.subject.googleChatSpace) {
     await prisma.googleChatMembershipSync.update({ where: { id: sync.id }, data: { status: "REMOVED" } });
     return { ok: true };
@@ -454,7 +442,6 @@ export async function removeGoogleChatEnrollment(enrollmentId: string, schoolId:
 }
 
 export async function removeGoogleChatSubjectMembers(subjectId: string, schoolId: string) {
-  if (!isCommunicationsUatFeatureEnabled()) return { ok: true, skipped: true };
   const records = await prisma.googleChatMembershipSync.findMany({
     where: { subjectId, schoolId, status: { not: "REMOVED" } },
     select: { enrollmentId: true }
