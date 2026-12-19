@@ -62,6 +62,7 @@ test("Google Chat Space administration retains create, list, link, status, sync,
   assert.match(controls, /Google Account Security Settings/);
   assert.match(controls, /reconnecting Google Drive afterward/);
   assert.match(controls, /does not revoke Google/);
+  assert.doesNotMatch(connectionStatus, /oauth2\\.googleapis\\.com\\/revoke/);
 });
 
 test("new class creation best-effort provisions a class Space and never blocks SAGA class creation", () => {
