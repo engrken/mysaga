@@ -521,7 +521,7 @@ Do not enable automatic grade import. Any future grade integration must be a sep
 4. Verify attachment MIME/size/file-key ownership, R2 upload completion, HeadObject verification, private signed retrieval, and cleanup after failed message send.
 5. Verify that optional Google Chat provisioning cannot block class creation; preserve Space link/replace, membership sync/retry and the exact teacher scope allowlist. Verify old teacher connections with `chat.messages.create` are detected, blocked, and require an approved grant cleanup/reconnect. Do not automatically revoke the Google grant: it may also invalidate SAGA's separate Drive authorization for that account.
 6. Portal Chat v1 deliberately uses explicit manual refresh (and refreshes after the sender's own message); incoming messages are not automatically pushed. Keep this request-budget-conscious behavior for the first release rather than adding repeated database reads and read-receipt writes while Neon capacity is constrained. Reconsider visibility-aware bounded polling only after role-balanced production telemetry and real usage demonstrate a need. Do not introduce unbounded polling or a paid realtime service.
-7. Complete desktop, tablet and mobile browser review, plus teacher/student, same-school, wrong-school, unassigned-class and demo-mode acceptance before merge.
+7. Complete developer-led desktop, tablet and mobile browser review before merge. Automated and technical QA must cover teacher/student roles, same-school access, wrong-school denial, unassigned-class denial, demo isolation and attachments. These are implementation verification, not formal user acceptance. Schedule authenticated teacher/student acceptance only after all planned implementations are complete, as one consolidated phase before final Production release; do not conduct per-feature acceptance.
 8. Privacy Notice is version 2.20 (effective 19 December 2026), Terms are version 2026-12-19.2, the OAuth reviewer guide documents the teacher-only Space-management scopes and legacy grant cleanup, and fixed assistant guidance directs users to native Portal Chat. Keep disclosures aligned. Retain a rollback plan before a deliberate manual Production release.
 
 **Explicit exclusions**
@@ -529,7 +529,7 @@ Do not enable automatic grade import. Any future grade integration must be a sep
 - No bidirectional Google Chat messaging bridge, Google history import, Pub/Sub, message mirroring or sender impersonation.
 - No Production migration, live token cleanup, database query/seed, Neon branch or index operation in this implementation PR.
 - No Preview or Production deployment, release/version/footer bump, or Vercel setting change until a separate approved release step.
-- Teacher/student account-level acceptance remains a distinct Production gate after the technical implementation is merged and deliberately deployed.
+- Formal teacher/student account-level acceptance remains a distinct consolidated gate after all planned technical implementations are complete and before the final Production release. Do not conduct it after each feature or use it to pause implementation.
 
 ---
 
