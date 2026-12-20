@@ -158,12 +158,18 @@ export async function POST(
       if (!participant) {
         return { failure: "Join this Live Quiz session before submitting an answer.", status: 403 as const };
       }
+      const terminalRecovery = session.status === "COMPLETED" || session.status === "CANCELLED";
       const access = authorizeLiveQuizStudentSession({
         student,
         sessionSchoolId: session.schoolId,
         subjectSchoolId: subject.schoolId,
         enrolled: Boolean(enrollment),
-        participantStatus: participant.status
+        participantStatus: participant.status,
+        // A finished session may be re-opened only by its existing participant.
+        // Current enrollment and LEFT presence are not prerequisites for reconciling
+        // an already-issued answer queue after the class/session has ended.
+        requireEnrollment: !terminalRecovery,
+        participantAccess: terminalRecovery ? "existing" : "active"
       });
       if (!access.allowed) {
         if (access.reason === "TENANT_MISMATCH") {
@@ -186,6 +192,19 @@ export async function POST(
         }
         return {
           receipt: toReceipt(existingByKey, true)
+        };
+      }
+
+      // Idempotent receipt replay remains available after a participant leaves
+      // or loses enrollment. A genuinely new request sent after the terminal
+      // timestamp is rejected and is never recorded as a new answer.
+      if (terminalRecovery && (
+        !session.completedAt ||
+        serverReceivedAt.getTime() >= session.completedAt.getTime()
+      )) {
+        return {
+          failure: "This Live Quiz session has ended. The saved answer was not received before it ended.",
+          status: 409 as const
         };
       }
 
@@ -309,7 +328,7 @@ export async function POST(
       await tx.lmsLiveQuizParticipant.update({
         where: { id: participant.id },
         data: {
-          lastSeenAt: serverReceivedAt,
+          ...(terminalRecovery ? {} : { lastSeenAt: serverReceivedAt }),
           answerCount: { increment: accepted ? 1 : 0 },
           correctCount: { increment: isCorrect === true ? 1 : 0 },
           gamePoints: { increment: gamePoints }
