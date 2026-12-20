@@ -203,6 +203,66 @@ async function runStudentBrowserSmoke({ student, subjectId, joinCode }) {
   assert.deepEqual(pageErrors, [], "Student browser sessions must not throw uncaught page errors.");
 }
 
+async function runTeacherBrowserSmoke({ teacher, schoolSlug }) {
+  assert.equal(process.env.LIVE_QUIZ_BROWSER_E2E, "true",
+    "Teacher browser smoke tests must run only in the dedicated Chromium CI job.");
+  const { chromium } = await import("playwright");
+  const browser = await chromium.launch({ headless: true });
+  const cookie = await signedCookie(teacher);
+  const separator = cookie.indexOf("=");
+  const cookieName = cookie.slice(0, separator);
+  const cookieValue = cookie.slice(separator + 1);
+  const pageErrors = [];
+
+  try {
+    const context = await browser.newContext({
+      viewport: { width: 1440, height: 900 }
+    });
+    await context.addCookies([{
+      name: cookieName,
+      value: cookieValue,
+      url: baseUrl,
+      sameSite: "Lax"
+    }]);
+    const page = await context.newPage();
+    page.on("pageerror", error => pageErrors.push(error.message));
+
+    const response = await page.goto(
+      baseUrl + "/" + encodeURIComponent(schoolSlug) + "/classes/e2e-lq?section=activities",
+      { waitUntil: "domcontentloaded" }
+    );
+    assert.equal(response?.status(), 200,
+      "Teacher Learning Management class workspace must load with the signed host account.");
+
+    const launchButton = page.getByRole("button", { name: "Host live session" });
+    await launchButton.waitFor({ state: "visible", timeout: 20_000 });
+    await launchButton.click();
+    const pin = page.locator('[aria-label^="Join PIN "]');
+    await pin.waitFor({ state: "visible", timeout: 20_000 });
+    assert.match(await pin.getAttribute("aria-label"), /^Join PIN \d{6}$/,
+      "The host UI must display the one-time six-digit session PIN.");
+
+    await page.getByRole("button", { name: "Start quiz" }).click();
+    await page.getByRole("button", { name: "Pause" }).waitFor({ state: "visible", timeout: 20_000 });
+    await page.getByRole("button", { name: "Pause" }).click();
+    await page.getByRole("button", { name: "Resume" }).waitFor({ state: "visible", timeout: 20_000 });
+    await page.getByRole("button", { name: "Resume" }).click();
+    await page.getByRole("button", { name: "Next question" }).waitFor({ state: "visible", timeout: 20_000 });
+    await page.getByRole("button", { name: "Next question" }).click();
+    await page.getByText("Question 2 / 9", { exact: true })
+      .waitFor({ state: "visible", timeout: 20_000 });
+    await page.getByRole("button", { name: "End quiz" }).click();
+    await page.getByRole("button", { name: "Close host panel" })
+      .waitFor({ state: "visible", timeout: 20_000 });
+
+    await context.close();
+  } finally {
+    await browser.close();
+  }
+
+  assert.deepEqual(pageErrors, [], "Teacher host browser session must not throw uncaught page errors.");
+}
+
 async function seed(pool) {
   const now = new Date();
   const stamp = [now, now];
@@ -1215,7 +1275,7 @@ test("Live Quiz authenticated HTTP lifecycle enforces tenancy, idempotency, priv
       assert.equal(startBrowserSession.status, 200, JSON.stringify(startBrowserSession.body));
 
       await runStudentBrowserSmoke({
-        student: studentOne,
+        student: studentTwo,
         subjectId: fixture.subjectId,
         joinCode: browserSession.body.joinCode
       });
@@ -1227,6 +1287,11 @@ test("Live Quiz authenticated HTTP lifecycle enforces tenancy, idempotency, priv
         "POST"
       );
       assert.equal(closeBrowserSession.status, 200, JSON.stringify(closeBrowserSession.body));
+
+      await runTeacherBrowserSmoke({
+        teacher,
+        schoolSlug: fixture.schoolA.slug
+      });
     }
 
     const unauthorizedCron = await request("/api/cron/live-quiz-outbox", null, undefined, "GET");
