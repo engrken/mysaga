@@ -1,6 +1,6 @@
 ## 2026-12-20 — Provider-driven Live Quiz SSE reads (DRAFT PR #336)
 
-**Exact implementation/test head:** `af45d8a642e0719d8f0ef000e20683fe03f78336`  
+**Exact validated code/test head:** `d7ae699d6b5fd0239649d610e6a2e4ef6a4b7b24`  
 **Base:** `main` at `1e50b7aa1861353db73d9e3d546e3ef64a6c603d`  
 **PR:** [#336](https://github.com/engrken/mysaga/pull/336) — open, draft, unmerged, not deployed.
 
@@ -16,8 +16,19 @@
 - Retained a no-provider test proving the bounded PostgreSQL polling fallback continues to discover a new session sequence.
 - These tests use the controlled in-process provider/stream harness; they do not replace live Upstash, multi-instance or Production cost validation.
 
-### Verification and safeguards
-- Six exact-head workflows were triggered for the implementation/test commit; final conclusions will be recorded after those runs complete.
+### Exact-head validation — all six workflows passed
+| Workflow | Run ID | Result |
+|---|---:|---|
+| Live Quiz authenticated HTTP end-to-end | `50592262984` | PASS |
+| Live Quiz PostgreSQL integration, migration and concurrency | `50592262997` | PASS |
+| Database schema and migration validation | `50592263006` | PASS |
+| SAGA application regression — full tests, TypeScript, ESLint and Next.js production compile | `50592263011` | PASS |
+| Dependency security | `50592262993` | PASS |
+| Secret scan | `50592262979` | PASS |
+
+- The provider test deliberately holds Pub/Sub idle for 100 ms with a 20 ms fallback poll interval, asserts zero PostgreSQL session reads before the actual hint, and verifies a single durable reread after the hint. It also checks prompt stream closure on provider failure and the no-provider PostgreSQL fallback.
+- The same validated head retains the 90-student HTTP join/answer/heartbeat regression, concurrent stale-reconnect event deduplication, and all existing disposable PostgreSQL concurrency/outbox/SSE tests.
+- This is application and controlled-provider regression evidence, not a live Upstash or Production load/cost certification.
 - No Neon query, migration, branch, snapshot, seed or shared database change; no Upstash account or credential; no Vercel environment mutation or deployment; no feature activation or merge.
 - `SAGA_LIVE_QUIZ_ENABLED=false` and `NEXT_PUBLIC_SAGA_LIVE_QUIZ_UI_ENABLED=false` remain unchanged. PR #336 stays draft and Live Quiz is not ready for actual classes.
 
