@@ -555,6 +555,33 @@ function LiveQuizHostLauncherEnabled({ quizId, disabled = false }: { quizId: str
     }
   };
 
+  const rotatePin = async () => {
+    if (!session) return;
+    setBusy(true);
+    setMessage("");
+    try {
+      const result = await requestJson<{ joinCode: string; eventSequence: number }>(
+        `/api/lms/live-quiz/sessions/${encodeURIComponent(session.id)}/rotate-pin`,
+        { method: "POST", body: JSON.stringify({}) }
+      );
+      setJoinCode(result.joinCode);
+      sequenceRef.current = Math.max(sequenceRef.current, result.eventSequence);
+      try {
+        window.sessionStorage.setItem(hostStorageKey, JSON.stringify({
+          sessionId: session.id,
+          joinCode: result.joinCode
+        }));
+      } catch {
+        setMessage("A new PIN was generated, but this browser could not retain it. Keep the PIN displayed until the class joins.");
+      }
+      setMessage("A new PIN is ready. The previous PIN is now invalid.");
+    } catch (cause) {
+      setMessage(cause instanceof Error ? cause.message : "Could not generate a replacement PIN.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const copyPin = async () => {
     try {
       await navigator.clipboard.writeText(joinCode);
@@ -598,6 +625,12 @@ function LiveQuizHostLauncherEnabled({ quizId, disabled = false }: { quizId: str
         {busy ? "Creating session…" : "Host live session"}
       </button>
     </> : <>
+      {!joinCode && ["WAITING", "IN_PROGRESS", "PAUSED"].includes(session.status) &&
+        <div className="rounded border p-3 d-grid gap-2">
+          <p className="small mb-0">The one-time PIN is not available in this tab. Generate a replacement to admit students who have not joined yet; the previous PIN will stop working.</p>
+          <button type="button" className="btn btn-sm btn-outline-primary align-self-start" disabled={busy || disabled}
+            onClick={() => void rotatePin()}>{busy ? "Generating PIN…" : "Generate a new join PIN"}</button>
+        </div>}
       {joinCode && <div className="rounded border p-3 text-center bg-body-tertiary">
         <div className="small text-secondary mb-1">Share this six-digit PIN with your class</div>
         <div className="display-5 fw-bold font-monospace" aria-label={`Join PIN ${joinCode}`}>{joinCode}</div>
