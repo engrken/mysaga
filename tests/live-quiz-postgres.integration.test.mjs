@@ -273,6 +273,49 @@ test("Live Quiz PostgreSQL multi-device, tenant, idempotency, and concurrency in
       id: sessionB, quizId: quizB, schoolId: schoolB, hostTeacherId: teacherB
     });
 
+    await t.test("session feedback is stored once per user/session and enforces bounded values", async () => {
+      const feedbackId = id("feedback");
+      await pool.query(`
+        INSERT INTO "LmsLiveQuizFeedback"
+          ("id", "sessionId", "schoolId", "userId", "role", "rating", "tags", "comment", "updatedAt")
+        VALUES ($1, $2, $3, $4, 'TEACHER', 5, ARRAY['REALTIME', 'MOBILE_EXPERIENCE'], 'Classroom feedback', NOW())
+      `, [feedbackId, sessionA, schoolA, teacherA]);
+
+      const updated = await pool.query(`
+        INSERT INTO "LmsLiveQuizFeedback"
+          ("id", "sessionId", "schoolId", "userId", "role", "rating", "tags", "comment", "updatedAt")
+        VALUES ($1, $2, $3, $4, 'TEACHER', 4, ARRAY['CONNECTION'], 'Updated feedback', NOW())
+        ON CONFLICT ("sessionId", "userId")
+        DO UPDATE SET
+          "rating" = EXCLUDED."rating",
+          "tags" = EXCLUDED."tags",
+          "comment" = EXCLUDED."comment",
+          "updatedAt" = NOW()
+        RETURNING "rating", "tags", "comment"
+      `, [id("feedback-retry"), sessionA, schoolA, teacherA]);
+      assert.equal(updated.rowCount, 1);
+      assert.equal(updated.rows[0].rating, 4);
+      assert.deepEqual(updated.rows[0].tags, ["CONNECTION"]);
+
+      const count = await pool.query(
+        'SELECT COUNT(*)::int AS "count" FROM "LmsLiveQuizFeedback" WHERE "sessionId" = $1 AND "userId" = $2',
+        [sessionA, teacherA]
+      );
+      assert.equal(count.rows[0].count, 1);
+
+      let invalidRatingError = null;
+      try {
+        await pool.query(`
+          INSERT INTO "LmsLiveQuizFeedback"
+            ("id", "sessionId", "schoolId", "userId", "role", "rating", "updatedAt")
+          VALUES ($1, $2, $3, $4, 'STUDENT', 6, NOW())
+        `, [id("feedback-invalid"), sessionA, schoolA, studentIds[0]]);
+      } catch (cause) {
+        invalidRatingError = cause;
+      }
+      assert.equal(invalidRatingError?.constraint, "LmsLiveQuizFeedback_rating_check");
+    });
+
     await t.test("tenant-scoped session and event queries do not cross school boundaries", async () => {
       const hiddenSession = await pool.query(
         'SELECT "id" FROM "LmsLiveQuizSession" WHERE "id" = $1 AND "schoolId" = $2',
