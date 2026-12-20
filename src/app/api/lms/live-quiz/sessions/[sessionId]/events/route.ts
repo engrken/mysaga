@@ -236,16 +236,14 @@ export async function GET(
           },
           select: { id: true, status: true }
         }),
-        prisma.enrollment.findMany({
+        prisma.enrollment.findFirst({
           where: {
             subjectId: subject.id,
             OR: activityEnrollmentIdentity(student!)
           },
-          orderBy: { id: "asc" },
-          select: { id: true, studentUserId: true }
+          select: { id: true }
         })
       ]);
-      const enrollment = enrollments.find(row => row.studentUserId === student!.id) ?? enrollments[0] ?? null;
       const access = authorizeLiveQuizStudentSession({
         student: student!,
         sessionSchoolId: session.schoolId,
