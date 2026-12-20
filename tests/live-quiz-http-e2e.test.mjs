@@ -511,14 +511,6 @@ test("Live Quiz authenticated HTTP lifecycle enforces tenancy, idempotency, priv
     assert.equal(started.status, 200, JSON.stringify(started.body));
     assert.equal(started.body.session.status, "IN_PROGRESS");
 
-    if (process.env.LIVE_QUIZ_BROWSER_E2E === "true") {
-      await runStudentBrowserSmoke({
-        student: studentOne,
-        subjectId: fixture.subjectId,
-        joinCode: rotated.body.joinCode
-      });
-    }
-
     const unjoinedHeartbeat = await request(
       "/api/lms/live-quiz/sessions/" + sessionId + "/heartbeat",
       unassigned,
@@ -1082,6 +1074,48 @@ test("Live Quiz authenticated HTTP lifecycle enforces tenancy, idempotency, priv
     );
     assert.equal(refreshedPresence.rows[0].count, 90,
       "All 90 heartbeat requests must refresh their own durable participant presence.");
+
+    if (process.env.LIVE_QUIZ_BROWSER_E2E === "true") {
+      // Run browser automation after the 90-student API burst so Chromium and
+      // its page polling cannot affect the synthetic capacity regression.
+      const closeLoadSession = await request(
+        "/api/lms/live-quiz/sessions/" + loadSessionId + "/control",
+        teacher,
+        { action: "close" },
+        "POST"
+      );
+      assert.equal(closeLoadSession.status, 200, JSON.stringify(closeLoadSession.body));
+
+      const browserSession = await request(
+        "/api/lms/quizzes/" + fixture.quizId + "/live-sessions",
+        teacher,
+        { mode: "RESILIENT", questionSeconds: 300, gracePeriodSeconds: 15, speedBonusEnabled: false, maxSpeedBonusPoints: 0 },
+        "POST"
+      );
+      assert.equal(browserSession.status, 201, JSON.stringify(browserSession.body));
+      const browserSessionId = browserSession.body.session.id;
+      const startBrowserSession = await request(
+        "/api/lms/live-quiz/sessions/" + browserSessionId + "/control",
+        teacher,
+        { action: "start" },
+        "POST"
+      );
+      assert.equal(startBrowserSession.status, 200, JSON.stringify(startBrowserSession.body));
+
+      await runStudentBrowserSmoke({
+        student: studentOne,
+        subjectId: fixture.subjectId,
+        joinCode: browserSession.body.joinCode
+      });
+
+      const closeBrowserSession = await request(
+        "/api/lms/live-quiz/sessions/" + browserSessionId + "/control",
+        teacher,
+        { action: "close" },
+        "POST"
+      );
+      assert.equal(closeBrowserSession.status, 200, JSON.stringify(closeBrowserSession.body));
+    }
 
     const unauthorizedCron = await request("/api/cron/live-quiz-outbox", null, undefined, "GET");
     assert.equal(unauthorizedCron.status, 401, "The outbox drain endpoint must require its private bearer secret.");
