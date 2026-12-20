@@ -138,12 +138,14 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     quiz.questions.forEach(validateQuizQuestion);
     if (parsed.data.action === "start") {
       const started = await prisma.$transaction(async tx => {
-        await tx.$queryRawUnsafe<Array<{ id: string }>>(
-          'SELECT "id" FROM "LmsQuiz" WHERE "id" = $1 FOR UPDATE', quiz.id
-        );
+        // Lock the class before the quiz so teacher revisions and attempt starts
+        // use one consistent lock order and cannot deadlock each other.
         await tx.$queryRawUnsafe<Array<{ id: string }>>(
           'SELECT "id" FROM "Subject" WHERE "id" = $1 AND "schoolId" = $2 FOR UPDATE',
           subject.id, student.schoolId
+        );
+        await tx.$queryRawUnsafe<Array<{ id: string }>>(
+          'SELECT "id" FROM "LmsQuiz" WHERE "id" = $1 FOR UPDATE', quiz.id
         );
         const currentQuiz = await tx.lmsQuiz.findUnique({ where: { id: quiz.id } });
         if (!currentQuiz || currentQuiz.activityId !== activity.id) {
