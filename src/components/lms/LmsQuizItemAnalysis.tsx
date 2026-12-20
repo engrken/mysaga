@@ -5,7 +5,7 @@ import { useState } from "react";
 type Item = {
   versionKey: string; questionId: string; isCurrent: boolean; questionType: string;
   prompt: string; points: number; orderIndex: number; attempts: number; answered: number;
-  unanswered: number; graded: number; pendingManual: number; correct: number;
+  unanswered: number; graded: number; pendingManual: number; correct: number; correctSample: number;
   correctRate: number | null; facilityIndex: number | null; discriminationIndex: number | null;
   discriminationSample: number;
   options: { id: string; label: string; selected: number; isCorrect: boolean }[];
@@ -79,7 +79,7 @@ export function LmsQuizItemAnalysis({ quizId, onReviseItem }: {
             </div></div>
             <div className="col-6 col-lg-3"><div className="bg-body-tertiary rounded p-2 h-100">
               <div className="small text-secondary">Fully correct</div><strong>{pct(item.correctRate)}</strong>
-              <div className="small text-secondary">{item.correct} of {item.graded} scored responses</div>
+              <div className="small text-secondary">{item.correct} of {item.correctSample} responses with correctness data</div>
             </div></div>
             <div className="col-6 col-lg-3"><div className="bg-body-tertiary rounded p-2 h-100">
               <div className="small text-secondary">Discrimination</div><strong>{coefficient(item.discriminationIndex)}</strong>
