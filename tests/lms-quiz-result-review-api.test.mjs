@@ -14,7 +14,7 @@ test("student result review checks student, enrollment, submitted state, and tea
   assert.match(route, /attempt\.status === "NEEDS_MANUAL_GRADING"/);
   assert.match(route, /attempt\.status !== "SUBMITTED"/);
   assert.match(route, /if \(!access\.quiz\.releaseAnswers\)/);
-  assert.ok(route.indexOf("if (!access.quiz.releaseAnswers)") < route.indexOf("formatLmsQuizCorrectAnswer"));
+  assert.ok(route.indexOf("if (!access.quiz.releaseAnswers)") < route.indexOf("correctAnswer: formatLmsQuizCorrectAnswer"));
   assert.match(route, /questionSnapshot/);
   assert.match(route, /media: \(\(\) =>/);
   assert.match(route, /imageUrl: question\.questionType === "IMAGE_MARKING"/);
@@ -79,7 +79,7 @@ test("students can reopen a submitted result from the activity list after its de
 test("manual review does not bypass answer release before instructor grading is complete", () => {
   const route = read("../src/app/api/lms/quizzes/[id]/results/[attemptId]/route.ts");
   const manual = read("../src/app/api/lms/quizzes/[id]/manual-grade/route.ts");
-  assert.match(route, /resultPending: true/);
+  assert.match(route, /resultPending: attempt\.status === "NEEDS_MANUAL_GRADING"/);
   assert.match(route, /reviewAvailable: false/);
   assert.match(manual, /status: "SUBMITTED"/);
 });
