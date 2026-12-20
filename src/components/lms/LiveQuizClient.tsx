@@ -266,8 +266,12 @@ function isAnswerReady(question: LiveQuestion, answer: JsonValue | null): boolea
   }
   if (question.questionType === "MATCHING") {
     if (!answer || typeof answer !== "object" || Array.isArray(answer)) return false;
+    const matchingAnswers = answer as Record<string, JsonValue>;
     return (question.config.leftItems ?? []).length > 0 &&
-      (question.config.leftItems ?? []).every(item => typeof answer[item.id] === "string" && answer[item.id].length > 0);
+      (question.config.leftItems ?? []).every(item => {
+        const value = matchingAnswers[item.id];
+        return typeof value === "string" && value.length > 0;
+      });
   }
   if (question.questionType === "ORDERING") {
     return Array.isArray(answer) && answer.length === (question.config.items ?? []).length &&
