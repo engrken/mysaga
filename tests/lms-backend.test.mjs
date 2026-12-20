@@ -107,20 +107,38 @@ test("range slider scoring applies tolerance and a configured wrong-answer deduc
   assert.equal(gradeLmsQuestion(range, 60, 0.2).pointsEarned, -1);
 });
 
-test("short answer and essay responses remain pending manual grading", () => {
-  const short = question("short", "SHORT_ANSWER", 3, { acceptedAnswers: ["sample"] });
+test("short answers preserve manual review by default while essays always require review", () => {
+  const legacyShort = question("short", "SHORT_ANSWER", 3, { acceptedAnswers: ["sample"] });
+  const manualShort = question("manual-short", "SHORT_ANSWER", 3, {
+    acceptedAnswers: ["sample"], gradingMode: "MANUAL"
+  });
   const essay = question("essay", "ESSAY", 8, { minCharacters: 10, maxCharacters: 1000 });
 
-  assert.equal(gradeLmsQuestion(short, "sample", 0).needsManualGrading, true);
+  assert.equal(gradeLmsQuestion(legacyShort, "sample", 0).needsManualGrading, true);
+  assert.equal(gradeLmsQuestion(manualShort, "sample", 0).needsManualGrading, true);
   assert.equal(gradeLmsQuestion(essay, "A sufficiently long essay response", 0).pointsEarned, null);
 
-  const grade = gradeLmsQuiz([short, essay], {
+  const grade = gradeLmsQuiz([legacyShort, essay], {
     short: "sample", essay: "A sufficiently long essay response"
   }, 80, 0);
   assert.equal(grade.needsManualGrading, true);
   assert.equal(grade.scorePercent, null);
   assert.equal(grade.isPassed, null);
   assert.equal(grade.manualQuestionCount, 2);
+});
+
+test("automatic short-answer grading uses normalized accepted answers and configured deductions", () => {
+  const short = question("short-auto", "SHORT_ANSWER", 3, {
+    acceptedAnswers: ["Ohm's law", "V = I R"],
+    gradingMode: "AUTO"
+  });
+  assert.equal(gradeLmsQuestion(short, "  OHM'S   LAW ", 0.25).isCorrect, true);
+  assert.equal(gradeLmsQuestion(short, "  OHM'S   LAW ", 0.25).pointsEarned, 3);
+  assert.equal(gradeLmsQuestion(short, "wrong", 0.25).isCorrect, false);
+  assert.equal(gradeLmsQuestion(short, "wrong", 0.25).pointsEarned, -0.75);
+  assert.throws(() => validateQuizQuestion(question("invalid-auto", "SHORT_ANSWER", 2, {
+    acceptedAnswers: [""], gradingMode: "AUTO"
+  })), /incomplete or invalid answer settings/);
 });
 
 test("empty responses are skipped and do not receive a negative-marking penalty", () => {
