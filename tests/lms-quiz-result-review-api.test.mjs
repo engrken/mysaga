@@ -67,6 +67,8 @@ test("students can reopen a submitted result from the activity list after its de
   assert.match(releaseApi, /teacherId: teacher\.id/);
   assert.match(releaseApi, /schoolId: teacher\.schoolId/);
   assert.match(releaseApi, /releaseAnswers: parsed\.data\.releaseAnswers/);
+  assert.doesNotMatch(releaseApi, /gradeStatus/);
+  assert.match(teacherUi, /disabled=\{featureReadOnly \|\| busy\}/);
   assert.match(resultUi, /Correct answer/);
   assert.match(resultUi, /Your answer/);
   assert.match(resultUi, /Teacher feedback/);
