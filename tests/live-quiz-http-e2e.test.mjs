@@ -652,7 +652,11 @@ test("Live Quiz authenticated HTTP lifecycle enforces tenancy, idempotency, priv
       { ...answerRequest, idempotencyKey: "http-e2e-" + randomUUID() },
       "POST"
     );
-    assert.equal(secondKeyForSameQuestion.status, 409, "A second answer key must not create another answer for the same question.");
+    assert.equal(secondKeyForSameQuestion.status, 200, JSON.stringify(secondKeyForSameQuestion.body));
+    assert.equal(secondKeyForSameQuestion.body.receipt.idempotencyKey, answerKey,
+      "A second tab using a new retry key must receive the original participant/question receipt.");
+    assert.equal(secondKeyForSameQuestion.body.receipt.eventSequence, answer.body.receipt.eventSequence);
+    assert.equal(secondKeyForSameQuestion.body.receipt.alreadyReceived, true);
 
     let expectedSelfGamePoints = answer.body.receipt.gamePoints;
 
@@ -880,6 +884,17 @@ test("Live Quiz authenticated HTTP lifecycle enforces tenancy, idempotency, priv
       "A same-participant retry after session completion must recover the original receipt.");
     assert.equal(terminalReceiptReplay.body.receipt.alreadyReceived, true,
       "A terminal retry must be a read-only replay, not a new answer.");
+
+    const terminalAlternateKeyReplay = await request(
+      "/api/lms/live-quiz/sessions/" + sessionId + "/answers",
+      studentOne,
+      { ...answerRequest, idempotencyKey: "http-e2e-" + randomUUID() },
+      "POST"
+    );
+    assert.equal(terminalAlternateKeyReplay.status, 200, JSON.stringify(terminalAlternateKeyReplay.body));
+    assert.equal(terminalAlternateKeyReplay.body.receipt.idempotencyKey, answerKey,
+      "A different tab's local retry key must resolve to the original receipt after terminal recovery.");
+    assert.equal(terminalAlternateKeyReplay.body.receipt.eventSequence, answer.body.receipt.eventSequence);
     const terminalReceiptRows = await pool.query(
       'SELECT COUNT(*)::int AS "count" FROM "LmsLiveQuizAnswer" WHERE "sessionId" = $1 AND "idempotencyKey" = $2',
       [sessionId, answerKey]
