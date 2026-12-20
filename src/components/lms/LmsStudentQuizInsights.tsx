@@ -3,7 +3,8 @@
 import { useMemo } from "react";
 import {
   buildLmsStudentQuizInsights,
-  type LmsStudentInsightModule
+  type LmsStudentInsightModule,
+  type LmsStudentLearningTopicInsight
 } from "@/lib/lms-student-insights";
 
 function formatScore(value: number): string {
@@ -17,7 +18,13 @@ function formatChange(value: number | null): string {
   return "No material change";
 }
 
-export function LmsStudentQuizInsights({ modules }: { modules: LmsStudentInsightModule[] }) {
+export function LmsStudentQuizInsights({
+  modules,
+  topicInsights
+}: {
+  modules: LmsStudentInsightModule[];
+  topicInsights: LmsStudentLearningTopicInsight[];
+}) {
   const insights = useMemo(() => buildLmsStudentQuizInsights(modules), [modules]);
   if (!insights.availableQuizCount) return null;
 
@@ -63,6 +70,78 @@ export function LmsStudentQuizInsights({ modules }: { modules: LmsStudentInsight
             <strong className="h5 mb-0">{insights.pendingManualGradingCount}</strong>
           </div>
         </div>
+      </div>
+
+      <div className="border-top pt-3 mt-3" aria-labelledby="lms-student-topic-insights-heading">
+        <h4 id="lms-student-topic-insights-heading" className="h6 mb-1">Learning topics and objectives</h4>
+        <p className="small text-secondary mb-3">
+          These indicators summarize your marks on questions your instructor tagged with a learning topic or objective.
+          Labels need at least two marked responses; they are study signals, not a formal measure of ability.
+        </p>
+        {topicInsights.length ? (
+          <div className="d-grid gap-3">
+            {topicInsights.slice(0, 6).map(topic => {
+              const percent = Math.max(0, Math.min(100, topic.scorePercent));
+              const evidenceLabel = topic.evidence === "STRONG" ? "Strong signal"
+                : topic.evidence === "DEVELOPING" ? "Developing"
+                  : topic.evidence === "NEEDS_PRACTICE" ? "Needs practice" : "Limited evidence";
+              const evidenceClass = topic.evidence === "STRONG" ? "text-success"
+                : topic.evidence === "NEEDS_PRACTICE" ? "text-danger" : "text-secondary";
+              return (
+                <article key={topic.topic} className="border rounded p-3">
+                  <div className="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-1">
+                    <strong>{topic.topic}</strong>
+                    <div className="text-end">
+                      <strong>{formatScore(topic.scorePercent)}</strong>
+                      <small className={"d-block " + evidenceClass}>{evidenceLabel}</small>
+                    </div>
+                  </div>
+                  <div
+                    className="progress mb-2"
+                    role="meter"
+                    aria-label={topic.topic + " tagged-question performance"}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={percent}
+                    aria-valuetext={formatScore(topic.scorePercent)}
+                    style={{ height: "0.45rem" }}
+                  >
+                    <div className="progress-bar" style={{ width: percent + "%" }} />
+                  </div>
+                  <small className="text-secondary">
+                    {topic.observationCount} marked question response(s) · {topic.attemptCount} attempt(s) · {topic.quizCount} {topic.quizCount === 1 ? "quiz" : "quizzes"}
+                  </small>
+                  {topic.objectives.length > 0 && (
+                    <div className="mt-2">
+                      <small className="fw-semibold">Learning objectives</small>
+                      <ul className="small mb-0 ps-3">
+                        {topic.objectives.slice(0, 3).map(objective => (
+                          <li key={objective.objective}>
+                            {objective.objective} — {formatScore(objective.scorePercent)}
+                            {objective.observationCount < 2 ? " · limited evidence" : ""}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                  {topic.moduleReferences.length > 0 && (
+                    <small className="d-block text-secondary mt-2">
+                      Related course module(s): {topic.moduleReferences.join("; ")}.
+                      Review the lessons and worked examples in these modules.
+                    </small>
+                  )}
+                </article>
+              );
+            })}
+          </div>
+        ) : (
+          <p className="small text-secondary mb-0">
+            Topic insights will appear after your instructor tags quiz questions with a learning topic or objective and you receive a visible score.
+          </p>
+        )}
+        {topicInsights.length > 6 && (
+          <p className="small text-secondary mt-2 mb-0">Showing the six topics with the lowest current scores first.</p>
+        )}
       </div>
 
       {insights.quizzesWithScores > 0 ? (
