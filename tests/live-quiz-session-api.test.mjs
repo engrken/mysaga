@@ -7,6 +7,21 @@ import { fileURLToPath } from "node:url";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const read = relative => fs.readFileSync(path.join(root, relative), "utf8");
 
+test("Live Quiz command endpoints bound JSON request bodies before parsing", () => {
+  const join = read("src/app/api/lms/live-quiz/join/route.ts");
+  const create = read("src/app/api/lms/quizzes/[id]/live-sessions/route.ts");
+  const control = read("src/app/api/lms/live-quiz/sessions/[sessionId]/control/route.ts");
+  const answers = read("src/app/api/lms/live-quiz/sessions/[sessionId]/answers/route.ts");
+  assert.match(join, /readBoundedLiveQuizJsonBody\(request, 1_024\)/);
+  assert.match(create, /readBoundedLiveQuizJsonBody\(request, 4_096\)/);
+  assert.match(control, /readBoundedLiveQuizJsonBody\(request, 1_024\)/);
+  assert.match(answers, /Buffer\.byteLength\(bodyText, "utf8"\) > 16_384/);
+  for (const route of [join, create, control]) {
+    assert.doesNotMatch(route, /request\.json\(\)/,
+      "Small Live Quiz command endpoints must not parse unbounded JSON bodies.");
+  }
+});
+
 test("teacher session creation is runtime-gated, teacher-owned, and tenant-scoped", () => {
   const route = read("src/app/api/lms/quizzes/[id]/live-sessions/route.ts");
   assert.ok(route.includes('requireRole("TEACHER")'));
