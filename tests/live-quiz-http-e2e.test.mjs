@@ -267,7 +267,8 @@ test("Live Quiz authenticated HTTP lifecycle enforces tenancy, idempotency, priv
       "POST"
     );
     assert.equal(rotated.status, 200, JSON.stringify(rotated.body));
-    assert.match(rotated.body.joinCode, /^\\d{6}$/);
+    assert.equal(rotated.body.joinCode.length, 6);
+    assert.ok(rotated.body.joinCode.split("").every(char => char >= "0" && char <= "9"));
     assert.notEqual(rotated.body.joinCode, originalPin, "Rotation must issue a new PIN.");
     const rotatedHash = await pool.query(
       'SELECT "joinCodeHash" FROM "LmsLiveQuizSession" WHERE "id" = $1',
