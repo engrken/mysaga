@@ -22,6 +22,7 @@ import { LiveQuizTeaser } from "@/components/lms/LiveQuizTeaser";
 import { LiveQuizHostLauncher } from "@/components/lms/LiveQuizClient";
 import { RubricGradingPanel } from "@/components/lms/RubricGradingPanel";
 import { RubricReadOnly } from "@/components/lms/RubricReadOnly";
+import { LmsQuizItemAnalysis } from "@/components/lms/LmsQuizItemAnalysis";
 import { createDefaultActivityRubric, type ActivityRubricConfig, type ActivityRubricEvaluation } from "@/lib/activity-rubric";
 import {
   DEFAULT_QUIZ_SETTINGS,
@@ -349,6 +350,7 @@ export function TeacherActivities({
   const [lmsModuleTitleDraft, setLmsModuleTitleDraft] = useState("");
   const [editingLms, setEditingLms] = useState<LmsPersistedActivity | null>(null);
   const [lmsPreviewOnly, setLmsPreviewOnly] = useState(false);
+  const [lmsFocusQuestionId, setLmsFocusQuestionId] = useState<string | null>(null);
   const [manualGrading, setManualGrading] = useState<LmsManualGradingTarget | null>(null);
   const [lmsAttemptReview, setLmsAttemptReview] = useState<LmsAttemptReviewTarget | null>(null);
   const handledInitialLmsAttempt = useRef<string | null>(null);
@@ -557,13 +559,14 @@ export function TeacherActivities({
     setFormOpen(true);
   }
 
-  function openLmsActivityWorkspace(activity: LmsPersistedActivity, moduleTitle: string, previewOnly = false) {
+  function openLmsActivityWorkspace(activity: LmsPersistedActivity, moduleTitle: string, previewOnly = false, focusQuestionId?: string) {
     setChoosing(false);
     setFormOpen(true);
     setEditing(null);
     setEditingLms(activity);
     setLmsActivityId(activity.id);
     setLmsPreviewOnly(previewOnly);
+    setLmsFocusQuestionId(focusQuestionId ?? null);
     setQuizStudioOpen(activity.type === "QUIZ");
     setLessonStudioOpen(activity.type === "LESSON");
     setAssignmentStudioOpen(false);
@@ -634,8 +637,8 @@ export function TeacherActivities({
     }
   }
 
-  function editLmsDraft(activity: LmsPersistedActivity, moduleTitle: string) {
-    openLmsActivityWorkspace(activity, moduleTitle);
+  function editLmsDraft(activity: LmsPersistedActivity, moduleTitle: string, focusQuestionId?: string) {
+    openLmsActivityWorkspace(activity, moduleTitle, false, focusQuestionId);
   }
 
   function previewLmsActivity(activity: LmsPersistedActivity, moduleTitle: string) {
@@ -1166,6 +1169,7 @@ export function TeacherActivities({
     setLegacyPreview(null);
     setFormOpen(false);
     setLmsPreviewOnly(false);
+    setLmsFocusQuestionId(null);
     setEditingLms(null);
     setLmsActivityId(null);
     setEditing(null);
@@ -1189,6 +1193,9 @@ export function TeacherActivities({
         initialSettings={editingLms?.quiz ? persistedQuizSettings(editingLms.quiz) :
           editing ? legacyQuizSettings(activities.find(item => item.id === editing)) : DEFAULT_QUIZ_SETTINGS}
         isEditing={Boolean(editingLms || editing)}
+        lockQuestionStructure={Boolean(editingLms?.studentAttemptCount)}
+        keepPublishedState={editingLms?.isPublished}
+        focusQuestionId={lmsFocusQuestionId ?? undefined}
         initialPreview={lmsPreviewOnly}
         previewOnly={lmsPreviewOnly}
         onClose={closeStudio}
@@ -1413,10 +1420,6 @@ export function TeacherActivities({
                 isPublished={activity.isPublished}
                 disabled={disabled || busy}
                 disabledReason={actionDisabledReason}
-                editDisabled={activity.type === "QUIZ" && Boolean(activity.quiz?.attempts.length)}
-                editDisabledReason={activity.type === "QUIZ" && Boolean(activity.quiz?.attempts.length)
-                  ? "This quiz already has student attempts. Create a new quiz to change its questions."
-                  : undefined}
                 publishDisabled={explorationOnly || !activitiesPublishEnabled}
                 previewDisabled={busy}
                 onPreview={() => previewLmsActivity(activity, module.title)}
@@ -1436,6 +1439,10 @@ export function TeacherActivities({
                       disabled={disabled} onClick={() => openManualGrading(activity, attempt)}>Grade written answers</button>
                   </div>)}
                 </div>}
+                {activity.type === "QUIZ" && activity.quiz && <LmsQuizItemAnalysis
+                  quizId={activity.quiz.id}
+                  onReviseItem={questionId => editLmsDraft(activity, module.title, questionId)}
+                />}
                 {completedAttempts.length > 0 && <div className="d-grid gap-1 mt-2">
                   {completedAttempts.map(attempt => <div key={attempt.id} className="d-flex flex-wrap justify-content-between align-items-center gap-2 small">
                     <span>{attempt.enrollment?.studentName || attempt.student.fullName} · Attempt {attempt.attemptNumber} · Submitted</span>
