@@ -7,12 +7,30 @@ import { createUpstashLiveQuizTransport } from "../src/lib/live-quiz/upstash-red
 import { isLiveQuizRuntimeEnabled } from "../src/lib/live-quiz/feature-flags.ts";
 import { createLiveQuizEventStreamResponse } from "../src/lib/live-quiz/event-stream.ts";
 import { subscribeLiveQuizResume } from "../src/lib/live-quiz/client-recovery.ts";
+import {
+  pendingLiveQuizAnswerFailureMessage,
+  shouldRetainPendingLiveQuizAnswer
+} from "../src/lib/live-quiz/answer-queue-policy.ts";
 
 const env = { url: "https://test-live-quiz.upstash.io", token: "test-server-token" };
 
 const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const source = relative => readFileSync(resolve(root, relative), "utf8");
 
+
+test("queued student answers survive auth expiry and temporary HTTP failures", () => {
+  for (const status of [undefined, 401, 403, 408, 423, 429, 500, 503]) {
+    assert.equal(shouldRetainPendingLiveQuizAnswer(status), true,
+      `HTTP ${status ?? "network"} failures must not erase an unconfirmed local answer.`);
+  }
+  for (const status of [400, 404, 409, 413, 422]) {
+    assert.equal(shouldRetainPendingLiveQuizAnswer(status), false,
+      `HTTP ${status} is a terminal response for this queued payload.`);
+  }
+  assert.match(pendingLiveQuizAnswerFailureMessage(401) ?? "", /same student account/i);
+  assert.match(pendingLiveQuizAnswerFailureMessage(403) ?? "", /student account that joined/i);
+  assert.equal(pendingLiveQuizAnswerFailureMessage(503), null);
+});
 
 test("browser resume synchronizes only when visible and removes both listeners", () => {
   const documentTarget = Object.assign(new EventTarget(), { visibilityState: "hidden" });
@@ -40,6 +58,17 @@ test("browser resume synchronizes only when visible and removes both listeners",
   documentTarget.dispatchEvent(new Event("visibilitychange"));
   windowTarget.dispatchEvent(new Event("pageshow"));
   assert.equal(resumes, 2, "Unmounting must remove visibility and pageshow listeners.");
+});
+
+test("student queue reconciliation retains auth failures and surfaces older unsynced answers", () => {
+  const client = source("src/components/lms/LiveQuizClient.tsx");
+  assert.match(client, /shouldRetainPendingLiveQuizAnswer\(status\)/);
+  assert.match(client, /pendingLiveQuizAnswerFailureMessage\(status\)/);
+  assert.match(client, /One or more earlier answers are still saved on this device/);
+  const retainedBranch = client.indexOf("if (shouldRetainPendingLiveQuizAnswer(status))");
+  const acknowledgeBranch = client.indexOf("await acknowledgeLiveQuizAnswer(item.idempotencyKey)", retainedBranch);
+  assert.ok(retainedBranch >= 0 && acknowledgeBranch > retainedBranch,
+    "Answer deletion must occur only after a definitive rejection, never in the retained-failure branch.");
 });
 
 test("teacher and student Live Quiz clients reconcile after tab resume without overlapping heartbeats", () => {
