@@ -98,7 +98,9 @@ export async function GET(request: Request) {
             WHERE outbox."publishedAt" >= ${new Date(observedAt.getTime() - 24 * 60 * 60 * 1_000)}
           )::int AS "publishedLast24h",
           MIN(outbox."createdAt") FILTER (
-            WHERE outbox."publishedAt" IS NULL AND outbox."deadAt" IS NULL
+            WHERE outbox."publishedAt" IS NULL
+              AND outbox."deadAt" IS NULL
+              AND outbox."availableAt" <= ${observedAt}
           ) AS "oldestPendingAt",
           MAX(outbox."deadAt") FILTER (
             WHERE outbox."deadAt" IS NOT NULL
