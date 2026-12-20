@@ -226,6 +226,16 @@ test("answer submissions publish a sequenced leaderboard refresh without touchin
   assert.doesNotMatch(route, /lmsQuizAttempt\.create|lmsQuizResponse\.create|assessment\.update/);
 });
 
+test("leaderboard paging is restricted to the teacher and keeps student peers anonymous", () => {
+  const route = read("src/app/api/lms/live-quiz/sessions/[sessionId]/leaderboard/route.ts");
+  assert.match(route, /requestedOffset/);
+  assert.match(route, /const leaderboardOffset = teacher \? parsedOffset : 0/);
+  assert.match(route, /skip: leaderboardOffset/);
+  assert.match(route, /rank: leaderboardOffset \+ index \+ 1/);
+  assert.match(route, /pageOffset: leaderboardOffset/);
+  assert.match(route, /hasMore: totalParticipants > leaderboardOffset \+ participants\.length/);
+});
+
 test("leaderboard is tenant- and participant-gated, uses game points, and hides peer identities from students", () => {
   const route = read("src/app/api/lms/live-quiz/sessions/[sessionId]/leaderboard/route.ts");
   assert.ok(route.includes('requireRole("TEACHER")'));
