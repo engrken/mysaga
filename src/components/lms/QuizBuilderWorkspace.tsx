@@ -119,10 +119,20 @@ function QuestionEditor({
         <small className="text-secondary">Partial credit can award a fraction for each correct blank.</small>
       </label>}
 
-      {question.type === "SHORT_ANSWER" && <label className="form-label small fw-semibold">Accepted answers, one per line
-        <textarea className="form-control" rows={3} value={textAreaValue(question.acceptedAnswers)}
-          onChange={event => updateTextList(event.target.value, "acceptedAnswers")} />
-      </label>}
+      {question.type === "SHORT_ANSWER" && <div className="d-grid gap-2">
+        <label className="form-label small fw-semibold">Grading method
+          <select className="form-select" value={question.gradingMode ?? "MANUAL"}
+            onChange={event => onChange({ ...question, gradingMode: event.target.value as "AUTO" | "MANUAL" })}>
+            <option value="MANUAL">Manual teacher review</option>
+            <option value="AUTO">Automatic exact-answer checking</option>
+          </select>
+        </label>
+        <label className="form-label small fw-semibold">Accepted answers, one per line
+          <textarea className="form-control" rows={3} value={textAreaValue(question.acceptedAnswers)}
+            onChange={event => updateTextList(event.target.value, "acceptedAnswers")} />
+          <small className="text-secondary">Automatic checking ignores letter case and repeated spaces. Add every acceptable wording; otherwise choose manual review.</small>
+        </label>
+      </div>}
 
       {question.type === "ESSAY" && <div className="row g-2">
         <div className="col">
