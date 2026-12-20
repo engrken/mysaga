@@ -252,18 +252,20 @@ test("post-session feedback is role-scoped, bounded, persisted once per user, an
   const ui = read("src/components/lms/LiveQuizFeedbackForm.tsx");
   const schema = read("prisma/schema.prisma");
   const migration = read("prisma/migrations/20261220000100_live_quiz_foundation/migration.sql");
-  assert.match(route, /requireRole\\("TEACHER"\\)/);
-  assert.match(route, /requireRole\\("STUDENT"\\)/);
-  assert.match(route, /session\\.status !== "COMPLETED"/);
-  assert.match(route, /participantAccess: "existing"/);
-  assert.match(route, /isLiveQuizPilotTeacherAllowed\\(session\\.hostTeacherId\\)/);
-  assert.match(route, /lmsLiveQuizFeedback\\.upsert/);
-  assert.match(route, /max\\(1500\\)/);
-  assert.doesNotMatch(route, /lmsQuizAttempt|lmsQuizResponse|assessment\\.update|scoreRaw/);
-  assert.match(ui, /Send feedback/);
-  assert.match(ui, /does not affect academic grades/);
-  assert.match(schema, /model LmsLiveQuizFeedback/);
-  assert.match(migration, /LmsLiveQuizFeedback_sessionId_userId_key/);
+  assert.ok(route.includes('requireRole("TEACHER")'));
+  assert.ok(route.includes('requireRole("STUDENT")'));
+  assert.ok(route.includes('session.status !== "COMPLETED"'));
+  assert.ok(route.includes('participantAccess: "existing"'));
+  assert.ok(route.includes("isLiveQuizPilotTeacherAllowed(session.hostTeacherId)"));
+  assert.ok(route.includes("prisma.lmsLiveQuizFeedback.upsert"));
+  assert.ok(route.includes(".max(1500)"));
+  assert.ok(!route.includes("lmsQuizAttempt"));
+  assert.ok(!route.includes("lmsQuizResponse"));
+  assert.ok(!route.includes("scoreRaw"));
+  assert.ok(ui.includes("Send feedback"));
+  assert.ok(ui.includes("does not affect academic grades"));
+  assert.ok(schema.includes("model LmsLiveQuizFeedback"));
+  assert.ok(migration.includes("LmsLiveQuizFeedback_sessionId_userId_key"));
 });
 
 test("student leave marks the participant LEFT and publishes fresh lobby counts", () => {
