@@ -90,6 +90,16 @@ function isBlankAnswer(value: unknown): boolean {
   return false;
 }
 
+function supportsCorrectnessRate(question: LmsQuizAnalysisQuestion): boolean {
+  if (question.questionType === "ESSAY") return false;
+  if (question.questionType !== "SHORT_ANSWER") return true;
+  if (!isRecord(question.configJson)) return false;
+  const accepted = question.configJson.acceptedAnswers;
+  return question.configJson.gradingMode === "AUTO" &&
+    Array.isArray(accepted) &&
+    accepted.some(value => typeof value === "string" && value.trim().length > 0);
+}
+
 function pearsonCorrelation(pairs: Array<{ item: number; rest: number }>): number | null {
   if (pairs.length < 5) return null;
   const itemMean = pairs.reduce((sum, pair) => sum + pair.item, 0) / pairs.length;
@@ -219,14 +229,14 @@ export function buildLmsQuizItemAnalysis(
         if (!response) {
           item.graded += 1;
           item.earnedRatios.push(0);
-          item.correctSample += 1;
+          if (supportsCorrectnessRate(question)) item.correctSample += 1;
           addDiscriminationPair(item, attempt, 0);
         }
         if (response && response.pointsEarned !== null && Number.isFinite(response.pointsEarned)) {
           item.graded += 1;
           item.earnedRatios.push(question.points > 0
             ? Math.max(0, Math.min(1, response.pointsEarned / question.points)) : 0);
-          if (typeof response.isCorrect === "boolean") {
+          if (supportsCorrectnessRate(question) && typeof response.isCorrect === "boolean") {
             item.correctSample += 1;
             if (response.isCorrect) item.correct += 1;
           }
@@ -241,7 +251,7 @@ export function buildLmsQuizItemAnalysis(
         item.graded += 1;
         item.earnedRatios.push(question.points > 0
           ? Math.max(0, Math.min(1, response.pointsEarned / question.points)) : 0);
-        if (typeof response.isCorrect === "boolean") {
+        if (supportsCorrectnessRate(question) && typeof response.isCorrect === "boolean") {
           item.correctSample += 1;
           if (response.isCorrect) item.correct += 1;
         }
