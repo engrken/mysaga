@@ -426,14 +426,24 @@ test("Live Quiz authenticated HTTP lifecycle enforces tenancy, idempotency, priv
       'UPDATE "LmsLiveQuizParticipant" SET "lastSeenAt" = $2 WHERE "sessionId" = $1 AND "studentId" = $3',
       [sessionId, new Date(Date.now() - 120_000), studentTwo.id]
     );
-    const staleReconnect = await request(
-      "/api/lms/live-quiz/sessions/" + sessionId + "/heartbeat",
-      studentTwo,
-      {},
-      "POST"
-    );
-    assert.equal(staleReconnect.status, 200, JSON.stringify(staleReconnect.body));
-    assert.equal(staleReconnect.body.status, "CONNECTED");
+    const staleReconnectResults = await Promise.all([
+      request(
+        "/api/lms/live-quiz/sessions/" + sessionId + "/heartbeat",
+        studentTwo,
+        {},
+        "POST"
+      ),
+      request(
+        "/api/lms/live-quiz/sessions/" + sessionId + "/heartbeat",
+        studentTwo,
+        {},
+        "POST"
+      )
+    ]);
+    assert.ok(staleReconnectResults.every(result =>
+      result.status === 200 && result.body?.status === "CONNECTED"
+    ), "Concurrent stale reconnect heartbeats must both succeed: " +
+      staleReconnectResults.map(result => JSON.stringify({ status: result.status, body: result.body })).join("; "));
     const afterReconnectSequence = await pool.query(
       'SELECT "eventSequence" FROM "LmsLiveQuizSession" WHERE "id" = $1',
       [sessionId]
