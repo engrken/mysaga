@@ -1,5 +1,6 @@
 import type { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
+import { isLiveQuizRuntimeEnabled } from "@/lib/live-quiz/feature-flags";
 import {
   createUpstashLiveQuizTransport,
   isUpstashLiveQuizTransportConfigured
@@ -102,8 +103,20 @@ export function dispatchPendingLiveQuizOutbox(limit = 10) {
  * operations endpoint, not from every student answer or heartbeat request.
  */
 export async function maintainAndDispatchPendingLiveQuizOutbox(limit = 25) {
-  const result = await dispatchPendingLiveQuizOutbox(limit);
-  if (!result.configured) return result;
+  const runtimeEnabled = isLiveQuizRuntimeEnabled();
+  const result = runtimeEnabled
+    ? await dispatchPendingLiveQuizOutbox(limit)
+    : {
+        configured: isUpstashLiveQuizTransportConfigured(),
+        claimed: 0,
+        published: 0,
+        retried: 0,
+        deadLettered: 0,
+        lostClaims: 0
+      };
+
+  // The runtime flag is a kill switch for provider delivery. Retention and
+  // dead-letter counts remain available to the authenticated operations cron.
   const retentionCutoff = new Date(Date.now() - 7 * 24 * 60 * 60 * 1_000);
   const cleaned = await prisma.$executeRawUnsafe(
     LIVE_QUIZ_OUTBOX_CLEANUP_SQL,
@@ -111,5 +124,11 @@ export async function maintainAndDispatchPendingLiveQuizOutbox(limit = 25) {
     500
   );
   const deadRows = await prisma.$queryRawUnsafe<Array<{ count: number }>>(LIVE_QUIZ_OUTBOX_DEAD_COUNT_SQL);
-  return { ...result, cleaned, deadLetterCount: deadRows[0]?.count ?? 0 };
+  return {
+    ...result,
+    runtimeEnabled,
+    providerConfigured: isUpstashLiveQuizTransportConfigured(),
+    cleaned,
+    deadLetterCount: deadRows[0]?.count ?? 0
+  };
 }
