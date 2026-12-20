@@ -53,7 +53,7 @@
     "test:school-announcements-migration": "node scripts/validate-school-announcements-migration.mjs",
     "test:communications": "node --test tests/communications-access-runner.mjs",
     "test:live-quiz": "node --experimental-strip-types --test tests/live-quiz-foundation.test.mjs tests/live-quiz-outbox.test.mjs",
-    "test:live-quiz-api": "node --experimental-strip-types --test tests/live-quiz-session-api.test.mjs",
+    "test:live-quiz-api": "node --experimental-strip-types --test tests/live-quiz-session-api.test.mjs tests/live-quiz-request-body.test.mjs",
     "test:live-quiz-postgres": "node --experimental-strip-types --test tests/live-quiz-postgres.integration.test.mjs",
     "test:live-quiz-provider": "node --experimental-strip-types --test tests/live-quiz-provider.test.mjs",
     "test:live-quiz-outbox": "node --experimental-strip-types --test tests/live-quiz-outbox.test.mjs",
