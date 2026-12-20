@@ -2974,3 +2974,26 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Initial Vercel runtime error/fatal log query (first 15 minutes) returned no matching entries. Authenticated browser/device smoke tests with real teacher and student sessions remain outstanding; this tooling session could not complete those signed-in UI checks.
 - Production audit found two existing teacher Google Chat connections still carrying the retired `chat.messages.create` scope. The release keeps those integrations fail-closed until each affected teacher removes the legacy SAGA grant and reconnects with the approved Space-management scopes. Do not revoke the project-wide Google grant as routine cleanup because that can affect SAGA Drive access. No external Google Chat membership reconciliation or mutation was performed.
 - The rollout is available to all regular authenticated teachers and students; there is no cohort allowlist or delayed activation gate. The existing FeedbackDialog is not a written feedback intake form, so the runbook's designated support contact remains the written-feedback path until a dedicated intake form is implemented.
+
+---
+
+## 2026-12-20 — Live Quiz development branch recovery (DRAFT; CI validation pending)
+
+**PR:** [#337 — SAGA Live Quiz engine, refreshed main baseline](https://github.com/engrken/mysaga/pull/337)  
+**Branch:** `feature/live-quiz-engine-20261220`  
+**Base:** `main` at `1e50b7aa1861353db73d9e3d546e3ef64a6c603d` at branch creation.
+
+### Recovery and implementation
+
+- Original PR #224 had drifted 215 commits behind current main and was not mergeable. It was closed as superseded; do not merge or revive that branch.
+- Recreated the Live Quiz feature from current main without bringing across unrelated historical changes. The new branch was zero commits behind main at creation and is a draft PR.
+- Ported the isolated session/participant/answer/event/outbox schema, authenticated teacher and student APIs, host/player UI, keyed HMAC six-digit join PINs, IndexedDB answer queue, safe event projections, PostgreSQL replay fallback and optional Upstash REST wake-up transport.
+- Added a new additive migration directory `20261220000100_live_quiz_foundation`, dedicated tests and a disposable PostgreSQL 16 GitHub Actions workflow.
+- Reconciled only Live Quiz relations into the latest Prisma schema. Preserved current School Announcements, Portal Chat, Google Drive and related schema; did not reintroduce retired `GoogleChatStudentConnection` records.
+- Preserved the current release version `0.60.0-beta.3`, main build/test aggregators, and manual-only Vercel release behavior. Added dedicated Live Quiz test scripts without adding them to the production build gate yet.
+
+### Guardrails and remaining gates
+
+- `SAGA_LIVE_QUIZ_ENABLED=false` and `NEXT_PUBLIC_SAGA_LIVE_QUIZ_UI_ENABLED=false` remain the defaults. No Production secret, Upstash credential, scheduler, Vercel Preview/Production deployment, Neon migration or other Neon operation was performed.
+- Current tests validate modules, policy and route wiring, API contracts, PostgreSQL locking/outbox persistence, and mocked provider behavior. They do not constitute authenticated HTTP/browser E2E or prove real provider fan-out.
+- Keep PR #337 in draft until exact-head CI is green and the remaining authenticated E2E, live provider/reconnect, operator dead-letter recovery, question/manual-review coverage, abandoned-session cleanup, mobile/accessibility/load testing and pilot/rollback gates are completed.
