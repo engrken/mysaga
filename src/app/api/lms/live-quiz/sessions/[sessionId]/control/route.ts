@@ -7,6 +7,7 @@ import { prisma } from "@/lib/prisma";
 import { isLiveQuizRuntimeEnabled } from "@/lib/live-quiz/feature-flags";
 import { canTeacherHostLiveQuizSession } from "@/lib/live-quiz/access-control";
 import { canTransitionLiveQuizSession } from "@/lib/live-quiz/session-state";
+import { readBoundedLiveQuizJsonBody } from "@/lib/live-quiz/request-body";
 import { enqueueLiveQuizWakeup, dispatchPendingLiveQuizOutbox } from "@/lib/live-quiz/outbox";
 import {
   buildStudentQuestionPayload,
@@ -58,7 +59,13 @@ export async function POST(
   const throttle = await checkAuthThrottle(request, "live-quiz-control:" + teacher.id, 60);
   if (!throttle.allowed) return error("Too many session-control requests. Try again shortly.", 429);
 
-  const parsed = inputSchema.safeParse(await request.json().catch(() => null));
+  const body = await readBoundedLiveQuizJsonBody(request, 1_024);
+  if (!body.ok) {
+    return body.reason === "TOO_LARGE"
+      ? error("The session-control request is too large.", 413)
+      : error("Choose a valid Live Quiz session action.", 400);
+  }
+  const parsed = inputSchema.safeParse(body.value);
   if (!parsed.success) return error("Choose a valid Live Quiz session action.", 400);
 
   try {
