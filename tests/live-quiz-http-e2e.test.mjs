@@ -809,6 +809,56 @@ test("Live Quiz authenticated HTTP lifecycle enforces tenancy, idempotency, priv
     assert.equal(persistedLoadAnswers.rows[0].count, 90,
       "Every successful concurrent response must have one durable answer receipt.");
 
+    // Hold the shared session row lock while all 90 already-connected students
+    // refresh presence. Routine heartbeats must update only their participant
+    // rows and complete without waiting on this parent lock.
+    const heartbeatLockClient = await pool.connect();
+    let heartbeatPromise;
+    let heartbeatCompletedBeforeUnlock = false;\n    let heartbeatStartedAt = 0;
+    try {
+      await heartbeatLockClient.query("BEGIN");
+      await heartbeatLockClient.query(
+        'SELECT "id" FROM "LmsLiveQuizSession" WHERE "id" = $1 FOR UPDATE',
+        [loadSessionId]
+      );
+      heartbeatStartedAt = Date.now();
+      heartbeatPromise = Promise.all(fixture.loadStudents.map(student =>
+        request(
+          "/api/lms/live-quiz/sessions/" + loadSessionId + "/heartbeat",
+          student,
+          {},
+          "POST"
+        )
+      ));
+      const earlyHeartbeatResult = await Promise.race([
+        heartbeatPromise.then(results => ({ completed: true, results })),
+        new Promise(resolve => setTimeout(() => resolve({ completed: false, results: null }), 10_000))
+      ]);
+      heartbeatCompletedBeforeUnlock = earlyHeartbeatResult.completed;
+    } finally {
+      await heartbeatLockClient.query("ROLLBACK").catch(() => undefined);
+      heartbeatLockClient.release();
+    }
+    const loadHeartbeatResults = await heartbeatPromise;
+    const loadHeartbeatDurationMs = Date.now() - heartbeatStartedAt;
+    assert.equal(heartbeatCompletedBeforeUnlock, true,
+      "Ninety fresh connected heartbeats must not wait for the shared session-row lock.");
+    assert.ok(loadHeartbeatResults.every(result =>
+      result.status === 200 && result.body?.status === "CONNECTED"
+    ), "All 90 concurrent authenticated heartbeats must succeed: " +
+      loadHeartbeatResults.map((result, index) => result.status === 200 && result.body?.status === "CONNECTED"
+        ? null
+        : index + ":" + JSON.stringify({ status: result.status, body: result.body })
+      ).filter(Boolean).join("; "));
+    assert.ok(loadHeartbeatDurationMs < 10_000,
+      "The 90-heartbeat CI burst should complete within 10 seconds while the session row is locked.");
+    const refreshedPresence = await pool.query(
+      'SELECT COUNT(*)::int AS "count" FROM "LmsLiveQuizParticipant" WHERE "sessionId" = $1 AND "status" = \'CONNECTED\' AND "lastSeenAt" >= NOW() - INTERVAL \'90 seconds\'',
+      [loadSessionId]
+    );
+    assert.equal(refreshedPresence.rows[0].count, 90,
+      "All 90 heartbeat requests must refresh their own durable participant presence.");
+
     const unauthorizedCron = await request("/api/cron/live-quiz-outbox", null, undefined, "GET");
     assert.equal(unauthorizedCron.status, 401, "The outbox drain endpoint must require its private bearer secret.");
     const authorizedCron = await request(
