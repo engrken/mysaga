@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { FormEvent, MouseEvent } from "react";
 import type { JsonValue, LiveQuizAnswerStatus, PendingLiveQuizAnswer } from "@/lib/live-quiz/contracts";
 import {
@@ -231,7 +231,7 @@ function questionFromPayload(value: unknown): LiveQuestion | null {
 function defaultAnswerForQuestion(question: LiveQuestion): JsonValue | null {
   switch (question.questionType) {
     case "FILL_BLANK":
-      return Array.from({ length: (question.prompt.match(/\\{dash\\}/g) ?? []).length }, () => "");
+      return Array.from({ length: (question.prompt.match(/\{dash\}/g) ?? []).length }, () => "");
     case "MATCHING":
       return Object.fromEntries((question.config.leftItems ?? []).map(item => [item.id, ""]));
     case "ORDERING":
@@ -1046,7 +1046,8 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
         </div>
         <div>
           <div className="small text-secondary mb-1">{session.currentQuestion.questionType.replace(/_/g, " ")} · {session.currentQuestion.points} game points</div>
-          <h3 className="h5 mb-0">{session.currentQuestion.prompt}</h3>
+          {session.currentQuestion.questionType !== "FILL_BLANK" &&
+            <h3 className="h5 mb-0">{session.currentQuestion.prompt}</h3>}
         </div>
         {session.currentQuestion.config.media?.kind === "IMAGE" && <>
           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -1079,8 +1080,8 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
         {question.questionType === "FILL_BLANK" && Array.isArray(selectedAnswer) &&
           <fieldset className="d-grid gap-2">
             <legend className="form-label small">Complete each blank</legend>
-            {question.prompt.split("{dash}").map((segment, index, segments) => <>
-              {segment && <span key={`fill-prompt-${index}`}>{segment}</span>}
+            {question.prompt.split("{dash}").map((segment, index, segments) => <Fragment key={index}>
+              {segment && <span>{segment}</span>}
               {index < segments.length - 1 && <label key={`fill-input-${index}`} className="d-grid gap-1">
                 <span className="small text-secondary">Blank {index + 1}</span>
                 <input className="form-control" type="text" maxLength={1000}
@@ -1093,7 +1094,7 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
                     return next;
                   })} />
               </label>}
-            </>)}
+            </Fragment>)}
           </fieldset>}
         {question.questionType === "MATCHING" && question.config.leftItems && question.config.rightItems &&
           selectedAnswer && typeof selectedAnswer === "object" && !Array.isArray(selectedAnswer) &&
