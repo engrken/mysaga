@@ -5,6 +5,7 @@ import {
   drawQuestionPool,
   estimateReadMinutes,
   scoreQuiz,
+  needsManualQuizGrading,
   validateActivityTotalPoints,
   validateLessonDraft
 } from "../src/lib/lms-workspace.ts";
@@ -131,4 +132,33 @@ test("lesson validation checks lesson content and attachment metadata without qu
     id: "r2-file", name: "notes.pdf", url: "", fileKey: "lms-lessons/class/teacher-file",
     storageProvider: "CLOUDFLARE_R2", fileType: "application/pdf", sizeBytes: 10, extension: "pdf"
   }]), null);
+});
+
+test("short-answer preview follows the explicit automatic or manual grading mode", () => {
+  const automatic = {
+    id: "auto", type: "SHORT_ANSWER", prompt: "State Ohm's law", points: 3,
+    acceptedAnswers: ["Ohm's law", "V = I R"], gradingMode: "AUTO"
+  };
+  const manual = {
+    id: "manual", type: "SHORT_ANSWER", prompt: "Explain the concept", points: 3,
+    acceptedAnswers: ["Ohm's law"], gradingMode: "MANUAL"
+  };
+  const invalidAutomatic = {
+    id: "invalid-auto", type: "SHORT_ANSWER", prompt: "Answer", points: 2,
+    acceptedAnswers: [""], gradingMode: "AUTO"
+  };
+
+  assert.equal(needsManualQuizGrading(automatic), false);
+  assert.equal(needsManualQuizGrading(manual), true);
+  assert.equal(needsManualQuizGrading(invalidAutomatic), true);
+
+  const autoScore = scoreQuiz([automatic], { auto: "  OHM'S   LAW " }, 80);
+  assert.equal(autoScore.earnedPoints, 3);
+  assert.equal(autoScore.correctCount, 1);
+  assert.equal(autoScore.manualGradeCount, 0);
+
+  const manualScore = scoreQuiz([manual], { manual: "Ohm's law" }, 80);
+  assert.equal(manualScore.earnedPoints, 0);
+  assert.equal(manualScore.manualGradeCount, 1);
+  assert.equal(manualScore.breakdown[0].earned, null);
 });
