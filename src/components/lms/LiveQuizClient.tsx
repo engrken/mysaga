@@ -447,8 +447,15 @@ function LiveQuizHostLauncherEnabled({ quizId, disabled = false }: { quizId: str
             try { window.sessionStorage.removeItem(hostStorageKey); } catch {}
           }
         }
-        hasMore = data.hasMore;
-        if (data.events.length === 0) hasMore = false;
+        const replayCursor = Number.isSafeInteger(data.nextAfterSequence)
+          ? data.nextAfterSequence
+          : sequenceRef.current;
+        const madeCursorProgress = replayCursor > sequenceRef.current;
+        sequenceRef.current = Math.max(sequenceRef.current, replayCursor);
+        // The server can intentionally omit host-only events from a student
+        // page. Advance over those filtered rows so they cannot block later
+        // question events or cause the same hidden page to be fetched forever.
+        hasMore = data.hasMore && madeCursorProgress;
         pages += 1;
         if (data.session.eventSequence > sequenceRef.current && !hasMore) {
           sequenceRef.current = Math.max(sequenceRef.current, data.nextAfterSequence);
