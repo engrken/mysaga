@@ -66,6 +66,7 @@ const quizSettingsSchema = z.object({
   randomizeQuestions: z.boolean(),
   shuffleChoices: z.boolean(),
   feedbackMode: z.enum(["AFTER_SUBMIT", "INSTANT_REVEAL", "RETRY"]),
+  releaseAnswers: z.boolean().default(false),
   maxAttempts: z.number().int().min(1).max(20),
   passPercent: z.number().min(0).max(100),
   partialCredit: z.boolean(),
@@ -552,6 +553,7 @@ export async function POST(request: Request, context: { params: Promise<{ classI
         const existingQuiz = await tx.lmsQuiz.findUnique({ where: { activityId: savedActivity.id }, select: { id: true } });
         const quizData = {
           ...quizSettings,
+          releaseAnswers: input.quiz!.settings.releaseAnswers,
           maxAttempts: quizSettings.maxAttempts,
           gradingMethod: input.gradingMethod
         };

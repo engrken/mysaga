@@ -119,6 +119,7 @@ export type QuizSettings = {
   randomizeQuestions: boolean;
   shuffleChoices: boolean;
   feedbackMode: QuizFeedbackMode;
+  releaseAnswers: boolean;
   maxAttempts: number;
   passPercent: number;
   partialCredit: boolean;
@@ -249,6 +250,7 @@ export const DEFAULT_QUIZ_SETTINGS: QuizSettings = {
   randomizeQuestions: false,
   shuffleChoices: false,
   feedbackMode: "AFTER_SUBMIT",
+  releaseAnswers: false,
   maxAttempts: 1,
   passPercent: 80,
   partialCredit: true,

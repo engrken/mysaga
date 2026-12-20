@@ -759,3 +759,15 @@ Track a small set of measurable signals rather than adding a large analytics sub
 - The migration is additive and isolated to disposable PostgreSQL CI. It has not been applied to Neon. Both interactive UI and server runtime flags remain false; no Upstash, join-code secret, scheduler or Vercel deployment has been configured.
 - Keep PR #337 in draft pending exact-head CI, authenticated HTTP/browser E2E, real provider/reconnect verification, operations/alerting and dead-letter recovery, remaining question/review workflows, stale-session cleanup, mobile/accessibility/load checks, and a separately approved pilot/rollback plan.
 - CI scope correction: the Google Chat/Google Drive and Class Messenger workflows were narrowed to their own integration routes, tests and migration paths. They no longer run merely because an unrelated Live Quiz PR changes the shared Prisma schema or package scripts. Learning Workspace regression and the dedicated Live Quiz PostgreSQL workflow remain enabled for this PR. Existing jobs queued before this trigger correction may still complete.
+
+
+## LMS Quiz — student result review and controlled answer-key release (20 December 2026)
+
+- Add a student-only result review page for each submitted attempt, using that attempt's question snapshot and question order.
+- Keep correct answers/explanations hidden by default. Allow teachers to release or hide answer keys from the Quiz Studio setting and a separate teacher quiz-card action, including after grading is complete.
+- Enforce submitted + fully graded status before any correct answer or explanation can be returned. Keep pending manual-grade attempts hidden.
+- Let enrolled students reopen submitted results after the due date while the class/module/quiz remains published.
+- Preserve teacher feedback and hide provisional scores while written responses are pending.
+- Never expose answer keys in the initial attempt payload, including Instant Reveal mode. Instant feedback may be returned only after the corresponding answer save.
+- Use a narrowly scoped answer-release endpoint; do not route this action through question editing or mutate gradebook/attempt history.
+- Acceptance gates: item-review tests, answer-release endpoint access assertions, full Learning Workspace regression, TypeScript, lint, Next.js build, Live Quiz PostgreSQL integration, dependency security and secret scan. Release main-only/Production-only; no Preview.

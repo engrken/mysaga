@@ -17,6 +17,7 @@ import {
 } from "@/lib/lms-workspace";
 import styles from "./lms-workspace.module.css";
 import FeedbackDialog from "@/components/FeedbackDialog";
+import { LmsQuizResultReview, type LmsQuizResultReviewData } from "@/components/lms/LmsQuizResultReview";
 
 function createAttemptRandom(seedValue: number) {
   let seed = seedValue >>> 0 || 1;
@@ -454,6 +455,7 @@ type ServerSubmission = {
     isLate: boolean;
     status: string;
   };
+  resultReview?: LmsQuizResultReviewData | null;
 };
 type ServerAttemptConfig = {
   attemptId: string;
@@ -670,9 +672,14 @@ export function QuizStudentTemplate({
             </span>
           </div>}
         {serverSubmission.attempt.isLate && <p className="small text-warning mb-0">This attempt was submitted after the server-calculated time limit.</p>}
-        <div className="d-flex justify-content-end">
+        {serverSubmission.resultReview && <LmsQuizResultReview
+          title={title}
+          result={serverSubmission.resultReview}
+          onClose={onExit}
+        />}
+        {!serverSubmission.resultReview && <div className="d-flex justify-content-end">
           {onExit && <button type="button" className="btn btn-primary" onClick={onExit}>Return to activities</button>}
-        </div>
+        </div>}
       </section>
     </div>;
   }

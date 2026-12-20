@@ -84,7 +84,7 @@ function studentAttemptPayload(
     },
     responses: Object.fromEntries(responseMap),
     questions: orderedQuestions.map(question =>
-      buildStudentQuestionPayload(question, choices[question.id], settings.feedbackMode === "INSTANT"))
+      buildStudentQuestionPayload(question, choices[question.id], false))
   };
 }
 

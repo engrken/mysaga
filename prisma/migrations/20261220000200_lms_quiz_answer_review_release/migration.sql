@@ -1,0 +1,2 @@
+ALTER TABLE "LmsQuiz"
+ADD COLUMN "releaseAnswers" BOOLEAN NOT NULL DEFAULT false;

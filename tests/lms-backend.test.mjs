@@ -234,7 +234,6 @@ test("attempt runtime settings remain immutable when quiz settings change", () =
   assert.equal(restored.negativeMarkingFactor, 0.25);
 });
 
-
 test("gradebook raw points normalize variable quiz pools while preserving negative marking", () => {
   const attempts = [
     { scoreRaw: 8, scoreMax: 10 },
