@@ -139,33 +139,33 @@ The SSE bridge keeps a 30-second PostgreSQL safety poll active while Pub/Sub is 
 
 **POC limitation:** session mutations now create an outbox row in the same PostgreSQL transaction as their event when the provider is configured. A lease-based dispatcher claims rows with `FOR UPDATE SKIP LOCKED`, publishes only the tenant/session/sequence hint, marks successful delivery, and releases failed rows with bounded exponential backoff. After 12 failed attempts a row is dead-lettered for operator inspection instead of retrying forever. Successfully published rows are purged in batches of at most 500 after seven days; the dispatcher reports the remaining dead-letter count. A protected `GET /api/cron/live-quiz-outbox` endpoint can drain due rows using `CRON_SECRET`; it is intentionally not added to `vercel.json` because the current Hobby schedule is not suitable for classroom realtime retries. Route requests also attempt a small immediate batch. The provider is still unconfigured and has not been exercised against a live Upstash account. A disposable PostgreSQL test now passes 50 database-polled SSE readers across four sessions in two schools; this validates the fallback stream factory and tenant/session isolation only. It does not prove Upstash delivery, cross-Vercel-instance fan-out, provider quotas, or production connection capacity. Do not configure production credentials or enable the runtime based on this integration alone.
 
-## Not yet implemented
+## Remaining work before actual classes
 
-The current engine and player UI are not yet a complete Kahoot-like product. The next work still includes:
+The following parts of the development foundation are implemented: teacher host controls and session restoration, owner-only PIN rotation, joined/connected counters, 100-row host roster paging, all nine objective student answer controls, IndexedDB retry with participant-scoped storage, synthetic authenticated HTTP lifecycle coverage, and disposable-PostgreSQL concurrency/SSE/outbox tests. They are not substitutes for the operational and in-browser checks below.
 
-- Expanded teacher host dashboard with joined/connected counts, owner PIN recovery/rotation, and paginated named leaderboard.
-- Expanded student answer controls for the remaining LMS question types and richer connection-quality / retry guidance.
-- External scheduling and an operator workflow for inspecting or replaying dead-lettered outbox rows. The queue has bounded retry and retention, but no live provider credentials are configured.
-- Automatic finalization/expiry and cleanup of abandoned sessions. Stale browsers are excluded from the connected count after 90 seconds; their persisted participant rows remain until the student leaves or a future cleanup flow runs.
-- Richer student leaderboard paging; students currently see an anonymized top page and their own separate rank.
-- Authenticated HTTP/API end-to-end tests with real teacher/student authorization and enrollment fixtures; real browser/device testing; a larger concurrent connection and load/quota test; and accessibility/mobile checks. The disposable PostgreSQL suite exercises persistence races and the production SSE stream factory, but does not replace those higher-level tests.
-- Optional teacher-reviewed import to an existing assessment item, with correctness-only values and explicit confirmation. No automatic grade import.
+- **Live realtime provider proof:** no live Upstash account has been connected. Test cross-Vercel-instance publish/subscribe, reconnect and missed-hint recovery, provider outage, outbox retry/dead-letter behavior, concurrent classroom streams, latency, request/command quotas, and realistic class peak size. Production activation fails closed without a valid server-only HTTPS URL and token.
+- **Outbox operations:** the protected CRON_SECRET drain endpoint and bounded retry/dead-letter implementation exist. There is no configured frequent external scheduler or operator screen to inspect/replay dead-letter rows. The PostgreSQL event log remains authoritative and authenticated replay is the correctness fallback; delayed provider notifications must still be measured and operationally handled before rollout.
+- **Session lifecycle housekeeping:** active sessions can be restored, completed or cancelled by their owning teacher. Automatic expiry/finalization of abandoned sessions and cleanup of stale participant rows are not implemented. Define a conservative policy that cannot terminate an active class before adding automated expiry.
+- **Real-device and accessibility validation:** complete rendered teacher/student checks with real authenticated accounts on desktop, tablet and mobile, including poor connectivity/reconnect, shared-device account switching, keyboard-only controls, screen readers, focus order, and short viewport layouts. The HTTP suite uses synthetic signed sessions and does not prove the rendered browser experience.
+- **Class-size validation:** exercise the intended peak class size and a safety margin with the actual realtime provider, then measure PostgreSQL query volume, Neon compute, Vercel function duration/concurrency, reconnect behavior, and provider consumption. The 50-reader disposable database test is a bounded integration check, not a capacity certification.
+- **Optional grade workflow:** a teacher-reviewed import of correctness-only results into an existing assessment item is not implemented. It remains optional and must require explicit confirmation; Live Quiz points are not grades and are never imported automatically.
+
+**Release rule:** keep the runtime and UI flags disabled until the exact PR head passes all required regression, type-check, Prisma, lint, build, security, HTTP and PostgreSQL checks; the live provider and realistic load pass; and the rendered/accessibility review is complete. Merge, the Neon migration, secret/environment setup, feature activation and Production deployment are separate approval gates. No production migration or deployment is part of this development task.
 
 ## PostgreSQL integration checks
 
-The dedicated GitHub Actions workflow `.github/workflows/live-quiz-postgres-integration.yml` starts a disposable PostgreSQL 16 service named `saga_live_quiz_ci`. It creates only the parent-table primary keys needed by the proposed Live Quiz migration, applies that migration to this throwaway database, and runs `npm run test:live-quiz-postgres`.
+The dedicated GitHub Actions workflow .github/workflows/live-quiz-postgres-integration.yml starts a disposable PostgreSQL 16 service named saga_live_quiz_ci. It creates only the parent-table primary keys needed by the proposed Live Quiz migration, applies that migration to this throwaway database, and runs the Live Quiz persistence/concurrency suites. It does not connect to Neon or apply the migration to a shared database.
 
-The database suite checks the migration, PostgreSQL locking, and durable outbox claim/retry SQL, including concurrent worker claims, tenant-scoped session metadata, safe retry scheduling, and idempotent acknowledgement. The deterministic dispatcher suite separately checks delivery success, retry backoff, and lost claims.
+The suite checks:
+- School-scoped session reads and participant/session ownership boundaries.
+- Concurrent device joins resolving to one participant per student/session.
+- Session-row locking serializing concurrent answer receipts and event sequence increments.
+- Same-key retries returning the original receipt, and different-key duplicate answers being rejected.
+- Atomic participant counter updates and ordered, cursor-paginated event replay.
+- Fifty concurrent SSE readers distributed across four sessions and two schools; each reader observes only its own session sequence transition, with tenant-scoped polling, cancellation and reconnect from the latest durable cursor.
+- Transactional outbox claims using PostgreSQL locking, exclusive worker claims, safe retry scheduling and idempotent acknowledgement.
 
-The database suite checks:
-- School-scoped session reads and participant/session ownership boundaries
-- Concurrent device joins resolving to one participant per student/session
-- Session-row locking serializing concurrent answer receipts and event sequence increments
-- Same-key retries returning the original receipt, and different-key duplicate answers being rejected
-- Atomic participant counter updates and ordered, cursor-paginated event replay
-- Fifty concurrent SSE readers distributed across four sessions and two schools; each reader observes only its own session sequence transition, with tenant-scoped polling, stream cancellation, and reconnect snapshots from the latest durable cursor
-
-This now includes a PostgreSQL-backed exercise of the production SSE stream factory with twelve simultaneous client streams. It verifies that all connected clients observe a durable sequence advance, that a foreign school's session is not visible through the tenant-scoped store, that the SSE payload carries only a sequence/session snapshot, that clients can cancel streams, and that a reconnect receives the latest durable sequence. It is still not a full authenticated HTTP end-to-end suite: route authentication, real teacher/student sessions, browser execution, broad load/quota testing, and accessibility/mobile checks remain required. The suite uses only the disposable CI PostgreSQL service; it does not connect to Neon or apply the migration to a shared database.
+These checks exercise the database migration and production SSE stream factory on disposable PostgreSQL. They do not prove live Upstash fan-out, real Vercel instance distribution, real-account browser behavior, class-size capacity, or accessibility.
 
 ## Verification required before release
 
