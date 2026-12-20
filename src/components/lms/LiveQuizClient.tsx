@@ -467,17 +467,32 @@ function LiveQuizHostLauncherEnabled({ quizId, disabled = false }: { quizId: str
   useEffect(() => {
     if (!session?.id || !["WAITING", "IN_PROGRESS", "PAUSED"].includes(session.status)) return;
     void pollEvents();
-    const source = new EventSource(
+    let fallback: number | null = null;
+    const startFallback = () => {
+      if (fallback !== null) return;
+      fallback = window.setInterval(() => { void pollEvents(); }, 30_000);
+    };
+    const stopFallback = () => {
+      if (fallback === null) return;
+      window.clearInterval(fallback);
+      fallback = null;
+    };
+    const source = typeof EventSource === "undefined" ? null : new EventSource(
       `/api/lms/live-quiz/sessions/${encodeURIComponent(session.id)}/events?after=${sequenceRef.current}`
     );
-    source.onmessage = () => { void pollEvents(); };
-    // The durable JSON replay endpoint remains a low-frequency safety net if streaming is blocked.
-    const fallback = window.setInterval(() => { void pollEvents(); }, 30_000);
+    if (source) {
+      source.onmessage = () => { void pollEvents(); };
+      source.onopen = stopFallback;
+      source.onerror = startFallback;
+    } else {
+      // Use durable JSON replay only when this browser cannot open an SSE stream.
+      startFallback();
+    }
     const onOnline = () => { void pollEvents(); };
     window.addEventListener("online", onOnline);
     return () => {
-      source.close();
-      window.clearInterval(fallback);
+      source?.close();
+      if (fallback !== null) window.clearInterval(fallback);
       window.removeEventListener("online", onOnline);
     };
   }, [pollEvents, session?.id, session?.status]);
@@ -933,16 +948,29 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
       void replay.then(() => syncPending(session.id, participantId, currentQuestionId));
     };
     sync();
-    const source = sessionIsActive
+    let fallback: number | null = null;
+    const startFallback = () => {
+      if (fallback !== null) return;
+      fallback = window.setInterval(sync, 15_000);
+    };
+    const stopFallback = () => {
+      if (fallback === null) return;
+      window.clearInterval(fallback);
+      fallback = null;
+    };
+    const source = sessionIsActive && typeof EventSource !== "undefined"
       ? new EventSource(
           `/api/lms/live-quiz/sessions/${encodeURIComponent(session.id)}/events?after=${sequenceRef.current}`
         )
       : null;
-    if (source) source.onmessage = sync;
-    // Keep answer-outbox retries and durable replay working if the stream is unavailable.
-    const fallback = sessionIsActive
-      ? window.setInterval(sync, 15_000)
-      : null;
+    if (source) {
+      source.onmessage = sync;
+      source.onopen = stopFallback;
+      source.onerror = startFallback;
+    } else if (sessionIsActive) {
+      // Keep answer-outbox retries and durable replay available without SSE support.
+      startFallback();
+    }
     window.addEventListener("online", sync);
     return () => {
       source?.close();
