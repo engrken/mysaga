@@ -122,6 +122,19 @@ export default async function TermsOfServicePage({ searchParams }: { searchParam
           submissions or changes.
         </p>
         <p>
+          <strong>Optional Live Quiz sessions.</strong> When the feature is enabled
+          for a class, an authorized teacher may host a real-time game session from
+          a published LMS quiz. Students join with their own signed-in SAGA account
+          and the one-time PIN supplied by the teacher. Answer eligibility and
+          game-only scoring are determined by SAGA&apos;s server receipt and session
+          timing rules; the browser&apos;s queued timestamp does not make a late
+          answer on time. A student&apos;s unconfirmed retry copy may remain in the
+          same browser profile until it is confirmed or explicitly discarded.
+          The host may see named participants and the game leaderboard; student
+          views anonymize peer entries. Game points and rankings do not replace
+          regular LMS quiz attempts or automatically change academic grades.
+        </p>
+        <p>
           Do not upload, submit, or share content unless you have the right to provide
           it for the stated class or learning purpose. Do not submit malicious files,
           infringing material, confidential information unrelated to the activity,
