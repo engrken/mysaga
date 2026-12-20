@@ -17,12 +17,31 @@ export type LiveQuizStudentParticipantStatus = string;
 export type LiveQuizStudentAccessFailure = {
   allowed: false;
   status: 403 | 404 | 423;
-  reason: "DEMO_ACCOUNT" | "TENANT_MISMATCH" | "NOT_ENROLLED" | "NOT_JOINED";
+  reason: "DEMO_ACCOUNT" | "TENANT_MISMATCH" | "NOT_ENROLLED" | "NOT_JOINED" | "PILOT_NOT_ENABLED";
 };
 
 export type LiveQuizStudentAccessResult =
   | { allowed: true }
   | LiveQuizStudentAccessFailure;
+
+/**
+ * Production pilot access is deliberately fail-closed. Keep the list server-only;
+ * a public UI flag must never decide who is allowed to host a real session.
+ */
+export function isLiveQuizPilotTeacherAllowed(
+  teacherId: string,
+  configuredTeacherIds = process.env.SAGA_LIVE_QUIZ_PILOT_TEACHER_IDS
+): boolean {
+  if (typeof teacherId !== "string" || !teacherId.trim() ||
+      typeof configuredTeacherIds !== "string" || !configuredTeacherIds.trim()) {
+    return false;
+  }
+
+  const allowedIds = new Set(
+    configuredTeacherIds.split(/[\s,]+/).map(value => value.trim()).filter(Boolean)
+  );
+  return allowedIds.has(teacherId);
+}
 
 /**
  * Authorize the owning teacher before allowing host-only operations.
@@ -53,6 +72,8 @@ export function authorizeLiveQuizStudentSession(input: {
   sessionSchoolId: string;
   subjectSchoolId: string;
   enrolled: boolean;
+  /** Must be derived from the owning session host, never supplied by the client. */
+  pilotTeacherAllowed?: boolean;
   participantStatus?: LiveQuizStudentParticipantStatus | null;
   requireEnrollment?: boolean;
   participantAccess?: "none" | "existing" | "active";
@@ -62,6 +83,7 @@ export function authorizeLiveQuizStudentSession(input: {
     sessionSchoolId,
     subjectSchoolId,
     enrolled,
+    pilotTeacherAllowed = false,
     participantStatus = null,
     requireEnrollment = true,
     participantAccess = "active"
@@ -73,6 +95,10 @@ export function authorizeLiveQuizStudentSession(input: {
 
   if (student.schoolId !== sessionSchoolId || student.schoolId !== subjectSchoolId) {
     return { allowed: false, status: 404, reason: "TENANT_MISMATCH" };
+  }
+
+  if (!pilotTeacherAllowed) {
+    return { allowed: false, status: 404, reason: "PILOT_NOT_ENABLED" };
   }
 
   if (requireEnrollment && !enrolled) {
