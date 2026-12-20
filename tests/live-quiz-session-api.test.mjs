@@ -174,6 +174,19 @@ test("student player sends bounded heartbeats while a session is active", () => 
 });
 
 
+test("host PIN rotation is owner-only, digest-only, rate-limited, and invalidates the former code", () => {
+  const route = read("src/app/api/lms/live-quiz/sessions/[sessionId]/rotate-pin/route.ts");
+  assert.match(route, /requireRole\\("TEACHER"\\)/);
+  assert.match(route, /canTeacherHostLiveQuizSession/);
+  assert.match(route, /checkAuthThrottle/);
+  assert.match(route, /generateLiveQuizJoinCode/);
+  assert.match(route, /digestLiveQuizJoinCode/);
+  assert.match(route, /FOR UPDATE/);
+  assert.match(route, /joinCodeHash/);
+  assert.match(route, /JOIN_CODE_ROTATED/);
+  assert.doesNotMatch(route, /console\\.(log|error)/);
+});
+
 test("host recovery is teacher-owned, tenant-scoped, and does not reissue the one-time PIN", () => {
   const route = read("src/app/api/lms/quizzes/[id]/live-sessions/route.ts");
   const getRoute = route.slice(route.indexOf("export async function GET"));
