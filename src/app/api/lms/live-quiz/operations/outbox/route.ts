@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { isLiveQuizRuntimeEnabled } from "@/lib/live-quiz/feature-flags";
 import { isUpstashLiveQuizTransportConfigured } from "@/lib/live-quiz/upstash-redis-transport";
 import { dispatchPendingLiveQuizOutbox } from "@/lib/live-quiz/outbox";
+import { getLiveQuizOperationsHealth } from "@/lib/live-quiz/operations-health";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -131,11 +132,22 @@ export async function GET(request: Request) {
     ]);
 
     const summary = summaryRows[0];
+    const runtimeEnabled = isLiveQuizRuntimeEnabled();
+    const providerConfigured = isUpstashLiveQuizTransportConfigured();
+    const health = getLiveQuizOperationsHealth({
+      runtimeEnabled,
+      providerConfigured,
+      deadLetterCount: summary?.deadLetterCount ?? 0,
+      expiredClaimCount: summary?.expiredClaimCount ?? 0,
+      oldestPendingAt: summary?.oldestPendingAt ?? null,
+      now: observedAt
+    });
     return reply({
       observedAt: observedAt.toISOString(),
       lookbackDays: LOOKBACK_DAYS,
-      runtimeEnabled: isLiveQuizRuntimeEnabled(),
-      providerConfigured: isUpstashLiveQuizTransportConfigured(),
+      runtimeEnabled,
+      providerConfigured,
+      health,
       summary: {
         pendingCount: summary?.pendingCount ?? 0,
         dueCount: summary?.dueCount ?? 0,
