@@ -905,17 +905,17 @@ test("Live Quiz authenticated HTTP lifecycle enforces tenancy, idempotency, priv
     const postTerminalKey = "http-e2e-" + randomUUID();
     const postTerminalAnswer = await request(
       "/api/lms/live-quiz/sessions/" + sessionId + "/answers",
-      studentOne,
+      studentTwo,
       {
-        questionKey: fixture.objectiveQuestionIds[0],
+        questionKey: fixture.questionId,
         idempotencyKey: postTerminalKey,
-        answer: ["resistance"],
+        answer: "opt_correct",
         clientQueuedAt: new Date().toISOString()
       },
       "POST"
     );
     assert.equal(postTerminalAnswer.status, 409,
-      "A new answer first sent after a terminal session must be rejected.");
+      "A participant without a prior receipt must not submit a new answer after the session ends.");
     const rejectedTerminalRows = await pool.query(
       'SELECT COUNT(*)::int AS "count" FROM "LmsLiveQuizAnswer" WHERE "sessionId" = $1 AND "idempotencyKey" = $2',
       [sessionId, postTerminalKey]
