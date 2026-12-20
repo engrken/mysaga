@@ -114,6 +114,7 @@ type LmsPersistedActivity = {
     maxAttempts: number;
     gradingMethod: string;
     negativeMarkingFactor: number;
+    releaseAnswers: boolean;
     questions: LmsPersistedQuestion[];
     attempts: LmsPersistedAttempt[];
   } ) | null;
@@ -1019,6 +1020,37 @@ export function TeacherActivities({
   }
 
 
+  async function setLmsQuizAnswerRelease(activity: LmsPersistedActivity, releaseAnswers: boolean) {
+    if (!activity.quiz || busy || disabled) return;
+    if (releaseAnswers && !window.confirm(
+      "Release correct answers and explanations to students whose quiz attempts are fully graded? Students will be able to reopen their result review."
+    )) return;
+    setBusy(true);
+    setFailure("");
+    setMessage("");
+    try {
+      const response = await fetch(
+        "/api/lms/quizzes/" + encodeURIComponent(activity.quiz.id) + "/answer-release",
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ releaseAnswers }),
+          cache: "no-store"
+        }
+      );
+      const data = await response.json().catch(() => null);
+      if (!response.ok || !data?.ok) {
+        throw new Error(data?.error || "The answer-release setting could not be updated.");
+      }
+      setRevision(current => current + 1);
+      setMessage(data.message || "Quiz answer-release setting updated.");
+    } catch (cause) {
+      setFailure(cause instanceof Error ? cause.message : "The answer-release setting could not be updated.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function moveLmsToDraft(activity: LmsPersistedActivity) {
     if (!activity.isPublished || busy) return;
     if (!window.confirm(`Move “${activity.title}” to Draft? Students will no longer see or open it. Existing attempts, lesson progress, and Record Scores entries will be preserved.`)) return;
@@ -1430,6 +1462,17 @@ export function TeacherActivities({
                 removeDisabledReason={removeDisabledReason}
                 onRemove={() => void removeLmsDraft(activity)}
               >
+                {activity.type === "QUIZ" && activity.quiz && <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-2">
+                  <span className="small text-secondary">
+                    Answer-key review: {activity.quiz.releaseAnswers ? "Released for fully graded attempts" : "Hidden"}
+                  </span>
+                  <button type="button"
+                    className={"btn btn-sm " + (activity.quiz.releaseAnswers ? "btn-outline-secondary" : "btn-outline-success")}
+                    disabled={disabled || busy}
+                    onClick={() => void setLmsQuizAnswerRelease(activity, !activity.quiz!.releaseAnswers)}>
+                    {activity.quiz.releaseAnswers ? "Hide answer keys" : "Release answer keys"}
+                  </button>
+                </div>}
                 {pending.length > 0 && <div className="d-grid gap-1 mt-2">
                   {pending.map(attempt => <div key={attempt.id} className="d-flex flex-wrap justify-content-between align-items-center gap-2 small">
                     <span>{attempt.student.fullName} · Attempt {attempt.attemptNumber} · Awaiting written-answer review</span>
