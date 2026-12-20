@@ -154,7 +154,7 @@ export default function LiveQuizOperationsPanel({ backHref, schoolName }: {
           <span className={"badge " + (
             data.health.state === "CRITICAL" ? "text-bg-danger" :
             data.health.state === "ATTENTION" ? "text-bg-warning" :
-            data.health.state === "CONFIGURED_UNVERIFIED" ? "text-bg-success" : "text-bg-secondary"
+            data.health.state === "CONFIGURED_UNVERIFIED" ? "text-bg-secondary" : "text-bg-secondary"
           )}>{data.health.state}</span>
         </div>
       </section>
@@ -165,8 +165,8 @@ export default function LiveQuizOperationsPanel({ backHref, schoolName }: {
             <h2 id="live-quiz-runtime-heading" className="h5 mb-1">Runtime readiness</h2>
             <p className="small text-secondary mb-0">This screen does not enable Live Quiz or change provider credentials. Credential presence does not prove live provider delivery.</p>
           </div>
-          <span className={"badge " + (data.runtimeEnabled && data.providerConfigured ? "text-bg-success" : "text-bg-secondary")}>
-            {data.runtimeEnabled && data.providerConfigured ? "Credentials present · live verification pending" : "Not enabled for classroom use"}
+          <span className="badge text-bg-secondary">
+            {data.runtimeEnabled && data.providerConfigured ? "Configuration present · delivery not verified" : "Not enabled for classroom use"}
           </span>
         </div>
         <div className="row g-3 mt-1">
