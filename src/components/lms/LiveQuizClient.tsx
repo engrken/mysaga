@@ -1267,10 +1267,27 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
           </fieldset>}
         {question.questionType === "IMAGE_MARKING" && question.config.imageUrl &&
           <div className="d-grid gap-2">
-            <span className="form-label small mb-0">Tap or click the target location on the image. You can remove your last marker.</span>
+            <span id="live-quiz-image-marking-help" className="form-label small mb-0">
+              Tap or click to place a marker. Keyboard: press Enter or Space to add one at the center, then use the arrow keys to move the last marker. Each arrow moves it by 2%. You can remove the last marker.
+            </span>
             <button type="button" className="position-relative border rounded p-0 bg-body w-100 overflow-hidden"
-              aria-label="Mark the target location on the image"
+              aria-label="Image marking target area"
+              aria-describedby="live-quiz-image-marking-help"
               disabled={!canAnswer || disabled}
+              onKeyDown={event => {
+                if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) return;
+                event.preventDefault();
+                setSelectedAnswer(current => {
+                  const points = Array.isArray(current)
+                    ? current.flatMap(point => {
+                        if (!point || typeof point !== "object" || Array.isArray(point) ||
+                            typeof point.x !== "number" || typeof point.y !== "number") return [];
+                        return [{ x: point.x, y: point.y }];
+                      })
+                    : [];
+                  return moveLastLiveQuizImageMarker(points, event.key);
+                });
+              }}
               onClick={event => {
                 const point = imageMarkFromClick(event);
                 setSelectedAnswer(current => [...(Array.isArray(current) ? current : []), point]);
@@ -1285,6 +1302,17 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
                   style={{ left: `${x}%`, top: `${y}%`, transform: "translate(-50%, -50%)" }}>{index + 1}</span>;
               })}
             </button>
+            <p className="small text-secondary mb-0" aria-live="polite">
+              {Array.isArray(selectedAnswer) ? selectedAnswer.length : 0} marker(s) placed.
+              {Array.isArray(selectedAnswer) && selectedAnswer.length > 0 &&
+                (() => {
+                  const last = selectedAnswer[selectedAnswer.length - 1];
+                  return last && typeof last === "object" && !Array.isArray(last) &&
+                    typeof last.x === "number" && typeof last.y === "number"
+                    ? ` Last marker: ${last.x.toFixed(1)}%, ${last.y.toFixed(1)}%.`
+                    : "";
+                })()}
+            </p>
             {Array.isArray(selectedAnswer) && selectedAnswer.length > 0 &&
               <button type="button" className="btn btn-sm btn-outline-secondary align-self-start"
                 disabled={!canAnswer || disabled}
