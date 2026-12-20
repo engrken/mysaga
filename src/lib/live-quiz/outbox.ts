@@ -97,6 +97,7 @@ async function runPendingLiveQuizOutbox(limit: number) {
   const result = await dispatcher.dispatchBatch(limit);
   const deadRows = await prisma.$queryRawUnsafe<Array<{ count: number }>>(LIVE_QUIZ_OUTBOX_DEAD_COUNT_SQL);
   return { configured: true, cleaned, deadLetterCount: deadRows[0]?.count ?? 0, ...result };
+}
 
 const coalescedOutboxDrain = createCoalescedLiveQuizOutboxDrain(runPendingLiveQuizOutbox);
 
