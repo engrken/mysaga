@@ -257,3 +257,33 @@ test("the runtime kill switch suppresses scheduled provider dispatch but keeps b
   assert.match(maintenance, /LIVE_QUIZ_OUTBOX_DEAD_COUNT_SQL/);
   assert.match(maintenance, /providerConfigured: isUpstashLiveQuizTransportConfigured\(\)/);
 });
+
+
+test("Live Quiz operations health escalates dead letters, expired claims and stale pending work", async () => {
+  const { getLiveQuizOperationsHealth } = await import("../src/lib/live-quiz/operations-health.ts");
+  const now = new Date("2026-12-20T12:00:00.000Z");
+  assert.equal(getLiveQuizOperationsHealth({
+    runtimeEnabled: false, providerConfigured: false, deadLetterCount: 0,
+    expiredClaimCount: 0, oldestPendingAt: null, now
+  }).state, "DISABLED");
+  assert.equal(getLiveQuizOperationsHealth({
+    runtimeEnabled: true, providerConfigured: false, deadLetterCount: 0,
+    expiredClaimCount: 0, oldestPendingAt: null, now
+  }).state, "BLOCKED");
+  assert.equal(getLiveQuizOperationsHealth({
+    runtimeEnabled: true, providerConfigured: true, deadLetterCount: 0,
+    expiredClaimCount: 0, oldestPendingAt: null, now
+  }).state, "HEALTHY");
+  assert.equal(getLiveQuizOperationsHealth({
+    runtimeEnabled: true, providerConfigured: true, deadLetterCount: 0,
+    expiredClaimCount: 1, oldestPendingAt: null, now
+  }).state, "ATTENTION");
+  assert.equal(getLiveQuizOperationsHealth({
+    runtimeEnabled: true, providerConfigured: true, deadLetterCount: 0,
+    expiredClaimCount: 0, oldestPendingAt: new Date(now.getTime() - 120_000), now
+  }).state, "ATTENTION");
+  assert.equal(getLiveQuizOperationsHealth({
+    runtimeEnabled: true, providerConfigured: true, deadLetterCount: 1,
+    expiredClaimCount: 0, oldestPendingAt: null, now
+  }).state, "CRITICAL");
+});
