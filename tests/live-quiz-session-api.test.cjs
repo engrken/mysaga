@@ -26,6 +26,20 @@ test("teacher PIN creation snapshots the question bank privately and returns onl
   assert.match(route, /activeSessions >= 3/);
 });
 
+test("real-user pilot access is allowlisted and class join capacity is bounded", () => {
+  const access = read("src/lib/live-quiz/access-control.ts");
+  const flags = read("src/lib/live-quiz/feature-flags.ts");
+  const create = read("src/app/api/lms/quizzes/[id]/live-sessions/route.ts");
+  const join = read("src/app/api/lms/live-quiz/join/route.ts");
+  assert.match(access, /SAGA_LIVE_QUIZ_PILOT_TEACHER_IDS/);
+  assert.match(access, /pilotTeacherAllowed = false/);
+  assert.match(flags, /getLiveQuizMaxParticipants/);
+  assert.match(create, /isLiveQuizPilotTeacherAllowed\(teacher.id\)/);
+  assert.match(join, /isLiveQuizPilotTeacherAllowed\(session.hostTeacherId\)/);
+  assert.match(join, /getLiveQuizMaxParticipants\(\)/);
+  assert.match(join, /activeParticipantCount >= getLiveQuizMaxParticipants\(\)/);
+});
+
 test("student PIN join is rate-limited and verifies school plus class enrollment", () => {
   const route = read("src/app/api/lms/live-quiz/join/route.ts");
   assert.match(route, /requireRole\("STUDENT"\)/);

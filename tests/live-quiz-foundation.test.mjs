@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 import {
+  getLiveQuizMaxParticipants,
   isLiveQuizRuntimeEnabled,
   isLiveQuizTeaserEnabled
 } from "../src/lib/live-quiz/feature-flags.ts";
@@ -27,6 +28,14 @@ test("Live Quiz is disabled by default and teaser/runtime switches are independe
   assert.equal(isLiveQuizTeaserEnabled("true"), true);
   assert.equal(isLiveQuizRuntimeEnabled("false"), false);
   assert.equal(isLiveQuizTeaserEnabled("TRUE"), false);
+});
+
+test("pilot class participant ceiling is bounded and has a safe default", () => {
+  assert.equal(getLiveQuizMaxParticipants(""), 25);
+  assert.equal(getLiveQuizMaxParticipants("not-a-number"), 25);
+  assert.equal(getLiveQuizMaxParticipants("1"), 25);
+  assert.equal(getLiveQuizMaxParticipants("18"), 18);
+  assert.equal(getLiveQuizMaxParticipants("101"), 100);
 });
 
 test("session state machine allows only explicitly supported transitions", () => {
