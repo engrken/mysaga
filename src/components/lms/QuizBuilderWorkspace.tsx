@@ -50,7 +50,10 @@ function QuestionEditor({
             <select className="form-select" value={question.type} disabled={lockQuestionStructure}
               onChange={event => {
                 const next = createEmptyQuestion(event.target.value as QuizQuestionType, index + 1);
-                onChange({ ...next, id: question.id });
+                onChange({ ...next, id: question.id,
+                  learningTopic: question.learningTopic,
+                  learningObjective: question.learningObjective
+                });
               }}>
               {QUIZ_QUESTION_TYPES.map(type => <option key={type.value} value={type.value}>{type.group} — {type.label}</option>)}
             </select>
@@ -75,6 +78,27 @@ function QuestionEditor({
           onChange={event => onChange({ ...question, prompt: event.target.value } as QuizQuestion)} />
         {question.type === "FILL_BLANK" && <small className="text-secondary">Use the literal marker {"{dash}"} for each blank.</small>}
       </label>
+      <div className="row g-2">
+        <div className="col-12 col-md-5">
+          <label className="form-label small fw-semibold">Learning topic
+            <input className="form-control" type="text" maxLength={100}
+              value={question.learningTopic ?? ""}
+              placeholder="e.g. Ohm’s law"
+              onChange={event => onChange({ ...question, learningTopic: event.target.value } as QuizQuestion)} />
+          </label>
+        </div>
+        <div className="col-12 col-md-7">
+          <label className="form-label small fw-semibold">Learning objective
+            <input className="form-control" type="text" maxLength={240}
+              value={question.learningObjective ?? ""}
+              placeholder="e.g. Apply Ohm’s law to calculate circuit quantities"
+              onChange={event => onChange({ ...question, learningObjective: event.target.value } as QuizQuestion)} />
+          </label>
+        </div>
+        <p className="small text-secondary mb-0">
+          Optional. Apply consistent labels before students begin. Questions lock after the first attempt so historical scores keep their original topic tags.
+        </p>
+      </div>
 
       {(question.type === "SINGLE_CHOICE" || question.type === "MULTIPLE_CHOICE" || question.type === "TRUE_FALSE" || question.type === "IMAGE_CHOICE") && (
         <div className="d-grid gap-2">
@@ -440,6 +464,12 @@ export function QuizBuilderWorkspace({
                   <option value="AFTER_SUBMIT">After complete submission</option><option value="INSTANT_REVEAL">Instant reveal</option>
                   {settings.feedbackMode === "RETRY" && <option value="RETRY">Retry mode (preserve existing setting)</option>}
                 </select>
+              </label>
+              <label className="form-check mb-2">
+                <input className="form-check-input" type="checkbox" checked={settings.releaseAnswers}
+                  onChange={event => updateSettings({ releaseAnswers: event.target.checked })} />
+                <span className="form-check-label">Release correct answers and explanations after submission</span>
+                <small className="d-block text-secondary">Leave off to keep answer keys hidden until you explicitly release them after grading.</small>
               </label>
               <label className="form-label small fw-semibold">Allowed attempts
                 <input className="form-control" type="number" min="1" max="20" value={settings.maxAttempts}
