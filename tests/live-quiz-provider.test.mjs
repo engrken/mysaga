@@ -139,6 +139,41 @@ test("SSE bridge re-reads PostgreSQL on provider hints and tolerates provider fa
 });
 
 
+
+test("SSE fallback wait is clamped to the short stream window", async () => {
+  let databasePolls = 0;
+  const initialSession = {
+    id: "session_deadline",
+    status: "IN_PROGRESS",
+    currentQuestionIndex: 0,
+    eventSequence: 1
+  };
+  const response = createLiveQuizEventStreamResponse(
+    new Request("http://localhost/events", { headers: { accept: "text/event-stream" } }),
+    {
+      sessionId: initialSession.id,
+      schoolId: "school_1",
+      initialSession,
+      store: {
+        countParticipants: async () => 1,
+        countConnectedParticipants: async () => 1,
+        findSession: async () => {
+          databasePolls += 1;
+          return initialSession;
+        }
+      },
+      timing: { windowMs: 100, pollMs: 500, presenceRefreshMs: 50, heartbeatMs: 50 }
+    }
+  );
+  const reader = response.body.getReader();
+  while (true) {
+    const { done } = await reader.read();
+    if (done) break;
+  }
+  assert.equal(databasePolls, 0, "A fallback wait longer than the remaining stream window must close without polling past the deadline.");
+});
+
+
 test("Live Quiz event writers enqueue same-transaction sequence hints", () => {
   const creation = source("src/app/api/lms/quizzes/[id]/live-sessions/route.ts");
   const join = source("src/app/api/lms/live-quiz/join/route.ts");
