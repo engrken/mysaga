@@ -1,3 +1,38 @@
+## 2026-12-20 — Live Quiz student answer queue identity and crash recovery (DRAFT PR #336)
+
+**Exact validated code/test head:** `c9cb9f669157b9b9989361d32b9d0bf40cafbc9f`  
+**Base:** `main` at `1e50b7aa1861353db73d9e3d546e3ef64a6c603d`  
+**PR:** [#336](https://github.com/engrken/mysaga/pull/336) — open, draft, unmerged, not deployed.
+
+### Finding and implementation
+- Reviewed the student IndexedDB outbox and found that the client acknowledged/deleted a saved answer after every non-retryable HTTP response. This incorrectly treated sign-in expiry and access/context failures as proof that an answer was permanently invalid.
+- Added a dedicated answer-queue retention policy. Network failures and HTTP `401`, `403`, `404`, `408`, `423`, `429` and `5xx` now preserve the pending IndexedDB item. In particular, `404` is retained because the API deliberately conceals a cross-school session by returning `404`; an account switch must not destroy the original student's unsent answer.
+- Definitive terminal payload responses (`400`, `409`, `413`, `422`) continue to clear the corresponding item and report the rejection.
+- Authentication/access messages explain that SAGA has not confirmed receipt and direct the student to return with the account that joined the session or ask the teacher to verify enrollment.
+- Queue reads remain scoped by `sessionId` and `participantId`. The join endpoint reuses participant identity for the same signed-in student; a different student receives a different participant record and cannot retrieve/replay the original participant's queue through the client.
+- When a queued answer belongs to an earlier question, the client now surfaces a session-level recovery message rather than leaving an apparently idle current question while older answers remain unconfirmed. Existing Leave behavior continues to prevent normal departure until all scoped queued answers have receipts or definitive terminal rejections.
+
+### Regression coverage
+- Added policy tests for no-status/network, `401`, `403`, tenant-concealed `404`, `408`, `423`, `429`, and `5xx` retention; verifies terminal invalid/duplicate/payload status handling remains unchanged.
+- Added client integration assertions for retained-failure handling, auth/identity guidance and visibility of older unsynced answer records.
+- The existing signed-session HTTP E2E continues to validate answer authorization, participant identity stability on same-student rejoin, distinct participant identities for students and cross-school concealment. The tests use disposable PostgreSQL and do not read/write Neon.
+
+### Exact-head validation — all six workflows passed
+| Workflow | Run ID | Result |
+|---|---:|---|
+| Live Quiz authenticated HTTP end-to-end | `50593653479` | PASS |
+| Live Quiz PostgreSQL integration | `50593653498` | PASS |
+| Database schema and migration validation | `50593653449` | PASS |
+| SAGA application regression — full tests, TypeScript, ESLint and Next.js production compile | `50593653475` | PASS |
+| Dependency security | `50593653477` | PASS |
+| Secret scan | `50593653510` | PASS |
+
+- The complete six-workflow result is attached to the exact code/test commit above. No workflow failure was reported.
+- No Neon query, migration, branch, snapshot, seed or shared database change; no Upstash account or credential; no Vercel environment mutation or deployment; no feature activation, release version, merge or external Google/Drive permission change.
+- `SAGA_LIVE_QUIZ_ENABLED=false` and `NEXT_PUBLIC_SAGA_LIVE_QUIZ_UI_ENABLED=false` remain unchanged. PR #336 stays draft and Live Quiz is not ready for actual classes.
+
+---
+
 ## 2026-12-20 — Live Quiz browser-resume recovery (DRAFT PR #336)
 
 **Exact validated code/test head:** `148d12ea1d67477258dd865e87a556c02f90146e`  
