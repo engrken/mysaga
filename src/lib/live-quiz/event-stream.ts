@@ -27,8 +27,8 @@ type StreamTiming = {
 const DEFAULT_TIMING: Required<StreamTiming> = {
   windowMs: 22_000,
   pollMs: 1_500,
-  presenceRefreshMs: 5_000,
-  heartbeatMs: 10_000
+  presenceRefreshMs: 15_000,
+  heartbeatMs: 30_000
 };
 
 const TERMINAL_STATUSES = new Set(["COMPLETED", "CANCELLED"]);
@@ -104,7 +104,7 @@ export function createLiveQuizEventStreamResponse(
       const run = async () => {
         try {
           emit("retry: 2000\n\n");
-          const presenceCutoff = () => new Date(Date.now() - 45_000);
+          const presenceCutoff = () => new Date(Date.now() - 90_000);
           const [participantCount, connectedParticipantCount] = await Promise.all([
             input.store.countParticipants(input.sessionId),
             input.store.countConnectedParticipants(input.sessionId, presenceCutoff())
