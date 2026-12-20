@@ -94,7 +94,7 @@ function QuestionEditor({
           </label>
         </div>
         <p className="small text-secondary mb-0">
-          Optional. Use consistent topic and objective labels across quizzes so your students can see meaningful progress by learning area.
+          Optional. Apply consistent labels before students begin. Questions lock after the first attempt so historical scores keep their original topic tags.
         </p>
       </div>
 
