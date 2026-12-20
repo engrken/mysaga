@@ -152,3 +152,36 @@ ALTER TABLE "LmsLiveQuizOutbox"
   ADD CONSTRAINT "LmsLiveQuizOutbox_sessionId_fkey"
   FOREIGN KEY ("sessionId") REFERENCES "LmsLiveQuizSession"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
+
+
+-- One role-aware feedback record per real participant/host and Live Quiz session.
+CREATE TABLE "LmsLiveQuizFeedback" (
+  "id" TEXT NOT NULL,
+  "sessionId" TEXT NOT NULL,
+  "schoolId" TEXT NOT NULL,
+  "userId" TEXT NOT NULL,
+  "role" "Role" NOT NULL,
+  "rating" INTEGER NOT NULL,
+  "tags" TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[],
+  "comment" VARCHAR(1500),
+  "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "updatedAt" TIMESTAMP(3) NOT NULL,
+  CONSTRAINT "LmsLiveQuizFeedback_pkey" PRIMARY KEY ("id")
+);
+
+CREATE UNIQUE INDEX "LmsLiveQuizFeedback_sessionId_userId_key"
+  ON "LmsLiveQuizFeedback"("sessionId", "userId");
+CREATE INDEX "LmsLiveQuizFeedback_schoolId_createdAt_idx"
+  ON "LmsLiveQuizFeedback"("schoolId", "createdAt");
+CREATE INDEX "LmsLiveQuizFeedback_sessionId_role_idx"
+  ON "LmsLiveQuizFeedback"("sessionId", "role");
+
+ALTER TABLE "LmsLiveQuizFeedback"
+  ADD CONSTRAINT "LmsLiveQuizFeedback_sessionId_fkey"
+  FOREIGN KEY ("sessionId") REFERENCES "LmsLiveQuizSession"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "LmsLiveQuizFeedback"
+  ADD CONSTRAINT "LmsLiveQuizFeedback_schoolId_fkey"
+  FOREIGN KEY ("schoolId") REFERENCES "School"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "LmsLiveQuizFeedback"
+  ADD CONSTRAINT "LmsLiveQuizFeedback_userId_fkey"
+  FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;

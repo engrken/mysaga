@@ -97,6 +97,7 @@ model School {
   announcements         Announcement[]
   schoolAnnouncements   SchoolAnnouncement[]
   liveQuizSessions      LmsLiveQuizSession[]
+  liveQuizFeedback      LmsLiveQuizFeedback[]
 }
 
 model TenantPayment {
@@ -173,6 +174,7 @@ model User {
   lmsLessonNotes          LmsLessonNote[]
   hostedLiveQuizSessions LmsLiveQuizSession[] @relation("LmsLiveQuizHost")
   liveQuizParticipations LmsLiveQuizParticipant[] @relation("LmsLiveQuizStudent")
+  liveQuizFeedback       LmsLiveQuizFeedback[]
 
   @@unique([schoolId, email])
   @@unique([schoolId, studentNumber])
@@ -1267,6 +1269,7 @@ model LmsLiveQuizSession {
   answers                  LmsLiveQuizAnswer[]
   events                   LmsLiveQuizEvent[]
   outboxEvents              LmsLiveQuizOutbox[]
+  feedback                  LmsLiveQuizFeedback[]
 
   @@index([schoolId, status, createdAt])
   @@index([quizId, status])
@@ -1347,4 +1350,25 @@ model LmsLiveQuizOutbox {
 
   @@unique([sessionId, sequence])
   @@index([publishedAt, availableAt, claimedAt, createdAt], map: "LmsLiveQuizOutbox_pending_idx")
+}
+
+
+model LmsLiveQuizFeedback {
+  id        String             @id @default(cuid())
+  sessionId String
+  schoolId  String
+  userId    String
+  role      Role
+  rating    Int
+  tags      String[]           @default([])
+  comment   String?            @db.VarChar(1500)
+  createdAt DateTime           @default(now())
+  updatedAt DateTime           @updatedAt
+  session   LmsLiveQuizSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  school    School             @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  user      User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([sessionId, userId])
+  @@index([schoolId, createdAt])
+  @@index([sessionId, role])
 }
