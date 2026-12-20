@@ -83,7 +83,7 @@ async function seed(pool) {
     activityId: id("activity"),
     quizId: id("quiz"),
     questionId: id("question"),
-    objectiveQuestionIds: Array.from({ length: 5 }, () => id("question"))
+    objectiveQuestionIds: Array.from({ length: 8 }, () => id("question"))
   };
   fixture.teacher.schoolId = fixture.schoolA.id;
   fixture.otherTeacher.schoolId = fixture.schoolA.id;
@@ -201,6 +201,37 @@ async function seed(pool) {
       id: fixture.objectiveQuestionIds[4], type: "RANGE_SLIDER",
       prompt: "Select the nominal reference value.",
       config: { min: 0, max: 100, step: 5, correctValue: 50, tolerance: 2.5 }
+    },
+    {
+      id: fixture.objectiveQuestionIds[5], type: "MULTIPLE_CHOICE",
+      prompt: "Select the two valid circuit configurations.",
+      config: {
+        options: [
+          { id: "opt_series", label: "Series circuit" },
+          { id: "opt_parallel", label: "Parallel circuit" },
+          { id: "opt_open", label: "Open circuit" }
+        ],
+        correctOptionIds: ["opt_series", "opt_parallel"]
+      }
+    },
+    {
+      id: fixture.objectiveQuestionIds[6], type: "TRUE_FALSE",
+      prompt: "A series circuit has a single current path.",
+      config: {
+        options: [{ id: "true", label: "True" }, { id: "false", label: "False" }],
+        correctOptionIds: ["true"]
+      }
+    },
+    {
+      id: fixture.objectiveQuestionIds[7], type: "IMAGE_CHOICE",
+      prompt: "Identify the resistor symbol.",
+      config: {
+        options: [
+          { id: "opt_resistor", label: "Resistor", imageUrl: "https://example.com/resistor-symbol.png" },
+          { id: "opt_capacitor", label: "Capacitor", imageUrl: "https://example.com/capacitor-symbol.png" }
+        ],
+        correctOptionIds: ["opt_resistor"]
+      }
     }
   ];
   for (const [index, question] of objectiveQuestions.entries()) {
@@ -440,6 +471,27 @@ test("Live Quiz authenticated HTTP lifecycle enforces tenancy, idempotency, priv
         answer: 50,
         publicFields: ["min", "max", "step"],
         privateFields: ["correctValue", "tolerance"]
+      },
+      {
+        type: "MULTIPLE_CHOICE",
+        questionId: fixture.objectiveQuestionIds[5],
+        answer: ["opt_series", "opt_parallel"],
+        publicFields: ["options"],
+        privateFields: ["correctOptionIds"]
+      },
+      {
+        type: "TRUE_FALSE",
+        questionId: fixture.objectiveQuestionIds[6],
+        answer: "true",
+        publicFields: ["options"],
+        privateFields: ["correctOptionIds"]
+      },
+      {
+        type: "IMAGE_CHOICE",
+        questionId: fixture.objectiveQuestionIds[7],
+        answer: "opt_resistor",
+        publicFields: ["options"],
+        privateFields: ["correctOptionIds"]
       }
     ];
 
