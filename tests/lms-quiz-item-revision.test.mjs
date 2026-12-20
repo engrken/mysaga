@@ -63,6 +63,7 @@ test("question revisions retain historical versions for in-progress, submitted, 
   assert.match(manualGrade, /snapshotQuestions\(attempt\.questionSnapshot\)/);
   assert.match(teacherUi, /attemptQuizQuestions\(attempt, activity\.quiz\.questions\)/);
   assert.match(teacherUi, /questionSnapshot\?: unknown/);
+  assert.match(teacherUi, /question\\.configJson\\.gradingMode === "AUTO"/);
 });
 
 test("Quiz Studio API accepts the explicit short-answer grading mode", () => {
