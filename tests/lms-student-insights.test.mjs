@@ -128,5 +128,5 @@ test("student insight UI is integrated without adding a second data request", ()
   assert.match(api, /scorePercent: \(module\.subject\.isPublished \|\| activity\.practice\) \? attempt\.scorePercent : null/);
   assert.match(component, /Only your results/);
   assert.match(component, /Unreleased scores are excluded/);
-  assert.doesNotMatch(component, /correctAnswer|questionSnapshot|other student/i);
+  assert.doesNotMatch(component, /correctAnswer|questionSnapshot|studentId|student\.id/);
 });
