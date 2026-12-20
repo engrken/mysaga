@@ -124,7 +124,11 @@ async function runStudentBrowserSmoke({ student, subjectId, joinCode }) {
         profile.name + " Live Quiz player must not introduce horizontal page overflow: " + JSON.stringify(layout));
 
       if (profile.name === "mobile") {
-        await page.getByRole("radio", { name: "Correct answer" }).check();
+        const correctAnswer = page.getByRole("radio", { name: "Correct answer" });
+        await correctAnswer.focus();
+        await page.keyboard.press("Space");
+        assert.equal(await correctAnswer.isChecked(), true,
+          "A student must be able to select an answer using the keyboard.");
         await page.getByRole("button", { name: "Submit answer" }).click();
 
         const queueAlert = page.getByRole("group", { name: "Unconfirmed saved answers" });
