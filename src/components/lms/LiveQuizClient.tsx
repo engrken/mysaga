@@ -839,9 +839,12 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
             setAnswerState(result.receipt.status === "LATE_REJECTED" ? "rejected" : "confirmed");
             setMessage(eventText(result.receipt.status));
           } else {
+            const isSameRetry = result.receipt.idempotencyKey === item.idempotencyKey;
             setMessage(result.receipt.status === "LATE_REJECTED"
               ? "SAGA confirmed that an earlier saved answer was received after its question closed; it was not scored."
-              : "SAGA confirmed an earlier saved answer. Its original receipt has been recovered.");
+              : isSameRetry
+                ? "SAGA confirmed this previously saved answer. Its original receipt has been recovered."
+                : "An answer for this question was already recorded. This duplicate retry was not applied; SAGA recovered the original receipt.");
           }
         } catch (cause) {
           const status = cause && typeof cause === "object" ? (cause as { status?: number }).status : undefined;
