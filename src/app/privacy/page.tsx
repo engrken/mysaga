@@ -225,6 +225,17 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
           or responses and do not automatically update academic grades.
         </p>
         <p>
+          <strong>Local Live Quiz answer recovery.</strong> While a student is
+          participating in a Live Quiz, an answer that has not yet been confirmed
+          by SAGA may be kept in that browser profile&apos;s local IndexedDB storage,
+          scoped to the session and participant, so the student can retry after a
+          temporary connection failure. These local retry copies remain until SAGA
+          confirms them or the student explicitly discards them through the
+          recovery control. Clearing the browser&apos;s site data or losing access
+          to that browser profile may remove unconfirmed local copies. They are
+          separate from the server&apos;s durable answer receipts and session records.
+        </p>
+        <p>
           The school is responsible for determining and documenting the lawful basis
           for its use of student and academic information under applicable law. A
           school should not treat a student&apos;s use of the portal as blanket consent
