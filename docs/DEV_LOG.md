@@ -3039,3 +3039,32 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Changed the initial participant ceiling from five to 25 per session (hard ceiling 100). This is a resource boundary while database-polled SSE is the fallback; it is not a cohort restriction. Upstash is not configured and polling/load behavior remains a known limitation.
 - The Neon Production migration is already applied. No new database migration or Neon branch is required. Vercel Production teaser/UI/runtime environment switches must be enabled together on the next successful Production deployment.
 - The Live Quiz implementation remains merged to `main`; the Production app deployment is still blocked by Vercel's HTTP 402 daily deployment allowance. Do not claim the updated feature is live until the active Production deployment SHA is verified.
+
+
+## 2026-12-20 — LMS student quiz result review and teacher answer-key release (IMPLEMENTATION IN REVIEW)
+
+**Branch:** `feature/lms-quiz-result-review-20261220`  
+**Base:** `main` at `e025a0fdda6435b15ce096b9ae60bfe11ad4f647`.
+
+### Delivered scope
+- Add an additive `LmsQuiz.releaseAnswers` Boolean with a database default of `false`. Teachers can select the release preference in Quiz Studio before attempts, and can also release/hide answer keys later using a dedicated action on each teacher quiz card. The dedicated endpoint changes only this flag; it does not update question rows, student responses, attempt snapshots, scores, or gradebook records.
+- Add a student result-review API scoped to the authenticated student, their school, enrollment, quiz, and submitted attempt. The API uses the saved question snapshot and order, not the current quiz questions.
+- Release answers and explanations only after the attempt status is `SUBMITTED` and the quiz's current teacher-controlled release flag is enabled. Attempts awaiting manual grading show a pending notice and never return answer keys.
+- Students can reopen their own submitted result from the activity list after the due date, while the quiz/module remain published and the student remains enrolled.
+- Add a reusable question-review panel with the student's submitted response, correct answer, correctness/points, released explanation, and instructor feedback for manually graded responses. Essay attachment names are displayed without exposing private storage keys.
+- Keep provisional objective-only partial scores hidden while manual answers remain ungraded.
+- Fix the Instant Reveal payload leak: explanations are removed from the initial student attempt payload and returned only in the server response after that specific answer is saved.
+- Keep answer-release control separate from attempt runtime settings. Changing the current teacher release flag can release already-graded submissions later; it does not affect answer keys during active attempts.
+
+### Security and resource constraints
+- Result route is student-role only, rejects demo accounts, filters by the student's own student ID and enrollment, and requires `submittedAt` plus a fully graded `SUBMITTED` status before releasing answer-key fields.
+- Every request is private/no-store. No raw student records from other attempts, teacher-private data, or private file object keys are returned.
+- Dedicated answer-release endpoint checks teacher role, demo/read-only state, class ownership, and school scope. It only updates `LmsQuiz.releaseAnswers`.
+- New schema change is one additive Boolean column with a default false. No new provider, dependency, background task, recurring polling, or high-volume query is introduced.
+- Migration is not applied to Production as part of this branch.
+
+### Verification and release isolation
+- Added focused unit and source regression tests for review formatting across all question types, essay storage-key redaction, answer-key release gating, manual-grading pending state, due-date review, teacher ownership, default-off migration/schema, and Instant Reveal pre-answer redaction.
+- The new tests are registered in `test:activities`; the new review helper is included in the lint target.
+- Draft PR only; no merge, Neon migration application, Preview deployment, or Production deployment is included.
+- Complete the exact-head Learning Workspace, Live Quiz PostgreSQL integration, dependency security, and secret scan workflows before declaring the milestone verified.
