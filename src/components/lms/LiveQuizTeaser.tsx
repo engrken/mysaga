@@ -4,6 +4,7 @@ export function LiveQuizTeaser({ audience }: { audience: "teacher" | "student" }
   if (!isLiveQuizTeaserEnabled()) return null;
 
   const isTeacher = audience === "teacher";
+  const interactiveUiEnabled = process.env.NEXT_PUBLIC_SAGA_LIVE_QUIZ_UI_ENABLED === "true";
 
   return (
     <aside className="border rounded-3 p-3 mb-3 bg-body-tertiary" aria-label="SAGA Live Quiz feature teaser">
@@ -29,7 +30,11 @@ export function LiveQuizTeaser({ audience }: { audience: "teacher" | "student" }
         <span>Live class results</span>
       </div>
       <p className="small fw-semibold mb-0">
-        Coming soon — live sessions are not available in this development foundation.
+        {interactiveUiEnabled
+          ? isTeacher
+            ? "Interactive controls are visible; session creation still requires the separate server-side runtime gate."
+            : "Interactive controls are visible; joining still requires the separate server-side runtime gate."
+          : "Coming soon — live sessions are not available in this environment."}
       </p>
     </aside>
   );

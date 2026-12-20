@@ -19,6 +19,7 @@ import type { LessonAttachment } from "@/lib/lms-workspace";
 import type { ContentImageDraft } from "@/lib/content-images";
 import { LmsStudentActivities } from "@/components/lms/LmsStudentActivities";
 import { LiveQuizTeaser } from "@/components/lms/LiveQuizTeaser";
+import { LiveQuizHostLauncher } from "@/components/lms/LiveQuizClient";
 import { RubricGradingPanel } from "@/components/lms/RubricGradingPanel";
 import { RubricReadOnly } from "@/components/lms/RubricReadOnly";
 import { createDefaultActivityRubric, type ActivityRubricConfig, type ActivityRubricEvaluation } from "@/lib/activity-rubric";
@@ -1442,6 +1443,7 @@ export function TeacherActivities({
                       onClick={() => reviewLmsAttempt(activity, attempt)}>Review attempt</button>
                   </div>)}
                 </div>}
+                {activity.type === "QUIZ" && activity.quiz && activity.isPublished && <LiveQuizHostLauncher quizId={activity.quiz.id} disabled={disabled || busy} />}
               </ActivityListItem>;
             })}
           </ul>

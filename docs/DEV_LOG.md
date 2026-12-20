@@ -1,3 +1,37 @@
+## 2026-12-20 — Live Quiz foundation restacked onto current main (DEVELOPMENT ONLY)
+
+**Source repository:** `engrken/mysaga`  
+**Current main base:** `1e50b7aa1861353db73d9e3d546e3ef64a6c603d`  
+**New development branch:** `feature/live-quiz-current-main-20261220`  
+**Legacy draft:** [PR #224](https://github.com/engrken/mysaga/pull/224), retained as historical source; do not merge.
+
+### Audit findings
+- PR #224's head was `7307ea3c6fefeab22a1c42ba49a7c66d12e36879`. Its last commit was 6 December 2026.
+- Compare against current main showed the branch is 170 commits ahead and 215 commits behind, with a December 6 common ancestor; the PR reports non-mergeable. It is not safe to merge wholesale.
+- Current main contains the informational Live Quiz teaser and independent false-by-default feature-flag helpers, but no Live Quiz session API, interactive client, or session database models.
+- The original engine adds session creation/restoration, teacher controls, PIN join, choice-answer receipts, idempotency, game-only scoring, event replay/SSE, IndexedDB answer retry, authorization policy, transactional outbox and optional Upstash wake-up transport.
+- Existing 50-reader PostgreSQL coverage tests the fallback stream factory and persistence isolation only. It does not verify real Upstash multi-instance delivery, authenticated HTTP end-to-end behavior, or production connection capacity.
+
+### Restack changes
+- Recreate the Live Quiz-specific APIs, client, libraries, tests and isolated PostgreSQL workflow on a branch from current `main`.
+- Add only Live Quiz relations, enums and models to the current Prisma schema; do not restore retired Google Chat student-connection schema or superseded communications code.
+- Rename the unexecuted foundation migration to `20261220120000_live_quiz_foundation` so it follows the current production migration history; update the integration workflow and migration test reference.
+- Add independent UI and server runtime defaults to `.env.example`; both remain false.
+- Integrate the teacher host launcher and student PIN player into the current Class Activities and Student LMS components.
+- Add dedicated Live Quiz unit/contract scripts to the normal test/build chain; the migration/persistence suite remains isolated to disposable PostgreSQL CI.
+- Update the Cycle 6 roadmap and Live Quiz development handoff to reflect the current state and remaining release gates.
+
+### Verification and safeguards
+- No Neon branch, query, snapshot, migration, seed, shared-database schema change, or production data operation.
+- No Upstash account or credential, Google OAuth grant, Vercel environment variable, Cron schedule, feature activation, release version, merge, or deployment changed.
+- The proposed migration is not applied anywhere outside disposable PostgreSQL CI.
+- CI results on the new exact branch/PR head are pending; do not mark this milestone complete until Prisma validation, dedicated Live Quiz workflows, required regression workflows, TypeScript, lint and Next production build pass.
+
+### Next required milestone
+After the restack passes CI and review, implement authenticated Next.js HTTP end-to-end tests with signed teacher/student sessions and disposable database fixtures. Keep provider verification, operator tooling, extra question types, stale-session cleanup and device/load acceptance as separate gated work.
+
+---
+
 ## 2026-12-18 — Separate School/Class Announcements, Native Portal Chat and Google Chat Space management (IMPLEMENTATION IN REVIEW; draft PR #334)
 
 **Base:** `main` at `91199f88059d219d6d6f74f1b54f03ab87df73f2`.  

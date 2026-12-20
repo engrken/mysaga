@@ -1,6 +1,6 @@
 # SAGA Portal — Technical Roadmap & Development Cycle
 
-**Roadmap date:** 19 December 2026  
+**Roadmap date:** 20 December 2026  
 **Planning horizon:** Next 90 days, followed by gated strategic work  
 **Repository:** `engrken/mysaga` (`main`)  
 **Production:** https://my.sagaportal.online  
@@ -476,16 +476,17 @@ Review whether these are economically sustainable before increasing limits. Cons
 ### Cycle 6 — Live Quiz: separate production-readiness programme
 
 **Priority:** P2 until core risks are closed  
-**Target effort:** gated; do not set a release date yet
+**Target effort:** gated; no release date
 
-Keep PR #224 draft and feature flags disabled. Before any pilot, complete:
-- Authenticated HTTP end-to-end tests through real Next.js teacher/student routes, not only isolated policy tests.
-- Real provider verification for cross-instance fan-out, reconnect, replay, outage recovery and latency; no production reliance on an unverified provider.
-- A scheduler, dead-letter inspection/replay tools, bounded retention and operational alerting.
-- Load testing with at least 50 concurrent readers across multiple schools/sessions and browser reconnect scenarios.
-- Remaining supported question types and teacher manual-review/finalization workflow.
-- Accessibility, mobile network interruption and anti-cheating expectations documented.
-- A controlled pilot, kill switch, rollback plan and measured impact on Neon query load.
+**Current development state (20 December 2026):** The original PR #224 branch is stale and divergent (170 commits ahead / 215 behind current `main`, common ancestor from 6 December). Do not merge it directly. The engine is being re-established from current `main` in a new draft branch, carrying only Live Quiz source, additive schema/models, UI hooks, and isolated test coverage. The runtime and interactive UI flags remain disabled by default and in Production. The proposed migration is timestamped after the current production migration history and has not been applied to Neon.
+
+**Remaining production-readiness gates:**
+- Authenticated HTTP end-to-end tests through real Next.js teacher/student routes with signed-in sessions and database-backed enrollment fixtures; existing policy/route-wiring tests are not sufficient.
+- Real provider verification for cross-instance fan-out, reconnect, replay, outage recovery and latency. The optional Upstash adapter remains unconfigured; PostgreSQL polling is not approved as a production realtime transport without measured query/compute impact.
+- A bounded scheduler and operator workflow for inspecting/replaying dead-lettered outbox records, with monitoring and alerting.
+- Load testing with at least 50 concurrent readers across multiple schools/sessions and browser reconnect scenarios. The existing 50-reader PostgreSQL test validates the database-polled stream factory only; it does not prove provider delivery or production capacity.
+- Remaining question types, teacher manual-review/finalization behavior, stale-session expiry/cleanup, accessibility, mobile network interruption, and anti-cheating expectations.
+- A controlled pilot plan, kill switch, rollback plan, and measured impact on Neon query load.
 
 Do not enable automatic grade import. Any future grade integration must be a separate teacher-approved action with an auditable record.
 
@@ -738,3 +739,8 @@ Track a small set of measurable signals rather than adding a large analytics sub
 - Initial Vercel runtime error/fatal log query (first 15 minutes) returned no matching entries. Authenticated browser/device smoke tests with real teacher and student sessions remain outstanding; this tooling session could not complete those signed-in UI checks.
 - Production audit found two existing teacher Google Chat connections still carrying the retired `chat.messages.create` scope. The release keeps those integrations fail-closed until each affected teacher removes the legacy SAGA grant and reconnects with the approved Space-management scopes. Do not revoke the project-wide Google grant as routine cleanup because that can affect SAGA Drive access. No external Google Chat membership reconciliation or mutation was performed.
 - The rollout is available to all regular authenticated teachers and students; there is no cohort allowlist or delayed activation gate. The existing FeedbackDialog is not a written feedback intake form, so the runbook's designated support contact remains the written-feedback path until a dedicated intake form is implemented.
+
+
+## Live Quiz development checkpoint — 2026-12-20
+
+The original Live Quiz draft PR #224 is no longer based on current main and is not safe to merge as-is. The replacement development branch is based on `1e50b7aa1861353db73d9e3d546e3ef64a6c603d`; the legacy branch remains historical only. The restack carries only Live Quiz source and isolated schema/UI/test additions, retimes the unexecuted migration, and keeps both feature flags false. No Neon migration, provider credential, Vercel setting, production version, merge, or deployment is included.
