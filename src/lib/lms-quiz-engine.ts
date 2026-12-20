@@ -572,7 +572,8 @@ export function makeAttemptChoiceOrders(
 
 const answerKeyFields = new Set([
   "correctOptionIds", "correctAnswers", "acceptedAnswers", "answer", "answerText",
-  "correctPairs", "correctOrder", "markers", "correctValue", "solution", "isCorrect"
+  "correctPairs", "correctOrder", "markers", "correctValue", "tolerance", "tolerancePercent",
+  "negativeMarking", "solution", "isCorrect"
 ]);
 
 function stripAnswerKeyFields(value: unknown, includeExplanation: boolean): unknown {
