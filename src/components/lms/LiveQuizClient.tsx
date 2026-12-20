@@ -32,6 +32,14 @@ type LiveQuestion = {
   };
 };
 
+const EMPTY_LIVE_QUESTION: LiveQuestion = {
+  id: "",
+  questionType: "",
+  prompt: "",
+  points: 0,
+  config: {}
+};
+
 type HostSession = {
   id: string;
   status: SessionStatus;
@@ -1026,7 +1034,7 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
     setLeaving(false);
   };
 
-  const question = session?.currentQuestion ?? null;
+  const question = session?.currentQuestion ?? EMPTY_LIVE_QUESTION;
   const isMultipleChoice = question?.questionType === "MULTIPLE_CHOICE";
   const answerReady = question ? isAnswerReady(question, selectedAnswer) : false;
   const canAnswer = session?.status === "IN_PROGRESS" && Boolean(question) && !receipt &&
@@ -1077,7 +1085,7 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
           {selfRank === null ? "Your rank will appear after you join." : `Your rank: #${selfRank} · ${selfGamePoints} game point(s)`}
         </div>
       </div>}
-      {session.status === "IN_PROGRESS" && question && <div className="border rounded p-3 d-grid gap-3">
+      {session.status === "IN_PROGRESS" && session.currentQuestion && <div className="border rounded p-3 d-grid gap-3">
         <div className="d-flex flex-wrap align-items-center justify-content-between gap-2">
           <span className="small text-secondary">Question {session.currentQuestionIndex + 1} of {session.questionCount}</span>
           <span className={`fw-semibold ${secondsLeft !== null && secondsLeft <= 5 ? "text-danger" : ""}`}>{secondsLeft === null ? "Timer syncing…" : `${secondsLeft}s left`}</span>
