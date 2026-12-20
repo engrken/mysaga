@@ -1,5 +1,5 @@
 export type LiveQuizOperationsHealthState =
-  | "HEALTHY"
+  | "CONFIGURED_UNVERIFIED"
   | "DISABLED"
   | "BLOCKED"
   | "ATTENTION"
@@ -62,7 +62,7 @@ export function getLiveQuizOperationsHealth(input: LiveQuizOperationsHealthInput
   }
 
   return {
-    state: "HEALTHY",
+    state: "CONFIGURED_UNVERIFIED",
     message: "No pending queue condition currently requires operator intervention."
   };
 }
