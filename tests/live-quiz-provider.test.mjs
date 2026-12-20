@@ -102,10 +102,10 @@ test("SSE bridge reads PostgreSQL on provider hints without idle polling", async
     const { done, value } = await reader.read();
     assert.equal(done, false);
     buffer += decoder.decode(value, { stream: true });
-    const blocks = buffer.split(/\\r?\\n\\r?\\n/);
+    const blocks = buffer.split(/\r?\n\r?\n/);
     buffer = blocks.pop() ?? "";
     for (const block of blocks) {
-      const data = block.split(/\\r?\\n/).find(line => line.startsWith("data: "));
+      const data = block.split(/\r?\n/).find(line => line.startsWith("data: "));
       if (data) snapshots.push(JSON.parse(data.slice(6)).session.eventSequence);
     }
   }
