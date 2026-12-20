@@ -143,3 +143,155 @@ export function buildLmsStudentQuizInsights(
     recentQuizzes: summaries
   };
 }
+
+export type LmsStudentTopicObservation = {
+  topic: string;
+  objective: string | null;
+  pointsEarned: number;
+  pointsPossible: number;
+  attemptId: string;
+  quizId: string;
+  moduleTitle: string;
+  classCode: string;
+};
+
+export type LmsStudentLearningObjectiveInsight = {
+  objective: string;
+  scorePercent: number;
+  observationCount: number;
+  attemptCount: number;
+  quizCount: number;
+};
+
+export type LmsStudentLearningTopicInsight = {
+  topic: string;
+  scorePercent: number;
+  observationCount: number;
+  attemptCount: number;
+  quizCount: number;
+  evidence: "LIMITED" | "NEEDS_PRACTICE" | "DEVELOPING" | "STRONG";
+  moduleReferences: string[];
+  objectives: LmsStudentLearningObjectiveInsight[];
+};
+
+type TopicAccumulator = {
+  label: string;
+  earned: number;
+  possible: number;
+  observations: number;
+  attempts: Set<string>;
+  quizzes: Set<string>;
+  modules: Set<string>;
+  objectives: Map<string, {
+    label: string;
+    earned: number;
+    possible: number;
+    observations: number;
+    attempts: Set<string>;
+    quizzes: Set<string>;
+  }>;
+};
+
+function normalizedLearningTag(value: unknown, maxLength: number): string | null {
+  if (typeof value !== "string") return null;
+  const normalized = value.replace(/\s+/g, " ").trim();
+  if (!normalized || normalized.length > maxLength) return null;
+  return normalized;
+}
+
+function insightEvidence(scorePercent: number, observationCount: number): LmsStudentLearningTopicInsight["evidence"] {
+  if (observationCount < 2) return "LIMITED";
+  if (scorePercent < 60) return "NEEDS_PRACTICE";
+  if (scorePercent < 80) return "DEVELOPING";
+  return "STRONG";
+}
+
+/**
+ * Aggregate only server-approved, score-visible question marks. This helper never
+ * receives student answer text, question prompts, snapshots, or answer keys.
+ */
+export function buildLmsStudentTopicInsights(
+  observations: LmsStudentTopicObservation[]
+): LmsStudentLearningTopicInsight[] {
+  const topics = new Map<string, TopicAccumulator>();
+
+  for (const observation of observations) {
+    const topic = normalizedLearningTag(observation.topic, 100);
+    const objective = normalizedLearningTag(observation.objective, 240);
+    const pointsEarned = observation.pointsEarned;
+    const pointsPossible = observation.pointsPossible;
+    if (!topic || !Number.isFinite(pointsEarned) || !Number.isFinite(pointsPossible) || pointsPossible <= 0 ||
+        !observation.attemptId || !observation.quizId) continue;
+
+    const earned = Math.max(0, Math.min(pointsPossible, pointsEarned));
+    const possible = pointsPossible;
+    const topicKey = topic.toLocaleLowerCase();
+    let group = topics.get(topicKey);
+    if (!group) {
+      group = {
+        label: topic,
+        earned: 0,
+        possible: 0,
+        observations: 0,
+        attempts: new Set(),
+        quizzes: new Set(),
+        modules: new Set(),
+        objectives: new Map()
+      };
+      topics.set(topicKey, group);
+    }
+
+    group.earned += earned;
+    group.possible += possible;
+    group.observations += 1;
+    group.attempts.add(observation.attemptId);
+    group.quizzes.add(observation.quizId);
+    const moduleReference = [observation.classCode, observation.moduleTitle]
+      .filter(value => typeof value === "string" && value.trim())
+      .join(" · ");
+    if (moduleReference) group.modules.add(moduleReference);
+
+    if (objective) {
+      const objectiveKey = objective.toLocaleLowerCase();
+      let objectiveGroup = group.objectives.get(objectiveKey);
+      if (!objectiveGroup) {
+        objectiveGroup = {
+          label: objective,
+          earned: 0,
+          possible: 0,
+          observations: 0,
+          attempts: new Set(),
+          quizzes: new Set()
+        };
+        group.objectives.set(objectiveKey, objectiveGroup);
+      }
+      objectiveGroup.earned += earned;
+      objectiveGroup.possible += possible;
+      objectiveGroup.observations += 1;
+      objectiveGroup.attempts.add(observation.attemptId);
+      objectiveGroup.quizzes.add(observation.quizId);
+    }
+  }
+
+  return [...topics.values()].map(group => {
+    const scorePercent = group.possible > 0 ? roundToOneDecimal(group.earned / group.possible * 100) : 0;
+    const objectives = [...group.objectives.values()].map(item => ({
+      objective: item.label,
+      scorePercent: item.possible > 0 ? roundToOneDecimal(item.earned / item.possible * 100) : 0,
+      observationCount: item.observations,
+      attemptCount: item.attempts.size,
+      quizCount: item.quizzes.size
+    })).sort((a, b) => a.scorePercent - b.scorePercent || b.observationCount - a.observationCount);
+
+    return {
+      topic: group.label,
+      scorePercent,
+      observationCount: group.observations,
+      attemptCount: group.attempts.size,
+      quizCount: group.quizzes.size,
+      evidence: insightEvidence(scorePercent, group.observations),
+      moduleReferences: [...group.modules].slice(0, 3),
+      objectives
+    };
+  }).sort((a, b) => a.scorePercent - b.scorePercent || b.observationCount - a.observationCount);
+}
