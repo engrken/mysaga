@@ -1,6 +1,6 @@
-## 2026-12-20 — CI responsibility cleanup and 90-student Live Quiz regression (DRAFT PR #336)
+## 2026-12-20 — CI responsibility cleanup, 90-student regression and Pub/Sub protocol harness (DRAFT PR #336)
 
-**Exact validated feature/test head:** `5fbe0cf54d0733fcdd03519bb0943437b07f4f34`  
+**Exact validated code/test head:** `9445fdf20d58ff5577bbe801ac0530a76166d159`  
 **Base:** `main` at `1e50b7aa1861353db73d9e3d546e3ef64a6c603d`  
 **PR:** [#336](https://github.com/engrken/mysaga/pull/336) — open, draft, unmerged, not deployed.
 
@@ -18,22 +18,30 @@
 - Each request burst has a 60-second CI regression guard. The complete authenticated HTTP E2E passed in approximately 15 seconds on this run.
 - This is synthetic application/API concurrency coverage only. It does not measure Production Vercel capacity, Neon CU-hours or real Upstash provider fan-out/cost. Those provider-backed gates remain open.
 
+### In-process Upstash REST/SSE protocol harness
+- Added a fake REST/SSE broker to `tests/live-quiz-provider.test.mjs`, exercised through separate publisher, host and student transport instances.
+- Verified two subscribers on one school/session channel both receive sequence wake-up hints; other-school and other-session subscribers receive none.
+- Simulated duplicate and out-of-order sequence hints and confirmed they remain wake-up signals; PostgreSQL replay is still the authoritative cursor and event history.
+- Simulated a provider publish outage (publisher returns `false`) followed by recovery and successful delivery; verified aborted subscribers are removed from the broker.
+- Verified each provider request carries the server-only bearer credential. The suite passed all 8 provider tests with zero failures.
+- This is an in-process protocol simulation. It does not prove live Upstash service behavior, Vercel instance distribution, network outage recovery against the real service, or provider quotas/latency.
+
 ### Exact-head validation — all six triggered workflows passed
 | Workflow | Run ID | Result |
 |---|---:|---|
-| Live Quiz authenticated HTTP end-to-end (including 90-student join/answer bursts) | `50588883967` | PASS |
-| Live Quiz PostgreSQL integration/concurrency | `50588883964` | PASS |
-| SAGA application regression (tests, TypeScript, lint and Next.js production compile) | `50588883998` | PASS |
-| Database schema and migration validation | `50588883992` | PASS |
-| Dependency security | `50588883982` | PASS |
-| Secret scan | `50588883985` | PASS |
+| Live Quiz authenticated HTTP end-to-end (including 90-student join/answer bursts) | `50589285742` | PASS |
+| Live Quiz PostgreSQL integration, contracts and provider protocol simulation | `50589285766` | PASS |
+| SAGA application regression (tests, TypeScript, lint and Next.js production compile) | `50589285749` | PASS |
+| Database schema and migration validation | `50589285751` | PASS |
+| Dependency security | `50589285773` | PASS |
+| Secret scan | `50589285746` | PASS |
 
 Google Chat/Drive integration validation and SAGA class-messenger validation were not scheduled for this Live Quiz PR because their path filters did not match. The generic application regression and database workflows retain the shared checks.
 
 ### Release boundary and remaining gates
 - No merge, Vercel Preview/Production deployment, Neon branch/query/migration/snapshot/seed, Vercel environment mutation, provider credential setup, Google OAuth grant or feature activation occurred.
 - `SAGA_LIVE_QUIZ_ENABLED=false` and `NEXT_PUBLIC_SAGA_LIVE_QUIZ_UI_ENABLED=false` remain required. The 15-minute schedule is present only in the draft branch.
-- Continue with a provider-protocol multi-instance/outage test harness, then separate real Upstash account-backed verification; signed-account browser/device/accessibility QA; actual provider-backed 50–90 participant load/cost evidence; Vercel↔Neon region/latency measurement; migration checksum/recovery-point review; and school retention/privacy/operator approval.
+- The in-process provider protocol harness is now covered by CI. Continue with separate real Upstash account-backed verification across independent Vercel instances; signed-account browser/device/accessibility QA; actual provider-backed 50–90 participant load/cost evidence; Vercel↔Neon region/latency measurement; migration checksum/recovery-point review; and school retention/privacy/operator approval.
 - PR #336 remains draft and is not ready for real classes.
 
 ---
