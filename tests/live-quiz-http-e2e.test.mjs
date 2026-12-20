@@ -1,0 +1,396 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { Pool } from "pg";
+import { SignJWT } from "jose";
+import test from "node:test";
+
+const baseUrl = (process.env.LIVE_QUIZ_E2E_BASE_URL || "http://127.0.0.1:3000").replace(/\/$/, "");
+const databaseUrl = process.env.DATABASE_URL;
+const authSecret = process.env.AUTH_SECRET;
+const joinSecret = process.env.SAGA_LIVE_QUIZ_JOIN_CODE_SECRET;
+
+function required(name, value) {
+  assert.ok(value && value.length >= 32, name + " must be configured with at least 32 characters.");
+  return value;
+}
+
+function id(prefix) {
+  return prefix + "_" + randomUUID().replace(/-/g, "");
+}
+
+async function signedCookie(user) {
+  const token = await new SignJWT({
+    role: user.role,
+    schoolId: user.schoolId,
+    emailVerified: true,
+    managerVerified: false,
+    demo: false,
+    emailIdentityChangedAt: null
+  })
+    .setProtectedHeader({ alg: "HS256" })
+    .setSubject(user.id)
+    .setIssuedAt()
+    .setExpirationTime("2h")
+    .sign(new TextEncoder().encode(authSecret));
+  return "fcu_portal_session=" + token;
+}
+
+async function request(path, user, body, method = "GET", extraHeaders = {}) {
+  const headers = { ...extraHeaders };
+  if (user) headers.cookie = await signedCookie(user);
+  if (body !== undefined) headers["content-type"] = "application/json";
+
+  const response = await fetch(baseUrl + path, {
+    method,
+    headers,
+    body: body === undefined ? undefined : JSON.stringify(body),
+    cache: "no-store",
+    redirect: "manual"
+  });
+  const payload = await response.json().catch(() => null);
+  return { status: response.status, body: payload, headers: response.headers };
+}
+
+async function seed(pool) {
+  const now = new Date();
+  const stamp = [now, now];
+  const fixture = {
+    schoolA: { id: id("school"), slug: id("school").toLowerCase() },
+    schoolB: { id: id("school"), slug: id("school").toLowerCase() },
+    teacher: { id: id("teacher"), role: "TEACHER" },
+    otherTeacher: { id: id("teacher"), role: "TEACHER" },
+    studentOne: { id: id("student"), role: "STUDENT" },
+    studentTwo: { id: id("student"), role: "STUDENT" },
+    unassigned: { id: id("student"), role: "STUDENT" },
+    otherSchoolStudent: { id: id("student"), role: "STUDENT" },
+    subjectId: id("subject"),
+    moduleId: id("module"),
+    activityId: id("activity"),
+    quizId: id("quiz"),
+    questionId: id("question")
+  };
+  fixture.teacher.schoolId = fixture.schoolA.id;
+  fixture.otherTeacher.schoolId = fixture.schoolA.id;
+  fixture.studentOne.schoolId = fixture.schoolA.id;
+  fixture.studentTwo.schoolId = fixture.schoolA.id;
+  fixture.unassigned.schoolId = fixture.schoolA.id;
+  fixture.otherSchoolStudent.schoolId = fixture.schoolB.id;
+
+  await pool.query(
+    'INSERT INTO "School" ("id","slug","name","shortName","isActive","subscriptionStatus","createdAt","updatedAt") VALUES ($1,$2,$3,$4,true,\'ACTIVE\',$5,$6),($7,$8,$9,$10,true,\'ACTIVE\',$5,$6)',
+    [
+      fixture.schoolA.id, fixture.schoolA.slug, "Live Quiz E2E School A", "E2EA",
+      ...stamp, fixture.schoolB.id, fixture.schoolB.slug, "Live Quiz E2E School B", "E2EB"
+    ]
+  );
+
+  const users = [
+    { ...fixture.teacher, email: "teacher@" + fixture.schoolA.slug + ".test", fullName: "E2E Host Teacher" },
+    { ...fixture.otherTeacher, email: "other-teacher@" + fixture.schoolA.slug + ".test", fullName: "Other Teacher" },
+    { ...fixture.studentOne, email: "student-one@" + fixture.schoolA.slug + ".test", fullName: "Student One", studentNumber: "E2E-001" },
+    { ...fixture.studentTwo, email: "student-two@" + fixture.schoolA.slug + ".test", fullName: "Student Two", studentNumber: "E2E-002" },
+    { ...fixture.unassigned, email: "unassigned@" + fixture.schoolA.slug + ".test", fullName: "Unassigned Student", studentNumber: "E2E-003" },
+    { ...fixture.otherSchoolStudent, email: "outsider@" + fixture.schoolB.slug + ".test", fullName: "Other School Student", studentNumber: "E2E-004" }
+  ];
+  fixture.users = users;
+
+  for (const user of users) {
+    await pool.query(
+      'INSERT INTO "User" ("id","email","passwordHash","role","schoolId","fullName","studentNumber","emailVerifiedAt","createdAt","updatedAt") VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',
+      [
+        user.id, user.email, "e2e-only-password-hash", user.role, user.schoolId,
+        user.fullName, user.studentNumber ?? null, now, ...stamp
+      ]
+    );
+  }
+
+  await pool.query(
+    'INSERT INTO "Subject" ("id","schoolId","teacherId","code","title","term","academicYear","createdAt","updatedAt") VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)',
+    [fixture.subjectId, fixture.schoolA.id, fixture.teacher.id, "E2E-LQ", "Live Quiz HTTP Class", "1st Semester", "2026-2027", ...stamp]
+  );
+  await pool.query(
+    'INSERT INTO "Enrollment" ("id","subjectId","studentUserId","studentName","studentNumber","createdAt") VALUES ($1,$2,$3,$4,$5,$6),($7,$2,$8,$9,$10,$6)',
+    [
+      id("enrollment"), fixture.subjectId, fixture.studentOne.id, "Student One", "E2E-001", now,
+      id("enrollment"), fixture.studentTwo.id, "Student Two", "E2E-002"
+    ]
+  );
+  await pool.query(
+    'INSERT INTO "LmsModule" ("id","classId","title","orderIndex","isPublished","createdAt","updatedAt") VALUES ($1,$2,$3,0,true,$4,$5)',
+    [fixture.moduleId, fixture.subjectId, "Published Live Quiz Module", ...stamp]
+  );
+  await pool.query(
+    'INSERT INTO "LmsActivity" ("id","moduleId","type","title","orderIndex","isPublished","practice","createdAt","updatedAt") VALUES ($1,$2,\'QUIZ\',$3,0,true,true,$4,$5)',
+    [fixture.activityId, fixture.moduleId, "Live Quiz HTTP Fixture", ...stamp]
+  );
+  await pool.query(
+    'INSERT INTO "LmsQuiz" ("id","activityId","createdAt","updatedAt") VALUES ($1,$2,$3,$4)',
+    [fixture.quizId, fixture.activityId, ...stamp]
+  );
+  const config = {
+    options: [
+      { id: "opt_correct", label: "Correct answer" },
+      { id: "opt_wrong", label: "Incorrect answer" }
+    ],
+    correctOptionIds: ["opt_correct"],
+    explanation: "Private answer-key explanation."
+  };
+  await pool.query(
+    'INSERT INTO "LmsQuizQuestion" ("id","quizId","questionType","prompt","points","orderIndex","configJson","createdAt","updatedAt") VALUES ($1,$2,\'SINGLE_CHOICE\',$3,10,0,$4::jsonb,$5,$6)',
+    [fixture.questionId, fixture.quizId, "Which option is correct for this integration test?", JSON.stringify(config), ...stamp]
+  );
+
+  return fixture;
+}
+
+test("Live Quiz authenticated HTTP lifecycle enforces tenancy, idempotency, privacy, and gradebook isolation", async () => {
+  required("DATABASE_URL", databaseUrl);
+  required("AUTH_SECRET", authSecret);
+  required("SAGA_LIVE_QUIZ_JOIN_CODE_SECRET", joinSecret);
+  assert.equal(process.env.SAGA_LIVE_QUIZ_ENABLED, "true", "This test server must explicitly enable the server-only Live Quiz gate.");
+  assert.equal(process.env.UPSTASH_REDIS_REST_URL || "", "", "The HTTP E2E suite must not use an external realtime account.");
+  assert.equal(process.env.UPSTASH_REDIS_REST_TOKEN || "", "", "The HTTP E2E suite must not use an external realtime credential.");
+
+  const pool = new Pool({ connectionString: databaseUrl, max: 8 });
+  let fixture;
+  try {
+    fixture = await seed(pool);
+    const teacher = fixture.teacher;
+    const otherTeacher = fixture.otherTeacher;
+    const studentOne = fixture.studentOne;
+    const studentTwo = fixture.studentTwo;
+    const unassigned = fixture.unassigned;
+    const outsider = fixture.otherSchoolStudent;
+
+    const unauthenticatedCreate = await request(
+      "/api/lms/quizzes/" + fixture.quizId + "/live-sessions",
+      null,
+      { questionSeconds: 300 },
+      "POST"
+    );
+    assert.equal(unauthenticatedCreate.status, 401, "Unauthenticated hosts must be rejected.");
+
+    const created = await request(
+      "/api/lms/quizzes/" + fixture.quizId + "/live-sessions",
+      teacher,
+      { mode: "RESILIENT", questionSeconds: 300, gracePeriodSeconds: 15, speedBonusEnabled: true, maxSpeedBonusPoints: 25 },
+      "POST"
+    );
+    assert.equal(created.status, 201, JSON.stringify(created.body));
+    assert.match(created.body.joinCode, /^\d{6}$/);
+    const sessionId = created.body.session.id;
+
+    const storedPin = await pool.query(
+      'SELECT "joinCodeHash" FROM "LmsLiveQuizSession" WHERE "id" = $1',
+      [sessionId]
+    );
+    assert.equal(storedPin.rowCount, 1);
+    assert.equal(storedPin.rows[0].joinCodeHash.length, 64, "Only a fixed-length HMAC digest should be persisted.");
+    assert.notEqual(storedPin.rows[0].joinCodeHash, created.body.joinCode, "The plaintext PIN must not be stored.");
+
+    const restored = await request(
+      "/api/lms/quizzes/" + fixture.quizId + "/live-sessions",
+      teacher
+    );
+    assert.equal(restored.status, 200);
+    assert.equal(restored.body.session.id, sessionId);
+    assert.equal(Object.hasOwn(restored.body, "joinCode"), false, "A restored host must not receive the one-time PIN again.");
+
+    const wrongOwnerRestore = await request(
+      "/api/lms/quizzes/" + fixture.quizId + "/live-sessions",
+      otherTeacher
+    );
+    assert.equal(wrongOwnerRestore.status, 404, "Another teacher in the same school must not restore the host session.");
+
+    const rejectedUnassignedJoin = await request(
+      "/api/lms/live-quiz/join",
+      unassigned,
+      { joinCode: created.body.joinCode },
+      "POST"
+    );
+    assert.equal(rejectedUnassignedJoin.status, 404, "Students without the class enrollment must not join.");
+    const rejectedOtherSchoolJoin = await request(
+      "/api/lms/live-quiz/join",
+      outsider,
+      { joinCode: created.body.joinCode },
+      "POST"
+    );
+    assert.equal(rejectedOtherSchoolJoin.status, 404, "A PIN must not reveal sessions to another school.");
+
+    for (const student of [studentOne, studentTwo]) {
+      const joined = await request(
+        "/api/lms/live-quiz/join",
+        student,
+        { joinCode: created.body.joinCode },
+        "POST"
+      );
+      assert.equal(joined.status, 200, JSON.stringify(joined.body));
+      const safeJoinJson = JSON.stringify(joined.body);
+      assert.equal(safeJoinJson.includes("correctOptionIds"), false, "Join payloads must never expose the answer key.");
+      assert.equal(safeJoinJson.includes("Private answer-key explanation"), false, "Join payloads must not expose private explanations.");
+    }
+
+    const started = await request(
+      "/api/lms/live-quiz/sessions/" + sessionId + "/control",
+      teacher,
+      { action: "start" },
+      "POST"
+    );
+    assert.equal(started.status, 200, JSON.stringify(started.body));
+    assert.equal(started.body.session.status, "IN_PROGRESS");
+
+    const foreignTeacherControl = await request(
+      "/api/lms/live-quiz/sessions/" + sessionId + "/control",
+      otherTeacher,
+      { action: "pause" },
+      "POST"
+    );
+    assert.equal(foreignTeacherControl.status, 404, "A different same-school teacher must not control the session.");
+
+    const replay = await request(
+      "/api/lms/live-quiz/sessions/" + sessionId + "/events?after=0",
+      studentOne
+    );
+    assert.equal(replay.status, 200, JSON.stringify(replay.body));
+    const replayJson = JSON.stringify(replay.body);
+    assert.equal(replayJson.includes("correctOptionIds"), false, "Event replay must strip answer keys.");
+    assert.equal(replayJson.includes("Private answer-key explanation"), false, "Event replay must strip private explanations.");
+    assert.ok(replay.body.events.some(event => event.type === "QUESTION_OPENED"), "The opened question must be replayable.");
+
+    const answerKey = "http-e2e-" + randomUUID();
+    const answerRequest = {
+      questionKey: fixture.questionId,
+      idempotencyKey: answerKey,
+      answer: "opt_correct",
+      clientQueuedAt: new Date().toISOString()
+    };
+    const answer = await request(
+      "/api/lms/live-quiz/sessions/" + sessionId + "/answers",
+      studentOne,
+      answerRequest,
+      "POST"
+    );
+    assert.equal(answer.status, 200, JSON.stringify(answer.body));
+    assert.equal(answer.body.receipt.status, "ACCEPTED");
+    assert.ok(answer.body.receipt.gamePoints >= 10, "Game points must be calculated on the server.");
+
+    const retry = await request(
+      "/api/lms/live-quiz/sessions/" + sessionId + "/answers",
+      studentOne,
+      answerRequest,
+      "POST"
+    );
+    assert.equal(retry.status, 200, JSON.stringify(retry.body));
+    assert.equal(retry.body.receipt.idempotencyKey, answerKey);
+    assert.equal(retry.body.receipt.eventSequence, answer.body.receipt.eventSequence, "An idempotent retry must return the original receipt.");
+
+    const secondKeyForSameQuestion = await request(
+      "/api/lms/live-quiz/sessions/" + sessionId + "/answers",
+      studentOne,
+      { ...answerRequest, idempotencyKey: "http-e2e-" + randomUUID() },
+      "POST"
+    );
+    assert.equal(secondKeyForSameQuestion.status, 409, "A second answer key must not create another answer for the same question.");
+
+    const studentLeaderboard = await request(
+      "/api/lms/live-quiz/sessions/" + sessionId + "/leaderboard",
+      studentOne
+    );
+    assert.equal(studentLeaderboard.status, 200, JSON.stringify(studentLeaderboard.body));
+    const studentLeaderboardJson = JSON.stringify(studentLeaderboard.body);
+    assert.equal(studentLeaderboardJson.includes("Student Two"), false, "Students must not receive peer names.");
+    assert.ok(studentLeaderboard.body.leaderboard.every(row => row.label === "You" || /^Player \d{2}$/.test(row.label)));
+    assert.equal(studentLeaderboard.body.self.gamePoints, answer.body.receipt.gamePoints);
+
+    const hostLeaderboard = await request(
+      "/api/lms/live-quiz/sessions/" + sessionId + "/leaderboard",
+      teacher
+    );
+    assert.equal(hostLeaderboard.status, 200, JSON.stringify(hostLeaderboard.body));
+    assert.ok(hostLeaderboard.body.leaderboard.some(row => row.label === "Student One"), "The host may see the named class leaderboard.");
+
+    const unassignedEvents = await request(
+      "/api/lms/live-quiz/sessions/" + sessionId + "/events?after=0",
+      unassigned
+    );
+    assert.equal(unassignedEvents.status, 403, "A same-school non-enrolled student must not replay the session.");
+    const otherSchoolEvents = await request(
+      "/api/lms/live-quiz/sessions/" + sessionId + "/events?after=0",
+      outsider
+    );
+    assert.equal(otherSchoolEvents.status, 404, "Cross-school event requests must be concealed.");
+
+    const pause = await request(
+      "/api/lms/live-quiz/sessions/" + sessionId + "/control",
+      teacher,
+      { action: "pause" },
+      "POST"
+    );
+    assert.equal(pause.status, 200, JSON.stringify(pause.body));
+    assert.equal(pause.body.session.status, "PAUSED");
+    const resume = await request(
+      "/api/lms/live-quiz/sessions/" + sessionId + "/control",
+      teacher,
+      { action: "resume" },
+      "POST"
+    );
+    assert.equal(resume.status, 200, JSON.stringify(resume.body));
+    assert.equal(resume.body.session.status, "IN_PROGRESS");
+
+    const completed = await request(
+      "/api/lms/live-quiz/sessions/" + sessionId + "/control",
+      teacher,
+      { action: "close" },
+      "POST"
+    );
+    assert.equal(completed.status, 200, JSON.stringify(completed.body));
+    assert.equal(completed.body.session.status, "COMPLETED");
+
+    await pool.query('DELETE FROM "Enrollment" WHERE "subjectId" = $1 AND "studentUserId" = $2', [
+      fixture.subjectId, studentTwo.id
+    ]);
+    const leaveAfterUnenrollment = await request(
+      "/api/lms/live-quiz/sessions/" + sessionId + "/leave",
+      studentTwo,
+      {},
+      "POST"
+    );
+    assert.equal(leaveAfterUnenrollment.status, 200, JSON.stringify(leaveAfterUnenrollment.body));
+    assert.equal(leaveAfterUnenrollment.body.left, true, "A participant must be able to leave their own session after enrollment is removed.");
+
+    const attemptCount = await pool.query(
+      'SELECT COUNT(*)::int AS "count" FROM "LmsQuizAttempt" WHERE "quizId" = $1',
+      [fixture.quizId]
+    );
+    const responseCount = await pool.query(
+      'SELECT COUNT(*)::int AS "count" FROM "LmsQuizResponse" WHERE "attemptId" IN (SELECT "id" FROM "LmsQuizAttempt" WHERE "quizId" = $1)',
+      [fixture.quizId]
+    );
+    const outboxCount = await pool.query(
+      'SELECT COUNT(*)::int AS "count" FROM "LmsLiveQuizOutbox" WHERE "sessionId" = $1',
+      [sessionId]
+    );
+    assert.equal(attemptCount.rows[0].count, 0, "Live Quiz must not create a normal LMS quiz attempt.");
+    assert.equal(responseCount.rows[0].count, 0, "Live Quiz must not create normal LMS quiz responses.");
+    assert.equal(outboxCount.rows[0].count, 0, "The external Pub/Sub outbox must remain unused when no provider is configured.");
+
+    const unauthorizedCron = await request("/api/cron/live-quiz-outbox", null, undefined, "GET");
+    assert.equal(unauthorizedCron.status, 401, "The outbox drain endpoint must require its private bearer secret.");
+    const authorizedCron = await request(
+      "/api/cron/live-quiz-outbox",
+      null,
+      undefined,
+      "GET",
+      { authorization: "Bearer " + process.env.CRON_SECRET }
+    );
+    assert.equal(authorizedCron.status, 200, JSON.stringify(authorizedCron.body));
+    assert.equal(authorizedCron.body.configured, false, "No provider credentials should be needed for the baseline HTTP tests.");
+  } finally {
+    if (fixture) {
+      const userIds = fixture.users.map(user => user.id);
+      await pool.query('DELETE FROM "User" WHERE "id" = ANY($1::text[])', [userIds]).catch(() => undefined);
+      await pool.query('DELETE FROM "School" WHERE "id" = ANY($1::text[])', [[fixture.schoolA.id, fixture.schoolB.id]]).catch(() => undefined);
+    }
+    await pool.end();
+  }
+});
