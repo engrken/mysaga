@@ -401,6 +401,51 @@ test("Live Quiz authenticated HTTP lifecycle enforces tenancy, idempotency, priv
     assert.equal(started.status, 200, JSON.stringify(started.body));
     assert.equal(started.body.session.status, "IN_PROGRESS");
 
+    const unjoinedHeartbeat = await request(
+      "/api/lms/live-quiz/sessions/" + sessionId + "/heartbeat",
+      unassigned,
+      {},
+      "POST"
+    );
+    assert.equal(unjoinedHeartbeat.status, 403,
+      "A same-school student without a participant record must not refresh presence.");
+    const foreignSchoolHeartbeat = await request(
+      "/api/lms/live-quiz/sessions/" + sessionId + "/heartbeat",
+      outsider,
+      {},
+      "POST"
+    );
+    assert.equal(foreignSchoolHeartbeat.status, 404,
+      "Cross-school heartbeat requests must be concealed.");
+
+    const beforeReconnectSequence = await pool.query(
+      'SELECT "eventSequence" FROM "LmsLiveQuizSession" WHERE "id" = $1',
+      [sessionId]
+    );
+    await pool.query(
+      'UPDATE "LmsLiveQuizParticipant" SET "lastSeenAt" = $2 WHERE "sessionId" = $1 AND "studentId" = $3',
+      [sessionId, new Date(Date.now() - 120_000), studentTwo.id]
+    );
+    const staleReconnect = await request(
+      "/api/lms/live-quiz/sessions/" + sessionId + "/heartbeat",
+      studentTwo,
+      {},
+      "POST"
+    );
+    assert.equal(staleReconnect.status, 200, JSON.stringify(staleReconnect.body));
+    assert.equal(staleReconnect.body.status, "CONNECTED");
+    const afterReconnectSequence = await pool.query(
+      'SELECT "eventSequence" FROM "LmsLiveQuizSession" WHERE "id" = $1',
+      [sessionId]
+    );
+    assert.equal(afterReconnectSequence.rows[0].eventSequence, beforeReconnectSequence.rows[0].eventSequence + 1,
+      "A stale heartbeat reconnect must append exactly one ordered event.");
+    const reconnectEvent = await pool.query(
+      'SELECT "eventType" FROM "LmsLiveQuizEvent" WHERE "sessionId" = $1 AND "sequence" = $2',
+      [sessionId, afterReconnectSequence.rows[0].eventSequence]
+    );
+    assert.equal(reconnectEvent.rows[0].eventType, "PARTICIPANT_RECONNECTED");
+
     const foreignTeacherControl = await request(
       "/api/lms/live-quiz/sessions/" + sessionId + "/control",
       otherTeacher,
