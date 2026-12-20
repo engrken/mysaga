@@ -1,0 +1,83 @@
+name: Live Quiz authenticated HTTP end-to-end
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/live-quiz-http-e2e.yml"
+      - "prisma/schema.prisma"
+      - "src/app/api/lms/live-quiz/**"
+      - "src/app/api/lms/quizzes/**"
+      - "src/lib/auth.ts"
+      - "src/lib/live-quiz/**"
+      - "src/lib/lms-quiz-engine.ts"
+      - "tests/live-quiz-http-e2e.test.mjs"
+      - "package.json"
+      - "package-lock.json"
+
+permissions:
+  contents: read
+
+jobs:
+  authenticated-http:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: saga_live_quiz_http_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d saga_live_quiz_http_ci"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/saga_live_quiz_http_ci?schema=public
+      DIRECT_URL: postgresql://postgres:postgres@127.0.0.1:5432/saga_live_quiz_http_ci?schema=public
+      MIGRATION_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/saga_live_quiz_http_ci?schema=public
+      AUTH_SECRET: live-quiz-http-e2e-only-auth-secret-32-characters-minimum
+      SAGA_LIVE_QUIZ_JOIN_CODE_SECRET: live-quiz-http-e2e-only-hmac-secret-32-characters-minimum
+      SAGA_LIVE_QUIZ_ENABLED: "true"
+      NEXT_PUBLIC_SAGA_LIVE_QUIZ_UI_ENABLED: "true"
+      NEXT_PUBLIC_SAGA_LIVE_QUIZ_TEASER: "false"
+      CRON_SECRET: live-quiz-http-e2e-only-cron-secret-32-characters-minimum
+      NEXT_TELEMETRY_DISABLED: "1"
+      LIVE_QUIZ_E2E_BASE_URL: http://127.0.0.1:3000
+    steps:
+      - name: Check out development branch
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Set up Node.js 24
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "24"
+          cache: npm
+      - name: Install dependencies and generate Prisma client
+        run: npm ci
+      - name: Push schema to disposable PostgreSQL only
+        run: npx prisma db push --skip-generate
+      - name: Start the isolated Next.js development server
+        run: |
+          npm run dev -- --hostname 127.0.0.1 --port 3000 > /tmp/live-quiz-next.log 2>&1 &
+          echo $! > /tmp/live-quiz-next.pid
+      - name: Wait for Next.js
+        run: |
+          for attempt in $(seq 1 90); do
+            status=$(curl --silent --output /dev/null --write-out '%{http_code}' http://127.0.0.1:3000/ || true)
+            if [ "$status" != "000" ] && [ "$status" -lt 500 ]; then
+              exit 0
+            fi
+            sleep 2
+          done
+          tail -n 200 /tmp/live-quiz-next.log
+          exit 1
+      - name: Exercise real teacher and student HTTP sessions
+        run: npm run test:live-quiz-http-e2e
+      - name: Show Next.js server log on failure
+        if: failure()
+        run: tail -n 250 /tmp/live-quiz-next.log
