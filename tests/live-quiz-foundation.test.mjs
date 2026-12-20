@@ -122,7 +122,7 @@ test("offline answer outbox uses participant-scoped IndexedDB and explicit ackno
   assert.match(queue, /answer\.participantId\.trim\(\)/);
   assert.match(contract, /participantId: string/);
   assert.doesNotMatch(queue, /localStorage/);
-});;
+});
 
 
 test("Live Quiz PINs are uniformly formatted and stored as keyed digests", () => {
