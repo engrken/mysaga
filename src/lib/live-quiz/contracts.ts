@@ -83,6 +83,7 @@ export type LiveQuizStudentQuestion = {
 export type PendingLiveQuizAnswer = {
   idempotencyKey: string;
   sessionId: string;
+  participantId: string;
   questionKey: string;
   answer: JsonValue;
   queuedAt: string;
