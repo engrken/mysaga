@@ -1258,6 +1258,14 @@ test("Live Quiz authenticated HTTP lifecycle enforces tenancy, idempotency, priv
       );
       assert.equal(closeLoadSession.status, 200, JSON.stringify(closeLoadSession.body));
 
+      // Earlier access tests intentionally remove Student Two's enrollment.
+      // Restore only this disposable fixture enrollment after those assertions so
+      // the independent browser player scenario uses a currently enrolled account.
+      await pool.query(
+        'INSERT INTO "Enrollment" ("id","subjectId","studentUserId","studentName","studentNumber","createdAt") SELECT $1,$2,$3,$4,$5,$6 WHERE NOT EXISTS (SELECT 1 FROM "Enrollment" WHERE "subjectId" = $2 AND "studentUserId" = $3)',
+        [id("enrollment"), fixture.subjectId, studentTwo.id, "Student Two", "E2E-002", new Date()]
+      );
+
       const browserSession = await request(
         "/api/lms/quizzes/" + fixture.quizId + "/live-sessions",
         teacher,
