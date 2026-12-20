@@ -916,7 +916,7 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
     if (!session?.id) return;
     const refresh = () => void refreshLeaderboard(session.id);
     refresh();
-    const handle = sessionIsActive ? window.setInterval(refresh, 15_000) : null;
+    const handle = sessionIsActive ? window.setInterval(refresh, 30_000) : null;
     return () => {
       if (handle !== null) window.clearInterval(handle);
     };
