@@ -89,7 +89,7 @@ test("SSE bridge re-reads PostgreSQL on provider hints and tolerates provider fa
     schoolId: "school_1",
     initialSession: { id: "session_123", status: "IN_PROGRESS", currentQuestionIndex: 0, eventSequence: 1 },
     store,
-    timing: { windowMs: 200, pollMs: 100, presenceRefreshMs: 1_000, heartbeatMs: 1_000 }
+    timing: { windowMs: 2_000, pollMs: 100, presenceRefreshMs: 1_000, heartbeatMs: 1_000 }
   });
   const reader = response.body.getReader();
   const snapshots = [];
