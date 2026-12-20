@@ -83,8 +83,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
         passThresholdPercent: access.quiz.passThresholdPercent,
         partialCredit: access.quiz.partialCredit,
         maxAttempts: access.quiz.maxAttempts,
-        negativeMarkingFactor: access.quiz.negativeMarkingFactor,
-        releaseAnswers: access.quiz.releaseAnswers
+        negativeMarkingFactor: access.quiz.negativeMarkingFactor
       });
       if (isQuizTimeLimitExpired(attempt.startedAt, settings.timeLimitMinutes)) {
         return { kind: "response" as const, response: error("The quiz time limit has expired. Previously saved answers can still be submitted.", 409) };
