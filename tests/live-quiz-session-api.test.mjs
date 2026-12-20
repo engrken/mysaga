@@ -134,7 +134,7 @@ test("interactive Live Quiz host and student components remain behind the indepe
   const student = read("src/components/lms/LmsStudentActivities.tsx");
   assert.match(ui, /NEXT_PUBLIC_SAGA_LIVE_QUIZ_UI_ENABLED !== "true"/);
   assert.match(ui, /queueLiveQuizAnswer\(pending\)/);
-  assert.match(ui, /getPendingLiveQuizAnswers\(sessionId\)/);
+  assert.match(ui, /getPendingLiveQuizAnswers\(sessionId, participantId\)/);
   assert.match(ui, /acknowledgeLiveQuizAnswer\(item\.idempotencyKey\)/);
   assert.match(ui, /eventSequence/);
   assert.match(ui, /SAGA has not confirmed receipt yet/);
