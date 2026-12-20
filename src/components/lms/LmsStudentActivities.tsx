@@ -84,7 +84,6 @@ type ServerAttemptPayload = {
     displayMode: "SINGLE" | "FULL";
     preventBacktracking: boolean;
     feedbackMode: "DEFAULT" | "INSTANT" | "RETRY";
-    releaseAnswers: boolean;
   };
   responses: Record<string, unknown>;
   questions: AttemptQuestion[];
@@ -288,7 +287,7 @@ export function LmsStudentActivities({
         randomizeQuestions: false,
         shuffleChoices: false,
         feedbackMode: attempt.settings.feedbackMode === "INSTANT" ? "INSTANT_REVEAL" : attempt.settings.feedbackMode === "RETRY" ? "RETRY" : "AFTER_SUBMIT",
-        releaseAnswers: attempt.settings.releaseAnswers,
+        releaseAnswers: false,
         maxAttempts: state.maxAttempts,
         passPercent: 80,
         partialCredit: true,
