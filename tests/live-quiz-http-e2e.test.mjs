@@ -59,6 +59,8 @@ async function seed(pool) {
     schoolB: { id: id("school"), slug: id("school").toLowerCase() },
     teacher: { id: id("teacher"), role: "TEACHER" },
     otherTeacher: { id: id("teacher"), role: "TEACHER" },
+    schoolAdmin: { id: id("teacher"), role: "TEACHER" },
+    otherSchoolAdmin: { id: id("teacher"), role: "TEACHER" },
     studentOne: { id: id("student"), role: "STUDENT" },
     studentTwo: { id: id("student"), role: "STUDENT" },
     unassigned: { id: id("student"), role: "STUDENT" },
@@ -72,6 +74,8 @@ async function seed(pool) {
   };
   fixture.teacher.schoolId = fixture.schoolA.id;
   fixture.otherTeacher.schoolId = fixture.schoolA.id;
+  fixture.schoolAdmin.schoolId = fixture.schoolA.id;
+  fixture.otherSchoolAdmin.schoolId = fixture.schoolB.id;
   fixture.studentOne.schoolId = fixture.schoolA.id;
   fixture.studentTwo.schoolId = fixture.schoolA.id;
   fixture.unassigned.schoolId = fixture.schoolA.id;
@@ -88,6 +92,8 @@ async function seed(pool) {
   const users = [
     { ...fixture.teacher, email: "teacher@" + fixture.schoolA.slug + ".test", fullName: "E2E Host Teacher" },
     { ...fixture.otherTeacher, email: "other-teacher@" + fixture.schoolA.slug + ".test", fullName: "Other Teacher" },
+    { ...fixture.schoolAdmin, email: "school-admin@" + fixture.schoolA.slug + ".test", fullName: "School Admin" },
+    { ...fixture.otherSchoolAdmin, email: "school-admin@" + fixture.schoolB.slug + ".test", fullName: "Other School Admin" },
     { ...fixture.studentOne, email: "student-one@" + fixture.schoolA.slug + ".test", fullName: "Student One", studentNumber: "E2E-001" },
     { ...fixture.studentTwo, email: "student-two@" + fixture.schoolA.slug + ".test", fullName: "Student Two", studentNumber: "E2E-002" },
     { ...fixture.unassigned, email: "unassigned@" + fixture.schoolA.slug + ".test", fullName: "Unassigned Student", studentNumber: "E2E-003" },
@@ -104,6 +110,10 @@ async function seed(pool) {
       ]
     );
   }
+  await pool.query(
+    'UPDATE "User" SET "isSchoolAdmin" = true WHERE "id" = ANY($1::text[])',
+    [[fixture.schoolAdmin.id, fixture.otherSchoolAdmin.id]]
+  );
 
   await pool.query(
     'INSERT INTO "Subject" ("id","schoolId","teacherId","code","title","term","academicYear","createdAt","updatedAt") VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)',
@@ -572,6 +582,63 @@ test("Live Quiz authenticated HTTP lifecycle enforces tenancy, idempotency, priv
     assert.equal(attemptCount.rows[0].count, 0, "Live Quiz must not create a normal LMS quiz attempt.");
     assert.equal(responseCount.rows[0].count, 0, "Live Quiz must not create normal LMS quiz responses.");
     assert.equal(outboxCount.rows[0].count, 0, "The external Pub/Sub outbox must remain unused when no provider is configured.");
+
+
+    const deadLetterId = id("outbox");
+    const sessionSequence = await pool.query(
+      'SELECT "eventSequence" FROM "LmsLiveQuizSession" WHERE "id" = $1',
+      [sessionId]
+    );
+    await pool.query(
+      'INSERT INTO "LmsLiveQuizOutbox" ("id","sessionId","sequence","attemptCount","availableAt","deadAt","lastErrorCode","createdAt") VALUES ($1,$2,$3,12,$4,$4,$5,$4)',
+      [deadLetterId, sessionId, sessionSequence.rows[0].eventSequence + 1, new Date(), "MAX_ATTEMPTS_REACHED"]
+    );
+
+    const regularTeacherOperations = await request(
+      "/api/lms/live-quiz/operations/outbox",
+      teacher
+    );
+    assert.equal(regularTeacherOperations.status, 403, "Regular teachers must not inspect school-wide notification operations.");
+
+    const schoolAdminOperations = await request(
+      "/api/lms/live-quiz/operations/outbox",
+      fixture.schoolAdmin
+    );
+    assert.equal(schoolAdminOperations.status, 200, JSON.stringify(schoolAdminOperations.body));
+    assert.equal(schoolAdminOperations.body.summary.deadLetterCount, 1);
+    assert.equal(schoolAdminOperations.body.deadLetters.length, 1);
+    assert.equal(schoolAdminOperations.body.deadLetters[0].id, deadLetterId);
+    assert.equal(JSON.stringify(schoolAdminOperations.body).includes("Student One"), false,
+      "Operations data must not expose student identities.");
+
+    const otherSchoolOperations = await request(
+      "/api/lms/live-quiz/operations/outbox",
+      fixture.otherSchoolAdmin
+    );
+    assert.equal(otherSchoolOperations.status, 200, JSON.stringify(otherSchoolOperations.body));
+    assert.equal(otherSchoolOperations.body.summary.deadLetterCount, 0,
+      "A school administrator must not see another school's dead-letter queue.");
+    assert.equal(otherSchoolOperations.body.deadLetters.length, 0);
+
+    const requeueWithoutProvider = await request(
+      "/api/lms/live-quiz/operations/outbox",
+      fixture.schoolAdmin,
+      { outboxId: deadLetterId },
+      "POST"
+    );
+    assert.equal(requeueWithoutProvider.status, 423,
+      "Manual recovery must remain disabled until shared provider configuration and runtime gates are valid.");
+    const retainedDeadLetter = await pool.query(
+      'SELECT "deadAt","attemptCount" FROM "LmsLiveQuizOutbox" WHERE "id" = $1',
+      [deadLetterId]
+    );
+    assert.ok(retainedDeadLetter.rows[0].deadAt, "A rejected recovery attempt must leave the dead-letter state unchanged.");
+    assert.equal(retainedDeadLetter.rows[0].attemptCount, 12);
+    const recoveryAudit = await pool.query(
+      'SELECT COUNT(*)::int AS "count" FROM "AuditEvent" WHERE "entity" = $1 AND "entityId" = $2',
+      ["LmsLiveQuizOutbox", deadLetterId]
+    );
+    assert.equal(recoveryAudit.rows[0].count, 0, "Rejected recovery must not create an audit event.");
 
     const unauthorizedCron = await request("/api/cron/live-quiz-outbox", null, undefined, "GET");
     assert.equal(unauthorizedCron.status, 401, "The outbox drain endpoint must require its private bearer secret.");
