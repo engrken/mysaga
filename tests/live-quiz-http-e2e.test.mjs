@@ -507,6 +507,15 @@ test("Live Quiz authenticated HTTP lifecycle enforces tenancy, idempotency, priv
     );
     assert.equal(unauthenticatedCreate.status, 401, "Unauthenticated hosts must be rejected.");
 
+    const oversizedCreate = await request(
+      "/api/lms/quizzes/" + fixture.quizId + "/live-sessions",
+      teacher,
+      { mode: "RESILIENT", questionSeconds: 300, gracePeriodSeconds: 15, speedBonusEnabled: true, maxSpeedBonusPoints: 25, padding: "x".repeat(5_000) },
+      "POST"
+    );
+    assert.equal(oversizedCreate.status, 413,
+      "Session creation must reject settings payloads above its four-kilobyte request budget.");
+
     const created = await request(
       "/api/lms/quizzes/" + fixture.quizId + "/live-sessions",
       teacher,
@@ -574,6 +583,15 @@ test("Live Quiz authenticated HTTP lifecycle enforces tenancy, idempotency, priv
     );
     assert.equal(oldPinJoin.status, 404, "The previously issued PIN must stop working immediately.");
 
+    const oversizedJoin = await request(
+      "/api/lms/live-quiz/join",
+      studentOne,
+      { joinCode: rotated.body.joinCode, padding: "x".repeat(2_000) },
+      "POST"
+    );
+    assert.equal(oversizedJoin.status, 413,
+      "PIN join must reject oversized bodies before parsing the command.");
+
     const rejectedUnassignedJoin = await request(
       "/api/lms/live-quiz/join",
       unassigned,
@@ -603,6 +621,26 @@ test("Live Quiz authenticated HTTP lifecycle enforces tenancy, idempotency, priv
       assert.equal(safeJoinJson.includes("Private answer-key explanation"), false, "Join payloads must not expose private explanations.");
       if (student === studentOne) studentOneParticipantId = joined.body.participant.id;
     }
+
+    const beforeOversizedControl = await pool.query(
+      'SELECT "eventSequence" FROM "LmsLiveQuizSession" WHERE "id" = $1',
+      [sessionId]
+    );
+    const oversizedControl = await request(
+      "/api/lms/live-quiz/sessions/" + sessionId + "/control",
+      teacher,
+      { action: "start", padding: "x".repeat(2_000) },
+      "POST"
+    );
+    assert.equal(oversizedControl.status, 413,
+      "Host control must reject oversized command bodies before any state transition.");
+    const afterOversizedControl = await pool.query(
+      'SELECT "eventSequence" FROM "LmsLiveQuizSession" WHERE "id" = $1',
+      [sessionId]
+    );
+    assert.equal(afterOversizedControl.rows[0].eventSequence,
+      beforeOversizedControl.rows[0].eventSequence,
+      "An oversized host command must not append events or advance the session.");
 
     const started = await request(
       "/api/lms/live-quiz/sessions/" + sessionId + "/control",
