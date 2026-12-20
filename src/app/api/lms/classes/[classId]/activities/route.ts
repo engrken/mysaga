@@ -503,6 +503,9 @@ export async function POST(request: Request, context: { params: Promise<{ classI
             Number(activity.itemWeight ?? 0) !== Number(nextItemWeight ?? 0)) {
           return { failure: "Practice status, Record Scores category, and item weight cannot change after student attempts exist.", status: 409 as const };
         }
+        if (activity.quiz.gradingMethod !== input.gradingMethod) {
+          return { failure: "The Record Scores attempt aggregation method cannot change after student attempts exist.", status: 409 as const };
+        }
         if (activity.isPublished && !input.publish) {
           return { failure: "Save this revision without changing publication status. Use the separate Unpublish action when you intentionally need to pause student access.", status: 409 as const };
         }
