@@ -153,7 +153,7 @@ test("student heartbeat refreshes tenant-scoped participant presence and logs st
   assert.match(route, /isLiveQuizRuntimeEnabled\(\)/);
   assert.match(route, /activityEnrollmentIdentity\(student\)/);
   assert.match(route, /lastSeenAt: now/);
-  assert.match(route, /PRESENCE_WINDOW_MS/);
+  assert.match(route, /PRESENCE_WINDOW_MS = 90_000/);
   assert.match(route, /PARTICIPANT_RECONNECTED/);
   assert.match(route, /status: "CONNECTED"/);
 });
@@ -292,7 +292,7 @@ test("Live Quiz event transport uses bounded SSE notifications with durable repl
   assert.match(route, /request\.headers\.get\("accept"\)\?\.includes\("text\/event-stream"\)/);
   assert.match(route, /request\.headers\.get\("last-event-id"\)/);
   assert.match(route, /export const maxDuration = 30/);
-  assert.match(route, /pollMs: realtime\.configured \? 5_000 : 1_500/);
+  assert.match(route, /pollMs: realtime\.configured \? 30_000 : 1_500/);
   assert.match(stream, /windowMs: 22_000/);
   assert.match(stream, /pollMs: 1_500/);
   assert.match(stream, /id: \$\{snapshot\.eventSequence\}/);
