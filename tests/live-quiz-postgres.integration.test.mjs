@@ -361,20 +361,20 @@ test("Live Quiz PostgreSQL multi-device, tenant, idempotency, and concurrency in
       });
       await insertParticipant(pool, participantId, staleSessionId, studentIds[21]);
       await pool.query(
-        \`INSERT INTO "LmsLiveQuizAnswer"
+        `INSERT INTO "LmsLiveQuizAnswer"
           ("id", "sessionId", "participantId", "questionKey", "idempotencyKey",
            "answerJson", "status", "serverReceivedAt", "eventSequence",
            "isCorrect", "gamePoints", "speedBonusPoints", "updatedAt")
-         VALUES ($1, $2, $3, 'question-1', $4, $5::jsonb, 'ACCEPTED', NOW(), 2, TRUE, 10, 0, NOW())\`,
+         VALUES ($1, $2, $3, 'question-1', $4, $5::jsonb, 'ACCEPTED', NOW(), 2, TRUE, 10, 0, NOW())`,
         [id("stale-answer"), staleSessionId, participantId, "stale_expiry_answer_key_001",
           JSON.stringify({ selectedOptionId: "option-a" })]
       );
       await pool.query(
-        \`UPDATE "LmsLiveQuizSession"
+        `UPDATE "LmsLiveQuizSession"
          SET "status" = 'PAUSED', "currentQuestionIndex" = 2, "eventSequence" = 4,
              "currentQuestionEndsAt" = NOW() + INTERVAL '20 seconds',
              "updatedAt" = NOW() - INTERVAL '25 hours'
-         WHERE "id" = $1\`,
+         WHERE "id" = $1`,
         [staleSessionId]
       );
 
@@ -410,7 +410,7 @@ test("Live Quiz PostgreSQL multi-device, tenant, idempotency, and concurrency in
       assert.equal(recentlyUpdated.expiredSessions, 0, "A recently updated session must remain active.");
 
       await pool.query(
-        'UPDATE "LmsLiveQuizSession" SET "updatedAt" = NOW() - INTERVAL \\'25 hours\\' WHERE "id" = $1',
+        'UPDATE "LmsLiveQuizSession" SET "updatedAt" = NOW() - INTERVAL \'25 hours\' WHERE "id" = $1',
         [staleSessionId]
       );
       const expired = await expire(5, new Date());
@@ -438,9 +438,9 @@ test("Live Quiz PostgreSQL multi-device, tenant, idempotency, and concurrency in
       assert.equal(cancellation.rows[0].payload.questionIndex, 2);
 
       const retained = await pool.query(
-        \`SELECT
+        `SELECT
            (SELECT COUNT(*)::int FROM "LmsLiveQuizParticipant" WHERE "sessionId" = $1) AS "participants",
-           (SELECT COUNT(*)::int FROM "LmsLiveQuizAnswer" WHERE "sessionId" = $1) AS "answers"\`,
+           (SELECT COUNT(*)::int FROM "LmsLiveQuizAnswer" WHERE "sessionId" = $1) AS "answers"`,
         [staleSessionId]
       );
       assert.deepEqual(retained.rows[0], { participants: 1, answers: 1 });
