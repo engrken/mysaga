@@ -169,7 +169,7 @@ test("host event replay reports total and fresh connected participant counts", (
 test("student player sends bounded heartbeats while a session is active", () => {
   const ui = read("src/components/lms/LiveQuizClient.tsx");
   assert.match(ui, /\/heartbeat/);
-  assert.match(ui, /sendHeartbeat, 15_000/);
+  assert.match(ui, /sendHeartbeat, 30_000/);
   assert.match(ui, /window\.addEventListener\("online", sendHeartbeat\)/);
 });
 
