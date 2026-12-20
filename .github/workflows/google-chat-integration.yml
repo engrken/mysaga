@@ -7,6 +7,36 @@ on:
   pull_request:
     branches:
       - main
+    paths:
+      - "src/app/api/teacher/google-chat/**"
+      - "src/app/api/class-chats/**"
+      - "src/app/api/portal-chat/**"
+      - "src/app/api/school-announcements/**"
+      - "src/app/api/teacher/school-announcements/**"
+      - "src/app/api/integrations/google/**"
+      - "src/app/api/tenant-management/google-drive-audit/**"
+      - "src/app/api/teacher/google-drive/**"
+      - "src/lib/google-chat.ts"
+      - "src/lib/google-chat-provisioning.ts"
+      - "src/lib/google-drive-*.ts"
+      - "src/lib/drive-link.ts"
+      - "src/components/GoogleChat*.tsx"
+      - "src/components/ClassChatsHub.tsx"
+      - "src/components/PortalChatHub.tsx"
+      - "src/components/SchoolAnnouncementsBoard.tsx"
+      - "tests/google-chat*"
+      - "tests/google-drive*"
+      - "tests/google-sign-in*"
+      - "tests/school-announcements-migration*"
+      - "tests/tenant-migration*"
+      - "scripts/validate-school-announcements-migration.mjs"
+      - "docs/google-chat-oauth-reviewer-guide.md"
+      - "prisma/migrations/*google_chat*"
+      - "prisma/migrations/*google-chat*"
+      - "prisma/migrations/*googlechat*"
+      - "prisma/migrations/*class_chats*"
+      - "prisma/migrations/*school_announcements_native_chat*"
+      - "prisma/migrations/*google_drive*"
 
 jobs:
   validate:
