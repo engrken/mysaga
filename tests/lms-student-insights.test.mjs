@@ -241,36 +241,39 @@ test("teacher topic metadata persists in question config and historical student 
   const studentUi = read("../src/components/lms/LmsStudentQuizInsights.tsx");
   const studentWorkspace = read("../src/components/lms/LmsStudentActivities.tsx");
 
-  assert.match(types, /learningTopic\\?: string/);
-  assert.match(types, /learningObjective\\?: string/);
-  assert.match(builder, /Learning topic/);
-  assert.match(builder, /Learning objective/);
-  assert.match(builder, /learningTopic: question\\.learningTopic/);
-  assert.match(editorApi, /learningTopic: z\\.string\\(\\)\\.trim\\(\\)\\.max\\(100\\)\\.optional\\(\\)/);
-  assert.match(editorApi, /learningObjective: z\\.string\\(\\)\\.trim\\(\\)\\.max\\(240\\)\\.optional\\(\\)/);
-  assert.match(editorApi, /\\.\\.\\.\\(learningTopic \\? \\{ learningTopic \\} : \\{\\}\\)/);
-  assert.match(editorApi, /\\.\\.\\.\\(learningObjective \\? \\{ learningObjective \\} : \\{\\}\\)/);
+  assert.ok(types.includes("learningTopic?: string;"));
+  assert.ok(types.includes("learningObjective?: string;"));
+  assert.ok(builder.includes("Learning topic"));
+  assert.ok(builder.includes("Learning objective"));
+  assert.ok(builder.includes("learningTopic: question.learningTopic"));
+  assert.ok(editorApi.includes("learningTopic: z.string().trim().max(100).optional()"));
+  assert.ok(editorApi.includes("learningObjective: z.string().trim().max(240).optional()"));
+  assert.ok(editorApi.includes("...(learningTopic ? { learningTopic } : {})"));
+  assert.ok(editorApi.includes("...(learningObjective ? { learningObjective } : {})"));
 
-  assert.match(studentApi, /where: \\{ studentId: student\\.id \\}/);
-  assert.match(studentApi, /questionSnapshot: true/);
-  assert.match(studentApi, /responses: \\{ select: \\{ questionId: true, pointsEarned: true \\} \\}/);
-  assert.match(studentApi, /attempt\\.status !== "SUBMITTED"/);
-  assert.match(studentApi, /attempt\\.scorePercent === null/);
-  assert.match(studentApi, /buildLmsStudentTopicInsights\\(topicObservations\\)/);
+  assert.ok(studentApi.includes("where: { studentId: student.id }"));
+  assert.ok(studentApi.includes("questionSnapshot: true"));
+  assert.ok(studentApi.includes("responses: { select: { questionId: true, pointsEarned: true } }"));
+  assert.ok(studentApi.includes('attempt.status !== "SUBMITTED"'));
+  assert.ok(studentApi.includes("attempt.scorePercent === null"));
+  assert.ok(studentApi.includes("buildLmsStudentTopicInsights(topicObservations)"));
 
-  const safeAttemptMapping = studentApi.slice(
-    studentApi.indexOf("attempts: activity.quiz.attempts.map"),
-    studentApi.indexOf("        }))", studentApi.indexOf("attempts: activity.quiz.attempts.map")) + 11
-  );
-  assert.doesNotMatch(safeAttemptMapping, /\\.\\.\\.attempt|questionSnapshot|responses/);
-  assert.match(studentWorkspace, /topicInsights=\\{learningTopicInsights\\}/);
-  assert.match(studentUi, /Learning topics and objectives/);
-  assert.match(studentUi, /Needs practice/);
-  assert.match(studentUi, /Limited evidence/);
-  assert.match(studentUi, /Review the lessons and worked examples in these modules/);
-  assert.doesNotMatch(studentUi, /studentAnswerJson|correctAnswer|questionSnapshot/i);
+  const attemptsMapStart = studentApi.indexOf("attempts: activity.quiz.attempts.map");
+  const attemptsMapEnd = studentApi.indexOf("        }))", attemptsMapStart);
+  const safeAttemptMapping = studentApi.slice(attemptsMapStart, attemptsMapEnd);
+  assert.ok(!safeAttemptMapping.includes("...attempt"));
+  assert.ok(!safeAttemptMapping.includes("questionSnapshot"));
+  assert.ok(!safeAttemptMapping.includes("responses"));
+
+  assert.ok(studentWorkspace.includes("topicInsights={learningTopicInsights}"));
+  assert.ok(studentUi.includes("Learning topics and objectives"));
+  assert.ok(studentUi.includes("Needs practice"));
+  assert.ok(studentUi.includes("Limited evidence"));
+  assert.ok(studentUi.includes("Review the lessons and worked examples in these modules"));
+  assert.ok(!studentUi.includes("studentAnswerJson"));
+  assert.ok(!studentUi.includes("correctAnswer"));
+  assert.ok(!studentUi.includes("questionSnapshot"));
 });
-
 test("topic evidence labels require two question marks and use documented score bands", () => {
   const make = (topic, pointsEarned, attemptId) => ({
     topic,
