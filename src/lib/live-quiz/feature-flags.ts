@@ -1,3 +1,5 @@
+import { isUpstashLiveQuizTransportConfigured } from "./upstash-redis-transport.ts";
+
 /**
  * Feature switches are deliberately independent:
  * - teaser visibility is public UI-only
@@ -15,5 +17,10 @@ export function isLiveQuizTeaserEnabled(
 export function isLiveQuizRuntimeEnabled(
   value = process.env.SAGA_LIVE_QUIZ_ENABLED
 ): boolean {
-  return value === "true";
+  if (value !== "true") return false;
+  // Production classroom traffic must use shared Pub/Sub for cross-instance
+  // wake-ups. PostgreSQL replay remains authoritative, but rapid polling for
+  // every open student stream is not an acceptable production fallback.
+  if (process.env.NODE_ENV === "production" && !isUpstashLiveQuizTransportConfigured()) return false;
+  return true;
 }
