@@ -7,7 +7,7 @@ export type LmsStudentIdentity = {
   studentNumber: string | null;
 };
 
-export async function findPublishedStudentQuiz(quizId: string, student: LmsStudentIdentity) {
+export async function findPublishedStudentQuiz(quizId: string, student: LmsStudentIdentity, options: { allowPastDue?: boolean } = {}) {
   const quiz = await prisma.lmsQuiz.findUnique({
     where: { id: quizId },
     include: {
@@ -15,7 +15,7 @@ export async function findPublishedStudentQuiz(quizId: string, student: LmsStude
         include: {
           module: {
             include: {
-              subject: { select: { id: true, schoolId: true, gradeStatus: true } }
+              subject: { select: { id: true, schoolId: true, gradeStatus: true, isPublished: true } }
             }
           },
           assessment: { select: { id: true, maxScore: true } }
@@ -33,7 +33,7 @@ export async function findPublishedStudentQuiz(quizId: string, student: LmsStude
   if (activity.type !== "QUIZ" || !activity.isPublished || !lmsModule.isPublished ||
       subject.schoolId !== student.schoolId ||
       (activity.availableAt && activity.availableAt > now) ||
-      (activity.dueAt && activity.dueAt <= now)) return null;
+      (!options.allowPastDue && activity.dueAt && activity.dueAt <= now)) return null;
 
   const enrollments = await prisma.enrollment.findMany({
     where: {
