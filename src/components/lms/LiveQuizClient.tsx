@@ -1077,7 +1077,7 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
           {selfRank === null ? "Your rank will appear after you join." : `Your rank: #${selfRank} · ${selfGamePoints} game point(s)`}
         </div>
       </div>}
-      {session.status === "IN_PROGRESS" && session.currentQuestion && <div className="border rounded p-3 d-grid gap-3">
+      {session.status === "IN_PROGRESS" && question && <div className="border rounded p-3 d-grid gap-3">
         <div className="d-flex flex-wrap align-items-center justify-content-between gap-2">
           <span className="small text-secondary">Question {session.currentQuestionIndex + 1} of {session.questionCount}</span>
           <span className={`fw-semibold ${secondsLeft !== null && secondsLeft <= 5 ? "text-danger" : ""}`}>{secondsLeft === null ? "Timer syncing…" : `${secondsLeft}s left`}</span>
@@ -1134,11 +1134,11 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
               </label>}
             </Fragment>)}
           </fieldset>}
-        {question.questionType === "MATCHING" && question.config.leftItems && question.config.rightItems &&
+        {question.questionType === "MATCHING" && (question.config.leftItems?.length ?? 0) > 0 && (question.config.rightItems?.length ?? 0) > 0 &&
           selectedAnswer && typeof selectedAnswer === "object" && !Array.isArray(selectedAnswer) &&
           <fieldset className="d-grid gap-2">
             <legend className="form-label small">Match each item with its pair</legend>
-            {question.config.leftItems.map(item => <label key={item.id} className="d-grid gap-1">
+            {(question.config.leftItems ?? []).map(item => <label key={item.id} className="d-grid gap-1">
               <span className="fw-semibold">{item.label}</span>
               <select className="form-select" value={typeof selectedAnswer[item.id] === "string" ? selectedAnswer[item.id] as string : ""}
                 disabled={!canAnswer || disabled}
@@ -1147,7 +1147,7 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
                   [item.id]: event.target.value
                 }))}>
                 <option value="">Choose a match</option>
-                {question.config.rightItems.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
+                {(question.config.rightItems ?? []).map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
               </select>
             </label>)}
           </fieldset>}
