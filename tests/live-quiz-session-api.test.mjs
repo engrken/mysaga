@@ -253,7 +253,7 @@ test("student close action confirms leave when online and preserves local offlin
   const ui = read("src/components/lms/LiveQuizClient.tsx");
   assert.match(ui, /\/leave/);
   assert.match(ui, /Leave session/);
-  assert.match(ui, /SAGA will mark this connection stale after 45 seconds/);
+  assert.match(ui, /SAGA will mark this connection stale after 90 seconds/);
   assert.doesNotMatch(ui.slice(ui.indexOf("const leavePanel"), ui.indexOf("const isMultipleChoice")), /clearPendingLiveQuizAnswers/);
 });
 
