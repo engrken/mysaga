@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
 import type { FormEvent } from "react";
 import type { JsonValue, LiveQuizAnswerStatus, PendingLiveQuizAnswer } from "@/lib/live-quiz/contracts";
 import LiveQuizFeedbackForm from "@/components/lms/LiveQuizFeedbackForm";
+import LiveQuizFeedbackSummary from "@/components/lms/LiveQuizFeedbackSummary";
 import {
   acknowledgeLiveQuizAnswer,
   getPendingLiveQuizAnswers,
@@ -551,7 +552,7 @@ function LiveQuizHostLauncherEnabled({ quizId, disabled = false }: { quizId: str
       </button>}
     </>}
 
-    {session && (session.status === "COMPLETED" || session.status === "CANCELLED") && <LiveQuizFeedbackForm sessionId={session.id} />}
+    {session && (session.status === "COMPLETED" || session.status === "CANCELLED") && <><LiveQuizFeedbackForm sessionId={session.id} /><LiveQuizFeedbackSummary sessionId={session.id} /></>}
     {session && (session.status === "COMPLETED" || session.status === "CANCELLED") && <LiveQuizFeedbackForm sessionId={session.id} />}
     {message && <p className="small mb-0" role="status">{message}</p>}
   </section>;
