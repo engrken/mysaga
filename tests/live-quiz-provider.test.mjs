@@ -69,6 +69,7 @@ test("subscription accepts only same-session sequence-only messages", async () =
 test("SSE bridge reads PostgreSQL on provider hints without idle polling", async () => {
   let currentSequence = 1;
   let sessionReads = 0;
+  let sessionReadsBeforeHint = null;
   const decoder = new TextDecoder();
   const store = {
     countParticipants: async () => 3,
@@ -83,6 +84,10 @@ test("SSE bridge reads PostgreSQL on provider hints without idle polling", async
       };
     },
     subscribe: async (_sessionId, _schoolId, _signal, onHint) => {
+      // Hold the provider quiet long enough to detect an accidental idle
+      // database-poll loop before delivering a real sequence wake-up.
+      await new Promise(resolve => setTimeout(resolve, 100));
+      sessionReadsBeforeHint = sessionReads;
       currentSequence = 2;
       onHint();
     }
@@ -93,7 +98,7 @@ test("SSE bridge reads PostgreSQL on provider hints without idle polling", async
     schoolId: "school_1",
     initialSession: { id: "session_123", status: "IN_PROGRESS", currentQuestionIndex: 0, eventSequence: 1 },
     store,
-    timing: { windowMs: 2_000, pollMs: 25, presenceRefreshMs: 1_000, heartbeatMs: 1_000 }
+    timing: { windowMs: 2_000, pollMs: 20, presenceRefreshMs: 1_000, heartbeatMs: 1_000 }
   });
   const reader = response.body.getReader();
   const snapshots = [];
@@ -111,6 +116,8 @@ test("SSE bridge reads PostgreSQL on provider hints without idle polling", async
   }
   await reader.cancel();
   assert.deepEqual(snapshots, [1, 2]);
+  assert.equal(sessionReadsBeforeHint, 0,
+    "A configured provider must remain idle without querying PostgreSQL before the first wake-up.");
   assert.equal(sessionReads, 1,
     "A provider-backed stream must query PostgreSQL once for the actual hint, not on every idle poll interval.");
 
