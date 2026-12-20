@@ -565,16 +565,18 @@ function LiveQuizHostLauncherEnabled({ quizId, disabled = false }: { quizId: str
         { method: "POST", body: JSON.stringify({}) }
       );
       setJoinCode(result.joinCode);
-      sequenceRef.current = Math.max(sequenceRef.current, result.eventSequence);
+      let storedInTab = true;
       try {
         window.sessionStorage.setItem(hostStorageKey, JSON.stringify({
           sessionId: session.id,
           joinCode: result.joinCode
         }));
       } catch {
-        setMessage("A new PIN was generated, but this browser could not retain it. Keep the PIN displayed until the class joins.");
+        storedInTab = false;
       }
-      setMessage("A new PIN is ready. The previous PIN is now invalid.");
+      setMessage(storedInTab
+        ? "A new PIN is ready. The previous PIN is now invalid."
+        : "A new PIN was generated, but this browser could not retain it. Keep the PIN displayed until the class joins.");
     } catch (cause) {
       setMessage(cause instanceof Error ? cause.message : "Could not generate a replacement PIN.");
     } finally {
