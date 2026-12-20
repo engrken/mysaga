@@ -277,7 +277,10 @@ export async function POST(request: Request) {
     });
 
     if (!joined) return error("No active Live Quiz session was found for this PIN and account.", 404);
-    if ("failure" in joined) return error(joined.failure, joined.status);
+    if ("failure" in joined && typeof joined.failure === "string") {
+      const status = "status" in joined && typeof joined.status === "number" ? joined.status : 409;
+      return error(joined.failure, status);
+    }
     const { wakeupSequence, ...session } = joined.session;
     if (typeof wakeupSequence === "number") {
       await dispatchPendingLiveQuizOutbox().catch(() => undefined);
