@@ -1,9 +1,10 @@
 import type { PendingLiveQuizAnswer } from "./contracts";
 
 const DATABASE_NAME = "saga-live-quiz";
-const DATABASE_VERSION = 1;
+const DATABASE_VERSION = 2;
 const ANSWER_STORE = "pending-answers";
 const SESSION_INDEX = "sessionId";
+const SESSION_PARTICIPANT_INDEX = "sessionParticipant";
 
 function openDatabase(): Promise<IDBDatabase> {
   if (typeof indexedDB === "undefined") {
@@ -22,6 +23,9 @@ function openDatabase(): Promise<IDBDatabase> {
       if (!store.indexNames.contains(SESSION_INDEX)) {
         store.createIndex(SESSION_INDEX, SESSION_INDEX, { unique: false });
       }
+      if (!store.indexNames.contains(SESSION_PARTICIPANT_INDEX)) {
+        store.createIndex(SESSION_PARTICIPANT_INDEX, ["sessionId", "participantId"], { unique: false });
+      }
     };
 
     request.onsuccess = () => {
@@ -35,7 +39,7 @@ function openDatabase(): Promise<IDBDatabase> {
 }
 
 function validatePendingAnswer(answer: PendingLiveQuizAnswer) {
-  if (!answer.idempotencyKey.trim() || !answer.sessionId.trim() || !answer.questionKey.trim()) {
+  if (!answer.idempotencyKey.trim() || !answer.sessionId.trim() || !answer.participantId.trim() || !answer.questionKey.trim()) {
     throw new Error("A pending live quiz answer is missing its session or question identity.");
   }
   if (!Number.isFinite(Date.parse(answer.queuedAt))) {
@@ -60,14 +64,14 @@ export async function queueLiveQuizAnswer(answer: PendingLiveQuizAnswer): Promis
   }
 }
 
-export async function getPendingLiveQuizAnswers(sessionId: string): Promise<PendingLiveQuizAnswer[]> {
-  if (!sessionId.trim()) return [];
+export async function getPendingLiveQuizAnswers(sessionId: string, participantId: string): Promise<PendingLiveQuizAnswer[]> {
+  if (!sessionId.trim() || !participantId.trim()) return [];
   const database = await openDatabase();
 
   try {
     return await new Promise<PendingLiveQuizAnswer[]>((resolve, reject) => {
       const transaction = database.transaction(ANSWER_STORE, "readonly");
-      const request = transaction.objectStore(ANSWER_STORE).index(SESSION_INDEX).getAll(IDBKeyRange.only(sessionId));
+      const request = transaction.objectStore(ANSWER_STORE).index(SESSION_PARTICIPANT_INDEX).getAll(IDBKeyRange.only([sessionId, participantId]));
       request.onsuccess = () => {
         const rows = request.result as PendingLiveQuizAnswer[];
         rows.sort((left, right) => left.queuedAt.localeCompare(right.queuedAt));
@@ -105,7 +109,7 @@ export async function clearPendingLiveQuizAnswers(sessionId: string): Promise<vo
     await new Promise<void>((resolve, reject) => {
       const transaction = database.transaction(ANSWER_STORE, "readwrite");
       const store = transaction.objectStore(ANSWER_STORE);
-      const indexRequest = store.index(SESSION_INDEX).getAllKeys(IDBKeyRange.only(sessionId));
+      const indexRequest = store.index(SESSION_PARTICIPANT_INDEX).getAllKeys(IDBKeyRange.only([sessionId, participantId]));
 
       indexRequest.onsuccess = () => {
         for (const key of indexRequest.result) store.delete(key);
