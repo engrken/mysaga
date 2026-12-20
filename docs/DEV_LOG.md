@@ -1,3 +1,27 @@
+## 2026-12-20 — Provider-driven Live Quiz SSE reads (DRAFT PR #336)
+
+**Exact implementation/test head:** `af45d8a642e0719d8f0ef000e20683fe03f78336`  
+**Base:** `main` at `1e50b7aa1861353db73d9e3d546e3ef64a6c603d`  
+**PR:** [#336](https://github.com/engrken/mysaga/pull/336) — open, draft, unmerged, not deployed.
+
+### Finding and implementation
+- Reviewed the SSE bridge against its documented provider-first design and found that it still queried the session row every 1.5 seconds even when the Upstash subscriber was configured and idle.
+- Changed the provider-backed path to wait for an actual sequence wake-up. The bridge reads the current PostgreSQL session snapshot only after a provider hint; it does not issue recurring idle session-row reads.
+- A provider subscriber failure now closes the short-lived stream promptly. The browser's existing authenticated JSON replay loop remains the recovery path, preserving PostgreSQL as the durable event cursor and avoiding a silent server-side fallback to repeated database polling.
+- Kept the bounded PostgreSQL polling mode for unconfigured development/test streams. Provider wake-ups still carry only the session ID and event sequence; no answer or student payload is broadcast.
+
+### Regression coverage
+- Asserted that a provider-backed stream performs a durable session read on an actual hint but does not poll the session row on its idle interval.
+- Asserted that provider subscription failure closes the stream without starting recurring database reads.
+- Retained a no-provider test proving the bounded PostgreSQL polling fallback continues to discover a new session sequence.
+- These tests use the controlled in-process provider/stream harness; they do not replace live Upstash, multi-instance or Production cost validation.
+
+### Verification and safeguards
+- Six exact-head workflows were triggered for the implementation/test commit; final conclusions will be recorded after those runs complete.
+- No Neon query, migration, branch, snapshot, seed or shared database change; no Upstash account or credential; no Vercel environment mutation or deployment; no feature activation or merge.
+- `SAGA_LIVE_QUIZ_ENABLED=false` and `NEXT_PUBLIC_SAGA_LIVE_QUIZ_UI_ENABLED=false` remain unchanged. PR #336 stays draft and Live Quiz is not ready for actual classes.
+
+---
 ## 2026-12-20 — Live Quiz heartbeat contention optimization (DRAFT PR #336)
 
 **Exact validated implementation head:** `13012d0425f17ed8be552da76c7dab8cf720a3d1`  
