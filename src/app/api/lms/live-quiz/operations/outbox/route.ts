@@ -241,7 +241,7 @@ export async function POST(request: Request) {
       requeued: true,
       dispatched: dispatch?.published ?? 0,
       retried: dispatch?.retried ?? 0,
-      pending: dispatch?.claimed ?? 0,
+      attempted: dispatch?.claimed ?? 0,
       message: "The notification was returned to the bounded retry queue. Students can still recover session state from the durable event history."
     });
   } catch {
