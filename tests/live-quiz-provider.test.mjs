@@ -235,3 +235,188 @@ test("production activation requires a valid secure Upstash REST transport", () 
     else process.env.SAGA_LIVE_QUIZ_JOIN_CODE_SECRET = previous.joinSecret;
   }
 });
+
+
+function createHintCounter() {
+  let count = 0;
+  const waiters = [];
+  return {
+    get count() { return count; },
+    notify() {
+      count += 1;
+      for (let index = waiters.length - 1; index >= 0; index -= 1) {
+        if (count >= waiters[index].target) {
+          waiters[index].resolve(count);
+          waiters.splice(index, 1);
+        }
+      }
+    },
+    waitFor(target) {
+      if (count >= target) return Promise.resolve(count);
+      return new Promise(resolve => waiters.push({ target, resolve }));
+    }
+  };
+}
+
+function createFakeUpstashRestProvider() {
+  const encoder = new TextEncoder();
+  const channels = new Map();
+  const publishedMessages = [];
+  let available = true;
+
+  const getSubscribers = channel => {
+    if (!channels.has(channel)) channels.set(channel, new Set());
+    return channels.get(channel);
+  };
+
+  const fetcher = async (rawUrl, init = {}) => {
+    const url = new URL(String(rawUrl));
+    const [operation, encodedChannel, encodedPayload] = url.pathname
+      .split("/")
+      .filter(Boolean);
+    assert.equal(init.headers?.Authorization, "Bearer test-server-token",
+      "Every provider request must use the server-only credential.");
+
+    if (!available) {
+      return new Response(JSON.stringify({ error: "provider unavailable" }), {
+        status: 503,
+        headers: { "Content-Type": "application/json" }
+      });
+    }
+
+    const channel = decodeURIComponent(encodedChannel ?? "");
+    if (operation === "publish") {
+      const payload = JSON.parse(decodeURIComponent(encodedPayload ?? ""));
+      publishedMessages.push({ channel, payload });
+      const frame = encoder.encode("data: message," + channel + "," + JSON.stringify(payload) + "\\n\\n");
+      let delivered = 0;
+      for (const subscriber of [...(channels.get(channel) ?? [])]) {
+        subscriber.controller.enqueue(frame);
+        delivered += 1;
+      }
+      return new Response(JSON.stringify({ result: delivered }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" }
+      });
+    }
+
+    if (operation === "subscribe") {
+      let subscriber;
+      let abortHandler;
+      const signal = init.signal;
+      const remove = () => {
+        if (!subscriber) return;
+        channels.get(channel)?.delete(subscriber);
+        if (channels.get(channel)?.size === 0) channels.delete(channel);
+        if (abortHandler) signal?.removeEventListener("abort", abortHandler);
+        abortHandler = undefined;
+      };
+      const stream = new ReadableStream({
+        start(controller) {
+          subscriber = { controller };
+          getSubscribers(channel).add(subscriber);
+          controller.enqueue(encoder.encode("data: subscribe," + channel + ",1\\n\\n"));
+          abortHandler = () => {
+            remove();
+            try { controller.close(); } catch {}
+          };
+          if (signal?.aborted) abortHandler();
+          else signal?.addEventListener("abort", abortHandler, { once: true });
+        },
+        cancel() {
+          remove();
+        }
+      });
+      return new Response(stream, {
+        status: 200,
+        headers: { "Content-Type": "text/event-stream" }
+      });
+    }
+
+    return new Response(JSON.stringify({ error: "unknown operation" }), { status: 404 });
+  };
+
+  return {
+    fetcher,
+    publishedMessages,
+    setAvailable(value) { available = value; },
+    subscriberCount(channel) { return channels.get(channel)?.size ?? 0; }
+  };
+}
+
+test("independent provider instances fan out sequence hints, isolate channels, and recover after a publish outage", async () => {
+  const broker = createFakeUpstashRestProvider();
+  const publisher = createUpstashLiveQuizTransport({ ...env, fetcher: broker.fetcher });
+  const hostInstance = createUpstashLiveQuizTransport({ ...env, fetcher: broker.fetcher });
+  const studentInstance = createUpstashLiveQuizTransport({ ...env, fetcher: broker.fetcher });
+  const otherSchoolInstance = createUpstashLiveQuizTransport({ ...env, fetcher: broker.fetcher });
+  const otherSessionInstance = createUpstashLiveQuizTransport({ ...env, fetcher: broker.fetcher });
+
+  const roomChannel = "saga:live-quiz:school_1:session_123";
+  const otherSchoolChannel = "saga:live-quiz:school_2:session_123";
+  const otherSessionChannel = "saga:live-quiz:school_1:session_456";
+  const hostHints = createHintCounter();
+  const studentHints = createHintCounter();
+  const otherSchoolHints = createHintCounter();
+  const otherSessionHints = createHintCounter();
+
+  const hostAbort = new AbortController();
+  const studentAbort = new AbortController();
+  const otherSchoolAbort = new AbortController();
+  const otherSessionAbort = new AbortController();
+
+  const subscriptions = [
+    hostInstance.subscribe("school_1", "session_123", hostAbort.signal, () => hostHints.notify()),
+    studentInstance.subscribe("school_1", "session_123", studentAbort.signal, () => studentHints.notify()),
+    otherSchoolInstance.subscribe("school_2", "session_123", otherSchoolAbort.signal, () => otherSchoolHints.notify()),
+    otherSessionInstance.subscribe("school_1", "session_456", otherSessionAbort.signal, () => otherSessionHints.notify())
+  ];
+
+  try {
+    assert.equal(broker.subscriberCount(roomChannel), 2,
+      "Two separate application instances should be attached to the same school/session channel.");
+    assert.equal(broker.subscriberCount(otherSchoolChannel), 1);
+    assert.equal(broker.subscriberCount(otherSessionChannel), 1);
+
+    broker.setAvailable(false);
+    assert.equal(await publisher.publish("school_1", "session_123", 20), false,
+      "A provider outage must be reported to the outbox publisher.");
+    assert.equal(hostHints.count, 0);
+    assert.equal(studentHints.count, 0);
+
+    broker.setAvailable(true);
+    assert.equal(await publisher.publish("school_1", "session_123", 22), true);
+    await Promise.all([hostHints.waitFor(1), studentHints.waitFor(1)]);
+    assert.equal(await publisher.publish("school_1", "session_123", 21), true,
+      "An out-of-order sequence hint must still wake subscribers to consult durable PostgreSQL replay.");
+    assert.equal(await publisher.publish("school_1", "session_123", 22), true,
+      "A duplicate sequence hint must remain a harmless wake-up.");
+    await Promise.all([hostHints.waitFor(3), studentHints.waitFor(3)]);
+
+    assert.equal(hostHints.count, 3);
+    assert.equal(studentHints.count, 3);
+    assert.equal(otherSchoolHints.count, 0,
+      "A subscriber for another school must not receive this school's notification.");
+    assert.equal(otherSessionHints.count, 0,
+      "A subscriber for another session must not receive this session's notification.");
+    assert.deepEqual(broker.publishedMessages.map(item => item.payload), [
+      { sessionId: "session_123", eventSequence: 22 },
+      { sessionId: "session_123", eventSequence: 21 },
+      { sessionId: "session_123", eventSequence: 22 }
+    ]);
+    assert.deepEqual(broker.publishedMessages.map(item => item.channel), [
+      roomChannel, roomChannel, roomChannel
+    ]);
+  } finally {
+    hostAbort.abort();
+    studentAbort.abort();
+    otherSchoolAbort.abort();
+    otherSessionAbort.abort();
+    await Promise.all(subscriptions);
+  }
+
+  assert.equal(broker.subscriberCount(roomChannel), 0,
+    "Disconnected application instances must release provider subscriptions.");
+  assert.equal(broker.subscriberCount(otherSchoolChannel), 0);
+  assert.equal(broker.subscriberCount(otherSessionChannel), 0);
+});
