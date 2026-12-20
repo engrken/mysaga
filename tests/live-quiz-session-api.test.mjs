@@ -140,7 +140,7 @@ test("interactive Live Quiz host and student components remain behind the indepe
   assert.match(ui, /SAGA has not confirmed receipt yet/);
   assert.match(ui, /const isCurrentQuestion = currentQuestionId === item\.questionKey/);
   assert.match(ui, /const currentStillQueued = currentQuestionId/);
-  assert.match(ui, /currentQuestionId, syncPending/);
+  assert.match(ui, /currentQuestionId, participantId, syncPending/);
   assert.match(ui, /function LiveQuizStudentPanelEnabled[\s\S]*?SESSION_RESUMED[\s\S]*?questionFromPayload\(payload\.question\) \?\? current\.currentQuestion/);
   assert.match(teacher, /LiveQuizHostLauncher quizId=\{activity\.quiz\.id\}/);
   assert.match(student, /LiveQuizStudentPanel disabled=\{readOnly \|\| busy\}/);
