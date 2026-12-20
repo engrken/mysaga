@@ -11,7 +11,12 @@ export const LIVE_QUIZ_SUPPORTED_QUESTION_TYPES = [
   "SINGLE_CHOICE",
   "MULTIPLE_CHOICE",
   "TRUE_FALSE",
-  "IMAGE_CHOICE"
+  "FILL_BLANK",
+  "MATCHING",
+  "ORDERING",
+  "IMAGE_CHOICE",
+  "IMAGE_MARKING",
+  "RANGE_SLIDER"
 ] as const;
 
 export type LiveQuizSupportedQuestionType = (typeof LIVE_QUIZ_SUPPORTED_QUESTION_TYPES)[number];
