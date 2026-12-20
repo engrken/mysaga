@@ -13,8 +13,8 @@ test("student result review checks student, enrollment, submitted state, and tea
   assert.match(route, /submittedAt: \{ not: null \}/);
   assert.match(route, /attempt\.status === "NEEDS_MANUAL_GRADING"/);
   assert.match(route, /attempt\.status !== "SUBMITTED"/);
-  assert.match(route, /if \(!settings\.releaseAnswers\)/);
-  assert.ok(route.indexOf("if (!settings.releaseAnswers)") < route.indexOf("formatLmsQuizCorrectAnswer"));
+  assert.match(route, /if \(!access\.quiz\.releaseAnswers\)/);
+  assert.ok(route.indexOf("if (!access.quiz.releaseAnswers)") < route.indexOf("formatLmsQuizCorrectAnswer"));
   assert.match(route, /questionSnapshot/);
 });
 
@@ -29,7 +29,7 @@ test("initial student quiz payload never contains explanations or answer keys", 
   assert.doesNotMatch(payload, /settings\.feedbackMode === "INSTANT"/);
 });
 
-test("Quiz Studio exposes answer-key release, defaults it off, and snapshots it per attempt", () => {
+test("Quiz Studio exposes a persistent answer-key release switch that defaults off", () => {
   const schema = read("../prisma/schema.prisma");
   const migration = read("../prisma/migrations/20261220000200_lms_quiz_answer_review_release/migration.sql");
   const builder = read("../src/components/lms/QuizBuilderWorkspace.tsx");
@@ -41,9 +41,10 @@ test("Quiz Studio exposes answer-key release, defaults it off, and snapshots it 
   assert.match(migration, /ADD COLUMN "releaseAnswers" BOOLEAN NOT NULL DEFAULT false/);
   assert.match(builder, /settings\.releaseAnswers/);
   assert.match(builder, /Release correct answers and explanations after submission/);
+  assert.match(builder, /turn this on after grading to release review later/);
   assert.match(api, /releaseAnswers: z\.boolean\(\)\.default\(false\)/);
   assert.match(api, /releaseAnswers: input\.quiz\.settings\.releaseAnswers/);
-  assert.match(attempt, /releaseAnswers: settings\.releaseAnswers/);
+  assert.doesNotMatch(attempt, /releaseAnswers: settings\.releaseAnswers/);
   assert.match(workspace, /releaseAnswers: false/);
 });
 
