@@ -503,6 +503,14 @@ test("Live Quiz authenticated HTTP lifecycle enforces tenancy, idempotency, priv
     assert.equal(started.status, 200, JSON.stringify(started.body));
     assert.equal(started.body.session.status, "IN_PROGRESS");
 
+    if (process.env.LIVE_QUIZ_BROWSER_E2E === "true") {
+      await runStudentBrowserSmoke({
+        student: studentOne,
+        subjectId: fixture.subjectId,
+        joinCode: rotated.body.joinCode
+      });
+    }
+
     const unjoinedHeartbeat = await request(
       "/api/lms/live-quiz/sessions/" + sessionId + "/heartbeat",
       unassigned,
