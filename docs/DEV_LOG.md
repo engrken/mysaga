@@ -3039,3 +3039,12 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Changed the initial participant ceiling from five to 25 per session (hard ceiling 100). This is a resource boundary while database-polled SSE is the fallback; it is not a cohort restriction. Upstash is not configured and polling/load behavior remains a known limitation.
 - The Neon Production migration is already applied. No new database migration or Neon branch is required. Vercel Production teaser/UI/runtime environment switches must be enabled together on the next successful Production deployment.
 - The Live Quiz implementation remains merged to `main`; the Production app deployment is still blocked by Vercel's HTTP 402 daily deployment allowance. Do not claim the updated feature is live until the active Production deployment SHA is verified.
+
+## 2026-12-20 — Student quiz performance insights
+
+**Branch:** `feature/lms-student-quiz-insights-20261220` (draft PR; not merged or deployed).
+
+- Added a student-facing quiz performance overview inside LMS Activities. It reports visible quiz count, average of each quiz's latest scored attempt, scored attempt count, pending manual-grading count and a five-item recent quiz list with first-to-latest score movement.
+- The aggregation reads only the student-scoped activity payload already loaded by the page. It includes only submitted attempts with visible numeric scores; it excludes in-progress, manual-grading-pending and score-masked results from averages.
+- The current LMS schema does not provide consistent topic or learning-objective tags for all quiz questions. The feature deliberately avoids fabricated skill classifications and does not return question snapshots or answer keys.
+- Added isolated helper tests for latest-score aggregation, hidden/pending/unsubmitted records, zero scores, deduplication and empty data. No schema/migration, extra database query, dependency, Preview deployment or Production deployment was added.

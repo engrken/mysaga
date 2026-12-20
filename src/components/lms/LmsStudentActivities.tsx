@@ -17,6 +17,7 @@ import { LessonStudentViewer } from "@/components/lms/LessonStudentViewer";
 import { LiveQuizTeaser } from "@/components/lms/LiveQuizTeaser";
 import { LiveQuizStudentPanel } from "@/components/lms/LiveQuizClient";
 import FeedbackDialog from "@/components/FeedbackDialog";
+import { LmsStudentQuizInsights } from "@/components/lms/LmsStudentQuizInsights";
 
 type ListedLesson = LessonDocument & {
   progress: { isCompleted: boolean; completedAt: string | null; lastScrollPosition: number } | null;
@@ -408,6 +409,7 @@ export function LmsStudentActivities({
       <h2 id="lms-student-activities-heading" className="h5 mb-0">Lessons and quizzes</h2>
       <span className="small text-secondary">{allActivities.length} LMS item(s)</span>
     </div>
+    <LmsStudentQuizInsights modules={visibleModules} />
     <LiveQuizTeaser audience="student" />
     <LiveQuizStudentPanel disabled={readOnly || busy} />
     {loading ? <p className="small text-secondary mb-0" role="status">Loading lessons and quizzes…</p>
