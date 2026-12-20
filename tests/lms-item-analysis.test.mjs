@@ -93,6 +93,8 @@ test("pending written responses are separated from scored item samples", () => {
   assert.equal(essayStats?.pendingManual, 1);
   assert.equal(essayStats?.graded, 1);
   assert.equal(essayStats?.facilityIndex, 0);
+  assert.equal(essayStats?.correctSample, 0);
+  assert.equal(essayStats?.correctRate, null);
   assert.equal(essayStats?.discriminationSample, 1);
   assert.equal(essayStats?.discriminationIndex, null);
 });
