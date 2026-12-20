@@ -351,3 +351,16 @@ test("student leaderboard refresh is throttled to a 30-second cadence with event
   assert.ok(ui.includes("sessionIsActive ? window.setInterval(refresh, 30_000) : null"));
   assert.ok(ui.includes("void refreshLeaderboard(session.id)"));
 });
+
+test("student leave retries and protects queued answers until server receipt", () => {
+  const ui = read("src/components/lms/LiveQuizClient.tsx");
+  const leaveStart = ui.indexOf("const leavePanel = async () =>");
+  const leaveEnd = ui.indexOf("const question = session?.currentQuestion", leaveStart);
+  assert.ok(leaveStart >= 0 && leaveEnd > leaveStart);
+  const leaveHandler = ui.slice(leaveStart, leaveEnd);
+  assert.match(leaveHandler, /getPendingLiveQuizAnswers\(activeSessionId\)/);
+  assert.match(leaveHandler, /await syncPending\(activeSessionId, session\?\.currentQuestion\?\.id\)/);
+  assert.match(leaveHandler, /stillQueued\.length > 0/);
+  assert.match(leaveHandler, /Stay in the session and reconnect before leaving/);
+  assert.ok(leaveHandler.indexOf("getPendingLiveQuizAnswers") < leaveHandler.indexOf("/leave`"));
+});
