@@ -1,8 +1,10 @@
 # SAGA Live Quiz — Development Engine
 
-**Status:** Mainline-restacked development-only host/player UI and APIs · runtime disabled · no deployment performed  
+**Status:** Draft development PR #336 · runtime and UI gates disabled · no production migration, merge, or deployment performed  
 **Development branch:** `feature/live-quiz-current-main-20261220`  
 **Release version:** Not assigned. Development only; no release version or footer change is included.
+
+> **Class-readiness gate:** This branch adds authenticated HTTP lifecycle coverage, disposable-PostgreSQL concurrency checks, all nine auto-graded objective question formats, owner-only PIN rotation, host-only roster pagination, and a fail-closed production Pub/Sub gate. It is not ready for an actual class until the exact PR head passes all required CI workflows, a real Upstash account is exercised for multi-instance fan-out/outage/retry and measured against the expected class size, and authenticated browser/device/accessibility smoke tests pass. Keep both runtime/UI flags false until those gates and a separately approved release are complete.
 
 ## Purpose and integration
 
@@ -22,18 +24,18 @@ Live Quiz session records and points are separate from academic attempts, assess
 ## Implemented development foundation
 
 - Reuses the existing LMS quiz question bank and snapshots question/settings data at session creation.
-- Lets a teacher restore active session controls after a page refresh; the one-time PIN is retained only in that browser tab's session storage and is never recoverable from the server.
+- Lets a teacher restore active session controls after a page refresh; the one-time PIN is retained only in that browser tab's session storage and is never recoverable from the server. An owner-only, rate-limited PIN rotation endpoint lets the teacher replace a lost or exposed code; the former PIN is invalidated, and only a new HMAC digest is stored.
 - Adds separate session, participant, answer receipt, and ordered event tables in a proposed migration.
 - Generates six-digit join PINs using cryptographic randomness. Only a keyed HMAC digest is stored; the plaintext PIN is returned once to the authenticated host.
 - Verifies school tenancy, teacher ownership, and student enrollment.
-- Refreshes student presence with authenticated heartbeats; the host receives total joined and recently connected counts, with a 45-second freshness window.
+- Refreshes student presence with authenticated heartbeats every 30 seconds; connected status uses a 90-second freshness window.
 - Adds an IndexedDB answer outbox for local persistence while a student device is offline or reconnecting.
 - Uses monotonically increasing event sequence numbers for durable replay.
 - Uses server receipt time for answer eligibility. Ordered question-window events let the server preserve an answer received before a host advance even if the transaction commits afterward; the browser's queued timestamp is diagnostic only and cannot make a late answer appear on time.
 - Applies bounded grace-period handling; grace answers receive no speed bonus.
 - Calculates game-only points on the server. A client cannot submit its own correctness, score, or speed bonus.
-- Ranks participants by game points, then correct answers, then join order. Hosts see full names; students see only their own label and anonymized peer labels, plus their own rank.
-- The first player slice supports Single Choice, Multiple Choice, True/False, and Image Choice questions. Fill-in-the-blank, Matching, Ordering, Image Marking, Range Slider, Short Answer, and Essay remain available in regular LMS quizzes but are excluded from Live Quiz until corresponding answer controls and review behavior are implemented.
+- Ranks participants by game points, then correct answers, then join order. Hosts see full names and can page through the roster in 100-row pages; students see only anonymized peer labels on the top page, plus their own separate rank.
+- The player supports nine auto-graded objective formats: Single Choice, Multiple Choice, True/False, Image Choice, Fill in the Blanks, Matching, Ordering, Image Marking, and Range Slider. Short Answer and Essay remain in the regular LMS Quiz because they require manual review.
 
 ## Development API surface
 
@@ -47,9 +49,10 @@ Live Quiz session records and points are separate from academic attempts, assess
 | `GET /api/lms/live-quiz/sessions/:sessionId/events?after=:sequence` | Authenticated durable replay, or a short-lived SSE sequence notification stream when the `Accept` header requests `text/event-stream` |
 | `POST /api/lms/live-quiz/sessions/:sessionId/heartbeat` | Enrolled student refreshes presence; stale reconnects are recorded in the event log |
 | `POST /api/lms/live-quiz/sessions/:sessionId/leave` | Student marks the participant as left and updates lobby counts |
-| `GET /api/lms/live-quiz/sessions/:sessionId/leaderboard` | Host sees named game leaderboard; students see anonymized peers and their own rank |
+| `POST /api/lms/live-quiz/sessions/:sessionId/rotate-pin` | Owning teacher replaces an active session PIN; the former PIN is invalidated and the new PIN is returned once |
+| `GET /api/lms/live-quiz/sessions/:sessionId/leaderboard?offset=:n` | Owner pages the named roster in 100-row pages; students always receive anonymized peer labels and their own rank |
 
-Every route above requires `SAGA_LIVE_QUIZ_ENABLED=true`. The flag defaults to false in the example environment and remains false in Production. The student/teacher client UI has a separate public gate, `NEXT_PUBLIC_SAGA_LIVE_QUIZ_UI_ENABLED`, which also defaults to false.
+Every route above requires `SAGA_LIVE_QUIZ_ENABLED=true`. In Production the server also fails closed unless `UPSTASH_REDIS_REST_URL` is a valid HTTPS endpoint and `UPSTASH_REDIS_REST_TOKEN` is present. Both are server-only values. The flag defaults to false in the example environment and remains false in Production. The student/teacher client UI has a separate public gate, `NEXT_PUBLIC_SAGA_LIVE_QUIZ_UI_ENABLED`, which also defaults to false.
 
 ## Session lifecycle and scoring rules
 
@@ -73,7 +76,7 @@ Every route above requires `SAGA_LIVE_QUIZ_ENABLED=true`. The flag defaults to f
 
 ## Current interactive UI slice
 
-The development-only teacher launcher and student PIN player are integrated into the teacher Class Learning list and student Lessons and Quizzes workspace. They are gated by the public `NEXT_PUBLIC_SAGA_LIVE_QUIZ_UI_ENABLED` flag, which defaults to false. The server-side `SAGA_LIVE_QUIZ_ENABLED` gate is independently required. The teacher can create a session, share the one-time PIN, and start, pause, resume, advance, complete, or cancel. The host panel shows a named game leaderboard and connected counts. Students can join with a PIN, answer supported choice questions, and view an anonymized class leaderboard with their own rank. The client stores selected answers in IndexedDB before sending them, retries with the same idempotency key, and uses a short-lived Server-Sent Events (SSE) connection for event-sequence and session-state notifications, then retrieves actual allowlisted events through the authenticated JSON replay endpoint. The stream rotates after about 22 seconds and reconnects using `Last-Event-ID`; a 15-second JSON replay fallback remains active when streaming is unavailable. The stream carries no question, answer, or identity payload. This first transport still polls the durable database event sequence from the server; it is not a shared Pub/Sub service or a WebSocket. Keep both gates disabled in Production until a shared push transport decision, load/quota, and full-device testing are complete.
+The development-only teacher launcher and student PIN player are integrated into the teacher Class Learning list and student Lessons and Quizzes workspace. They are gated by the public `NEXT_PUBLIC_SAGA_LIVE_QUIZ_UI_ENABLED` flag, which defaults to false. The server-side `SAGA_LIVE_QUIZ_ENABLED` gate is independently required. The teacher can create a session, share the one-time PIN, replace a lost/exposed PIN, and start, pause, resume, advance, complete, or cancel. The host panel shows joined/connected counts and a named leaderboard with 100-row pagination. Students can join with a PIN, answer all nine supported objective question formats, and view an anonymized top leaderboard page plus their own rank. The client stores selected answers in IndexedDB before sending them, retries with the same idempotency key, and uses a short-lived Server-Sent Events (SSE) connection for event-sequence and session-state notifications, then retrieves actual allowlisted events through the authenticated JSON replay endpoint. The stream rotates after about 22 seconds and reconnects using the event cursor; a 30-second JSON replay fallback remains active when streaming is unavailable. When configured, the server uses the Upstash Redis REST Pub/Sub adapter to send small wake-up hints; PostgreSQL remains authoritative for the session state, answer receipts, and ordered event history. If the provider is unavailable or a notification is missed, the slower authenticated replay path remains the recovery mechanism. The browser never receives the Redis token. Production activation fails closed unless the server-side Upstash HTTPS URL and token are configured. Keep both UI/runtime gates disabled until live-provider tests, measured classroom-load checks, accessibility, and full-device testing complete.
 
 
 ## Shared realtime provider evaluation — 2026-12-06
@@ -112,7 +115,7 @@ Provider references:
 5. Use a transactional outbox written in the same database transaction as event sequence changes before relying on Pub/Sub for production delivery. The publisher can retry undelivered outbox rows. Keep the database-polled SSE path available as a fallback while the provider or outbox publisher is unavailable.
 6. Keep provider credentials server-only. The browser receives no Redis REST token or unrestricted publisher credential.
 
-The development adapter uses Upstash Redis REST `PUBLISH` and `SUBSCRIBE`; Upstash documents the REST API for serverless/HTTP environments and its `SUBSCRIBE` response is Server-Sent Events. SAGA authorizes the teacher/student request before opening the server-side subscription and keeps the standard Redis token server-only. Unlike Upstash Realtime, this lightweight Pub/Sub path does not provide stream history or channel middleware. PostgreSQL remains authoritative, and reconnect recovery uses the existing JSON replay endpoint. A provider account and measured multi-instance test are still required before deciding whether this path is suitable for a classroom workload.
+The development adapter uses Upstash Redis REST `PUBLISH` and `SUBSCRIBE`; Upstash documents the REST API for serverless/HTTP environments and its `SUBSCRIBE` response is Server-Sent Events. SAGA authorizes the teacher/student request before opening the server-side subscription and keeps the standard Redis token server-only. Unlike Upstash Realtime, this lightweight Pub/Sub path does not provide stream history or channel middleware. PostgreSQL remains authoritative, and reconnect recovery uses the existing JSON replay endpoint. The code is implemented, but no live Upstash account has been connected or exercised in this development environment; a real multi-instance test and quota/capacity measurement are still required.
 
 Ably is the fallback candidate if the POC shows that a fully managed realtime provider is worth its additional vendor dependency. Vercel WebSockets can be revisited if Live Quiz later needs sustained bidirectional messaging, but they do not remove the need for shared external state. Neon LISTEN/NOTIFY should not be used as the only notification path for serverless connections.
 
@@ -126,13 +129,13 @@ Ably is the fallback candidate if the POC shows that a fully managed realtime pr
 - Measure p50/p95 notification latency, provider command usage, PostgreSQL query reduction, Vercel function duration, and reconnect behavior.
 - Verify that realtime messages contain only session/sequence hints and no student identity, answer, question-key, join-code, or grade data.
 
-**Decision:** continue with the lightweight Redis REST Pub/Sub adapter for a controlled development proof-of-concept. This is not a production provider adoption. No dependency, Upstash account, environment variable, Vercel cron, Neon migration, or feature gate is configured by this work. Keep the bounded SSE bridge and PostgreSQL replay as the fallback until the proof-of-concept passes the exit criteria.
+**Decision:** the lightweight Redis REST Pub/Sub adapter is integrated as the shared notification path, with a transactional PostgreSQL outbox and durable replay fallback. This is not a production provider adoption: no Upstash account or credentials have been configured or tested here. The Production runtime gate now requires a valid Upstash HTTPS URL and server-side token, but do not enable that gate until provider fan-out, failure/retry behavior, capacity, and command usage pass the exit criteria.
 
 ## Optional Upstash Redis REST Pub/Sub wake-up POC
 
 The development branch includes an optional server-only Redis REST Pub/Sub adapter. When `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` are configured in a non-production test environment, committed session mutations send an ephemeral `{sessionId,eventSequence}` wake-up hint to the session channel. Authenticated SSE subscribers listen only after the existing events route has verified the owning teacher or enrolled participant. The subscriber accepts only an exact same-session, sequence-only payload, then wakes the stream to re-read the durable session row from PostgreSQL.
 
-The SSE bridge keeps a slower PostgreSQL poll active while Pub/Sub is configured. If the provider is unavailable, malformed, or drops a message, the poll and authenticated JSON replay path still synchronize the client. The provider token remains server-only; it is never sent to a browser. The adapter adds no third-party package dependency.
+The SSE bridge keeps a 30-second PostgreSQL safety poll active while Pub/Sub is configured. If the provider is unavailable, malformed, or drops a message, the safety poll and authenticated JSON replay path still synchronize the client. The provider token remains server-only; it is never sent to a browser. The adapter adds no third-party package dependency.
 
 **POC limitation:** session mutations now create an outbox row in the same PostgreSQL transaction as their event when the provider is configured. A lease-based dispatcher claims rows with `FOR UPDATE SKIP LOCKED`, publishes only the tenant/session/sequence hint, marks successful delivery, and releases failed rows with bounded exponential backoff. After 12 failed attempts a row is dead-lettered for operator inspection instead of retrying forever. Successfully published rows are purged in batches of at most 500 after seven days; the dispatcher reports the remaining dead-letter count. A protected `GET /api/cron/live-quiz-outbox` endpoint can drain due rows using `CRON_SECRET`; it is intentionally not added to `vercel.json` because the current Hobby schedule is not suitable for classroom realtime retries. Route requests also attempt a small immediate batch. The provider is still unconfigured and has not been exercised against a live Upstash account. A disposable PostgreSQL test now passes 50 database-polled SSE readers across four sessions in two schools; this validates the fallback stream factory and tenant/session isolation only. It does not prove Upstash delivery, cross-Vercel-instance fan-out, provider quotas, or production connection capacity. Do not configure production credentials or enable the runtime based on this integration alone.
 
@@ -140,11 +143,11 @@ The SSE bridge keeps a slower PostgreSQL poll active while Pub/Sub is configured
 
 The current engine and player UI are not yet a complete Kahoot-like product. The next work still includes:
 
-- Expanded teacher host dashboard with full participant list, individual connection/presence detail, and leaderboard presentation.
+- Expanded teacher host dashboard with joined/connected counts, owner PIN recovery/rotation, and paginated named leaderboard.
 - Expanded student answer controls for the remaining LMS question types and richer connection-quality / retry guidance.
 - External scheduling and an operator workflow for inspecting or replaying dead-lettered outbox rows. The queue has bounded retry and retention, but no live provider credentials are configured.
-- Automatic finalization/expiry of abandoned sessions. Stale browsers are excluded from the connected count after 45 seconds; their persisted participant rows remain until the student leaves or a future cleanup flow runs.
-- Full leaderboard beyond the first 100 ranked entries in the host view, and richer student leaderboard paging.
+- Automatic finalization/expiry and cleanup of abandoned sessions. Stale browsers are excluded from the connected count after 90 seconds; their persisted participant rows remain until the student leaves or a future cleanup flow runs.
+- Richer student leaderboard paging; students currently see an anonymized top page and their own separate rank.
 - Authenticated HTTP/API end-to-end tests with real teacher/student authorization and enrollment fixtures; real browser/device testing; a larger concurrent connection and load/quota test; and accessibility/mobile checks. The disposable PostgreSQL suite exercises persistence races and the production SSE stream factory, but does not replace those higher-level tests.
 - Optional teacher-reviewed import to an existing assessment item, with correctness-only values and explicit confirmation. No automatic grade import.
 
@@ -166,7 +169,7 @@ This now includes a PostgreSQL-backed exercise of the production SSE stream fact
 
 ## Verification required before release
 
-Run the Live Quiz tests, full type-check, Prisma validation, ESLint, full application build, and existing regression suites on GitHub Actions. The database migration must be reviewed against a disposable CI database and must not be applied to Neon or Production during this development phase. Complete authenticated HTTP/API, real-browser/device, multi-tenant authorization, event-payload, idempotency, offline-retry, larger concurrent-connection, quota, and accessibility/mobile tests before enabling any runtime flag. Complete the shared-provider POC and its exit criteria before replacing the database-polled SSE bridge.
+Run the Live Quiz tests, authenticated teacher/student HTTP lifecycle tests, PostgreSQL concurrency/SSE/outbox integration, full type-check, Prisma validation, ESLint, full application build, dependency security, secret scan, and existing regression suites on the exact PR head. The new HTTP suite exercises all supported objective formats, PIN rotation, pagination, tenant/enrollment denial, idempotency, student privacy, host controls, leave-after-unenrollment, cron authorization, and gradebook isolation. The database migration must be reviewed against disposable CI PostgreSQL only and must not be applied to Neon or Production during this development phase. Remaining class-readiness gates are real Upstash provider verification and load/quota measurement, authenticated real-browser/device tests, screen-reader/keyboard/mobile acceptance, representative class-size load tests, operator alerting/dead-letter recovery, and explicit review of abandoned-session cleanup before enabling any runtime flag.
 
 
 ## Mainline restack — 20 December 2026
