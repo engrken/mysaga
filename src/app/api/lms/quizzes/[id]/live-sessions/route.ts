@@ -7,6 +7,7 @@ import { isLiveQuizRuntimeEnabled } from "@/lib/live-quiz/feature-flags";
 import { canTeacherHostLiveQuizSession } from "@/lib/live-quiz/access-control";
 import { enqueueLiveQuizWakeup, dispatchPendingLiveQuizOutbox } from "@/lib/live-quiz/outbox";
 import { isLiveQuizSupportedQuestionType } from "@/lib/live-quiz/contracts";
+import { readBoundedLiveQuizJsonBody } from "@/lib/live-quiz/request-body";
 import { digestLiveQuizJoinCode, generateLiveQuizJoinCode } from "@/lib/live-quiz/join-code";
 import {
   buildStudentQuestionPayload,
@@ -159,7 +160,13 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   const throttle = await checkAuthThrottle(request, "live-quiz-create:" + teacher.id, 8);
   if (!throttle.allowed) return error("Too many live-session requests. Try again in 15 minutes.", 429);
 
-  const parsed = inputSchema.safeParse(await request.json().catch(() => null));
+  const body = await readBoundedLiveQuizJsonBody(request, 4_096);
+  if (!body.ok) {
+    return body.reason === "TOO_LARGE"
+      ? error("The live-session settings request is too large.", 413)
+      : error("Check the live quiz session settings and try again.", 400);
+  }
+  const parsed = inputSchema.safeParse(body.value);
   if (!parsed.success) return error("Check the live quiz session settings and try again.", 400);
 
   const { id: quizId } = await context.params;
