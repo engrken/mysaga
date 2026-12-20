@@ -6,6 +6,7 @@ import type { JsonValue, LiveQuizAnswerStatus, PendingLiveQuizAnswer } from "@/l
 import { addKeyboardLiveQuizImageMarker, moveLastLiveQuizImageMarker } from "@/lib/live-quiz/image-marking";
 import {
   acknowledgeLiveQuizAnswer,
+  clearPendingLiveQuizAnswers,
   getPendingLiveQuizAnswers,
   queueLiveQuizAnswer
 } from "@/lib/live-quiz/offline-answer-queue";
@@ -786,16 +787,21 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
   const [serverOffsetMs, setServerOffsetMs] = useState(0);
   const [joining, setJoining] = useState(false);
   const [leaving, setLeaving] = useState(false);
+  const [pendingAnswerCount, setPendingAnswerCount] = useState(0);
+  const [confirmDiscardPending, setConfirmDiscardPending] = useState(false);
+  const [discardingPending, setDiscardingPending] = useState(false);
   const sequenceRef = useRef(0);
   const pollingRef = useRef(false);
   const syncingRef = useRef(false);
+  const discardingPendingRef = useRef(false);
 
   const syncPending = useCallback(async (sessionId: string, participantId: string, currentQuestionId?: string) => {
-    if (syncingRef.current || !navigator.onLine) return;
+    if (syncingRef.current || discardingPendingRef.current || !navigator.onLine) return;
     syncingRef.current = true;
     let pendingFailureMessage: string | null = null;
     try {
       const pending = await getPendingLiveQuizAnswers(sessionId, participantId);
+      setPendingAnswerCount(pending.length);
       for (const item of pending) {
         const isCurrentQuestion = currentQuestionId === item.questionKey;
         if (isCurrentQuestion) setAnswerState("sending");
@@ -838,6 +844,7 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
       const currentStillQueued = currentQuestionId
         ? remaining.some(item => item.questionKey === currentQuestionId)
         : false;
+      setPendingAnswerCount(remaining.length);
       if (remaining.length > 0) {
         if (currentStillQueued) {
           setAnswerState(current => current === "confirmed" || current === "rejected" ? current : "queued");
@@ -1048,6 +1055,8 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
       });
       setSession(result.session);
       setParticipantId(result.participant.id);
+      setPendingAnswerCount(0);
+      setConfirmDiscardPending(false);
       setLeaderboard([]);
       setSelfRank(null);
       setSelfGamePoints(0);
@@ -1094,12 +1103,58 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
     };
     try {
       await queueLiveQuizAnswer(pending);
+      setPendingAnswerCount(current => current + 1);
       setAnswerState("queued");
       setMessage("Saved on this device — waiting to sync. SAGA has not confirmed receipt yet.");
       if (navigator.onLine) await syncPending(session.id, participantId, session.currentQuestion.id);
     } catch (cause) {
       setMessage(cause instanceof Error ? cause.message : "This browser could not save your answer locally.");
       setAnswerState("idle");
+    }
+  };
+
+  const discardPendingAnswers = async () => {
+    if (discardingPending || !session?.id || !participantId) return;
+    if (syncingRef.current) {
+      setMessage("An answer sync is already in progress. Wait for it to finish before discarding local retry copies.");
+      return;
+    }
+
+    discardingPendingRef.current = true;
+    setDiscardingPending(true);
+    try {
+      const pendingBefore = await getPendingLiveQuizAnswers(session.id, participantId);
+      if (pendingBefore.length === 0) {
+        setPendingAnswerCount(0);
+        setConfirmDiscardPending(false);
+        setMessage("There are no locally saved answers left to discard.");
+        return;
+      }
+
+      await clearPendingLiveQuizAnswers(session.id, participantId);
+      const remaining = await getPendingLiveQuizAnswers(session.id, participantId);
+      setPendingAnswerCount(remaining.length);
+      if (remaining.length > 0) {
+        setMessage("Some saved answers remain in another open tab or were added during cleanup. Keep this session open and retry after those tabs finish syncing.");
+        return;
+      }
+
+      setConfirmDiscardPending(false);
+      setSelectedAnswer(session.currentQuestion
+        ? defaultAnswerForQuestion(session.currentQuestion)
+        : null);
+      setReceipt(null);
+      setAnswerState("idle");
+      setMessage(
+        `Removed ${pendingBefore.length} locally saved answer retry copy/copies. SAGA's receipt status remains unknown: a request may already have reached the server, and this action cannot undo any answer SAGA has recorded.`
+      );
+    } catch (cause) {
+      setMessage(cause instanceof Error
+        ? `Could not discard the local answer copies: ${cause.message}`
+        : "Could not discard the local answer copies. Keep this session open and retry.");
+    } finally {
+      discardingPendingRef.current = false;
+      setDiscardingPending(false);
     }
   };
 
@@ -1116,10 +1171,12 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
     if (activeSessionId && activeParticipantId) {
       try {
         const queuedBeforeSync = await getPendingLiveQuizAnswers(activeSessionId, activeParticipantId);
+        setPendingAnswerCount(queuedBeforeSync.length);
         if (queuedBeforeSync.length > 0 && navigator.onLine) {
           await syncPending(activeSessionId, activeParticipantId, session?.currentQuestion?.id);
         }
         const stillQueued = await getPendingLiveQuizAnswers(activeSessionId, activeParticipantId);
+        setPendingAnswerCount(stillQueued.length);
         if (stillQueued.length > 0) {
           setMessage("One or more saved answers are still waiting for SAGA confirmation. Stay in the session and reconnect before leaving.");
           setLeaving(false);
@@ -1148,6 +1205,8 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
 
     setSession(null);
     setParticipantId(null);
+    setPendingAnswerCount(0);
+    setConfirmDiscardPending(false);
     setLeaderboard([]);
     setSelfRank(null);
     setSelfGamePoints(0);
@@ -1192,6 +1251,33 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
           <div className="small text-secondary">{session.class.term} · {session.class.academicYear} · {session.class.teacherName}</div>
         </div>
         <span className={`badge ${session.status === "IN_PROGRESS" ? "text-bg-success" : "text-bg-secondary"}`}>{statusLabel(session.status)}</span>
+      </div>
+      {pendingAnswerCount > 0 && <div className="alert alert-warning small mb-0" role="group" aria-label="Unconfirmed saved answers">
+        <p className="mb-2">
+          <strong>{pendingAnswerCount} unconfirmed saved answer{pendingAnswerCount === 1 ? "" : "s"}.</strong>
+          {" "}SAGA has not confirmed these local copies. Reconnect and return with the student account that originally joined to retry them.
+        </p>
+        {!confirmDiscardPending ? <button type="button" className="btn btn-sm btn-outline-danger"
+          disabled={disabled || leaving || discardingPending}
+          onClick={() => setConfirmDiscardPending(true)}>
+          Discard local retry copies…
+        </button> : <div className="d-grid gap-2">
+          <p className="mb-0">
+            This permanently removes only the saved copies from this browser for this session and participant. A request may already have reached SAGA, or may still finish in another open tab; discarding cannot undo a server receipt or restore these local copies.
+          </p>
+          <div className="d-flex flex-wrap gap-2">
+            <button type="button" className="btn btn-sm btn-danger"
+              disabled={disabled || leaving || discardingPending || syncingRef.current}
+              onClick={() => void discardPendingAnswers()}>
+              {discardingPending ? "Discarding…" : "Confirm discard local copies"}
+            </button>
+            <button type="button" className="btn btn-sm btn-outline-secondary"
+              disabled={discardingPending}
+              onClick={() => setConfirmDiscardPending(false)}>
+              Keep saved answers
+            </button>
+          </div>
+        </div>}
       </div>
       {session.status === "WAITING" && <p className="alert alert-info small mb-0">You are in the lobby. The question will appear when your teacher starts.</p>}
       {session.status === "PAUSED" && <p className="alert alert-warning small mb-0">The session is paused. Your teacher will resume the quiz.</p>}
