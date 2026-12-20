@@ -766,8 +766,8 @@ test("Live Quiz authenticated HTTP lifecycle enforces tenancy, idempotency, priv
     assert.ok(loadJoinResults.every(result => result.status === 200),
       "All 90 concurrent authenticated join requests must succeed: " +
       loadJoinResults.map((result, index) => result.status === 200 ? null : index + ":" + JSON.stringify(result.body)).filter(Boolean).join("; "));
-    assert.equal(new Set(loadJoinResults.map(result => result.body.participant.id)).size, 50,
-      "Concurrent students must receive 50 distinct participant records.");
+    assert.equal(new Set(loadJoinResults.map(result => result.body.participant.id)).size, 90,
+      "Concurrent students must receive 90 distinct participant records.");
     const loadLeaderboard = await request(
       "/api/lms/live-quiz/sessions/" + loadSessionId + "/leaderboard?offset=0",
       teacher
