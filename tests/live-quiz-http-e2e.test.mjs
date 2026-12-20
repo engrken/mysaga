@@ -286,8 +286,8 @@ async function seed(pool) {
     'INSERT INTO "Enrollment" ("id","subjectId","studentUserId","studentName","studentNumber","createdAt") VALUES ($1,$2,$3,$4,$5,$6),($7,$2,$8,$9,$10,$6),($11,$2,$12,$13,$14,$6)',
     [
       id("enrollment"), fixture.subjectId, fixture.studentOne.id, "Student One", "E2E-001", now,
-      id("enrollment"), fixture.subjectId, fixture.studentTwo.id, "Student Two", "E2E-002",
-      id("enrollment"), fixture.subjectId, fixture.overflowStudent.id, "Overflow Student", "E2E-004"
+      id("enrollment"), fixture.studentTwo.id, "Student Two", "E2E-002",
+      id("enrollment"), fixture.overflowStudent.id, "Overflow Student", "E2E-004"
     ]
   );
   const loadEnrollmentValues = fixture.loadStudents.flatMap((student, index) => [
