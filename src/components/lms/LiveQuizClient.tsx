@@ -446,7 +446,7 @@ function LiveQuizHostLauncherEnabled({ quizId, disabled = false }: { quizId: str
     );
     source.onmessage = () => { void pollEvents(); };
     // The durable JSON replay endpoint remains a low-frequency safety net if streaming is blocked.
-    const fallback = window.setInterval(() => { void pollEvents(); }, 15_000);
+    const fallback = window.setInterval(() => { void pollEvents(); }, 30_000);
     const onOnline = () => { void pollEvents(); };
     window.addEventListener("online", onOnline);
     return () => {
@@ -482,7 +482,7 @@ function LiveQuizHostLauncherEnabled({ quizId, disabled = false }: { quizId: str
     const refresh = () => void refreshLeaderboard(session.id);
     refresh();
     const active = ["WAITING", "IN_PROGRESS", "PAUSED"].includes(session.status);
-    const handle = active ? window.setInterval(refresh, 5000) : null;
+    const handle = active ? window.setInterval(refresh, 15_000) : null;
     return () => {
       if (handle !== null) window.clearInterval(handle);
     };
@@ -826,7 +826,7 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
     if (!session?.id) return;
     const refresh = () => void refreshLeaderboard(session.id);
     refresh();
-    const handle = sessionIsActive ? window.setInterval(refresh, 5000) : null;
+    const handle = sessionIsActive ? window.setInterval(refresh, 15_000) : null;
     return () => {
       if (handle !== null) window.clearInterval(handle);
     };
@@ -874,7 +874,7 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
       });
     };
     sendHeartbeat();
-    const handle = window.setInterval(sendHeartbeat, 15_000);
+    const handle = window.setInterval(sendHeartbeat, 30_000);
     window.addEventListener("online", sendHeartbeat);
     return () => {
       window.clearInterval(handle);
@@ -973,7 +973,7 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
           : "The player panel will close, but SAGA could not confirm the leave. Presence will expire automatically.");
       }
     } else if (activeSessionId) {
-      setMessage("The player panel was closed while offline. SAGA will mark this connection stale after 45 seconds.");
+      setMessage("The player panel was closed while offline. SAGA will mark this connection stale after 90 seconds.");
     }
 
     setSession(null);
