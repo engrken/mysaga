@@ -6,12 +6,50 @@ import { test } from "node:test";
 import { createUpstashLiveQuizTransport } from "../src/lib/live-quiz/upstash-redis-transport.ts";
 import { isLiveQuizRuntimeEnabled } from "../src/lib/live-quiz/feature-flags.ts";
 import { createLiveQuizEventStreamResponse } from "../src/lib/live-quiz/event-stream.ts";
+import { subscribeLiveQuizResume } from "../src/lib/live-quiz/client-recovery.ts";
 
 const env = { url: "https://test-live-quiz.upstash.io", token: "test-server-token" };
 
 const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const source = relative => readFileSync(resolve(root, relative), "utf8");
 
+
+test("browser resume synchronizes only when visible and removes both listeners", () => {
+  const documentTarget = Object.assign(new EventTarget(), { visibilityState: "hidden" });
+  const windowTarget = new EventTarget();
+  let resumes = 0;
+  const unsubscribe = subscribeLiveQuizResume(documentTarget, windowTarget, () => { resumes += 1; });
+
+  documentTarget.dispatchEvent(new Event("visibilitychange"));
+  windowTarget.dispatchEvent(new Event("pageshow"));
+  assert.equal(resumes, 0, "Hidden tabs must not trigger recovery requests.");
+
+  documentTarget.visibilityState = "visible";
+  documentTarget.dispatchEvent(new Event("visibilitychange"));
+  assert.equal(resumes, 1, "Returning to a visible tab must immediately request replay/presence recovery.");
+
+  documentTarget.visibilityState = "hidden";
+  windowTarget.dispatchEvent(new Event("pageshow"));
+  assert.equal(resumes, 1, "A pageshow event is ignored when the document is not visible.");
+
+  documentTarget.visibilityState = "visible";
+  windowTarget.dispatchEvent(new Event("pageshow"));
+  assert.equal(resumes, 2, "A browser restored from the back-forward cache must reconcile immediately.");
+
+  unsubscribe();
+  documentTarget.dispatchEvent(new Event("visibilitychange"));
+  windowTarget.dispatchEvent(new Event("pageshow"));
+  assert.equal(resumes, 2, "Unmounting must remove visibility and pageshow listeners.");
+});
+
+test("teacher and student Live Quiz clients reconcile after tab resume without overlapping heartbeats", () => {
+  const client = source("src/components/lms/LiveQuizClient.tsx");
+  assert.equal((client.match(/subscribeLiveQuizResume\\(document, window/g) ?? []).length, 3,
+    "Host replay, student replay/answer outbox, and student presence each subscribe to browser resume.");
+  assert.match(client, /let heartbeatInFlight = false/);
+  assert.match(client, /if \(!navigator\.onLine \|\| heartbeatInFlight\) return/);
+  assert.match(client, /\.finally\(\(\) => \{\s*heartbeatInFlight = false;/);
+});
 
 test("Upstash publish sends only a session and sequence hint with server credentials", async () => {
   let captured;
