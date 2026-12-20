@@ -12,7 +12,7 @@ test("quiz revision keeps the same question identity, type, points, and gradeboo
   assert.match(route, /previousMaxScore - maxScore/);
   assert.match(route, /activity\.categoryId !== nextCategoryId/);
   assert.match(route, /activity\.quiz\.gradingMethod !== input\.gradingMethod/);
-  assert.match(route, /itemWeight cannot change after student attempts exist/);
+  assert.match(route, /Practice status, Record Scores category, and item weight cannot change after student attempts exist/);
   assert.match(route, /Quiz question IDs must be unique/);
   assert.match(route, /new Set\(preparedQuestions\.map\(question => question\.id\)\)/);
 });
@@ -20,9 +20,12 @@ test("quiz revision keeps the same question identity, type, points, and gradeboo
 test("revisions update existing question rows instead of deleting response-linked rows", () => {
   const route = read("../src/app/api/lms/classes/[classId]/activities/route.ts");
   const writeStart = route.indexOf('if (input.type === "QUIZ" && quizSettings)');
-  const updateBlock = route.slice(writeStart, route.indexOf('if (input.type === "LESSON" && input.lesson)', writeStart));
-  assert.match(updateBlock, /tx\.lmsQuizQuestion\.update/);
-  assert.doesNotMatch(updateBlock, /tx\.lmsQuizQuestion\.deleteMany/);
+  const priorBlockStart = route.indexOf("if (hasPriorAttempts) {", writeStart);
+  const priorBlockEnd = route.indexOf("} else {", priorBlockStart);
+  const priorBlock = route.slice(priorBlockStart, priorBlockEnd);
+  assert.match(priorBlock, /tx\.lmsQuizQuestion\.update/);
+  assert.doesNotMatch(priorBlock, /tx\.lmsQuizQuestion\.deleteMany/);
+  assert.doesNotMatch(priorBlock, /tx\.lmsQuizQuestion\.createMany/);
   assert.match(route, /existing attempt snapshots and scores preserved/);
 });
 
