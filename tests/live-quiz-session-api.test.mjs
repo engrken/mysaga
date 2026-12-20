@@ -7,6 +7,22 @@ import { fileURLToPath } from "node:url";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const read = relative => fs.readFileSync(path.join(root, relative), "utf8");
 
+test("student Live Quiz authorization checks enrollment with existence lookups instead of full rosters", () => {
+  const routes = [
+    "src/app/api/lms/live-quiz/join/route.ts",
+    "src/app/api/lms/live-quiz/sessions/[sessionId]/answers/route.ts",
+    "src/app/api/lms/live-quiz/sessions/[sessionId]/heartbeat/route.ts",
+    "src/app/api/lms/live-quiz/sessions/[sessionId]/events/route.ts",
+    "src/app/api/lms/live-quiz/sessions/[sessionId]/leaderboard/route.ts"
+  ];
+  for (const file of routes) {
+    const route = read(file);
+    assert.match(route, /enrollment\.findFirst\(/, file + " must perform an existence lookup.");
+    assert.doesNotMatch(route, /enrollment\.findMany\(/,
+      file + " must not materialize the full class roster for a boolean authorization check.");
+  }
+});
+
 test("Live Quiz command endpoints bound JSON request bodies before parsing", () => {
   const join = read("src/app/api/lms/live-quiz/join/route.ts");
   const create = read("src/app/api/lms/quizzes/[id]/live-sessions/route.ts");
