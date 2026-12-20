@@ -100,7 +100,7 @@ test("Prisma schema and migration define separate session, participant, answer, 
   const schema = read("../prisma/schema.prisma");
   const migration = read("../prisma/migrations/20261220000100_live_quiz_foundation/migration.sql");
 
-  for (const model of ["LmsLiveQuizSession", "LmsLiveQuizParticipant", "LmsLiveQuizAnswer", "LmsLiveQuizEvent"]) {
+  for (const model of ["LmsLiveQuizSession", "LmsLiveQuizParticipant", "LmsLiveQuizAnswer", "LmsLiveQuizEvent", "LmsLiveQuizFeedback"]) {
     assert.match(schema, new RegExp("model " + model + " \\{"));
     assert.match(migration, new RegExp('CREATE TABLE "' + model + '"'));
   }
@@ -109,6 +109,8 @@ test("Prisma schema and migration define separate session, participant, answer, 
   assert.match(migration, /"LmsLiveQuizAnswer_participantId_questionKey_key"/);
   assert.match(schema, /questionSnapshot\s+Json/);
   assert.match(schema, /eventSequence\s+Int/);
+  assert.match(schema, /@@unique\(\[sessionId, userId\]\)/);
+  assert.match(migration, /LmsLiveQuizFeedback_sessionId_userId_key/);
 });
 
 test("offline answer outbox uses IndexedDB and exposes explicit acknowledgement cleanup", () => {

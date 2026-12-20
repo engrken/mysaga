@@ -160,13 +160,16 @@ CREATE TABLE "LmsLiveQuizFeedback" (
   "sessionId" TEXT NOT NULL,
   "schoolId" TEXT NOT NULL,
   "userId" TEXT NOT NULL,
-  "role" "Role" NOT NULL,
+  "role" VARCHAR(16) NOT NULL,
   "rating" INTEGER NOT NULL,
   "tags" TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[],
   "comment" VARCHAR(1500),
   "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
   "updatedAt" TIMESTAMP(3) NOT NULL,
-  CONSTRAINT "LmsLiveQuizFeedback_pkey" PRIMARY KEY ("id")
+  CONSTRAINT "LmsLiveQuizFeedback_pkey" PRIMARY KEY ("id"),
+  CONSTRAINT "LmsLiveQuizFeedback_rating_check" CHECK ("rating" BETWEEN 1 AND 5),
+  CONSTRAINT "LmsLiveQuizFeedback_role_check" CHECK ("role" IN ('TEACHER', 'STUDENT')),
+  CONSTRAINT "LmsLiveQuizFeedback_tags_check" CHECK (COALESCE(array_length("tags", 1), 0) <= 5)
 );
 
 CREATE UNIQUE INDEX "LmsLiveQuizFeedback_sessionId_userId_key"
