@@ -67,7 +67,7 @@ test("image marking and range slider keys are readable and unanswered responses 
   const image = q("IMAGE_MARKING", {
     markers: [{ id: "m1", x: 22.5, y: 70, label: "Anode" }, { id: "m2", x: 85, y: 15 }]
   });
-  assert.equal(formatLmsQuizStudentAnswer(image, [{ x: 22, y: 70 }]), "1 marker(s) placed");
+  assert.equal(formatLmsQuizStudentAnswer(image, [{ x: 22, y: 70 }]), "Marker 1 (22.0%, 70.0%)");
   assert.equal(formatLmsQuizCorrectAnswer(image), "Anode (22.5%, 70.0%); Target 2 (85.0%, 15.0%)");
 
   const range = q("RANGE_SLIDER", { correctValue: 42, tolerance: 1.5 });
