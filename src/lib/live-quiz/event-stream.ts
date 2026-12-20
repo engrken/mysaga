@@ -131,15 +131,24 @@ export function createLiveQuizEventStreamResponse(
           }
 
           const deadline = Date.now() + timing.windowMs;
+          const finalPollMarginMs = Math.min(1_000, Math.max(1, Math.floor(timing.windowMs / 10)));
           let nextPresenceRefreshAt = Date.now() + timing.presenceRefreshMs;
 
-          while (!cancelled && !streamAbort.signal.aborted && Date.now() < deadline) {
-            const pollDelay = wakePending ? 0 : timing.pollMs;
+          while (
+            !cancelled &&
+            !streamAbort.signal.aborted &&
+            Date.now() + finalPollMarginMs < deadline
+          ) {
+            const remainingPollWindowMs = Math.max(0, deadline - Date.now() - finalPollMarginMs);
+            const pollDelay = wakePending ? 0 : Math.min(timing.pollMs, remainingPollWindowMs);
             wakePending = false;
             await waitForPoll(pollDelay, streamAbort.signal, wake => {
               wakeCurrentPoll = wake;
             });
             if (cancelled || streamAbort.signal.aborted) break;
+            // Never begin another database query so close to the stream deadline
+            // that the query could overrun the serverless function's maxDuration.
+            if (Date.now() + finalPollMarginMs >= deadline) break;
 
             const current = await input.store.findSession(input.sessionId, input.schoolId);
             if (!current) break;
