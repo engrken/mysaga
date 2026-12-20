@@ -18,6 +18,11 @@ import {
   verifyLiveQuizJoinCode
 } from "../src/lib/live-quiz/join-code.ts";
 import { calculateLiveQuizGameScore } from "../src/lib/live-quiz/scoring.ts";
+import {
+  buildStudentQuestionPayload,
+  gradeLmsQuestion,
+  validateQuizQuestion
+} from "../src/lib/lms-quiz-engine.ts";
 
 const read = path => readFileSync(new URL(path, import.meta.url), "utf8");
 
@@ -350,4 +355,71 @@ test("answers received before early completion or cancellation remain eligible d
   });
   assert.equal(afterCancel.isOpenAtReceipt, false);
   assert.equal(afterCancel.closedAt?.toISOString(), "2026-12-06T10:00:14.000Z");
+});
+
+
+test("Live Quiz supports all auto-graded objective formats while keeping answer keys private", () => {
+  const fixtures = [
+    {
+      id: "fill", questionType: "FILL_BLANK", prompt: "A circuit uses {dash}.", points: 5, orderIndex: 0,
+      configJson: { correctAnswers: ["resistance"], caseSensitive: false },
+      answer: ["resistance"]
+    },
+    {
+      id: "matching", questionType: "MATCHING", prompt: "Match each term.", points: 5, orderIndex: 1,
+      configJson: {
+        leftItems: [{ id: "l1", label: "Voltage" }, { id: "l2", label: "Current" }],
+        rightItems: [{ id: "r1", label: "Amperes" }, { id: "r2", label: "Volts" }],
+        correctPairs: { l1: "r2", l2: "r1" }
+      },
+      answer: { l1: "r2", l2: "r1" }
+    },
+    {
+      id: "ordering", questionType: "ORDERING", prompt: "Order the steps.", points: 5, orderIndex: 2,
+      configJson: {
+        items: [{ id: "a", label: "Power on" }, { id: "b", label: "Connect supply" }],
+        correctOrder: ["b", "a"]
+      },
+      answer: ["b", "a"]
+    },
+    {
+      id: "image-marking", questionType: "IMAGE_MARKING", prompt: "Mark the component.", points: 5, orderIndex: 3,
+      configJson: {
+        imageUrl: "https://example.com/circuit.png",
+        markers: [{ id: "target", x: 50, y: 50, label: "Target" }],
+        tolerancePercent: 10
+      },
+      answer: [{ x: 50, y: 50 }]
+    },
+    {
+      id: "range", questionType: "RANGE_SLIDER", prompt: "Select the expected value.", points: 5, orderIndex: 4,
+      configJson: { min: 0, max: 100, step: 5, correctValue: 50, tolerance: 2.5 },
+      answer: 50
+    }
+  ];
+
+  for (const fixture of fixtures) {
+    validateQuizQuestion(fixture);
+    const projected = buildStudentQuestionPayload(fixture, undefined, false);
+    const publicConfig = projected.config as Record<string, unknown>;
+    for (const privateField of [
+      "correctAnswers", "acceptedAnswers", "correctPairs", "correctOrder", "markers",
+      "tolerancePercent", "correctValue", "tolerance"
+    ]) {
+      assert.equal(Object.hasOwn(publicConfig, privateField), false, fixture.questionType + " leaked " + privateField);
+    }
+    assert.equal(gradeLmsQuestion(fixture, fixture.answer, 0, false).isCorrect, true, fixture.questionType);
+    if (fixture.questionType === "FILL_BLANK") assert.equal(publicConfig.caseSensitive, false);
+    if (fixture.questionType === "MATCHING") {
+      assert.equal(Array.isArray(publicConfig.leftItems), true);
+      assert.equal(Array.isArray(publicConfig.rightItems), true);
+    }
+    if (fixture.questionType === "ORDERING") assert.equal(Array.isArray(publicConfig.items), true);
+    if (fixture.questionType === "IMAGE_MARKING") assert.equal(publicConfig.imageUrl, "https://example.com/circuit.png");
+    if (fixture.questionType === "RANGE_SLIDER") {
+      assert.equal(publicConfig.min, 0);
+      assert.equal(publicConfig.max, 100);
+      assert.equal(publicConfig.step, 5);
+    }
+  }
 });
