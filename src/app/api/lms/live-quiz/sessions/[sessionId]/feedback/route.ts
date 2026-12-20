@@ -174,3 +174,83 @@ export async function POST(
     return error("Could not save Live Quiz feedback. Please try again.", 503);
   }
 }
+
+
+/** Hosts can review only the anonymized feedback for their own completed pilot session. */
+export async function GET(
+  request: Request,
+  context: { params: Promise<{ sessionId: string }> }
+) {
+  if (!isLiveQuizRuntimeEnabled()) {
+    return error("SAGA Live Quiz sessions are not enabled in this environment.", 423);
+  }
+
+  const teacher = await requireRole("TEACHER");
+  if (!teacher) return error("Unauthorized.", 401);
+  if (teacher.isDemo) return error("Demo accounts cannot review Live Quiz feedback.", 423);
+  if (!isLiveQuizPilotTeacherAllowed(teacher.id)) {
+    return error("Live Quiz is currently limited to invited pilot teachers.", 404);
+  }
+
+  const throttle = await checkAuthThrottle(
+    request,
+    "live-quiz-feedback-review:" + teacher.id,
+    60,
+    15 * 60_000,
+    "identity"
+  );
+  if (!throttle.allowed) return error("Too many feedback review requests. Try again later.", 429);
+
+  const { sessionId } = await context.params;
+  if (!sessionId || sessionId.length > 128) return error("Choose a valid Live Quiz session.", 400);
+
+  try {
+    const session = await prisma.lmsLiveQuizSession.findFirst({
+      where: {
+        id: sessionId,
+        schoolId: teacher.schoolId,
+        hostTeacherId: teacher.id
+      },
+      select: { id: true, status: true }
+    });
+    if (!session) return error("Live Quiz session not found.", 404);
+    if (session.status !== "COMPLETED" && session.status !== "CANCELLED") {
+      return error("Feedback can be reviewed after the session ends.", 409);
+    }
+
+    const rows = await prisma.lmsLiveQuizFeedback.findMany({
+      where: { sessionId: session.id, schoolId: teacher.schoolId },
+      orderBy: { createdAt: "desc" },
+      take: 100,
+      select: { role: true, rating: true, tags: true, comment: true, createdAt: true }
+    });
+
+    const ratingCounts: Record<string, number> = { "1": 0, "2": 0, "3": 0, "4": 0, "5": 0 };
+    const tagCounts: Record<string, number> = {};
+    let ratingTotal = 0;
+    for (const row of rows) {
+      ratingCounts[String(row.rating)] = (ratingCounts[String(row.rating)] ?? 0) + 1;
+      ratingTotal += row.rating;
+      for (const tag of row.tags) tagCounts[tag] = (tagCounts[tag] ?? 0) + 1;
+    }
+
+    return reply({
+      summary: {
+        responseCount: rows.length,
+        averageRating: rows.length ? Math.round((ratingTotal / rows.length) * 10) / 10 : null,
+        ratingCounts,
+        tagCounts,
+        comments: rows.flatMap(row => {
+          const comment = row.comment?.trim();
+          return comment ? [{
+            role: row.role === "STUDENT" ? "Student" : "Host",
+            comment,
+            submittedAt: row.createdAt.toISOString()
+          }] : [];
+        })
+      }
+    });
+  } catch {
+    return error("Could not load Live Quiz feedback. Please try again.", 503);
+  }
+}
