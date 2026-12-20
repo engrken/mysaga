@@ -175,3 +175,13 @@ Run the Live Quiz tests, authenticated teacher/student HTTP lifecycle tests, Pos
 ## Mainline restack — 20 December 2026
 
 The original PR branch diverged from current main and must not be merged wholesale. This branch was recreated from current main and carries only Live Quiz implementation files and additive schema/UI integration. The foundation migration is a new, unexecuted proposal; runtime and UI flags remain disabled. No Production database, provider credentials, release version, or Vercel deployment was changed.
+
+
+## Outbox retries, retention maintenance and operator checks
+
+- Every committed session event attempts a small, bounded outbox drain immediately after the database transaction. The durable PostgreSQL event history remains authoritative if the Pub/Sub provider is unavailable.
+- The protected GET /api/cron/live-quiz-outbox endpoint performs the scheduled retry/dead-letter pass and removes only already-published outbox rows older than seven days, capped at 500 rows per invocation. It does not delete quiz sessions, answers, participant records, or event history.
+- vercel.json registers this endpoint as a Vercel Schedule every 15 minutes, using GET. On the Hobby plan this is the minimum supported schedule interval; the cadence is sufficient for retry/retention maintenance, not for classroom message delivery. Provider wake-ups are still attempted immediately by the event-writing routes, and authenticated replay remains the recovery path.
+- Set a strong Production CRON_SECRET before the deployment that registers the schedule. Vercel sends it as Authorization: Bearer ..., and the route rejects missing or incorrect credentials. Do not expose the secret in browser code, URLs, logs, or repository content.
+- After the schedule is registered, verify its first run in Vercel Schedules and inspect the returned published, retried, deadLettered, cleaned, and deadLetterCount values. Treat repeated retry/dead-letter growth as a provider-health issue. Do not enable the Live Quiz runtime until one authenticated provider publish/subscribe round-trip and a controlled outage/recovery test have succeeded.
+- The 15-minute schedule runs at most 2,880 times in a 30-day month, below the current Vercel Hobby allowance of 5,000 schedule runs/month. Check the plan allowance before a future cadence change.
