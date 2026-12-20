@@ -337,6 +337,8 @@ test("Live Quiz authenticated HTTP lifecycle enforces tenancy, idempotency, priv
     );
     assert.equal(replay.status, 200, JSON.stringify(replay.body));
     const replayJson = JSON.stringify(replay.body);
+    assert.equal(replay.body.events.some(event => event.type === "JOIN_CODE_ROTATED"), false,
+      "Student event replay must not reveal host-only PIN rotation events.");
     assert.equal(replayJson.includes("correctOptionIds"), false, "Event replay must strip answer keys.");
     assert.equal(replayJson.includes("Private answer-key explanation"), false, "Event replay must strip private explanations.");
     assert.ok(replay.body.events.some(event => event.type === "QUESTION_OPENED"), "The opened question must be replayable.");
