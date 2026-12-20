@@ -361,6 +361,8 @@ test("student leave retries and protects queued answers until server receipt", (
   assert.match(leaveHandler, /getPendingLiveQuizAnswers\(activeSessionId, activeParticipantId\)/);
   assert.match(leaveHandler, /await syncPending\(activeSessionId, activeParticipantId, session\?\.currentQuestion\?\.id\)/);
   assert.match(leaveHandler, /stillQueued\.length > 0/);
+  assert.match(leaveHandler, /activeSessionId && !activeParticipantId/);
+  assert.match(leaveHandler, /Rejoin the session before leaving/);
   assert.match(leaveHandler, /Stay in the session and reconnect before leaving/);
   assert.ok(leaveHandler.indexOf("getPendingLiveQuizAnswers") < leaveHandler.indexOf("/leave`"));
 });
