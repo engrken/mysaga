@@ -3026,3 +3026,16 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Production Vercel env: a new 48-byte server-only HMAC secret is stored; `SAGA_LIVE_QUIZ_MAX_PARTICIPANTS=5`; `SAGA_LIVE_QUIZ_PILOT_TEACHER_IDS` is a non-matching temporary placeholder; `SAGA_LIVE_QUIZ_ENABLED=false`; `NEXT_PUBLIC_SAGA_LIVE_QUIZ_UI_ENABLED=false`.
 - Six active teachers across four schools were found. No teacher was guessed or allowlisted; the exact pilot account ID still requires confirmation.
 - The main-only app deployment is the next release step. Do not enable the UI/runtime until the allowlist is replaced with exactly one confirmed teacher ID and a new build is created.
+
+
+## 2026-12-20 — Live Quiz all-user access correction
+
+**Owner decision:** Live Quiz must be available to all eligible SAGA teachers and students, not only a selected teacher/account cohort.
+
+- Removed the server-side `SAGA_LIVE_QUIZ_PILOT_TEACHER_IDS` dependency and all pilot-membership checks from session creation, host controls, student PIN join, answers, heartbeat, event replay, leaderboard and feedback.
+- Removed the dependent student-session `pilotTeacherAllowed` policy input. The access resolver now uses role, demo status, school consistency, active class enrollment and participant state.
+- Preserved the security model: non-demo authenticated teachers may host only their own supported published class quizzes; non-demo students may join only with a valid PIN and same-school class enrollment; only existing joined students may perform participant actions; class/session ownership, school tenancy, rate limits, safe event payloads, PIN secrecy and grade separation remain enforced.
+- Made the teacher/student LMS entry panel describe Live Quiz as available instead of invitation-only/in-development. Updated access tests to cover ordinary teacher ownership and student enrollment without any account allowlist.
+- Changed the initial participant ceiling from five to 25 per session (hard ceiling 100). This is a resource boundary while database-polled SSE is the fallback; it is not a cohort restriction. Upstash is not configured and polling/load behavior remains a known limitation.
+- The Neon Production migration is already applied. No new database migration or Neon branch is required. Vercel Production teaser/UI/runtime environment switches must be enabled together on the next successful Production deployment.
+- The Live Quiz implementation remains merged to `main`; the Production app deployment is still blocked by Vercel's HTTP 402 daily deployment allowance. Do not claim the updated feature is live until the active Production deployment SHA is verified.

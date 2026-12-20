@@ -30,7 +30,7 @@ test("Live Quiz is disabled by default and teaser/runtime switches are independe
   assert.equal(isLiveQuizTeaserEnabled("TRUE"), false);
 });
 
-test("pilot class participant ceiling is bounded and has a safe default", () => {
+test("per-session participant ceiling is bounded and has a safe default", () => {
   assert.equal(getLiveQuizMaxParticipants(""), 25);
   assert.equal(getLiveQuizMaxParticipants("not-a-number"), 25);
   assert.equal(getLiveQuizMaxParticipants("1"), 25);
@@ -90,7 +90,8 @@ test("teaser is role-aware, feature-flagged, and has no interactive live-session
 
   assert.match(teaser, /isLiveQuizTeaserEnabled/);
   assert.match(teaser, /audience: "teacher" \| "student"/);
-  assert.match(teaser, /Coming soon/);
+  assert.match(teaser, /Available/);
+  assert.match(teaser, /Only students enrolled in your class and school can join/);
   assert.doesNotMatch(teaser, /onClick=|<button|<form/);
   assert.match(teacherWorkspace, /<LiveQuizTeaser audience="teacher"\s*\/>/);
   assert.match(studentWorkspace, /<LiveQuizTeaser audience="student"\s*\/>/);

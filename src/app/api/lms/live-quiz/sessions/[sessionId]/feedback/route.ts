@@ -7,8 +7,7 @@ import { activityEnrollmentIdentity } from "@/lib/class-activities";
 import { isLiveQuizRuntimeEnabled } from "@/lib/live-quiz/feature-flags";
 import {
   authorizeLiveQuizStudentSession,
-  canTeacherHostLiveQuizSession,
-  isLiveQuizPilotTeacherAllowed
+  canTeacherHostLiveQuizSession
 } from "@/lib/live-quiz/access-control";
 
 export const runtime = "nodejs";
@@ -105,8 +104,7 @@ export async function POST(
 
     const subject = session.quiz.activity.module.subject;
     if (teacher) {
-      if (!isLiveQuizPilotTeacherAllowed(teacher.id) ||
-          !canTeacherHostLiveQuizSession(teacher, {
+      if (!canTeacherHostLiveQuizSession(teacher, {
             schoolId: session.schoolId,
             hostTeacherId: session.hostTeacherId,
             subjectSchoolId: subject.schoolId
@@ -136,12 +134,11 @@ export async function POST(
         sessionSchoolId: session.schoolId,
         subjectSchoolId: subject.schoolId,
         enrolled: Boolean(enrollment),
-        pilotTeacherAllowed: isLiveQuizPilotTeacherAllowed(session.hostTeacherId),
         participantStatus: participant?.status,
         participantAccess: "existing"
       });
       if (!access.allowed) {
-        if (access.reason === "TENANT_MISMATCH" || access.reason === "PILOT_NOT_ENABLED") {
+        if (access.reason === "TENANT_MISMATCH") {
           return error("Live Quiz session not found.", 404);
         }
         return error("Only students who joined this Live Quiz may submit feedback.", 403);
@@ -176,7 +173,7 @@ export async function POST(
 }
 
 
-/** Hosts can review only the anonymized feedback for their own completed pilot session. */
+/** Hosts can review only anonymized feedback for their own completed session. */
 export async function GET(
   request: Request,
   context: { params: Promise<{ sessionId: string }> }
@@ -188,9 +185,6 @@ export async function GET(
   const teacher = await requireRole("TEACHER");
   if (!teacher) return error("Unauthorized.", 401);
   if (teacher.isDemo) return error("Demo accounts cannot review Live Quiz feedback.", 423);
-  if (!isLiveQuizPilotTeacherAllowed(teacher.id)) {
-    return error("Live Quiz is currently limited to invited pilot teachers.", 404);
-  }
 
   const throttle = await checkAuthThrottle(
     request,

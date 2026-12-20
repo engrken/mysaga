@@ -17,7 +17,7 @@ SAGA should develop in this order:
 3. **Control infrastructure consumption.** Reduce unnecessary database round trips, avoid preview deployment churn, and keep Neon branches within quota.
 4. **Keep attachment handling focused and safe.** Preserve private PDF/DOCX previews, provider-access disclosures and authenticated native-file downloads; do not add paid CAD conversion.
 5. **Make revenue operational.** Package onboarding, training, support, and premium school features; then improve subscription billing and Learning Hub monetization.
-6. **Run Live Quiz as a bounded first-class feedback pilot before expanding realtime capacity.** Keep the initial pilot to five participants on database-polled SSE.
+6. **Release Live Quiz to all eligible teachers and students with bounded per-session capacity.** Keep the initial 25-participant ceiling while PostgreSQL-backed SSE usage is measured.
 
 The main principle is to strengthen SAGA's reliability and trust before expanding its feature surface. The roadmap is intentionally sequenced to avoid unnecessary Neon schema changes and repeated Vercel deployments. The proposed Portal UI/UX modernization is an incremental cross-cycle workstream, not a replacement application; it must not displace open P0/P1 security, reliability or account-acceptance gates.
 
@@ -82,7 +82,7 @@ The codebase already contains a substantial academic portal. The roadmap should 
 
 | #275 — Activity badge single-session optimization | Open; superseded by #291 | Do not merge; #291 is the released replacement. |
 | #267 — Tiptap dependency alignment | Closed without merging | Not an active blocker; reopen only on evidence of dependency drift or a reproducible defect. |
-| #337 — Live Quiz pilot | Additive Neon `main` migration applied; main-only Vercel code release in progress | Five-participant pilot only; runtime/UI remain off until one teacher ID is explicitly allowlisted. PostgreSQL-polled SSE only; no Upstash provider or automatic abandoned-session cleanup. |
+| #337 — Live Quiz | Additive Neon `main` migration applied; implementation merged to `main`; Production deployment pending Vercel daily allowance | All eligible authenticated non-demo teachers and students; no identity allowlist or invited cohort. 25 participants per session; PostgreSQL-polled SSE fallback; no Upstash provider or automatic abandoned-session cleanup. |
 | #160 — Cognix database health reporting | Open draft; unmerged | Keep parked; it is opt-in and does not replace SAGA-native operational monitoring. |
 
 ### 2.4 Current technical debt and risk items
@@ -97,7 +97,7 @@ The codebase already contains a substantial academic portal. The roadmap should 
 
 **Financial precision — Cycle 5 implementation and Production cutover complete.** Consolidated PR #312 changed `TenantPayment.amount` and `TenantInvoice.amount` to Prisma `Decimal @db.Decimal(12,2)`, added strict decimal-string input/serialization, exact-cent dashboard aggregation, a tenant-billing-only maintenance gate, and a guarded migration. Five CI workflows passed, including the PostgreSQL 16 migration integration test. The first Production rollout is READY at `8f9a1d3`; the migration `20261216120000_tenant_billing_decimal_precision` is applied on Neon `main` with checksum `0bee7e16156882f085b66c3a13f67844e857f1a425e8ee05e397785e71882841`. Both columns are `numeric(12,2)`, range checks and the school/reference unique index are present, and both tables remain empty. The controlled re-enable deployment `dpl_EphpLgyW2g2uqEETHe2NhCjaQS1S` is READY and the Production maintenance flag is false. The bounded live invoice/payment smoke test remains an operational acceptance item.
 
-**Live Quiz is not generally available.** The additive Production migration is applied and the main-only code release is in progress. One five-participant feedback pilot is authorized after the exact-head CI passed, but interactive flags remain off until a teacher ID is explicitly confirmed. The first run may expose UI/device/reconnect defects; tenant isolation, enrollment checks, answer-key protection, PIN secrecy and grade separation remain mandatory. Require provider, authenticated E2E, scheduler/operator, cleanup, accessibility and load validation before expanding.
+**Live Quiz all-user rollout.** The additive Production migration is applied and the reviewed implementation is merged to `main`; its Production deployment is pending Vercel's daily deployment allowance. The feature is intended for every regular authenticated non-demo teacher and student, without a selected-account allowlist. Teachers remain restricted to their own classes and students to active same-school enrollment and session participation. The initial capacity ceiling is 25 participants per session while the database-polled SSE fallback is measured. The first release may expose UI/device/reconnect defects; tenant isolation, enrollment checks, answer-key protection, PIN secrecy and grade separation remain mandatory. Provider fan-out, authenticated E2E, operator recovery, abandoned-session cleanup, accessibility and load validation remain follow-up hardening work.
 
 ---
 
@@ -122,7 +122,7 @@ Estimates below are relative development cycles, not fixed calendar promises. A 
 - Production `main` is at `e98fa294af8a077383feafad1175dccb91eabdb6`, SAGA `0.60.0-beta.2`, deployed READY as `dpl_5L5RveYBzfQ4KPrs4G7F6ZU42CTj`. The global footer uses the package version and Vercel commit SHA. `vercel.json` continues to disable Git deployments for every branch, including `main` and `qa-preview`; production releases remain manual and deliberate.
 - The release-preparation change set aligns `package.json`, `package-lock.json`, and `src/data/releases.json` at `0.60.0-beta.2`; the shared footer reads the package version and Vercel commit SHA automatically. `vercel.json` disables Git deployments for every branch, including `main` and `qa-preview`; no routine Preview or automatic Production deployment is allowed.
 - PR #267 (Tiptap dependency alignment) is closed without merging and is not an outstanding blocker.
-- PR #224 (Live Quiz) is closed as superseded by #337. PR #337 is the current main-only pilot release path; PR #160 (Cognix reporting) remains parked.
+- PR #224 (Live Quiz) is closed as superseded by #337. PR #337 is the merged Live Quiz engine baseline; the all-user access follow-up is tracked separately; PR #160 (Cognix reporting) remains parked.
 - Keep the main-only deployment policy and batch future production changes. Do not create Preview deployments for routine verification.
 
 **Post-roadmap account-level acceptance**
@@ -655,7 +655,7 @@ Every production change should meet these standards:
 | P1 | Paid onboarding, training, migration and premium support | Earlier revenue path than complex billing automation |
 | P1 | Fixed-precision invoice/payment model and subscription entitlements | Foundation for reliable SaaS revenue |
 | P2 | Learning Hub product catalogue, affiliate/sponsorship and compliant ads | Grow public reach after content quality and eligibility are stable |
-| P2 | Live Quiz first-class pilot | Authorized at five participants after exact-head CI; activate only with one explicit teacher allowlist |
+| P2 | Live Quiz first-class teacher/student feature | Enable for all eligible authenticated teachers and students; retain a bounded per-session capacity ceiling |
 | P3 | Advanced integrations, offline features and broader content marketplace | Only after retention, cost and support load are understood |
 
 ## 6. Recommended team development cadence
@@ -706,7 +706,7 @@ Track a small set of measurable signals rather than adding a large analytics sub
 | Shared Drive/folder inheritance prevents file-level revocation | Detect inherited access and route it to the file/folder owner or administrator |
 | More features increase Neon and Vercel consumption | Release batching, branch TTL/cleanup, bounded query patterns and direct object-store delivery |
 | Automated payments corrupt financial records | Fixed-precision amounts, immutable transaction references, idempotent webhooks and reconciliation |
-| Live Quiz expands beyond the approved pilot without evidence | Keep the initial session at five participants on DB-polled SSE; require provider, E2E, scheduler, cleanup and load gates before expansion |
+| Live Quiz capacity outgrows measured database-backed SSE capacity | Retain the 25-participant per-session limit; require provider, E2E, scheduler, cleanup and load evidence before increasing it |
 
 ## 9. Roadmap decision summary
 
@@ -718,7 +718,7 @@ Track a small set of measurable signals rather than adding a large analytics sub
 
 **Cycle 3 position:** PR #301, PR #303 and PR #304 are merged and deployed. Grade correction/Registrar resubmission, review-gating, notice preference, analytics, scheduled-material safeguards, badge improvements, footer release notes and attachment-clarity safeguards are live. The short-lived engineering-file preview foundation from PR #306 was removed by PR #312; no CAD preview was activated. Authenticated teacher/student workflow acceptance remains outstanding.
 
-**Next feature direction:** Engineering-file preview remains cancelled; no paid CAD provider is part of the plan. Cycle 5 Phases A–C remain complete, including the Decimal billing cutover and tenant-manager onboarding manual. Cycle 2 telemetry is deployed; representative role-balanced measurement remains open. The next approved feature work is the native SAGA Portal Chat / separated announcements package in draft PR #334: SAGA owns internal class messages, while Google Chat remains an optional Space provision/manage/invite/launch tool only. The old bidirectional bridge proposal #287 is closed as not planned. Do not merge PR #334 until its exact-head workflows and technical tenant-isolation/R2 reviews pass and migration/OAuth prerequisites are documented. Once those technical and operational release gates pass, deploy the communications features to all regular authenticated teachers/students together and collect their feedback immediately in Production; no smaller pilot cohort or follow-up activation deployment is required. Keep the roadmap's consolidated acceptance phase for other workflows separate from this communications rollout. Google project-level revocation may also invalidate Drive and must not be triggered automatically by SAGA. No real-time service or unbounded polling should be added without a measured request budget. After this technical work, continue remaining P0/P1 reliability, attachment-security, LMS/grade and operational work; complete the bounded live billing smoke test and teacher/student account-level acceptance after the planned technical cycles. Validate the school onboarding/training offer with pilot-school feedback before fixing service prices. Consider hosted checkout only after manual billing controls and demand are understood. Live Quiz is limited to the first five-participant pilot; interactive flags remain off until one teacher account ID is configured, and expansion stays gated on provider, E2E, scheduler, cleanup and load validation.
+**Next feature direction:** Engineering-file preview remains cancelled; no paid CAD provider is part of the plan. Cycle 5 Phases A–C remain complete, including the Decimal billing cutover and tenant-manager onboarding manual. Cycle 2 telemetry is deployed; representative role-balanced measurement remains open. The next approved feature work is the native SAGA Portal Chat / separated announcements package in draft PR #334: SAGA owns internal class messages, while Google Chat remains an optional Space provision/manage/invite/launch tool only. The old bidirectional bridge proposal #287 is closed as not planned. Do not merge PR #334 until its exact-head workflows and technical tenant-isolation/R2 reviews pass and migration/OAuth prerequisites are documented. Once those technical and operational release gates pass, deploy the communications features to all regular authenticated teachers/students together and collect their feedback immediately in Production; no smaller pilot cohort or follow-up activation deployment is required. Keep the roadmap's consolidated acceptance phase for other workflows separate from this communications rollout. Google project-level revocation may also invalidate Drive and must not be triggered automatically by SAGA. No real-time service or unbounded polling should be added without a measured request budget. After this technical work, continue remaining P0/P1 reliability, attachment-security, LMS/grade and operational work; complete the bounded live billing smoke test and teacher/student account-level acceptance after the planned technical cycles. Validate the school onboarding/training offer with pilot-school feedback before fixing service prices. Consider hosted checkout only after manual billing controls and demand are understood. Live Quiz is intended for every eligible authenticated non-demo teacher and student, without an account allowlist; interactive flags are staged for the next Production deployment. The initial session cap remains 25 while provider, E2E, scheduler, cleanup and load validation continue.
 
 ## 10. Reference links
 
@@ -738,6 +738,17 @@ Track a small set of measurable signals rather than adding a large analytics sub
 - Initial Vercel runtime error/fatal log query (first 15 minutes) returned no matching entries. Authenticated browser/device smoke tests with real teacher and student sessions remain outstanding; this tooling session could not complete those signed-in UI checks.
 - Production audit found two existing teacher Google Chat connections still carrying the retired `chat.messages.create` scope. The release keeps those integrations fail-closed until each affected teacher removes the legacy SAGA grant and reconnects with the approved Space-management scopes. Do not revoke the project-wide Google grant as routine cleanup because that can affect SAGA Drive access. No external Google Chat membership reconciliation or mutation was performed.
 - The rollout is available to all regular authenticated teachers and students; there is no cohort allowlist or delayed activation gate. The existing FeedbackDialog is not a written feedback intake form, so the runbook's designated support contact remains the written-feedback path until a dedicated intake form is implemented.
+
+
+### Live Quiz all-user access correction — 20 December 2026
+
+- Owner decision: Live Quiz is a standard SAGA teacher/student capability, not an invitation-only or selected-teacher pilot.
+- Removed the teacher-ID allowlist and the dependent student-side gate from session creation, PIN join, answers, event replay, heartbeat, leaderboard, feedback and session controls.
+- Every regular authenticated non-demo teacher can host only a supported published quiz belonging to a class they own in their school. Students can join only through a valid six-digit PIN and an active same-school class enrollment; non-owners, cross-school accounts, non-enrolled students and demo users remain denied.
+- Feedback is available to the session-owning teacher and authenticated students who participated. It remains anonymized in the teacher summary and is not connected to academic grading.
+- The initial per-session capacity is raised to 25 (hard ceiling 100), not five. This cap limits PostgreSQL-backed SSE polling while Upstash remains unconfigured; it is not an account allowlist.
+- The runtime, UI and teaser switches remain disabled in the current Vercel deployment until a new Production build can be published. The prior Vercel API response rejected deployment creation with HTTP 402 after the Hobby daily deployment allowance was exceeded; no alternate deployment channel is available here.
+- No new Neon branch or schema migration is required for this access-policy change. The existing additive Live Quiz migration remains applied.
 
 
 ### Live Quiz development recovery — 20 December 2026
