@@ -90,6 +90,8 @@ test("answer receipts are server-timed, idempotent, throttled, and isolated from
   assert.match(route, /questionIndex > session\.currentQuestionIndex/);
   assert.match(route, /const terminalRecovery = session\.status === "COMPLETED" \|\| session\.status === "CANCELLED"/);
   assert.match(route, /serverReceivedAt\.getTime\(\) >= session\.completedAt\.getTime\(\)/);
+  assert.match(route, /const existingForQuestion = await tx\.lmsLiveQuizAnswer\.findUnique/);
+  assert.match(route, /return \{\s*receipt: toReceipt\(existingForQuestion, true\)/);
   assert.match(route, /The host may advance while this request waits for the session lock/);
   assert.match(route, /resolveLiveQuizAnswerTimeline/);
   assert.match(route, /The question timing history is unavailable/);
