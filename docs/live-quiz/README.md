@@ -56,6 +56,10 @@ Live Quiz session records and points are separate from academic attempts, assess
 
 Every route above requires `SAGA_LIVE_QUIZ_ENABLED=true`; session creation also requires `SAGA_LIVE_QUIZ_JOIN_CODE_SECRET` (at least 32 bytes). In Production the server also fails closed unless `UPSTASH_REDIS_REST_URL` is a valid HTTPS endpoint and `UPSTASH_REDIS_REST_TOKEN` is present. Both are server-only values. The flag defaults to false in the example environment and remains false in Production. The student/teacher client UI has a separate public gate, `NEXT_PUBLIC_SAGA_LIVE_QUIZ_UI_ENABLED`, which also defaults to false.
 
+## Automated 90-student regression coverage
+
+The authenticated HTTP end-to-end workflow now seeds 90 synthetic, same-school students in its disposable PostgreSQL database and submits a simultaneous 90-student join burst followed by a simultaneous 90-answer burst. It checks distinct participant creation, accepted server receipts, persisted answer count, and bounded completion time for each burst. This is a repeatable application/transaction regression test, not a measurement of Production Vercel capacity, Neon CU-hours, or real Upstash fan-out. The separate live-provider classroom-load gate remains open and must use an actual configured provider before any classroom activation.
+
 ## Session lifecycle and scoring rules
 
 - The host can start only a waiting session.
