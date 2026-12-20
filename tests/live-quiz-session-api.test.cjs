@@ -300,8 +300,9 @@ test("post-session feedback is role-scoped, bounded, persisted once per user, an
   assert.ok(ui.includes("does not affect academic grades"));
   assert.ok(summaryUi.includes("View class feedback"));
   assert.ok(summaryUi.includes("Responses are shown without student names."));
-  const hostUi = ui.slice(ui.indexOf("function LiveQuizHostLauncherEnabled"), ui.indexOf("export function LiveQuizStudentPanel"));
-  const studentUi = ui.slice(ui.indexOf("function LiveQuizStudentPanelEnabled"));
+  const clientUi = read("src/components/lms/LiveQuizClient.tsx");
+  const hostUi = clientUi.slice(clientUi.indexOf("function LiveQuizHostLauncherEnabled"), clientUi.indexOf("export function LiveQuizStudentPanel"));
+  const studentUi = clientUi.slice(clientUi.indexOf("function LiveQuizStudentPanelEnabled"));
   assert.equal((hostUi.match(/<LiveQuizFeedbackForm /g) ?? []).length, 1);
   assert.equal((hostUi.match(/<LiveQuizFeedbackSummary /g) ?? []).length, 1);
   assert.equal((studentUi.match(/<LiveQuizFeedbackForm /g) ?? []).length, 1);
