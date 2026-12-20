@@ -34,7 +34,7 @@ test("image marking uses one native keyboard activation and caps client markers 
   assert.deepEqual(moved, [{ x: 52, y: 50 }]);
 
   const client = source("src/components/lms/LiveQuizClient.tsx");
-  const imageStart = client.indexOf('question.questionType === "IMAGE_MARKING"');
+  const imageStart = client.lastIndexOf('question.questionType === "IMAGE_MARKING"');
   const imageEnd = client.indexOf('question.questionType === "RANGE_SLIDER"', imageStart);
   assert.ok(imageStart >= 0 && imageEnd > imageStart);
   const imageControl = client.slice(imageStart, imageEnd);
