@@ -154,7 +154,7 @@ export default function LiveQuizOperationsPanel({ backHref, schoolName }: {
           <span className={"badge " + (
             data.health.state === "CRITICAL" ? "text-bg-danger" :
             data.health.state === "ATTENTION" ? "text-bg-warning" :
-            data.health.state === "CONFIGURED_UNVERIFIED" ? "text-bg-secondary" : "text-bg-secondary"
+            "text-bg-secondary"
           )}>{data.health.state}</span>
         </div>
       </section>
