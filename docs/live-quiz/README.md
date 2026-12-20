@@ -1,8 +1,8 @@
 # SAGA Live Quiz — Controlled Production Pilot
 
-**Status:** Pilot candidate · runtime disabled · no Production migration or deployment performed  
+**Status:** Main-only Production release approved · interactive runtime/UI remain disabled until one teacher account is confirmed  
 **Development branch:** `feature/live-quiz-engine-20261220`  
-**Release version:** `0.40.0-beta.1` (unchanged from the Production teaser)
+**Release version:** `0.60.0-beta.3` (unchanged for the controlled pilot)
 
 ## Purpose and integration
 
@@ -14,11 +14,12 @@ Live Quiz session records and points are separate from academic attempts, assess
 
 - Keep development changes on the existing feature branch; do not create additional preview environments or Neon branches.
 - The intended release is a small, invited Production pilot with real teacher and enrolled-student accounts, not a public demo.
-- The PR remains unmerged until the implementation checks pass. Production activation is a separate main-only release step.
-- `NEXT_PUBLIC_SAGA_LIVE_QUIZ_TEASER` controls the teaser. `SAGA_LIVE_QUIZ_ENABLED` is a separate server-only runtime gate and remains disabled in Production.
-- The committed Prisma migration is a review proposal only. It has not been applied to Neon or any other database.
-- Configure the join-code secret and teacher allowlist only during the approved pilot release, after the additive migration has been checked and applied.
-- Keep the SAGA release/footer version unchanged during this development phase.
+- PR #337's exact-head Live Quiz, LMS regression, security and production-build checks passed; the release is main-only.
+- `NEXT_PUBLIC_SAGA_LIVE_QUIZ_TEASER` controls the teaser. `SAGA_LIVE_QUIZ_ENABLED` and `NEXT_PUBLIC_SAGA_LIVE_QUIZ_UI_ENABLED` remain false until the exact pilot teacher account is confirmed.
+- The migration is additive only. Neon refused a new manual snapshot because the project's snapshot limit is reached; preserve the existing 19 December manual snapshot. Apply the migration atomically and record its checksum in `_prisma_migrations` in the same transaction.
+- The initial pilot allowlist must contain one explicitly confirmed real teacher account ID. Do not allowlist all teachers or guess an account.
+- Production's initial participant cap is five while the database-polled SSE fallback is used. Do not expand until usage and reconnect behavior are measured.
+- Keep the SAGA release/footer version unchanged for this pilot.
 
 ## Invited Production pilot policy
 
@@ -26,7 +27,7 @@ The following server-side controls are required before the first real class is i
 
 - SAGA_LIVE_QUIZ_PILOT_TEACHER_IDS contains the exact teacher account IDs approved to host. An empty or missing list denies all hosts and all student access to their sessions.
 - Student access is checked against the owning session host's current allowlist membership, tenant, class enrollment, and participant record. Removing a teacher from the pilot list immediately blocks new joins and subsequent session operations; an existing participant may still use Leave to release their seat.
-- SAGA_LIVE_QUIZ_MAX_PARTICIPANTS defaults to 25 and has a hard ceiling of 100. The join transaction locks the session row before checking capacity, so concurrent PIN joins cannot overbook the pilot session.
+- SAGA_LIVE_QUIZ_MAX_PARTICIPANTS defaults to 25 and has a hard ceiling of 100. The initial Production pilot override is 5. The join transaction locks the session row before checking capacity, so concurrent PIN joins cannot overbook the pilot session.
 - SAGA_LIVE_QUIZ_JOIN_CODE_SECRET must contain at least 32 bytes. The PIN is never stored in plaintext.
 - SAGA_LIVE_QUIZ_ENABLED and NEXT_PUBLIC_SAGA_LIVE_QUIZ_UI_ENABLED are independent switches. Keep both false until the additive Production migration and exact Production runtime settings have been checked.
 - Upstash is optional. Without it, clients use the PostgreSQL-backed short polling/SSE fallback; start with one class and monitor DB usage before raising the participant ceiling.
@@ -35,13 +36,13 @@ The following server-side controls are required before the first real class is i
 
 ### Production activation checklist
 
-1. Confirm the pilot teacher account ID and class enrollment records.
-2. Take a Neon Production recovery snapshot and review the additive migration against the live schema.
-3. Apply only the Live Quiz foundation migration through a controlled migration command, not a Vercel build hook.
-4. Add the server-only HMAC secret and teacher allowlist to Production environment variables; set the public UI and server runtime switches together.
-5. Deploy the reviewed main commit once, then run one teacher-hosted session with a small invited class.
-6. Record participant count, reconnect behavior, event latency, API errors, and Neon/Vercel consumption before expanding the pilot.
-7. Roll back by disabling both Live Quiz flags. Preserve completed session records for troubleshooting; do not map game scores into academic grades.
+1. Confirm exactly one pilot teacher account ID and the class enrollment records. Six active teachers exist across four schools; the allowlist must not be guessed or broadened.
+2. Preserve the existing 19 December Neon snapshot. A new manual snapshot was rejected because the project snapshot limit is reached. Review the additive migration against the live schema.
+3. Apply the Live Quiz foundation migration atomically on Neon Production `main` and record its checksum and completion in `_prisma_migrations` in the same transaction. Never add a Vercel build-time migration hook.
+4. Add a server-only 48-byte HMAC key, the exact teacher allowlist, and the five-participant cap. Keep both interactive flags false until the allowlist is confirmed.
+5. Merge the reviewed PR to `main` and deploy once with runtime/UI disabled. Activation requires the exact teacher ID and a new build with both flags enabled.
+6. Run one teacher-hosted class with no more than five students. Record participants, reconnect behavior, event latency, API errors, and DB/function use.
+7. Roll back access by disabling both Live Quiz flags. Preserve completed session records; never map game points into academic grades.
 
 ## Implemented pilot foundation
 
@@ -188,11 +189,15 @@ The database suite checks:
 
 This now includes a PostgreSQL-backed exercise of the production SSE stream factory with twelve simultaneous client streams. It verifies that all connected clients observe a durable sequence advance, that a foreign school's session is not visible through the tenant-scoped store, that the SSE payload carries only a sequence/session snapshot, that clients can cancel streams, and that a reconnect receives the latest durable sequence. It is still not a full authenticated HTTP end-to-end suite: route authentication, real teacher/student sessions, browser execution, broad load/quota testing, and accessibility/mobile checks remain required. The suite uses only the disposable CI PostgreSQL service; it does not connect to Neon or apply the migration to a shared database.
 
-## Verification required before release
+## Accepted gaps for the first five-participant pilot
 
-Run the Live Quiz tests, full type-check, Prisma validation, ESLint, full application build, and existing regression suites on GitHub Actions. The database migration must be reviewed against a disposable CI database and must not be applied to Neon or Production during this development phase. Complete authenticated HTTP/API, real-browser/device, multi-tenant authorization, event-payload, idempotency, offline-retry, larger concurrent-connection, quota, and accessibility/mobile tests before enabling any runtime flag. Complete the shared-provider POC and its exit criteria before replacing the database-polled SSE bridge.
+The exact code commit passed the dedicated Live Quiz PostgreSQL migration/persistence workflow, LMS and Class Workspace regression, Prisma validation, TypeScript, ESLint, Next.js production compilation, dependency security and secret scanning. This authorizes one tightly scoped feedback pilot, not general availability.
+
+The first class may expose rough edges. The following gaps are accepted for that first run: authenticated browser/device E2E is not complete; Upstash cross-instance fan-out is unproven and no provider credentials are configured; the fallback SSE transport polls PostgreSQL every 1.5 seconds; dead-letter inspection/replay has no operator UI or scheduled worker; abandoned sessions need manual cleanup; only Single Choice, Multiple Choice, True/False and Image Choice are supported; leaderboard paging and accessibility/mobile/load coverage remain incomplete. Keep the class cap at five and fix issues from the first session before expanding.
+
+The non-negotiable boundaries remain server-side host allowlisting, school/class tenancy, enrollment and participant checks, safe question/event projections, PIN secrecy, idempotent answer receipts, and complete separation from academic grades. Any future grade import is a separate teacher-approved feature.
 
 
 ## Refreshed development branch — 20 December 2026
 
-The active development branch is `feature/live-quiz-engine-20261220` in [draft PR #337](https://github.com/engrken/mysaga/pull/337), based on current `main`. The earlier PR #224 was closed as superseded after it drifted 215 commits behind `main`. The refreshed branch preserves current main's Prisma schema and release scripts; it does not restore the old Production migration hook or retired Google Chat student-connection model. Keep the UI and runtime flags disabled. The new migration is only exercised in disposable PostgreSQL CI, not Neon.
+The active development branch is `feature/live-quiz-engine-20261220` in [draft PR #337](https://github.com/engrken/mysaga/pull/337), based on current `main`. The earlier PR #224 was closed as superseded after it drifted 215 commits behind `main`. The refreshed branch preserves current main's Prisma schema and release scripts; it does not restore the old Production migration hook or retired Google Chat student-connection model. The migration passed disposable PostgreSQL CI and is approved for an additive Neon Production `main` migration. Keep interactive UI/runtime flags disabled until one exact teacher account ID is confirmed.

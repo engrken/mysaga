@@ -2977,7 +2977,7 @@ The all-user rollout remains the release target: all regular authenticated teach
 
 ---
 
-## 2026-12-20 — Live Quiz development branch recovery (DRAFT; CI validation pending)
+## 2026-12-20 — Live Quiz controlled Production pilot release preparation (exact-head CI passed)
 
 **PR:** [#337 — SAGA Live Quiz engine, refreshed main baseline](https://github.com/engrken/mysaga/pull/337)  
 **Branch:** `feature/live-quiz-engine-20261220`  
@@ -2986,11 +2986,11 @@ The all-user rollout remains the release target: all regular authenticated teach
 ### Recovery and implementation
 
 - Original PR #224 had drifted 215 commits behind current main and was not mergeable. It was closed as superseded; do not merge or revive that branch.
-- Recreated the Live Quiz feature from current main without bringing across unrelated historical changes. The new branch was zero commits behind main at creation and is a draft PR.
+- Recreated the Live Quiz feature from current main without bringing across unrelated historical changes. PR #337 is the main-only release path; the exact code commit passed all four required workflows.
 - Ported the isolated session/participant/answer/event/outbox schema, authenticated teacher and student APIs, host/player UI, keyed HMAC six-digit join PINs, IndexedDB answer queue, safe event projections, PostgreSQL replay fallback and optional Upstash REST wake-up transport.
 - Added a new additive migration directory `20261220000100_live_quiz_foundation`, dedicated tests and a disposable PostgreSQL 16 GitHub Actions workflow.
 - Reconciled only Live Quiz relations into the latest Prisma schema. Preserved current School Announcements, Portal Chat, Google Drive and related schema; did not reintroduce retired `GoogleChatStudentConnection` records.
-- Preserved the current release version `0.60.0-beta.3`, main build/test aggregators, and manual-only Vercel release behavior. Added dedicated Live Quiz test scripts without adding them to the production build gate yet.
+- Preserved release version `0.60.0-beta.3`, main build/test aggregators, and no build-time Production migration hook. The exact-head LMS regression, type-check, lint and Next production build all passed.
 
 ### Guardrails and remaining gates
 
@@ -3003,3 +3003,15 @@ The all-user rollout remains the release target: all regular authenticated teach
 - The Google Chat integration workflow originally had no pull-request path filter, so unrelated Live Quiz changes triggered its full Google OAuth/Drive, schema, TypeScript and build checks. Added scoped paths for Google Chat/Drive routes, libraries, tests and related migrations.
 - The Class Messenger workflow also treated any Prisma migration and any package manifest edit as a reason to run; replaced those broad patterns with specific Chat/announcements migration patterns.
 - Kept the Learning Workspace regression and dedicated Live Quiz PostgreSQL checks for this PR. Previously queued Chat/Class Messenger runs could not be canceled through the available GitHub action controls; subsequent Live Quiz-only updates are now filtered out.
+
+
+## 2026-12-20 — Production migration and bounded pilot controls
+
+- Vercel Production target is project `faculty-grade-portal` linked to `engrken/mysaga`; latest Production deployment was `1e50b7aa1861353db73d9e3d546e3ef64a6c603d`.
+- Neon Production is project `mysaga-db`, default branch `main` in `aws-ap-southeast-1`. The Live Quiz tables/types were absent at audit time.
+- A fresh manual Neon snapshot was rejected because the project snapshot limit is reached. The existing 19 December snapshot is preserved; the migration is additive only and will be applied as one transaction with its Prisma ledger checksum.
+- Production server runtime is explicitly false. The public UI flag and pilot teacher allowlist are not configured; the HMAC key is not present. Do not enable controls until exactly one teacher account ID is confirmed.
+- Six active teacher accounts across four schools exist; no account was selected or allowlisted without confirmation.
+- Initial Production `SAGA_LIVE_QUIZ_MAX_PARTICIPANTS` override is five while the fallback SSE transport polls PostgreSQL and Upstash is unconfigured.
+- Accepted first-class gaps: no complete authenticated HTTP/browser E2E, no proven multi-instance Upstash, no scheduled dead-letter operator workflow, manual abandoned-session cleanup, four supported question types only, limited leaderboard paging, and incomplete device/accessibility/load validation.
+- Keep live scores separate from academic grades. No routine package version bump or Vercel preview deploy.
