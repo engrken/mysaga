@@ -1,3 +1,43 @@
+## 2026-12-20 — CI responsibility cleanup and 90-student Live Quiz regression (DRAFT PR #336)
+
+**Exact validated feature/test head:** `5fbe0cf54d0733fcdd03519bb0943437b07f4f34`  
+**Base:** `main` at `1e50b7aa1861353db73d9e3d546e3ef64a6c603d`  
+**PR:** [#336](https://github.com/engrken/mysaga/pull/336) — open, draft, unmerged, not deployed.
+
+### CI trigger and responsibility corrections
+- Scoped Google Chat/Drive integration validation to its integration source, routes, tests and dedicated migration paths. Its unrelated school-announcement/tenant-billing migration checks were moved to a generic disposable-PostgreSQL database workflow.
+- Removed broad Prisma schema, all-migration and package-file triggers from the class-messenger workflow. Removed the self-workflow-only trigger so workflow-definition edits do not run the messenger test suite by themselves.
+- Added `.github/workflows/database-schema-validation.yml` for shared Prisma schema validation and guarded school-announcement/tenant-billing migration tests.
+- Reassigned ISO workbook Python validation to the general SAGA application regression workflow.
+- Added `tests/ci-workflow-trigger-policy.test.mjs` to assert the boundaries. On the final Live Quiz head, Google Chat/Drive and class-messenger checks were correctly skipped; Live Quiz, application, database and security checks remained active.
+
+### 90-student authenticated HTTP regression
+- Expanded the disposable PostgreSQL signed-session HTTP E2E fixture from 50 to 90 synthetic students.
+- Added 90 simultaneous authenticated PIN joins and checks for 90 distinct participant records and all 90 host leaderboard rows.
+- Added a simultaneous 90-student answer burst on the same active question, each with a unique idempotency key. The test asserts every response is accepted and that 90 durable answer rows exist.
+- Each request burst has a 60-second CI regression guard. The complete authenticated HTTP E2E passed in approximately 15 seconds on this run.
+- This is synthetic application/API concurrency coverage only. It does not measure Production Vercel capacity, Neon CU-hours or real Upstash provider fan-out/cost. Those provider-backed gates remain open.
+
+### Exact-head validation — all six triggered workflows passed
+| Workflow | Run ID | Result |
+|---|---:|---|
+| Live Quiz authenticated HTTP end-to-end (including 90-student join/answer bursts) | `50588883967` | PASS |
+| Live Quiz PostgreSQL integration/concurrency | `50588883964` | PASS |
+| SAGA application regression (tests, TypeScript, lint and Next.js production compile) | `50588883998` | PASS |
+| Database schema and migration validation | `50588883992` | PASS |
+| Dependency security | `50588883982` | PASS |
+| Secret scan | `50588883985` | PASS |
+
+Google Chat/Drive integration validation and SAGA class-messenger validation were not scheduled for this Live Quiz PR because their path filters did not match. The generic application regression and database workflows retain the shared checks.
+
+### Release boundary and remaining gates
+- No merge, Vercel Preview/Production deployment, Neon branch/query/migration/snapshot/seed, Vercel environment mutation, provider credential setup, Google OAuth grant or feature activation occurred.
+- `SAGA_LIVE_QUIZ_ENABLED=false` and `NEXT_PUBLIC_SAGA_LIVE_QUIZ_UI_ENABLED=false` remain required. The 15-minute schedule is present only in the draft branch.
+- Continue with a provider-protocol multi-instance/outage test harness, then separate real Upstash account-backed verification; signed-account browser/device/accessibility QA; actual provider-backed 50–90 participant load/cost evidence; Vercel↔Neon region/latency measurement; migration checksum/recovery-point review; and school retention/privacy/operator approval.
+- PR #336 remains draft and is not ready for real classes.
+
+---
+
 ## 2026-12-20 — Live Quiz classroom-readiness and privacy checkpoint (DRAFT PR #336)
 
 **Validated implementation head:** `d7590f38bf16d892e017eaa4fc1c45f923f3ecff`  
