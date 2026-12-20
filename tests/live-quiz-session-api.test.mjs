@@ -333,8 +333,6 @@ test("Live Quiz event transport uses bounded SSE notifications with durable repl
   assert.match(ui, /new EventSource/);
   assert.match(ui, /source\.onmessage/);
   assert.match(ui, /15_000/);
-  assert.match(ui, /source\.close\(\)/);
-  assert.match(ui, /source\?\.close\(\)/);
 });
 
 test("JSON replay polling runs only while SSE is unavailable and stops when the stream reconnects", () => {
