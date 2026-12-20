@@ -189,7 +189,7 @@ test("host recovery is teacher-owned, tenant-scoped, and does not reissue the on
   assert.match(getRoute, /requireRole\("TEACHER"\)/);
   assert.match(getRoute, /schoolId: teacher\.schoolId,[\s\S]*?teacherId: teacher\.id/);
   assert.match(getRoute, /hostTeacherId: teacher\.id/);
-  assert.match(getRoute, /status: \{ in: \["WAITING", "IN_PROGRESS", "PAUSED"\] \}/);
+  assert.ok(getRoute.includes('status: { in: ["WAITING", "IN_PROGRESS", "PAUSED", "COMPLETED", "CANCELLED"] }'));
   assert.match(getRoute, /buildStudentQuestionPayload\(current, undefined, false\)/);
   const response = getRoute.slice(getRoute.indexOf("return reply({"));
   assert.doesNotMatch(response, /joinCodeHash|joinCode:/);
