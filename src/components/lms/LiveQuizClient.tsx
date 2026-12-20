@@ -609,8 +609,8 @@ function LiveQuizHostLauncherEnabled({ quizId, disabled = false }: { quizId: str
           <strong>Leaderboard</strong>
           <small className="text-secondary">Game points only</small>
         </div>
-        <ol className="list-group list-group-numbered">
-          {leaderboard.slice(0, 10).map(entry => <li key={entry.rank} className="list-group-item d-flex justify-content-between align-items-center gap-2">
+        <ol className="list-group list-group-numbered" style={{ maxHeight: 360, overflowY: "auto" }}>
+          {leaderboard.slice(0, 100).map(entry => <li key={entry.rank} className="list-group-item d-flex justify-content-between align-items-center gap-2">
             <span className="min-width-0">
               <strong>{entry.label}</strong>
               <small className="d-block text-secondary">{entry.correctCount} correct · {entry.answerCount} answers · {entry.connected ? "Connected" : "Away"}</small>
@@ -618,7 +618,7 @@ function LiveQuizHostLauncherEnabled({ quizId, disabled = false }: { quizId: str
             <span className="fw-semibold text-nowrap">{entry.gamePoints} pts</span>
           </li>)}
         </ol>
-        {participantCount > 10 && <small className="text-secondary d-block mt-2">Showing the top 10 of {participantCount} joined players.</small>}
+        {participantCount > 100 && <small className="text-secondary d-block mt-2">Showing the top 100 of {participantCount} joined players. Additional leaderboard paging remains a release-readiness item.</small>}
       </div>}
       {session.currentQuestion && <div className="border rounded p-3">
         <div className="small text-secondary mb-2">Current question · {session.currentQuestion.questionType.replace(/_/g, " ")}</div>
@@ -799,15 +799,14 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
   }, []);
 
   const currentQuestionId = session?.currentQuestion?.id;
+  const currentQuestionRef = useRef<LiveQuestion | null>(null);
+  currentQuestionRef.current = session?.currentQuestion ?? null;
   const sessionIsActive = session ? ["WAITING", "IN_PROGRESS", "PAUSED"].includes(session.status) : false;
 
   useEffect(() => {
-    if (session?.currentQuestion) {
-      setSelectedAnswer(defaultAnswerForQuestion(session.currentQuestion));
-    } else {
-      setSelectedAnswer(null);
-    }
-  }, [session?.currentQuestion?.id]);
+    const question = currentQuestionRef.current;
+    setSelectedAnswer(question ? defaultAnswerForQuestion(question) : null);
+  }, [currentQuestionId]);
 
   const refreshLeaderboard = useCallback(async (sessionId: string) => {
     try {
