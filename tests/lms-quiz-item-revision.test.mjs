@@ -48,3 +48,25 @@ test("the quiz editor exposes only content revision while preserving attempt str
   assert.match(activities, /<LmsQuizItemAnalysis/);
   assert.match(activities, /onReviseItem=\{questionId => editLmsDraft/);
 });
+
+test("question revisions retain historical versions for in-progress, submitted, and teacher review flows", () => {
+  const revision = read("../src/app/api/lms/classes/[classId]/activities/route.ts");
+  const attemptRoute = read("../src/app/api/lms/quizzes/[id]/attempt/route.ts");
+  const teacherUi = read("../src/components/ClassActivities.tsx");
+  const manualGrade = read("../src/app/api/lms/quizzes/[id]/manual-grade/route.ts");
+
+  assert.match(revision, /questionSnapshot/);
+  assert.match(attemptRoute, /parseSnapshot\(attempt\.questionSnapshot, quiz\.questions\)/);
+  assert.match(attemptRoute, /questionSnapshot: jsonValue\(snapshot\)/);
+  assert.match(manualGrade, /snapshotQuestions\(attempt\.questionSnapshot\)/);
+  assert.match(teacherUi, /attemptQuizQuestions\(attempt, activity\.quiz\.questions\)/);
+  assert.match(teacherUi, /questionSnapshot\?: unknown/);
+});
+
+test("Quiz Studio API accepts the explicit short-answer grading mode", () => {
+  const route = read("../src/app/api/lms/classes/[classId]/activities/route.ts");
+  const builder = read("../src/components/lms/QuizBuilderWorkspace.tsx");
+  assert.match(route, /gradingMode: z\.enum\(\["AUTO", "MANUAL"\]\)\.optional\(\)/);
+  assert.match(builder, /Automatic exact-answer checking/);
+  assert.match(builder, /Manual teacher review/);
+});
