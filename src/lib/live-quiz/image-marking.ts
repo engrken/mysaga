@@ -1,5 +1,7 @@
 export type LiveQuizImageMarkPoint = { x: number; y: number };
 
+export const LIVE_QUIZ_MAX_IMAGE_MARKERS = 100;
+
 const movement: Record<string, { x: number; y: number }> = {
   ArrowLeft: { x: -2, y: 0 },
   ArrowRight: { x: 2, y: 0 },
@@ -31,5 +33,7 @@ export function moveLastLiveQuizImageMarker(
 export function addKeyboardLiveQuizImageMarker(
   points: LiveQuizImageMarkPoint[]
 ): LiveQuizImageMarkPoint[] {
-  return [...points, { x: 50, y: 50 }];
+  return points.length >= LIVE_QUIZ_MAX_IMAGE_MARKERS
+    ? points
+    : [...points, { x: 50, y: 50 }];
 }
