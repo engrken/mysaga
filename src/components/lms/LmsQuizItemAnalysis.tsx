@@ -29,7 +29,7 @@ export function LmsQuizItemAnalysis({ quizId, onReviseItem }: {
   async function toggle() {
     if (expanded) { setExpanded(false); return; }
     setExpanded(true);
-    if (analysis || loading) return;
+    if (loading) return;
     setLoading(true);
     setFailure("");
     try {
