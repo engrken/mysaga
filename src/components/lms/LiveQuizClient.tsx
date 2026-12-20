@@ -837,6 +837,10 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
             setReceipt(result.receipt);
             setAnswerState(result.receipt.status === "LATE_REJECTED" ? "rejected" : "confirmed");
             setMessage(eventText(result.receipt.status));
+          } else {
+            setMessage(result.receipt.status === "LATE_REJECTED"
+              ? "SAGA confirmed that an earlier saved answer was received after its question closed; it was not scored."
+              : "SAGA confirmed an earlier saved answer. Its original receipt has been recovered.");
           }
         } catch (cause) {
           const status = cause && typeof cause === "object" ? (cause as { status?: number }).status : undefined;
@@ -847,9 +851,12 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
             break;
           }
           await acknowledgeLiveQuizAnswer(item.idempotencyKey);
+          const rejectionMessage = cause instanceof Error ? cause.message : "SAGA could not accept this answer.";
           if (isCurrentQuestion) {
             setAnswerState("rejected");
-            setMessage(cause instanceof Error ? cause.message : "SAGA could not accept this answer.");
+            setMessage(rejectionMessage);
+          } else {
+            setMessage("An earlier saved answer was not accepted: " + rejectionMessage);
           }
         }
       }
