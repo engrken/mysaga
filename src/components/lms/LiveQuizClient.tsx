@@ -447,15 +447,14 @@ function LiveQuizHostLauncherEnabled({ quizId, disabled = false }: { quizId: str
             try { window.sessionStorage.removeItem(hostStorageKey); } catch {}
           }
         }
+        const replayCursorBeforePage = sequenceRef.current;
         const replayCursor = Number.isSafeInteger(data.nextAfterSequence)
           ? data.nextAfterSequence
-          : sequenceRef.current;
-        const madeCursorProgress = replayCursor > sequenceRef.current;
+          : replayCursorBeforePage;
         sequenceRef.current = Math.max(sequenceRef.current, replayCursor);
-        // The server can intentionally omit host-only events from a student
-        // page. Advance over those filtered rows so they cannot block later
-        // question events or cause the same hidden page to be fetched forever.
-        hasMore = data.hasMore && madeCursorProgress;
+        // Student event payloads intentionally omit host-only events. The raw
+        // server cursor must still advance over those filtered database rows.
+        hasMore = data.hasMore && replayCursor > replayCursorBeforePage;
         pages += 1;
         if (data.session.eventSequence > sequenceRef.current && !hasMore) {
           sequenceRef.current = Math.max(sequenceRef.current, data.nextAfterSequence);
