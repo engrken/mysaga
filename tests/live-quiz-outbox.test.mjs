@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { readFileSync } from "node:fs";
 import { createLiveQuizOutboxDispatcher, createCoalescedLiveQuizOutboxDrain } from "../src/lib/live-quiz/outbox-dispatcher.ts";
 import { isAuthorizedLiveQuizOutboxRequest } from "../src/lib/live-quiz/outbox-cron-auth.ts";
 
@@ -175,6 +176,21 @@ test("a repeatedly failing provider message is dead-lettered after twelve attemp
   assert.equal(schedules[0].deadAt.toISOString(), now().toISOString());
 });
 
+
+test("routine outbox drains skip retention and dead-letter maintenance queries", () => {
+  const source = readFileSync(new URL("../src/lib/live-quiz/outbox.ts", import.meta.url), "utf8");
+  const cron = readFileSync(new URL("../src/app/api/cron/live-quiz-outbox/route.ts", import.meta.url), "utf8");
+  const runnerStart = source.indexOf("async function runPendingLiveQuizOutbox");
+  const coalescerStart = source.indexOf("const coalescedOutboxDrain", runnerStart);
+  const maintenanceStart = source.indexOf("export async function maintainAndDispatchPendingLiveQuizOutbox");
+  assert.ok(runnerStart >= 0 && coalescerStart > runnerStart && maintenanceStart > coalescerStart);
+  const hotPath = source.slice(runnerStart, coalescerStart);
+  const maintenance = source.slice(maintenanceStart);
+  assert.doesNotMatch(hotPath, /LIVE_QUIZ_OUTBOX_CLEANUP_SQL|LIVE_QUIZ_OUTBOX_DEAD_COUNT_SQL/);
+  assert.match(maintenance, /LIVE_QUIZ_OUTBOX_CLEANUP_SQL/);
+  assert.match(maintenance, /LIVE_QUIZ_OUTBOX_DEAD_COUNT_SQL/);
+  assert.match(cron, /maintainAndDispatchPendingLiveQuizOutbox\(25\)/);
+});
 
 test("cron authorization rejects missing, wrong, malformed, and non-bearer credentials", () => {
   const secret = "a-very-long-test-cron-secret-with-more-than-thirty-two-characters";
