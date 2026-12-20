@@ -200,6 +200,13 @@ export function buildLmsQuizItemAnalysis(
       const response = responses.get(question.id);
       if (!response || isBlankAnswer(response.studentAnswerJson)) {
         item.unanswered += 1;
+        if (!response) {
+          item.graded += 1;
+          item.earnedRatios.push(0);
+          if (attempt.status === "SUBMITTED" && typeof attempt.scoreRaw === "number" && Number.isFinite(attempt.scoreRaw)) {
+            item.discriminationPairs.push({ item: 0, rest: attempt.scoreRaw });
+          }
+        }
         if (response && response.pointsEarned !== null && Number.isFinite(response.pointsEarned)) {
           item.graded += 1;
           item.earnedRatios.push(question.points > 0
@@ -224,7 +231,6 @@ export function buildLmsQuizItemAnalysis(
         }
       }
 
-      const config = isRecord(question.configJson) ? question.configJson : {};
       const selectedIds = typeof response.studentAnswerJson === "string"
         ? [response.studentAnswerJson]
         : Array.isArray(response.studentAnswerJson)
