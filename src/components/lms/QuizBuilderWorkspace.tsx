@@ -398,7 +398,7 @@ export function QuizBuilderWorkspace({
                 <input className="form-check-input" type="checkbox" checked={settings.releaseAnswers}
                   onChange={event => updateSettings({ releaseAnswers: event.target.checked })} />
                 <span className="form-check-label">Release correct answers and explanations after submission</span>
-                <small className="d-block text-secondary">When enabled, students can review their own answers and the answer key after the attempt is fully graded. When disabled, only their result is shown.</small>
+                <small className="d-block text-secondary">When enabled, students can review their own answers and the answer key for fully graded attempts. You can turn this on after grading to release review later, or turn it off to hide answer keys again.</small>
               </label>
               <label className="form-label small fw-semibold">Allowed attempts
                 <input className="form-control" type="number" min="1" max="20" value={settings.maxAttempts}
