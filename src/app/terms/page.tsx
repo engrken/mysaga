@@ -13,7 +13,7 @@ export default async function TermsOfServicePage({ searchParams }: { searchParam
           <p className="legal-eyebrow">SAGA PORTAL <span aria-hidden="true">·</span> SERVICE TERMS</p>
           <h1 className="legal-title">Terms of Service</h1>
           <p className="privacy-updated legal-meta">
-            Effective December 19, 2026 · Version 2026-12-19.2{school ? ` · ${school.name} workspace` : ""}
+            Effective December 20, 2026 · Version 2026-12-20.1{school ? ` · ${school.name} workspace` : ""}
           </p>
         </header>
 
