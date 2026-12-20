@@ -169,6 +169,16 @@ test("student payload omits answer keys and only includes explanation for instan
   const instant = buildStudentQuestionPayload(q, undefined, true);
   assert.equal("markers" in instant.config, false);
   assert.equal(instant.config.explanation, "Look for the terminal.");
+
+  const shortAnswer = question("short-safe", "SHORT_ANSWER", 2, {
+    acceptedAnswers: ["private answer key"],
+    gradingMode: "AUTO",
+    explanation: "A teacher explanation."
+  });
+  const safeShort = buildStudentQuestionPayload(shortAnswer, undefined, false);
+  assert.equal("acceptedAnswers" in safeShort.config, false);
+  assert.equal(safeShort.config.gradingMode, "AUTO");
+  assert.equal("explanation" in safeShort.config, false);
 });
 
 test("attempt selection and choice order include only the configured question pool", () => {
