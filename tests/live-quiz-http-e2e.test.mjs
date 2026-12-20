@@ -251,17 +251,51 @@ test("Live Quiz authenticated HTTP lifecycle enforces tenancy, idempotency, priv
     );
     assert.equal(wrongOwnerRestore.status, 404, "Another teacher in the same school must not restore the host session.");
 
+    const wrongOwnerRotation = await request(
+      "/api/lms/live-quiz/sessions/" + sessionId + "/rotate-pin",
+      otherTeacher,
+      {},
+      "POST"
+    );
+    assert.equal(wrongOwnerRotation.status, 404, "Another teacher in the same school must not rotate this session PIN.");
+
+    const originalPin = created.body.joinCode;
+    const rotated = await request(
+      "/api/lms/live-quiz/sessions/" + sessionId + "/rotate-pin",
+      teacher,
+      {},
+      "POST"
+    );
+    assert.equal(rotated.status, 200, JSON.stringify(rotated.body));
+    assert.match(rotated.body.joinCode, /^\\d{6}$/);
+    assert.notEqual(rotated.body.joinCode, originalPin, "Rotation must issue a new PIN.");
+    const rotatedHash = await pool.query(
+      'SELECT "joinCodeHash" FROM "LmsLiveQuizSession" WHERE "id" = $1',
+      [sessionId]
+    );
+    assert.equal(rotatedHash.rows[0].joinCodeHash.length, 64);
+    assert.notEqual(rotatedHash.rows[0].joinCodeHash, rotated.body.joinCode, "The replacement PIN must not be stored in plaintext.");
+    assert.notEqual(rotatedHash.rows[0].joinCodeHash, storedPin.rows[0].joinCodeHash, "Rotation must replace the old digest.");
+
+    const oldPinJoin = await request(
+      "/api/lms/live-quiz/join",
+      studentOne,
+      { joinCode: originalPin },
+      "POST"
+    );
+    assert.equal(oldPinJoin.status, 404, "The previously issued PIN must stop working immediately.");
+
     const rejectedUnassignedJoin = await request(
       "/api/lms/live-quiz/join",
       unassigned,
-      { joinCode: created.body.joinCode },
+      { joinCode: rotated.body.joinCode },
       "POST"
     );
     assert.equal(rejectedUnassignedJoin.status, 404, "Students without the class enrollment must not join.");
     const rejectedOtherSchoolJoin = await request(
       "/api/lms/live-quiz/join",
       outsider,
-      { joinCode: created.body.joinCode },
+      { joinCode: rotated.body.joinCode },
       "POST"
     );
     assert.equal(rejectedOtherSchoolJoin.status, 404, "A PIN must not reveal sessions to another school.");
@@ -270,7 +304,7 @@ test("Live Quiz authenticated HTTP lifecycle enforces tenancy, idempotency, priv
       const joined = await request(
         "/api/lms/live-quiz/join",
         student,
-        { joinCode: created.body.joinCode },
+        { joinCode: rotated.body.joinCode },
         "POST"
       );
       assert.equal(joined.status, 200, JSON.stringify(joined.body));
