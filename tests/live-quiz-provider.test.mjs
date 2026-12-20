@@ -19,16 +19,17 @@ const source = relative => readFileSync(resolve(root, relative), "utf8");
 
 
 test("queued student answers survive auth expiry and temporary HTTP failures", () => {
-  for (const status of [undefined, 401, 403, 408, 423, 429, 500, 503]) {
+  for (const status of [undefined, 401, 403, 404, 408, 423, 429, 500, 503]) {
     assert.equal(shouldRetainPendingLiveQuizAnswer(status), true,
       `HTTP ${status ?? "network"} failures must not erase an unconfirmed local answer.`);
   }
-  for (const status of [400, 404, 409, 413, 422]) {
+  for (const status of [400, 409, 413, 422]) {
     assert.equal(shouldRetainPendingLiveQuizAnswer(status), false,
       `HTTP ${status} is a terminal response for this queued payload.`);
   }
   assert.match(pendingLiveQuizAnswerFailureMessage(401) ?? "", /same student account/i);
   assert.match(pendingLiveQuizAnswerFailureMessage(403) ?? "", /student account that joined/i);
+  assert.match(pendingLiveQuizAnswerFailureMessage(404) ?? "", /original student account/i);
   assert.equal(pendingLiveQuizAnswerFailureMessage(503), null);
 });
 
