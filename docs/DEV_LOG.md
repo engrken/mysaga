@@ -3078,3 +3078,16 @@ The all-user rollout remains the release target: all regular authenticated teach
 - GitHub Actions, TypeScript, lint and production build still require exact-head verification; no local build is claimed.
 - Draft PR only; not merged or deployed. This regular LMS release remains separate from Live Quiz.
 - No Neon operation, Prisma migration, dependency, Vercel environment change, Preview deployment, or Production deployment is included.
+
+## 2026-12-20 — Consolidated LMS release candidate preparation
+
+**Branch:** `release/lms-single-production-20261221` (draft candidate; not merged or deployed).
+
+- Based on the exact CI-validated PR #340 head. Keeps its teacher-selected short-answer AUTO/MANUAL behavior with MANUAL as the default, item-analysis, attempt snapshots and safe structure/gradebook revision constraints.
+- Integrated PR #341's student result-review APIs/components, teacher-controlled answer release, hidden-by-default `releaseAnswers` setting, and additive migration `prisma/migrations/20261220000200_lms_quiz_answer_review_release/migration.sql`.
+- Integrated PR #342/#343's student personal quiz overview and teacher-authored learning topic/objective tags. Topic insights use the current student's own visible fully graded question marks and immutable per-attempt question snapshots. Raw snapshots and student answers are not sent to the client.
+- Preserved the initial-attempt explanation redaction from PR #341. The student attempt runtime does not carry teacher-only `releaseAnswers`; result review checks it server-side.
+- Added review and topic regression tests to `test:activities` and included review/insights helpers and tests in ESLint targets.
+- PR #339 is excluded from the release candidate because its automatic grading whenever accepted answers exist conflicts with PR #340's explicit MANUAL choice; #340's AUTO/MANUAL control safely supersedes that behavior.
+- This release also catches Production up to the Live Quiz foundation already merged to `main`. Before release, verify whether the Live Quiz foundation migration has been applied in Production; then apply required migrations once, in order, with an approved snapshot and no seed job. The new answer-review migration remains unapplied.
+- No Production database operation, Vercel deployment, Preview deployment, environment change, new dependency, or paid resource use was performed during preparation.
