@@ -422,7 +422,6 @@ export async function POST(request: Request, context: { params: Promise<{ classI
       shuffleChoices: input.quiz.settings.shuffleChoices,
       questionPoolSize: input.quiz.settings.questionPoolSize,
       feedbackMode: input.quiz.settings.feedbackMode === "INSTANT_REVEAL" ? "INSTANT" : input.quiz.settings.feedbackMode === "RETRY" ? "RETRY" : "DEFAULT",
-      releaseAnswers: input.quiz.settings.releaseAnswers,
       passThresholdPercent: input.quiz.settings.passPercent,
       partialCredit: input.quiz.settings.partialCredit,
       maxAttempts: input.quiz.settings.maxAttempts,
@@ -554,6 +553,7 @@ export async function POST(request: Request, context: { params: Promise<{ classI
         const existingQuiz = await tx.lmsQuiz.findUnique({ where: { activityId: savedActivity.id }, select: { id: true } });
         const quizData = {
           ...quizSettings,
+          releaseAnswers: input.quiz!.settings.releaseAnswers,
           maxAttempts: quizSettings.maxAttempts,
           gradingMethod: input.gradingMethod
         };
