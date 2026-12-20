@@ -859,7 +859,7 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
               currentQuestionEndsAt: typeof payload.deadlineAt === "string" ? payload.deadlineAt : null,
               currentQuestion: nextQuestion
             } : current);
-            setSelectedAnswer(null);
+            setSelectedAnswer(nextQuestion ? defaultAnswerForQuestion(nextQuestion) : null);
             setReceipt(null);
             setAnswerState("idle");
             setMessage("");
@@ -890,14 +890,7 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
   }, []);
 
   const currentQuestionId = session?.currentQuestion?.id;
-  const currentQuestionRef = useRef<LiveQuestion | null>(null);
-  currentQuestionRef.current = session?.currentQuestion ?? null;
   const sessionIsActive = session ? ["WAITING", "IN_PROGRESS", "PAUSED"].includes(session.status) : false;
-
-  useEffect(() => {
-    const question = currentQuestionRef.current;
-    setSelectedAnswer(question ? defaultAnswerForQuestion(question) : null);
-  }, [currentQuestionId]);
 
   const refreshLeaderboard = useCallback(async (sessionId: string) => {
     try {
@@ -1000,7 +993,11 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
       setLeaderboard([]);
       setSelfRank(null);
       setSelfGamePoints(0);
-      setSelectedAnswer(null);
+      setSelectedAnswer(
+        result.session.currentQuestion
+          ? defaultAnswerForQuestion(result.session.currentQuestion)
+          : null
+      );
       setReceipt(null);
       setAnswerState("idle");
       sequenceRef.current = result.session.eventSequence;
