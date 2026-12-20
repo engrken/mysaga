@@ -3,6 +3,7 @@
 import { Fragment, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { FormEvent, MouseEvent } from "react";
 import type { JsonValue, LiveQuizAnswerStatus, PendingLiveQuizAnswer } from "@/lib/live-quiz/contracts";
+import { moveLastLiveQuizImageMarker } from "@/lib/live-quiz/image-marking";
 import {
   acknowledgeLiveQuizAnswer,
   getPendingLiveQuizAnswers,
