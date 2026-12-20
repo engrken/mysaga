@@ -229,3 +229,19 @@ test("Vercel Hobby schedule invokes the protected outbox maintenance endpoint ev
     "Do not register the outbox endpoint twice through both Cron Jobs and Schedules."
   );
 });
+
+
+test("school operations route is school-admin-only, school-scoped and does not requeue without a configured provider", () => {
+  const route = readFileSync(new URL("../src/app/api/lms/live-quiz/operations/outbox/route.ts", import.meta.url), "utf8");
+  assert.match(route, /requireRole\("TEACHER"\)/);
+  assert.match(route, /requireSchoolAdmin\(teacher\.schoolId\)/);
+  assert.match(route, /liveSession\."schoolId" = \$\{access\.operator\.schoolId\}/);
+  assert.match(route, /DEAD_LETTER_LIMIT = 20/);
+  assert.match(route, /LOOKBACK_DAYS = 30/);
+  assert.match(route, /FOR UPDATE OF outbox/);
+  assert.match(route, /outbox\."deadAt" IS NOT NULL/);
+  assert.match(route, /outbox\."publishedAt" IS NULL/);
+  assert.match(route, /LIVE_QUIZ_OUTBOX_REQUEUED/);
+  assert.match(route, /!isLiveQuizRuntimeEnabled\(\) \|\| !isUpstashLiveQuizTransportConfigured\(\)/);
+  assert.doesNotMatch(route, /joinCodeHash|answerJson|studentId|emailAddress/);
+});
