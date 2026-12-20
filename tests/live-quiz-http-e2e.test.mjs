@@ -684,6 +684,8 @@ test("Live Quiz authenticated HTTP lifecycle enforces tenancy, idempotency, priv
     );
     assert.equal(schoolAdminOperations.status, 200, JSON.stringify(schoolAdminOperations.body));
     assert.equal(schoolAdminOperations.body.summary.deadLetterCount, 1);
+    assert.equal(schoolAdminOperations.body.health.state, "CRITICAL",
+      "A dead letter must override credential/runtime configuration and raise a critical health state.");
     assert.equal(schoolAdminOperations.body.deadLetters.length, 1);
     assert.equal(schoolAdminOperations.body.deadLetters[0].id, deadLetterId);
     assert.equal(JSON.stringify(schoolAdminOperations.body).includes("Student One"), false,
