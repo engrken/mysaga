@@ -121,7 +121,19 @@ const inputSchema = z.object({
   gradingMethod: z.enum(["HIGHEST", "AVERAGE", "FIRST", "LAST"]).default("HIGHEST"),
   quiz: z.object({
     settings: quizSettingsSchema,
-    questions: z.array(questionSchema).min(1).max(50)
+    questions: z.array(questionSchema).min(1).max(50).superRefine((questions, context) => {
+      const seen = new Set<string>();
+      questions.forEach((question, index) => {
+        if (seen.has(question.id)) {
+          context.addIssue({
+            code: "custom",
+            path: [index, "id"],
+            message: "Quiz question IDs must be unique."
+          });
+        }
+        seen.add(question.id);
+      });
+    })
   }).optional(),
   lesson: lessonSchema.optional()
 }).superRefine((input, context) => {
@@ -484,6 +496,7 @@ export async function POST(request: Request, context: { params: Promise<{ classI
         const existingQuestions = activity.quiz.questions;
         const existingById = new Map(existingQuestions.map(question => [question.id, question]));
         const questionStructureChanged =
+          new Set(preparedQuestions.map(question => question.id)).size !== preparedQuestions.length ||
           preparedQuestions.length !== existingQuestions.length ||
           preparedQuestions.some(question => {
             const existing = existingById.get(question.id);
