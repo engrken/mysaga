@@ -71,8 +71,7 @@ export async function POST(request: Request) {
       const session = await tx.lmsLiveQuizSession.findFirst({
         where: {
           joinCodeHash,
-          schoolId: student.schoolId,
-          status: { in: ["WAITING", "IN_PROGRESS", "PAUSED"] }
+          schoolId: student.schoolId
         },
         include: {
           quiz: {
@@ -104,16 +103,21 @@ export async function POST(request: Request) {
       });
       if (!session) return null;
 
+      const terminalRecovery = session.status === "COMPLETED" || session.status === "CANCELLED";
       const activity = session.quiz.activity;
       const courseModule = activity.module;
       const subject = courseModule.subject;
       const now = new Date();
+      // A prior participant may reopen a finished session only to recover their
+      // own local answer queue. No live question or presence mutation is returned.
       if (activity.type !== "QUIZ" ||
-          !activity.isPublished ||
-          !courseModule.isPublished ||
-          (activity.availableAt && activity.availableAt > now) ||
-          (activity.dueAt && activity.dueAt <= now) ||
-          (!activity.practice && subject.gradeStatus !== "DRAFT")) {
+          (!terminalRecovery && (
+            !activity.isPublished ||
+            !courseModule.isPublished ||
+            (activity.availableAt && activity.availableAt > now) ||
+            (activity.dueAt && activity.dueAt <= now) ||
+            (!activity.practice && subject.gradeStatus !== "DRAFT")
+          ))) {
         return null;
       }
 
@@ -126,36 +130,47 @@ export async function POST(request: Request) {
         select: { id: true, studentUserId: true }
       });
       const enrollment = enrollments.find(row => row.studentUserId === student.id) ?? enrollments[0] ?? null;
+      const existing = await tx.lmsLiveQuizParticipant.findUnique({
+        where: { sessionId_studentId: { sessionId: session.id, studentId: student.id } },
+        select: {
+          id: true,
+          status: true,
+          lastSeenAt: true,
+          lastAcknowledgedSequence: true,
+          joinedAt: true
+        }
+      });
       const access = authorizeLiveQuizStudentSession({
         student,
         sessionSchoolId: session.schoolId,
         subjectSchoolId: subject.schoolId,
         enrolled: Boolean(enrollment),
-        participantAccess: "none"
+        requireEnrollment: !terminalRecovery,
+        participantStatus: existing?.status,
+        participantAccess: terminalRecovery ? "existing" : "none"
       });
       if (!access.allowed) return null;
 
-      const existing = await tx.lmsLiveQuizParticipant.findUnique({
-        where: { sessionId_studentId: { sessionId: session.id, studentId: student.id } },
-        select: { id: true, status: true, lastSeenAt: true }
-      });
-      const participant = await tx.lmsLiveQuizParticipant.upsert({
-        where: { sessionId_studentId: { sessionId: session.id, studentId: student.id } },
-        create: {
-          sessionId: session.id,
-          studentId: student.id,
-          status: "CONNECTED",
-          lastSeenAt: now
-        },
-        update: {
-          status: "CONNECTED",
-          lastSeenAt: now
-        },
-        select: { id: true, status: true, lastAcknowledgedSequence: true, joinedAt: true }
-      });
+      const participant = terminalRecovery
+        ? existing
+        : await tx.lmsLiveQuizParticipant.upsert({
+            where: { sessionId_studentId: { sessionId: session.id, studentId: student.id } },
+            create: {
+              sessionId: session.id,
+              studentId: student.id,
+              status: "CONNECTED",
+              lastSeenAt: now
+            },
+            update: {
+              status: "CONNECTED",
+              lastSeenAt: now
+            },
+            select: { id: true, status: true, lastAcknowledgedSequence: true, joinedAt: true }
+          });
+      if (!participant) return null;
 
-      const wasDisconnected = !existing || existing.status !== "CONNECTED" ||
-        existing.lastSeenAt < new Date(now.getTime() - PRESENCE_WINDOW_MS);
+      const wasDisconnected = !terminalRecovery && (!existing || existing.status !== "CONNECTED" ||
+        existing.lastSeenAt < new Date(now.getTime() - PRESENCE_WINDOW_MS));
 
       if (wasDisconnected) {
         const sequence = session.eventSequence + 1;
