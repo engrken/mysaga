@@ -368,7 +368,6 @@ function LiveQuizHostLauncherEnabled({ quizId, disabled = false }: { quizId: str
           return;
         }
         setSession(result.session);
-      setParticipantId(result.participant.id);
         setJoinCode(stored?.sessionId === result.session.id ? stored.joinCode : "");
         setParticipantCount(0);
         setAcceptedAnswerCount(0);
@@ -1001,6 +1000,7 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
         body: JSON.stringify({ joinCode })
       });
       setSession(result.session);
+      setParticipantId(result.participant.id);
       setLeaderboard([]);
       setSelfRank(null);
       setSelfGamePoints(0);
