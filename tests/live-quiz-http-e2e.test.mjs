@@ -143,7 +143,9 @@ async function seed(pool) {
   return fixture;
 }
 
-test("Live Quiz authenticated HTTP lifecycle enforces tenancy, idempotency, privacy, and gradebook isolation", async () => {
+test("Live Quiz authenticated HTTP lifecycle enforces tenancy, idempotency, privacy, and gradebook isolation", {
+  skip: process.env.LIVE_QUIZ_HTTP_E2E !== "true"
+}, async () => {
   required("DATABASE_URL", databaseUrl);
   required("AUTH_SECRET", authSecret);
   required("SAGA_LIVE_QUIZ_JOIN_CODE_SECRET", joinSecret);
