@@ -101,8 +101,8 @@ export async function acknowledgeLiveQuizAnswer(idempotencyKey: string): Promise
   }
 }
 
-export async function clearPendingLiveQuizAnswers(sessionId: string): Promise<void> {
-  if (!sessionId.trim()) return;
+export async function clearPendingLiveQuizAnswers(sessionId: string, participantId: string): Promise<void> {
+  if (!sessionId.trim() || !participantId.trim()) return;
   const database = await openDatabase();
 
   try {
