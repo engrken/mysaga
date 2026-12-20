@@ -33,6 +33,20 @@ test("queued student answers survive auth expiry and temporary HTTP failures", (
   assert.equal(pendingLiveQuizAnswerFailureMessage(503), null);
 });
 
+test("offline resume reads the participant IndexedDB queue before deciding whether it can send", () => {
+  const client = source("src/components/lms/LiveQuizClient.tsx");
+  const syncStart = client.indexOf("const syncPending = useCallback");
+  const syncEnd = client.indexOf("const pollEvents =", syncStart);
+  assert.ok(syncStart >= 0 && syncEnd > syncStart, "Student pending-answer sync must remain a bounded callback.");
+  const sync = client.slice(syncStart, syncEnd);
+  const queueRead = sync.indexOf("getPendingLiveQuizAnswers(sessionId, participantId)");
+  const onlineCheck = sync.indexOf("if (!navigator.onLine)");
+  assert.ok(queueRead >= 0 && onlineCheck > queueRead,
+    "Offline clients must enumerate durable answers before skipping network submission.");
+  assert.match(sync, /setPendingAnswerCount\(pending\.length\)/);
+  assert.match(sync, /if \(currentStillQueued\)[\s\S]*?setAnswerState\([\s\S]*?"queued"/);
+});
+
 test("student can explicitly discard only the current participant queue after a second confirmation", () => {
   const client = source("src/components/lms/LiveQuizClient.tsx");
   const queue = source("src/lib/live-quiz/offline-answer-queue.ts");
