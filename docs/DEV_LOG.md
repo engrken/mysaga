@@ -3039,3 +3039,42 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Changed the initial participant ceiling from five to 25 per session (hard ceiling 100). This is a resource boundary while database-polled SSE is the fallback; it is not a cohort restriction. Upstash is not configured and polling/load behavior remains a known limitation.
 - The Neon Production migration is already applied. No new database migration or Neon branch is required. Vercel Production teaser/UI/runtime environment switches must be enabled together on the next successful Production deployment.
 - The Live Quiz implementation remains merged to `main`; the Production app deployment is still blocked by Vercel's HTTP 402 daily deployment allowance. Do not claim the updated feature is live until the active Production deployment SHA is verified.
+
+
+## 2026-12-20 — LMS short-answer grading controls (implementation branch)
+
+**Branch:** `feat/lms-short-answer-grading-mode-20261220`  
+**Base:** `main` at `e025a0fdda6435b15ce096b9ae60bfe11ad4f647`.
+
+### Scope
+- Add an explicit Quiz Studio grading choice for short-answer items: manual teacher review (default) or automatic exact-answer checking.
+- Automatic mode compares against teacher-supplied accepted answers after trimming and collapsing whitespace and ignoring letter case.
+- Automatic mode uses the existing server-side negative-marking rules and returns a normal objective-grade result; essays and short answers in manual mode remain pending teacher review.
+- Preserve backward compatibility: older question configurations without a grading mode default to manual review. Automatic mode fails validation unless at least one non-empty accepted answer exists.
+- No schema migration, Neon operation, dependency, environment, or Vercel change.
+
+### Verification
+- Added focused backend tests for default/explicit manual review, normalized automatic matches, incorrect-answer deduction, and invalid automatic configuration.
+- GitHub Actions and exact-head checks are pending PR creation; no local build is claimed.
+- Keep this work on its own branch and release separately from Live Quiz only after all checks pass and a deliberate Production release is approved.
+
+
+## 2026-12-20 — Regular LMS Quiz item analysis and safe item revision (IMPLEMENTATION IN REVIEW; draft PR #340)
+
+**Branch:** `feat/lms-short-answer-grading-mode-20261220`  
+**Base:** `main` at `e025a0fdda6435b15ce096b9ae60bfe11ad4f647`.
+
+### Delivered implementation scope
+- Add teacher-selectable automatic exact-answer grading or manual review for regular LMS Short Answer questions. Manual remains the legacy/default mode. Automatic mode uses case-insensitive, whitespace-normalized accepted-answer matching and existing negative-marking settings; the API schema explicitly persists the selected mode. Essay and manual-mode short answers remain in teacher review.
+- Add a teacher-only, class-owner-scoped item-analysis endpoint and a lazy-loaded panel inside the teacher LMS quiz activity card. It reports item facility (average normalized item points), fully-correct rate when applicable, answer-choice distribution, unanswered/pending-review counts, discrimination correlation against the normalized remaining quiz score, and cautious sample-size/revision guidance. Only aggregate results are returned; no student names or raw responses are exposed.
+- Analyze the last 500 submitted attempts and flag truncation. Group results by the actual question snapshot version (including order) so revisions do not combine old and new wording/keys.
+- Add a “Revise this item” entry point to Quiz Studio. When any student attempt exists, retain the same question IDs/count, question types, point values, total quiz score and Record Scores configuration. Teachers can revise wording, distractors, accepted answers, answer keys and explanations for future attempts. The server enforces these boundaries, rejects duplicate IDs, and updates existing question rows rather than deleting response-linked rows.
+- In-progress and completed attempts continue to use their saved question/settings snapshots. Teacher manual grading, submitted-attempt review and initial deep-link review use the attempt's saved question snapshot. Student answer saving/submit remains server-authoritative against that snapshot.
+- Align attempt-start and teacher-revision transactions on the same Subject-then-LmsQuiz lock order. No schema migration or database operation is required.
+
+### Verification and release restrictions
+- Added unit/source regression tests for version grouping, facility/discrimination metrics, answer distributions, manual grading exclusion, unanswered responses, attempt snapshot preservation, structural edit guards, duplicate question IDs, and short-answer grading mode.
+- Added the new helper to the ESLint target list and the item analysis/revision tests to `test:activities`.
+- GitHub Actions, TypeScript, lint and production build still require exact-head verification; no local build is claimed.
+- Draft PR only; not merged or deployed. This regular LMS release remains separate from Live Quiz.
+- No Neon operation, Prisma migration, dependency, Vercel environment change, Preview deployment, or Production deployment is included.

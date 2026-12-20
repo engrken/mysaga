@@ -41,6 +41,7 @@ export type FillBlankQuestion = QuestionBase & {
 export type ShortAnswerQuestion = QuestionBase & {
   type: "SHORT_ANSWER";
   acceptedAnswers: string[];
+  gradingMode?: "AUTO" | "MANUAL";
 };
 
 export type EssayQuestion = QuestionBase & {
@@ -283,7 +284,7 @@ export function createEmptyQuestion(type: QuizQuestionType = "SINGLE_CHOICE", in
     };
   }
   if (type === "FILL_BLANK") return { ...base, type, prompt: "The capital of the Philippines is {dash}.", correctAnswers: ["Manila"] };
-  if (type === "SHORT_ANSWER") return { ...base, type, acceptedAnswers: [""] };
+  if (type === "SHORT_ANSWER") return { ...base, type, acceptedAnswers: [""], gradingMode: "MANUAL" };
   if (type === "ESSAY") return { ...base, type, minCharacters: 0, maxCharacters: 5000 };
   if (type === "MATCHING") return {
     ...base, type,
@@ -330,6 +331,16 @@ function asStringArray(value: QuizAnswer | undefined): string[] {
   return typeof value === "string" ? [value] : [];
 }
 
+export function needsManualQuizGrading(question: QuizQuestion): boolean {
+  if (question.type === "ESSAY") return true;
+  if (question.type === "SHORT_ANSWER") {
+    return question.gradingMode !== "AUTO" ||
+      !Array.isArray(question.acceptedAnswers) ||
+      !question.acceptedAnswers.some(answer => typeof answer === "string" && answer.trim().length > 0);
+  }
+  return false;
+}
+
 export function scoreQuiz(questions: QuizQuestion[], answers: QuizAnswerMap, passPercent = 80, partialCredit = true, defaultNegativeMarking = 0): QuizScore {
   let earnedPoints = 0;
   let maximumPoints = 0;
@@ -351,12 +362,10 @@ export function scoreQuiz(questions: QuizQuestion[], answers: QuizAnswerMap, pas
         !Object.values(answer).some(value => String(value).trim()));
     const deduction = Math.max(0, question.negativeMarking ?? defaultNegativeMarking);
 
-    if (question.type === "ESSAY") {
-      if (!skipped) {
-        earned = null;
-        correct = null;
-        manualGradeCount += 1;
-      }
+    if (!skipped && needsManualQuizGrading(question)) {
+      earned = null;
+      correct = null;
+      manualGradeCount += 1;
     } else if (!skipped && (question.type === "SINGLE_CHOICE" || question.type === "TRUE_FALSE" || question.type === "IMAGE_CHOICE")) {
       const response = typeof answer === "string" ? answer : "";
       correct = question.correctOptionIds.includes(response);
@@ -381,7 +390,10 @@ export function scoreQuiz(questions: QuizQuestion[], answers: QuizAnswerMap, pas
         : correct ? maximum : -deduction;
     } else if (!skipped && question.type === "SHORT_ANSWER") {
       const response = typeof answer === "string" ? normalizeAnswer(answer) : "";
-      correct = question.acceptedAnswers.some(expected => !!expected.trim() && normalizeAnswer(expected) === response);
+      const acceptedAnswers = question.acceptedAnswers.filter(expected =>
+        typeof expected === "string" && expected.trim().length > 0
+      );
+      correct = acceptedAnswers.some(expected => normalizeAnswer(expected) === response);
       earned = correct ? maximum : -deduction;
     } else if (!skipped && question.type === "MATCHING") {
       const response = answer && typeof answer === "object" && !Array.isArray(answer) ? answer as Record<string, string> : {};

@@ -759,3 +759,21 @@ Track a small set of measurable signals rather than adding a large analytics sub
 - The migration is additive and isolated to disposable PostgreSQL CI. It has not been applied to Neon. Both interactive UI and server runtime flags remain false; no Upstash, join-code secret, scheduler or Vercel deployment has been configured.
 - Keep PR #337 in draft pending exact-head CI, authenticated HTTP/browser E2E, real provider/reconnect verification, operations/alerting and dead-letter recovery, remaining question/review workflows, stale-session cleanup, mobile/accessibility/load checks, and a separately approved pilot/rollback plan.
 - CI scope correction: the Google Chat/Google Drive and Class Messenger workflows were narrowed to their own integration routes, tests and migration paths. They no longer run merely because an unrelated Live Quiz PR changes the shared Prisma schema or package scripts. Learning Workspace regression and the dedicated Live Quiz PostgreSQL workflow remain enabled for this PR. Existing jobs queued before this trigger correction may still complete.
+
+
+## LMS workstream — short-answer grading control (20 December 2026)
+
+- In progress on `feat/lms-short-answer-grading-mode-20261220`: expose teacher-selected automatic exact-answer grading or manual review for regular LMS short-answer questions.
+- Automatic matching is server-side, case-insensitive, whitespace-normalized, and uses existing question-level/quiz-level negative marking. Essay and manual-mode short-answer questions remain teacher-reviewed.
+- Legacy quiz configurations default to manual review; no database migration or infrastructure change is required.
+- Acceptance: focused LMS backend tests, TypeScript, affected-file lint, production build, and applicable GitHub Actions pass on the exact PR head. This is a separate LMS release from Live Quiz; no Preview deployment and no deployment until explicit release approval.
+
+
+## Regular LMS Quiz — item analysis and safe item revision (20 December 2026; draft PR #340)
+
+- Implement the regular LMS Quiz teacher item-analysis panel, including facility, fully-correct rate, distractor distribution, unanswered/manual-review counts, sample-qualified discrimination, and review recommendations.
+- Group analysis by the exact question version stored in attempts; cap analysis at the latest 500 submitted attempts and disclose truncation.
+- Allow “Revise this item” to reopen the affected quiz question. After any attempt exists, lock question identity/count/type/points and gradebook allocation; permit wording, choice, answer-key and explanation changes for future attempts only.
+- Preserve attempt snapshots across in-progress answer saving, final grading, manual grading, and teacher review. No database migration is required.
+- Automatic/manual short-answer grading remains part of the same focused release; manual is the legacy default.
+- Acceptance gates: exact-head LMS backend and item-analysis tests, TypeScript, affected-file lint, Next.js build and applicable GitHub Actions pass. Release separately from Live Quiz, main-only and Production-only; no Preview deployment.

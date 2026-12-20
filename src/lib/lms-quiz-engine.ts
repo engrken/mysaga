@@ -101,8 +101,13 @@ const fillConfigSchema = z.object({
 });
 const shortAnswerConfigSchema = z.object({
   acceptedAnswers: z.array(z.string().max(1000)).max(100).optional(),
+  gradingMode: z.enum(["AUTO", "MANUAL"]).optional().default("MANUAL"),
   explanation: explanationSchema,
   media: mediaSchema.optional()
+}).superRefine((config, ctx) => {
+  if (config.gradingMode === "AUTO" && !config.acceptedAnswers?.some(answer => answer.trim())) {
+    ctx.addIssue({ code: "custom", path: ["acceptedAnswers"], message: "Automatic short-answer grading needs at least one accepted answer." });
+  }
 });
 const essayConfigSchema = z.object({
   minCharacters: z.number().int().min(0).max(20000).optional(),
@@ -392,7 +397,33 @@ export function gradeLmsQuestion(
     };
   }
   const answer = validateAnswer(question, rawAnswer);
-  if (question.questionType === "SHORT_ANSWER" || question.questionType === "ESSAY") {
+  if (question.questionType === "SHORT_ANSWER") {
+    const shortConfig = parseConfig(shortAnswerConfigSchema, config);
+    if (shortConfig.gradingMode !== "AUTO") {
+      return {
+        questionId: question.id, isCorrect: null, pointsEarned: null,
+        maxPoints: question.points, needsManualGrading: true, skipped: false
+      };
+    }
+    if (!Number.isFinite(negativeMarkingFactor) || negativeMarkingFactor < 0 || negativeMarkingFactor > 1) {
+      throw new LmsQuizEngineError("Quiz negative-marking factor must be between 0 and 1.", 500);
+    }
+    const accepted = shortConfig.acceptedAnswers ?? [];
+    const correct = accepted.some(value => normalizeText(value) === normalizeText(answer as string));
+    const configuredDeduction = config.negativeMarking;
+    const deduction = typeof configuredDeduction === "number"
+      ? configuredDeduction
+      : question.points * negativeMarkingFactor;
+    return {
+      questionId: question.id,
+      isCorrect: correct,
+      pointsEarned: round(correct ? question.points : -deduction),
+      maxPoints: question.points,
+      needsManualGrading: false,
+      skipped: false
+    };
+  }
+  if (question.questionType === "ESSAY") {
     return {
       questionId: question.id, isCorrect: null, pointsEarned: null,
       maxPoints: question.points, needsManualGrading: true, skipped: false

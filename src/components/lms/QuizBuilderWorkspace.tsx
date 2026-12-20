@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   createEmptyQuestion,
   DEFAULT_QUIZ_SETTINGS,
@@ -22,12 +22,14 @@ function QuestionEditor({
   question,
   index,
   onChange,
-  onRemove
+  onRemove,
+  lockQuestionStructure = false
 }: {
   question: QuizQuestion;
   index: number;
   onChange: (question: QuizQuestion) => void;
   onRemove: () => void;
+  lockQuestionStructure?: boolean;
 }) {
   const updateTextList = (value: string, field: "correctAnswers" | "acceptedAnswers") => {
     const list = asLines(value);
@@ -36,16 +38,16 @@ function QuestionEditor({
   };
 
   return (
-    <fieldset className="lms-studio-card d-grid gap-3">
+    <fieldset id={"lms-quiz-question-" + question.id} tabIndex={-1} className="lms-studio-card d-grid gap-3">
       <legend className="visually-hidden">Question {index + 1}</legend>
       <div className={styles.questionHeader}>
         <h3 className={styles.questionTitle}>Question {index + 1}</h3>
-        <button type="button" className={styles.questionRemove} onClick={onRemove}>Remove</button>
+        <button type="button" className={styles.questionRemove} onClick={onRemove} disabled={lockQuestionStructure}>Remove</button>
       </div>
       <div className="row g-2">
         <div className="col-12 col-md-7">
           <label className="form-label small fw-semibold">Question type
-            <select className="form-select" value={question.type}
+            <select className="form-select" value={question.type} disabled={lockQuestionStructure}
               onChange={event => {
                 const next = createEmptyQuestion(event.target.value as QuizQuestionType, index + 1);
                 onChange({ ...next, id: question.id });
@@ -56,7 +58,7 @@ function QuestionEditor({
         </div>
         <div className="col-6 col-md-2">
           <label className="form-label small fw-semibold">Points
-            <input className="form-control" type="number" min="0.25" max="1000" step="0.25" value={question.points}
+            <input className="form-control" type="number" min="0.25" max="1000" step="0.25" value={question.points} disabled={lockQuestionStructure}
               onChange={event => onChange({ ...question, points: Number(event.target.value) } as QuizQuestion)} />
           </label>
         </div>
@@ -119,10 +121,20 @@ function QuestionEditor({
         <small className="text-secondary">Partial credit can award a fraction for each correct blank.</small>
       </label>}
 
-      {question.type === "SHORT_ANSWER" && <label className="form-label small fw-semibold">Accepted answers, one per line
-        <textarea className="form-control" rows={3} value={textAreaValue(question.acceptedAnswers)}
-          onChange={event => updateTextList(event.target.value, "acceptedAnswers")} />
-      </label>}
+      {question.type === "SHORT_ANSWER" && <div className="d-grid gap-2">
+        <label className="form-label small fw-semibold">Grading method
+          <select className="form-select" value={question.gradingMode ?? "MANUAL"}
+            onChange={event => onChange({ ...question, gradingMode: event.target.value as "AUTO" | "MANUAL" })}>
+            <option value="MANUAL">Manual teacher review</option>
+            <option value="AUTO">Automatic exact-answer checking</option>
+          </select>
+        </label>
+        <label className="form-label small fw-semibold">Accepted answers, one per line
+          <textarea className="form-control" rows={3} value={textAreaValue(question.acceptedAnswers)}
+            onChange={event => updateTextList(event.target.value, "acceptedAnswers")} />
+          <small className="text-secondary">Automatic checking ignores letter case and repeated spaces. Add every acceptable wording; otherwise choose manual review.</small>
+        </label>
+      </div>}
 
       {question.type === "ESSAY" && <div className="row g-2">
         <div className="col">
@@ -225,6 +237,9 @@ export function QuizBuilderWorkspace({
   isEditing = false,
   initialPreview = false,
   previewOnly = false,
+  lockQuestionStructure = false,
+  keepPublishedState = false,
+  focusQuestionId,
   onClose,
   onSave
 }: {
@@ -235,6 +250,9 @@ export function QuizBuilderWorkspace({
   isEditing?: boolean;
   initialPreview?: boolean;
   previewOnly?: boolean;
+  lockQuestionStructure?: boolean;
+  keepPublishedState?: boolean;
+  focusQuestionId?: string;
   onClose: () => void;
   onSave: (input: { questions: QuizQuestion[]; settings: QuizSettings; publish: boolean }) => Promise<void>;
 }) {
@@ -251,6 +269,13 @@ export function QuizBuilderWorkspace({
   const updateSettings = (patch: Partial<QuizSettings>) => setSettings(current => ({ ...current, ...patch }));
   const updateQuestion = (question: QuizQuestion) => setQuestions(current => current.map(item => item.id === question.id ? question : item));
 
+  useEffect(() => {
+    if (!focusQuestionId || preview) return;
+    const target = document.getElementById("lms-quiz-question-" + focusQuestionId);
+    target?.scrollIntoView({ behavior: "smooth", block: "center" });
+    target?.focus({ preventScroll: true });
+  }, [focusQuestionId, preview]);
+
   async function save(publish: boolean) {
     if (saving) return;
     if (!title.trim()) {
@@ -265,6 +290,19 @@ export function QuizBuilderWorkspace({
         message: "The quiz must have a positive total score."
       });
       return;
+    }
+    if (lockQuestionStructure) {
+      const original = initialQuestions ?? [];
+      const originalById = new Map(original.map(question => [question.id, question]));
+      const structureChanged = questions.length !== original.length || questions.some(question => {
+        const prior = originalById.get(question.id);
+        return !prior || prior.type !== question.type || prior.points !== question.points;
+      });
+      if (structureChanged) {
+        setDialog({ variant: "error", title: "Quiz structure is protected",
+          message: "After student attempts exist, keep the same question count, question types, and point values. You can still revise wording, choices, answer keys, and explanations for future attempts." });
+        return;
+      }
     }
     if (questions.some(question => !question.prompt.trim())) {
       setDialog({
@@ -323,24 +361,33 @@ export function QuizBuilderWorkspace({
             <button type="button" className="btn btn-outline-secondary btn-sm" onClick={onClose} disabled={saving}>Close editor</button>
             <button type="button" className="btn btn-outline-primary btn-sm" onClick={() => setPreview(true)}
               disabled={!questions.length || questions.some(question => !question.prompt.trim())}>Preview student view →</button>
-            <button type="button" className="btn btn-outline-primary btn-sm" disabled={saving || !questions.length || questions.some(question => !question.prompt.trim())}
-              onClick={() => void save(false)}>{saving ? "Saving…" : "Save draft"}</button>
-            <button type="button" className="btn btn-primary btn-sm" disabled={saving || !questions.length || questions.some(question => !question.prompt.trim())}
-              onClick={() => void save(true)}>{saving ? "Saving…" : "Publish quiz"}</button>
+            {lockQuestionStructure
+              ? <button type="button" className="btn btn-primary btn-sm" disabled={saving || !questions.length || questions.some(question => !question.prompt.trim())}
+                  onClick={() => void save(Boolean(keepPublishedState))}>{saving ? "Saving…" : "Save changes"}</button>
+              : <>
+                  <button type="button" className="btn btn-outline-primary btn-sm" disabled={saving || !questions.length || questions.some(question => !question.prompt.trim())}
+                    onClick={() => void save(false)}>{saving ? "Saving…" : "Save draft"}</button>
+                  <button type="button" className="btn btn-primary btn-sm" disabled={saving || !questions.length || questions.some(question => !question.prompt.trim())}
+                    onClick={() => void save(true)}>{saving ? "Saving…" : "Publish quiz"}</button>
+                </>}
           </div>
         </div>
         <WorkspacePreviewNotice>
-          Quiz settings and answer keys are saved through the teacher-only LMS API. Objective answers are scored by the server, while short-answer and essay responses remain pending instructor review.
+          Quiz settings and answer keys are saved through the teacher-only LMS API. Objective and automatic short-answer responses are scored by the server; manual-mode short answers and essays remain pending instructor review.
         </WorkspacePreviewNotice>
+        {lockQuestionStructure && <div className="alert alert-info small mb-0" role="status">
+          Previous and in-progress attempts keep their original question, answer-key, and scoring snapshots. Revisions apply to future attempts. Question count, question type, and point values are locked to protect existing grade records.
+        </div>}
         <div className="lms-studio-grid">
           <section className="d-grid gap-3" aria-label="Quiz questions">
             {questions.map((question, index) => (
               <QuestionEditor key={question.id} question={question} index={index}
+                lockQuestionStructure={lockQuestionStructure}
                 onChange={updateQuestion}
                 onRemove={() => setQuestions(current => current.filter(item => item.id !== question.id))} />
             ))}
             <div className="d-flex flex-wrap gap-2">
-              <button type="button" className="btn btn-outline-primary" disabled={questions.length >= 50}
+              <button type="button" className="btn btn-outline-primary" disabled={lockQuestionStructure || questions.length >= 50}
                 onClick={() => setQuestions(current => [...current, { ...createEmptyQuestion("SINGLE_CHOICE", current.length + 1), id: "question-" + crypto.randomUUID() }])}>
                 Add Question
               </button>
