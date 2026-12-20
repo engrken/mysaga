@@ -85,6 +85,7 @@ const questionSchema = z.object({
   correctAnswers: z.array(z.string().max(1000)).optional(),
   caseSensitive: z.boolean().optional(),
   acceptedAnswers: z.array(z.string().max(1000)).optional(),
+  gradingMode: z.enum(["AUTO", "MANUAL"]).optional(),
   minCharacters: z.number().int().min(0).max(20000).optional(),
   maxCharacters: z.number().int().min(1).max(20000).optional(),
   leftItems: z.array(z.object({ id, label: z.string().max(2000) })).optional(),
@@ -475,6 +476,7 @@ export async function POST(request: Request, context: { params: Promise<{ classI
       if (activity && activity.type !== input.type) {
         return { failure: "The learning-item type cannot be changed after the item is created.", status: 409 as const };
       }
+      const practice = input.type === "LESSON" || input.practice;
       const hasPriorAttempts = Boolean(activity?.quiz?.attempts.length);
       if (hasPriorAttempts && activity?.quiz) {
         await tx.$queryRaw<Array<{ id: string }>>`
@@ -533,7 +535,6 @@ export async function POST(request: Request, context: { params: Promise<{ classI
         await tx.lmsModule.update({ where: { id: courseModule.id }, data: { isPublished: true } });
       }
 
-      const practice = input.type === "LESSON" || input.practice;
       if (activity?.assessmentId && activity.practice !== practice) {
         return { failure: "Practice status cannot be changed on an existing Record Scores item. Create a new learning item instead.", status: 409 as const };
       }
