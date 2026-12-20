@@ -288,7 +288,7 @@ function createFakeUpstashRestProvider() {
     if (operation === "publish") {
       const payload = JSON.parse(decodeURIComponent(encodedPayload ?? ""));
       publishedMessages.push({ channel, payload });
-      const frame = encoder.encode("data: message," + channel + "," + JSON.stringify(payload) + "\\n\\n");
+      const frame = encoder.encode("data: message," + channel + "," + JSON.stringify(payload) + "\n\n");
       let delivered = 0;
       for (const subscriber of [...(channels.get(channel) ?? [])]) {
         subscriber.controller.enqueue(frame);
@@ -315,7 +315,7 @@ function createFakeUpstashRestProvider() {
         start(controller) {
           subscriber = { controller };
           getSubscribers(channel).add(subscriber);
-          controller.enqueue(encoder.encode("data: subscribe," + channel + ",1\\n\\n"));
+          controller.enqueue(encoder.encode("data: subscribe," + channel + ",1\n\n"));
           abortHandler = () => {
             remove();
             try { controller.close(); } catch {}
