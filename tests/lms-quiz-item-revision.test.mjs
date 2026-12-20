@@ -54,6 +54,7 @@ test("the quiz editor exposes only content revision while preserving attempt str
 test("question revisions retain historical versions for in-progress, submitted, and teacher review flows", () => {
   const revision = read("../src/app/api/lms/classes/[classId]/activities/route.ts");
   const attemptRoute = read("../src/app/api/lms/quizzes/[id]/attempt/route.ts");
+  const submitRoute = read("../src/app/api/lms/quizzes/[id]/submit/route.ts");
   const teacherUi = read("../src/components/ClassActivities.tsx");
   const manualGrade = read("../src/app/api/lms/quizzes/[id]/manual-grade/route.ts");
 
@@ -61,6 +62,9 @@ test("question revisions retain historical versions for in-progress, submitted, 
   assert.match(revision, /tx\.lmsQuizQuestion\.update/);
   assert.match(attemptRoute, /parseSnapshot\(attempt\.questionSnapshot, quiz\.questions\)/);
   assert.match(attemptRoute, /questionSnapshot: jsonValue\(snapshot\)/);
+  assert.match(submitRoute, /const snapshot = questionSnapshot\(attempt\.questionSnapshot, access\.quiz\.questions\)/);
+  assert.match(submitRoute, /gradeLmsQuiz\(\s*questions,/);
+  assert.match(submitRoute, /sourceQuestionId: liveQuestionIds\.has\(result\.questionId\)/);
   assert.match(manualGrade, /snapshotQuestions\(attempt\.questionSnapshot\)/);
   assert.match(teacherUi, /attemptQuizQuestions\(attempt, activity\.quiz\.questions\)/);
   const submittedReview = teacherUi.slice(
