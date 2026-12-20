@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createLiveQuizOutboxDispatcher } from "../src/lib/live-quiz/outbox-dispatcher.ts";
+import { createLiveQuizOutboxDispatcher, createCoalescedLiveQuizOutboxDrain } from "../src/lib/live-quiz/outbox-dispatcher.ts";
 import { isAuthorizedLiveQuizOutboxRequest } from "../src/lib/live-quiz/outbox-cron-auth.ts";
 
 test("outbox dispatcher marks a wake-up published only after provider success", async () => {
@@ -111,6 +111,28 @@ test("concurrent dispatchers rely on atomic store claims and cannot publish the 
   ]);
   assert.equal(first.claimed + second.claimed, 1);
   assert.equal(publishCount, 1);
+});
+
+test("overlapping in-process outbox drains share one bounded batch", async () => {
+  let calls = 0;
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  const coalesced = createCoalescedLiveQuizOutboxDrain(async limit => {
+    calls += 1;
+    assert.equal(limit, 10);
+    await gate;
+    return { published: 3 };
+  });
+  const first = coalesced(10);
+  const second = coalesced(10);
+  assert.equal(calls, 1);
+  release();
+  const [firstResult, secondResult] = await Promise.all([first, second]);
+  assert.deepEqual(firstResult, { published: 3 });
+  assert.deepEqual(secondResult, { published: 3 });
+  const next = await coalesced(10);
+  assert.deepEqual(next, { published: 3 });
+  assert.equal(calls, 2, "A completed drain must release the coalescer for the next batch.");
 });
 
 test("lost claim does not report a row as delivered", async () => {
