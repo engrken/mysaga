@@ -107,15 +107,22 @@ test("Prisma schema and migration define separate session, participant, answer, 
   assert.match(schema, /eventSequence\s+Int/);
 });
 
-test("offline answer outbox uses IndexedDB and exposes explicit acknowledgement cleanup", () => {
+test("offline answer outbox uses participant-scoped IndexedDB and explicit acknowledgement cleanup", () => {
   const queue = read("../src/lib/live-quiz/offline-answer-queue.ts");
+  const contract = read("../src/lib/live-quiz/contracts.ts");
   assert.match(queue, /indexedDB\.open/);
+  assert.match(queue, /DATABASE_VERSION = 2/);
+  assert.match(queue, /SESSION_PARTICIPANT_INDEX/);
+  assert.match(queue, /createIndex\(SESSION_PARTICIPANT_INDEX, \["sessionId", "participantId"\]/);
+  assert.match(queue, /IDBKeyRange\.only\(\[sessionId, participantId\]\)/);
   assert.match(queue, /queueLiveQuizAnswer/);
-  assert.match(queue, /getPendingLiveQuizAnswers/);
+  assert.match(queue, /getPendingLiveQuizAnswers\(sessionId: string, participantId: string\)/);
   assert.match(queue, /acknowledgeLiveQuizAnswer/);
-  assert.match(queue, /clearPendingLiveQuizAnswers/);
+  assert.match(queue, /clearPendingLiveQuizAnswers\(sessionId: string, participantId: string\)/);
+  assert.match(queue, /answer\.participantId\.trim\(\)/);
+  assert.match(contract, /participantId: string/);
   assert.doesNotMatch(queue, /localStorage/);
-});
+});;
 
 
 test("Live Quiz PINs are uniformly formatted and stored as keyed digests", () => {
