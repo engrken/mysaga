@@ -14,7 +14,7 @@ on:
       - "src/app/api/cron/live-quiz-outbox/route.ts"
       - "src/lib/live-quiz/**"
       - "tests/live-quiz-foundation.test.mjs"
-      - "tests/live-quiz-session-api.test.cjs"
+      - "tests/live-quiz-session-api.test.mjs"
       - "tests/live-quiz-postgres.integration.test.mjs"
       - "tests/live-quiz-provider.test.mjs"
       - "tests/live-quiz-outbox.test.mjs"
