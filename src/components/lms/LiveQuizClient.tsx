@@ -796,12 +796,26 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
   const discardingPendingRef = useRef(false);
 
   const syncPending = useCallback(async (sessionId: string, participantId: string, currentQuestionId?: string) => {
-    if (syncingRef.current || discardingPendingRef.current || !navigator.onLine) return;
+    if (syncingRef.current || discardingPendingRef.current) return;
     syncingRef.current = true;
     let pendingFailureMessage: string | null = null;
     try {
       const pending = await getPendingLiveQuizAnswers(sessionId, participantId);
       setPendingAnswerCount(pending.length);
+      if (!navigator.onLine) {
+        const currentStillQueued = currentQuestionId
+          ? pending.some(item => item.questionKey === currentQuestionId)
+          : false;
+        if (pending.length > 0) {
+          if (currentStillQueued) {
+            setAnswerState(current => current === "confirmed" || current === "rejected" ? current : "queued");
+            setMessage("Saved on this device — waiting to sync. SAGA has not confirmed receipt yet.");
+          } else {
+            setMessage("One or more earlier answers are still saved on this device and are not confirmed by SAGA. Reconnect and return with the same student account before leaving.");
+          }
+        }
+        return;
+      }
       for (const item of pending) {
         const isCurrentQuestion = currentQuestionId === item.questionKey;
         if (isCurrentQuestion) setAnswerState("sending");
