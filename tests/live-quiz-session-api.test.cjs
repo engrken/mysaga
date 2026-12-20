@@ -250,6 +250,7 @@ test("host and student player render leaderboard with host names and anonymous s
 test("post-session feedback is role-scoped, bounded, persisted once per user, and grade-isolated", () => {
   const route = read("src/app/api/lms/live-quiz/sessions/[sessionId]/feedback/route.ts");
   const ui = read("src/components/lms/LiveQuizFeedbackForm.tsx");
+  const summaryUi = read("src/components/lms/LiveQuizFeedbackSummary.tsx");
   const schema = read("prisma/schema.prisma");
   const migration = read("prisma/migrations/20261220000100_live_quiz_foundation/migration.sql");
   assert.ok(route.includes('requireRole("TEACHER")'));
@@ -258,12 +259,19 @@ test("post-session feedback is role-scoped, bounded, persisted once per user, an
   assert.ok(route.includes('participantAccess: "existing"'));
   assert.ok(route.includes("isLiveQuizPilotTeacherAllowed(session.hostTeacherId)"));
   assert.ok(route.includes("prisma.lmsLiveQuizFeedback.upsert"));
+  assert.ok(route.includes("export async function GET("));
+  assert.ok(route.includes("prisma.lmsLiveQuizFeedback.findMany"));
+  assert.ok(route.includes('hostTeacherId: teacher.id'));
+  assert.ok(route.includes('role: row.role === "STUDENT" ? "Student" : "Host"'));
+  assert.ok(route.includes("responseCount"));
   assert.ok(route.includes(".max(1500)"));
   assert.ok(!route.includes("lmsQuizAttempt"));
   assert.ok(!route.includes("lmsQuizResponse"));
   assert.ok(!route.includes("scoreRaw"));
   assert.ok(ui.includes("Send feedback"));
   assert.ok(ui.includes("does not affect academic grades"));
+  assert.ok(summaryUi.includes("View class feedback"));
+  assert.ok(summaryUi.includes("Responses are shown without student names."));
   assert.ok(schema.includes("model LmsLiveQuizFeedback"));
   assert.ok(migration.includes("LmsLiveQuizFeedback_sessionId_userId_key"));
 });
