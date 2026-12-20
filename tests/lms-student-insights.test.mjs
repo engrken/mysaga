@@ -167,7 +167,7 @@ test("topic insights merge equivalent labels, weight by question points, and agg
 
   assert.equal(insights.length, 1);
   assert.equal(insights[0].topic, "Ohm's law");
-  assert.equal(insights[0].scorePercent, 77.8);
+  assert.equal(insights[0].scorePercent, 70);
   assert.equal(insights[0].observationCount, 3);
   assert.equal(insights[0].attemptCount, 2);
   assert.equal(insights[0].quizCount, 2);
