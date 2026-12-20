@@ -47,7 +47,7 @@ test("Quiz Studio exposes a persistent answer-key release switch that defaults o
   assert.match(builder, /Release correct answers and explanations after submission/);
   assert.match(builder, /turn this on after grading to release review later/);
   assert.match(api, /releaseAnswers: z\.boolean\(\)\.default\(false\)/);
-  assert.match(api, /releaseAnswers: input\.quiz\.settings\.releaseAnswers/);
+  assert.match(api, /releaseAnswers: input\.quiz!\.settings\.releaseAnswers/);
   assert.doesNotMatch(attempt, /releaseAnswers: settings\.releaseAnswers/);
   assert.match(workspace, /releaseAnswers: false/);
 });
