@@ -271,3 +271,30 @@ test("teacher topic metadata persists in question config and historical student 
   assert.doesNotMatch(studentUi, /studentAnswerJson|correctAnswer|questionSnapshot/i);
 });
 
+test("topic evidence labels require two question marks and use documented score bands", () => {
+  const make = (topic, pointsEarned, attemptId) => ({
+    topic,
+    objective: null,
+    pointsEarned,
+    pointsPossible: 10,
+    attemptId,
+    quizId: "quiz-" + topic,
+    moduleTitle: "Module",
+    classCode: "ECE"
+  });
+  const insights = buildLmsStudentTopicInsights([
+    make("Limited", 10, "l-1"),
+    make("Needs practice", 5, "n-1"),
+    make("Needs practice", 6, "n-2"),
+    make("Developing", 6, "d-1"),
+    make("Developing", 7, "d-2"),
+    make("Strong", 9, "s-1"),
+    make("Strong", 10, "s-2")
+  ]);
+  const byTopic = new Map(insights.map(item => [item.topic, item.evidence]));
+  assert.equal(byTopic.get("Limited"), "LIMITED");
+  assert.equal(byTopic.get("Needs practice"), "NEEDS_PRACTICE");
+  assert.equal(byTopic.get("Developing"), "DEVELOPING");
+  assert.equal(byTopic.get("Strong"), "STRONG");
+});
+
