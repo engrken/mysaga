@@ -78,7 +78,13 @@ export function formatLmsQuizStudentAnswer(question: LmsQuestionRecord, answer: 
       return strings(answer).map(id => labels.get(id) ?? id).join(" → ");
     }
     case "IMAGE_MARKING":
-      return Array.isArray(answer) ? answer.length + " marker(s) placed" : "No markers";
+      return Array.isArray(answer)
+        ? answer.map((value, index) => {
+            const marker = record(value);
+            if (typeof marker.x !== "number" || typeof marker.y !== "number") return "Marker " + (index + 1);
+            return "Marker " + (index + 1) + " (" + marker.x.toFixed(1) + "%, " + marker.y.toFixed(1) + "%)";
+          }).join("; ") || "No markers placed"
+        : "No markers placed";
     default:
       return String(answer);
   }
