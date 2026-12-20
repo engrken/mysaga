@@ -162,6 +162,14 @@ test("student replay advances over host-only event rows without exposing their p
   assert.doesNotMatch(route, /JOIN_CODE_ROTATED: \[/);
 });
 
+test("student sees the current question while paused but cannot submit", () => {
+  const ui = read("src/components/lms/LiveQuizClient.tsx");
+  assert.match(ui, /\(session\.status === "IN_PROGRESS" \|\| session\.status === "PAUSED"\) && session\.currentQuestion/);
+  assert.match(ui, /const canAnswer = session\?\.status === "IN_PROGRESS"/);
+  assert.match(ui, /disabled=\{!canAnswer \|\| disabled\}/);
+  assert.match(ui, /session\.status === "PAUSED" \? "Paused"/);
+});
+
 test("student heartbeat refreshes tenant-scoped participant presence and logs stale reconnects", () => {
   const route = read("src/app/api/lms/live-quiz/sessions/[sessionId]/heartbeat/route.ts");
   assert.match(route, /requireRole\("STUDENT"\)/);
