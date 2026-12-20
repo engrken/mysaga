@@ -231,9 +231,13 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
           scoped to the session and participant, so the student can retry after a
           temporary connection failure. These local retry copies remain until SAGA
           confirms them or the student explicitly discards them through the
-          recovery control. Clearing the browser&apos;s site data or losing access
-          to that browser profile may remove unconfirmed local copies. They are
-          separate from the server&apos;s durable answer receipts and session records.
+          recovery control. The copy is not encrypted by the SAGA application;
+          anyone with access to the same unlocked browser profile or device may
+          be able to inspect it. Students should use a trusted device/profile and
+          sign out when using a shared device. Clearing the browser&apos;s site data
+          or losing access to that browser profile may remove unconfirmed local
+          copies. They are separate from the server&apos;s durable answer receipts
+          and session records.
         </p>
         <p>
           The school is responsible for determining and documenting the lawful basis
