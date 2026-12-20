@@ -767,3 +767,13 @@ Track a small set of measurable signals rather than adding a large analytics sub
 - Automatic matching is server-side, case-insensitive, whitespace-normalized, and uses existing question-level/quiz-level negative marking. Essay and manual-mode short-answer questions remain teacher-reviewed.
 - Legacy quiz configurations default to manual review; no database migration or infrastructure change is required.
 - Acceptance: focused LMS backend tests, TypeScript, affected-file lint, production build, and applicable GitHub Actions pass on the exact PR head. This is a separate LMS release from Live Quiz; no Preview deployment and no deployment until explicit release approval.
+
+
+## Regular LMS Quiz — item analysis and safe item revision (20 December 2026; draft PR #340)
+
+- Implement the regular LMS Quiz teacher item-analysis panel, including facility, fully-correct rate, distractor distribution, unanswered/manual-review counts, sample-qualified discrimination, and review recommendations.
+- Group analysis by the exact question version stored in attempts; cap analysis at the latest 500 submitted attempts and disclose truncation.
+- Allow “Revise this item” to reopen the affected quiz question. After any attempt exists, lock question identity/count/type/points and gradebook allocation; permit wording, choice, answer-key and explanation changes for future attempts only.
+- Preserve attempt snapshots across in-progress answer saving, final grading, manual grading, and teacher review. No database migration is required.
+- Automatic/manual short-answer grading remains part of the same focused release; manual is the legacy default.
+- Acceptance gates: exact-head LMS backend and item-analysis tests, TypeScript, affected-file lint, Next.js build and applicable GitHub Actions pass. Release separately from Live Quiz, main-only and Production-only; no Preview deployment.
