@@ -13,6 +13,8 @@ const headers = { "Cache-Control": "private, no-store" };
 const reply = (body: unknown, status = 200) => NextResponse.json(body, { status, headers });
 const error = (message: string, status = 400) => reply({ error: message }, status);
 
+const PRESENCE_WINDOW_MS = 90_000;
+
 export async function POST(
   request: Request,
   context: { params: Promise<{ sessionId: string }> }
@@ -87,7 +89,7 @@ export async function POST(
         where: {
           sessionId: session.id,
           status: "CONNECTED",
-          lastSeenAt: { gte: new Date(now.getTime() - 90_000) },
+          lastSeenAt: { gte: new Date(now.getTime() - PRESENCE_WINDOW_MS) },
           id: { not: participant.id }
         }
       });
