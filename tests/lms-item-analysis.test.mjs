@@ -18,6 +18,7 @@ test("item analysis separates historical question versions from the current edit
   const attempts = Array.from({ length: 5 }, (_, index) => ({
     id: "attempt-" + index,
     scoreRaw: index < 3 ? 8 : 2,
+    scoreMax: 10,
     status: "SUBMITTED",
     questionSnapshot: [previous],
     responses: [{
@@ -63,6 +64,7 @@ test("pending written responses are separated from scored item samples", () => {
     {
       id: "pending",
       scoreRaw: 2,
+      scoreMax: 7,
       status: "NEEDS_MANUAL_GRADING",
       questionSnapshot: [objective, written],
       responses: [
@@ -73,11 +75,12 @@ test("pending written responses are separated from scored item samples", () => {
     {
       id: "submitted",
       scoreRaw: 2,
+      scoreMax: 7,
       status: "SUBMITTED",
       questionSnapshot: [objective, written],
       responses: [
         { questionId: "objective", studentAnswerJson: "b", pointsEarned: 0, isCorrect: false },
-        { questionId: "essay", studentAnswerJson: "No response", pointsEarned: 0, isCorrect: false }
+        { questionId: "essay", studentAnswerJson: "", pointsEarned: 0, isCorrect: false }
       ]
     }
   ], [objective, written]);
@@ -101,12 +104,12 @@ test("unanswered questions count as zero rather than inflating item facility", (
   });
   const result = buildLmsQuizItemAnalysis([
     {
-      id: "a1", scoreRaw: 0, status: "SUBMITTED",
+      id: "a1", scoreRaw: 0, scoreMax: 2, status: "SUBMITTED",
       questionSnapshot: [current],
       responses: [{ questionId: "q2", studentAnswerJson: {}, pointsEarned: 0, isCorrect: false }]
     },
     {
-      id: "a2", scoreRaw: 0, status: "SUBMITTED",
+      id: "a2", scoreRaw: 0, scoreMax: 2, status: "SUBMITTED",
       questionSnapshot: [current],
       responses: []
     }
