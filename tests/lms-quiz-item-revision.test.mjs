@@ -17,7 +17,8 @@ test("quiz revision keeps the same question identity, type, points, and gradeboo
 
 test("revisions update existing question rows instead of deleting response-linked rows", () => {
   const route = read("../src/app/api/lms/classes/[classId]/activities/route.ts");
-  const updateBlock = route.slice(route.indexOf("if (hasPriorAttempts)"), route.indexOf("if (input.type === \"LESSON\" && input.lesson)"));
+  const writeStart = route.indexOf('if (input.type === "QUIZ" && quizSettings)');
+  const updateBlock = route.slice(writeStart, route.indexOf('if (input.type === "LESSON" && input.lesson)', writeStart));
   assert.match(updateBlock, /tx\.lmsQuizQuestion\.update/);
   assert.doesNotMatch(updateBlock, /tx\.lmsQuizQuestion\.deleteMany/);
   assert.match(route, /existing attempt snapshots and scores preserved/);
