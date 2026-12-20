@@ -447,15 +447,12 @@ function LiveQuizHostLauncherEnabled({ quizId, disabled = false }: { quizId: str
             try { window.sessionStorage.removeItem(hostStorageKey); } catch {}
           }
         }
-        const replayCursorBeforePage = sequenceRef.current;
-        const replayCursor = Number.isSafeInteger(data.nextAfterSequence)
-          ? data.nextAfterSequence
-          : replayCursorBeforePage;
-        sequenceRef.current = Math.max(sequenceRef.current, replayCursor);
-        // Student event payloads intentionally omit host-only events. The raw
-        // server cursor must still advance over those filtered database rows.
-        hasMore = data.hasMore && replayCursor > replayCursorBeforePage;
+        hasMore = data.hasMore;
+        if (data.events.length === 0) hasMore = false;
         pages += 1;
+        if (data.session.eventSequence > sequenceRef.current && !hasMore) {
+          sequenceRef.current = Math.max(sequenceRef.current, data.nextAfterSequence);
+        }
         if (data.session.eventSequence > sequenceRef.current && !hasMore) {
           sequenceRef.current = Math.max(sequenceRef.current, data.nextAfterSequence);
         }
@@ -886,8 +883,14 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
             setSession(current => current ? { ...current, status: "CANCELLED", currentQuestionEndsAt: null, currentQuestion: null } : current);
           }
         }
-        hasMore = data.hasMore;
-        if (data.events.length === 0) hasMore = false;
+        const replayCursorBeforePage = sequenceRef.current;
+        const replayCursor = Number.isSafeInteger(data.nextAfterSequence)
+          ? data.nextAfterSequence
+          : replayCursorBeforePage;
+        sequenceRef.current = Math.max(sequenceRef.current, replayCursor);
+        // Student event payloads intentionally omit host-only events. The raw
+        // server cursor must still advance over those filtered database rows.
+        hasMore = data.hasMore && replayCursor > replayCursorBeforePage;
         pages += 1;
       }
     } catch (cause) {
