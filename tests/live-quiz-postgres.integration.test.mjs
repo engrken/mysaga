@@ -244,6 +244,11 @@ test("Live Quiz PostgreSQL multi-device, tenant, idempotency, and concurrency in
       CREATE TABLE "LmsQuiz" ("id" TEXT PRIMARY KEY);
     `);
     await pool.query(migrationSql);
+    const leaderboardIndex = await pool.query(
+      'SELECT indexname FROM pg_indexes WHERE schemaname = current_schema() AND indexname = $1',
+      ["LmsLiveQuizParticipant_sessionId_gamePoints_correctCount_joinedAt_id_idx"]
+    );
+    assert.equal(leaderboardIndex.rowCount, 1, "The class leaderboard sort must use its dedicated index.");
 
     const schoolA = "school-a";
     const schoolB = "school-b";
