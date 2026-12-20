@@ -76,10 +76,15 @@ test("students can reopen a submitted result from the activity list after its de
   assert.match(resultUi, /Teacher feedback/);
 });
 
-test("manual review does not bypass answer release before instructor grading is complete", () => {
+test("manual review and immediate submission do not leak provisional or unreleased scores", () => {
   const route = read("../src/app/api/lms/quizzes/[id]/results/[attemptId]/route.ts");
+  const submit = read("../src/app/api/lms/quizzes/[id]/submit/route.ts");
   const manual = read("../src/app/api/lms/quizzes/[id]/manual-grade/route.ts");
   assert.match(route, /resultPending: attempt\.status === "NEEDS_MANUAL_GRADING"/);
   assert.match(route, /reviewAvailable: false/);
+  assert.match(route, /const scoreVisible = attempt\.status === "SUBMITTED"/);
+  assert.match(submit, /const scoreVisible = updated\.status === "SUBMITTED"/);
+  assert.match(submit, /scoreRaw: scoreVisible \? updated\.scoreRaw : null/);
+  assert.match(submit, /scorePercent: scoreVisible \? updated\.scorePercent : null/);
   assert.match(manual, /status: "SUBMITTED"/);
 });
