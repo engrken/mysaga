@@ -1,4 +1,4 @@
-import { isUpstashLiveQuizTransportConfigured } from "./upstash-redis-transport.ts";
+import { isUpstashLiveQuizTransportConfigured } from "./upstash-redis-transport";
 
 /**
  * Feature switches are deliberately independent:
