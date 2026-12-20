@@ -71,8 +71,8 @@ export function buildLmsStudentQuizInsights(
   let availableQuizCount = 0;
   let scoredAttemptCount = 0;
 
-  for (const module of modules) {
-    for (const activity of module.activities) {
+  for (const courseModule of modules) {
+    for (const activity of courseModule.activities) {
       if (activity.type !== "QUIZ" || !activity.quiz) continue;
       availableQuizCount += 1;
 
@@ -109,8 +109,8 @@ export function buildLmsStudentQuizInsights(
       summaries.push({
         quizId: activity.quiz.id,
         title: activity.title,
-        moduleTitle: module.title,
-        classCode: module.subject.code,
+        moduleTitle: courseModule.title,
+        classCode: courseModule.subject.code,
         practice: activity.practice,
         attemptCount: scoredAttempts.length,
         firstScore: roundToOneDecimal(first.scorePercent!),
