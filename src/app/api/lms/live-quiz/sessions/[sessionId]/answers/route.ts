@@ -5,6 +5,7 @@ import { checkAuthThrottle } from "@/lib/rate-limit";
 import { prisma } from "@/lib/prisma";
 import { activityEnrollmentIdentity } from "@/lib/class-activities";
 import { isLiveQuizRuntimeEnabled } from "@/lib/live-quiz/feature-flags";
+import { readBoundedLiveQuizJsonBody } from "@/lib/live-quiz/request-body";
 import { authorizeLiveQuizStudentSession } from "@/lib/live-quiz/access-control";
 import { classifyLiveQuizAnswerReceipt, resolveLiveQuizAnswerTimeline } from "@/lib/live-quiz/session-state";
 import { calculateLiveQuizGameScore } from "@/lib/live-quiz/scoring";
@@ -82,20 +83,16 @@ export async function POST(
   const { sessionId } = await context.params;
   if (!sessionId || sessionId.length > 128) return error("Choose a valid Live Quiz session.", 400);
 
-  const bodyText = await request.text().catch(() => "");
-  if (!bodyText || Buffer.byteLength(bodyText, "utf8") > 16_384) {
-    return error("The answer payload is empty or too large.", 413);
-  }
-
-  let body: unknown;
-  try {
-    body = JSON.parse(bodyText);
-  } catch {
+  const body = await readBoundedLiveQuizJsonBody(request, 16_384);
+  if (!body.ok) {
+    if (body.reason === "TOO_LARGE" || body.reason === "EMPTY") {
+      return error("The answer payload is empty or too large.", 413);
+    }
     return error("The answer payload is not valid JSON.", 400);
   }
-  const parsed = inputSchema.safeParse(body);
-  if (!parsed.success || !body || typeof body !== "object" ||
-      !Object.prototype.hasOwnProperty.call(body, "answer")) {
+  const parsed = inputSchema.safeParse(body.value);
+  if (!parsed.success || !body.value || typeof body.value !== "object" ||
+      !Object.prototype.hasOwnProperty.call(body.value, "answer")) {
     return error("Check the answer and try submitting again.", 400);
   }
 
