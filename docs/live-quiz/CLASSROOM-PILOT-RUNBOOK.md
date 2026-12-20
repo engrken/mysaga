@@ -8,7 +8,7 @@
 
 Do not schedule a real class until every required gate is evidenced:
 
-- [ ] The exact PR head has passed all six required workflows: Live Quiz authenticated HTTP E2E (including the disposable Chromium student/teacher browser smoke), Live Quiz PostgreSQL integration, database schema/migration validation, SAGA application regression (tests, TypeScript, ESLint and Next.js production compile), dependency security and secret scan.
+- [ ] The exact PR head has passed every required workflow triggered by the changed paths: Live Quiz authenticated HTTP E2E (including the disposable Chromium student/teacher browser smoke), Live Quiz PostgreSQL integration, database schema/migration validation, SAGA application regression (tests, TypeScript, ESLint and Next.js production compile), Class Messenger validation, Google Chat/Drive integration validation where affected, dependency security and secret scan. Confirm the exact-head commit SHA and every run result; do not rely on an earlier source/test head.
 - [ ] The additive migration has been reviewed against the current Production migration history, its checksum has been checked, and a recoverable Neon Production restore point has been verified. No one should apply the draft migration as an experiment on Production.
 - [ ] The real Upstash REST URL/token have been provisioned in the owner-controlled account and stored only as server-side Production variables. A real publish/subscribe test has passed across independent application instances.
 - [ ] A controlled provider outage, student reconnect, durable event replay and provider recovery test has passed. Configuration presence by itself is not proof of provider health.
@@ -16,6 +16,7 @@ Do not schedule a real class until every required gate is evidenced:
 - [ ] The Vercel Function ↔ Neon region/latency path has been measured and accepted. The current deployment uses Vercel `iad1` while Neon Production is in Singapore. Hobby permits one Function region; changing it affects the full SAGA Portal and needs a separate decision.
 - [ ] The Chromium CI student journey has passed at desktop, tablet and mobile viewport sizes, and the teacher host controls have passed the authenticated desktop browser smoke. Separately, signed-in, non-demo teacher and student tests must pass on physical devices, including real offline/reconnect, background/resume, slow network, orientation changes, keyboard-only navigation, focus order and screen-reader checks. The CI's simulated HTTP 503 is not proof of real offline-mode behavior.
 - [ ] The server-enforced 90-participant ceiling and rejection of participant 91 pass the disposable authenticated HTTP test. A representative 50–90 participant load test must also pass using the real provider path. Record join bursts, answer bursts, heartbeat/poll volume, reconnects, leaderboard traffic, Neon CU-hours and Vercel usage. Do not advertise or permit a larger class than the tested limit.
+- [ ] The bounded request-body protections are covered by CI: 1 KB for PIN join and host control, 4 KB for session creation settings, and 16 KB for answer submissions. Oversized command bodies must be rejected before any session state or event sequence is changed.
 - [ ] A school administrator has verified the outbox health page, dead-letter visibility and audited requeue procedure. A responsible operator is assigned for the classroom window.
 - [ ] The school has documented the intended retention and disposal period for Live Quiz session, participant, answer and event-history records. These records currently have no age-based automatic deletion rule; only published outbox notifications are cleaned after seven days.
 - [ ] The teacher has a tested fallback plan and the school has approved the pilot/rollback/support process.
@@ -42,6 +43,10 @@ Do not schedule a real class until every required gate is evidenced:
 | `CRON_SECRET` | Authorizes scheduled maintenance | Server-only; Vercel sends Bearer authorization |
 
 Do not paste secret values into GitHub issues, PRs, chat, screenshots, browser storage or the runbook. The teacher's one-time six-digit PIN is shown once and is not recoverable from the server; a teacher can rotate it, which invalidates the prior PIN.
+
+## 4. Student device and local retry-copy handling
+
+Live Quiz may store an unconfirmed answer in the browser profile's IndexedDB so the student can retry after a temporary connection failure. The copy remains until SAGA confirms it or the student explicitly discards it. It is local browser storage, not an application-encrypted vault; anyone with access to the same unlocked browser profile/device may be able to inspect it. Students should use a trusted personal device/profile, sign out on shared devices, and avoid leaving the browser profile unlocked. Clearing site data or losing access to the browser profile can remove unconfirmed copies. The two-step discard control deletes only the current student's current-session local retry copies; it cannot retract a server receipt or a request already in flight.
 
 ## 4. Teacher preparation and session operation
 
