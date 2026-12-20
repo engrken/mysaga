@@ -2997,3 +2997,9 @@ The all-user rollout remains the release target: all regular authenticated teach
 - `SAGA_LIVE_QUIZ_ENABLED=false` and `NEXT_PUBLIC_SAGA_LIVE_QUIZ_UI_ENABLED=false` remain the defaults. No Production secret, Upstash credential, scheduler, Vercel Preview/Production deployment, Neon migration or other Neon operation was performed.
 - Current tests validate modules, policy and route wiring, API contracts, PostgreSQL locking/outbox persistence, and mocked provider behavior. They do not constitute authenticated HTTP/browser E2E or prove real provider fan-out.
 - Keep PR #337 in draft until exact-head CI is green and the remaining authenticated E2E, live provider/reconnect, operator dead-letter recovery, question/manual-review coverage, abandoned-session cleanup, mobile/accessibility/load testing and pilot/rollback gates are completed.
+
+### CI trigger hygiene follow-up — 20 December 2026
+
+- The Google Chat integration workflow originally had no pull-request path filter, so unrelated Live Quiz changes triggered its full Google OAuth/Drive, schema, TypeScript and build checks. Added scoped paths for Google Chat/Drive routes, libraries, tests and related migrations.
+- The Class Messenger workflow also treated any Prisma migration and any package manifest edit as a reason to run; replaced those broad patterns with specific Chat/announcements migration patterns.
+- Kept the Learning Workspace regression and dedicated Live Quiz PostgreSQL checks for this PR. Previously queued Chat/Class Messenger runs could not be canceled through the available GitHub action controls; subsequent Live Quiz-only updates are now filtered out.
