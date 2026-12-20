@@ -173,6 +173,7 @@ export async function POST(request: Request) {
         },
         select: { id: true, status: true, lastAcknowledgedSequence: true, joinedAt: true }
       });
+      if (!participant) return null;
 
       const wasDisconnected = !isTerminal && (!existing || existing.status !== "CONNECTED" ||
         existing.lastSeenAt < new Date(now.getTime() - PRESENCE_WINDOW_MS));
