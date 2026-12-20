@@ -96,7 +96,7 @@ export default function LiveQuizOperationsPanel({ backHref, schoolName }: {
       }
       setNotice(
         "Notification requeued. Immediate dispatch published " + (payload?.dispatched ?? 0) +
-        " and scheduled " + (payload?.retried ?? 0) + " retry/retryies."
+        " and scheduled " + (payload?.retried ?? 0) + " for another retry."
       );
       await load(true);
     } catch (cause) {
