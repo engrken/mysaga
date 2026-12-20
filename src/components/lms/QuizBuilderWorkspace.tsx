@@ -373,7 +373,7 @@ export function QuizBuilderWorkspace({
           </div>
         </div>
         <WorkspacePreviewNotice>
-          Quiz settings and answer keys are saved through the teacher-only LMS API. Objective answers are scored by the server, while short-answer and essay responses remain pending instructor review.
+          Quiz settings and answer keys are saved through the teacher-only LMS API. Objective and automatic short-answer responses are scored by the server; manual-mode short answers and essays remain pending instructor review.
         </WorkspacePreviewNotice>
         {lockQuestionStructure && <div className="alert alert-info small mb-0" role="status">
           Previous and in-progress attempts keep their original question, answer-key, and scoring snapshots. Revisions apply to future attempts. Question count, question type, and point values are locked to protect existing grade records.
