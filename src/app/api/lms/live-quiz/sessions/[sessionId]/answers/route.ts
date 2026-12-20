@@ -195,6 +195,23 @@ export async function POST(
         };
       }
 
+      // A different tab/device can retry the same participant/question with a
+      // different idempotency key. Return the one durable receipt rather than
+      // a generic conflict so the other local retry copy can be reconciled.
+      const existingForQuestion = await tx.lmsLiveQuizAnswer.findUnique({
+        where: {
+          participantId_questionKey: {
+            participantId: participant.id,
+            questionKey: parsed.data.questionKey
+          }
+        }
+      });
+      if (existingForQuestion) {
+        return {
+          receipt: toReceipt(existingForQuestion, true)
+        };
+      }
+
       // Idempotent receipt replay remains available after a participant leaves
       // or loses enrollment. A genuinely new request sent after the terminal
       // timestamp is rejected and is never recorded as a new answer.
@@ -206,18 +223,6 @@ export async function POST(
           failure: "This Live Quiz session has ended. The saved answer was not received before it ended.",
           status: 409 as const
         };
-      }
-
-      const existingForQuestion = await tx.lmsLiveQuizAnswer.findUnique({
-        where: {
-          participantId_questionKey: {
-            participantId: participant.id,
-            questionKey: parsed.data.questionKey
-          }
-        }
-      });
-      if (existingForQuestion) {
-        return { failure: "An answer for this question was already received. Re-sync the saved receipt instead of creating another answer.", status: 409 as const };
       }
 
       if (session.status === "WAITING" || session.currentQuestionIndex < 0) {
