@@ -1,3 +1,44 @@
+## 2026-12-20 — Live Quiz explicit answer discard and terminal-session recovery (DRAFT PR #336)
+
+**Exact validated source/test head:** `66fd50cc3131700e58209cc1f36e11dc348f6ba1`  
+**Base:** `main` at `1e50b7aa1861353db73d9e3d546e3ef64a6c603d`  
+**PR:** [#336](https://github.com/engrken/mysaga/pull/336) — open, draft, unmerged, not deployed.
+
+### Explicit local answer discard
+- Added a two-step discard control that appears only when the joined student's exact session/participant queue contains unconfirmed answers.
+- The first action opens a warning; a second explicit confirmation permanently clears only the current browser's IndexedDB records selected by the `sessionParticipant` composite index. The control does not display or delete other participants' queues.
+- The warning explains the uncertainty: this deletes the local retry copies only. It cannot cancel a request already sent from this or another tab, undo a server receipt, or prove whether SAGA received the answer.
+- The implementation prevents duplicate discard actions and blocks answer submission/Leave while a discard transaction is running. It re-reads the exact queue after clearing and leaves the confirmation available if another tab or concurrent write leaves records behind.
+- Existing automatic retention behavior remains: sign-in/access/tenant concealment and transient failures preserve pending answers. The user must explicitly accept loss of local retry capability to discard them.
+
+### Recovery after a session has ended
+- The join route now recognizes `COMPLETED` and `CANCELLED` sessions for a recovery-only re-entry when the authenticated student already has a participant row in the same school and supplies the original join PIN.
+- This exception is limited to a previous participant: same-school students without a participant row and all cross-school accounts remain concealed. The recovery path does not require current enrollment or the activity's current publish/due/grade window, because it only restores access to the student's own local answer queue.
+- The server returns the terminal session and that participant's existing identity, but no current question. It does not upsert the participant, set them `CONNECTED`, update `lastSeenAt`, change the event sequence, or create a reconnect event/outbox notification.
+- The client can retry its participant-scoped queue. If access to submit is no longer allowed, the answer remains pending and the student can explicitly discard only the local copies from the two-step control.
+
+### Regression coverage
+- Added browser-client assertions for the pending-only control, second confirmation, exact session/participant clear, duplicate-submit guard, active-sync guard and disclosure that requests/receipts may already exist.
+- Added authenticated HTTP E2E coverage: after a completed session, the original participant is set to `LEFT` with a known stale `lastSeenAt`; re-entry returns that same participant with no question and leaves status/timestamp untouched. The test also confirms same-school nonparticipants and cross-school students receive a concealed `404`.
+- Updated the shared access-route wiring test to assert both join branches: ordinary join uses `participantAccess: "none"`, while terminal recovery requires `participantAccess: "existing"` and bypasses only the current-enrollment check.
+- All database checks run against disposable PostgreSQL in GitHub Actions only.
+
+### Exact-head validation — all six workflows passed
+| Workflow | Run ID | Result |
+|---|---:|---|
+| Live Quiz authenticated HTTP end-to-end | `50594497757` | PASS |
+| Live Quiz PostgreSQL integration | `50594497786` | PASS |
+| Database schema and migration validation | `50594497766` | PASS |
+| SAGA application regression — full tests, TypeScript, ESLint and Next.js production compile | `50594497770` | PASS |
+| Dependency security | `50594497754` | PASS |
+| Secret scan | `50594497764` | PASS |
+
+- The exact source/test head above completed all six workflows successfully. Documentation-only follow-up commits do not change the validated application code/test tree.
+- No Neon query, migration, branch, snapshot, seed or shared database change; no Upstash account or credential; no Vercel environment mutation or deployment; no feature activation, release version, merge, or external Google/Drive permission change.
+- `SAGA_LIVE_QUIZ_ENABLED=false` and `NEXT_PUBLIC_SAGA_LIVE_QUIZ_UI_ENABLED=false` remain unchanged. PR #336 stays draft and Live Quiz is not ready for actual classes.
+
+---
+
 ## 2026-12-20 — Live Quiz student answer queue identity and crash recovery (DRAFT PR #336)
 
 **Exact validated code/test head:** `c9cb9f669157b9b9989361d32b9d0bf40cafbc9f`  
