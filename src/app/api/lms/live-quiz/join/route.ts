@@ -4,8 +4,8 @@ import { requireRole } from "@/lib/auth";
 import { checkAuthThrottle } from "@/lib/rate-limit";
 import { prisma } from "@/lib/prisma";
 import { activityEnrollmentIdentity } from "@/lib/class-activities";
-import { isLiveQuizRuntimeEnabled } from "@/lib/live-quiz/feature-flags";
-import { authorizeLiveQuizStudentSession } from "@/lib/live-quiz/access-control";
+import { getLiveQuizMaxParticipants, isLiveQuizRuntimeEnabled } from "@/lib/live-quiz/feature-flags";
+import { authorizeLiveQuizStudentSession, isLiveQuizPilotTeacherAllowed } from "@/lib/live-quiz/access-control";
 import { digestLiveQuizJoinCode } from "@/lib/live-quiz/join-code";
 import { enqueueLiveQuizWakeup, dispatchPendingLiveQuizOutbox } from "@/lib/live-quiz/outbox";
 import {
@@ -102,7 +102,7 @@ export async function POST(request: Request) {
           }
         }
       });
-      if (!session) return null;
+      if (!session || !isLiveQuizPilotTeacherAllowed(session.hostTeacherId)) return null;
 
       const activity = session.quiz.activity;
       const courseModule = activity.module;
@@ -131,6 +131,7 @@ export async function POST(request: Request) {
         sessionSchoolId: session.schoolId,
         subjectSchoolId: subject.schoolId,
         enrolled: Boolean(enrollment),
+        pilotTeacherAllowed: isLiveQuizPilotTeacherAllowed(session.hostTeacherId),
         participantAccess: "none"
       });
       if (!access.allowed) return null;
@@ -139,6 +140,21 @@ export async function POST(request: Request) {
         where: { sessionId_studentId: { sessionId: session.id, studentId: student.id } },
         select: { id: true, status: true, lastSeenAt: true }
       });
+
+      // The session row is already locked above, so concurrent joins cannot exceed
+      // the configured pilot cap even when many students submit the PIN together.
+      if (!existing || existing.status === "LEFT") {
+        const activeParticipantCount = await tx.lmsLiveQuizParticipant.count({
+          where: { sessionId: session.id, status: { not: "LEFT" } }
+        });
+        if (activeParticipantCount >= getLiveQuizMaxParticipants()) {
+          return {
+            failure: "This Live Quiz has reached its pilot participant limit. Ask the teacher to end the session before starting another.",
+            status: 409 as const
+          };
+        }
+      }
+
       const participant = await tx.lmsLiveQuizParticipant.upsert({
         where: { sessionId_studentId: { sessionId: session.id, studentId: student.id } },
         create: {
@@ -249,6 +265,7 @@ export async function POST(request: Request) {
     });
 
     if (!joined) return error("No active Live Quiz session was found for this PIN and account.", 404);
+    if ("failure" in joined) return error(joined.failure, joined.status);
     const { wakeupSequence, ...session } = joined.session;
     if (typeof wakeupSequence === "number") {
       await dispatchPendingLiveQuizOutbox().catch(() => undefined);

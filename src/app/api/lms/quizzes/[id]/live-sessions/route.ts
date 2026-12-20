@@ -4,7 +4,7 @@ import { requireRole } from "@/lib/auth";
 import { checkAuthThrottle } from "@/lib/rate-limit";
 import { prisma } from "@/lib/prisma";
 import { isLiveQuizRuntimeEnabled } from "@/lib/live-quiz/feature-flags";
-import { canTeacherHostLiveQuizSession } from "@/lib/live-quiz/access-control";
+import { canTeacherHostLiveQuizSession, isLiveQuizPilotTeacherAllowed } from "@/lib/live-quiz/access-control";
 import { enqueueLiveQuizWakeup, dispatchPendingLiveQuizOutbox } from "@/lib/live-quiz/outbox";
 import { isLiveQuizSupportedQuestionType } from "@/lib/live-quiz/contracts";
 import { digestLiveQuizJoinCode, generateLiveQuizJoinCode } from "@/lib/live-quiz/join-code";
@@ -153,6 +153,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   const teacher = await requireRole("TEACHER");
   if (!teacher) return error("Unauthorized.", 401);
   if (teacher.isDemo) return error("Demo teacher accounts cannot host live quiz sessions.", 423);
+  if (!isLiveQuizPilotTeacherAllowed(teacher.id)) return error("Live Quiz is currently limited to invited pilot teachers.", 404);
   if (!isLiveQuizRuntimeEnabled()) return error("SAGA Live Quiz sessions are not enabled in this environment.", 423);
 
   const throttle = await checkAuthThrottle(request, "live-quiz-create:" + teacher.id, 8);
@@ -298,6 +299,7 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
   const teacher = await requireRole("TEACHER");
   if (!teacher) return error("Unauthorized.", 401);
   if (teacher.isDemo) return error("Demo teacher accounts cannot manage live quiz sessions.", 423);
+  if (!isLiveQuizPilotTeacherAllowed(teacher.id)) return error("Live Quiz is currently limited to invited pilot teachers.", 404);
   if (!isLiveQuizRuntimeEnabled()) return error("SAGA Live Quiz sessions are not enabled in this environment.", 423);
 
   const throttle = await checkAuthThrottle(request, "live-quiz-restore:" + teacher.id, 120, 15 * 60_000, "identity");
