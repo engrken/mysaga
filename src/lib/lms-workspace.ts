@@ -22,6 +22,8 @@ type QuestionBase = {
   prompt: string;
   points: number;
   negativeMarking?: number;
+  learningTopic?: string;
+  learningObjective?: string;
   explanation?: string;
   media?: QuizMedia;
 };
