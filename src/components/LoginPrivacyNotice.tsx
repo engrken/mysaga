@@ -148,6 +148,12 @@ export default function LoginPrivacyNotice({ schoolId }: LoginPrivacyNoticeProps
             platform.
           </p>
           <p>
+            When Live Quiz is enabled, it may store student responses, answer receipt
+            times, participation/presence timestamps, and game-only scores. Host
+            teachers can see participant names and the game leaderboard; students see
+            anonymized peer labels. These game points are not academic grades.
+          </p>
+          <p>
             Optional Google services and connected file storage process the
             information needed for the feature you choose. Access to an external
             file depends on that provider&apos;s sharing settings, so review permissions
