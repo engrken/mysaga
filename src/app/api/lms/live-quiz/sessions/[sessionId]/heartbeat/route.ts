@@ -86,15 +86,13 @@ export async function POST(
     }
 
     const subject = activeSession.quiz.activity.module.subject;
-    const enrollments = await prisma.enrollment.findMany({
+    const enrollment = await prisma.enrollment.findFirst({
       where: {
         subjectId: subject.id,
         OR: activityEnrollmentIdentity(student)
       },
-      orderBy: { id: "asc" },
-      select: { id: true, studentUserId: true }
+      select: { id: true }
     });
-    const enrollment = enrollments.find(row => row.studentUserId === student.id) ?? enrollments[0] ?? null;
     const fastPathAccess = authorizeLiveQuizStudentSession({
       student,
       sessionSchoolId: activeSession.schoolId,
