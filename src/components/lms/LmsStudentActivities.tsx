@@ -17,6 +17,8 @@ import { LessonStudentViewer } from "@/components/lms/LessonStudentViewer";
 import { LiveQuizTeaser } from "@/components/lms/LiveQuizTeaser";
 import { LiveQuizStudentPanel } from "@/components/lms/LiveQuizClient";
 import FeedbackDialog from "@/components/FeedbackDialog";
+import { LmsStudentQuizInsights } from "@/components/lms/LmsStudentQuizInsights";
+import type { LmsStudentLearningTopicInsight } from "@/lib/lms-student-insights";
 
 type ListedLesson = LessonDocument & {
   progress: { isCompleted: boolean; completedAt: string | null; lastScrollPosition: number } | null;
@@ -216,6 +218,7 @@ export function LmsStudentActivities({
   readOnly?: boolean;
 }) {
   const [modules, setModules] = useState<ListedModule[]>([]);
+  const [learningTopicInsights, setLearningTopicInsights] = useState<LmsStudentLearningTopicInsight[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshKey, setRefreshKey] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -230,10 +233,14 @@ export function LmsStudentActivities({
     if (academicYear) params.set("academicYear", academicYear);
     if (term) params.set("term", term);
     const url = "/api/student/lms/activities" + (params.size ? "?" + params.toString() : "");
-    void fetchJson<{ modules: ListedModule[] }>(url, undefined, controller.signal)
+    void fetchJson<{
+      modules: ListedModule[];
+      learningTopicInsights?: LmsStudentLearningTopicInsight[];
+    }>(url, undefined, controller.signal)
       .then(data => {
         if (controller.signal.aborted) return;
         setModules(data.modules ?? []);
+        setLearningTopicInsights(data.learningTopicInsights ?? []);
         setLoading(false);
       })
       .catch(cause => {
@@ -408,6 +415,7 @@ export function LmsStudentActivities({
       <h2 id="lms-student-activities-heading" className="h5 mb-0">Lessons and quizzes</h2>
       <span className="small text-secondary">{allActivities.length} LMS item(s)</span>
     </div>
+    <LmsStudentQuizInsights modules={visibleModules} topicInsights={learningTopicInsights} />
     <LiveQuizTeaser audience="student" />
     <LiveQuizStudentPanel disabled={readOnly || busy} />
     {loading ? <p className="small text-secondary mb-0" role="status">Loading lessons and quizzes…</p>
