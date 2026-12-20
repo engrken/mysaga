@@ -35,6 +35,7 @@ test("queued student answers survive auth expiry and temporary HTTP failures", (
 
 test("student can explicitly discard only the current participant queue after a second confirmation", () => {
   const client = source("src/components/lms/LiveQuizClient.tsx");
+  const queue = source("src/lib/live-quiz/offline-answer-queue.ts");
   assert.match(client, /pendingAnswerCount > 0/);
   assert.match(client, /onClick=\{\(\) => setConfirmDiscardPending\(true\)\}/);
   assert.match(client, /Confirm discard local copies/);
@@ -45,6 +46,8 @@ test("student can explicitly discard only the current participant queue after a 
   assert.match(client, /if \(syncingRef\.current\)/);
   assert.match(client, /cannot undo any answer SAGA has recorded/i);
   assert.match(client, /A request may already have reached SAGA, or may still finish in another open tab/i);
+  assert.match(queue, /index\(SESSION_PARTICIPANT_INDEX\)\.getAllKeys\(IDBKeyRange\.only\(\[sessionId, participantId\]\)\)/,
+    "The clear operation must select keys from the exact session/participant composite index.");
 });
 
 test("browser resume synchronizes only when visible and removes both listeners", () => {
