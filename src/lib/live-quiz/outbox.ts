@@ -41,13 +41,6 @@ async function runPendingLiveQuizOutbox(limit: number) {
     return { configured: false, cleaned: 0, deadLetterCount: 0, claimed: 0, published: 0, retried: 0, lostClaims: 0 };
   }
 
-  const retentionCutoff = new Date(Date.now() - 7 * 24 * 60 * 60 * 1_000);
-  const cleaned = await prisma.$executeRawUnsafe(
-    LIVE_QUIZ_OUTBOX_CLEANUP_SQL,
-    retentionCutoff,
-    500
-  );
-
   const store = {
     async claimDue(input: {
       limit: number;
@@ -95,12 +88,28 @@ async function runPendingLiveQuizOutbox(limit: number) {
       transport.publish(schoolId, sessionId, sequence)
   });
   const result = await dispatcher.dispatchBatch(limit);
-  const deadRows = await prisma.$queryRawUnsafe<Array<{ count: number }>>(LIVE_QUIZ_OUTBOX_DEAD_COUNT_SQL);
-  return { configured: true, cleaned, deadLetterCount: deadRows[0]?.count ?? 0, ...result };
+  return { configured: true, cleaned: 0, deadLetterCount: 0, ...result };
 }
 
 const coalescedOutboxDrain = createCoalescedLiveQuizOutboxDrain(runPendingLiveQuizOutbox);
 
 export function dispatchPendingLiveQuizOutbox(limit = 10) {
   return coalescedOutboxDrain(limit);
+}
+
+/**
+ * Run the infrequent retention/dead-letter maintenance only from the protected
+ * operations endpoint, not from every student answer or heartbeat request.
+ */
+export async function maintainAndDispatchPendingLiveQuizOutbox(limit = 25) {
+  const result = await dispatchPendingLiveQuizOutbox(limit);
+  if (!result.configured) return result;
+  const retentionCutoff = new Date(Date.now() - 7 * 24 * 60 * 60 * 1_000);
+  const cleaned = await prisma.$executeRawUnsafe(
+    LIVE_QUIZ_OUTBOX_CLEANUP_SQL,
+    retentionCutoff,
+    500
+  );
+  const deadRows = await prisma.$queryRawUnsafe<Array<{ count: number }>>(LIVE_QUIZ_OUTBOX_DEAD_COUNT_SQL);
+  return { ...result, cleaned, deadLetterCount: deadRows[0]?.count ?? 0 };
 }
