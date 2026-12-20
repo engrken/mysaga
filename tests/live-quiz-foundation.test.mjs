@@ -430,3 +430,18 @@ test("Live Quiz supports all auto-graded objective formats while keeping answer 
     }
   }
 });
+
+
+test("image marking supports precise keyboard movement with clamped coordinates", async () => {
+  const { moveLastLiveQuizImageMarker } = await import("../src/lib/live-quiz/image-marking.ts");
+  assert.deepEqual(moveLastLiveQuizImageMarker([], "ArrowRight"), [{ x: 52, y: 50 }]);
+  assert.deepEqual(moveLastLiveQuizImageMarker([{ x: 52, y: 50 }], "ArrowDown"), [{ x: 52, y: 52 }]);
+  assert.deepEqual(moveLastLiveQuizImageMarker([{ x: 1, y: 99 }], "ArrowLeft"), [{ x: 0, y: 99 }]);
+  assert.deepEqual(moveLastLiveQuizImageMarker([{ x: 99, y: 99 }], "ArrowRight"), [{ x: 100, y: 99 }]);
+  assert.deepEqual(moveLastLiveQuizImageMarker([{ x: 20, y: 30 }, { x: 50, y: 60 }], "ArrowUp"), [
+    { x: 20, y: 30 }, { x: 50, y: 58 }
+  ]);
+  const original = [{ x: 20, y: 30 }];
+  assert.equal(moveLastLiveQuizImageMarker(original, "Enter"), original,
+    "Non-direction keys do not mutate marker coordinates.");
+});
