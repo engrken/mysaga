@@ -4,7 +4,7 @@ import { Fragment, useCallback, useEffect, useRef, useState, useSyncExternalStor
 import type { FormEvent, MouseEvent } from "react";
 import type { JsonValue, LiveQuizAnswerStatus, PendingLiveQuizAnswer } from "@/lib/live-quiz/contracts";
 import { LIVE_QUIZ_MAX_PARTICIPANTS } from "@/lib/live-quiz/contracts";
-import { addKeyboardLiveQuizImageMarker, moveLastLiveQuizImageMarker } from "@/lib/live-quiz/image-marking";
+import { addKeyboardLiveQuizImageMarker, LIVE_QUIZ_MAX_IMAGE_MARKERS, moveLastLiveQuizImageMarker } from "@/lib/live-quiz/image-marking";
 import {
   acknowledgeLiveQuizAnswer,
   clearPendingLiveQuizAnswers,
@@ -1426,27 +1426,13 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
         {question.questionType === "IMAGE_MARKING" && question.config.imageUrl &&
           <div className="d-grid gap-2">
             <span id="live-quiz-image-marking-help" className="form-label small mb-0">
-              Tap or click to place a marker. Keyboard: press Enter or Space to add one at the center, then use the arrow keys to move the last marker. Each arrow moves it by 2%. You can remove the last marker.
+              Tap or click to place a marker. Keyboard: focus this target and press Enter or Space to add one at the center, then use the arrow keys to move the last marker. Each arrow moves it by 2%. Up to 100 markers are allowed; remove the last marker to make room.
             </span>
             <button type="button" className="position-relative border rounded p-0 bg-body w-100 overflow-hidden"
               aria-label="Image marking target area"
               aria-describedby="live-quiz-image-marking-help"
-              disabled={!canAnswer || disabled}
+              disabled={!canAnswer || disabled || (Array.isArray(selectedAnswer) && selectedAnswer.length >= LIVE_QUIZ_MAX_IMAGE_MARKERS)}
               onKeyDown={event => {
-                if (event.key === "Enter" || event.key === " ") {
-                  event.preventDefault();
-                  setSelectedAnswer(current => {
-                    const points = Array.isArray(current)
-                      ? current.flatMap(point => {
-                          if (!point || typeof point !== "object" || Array.isArray(point) ||
-                              typeof point.x !== "number" || typeof point.y !== "number") return [];
-                          return [{ x: point.x, y: point.y }];
-                        })
-                      : [];
-                    return addKeyboardLiveQuizImageMarker(points);
-                  });
-                  return;
-                }
                 if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) return;
                 event.preventDefault();
                 setSelectedAnswer(current => {
@@ -1461,8 +1447,19 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
                 });
               }}
               onClick={event => {
-                const point = imageMarkFromClick(event);
-                setSelectedAnswer(current => [...(Array.isArray(current) ? current : []), point]);
+                setSelectedAnswer(current => {
+                  const points = Array.isArray(current)
+                    ? current.flatMap(point => {
+                        if (!point || typeof point !== "object" || Array.isArray(point) ||
+                            typeof point.x !== "number" || typeof point.y !== "number") return [];
+                        return [{ x: point.x, y: point.y }];
+                      })
+                    : [];
+                  if (points.length >= LIVE_QUIZ_MAX_IMAGE_MARKERS) return points;
+                  return event.detail === 0
+                    ? addKeyboardLiveQuizImageMarker(points)
+                    : [...points, imageMarkFromClick(event)];
+                });
               }}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={question.config.imageUrl} alt="Question diagram to mark" className="d-block w-100" />
