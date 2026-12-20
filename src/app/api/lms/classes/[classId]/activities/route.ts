@@ -465,15 +465,47 @@ export async function POST(request: Request, context: { params: Promise<{ classI
       const activity = input.activityId
         ? await tx.lmsActivity.findFirst({
             where: { id: input.activityId, module: { classId } },
-            include: { quiz: { include: { attempts: { select: { id: true }, take: 1 } } } }
+            include: { quiz: { include: {
+              attempts: { select: { id: true }, take: 1 },
+              questions: { select: { id: true, questionType: true, points: true } }
+            } } }
           })
         : null;
       if (input.activityId && !activity) return { success: false as const, failure: "LMS activity not found.", status: 404 };
       if (activity && activity.type !== input.type) {
         return { failure: "The learning-item type cannot be changed after the item is created.", status: 409 as const };
       }
-      if (activity?.quiz?.attempts.length) {
-        return { failure: "This quiz already has student attempts. Its questions are locked to protect existing responses and grades; create a new quiz for revised questions.", status: 409 as const };
+      const hasPriorAttempts = Boolean(activity?.quiz?.attempts.length);
+      if (hasPriorAttempts && activity?.quiz) {
+        await tx.$queryRaw<Array<{ id: string }>>`
+          SELECT id FROM "LmsQuiz" WHERE id = ${activity.quiz.id} FOR UPDATE`;
+        const existingQuestions = activity.quiz.questions;
+        const existingById = new Map(existingQuestions.map(question => [question.id, question]));
+        const questionStructureChanged =
+          preparedQuestions.length !== existingQuestions.length ||
+          preparedQuestions.some(question => {
+            const existing = existingById.get(question.id);
+            return !existing ||
+              existing.questionType !== question.questionType ||
+              Math.abs(existing.points - question.points) > 1e-8;
+          });
+        if (questionStructureChanged) {
+          return { failure: "This quiz has student attempts. You can revise question wording, choices, answer keys, and explanations, but keep the same question count, types, and point values. Create a separate quiz for structural changes.", status: 409 as const };
+        }
+        const previousMaxScore = existingQuestions.reduce((sum, question) => sum + question.points, 0);
+        if (Math.abs(previousMaxScore - maxScore) > 1e-8) {
+          return { failure: "The quiz total score cannot change after student attempts exist.", status: 409 as const };
+        }
+        const nextCategoryId = input.practice ? null : input.categoryId ?? null;
+        const nextItemWeight = input.practice ? null : input.itemWeight ?? null;
+        if (activity.practice !== practice ||
+            activity.categoryId !== nextCategoryId ||
+            Number(activity.itemWeight ?? 0) !== Number(nextItemWeight ?? 0)) {
+          return { failure: "Practice status, Record Scores category, and item weight cannot change after student attempts exist.", status: 409 as const };
+        }
+        if (activity.isPublished && !input.publish) {
+          return { failure: "Save this revision without changing publication status. Use the separate Unpublish action when you intentionally need to pause student access.", status: 409 as const };
+        }
       }
 
       let courseModule = input.moduleId
@@ -559,18 +591,33 @@ export async function POST(request: Request, context: { params: Promise<{ classI
           ? await tx.lmsQuiz.update({ where: { id: existingQuiz.id }, data: quizData, select: { id: true } })
           : await tx.lmsQuiz.create({ data: { activityId: savedActivity.id, ...quizData }, select: { id: true } });
         quizId = savedQuiz.id;
-        await tx.lmsQuizQuestion.deleteMany({ where: { quizId: savedQuiz.id } });
-        await tx.lmsQuizQuestion.createMany({
-          data: preparedQuestions.map(question => ({
-            id: question.id,
-            quizId: savedQuiz.id,
-            questionType: question.questionType as never,
-            prompt: question.prompt,
-            points: question.points,
-            orderIndex: question.orderIndex,
-            configJson: question.configJson as never
-          }))
-        });
+        if (hasPriorAttempts) {
+          for (const question of preparedQuestions) {
+            await tx.lmsQuizQuestion.update({
+              where: { id: question.id },
+              data: {
+                questionType: question.questionType as never,
+                prompt: question.prompt,
+                points: question.points,
+                orderIndex: question.orderIndex,
+                configJson: question.configJson as never
+              }
+            });
+          }
+        } else {
+          await tx.lmsQuizQuestion.deleteMany({ where: { quizId: savedQuiz.id } });
+          await tx.lmsQuizQuestion.createMany({
+            data: preparedQuestions.map(question => ({
+              id: question.id,
+              quizId: savedQuiz.id,
+              questionType: question.questionType as never,
+              prompt: question.prompt,
+              points: question.points,
+              orderIndex: question.orderIndex,
+              configJson: question.configJson as never
+            }))
+          });
+        }
       }
 
       if (input.type === "LESSON" && input.lesson) {
@@ -652,7 +699,9 @@ export async function POST(request: Request, context: { params: Promise<{ classI
           actorId: teacher.id,
           entity: "lms-activity",
           entityId: savedActivity.id,
-          action: input.publish ? "published LMS lesson or quiz" : "saved LMS lesson or quiz draft"
+          action: hasPriorAttempts
+            ? "revised LMS quiz content for future attempts; existing attempt snapshots and scores preserved"
+            : input.publish ? "published LMS lesson or quiz" : "saved LMS lesson or quiz draft"
         }
       });
       return { activityId: savedActivity.id, quizId, isPublished: input.publish, moduleId: courseModule.id };
