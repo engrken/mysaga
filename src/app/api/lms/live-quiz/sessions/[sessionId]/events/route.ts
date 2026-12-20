@@ -52,6 +52,14 @@ function projectStudentQuestion(value: unknown): Record<string, unknown> | null 
   const config = rawConfig && typeof rawConfig === "object" && !Array.isArray(rawConfig)
     ? rawConfig as Record<string, unknown>
     : {};
+  const projectLabeledItems = (value: unknown) => Array.isArray(value)
+    ? value.flatMap(item => {
+        if (!item || typeof item !== "object" || Array.isArray(item)) return [];
+        const row = item as Record<string, unknown>;
+        if (typeof row.id !== "string" || typeof row.label !== "string") return [];
+        return [{ id: row.id.slice(0, 128), label: row.label.slice(0, 800) }];
+      }).slice(0, 100)
+    : undefined;
   const options = Array.isArray(config.options)
     ? config.options.flatMap(option => {
         if (!option || typeof option !== "object" || Array.isArray(option)) return [];
@@ -65,6 +73,16 @@ function projectStudentQuestion(value: unknown): Record<string, unknown> | null 
             : {})
         }];
       }).slice(0, 100)
+    : undefined;
+  const items = projectLabeledItems(config.items);
+  const leftItems = projectLabeledItems(config.leftItems);
+  const rightItems = projectLabeledItems(config.rightItems);
+  const imageUrl = typeof config.imageUrl === "string" && config.imageUrl.length <= 2_048 &&
+    /^https?:\/\//i.test(config.imageUrl) ? config.imageUrl : undefined;
+  const numericRange = [config.min, config.max, config.step].every(value =>
+    typeof value === "number" && Number.isFinite(value)
+  ) && Number(config.max) > Number(config.min) && Number(config.step) > 0
+    ? { min: Number(config.min), max: Number(config.max), step: Number(config.step) }
     : undefined;
 
   let media: Record<string, unknown> | undefined;
@@ -87,6 +105,12 @@ function projectStudentQuestion(value: unknown): Record<string, unknown> | null 
     points: question.points,
     config: {
       ...(options ? { options } : {}),
+      ...(items ? { items } : {}),
+      ...(leftItems ? { leftItems } : {}),
+      ...(rightItems ? { rightItems } : {}),
+      ...(imageUrl ? { imageUrl } : {}),
+      ...(numericRange ? numericRange : {}),
+      ...(typeof config.caseSensitive === "boolean" ? { caseSensitive: config.caseSensitive } : {}),
       ...(media ? { media } : {})
     }
   };
