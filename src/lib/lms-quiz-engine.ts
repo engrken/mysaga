@@ -675,7 +675,6 @@ const lmsQuizRuntimeSettingsSchema = z.object({
   shuffleChoices: z.boolean(),
   questionPoolSize: z.number().int().min(1).max(500).nullable(),
   feedbackMode: z.enum(["DEFAULT", "INSTANT", "RETRY"]),
-  releaseAnswers: z.boolean().default(false),
   passThresholdPercent: z.number().min(0).max(100),
   partialCredit: z.boolean(),
   maxAttempts: z.number().int().min(1).max(20),
