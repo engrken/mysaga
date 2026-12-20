@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { createUpstashLiveQuizTransport } from "../src/lib/live-quiz/upstash-redis-transport.ts";
+import { isLiveQuizRuntimeEnabled } from "../src/lib/live-quiz/feature-flags.ts";
 import { createLiveQuizEventStreamResponse } from "../src/lib/live-quiz/event-stream.ts";
 
 const env = { url: "https://test-live-quiz.upstash.io", token: "test-server-token" };
@@ -159,3 +160,32 @@ test("Live Quiz event writers enqueue same-transaction sequence hints", () => {
   assert.match(heartbeat, /wakeupSequence: wasDisconnected \? eventSequence : null/);
 });
 
+
+
+test("production activation requires a valid secure Upstash REST transport", () => {
+  const previous = {
+    nodeEnv: process.env.NODE_ENV,
+    url: process.env.UPSTASH_REDIS_REST_URL,
+    token: process.env.UPSTASH_REDIS_REST_TOKEN
+  };
+  try {
+    process.env.NODE_ENV = "production";
+    delete process.env.UPSTASH_REDIS_REST_URL;
+    delete process.env.UPSTASH_REDIS_REST_TOKEN;
+    assert.equal(isLiveQuizRuntimeEnabled("true"), false);
+
+    process.env.UPSTASH_REDIS_REST_URL = "https://redis.example.com";
+    process.env.UPSTASH_REDIS_REST_TOKEN = "ci-only-provider-token";
+    assert.equal(isLiveQuizRuntimeEnabled("true"), true);
+
+    process.env.UPSTASH_REDIS_REST_URL = "http://redis.example.com";
+    assert.equal(isLiveQuizRuntimeEnabled("true"), false);
+  } finally {
+    if (previous.nodeEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = previous.nodeEnv;
+    if (previous.url === undefined) delete process.env.UPSTASH_REDIS_REST_URL;
+    else process.env.UPSTASH_REDIS_REST_URL = previous.url;
+    if (previous.token === undefined) delete process.env.UPSTASH_REDIS_REST_TOKEN;
+    else process.env.UPSTASH_REDIS_REST_TOKEN = previous.token;
+  }
+});
