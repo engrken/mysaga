@@ -4,7 +4,6 @@ import { prisma } from "@/lib/prisma";
 import { findPublishedStudentQuiz } from "@/lib/lms-quiz-access";
 import {
   LmsQuizEngineError,
-  resolveLmsQuizRuntimeSettings,
   validateQuizQuestion,
   type LmsQuestionRecord
 } from "@/lib/lms-quiz-engine";
@@ -78,7 +77,6 @@ export async function GET(
     });
     if (!attempt) return error("Quiz result not found.", 404);
 
-    const settings = resolveLmsQuizRuntimeSettings(attempt.settingsSnapshot, access.quiz);
     const scoreVisible = access.subject.isPublished || access.activity.practice;
     const summary = {
       attemptId: attempt.id,
@@ -102,7 +100,7 @@ export async function GET(
     if (attempt.status !== "SUBMITTED") {
       return error("This quiz attempt has not reached a reviewable result.", 409);
     }
-    if (!settings.releaseAnswers) {
+    if (!access.quiz.releaseAnswers) {
       return json({
         ...summary,
         reviewAvailable: false,
