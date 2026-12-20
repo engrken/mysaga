@@ -63,7 +63,6 @@ export async function GET(
         status: true,
         questionOrder: true,
         questionSnapshot: true,
-        settingsSnapshot: true,
         responses: {
           select: {
             questionId: true,
@@ -129,6 +128,18 @@ export async function GET(
         isCorrect: response?.isCorrect ?? null,
         pointsEarned: response?.pointsEarned ?? null,
         instructorFeedback: response?.instructorFeedback ?? null,
+        media: (() => {
+          const media = (question.configJson as Record<string, unknown> | null)?.media;
+          if (!media || typeof media !== "object" || Array.isArray(media)) return null;
+          const value = media as Record<string, unknown>;
+          return typeof value.kind === "string" && typeof value.url === "string"
+            ? { kind: value.kind, url: value.url, alt: typeof value.alt === "string" ? value.alt : null }
+            : null;
+        })(),
+        imageUrl: question.questionType === "IMAGE_MARKING" &&
+          typeof (question.configJson as Record<string, unknown> | null)?.imageUrl === "string"
+          ? (question.configJson as Record<string, unknown>).imageUrl as string
+          : null,
         explanation: typeof (question.configJson as Record<string, unknown> | null)?.explanation === "string"
           ? (question.configJson as Record<string, unknown>).explanation as string
           : null
