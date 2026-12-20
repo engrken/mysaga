@@ -207,11 +207,15 @@ async function runStudentBrowserSmoke({ student, teacher, subjectId, sessionId, 
 
         const imageTarget = page.getByRole("button", { name: "Image marking target area" });
         await imageTarget.waitFor({ state: "visible", timeout: 20_000 });
+        assert.equal(await imageTarget.isEnabled(), true,
+          "The Image Marking target must be enabled before keyboard interaction.");
         await imageTarget.focus();
-        await page.keyboard.press("Enter");
+        assert.equal(await imageTarget.evaluate(element => document.activeElement === element), true,
+          "The Image Marking target must receive keyboard focus.");
+        await imageTarget.press("Enter");
         await page.getByText("1 marker(s) placed.", { exact: true })
           .waitFor({ state: "visible", timeout: 5_000 });
-        await page.keyboard.press("Space");
+        await imageTarget.press("Space");
         await page.getByText("2 marker(s) placed.", { exact: true })
           .waitFor({ state: "visible", timeout: 5_000 });
         await page.keyboard.press("ArrowRight");
