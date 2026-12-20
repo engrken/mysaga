@@ -1,3 +1,36 @@
+## 2026-12-20 — Live Quiz browser-resume recovery (DRAFT PR #336)
+
+**Exact validated code/test head:** `148d12ea1d67477258dd865e87a556c02f90146e`  
+**Base:** `main` at `1e50b7aa1861353db73d9e3d546e3ef64a6c603d`  
+**PR:** [#336](https://github.com/engrken/mysaga/pull/336) — open, draft, unmerged, not deployed.
+
+### Finding and implementation
+- Browser timers can be throttled while a tab is suspended, so the existing online event and interval fallback do not by themselves guarantee immediate state reconciliation when the teacher or student returns to the quiz.
+- Added a reusable browser-resume listener for `visibilitychange` and `pageshow`. It runs recovery only when the document is visible and unregisters both listeners when the client effect is cleaned up.
+- Host controls immediately request durable event replay when the tab resumes. The student panel immediately replays events and retries queued IndexedDB answers; a separate resume handler refreshes student presence with the authenticated heartbeat endpoint.
+- Added an in-flight heartbeat guard so visibility and back-forward-cache restoration cannot start overlapping heartbeat requests.
+- No provider message carries extra data; PostgreSQL remains authoritative and the existing JSON replay endpoint remains the recovery source.
+
+### Regression coverage
+- Added a Node `EventTarget` unit test for hidden-tab suppression, visible-tab recovery, back-forward-cache `pageshow` recovery and listener cleanup.
+- Added integration assertions that host replay, student replay/answer-outbox sync and student heartbeat all subscribe to the same resume helper, and that heartbeats are coalesced while one request is outstanding.
+- These tests verify client lifecycle hooks, not actual iOS/Android browser suspension, device accessibility, or live network behavior. Those real-device checks remain release gates.
+
+### Exact-head validation — all six workflows passed
+| Workflow | Run ID | Result |
+|---|---:|---|
+| Live Quiz authenticated HTTP end-to-end | `50592830693` | PASS |
+| Live Quiz PostgreSQL integration | `50592829879` | PASS |
+| Database schema and migration validation | `50592829878` | PASS |
+| SAGA application regression — full tests, TypeScript, ESLint and Next.js production compile | `50592829899` | PASS |
+| Dependency security | `50592829880` | PASS |
+| Secret scan | `50592829894` | PASS |
+
+- The application workflow completed the full regression tests, TypeScript check, ESLint and Next.js production compile successfully. The authenticated HTTP workflow and disposable PostgreSQL tests passed on the same head.
+- No Neon query, migration, branch, snapshot, seed or shared database change; no Upstash account or credential; no Vercel environment mutation or deployment; no feature activation or merge.
+- `SAGA_LIVE_QUIZ_ENABLED=false` and `NEXT_PUBLIC_SAGA_LIVE_QUIZ_UI_ENABLED=false` remain unchanged. PR #336 stays draft and Live Quiz is not ready for actual classes.
+
+---
 ## 2026-12-20 — Provider-driven Live Quiz SSE reads (DRAFT PR #336)
 
 **Exact validated code/test head:** `d7ae699d6b5fd0239649d610e6a2e4ef6a4b7b24`  
