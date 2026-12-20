@@ -34,9 +34,10 @@ test("image marking uses one native keyboard activation and caps client markers 
   assert.deepEqual(moved, [{ x: 52, y: 50 }]);
 
   const client = source("src/components/lms/LiveQuizClient.tsx");
-  const imageStart = client.lastIndexOf('question.questionType === "IMAGE_MARKING"');
-  const imageEnd = client.indexOf('question.questionType === "RANGE_SLIDER"', imageStart);
-  assert.ok(imageStart >= 0 && imageEnd > imageStart);
+  const imageTarget = client.indexOf('aria-label="Image marking target area"');
+  const imageStart = client.lastIndexOf('question.questionType === "IMAGE_MARKING"', imageTarget);
+  const imageEnd = client.indexOf('question.questionType === "RANGE_SLIDER"', imageTarget);
+  assert.ok(imageTarget >= 0 && imageStart >= 0 && imageEnd > imageStart);
   const imageControl = client.slice(imageStart, imageEnd);
   assert.match(imageControl, /disabled=\{!canAnswer \|\| disabled \|\| \(Array\.isArray\(selectedAnswer\) && selectedAnswer\.length >= LIVE_QUIZ_MAX_IMAGE_MARKERS\)\}/);
   assert.match(imageControl, /event\.detail === 0[\s\S]*?addKeyboardLiveQuizImageMarker\(points\)/);
