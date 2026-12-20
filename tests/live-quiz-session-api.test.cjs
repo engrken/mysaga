@@ -259,7 +259,8 @@ test("existing students can recover an ended session for feedback without admitt
   assert.ok(ui.includes("window.sessionStorage.setItem(STUDENT_LIVE_QUIZ_PIN_STORAGE_KEY, joinCode)"));
   assert.ok(ui.includes("window.sessionStorage.getItem(STUDENT_LIVE_QUIZ_PIN_STORAGE_KEY)"));
   assert.ok(ui.includes("window.sessionStorage.removeItem(STUDENT_LIVE_QUIZ_PIN_STORAGE_KEY)"));
-  assert.ok(ui.includes("sessionIsActive && <button"));
+  assert.ok(ui.includes("if (activeSessionId && sessionIsActive && navigator.onLine)"));
+  assert.ok(ui.includes('sessionIsActive ? "Leave session" : "Close session"'));
 });
 
 test("post-session feedback is role-scoped, bounded, persisted once per user, and grade-isolated", () => {
