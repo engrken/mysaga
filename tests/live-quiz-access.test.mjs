@@ -187,4 +187,7 @@ test("authenticated Live Quiz handlers call the shared teacher and student acces
   assert.match(heartbeat, /participantStatus: participant\.status/);
   assert.match(leave, /requireEnrollment: false/);
   assert.match(leave, /participantAccess: "existing"/);
+  assert.match(leave, /PRESENCE_WINDOW_MS = 90_000/);
+  assert.match(leave, /new Date\(now\.getTime\(\) - PRESENCE_WINDOW_MS\)/);
+  assert.doesNotMatch(leave, /45_000/);
 });
