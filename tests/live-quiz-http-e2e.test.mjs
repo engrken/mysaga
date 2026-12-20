@@ -78,6 +78,7 @@ async function seed(pool) {
     studentTwo: { id: id("student"), role: "STUDENT" },
     unassigned: { id: id("student"), role: "STUDENT" },
     otherSchoolStudent: { id: id("student"), role: "STUDENT" },
+    loadStudents: Array.from({ length: 50 }, () => ({ id: id("student"), role: "STUDENT" })),
     subjectId: id("subject"),
     moduleId: id("module"),
     activityId: id("activity"),
@@ -93,6 +94,7 @@ async function seed(pool) {
   fixture.studentTwo.schoolId = fixture.schoolA.id;
   fixture.unassigned.schoolId = fixture.schoolA.id;
   fixture.otherSchoolStudent.schoolId = fixture.schoolB.id;
+  for (const student of fixture.loadStudents) student.schoolId = fixture.schoolA.id;
 
   await pool.query(
     'INSERT INTO "School" ("id","slug","name","shortName","isActive","subscriptionStatus","createdAt","updatedAt") VALUES ($1,$2,$3,$4,true,\'ACTIVE\',$5,$6),($7,$8,$9,$10,true,\'ACTIVE\',$5,$6)',
@@ -110,7 +112,13 @@ async function seed(pool) {
     { ...fixture.studentOne, email: "student-one@" + fixture.schoolA.slug + ".test", fullName: "Student One", studentNumber: "E2E-001" },
     { ...fixture.studentTwo, email: "student-two@" + fixture.schoolA.slug + ".test", fullName: "Student Two", studentNumber: "E2E-002" },
     { ...fixture.unassigned, email: "unassigned@" + fixture.schoolA.slug + ".test", fullName: "Unassigned Student", studentNumber: "E2E-003" },
-    { ...fixture.otherSchoolStudent, email: "outsider@" + fixture.schoolB.slug + ".test", fullName: "Other School Student", studentNumber: "E2E-004" }
+    { ...fixture.otherSchoolStudent, email: "outsider@" + fixture.schoolB.slug + ".test", fullName: "Other School Student", studentNumber: "E2E-004" },
+    ...fixture.loadStudents.map((student, index) => ({
+      ...student,
+      email: "load-" + (index + 1) + "@" + fixture.schoolA.slug + ".test",
+      fullName: "Load Test Student " + (index + 1),
+      studentNumber: "E2E-LQ-" + String(index + 1).padStart(3, "0")
+    }))
   ];
   fixture.users = users;
 
@@ -138,6 +146,20 @@ async function seed(pool) {
       id("enrollment"), fixture.subjectId, fixture.studentOne.id, "Student One", "E2E-001", now,
       id("enrollment"), fixture.studentTwo.id, "Student Two", "E2E-002"
     ]
+  );
+  const loadEnrollmentValues = fixture.loadStudents.flatMap((student, index) => [
+    id("enrollment"), fixture.subjectId, student.id,
+    "Load Test Student " + (index + 1),
+    "E2E-LQ-" + String(index + 1).padStart(3, "0"),
+    now
+  ]);
+  const loadEnrollmentRows = fixture.loadStudents.map((_, index) => {
+    const offset = index * 6;
+    return "(" + Array.from({ length: 6 }, (_, column) => "$" + (offset + column + 1)).join(",") + ")";
+  });
+  await pool.query(
+    'INSERT INTO "Enrollment" ("id","subjectId","studentUserId","studentName","studentNumber","createdAt") VALUES ' + loadEnrollmentRows.join(","),
+    loadEnrollmentValues
   );
   await pool.query(
     'INSERT INTO "LmsModule" ("id","classId","title","orderIndex","isPublished","createdAt","updatedAt") VALUES ($1,$2,$3,0,true,$4,$5)',
@@ -719,6 +741,42 @@ test("Live Quiz authenticated HTTP lifecycle enforces tenancy, idempotency, priv
       ["LmsLiveQuizOutbox", deadLetterId]
     );
     assert.equal(recoveryAudit.rows[0].count, 0, "Rejected recovery must not create an audit event.");
+
+    const loadSessionResponse = await request(
+      "/api/lms/quizzes/" + fixture.quizId + "/live-sessions",
+      teacher,
+      { mode: "STANDARD", questionSeconds: 30, gracePeriodSeconds: 5, speedBonusEnabled: false, maxSpeedBonusPoints: 0 },
+      "POST"
+    );
+    assert.equal(loadSessionResponse.status, 201, JSON.stringify(loadSessionResponse.body));
+    const loadSessionId = loadSessionResponse.body.session.id;
+    const loadSessionStart = await request(
+      "/api/lms/live-quiz/sessions/" + loadSessionId + "/control",
+      teacher,
+      { action: "start" },
+      "POST"
+    );
+    assert.equal(loadSessionStart.status, 200, JSON.stringify(loadSessionStart.body));
+
+    const loadStartedAt = Date.now();
+    const loadJoinResults = await Promise.all(fixture.loadStudents.map(student =>
+      request("/api/lms/live-quiz/join", student, { joinCode: loadSessionResponse.body.joinCode }, "POST")
+    ));
+    const loadJoinDurationMs = Date.now() - loadStartedAt;
+    assert.ok(loadJoinResults.every(result => result.status === 200),
+      "All 50 concurrent authenticated join requests must succeed: " +
+      loadJoinResults.map((result, index) => result.status === 200 ? null : index + ":" + JSON.stringify(result.body)).filter(Boolean).join("; "));
+    assert.equal(new Set(loadJoinResults.map(result => result.body.participant.id)).size, 50,
+      "Concurrent students must receive 50 distinct participant records.");
+    const loadLeaderboard = await request(
+      "/api/lms/live-quiz/sessions/" + loadSessionId + "/leaderboard?offset=0",
+      teacher
+    );
+    assert.equal(loadLeaderboard.status, 200, JSON.stringify(loadLeaderboard.body));
+    assert.equal(loadLeaderboard.body.total, 50, "Host leaderboard must expose all 50 concurrent joiners.");
+    assert.equal(loadLeaderboard.body.leaderboard.length, 50);
+    assert.ok(loadJoinDurationMs < 30_000,
+      "The 50-request CI join burst should finish within 30 seconds; this is a regression bound, not a production capacity guarantee.");
 
     const unauthorizedCron = await request("/api/cron/live-quiz-outbox", null, undefined, "GET");
     assert.equal(unauthorizedCron.status, 401, "The outbox drain endpoint must require its private bearer secret.");
