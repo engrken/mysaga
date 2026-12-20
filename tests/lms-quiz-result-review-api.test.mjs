@@ -16,12 +16,14 @@ test("student result review checks student, enrollment, submitted state, and tea
   assert.match(route, /if \(!access\.quiz\.releaseAnswers\)/);
   assert.ok(route.indexOf("if (!access.quiz.releaseAnswers)") < route.indexOf("formatLmsQuizCorrectAnswer"));
   assert.match(route, /questionSnapshot/);
+  assert.match(route, /attempt\.status === "SUBMITTED" && \(access\.subject\.isPublished \|\| access\.activity\.practice\)/);
 });
 
 test("initial student quiz payload never contains explanations or answer keys", () => {
   const attempt = read("../src/app/api/lms/quizzes/[id]/attempt/route.ts");
   assert.match(attempt, /buildStudentQuestionPayload\(question, choices\[question\.id\], false\)/);
   assert.match(attempt, /instantFeedback: reveal \?/);
+  assert.doesNotMatch(attempt, /releaseAnswers: settings/);
   assert.match(attempt, /explanation: config\.explanation/);
   const payloadStart = attempt.indexOf("function studentAttemptPayload");
   const payloadEnd = attempt.indexOf("export async function GET", payloadStart);
@@ -57,6 +59,14 @@ test("students can reopen a submitted result from the activity list after its de
   assert.match(studentUi, /\/results\//);
   assert.match(access, /allowPastDue\?: boolean/);
   assert.match(access, /!options\.allowPastDue/);
+  const teacherUi = read("../src/components/ClassActivities.tsx");
+  const releaseApi = read("../src/app/api/lms/quizzes/[id]/answer-release/route.ts");
+  assert.match(teacherUi, /Release answer keys/);
+  assert.match(teacherUi, /setLmsQuizAnswerRelease\(activity/);
+  assert.match(releaseApi, /requireRole\("TEACHER"\)/);
+  assert.match(releaseApi, /teacherId: teacher\.id/);
+  assert.match(releaseApi, /schoolId: teacher\.schoolId/);
+  assert.match(releaseApi, /releaseAnswers: parsed\.data\.releaseAnswers/);
   assert.match(resultUi, /Correct answer/);
   assert.match(resultUi, /Your answer/);
   assert.match(resultUi, /Teacher feedback/);
