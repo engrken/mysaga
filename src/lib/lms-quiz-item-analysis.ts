@@ -246,7 +246,7 @@ export function buildLmsQuizItemAnalysis(
           if (response.isCorrect) item.correct += 1;
         }
         if (attempt.status === "SUBMITTED" && typeof attempt.scoreRaw === "number" && Number.isFinite(attempt.scoreRaw)) {
-          item.discriminationPairs.push({ item: response.pointsEarned, rest: attempt.scoreRaw - response.pointsEarned });
+          addDiscriminationPair(item, attempt, response.pointsEarned);
         }
       }
 
