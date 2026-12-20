@@ -17,7 +17,7 @@ const PROFILE_COOKIE = "saga_google_profile";
 const IDENTITY_LINK_NONCE_COOKIE = "saga_google_identity_link_nonce";
 const IDENTITY_LINK_VERIFIER_COOKIE = "saga_google_identity_link_verifier";
 
-export const CURRENT_TERMS_VERSION = "2026-12-17.1";
+export const CURRENT_TERMS_VERSION = "2026-12-20.1";
 type GoogleClassInvitationState = {
   inviteHash: string;
   studentNumber: string;
