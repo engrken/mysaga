@@ -1,3 +1,41 @@
+## 2026-12-20 — Live Quiz classroom-readiness and privacy checkpoint (DRAFT PR #336)
+
+**Validated implementation head:** `d7590f38bf16d892e017eaa4fc1c45f923f3ecff`  
+**Base:** current `main` `1e50b7aa1861353db73d9e3d546e3ef64a6c603d`  
+**PR:** [#336](https://github.com/engrken/mysaga/pull/336) — open, draft, unmerged, not deployed.
+
+### Latest implementation and operational hardening
+- Changed the host (30-second) and student (15-second) JSON replay timers to true SSE fallbacks: start them only when EventSource is unavailable or reports an error, and clear them when the stream reconnects. This avoids redundant client replay polling during healthy SSE delivery.
+- Added keyboard image-marker placement at the image center and clamped arrow-key movement; expanded tests for the marker controls.
+- Added the school-scoped Live Quiz operations page for Tenant Managers and same-school school administrators, including queue health states, due-work detection (scheduled backoff is not falsely shown as overdue), recent dead-letter visibility, and a guarded, rate-limited, row-locked and audited requeue action.
+- Added a named 15-minute Vercel Schedule for bounded outbox retry/retention maintenance. It is present only in the draft's `vercel.json`; it does not run in Production until an approved deployment registers it. Cleanup is limited to published outbox rows older than seven days, at most 500 per run.
+- Updated the general Privacy Notice to v2.21 (effective 20 December 2026) and the first-visit summary. The notice now describes Live Quiz answer/presence/game-score data, named host vs. anonymized peer leaderboard visibility, the separation from academic grades, optional Upstash wake-up metadata, and the absence of age-based deletion for session/participant/answer/event history.
+- Updated the classroom runbook and technical README to describe conditional replay, school-operations controls, the schedule's deployment boundary, and the school retention/disposal decision required before a pilot.
+
+### Exact-head CI evidence
+
+All seven required workflows passed on the validated implementation head above:
+
+| Workflow | Run ID | Result |
+|---|---:|---|
+| Learning Workspace regression (Prisma validation, tests, type-check, lint and Next build) | `50585048666` | PASS |
+| Live Quiz PostgreSQL integration/concurrency | `50585048673` | PASS |
+| Live Quiz authenticated HTTP end-to-end | `50585048734` | PASS |
+| SAGA class messenger validation | `50585048683` | PASS |
+| Google Chat integration validation | `50585048650` | PASS |
+| Dependency security | `50585048647` | PASS |
+| Secret scan | `50585048654` | PASS |
+
+These are automated CI results against disposable test infrastructure. They do not establish live Upstash delivery, real Production capacity, or signed-in browser acceptance.
+
+### Production safeguards and remaining gates
+- Production remains on the existing deployed release. No merge, Vercel deployment, Production environment-variable change, Upstash account/credential setup, Neon branch creation, Production database migration or schedule execution was performed.
+- `SAGA_LIVE_QUIZ_ENABLED=false` and `NEXT_PUBLIC_SAGA_LIVE_QUIZ_UI_ENABLED=false` remain required until all release gates pass.
+- Before a real class: review the additive migration/checksum and verify a recoverable Neon restore point; provision a server-only Upstash credential and pass real multi-instance publish/subscribe plus outage/recovery tests; measure the current Vercel `iad1` ↔ Neon Singapore latency path; complete signed-in teacher/student desktop, tablet, mobile, keyboard and screen-reader tests; perform a real-provider 50–90 participant load/cost test; have the school document its retention/disposal period and privacy review; assign the classroom-window operator; then obtain owner approval for the controlled pilot.
+- The feature is **not yet ready for actual classes**. Keep the draft open and all Production gates disabled.
+
+---
+
 ## 2026-12-20 — Live Quiz foundation restacked onto current main (DEVELOPMENT ONLY)
 
 **Source repository:** `engrken/mysaga`  
