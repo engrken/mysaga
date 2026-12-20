@@ -350,7 +350,17 @@ test("outbox scheduler delegates bearer-secret authorization to the Node server 
   assert.match(auth, /Buffer\.byteLength/);
   assert.match(auth, /timingSafeEqual\(Buffer\.from\(supplied\), Buffer\.from\(expected\)\)/);
   assert.doesNotMatch(route, /NEXT_PUBLIC_/);
-  assert.doesNotMatch(config, /live-quiz-outbox/);
+  const vercelConfig = JSON.parse(config);
+  assert.equal(
+    (vercelConfig.crons ?? []).some(item => item.path === "/api/cron/live-quiz-outbox"),
+    false,
+    "The Live Quiz maintenance endpoint must not be duplicated in legacy cron configuration."
+  );
+  assert.deepEqual(vercelConfig.schedules?.["live-quiz-outbox-maintenance"], {
+    path: "/api/cron/live-quiz-outbox",
+    schedule: "*/15 * * * *",
+    requestMethod: "GET"
+  });
 });
 
 test("outbox uses transactional enqueue, bounded retries, dead-letter protection, and published-only retention", () => {
