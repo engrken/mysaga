@@ -876,10 +876,14 @@ test("Live Quiz authenticated HTTP lifecycle enforces tenancy, idempotency, priv
           "POST"
         )
       ));
+      let heartbeatDeadline;
       const earlyHeartbeatResult = await Promise.race([
         heartbeatPromise.then(results => ({ completed: true, results })),
-        new Promise(resolve => setTimeout(() => resolve({ completed: false, results: null }), 10_000))
+        new Promise(resolve => {
+          heartbeatDeadline = setTimeout(() => resolve({ completed: false, results: null }), 10_000);
+        })
       ]);
+      if (heartbeatDeadline) clearTimeout(heartbeatDeadline);
       heartbeatCompletedBeforeUnlock = earlyHeartbeatResult.completed;
     } finally {
       await heartbeatLockClient.query("ROLLBACK").catch(() => undefined);
