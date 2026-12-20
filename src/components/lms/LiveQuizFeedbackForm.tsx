@@ -73,13 +73,14 @@ export default function LiveQuizFeedbackForm({ sessionId }: { sessionId: string 
       <fieldset className="border-0 p-0 m-0">
         <legend className="form-label small fw-semibold mb-2">Overall experience</legend>
         <div className="d-flex flex-wrap gap-2" role="radiogroup" aria-label="Overall experience rating">
-          {[1, 2, 3, 4, 5].map(value => <label key={value} className="btn btn-sm btn-outline-secondary">
+          {[1, 2, 3, 4, 5].map(value => <label key={value} className={`btn btn-sm btn-outline-secondary ${rating === value ? "active" : ""}`}>
             <input
               className="visually-hidden"
               type="radio"
               name={`live-quiz-rating-${sessionId}`}
               value={value}
               checked={rating === value}
+              disabled={busy}
               onChange={() => setRating(value)}
             />
             <span aria-hidden="true">{value}</span>

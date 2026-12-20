@@ -31,6 +31,7 @@ The following server-side controls are required before the first real class is i
 - SAGA_LIVE_QUIZ_ENABLED and NEXT_PUBLIC_SAGA_LIVE_QUIZ_UI_ENABLED are independent switches. Keep both false until the additive Production migration and exact Production runtime settings have been checked.
 - Upstash is optional. Without it, clients use the PostgreSQL-backed short polling/SSE fallback; start with one class and monitor DB usage before raising the participant ceiling.
 - The pilot supports real accounts only; demo accounts remain blocked. Game points remain separate from academic attempts and grades.
+- After a session is completed or cancelled, the host and students who joined can submit a 1–5 rating, issue tags, and an optional comment (maximum 1,500 characters). Feedback is tenant-scoped, tied to the authenticated account/session, limited to one editable record per user/session, and never enters the academic gradebook.
 
 ### Production activation checklist
 
@@ -171,11 +172,11 @@ The current engine and player UI are not yet a complete Kahoot-like product. The
 - Authenticated HTTP/API end-to-end tests with real teacher/student authorization and enrollment fixtures; real browser/device testing; a larger concurrent connection and load/quota test; and accessibility/mobile checks. The disposable PostgreSQL suite exercises persistence races and the production SSE stream factory, but does not replace those higher-level tests.
 - Optional teacher-reviewed import to an existing assessment item, with correctness-only values and explicit confirmation. No automatic grade import.
 
-## PostgreSQL integration checks
+## Feedback collection\n\nThe host and joined student screens display the feedback form only after a session reaches COMPLETED or CANCELLED. The authenticated API resolves the user and school from the SAGA session, checks host ownership or student enrollment/participation, limits submissions to the invited pilot host, and upserts one record per session and user. The form collects a 1–5 rating, up to five predefined tags, and an optional short comment. It does not collect student numbers, email addresses, or academic scores.\n\n## PostgreSQL integration checks
 
 The dedicated GitHub Actions workflow `.github/workflows/live-quiz-postgres-integration.yml` starts a disposable PostgreSQL 16 service named `saga_live_quiz_ci`. It creates only the parent-table primary keys needed by the proposed Live Quiz migration, applies that migration to this throwaway database, and runs `npm run test:live-quiz-postgres`.
 
-The database suite checks the migration, PostgreSQL locking, and durable outbox claim/retry SQL, including concurrent worker claims, tenant-scoped session metadata, safe retry scheduling, and idempotent acknowledgement. The deterministic dispatcher suite separately checks delivery success, retry backoff, and lost claims.
+The database suite checks the migration, feedback uniqueness and rating constraints, PostgreSQL locking, and durable outbox claim/retry SQL, including concurrent worker claims, tenant-scoped session metadata, safe retry scheduling, and idempotent acknowledgement. The deterministic dispatcher suite separately checks delivery success, retry backoff, and lost claims.
 
 The database suite checks:
 - School-scoped session reads and participant/session ownership boundaries
