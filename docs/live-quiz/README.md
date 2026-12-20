@@ -167,3 +167,8 @@ This now includes a PostgreSQL-backed exercise of the production SSE stream fact
 ## Verification required before release
 
 Run the Live Quiz tests, full type-check, Prisma validation, ESLint, full application build, and existing regression suites on GitHub Actions. The database migration must be reviewed against a disposable CI database and must not be applied to Neon or Production during this development phase. Complete authenticated HTTP/API, real-browser/device, multi-tenant authorization, event-payload, idempotency, offline-retry, larger concurrent-connection, quota, and accessibility/mobile tests before enabling any runtime flag. Complete the shared-provider POC and its exit criteria before replacing the database-polled SSE bridge.
+
+
+## Refreshed development branch — 20 December 2026
+
+The active development branch is `feature/live-quiz-engine-20261220` in [draft PR #337](https://github.com/engrken/mysaga/pull/337), based on current `main`. The earlier PR #224 was closed as superseded after it drifted 215 commits behind `main`. The refreshed branch preserves current main's Prisma schema and release scripts; it does not restore the old Production migration hook or retired Google Chat student-connection model. Keep the UI and runtime flags disabled. The new migration is only exercised in disposable PostgreSQL CI, not Neon.
