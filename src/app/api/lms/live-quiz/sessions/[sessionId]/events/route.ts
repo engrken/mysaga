@@ -229,7 +229,7 @@ export async function GET(
       })) return error("Live Quiz session not found.", 404);
     } else {
       const subject = session.quiz.activity.module.subject;
-      const [participant, enrollments] = await Promise.all([
+      const [participant, enrollment] = await Promise.all([
         prisma.lmsLiveQuizParticipant.findUnique({
           where: {
             sessionId_studentId: { sessionId: session.id, studentId: student!.id }
