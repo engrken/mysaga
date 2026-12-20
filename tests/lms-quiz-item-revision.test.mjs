@@ -1,0 +1,49 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+
+const read = path => fs.readFileSync(new URL(path, import.meta.url), "utf8");
+
+test("quiz revision keeps the same question identity, type, points, and gradebook allocation after attempts", () => {
+  const route = read("../src/app/api/lms/classes/[classId]/activities/route.ts");
+  assert.match(route, /questionStructureChanged/);
+  assert.match(route, /existing\.questionType !== question\.questionType/);
+  assert.match(route, /Math\.abs\(existing\.points - question\.points\)/);
+  assert.match(route, /previousMaxScore - maxScore/);
+  assert.match(route, /activity\.categoryId !== nextCategoryId/);
+  assert.match(route, /activity\.quiz\.gradingMethod !== input\.gradingMethod/);
+  assert.match(route, /itemWeight cannot change after student attempts exist/);
+});
+
+test("revisions update existing question rows instead of deleting response-linked rows", () => {
+  const route = read("../src/app/api/lms/classes/[classId]/activities/route.ts");
+  const updateBlock = route.slice(route.indexOf("if (hasPriorAttempts)"), route.indexOf("if (input.type === \"LESSON\" && input.lesson)"));
+  assert.match(updateBlock, /tx\.lmsQuizQuestion\.update/);
+  assert.doesNotMatch(updateBlock, /tx\.lmsQuizQuestion\.deleteMany/);
+  assert.match(route, /existing attempt snapshots and scores preserved/);
+});
+
+test("quiz attempt starts and teacher revisions use the same class-then-quiz lock order", () => {
+  const attempt = read("../src/app/api/lms/quizzes/[id]/attempt/route.ts");
+  const start = attempt.slice(attempt.indexOf('if (parsed.data.action === "start")'));
+  const subjectLock = start.indexOf('FROM "Subject" WHERE "id" = $1');
+  const quizLock = start.indexOf('FROM "LmsQuiz" WHERE "id" = $1');
+  assert.ok(subjectLock >= 0 && quizLock > subjectLock);
+
+  const revision = read("../src/app/api/lms/classes/[classId]/activities/route.ts");
+  const transaction = revision.slice(revision.indexOf("const result = await prisma.$transaction"));
+  const subjectLockInRevision = transaction.indexOf('SELECT "gradeStatus" FROM "Subject"');
+  const quizLockInRevision = transaction.indexOf('SELECT id FROM "LmsQuiz"');
+  assert.ok(subjectLockInRevision >= 0 && quizLockInRevision > subjectLockInRevision);
+});
+
+test("the quiz editor exposes only content revision while preserving attempt structure", () => {
+  const builder = read("../src/components/lms/QuizBuilderWorkspace.tsx");
+  const activities = read("../src/components/ClassActivities.tsx");
+  assert.match(builder, /lockQuestionStructure/);
+  assert.match(builder, /disabled=\{lockQuestionStructure\}/);
+  assert.match(builder, /Save changes/);
+  assert.match(builder, /Previous and in-progress attempts keep their original question/);
+  assert.match(activities, /<LmsQuizItemAnalysis/);
+  assert.match(activities, /onReviseItem=\{questionId => editLmsDraft/);
+});
