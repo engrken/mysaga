@@ -74,6 +74,7 @@ type LmsPersistedAttempt = {
   startedAt: string;
   submittedAt: string | null;
   scoreRaw: number | null;
+  questionSnapshot?: unknown;
   status: string;
   student: { id: string; fullName: string; studentNumber: string | null };
   enrollment: { id: string; studentName: string; studentNumber: string | null } | null;
@@ -270,6 +271,32 @@ function persistedQuizQuestion(question: LmsPersistedQuestion): QuizQuestion {
   } as QuizQuestion;
 }
 
+function attemptQuizQuestions(
+  attempt: LmsPersistedAttempt,
+  fallback: LmsPersistedQuestion[]
+): LmsPersistedQuestion[] {
+  if (!Array.isArray(attempt.questionSnapshot)) return fallback;
+  const questions: LmsPersistedQuestion[] = [];
+  for (const value of attempt.questionSnapshot) {
+    if (!value || typeof value !== "object" || Array.isArray(value)) continue;
+    const question = value as Record<string, unknown>;
+    if (typeof question.id !== "string" ||
+        typeof question.questionType !== "string" ||
+        typeof question.prompt !== "string" ||
+        typeof question.points !== "number" ||
+        !question.configJson || typeof question.configJson !== "object" ||
+        Array.isArray(question.configJson)) continue;
+    questions.push({
+      id: question.id,
+      questionType: question.questionType,
+      prompt: question.prompt,
+      points: question.points,
+      configJson: question.configJson as Record<string, unknown>
+    });
+  }
+  return questions.length ? questions : fallback;
+}
+
 function persistedQuizSettings(quiz: NonNullable<LmsPersistedActivity["quiz"]>): QuizSettings {
   return {
     timeLimitSeconds: quiz.timeLimitMinutes === null ? null : quiz.timeLimitMinutes * 60,
@@ -459,7 +486,11 @@ export function TeacherActivities({
               }
             } else {
               setManualGrading(null);
-              setLmsAttemptReview({ activityTitle: activity.title, attempt, questions: activity.quiz.questions });
+              setLmsAttemptReview({
+      activityTitle: activity.title,
+      attempt,
+      questions: attemptQuizQuestions(attempt, activity.quiz.questions)
+    });
             }
             return;
           }
@@ -684,7 +715,7 @@ export function TeacherActivities({
   function openManualGrading(activity: LmsPersistedActivity, attempt: LmsPersistedAttempt) {
     if (!activity.quiz) return;
     const answerByQuestion = new Map(attempt.responses.map(response => [response.questionId, response.studentAnswerJson]));
-    const questions = activity.quiz.questions.filter(question => {
+    const questions = attemptQuizQuestions(attempt, activity.quiz.questions).filter(question => {
       if (question.questionType !== "SHORT_ANSWER" && question.questionType !== "ESSAY") return false;
       const answer = answerByQuestion.get(question.id);
       if (typeof answer === "string") return answer.trim().length > 0;
