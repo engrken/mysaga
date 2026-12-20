@@ -63,6 +63,6 @@ export function getLiveQuizOperationsHealth(input: LiveQuizOperationsHealthInput
 
   return {
     state: "CONFIGURED_UNVERIFIED",
-    message: "No pending queue condition currently requires operator intervention."
+    message: "Runtime and provider credential variables are present, but live publish/subscribe and outage recovery have not been verified."
   };
 }
