@@ -238,6 +238,7 @@ test("school operations route is school-admin-only, school-scoped and does not r
   assert.match(route, /liveSession\."schoolId" = \$\{access\.operator\.schoolId\}/);
   assert.match(route, /DEAD_LETTER_LIMIT = 20/);
   assert.match(route, /LOOKBACK_DAYS = 30/);
+  assert.ok(route.includes('AND outbox."availableAt" <= ${observedAt}'), "Scheduled backoff must not be reported as a stale due queue.");
   assert.match(route, /FOR UPDATE OF outbox/);
   assert.match(route, /outbox\."deadAt" IS NOT NULL/);
   assert.match(route, /outbox\."publishedAt" IS NULL/);
