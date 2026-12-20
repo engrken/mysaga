@@ -67,7 +67,8 @@ async function seed(pool) {
     moduleId: id("module"),
     activityId: id("activity"),
     quizId: id("quiz"),
-    questionId: id("question")
+    questionId: id("question"),
+    objectiveQuestionIds: Array.from({ length: 5 }, () => id("question"))
   };
   fixture.teacher.schoolId = fixture.schoolA.id;
   fixture.otherTeacher.schoolId = fixture.schoolA.id;
@@ -139,6 +140,52 @@ async function seed(pool) {
     'INSERT INTO "LmsQuizQuestion" ("id","quizId","questionType","prompt","points","orderIndex","configJson","createdAt","updatedAt") VALUES ($1,$2,\'SINGLE_CHOICE\',$3,10,0,$4::jsonb,$5,$6)',
     [fixture.questionId, fixture.quizId, "Which option is correct for this integration test?", JSON.stringify(config), ...stamp]
   );
+
+
+  const objectiveQuestions = [
+    {
+      id: fixture.objectiveQuestionIds[0], type: "FILL_BLANK",
+      prompt: "A circuit uses {dash} to oppose current.",
+      config: { correctAnswers: ["resistance"], caseSensitive: false }
+    },
+    {
+      id: fixture.objectiveQuestionIds[1], type: "MATCHING",
+      prompt: "Match each electrical quantity with its unit.",
+      config: {
+        leftItems: [{ id: "left_voltage", label: "Voltage" }, { id: "left_current", label: "Current" }],
+        rightItems: [{ id: "right_ampere", label: "Ampere" }, { id: "right_volt", label: "Volt" }],
+        correctPairs: { left_voltage: "right_volt", left_current: "right_ampere" }
+      }
+    },
+    {
+      id: fixture.objectiveQuestionIds[2], type: "ORDERING",
+      prompt: "Arrange the safe power-up steps.",
+      config: {
+        items: [{ id: "step_power", label: "Switch the supply on" }, { id: "step_connect", label: "Connect the circuit" }],
+        correctOrder: ["step_connect", "step_power"]
+      }
+    },
+    {
+      id: fixture.objectiveQuestionIds[3], type: "IMAGE_MARKING",
+      prompt: "Mark the target node in the circuit diagram.",
+      config: {
+        imageUrl: "https://example.com/circuit.png",
+        markers: [{ id: "target_node", x: 50, y: 50, label: "Target node" }],
+        tolerancePercent: 10
+      }
+    },
+    {
+      id: fixture.objectiveQuestionIds[4], type: "RANGE_SLIDER",
+      prompt: "Select the nominal reference value.",
+      config: { min: 0, max: 100, step: 5, correctValue: 50, tolerance: 2.5 }
+    }
+  ];
+  for (const [index, question] of objectiveQuestions.entries()) {
+    await pool.query(
+      'INSERT INTO "LmsQuizQuestion" ("id","quizId","questionType","prompt","points","orderIndex","configJson","createdAt","updatedAt") VALUES ($1,$2,$3,$4,10,$5,$6::jsonb,$7,$8)',
+      [question.id, fixture.quizId, question.type, question.prompt, index + 1, JSON.stringify(question.config), ...stamp]
+    );
+  }
 
   return fixture;
 }
@@ -293,6 +340,86 @@ test("Live Quiz authenticated HTTP lifecycle enforces tenancy, idempotency, priv
       "POST"
     );
     assert.equal(secondKeyForSameQuestion.status, 409, "A second answer key must not create another answer for the same question.");
+
+    const objectiveCases = [
+      {
+        type: "FILL_BLANK",
+        questionId: fixture.objectiveQuestionIds[0],
+        answer: ["resistance"],
+        publicFields: ["caseSensitive"],
+        privateFields: ["correctAnswers", "acceptedAnswers"]
+      },
+      {
+        type: "MATCHING",
+        questionId: fixture.objectiveQuestionIds[1],
+        answer: { left_voltage: "right_volt", left_current: "right_ampere" },
+        publicFields: ["leftItems", "rightItems"],
+        privateFields: ["correctPairs"]
+      },
+      {
+        type: "ORDERING",
+        questionId: fixture.objectiveQuestionIds[2],
+        answer: ["step_connect", "step_power"],
+        publicFields: ["items"],
+        privateFields: ["correctOrder"]
+      },
+      {
+        type: "IMAGE_MARKING",
+        questionId: fixture.objectiveQuestionIds[3],
+        answer: [{ x: 50, y: 50 }],
+        publicFields: ["imageUrl"],
+        privateFields: ["markers", "tolerancePercent"]
+      },
+      {
+        type: "RANGE_SLIDER",
+        questionId: fixture.objectiveQuestionIds[4],
+        answer: 50,
+        publicFields: ["min", "max", "step"],
+        privateFields: ["correctValue", "tolerance"]
+      }
+    ];
+
+    for (const item of objectiveCases) {
+      const advanced = await request(
+        "/api/lms/live-quiz/sessions/" + sessionId + "/control",
+        teacher,
+        { action: "advance" },
+        "POST"
+      );
+      assert.equal(advanced.status, 200, JSON.stringify(advanced.body));
+      const eventPage = await request(
+        "/api/lms/live-quiz/sessions/" + sessionId + "/events?after=0",
+        studentOne
+      );
+      assert.equal(eventPage.status, 200, JSON.stringify(eventPage.body));
+      const opened = eventPage.body.events.find(event =>
+        event.type === "QUESTION_OPENED" && event.payload.question?.questionType === item.type
+      );
+      assert.ok(opened, "Expected a public QUESTION_OPENED event for " + item.type);
+      const serializedConfig = JSON.stringify(opened.payload.question.config);
+      for (const field of item.publicFields) {
+        assert.ok(Object.hasOwn(opened.payload.question.config, field), item.type + " must project " + field);
+      }
+      for (const field of item.privateFields) {
+        assert.equal(Object.hasOwn(opened.payload.question.config, field), false, item.type + " leaked " + field);
+      }
+      assert.equal(serializedConfig.includes("Private answer-key"), false);
+
+      const objectiveAnswer = await request(
+        "/api/lms/live-quiz/sessions/" + sessionId + "/answers",
+        studentOne,
+        {
+          questionKey: item.questionId,
+          idempotencyKey: "http-e2e-" + randomUUID(),
+          answer: item.answer,
+          clientQueuedAt: new Date().toISOString()
+        },
+        "POST"
+      );
+      assert.equal(objectiveAnswer.status, 200, item.type + ": " + JSON.stringify(objectiveAnswer.body));
+      assert.equal(objectiveAnswer.body.receipt.status, "ACCEPTED", item.type);
+      assert.ok(objectiveAnswer.body.receipt.gamePoints >= 10, item.type + " should earn server-calculated game points.");
+    }
 
     const studentLeaderboard = await request(
       "/api/lms/live-quiz/sessions/" + sessionId + "/leaderboard",
