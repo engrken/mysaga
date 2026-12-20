@@ -17,6 +17,7 @@ Do not schedule a real class until every required gate is evidenced:
 - [ ] Signed-in, non-demo teacher and student browser tests have passed on desktop, tablet and mobile, including keyboard/screen-reader checks, background/resume, reconnect, slow network and orientation changes.
 - [ ] A representative 50–90 participant load test has passed using the real provider path. Record join bursts, answer bursts, heartbeat/poll volume, reconnects, leaderboard traffic, Neon CU-hours and Vercel usage. Do not advertise or permit a larger class than the tested limit.
 - [ ] A school administrator has verified the outbox health page, dead-letter visibility and audited requeue procedure. A responsible operator is assigned for the classroom window.
+- [ ] The school has documented the intended retention and disposal period for Live Quiz session, participant, answer and event-history records. These records currently have no age-based automatic deletion rule; only published outbox notifications are cleaned after seven days.
 - [ ] The teacher has a tested fallback plan and the school has approved the pilot/rollback/support process.
 
 ## 2. Deployment and activation sequence
@@ -78,4 +79,4 @@ If a serious issue occurs:
 
 ## 7. Data retention and cleanup boundaries
 
-The scheduled maintenance path removes only already-published outbox notification rows older than seven days, with a maximum of 500 rows per invocation. It does not delete sessions, participants, answers, event history or audit records. A separate retention policy for abandoned sessions and academic event/answer history remains a pre-pilot decision and must not be implemented by broad cascading deletion.
+The scheduled maintenance path removes only already-published outbox notification rows older than seven days, with a maximum of 500 rows per invocation. It does not delete sessions, participants, answers, event history or audit records. Live Quiz sessions, participants, answers and event history currently have no age-based automatic deletion rule. The participating school must document an approved retention/disposal period and an authorized deletion procedure before the pilot. Do not improvise broad cascading deletion or auto-expire sessions while a class may still be active.
