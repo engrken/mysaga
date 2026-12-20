@@ -1114,7 +1114,7 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
   };
 
   const discardPendingAnswers = async () => {
-    if (discardingPending || !session?.id || !participantId) return;
+    if (discardingPendingRef.current || discardingPending || !session?.id || !participantId) return;
     if (syncingRef.current) {
       setMessage("An answer sync is already in progress. Wait for it to finish before discarding local retry copies.");
       return;
