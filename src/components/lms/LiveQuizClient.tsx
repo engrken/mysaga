@@ -1088,7 +1088,7 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
   };
 
   const submitAnswer = async () => {
-    if (!session?.currentQuestion || !participantId || selectedAnswer === null || answerState === "queued" || answerState === "sending" || receipt) return;
+    if (discardingPendingRef.current || !session?.currentQuestion || !participantId || selectedAnswer === null || answerState === "queued" || answerState === "sending" || receipt) return;
     if (Array.isArray(selectedAnswer) && selectedAnswer.length === 0) return;
 
     const queuedAt = new Date().toISOString();
@@ -1159,7 +1159,7 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
   };
 
   const leavePanel = async () => {
-    if (leaving) return;
+    if (leaving || discardingPendingRef.current) return;
     const activeSessionId = session?.id;
     const activeParticipantId = participantId;
     setLeaving(true);
@@ -1267,7 +1267,7 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
           </p>
           <div className="d-flex flex-wrap gap-2">
             <button type="button" className="btn btn-sm btn-danger"
-              disabled={disabled || leaving || discardingPending || syncingRef.current}
+              disabled={disabled || leaving || discardingPending}
               onClick={() => void discardPendingAnswers()}>
               {discardingPending ? "Discarding…" : "Confirm discard local copies"}
             </button>
@@ -1491,7 +1491,7 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
       {(session.status === "COMPLETED" || session.status === "CANCELLED") && <p className="alert alert-secondary small mb-0">This Live Quiz session has ended.</p>}
       <div className="d-flex flex-wrap justify-content-between align-items-center gap-2">
         <small className="text-secondary">Connection recovery uses saved answers and event replay. The teacher’s server timer decides whether a retry is on time.</small>
-        <button type="button" className="btn btn-sm btn-outline-secondary" disabled={leaving} onClick={() => void leavePanel()}>{leaving ? "Leaving…" : "Leave session"}</button>
+        <button type="button" className="btn btn-sm btn-outline-secondary" disabled={leaving || discardingPending} onClick={() => void leavePanel()}>{leaving ? "Leaving…" : "Leave session"}</button>
       </div>
     </>}
 
