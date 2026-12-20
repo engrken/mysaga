@@ -80,11 +80,12 @@ function studentAttemptPayload(
       hideTimer: settings.hideTimer,
       displayMode: settings.displayMode,
       preventBacktracking: settings.preventBacktracking,
-      feedbackMode: settings.feedbackMode
+      feedbackMode: settings.feedbackMode,
+      releaseAnswers: settings.releaseAnswers
     },
     responses: Object.fromEntries(responseMap),
     questions: orderedQuestions.map(question =>
-      buildStudentQuestionPayload(question, choices[question.id], settings.feedbackMode === "INSTANT"))
+      buildStudentQuestionPayload(question, choices[question.id], false))
   };
 }
 
