@@ -759,3 +759,9 @@ Track a small set of measurable signals rather than adding a large analytics sub
 - The migration is additive and isolated to disposable PostgreSQL CI. It has not been applied to Neon. Both interactive UI and server runtime flags remain false; no Upstash, join-code secret, scheduler or Vercel deployment has been configured.
 - Keep PR #337 in draft pending exact-head CI, authenticated HTTP/browser E2E, real provider/reconnect verification, operations/alerting and dead-letter recovery, remaining question/review workflows, stale-session cleanup, mobile/accessibility/load checks, and a separately approved pilot/rollback plan.
 - CI scope correction: the Google Chat/Google Drive and Class Messenger workflows were narrowed to their own integration routes, tests and migration paths. They no longer run merely because an unrelated Live Quiz PR changes the shared Prisma schema or package scripts. Learning Workspace regression and the dedicated Live Quiz PostgreSQL workflow remain enabled for this PR. Existing jobs queued before this trigger correction may still complete.
+
+### Regular LMS assessment correction — 20 December 2026
+
+- A separate regular-LMS workstream is proceeding while the Live Quiz Production deployment remains blocked. The first contained correction aligns configured short-answer grading across the server, teacher preview and teacher manual-review queue.
+- Configured accepted answers are graded automatically with normalized, case-insensitive exact matching; questions without accepted answers and all essays remain in instructor review. No schema change or Neon operation is needed.
+- Keep the regular-LMS release independent from the Live Quiz release. Do not create Preview deployments; validate the exact PR head and bundle only the approved regular-LMS changes into its own Production deployment when the Vercel Hobby allowance permits.

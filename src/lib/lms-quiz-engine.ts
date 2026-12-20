@@ -392,10 +392,38 @@ export function gradeLmsQuestion(
     };
   }
   const answer = validateAnswer(question, rawAnswer);
-  if (question.questionType === "SHORT_ANSWER" || question.questionType === "ESSAY") {
+  if (question.questionType === "ESSAY") {
     return {
       questionId: question.id, isCorrect: null, pointsEarned: null,
       maxPoints: question.points, needsManualGrading: true, skipped: false
+    };
+  }
+
+  if (question.questionType === "SHORT_ANSWER") {
+    const shortConfig = parseConfig(shortAnswerConfigSchema, config);
+    const acceptedAnswers = (shortConfig.acceptedAnswers ?? []).filter(answer => answer.trim().length > 0);
+    if (!acceptedAnswers.length) {
+      return {
+        questionId: question.id, isCorrect: null, pointsEarned: null,
+        maxPoints: question.points, needsManualGrading: true, skipped: false
+      };
+    }
+    if (!Number.isFinite(negativeMarkingFactor) || negativeMarkingFactor < 0 || negativeMarkingFactor > 1) {
+      throw new LmsQuizEngineError("Quiz negative marking factor must be between 0 and 1.", 500);
+    }
+    const configuredDeduction = config.negativeMarking;
+    const deduction = typeof configuredDeduction === "number"
+      ? configuredDeduction
+      : question.points * negativeMarkingFactor;
+    const response = answer as string;
+    const correct = acceptedAnswers.some(expected => normalizeText(expected) === normalizeText(response));
+    return {
+      questionId: question.id,
+      isCorrect: correct,
+      pointsEarned: round(correct ? question.points : -deduction),
+      maxPoints: question.points,
+      needsManualGrading: false,
+      skipped: false
     };
   }
 

@@ -119,9 +119,10 @@ function QuestionEditor({
         <small className="text-secondary">Partial credit can award a fraction for each correct blank.</small>
       </label>}
 
-      {question.type === "SHORT_ANSWER" && <label className="form-label small fw-semibold">Accepted answers, one per line
+      {question.type === "SHORT_ANSWER" && <label className="form-label small fw-semibold">Accepted answers (automatic grading), one per line
         <textarea className="form-control" rows={3} value={textAreaValue(question.acceptedAnswers)}
           onChange={event => updateTextList(event.target.value, "acceptedAnswers")} />
+        <small className="text-secondary">Configured answers are matched without regard to letter case and with extra spaces normalized. Leave this blank to require instructor review.</small>
       </label>}
 
       {question.type === "ESSAY" && <div className="row g-2">

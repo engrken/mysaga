@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createEmptyQuestion } from "../src/lib/lms-workspace.ts";
+import { createEmptyQuestion, needsManualQuizGrading, scoreQuiz } from "../src/lib/lms-workspace.ts";
 import {
   aggregateLmsQuizGradebookPoints,
   aggregateLmsQuizScore,
@@ -107,20 +107,81 @@ test("range slider scoring applies tolerance and a configured wrong-answer deduc
   assert.equal(gradeLmsQuestion(range, 60, 0.2).pointsEarned, -1);
 });
 
-test("short answer and essay responses remain pending manual grading", () => {
-  const short = question("short", "SHORT_ANSWER", 3, { acceptedAnswers: ["sample"] });
+test("configured short answers are auto graded while essays and unconfigured short answers need review", () => {
+  const short = question("short", "SHORT_ANSWER", 3, {
+    acceptedAnswers: ["sample answer", "alternate answer"]
+  });
+  const unconfiguredShort = question("manual-short", "SHORT_ANSWER", 2, { acceptedAnswers: ["", "   "] });
+  const missingConfigShort = question("missing-config-short", "SHORT_ANSWER", 2, {});
   const essay = question("essay", "ESSAY", 8, { minCharacters: 10, maxCharacters: 1000 });
 
-  assert.equal(gradeLmsQuestion(short, "sample", 0).needsManualGrading, true);
+  const correct = gradeLmsQuestion(short, "  SAMPLE   ANSWER  ", 0.25);
+  assert.equal(correct.isCorrect, true);
+  assert.equal(correct.pointsEarned, 3);
+  assert.equal(correct.needsManualGrading, false);
+
+  const alternate = gradeLmsQuestion(short, "alternate answer", 0);
+  assert.equal(alternate.isCorrect, true);
+  assert.equal(alternate.pointsEarned, 3);
+
+  const incorrect = gradeLmsQuestion(short, "not accepted", 0.25);
+  assert.equal(incorrect.isCorrect, false);
+  assert.equal(incorrect.pointsEarned, -0.75);
+  assert.equal(incorrect.needsManualGrading, false);
+
+  assert.equal(gradeLmsQuestion(unconfiguredShort, "teacher review please", 0).needsManualGrading, true);
+  assert.equal(gradeLmsQuestion(missingConfigShort, "teacher review please", 0).needsManualGrading, true);
   assert.equal(gradeLmsQuestion(essay, "A sufficiently long essay response", 0).pointsEarned, null);
 
-  const grade = gradeLmsQuiz([short, essay], {
-    short: "sample", essay: "A sufficiently long essay response"
+  const grade = gradeLmsQuiz([short, unconfiguredShort, essay], {
+    short: "sample answer",
+    "manual-short": "teacher review please",
+    essay: "A sufficiently long essay response"
   }, 80, 0);
   assert.equal(grade.needsManualGrading, true);
   assert.equal(grade.scorePercent, null);
   assert.equal(grade.isPassed, null);
   assert.equal(grade.manualQuestionCount, 2);
+});
+
+test("short-answer teacher preview uses the same manual-review rule as the server", () => {
+  const automatic = {
+    id: "automatic-preview",
+    type: "SHORT_ANSWER",
+    prompt: "Enter the accepted term.",
+    points: 2,
+    acceptedAnswers: ["resistance"]
+  };
+  const manual = {
+    id: "manual-preview",
+    type: "SHORT_ANSWER",
+    prompt: "Explain the concept.",
+    points: 3,
+    acceptedAnswers: []
+  };
+  const essay = {
+    id: "essay-preview",
+    type: "ESSAY",
+    prompt: "Explain in detail.",
+    points: 5,
+    minCharacters: 10,
+    maxCharacters: 1000
+  };
+
+  assert.equal(needsManualQuizGrading(automatic), false);
+  assert.equal(needsManualQuizGrading(manual), true);
+  assert.equal(needsManualQuizGrading(essay), true);
+
+  const score = scoreQuiz([automatic, manual, essay], {
+    "automatic-preview": " RESISTANCE ",
+    "manual-preview": "a written response",
+    "essay-preview": "A sufficiently long essay response"
+  });
+  assert.equal(score.correctCount, 1);
+  assert.equal(score.manualGradeCount, 2);
+  assert.equal(score.breakdown[0].earned, 2);
+  assert.equal(score.breakdown[1].earned, null);
+  assert.equal(score.breakdown[2].earned, null);
 });
 
 test("empty responses are skipped and do not receive a negative-marking penalty", () => {
