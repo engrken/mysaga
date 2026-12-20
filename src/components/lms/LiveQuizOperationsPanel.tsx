@@ -47,31 +47,42 @@ export default function LiveQuizOperationsPanel({ backHref, schoolName }: {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
+  const fetchOperations = useCallback(async () => {
+    const response = await fetch("/api/lms/live-quiz/operations/outbox", {
+      method: "GET",
+      cache: "no-store"
+    });
+    const payload = await response.json().catch(() => null);
+    if (!response.ok) {
+      throw new Error(typeof payload?.error === "string" ? payload.error : "Live Quiz operations could not be loaded.");
+    }
+    return payload as OperationsData;
+  }, []);
+
   const load = useCallback(async (quiet = false) => {
     if (quiet) setRefreshing(true);
     else setLoading(true);
     setError("");
     try {
-      const response = await fetch("/api/lms/live-quiz/operations/outbox", {
-        method: "GET",
-        cache: "no-store"
-      });
-      const payload = await response.json().catch(() => null);
-      if (!response.ok) {
-        throw new Error(typeof payload?.error === "string" ? payload.error : "Live Quiz operations could not be loaded.");
-      }
-      setData(payload as OperationsData);
+      setData(await fetchOperations());
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Live Quiz operations could not be loaded.");
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
-  }, []);
+  }, [fetchOperations]);
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    let active = true;
+    fetchOperations()
+      .then(payload => { if (active) setData(payload); })
+      .catch(cause => {
+        if (active) setError(cause instanceof Error ? cause.message : "Live Quiz operations could not be loaded.");
+      })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [fetchOperations]);
 
   async function requeue(item: OutboxDeadLetter) {
     if (busyId || !data?.runtimeEnabled || !data.providerConfigured) return;
