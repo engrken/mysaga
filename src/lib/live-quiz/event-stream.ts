@@ -80,7 +80,8 @@ export function createLiveQuizEventStreamResponse(
 
   let cancelled = false;
   let wakeCurrentPoll: (() => void) | null = null;
-  let wakePending = false;
+  let providerWakePending = false;
+  let providerEnded = false;
   const streamAbort = new AbortController();
   const abortFromRequest = () => streamAbort.abort();
   if (request.signal.aborted) streamAbort.abort();
@@ -125,11 +126,14 @@ export function createLiveQuizEventStreamResponse(
           // database-poll mode is reserved for unconfigured dev/test.
           if (input.store.subscribe) {
             void input.store.subscribe(input.sessionId, input.schoolId, streamAbort.signal, () => {
-              if (wakeCurrentPoll) wakeCurrentPoll();
-              else wakePending = true;
+              providerWakePending = true;
+              wakeCurrentPoll?.();
             }).catch(() => {
               // A failed subscriber is recovered by the client's durable JSON
               // replay loop; never hold this short-lived stream beyond its window.
+            }).finally(() => {
+              providerEnded = true;
+              wakeCurrentPoll?.();
             });
           }
 
@@ -143,12 +147,40 @@ export function createLiveQuizEventStreamResponse(
             Date.now() + finalPollMarginMs < deadline
           ) {
             const remainingPollWindowMs = Math.max(0, deadline - Date.now() - finalPollMarginMs);
-            const pollDelay = wakePending ? 0 : Math.min(timing.pollMs, remainingPollWindowMs);
-            wakePending = false;
-            await waitForPoll(pollDelay, streamAbort.signal, wake => {
-              wakeCurrentPoll = wake;
-            });
-            if (cancelled || streamAbort.signal.aborted) break;
+            if (input.store.subscribe) {
+              // A configured provider is the wake-up source. Do not poll the
+              // session row while it is idle; PostgreSQL is read only after a
+              // sequence hint, while the browser's JSON replay remains the
+              // recovery path for a missed hint or provider outage.
+              if (!providerWakePending && !providerEnded) {
+                await waitForPoll(
+                  Math.min(timing.heartbeatMs, remainingPollWindowMs),
+                  streamAbort.signal,
+                  wake => { wakeCurrentPoll = wake; }
+                );
+              }
+              if (cancelled || streamAbort.signal.aborted) break;
+              if (providerWakePending) {
+                providerWakePending = false;
+              } else if (providerEnded) {
+                break;
+              } else {
+                if (Date.now() - lastHeartbeatAt >= timing.heartbeatMs) {
+                  emit(": keep-alive\\n\\n");
+                  lastHeartbeatAt = Date.now();
+                }
+                continue;
+              }
+            } else {
+              // Without a shared provider, retain the bounded development/test
+              // PostgreSQL polling fallback.
+              await waitForPoll(
+                Math.min(timing.pollMs, remainingPollWindowMs),
+                streamAbort.signal,
+                wake => { wakeCurrentPoll = wake; }
+              );
+              if (cancelled || streamAbort.signal.aborted) break;
+            }
             // Never begin another database query so close to the stream deadline
             // that the query could overrun the serverless function's maxDuration.
             if (Date.now() + finalPollMarginMs >= deadline) break;
