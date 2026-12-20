@@ -13,7 +13,7 @@ const runInTransaction: StaleSessionTransactionRunner = <T>(
 export const expireStaleLiveQuizSessions = createStaleLiveQuizSessionExpirer(
   runInTransaction,
   (tx, sessionId, sequence) => enqueueLiveQuizWakeup(
-    tx as Parameters<typeof enqueueLiveQuizWakeup>[0],
+    tx as unknown as Parameters<typeof enqueueLiveQuizWakeup>[0],
     sessionId,
     sequence
   )
