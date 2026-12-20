@@ -82,7 +82,7 @@ The codebase already contains a substantial academic portal. The roadmap should 
 
 | #275 — Activity badge single-session optimization | Open; superseded by #291 | Do not merge; #291 is the released replacement. |
 | #267 — Tiptap dependency alignment | Closed without merging | Not an active blocker; reopen only on evidence of dependency drift or a reproducible defect. |
-| #337 — Live Quiz pilot | Exact-head CI passed; main-only Production release approved | Five-participant pilot only; keep runtime/UI off until one teacher ID is explicitly allowlisted. PostgreSQL-polled SSE only; no Upstash provider or automatic abandoned-session cleanup. |
+| #337 — Live Quiz pilot | Additive Neon `main` migration applied; main-only Vercel code release in progress | Five-participant pilot only; runtime/UI remain off until one teacher ID is explicitly allowlisted. PostgreSQL-polled SSE only; no Upstash provider or automatic abandoned-session cleanup. |
 | #160 — Cognix database health reporting | Open draft; unmerged | Keep parked; it is opt-in and does not replace SAGA-native operational monitoring. |
 
 ### 2.4 Current technical debt and risk items
@@ -97,7 +97,7 @@ The codebase already contains a substantial academic portal. The roadmap should 
 
 **Financial precision — Cycle 5 implementation and Production cutover complete.** Consolidated PR #312 changed `TenantPayment.amount` and `TenantInvoice.amount` to Prisma `Decimal @db.Decimal(12,2)`, added strict decimal-string input/serialization, exact-cent dashboard aggregation, a tenant-billing-only maintenance gate, and a guarded migration. Five CI workflows passed, including the PostgreSQL 16 migration integration test. The first Production rollout is READY at `8f9a1d3`; the migration `20261216120000_tenant_billing_decimal_precision` is applied on Neon `main` with checksum `0bee7e16156882f085b66c3a13f67844e857f1a425e8ee05e397785e71882841`. Both columns are `numeric(12,2)`, range checks and the school/reference unique index are present, and both tables remain empty. The controlled re-enable deployment `dpl_EphpLgyW2g2uqEETHe2NhCjaQS1S` is READY and the Production maintenance flag is false. The bounded live invoice/payment smoke test remains an operational acceptance item.
 
-**Live Quiz is not generally available.** One five-participant Production feedback pilot is approved after exact-head CI passed. The first run may expose UI/device/reconnect defects, but tenant isolation, enrollment checks, answer-key protection, PIN secrecy and grade separation remain mandatory. Require provider, authenticated E2E, scheduler/operator, cleanup, accessibility and load validation before expanding.
+**Live Quiz is not generally available.** The additive Production migration is applied and the main-only code release is in progress. One five-participant feedback pilot is authorized after the exact-head CI passed, but interactive flags remain off until a teacher ID is explicitly confirmed. The first run may expose UI/device/reconnect defects; tenant isolation, enrollment checks, answer-key protection, PIN secrecy and grade separation remain mandatory. Require provider, authenticated E2E, scheduler/operator, cleanup, accessibility and load validation before expanding.
 
 ---
 

@@ -3015,3 +3015,14 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Initial Production `SAGA_LIVE_QUIZ_MAX_PARTICIPANTS` override is five while the fallback SSE transport polls PostgreSQL and Upstash is unconfigured.
 - Accepted first-class gaps: no complete authenticated HTTP/browser E2E, no proven multi-instance Upstash, no scheduled dead-letter operator workflow, manual abandoned-session cleanup, four supported question types only, limited leaderboard paging, and incomplete device/accessibility/load validation.
 - Keep live scores separate from academic grades. No routine package version bump or Vercel preview deploy.
+
+
+## 2026-12-20 — Live Quiz Neon Production migration applied
+
+- The additive migration `20261220000100_live_quiz_foundation` was applied atomically to Neon Production project `mysaga-db`, default branch `main`.
+- Prisma ledger checksum: `2e413b18ced50e64bafe7331e60182081efdea467258cc8e9f636ac2e2cf19af`; `applied_steps_count=39`; `rolled_back_at=NULL`.
+- Post-checks confirmed all six Live Quiz tables, all four enum types and the expected foreign-key/check constraints. `LmsLiveQuizSession` is empty; no pilot data exists.
+- A new manual recovery snapshot was rejected by Neon because the project's snapshot limit is reached. The existing 19 December manual snapshot was preserved; the migration was additive-only and executed in a single transaction with its ledger row.
+- Production Vercel env: a new 48-byte server-only HMAC secret is stored; `SAGA_LIVE_QUIZ_MAX_PARTICIPANTS=5`; `SAGA_LIVE_QUIZ_PILOT_TEACHER_IDS` is a non-matching temporary placeholder; `SAGA_LIVE_QUIZ_ENABLED=false`; `NEXT_PUBLIC_SAGA_LIVE_QUIZ_UI_ENABLED=false`.
+- Six active teachers across four schools were found. No teacher was guessed or allowlisted; the exact pilot account ID still requires confirmation.
+- The main-only app deployment is the next release step. Do not enable the UI/runtime until the allowlist is replaced with exactly one confirmed teacher ID and a new build is created.

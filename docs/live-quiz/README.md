@@ -1,6 +1,6 @@
 # SAGA Live Quiz — Controlled Production Pilot
 
-**Status:** Main-only Production release approved · interactive runtime/UI remain disabled until one teacher account is confirmed  
+**Status:** Additive Neon Production migration applied · main-only Vercel release in progress · interactive runtime/UI disabled pending teacher confirmation  
 **Development branch:** `feature/live-quiz-engine-20261220`  
 **Release version:** `0.60.0-beta.3` (unchanged for the controlled pilot)
 
@@ -37,8 +37,8 @@ The following server-side controls are required before the first real class is i
 ### Production activation checklist
 
 1. Confirm exactly one pilot teacher account ID and the class enrollment records. Six active teachers exist across four schools; the allowlist must not be guessed or broadened.
-2. Preserve the existing 19 December Neon snapshot. A new manual snapshot was rejected because the project snapshot limit is reached. Review the additive migration against the live schema.
-3. Apply the Live Quiz foundation migration atomically on Neon Production `main` and record its checksum and completion in `_prisma_migrations` in the same transaction. Never add a Vercel build-time migration hook.
+2. Preserve the existing 19 December Neon snapshot. A new manual snapshot was rejected because the project snapshot limit is reached. This was documented as an exception before migration.
+3. The Live Quiz foundation migration has been applied atomically on Neon Production `main`; its SHA-256 checksum is `2e413b18ced50e64bafe7331e60182081efdea467258cc8e9f636ac2e2cf19af`, with 39 applied steps recorded in `_prisma_migrations`. Never add a Vercel build-time migration hook.
 4. Add a server-only 48-byte HMAC key, the exact teacher allowlist, and the five-participant cap. Keep both interactive flags false until the allowlist is confirmed.
 5. Merge the reviewed PR to `main` and deploy once with runtime/UI disabled. Activation requires the exact teacher ID and a new build with both flags enabled.
 6. Run one teacher-hosted class with no more than five students. Record participants, reconnect behavior, event latency, API errors, and DB/function use.
@@ -173,7 +173,11 @@ The current engine and player UI are not yet a complete Kahoot-like product. The
 - Authenticated HTTP/API end-to-end tests with real teacher/student authorization and enrollment fixtures; real browser/device testing; a larger concurrent connection and load/quota test; and accessibility/mobile checks. The disposable PostgreSQL suite exercises persistence races and the production SSE stream factory, but does not replace those higher-level tests.
 - Optional teacher-reviewed import to an existing assessment item, with correctness-only values and explicit confirmation. No automatic grade import.
 
-## Feedback collection\n\nThe host and joined student screens display the feedback form only after a session reaches COMPLETED or CANCELLED. The authenticated API resolves the user and school from the SAGA session, checks host ownership or student enrollment/participation, limits submissions to the invited pilot host, and upserts one record per session and user. The form collects a 1–5 rating, up to five predefined tags, and an optional short comment. It does not collect student numbers, email addresses, or academic scores. The host can open an anonymized review panel with the average rating, rating distribution, common tags, and comments; it never returns student names or account identifiers. A joined student can refresh the player after the session ends and re-enter the same PIN from tab-scoped session storage to recover the feedback form. The allowlisted host can also refresh and restore the completed or cancelled session panel to review the feedback summary. Terminal-session PIN recovery is allowed only for an existing participant; new students cannot enter a closed session. An explicit Leave action or Close session action clears the saved tab PIN.\n\n## PostgreSQL integration checks
+## Feedback collection
+
+The host and joined student screens display the feedback form only after a session reaches COMPLETED or CANCELLED. The authenticated API resolves the user and school from the SAGA session, checks host ownership or student enrollment/participation, limits submissions to the invited pilot host, and upserts one record per session and user. The form collects a 1–5 rating, up to five predefined tags, and an optional short comment. It does not collect student numbers, email addresses, or academic scores. The host can open an anonymized review panel with the average rating, rating distribution, common tags, and comments; it never returns student names or account identifiers. A joined student can refresh the player after the session ends and re-enter the same PIN from tab-scoped session storage to recover the feedback form. The allowlisted host can also refresh and restore the completed or cancelled session panel to review the feedback summary. Terminal-session PIN recovery is allowed only for an existing participant; new students cannot enter a closed session. An explicit Leave action or Close session action clears the saved tab PIN.
+
+## PostgreSQL integration checks
 
 The dedicated GitHub Actions workflow `.github/workflows/live-quiz-postgres-integration.yml` starts a disposable PostgreSQL 16 service named `saga_live_quiz_ci`. It creates only the parent-table primary keys needed by the proposed Live Quiz migration, applies that migration to this throwaway database, and runs `npm run test:live-quiz-postgres`.
 
@@ -200,4 +204,4 @@ The non-negotiable boundaries remain server-side host allowlisting, school/class
 
 ## Refreshed development branch — 20 December 2026
 
-The active development branch is `feature/live-quiz-engine-20261220` in [draft PR #337](https://github.com/engrken/mysaga/pull/337), based on current `main`. The earlier PR #224 was closed as superseded after it drifted 215 commits behind `main`. The refreshed branch preserves current main's Prisma schema and release scripts; it does not restore the old Production migration hook or retired Google Chat student-connection model. The migration passed disposable PostgreSQL CI and is approved for an additive Neon Production `main` migration. Keep interactive UI/runtime flags disabled until one exact teacher account ID is confirmed.
+The active development branch is `feature/live-quiz-engine-20261220` in [draft PR #337](https://github.com/engrken/mysaga/pull/337), based on current `main`. The earlier PR #224 was closed as superseded after it drifted 215 commits behind `main`. The refreshed branch preserves current main's Prisma schema and release scripts; it does not restore the old Production migration hook or retired Google Chat student-connection model. The migration passed disposable PostgreSQL CI and is now present on Neon Production `main`. Keep interactive UI/runtime flags disabled until one exact teacher account ID is confirmed.
