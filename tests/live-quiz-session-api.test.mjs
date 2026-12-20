@@ -28,13 +28,15 @@ test("Live Quiz command endpoints bound JSON request bodies before parsing", () 
   const create = read("src/app/api/lms/quizzes/[id]/live-sessions/route.ts");
   const control = read("src/app/api/lms/live-quiz/sessions/[sessionId]/control/route.ts");
   const answers = read("src/app/api/lms/live-quiz/sessions/[sessionId]/answers/route.ts");
+  const outbox = read("src/app/api/lms/live-quiz/operations/outbox/route.ts");
   assert.match(join, /readBoundedLiveQuizJsonBody\(request, 1_024\)/);
   assert.match(create, /readBoundedLiveQuizJsonBody\(request, 4_096\)/);
   assert.match(control, /readBoundedLiveQuizJsonBody\(request, 1_024\)/);
-  assert.match(answers, /Buffer\.byteLength\(bodyText, "utf8"\) > 16_384/);
-  for (const route of [join, create, control]) {
-    assert.doesNotMatch(route, /request\.json\(\)/,
-      "Small Live Quiz command endpoints must not parse unbounded JSON bodies.");
+  assert.match(answers, /readBoundedLiveQuizJsonBody\(request, 16_384\)/);
+  assert.match(outbox, /readBoundedLiveQuizJsonBody\(request, 4_096\)/);
+  for (const route of [join, create, control, answers, outbox]) {
+    assert.doesNotMatch(route, /request\.json\(\)|request\.text\(\)/,
+      "Every Live Quiz JSON command must enforce its stream byte limit before buffering or parsing.");
   }
 });
 
