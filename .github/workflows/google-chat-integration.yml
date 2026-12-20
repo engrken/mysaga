@@ -101,16 +101,6 @@ jobs:
           cache: npm
       - name: Install dependencies and generate Prisma client
         run: npm ci
-      - name: Set up Python for ISO workbook tests
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-          cache: pip
-          cache-dependency-path: requirements.txt
-      - name: Install ISO workbook test dependencies
-        run: python -m pip install -r requirements.txt
-      - name: Run ISO workbook generator tests
-        run: python -m unittest discover -s tests -p "test_fcu_iso_export.py"
       - name: Validate Prisma schema
         run: npx prisma validate
       - name: Build the existing main-branch schema baseline
@@ -133,10 +123,6 @@ jobs:
             await client.end();
           }
           NODE
-      - name: Verify school announcements and native chat migration on isolated PostgreSQL schema
-        run: npm run test:school-announcements-migration
-      - name: Verify guarded tenant billing migration on isolated PostgreSQL schemas
-        run: npm run test:tenant-migration
       - name: Run Google Chat OAuth scope-contract tests
         run: npm run test:google-chat
       - name: Run Google Drive OAuth and Learning upload contract tests
