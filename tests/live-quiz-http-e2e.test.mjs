@@ -100,7 +100,11 @@ async function runStudentBrowserSmoke({ student, subjectId, joinCode }) {
       if (profile.name === "mobile") {
         // Keep the page itself reachable, but make answer submission fail as a
         // transport outage. This exercises the real IndexedDB outbox and retry path.
-        await context.route("**/api/lms/live-quiz/sessions/*/answers", route => route.abort("failed"));
+        await context.route("**/api/lms/live-quiz/sessions/*/answers", route => route.fulfill({
+          status: 503,
+          contentType: "application/json",
+          body: JSON.stringify({ error: "Simulated temporary answer-service outage for browser recovery coverage." })
+        }));
       }
 
       const response = await page.goto(
@@ -124,7 +128,7 @@ async function runStudentBrowserSmoke({ student, subjectId, joinCode }) {
         profile.name + " Live Quiz player must not introduce horizontal page overflow: " + JSON.stringify(layout));
 
       if (profile.name === "mobile") {
-        const correctAnswer = page.getByRole("radio", { name: "Correct answer" });
+        const correctAnswer = page.getByRole("radio", { name: "Correct answer", exact: true });
         await correctAnswer.focus();
         await page.keyboard.press("Space");
         assert.equal(await correctAnswer.isChecked(), true,
