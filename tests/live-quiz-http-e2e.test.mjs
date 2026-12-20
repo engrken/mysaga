@@ -745,7 +745,7 @@ test("Live Quiz authenticated HTTP lifecycle enforces tenancy, idempotency, priv
     const loadSessionResponse = await request(
       "/api/lms/quizzes/" + fixture.quizId + "/live-sessions",
       teacher,
-      { mode: "STANDARD", questionSeconds: 120, gracePeriodSeconds: 5, speedBonusEnabled: false, maxSpeedBonusPoints: 0 },
+      { mode: "STANDARD", questionSeconds: 300, gracePeriodSeconds: 5, speedBonusEnabled: false, maxSpeedBonusPoints: 0 },
       "POST"
     );
     assert.equal(loadSessionResponse.status, 201, JSON.stringify(loadSessionResponse.body));
