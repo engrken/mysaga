@@ -1278,7 +1278,7 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
             </button>
           </div>
         </div>}
-      </div>
+      </div>}
       {session.status === "WAITING" && <p className="alert alert-info small mb-0">You are in the lobby. The question will appear when your teacher starts.</p>}
       {session.status === "PAUSED" && <p className="alert alert-warning small mb-0">The session is paused. Your teacher will resume the quiz.</p>}
       {leaderboard.length > 0 && <div className="border rounded p-3" aria-label="Class Live Quiz leaderboard">
