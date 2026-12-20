@@ -479,9 +479,10 @@ export function LmsStudentActivities({
                     <button type="button" className="btn btn-sm btn-primary"
                       disabled={readOnly || busy || duePassed || !activity.quiz || (!!latest?.submittedAt && (activity.quiz?.attempts.length ?? 0) >= (activity.quiz?.maxAttempts ?? 1))}
                       onClick={() => void openQuiz(activity)}>{latest && !latest.submittedAt ? "Resume quiz" : "Open quiz"}</button>
-                    {latest?.submittedAt && <button type="button" className="btn btn-sm btn-outline-primary"
-                      disabled={busy || !activity.quiz}
-                      onClick={() => void openQuizResult(activity, latest)}>Review result</button>}
+                    {activity.quiz?.attempts.filter(attempt => attempt.submittedAt).map(attempt => <button type="button"
+                      key={attempt.id} className="btn btn-sm btn-outline-primary"
+                      disabled={busy}
+                      onClick={() => void openQuizResult(activity, attempt)}>Review attempt {attempt.attemptNumber}</button>)}
                   </div>}
                   {activity.type === "LESSON" && <button type="button" className="btn btn-sm btn-outline-primary"
                     disabled={locked} onClick={() => openLesson(module, activity)}>{activity.lesson?.progress?.isCompleted ? "Review lesson" : "Open lesson"}</button>}
