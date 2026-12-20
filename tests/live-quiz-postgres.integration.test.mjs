@@ -4,6 +4,7 @@ import { randomUUID, createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { Pool } from "pg";
 import { test } from "node:test";
+import { createStaleLiveQuizSessionExpirer } from "../src/lib/live-quiz/session-maintenance-core.ts";
 import { createLiveQuizEventStreamResponse } from "../src/lib/live-quiz/event-stream.ts";
 import {
   LIVE_QUIZ_OUTBOX_CLAIM_SQL,
@@ -63,6 +64,50 @@ async function insertParticipant(pool, participantId, sessionId, studentId) {
      VALUES ($1, $2, $3, NOW())`,
     [participantId, sessionId, studentId]
   );
+}
+
+function createPostgresMaintenanceRunner(pool) {
+  return async work => {
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      const tx = {
+        async $queryRawUnsafe(query, ...values) {
+          const result = await client.query(query, values);
+          return result.rows;
+        },
+        lmsLiveQuizSession: {
+          async update({ where, data }) {
+            await client.query(
+              `UPDATE "LmsLiveQuizSession"
+               SET "status" = $2, "currentQuestionEndsAt" = $3,
+                   "completedAt" = $4, "eventSequence" = $5, "updatedAt" = $4
+               WHERE "id" = $1`,
+              [where.id, data.status, data.currentQuestionEndsAt, data.completedAt, data.eventSequence]
+            );
+          }
+        },
+        lmsLiveQuizEvent: {
+          async create({ data }) {
+            await client.query(
+              `INSERT INTO "LmsLiveQuizEvent"
+                ("id", "sessionId", "sequence", "eventType", "payload", "createdAt")
+               VALUES ($1, $2, $3, $4, $5::jsonb, NOW())`,
+              [id("maintenance-event"), data.sessionId, data.sequence, data.eventType, JSON.stringify(data.payload)]
+            );
+          }
+        }
+      };
+      const result = await work(tx);
+      await client.query("COMMIT");
+      return result;
+    } catch (error) {
+      await client.query("ROLLBACK").catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
+    }
+  };
 }
 
 function createPostgresStreamStore(pool) {
@@ -306,6 +351,99 @@ test("Live Quiz PostgreSQL multi-device, tenant, idempotency, and concurrency in
         idempotencyKey: "foreign_tenant_answer_key_001"
       });
       assert.deepEqual(crossTenantAnswer, { kind: "participant-not-found" });
+    });
+
+    await t.test("stale session expiry skips live locks and retains participant/answer history", async () => {
+      const staleSessionId = "session-stale-expiry";
+      const participantId = "participant-stale-expiry";
+      await insertSession(pool, {
+        id: staleSessionId, quizId: quizA, schoolId: schoolA, hostTeacherId: teacherA
+      });
+      await insertParticipant(pool, participantId, staleSessionId, studentIds[21]);
+      await pool.query(
+        \`INSERT INTO "LmsLiveQuizAnswer"
+          ("id", "sessionId", "participantId", "questionKey", "idempotencyKey",
+           "answerJson", "status", "serverReceivedAt", "eventSequence",
+           "isCorrect", "gamePoints", "speedBonusPoints", "updatedAt")
+         VALUES ($1, $2, $3, 'question-1', $4, $5::jsonb, 'ACCEPTED', NOW(), 2, TRUE, 10, 0, NOW())\`,
+        [id("stale-answer"), staleSessionId, participantId, "stale_expiry_answer_key_001",
+          JSON.stringify({ selectedOptionId: "option-a" })]
+      );
+      await pool.query(
+        \`UPDATE "LmsLiveQuizSession"
+         SET "status" = 'PAUSED', "currentQuestionIndex" = 2, "eventSequence" = 4,
+             "currentQuestionEndsAt" = NOW() + INTERVAL '20 seconds',
+             "updatedAt" = NOW() - INTERVAL '25 hours'
+         WHERE "id" = $1\`,
+        [staleSessionId]
+      );
+
+      const wakeups = [];
+      const expire = createStaleLiveQuizSessionExpirer(
+        createPostgresMaintenanceRunner(pool),
+        async (_tx, sessionId, sequence) => wakeups.push({ sessionId, sequence })
+      );
+
+      // A host action holding the session row lock must win over the expiry scan.
+      const hostClient = await pool.connect();
+      try {
+        await hostClient.query("BEGIN");
+        await hostClient.query(
+          'SELECT "id" FROM "LmsLiveQuizSession" WHERE "id" = $1 FOR UPDATE',
+          [staleSessionId]
+        );
+        const skipped = await expire(5, new Date());
+        assert.equal(skipped.expiredSessions, 0, "SKIP LOCKED must not wait for or cancel a row held by a host action.");
+        await hostClient.query(
+          'UPDATE "LmsLiveQuizSession" SET "updatedAt" = NOW() WHERE "id" = $1',
+          [staleSessionId]
+        );
+        await hostClient.query("COMMIT");
+      } catch (error) {
+        await hostClient.query("ROLLBACK").catch(() => undefined);
+        throw error;
+      } finally {
+        hostClient.release();
+      }
+
+      const recentlyUpdated = await expire(5, new Date());
+      assert.equal(recentlyUpdated.expiredSessions, 0, "A recently updated session must remain active.");
+
+      await pool.query(
+        'UPDATE "LmsLiveQuizSession" SET "updatedAt" = NOW() - INTERVAL \\'25 hours\\' WHERE "id" = $1',
+        [staleSessionId]
+      );
+      const expired = await expire(5, new Date());
+      assert.equal(expired.expiredSessions, 1);
+      assert.equal(expired.inactivityHours, 24);
+      assert.deepEqual(wakeups, [{ sessionId: staleSessionId, sequence: 5 }]);
+
+      const session = await pool.query(
+        'SELECT "status", "eventSequence", "currentQuestionEndsAt", "completedAt" FROM "LmsLiveQuizSession" WHERE "id" = $1',
+        [staleSessionId]
+      );
+      assert.equal(session.rows[0].status, "CANCELLED");
+      assert.equal(session.rows[0].eventSequence, 5);
+      assert.equal(session.rows[0].currentQuestionEndsAt, null);
+      assert.ok(session.rows[0].completedAt instanceof Date);
+
+      const cancellation = await pool.query(
+        'SELECT "sequence", "eventType", "payload" FROM "LmsLiveQuizEvent" WHERE "sessionId" = $1',
+        [staleSessionId]
+      );
+      assert.equal(cancellation.rowCount, 1);
+      assert.equal(cancellation.rows[0].sequence, 5);
+      assert.equal(cancellation.rows[0].eventType, "SESSION_CANCELLED");
+      assert.equal(cancellation.rows[0].payload.reason, "STALE_SESSION_TIMEOUT");
+      assert.equal(cancellation.rows[0].payload.questionIndex, 2);
+
+      const retained = await pool.query(
+        \`SELECT
+           (SELECT COUNT(*)::int FROM "LmsLiveQuizParticipant" WHERE "sessionId" = $1) AS "participants",
+           (SELECT COUNT(*)::int FROM "LmsLiveQuizAnswer" WHERE "sessionId" = $1) AS "answers"\`,
+        [staleSessionId]
+      );
+      assert.deepEqual(retained.rows[0], { participants: 1, answers: 1 });
     });
 
     await t.test("parallel device joins converge on one participant per student and session", async () => {
