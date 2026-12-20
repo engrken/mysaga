@@ -166,7 +166,7 @@ export function createLiveQuizEventStreamResponse(
                 break;
               } else {
                 if (Date.now() - lastHeartbeatAt >= timing.heartbeatMs) {
-                  emit(": keep-alive\\n\\n");
+                  emit(": keep-alive\n\n");
                   lastHeartbeatAt = Date.now();
                 }
                 continue;
