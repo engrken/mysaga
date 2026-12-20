@@ -7,12 +7,22 @@ import {
   authorizeLiveQuizStudentSession,
   canTeacherHostLiveQuizSession
 } from "../src/lib/live-quiz/access-control.ts";
+import { LIVE_QUIZ_MAX_PARTICIPANTS } from "../src/lib/live-quiz/contracts.ts";
 
 const teacher = { id: "teacher_1", role: "TEACHER", schoolId: "school_a" };
 const student = { id: "student_1", role: "STUDENT", schoolId: "school_a" };
 const resource = { schoolId: "school_a", hostTeacherId: "teacher_1", subjectSchoolId: "school_a" };
 const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const read = relative => readFileSync(resolve(root, relative), "utf8");
+
+test("Live Quiz enforces the load-tested 90-student session ceiling", () => {
+  assert.equal(LIVE_QUIZ_MAX_PARTICIPANTS, 90);
+  const join = read("src/app/api/lms/live-quiz/join/route.ts");
+  assert.match(join, /activeParticipantCount >= LIVE_QUIZ_MAX_PARTICIPANTS/);
+  assert.match(join, /status: \{ not: "LEFT" \}/);
+  assert.match(join, /!terminalRecovery && \(!existing \|\| existing\.status === "LEFT"\)/);
+  assert.match(join, /90-student limit/);
+});
 
 test("teacher host access requires the matching teacher and tenant", () => {
   assert.equal(canTeacherHostLiveQuizSession(teacher, resource), true);
