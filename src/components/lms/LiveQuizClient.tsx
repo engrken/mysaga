@@ -3,6 +3,7 @@
 import { Fragment, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { FormEvent, MouseEvent } from "react";
 import type { JsonValue, LiveQuizAnswerStatus, PendingLiveQuizAnswer } from "@/lib/live-quiz/contracts";
+import { LIVE_QUIZ_MAX_PARTICIPANTS } from "@/lib/live-quiz/contracts";
 import { addKeyboardLiveQuizImageMarker, moveLastLiveQuizImageMarker } from "@/lib/live-quiz/image-marking";
 import {
   acknowledgeLiveQuizAnswer,
@@ -698,7 +699,7 @@ function LiveQuizHostLauncherEnabled({ quizId, disabled = false }: { quizId: str
         </div>
       </div>}
       <div className="d-flex flex-wrap gap-3 small">
-        <span><strong>{connectedParticipantCount}</strong> connected · {participantCount} joined</span>
+        <span><strong>{connectedParticipantCount}</strong> connected · {participantCount} joined / {LIVE_QUIZ_MAX_PARTICIPANTS} max</span>
         <span><strong>{acceptedAnswerCount}</strong> answer(s) received for this question</span>
         <span>Question {session.currentQuestionIndex !== undefined && session.currentQuestionIndex >= 0 ? session.currentQuestionIndex + 1 : 0} / {session.questionCount}</span>
       </div>
@@ -1249,7 +1250,7 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
     <div className="d-flex flex-wrap align-items-center justify-content-between gap-2">
       <div>
         <strong className="d-block">Join a Live Quiz</strong>
-        <small className="text-secondary">Enter the six-digit PIN shared by your teacher.</small>
+        <small className="text-secondary">Enter the six-digit PIN shared by your teacher. Sessions accept up to {LIVE_QUIZ_MAX_PARTICIPANTS} students.</small>
       </div>
       <span className={`badge ${isOnline ? "text-bg-success" : "text-bg-warning"}`}>{isOnline ? "Online" : "Offline"}</span>
     </div>
