@@ -42,6 +42,15 @@ export async function GET(
   const { sessionId } = await context.params;
   if (!sessionId || sessionId.length > 128) return error("Choose a valid Live Quiz session.", 400);
 
+  const requestedOffset = new URL(request.url).searchParams.get("offset");
+  const parsedOffset = requestedOffset === null ? 0 : Number(requestedOffset);
+  if (!Number.isSafeInteger(parsedOffset) || parsedOffset < 0 || parsedOffset > 50_000) {
+    return error("Choose a valid leaderboard page.", 400);
+  }
+  // Only the owning teacher can page through the full named roster. Students
+  // always receive the anonymized top page and their own rank separately.
+  const leaderboardOffset = teacher ? parsedOffset : 0;
+
   try {
     const session = await prisma.lmsLiveQuizSession.findFirst({
       where: {
@@ -114,6 +123,7 @@ export async function GET(
           { joinedAt: "asc" },
           { id: "asc" }
         ],
+        skip: leaderboardOffset,
         take: LEADERBOARD_LIMIT,
         select: {
           id: true,
@@ -148,7 +158,7 @@ export async function GET(
 
     const presenceCutoff = new Date(Date.now() - PRESENCE_WINDOW_MS);
     const leaderboard = participants.map((participant, index) => ({
-      rank: index + 1,
+      rank: leaderboardOffset + index + 1,
       label: teacher
         ? participant.student.fullName
         : participant.studentId === student!.id
@@ -203,7 +213,9 @@ export async function GET(
       self,
       selfRank,
       totalParticipants,
-      hasMore: totalParticipants > participants.length,
+      pageOffset: leaderboardOffset,
+      pageSize: LEADERBOARD_LIMIT,
+      hasMore: totalParticipants > leaderboardOffset + participants.length,
       updatedAt: new Date().toISOString()
     });
   } catch {
