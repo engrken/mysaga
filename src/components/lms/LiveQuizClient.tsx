@@ -655,7 +655,7 @@ function LiveQuizHostLauncherEnabled({ quizId, disabled = false }: { quizId: str
           </label>
         </div>
       </div>
-      <div className="small text-secondary">Supports auto-graded choice, fill-in-the-blank, matching, ordering, image-marking, and range questions. Short Answer and Essay remain in the regular LMS Quiz.</div>
+      <div className="small text-secondary">Supports nine auto-graded formats: Single Choice, Multiple Choice, True/False, Fill in the Blanks, Matching, Ordering, Image Choice, Image Marking, and Range Slider. Short Answer and Essay remain in the regular LMS Quiz.</div>
       <button type="button" className="btn btn-outline-primary btn-sm align-self-start" disabled={disabled || busy} onClick={() => void createSession()}>
         {busy ? "Creating session…" : "Host live session"}
       </button>
