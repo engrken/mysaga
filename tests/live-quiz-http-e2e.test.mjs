@@ -216,6 +216,7 @@ async function seed(pool) {
     studentOne: { id: id("student"), role: "STUDENT" },
     studentTwo: { id: id("student"), role: "STUDENT" },
     unassigned: { id: id("student"), role: "STUDENT" },
+    overflowStudent: { id: id("student"), role: "STUDENT" },
     otherSchoolStudent: { id: id("student"), role: "STUDENT" },
     loadStudents: Array.from({ length: 90 }, () => ({ id: id("student"), role: "STUDENT" })),
     subjectId: id("subject"),
@@ -232,6 +233,7 @@ async function seed(pool) {
   fixture.studentOne.schoolId = fixture.schoolA.id;
   fixture.studentTwo.schoolId = fixture.schoolA.id;
   fixture.unassigned.schoolId = fixture.schoolA.id;
+  fixture.overflowStudent.schoolId = fixture.schoolA.id;
   fixture.otherSchoolStudent.schoolId = fixture.schoolB.id;
   for (const student of fixture.loadStudents) student.schoolId = fixture.schoolA.id;
 
@@ -251,7 +253,8 @@ async function seed(pool) {
     { ...fixture.studentOne, email: "student-one@" + fixture.schoolA.slug + ".test", fullName: "Student One", studentNumber: "E2E-001" },
     { ...fixture.studentTwo, email: "student-two@" + fixture.schoolA.slug + ".test", fullName: "Student Two", studentNumber: "E2E-002" },
     { ...fixture.unassigned, email: "unassigned@" + fixture.schoolA.slug + ".test", fullName: "Unassigned Student", studentNumber: "E2E-003" },
-    { ...fixture.otherSchoolStudent, email: "outsider@" + fixture.schoolB.slug + ".test", fullName: "Other School Student", studentNumber: "E2E-004" },
+    { ...fixture.overflowStudent, email: "overflow@" + fixture.schoolA.slug + ".test", fullName: "Overflow Student", studentNumber: "E2E-004" },
+    { ...fixture.otherSchoolStudent, email: "outsider@" + fixture.schoolB.slug + ".test", fullName: "Other School Student", studentNumber: "E2E-005" },
     ...fixture.loadStudents.map((student, index) => ({
       ...student,
       email: "load-" + (index + 1) + "@" + fixture.schoolA.slug + ".test",
@@ -280,10 +283,11 @@ async function seed(pool) {
     [fixture.subjectId, fixture.schoolA.id, fixture.teacher.id, "E2E-LQ", "Live Quiz HTTP Class", "1st Semester", "2026-2027", ...stamp]
   );
   await pool.query(
-    'INSERT INTO "Enrollment" ("id","subjectId","studentUserId","studentName","studentNumber","createdAt") VALUES ($1,$2,$3,$4,$5,$6),($7,$2,$8,$9,$10,$6)',
+    'INSERT INTO "Enrollment" ("id","subjectId","studentUserId","studentName","studentNumber","createdAt") VALUES ($1,$2,$3,$4,$5,$6),($7,$2,$8,$9,$10,$6),($11,$2,$12,$13,$14,$6)',
     [
       id("enrollment"), fixture.subjectId, fixture.studentOne.id, "Student One", "E2E-001", now,
-      id("enrollment"), fixture.studentTwo.id, "Student Two", "E2E-002"
+      id("enrollment"), fixture.subjectId, fixture.studentTwo.id, "Student Two", "E2E-002",
+      id("enrollment"), fixture.subjectId, fixture.overflowStudent.id, "Overflow Student", "E2E-004"
     ]
   );
   const loadEnrollmentValues = fixture.loadStudents.flatMap((student, index) => [
@@ -1055,6 +1059,23 @@ test("Live Quiz authenticated HTTP lifecycle enforces tenancy, idempotency, priv
       loadJoinResults.map((result, index) => result.status === 200 ? null : index + ":" + JSON.stringify(result.body)).filter(Boolean).join("; "));
     assert.equal(new Set(loadJoinResults.map(result => result.body.participant.id)).size, 90,
       "Concurrent students must receive 90 distinct participant records.");
+
+    const overflowJoin = await request(
+      "/api/lms/live-quiz/join",
+      fixture.overflowStudent,
+      { joinCode: loadSessionResponse.body.joinCode },
+      "POST"
+    );
+    assert.equal(overflowJoin.status, 409, JSON.stringify(overflowJoin.body));
+    assert.match(overflowJoin.body.error, /90-student limit/i,
+      "A 91st enrolled account must be rejected by the server-side classroom capacity guard.");
+    const boundedParticipants = await pool.query(
+      'SELECT COUNT(*)::int AS "count" FROM "LmsLiveQuizParticipant" WHERE "sessionId" = $1',
+      [loadSessionId]
+    );
+    assert.equal(boundedParticipants.rows[0].count, 90,
+      "Capacity rejection must not create a 91st participant row.");
+
     const loadLeaderboard = await request(
       "/api/lms/live-quiz/sessions/" + loadSessionId + "/leaderboard?offset=0",
       teacher
