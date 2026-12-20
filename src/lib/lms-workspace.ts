@@ -330,6 +330,14 @@ function asStringArray(value: QuizAnswer | undefined): string[] {
   return typeof value === "string" ? [value] : [];
 }
 
+export function needsManualQuizGrading(question: QuizQuestion): boolean {
+  if (question.type === "ESSAY") return true;
+  if (question.type === "SHORT_ANSWER") {
+    return !question.acceptedAnswers.some(answer => typeof answer === "string" && answer.trim().length > 0);
+  }
+  return false;
+}
+
 export function scoreQuiz(questions: QuizQuestion[], answers: QuizAnswerMap, passPercent = 80, partialCredit = true, defaultNegativeMarking = 0): QuizScore {
   let earnedPoints = 0;
   let maximumPoints = 0;
@@ -357,6 +365,10 @@ export function scoreQuiz(questions: QuizQuestion[], answers: QuizAnswerMap, pas
         correct = null;
         manualGradeCount += 1;
       }
+    } else if (!skipped && question.type === "SHORT_ANSWER" && needsManualQuizGrading(question)) {
+      earned = null;
+      correct = null;
+      manualGradeCount += 1;
     } else if (!skipped && (question.type === "SINGLE_CHOICE" || question.type === "TRUE_FALSE" || question.type === "IMAGE_CHOICE")) {
       const response = typeof answer === "string" ? answer : "";
       correct = question.correctOptionIds.includes(response);
