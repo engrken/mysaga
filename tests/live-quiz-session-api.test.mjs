@@ -345,3 +345,9 @@ test("outbox uses transactional enqueue, bounded retries, dead-letter protection
   assert.match(dispatcher, /MAX_ATTEMPTS_REACHED/);
   assert.match(dispatcher, /Math\.min\(50, Math\.floor\(requestedLimit\)\)/);
 });
+
+test("student leaderboard refresh is throttled to a 30-second cadence with event-driven updates", () => {
+  const ui = read("src/components/lms/LiveQuizClient.tsx");
+  assert.ok(ui.includes("sessionIsActive ? window.setInterval(refresh, 30_000) : null"));
+  assert.ok(ui.includes("void refreshLeaderboard(session.id)"));
+});
