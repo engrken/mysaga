@@ -66,6 +66,7 @@ const quizSettingsSchema = z.object({
   randomizeQuestions: z.boolean(),
   shuffleChoices: z.boolean(),
   feedbackMode: z.enum(["AFTER_SUBMIT", "INSTANT_REVEAL", "RETRY"]),
+  releaseAnswers: z.boolean().default(false),
   maxAttempts: z.number().int().min(1).max(20),
   passPercent: z.number().min(0).max(100),
   partialCredit: z.boolean(),
@@ -79,6 +80,8 @@ const questionSchema = z.object({
   ]),
   prompt: z.string().trim().min(1).max(12000),
   points: z.number().positive().max(100000),
+  learningTopic: z.string().trim().max(100).optional(),
+  learningObjective: z.string().trim().max(240).optional(),
   negativeMarking: z.number().min(0).max(1000).optional(),
   options: z.array(z.object({ id, label: z.string().max(2000), imageUrl: z.string().url().max(2048).optional() })).optional(),
   correctOptionIds: z.array(id).optional(),
@@ -175,10 +178,12 @@ function jsonValue(value: unknown) {
 function normalizeQuestion(question: z.infer<typeof questionSchema>, index: number, defaultNegativeMarking: number): LmsQuestionRecord {
   const {
     id: questionId, type, prompt, points, negativeMarking,
-    explanation, media, ...config
+    learningTopic, learningObjective, explanation, media, ...config
   } = question;
   const configJson = {
     ...config,
+    ...(learningTopic ? { learningTopic } : {}),
+    ...(learningObjective ? { learningObjective } : {}),
     ...(negativeMarking !== undefined || defaultNegativeMarking > 0
       ? { negativeMarking: negativeMarking ?? defaultNegativeMarking } : {}),
     ...(explanation ? { explanation } : {}),
@@ -601,6 +606,7 @@ export async function POST(request: Request, context: { params: Promise<{ classI
         const existingQuiz = await tx.lmsQuiz.findUnique({ where: { activityId: savedActivity.id }, select: { id: true } });
         const quizData = {
           ...quizSettings,
+          releaseAnswers: input.quiz!.settings.releaseAnswers,
           maxAttempts: quizSettings.maxAttempts,
           gradingMethod: input.gradingMethod
         };
