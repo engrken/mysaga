@@ -80,8 +80,7 @@ function studentAttemptPayload(
       hideTimer: settings.hideTimer,
       displayMode: settings.displayMode,
       preventBacktracking: settings.preventBacktracking,
-      feedbackMode: settings.feedbackMode,
-      releaseAnswers: settings.releaseAnswers
+      feedbackMode: settings.feedbackMode
     },
     responses: Object.fromEntries(responseMap),
     questions: orderedQuestions.map(question =>
