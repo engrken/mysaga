@@ -42,9 +42,6 @@ on:
       - "tests/demo-experience.test.cjs"
       - "tests/google-chat-review.test.cjs"
       - "tests/google-chat-messages.test.cjs"
-      - "src/app/privacy/page.tsx"
-      - "src/app/terms/page.tsx"
-      - "src/lib/virtual-assistant.ts"
       - "tests/communications-access-runner.mjs"
       - "tests/class-messenger.test.cjs"
   push:
