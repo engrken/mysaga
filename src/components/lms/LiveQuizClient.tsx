@@ -212,7 +212,15 @@ function LiveQuizHostLauncherEnabled({ quizId, disabled = false }: { quizId: str
   const [graceSeconds, setGraceSeconds] = useState(15);
   const [speedBonus, setSpeedBonus] = useState(false);
   const [session, setSession] = useState<HostSession | null>(null);
-  const [joinCode, setJoinCode] = useState("");
+  const [joinCode, setJoinCode] = useState(() => {
+    if (typeof window === "undefined") return "";
+    try {
+      const storedPin = window.sessionStorage.getItem(STUDENT_LIVE_QUIZ_PIN_STORAGE_KEY);
+      return storedPin && /^\d{6}$/.test(storedPin) ? storedPin : "";
+    } catch {
+      return "";
+    }
+  });
   const [participantCount, setParticipantCount] = useState(0);
   const [connectedParticipantCount, setConnectedParticipantCount] = useState(0);
   const [acceptedAnswerCount, setAcceptedAnswerCount] = useState(0);
@@ -586,17 +594,6 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
   const sequenceRef = useRef(0);
   const pollingRef = useRef(false);
   const syncingRef = useRef(false);
-
-  // A tab-scoped PIN lets a student recover their finished session after a refresh
-  // and submit feedback. It is never written to localStorage or sent anywhere else.
-  useEffect(() => {
-    try {
-      const storedPin = window.sessionStorage.getItem(STUDENT_LIVE_QUIZ_PIN_STORAGE_KEY);
-      if (storedPin && /^\d{6}$/.test(storedPin)) setJoinCode(storedPin);
-    } catch {
-      // Storage may be unavailable in private or restricted browsing modes.
-    }
-  }, []);
 
   const syncPending = useCallback(async (sessionId: string, currentQuestionId?: string) => {
     if (syncingRef.current || !navigator.onLine) return;
