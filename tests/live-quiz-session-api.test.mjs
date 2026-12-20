@@ -117,10 +117,14 @@ test("event replay is cursor-based and enforces host or enrolled-participant acc
   assert.doesNotMatch(route, /questionSnapshot|answerJson|correctOptionIds/);
 });
 
-test("live-session creation blocks manual-answer question types until instant grading is supported", () => {
+test("live-session creation allows auto-graded objective question types and excludes manual grading", () => {
   const route = read("src/app/api/lms/quizzes/[id]/live-sessions/route.ts");
   assert.match(route, /isLiveQuizSupportedQuestionType\(question\.questionType\)/);
-  assert.match(route, /Single Choice, Multiple Choice, True\/False, and Image Choice/);
+  const contracts = read("src/lib/live-quiz/contracts.ts");
+  for (const type of ["SINGLE_CHOICE", "MULTIPLE_CHOICE", "TRUE_FALSE", "FILL_BLANK", "MATCHING", "ORDERING", "IMAGE_CHOICE", "IMAGE_MARKING", "RANGE_SLIDER"]) {
+    assert.match(contracts, new RegExp('"' + type + '"'));
+  }
+  assert.match(route, /Short Answer and Essay remain in the regular LMS Quiz/);
 });
 
 
