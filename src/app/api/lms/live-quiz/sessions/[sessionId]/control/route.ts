@@ -5,7 +5,7 @@ import { requireRole } from "@/lib/auth";
 import { checkAuthThrottle } from "@/lib/rate-limit";
 import { prisma } from "@/lib/prisma";
 import { isLiveQuizRuntimeEnabled } from "@/lib/live-quiz/feature-flags";
-import { canTeacherHostLiveQuizSession } from "@/lib/live-quiz/access-control";
+import { canTeacherHostLiveQuizSession, isLiveQuizPilotTeacherAllowed } from "@/lib/live-quiz/access-control";
 import { canTransitionLiveQuizSession } from "@/lib/live-quiz/session-state";
 import { enqueueLiveQuizWakeup, dispatchPendingLiveQuizOutbox } from "@/lib/live-quiz/outbox";
 import {
@@ -50,6 +50,7 @@ export async function POST(
   const teacher = await requireRole("TEACHER");
   if (!teacher) return error("Unauthorized.", 401);
   if (teacher.isDemo) return error("Demo teacher accounts cannot control live quiz sessions.", 423);
+  if (!isLiveQuizPilotTeacherAllowed(teacher.id)) return error("Live Quiz is currently limited to invited pilot teachers.", 404);
   if (!isLiveQuizRuntimeEnabled()) return error("SAGA Live Quiz sessions are not enabled in this environment.", 423);
 
   const { sessionId } = await context.params;

@@ -4,7 +4,7 @@ import { checkAuthThrottle } from "@/lib/rate-limit";
 import { prisma } from "@/lib/prisma";
 import { activityEnrollmentIdentity } from "@/lib/class-activities";
 import { isLiveQuizRuntimeEnabled } from "@/lib/live-quiz/feature-flags";
-import { authorizeLiveQuizStudentSession } from "@/lib/live-quiz/access-control";
+import { authorizeLiveQuizStudentSession, isLiveQuizPilotTeacherAllowed } from "@/lib/live-quiz/access-control";
 import { enqueueLiveQuizWakeup, dispatchPendingLiveQuizOutbox } from "@/lib/live-quiz/outbox";
 
 export const runtime = "nodejs";
@@ -97,10 +97,11 @@ export async function POST(
         sessionSchoolId: session.schoolId,
         subjectSchoolId: subject.schoolId,
         enrolled: Boolean(enrollment),
+        pilotTeacherAllowed: isLiveQuizPilotTeacherAllowed(session.hostTeacherId),
         participantStatus: participant.status
       });
       if (!access.allowed) {
-        if (access.reason === "TENANT_MISMATCH") {
+        if (access.reason === "TENANT_MISMATCH" || access.reason === "PILOT_NOT_ENABLED") {
           return { failure: "Live Quiz session not found.", status: 404 as const };
         }
         if (access.reason === "NOT_ENROLLED") {
