@@ -150,9 +150,13 @@ test("interactive Live Quiz host and student components remain behind the indepe
 test("student replay advances over host-only event rows without exposing their payloads", () => {
   const ui = read("src/components/lms/LiveQuizClient.tsx");
   const route = read("src/app/api/lms/live-quiz/sessions/[sessionId]/events/route.ts");
-  assert.match(ui, /data\.nextAfterSequence/);
-  assert.match(ui, /madeCursorProgress/);
-  assert.match(ui, /Advance over those filtered rows/);
+  const replayStart = ui.indexOf("const pollEvents = useCallback(async (sessionId: string)");
+  const replayEnd = ui.indexOf("const currentQuestionId", replayStart);
+  assert.ok(replayStart >= 0 && replayEnd > replayStart);
+  const studentReplay = ui.slice(replayStart, replayEnd);
+  assert.match(studentReplay, /data\.nextAfterSequence/);
+  assert.match(studentReplay, /replayCursorBeforePage/);
+  assert.match(studentReplay, /hasMore = data\.hasMore && replayCursor > replayCursorBeforePage/);
   assert.match(route, /events\.flatMap\(event => \{/);
   assert.match(route, /return serialized \? \[serialized\] : \[\]/);
   assert.doesNotMatch(route, /JOIN_CODE_ROTATED: \[/);
