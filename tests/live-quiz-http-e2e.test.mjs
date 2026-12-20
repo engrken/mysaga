@@ -238,10 +238,11 @@ async function runTeacherBrowserSmoke({ teacher, schoolSlug }) {
     // tour. Dismiss it through its accessible product control before the host
     // interaction checks; do not bypass the overlay with force-clicks.
     const onboarding = page.locator('section[role="dialog"][aria-labelledby="onboarding-title"]');
-    if (await onboarding.isVisible().catch(() => false)) {
-      await onboarding.getByRole("button", { name: "Skip guide" }).click();
-      await onboarding.waitFor({ state: "hidden", timeout: 10_000 });
-    }
+    // The guide is mounted after the teacher workspace hydrates, so wait for
+    // visibility rather than checking it immediately after domcontentloaded.
+    await onboarding.waitFor({ state: "visible", timeout: 15_000 });
+    await onboarding.getByRole("button", { name: "Skip guide" }).click();
+    await onboarding.waitFor({ state: "hidden", timeout: 10_000 });
 
     const launchButton = page.getByRole("button", { name: "Host live session" });
     await launchButton.waitFor({ state: "visible", timeout: 20_000 });
