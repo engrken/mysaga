@@ -26,3 +26,10 @@ export function moveLastLiveQuizImageMarker(
   };
   return points.length ? [...points.slice(0, -1), next] : [next];
 }
+
+/** Adds a marker at the image center for keyboard Enter/Space activation. */
+export function addKeyboardLiveQuizImageMarker(
+  points: LiveQuizImageMarkPoint[]
+): LiveQuizImageMarkPoint[] {
+  return [...points, { x: 50, y: 50 }];
+}
