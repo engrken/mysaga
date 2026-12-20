@@ -10,6 +10,10 @@ import {
   queueLiveQuizAnswer
 } from "@/lib/live-quiz/offline-answer-queue";
 import { subscribeLiveQuizResume } from "@/lib/live-quiz/client-recovery";
+import {
+  pendingLiveQuizAnswerFailureMessage,
+  shouldRetainPendingLiveQuizAnswer
+} from "@/lib/live-quiz/answer-queue-policy";
 
 type SessionStatus = "WAITING" | "IN_PROGRESS" | "PAUSED" | "COMPLETED" | "CANCELLED";
 
@@ -168,10 +172,6 @@ async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
     throw failure;
   }
   return payload as T;
-}
-
-function isRetryableStatus(status?: number) {
-  return status === undefined || status === 423 || status === 429 || status >= 500;
 }
 
 function isHttpUrl(value: string): boolean {
@@ -793,6 +793,7 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
   const syncPending = useCallback(async (sessionId: string, participantId: string, currentQuestionId?: string) => {
     if (syncingRef.current || !navigator.onLine) return;
     syncingRef.current = true;
+    let pendingFailureMessage: string | null = null;
     try {
       const pending = await getPendingLiveQuizAnswers(sessionId, participantId);
       for (const item of pending) {
@@ -819,11 +820,10 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
           }
         } catch (cause) {
           const status = cause && typeof cause === "object" ? (cause as { status?: number }).status : undefined;
-          if (isRetryableStatus(status)) {
-            if (isCurrentQuestion) {
-              setAnswerState("queued");
-              setMessage("Saved on this device — waiting to sync. SAGA has not confirmed receipt yet.");
-            }
+          if (shouldRetainPendingLiveQuizAnswer(status)) {
+            pendingFailureMessage = pendingLiveQuizAnswerFailureMessage(status) ??
+              "Saved on this device — waiting to sync. SAGA has not confirmed receipt yet.";
+            if (isCurrentQuestion) setAnswerState("queued");
             break;
           }
           await acknowledgeLiveQuizAnswer(item.idempotencyKey);
@@ -838,9 +838,14 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
       const currentStillQueued = currentQuestionId
         ? remaining.some(item => item.questionKey === currentQuestionId)
         : false;
-      if (currentStillQueued) {
-        setAnswerState(current => current === "confirmed" || current === "rejected" ? current : "queued");
-        setMessage(current => current || "Saved on this device — waiting to sync. SAGA has not confirmed receipt yet.");
+      if (remaining.length > 0) {
+        if (currentStillQueued) {
+          setAnswerState(current => current === "confirmed" || current === "rejected" ? current : "queued");
+          setMessage(pendingFailureMessage ?? "Saved on this device — waiting to sync. SAGA has not confirmed receipt yet.");
+        } else {
+          setMessage(pendingFailureMessage ??
+            "One or more earlier answers are still saved on this device and are not confirmed by SAGA. Reconnect and return with the same student account before leaving.");
+        }
       } else {
         setAnswerState(current => current === "sending" || current === "queued" ? "idle" : current);
       }
