@@ -811,7 +811,7 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
         }
       }
 
-      const remaining = await getPendingLiveQuizAnswers(sessionId);
+      const remaining = await getPendingLiveQuizAnswers(sessionId, participantId);
       const currentStillQueued = currentQuestionId
         ? remaining.some(item => item.questionKey === currentQuestionId)
         : false;
