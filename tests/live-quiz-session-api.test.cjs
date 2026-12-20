@@ -26,16 +26,17 @@ test("teacher PIN creation snapshots the question bank privately and returns onl
   assert.match(route, /activeSessions >= 3/);
 });
 
-test("real-user pilot access is allowlisted and class join capacity is bounded", () => {
+test("all eligible teachers and students have role-scoped access without an identity allowlist", () => {
   const access = read("src/lib/live-quiz/access-control.ts");
   const flags = read("src/lib/live-quiz/feature-flags.ts");
   const create = read("src/app/api/lms/quizzes/[id]/live-sessions/route.ts");
   const join = read("src/app/api/lms/live-quiz/join/route.ts");
-  assert.match(access, /SAGA_LIVE_QUIZ_PILOT_TEACHER_IDS/);
-  assert.match(access, /pilotTeacherAllowed = false/);
+  assert.doesNotMatch(access, /SAGA_LIVE_QUIZ_PILOT_TEACHER_IDS|pilotTeacherAllowed|PILOT_NOT_ENABLED/);
+  assert.doesNotMatch(create, /isLiveQuizPilotTeacherAllowed|invited pilot teachers/);
+  assert.doesNotMatch(join, /isLiveQuizPilotTeacherAllowed|pilot participant limit/);
+  assert.match(create, /canTeacherHostLiveQuizSession/);
+  assert.match(join, /authorizeLiveQuizStudentSession/);
   assert.match(flags, /getLiveQuizMaxParticipants/);
-  assert.match(create, /isLiveQuizPilotTeacherAllowed\(teacher.id\)/);
-  assert.match(join, /isLiveQuizPilotTeacherAllowed\(session.hostTeacherId\)/);
   assert.match(join, /getLiveQuizMaxParticipants\(\)/);
   assert.match(join, /activeParticipantCount >= getLiveQuizMaxParticipants\(\)/);
 });
@@ -285,7 +286,7 @@ test("post-session feedback is role-scoped, bounded, persisted once per user, an
   assert.ok(route.includes('requireRole("STUDENT")'));
   assert.ok(route.includes('session.status !== "COMPLETED"'));
   assert.ok(route.includes('participantAccess: "existing"'));
-  assert.ok(route.includes("isLiveQuizPilotTeacherAllowed(session.hostTeacherId)"));
+  assert.ok(!route.includes("isLiveQuizPilotTeacherAllowed"));
   assert.ok(route.includes("prisma.lmsLiveQuizFeedback.upsert"));
   assert.ok(route.includes("export async function GET("));
   assert.ok(route.includes("prisma.lmsLiveQuizFeedback.findMany"));
