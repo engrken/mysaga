@@ -142,7 +142,11 @@ test("authenticated Live Quiz handlers call the shared teacher and student acces
   for (const route of [join, answers, events, heartbeat, leaderboard]) {
     assert.match(route, /activityEnrollmentIdentity\(student!?\)/);
   }
-  assert.match(join, /participantAccess: "none"/);
+  assert.match(join, /participantAccess: terminalRecovery \? "existing" : "none"/);
+  assert.match(join, /requireEnrollment: !terminalRecovery/);
+  assert.match(join, /const participant = terminalRecovery\s*\?\s*existing/);
+  assert.match(join, /const wasDisconnected = !terminalRecovery/);
+  assert.match(join, /\["IN_PROGRESS", "PAUSED"\]\.includes\(session\.status\)/);
   assert.match(answers, /participantStatus: participant\.status/);
   assert.match(heartbeat, /participantStatus: participant\.status/);
   assert.match(leave, /requireEnrollment: false/);
