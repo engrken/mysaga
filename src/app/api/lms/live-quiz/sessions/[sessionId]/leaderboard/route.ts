@@ -13,7 +13,7 @@ const headers = { "Cache-Control": "private, no-store" };
 const reply = (body: unknown, status = 200) => NextResponse.json(body, { status, headers });
 const error = (message: string, status = 400) => reply({ error: message }, status);
 
-const PRESENCE_WINDOW_MS = 45_000;
+const PRESENCE_WINDOW_MS = 90_000;
 const LEADERBOARD_LIMIT = 100;
 
 export async function GET(
