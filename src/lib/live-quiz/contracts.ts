@@ -7,6 +7,9 @@
 
 export type LiveQuizMode = "STANDARD" | "RESILIENT";
 
+/** Maximum concurrent unique student participants until a larger live-provider load test is approved. */
+export const LIVE_QUIZ_MAX_PARTICIPANTS = 90;
+
 export const LIVE_QUIZ_SUPPORTED_QUESTION_TYPES = [
   "SINGLE_CHOICE",
   "MULTIPLE_CHOICE",
