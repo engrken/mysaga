@@ -98,8 +98,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
         passThresholdPercent: access.quiz.passThresholdPercent,
         partialCredit: access.quiz.partialCredit,
         maxAttempts: access.quiz.maxAttempts,
-        negativeMarkingFactor: access.quiz.negativeMarkingFactor,
-        releaseAnswers: access.quiz.releaseAnswers
+        negativeMarkingFactor: access.quiz.negativeMarkingFactor
       });
       const snapshot = questionSnapshot(attempt.questionSnapshot, access.quiz.questions);
       const order = questionOrder(attempt.questionOrder, snapshot);
