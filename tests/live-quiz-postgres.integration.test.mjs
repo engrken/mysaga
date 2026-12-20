@@ -229,7 +229,9 @@ async function submitAnswerThroughSessionLock(pool, input) {
   }
 }
 
-test("Live Quiz PostgreSQL multi-device, tenant, idempotency, and concurrency invariants", async t => {
+test("Live Quiz PostgreSQL multi-device, tenant, idempotency, and concurrency invariants", {
+  skip: process.env.LIVE_QUIZ_POSTGRES_INTEGRATION !== "true"
+}, async t => {
   requireDisposableDatabase();
   const pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 24 });
 
