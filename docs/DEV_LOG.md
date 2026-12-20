@@ -3039,3 +3039,15 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Changed the initial participant ceiling from five to 25 per session (hard ceiling 100). This is a resource boundary while database-polled SSE is the fallback; it is not a cohort restriction. Upstash is not configured and polling/load behavior remains a known limitation.
 - The Neon Production migration is already applied. No new database migration or Neon branch is required. Vercel Production teaser/UI/runtime environment switches must be enabled together on the next successful Production deployment.
 - The Live Quiz implementation remains merged to `main`; the Production app deployment is still blocked by Vercel's HTTP 402 daily deployment allowance. Do not claim the updated feature is live until the active Production deployment SHA is verified.
+
+## 2026-12-20 — Regular LMS short-answer grading consistency
+
+**Track:** Separate regular-LMS release; independent of the Live Quiz deployment.
+
+- Corrected a mismatch between the Quiz Builder/preview and the server grader. Short-answer questions with one or more non-empty accepted answers are now automatically graded using the existing normalized, case-insensitive exact-match behavior.
+- Incorrect configured short answers receive the configured question-level or quiz-level wrong-answer deduction. Accepted alternatives are supported.
+- A short-answer question with no configured accepted answer remains pending instructor review. Essay responses remain manually graded.
+- Updated the teacher's pending-review selection so configured auto-graded short answers are not unnecessarily placed in the manual-grading queue; the server-side manual-grade endpoint remains authoritative.
+- Aligned the local student preview's manual-review state with the server and clarified this behavior in the Quiz Builder.
+- Added regression coverage for normalized matches, accepted alternatives, deductions, missing/blank expected answers, essay review and preview/manual-review parity.
+- No Prisma schema or migration, Neon operation, external provider, Vercel environment change or deployment is part of this work. Exact-head CI validation and Production release remain pending.
