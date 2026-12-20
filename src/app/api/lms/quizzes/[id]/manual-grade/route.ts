@@ -124,8 +124,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
         passThresholdPercent: attempt.quiz.passThresholdPercent,
         partialCredit: attempt.quiz.partialCredit,
         maxAttempts: attempt.quiz.maxAttempts,
-        negativeMarkingFactor: attempt.quiz.negativeMarkingFactor,
-        releaseAnswers: attempt.quiz.releaseAnswers
+        negativeMarkingFactor: attempt.quiz.negativeMarkingFactor
       });
       const manualTotal = pending.reduce((sum, question) => sum + input.manualScores[question.id], 0);
       const raw = Math.round(((attempt.scoreRaw ?? 0) + manualTotal + Number.EPSILON) * 100) / 100;
