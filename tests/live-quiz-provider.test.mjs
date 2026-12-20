@@ -47,6 +47,17 @@ test("offline resume reads the participant IndexedDB queue before deciding wheth
   assert.match(sync, /if \(currentStillQueued\)[\s\S]*?setAnswerState\([\s\S]*?"queued"/);
 });
 
+test("terminal queue reconciliation reports outcomes for earlier questions without a current prompt", () => {
+  const client = source("src/components/lms/LiveQuizClient.tsx");
+  const syncStart = client.indexOf("const syncPending = useCallback");
+  const syncEnd = client.indexOf("const pollEvents =", syncStart);
+  assert.ok(syncStart >= 0 && syncEnd > syncStart);
+  const sync = client.slice(syncStart, syncEnd);
+  assert.match(sync, /SAGA confirmed an earlier saved answer/);
+  assert.match(sync, /An earlier saved answer was not accepted:/);
+  assert.match(sync, /await acknowledgeLiveQuizAnswer\(item\.idempotencyKey\)/);
+});
+
 test("student can explicitly discard only the current participant queue after a second confirmation", () => {
   const client = source("src/components/lms/LiveQuizClient.tsx");
   const queue = source("src/lib/live-quiz/offline-answer-queue.ts");
