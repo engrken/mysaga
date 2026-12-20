@@ -279,6 +279,7 @@ function persistedQuizSettings(quiz: NonNullable<LmsPersistedActivity["quiz"]>):
     randomizeQuestions: quiz.randomizeQuestions,
     shuffleChoices: quiz.shuffleChoices,
     feedbackMode: quiz.feedbackMode === "INSTANT" ? "INSTANT_REVEAL" : quiz.feedbackMode === "RETRY" ? "RETRY" : "AFTER_SUBMIT",
+    releaseAnswers: quiz.releaseAnswers,
     maxAttempts: quiz.maxAttempts,
     passPercent: quiz.passThresholdPercent,
     partialCredit: quiz.partialCredit,
