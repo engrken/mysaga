@@ -3039,3 +3039,21 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Changed the initial participant ceiling from five to 25 per session (hard ceiling 100). This is a resource boundary while database-polled SSE is the fallback; it is not a cohort restriction. Upstash is not configured and polling/load behavior remains a known limitation.
 - The Neon Production migration is already applied. No new database migration or Neon branch is required. Vercel Production teaser/UI/runtime environment switches must be enabled together on the next successful Production deployment.
 - The Live Quiz implementation remains merged to `main`; the Production app deployment is still blocked by Vercel's HTTP 402 daily deployment allowance. Do not claim the updated feature is live until the active Production deployment SHA is verified.
+
+
+## 2026-12-20 — LMS short-answer grading controls (implementation branch)
+
+**Branch:** `feat/lms-short-answer-grading-mode-20261220`  
+**Base:** `main` at `e025a0fdda6435b15ce096b9ae60bfe11ad4f647`.
+
+### Scope
+- Add an explicit Quiz Studio grading choice for short-answer items: manual teacher review (default) or automatic exact-answer checking.
+- Automatic mode compares against teacher-supplied accepted answers after trimming and collapsing whitespace and ignoring letter case.
+- Automatic mode uses the existing server-side negative-marking rules and returns a normal objective-grade result; essays and short answers in manual mode remain pending teacher review.
+- Preserve backward compatibility: older question configurations without a grading mode default to manual review. Automatic mode fails validation unless at least one non-empty accepted answer exists.
+- No schema migration, Neon operation, dependency, environment, or Vercel change.
+
+### Verification
+- Added focused backend tests for default/explicit manual review, normalized automatic matches, incorrect-answer deduction, and invalid automatic configuration.
+- GitHub Actions and exact-head checks are pending PR creation; no local build is claimed.
+- Keep this work on its own branch and release separately from Live Quiz only after all checks pass and a deliberate Production release is approved.
