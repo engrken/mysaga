@@ -112,8 +112,26 @@ async function runStudentBrowserSmoke({ student, subjectId, joinCode }) {
         { waitUntil: "domcontentloaded" }
       );
       assert.equal(response?.status(), 200, profile.name + " student learning page must load with the signed student session.");
-      await page.locator('input[autocomplete="one-time-code"]').fill(joinCode);
-      await page.getByRole("button", { name: "Join session" }).click();
+      // Wait for the client workspace's initial fetch/hydration before filling
+      // the controlled PIN input; otherwise an early fill can be overwritten
+      // when React hydrates and the join button remains disabled.
+      await page.getByText("Loading lessons and quizzes…", { exact: true })
+        .waitFor({ state: "detached", timeout: 20_000 });
+      await page.getByText("Loading learning items…", { exact: true })
+        .waitFor({ state: "detached", timeout: 20_000 });
+      assert.match(joinCode, /^\d{6}$/, "The browser smoke session must receive a valid six-digit PIN.");
+      const pinInput = page.locator('input[autocomplete="one-time-code"]');
+      await pinInput.waitFor({ state: "visible" });
+      await pinInput.fill(joinCode);
+      assert.equal(await pinInput.inputValue(), joinCode, profile.name + " PIN input must retain the exact six-digit value.");
+      const joinButton = page.getByRole("button", { name: "Join session" });
+      for (let attempt = 0; attempt < 100 && !(await joinButton.isEnabled()); attempt += 1) {
+        await page.waitForTimeout(100);
+      }
+      assert.equal(await joinButton.isEnabled(), true,
+        profile.name + " join button must be enabled after hydration and a valid PIN; entered=" +
+        JSON.stringify(await pinInput.inputValue()));
+      await joinButton.click();
       await page.getByRole("heading", {
         name: "Which option is correct for this integration test?"
       }).waitFor({ state: "visible", timeout: 20_000 });
@@ -143,8 +161,19 @@ async function runStudentBrowserSmoke({ student, subjectId, joinCode }) {
         // Simulate a closed/reopened tab: the session state is not restored, but
         // the durable answer remains in IndexedDB and must be surfaced after rejoin.
         await page.reload({ waitUntil: "domcontentloaded" });
-        await page.locator('input[autocomplete="one-time-code"]').fill(joinCode);
-        await page.getByRole("button", { name: "Join session" }).click();
+        await page.getByText("Loading lessons and quizzes…", { exact: true })
+          .waitFor({ state: "detached", timeout: 20_000 });
+        await page.getByText("Loading learning items…", { exact: true })
+          .waitFor({ state: "detached", timeout: 20_000 });
+        await pinInput.fill(joinCode);
+        assert.equal(await pinInput.inputValue(), joinCode,
+          "The original student PIN must remain available after the simulated browser restart.");
+        for (let attempt = 0; attempt < 100 && !(await joinButton.isEnabled()); attempt += 1) {
+          await page.waitForTimeout(100);
+        }
+        assert.equal(await joinButton.isEnabled(), true,
+          "The same student must be able to rejoin the session after the page reload.");
+        await joinButton.click();
         await page.getByRole("heading", {
           name: "Which option is correct for this integration test?"
         }).waitFor({ state: "visible", timeout: 20_000 });
