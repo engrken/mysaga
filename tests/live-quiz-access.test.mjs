@@ -37,7 +37,6 @@ test("student access conceals sessions outside the student's school", () => {
     sessionSchoolId: "school_b",
     subjectSchoolId: "school_b",
     enrolled: true,
-    pilotTeacherAllowed: true,
     participantStatus: "CONNECTED"
   }), { allowed: false, status: 404, reason: "TENANT_MISMATCH" });
 });
@@ -48,7 +47,6 @@ test("student access rejects inconsistent cross-tenant class relations", () => {
     sessionSchoolId: "school_a",
     subjectSchoolId: "school_b",
     enrolled: true,
-    pilotTeacherAllowed: true,
     participantStatus: "CONNECTED"
   }), { allowed: false, status: 404, reason: "TENANT_MISMATCH" });
 });
@@ -59,7 +57,6 @@ test("student must have an enrollment matching the resolved class identity", () 
     sessionSchoolId: "school_a",
     subjectSchoolId: "school_a",
     enrolled: false,
-    pilotTeacherAllowed: true,
     participantStatus: "CONNECTED"
   }), { allowed: false, status: 403, reason: "NOT_ENROLLED" });
 });
@@ -71,7 +68,6 @@ test("student must join before answer, presence, replay, or leaderboard access",
       sessionSchoolId: "school_a",
       subjectSchoolId: "school_a",
       enrolled: true,
-    pilotTeacherAllowed: true,
       participantStatus
     }), { allowed: false, status: 403, reason: "NOT_JOINED" });
   }
@@ -80,7 +76,6 @@ test("student must join before answer, presence, replay, or leaderboard access",
     sessionSchoolId: "school_a",
     subjectSchoolId: "school_a",
     enrolled: true,
-    pilotTeacherAllowed: true,
     participantStatus: "CONNECTED"
   }), { allowed: true });
   assert.deepEqual(authorizeLiveQuizStudentSession({
@@ -88,7 +83,6 @@ test("student must join before answer, presence, replay, or leaderboard access",
     sessionSchoolId: "school_a",
     subjectSchoolId: "school_a",
     enrolled: true,
-    pilotTeacherAllowed: true,
     participantStatus: "DISCONNECTED"
   }), { allowed: true });
 });
@@ -99,7 +93,6 @@ test("join policy allows an enrolled student before a participant row exists", (
     sessionSchoolId: "school_a",
     subjectSchoolId: "school_a",
     enrolled: true,
-    pilotTeacherAllowed: true,
     participantAccess: "none"
   }), { allowed: true });
 });
@@ -110,7 +103,6 @@ test("leave policy permits an existing participant to leave after enrollment is 
     sessionSchoolId: "school_a",
     subjectSchoolId: "school_a",
     enrolled: false,
-    pilotTeacherAllowed: true,
     participantStatus: "LEFT",
     requireEnrollment: false,
     participantAccess: "existing"
@@ -120,7 +112,6 @@ test("leave policy permits an existing participant to leave after enrollment is 
     sessionSchoolId: "school_a",
     subjectSchoolId: "school_a",
     enrolled: false,
-    pilotTeacherAllowed: true,
     participantStatus: null,
     requireEnrollment: false,
     participantAccess: "existing"
@@ -133,7 +124,6 @@ test("demo students cannot access session APIs even when tenant and enrollment m
     sessionSchoolId: "school_a",
     subjectSchoolId: "school_a",
     enrolled: true,
-    pilotTeacherAllowed: true,
     participantStatus: "CONNECTED"
   }), { allowed: false, status: 423, reason: "DEMO_ACCOUNT" });
 });
