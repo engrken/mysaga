@@ -471,6 +471,22 @@ test("Live Quiz authenticated HTTP lifecycle enforces tenancy, idempotency, priv
     assert.ok(studentLeaderboard.body.leaderboard.every(row => row.label === "You" || /^Player \d{2}$/.test(row.label)));
     assert.equal(studentLeaderboard.body.self.gamePoints, expectedSelfGamePoints);
 
+    const studentOffsetLeaderboard = await request(
+      "/api/lms/live-quiz/sessions/" + sessionId + "/leaderboard?offset=1",
+      studentOne
+    );
+    assert.equal(studentOffsetLeaderboard.status, 200);
+    assert.equal(studentOffsetLeaderboard.body.pageOffset, 0, "Student peer lists must remain on the anonymized top page.");
+
+    const hostPageTwo = await request(
+      "/api/lms/live-quiz/sessions/" + sessionId + "/leaderboard?offset=1",
+      teacher
+    );
+    assert.equal(hostPageTwo.status, 200);
+    assert.equal(hostPageTwo.body.pageOffset, 1);
+    assert.equal(hostPageTwo.body.leaderboard.length, 1);
+    assert.equal(hostPageTwo.body.leaderboard[0].rank, 2);
+
     const hostLeaderboard = await request(
       "/api/lms/live-quiz/sessions/" + sessionId + "/leaderboard",
       teacher
