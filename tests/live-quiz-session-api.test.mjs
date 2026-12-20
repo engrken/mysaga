@@ -147,6 +147,17 @@ test("interactive Live Quiz host and student components remain behind the indepe
 });
 
 
+test("student replay advances over host-only event rows without exposing their payloads", () => {
+  const ui = read("src/components/lms/LiveQuizClient.tsx");
+  const route = read("src/app/api/lms/live-quiz/sessions/[sessionId]/events/route.ts");
+  assert.match(ui, /data\.nextAfterSequence/);
+  assert.match(ui, /madeCursorProgress/);
+  assert.match(ui, /Advance over those filtered rows/);
+  assert.match(route, /events\.flatMap\(event => \{/);
+  assert.match(route, /return serialized \? \[serialized\] : \[\]/);
+  assert.doesNotMatch(route, /JOIN_CODE_ROTATED: \[/);
+});
+
 test("student heartbeat refreshes tenant-scoped participant presence and logs stale reconnects", () => {
   const route = read("src/app/api/lms/live-quiz/sessions/[sessionId]/heartbeat/route.ts");
   assert.match(route, /requireRole\("STUDENT"\)/);
