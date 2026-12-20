@@ -57,7 +57,8 @@ test("question revisions retain historical versions for in-progress, submitted, 
   const teacherUi = read("../src/components/ClassActivities.tsx");
   const manualGrade = read("../src/app/api/lms/quizzes/[id]/manual-grade/route.ts");
 
-  assert.match(revision, /questionSnapshot/);
+  assert.match(revision, /questionStructureChanged/);
+  assert.match(revision, /tx\.lmsQuizQuestion\.update/);
   assert.match(attemptRoute, /parseSnapshot\(attempt\.questionSnapshot, quiz\.questions\)/);
   assert.match(attemptRoute, /questionSnapshot: jsonValue\(snapshot\)/);
   assert.match(manualGrade, /snapshotQuestions\(attempt\.questionSnapshot\)/);
