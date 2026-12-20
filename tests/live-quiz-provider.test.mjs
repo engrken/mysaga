@@ -44,7 +44,7 @@ test("browser resume synchronizes only when visible and removes both listeners",
 
 test("teacher and student Live Quiz clients reconcile after tab resume without overlapping heartbeats", () => {
   const client = source("src/components/lms/LiveQuizClient.tsx");
-  assert.equal((client.match(/subscribeLiveQuizResume\\(document, window/g) ?? []).length, 3,
+  assert.equal((client.match(/subscribeLiveQuizResume\(document, window/g) ?? []).length, 3,
     "Host replay, student replay/answer outbox, and student presence each subscribe to browser resume.");
   assert.match(client, /let heartbeatInFlight = false/);
   assert.match(client, /if \(!navigator\.onLine \|\| heartbeatInFlight\) return/);
