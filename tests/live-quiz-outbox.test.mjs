@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { readFileSync } from "node:fs";
 import { createLiveQuizOutboxDispatcher, createCoalescedLiveQuizOutboxDrain } from "../src/lib/live-quiz/outbox-dispatcher.ts";
 import { isAuthorizedLiveQuizOutboxRequest } from "../src/lib/live-quiz/outbox-cron-auth.ts";
+import { createStaleLiveQuizSessionExpirer } from "../src/lib/live-quiz/session-maintenance-core.ts";
 
 test("outbox dispatcher marks a wake-up published only after provider success", async () => {
   const items = [{
@@ -293,4 +294,139 @@ test("Live Quiz operations health escalates dead letters, expired claims and sta
     runtimeEnabled: true, providerConfigured: true, deadLetterCount: 1,
     expiredClaimCount: 0, oldestPendingAt: null, now
   }).state, "CRITICAL");
+});
+
+
+test("stale-session expiry is a bounded atomic cancellation with durable history", async () => {
+  const now = new Date("2026-12-20T12:00:00.000Z");
+  const expectedCutoff = new Date(now.getTime() - 24 * 60 * 60 * 1_000);
+  const candidates = [
+    { id: "session-waiting", eventSequence: 2, currentQuestionIndex: -1 },
+    { id: "session-paused", eventSequence: 8, currentQuestionIndex: 3 }
+  ];
+  const updates = [];
+  const events = [];
+  const wakeups = [];
+  let transactionCount = 0;
+  let selectedSql = "";
+  let selectedValues = [];
+
+  const tx = {
+    async $queryRawUnsafe(query, ...values) {
+      selectedSql = query;
+      selectedValues = values;
+      return candidates;
+    },
+    lmsLiveQuizSession: {
+      async update(input) {
+        updates.push(input);
+      }
+    },
+    lmsLiveQuizEvent: {
+      async create(input) {
+        events.push(input);
+      }
+    }
+  };
+
+  const expire = createStaleLiveQuizSessionExpirer(
+    async work => {
+      transactionCount += 1;
+      return work(tx);
+    },
+    async (_transaction, sessionId, sequence) => {
+      wakeups.push({ sessionId, sequence });
+    }
+  );
+
+  const result = await expire(500, now);
+
+  assert.equal(transactionCount, 1, "All state transitions must share one database transaction.");
+  assert.match(selectedSql, /"status"::text IN \('WAITING', 'IN_PROGRESS', 'PAUSED'\)/);
+  assert.match(selectedSql, /"updatedAt" <= \$1/);
+  assert.match(selectedSql, /ORDER BY "updatedAt" ASC, "id" ASC/);
+  assert.match(selectedSql, /LIMIT \$2\s+FOR UPDATE SKIP LOCKED/);
+  assert.equal(selectedValues[0].toISOString(), expectedCutoff.toISOString());
+  assert.equal(selectedValues[1], 5, "The service must cap its work to five sessions per run.");
+
+  assert.deepEqual(updates, [
+    {
+      where: { id: "session-waiting" },
+      data: { status: "CANCELLED", currentQuestionEndsAt: null, completedAt: now, eventSequence: 3 }
+    },
+    {
+      where: { id: "session-paused" },
+      data: { status: "CANCELLED", currentQuestionEndsAt: null, completedAt: now, eventSequence: 9 }
+    }
+  ]);
+  assert.deepEqual(events.map(item => item.data), [
+    {
+      sessionId: "session-waiting",
+      sequence: 3,
+      eventType: "SESSION_CANCELLED",
+      payload: {
+        questionIndex: -1,
+        questionKey: null,
+        cancelledAt: now.toISOString(),
+        reason: "STALE_SESSION_TIMEOUT"
+      }
+    },
+    {
+      sessionId: "session-paused",
+      sequence: 9,
+      eventType: "SESSION_CANCELLED",
+      payload: {
+        questionIndex: 3,
+        questionKey: null,
+        cancelledAt: now.toISOString(),
+        reason: "STALE_SESSION_TIMEOUT"
+      }
+    }
+  ]);
+  assert.deepEqual(wakeups, [
+    { sessionId: "session-waiting", sequence: 3 },
+    { sessionId: "session-paused", sequence: 9 }
+  ]);
+  assert.deepEqual(result, {
+    expiredSessions: 2,
+    inactivityHours: 24,
+    cutoffAt: expectedCutoff.toISOString()
+  });
+});
+
+test("stale-session expiry handles empty batches, clamps limits, and rejects invalid timestamps", async () => {
+  let requestedLimit;
+  let writes = 0;
+  const tx = {
+    async $queryRawUnsafe(_query, _cutoff, limit) {
+      requestedLimit = limit;
+      return [];
+    },
+    lmsLiveQuizSession: { async update() { writes += 1; } },
+    lmsLiveQuizEvent: { async create() { writes += 1; } }
+  };
+  const expire = createStaleLiveQuizSessionExpirer(
+    work => work(tx),
+    async () => { writes += 1; }
+  );
+
+  const now = new Date("2026-12-20T12:00:00.000Z");
+  const result = await expire(Number.NaN, now);
+  assert.equal(requestedLimit, 5, "A non-finite limit must fall back to the safe batch size.");
+  assert.equal(result.expiredSessions, 0);
+  assert.equal(writes, 0);
+  await assert.rejects(() => expire(5, new Date("invalid")), /now must be a valid Date/);
+});
+
+test("protected scheduled maintenance expires stale sessions before outbox dispatch", () => {
+  const route = readFileSync(new URL("../src/app/api/cron/live-quiz-outbox/route.ts", import.meta.url), "utf8");
+  const authorizationGuard = route.indexOf("if (!isAuthorizedLiveQuizOutboxRequest");
+  const staleExpiry = route.indexOf("expireStaleLiveQuizSessions(5)");
+  const outboxDrain = route.indexOf("maintainAndDispatchPendingLiveQuizOutbox(25)");
+
+  assert.ok(authorizationGuard >= 0, "The maintenance endpoint must retain its bearer authorization.");
+  assert.ok(staleExpiry > authorizationGuard, "Expiry must run only after cron authorization.");
+  assert.ok(outboxDrain > staleExpiry, "The outbox drain follows cancellation event creation.");
+  assert.match(route, /expiredSessions:\s*staleSessionMaintenance\.expiredSessions/);
+  assert.match(route, /staleSessionCutoffAt:\s*staleSessionMaintenance\.cutoffAt/);
 });
