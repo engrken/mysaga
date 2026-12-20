@@ -777,3 +777,11 @@ Track a small set of measurable signals rather than adding a large analytics sub
 - Preserve attempt snapshots across in-progress answer saving, final grading, manual grading, and teacher review. No database migration is required.
 - Automatic/manual short-answer grading remains part of the same focused release; manual is the legacy default.
 - Acceptance gates: exact-head LMS backend and item-analysis tests, TypeScript, affected-file lint, Next.js build and applicable GitHub Actions pass. Release separately from Live Quiz, main-only and Production-only; no Preview deployment.
+
+## 2026-12-21 — Consolidated regular LMS release candidate
+
+- Consolidates the regular-LMS quiz work into one candidate branch from validated PR #340: explicit short-answer AUTO/MANUAL selection (MANUAL default for legacy questions), teacher item analysis, safe future-attempt question revisions, student result review, teacher-controlled post-grading answer release, student quiz performance overview, and teacher-authored learning topic/objective indicators.
+- Preserves the Live Quiz foundation already merged to `main`; this release does not add another Live Quiz feature. Production is behind `main`, so the eventual single deployment must also include the already-merged Live Quiz main commits.
+- Adds one additive migration `20261220000200_lms_quiz_answer_review_release` for `LmsQuiz.releaseAnswers` (default false). Learning topic/objective labels are stored in existing `LmsQuizQuestion.configJson`; no second migration is needed for them.
+- Keep the release order: confirm Production migration state and backup; apply any required main-branch Live Quiz foundation migration before the answer-review release migration; merge the single validated candidate into `main`; run exactly one Production Vercel deployment; verify SAGA aliases and LMS smoke tests.
+- Candidate is draft-only and not merged/deployed. Do not run Neon changes, apply migrations, or trigger a Vercel build before the final release approval. No Preview deployments or additional service dependencies are intended.
