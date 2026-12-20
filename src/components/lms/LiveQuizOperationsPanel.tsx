@@ -107,8 +107,9 @@ export default function LiveQuizOperationsPanel({ backHref, schoolName }: {
         throw new Error(typeof payload?.error === "string" ? payload.error : "The notification could not be requeued.");
       }
       setNotice(
-        "Notification requeued. Immediate dispatch published " + (payload?.dispatched ?? 0) +
-        " and scheduled " + (payload?.retried ?? 0) + " for another retry."
+        typeof payload?.message === "string"
+          ? payload.message
+          : "Notification returned to the bounded retry queue."
       );
       await load(true);
     } catch (cause) {
