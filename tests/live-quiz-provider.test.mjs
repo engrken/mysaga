@@ -33,6 +33,20 @@ test("queued student answers survive auth expiry and temporary HTTP failures", (
   assert.equal(pendingLiveQuizAnswerFailureMessage(503), null);
 });
 
+test("student can explicitly discard only the current participant queue after a second confirmation", () => {
+  const client = source("src/components/lms/LiveQuizClient.tsx");
+  assert.match(client, /pendingAnswerCount > 0/);
+  assert.match(client, /onClick=\{\(\) => setConfirmDiscardPending\(true\)\}/);
+  assert.match(client, /Confirm discard local copies/);
+  assert.match(client, /Keep saved answers/);
+  assert.match(client, /clearPendingLiveQuizAnswers\(session\.id, participantId\)/);
+  assert.match(client, /getPendingLiveQuizAnswers\(session\.id, participantId\)/);
+  assert.match(client, /discardingPendingRef\.current = true/);
+  assert.match(client, /if \(syncingRef\.current\)/);
+  assert.match(client, /cannot undo any answer SAGA has recorded/i);
+  assert.match(client, /A request may already have reached SAGA, or may still finish in another open tab/i);
+});
+
 test("browser resume synchronizes only when visible and removes both listeners", () => {
   const documentTarget = Object.assign(new EventTarget(), { visibilityState: "hidden" });
   const windowTarget = new EventTarget();
