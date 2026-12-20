@@ -15,7 +15,7 @@ const feedbackOptions = [
 type FeedbackTag = typeof feedbackOptions[number]["value"];
 
 export default function LiveQuizFeedbackForm({ sessionId }: { sessionId: string }) {
-  const [rating, setRating] = useState(5);
+  const [rating, setRating] = useState(0);
   const [tags, setTags] = useState<FeedbackTag[]>([]);
   const [comment, setComment] = useState("");
   const [busy, setBusy] = useState(false);
@@ -79,6 +79,7 @@ export default function LiveQuizFeedbackForm({ sessionId }: { sessionId: string 
               type="radio"
               name={`live-quiz-rating-${sessionId}`}
               value={value}
+              required={value === 1}
               checked={rating === value}
               disabled={busy}
               onChange={() => setRating(value)}
