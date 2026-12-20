@@ -1,3 +1,40 @@
+## 2026-12-20 — Live Quiz heartbeat contention optimization (DRAFT PR #336)
+
+**Exact validated implementation head:** `aadefdb862af71c7f0425ed27f2ff66d5092507e`  
+**Base:** `main` at `1e50b7aa1861353db73d9e3d546e3ef64a6c603d`  
+**PR:** [#336](https://github.com/engrken/mysaga/pull/336) — open, draft, unmerged, not deployed.
+
+### Finding and implementation
+- Code review found the existing heartbeat route took `SELECT ... FOR UPDATE` on the shared `LmsLiveQuizSession` row for every student presence update, even when the participant was already `CONNECTED` and recently seen. That made routine 30-second heartbeats serialize behind one class-wide row lock.
+- Added a common-case path that first checks the signed-in student's active same-school session, current class enrollment and participant status. For a fresh `CONNECTED` participant, one conditional SQL update refreshes only that `LmsLiveQuizParticipant` row and rechecks the session remains active. It does not acquire the shared session-row lock.
+- The conditional participant update also rechecks participant ID, session ID, student ID, connected status, presence freshness, school ID and active session status. If a concurrent leave, stale transition or session end wins, the request falls through to the original locked transaction and revalidates before returning.
+- Stale/disconnected participants retain the serialized path. It refreshes presence and appends a single, monotonically sequenced `PARTICIPANT_RECONNECTED` event plus the optional transactional outbox wake-up.
+- Existing authorization remains: non-enrolled students and cross-school identities cannot refresh presence; demo accounts remain blocked. The response shape used by the browser remains compatible.
+
+### Authenticated HTTP regression added
+- Added explicit same-school non-enrolled and cross-school heartbeat denial checks.
+- Set an existing participant's presence timestamp stale, then verified a heartbeat restores `CONNECTED` and increments the session event sequence exactly once with a `PARTICIPANT_RECONNECTED` event.
+- Extended the 90-student scenario with 90 simultaneous heartbeats. The test opens a separate PostgreSQL transaction and holds an exclusive lock on the parent session row while all 90 already-connected students send heartbeat requests. All 90 must return `CONNECTED` and complete within 10 seconds before the lock is released; the test then confirms all 90 participant rows have fresh presence timestamps.
+- This is a lock-contention regression against disposable PostgreSQL and an isolated Next.js test server. It does not claim a Production throughput/latency measurement or prove Neon CU-hour savings.
+
+### Exact-head validation — all six triggered workflows passed
+| Workflow | Run ID | Result |
+|---|---:|---|
+| Live Quiz authenticated HTTP end-to-end (90 simultaneous joins, answers and lock-held heartbeats; reconnect and tenancy checks) | `50590880828` | PASS |
+| Live Quiz PostgreSQL integration / contracts / outbox | `50590880850` | PASS |
+| SAGA application regression (tests, TypeScript, lint and Next.js production compile) | `50590880760` | PASS |
+| Database schema and migration validation | `50590880780` | PASS |
+| Dependency security | `50590880765` | PASS |
+| Secret scan | `50590880801` | PASS |
+
+### Release boundary and remaining gates
+- No merge, Vercel Preview/Production deployment, Neon branch/query/migration/snapshot/seed, Vercel environment mutation, provider credential setup, Google OAuth grant or feature activation occurred.
+- `SAGA_LIVE_QUIZ_ENABLED=false` and `NEXT_PUBLIC_SAGA_LIVE_QUIZ_UI_ENABLED=false` remain required. The 15-minute schedule is present only in the draft branch.
+- Remaining gates: real Upstash publish/subscribe and outage/recovery across independent Vercel instances; provider-backed 50–90 participant capacity/cost evidence; signed-account browser/device/accessibility QA; Vercel↔Neon region/latency measurement; migration checksum/recovery-point review; and school retention/privacy/operator approval.
+- PR #336 remains draft and Live Quiz is not ready for actual classes.
+
+---
+
 ## 2026-12-20 — CI responsibility cleanup, 90-student regression and Pub/Sub protocol harness (DRAFT PR #336)
 
 **Exact validated code/test head:** `9445fdf20d58ff5577bbe801ac0530a76166d159`  
