@@ -56,8 +56,9 @@ test("students can reopen a submitted result from the activity list after its de
   const studentUi = read("../src/components/lms/LmsStudentActivities.tsx");
   const access = read("../src/lib/lms-quiz-access.ts");
   const resultUi = read("../src/components/lms/LmsQuizResultReview.tsx");
-  assert.match(studentUi, /Review result/);
-  assert.match(studentUi, /openQuizResult\(activity, latest\)/);
+  assert.match(studentUi, /Review attempt/);
+  assert.match(studentUi, /openQuizResult\(activity, attempt\)/);
+  assert.match(studentUi, /attempts\.filter\(attempt => attempt\.submittedAt\)\.map/);
   assert.match(studentUi, /\/results\//);
   assert.match(access, /allowPastDue\?: boolean/);
   assert.match(access, /!options\.allowPastDue/);
