@@ -170,7 +170,6 @@ test("student player sends bounded heartbeats while a session is active", () => 
   const ui = read("src/components/lms/LiveQuizClient.tsx");
   assert.match(ui, /\/heartbeat/);
   assert.ok(ui.includes("window.setInterval(sendHeartbeat, 30_000)"));
-  assert.ok(ui.includes("window.setInterval(sendHeartbeat, 30_000)"));
 });
 
 
@@ -184,7 +183,8 @@ test("host PIN rotation is owner-only, digest-only, rate-limited, and invalidate
   assert.match(route, /FOR UPDATE/);
   assert.match(route, /joinCodeHash/);
   assert.match(route, /JOIN_CODE_ROTATED/);
-  assert.doesNotMatch(route, /console\\.(log|error)/);
+  assert.equal(route.includes("console.log"), false);
+  assert.equal(route.includes("console.error"), false);
 });
 
 test("host recovery is teacher-owned, tenant-scoped, and does not reissue the one-time PIN", () => {
