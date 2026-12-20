@@ -109,6 +109,27 @@ test("leave policy permits an existing participant to leave after enrollment is 
   }), { allowed: false, status: 403, reason: "NOT_JOINED" });
 });
 
+test("terminal recovery permits only the same previously joined participant after leave or enrollment removal", () => {
+  assert.deepEqual(authorizeLiveQuizStudentSession({
+    student,
+    sessionSchoolId: "school_a",
+    subjectSchoolId: "school_a",
+    enrolled: false,
+    participantStatus: "LEFT",
+    requireEnrollment: false,
+    participantAccess: "existing"
+  }), { allowed: true });
+  assert.deepEqual(authorizeLiveQuizStudentSession({
+    student,
+    sessionSchoolId: "school_a",
+    subjectSchoolId: "school_a",
+    enrolled: false,
+    participantStatus: null,
+    requireEnrollment: false,
+    participantAccess: "existing"
+  }), { allowed: false, status: 403, reason: "NOT_JOINED" });
+});
+
 test("demo students cannot access session APIs even when tenant and enrollment match", () => {
   assert.deepEqual(authorizeLiveQuizStudentSession({
     student: { ...student, isDemo: true },
@@ -148,6 +169,11 @@ test("authenticated Live Quiz handlers call the shared teacher and student acces
   assert.match(join, /const wasDisconnected = !terminalRecovery/);
   assert.match(join, /\["IN_PROGRESS", "PAUSED"\]\.includes\(session\.status\)/);
   assert.match(answers, /participantStatus: participant\.status/);
+  assert.match(answers, /const terminalRecovery = session\.status === "COMPLETED" \|\| session\.status === "CANCELLED"/);
+  assert.match(answers, /requireEnrollment: !terminalRecovery/);
+  assert.match(answers, /participantAccess: terminalRecovery \? "existing" : "active"/);
+  assert.match(answers, /if \(terminalRecovery && \([\s\S]*?serverReceivedAt\.getTime\(\) >= session\.completedAt\.getTime\(\)/);
+  assert.match(answers, /terminalRecovery \? \{\} : \{ lastSeenAt: serverReceivedAt \}/);
   assert.match(heartbeat, /participantStatus: participant\.status/);
   assert.match(leave, /requireEnrollment: false/);
   assert.match(leave, /participantAccess: "existing"/);
