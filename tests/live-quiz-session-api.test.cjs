@@ -247,6 +247,25 @@ test("host and student player render leaderboard with host names and anonymous s
 });
 
 
+test("post-session feedback is role-scoped, bounded, persisted once per user, and grade-isolated", () => {
+  const route = read("src/app/api/lms/live-quiz/sessions/[sessionId]/feedback/route.ts");
+  const ui = read("src/components/lms/LiveQuizFeedbackForm.tsx");
+  const schema = read("prisma/schema.prisma");
+  const migration = read("prisma/migrations/20261220000100_live_quiz_foundation/migration.sql");
+  assert.match(route, /requireRole\\("TEACHER"\\)/);
+  assert.match(route, /requireRole\\("STUDENT"\\)/);
+  assert.match(route, /session\\.status !== "COMPLETED"/);
+  assert.match(route, /participantAccess: "existing"/);
+  assert.match(route, /isLiveQuizPilotTeacherAllowed\\(session\\.hostTeacherId\\)/);
+  assert.match(route, /lmsLiveQuizFeedback\\.upsert/);
+  assert.match(route, /max\\(1500\\)/);
+  assert.doesNotMatch(route, /lmsQuizAttempt|lmsQuizResponse|assessment\\.update|scoreRaw/);
+  assert.match(ui, /Send feedback/);
+  assert.match(ui, /does not affect academic grades/);
+  assert.match(schema, /model LmsLiveQuizFeedback/);
+  assert.match(migration, /LmsLiveQuizFeedback_sessionId_userId_key/);
+});
+
 test("student leave marks the participant LEFT and publishes fresh lobby counts", () => {
   const route = read("src/app/api/lms/live-quiz/sessions/[sessionId]/leave/route.ts");
   assert.match(route, /requireRole\("STUDENT"\)/);
