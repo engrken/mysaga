@@ -191,6 +191,8 @@ The original PR branch diverged from current main and must not be merged wholesa
 
 ## School operations and recovery
 
+For a deployment checklist, operator duties, classroom procedure, incident response and kill-switch steps, follow the [Classroom Pilot Runbook](./CLASSROOM-PILOT-RUNBOOK.md).
+
 - The school administrator workspace links to `/manage/live-quiz-operations`. Tenant managers and a school administrator for the current school can open it; ordinary teachers, students, demo accounts and cross-school administrators cannot.
 - The page reports pending/due/retry/expired-lease/dead-letter counts, published wake-ups in the last 24 hours, and an explicit health state. It shows only the current school's sessions created within the last 30 days and at most 20 dead-letter records; it does not return student names or answer data.
 - Health is `CRITICAL` when dead-letter notifications exist, `ATTENTION` when worker claims expire or the oldest pending item is at least two minutes old, `DISABLED` when the server runtime kill switch is off, `BLOCKED` when the runtime is on but provider configuration is absent, and `CONFIGURED_UNVERIFIED` when runtime/provider variables exist but actual provider reachability, cross-instance delivery and outage recovery have not been verified. Credential presence is never treated as provider health.
