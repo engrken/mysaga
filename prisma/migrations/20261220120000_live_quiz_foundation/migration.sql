@@ -103,6 +103,8 @@ CREATE INDEX "LmsLiveQuizParticipant_sessionId_status_idx"
   ON "LmsLiveQuizParticipant"("sessionId", "status");
 CREATE INDEX "LmsLiveQuizParticipant_studentId_lastSeenAt_idx"
   ON "LmsLiveQuizParticipant"("studentId", "lastSeenAt");
+CREATE INDEX "LmsLiveQuizParticipant_sessionId_gamePoints_correctCount_joinedAt_id_idx"
+  ON "LmsLiveQuizParticipant"("sessionId", "gamePoints" DESC, "correctCount" DESC, "joinedAt", "id");
 
 CREATE UNIQUE INDEX "LmsLiveQuizAnswer_idempotencyKey_key"
   ON "LmsLiveQuizAnswer"("idempotencyKey");
