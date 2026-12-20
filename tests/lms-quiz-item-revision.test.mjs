@@ -13,6 +13,8 @@ test("quiz revision keeps the same question identity, type, points, and gradeboo
   assert.match(route, /activity\.categoryId !== nextCategoryId/);
   assert.match(route, /activity\.quiz\.gradingMethod !== input\.gradingMethod/);
   assert.match(route, /itemWeight cannot change after student attempts exist/);
+  assert.match(route, /Quiz question IDs must be unique/);
+  assert.match(route, /new Set\(preparedQuestions\.map\(question => question\.id\)\)/);
 });
 
 test("revisions update existing question rows instead of deleting response-linked rows", () => {
