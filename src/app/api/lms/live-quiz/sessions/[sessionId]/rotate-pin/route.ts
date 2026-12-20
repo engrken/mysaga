@@ -85,7 +85,7 @@ export async function POST(
         return { joinCode, rotatedAt: now.toISOString(), eventSequence: nextSequence };
       });
 
-      if ("failure" in result) return error(result.failure, result.status);
+      if ("failure" in result && typeof result.failure === "string") return error(result.failure, result.status);
       await dispatchPendingLiveQuizOutbox().catch(() => undefined);
       return reply(result);
     } catch (cause) {
