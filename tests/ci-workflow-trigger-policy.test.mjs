@@ -16,6 +16,7 @@ test("Google Chat and Drive integration validation uses integration-specific PR 
   assert.doesNotMatch(pullRequest, /prisma\/schema\.prisma/);
   assert.doesNotMatch(pullRequest, /prisma\/migrations\/\*\*/);
   assert.doesNotMatch(pullRequest, /package(?:-lock)?\.json/);
+  assert.doesNotMatch(pullRequest, /src\/app\/(?:privacy|terms)\/page\.tsx/);
 });
 
 test("class messenger validation is not triggered by unrelated schema or package changes", () => {
