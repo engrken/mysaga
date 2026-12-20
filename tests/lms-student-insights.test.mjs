@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { buildLmsStudentQuizInsights } from "../src/lib/lms-student-insights.ts";
+import { buildLmsStudentQuizInsights, buildLmsStudentTopicInsights } from "../src/lib/lms-student-insights.ts";
 
 const read = path => readFileSync(new URL(path, import.meta.url), "utf8");
 
@@ -130,3 +130,144 @@ test("student insight UI is integrated without adding a second data request", ()
   assert.match(component, /Unreleased scores are excluded/);
   assert.doesNotMatch(component, /correctAnswer|questionSnapshot|studentId|student\.id/);
 });
+
+test("topic insights merge equivalent labels, weight by question points, and aggregate objectives", () => {
+  const insights = buildLmsStudentTopicInsights([
+    {
+      topic: "Ohm's law",
+      objective: "Calculate current",
+      pointsEarned: 4,
+      pointsPossible: 4,
+      attemptId: "attempt-1",
+      quizId: "quiz-1",
+      moduleTitle: "DC Circuits",
+      classCode: "ECE 101"
+    },
+    {
+      topic: " ohm's   law ",
+      objective: "Calculate current",
+      pointsEarned: 1,
+      pointsPossible: 4,
+      attemptId: "attempt-2",
+      quizId: "quiz-1",
+      moduleTitle: "DC Circuits",
+      classCode: "ECE 101"
+    },
+    {
+      topic: "Ohm's law",
+      objective: "Explain resistance",
+      pointsEarned: 2,
+      pointsPossible: 2,
+      attemptId: "attempt-2",
+      quizId: "quiz-2",
+      moduleTitle: "Basic Components",
+      classCode: "ECE 102"
+    }
+  ]);
+
+  assert.equal(insights.length, 1);
+  assert.equal(insights[0].topic, "Ohm's law");
+  assert.equal(insights[0].scorePercent, 77.8);
+  assert.equal(insights[0].observationCount, 3);
+  assert.equal(insights[0].attemptCount, 2);
+  assert.equal(insights[0].quizCount, 2);
+  assert.equal(insights[0].evidence, "DEVELOPING");
+  assert.equal(insights[0].objectives.length, 2);
+  assert.deepEqual(insights[0].moduleReferences, ["ECE 101 · DC Circuits", "ECE 102 · Basic Components"]);
+});
+
+test("topic insights avoid overclaiming with one response and clamp negative marking at zero", () => {
+  const insights = buildLmsStudentTopicInsights([
+    {
+      topic: "Kirchhoff's laws",
+      objective: null,
+      pointsEarned: -1,
+      pointsPossible: 2,
+      attemptId: "attempt-1",
+      quizId: "quiz-1",
+      moduleTitle: "Network Analysis",
+      classCode: "ECE 201"
+    }
+  ]);
+
+  assert.equal(insights[0].scorePercent, 0);
+  assert.equal(insights[0].evidence, "LIMITED");
+  assert.equal(insights[0].observationCount, 1);
+  assert.deepEqual(insights[0].objectives, []);
+});
+
+test("topic insight aggregator ignores malformed or untagged marks", () => {
+  const insights = buildLmsStudentTopicInsights([
+    {
+      topic: " ",
+      objective: "Missing topic",
+      pointsEarned: 2,
+      pointsPossible: 2,
+      attemptId: "attempt-1",
+      quizId: "quiz-1",
+      moduleTitle: "Module",
+      classCode: "ECE 1"
+    },
+    {
+      topic: "Valid",
+      objective: null,
+      pointsEarned: 2,
+      pointsPossible: 0,
+      attemptId: "attempt-1",
+      quizId: "quiz-1",
+      moduleTitle: "Module",
+      classCode: "ECE 1"
+    },
+    {
+      topic: "Valid",
+      objective: null,
+      pointsEarned: 2,
+      pointsPossible: 2,
+      attemptId: "",
+      quizId: "quiz-1",
+      moduleTitle: "Module",
+      classCode: "ECE 1"
+    }
+  ]);
+
+  assert.deepEqual(insights, []);
+});
+
+test("teacher topic metadata persists in question config and historical student insights use private attempt snapshots", () => {
+  const builder = read("../src/components/lms/QuizBuilderWorkspace.tsx");
+  const types = read("../src/lib/lms-workspace.ts");
+  const editorApi = read("../src/app/api/lms/classes/[classId]/activities/route.ts");
+  const studentApi = read("../src/app/api/student/lms/activities/route.ts");
+  const studentUi = read("../src/components/lms/LmsStudentQuizInsights.tsx");
+  const studentWorkspace = read("../src/components/lms/LmsStudentActivities.tsx");
+
+  assert.match(types, /learningTopic\\?: string/);
+  assert.match(types, /learningObjective\\?: string/);
+  assert.match(builder, /Learning topic/);
+  assert.match(builder, /Learning objective/);
+  assert.match(builder, /learningTopic: question\\.learningTopic/);
+  assert.match(editorApi, /learningTopic: z\\.string\\(\\)\\.trim\\(\\)\\.max\\(100\\)\\.optional\\(\\)/);
+  assert.match(editorApi, /learningObjective: z\\.string\\(\\)\\.trim\\(\\)\\.max\\(240\\)\\.optional\\(\\)/);
+  assert.match(editorApi, /\\.\\.\\.\\(learningTopic \\? \\{ learningTopic \\} : \\{\\}\\)/);
+  assert.match(editorApi, /\\.\\.\\.\\(learningObjective \\? \\{ learningObjective \\} : \\{\\}\\)/);
+
+  assert.match(studentApi, /where: \\{ studentId: student\\.id \\}/);
+  assert.match(studentApi, /questionSnapshot: true/);
+  assert.match(studentApi, /responses: \\{ select: \\{ questionId: true, pointsEarned: true \\} \\}/);
+  assert.match(studentApi, /attempt\\.status !== "SUBMITTED"/);
+  assert.match(studentApi, /attempt\\.scorePercent === null/);
+  assert.match(studentApi, /buildLmsStudentTopicInsights\\(topicObservations\\)/);
+
+  const safeAttemptMapping = studentApi.slice(
+    studentApi.indexOf("attempts: activity.quiz.attempts.map"),
+    studentApi.indexOf("        }))", studentApi.indexOf("attempts: activity.quiz.attempts.map")) + 11
+  );
+  assert.doesNotMatch(safeAttemptMapping, /\\.\\.\\.attempt|questionSnapshot|responses/);
+  assert.match(studentWorkspace, /topicInsights=\\{learningTopicInsights\\}/);
+  assert.match(studentUi, /Learning topics and objectives/);
+  assert.match(studentUi, /Needs practice/);
+  assert.match(studentUi, /Limited evidence/);
+  assert.match(studentUi, /Review the lessons and worked examples in these modules/);
+  assert.doesNotMatch(studentUi, /studentAnswerJson|correctAnswer|questionSnapshot/i);
+});
+
