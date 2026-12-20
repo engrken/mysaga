@@ -300,8 +300,10 @@ export async function GET(
               realtime.subscribe(schoolId, currentSessionId, signal, onHint)
           } : {})
         },
-        // The provider speeds up cross-instance wake-ups. A slower database
-        // poll remains active so a provider outage cannot block synchronization.
+        // With Pub/Sub configured, wake-ups interrupt the wait immediately.
+        // The server poll is longer than this short stream window; authenticated
+        // browser JSON replay recovers missed hints. The 1.5s database-poll path
+        // is reserved for unconfigured development/test.
         timing: { pollMs: realtime.configured ? 30_000 : 1_500 }
       });
     }
