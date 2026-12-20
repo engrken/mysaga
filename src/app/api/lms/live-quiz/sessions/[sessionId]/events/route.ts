@@ -4,7 +4,7 @@ import { checkAuthThrottle } from "@/lib/rate-limit";
 import { prisma } from "@/lib/prisma";
 import { activityEnrollmentIdentity } from "@/lib/class-activities";
 import { isLiveQuizRuntimeEnabled } from "@/lib/live-quiz/feature-flags";
-import { authorizeLiveQuizStudentSession, canTeacherHostLiveQuizSession, isLiveQuizPilotTeacherAllowed } from "@/lib/live-quiz/access-control";
+import { authorizeLiveQuizStudentSession, canTeacherHostLiveQuizSession } from "@/lib/live-quiz/access-control";
 import { createLiveQuizEventStreamResponse } from "@/lib/live-quiz/event-stream";
 import { createUpstashLiveQuizTransport } from "@/lib/live-quiz/upstash-redis-transport";
 
@@ -161,7 +161,6 @@ export async function GET(
   const student = teacher ? null : await requireRole("STUDENT");
   if (!teacher && !student) return error("Unauthorized.", 401);
   if (teacher?.isDemo || student?.isDemo) return error("Demo accounts cannot access live quiz sessions.", 423);
-  if (teacher && !isLiveQuizPilotTeacherAllowed(teacher.id)) return error("Live Quiz is currently limited to invited pilot teachers.", 404);
 
   const actorId = teacher?.id ?? student!.id;
   const throttle = await checkAuthThrottle(
@@ -228,11 +227,10 @@ export async function GET(
         sessionSchoolId: session.schoolId,
         subjectSchoolId: subject.schoolId,
         enrolled: Boolean(enrollment),
-        pilotTeacherAllowed: isLiveQuizPilotTeacherAllowed(session.hostTeacherId),
         participantStatus: participant?.status
       });
       if (!access.allowed) {
-        if (access.reason === "TENANT_MISMATCH" || access.reason === "PILOT_NOT_ENABLED") return error("Live Quiz session not found.", 404);
+        if (access.reason === "TENANT_MISMATCH") return error("Live Quiz session not found.", 404);
         return error("Join this Live Quiz session before syncing its events.", 403);
       }
     }
