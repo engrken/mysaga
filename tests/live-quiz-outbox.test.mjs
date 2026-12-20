@@ -245,3 +245,15 @@ test("school operations route is school-admin-only, school-scoped and does not r
   assert.match(route, /!isLiveQuizRuntimeEnabled\(\) \|\| !isUpstashLiveQuizTransportConfigured\(\)/);
   assert.doesNotMatch(route, /joinCodeHash|answerJson|studentId|emailAddress/);
 });
+
+
+test("the runtime kill switch suppresses scheduled provider dispatch but keeps bounded retention maintenance", () => {
+  const source = readFileSync(new URL("../src/lib/live-quiz/outbox.ts", import.meta.url), "utf8");
+  const start = source.indexOf("export async function maintainAndDispatchPendingLiveQuizOutbox");
+  const maintenance = source.slice(start);
+  assert.match(maintenance, /const runtimeEnabled = isLiveQuizRuntimeEnabled\(\)/);
+  assert.match(maintenance, /runtimeEnabled\s*\?\s*await dispatchPendingLiveQuizOutbox\(limit\)/);
+  assert.match(maintenance, /LIVE_QUIZ_OUTBOX_CLEANUP_SQL/);
+  assert.match(maintenance, /LIVE_QUIZ_OUTBOX_DEAD_COUNT_SQL/);
+  assert.match(maintenance, /providerConfigured: isUpstashLiveQuizTransportConfigured\(\)/);
+});
