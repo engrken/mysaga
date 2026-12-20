@@ -66,18 +66,22 @@ test("subscription accepts only same-session sequence-only messages", async () =
   assert.deepEqual(seen, ["wake", "wake"]);
 });
 
-test("SSE bridge re-reads PostgreSQL on provider hints and tolerates provider failure", async () => {
+test("SSE bridge reads PostgreSQL on provider hints without idle polling", async () => {
   let currentSequence = 1;
+  let sessionReads = 0;
   const decoder = new TextDecoder();
   const store = {
     countParticipants: async () => 3,
     countConnectedParticipants: async () => 2,
-    findSession: async () => ({
-      id: "session_123",
-      status: "IN_PROGRESS",
-      currentQuestionIndex: 0,
-      eventSequence: currentSequence
-    }),
+    findSession: async () => {
+      sessionReads += 1;
+      return {
+        id: "session_123",
+        status: "IN_PROGRESS",
+        currentQuestionIndex: 0,
+        eventSequence: currentSequence
+      };
+    },
     subscribe: async (_sessionId, _schoolId, _signal, onHint) => {
       currentSequence = 2;
       onHint();
@@ -89,7 +93,7 @@ test("SSE bridge re-reads PostgreSQL on provider hints and tolerates provider fa
     schoolId: "school_1",
     initialSession: { id: "session_123", status: "IN_PROGRESS", currentQuestionIndex: 0, eventSequence: 1 },
     store,
-    timing: { windowMs: 2_000, pollMs: 100, presenceRefreshMs: 1_000, heartbeatMs: 1_000 }
+    timing: { windowMs: 2_000, pollMs: 25, presenceRefreshMs: 1_000, heartbeatMs: 1_000 }
   });
   const reader = response.body.getReader();
   const snapshots = [];
@@ -98,46 +102,79 @@ test("SSE bridge re-reads PostgreSQL on provider hints and tolerates provider fa
     const { done, value } = await reader.read();
     assert.equal(done, false);
     buffer += decoder.decode(value, { stream: true });
-    const blocks = buffer.split(/\r?\n\r?\n/);
+    const blocks = buffer.split(/\\r?\\n\\r?\\n/);
     buffer = blocks.pop() ?? "";
     for (const block of blocks) {
-      const data = block.split(/\r?\n/).find(line => line.startsWith("data: "));
+      const data = block.split(/\\r?\\n/).find(line => line.startsWith("data: "));
       if (data) snapshots.push(JSON.parse(data.slice(6)).session.eventSequence);
     }
   }
   await reader.cancel();
   assert.deepEqual(snapshots, [1, 2]);
+  assert.equal(sessionReads, 1,
+    "A provider-backed stream must query PostgreSQL once for the actual hint, not on every idle poll interval.");
+
+  let providerFailureReads = 0;
+  const failedProviderResponse = createLiveQuizEventStreamResponse(request, {
+    sessionId: "session_123",
+    schoolId: "school_1",
+    initialSession: { id: "session_123", status: "IN_PROGRESS", currentQuestionIndex: 0, eventSequence: 1 },
+    store: {
+      countParticipants: async () => 1,
+      countConnectedParticipants: async () => 1,
+      findSession: async () => {
+        providerFailureReads += 1;
+        return { id: "session_123", status: "IN_PROGRESS", currentQuestionIndex: 0, eventSequence: 1 };
+      },
+      subscribe: async () => { throw new Error("provider unavailable"); }
+    },
+    timing: { windowMs: 500, pollMs: 20, presenceRefreshMs: 1_000, heartbeatMs: 100 }
+  });
+  const failedProviderReader = failedProviderResponse.body.getReader();
+  const initial = await failedProviderReader.read();
+  assert.equal(initial.done, false);
+  const closed = await failedProviderReader.read();
+  assert.equal(closed.done, true,
+    "A failed provider subscription should close promptly so the browser can enter its durable JSON replay fallback.");
+  assert.equal(providerFailureReads, 0,
+    "A provider-backed stream must not silently switch to recurring database polling after provider failure.");
 
   let fallbackSequence = 1;
-  const fallbackStore = {
-    ...store,
-    subscribe: async () => { throw new Error("provider unavailable"); },
-    findSession: async () => ({ id: "session_123", status: "IN_PROGRESS", currentQuestionIndex: 0, eventSequence: fallbackSequence })
-  };
+  let fallbackReads = 0;
   const fallbackResponse = createLiveQuizEventStreamResponse(request, {
     sessionId: "session_123",
     schoolId: "school_1",
     initialSession: { id: "session_123", status: "IN_PROGRESS", currentQuestionIndex: 0, eventSequence: 1 },
-    store: fallbackStore,
-    timing: { windowMs: 500, pollMs: 30, presenceRefreshMs: 1_000, heartbeatMs: 1_000 }
+    store: {
+      countParticipants: async () => 1,
+      countConnectedParticipants: async () => 1,
+      findSession: async () => {
+        fallbackReads += 1;
+        return { id: "session_123", status: "IN_PROGRESS", currentQuestionIndex: 0, eventSequence: fallbackSequence };
+      }
+    },
+    timing: { windowMs: 600, pollMs: 25, presenceRefreshMs: 1_000, heartbeatMs: 1_000 }
   });
   const fallbackReader = fallbackResponse.body.getReader();
-  await fallbackReader.read();
+  let fallbackBuffer = "";
+  const firstFallbackChunk = await fallbackReader.read();
+  assert.equal(firstFallbackChunk.done, false);
+  fallbackBuffer += decoder.decode(firstFallbackChunk.value, { stream: true });
   await new Promise(resolve => setTimeout(resolve, 40));
   fallbackSequence = 3;
-  let fallbackBuffer = "";
-  const deadline = Date.now() + 250;
-  let sawFallbackSequence = false;
-  while (!sawFallbackSequence && Date.now() < deadline) {
+  const fallbackDeadline = Date.now() + 300;
+  let sawFallbackSequence = fallbackBuffer.includes('"eventSequence":3');
+  while (!sawFallbackSequence && Date.now() < fallbackDeadline) {
     const { done, value } = await fallbackReader.read();
     if (done) break;
     fallbackBuffer += decoder.decode(value, { stream: true });
     sawFallbackSequence = fallbackBuffer.includes('"eventSequence":3');
   }
   await fallbackReader.cancel();
-  assert.equal(sawFallbackSequence, true);
+  assert.equal(sawFallbackSequence, true,
+    "The bounded PostgreSQL polling mode must remain available when no provider is configured.");
+  assert.ok(fallbackReads > 0);
 });
-
 
 
 test("SSE fallback wait is clamped to the short stream window", async () => {
