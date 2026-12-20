@@ -3048,3 +3048,13 @@ The all-user rollout remains the release target: all regular authenticated teach
 - The aggregation reads only the student-scoped activity payload already loaded by the page. It includes only submitted attempts with visible numeric scores; it excludes in-progress, manual-grading-pending and score-masked results from averages.
 - The current LMS schema does not provide consistent topic or learning-objective tags for all quiz questions. The feature deliberately avoids fabricated skill classifications and does not return question snapshots or answer keys.
 - Added isolated helper tests for latest-score aggregation, hidden/pending/unsubmitted records, zero scores, deduplication and empty data. No schema/migration, extra database query, dependency, Preview deployment or Production deployment was added.
+
+## 2026-12-20 — Teacher-authored learning topic and objective insights
+
+**Branch:** `feature/lms-learning-objective-insights-20261220` (stacked draft PR based on PR #342; not merged or deployed).
+
+- Extended LMS Quiz question editing with optional Learning topic and Learning objective fields, including bounded server-side validation and persistence in `LmsQuizQuestion.configJson`. Labels survive question-type changes and can be maintained across quizzes using consistent naming.
+- Student topic indicators are computed on the server from the signed-in student's own submitted, fully graded, score-visible attempts. Each response mark is matched to the question from the immutable per-attempt snapshot; the client receives only aggregated topic/objective percentages, evidence counts and course-module references.
+- Added case/whitespace-normalized weighted aggregation. Topic indicators require two scored responses before a strength/developing/needs-practice label is shown; one response remains limited evidence. Negative question marks are floored at zero for this learning-progress view.
+- Do not describe the indicators as formal mastery or competency. Lessons are not yet consistently tagged, so the current next-step pointer names the module containing the tagged questions rather than claiming a direct lesson match.
+- No schema change, migration, new dependency, separate analytics endpoint/query, polling, Neon operation, Preview or Production deployment was introduced. The existing attempt fetch remains student-scoped and capped at 20 attempts per quiz; raw question snapshots and responses are not serialized into the API payload.
