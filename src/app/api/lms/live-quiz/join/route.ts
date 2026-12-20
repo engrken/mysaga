@@ -5,7 +5,7 @@ import { checkAuthThrottle } from "@/lib/rate-limit";
 import { prisma } from "@/lib/prisma";
 import { activityEnrollmentIdentity } from "@/lib/class-activities";
 import { getLiveQuizMaxParticipants, isLiveQuizRuntimeEnabled } from "@/lib/live-quiz/feature-flags";
-import { authorizeLiveQuizStudentSession, isLiveQuizPilotTeacherAllowed } from "@/lib/live-quiz/access-control";
+import { authorizeLiveQuizStudentSession } from "@/lib/live-quiz/access-control";
 import { digestLiveQuizJoinCode } from "@/lib/live-quiz/join-code";
 import { enqueueLiveQuizWakeup, dispatchPendingLiveQuizOutbox } from "@/lib/live-quiz/outbox";
 import {
@@ -102,7 +102,7 @@ export async function POST(request: Request) {
           }
         }
       });
-      if (!session || !isLiveQuizPilotTeacherAllowed(session.hostTeacherId)) return null;
+      if (!session) return null;
 
       const activity = session.quiz.activity;
       const courseModule = activity.module;
@@ -131,7 +131,6 @@ export async function POST(request: Request) {
         sessionSchoolId: session.schoolId,
         subjectSchoolId: subject.schoolId,
         enrolled: Boolean(enrollment),
-        pilotTeacherAllowed: isLiveQuizPilotTeacherAllowed(session.hostTeacherId),
         participantAccess: "none"
       });
       if (!access.allowed) return null;
@@ -146,14 +145,14 @@ export async function POST(request: Request) {
       if (isTerminal && !existing) return null;
 
       // The session row is already locked above, so concurrent joins cannot exceed
-      // the configured pilot cap even when many students submit the PIN together.
+      // the configured per-session participant limit even when many students submit the PIN together.
       if (!isTerminal && (!existing || existing.status === "LEFT")) {
         const activeParticipantCount = await tx.lmsLiveQuizParticipant.count({
           where: { sessionId: session.id, status: { not: "LEFT" } }
         });
         if (activeParticipantCount >= getLiveQuizMaxParticipants()) {
           return {
-            failure: "This Live Quiz has reached its pilot participant limit. Ask the teacher to end the session before starting another.",
+            failure: "This Live Quiz has reached its participant limit. Ask the teacher to end the session before starting another.",
             status: 409 as const
           };
         }
