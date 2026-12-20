@@ -191,7 +191,7 @@ export async function POST(request: Request) {
 
       const questionSnapshot = parseQuestionSnapshot(session.questionSnapshot);
       let currentQuestion: ReturnType<typeof buildStudentQuestionPayload> | null = null;
-      if (session.status === "IN_PROGRESS" &&
+      if (["IN_PROGRESS", "PAUSED"].includes(session.status) &&
           session.currentQuestionIndex >= 0 &&
           session.currentQuestionIndex < questionSnapshot.length) {
         const question = questionSnapshot[session.currentQuestionIndex];
