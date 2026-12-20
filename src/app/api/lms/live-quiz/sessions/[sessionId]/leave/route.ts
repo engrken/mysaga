@@ -87,7 +87,7 @@ export async function POST(
         where: {
           sessionId: session.id,
           status: "CONNECTED",
-          lastSeenAt: { gte: new Date(now.getTime() - 45_000) },
+          lastSeenAt: { gte: new Date(now.getTime() - 90_000) },
           id: { not: participant.id }
         }
       });
