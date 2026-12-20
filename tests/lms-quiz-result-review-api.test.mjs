@@ -1,0 +1,70 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+
+const read = path => fs.readFileSync(new URL(path, import.meta.url), "utf8");
+
+test("student result review checks student, enrollment, submitted state, and teacher release policy", () => {
+  const route = read("../src/app/api/lms/quizzes/[id]/results/[attemptId]/route.ts");
+  assert.match(route, /requireRole\("STUDENT"\)/);
+  assert.match(route, /findPublishedStudentQuiz\(quizId, student, \{ allowPastDue: true \}\)/);
+  assert.match(route, /studentId: student\.id/);
+  assert.match(route, /enrollmentId: access\.enrollment\.id/);
+  assert.match(route, /submittedAt: \{ not: null \}/);
+  assert.match(route, /attempt\.status === "NEEDS_MANUAL_GRADING"/);
+  assert.match(route, /attempt\.status !== "SUBMITTED"/);
+  assert.match(route, /if \(!settings\.releaseAnswers\)/);
+  assert.ok(route.indexOf("if (!settings.releaseAnswers)") < route.indexOf("formatLmsQuizCorrectAnswer"));
+  assert.match(route, /questionSnapshot/);
+});
+
+test("initial student quiz payload never contains explanations or answer keys", () => {
+  const attempt = read("../src/app/api/lms/quizzes/[id]/attempt/route.ts");
+  assert.match(attempt, /buildStudentQuestionPayload\(question, choices\[question\.id\], false\)/);
+  assert.match(attempt, /instantFeedback: reveal \?/);
+  assert.match(attempt, /explanation: config\.explanation/);
+  const payloadStart = attempt.indexOf("function studentAttemptPayload");
+  const payloadEnd = attempt.indexOf("export async function GET", payloadStart);
+  const payload = attempt.slice(payloadStart, payloadEnd);
+  assert.doesNotMatch(payload, /settings\.feedbackMode === "INSTANT"/);
+});
+
+test("Quiz Studio exposes answer-key release, defaults it off, and snapshots it per attempt", () => {
+  const schema = read("../prisma/schema.prisma");
+  const migration = read("../prisma/migrations/20261220000200_lms_quiz_answer_review_release/migration.sql");
+  const builder = read("../src/components/lms/QuizBuilderWorkspace.tsx");
+  const api = read("../src/app/api/lms/classes/[classId]/activities/route.ts");
+  const attempt = read("../src/app/api/lms/quizzes/[id]/attempt/route.ts");
+  const workspace = read("../src/lib/lms-workspace.ts");
+
+  assert.match(schema, /releaseAnswers\s+Boolean\s+@default\(false\)/);
+  assert.match(migration, /ADD COLUMN "releaseAnswers" BOOLEAN NOT NULL DEFAULT false/);
+  assert.match(builder, /settings\.releaseAnswers/);
+  assert.match(builder, /Release correct answers and explanations after submission/);
+  assert.match(api, /releaseAnswers: z\.boolean\(\)\.default\(false\)/);
+  assert.match(api, /releaseAnswers: input\.quiz\.settings\.releaseAnswers/);
+  assert.match(attempt, /releaseAnswers: settings\.releaseAnswers/);
+  assert.match(workspace, /releaseAnswers: false/);
+});
+
+test("students can reopen a submitted result from the activity list after its deadline", () => {
+  const studentUi = read("../src/components/lms/LmsStudentActivities.tsx");
+  const access = read("../src/lib/lms-quiz-access.ts");
+  const resultUi = read("../src/components/lms/LmsQuizResultReview.tsx");
+  assert.match(studentUi, /Review result/);
+  assert.match(studentUi, /openQuizResult\(activity, latest\)/);
+  assert.match(studentUi, /\/results\//);
+  assert.match(access, /allowPastDue\?: boolean/);
+  assert.match(access, /!options\.allowPastDue/);
+  assert.match(resultUi, /Correct answer/);
+  assert.match(resultUi, /Your answer/);
+  assert.match(resultUi, /Teacher feedback/);
+});
+
+test("manual review does not bypass answer release before instructor grading is complete", () => {
+  const route = read("../src/app/api/lms/quizzes/[id]/results/[attemptId]/route.ts");
+  const manual = read("../src/app/api/lms/quizzes/[id]/manual-grade/route.ts");
+  assert.match(route, /resultPending: true/);
+  assert.match(route, /reviewAvailable: false/);
+  assert.match(manual, /status: "SUBMITTED"/);
+});
