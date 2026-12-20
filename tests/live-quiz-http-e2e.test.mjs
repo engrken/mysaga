@@ -378,6 +378,8 @@ test("Live Quiz authenticated HTTP lifecycle enforces tenancy, idempotency, priv
     );
     assert.equal(secondKeyForSameQuestion.status, 409, "A second answer key must not create another answer for the same question.");
 
+    let expectedSelfGamePoints = answer.body.receipt.gamePoints;
+
     const objectiveCases = [
       {
         type: "FILL_BLANK",
@@ -456,6 +458,7 @@ test("Live Quiz authenticated HTTP lifecycle enforces tenancy, idempotency, priv
       assert.equal(objectiveAnswer.status, 200, item.type + ": " + JSON.stringify(objectiveAnswer.body));
       assert.equal(objectiveAnswer.body.receipt.status, "ACCEPTED", item.type);
       assert.ok(objectiveAnswer.body.receipt.gamePoints >= 10, item.type + " should earn server-calculated game points.");
+      expectedSelfGamePoints += objectiveAnswer.body.receipt.gamePoints;
     }
 
     const studentLeaderboard = await request(
@@ -466,7 +469,7 @@ test("Live Quiz authenticated HTTP lifecycle enforces tenancy, idempotency, priv
     const studentLeaderboardJson = JSON.stringify(studentLeaderboard.body);
     assert.equal(studentLeaderboardJson.includes("Student Two"), false, "Students must not receive peer names.");
     assert.ok(studentLeaderboard.body.leaderboard.every(row => row.label === "You" || /^Player \d{2}$/.test(row.label)));
-    assert.equal(studentLeaderboard.body.self.gamePoints, answer.body.receipt.gamePoints);
+    assert.equal(studentLeaderboard.body.self.gamePoints, expectedSelfGamePoints);
 
     const hostLeaderboard = await request(
       "/api/lms/live-quiz/sessions/" + sessionId + "/leaderboard",
