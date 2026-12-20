@@ -129,15 +129,13 @@ export async function POST(request: Request) {
         return null;
       }
 
-      const enrollments = await tx.enrollment.findMany({
+      const enrollment = await tx.enrollment.findFirst({
         where: {
           subjectId: subject.id,
           OR: activityEnrollmentIdentity(student)
         },
-        orderBy: { id: "asc" },
-        select: { id: true, studentUserId: true }
+        select: { id: true }
       });
-      const enrollment = enrollments.find(row => row.studentUserId === student.id) ?? enrollments[0] ?? null;
       const existing = await tx.lmsLiveQuizParticipant.findUnique({
         where: { sessionId_studentId: { sessionId: session.id, studentId: student.id } },
         select: {
