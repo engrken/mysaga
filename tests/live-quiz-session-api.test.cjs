@@ -266,9 +266,11 @@ test("existing students can recover an ended session for feedback without admitt
   assert.ok(join.includes("const participant = isTerminal ? existing : await"));
   assert.ok(join.includes("const wasDisconnected = !isTerminal &&"));
   assert.ok(ui.includes("STUDENT_LIVE_QUIZ_PIN_STORAGE_KEY"));
-  assert.ok(ui.includes("window.sessionStorage.setItem(STUDENT_LIVE_QUIZ_PIN_STORAGE_KEY, joinCode)"));
+  assert.ok(ui.includes("setSavedStudentLiveQuizPin(joinCode)"));
+  assert.ok(ui.includes("getStudentLiveQuizPinSnapshot"));
+  assert.ok(ui.includes("subscribeToStudentLiveQuizPin"));
   assert.ok(ui.includes("window.sessionStorage.getItem(STUDENT_LIVE_QUIZ_PIN_STORAGE_KEY)"));
-  assert.ok(ui.includes("window.sessionStorage.removeItem(STUDENT_LIVE_QUIZ_PIN_STORAGE_KEY)"));
+  assert.ok(ui.includes("setSavedStudentLiveQuizPin(null)"));
   assert.ok(ui.includes("if (activeSessionId && sessionIsActive && navigator.onLine)"));
   assert.ok(ui.includes('sessionIsActive ? "Leave session" : "Close session"'));
 });

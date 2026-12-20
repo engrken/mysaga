@@ -14,6 +14,42 @@ import {
 type SessionStatus = "WAITING" | "IN_PROGRESS" | "PAUSED" | "COMPLETED" | "CANCELLED";
 
 const STUDENT_LIVE_QUIZ_PIN_STORAGE_KEY = "saga-live-quiz-student-pin";
+const STUDENT_LIVE_QUIZ_PIN_EVENT = "saga-live-quiz-student-pin-change";
+
+function subscribeToStudentLiveQuizPin(onStoreChange: () => void) {
+  if (typeof window === "undefined") return () => {};
+  const listener = () => onStoreChange();
+  window.addEventListener(STUDENT_LIVE_QUIZ_PIN_EVENT, listener);
+  return () => window.removeEventListener(STUDENT_LIVE_QUIZ_PIN_EVENT, listener);
+}
+
+function getStudentLiveQuizPinSnapshot(): string {
+  if (typeof window === "undefined") return "";
+  try {
+    const storedPin = window.sessionStorage.getItem(STUDENT_LIVE_QUIZ_PIN_STORAGE_KEY);
+    return storedPin && /^\d{6}$/.test(storedPin) ? storedPin : "";
+  } catch {
+    return "";
+  }
+}
+
+function getServerStudentLiveQuizPinSnapshot(): string {
+  return "";
+}
+
+function setSavedStudentLiveQuizPin(pin: string | null) {
+  if (typeof window === "undefined") return;
+  try {
+    if (pin && /^\d{6}$/.test(pin)) {
+      window.sessionStorage.setItem(STUDENT_LIVE_QUIZ_PIN_STORAGE_KEY, pin);
+    } else {
+      window.sessionStorage.removeItem(STUDENT_LIVE_QUIZ_PIN_STORAGE_KEY);
+    }
+    window.dispatchEvent(new Event(STUDENT_LIVE_QUIZ_PIN_EVENT));
+  } catch {
+    // Browser storage may be unavailable; the live session remains usable.
+  }
+}
 
 type LiveQuestion = {
   id: string;
@@ -212,15 +248,7 @@ function LiveQuizHostLauncherEnabled({ quizId, disabled = false }: { quizId: str
   const [graceSeconds, setGraceSeconds] = useState(15);
   const [speedBonus, setSpeedBonus] = useState(false);
   const [session, setSession] = useState<HostSession | null>(null);
-  const [joinCode, setJoinCode] = useState(() => {
-    if (typeof window === "undefined") return "";
-    try {
-      const storedPin = window.sessionStorage.getItem(STUDENT_LIVE_QUIZ_PIN_STORAGE_KEY);
-      return storedPin && /^\d{6}$/.test(storedPin) ? storedPin : "";
-    } catch {
-      return "";
-    }
-  });
+  const [joinCode, setJoinCode] = useState("");
   const [participantCount, setParticipantCount] = useState(0);
   const [connectedParticipantCount, setConnectedParticipantCount] = useState(0);
   const [acceptedAnswerCount, setAcceptedAnswerCount] = useState(0);
@@ -577,7 +605,13 @@ export function LiveQuizStudentPanel(props: { disabled?: boolean }) {
 }
 
 function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean }) {
-  const [joinCode, setJoinCode] = useState("");
+  const storedJoinCode = useSyncExternalStore(
+    subscribeToStudentLiveQuizPin,
+    getStudentLiveQuizPinSnapshot,
+    getServerStudentLiveQuizPinSnapshot
+  );
+  const [joinCodeOverride, setJoinCodeOverride] = useState<string | null>(null);
+  const joinCode = joinCodeOverride ?? storedJoinCode;
   const [session, setSession] = useState<StudentSession | null>(null);
   const [selectedAnswer, setSelectedAnswer] = useState<string | string[] | null>(null);
   const [answerState, setAnswerState] = useState<"idle" | "queued" | "sending" | "confirmed" | "rejected">("idle");
@@ -819,11 +853,7 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
         method: "POST",
         body: JSON.stringify({ joinCode })
       });
-      try {
-        window.sessionStorage.setItem(STUDENT_LIVE_QUIZ_PIN_STORAGE_KEY, joinCode);
-      } catch {
-        // Joining must still work when tab storage is unavailable.
-      }
+      setSavedStudentLiveQuizPin(joinCode);
       setSession(result.session);
       setLeaderboard([]);
       setSelfRank(null);
@@ -894,11 +924,7 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
       setMessage("The player panel was closed while offline. SAGA will mark this connection stale after 45 seconds.");
     }
 
-    try {
-      window.sessionStorage.removeItem(STUDENT_LIVE_QUIZ_PIN_STORAGE_KEY);
-    } catch {
-      // Explicit leave remains available when browser storage is unavailable.
-    }
+    setSavedStudentLiveQuizPin(null);
     setSession(null);
     setLeaderboard([]);
     setSelfRank(null);
@@ -906,7 +932,7 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
     setSelectedAnswer(null);
     setReceipt(null);
     setAnswerState("idle");
-    setJoinCode("");
+    setJoinCodeOverride("");
     sequenceRef.current = 0;
     setLeaving(false);
   };
@@ -930,7 +956,7 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
         <input className="form-control font-monospace" inputMode="numeric" autoComplete="one-time-code"
           pattern="[0-9]{6}" maxLength={6} minLength={6} required value={joinCode}
           disabled={disabled || joining}
-          onChange={event => setJoinCode(event.target.value.replace(/\D/g, "").slice(0, 6))} />
+          onChange={event => setJoinCodeOverride(event.target.value.replace(/\D/g, "").slice(0, 6))} />
       </label>
       <button type="submit" className="btn btn-primary" disabled={disabled || joining || joinCode.length !== 6}>
         {joining ? "Joining…" : "Join session"}
