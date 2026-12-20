@@ -773,7 +773,7 @@ test("Live Quiz authenticated HTTP lifecycle enforces tenancy, idempotency, priv
       teacher
     );
     assert.equal(loadLeaderboard.status, 200, JSON.stringify(loadLeaderboard.body));
-    assert.equal(loadLeaderboard.body.total, 50, "Host leaderboard must expose all 50 concurrent joiners.");
+    assert.equal(loadLeaderboard.body.totalParticipants, 50, "Host leaderboard must expose all 50 concurrent joiners.");
     assert.equal(loadLeaderboard.body.leaderboard.length, 50);
     assert.ok(loadJoinDurationMs < 30_000,
       "The 50-request CI join burst should finish within 30 seconds; this is a regression bound, not a production capacity guarantee.");
