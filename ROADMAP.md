@@ -82,7 +82,7 @@ The codebase already contains a substantial academic portal. The roadmap should 
 
 | #275 — Activity badge single-session optimization | Open; superseded by #291 | Do not merge; #291 is the released replacement. |
 | #267 — Tiptap dependency alignment | Closed without merging | Not an active blocker; reopen only on evidence of dependency drift or a reproducible defect. |
-| #224 — Live Quiz engine | Open draft; unmerged | Keep disabled and out of the routine release path until Cycle 6 gates pass. |
+| #224 — Live Quiz engine | Closed as superseded on 20 Dec 2026; continued in draft #337 | Keep Live Quiz disabled and out of the routine release path until Cycle 6 gates pass. |
 | #160 — Cognix database health reporting | Open draft; unmerged | Keep parked; it is opt-in and does not replace SAGA-native operational monitoring. |
 
 ### 2.4 Current technical debt and risk items
@@ -738,3 +738,12 @@ Track a small set of measurable signals rather than adding a large analytics sub
 - Initial Vercel runtime error/fatal log query (first 15 minutes) returned no matching entries. Authenticated browser/device smoke tests with real teacher and student sessions remain outstanding; this tooling session could not complete those signed-in UI checks.
 - Production audit found two existing teacher Google Chat connections still carrying the retired `chat.messages.create` scope. The release keeps those integrations fail-closed until each affected teacher removes the legacy SAGA grant and reconnects with the approved Space-management scopes. Do not revoke the project-wide Google grant as routine cleanup because that can affect SAGA Drive access. No external Google Chat membership reconciliation or mutation was performed.
 - The rollout is available to all regular authenticated teachers and students; there is no cohort allowlist or delayed activation gate. The existing FeedbackDialog is not a written feedback intake form, so the runbook's designated support contact remains the written-feedback path until a dedicated intake form is implemented.
+
+
+### Live Quiz development recovery — 20 December 2026
+
+- The original PR #224 branch had drifted 215 commits behind `main` and was not mergeable. It is closed as superseded; do not merge or revive it.
+- The implementation was re-created in draft [PR #337](https://github.com/engrken/mysaga/pull/337), branch `feature/live-quiz-engine-20261220`, based directly on `main` at `1e50b7aa1861353db73d9e3d546e3ef64a6c603d` (zero commits behind at creation).
+- The refreshed branch preserves current Portal Chat / School Announcements / Google Drive schema and the latest build, test and deployment guardrails. It does not resurrect `GoogleChatStudentConnection` or the old Production migration hook.
+- The migration is additive and isolated to disposable PostgreSQL CI. It has not been applied to Neon. Both interactive UI and server runtime flags remain false; no Upstash, join-code secret, scheduler or Vercel deployment has been configured.
+- Keep PR #337 in draft pending exact-head CI, authenticated HTTP/browser E2E, real provider/reconnect verification, operations/alerting and dead-letter recovery, remaining question/review workflows, stale-session cleanup, mobile/accessibility/load checks, and a separately approved pilot/rollback plan.
