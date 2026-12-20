@@ -41,6 +41,7 @@ export type FillBlankQuestion = QuestionBase & {
 export type ShortAnswerQuestion = QuestionBase & {
   type: "SHORT_ANSWER";
   acceptedAnswers: string[];
+  gradingMode?: "AUTO" | "MANUAL";
 };
 
 export type EssayQuestion = QuestionBase & {
@@ -283,7 +284,7 @@ export function createEmptyQuestion(type: QuizQuestionType = "SINGLE_CHOICE", in
     };
   }
   if (type === "FILL_BLANK") return { ...base, type, prompt: "The capital of the Philippines is {dash}.", correctAnswers: ["Manila"] };
-  if (type === "SHORT_ANSWER") return { ...base, type, acceptedAnswers: [""] };
+  if (type === "SHORT_ANSWER") return { ...base, type, acceptedAnswers: [""], gradingMode: "MANUAL" };
   if (type === "ESSAY") return { ...base, type, minCharacters: 0, maxCharacters: 5000 };
   if (type === "MATCHING") return {
     ...base, type,
