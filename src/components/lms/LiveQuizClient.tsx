@@ -13,6 +13,8 @@ import {
 
 type SessionStatus = "WAITING" | "IN_PROGRESS" | "PAUSED" | "COMPLETED" | "CANCELLED";
 
+const STUDENT_LIVE_QUIZ_PIN_STORAGE_KEY = "saga-live-quiz-student-pin";
+
 type LiveQuestion = {
   id: string;
   questionType: string;
@@ -582,6 +584,17 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
   const pollingRef = useRef(false);
   const syncingRef = useRef(false);
 
+  // A tab-scoped PIN lets a student recover their finished session after a refresh
+  // and submit feedback. It is never written to localStorage or sent anywhere else.
+  useEffect(() => {
+    try {
+      const storedPin = window.sessionStorage.getItem(STUDENT_LIVE_QUIZ_PIN_STORAGE_KEY);
+      if (storedPin && /^\d{6}$/.test(storedPin)) setJoinCode(storedPin);
+    } catch {
+      // Storage may be unavailable in private or restricted browsing modes.
+    }
+  }, []);
+
   const syncPending = useCallback(async (sessionId: string, currentQuestionId?: string) => {
     if (syncingRef.current || !navigator.onLine) return;
     syncingRef.current = true;
@@ -806,6 +819,11 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
         method: "POST",
         body: JSON.stringify({ joinCode })
       });
+      try {
+        window.sessionStorage.setItem(STUDENT_LIVE_QUIZ_PIN_STORAGE_KEY, joinCode);
+      } catch {
+        // Joining must still work when tab storage is unavailable.
+      }
       setSession(result.session);
       setLeaderboard([]);
       setSelfRank(null);
@@ -876,6 +894,11 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
       setMessage("The player panel was closed while offline. SAGA will mark this connection stale after 45 seconds.");
     }
 
+    try {
+      window.sessionStorage.removeItem(STUDENT_LIVE_QUIZ_PIN_STORAGE_KEY);
+    } catch {
+      // Explicit leave remains available when browser storage is unavailable.
+    }
     setSession(null);
     setLeaderboard([]);
     setSelfRank(null);
@@ -984,7 +1007,7 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
       {(session.status === "COMPLETED" || session.status === "CANCELLED") && <p className="alert alert-secondary small mb-0">This Live Quiz session has ended.</p>}
       <div className="d-flex flex-wrap justify-content-between align-items-center gap-2">
         <small className="text-secondary">Connection recovery uses saved answers and event replay. The teacher’s server timer decides whether a retry is on time.</small>
-        <button type="button" className="btn btn-sm btn-outline-secondary" disabled={leaving} onClick={() => void leavePanel()}>{leaving ? "Leaving…" : "Leave session"}</button>
+        {sessionIsActive && <button type="button" className="btn btn-sm btn-outline-secondary" disabled={leaving} onClick={() => void leavePanel()}>{leaving ? "Leaving…" : "Leave session"}</button>}
       </div>
     </>}
 

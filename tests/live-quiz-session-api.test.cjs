@@ -247,6 +247,21 @@ test("host and student player render leaderboard with host names and anonymous s
 });
 
 
+test("existing students can recover an ended session for feedback without admitting new players", () => {
+  const join = read("src/app/api/lms/live-quiz/join/route.ts");
+  const ui = read("src/components/lms/LiveQuizClient.tsx");
+  assert.ok(join.includes('status: { in: ["WAITING", "IN_PROGRESS", "PAUSED", "COMPLETED", "CANCELLED"] }'));
+  assert.ok(join.includes('const isTerminal = session.status === "COMPLETED" || session.status === "CANCELLED"'));
+  assert.ok(join.includes("if (isTerminal && !existing) return null"));
+  assert.ok(join.includes("const participant = isTerminal ? existing : await"));
+  assert.ok(join.includes("const wasDisconnected = !isTerminal &&"));
+  assert.ok(ui.includes("STUDENT_LIVE_QUIZ_PIN_STORAGE_KEY"));
+  assert.ok(ui.includes("window.sessionStorage.setItem(STUDENT_LIVE_QUIZ_PIN_STORAGE_KEY, joinCode)"));
+  assert.ok(ui.includes("window.sessionStorage.getItem(STUDENT_LIVE_QUIZ_PIN_STORAGE_KEY)"));
+  assert.ok(ui.includes("window.sessionStorage.removeItem(STUDENT_LIVE_QUIZ_PIN_STORAGE_KEY)"));
+  assert.ok(ui.includes("sessionIsActive && <button"));
+});
+
 test("post-session feedback is role-scoped, bounded, persisted once per user, and grade-isolated", () => {
   const route = read("src/app/api/lms/live-quiz/sessions/[sessionId]/feedback/route.ts");
   const ui = read("src/components/lms/LiveQuizFeedbackForm.tsx");
