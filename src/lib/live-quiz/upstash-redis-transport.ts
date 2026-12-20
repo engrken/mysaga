@@ -20,6 +20,10 @@ function readConfig(options: TransportOptions): TransportConfig | null {
   }
 }
 
+export function isUpstashLiveQuizTransportConfigured(options: TransportOptions = {}): boolean {
+  return Boolean(readConfig(options));
+}
+
 function isWakeupHint(value: unknown, sessionId: string): value is LiveQuizWakeupHint {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const hint = value as Record<string, unknown>;
