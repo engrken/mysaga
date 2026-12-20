@@ -1052,6 +1052,11 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
     const activeSessionId = session?.id;
     const activeParticipantId = participantId;
     setLeaving(true);
+    if (activeSessionId && !activeParticipantId) {
+      setMessage("SAGA could not verify your participant identity. Rejoin the session before leaving.");
+      setLeaving(false);
+      return;
+    }
     if (activeSessionId && activeParticipantId) {
       try {
         const queuedBeforeSync = await getPendingLiveQuizAnswers(activeSessionId, activeParticipantId);
