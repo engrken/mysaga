@@ -78,7 +78,7 @@ async function seed(pool) {
     studentTwo: { id: id("student"), role: "STUDENT" },
     unassigned: { id: id("student"), role: "STUDENT" },
     otherSchoolStudent: { id: id("student"), role: "STUDENT" },
-    loadStudents: Array.from({ length: 50 }, () => ({ id: id("student"), role: "STUDENT" })),
+    loadStudents: Array.from({ length: 90 }, () => ({ id: id("student"), role: "STUDENT" })),
     subjectId: id("subject"),
     moduleId: id("module"),
     activityId: id("activity"),
@@ -745,7 +745,7 @@ test("Live Quiz authenticated HTTP lifecycle enforces tenancy, idempotency, priv
     const loadSessionResponse = await request(
       "/api/lms/quizzes/" + fixture.quizId + "/live-sessions",
       teacher,
-      { mode: "STANDARD", questionSeconds: 30, gracePeriodSeconds: 5, speedBonusEnabled: false, maxSpeedBonusPoints: 0 },
+      { mode: "STANDARD", questionSeconds: 120, gracePeriodSeconds: 5, speedBonusEnabled: false, maxSpeedBonusPoints: 0 },
       "POST"
     );
     assert.equal(loadSessionResponse.status, 201, JSON.stringify(loadSessionResponse.body));
@@ -764,7 +764,7 @@ test("Live Quiz authenticated HTTP lifecycle enforces tenancy, idempotency, priv
     ));
     const loadJoinDurationMs = Date.now() - loadStartedAt;
     assert.ok(loadJoinResults.every(result => result.status === 200),
-      "All 50 concurrent authenticated join requests must succeed: " +
+      "All 90 concurrent authenticated join requests must succeed: " +
       loadJoinResults.map((result, index) => result.status === 200 ? null : index + ":" + JSON.stringify(result.body)).filter(Boolean).join("; "));
     assert.equal(new Set(loadJoinResults.map(result => result.body.participant.id)).size, 50,
       "Concurrent students must receive 50 distinct participant records.");
@@ -773,10 +773,41 @@ test("Live Quiz authenticated HTTP lifecycle enforces tenancy, idempotency, priv
       teacher
     );
     assert.equal(loadLeaderboard.status, 200, JSON.stringify(loadLeaderboard.body));
-    assert.equal(loadLeaderboard.body.totalParticipants, 50, "Host leaderboard must expose all 50 concurrent joiners.");
-    assert.equal(loadLeaderboard.body.leaderboard.length, 50);
-    assert.ok(loadJoinDurationMs < 30_000,
-      "The 50-request CI join burst should finish within 30 seconds; this is a regression bound, not a production capacity guarantee.");
+    assert.equal(loadLeaderboard.body.totalParticipants, 90, "Host leaderboard must expose all 90 concurrent joiners.");
+    assert.equal(loadLeaderboard.body.leaderboard.length, 90);
+    assert.ok(loadJoinDurationMs < 60_000,
+      "The 90-request CI join burst should finish within 60 seconds; this is a regression bound, not a production capacity guarantee.");
+
+    const loadAnswerStartedAt = Date.now();
+    const loadAnswerResults = await Promise.all(fixture.loadStudents.map(student =>
+      request(
+        "/api/lms/live-quiz/sessions/" + loadSessionId + "/answers",
+        student,
+        {
+          questionKey: fixture.questionId,
+          idempotencyKey: "load-answer-" + randomUUID(),
+          answer: "opt_correct",
+          clientQueuedAt: new Date().toISOString()
+        },
+        "POST"
+      )
+    ));
+    const loadAnswerDurationMs = Date.now() - loadAnswerStartedAt;
+    assert.ok(loadAnswerResults.every(result =>
+      result.status === 200 && result.body?.receipt?.status === "ACCEPTED"
+    ), "All 90 concurrent authenticated answer submissions must be accepted: " +
+      loadAnswerResults.map((result, index) => result.status === 200 && result.body?.receipt?.status === "ACCEPTED"
+        ? null
+        : index + ":" + JSON.stringify({ status: result.status, body: result.body })
+      ).filter(Boolean).join("; "));
+    assert.ok(loadAnswerDurationMs < 60_000,
+      "The 90-request CI answer burst should finish within 60 seconds; this is a regression bound, not a production capacity guarantee.");
+    const persistedLoadAnswers = await pool.query(
+      'SELECT COUNT(*)::int AS "count" FROM "LmsLiveQuizAnswer" WHERE "sessionId" = $1 AND "status" = \'ACCEPTED\'',
+      [loadSessionId]
+    );
+    assert.equal(persistedLoadAnswers.rows[0].count, 90,
+      "Every successful concurrent response must have one durable answer receipt.");
 
     const unauthorizedCron = await request("/api/cron/live-quiz-outbox", null, undefined, "GET");
     assert.equal(unauthorizedCron.status, 401, "The outbox drain endpoint must require its private bearer secret.");
