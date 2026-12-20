@@ -1,6 +1,6 @@
 ## 2026-12-20 — Live Quiz heartbeat contention optimization (DRAFT PR #336)
 
-**Exact validated implementation head:** `aadefdb862af71c7f0425ed27f2ff66d5092507e`  
+**Exact validated implementation head:** `13012d0425f17ed8be552da76c7dab8cf720a3d1`  
 **Base:** `main` at `1e50b7aa1861353db73d9e3d546e3ef64a6c603d`  
 **PR:** [#336](https://github.com/engrken/mysaga/pull/336) — open, draft, unmerged, not deployed.
 
@@ -13,19 +13,19 @@
 
 ### Authenticated HTTP regression added
 - Added explicit same-school non-enrolled and cross-school heartbeat denial checks.
-- Set an existing participant's presence timestamp stale, then verified a heartbeat restores `CONNECTED` and increments the session event sequence exactly once with a `PARTICIPANT_RECONNECTED` event.
+- Set an existing participant's presence timestamp stale, then sent two heartbeats concurrently. Both requests must restore/retain `CONNECTED`, while the session event sequence increments exactly once with one `PARTICIPANT_RECONNECTED` event; the session-row lock serializes the reconnect transition and prevents duplicate reconnect events.
 - Extended the 90-student scenario with 90 simultaneous heartbeats. The test opens a separate PostgreSQL transaction and holds an exclusive lock on the parent session row while all 90 already-connected students send heartbeat requests. All 90 must return `CONNECTED` and complete within 10 seconds before the lock is released; the test then confirms all 90 participant rows have fresh presence timestamps.
 - This is a lock-contention regression against disposable PostgreSQL and an isolated Next.js test server. It does not claim a Production throughput/latency measurement or prove Neon CU-hour savings.
 
 ### Exact-head validation — all six triggered workflows passed
 | Workflow | Run ID | Result |
 |---|---:|---|
-| Live Quiz authenticated HTTP end-to-end (90 simultaneous joins, answers and lock-held heartbeats; reconnect and tenancy checks) | `50590880828` | PASS |
-| Live Quiz PostgreSQL integration / contracts / outbox | `50590880850` | PASS |
-| SAGA application regression (tests, TypeScript, lint and Next.js production compile) | `50590880760` | PASS |
-| Database schema and migration validation | `50590880780` | PASS |
-| Dependency security | `50590880765` | PASS |
-| Secret scan | `50590880801` | PASS |
+| Live Quiz authenticated HTTP end-to-end (90 simultaneous joins, answers and lock-held heartbeats; concurrent stale-reconnect deduplication and tenancy checks) | `50591164581` | PASS |
+| Live Quiz PostgreSQL integration / contracts / outbox | `50591164620` | PASS |
+| SAGA application regression (tests, TypeScript, lint and Next.js production compile) | `50591164625` | PASS |
+| Database schema and migration validation | `50591164668` | PASS |
+| Dependency security | `50591164623` | PASS |
+| Secret scan | `50591164705` | PASS |
 
 ### Release boundary and remaining gates
 - No merge, Vercel Preview/Production deployment, Neon branch/query/migration/snapshot/seed, Vercel environment mutation, provider credential setup, Google OAuth grant or feature activation occurred.
