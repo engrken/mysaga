@@ -333,7 +333,8 @@ function asStringArray(value: QuizAnswer | undefined): string[] {
 export function needsManualQuizGrading(question: QuizQuestion): boolean {
   if (question.type === "ESSAY") return true;
   if (question.type === "SHORT_ANSWER") {
-    return !question.acceptedAnswers.some(answer => typeof answer === "string" && answer.trim().length > 0);
+    return !Array.isArray(question.acceptedAnswers) ||
+      !question.acceptedAnswers.some(answer => typeof answer === "string" && answer.trim().length > 0);
   }
   return false;
 }
