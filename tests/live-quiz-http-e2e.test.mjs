@@ -843,6 +843,12 @@ test("Live Quiz authenticated HTTP lifecycle enforces tenancy, idempotency, priv
       'UPDATE "LmsLiveQuizParticipant" SET "status" = \'LEFT\', "lastSeenAt" = $1 WHERE "sessionId" = $2 AND "studentId" = $3',
       [terminalPresenceTimestamp, sessionId, studentOne.id]
     );
+    // Terminal recovery is intentionally independent of the current roster.
+    // The student may have left or lost enrollment after their answer was sent.
+    await pool.query(
+      'DELETE FROM "Enrollment" WHERE "subjectId" = $1 AND "studentUserId" = $2',
+      [fixture.subjectId, studentOne.id]
+    );
     const terminalRejoin = await request(
       "/api/lms/live-quiz/join",
       studentOne,
@@ -857,6 +863,47 @@ test("Live Quiz authenticated HTTP lifecycle enforces tenancy, idempotency, priv
       "Terminal recovery must return only the original student's participant identity.");
     assert.equal(terminalRejoin.body.participant.status, "LEFT",
       "Terminal recovery must not reconnect or reactivate participant presence.");
+
+    const terminalReceiptReplay = await request(
+      "/api/lms/live-quiz/sessions/" + sessionId + "/answers",
+      studentOne,
+      answerRequest,
+      "POST"
+    );
+    assert.equal(terminalReceiptReplay.status, 200, JSON.stringify(terminalReceiptReplay.body));
+    assert.equal(terminalReceiptReplay.body.receipt.idempotencyKey, answerKey);
+    assert.equal(terminalReceiptReplay.body.receipt.eventSequence, answer.body.receipt.eventSequence,
+      "A same-participant retry after session completion must recover the original receipt.");
+    assert.equal(terminalReceiptReplay.body.receipt.alreadyReceived, true,
+      "A terminal retry must be a read-only replay, not a new answer.");
+    const terminalReceiptRows = await pool.query(
+      'SELECT COUNT(*)::int AS "count" FROM "LmsLiveQuizAnswer" WHERE "sessionId" = $1 AND "idempotencyKey" = $2',
+      [sessionId, answerKey]
+    );
+    assert.equal(terminalReceiptRows.rows[0].count, 1,
+      "Terminal receipt recovery must not duplicate the durable answer.");
+
+    const postTerminalKey = "http-e2e-" + randomUUID();
+    const postTerminalAnswer = await request(
+      "/api/lms/live-quiz/sessions/" + sessionId + "/answers",
+      studentOne,
+      {
+        questionKey: fixture.objectiveQuestionIds[0],
+        idempotencyKey: postTerminalKey,
+        answer: ["resistance"],
+        clientQueuedAt: new Date().toISOString()
+      },
+      "POST"
+    );
+    assert.equal(postTerminalAnswer.status, 409,
+      "A new answer first sent after a terminal session must be rejected.");
+    const rejectedTerminalRows = await pool.query(
+      'SELECT COUNT(*)::int AS "count" FROM "LmsLiveQuizAnswer" WHERE "sessionId" = $1 AND "idempotencyKey" = $2',
+      [sessionId, postTerminalKey]
+    );
+    assert.equal(rejectedTerminalRows.rows[0].count, 0,
+      "A new post-terminal answer must not be persisted.");
+
     const terminalPresence = await pool.query(
       'SELECT "status","lastSeenAt" FROM "LmsLiveQuizParticipant" WHERE "sessionId" = $1 AND "studentId" = $2',
       [sessionId, studentOne.id]
