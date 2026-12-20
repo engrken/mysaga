@@ -9,6 +9,7 @@ import {
   getPendingLiveQuizAnswers,
   queueLiveQuizAnswer
 } from "@/lib/live-quiz/offline-answer-queue";
+import { subscribeLiveQuizResume } from "@/lib/live-quiz/client-recovery";
 
 type SessionStatus = "WAITING" | "IN_PROGRESS" | "PAUSED" | "COMPLETED" | "CANCELLED";
 
@@ -489,11 +490,15 @@ function LiveQuizHostLauncherEnabled({ quizId, disabled = false }: { quizId: str
       startFallback();
     }
     const onOnline = () => { void pollEvents(); };
+    const unsubscribeResume = subscribeLiveQuizResume(document, window, () => {
+      void pollEvents();
+    });
     window.addEventListener("online", onOnline);
     return () => {
       source?.close();
       if (fallback !== null) window.clearInterval(fallback);
       window.removeEventListener("online", onOnline);
+      unsubscribeResume();
     };
   }, [pollEvents, session?.id, session?.status]);
 
@@ -971,18 +976,22 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
       // Keep answer-outbox retries and durable replay available without SSE support.
       startFallback();
     }
+    const unsubscribeResume = subscribeLiveQuizResume(document, window, sync);
     window.addEventListener("online", sync);
     return () => {
       source?.close();
       if (fallback !== null) window.clearInterval(fallback);
       window.removeEventListener("online", sync);
+      unsubscribeResume();
     };
   }, [pollEvents, session?.id, sessionIsActive, currentQuestionId, participantId, syncPending]);
 
   useEffect(() => {
     if (!session?.id || !sessionIsActive) return;
+    let heartbeatInFlight = false;
     const sendHeartbeat = () => {
-      if (!navigator.onLine) return;
+      if (!navigator.onLine || heartbeatInFlight) return;
+      heartbeatInFlight = true;
       void requestJson<{ serverNow: string }>(
         `/api/lms/live-quiz/sessions/${encodeURIComponent(session.id)}/heartbeat`,
         { method: "POST", body: JSON.stringify({}) }
@@ -993,14 +1002,18 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
         if (status === 403 || status === 404 || status === 423) {
           setMessage(cause instanceof Error ? cause.message : "Your Live Quiz presence could not be refreshed.");
         }
+      }).finally(() => {
+        heartbeatInFlight = false;
       });
     };
     sendHeartbeat();
     const handle = window.setInterval(sendHeartbeat, 30_000);
+    const unsubscribeResume = subscribeLiveQuizResume(document, window, sendHeartbeat);
     window.addEventListener("online", sendHeartbeat);
     return () => {
       window.clearInterval(handle);
       window.removeEventListener("online", sendHeartbeat);
+      unsubscribeResume();
     };
   }, [session?.id, sessionIsActive]);
 
