@@ -213,10 +213,12 @@ async function runStudentBrowserSmoke({ student, teacher, subjectId, sessionId, 
         assert.equal(await imageTarget.evaluate(element => document.activeElement === element), true,
           "The Image Marking target must receive keyboard focus.");
         await imageTarget.press("Enter");
-        await page.getByText("1 marker(s) placed.", { exact: true })
+        await page.locator('p[aria-live="polite"]')
+          .filter({ hasText: /^1 marker\(s\) placed\./ })
           .waitFor({ state: "visible", timeout: 5_000 });
         await imageTarget.press("Space");
-        await page.getByText("2 marker(s) placed.", { exact: true })
+        await page.locator('p[aria-live="polite"]')
+          .filter({ hasText: /^2 marker\(s\) placed\./ })
           .waitFor({ state: "visible", timeout: 5_000 });
         await page.keyboard.press("ArrowRight");
         await page.getByText(/Last marker: 52\.0%, 50\.0%\./)
