@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import type { FormEvent } from "react";
+import type { FormEvent, MouseEvent } from "react";
 import type { JsonValue, LiveQuizAnswerStatus, PendingLiveQuizAnswer } from "@/lib/live-quiz/contracts";
 import {
   acknowledgeLiveQuizAnswer,
@@ -11,6 +11,8 @@ import {
 
 type SessionStatus = "WAITING" | "IN_PROGRESS" | "PAUSED" | "COMPLETED" | "CANCELLED";
 
+type LiveQuestionItem = { id: string; label: string };
+
 type LiveQuestion = {
   id: string;
   questionType: string;
@@ -18,6 +20,14 @@ type LiveQuestion = {
   points: number;
   config: {
     options?: Array<{ id: string; label: string; imageUrl?: string }>;
+    items?: LiveQuestionItem[];
+    leftItems?: LiveQuestionItem[];
+    rightItems?: LiveQuestionItem[];
+    imageUrl?: string;
+    min?: number;
+    max?: number;
+    step?: number;
+    caseSensitive?: boolean;
     media?: { kind: "IMAGE" | "AUDIO" | "VIDEO"; url: string; alt?: string };
   };
 };
@@ -159,11 +169,44 @@ function questionFromPayload(value: unknown): LiveQuestion | null {
       typeof row.questionType !== "string" || !row.config ||
       typeof row.config !== "object" || Array.isArray(row.config)) return null;
   const config = row.config as Record<string, unknown>;
+  const readItems = (value: unknown): LiveQuestionItem[] | undefined =>
+    Array.isArray(value)
+      ? value.flatMap(item => {
+          if (!item || typeof item !== "object" || Array.isArray(item)) return [];
+          const candidate = item as Record<string, unknown>;
+          return typeof candidate.id === "string" && typeof candidate.label === "string"
+            ? [{ id: candidate.id, label: candidate.label }]
+            : [];
+        })
+      : undefined;
   const options = Array.isArray(config.options)
-    ? config.options.filter((item): item is { id: string; label: string; imageUrl?: string } =>
-        Boolean(item && typeof item === "object" &&
-          typeof (item as Record<string, unknown>).id === "string" &&
-          typeof (item as Record<string, unknown>).label === "string"))
+    ? config.options.flatMap(item => {
+        if (!item || typeof item !== "object" || Array.isArray(item)) return [];
+        const candidate = item as Record<string, unknown>;
+        if (typeof candidate.id !== "string" || typeof candidate.label !== "string") return [];
+        return [{
+          id: candidate.id,
+          label: candidate.label,
+          ...(typeof candidate.imageUrl === "string" ? { imageUrl: candidate.imageUrl } : {})
+        }];
+      })
+    : undefined;
+  const min = typeof config.min === "number" && Number.isFinite(config.min) ? config.min : undefined;
+  const max = typeof config.max === "number" && Number.isFinite(config.max) ? config.max : undefined;
+  const step = typeof config.step === "number" && Number.isFinite(config.step) && config.step > 0 ? config.step : undefined;
+  const imageUrl = typeof config.imageUrl === "string" && /^https?:\\/\\//i.test(config.imageUrl)
+    ? config.imageUrl
+    : undefined;
+  const rawMedia = config.media && typeof config.media === "object" && !Array.isArray(config.media)
+    ? config.media as Record<string, unknown>
+    : null;
+  const media = rawMedia && ["IMAGE", "AUDIO", "VIDEO"].includes(String(rawMedia.kind)) &&
+    typeof rawMedia.url === "string" && /^https?:\\/\\//i.test(rawMedia.url)
+    ? {
+        kind: rawMedia.kind as "IMAGE" | "AUDIO" | "VIDEO",
+        url: rawMedia.url,
+        ...(typeof rawMedia.alt === "string" ? { alt: rawMedia.alt } : {})
+      }
     : undefined;
   return {
     id: row.id,
@@ -172,10 +215,63 @@ function questionFromPayload(value: unknown): LiveQuestion | null {
     points: typeof row.points === "number" ? row.points : 0,
     config: {
       options,
-      media: config.media && typeof config.media === "object"
-        ? config.media as LiveQuestion["config"]["media"]
-        : undefined
+      items: readItems(config.items),
+      leftItems: readItems(config.leftItems),
+      rightItems: readItems(config.rightItems),
+      imageUrl,
+      min,
+      max,
+      step,
+      caseSensitive: typeof config.caseSensitive === "boolean" ? config.caseSensitive : undefined,
+      media
     }
+  };
+}
+
+function defaultAnswerForQuestion(question: LiveQuestion): JsonValue | null {
+  switch (question.questionType) {
+    case "FILL_BLANK":
+      return Array.from({ length: (question.prompt.match(/\\{dash\\}/g) ?? []).length }, () => "");
+    case "MATCHING":
+      return Object.fromEntries((question.config.leftItems ?? []).map(item => [item.id, ""]));
+    case "ORDERING":
+      return (question.config.items ?? []).map(item => item.id);
+    case "IMAGE_MARKING":
+      return [];
+    case "RANGE_SLIDER":
+      return question.config.min ?? 0;
+    default:
+      return null;
+  }
+}
+
+function isAnswerReady(question: LiveQuestion, answer: JsonValue | null): boolean {
+  if (answer === null) return false;
+  if (question.questionType === "MULTIPLE_CHOICE") return Array.isArray(answer) && answer.length > 0;
+  if (question.questionType === "FILL_BLANK") {
+    return Array.isArray(answer) && answer.length > 0 &&
+      answer.every(value => typeof value === "string" && value.trim().length > 0);
+  }
+  if (question.questionType === "MATCHING") {
+    if (!answer || typeof answer !== "object" || Array.isArray(answer)) return false;
+    return (question.config.leftItems ?? []).length > 0 &&
+      (question.config.leftItems ?? []).every(item => typeof answer[item.id] === "string" && answer[item.id].length > 0);
+  }
+  if (question.questionType === "ORDERING") {
+    return Array.isArray(answer) && answer.length === (question.config.items ?? []).length &&
+      answer.every(value => typeof value === "string");
+  }
+  if (question.questionType === "IMAGE_MARKING") return Array.isArray(answer) && answer.length > 0;
+  if (question.questionType === "RANGE_SLIDER") return typeof answer === "number" && Number.isFinite(answer);
+  return typeof answer === "string" && answer.length > 0;
+}
+
+function imageMarkFromClick(event: MouseEvent<HTMLButtonElement>) {
+  const rect = event.currentTarget.getBoundingClientRect();
+  if (event.detail === 0 || rect.width <= 0 || rect.height <= 0) return { x: 50, y: 50 };
+  return {
+    x: Math.round(Math.min(100, Math.max(0, ((event.clientX - rect.left) / rect.width) * 100)) * 100) / 100,
+    y: Math.round(Math.min(100, Math.max(0, ((event.clientY - rect.top) / rect.height) * 100)) * 100) / 100
   };
 }
 
@@ -493,7 +589,7 @@ function LiveQuizHostLauncherEnabled({ quizId, disabled = false }: { quizId: str
           </label>
         </div>
       </div>
-      <div className="small text-secondary">Only Single Choice, Multiple Choice, True/False, and Image Choice questions can be hosted in this first player version.</div>
+      <div className="small text-secondary">Supports auto-graded choice, fill-in-the-blank, matching, ordering, image-marking, and range questions. Short Answer and Essay remain in the regular LMS Quiz.</div>
       <button type="button" className="btn btn-outline-primary btn-sm align-self-start" disabled={disabled || busy} onClick={() => void createSession()}>
         {busy ? "Creating session…" : "Host live session"}
       </button>
@@ -562,7 +658,7 @@ export function LiveQuizStudentPanel(props: { disabled?: boolean }) {
 function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean }) {
   const [joinCode, setJoinCode] = useState("");
   const [session, setSession] = useState<StudentSession | null>(null);
-  const [selectedAnswer, setSelectedAnswer] = useState<string | string[] | null>(null);
+  const [selectedAnswer, setSelectedAnswer] = useState<JsonValue | null>(null);
   const [answerState, setAnswerState] = useState<"idle" | "queued" | "sending" | "confirmed" | "rejected">("idle");
   const [receipt, setReceipt] = useState<AnswerReceipt | null>(null);
   const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
@@ -704,6 +800,14 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
 
   const currentQuestionId = session?.currentQuestion?.id;
   const sessionIsActive = session ? ["WAITING", "IN_PROGRESS", "PAUSED"].includes(session.status) : false;
+
+  useEffect(() => {
+    if (session?.currentQuestion) {
+      setSelectedAnswer(defaultAnswerForQuestion(session.currentQuestion));
+    } else {
+      setSelectedAnswer(null);
+    }
+  }, [session?.currentQuestion?.id]);
 
   const refreshLeaderboard = useCallback(async (sessionId: string) => {
     try {
@@ -884,8 +988,10 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
     setLeaving(false);
   };
 
-  const isMultipleChoice = session?.currentQuestion?.questionType === "MULTIPLE_CHOICE";
-  const canAnswer = session?.status === "IN_PROGRESS" && Boolean(session.currentQuestion) && !receipt &&
+  const question = session?.currentQuestion ?? null;
+  const isMultipleChoice = question?.questionType === "MULTIPLE_CHOICE";
+  const answerReady = question ? isAnswerReady(question, selectedAnswer) : false;
+  const canAnswer = session?.status === "IN_PROGRESS" && Boolean(question) && !receipt &&
     answerState !== "queued" && answerState !== "sending";
 
   return <section className="border rounded p-3 mt-3 d-grid gap-3" aria-label="Join a SAGA Live Quiz">
@@ -949,25 +1055,130 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
         </>}
         {session.currentQuestion.config.media?.kind === "AUDIO" && <audio controls className="w-100" src={session.currentQuestion.config.media.url}>Your browser does not support audio playback.</audio>}
         {session.currentQuestion.config.media?.kind === "VIDEO" && <video controls className="w-100 rounded" src={session.currentQuestion.config.media.url}>Your browser does not support video playback.</video>}
-        {session.currentQuestion.config.options?.map(option => {
-          const checked = Array.isArray(selectedAnswer)
-            ? selectedAnswer.includes(option.id)
-            : selectedAnswer === option.id;
-          return <label key={option.id} className={`border rounded p-2 d-flex align-items-center gap-2 ${checked ? "border-primary bg-primary-subtle" : ""}`}>
-            <input type={isMultipleChoice ? "checkbox" : "radio"}
-              name={`live-quiz-${session.currentQuestion!.id}`}
-              checked={checked}
+        {(question.questionType === "SINGLE_CHOICE" || question.questionType === "MULTIPLE_CHOICE" ||
+          question.questionType === "TRUE_FALSE" || question.questionType === "IMAGE_CHOICE") &&
+          question.config.options?.map(option => {
+            const checked = Array.isArray(selectedAnswer)
+              ? selectedAnswer.includes(option.id)
+              : selectedAnswer === option.id;
+            return <label key={option.id} className={`border rounded p-2 d-flex align-items-center gap-2 ${checked ? "border-primary bg-primary-subtle" : ""}`}>
+              <input type={isMultipleChoice ? "checkbox" : "radio"}
+                name={`live-quiz-${question.id}`}
+                checked={checked}
+                disabled={!canAnswer || disabled}
+                onChange={() => isMultipleChoice
+                  ? toggleMultipleChoice(option.id)
+                  : setSelectedAnswer(option.id)} />
+              <span className="flex-grow-1">{option.label}</span>
+              {option.imageUrl && <>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={option.imageUrl} alt="" width={64} height={48} className="rounded" style={{ objectFit: "cover" }} />
+              </>}
+            </label>;
+          })}
+        {question.questionType === "FILL_BLANK" && Array.isArray(selectedAnswer) &&
+          <fieldset className="d-grid gap-2">
+            <legend className="form-label small">Complete each blank</legend>
+            {question.prompt.split("{dash}").map((segment, index, segments) => <>
+              {segment && <span key={`fill-prompt-${index}`}>{segment}</span>}
+              {index < segments.length - 1 && <label key={`fill-input-${index}`} className="d-grid gap-1">
+                <span className="small text-secondary">Blank {index + 1}</span>
+                <input className="form-control" type="text" maxLength={1000}
+                  value={typeof selectedAnswer[index] === "string" ? selectedAnswer[index] : ""}
+                  disabled={!canAnswer || disabled}
+                  aria-label={`Answer blank ${index + 1}`}
+                  onChange={event => setSelectedAnswer(current => {
+                    const next = Array.isArray(current) ? [...current] : [];
+                    next[index] = event.target.value;
+                    return next;
+                  })} />
+              </label>}
+            </>)}
+          </fieldset>}
+        {question.questionType === "MATCHING" && question.config.leftItems && question.config.rightItems &&
+          selectedAnswer && typeof selectedAnswer === "object" && !Array.isArray(selectedAnswer) &&
+          <fieldset className="d-grid gap-2">
+            <legend className="form-label small">Match each item with its pair</legend>
+            {question.config.leftItems.map(item => <label key={item.id} className="d-grid gap-1">
+              <span className="fw-semibold">{item.label}</span>
+              <select className="form-select" value={typeof selectedAnswer[item.id] === "string" ? selectedAnswer[item.id] as string : ""}
+                disabled={!canAnswer || disabled}
+                onChange={event => setSelectedAnswer(current => ({
+                  ...(current && typeof current === "object" && !Array.isArray(current) ? current : {}),
+                  [item.id]: event.target.value
+                }))}>
+                <option value="">Choose a match</option>
+                {question.config.rightItems.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
+              </select>
+            </label>)}
+          </fieldset>}
+        {question.questionType === "ORDERING" && question.config.items && Array.isArray(selectedAnswer) &&
+          <fieldset className="d-grid gap-2">
+            <legend className="form-label small">Arrange the items in the correct order</legend>
+            {selectedAnswer.map((itemId, index) => {
+              const item = question.config.items?.find(candidate => candidate.id === itemId);
+              if (!item) return null;
+              return <div key={item.id} className="border rounded p-2 d-flex align-items-center gap-2">
+                <span className="fw-semibold">{index + 1}.</span>
+                <span className="flex-grow-1">{item.label}</span>
+                <button type="button" className="btn btn-sm btn-outline-secondary" aria-label={`Move ${item.label} up`}
+                  disabled={!canAnswer || disabled || index === 0}
+                  onClick={() => setSelectedAnswer(current => {
+                    if (!Array.isArray(current)) return current;
+                    const next = [...current];
+                    [next[index - 1], next[index]] = [next[index], next[index - 1]];
+                    return next;
+                  })}>↑</button>
+                <button type="button" className="btn btn-sm btn-outline-secondary" aria-label={`Move ${item.label} down`}
+                  disabled={!canAnswer || disabled || index === selectedAnswer.length - 1}
+                  onClick={() => setSelectedAnswer(current => {
+                    if (!Array.isArray(current)) return current;
+                    const next = [...current];
+                    [next[index], next[index + 1]] = [next[index + 1], next[index]];
+                    return next;
+                  })}>↓</button>
+              </div>;
+            })}
+          </fieldset>}
+        {question.questionType === "IMAGE_MARKING" && question.config.imageUrl &&
+          <div className="d-grid gap-2">
+            <span className="form-label small mb-0">Tap or click the target location on the image. You can remove your last marker.</span>
+            <button type="button" className="position-relative border rounded p-0 bg-body w-100 overflow-hidden"
+              aria-label="Mark the target location on the image"
               disabled={!canAnswer || disabled}
-              onChange={() => isMultipleChoice ? toggleMultipleChoice(option.id) : setSelectedAnswer(option.id)} />
-            <span className="flex-grow-1">{option.label}</span>
-            {option.imageUrl && <>
+              onClick={event => {
+                const point = imageMarkFromClick(event);
+                setSelectedAnswer(current => [...(Array.isArray(current) ? current : []), point]);
+              }}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={option.imageUrl} alt="" width={64} height={48} className="rounded" style={{ objectFit: "cover" }} />
-            </>}
-          </label>;
-        })}
-        {canAnswer && <button type="button" className="btn btn-primary" disabled={disabled || selectedAnswer === null ||
-          (Array.isArray(selectedAnswer) && selectedAnswer.length === 0)} onClick={() => void submitAnswer()}>
+              <img src={question.config.imageUrl} alt="Question diagram to mark" className="d-block w-100" />
+              {Array.isArray(selectedAnswer) && selectedAnswer.map((point, index) => {
+                if (!point || typeof point !== "object" || Array.isArray(point)) return null;
+                const x = typeof point.x === "number" ? point.x : 0;
+                const y = typeof point.y === "number" ? point.y : 0;
+                return <span key={index} className="position-absolute badge rounded-pill text-bg-primary border border-white"
+                  style={{ left: `${x}%`, top: `${y}%`, transform: "translate(-50%, -50%)" }}>{index + 1}</span>;
+              })}
+            </button>
+            {Array.isArray(selectedAnswer) && selectedAnswer.length > 0 &&
+              <button type="button" className="btn btn-sm btn-outline-secondary align-self-start"
+                disabled={!canAnswer || disabled}
+                onClick={() => setSelectedAnswer(current => Array.isArray(current) ? current.slice(0, -1) : current)}>
+                Remove last marker
+              </button>}
+          </div>}
+        {question.questionType === "RANGE_SLIDER" &&
+          <label className="d-grid gap-2">
+            <span className="form-label small mb-0">Choose a value: {typeof selectedAnswer === "number" ? selectedAnswer : question.config.min ?? 0}</span>
+            <input type="range" className="form-range" min={question.config.min ?? 0} max={question.config.max ?? 100}
+              step={question.config.step ?? 1}
+              value={typeof selectedAnswer === "number" ? selectedAnswer : question.config.min ?? 0}
+              disabled={!canAnswer || disabled}
+              onChange={event => setSelectedAnswer(Number(event.target.value))} />
+            <output className="small text-secondary" aria-live="polite">{typeof selectedAnswer === "number" ? selectedAnswer : question.config.min ?? 0}</output>
+          </label>}
+        {canAnswer && <button type="button" className="btn btn-primary" disabled={disabled || !answerReady}
+          onClick={() => void submitAnswer()}>
           Submit answer
         </button>}
         {answerState === "queued" && <p className="alert alert-warning small mb-0" role="status">Saved on this device — waiting to sync. It is not yet confirmed by SAGA.</p>}
