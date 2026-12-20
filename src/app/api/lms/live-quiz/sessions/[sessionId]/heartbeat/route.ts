@@ -174,15 +174,13 @@ export async function POST(
       if (!session) return { failure: "Live Quiz session not found or has ended.", status: 404 as const };
 
       const subject = session.quiz.activity.module.subject;
-      const enrollments = await tx.enrollment.findMany({
+      const enrollment = await tx.enrollment.findFirst({
         where: {
           subjectId: subject.id,
           OR: activityEnrollmentIdentity(student)
         },
-        orderBy: { id: "asc" },
-        select: { id: true, studentUserId: true }
+        select: { id: true }
       });
-      const enrollment = enrollments.find(row => row.studentUserId === student.id) ?? enrollments[0] ?? null;
 
       const participant = await tx.lmsLiveQuizParticipant.findUnique({
         where: {
