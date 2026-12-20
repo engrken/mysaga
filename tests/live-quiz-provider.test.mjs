@@ -42,6 +42,7 @@ test("student can explicitly discard only the current participant queue after a 
   assert.match(client, /Keep saved answers/);
   assert.match(client, /clearPendingLiveQuizAnswers\(session\.id, participantId\)/);
   assert.match(client, /getPendingLiveQuizAnswers\(session\.id, participantId\)/);
+  assert.match(client, /if \(discardingPendingRef\.current \|\| discardingPending/);
   assert.match(client, /discardingPendingRef\.current = true/);
   assert.match(client, /if \(syncingRef\.current\)/);
   assert.match(client, /cannot undo any answer SAGA has recorded/i);
