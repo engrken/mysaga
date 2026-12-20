@@ -772,10 +772,29 @@ test("Live Quiz PostgreSQL multi-device, tenant, idempotency, and concurrency in
       );
 
       const leaseExpiredBefore = new Date(Date.now() - 30_000);
-      const [workerA, workerB] = await Promise.all([
-        pool.query(LIVE_QUIZ_OUTBOX_CLAIM_SQL, [1, "claim-worker-a", leaseExpiredBefore]),
-        pool.query(LIVE_QUIZ_OUTBOX_CLAIM_SQL, [1, "claim-worker-b", leaseExpiredBefore])
-      ]);
+      const workerAClient = await pool.connect();
+      let workerA;
+      let workerB;
+      try {
+        // Keep worker A's claim transaction open while worker B claims.
+        // This proves SKIP LOCKED hands the second worker a different row,
+        // without depending on thread scheduling or autocommit timing.
+        await workerAClient.query("BEGIN");
+        workerA = await workerAClient.query(
+          LIVE_QUIZ_OUTBOX_CLAIM_SQL,
+          [1, "claim-worker-a", leaseExpiredBefore]
+        );
+        workerB = await pool.query(
+          LIVE_QUIZ_OUTBOX_CLAIM_SQL,
+          [1, "claim-worker-b", leaseExpiredBefore]
+        );
+        await workerAClient.query("COMMIT");
+      } catch (error) {
+        await workerAClient.query("ROLLBACK").catch(() => undefined);
+        throw error;
+      } finally {
+        workerAClient.release();
+      }
       const claimed = [...workerA.rows, ...workerB.rows];
       assert.equal(claimed.length, 2);
       assert.equal(new Set(claimed.map(row => row.id)).size, 2);
