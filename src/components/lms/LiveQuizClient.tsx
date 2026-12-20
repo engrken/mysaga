@@ -261,7 +261,10 @@ function LiveQuizHostLauncherEnabled({ quizId, disabled = false }: { quizId: str
         if (result.session.serverNow) {
           setServerOffsetMs(Date.parse(result.session.serverNow) - Date.now());
         }
-        if (stored?.sessionId === result.session.id) {
+        const isFinishedSession = result.session.status === "COMPLETED" || result.session.status === "CANCELLED";
+        if (isFinishedSession) {
+          setMessage("Finished Live Quiz session restored. You can review the class feedback.");
+        } else if (stored?.sessionId === result.session.id) {
           setMessage("Active Live Quiz session restored in this tab.");
         } else {
           setMessage("Active session restored. Its one-time PIN was not saved in this tab; existing students can continue, but new students cannot join with a recovered PIN.");

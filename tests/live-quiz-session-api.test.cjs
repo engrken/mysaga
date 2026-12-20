@@ -247,6 +247,16 @@ test("host and student player render leaderboard with host names and anonymous s
 });
 
 
+test("teachers can restore completed sessions to review feedback without an answer-key payload", () => {
+  const route = read("src/app/api/lms/quizzes/[id]/live-sessions/route.ts");
+  const ui = read("src/components/lms/LiveQuizClient.tsx");
+  assert.ok(route.includes('status: { in: ["WAITING", "IN_PROGRESS", "PAUSED", "COMPLETED", "CANCELLED"] }'));
+  assert.ok(route.includes("const isTerminalSession = session.status === \"COMPLETED\" || session.status === \"CANCELLED\""));
+  assert.ok(route.includes("const currentQuestion = !isTerminalSession && current"));
+  assert.ok(ui.includes("Finished Live Quiz session restored. You can review the class feedback."));
+  assert.ok(ui.includes('<LiveQuizFeedbackSummary sessionId={session.id} />'));
+});
+
 test("existing students can recover an ended session for feedback without admitting new players", () => {
   const join = read("src/app/api/lms/live-quiz/join/route.ts");
   const ui = read("src/components/lms/LiveQuizClient.tsx");

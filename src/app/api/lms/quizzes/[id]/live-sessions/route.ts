@@ -330,7 +330,7 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
         quizId,
         schoolId: teacher.schoolId,
         hostTeacherId: teacher.id,
-        status: { in: ["WAITING", "IN_PROGRESS", "PAUSED"] }
+        status: { in: ["WAITING", "IN_PROGRESS", "PAUSED", "COMPLETED", "CANCELLED"] }
       },
       orderBy: { createdAt: "desc" }
     });
@@ -339,10 +339,11 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
     const questions = Array.isArray(session.questionSnapshot)
       ? session.questionSnapshot as LmsQuestionRecord[]
       : [];
+    const isTerminalSession = session.status === "COMPLETED" || session.status === "CANCELLED";
     const current = session.currentQuestionIndex >= 0
       ? questions[session.currentQuestionIndex]
       : null;
-    const currentQuestion = current
+    const currentQuestion = !isTerminalSession && current
       ? buildStudentQuestionPayload(current, undefined, false)
       : null;
     const settings = session.settingsSnapshot && typeof session.settingsSnapshot === "object" &&
