@@ -41,6 +41,109 @@ export async function POST(
   const presenceCutoff = new Date(now.getTime() - PRESENCE_WINDOW_MS);
 
   try {
+    // The common heartbeat path must not take the shared session-row lock.
+    // Ninety students send presence on the same cadence; serializing those
+    // writes behind one parent row adds avoidable lock wait to every class.
+    // Read the authorization context in parallel, then conditionally refresh
+    // only a still-connected participant while the session remains active.
+    const [activeSession, existingParticipant] = await Promise.all([
+      prisma.lmsLiveQuizSession.findFirst({
+        where: {
+          id: sessionId,
+          schoolId: student.schoolId,
+          status: { in: ["WAITING", "IN_PROGRESS", "PAUSED"] }
+        },
+        select: {
+          id: true,
+          schoolId: true,
+          eventSequence: true,
+          quiz: {
+            select: {
+              activity: {
+                select: {
+                  module: {
+                    select: {
+                      subject: { select: { id: true, schoolId: true } }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }),
+      prisma.lmsLiveQuizParticipant.findUnique({
+        where: {
+          sessionId_studentId: { sessionId, studentId: student.id }
+        },
+        select: { id: true, status: true, lastSeenAt: true }
+      })
+    ]);
+
+    if (!activeSession) return error("Live Quiz session not found or has ended.", 404);
+    if (!existingParticipant) {
+      return error("Join this Live Quiz session before sending presence updates.", 403);
+    }
+
+    const subject = activeSession.quiz.activity.module.subject;
+    const enrollments = await prisma.enrollment.findMany({
+      where: {
+        subjectId: subject.id,
+        OR: activityEnrollmentIdentity(student)
+      },
+      orderBy: { id: "asc" },
+      select: { id: true, studentUserId: true }
+    });
+    const enrollment = enrollments.find(row => row.studentUserId === student.id) ?? enrollments[0] ?? null;
+    const fastPathAccess = authorizeLiveQuizStudentSession({
+      student,
+      sessionSchoolId: activeSession.schoolId,
+      subjectSchoolId: subject.schoolId,
+      enrolled: Boolean(enrollment),
+      participantStatus: existingParticipant.status
+    });
+
+    if (!fastPathAccess.allowed) {
+      if (fastPathAccess.reason === "TENANT_MISMATCH") {
+        return error("Live Quiz session not found.", 404);
+      }
+      if (fastPathAccess.reason === "NOT_ENROLLED") {
+        return error("You are no longer enrolled in this class.", 403);
+      }
+      return error("Join this Live Quiz session before sending presence updates.", 403);
+    }
+
+    if (existingParticipant.status === "CONNECTED" && existingParticipant.lastSeenAt >= presenceCutoff) {
+      const refreshed = await prisma.$executeRaw`
+        UPDATE "LmsLiveQuizParticipant" AS participant
+        SET "lastSeenAt" = ${now},
+            "updatedAt" = ${now}
+        WHERE participant."id" = ${existingParticipant.id}
+          AND participant."sessionId" = ${sessionId}
+          AND participant."studentId" = ${student.id}
+          AND participant."status"::text = 'CONNECTED'
+          AND participant."lastSeenAt" >= ${presenceCutoff}
+          AND EXISTS (
+            SELECT 1
+            FROM "LmsLiveQuizSession" AS liveSession
+            WHERE liveSession."id" = participant."sessionId"
+              AND liveSession."schoolId" = ${student.schoolId}
+              AND liveSession."status"::text IN ('WAITING', 'IN_PROGRESS', 'PAUSED')
+          )
+      `;
+
+      if (refreshed === 1) {
+        return reply({
+          status: "CONNECTED",
+          eventSequence: activeSession.eventSequence,
+          serverNow: now.toISOString()
+        });
+      }
+      // A concurrent leave, stale transition or session end won the race.
+      // Re-read under the original session lock before deciding whether this
+      // is a reconnect, a denial, or a terminal session.
+    }
+
     const result = await prisma.$transaction(async tx => {
       await tx.$queryRawUnsafe<Array<{ id: string }>>(
         'SELECT "id" FROM "LmsLiveQuizSession" WHERE "id" = $1 AND "schoolId" = $2 FOR UPDATE',
