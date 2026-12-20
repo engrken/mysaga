@@ -7,6 +7,7 @@ import { activityEnrollmentIdentity } from "@/lib/class-activities";
 import { isLiveQuizRuntimeEnabled } from "@/lib/live-quiz/feature-flags";
 import { authorizeLiveQuizStudentSession } from "@/lib/live-quiz/access-control";
 import { digestLiveQuizJoinCode } from "@/lib/live-quiz/join-code";
+import { LIVE_QUIZ_MAX_PARTICIPANTS } from "@/lib/live-quiz/contracts";
 import { enqueueLiveQuizWakeup, dispatchPendingLiveQuizOutbox } from "@/lib/live-quiz/outbox";
 import {
   buildStudentQuestionPayload,
@@ -151,6 +152,18 @@ export async function POST(request: Request) {
       });
       if (!access.allowed) return null;
 
+      if (!terminalRecovery && (!existing || existing.status === "LEFT")) {
+        const activeParticipantCount = await tx.lmsLiveQuizParticipant.count({
+          where: { sessionId: session.id, status: { not: "LEFT" } }
+        });
+        if (activeParticipantCount >= LIVE_QUIZ_MAX_PARTICIPANTS) {
+          return {
+            failure: "This Live Quiz session has reached its 90-student limit. Ask the teacher to host a separate session or wait for an available place.",
+            status: 409 as const
+          };
+        }
+      }
+
       const participant = terminalRecovery
         ? existing
         : await tx.lmsLiveQuizParticipant.upsert({
@@ -264,6 +277,7 @@ export async function POST(request: Request) {
     });
 
     if (!joined) return error("No active Live Quiz session was found for this PIN and account.", 404);
+    if ("failure" in joined) return error(joined.failure, joined.status);
     const { wakeupSequence, ...session } = joined.session;
     if (typeof wakeupSequence === "number") {
       await dispatchPendingLiveQuizOutbox().catch(() => undefined);
