@@ -15,6 +15,7 @@ import type {
 import { QuizStudentTemplate } from "@/components/lms/QuizStudentTemplate";
 import { LessonStudentViewer } from "@/components/lms/LessonStudentViewer";
 import { LiveQuizTeaser } from "@/components/lms/LiveQuizTeaser";
+import { LiveQuizStudentPanel } from "@/components/lms/LiveQuizClient";
 import FeedbackDialog from "@/components/FeedbackDialog";
 
 type ListedLesson = LessonDocument & {
@@ -408,6 +409,7 @@ export function LmsStudentActivities({
       <span className="small text-secondary">{allActivities.length} LMS item(s)</span>
     </div>
     <LiveQuizTeaser audience="student" />
+    <LiveQuizStudentPanel disabled={readOnly || busy} />
     {loading ? <p className="small text-secondary mb-0" role="status">Loading lessons and quizzes…</p>
       : !allActivities.length ? <p className="small text-secondary mb-0">No published LMS lessons or quizzes are available in this class yet.</p>
       : <div className="d-grid gap-3">
