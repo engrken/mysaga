@@ -1291,6 +1291,7 @@ model LmsLiveQuizParticipant {
 
   @@unique([sessionId, studentId])
   @@index([sessionId, status])
+  @@index([sessionId, gamePoints(sort: Desc), correctCount(sort: Desc), joinedAt, id])
   @@index([studentId, lastSeenAt])
 }
 
