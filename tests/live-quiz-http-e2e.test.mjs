@@ -697,6 +697,52 @@ test("Live Quiz authenticated HTTP lifecycle enforces tenancy, idempotency, priv
     assert.equal(completed.status, 200, JSON.stringify(completed.body));
     assert.equal(completed.body.session.status, "COMPLETED");
 
+    // A previously joined student can re-open a terminal session only for
+    // local answer-queue recovery. This must not reactivate participant presence.
+    const terminalPresenceTimestamp = new Date("2026-12-01T00:00:00.000Z");
+    await pool.query(
+      'UPDATE "LmsLiveQuizParticipant" SET "status" = \'LEFT\', "lastSeenAt" = $1 WHERE "sessionId" = $2 AND "studentId" = $3',
+      [terminalPresenceTimestamp, sessionId, studentOne.id]
+    );
+    const terminalRejoin = await request(
+      "/api/lms/live-quiz/join",
+      studentOne,
+      { joinCode: rotated.body.joinCode },
+      "POST"
+    );
+    assert.equal(terminalRejoin.status, 200, JSON.stringify(terminalRejoin.body));
+    assert.equal(terminalRejoin.body.session.status, "COMPLETED");
+    assert.equal(terminalRejoin.body.session.currentQuestion, null,
+      "A terminal recovery join must not disclose or restore a live question.");
+    assert.equal(terminalRejoin.body.participant.id, studentOneParticipantId,
+      "Terminal recovery must return only the original student's participant identity.");
+    assert.equal(terminalRejoin.body.participant.status, "LEFT",
+      "Terminal recovery must not reconnect or reactivate participant presence.");
+    const terminalPresence = await pool.query(
+      'SELECT "status","lastSeenAt" FROM "LmsLiveQuizParticipant" WHERE "sessionId" = $1 AND "studentId" = $2',
+      [sessionId, studentOne.id]
+    );
+    assert.equal(terminalPresence.rows[0].status, "LEFT");
+    assert.equal(new Date(terminalPresence.rows[0].lastSeenAt).getTime(), terminalPresenceTimestamp.getTime(),
+      "Terminal recovery must not refresh participant presence or write a reconnect transition.");
+
+    const nonParticipantTerminalJoin = await request(
+      "/api/lms/live-quiz/join",
+      unassigned,
+      { joinCode: rotated.body.joinCode },
+      "POST"
+    );
+    assert.equal(nonParticipantTerminalJoin.status, 404,
+      "A same-school student without an existing participant record must not enter a terminal recovery session.");
+    const crossSchoolTerminalJoin = await request(
+      "/api/lms/live-quiz/join",
+      outsider,
+      { joinCode: rotated.body.joinCode },
+      "POST"
+    );
+    assert.equal(crossSchoolTerminalJoin.status, 404,
+      "Cross-school accounts must not discover terminal sessions through recovery.");
+
     await pool.query('DELETE FROM "Enrollment" WHERE "subjectId" = $1 AND "studentUserId" = $2', [
       fixture.subjectId, studentTwo.id
     ]);
