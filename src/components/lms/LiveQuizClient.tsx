@@ -879,7 +879,7 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
     if (leaving) return;
     const activeSessionId = session?.id;
     setLeaving(true);
-    if (activeSessionId && navigator.onLine) {
+    if (activeSessionId && sessionIsActive && navigator.onLine) {
       try {
         await requestJson<{ left: boolean }>(
           `/api/lms/live-quiz/sessions/${encodeURIComponent(activeSessionId)}/leave`,
@@ -890,7 +890,7 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
           ? `The player panel will close, but SAGA could not confirm the leave: ${cause.message}`
           : "The player panel will close, but SAGA could not confirm the leave. Presence will expire automatically.");
       }
-    } else if (activeSessionId) {
+    } else if (activeSessionId && sessionIsActive) {
       setMessage("The player panel was closed while offline. SAGA will mark this connection stale after 45 seconds.");
     }
 
@@ -1007,7 +1007,7 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
       {(session.status === "COMPLETED" || session.status === "CANCELLED") && <p className="alert alert-secondary small mb-0">This Live Quiz session has ended.</p>}
       <div className="d-flex flex-wrap justify-content-between align-items-center gap-2">
         <small className="text-secondary">Connection recovery uses saved answers and event replay. The teacher’s server timer decides whether a retry is on time.</small>
-        {sessionIsActive && <button type="button" className="btn btn-sm btn-outline-secondary" disabled={leaving} onClick={() => void leavePanel()}>{leaving ? "Leaving…" : "Leave session"}</button>}
+        <button type="button" className="btn btn-sm btn-outline-secondary" disabled={leaving} onClick={() => void leavePanel()}>{leaving ? (sessionIsActive ? "Leaving…" : "Closing…") : sessionIsActive ? "Leave session" : "Close session"}</button>
       </div>
     </>}
 
