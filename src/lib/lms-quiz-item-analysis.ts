@@ -17,6 +17,7 @@ export type LmsQuizAnalysisResponse = {
 export type LmsQuizAnalysisAttempt = {
   id: string;
   scoreRaw: number | null;
+  scoreMax: number | null;
   status: string;
   questionSnapshot: unknown;
   responses: LmsQuizAnalysisResponse[];
@@ -110,7 +111,7 @@ function pearsonCorrelation(pairs: Array<{ item: number; rest: number }>): numbe
 
 function questionVersionKey(question: LmsQuizAnalysisQuestion): string {
   return JSON.stringify([
-    question.id, question.questionType, question.prompt, question.points,
+    question.id, question.questionType, question.prompt, question.points, question.orderIndex,
     canonicalJson(question.configJson)
   ]);
 }
@@ -144,6 +145,18 @@ type WorkingItem = {
   discriminationPairs: Array<{ item: number; rest: number }>;
   options: OptionAnalysis[];
 };
+
+function addDiscriminationPair(item: WorkingItem, attempt: LmsQuizAnalysisAttempt, earnedPoints: number) {
+  if (attempt.status !== "SUBMITTED" ||
+      typeof attempt.scoreRaw !== "number" || !Number.isFinite(attempt.scoreRaw) ||
+      typeof attempt.scoreMax !== "number" || !Number.isFinite(attempt.scoreMax)) return;
+  const itemMaximum = item.question.points;
+  const restMaximum = attempt.scoreMax - itemMaximum;
+  if (itemMaximum <= 0 || restMaximum <= 0) return;
+  const itemPercent = Math.max(0, Math.min(1, earnedPoints / itemMaximum));
+  const restPercent = Math.max(0, Math.min(1, (attempt.scoreRaw - earnedPoints) / restMaximum));
+  item.discriminationPairs.push({ item: itemPercent, rest: restPercent });
+}
 
 function recommendation(item: WorkingItem, facilityIndex: number | null, discriminationIndex: number | null) {
   if (item.attempts === 0) return "No submitted attempts yet. This item is ready for a first response sample.";
@@ -207,9 +220,7 @@ export function buildLmsQuizItemAnalysis(
           item.graded += 1;
           item.earnedRatios.push(0);
           item.correctSample += 1;
-          if (attempt.status === "SUBMITTED" && typeof attempt.scoreRaw === "number" && Number.isFinite(attempt.scoreRaw)) {
-            item.discriminationPairs.push({ item: 0, rest: attempt.scoreRaw });
-          }
+          addDiscriminationPair(item, attempt, 0);
         }
         if (response && response.pointsEarned !== null && Number.isFinite(response.pointsEarned)) {
           item.graded += 1;
@@ -219,9 +230,7 @@ export function buildLmsQuizItemAnalysis(
             item.correctSample += 1;
             if (response.isCorrect) item.correct += 1;
           }
-          if (attempt.status === "SUBMITTED" && typeof attempt.scoreRaw === "number" && Number.isFinite(attempt.scoreRaw)) {
-            item.discriminationPairs.push({ item: response.pointsEarned, rest: attempt.scoreRaw - response.pointsEarned });
-          }
+          addDiscriminationPair(item, attempt, response.pointsEarned);
         }
         continue;
       }
@@ -256,7 +265,7 @@ export function buildLmsQuizItemAnalysis(
     if (!working.has(versionKey)) {
       working.set(versionKey, {
         question, versionKey, attempts: 0, answered: 0, unanswered: 0, graded: 0,
-        pendingManual: 0, correct: 0, earnedRatios: [], discriminationPairs: [],
+        pendingManual: 0, correct: 0, correctSample: 0, earnedRatios: [], discriminationPairs: [],
         options: getOptions(question)
       });
     }
