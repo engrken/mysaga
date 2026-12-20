@@ -18,6 +18,7 @@ import { LiveQuizTeaser } from "@/components/lms/LiveQuizTeaser";
 import { LiveQuizStudentPanel } from "@/components/lms/LiveQuizClient";
 import FeedbackDialog from "@/components/FeedbackDialog";
 import { LmsStudentQuizInsights } from "@/components/lms/LmsStudentQuizInsights";
+import { LmsQuizResultReview, type LmsQuizResultReviewData } from "@/components/lms/LmsQuizResultReview";
 import type { LmsStudentLearningTopicInsight } from "@/lib/lms-student-insights";
 
 type ListedLesson = LessonDocument & {
@@ -225,6 +226,7 @@ export function LmsStudentActivities({
   const [activeQuiz, setActiveQuiz] = useState<QuizOpenState | null>(null);
   const [activeLesson, setActiveLesson] = useState<{ lesson: LessonDocument; modules: LessonModule[]; completedIds: string[] } | null>(null);
   const [dialog, setDialog] = useState<Feedback | null>(null);
+  const [activeResultReview, setActiveResultReview] = useState<{ title: string; result: LmsQuizResultReviewData } | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -265,6 +267,7 @@ export function LmsStudentActivities({
     if (!activity.quiz || readOnly || busy) return;
     setBusy(true);
     setDialog(null);
+    setActiveResultReview(null);
     try {
       const url = "/api/lms/quizzes/" + encodeURIComponent(activity.quiz.id) + "/attempt";
       const state = await fetchJson<{
@@ -291,6 +294,7 @@ export function LmsStudentActivities({
         randomizeQuestions: false,
         shuffleChoices: false,
         feedbackMode: attempt.settings.feedbackMode === "INSTANT" ? "INSTANT_REVEAL" : attempt.settings.feedbackMode === "RETRY" ? "RETRY" : "AFTER_SUBMIT",
+        releaseAnswers: false,
         maxAttempts: state.maxAttempts,
         passPercent: 80,
         partialCredit: true,
@@ -308,8 +312,32 @@ export function LmsStudentActivities({
     }
   }
 
+  async function openQuizResult(activity: ListedActivity, attempt: NonNullable<ListedActivity["quiz"]>["attempts"][number]) {
+    if (!activity.quiz || !attempt.submittedAt || busy) return;
+    setBusy(true);
+    setDialog(null);
+    try {
+      const result = await fetchJson<LmsQuizResultReviewData>(
+        "/api/lms/quizzes/" + encodeURIComponent(activity.quiz.id) +
+        "/results/" + encodeURIComponent(attempt.id)
+      );
+      setActiveQuiz(null);
+      setActiveLesson(null);
+      setActiveResultReview({ title: activity.title, result });
+    } catch (cause) {
+      setDialog({
+        variant: "error",
+        title: "Quiz result could not be opened",
+        message: cause instanceof Error ? cause.message : "The quiz result could not be loaded."
+      });
+    } finally {
+      setBusy(false);
+    }
+  }
+
   function openLesson(module: ListedModule, activity: ListedActivity) {
     if (!activity.lesson) return;
+    setActiveResultReview(null);
     const classModules = lessonsWithAccess(lessonModulesForClass(modules, module.classId));
     const selectedModule = classModules.find(item => item.id === module.id);
     const lesson = selectedModule?.lessons.find(item => item.id === activity.lesson!.id);
@@ -392,7 +420,7 @@ export function LmsStudentActivities({
 
   async function submitQuiz() {
     if (!activeQuiz) throw new Error("This quiz attempt is no longer active.");
-    return fetchJson<{
+    const submitted = await fetchJson<{
       ok: boolean;
       message: string;
       resultPending: boolean;
@@ -404,6 +432,16 @@ export function LmsStudentActivities({
     }>("/api/lms/quizzes/" + encodeURIComponent(activeQuiz.quizId) + "/submit", {
       attemptId: activeQuiz.attempt.id
     });
+    let resultReview: LmsQuizResultReviewData | null = null;
+    try {
+      resultReview = await fetchJson<LmsQuizResultReviewData>(
+        "/api/lms/quizzes/" + encodeURIComponent(activeQuiz.quizId) +
+        "/results/" + encodeURIComponent(activeQuiz.attempt.id)
+      );
+    } catch {
+      // Submission is final even if the optional result-review request fails.
+    }
+    return { ...submitted, resultReview };
   }
 
   const allActivities = visibleModules.flatMap(module =>
@@ -446,9 +484,15 @@ export function LmsStudentActivities({
                       {activity.dueAt ? " · Due " + new Date(activity.dueAt).toLocaleString("en-PH", { timeZone: "Asia/Manila" }) : ""}
                     </small>
                   </div>
-                  {activity.type === "QUIZ" && <button type="button" className="btn btn-sm btn-primary"
-                    disabled={readOnly || busy || duePassed || !activity.quiz || (!!latest?.submittedAt && (activity.quiz?.attempts.length ?? 0) >= (activity.quiz?.maxAttempts ?? 1))}
-                    onClick={() => void openQuiz(activity)}>{latest && !latest.submittedAt ? "Resume quiz" : "Open quiz"}</button>}
+                  {activity.type === "QUIZ" && <div className="d-flex flex-wrap gap-2">
+                    <button type="button" className="btn btn-sm btn-primary"
+                      disabled={readOnly || busy || duePassed || !activity.quiz || (!!latest?.submittedAt && (activity.quiz?.attempts.length ?? 0) >= (activity.quiz?.maxAttempts ?? 1))}
+                      onClick={() => void openQuiz(activity)}>{latest && !latest.submittedAt ? "Resume quiz" : "Open quiz"}</button>
+                    {activity.quiz?.attempts.filter(attempt => attempt.submittedAt).map(attempt => <button type="button"
+                      key={attempt.id} className="btn btn-sm btn-outline-primary"
+                      disabled={busy}
+                      onClick={() => void openQuizResult(activity, attempt)}>Review attempt {attempt.attemptNumber}</button>)}
+                  </div>}
                   {activity.type === "LESSON" && <button type="button" className="btn btn-sm btn-outline-primary"
                     disabled={locked} onClick={() => openLesson(module, activity)}>{activity.lesson?.progress?.isCompleted ? "Review lesson" : "Open lesson"}</button>}
                 </div>;
@@ -486,6 +530,13 @@ export function LmsStudentActivities({
           onUploadAttachment: uploadResponseAttachment,
           onSubmit: submitQuiz
         }}
+      />
+    </div>}
+    {activeResultReview && !activeQuiz && !activeLesson && <div className="border rounded p-2 mt-3">
+      <LmsQuizResultReview
+        title={activeResultReview.title}
+        result={activeResultReview.result}
+        onClose={() => { setActiveResultReview(null); setRefreshKey(current => current + 1); }}
       />
     </div>}
     {activeLesson && <div className="border rounded p-2 mt-3">
