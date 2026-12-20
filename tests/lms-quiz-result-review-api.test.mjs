@@ -16,6 +16,8 @@ test("student result review checks student, enrollment, submitted state, and tea
   assert.match(route, /if \(!access\.quiz\.releaseAnswers\)/);
   assert.ok(route.indexOf("if (!access.quiz.releaseAnswers)") < route.indexOf("formatLmsQuizCorrectAnswer"));
   assert.match(route, /questionSnapshot/);
+  assert.match(route, /media: \(\(\) =>/);
+  assert.match(route, /imageUrl: question\.questionType === "IMAGE_MARKING"/);
   assert.match(route, /attempt\.status === "SUBMITTED" && \(access\.subject\.isPublished \|\| access\.activity\.practice\)/);
 });
 
