@@ -72,7 +72,7 @@ export async function POST(request: Request) {
         where: {
           joinCodeHash,
           schoolId: student.schoolId,
-          status: { in: ["WAITING", "IN_PROGRESS", "PAUSED"] }
+          status: { in: ["WAITING", "IN_PROGRESS", "PAUSED", "COMPLETED", "CANCELLED"] }
         },
         include: {
           quiz: {
@@ -138,12 +138,16 @@ export async function POST(request: Request) {
 
       const existing = await tx.lmsLiveQuizParticipant.findUnique({
         where: { sessionId_studentId: { sessionId: session.id, studentId: student.id } },
-        select: { id: true, status: true, lastSeenAt: true }
+        select: { id: true, status: true, lastSeenAt: true, lastAcknowledgedSequence: true, joinedAt: true }
       });
+      const isTerminal = session.status === "COMPLETED" || session.status === "CANCELLED";
+      // A closed session may only be reopened in the player by someone who was
+      // already a participant. Knowing an old PIN is not enough to enter a finished game.
+      if (isTerminal && !existing) return null;
 
       // The session row is already locked above, so concurrent joins cannot exceed
       // the configured pilot cap even when many students submit the PIN together.
-      if (!existing || existing.status === "LEFT") {
+      if (!isTerminal && (!existing || existing.status === "LEFT")) {
         const activeParticipantCount = await tx.lmsLiveQuizParticipant.count({
           where: { sessionId: session.id, status: { not: "LEFT" } }
         });
@@ -155,7 +159,7 @@ export async function POST(request: Request) {
         }
       }
 
-      const participant = await tx.lmsLiveQuizParticipant.upsert({
+      const participant = isTerminal ? existing : await tx.lmsLiveQuizParticipant.upsert({
         where: { sessionId_studentId: { sessionId: session.id, studentId: student.id } },
         create: {
           sessionId: session.id,
@@ -170,8 +174,8 @@ export async function POST(request: Request) {
         select: { id: true, status: true, lastAcknowledgedSequence: true, joinedAt: true }
       });
 
-      const wasDisconnected = !existing || existing.status !== "CONNECTED" ||
-        existing.lastSeenAt < new Date(now.getTime() - PRESENCE_WINDOW_MS);
+      const wasDisconnected = !isTerminal && (!existing || existing.status !== "CONNECTED" ||
+        existing.lastSeenAt < new Date(now.getTime() - PRESENCE_WINDOW_MS));
 
       if (wasDisconnected) {
         const sequence = session.eventSequence + 1;
