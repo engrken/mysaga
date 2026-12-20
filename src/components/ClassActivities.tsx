@@ -741,7 +741,11 @@ export function TeacherActivities({
       return;
     }
     setManualGrading(null);
-    setLmsAttemptReview({ activityTitle: activity.title, attempt, questions: activity.quiz.questions });
+    setLmsAttemptReview({
+      activityTitle: activity.title,
+      attempt,
+      questions: attemptQuizQuestions(attempt, activity.quiz.questions)
+    });
   }
 
   useEffect(() => {
