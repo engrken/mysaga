@@ -131,7 +131,3 @@ export function createUpstashLiveQuizTransport(options: TransportOptions = {}) {
   };
 }
 
-export function isUpstashLiveQuizTransportConfigured(): boolean {
-  return Boolean(readConfig({}));
-}
-
