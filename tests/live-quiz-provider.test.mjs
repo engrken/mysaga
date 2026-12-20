@@ -53,7 +53,9 @@ test("terminal queue reconciliation reports outcomes for earlier questions witho
   const syncEnd = client.indexOf("const pollEvents =", syncStart);
   assert.ok(syncStart >= 0 && syncEnd > syncStart);
   const sync = client.slice(syncStart, syncEnd);
-  assert.match(sync, /SAGA confirmed an earlier saved answer/);
+  assert.match(sync, /SAGA confirmed this previously saved answer/);
+  assert.match(sync, /This duplicate retry was not applied/);
+  assert.match(sync, /result\.receipt\.idempotencyKey === item\.idempotencyKey/);
   assert.match(sync, /An earlier saved answer was not accepted:/);
   assert.match(sync, /await acknowledgeLiveQuizAnswer\(item\.idempotencyKey\)/);
 });
