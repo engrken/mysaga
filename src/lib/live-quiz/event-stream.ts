@@ -134,7 +134,7 @@ export function createLiveQuizEventStreamResponse(
           }
 
           const deadline = Date.now() + timing.windowMs;
-          const finalPollMarginMs = Math.min(1_000, Math.max(1, Math.floor(timing.windowMs / 10)));
+          const finalPollMarginMs = Math.min(1_000, Math.max(250, Math.floor(timing.windowMs / 10)));
           let nextPresenceRefreshAt = Date.now() + timing.presenceRefreshMs;
 
           while (
