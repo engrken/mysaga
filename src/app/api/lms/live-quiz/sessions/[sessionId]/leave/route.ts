@@ -63,6 +63,8 @@ export async function POST(
         sessionSchoolId: session.schoolId,
         subjectSchoolId: session.schoolId,
         enrolled: true,
+        // Leaving an already-joined session remains allowed if pilot access is revoked.
+        pilotTeacherAllowed: true,
         participantStatus: participant.status,
         requireEnrollment: false,
         participantAccess: "existing"
