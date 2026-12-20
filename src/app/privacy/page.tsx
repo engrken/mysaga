@@ -120,7 +120,7 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
             question snapshot details, school/class and participant associations,
             selected responses, server receipt timestamps, correctness results,
             game-only points and speed bonuses, participant presence timestamps,
-            and ordered session-event history. A teacher's one-time join PIN is
+            and ordered session-event history. A teacher&apos;s one-time join PIN is
             not stored in recoverable form; the application stores a keyed digest.
           </li>
           <li>
