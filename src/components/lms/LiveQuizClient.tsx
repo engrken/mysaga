@@ -3,7 +3,7 @@
 import { Fragment, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { FormEvent, MouseEvent } from "react";
 import type { JsonValue, LiveQuizAnswerStatus, PendingLiveQuizAnswer } from "@/lib/live-quiz/contracts";
-import { moveLastLiveQuizImageMarker } from "@/lib/live-quiz/image-marking";
+import { addKeyboardLiveQuizImageMarker, moveLastLiveQuizImageMarker } from "@/lib/live-quiz/image-marking";
 import {
   acknowledgeLiveQuizAnswer,
   getPendingLiveQuizAnswers,
@@ -1276,6 +1276,20 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
               aria-describedby="live-quiz-image-marking-help"
               disabled={!canAnswer || disabled}
               onKeyDown={event => {
+                if (event.key === "Enter" || event.key === " ") {
+                  event.preventDefault();
+                  setSelectedAnswer(current => {
+                    const points = Array.isArray(current)
+                      ? current.flatMap(point => {
+                          if (!point || typeof point !== "object" || Array.isArray(point) ||
+                              typeof point.x !== "number" || typeof point.y !== "number") return [];
+                          return [{ x: point.x, y: point.y }];
+                        })
+                      : [];
+                    return addKeyboardLiveQuizImageMarker(points);
+                  });
+                  return;
+                }
                 if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) return;
                 event.preventDefault();
                 setSelectedAnswer(current => {
