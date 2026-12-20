@@ -18,6 +18,8 @@ export type LmsQuizResultReviewData = {
     questionType: string;
     prompt: string;
     points: number;
+    media: { kind: string; url: string; alt: string | null } | null;
+    imageUrl: string | null;
     yourAnswer: string;
     correctAnswer: string;
     isCorrect: boolean | null;
@@ -81,7 +83,13 @@ export function LmsQuizResultReview({
                     {question.pointsEarned === null ? "Pending" : question.pointsEarned.toFixed(2) + " / " + question.points.toFixed(2) + " pts"}
                   </span>
                 </div>
-                {question.isCorrect !== null
+                {question.media?.kind === "IMAGE" && <p className="small mb-0"><a href={question.media.url} target="_blank" rel="noreferrer">
+                  Open question image{question.media.alt ? ": " + question.media.alt : ""}
+                </a></p>}
+                {question.media?.kind === "AUDIO" && <audio controls src={question.media.url} className="w-100">Your browser does not support audio.</audio>}
+                {question.media?.kind === "VIDEO" && <video controls src={question.media.url} className="w-100 rounded" style={{ maxHeight: 360 }}>Your browser does not support video.</video>}
+                {question.imageUrl && <p className="small mb-0"><a href={question.imageUrl} target="_blank" rel="noreferrer">Open image-marking question image</a></p>}
+                {question.isCorrect !== null                {question.isCorrect !== null
                   ? <span className={"badge rounded-pill align-self-start " + (question.isCorrect ? "text-bg-success" : "text-bg-danger")}>
                       {question.isCorrect ? "Correct" : "Incorrect"}
                     </span>
