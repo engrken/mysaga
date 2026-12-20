@@ -30,6 +30,7 @@ test("class messenger validation is not triggered by unrelated schema or package
   assert.doesNotMatch(pullRequest, /prisma\/schema\.prisma/);
   assert.doesNotMatch(pullRequest, /prisma\/migrations\/\*\*/);
   assert.doesNotMatch(pullRequest, /package(?:-lock)?\.json/);
+  assert.doesNotMatch(pullRequest, /\.github\/workflows\/class-messenger-validation\.yml/);
 });
 
 test("shared Prisma changes are handled by the generic database validation workflow", () => {
