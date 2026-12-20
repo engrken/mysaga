@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { isLiveQuizRuntimeEnabled } from "@/lib/live-quiz/feature-flags";
 import { isUpstashLiveQuizTransportConfigured } from "@/lib/live-quiz/upstash-redis-transport";
 import { getLiveQuizOperationsHealth } from "@/lib/live-quiz/operations-health";
+import { readBoundedLiveQuizJsonBody } from "@/lib/live-quiz/request-body";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -192,19 +193,15 @@ export async function POST(request: Request) {
     return error("Live Quiz is not enabled with a valid shared notification provider in this environment.", 423);
   }
 
-  const bodyText = await request.text().catch(() => "");
-  if (!bodyText || Buffer.byteLength(bodyText, "utf8") > 4_096) {
-    return error("The recovery request is empty or too large.", 413);
-  }
-
-  let body: unknown;
-  try {
-    body = JSON.parse(bodyText);
-  } catch {
+  const body = await readBoundedLiveQuizJsonBody(request, 4_096);
+  if (!body.ok) {
+    if (body.reason === "TOO_LARGE" || body.reason === "EMPTY") {
+      return error("The recovery request is empty or too large.", 413);
+    }
     return error("The recovery request is not valid JSON.", 400);
   }
-  const outboxId = body && typeof body === "object" && !Array.isArray(body)
-    ? (body as Record<string, unknown>).outboxId
+  const outboxId = body.value && typeof body.value === "object" && !Array.isArray(body.value)
+    ? (body.value as Record<string, unknown>).outboxId
     : null;
   if (typeof outboxId !== "string" || outboxId.length < 1 || outboxId.length > 128) {
     return error("Choose a valid dead-lettered notification.", 400);
