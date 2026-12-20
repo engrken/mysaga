@@ -363,7 +363,7 @@ export function QuizBuilderWorkspace({
               disabled={!questions.length || questions.some(question => !question.prompt.trim())}>Preview student view →</button>
             {lockQuestionStructure
               ? <button type="button" className="btn btn-primary btn-sm" disabled={saving || !questions.length || questions.some(question => !question.prompt.trim())}
-                  onClick={() => void save(keepPublishedState)}>{saving ? "Saving…" : "Save changes"}</button>
+                  onClick={() => void save(Boolean(keepPublishedState))}>{saving ? "Saving…" : "Save changes"}</button>
               : <>
                   <button type="button" className="btn btn-outline-primary btn-sm" disabled={saving || !questions.length || questions.some(question => !question.prompt.trim())}
                     onClick={() => void save(false)}>{saving ? "Saving…" : "Save draft"}</button>
