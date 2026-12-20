@@ -51,6 +51,8 @@ Live Quiz session records and points are separate from academic attempts, assess
 | `POST /api/lms/live-quiz/sessions/:sessionId/leave` | Student marks the participant as left and updates lobby counts |
 | `POST /api/lms/live-quiz/sessions/:sessionId/rotate-pin` | Owning teacher replaces an active session PIN; the former PIN is invalidated and the new PIN is returned once |
 | `GET /api/lms/live-quiz/sessions/:sessionId/leaderboard?offset=:n` | Owner pages the named roster in 100-row pages; students always receive anonymized peer labels and their own rank |
+| `GET /api/lms/live-quiz/operations/outbox` | School administrator views a 30-day school-scoped queue summary, runtime/provider status, actionable health state and up to 20 recent dead letters |
+| `POST /api/lms/live-quiz/operations/outbox` | School administrator requeues one dead letter with row locking, bounded retries and an audit event; rejected while runtime/provider gates are off |
 
 Every route above requires `SAGA_LIVE_QUIZ_ENABLED=true`; session creation also requires `SAGA_LIVE_QUIZ_JOIN_CODE_SECRET` (at least 32 bytes). In Production the server also fails closed unless `UPSTASH_REDIS_REST_URL` is a valid HTTPS endpoint and `UPSTASH_REDIS_REST_TOKEN` is present. Both are server-only values. The flag defaults to false in the example environment and remains false in Production. The student/teacher client UI has a separate public gate, `NEXT_PUBLIC_SAGA_LIVE_QUIZ_UI_ENABLED`, which also defaults to false.
 
@@ -185,3 +187,12 @@ The original PR branch diverged from current main and must not be merged wholesa
 - Set a strong Production CRON_SECRET before the deployment that registers the schedule. Vercel sends it as Authorization: Bearer ..., and the route rejects missing or incorrect credentials. Do not expose the secret in browser code, URLs, logs, or repository content.
 - After the schedule is registered, verify its first run in Vercel Schedules and inspect the returned published, retried, deadLettered, cleaned, and deadLetterCount values. Treat repeated retry/dead-letter growth as a provider-health issue. Do not enable the Live Quiz runtime until one authenticated provider publish/subscribe round-trip and a controlled outage/recovery test have succeeded.
 - The 15-minute schedule runs at most 2,880 times in a 30-day month, below the current Vercel Hobby allowance of 5,000 schedule runs/month. Check the plan allowance before a future cadence change.
+
+
+## School operations and recovery
+
+- The school administrator workspace links to `/manage/live-quiz-operations`. Tenant managers and a school administrator for the current school can open it; ordinary teachers, students, demo accounts and cross-school administrators cannot.
+- The page reports pending/due/retry/expired-lease/dead-letter counts, published wake-ups in the last 24 hours, and an explicit health state. It shows only the current school's sessions created within the last 30 days and at most 20 dead-letter records; it does not return student names or answer data.
+- Health is `CRITICAL` when dead-letter notifications exist, `ATTENTION` when worker claims expire or the oldest pending item is at least two minutes old, `DISABLED` when the server runtime kill switch is off, `BLOCKED` when the runtime is on but provider configuration is absent, and `HEALTHY` when no operator intervention is indicated.
+- Requeue is rate-limited, locks and re-checks the school-scoped dead-letter row, resets only its retry/lease state, records `LIVE_QUIZ_OUTBOX_REQUEUED` in the existing audit log, and attempts at most one immediate dispatch. It never changes session event history or student answer/grade data. The endpoint refuses all requeue requests until both the server runtime flag and valid shared Upstash configuration are present.
+- The Vercel scheduled maintenance path also honors the server runtime kill switch: when disabled, it performs no provider dispatch, but continues bounded published-row retention and queue-count reporting. The Schedule itself is only registered in this development branch until a separately approved Production deployment.
