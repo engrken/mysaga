@@ -119,14 +119,17 @@ export function createLiveQuizEventStreamResponse(
 
           if (TERMINAL_STATUSES.has(lastSnapshot.status)) return;
 
-          // Pub/Sub is an optional wake-up hint only. PostgreSQL remains the
-          // source of truth and the polling loop remains active as a fallback.
+          // Pub/Sub is a wake-up hint only. PostgreSQL remains the source of
+          // truth. In Production, the browser's authenticated JSON replay poll
+          // is the recovery path if a provider wake-up is missed; the 1.5s
+          // database-poll mode is reserved for unconfigured dev/test.
           if (input.store.subscribe) {
             void input.store.subscribe(input.sessionId, input.schoolId, streamAbort.signal, () => {
               if (wakeCurrentPoll) wakeCurrentPoll();
               else wakePending = true;
             }).catch(() => {
-              // Provider failures deliberately fall back to database polling.
+              // A failed subscriber is recovered by the client's durable JSON
+              // replay loop; never hold this short-lived stream beyond its window.
             });
           }
 
