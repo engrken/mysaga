@@ -28,7 +28,7 @@ Live Quiz session records and points are separate from academic attempts, assess
 - Adds separate session, participant, answer receipt, and ordered event tables in a proposed migration.
 - Generates six-digit join PINs using cryptographic randomness. Only a keyed HMAC digest is stored; the plaintext PIN is returned once to the authenticated host.
 - Verifies school tenancy, teacher ownership, and student enrollment.
-- Refreshes student presence with authenticated heartbeats every 30 seconds; connected status uses a 90-second freshness window.
+- Refreshes student presence with authenticated heartbeats every 30 seconds; connected status uses a 90-second freshness window. Fresh connected heartbeats conditionally update only the participant row, avoiding the shared session lock; a stale/disconnected heartbeat still enters the locked transaction and appends its ordered reconnect event.
 - Adds an IndexedDB answer outbox for local persistence while a student device is offline or reconnecting.
 - Uses monotonically increasing event sequence numbers for durable replay.
 - Uses server receipt time for answer eligibility. Ordered question-window events let the server preserve an answer received before a host advance even if the transaction commits afterward; the browser's queued timestamp is diagnostic only and cannot make a late answer appear on time.
@@ -58,7 +58,7 @@ Every route above requires `SAGA_LIVE_QUIZ_ENABLED=true`; session creation also 
 
 ## Automated 90-student regression coverage
 
-The authenticated HTTP end-to-end workflow now seeds 90 synthetic, same-school students in its disposable PostgreSQL database and submits a simultaneous 90-student join burst followed by a simultaneous 90-answer burst. It checks distinct participant creation, accepted server receipts, persisted answer count, and bounded completion time for each burst. This is a repeatable application/transaction regression test, not a measurement of Production Vercel capacity, Neon CU-hours, or real Upstash fan-out. The separate live-provider classroom-load gate remains open and must use an actual configured provider before any classroom activation.
+The authenticated HTTP end-to-end workflow now seeds 90 synthetic, same-school students in its disposable PostgreSQL database and submits simultaneous 90-student join, answer, and heartbeat bursts. It checks distinct participant creation, accepted server receipts, persisted answer count, and refreshed presence. For the heartbeat burst, the test deliberately holds an exclusive lock on the shared session row and requires all 90 already-connected students to refresh their participant rows within 10 seconds before that lock is released. It also checks that stale reconnects append exactly one ordered event and that non-enrolled/cross-school heartbeat requests remain denied. This is a repeatable application/transaction regression test, not a measurement of Production Vercel capacity, Neon CU-hours, or real Upstash fan-out. The separate live-provider classroom-load gate remains open and must use an actual configured provider before any classroom activation.
 
 ## Session lifecycle and scoring rules
 
