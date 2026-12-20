@@ -302,11 +302,11 @@ export async function GET(
         },
         // The provider speeds up cross-instance wake-ups. A slower database
         // poll remains active so a provider outage cannot block synchronization.
-        timing: { pollMs: realtime.configured ? 5_000 : 1_500 }
+        timing: { pollMs: realtime.configured ? 30_000 : 1_500 }
       });
     }
 
-    const presenceCutoff = new Date(Date.now() - 45_000);
+    const presenceCutoff = new Date(Date.now() - 90_000);
     const [events, participantCount, connectedParticipantCount] = await Promise.all([
       prisma.lmsLiveQuizEvent.findMany({
         where: {
