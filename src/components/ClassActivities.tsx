@@ -1021,7 +1021,7 @@ export function TeacherActivities({
 
 
   async function setLmsQuizAnswerRelease(activity: LmsPersistedActivity, releaseAnswers: boolean) {
-    if (!activity.quiz || busy || disabled) return;
+    if (!activity.quiz || busy || featureReadOnly) return;
     if (releaseAnswers && !window.confirm(
       "Release correct answers and explanations to students whose quiz attempts are fully graded? Students will be able to reopen their result review."
     )) return;
@@ -1468,7 +1468,7 @@ export function TeacherActivities({
                   </span>
                   <button type="button"
                     className={"btn btn-sm " + (activity.quiz.releaseAnswers ? "btn-outline-secondary" : "btn-outline-success")}
-                    disabled={disabled || busy}
+                    disabled={featureReadOnly || busy}
                     onClick={() => void setLmsQuizAnswerRelease(activity, !activity.quiz!.releaseAnswers)}>
                     {activity.quiz.releaseAnswers ? "Hide answer keys" : "Release answer keys"}
                   </button>
