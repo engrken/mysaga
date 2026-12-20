@@ -339,9 +339,9 @@ test("Live Quiz event transport uses bounded SSE notifications with durable repl
 
 test("JSON replay polling runs only while SSE is unavailable and stops when the stream reconnects", () => {
   const ui = read("src/components/lms/LiveQuizClient.tsx");
-  assert.equal((ui.match(/source\\.onerror = startFallback/g) ?? []).length, 2);
-  assert.equal((ui.match(/source\\.onopen = stopFallback/g) ?? []).length, 2);
-  assert.equal((ui.match(/fallback = window\\.setInterval/g) ?? []).length, 2);
+  assert.equal((ui.match(/source\.onerror = startFallback/g) ?? []).length, 2);
+  assert.equal((ui.match(/source\.onopen = stopFallback/g) ?? []).length, 2);
+  assert.equal((ui.match(/fallback = window\.setInterval/g) ?? []).length, 2);
   assert.match(ui, /typeof EventSource === "undefined"/);
   assert.match(ui, /fallback !== null\) window\.clearInterval\(fallback\)/);
 });
