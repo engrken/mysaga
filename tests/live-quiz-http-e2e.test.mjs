@@ -234,6 +234,15 @@ async function runTeacherBrowserSmoke({ teacher, schoolSlug }) {
     assert.equal(response?.status(), 200,
       "Teacher Learning Management class workspace must load with the signed host account.");
 
+    // Newly created test teachers receive the normal first-use onboarding
+    // tour. Dismiss it through its accessible product control before the host
+    // interaction checks; do not bypass the overlay with force-clicks.
+    const onboarding = page.locator('section[role="dialog"][aria-labelledby="onboarding-title"]');
+    if (await onboarding.isVisible().catch(() => false)) {
+      await onboarding.getByRole("button", { name: "Skip guide" }).click();
+      await onboarding.waitFor({ state: "hidden", timeout: 10_000 });
+    }
+
     const launchButton = page.getByRole("button", { name: "Host live session" });
     await launchButton.waitFor({ state: "visible", timeout: 20_000 });
     await launchButton.click();
