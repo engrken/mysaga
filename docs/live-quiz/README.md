@@ -52,7 +52,7 @@ Live Quiz session records and points are separate from academic attempts, assess
 | `POST /api/lms/live-quiz/sessions/:sessionId/rotate-pin` | Owning teacher replaces an active session PIN; the former PIN is invalidated and the new PIN is returned once |
 | `GET /api/lms/live-quiz/sessions/:sessionId/leaderboard?offset=:n` | Owner pages the named roster in 100-row pages; students always receive anonymized peer labels and their own rank |
 
-Every route above requires `SAGA_LIVE_QUIZ_ENABLED=true`. In Production the server also fails closed unless `UPSTASH_REDIS_REST_URL` is a valid HTTPS endpoint and `UPSTASH_REDIS_REST_TOKEN` is present. Both are server-only values. The flag defaults to false in the example environment and remains false in Production. The student/teacher client UI has a separate public gate, `NEXT_PUBLIC_SAGA_LIVE_QUIZ_UI_ENABLED`, which also defaults to false.
+Every route above requires `SAGA_LIVE_QUIZ_ENABLED=true`; session creation also requires `SAGA_LIVE_QUIZ_JOIN_CODE_SECRET` (at least 32 bytes). In Production the server also fails closed unless `UPSTASH_REDIS_REST_URL` is a valid HTTPS endpoint and `UPSTASH_REDIS_REST_TOKEN` is present. Both are server-only values. The flag defaults to false in the example environment and remains false in Production. The student/teacher client UI has a separate public gate, `NEXT_PUBLIC_SAGA_LIVE_QUIZ_UI_ENABLED`, which also defaults to false.
 
 ## Session lifecycle and scoring rules
 
@@ -70,7 +70,7 @@ Every route above requires `SAGA_LIVE_QUIZ_ENABLED=true`. In Production the serv
 1. The student client must save a selected answer to IndexedDB before attempting the network request.
 2. It must display **Saved on this device — waiting to sync** until a server receipt is confirmed.
 3. It retries with the same idempotency key and uses the event replay cursor after reconnecting.
-4. The IndexedDB entry is removed only after the original answer receipt is confirmed.
+4. The IndexedDB entry is removed only after SAGA returns a successful receipt or a definitive non-retryable rejection; transient/network failures remain queued.
 5. A fully offline device cannot receive the next question or live classroom state.
 6. A browser timestamp is not trusted as proof that an answer arrived before the deadline. The configured grace window gives short disruptions a bounded recovery period; a longer outage can still result in a late receipt. The current student player displays this distinction and keeps queued answers in IndexedDB until SAGA returns a receipt.
 
@@ -81,9 +81,9 @@ The development-only teacher launcher and student PIN player are integrated into
 
 ## Shared realtime provider evaluation — 2026-12-06
 
-### Current baseline
+### Initial database-polling baseline (historical)
 
-The current SSE bridge is a bounded serverless fallback. Each open stream polls the durable PostgreSQL session sequence every 1.5 seconds, refreshes presence counts periodically, and closes after about 22 seconds so the browser can reconnect and replay from its cursor. It is tenant-scoped and has passed a 12-client PostgreSQL-backed stream test, but it still creates repeated database reads for every connected stream. It is not shared Pub/Sub.
+The first proof-of-concept used a 1.5-second PostgreSQL poll per open stream and closed after about 22 seconds. That is now the unconfigured development/test fallback only; it is not the required Production transport. The database-polled path has subsequently been exercised with 50 concurrent readers across four sessions and two schools in disposable PostgreSQL.
 
 ### Provider comparison
 
@@ -135,7 +135,7 @@ Ably is the fallback candidate if the POC shows that a fully managed realtime pr
 
 The development branch includes an optional server-only Redis REST Pub/Sub adapter. When `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` are configured in a non-production test environment, committed session mutations send an ephemeral `{sessionId,eventSequence}` wake-up hint to the session channel. Authenticated SSE subscribers listen only after the existing events route has verified the owning teacher or enrolled participant. The subscriber accepts only an exact same-session, sequence-only payload, then wakes the stream to re-read the durable session row from PostgreSQL.
 
-The SSE bridge keeps a 30-second PostgreSQL safety poll active while Pub/Sub is configured. If the provider is unavailable, malformed, or drops a message, the safety poll and authenticated JSON replay path still synchronize the client. The provider token remains server-only; it is never sent to a browser. The adapter adds no third-party package dependency.
+When Pub/Sub is configured, provider hints wake the bounded SSE bridge to re-read PostgreSQL; the bridge then closes within its short stream window so the browser can reconnect. If the provider is unavailable, malformed, or drops a message, the student client's 15-second authenticated JSON replay poll and the host's 30-second replay poll recover from the durable PostgreSQL cursor. The server-side 1.5-second database-poll mode is used only when no provider is configured in development/test. The provider token remains server-only; it is never sent to a browser. The adapter adds no third-party package dependency.
 
 **POC limitation:** session mutations now create an outbox row in the same PostgreSQL transaction as their event when the provider is configured. A lease-based dispatcher claims rows with `FOR UPDATE SKIP LOCKED`, publishes only the tenant/session/sequence hint, marks successful delivery, and releases failed rows with bounded exponential backoff. After 12 failed attempts a row is dead-lettered for operator inspection instead of retrying forever. Successfully published rows are purged in batches of at most 500 after seven days; the dispatcher reports the remaining dead-letter count. A protected `GET /api/cron/live-quiz-outbox` endpoint can drain due rows using `CRON_SECRET`; it is intentionally not added to `vercel.json` because the current Hobby schedule is not suitable for classroom realtime retries. Route requests also attempt a small immediate batch. The provider is still unconfigured and has not been exercised against a live Upstash account. A disposable PostgreSQL test now passes 50 database-polled SSE readers across four sessions in two schools; this validates the fallback stream factory and tenant/session isolation only. It does not prove Upstash delivery, cross-Vercel-instance fan-out, provider quotas, or production connection capacity. Do not configure production credentials or enable the runtime based on this integration alone.
 
@@ -169,7 +169,7 @@ These checks exercise the database migration and production SSE stream factory o
 
 ## Verification required before release
 
-Run the Live Quiz tests, authenticated teacher/student HTTP lifecycle tests, PostgreSQL concurrency/SSE/outbox integration, full type-check, Prisma validation, ESLint, full application build, dependency security, secret scan, and existing regression suites on the exact PR head. The new HTTP suite exercises all supported objective formats, PIN rotation, pagination, tenant/enrollment denial, idempotency, student privacy, host controls, leave-after-unenrollment, cron authorization, and gradebook isolation. The database migration must be reviewed against disposable CI PostgreSQL only and must not be applied to Neon or Production during this development phase. Remaining class-readiness gates are real Upstash provider verification and load/quota measurement, authenticated real-browser/device tests, screen-reader/keyboard/mobile acceptance, representative class-size load tests, operator alerting/dead-letter recovery, and explicit review of abandoned-session cleanup before enabling any runtime flag.
+Run the Live Quiz tests, authenticated teacher/student HTTP lifecycle tests, PostgreSQL concurrency/SSE/outbox integration, full type-check, Prisma validation, ESLint, full application build, dependency security, secret scan, and existing regression suites on the exact PR head. The new HTTP suite exercises all supported objective formats, PIN rotation, pagination, tenant/enrollment denial, idempotency, student privacy, host controls, paused-session rejoin with stable participant identity, leave-after-unenrollment, cron authorization, and gradebook isolation. The database migration must be reviewed against disposable CI PostgreSQL only and must not be applied to Neon or Production during this development phase. Remaining class-readiness gates are real Upstash provider verification and load/quota measurement, authenticated real-browser/device tests, screen-reader/keyboard/mobile acceptance, representative class-size load tests, operator alerting/dead-letter recovery, and explicit review of abandoned-session cleanup before enabling any runtime flag.
 
 
 ## Mainline restack — 20 December 2026
