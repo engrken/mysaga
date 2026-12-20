@@ -64,6 +64,108 @@ async function requestPage(path, user) {
   return { status: response.status, text: await response.text(), headers: response.headers };
 }
 
+async function runStudentBrowserSmoke({ student, subjectId, joinCode }) {
+  assert.equal(process.env.LIVE_QUIZ_BROWSER_E2E, "true",
+    "Browser smoke tests must run only in the dedicated Chromium CI job.");
+  const { chromium } = await import("playwright");
+  const browser = await chromium.launch({ headless: true });
+  const cookie = await signedCookie(student);
+  const separator = cookie.indexOf("=");
+  const cookieName = cookie.slice(0, separator);
+  const cookieValue = cookie.slice(separator + 1);
+  const pageErrors = [];
+
+  try {
+    const profiles = [
+      { name: "desktop", viewport: { width: 1440, height: 900 }, isMobile: false, hasTouch: false },
+      { name: "tablet", viewport: { width: 820, height: 1180 }, isMobile: true, hasTouch: true },
+      { name: "mobile", viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }
+    ];
+
+    for (const profile of profiles) {
+      const context = await browser.newContext({
+        viewport: profile.viewport,
+        isMobile: profile.isMobile,
+        hasTouch: profile.hasTouch
+      });
+      await context.addCookies([{
+        name: cookieName,
+        value: cookieValue,
+        url: baseUrl,
+        sameSite: "Lax"
+      }]);
+      const page = await context.newPage();
+      page.on("pageerror", error => pageErrors.push(profile.name + ": " + error.message));
+
+      if (profile.name === "mobile") {
+        // Keep the page itself reachable, but make answer submission fail as a
+        // transport outage. This exercises the real IndexedDB outbox and retry path.
+        await context.route("**/api/lms/live-quiz/sessions/*/answers", route => route.abort("failed"));
+      }
+
+      const response = await page.goto(
+        baseUrl + "/student/classes/" + encodeURIComponent(subjectId) + "/activities",
+        { waitUntil: "domcontentloaded" }
+      );
+      assert.equal(response?.status(), 200, profile.name + " student learning page must load with the signed student session.");
+      await page.locator('input[autocomplete="one-time-code"]').fill(joinCode);
+      await page.getByRole("button", { name: "Join session" }).click();
+      await page.getByRole("heading", {
+        name: "Which option is correct for this integration test?"
+      }).waitFor({ state: "visible", timeout: 20_000 });
+
+      const layout = await page.evaluate(() => ({
+        viewportWidth: document.documentElement.clientWidth,
+        documentWidth: document.documentElement.scrollWidth,
+        questionWidth: document.querySelector("h3")?.getBoundingClientRect().width ?? 0
+      }));
+      assert.ok(layout.questionWidth > 0, profile.name + " question prompt must have a rendered layout box.");
+      assert.ok(layout.documentWidth <= layout.viewportWidth + 2,
+        profile.name + " Live Quiz player must not introduce horizontal page overflow: " + JSON.stringify(layout));
+
+      if (profile.name === "mobile") {
+        await page.getByRole("radio", { name: "Correct answer" }).check();
+        await page.getByRole("button", { name: "Submit answer" }).click();
+
+        const queueAlert = page.getByRole("group", { name: "Unconfirmed saved answers" });
+        await queueAlert.waitFor({ state: "visible", timeout: 15_000 });
+        assert.match(await queueAlert.innerText(), /1 unconfirmed saved answer/i,
+          "A failed browser request must leave one participant-scoped IndexedDB answer visible.");
+
+        // Simulate a closed/reopened tab: the session state is not restored, but
+        // the durable answer remains in IndexedDB and must be surfaced after rejoin.
+        await page.reload({ waitUntil: "domcontentloaded" });
+        await page.locator('input[autocomplete="one-time-code"]').fill(joinCode);
+        await page.getByRole("button", { name: "Join session" }).click();
+        await page.getByRole("heading", {
+          name: "Which option is correct for this integration test?"
+        }).waitFor({ state: "visible", timeout: 20_000 });
+        await queueAlert.waitFor({ state: "visible", timeout: 15_000 });
+        assert.match(await queueAlert.innerText(), /1 unconfirmed saved answer/i,
+          "IndexedDB queue content must survive a page reload and same-student rejoin.");
+
+        await page.getByRole("button", { name: "Discard local retry copies…" }).click();
+        await page.getByRole("button", { name: "Confirm discard local copies" }).waitFor({ state: "visible" });
+        await page.getByRole("button", { name: "Keep saved answers" }).click();
+        await queueAlert.waitFor({ state: "visible" });
+        assert.match(await queueAlert.innerText(), /unconfirmed saved answer/i,
+          "Cancelling the discard confirmation must keep the local answer.");
+
+        await page.getByRole("button", { name: "Discard local retry copies…" }).click();
+        await page.getByRole("button", { name: "Confirm discard local copies" }).click();
+        await queueAlert.waitFor({ state: "detached", timeout: 15_000 });
+        await page.getByText(/SAGA's receipt status remains unknown/).waitFor({ state: "visible" });
+      }
+
+      await context.close();
+    }
+  } finally {
+    await browser.close();
+  }
+
+  assert.deepEqual(pageErrors, [], "Student browser sessions must not throw uncaught page errors.");
+}
+
 async function seed(pool) {
   const now = new Date();
   const stamp = [now, now];
