@@ -201,10 +201,12 @@ test("production activation requires a valid secure Upstash REST transport", () 
   const previous = {
     nodeEnv: process.env.NODE_ENV,
     url: process.env.UPSTASH_REDIS_REST_URL,
-    token: process.env.UPSTASH_REDIS_REST_TOKEN
+    token: process.env.UPSTASH_REDIS_REST_TOKEN,
+    joinSecret: process.env.SAGA_LIVE_QUIZ_JOIN_CODE_SECRET
   };
   try {
     process.env.NODE_ENV = "production";
+    process.env.SAGA_LIVE_QUIZ_JOIN_CODE_SECRET = "ci-live-quiz-join-code-secret-at-least-32-bytes";
     delete process.env.UPSTASH_REDIS_REST_URL;
     delete process.env.UPSTASH_REDIS_REST_TOKEN;
     assert.equal(isLiveQuizRuntimeEnabled("true"), false);
@@ -213,6 +215,13 @@ test("production activation requires a valid secure Upstash REST transport", () 
     process.env.UPSTASH_REDIS_REST_TOKEN = "ci-only-provider-token";
     assert.equal(isLiveQuizRuntimeEnabled("true"), true);
 
+    delete process.env.SAGA_LIVE_QUIZ_JOIN_CODE_SECRET;
+    assert.equal(isLiveQuizRuntimeEnabled("true"), false);
+
+    process.env.SAGA_LIVE_QUIZ_JOIN_CODE_SECRET = "short";
+    assert.equal(isLiveQuizRuntimeEnabled("true"), false);
+
+    process.env.SAGA_LIVE_QUIZ_JOIN_CODE_SECRET = "ci-live-quiz-join-code-secret-at-least-32-bytes";
     process.env.UPSTASH_REDIS_REST_URL = "http://redis.example.com";
     assert.equal(isLiveQuizRuntimeEnabled("true"), false);
   } finally {
@@ -222,5 +231,7 @@ test("production activation requires a valid secure Upstash REST transport", () 
     else process.env.UPSTASH_REDIS_REST_URL = previous.url;
     if (previous.token === undefined) delete process.env.UPSTASH_REDIS_REST_TOKEN;
     else process.env.UPSTASH_REDIS_REST_TOKEN = previous.token;
+    if (previous.joinSecret === undefined) delete process.env.SAGA_LIVE_QUIZ_JOIN_CODE_SECRET;
+    else process.env.SAGA_LIVE_QUIZ_JOIN_CODE_SECRET = previous.joinSecret;
   }
 });
