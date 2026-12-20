@@ -19,6 +19,7 @@ type OperationsData = {
   lookbackDays: number;
   runtimeEnabled: boolean;
   providerConfigured: boolean;
+  health: { state: "HEALTHY" | "DISABLED" | "BLOCKED" | "ATTENTION" | "CRITICAL"; message: string };
   summary: {
     pendingCount: number;
     dueCount: number;
@@ -144,6 +145,20 @@ export default function LiveQuizOperationsPanel({ backHref, schoolName }: {
     {notice && <div className="alert alert-success" role="status">{notice}</div>}
 
     {loading ? <div className="surface p-5 text-center" role="status">Loading Live Quiz notification health…</div> : data ? <>
+      <section className="surface p-3 p-md-4 mb-3" aria-labelledby="live-quiz-health-heading">
+        <div className="d-flex flex-wrap align-items-center justify-content-between gap-2">
+          <div>
+            <h2 id="live-quiz-health-heading" className="h5 mb-1">Operations health</h2>
+            <p className="mb-0">{data.health.message}</p>
+          </div>
+          <span className={"badge " + (
+            data.health.state === "CRITICAL" ? "text-bg-danger" :
+            data.health.state === "ATTENTION" ? "text-bg-warning" :
+            data.health.state === "HEALTHY" ? "text-bg-success" : "text-bg-secondary"
+          )}>{data.health.state}</span>
+        </div>
+      </section>
+
       <section className="surface p-3 p-md-4 mb-3" aria-labelledby="live-quiz-runtime-heading">
         <div className="d-flex flex-wrap align-items-center justify-content-between gap-3">
           <div>
