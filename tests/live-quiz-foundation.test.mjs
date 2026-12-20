@@ -401,7 +401,7 @@ test("Live Quiz supports all auto-graded objective formats while keeping answer 
   for (const fixture of fixtures) {
     validateQuizQuestion(fixture);
     const projected = buildStudentQuestionPayload(fixture, undefined, false);
-    const publicConfig = projected.config as Record<string, unknown>;
+    const publicConfig = projected.config;
     for (const privateField of [
       "correctAnswers", "acceptedAnswers", "correctPairs", "correctOrder", "markers",
       "tolerancePercent", "correctValue", "tolerance"
