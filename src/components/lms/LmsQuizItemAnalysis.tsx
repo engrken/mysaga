@@ -104,7 +104,7 @@ export function LmsQuizItemAnalysis({ quizId, onReviseItem }: {
           {item.isCurrent && <div><button type="button" className="btn btn-sm btn-outline-primary" onClick={() => onReviseItem(item.questionId)}>Revise this item</button></div>}
         </article>)}
       </div>
-      <p className="small text-secondary mb-0">Facility is the average normalized points earned. Discrimination is the correlation between item score and the rest of the quiz among fully graded attempts. Treat small samples as guidance, not a final judgment.</p>
+      <p className="small text-secondary mb-0">Facility is average normalized points earned. Discrimination is the correlation between normalized item performance and normalized performance on the remaining quiz, using fully graded attempts. Treat small samples as guidance, not a final judgment.</p>
     </>}
   </section>;
 }
