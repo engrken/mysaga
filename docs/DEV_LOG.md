@@ -23,12 +23,56 @@
 
 ### Verification and safeguards
 - No Neon branch, query, snapshot, migration, seed, shared-database schema change, or production data operation.
-- No Upstash account or credential, Google OAuth grant, Vercel environment variable, Cron schedule, feature activation, release version, merge, or deployment changed.
+- No Upstash account or credential, Google OAuth grant, Vercel environment variable, Production schedule execution, feature activation, release version, merge, or deployment changed. The outbox Schedule is source-configured on the draft branch only; it has not been deployed or activated.
 - The proposed migration is not applied anywhere outside disposable PostgreSQL CI.
-- CI results on the new exact branch/PR head are pending; do not mark this milestone complete until Prisma validation, dedicated Live Quiz workflows, required regression workflows, TypeScript, lint and Next production build pass.
+- Initial restack CI was pending at this handoff. It was subsequently completed on exact head 6e42691bac6a76b9caaf16dea2ea6f81eae350c2; see the follow-up checkpoint below. All seven required workflows passed.
 
 ### Next required milestone
-After the restack passes CI and review, implement authenticated Next.js HTTP end-to-end tests with signed teacher/student sessions and disposable database fixtures. Keep provider verification, operator tooling, extra question types, stale-session cleanup and device/load acceptance as separate gated work.
+The authenticated HTTP E2E and expanded objective-question coverage are now implemented and green. Continue with real Upstash multi-instance/outage verification, Vercel region/latency review, signed-account browser/device QA, operator monitoring/recovery, retention/session hygiene, class-size load/cost evidence and the controlled rollout plan. Do not enable the Production runtime until those gates pass.
+
+
+## 2026-12-20 — Live Quiz operational hardening and exact-head validation (DRAFT PR #336)
+
+**Active PR:** https://github.com/engrken/mysaga/pull/336
+**Branch:** feature/live-quiz-current-main-20261220
+**Base:** 1e50b7aa1861353db73d9e3d546e3ef64a6c603d
+**Exact validated head:** 6e42691bac6a76b9caaf16dea2ea6f81eae350c2
+**Status:** Open, draft, unmerged, not deployed.
+
+### Implemented and verified
+- Completed the teacher-owned session lifecycle, one-time six-digit PIN, owner-only PIN rotation, tenant/enrollment-scoped student join and submission, secure event projection/replay, nine objective auto-graded item formats, server-timed/idempotent answer receipts, game-only scoring, host leaderboard pagination and anonymized student leaderboard.
+- Added route-level authenticated Next.js HTTP E2E using signed test sessions and a disposable PostgreSQL database. Coverage includes cross-school/non-enrolled denials, lifecycle controls, PIN rotation/invalidation, objective question serialization/scoring, answer retry/idempotency, leaderboard privacy/pagination, enrollment revocation and the assertion that the LMS gradebook/attempt tables remain untouched.
+- Expanded PostgreSQL integration coverage for concurrent join/answer operations, idempotency, 50 concurrent SSE readers, reconnect cursors, exclusive outbox claims, retry and dead-letter behavior.
+- Added a named Vercel Schedule in vercel.json for GET /api/cron/live-quiz-outbox every 15 minutes. It is bounded outbox retry/retention maintenance only; normal classroom events still attempt immediate provider wake-up and recover from durable PostgreSQL event replay. Added regression coverage for the exact path, GET method, cadence and no duplicate legacy cron entry.
+- Documented the Schedule operation, CRON_SECRET requirement, retry/dead-letter monitoring values and the rule that a real authenticated provider round-trip plus outage/recovery test must pass before runtime enablement.
+
+### Exact-head CI (all passed on 20 December 2026)
+- Live Quiz authenticated HTTP end-to-end: 50581787980 — success.
+- Live Quiz PostgreSQL integration: 50581787962 — success.
+- Learning Workspace regression (including TypeScript, lint and Next production build): 50581787930 — success.
+- SAGA class messenger validation: 50581787933 — success.
+- Google Chat integration validation: 50581787947 — success.
+- Dependency Security: 50581787923 — success.
+- Secret Scan: 50581787987 — success.
+
+### Production and platform audit (read-only)
+- Linked Vercel project: faculty-grade-portal, Hobby plan. Latest Production deployment remains on main commit 1e50b7aa1861353db73d9e3d546e3ef64a6c603d, READY; no deployment was created by this work.
+- Production SAGA_LIVE_QUIZ_ENABLED=false; the informational teaser NEXT_PUBLIC_SAGA_LIVE_QUIZ_TEASER=true. The runtime remains disabled. A Production CRON_SECRET entry exists; its secret value was not decrypted or changed. Provider and join-code credentials have not been live-verified.
+- The currently deployed Vercel Functions run in iad1 (Washington, D.C.). Neon Production main is in aws-ap-southeast-1 (Singapore). Measure real request latency and decide whether to move the project’s single Hobby Function region to sin1 before the Live Quiz pilot; do not change it without checking the impact on the rest of SAGA.
+- The 15-minute Vercel Schedule is only in the development branch; it will be provisioned only by a future approved Production deployment. No scheduled execution has been verified.
+- No Neon branch/migration/snapshot/seed/schema operation, Upstash credential setup, Vercel environment mutation, feature activation, release/version change, merge or Production deployment occurred. No Google OAuth grant or Google Drive ACL changed.
+
+### Remaining gates before actual classroom use
+1. Real Upstash Redis REST publish/subscribe across independent Vercel instances, including network interruption, replay, reconnect, outage recovery and usage verification.
+2. Resolve or explicitly accept the Vercel iad1 ↔ Neon Singapore latency path based on measurements; if changing region, keep one Hobby region and assess the full Portal impact.
+3. Signed-in non-demo teacher/student rendered browser tests on desktop, tablet and mobile; verify keyboard/focus/accessibility, screen-reader labels, orientation, background/resume and low-connectivity behavior.
+4. Controlled 50–90 participant load test through the actual provider path; measure join bursts, answer bursts, heartbeats, leaderboard refresh and reconnect impact on Neon CU-hours and Vercel Hobby invocation/CPU/provisioned-memory allowances.
+5. Owner/admin monitoring and actionable alert/replay procedure for unpublished or dead-lettered outbox rows; current scheduled endpoint reports counts but no admin console or requeue control exists.
+6. Define stale-session and answer/event retention policy; add safe cleanup without deleting academic records or audit evidence.
+7. Confirm Production join-code HMAC secret (minimum 32 bytes), CRON_SECRET and Upstash URL/token; take and verify a Neon recovery point, review the migration checksum, then request a separate controlled migration/release authorization. Keep UI/runtime off until the complete pilot/rollback/support runbook is signed off.
+
+**Readiness conclusion:** Core implementation and automated CI are green, but Live Quiz is NOT ready for actual classes. PR #336 remains draft and the Production runtime is still disabled.
+
 
 ---
 
