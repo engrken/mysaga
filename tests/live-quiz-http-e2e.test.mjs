@@ -684,6 +684,27 @@ test("Live Quiz authenticated HTTP lifecycle enforces tenancy, idempotency, priv
     assert.equal(started.status, 200, JSON.stringify(started.body));
     assert.equal(started.body.session.status, "IN_PROGRESS");
 
+    const oversizedAnswerKey = "http-e2e-" + randomUUID();
+    const oversizedAnswer = await request(
+      "/api/lms/live-quiz/sessions/" + sessionId + "/answers",
+      studentOne,
+      {
+        questionKey: fixture.questionId,
+        idempotencyKey: oversizedAnswerKey,
+        answer: "opt_correct",
+        padding: "x".repeat(17_000)
+      },
+      "POST"
+    );
+    assert.equal(oversizedAnswer.status, 413,
+      "Answer bodies above 16 KB must be rejected while streaming, before schema parsing or participant authorization.");
+    const oversizedAnswerRows = await pool.query(
+      'SELECT COUNT(*)::int AS "count" FROM "LmsLiveQuizAnswer" WHERE "sessionId" = $1 AND "idempotencyKey" = $2',
+      [sessionId, oversizedAnswerKey]
+    );
+    assert.equal(oversizedAnswerRows.rows[0].count, 0,
+      "An oversized answer body must not create a durable receipt.");
+
     const unjoinedHeartbeat = await request(
       "/api/lms/live-quiz/sessions/" + sessionId + "/heartbeat",
       unassigned,
