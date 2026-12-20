@@ -213,3 +213,19 @@ test("cron authorization accepts only the configured bearer secret", () => {
   });
   assert.equal(isAuthorizedLiveQuizOutboxRequest(request, secret), true);
 });
+
+
+test("Vercel Hobby schedule invokes the protected outbox maintenance endpoint every 15 minutes", () => {
+  const config = JSON.parse(readFileSync(new URL("../vercel.json", import.meta.url), "utf8"));
+  const schedule = config.schedules?.["live-quiz-outbox-maintenance"];
+  assert.deepEqual(schedule, {
+    path: "/api/cron/live-quiz-outbox",
+    schedule: "*/15 * * * *",
+    requestMethod: "GET"
+  });
+  assert.equal(
+    (config.crons ?? []).some(item => item.path === "/api/cron/live-quiz-outbox"),
+    false,
+    "Do not register the outbox endpoint twice through both Cron Jobs and Schedules."
+  );
+});
