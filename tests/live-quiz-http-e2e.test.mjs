@@ -301,6 +301,7 @@ test("Live Quiz authenticated HTTP lifecycle enforces tenancy, idempotency, priv
     );
     assert.equal(rejectedOtherSchoolJoin.status, 404, "A PIN must not reveal sessions to another school.");
 
+    let studentOneParticipantId = "";
     for (const student of [studentOne, studentTwo]) {
       const joined = await request(
         "/api/lms/live-quiz/join",
@@ -312,6 +313,7 @@ test("Live Quiz authenticated HTTP lifecycle enforces tenancy, idempotency, priv
       const safeJoinJson = JSON.stringify(joined.body);
       assert.equal(safeJoinJson.includes("correctOptionIds"), false, "Join payloads must never expose the answer key.");
       assert.equal(safeJoinJson.includes("Private answer-key explanation"), false, "Join payloads must not expose private explanations.");
+      if (student === studentOne) studentOneParticipantId = joined.body.participant.id;
     }
 
     const started = await request(
@@ -513,6 +515,18 @@ test("Live Quiz authenticated HTTP lifecycle enforces tenancy, idempotency, priv
     );
     assert.equal(pause.status, 200, JSON.stringify(pause.body));
     assert.equal(pause.body.session.status, "PAUSED");
+
+    const pausedRejoin = await request(
+      "/api/lms/live-quiz/join",
+      studentOne,
+      { joinCode: rotated.body.joinCode },
+      "POST"
+    );
+    assert.equal(pausedRejoin.status, 200, JSON.stringify(pausedRejoin.body));
+    assert.equal(pausedRejoin.body.session.status, "PAUSED");
+    assert.ok(pausedRejoin.body.session.currentQuestion, "A student rejoining during pause must see the current question.");
+    assert.equal(pausedRejoin.body.participant.id, studentOneParticipantId, "Rejoining must preserve participant identity for the offline answer queue.");
+
     const resume = await request(
       "/api/lms/live-quiz/sessions/" + sessionId + "/control",
       teacher,
