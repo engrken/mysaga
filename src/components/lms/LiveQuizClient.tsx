@@ -594,7 +594,6 @@ function LiveQuizHostLauncherEnabled({ quizId, disabled = false }: { quizId: str
     </>}
 
     {session && (session.status === "COMPLETED" || session.status === "CANCELLED") && <><LiveQuizFeedbackForm sessionId={session.id} /><LiveQuizFeedbackSummary sessionId={session.id} /></>}
-    {session && (session.status === "COMPLETED" || session.status === "CANCELLED") && <LiveQuizFeedbackForm sessionId={session.id} />}
     {message && <p className="small mb-0" role="status">{message}</p>}
   </section>;
 }
@@ -1031,6 +1030,7 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
       </div>}
       {session.status === "IN_PROGRESS" && !session.currentQuestion && <p className="alert alert-info small mb-0">Syncing the current question. Keep this page open while your connection recovers.</p>}
       {(session.status === "COMPLETED" || session.status === "CANCELLED") && <p className="alert alert-secondary small mb-0">This Live Quiz session has ended.</p>}
+      {(session.status === "COMPLETED" || session.status === "CANCELLED") && <LiveQuizFeedbackForm sessionId={session.id} />}
       <div className="d-flex flex-wrap justify-content-between align-items-center gap-2">
         <small className="text-secondary">Connection recovery uses saved answers and event replay. The teacher’s server timer decides whether a retry is on time.</small>
         <button type="button" className="btn btn-sm btn-outline-secondary" disabled={leaving} onClick={() => void leavePanel()}>{leaving ? (sessionIsActive ? "Leaving…" : "Closing…") : sessionIsActive ? "Leave session" : "Close session"}</button>
