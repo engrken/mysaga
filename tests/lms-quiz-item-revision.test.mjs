@@ -62,6 +62,11 @@ test("question revisions retain historical versions for in-progress, submitted, 
   assert.match(attemptRoute, /questionSnapshot: jsonValue\(snapshot\)/);
   assert.match(manualGrade, /snapshotQuestions\(attempt\.questionSnapshot\)/);
   assert.match(teacherUi, /attemptQuizQuestions\(attempt, activity\.quiz\.questions\)/);
+  const submittedReview = teacherUi.slice(
+    teacherUi.indexOf("function reviewLmsAttempt"),
+    teacherUi.indexOf("useEffect", teacherUi.indexOf("function reviewLmsAttempt"))
+  );
+  assert.match(submittedReview, /questions: attemptQuizQuestions\(attempt, activity\.quiz\.questions\)/);
   assert.match(teacherUi, /questionSnapshot\?: unknown/);
   assert.match(teacherUi, /needsManualQuizGrading\(persistedQuizQuestion\(question\)\)/);
 });
