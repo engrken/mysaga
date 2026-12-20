@@ -814,7 +814,8 @@ test("Live Quiz authenticated HTTP lifecycle enforces tenancy, idempotency, priv
     // rows and complete without waiting on this parent lock.
     const heartbeatLockClient = await pool.connect();
     let heartbeatPromise;
-    let heartbeatCompletedBeforeUnlock = false;\n    let heartbeatStartedAt = 0;
+    let heartbeatCompletedBeforeUnlock = false;
+    let heartbeatStartedAt = 0;
     try {
       await heartbeatLockClient.query("BEGIN");
       await heartbeatLockClient.query(
