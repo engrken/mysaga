@@ -5,8 +5,7 @@ import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import {
   authorizeLiveQuizStudentSession,
-  canTeacherHostLiveQuizSession,
-  isLiveQuizPilotTeacherAllowed
+  canTeacherHostLiveQuizSession
 } from "../src/lib/live-quiz/access-control.ts";
 
 const teacher = { id: "teacher_1", role: "TEACHER", schoolId: "school_a" };
@@ -23,23 +22,13 @@ test("teacher host access requires the matching teacher and tenant", () => {
   assert.equal(canTeacherHostLiveQuizSession({ ...teacher, isDemo: true }, resource), false);
 });
 
-test("pilot teacher allowlist is explicit and fail-closed", () => {
-  assert.equal(isLiveQuizPilotTeacherAllowed("teacher_1", "teacher_1, teacher_2"), true);
-  assert.equal(isLiveQuizPilotTeacherAllowed("teacher_2", "teacher_1, teacher_2"), true);
-  assert.equal(isLiveQuizPilotTeacherAllowed("teacher_3", "teacher_1, teacher_2"), false);
-  assert.equal(isLiveQuizPilotTeacherAllowed("teacher_1", ""), false);
-  assert.equal(isLiveQuizPilotTeacherAllowed("", "teacher_1"), false);
-});
-
-test("student policy fails closed when the owning teacher is not in the pilot", () => {
-  assert.deepEqual(authorizeLiveQuizStudentSession({
-    student,
-    sessionSchoolId: "school_a",
-    subjectSchoolId: "school_a",
-    enrolled: true,
-    pilotTeacherAllowed: false,
-    participantStatus: "CONNECTED"
-  }), { allowed: false, status: 404, reason: "PILOT_NOT_ENABLED" });
+test("any regular teacher can host their own same-school class", () => {
+  const anotherTeacher = { id: "teacher_2", role: "TEACHER", schoolId: "school_b" };
+  assert.equal(canTeacherHostLiveQuizSession(anotherTeacher, {
+    schoolId: "school_b",
+    hostTeacherId: "teacher_2",
+    subjectSchoolId: "school_b"
+  }), true);
 });
 
 test("student access conceals sessions outside the student's school", () => {
@@ -161,10 +150,10 @@ test("authenticated Live Quiz handlers call the shared teacher and student acces
 
   assert.match(create, /requireRole\("TEACHER"\)/);
   assert.match(create, /canTeacherHostLiveQuizSession\(teacher/);
-  assert.match(create, /isLiveQuizPilotTeacherAllowed\(teacher\.id\)/);
+  assert.doesNotMatch(create, /isLiveQuizPilotTeacherAllowed|SAGA_LIVE_QUIZ_PILOT_TEACHER_IDS/);
   assert.match(control, /requireRole\("TEACHER"\)/);
   assert.match(control, /canTeacherHostLiveQuizSession\(teacher, session\)/);
-  assert.match(control, /isLiveQuizPilotTeacherAllowed\(teacher\.id\)/);
+  assert.doesNotMatch(control, /isLiveQuizPilotTeacherAllowed/);
   assert.match(events, /canTeacherHostLiveQuizSession\(teacher/);
   assert.match(leaderboard, /canTeacherHostLiveQuizSession\(teacher/);
 
