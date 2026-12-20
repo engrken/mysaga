@@ -76,7 +76,7 @@ export function LmsStudentQuizInsights({
         <h4 id="lms-student-topic-insights-heading" className="h6 mb-1">Learning topics and objectives</h4>
         <p className="small text-secondary mb-3">
           These indicators summarize your marks on questions your instructor tagged with a learning topic or objective.
-          They are study signals, not a formal measure of ability.
+          Labels need at least two marked responses; they are study signals, not a formal measure of ability.
         </p>
         {topicInsights.length ? (
           <div className="d-grid gap-3">
@@ -109,7 +109,7 @@ export function LmsStudentQuizInsights({
                     <div className="progress-bar" style={{ width: percent + "%" }} />
                   </div>
                   <small className="text-secondary">
-                    {topic.observationCount} marked question response(s) · {topic.attemptCount} attempt(s) · {topic.quizCount} quiz(zes)
+                    {topic.observationCount} marked question response(s) · {topic.attemptCount} attempt(s) · {topic.quizCount} {topic.quizCount === 1 ? "quiz" : "quizzes"}
                   </small>
                   {topic.objectives.length > 0 && (
                     <div className="mt-2">
