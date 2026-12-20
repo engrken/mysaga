@@ -215,6 +215,7 @@ test("attempt runtime settings remain immutable when quiz settings change", () =
     shuffleChoices: true,
     questionPoolSize: 8,
     feedbackMode: "INSTANT",
+    releaseAnswers: false,
     passThresholdPercent: 85,
     partialCredit: false,
     maxAttempts: 2,
@@ -224,6 +225,7 @@ test("attempt runtime settings remain immutable when quiz settings change", () =
     ...original,
     timeLimitMinutes: 45,
     feedbackMode: "DEFAULT",
+    releaseAnswers: true,
     partialCredit: true,
     negativeMarkingFactor: 0
   });
@@ -232,6 +234,34 @@ test("attempt runtime settings remain immutable when quiz settings change", () =
   assert.equal(restored.feedbackMode, "INSTANT");
   assert.equal(restored.partialCredit, false);
   assert.equal(restored.negativeMarkingFactor, 0.25);
+  assert.equal(restored.releaseAnswers, false);
+});
+
+test("answer-key release defaults to off and is preserved in each attempt settings snapshot", () => {
+  const fallback = {
+    timeLimitMinutes: null,
+    hideTimer: false,
+    displayMode: "SINGLE",
+    preventBacktracking: false,
+    randomizeQuestions: false,
+    shuffleChoices: false,
+    questionPoolSize: null,
+    feedbackMode: "DEFAULT",
+    passThresholdPercent: 80,
+    partialCredit: true,
+    maxAttempts: 1,
+    negativeMarkingFactor: 0,
+    releaseAnswers: false
+  };
+  const legacySnapshot = { ...fallback };
+  delete legacySnapshot.releaseAnswers;
+  const legacy = resolveLmsQuizRuntimeSettings(legacySnapshot, fallback);
+  assert.equal(legacy.releaseAnswers, false);
+
+  const releasedSnapshot = { ...fallback, releaseAnswers: true };
+  const released = resolveLmsQuizRuntimeSettings(releasedSnapshot, fallback);
+  assert.equal(released.releaseAnswers, true);
+  assert.equal(resolveLmsQuizRuntimeSettings(releasedSnapshot, { ...fallback, releaseAnswers: false }).releaseAnswers, true);
 });
 
 
