@@ -1048,6 +1048,24 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
     if (leaving) return;
     const activeSessionId = session?.id;
     setLeaving(true);
+    if (activeSessionId) {
+      try {
+        const queuedBeforeSync = await getPendingLiveQuizAnswers(activeSessionId);
+        if (queuedBeforeSync.length > 0 && navigator.onLine) {
+          await syncPending(activeSessionId, session?.currentQuestion?.id);
+        }
+        const stillQueued = await getPendingLiveQuizAnswers(activeSessionId);
+        if (stillQueued.length > 0) {
+          setMessage("One or more saved answers are still waiting for SAGA confirmation. Stay in the session and reconnect before leaving.");
+          setLeaving(false);
+          return;
+        }
+      } catch {
+        setMessage("SAGA could not verify whether all saved answers were received. Stay in the session and reconnect before leaving.");
+        setLeaving(false);
+        return;
+      }
+    }
     if (activeSessionId && navigator.onLine) {
       try {
         await requestJson<{ left: boolean }>(
