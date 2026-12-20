@@ -12,6 +12,7 @@ import {
   buildStudentQuestionPayload,
   makeAttemptChoiceOrders,
   makeAttemptQuestionOrder,
+  shuffleSecure,
   validateQuizQuestion,
   LmsQuizEngineError,
   type LmsQuestionRecord
@@ -224,7 +225,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     questionRecords.forEach(validateQuizQuestion);
     const unsupportedTypes = [...new Set(questionRecords.filter(question => !isLiveQuizSupportedQuestionType(question.questionType)).map(question => question.questionType))];
     if (unsupportedTypes.length) {
-      return error("This Live Quiz player currently supports Single Choice, Multiple Choice, True/False, and Image Choice questions. Keep other question types in the regular LMS Quiz.", 409);
+      return error("Live Quiz supports auto-graded Single Choice, Multiple Choice, True/False, Fill in the Blanks, Matching, Ordering, Image Choice, Image Marking, and Range Slider questions. Short Answer and Essay remain in the regular LMS Quiz.", 409);
     }
 
     const questionOrder = makeAttemptQuestionOrder(questionRecords, {
@@ -237,6 +238,13 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       const question = byId.get(questionId);
       if (!question) throw new Error("The live quiz question order is inconsistent.");
       const config = jsonValue(question.configJson) as Record<string, unknown>;
+      // Randomize prompts and matches without changing their private grading keys.
+      if (question.questionType === "ORDERING" && Array.isArray(config.items)) {
+        config.items = shuffleSecure(config.items);
+      }
+      if (question.questionType === "MATCHING" && Array.isArray(config.rightItems)) {
+        config.rightItems = shuffleSecure(config.rightItems);
+      }
       const order = choiceOrders[questionId];
       if (Array.isArray(config.options) && order?.length) {
         const options = config.options as Array<{ id?: unknown }>;
