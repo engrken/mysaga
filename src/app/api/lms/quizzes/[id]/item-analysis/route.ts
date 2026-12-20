@@ -51,6 +51,7 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
         select: {
           id: true,
           scoreRaw: true,
+          scoreMax: true,
           status: true,
           questionSnapshot: true,
           responses: {
