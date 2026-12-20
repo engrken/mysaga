@@ -432,8 +432,12 @@ test("Live Quiz supports all auto-graded objective formats while keeping answer 
 });
 
 
-test("image marking supports precise keyboard movement with clamped coordinates", async () => {
-  const { moveLastLiveQuizImageMarker } = await import("../src/lib/live-quiz/image-marking.ts");
+test("image marking supports precise keyboard placement and movement with clamped coordinates", async () => {
+  const { addKeyboardLiveQuizImageMarker, moveLastLiveQuizImageMarker } = await import("../src/lib/live-quiz/image-marking.ts");
+  assert.deepEqual(addKeyboardLiveQuizImageMarker([]), [{ x: 50, y: 50 }]);
+  const existing = [{ x: 10, y: 20 }];
+  assert.deepEqual(addKeyboardLiveQuizImageMarker(existing), [{ x: 10, y: 20 }, { x: 50, y: 50 }]);
+  assert.deepEqual(existing, [{ x: 10, y: 20 }], "Keyboard placement does not mutate existing coordinates.");
   assert.deepEqual(moveLastLiveQuizImageMarker([], "ArrowRight"), [{ x: 52, y: 50 }]);
   assert.deepEqual(moveLastLiveQuizImageMarker([{ x: 52, y: 50 }], "ArrowDown"), [{ x: 52, y: 52 }]);
   assert.deepEqual(moveLastLiveQuizImageMarker([{ x: 1, y: 99 }], "ArrowLeft"), [{ x: 0, y: 99 }]);
