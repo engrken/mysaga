@@ -1,6 +1,6 @@
-# SAGA Live Quiz — Development Engine
+# SAGA Live Quiz — Controlled Production Pilot
 
-**Status:** Development-only interactive host/player UI and APIs · runtime disabled · no deployment performed  
+**Status:** Pilot candidate · runtime disabled · no Production migration or deployment performed  
 **Development branch:** `feature/live-quiz-engine-20261220`  
 **Release version:** `0.40.0-beta.1` (unchanged from the Production teaser)
 
@@ -12,14 +12,37 @@ Live Quiz session records and points are separate from academic attempts, assess
 
 ## Release and database guardrails
 
-- This branch and its draft PR are for GitHub development only. Do not merge, deploy to Preview, or deploy to Production as part of this work.
-- Production teaser release is separate and informational only.
+- Keep development changes on the existing feature branch; do not create additional preview environments or Neon branches.
+- The intended release is a small, invited Production pilot with real teacher and enrolled-student accounts, not a public demo.
+- The PR remains unmerged until the implementation checks pass. Production activation is a separate main-only release step.
 - `NEXT_PUBLIC_SAGA_LIVE_QUIZ_TEASER` controls the teaser. `SAGA_LIVE_QUIZ_ENABLED` is a separate server-only runtime gate and remains disabled in Production.
 - The committed Prisma migration is a review proposal only. It has not been applied to Neon or any other database.
-- Do not configure the join-code secret in Production until the complete engine has passed review and an approved deployment is prepared.
+- Configure the join-code secret and teacher allowlist only during the approved pilot release, after the additive migration has been checked and applied.
 - Keep the SAGA release/footer version unchanged during this development phase.
 
-## Implemented development foundation
+## Invited Production pilot policy
+
+The following server-side controls are required before the first real class is invited:
+
+- SAGA_LIVE_QUIZ_PILOT_TEACHER_IDS contains the exact teacher account IDs approved to host. An empty or missing list denies all hosts and all student access to their sessions.
+- Student access is checked against the owning session host's current allowlist membership, tenant, class enrollment, and participant record. Removing a teacher from the pilot list immediately blocks new joins and subsequent session operations; an existing participant may still use Leave to release their seat.
+- SAGA_LIVE_QUIZ_MAX_PARTICIPANTS defaults to 25 and has a hard ceiling of 100. The join transaction locks the session row before checking capacity, so concurrent PIN joins cannot overbook the pilot session.
+- SAGA_LIVE_QUIZ_JOIN_CODE_SECRET must contain at least 32 bytes. The PIN is never stored in plaintext.
+- SAGA_LIVE_QUIZ_ENABLED and NEXT_PUBLIC_SAGA_LIVE_QUIZ_UI_ENABLED are independent switches. Keep both false until the additive Production migration and exact Production runtime settings have been checked.
+- Upstash is optional. Without it, clients use the PostgreSQL-backed short polling/SSE fallback; start with one class and monitor DB usage before raising the participant ceiling.
+- The pilot supports real accounts only; demo accounts remain blocked. Game points remain separate from academic attempts and grades.
+
+### Production activation checklist
+
+1. Confirm the pilot teacher account ID and class enrollment records.
+2. Take a Neon Production recovery snapshot and review the additive migration against the live schema.
+3. Apply only the Live Quiz foundation migration through a controlled migration command, not a Vercel build hook.
+4. Add the server-only HMAC secret and teacher allowlist to Production environment variables; set the public UI and server runtime switches together.
+5. Deploy the reviewed main commit once, then run one teacher-hosted session with a small invited class.
+6. Record participant count, reconnect behavior, event latency, API errors, and Neon/Vercel consumption before expanding the pilot.
+7. Roll back by disabling both Live Quiz flags. Preserve completed session records for troubleshooting; do not map game scores into academic grades.
+
+## Implemented pilot foundation
 
 - Reuses the existing LMS quiz question bank and snapshots question/settings data at session creation.
 - Lets a teacher restore active session controls after a page refresh; the one-time PIN is retained only in that browser tab's session storage and is never recoverable from the server.
@@ -35,7 +58,7 @@ Live Quiz session records and points are separate from academic attempts, assess
 - Ranks participants by game points, then correct answers, then join order. Hosts see full names; students see only their own label and anonymized peer labels, plus their own rank.
 - The first player slice supports Single Choice, Multiple Choice, True/False, and Image Choice questions. Fill-in-the-blank, Matching, Ordering, Image Marking, Range Slider, Short Answer, and Essay remain available in regular LMS quizzes but are excluded from Live Quiz until corresponding answer controls and review behavior are implemented.
 
-## Development API surface
+## Pilot API surface
 
 | Method and path | Purpose |
 |---|---|
