@@ -25,10 +25,15 @@ function hasSecureProductionPubSubConfig(): boolean {
   }
 }
 
+function hasSecureJoinCodeSecret(): boolean {
+  const secret = process.env.SAGA_LIVE_QUIZ_JOIN_CODE_SECRET ?? "";
+  return Buffer.byteLength(secret, "utf8") >= 32;
+}
+
 export function isLiveQuizRuntimeEnabled(
   value = process.env.SAGA_LIVE_QUIZ_ENABLED
 ): boolean {
-  if (value !== "true") return false;
+  if (value !== "true" || !hasSecureJoinCodeSecret()) return false;
   // Production classroom traffic must use shared Pub/Sub for cross-instance
   // wake-ups. PostgreSQL replay remains authoritative, but rapid polling for
   // every open student stream is not an acceptable production fallback.
