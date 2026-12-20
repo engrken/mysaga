@@ -30,7 +30,8 @@ import {
   type LessonDocument,
   type LessonMediaConfig,
   type QuizQuestion,
-  type QuizSettings
+  type QuizSettings,
+  needsManualQuizGrading
 } from "@/lib/lms-workspace";
 import { activitiesExplorationOnly, activitiesPublishEnabled, activitiesReadOnly, activitiesStudentReadOnly } from "@/lib/activity-feature-flags.client";
 
@@ -469,8 +470,7 @@ export function TeacherActivities({
                 [response.questionId, response.studentAnswerJson]
               ));
               const questions = attemptQuizQuestions(attempt, activity.quiz.questions).filter(question => {
-                if (question.questionType !== "ESSAY" &&
-          (question.questionType !== "SHORT_ANSWER" || question.configJson.gradingMode === "AUTO")) return false;
+                if (!needsManualQuizGrading(persistedQuizQuestion(question))) return false;
                 const answer = answerByQuestion.get(question.id);
                 if (typeof answer === "string") return answer.trim().length > 0;
                 if (Array.isArray(answer)) return answer.length > 0;
@@ -717,8 +717,7 @@ export function TeacherActivities({
     if (!activity.quiz) return;
     const answerByQuestion = new Map(attempt.responses.map(response => [response.questionId, response.studentAnswerJson]));
     const questions = attemptQuizQuestions(attempt, activity.quiz.questions).filter(question => {
-      if (question.questionType !== "ESSAY" &&
-          (question.questionType !== "SHORT_ANSWER" || question.configJson.gradingMode === "AUTO")) return false;
+      if (!needsManualQuizGrading(persistedQuizQuestion(question))) return false;
       const answer = answerByQuestion.get(question.id);
       if (typeof answer === "string") return answer.trim().length > 0;
       if (Array.isArray(answer)) return answer.length > 0;
