@@ -8,6 +8,7 @@ import { isLiveQuizRuntimeEnabled } from "@/lib/live-quiz/feature-flags";
 import { authorizeLiveQuizStudentSession } from "@/lib/live-quiz/access-control";
 import { digestLiveQuizJoinCode } from "@/lib/live-quiz/join-code";
 import { LIVE_QUIZ_MAX_PARTICIPANTS } from "@/lib/live-quiz/contracts";
+import { readBoundedLiveQuizJsonBody } from "@/lib/live-quiz/request-body";
 import { enqueueLiveQuizWakeup, dispatchPendingLiveQuizOutbox } from "@/lib/live-quiz/outbox";
 import {
   buildStudentQuestionPayload,
@@ -40,7 +41,13 @@ export async function POST(request: Request) {
   if (student.isDemo) return error("Demo student accounts cannot join live quiz sessions.", 423);
   if (!isLiveQuizRuntimeEnabled()) return error("SAGA Live Quiz sessions are not enabled in this environment.", 423);
 
-  const parsed = inputSchema.safeParse(await request.json().catch(() => null));
+  const body = await readBoundedLiveQuizJsonBody(request, 1_024);
+  if (!body.ok) {
+    return body.reason === "TOO_LARGE"
+      ? error("The PIN join request is too large.", 413)
+      : error("Enter the six-digit Live Quiz PIN.", 400);
+  }
+  const parsed = inputSchema.safeParse(body.value);
   if (!parsed.success) return error("Enter the six-digit Live Quiz PIN.", 400);
 
   const secret = process.env.SAGA_LIVE_QUIZ_JOIN_CODE_SECRET;
