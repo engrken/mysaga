@@ -4,7 +4,6 @@ import { checkAuthThrottle } from "@/lib/rate-limit";
 import { prisma } from "@/lib/prisma";
 import { isLiveQuizRuntimeEnabled } from "@/lib/live-quiz/feature-flags";
 import { isUpstashLiveQuizTransportConfigured } from "@/lib/live-quiz/upstash-redis-transport";
-import { dispatchPendingLiveQuizOutbox } from "@/lib/live-quiz/outbox";
 import { getLiveQuizOperationsHealth } from "@/lib/live-quiz/operations-health";
 
 export const runtime = "nodejs";
@@ -250,13 +249,9 @@ export async function POST(request: Request) {
 
     if (!requeued) return error("Dead-lettered notification not found for this school.", 404);
 
-    const dispatch = await dispatchPendingLiveQuizOutbox(1).catch(() => null);
     return reply({
       requeued: true,
-      dispatched: dispatch?.published ?? 0,
-      retried: dispatch?.retried ?? 0,
-      attempted: dispatch?.claimed ?? 0,
-      message: "The notification was returned to the bounded retry queue. Students can still recover session state from the durable event history."
+      message: "The notification was returned to the bounded retry queue. A normal event-triggered or scheduled worker will attempt delivery; students can still recover session state from the durable event history."
     });
   } catch {
     return error("Could not requeue the dead-lettered notification. Its current state was not changed.", 503);
