@@ -51,6 +51,19 @@ async function request(path, user, body, method = "GET", extraHeaders = {}) {
   return { status: response.status, body: payload, headers: response.headers };
 }
 
+ 
+async function requestPage(path, user) {
+  const headers = {};
+  if (user) headers.cookie = await signedCookie(user);
+  const response = await fetch(baseUrl + path, {
+    method: "GET",
+    headers,
+    cache: "no-store",
+    redirect: "manual"
+  });
+  return { status: response.status, text: await response.text(), headers: response.headers };
+}
+
 async function seed(pool) {
   const now = new Date();
   const stamp = [now, now];
@@ -593,6 +606,19 @@ test("Live Quiz authenticated HTTP lifecycle enforces tenancy, idempotency, priv
       'INSERT INTO "LmsLiveQuizOutbox" ("id","sessionId","sequence","attemptCount","availableAt","deadAt","lastErrorCode","createdAt") VALUES ($1,$2,$3,12,$4,$4,$5,$4)',
       [deadLetterId, sessionId, sessionSequence.rows[0].eventSequence + 1, new Date(), "MAX_ATTEMPTS_REACHED"]
     );
+
+
+    const anonymousOperationsPage = await requestPage("/manage/live-quiz-operations", null);
+    assert.ok([302, 307].includes(anonymousOperationsPage.status),
+      "Unauthenticated visitors must be redirected away from the operations page.");
+
+    const regularTeacherOperationsPage = await requestPage("/manage/live-quiz-operations", teacher);
+    assert.ok([302, 307].includes(regularTeacherOperationsPage.status),
+      "A regular teacher must not render the school-admin operations page.");
+
+    const schoolAdminOperationsPage = await requestPage("/manage/live-quiz-operations", fixture.schoolAdmin);
+    assert.equal(schoolAdminOperationsPage.status, 200);
+    assert.ok(schoolAdminOperationsPage.text.includes("Live Quiz notification health"));
 
     const regularTeacherOperations = await request(
       "/api/lms/live-quiz/operations/outbox",
