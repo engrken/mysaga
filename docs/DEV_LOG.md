@@ -3091,3 +3091,13 @@ The all-user rollout remains the release target: all regular authenticated teach
 - PR #339 is excluded from the release candidate because its automatic grading whenever accepted answers exist conflicts with PR #340's explicit MANUAL choice; #340's AUTO/MANUAL control safely supersedes that behavior.
 - This release also catches Production up to the Live Quiz foundation already merged to `main`. Before release, verify whether the Live Quiz foundation migration has been applied in Production; then apply required migrations once, in order, with an approved snapshot and no seed job. The new answer-review migration remains unapplied.
 - No Production database operation, Vercel deployment, Preview deployment, environment change, new dependency, or paid resource use was performed during preparation.
+
+## 2026-12-20 — Consolidated LMS release candidate CI and deployment gate
+
+**Draft PR:** #344 (`release/lms-single-production-20261221`). **Validated head:** `1d577a5544939a2152a17dc700ce40c06202cd98`.
+
+- All four required exact-head workflows passed: Learning Workspace regression (including Prisma validation, LMS and Class Workspace tests, release tests, TypeScript, ESLint and Next.js production compile), Live Quiz PostgreSQL integration, Dependency security and Secret scan.
+- Most recent inspected Vercel Production deployment remains READY on `1e50b7aa1861353db73d9e3d546e3ef64a6c603d` (2026-12-19 11:25:45 Asia/Manila). Current `main` is `e025a0fdda6435b15ce096b9ae60bfe11ad4f647`, two commits ahead, and includes the Live Quiz foundation. The planned single deployment must ship post-merge `main`.
+- Read-only Neon migration-state inspection could not authenticate (HTTP 401). Production migration status is unknown; do not mark either Live Quiz or quiz answer-review migration applied/pending until an authorized read confirms `_prisma_migrations`.
+- Before deployment, authenticate Neon, verify/confirm recovery snapshot, inspect migration history and apply only missing migrations in chronological order. Check Vercel Hobby deployment allowance before merge; one Production deployment only, no Preview deployments or repeated quota retries.
+- No merge, migration, backup/snapshot operation, environment change, build or deployment was performed during release preparation.
