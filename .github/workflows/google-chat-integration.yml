@@ -1,13 +1,71 @@
-name: Google Chat integration validation
+name: SAGA Google Chat & Drive integration validation
 
 on:
-  push:
-    branches:
-      - feature/google-chat-integration
   pull_request:
     branches:
       - main
-
+    paths:
+      - "src/lib/google-chat.ts"
+      - "src/lib/google-chat-scopes.ts"
+      - "src/lib/google-chat-provisioning.ts"
+      - "src/lib/google-drive*.ts"
+      - "src/lib/google-auth.ts"
+      - "src/app/api/class-chats/**"
+      - "src/app/api/teacher/google-chat/**"
+      - "src/app/api/teacher/subjects/route.ts"
+      - "src/app/api/teacher/subjects/[subjectId]/route.ts"
+      - "src/app/api/student/classes/route.ts"
+      - "src/app/api/auth/register/route.ts"
+      - "src/app/api/auth/class-invitation/join/route.ts"
+      - "src/app/api/integrations/google/**"
+      - "src/app/api/auth/google/**"
+      - "src/app/api/student/google-identity/**"
+      - "src/app/api/tenant-management/google-drive-audit/**"
+      - "src/components/GoogleChat*.tsx"
+      - "src/components/ClassChatsHub.tsx"
+      - "src/components/GoogleDriveAuditRunner.tsx"
+      - "src/components/student-portal/StudentGoogleIdentityLink.tsx"
+      - "tests/google-chat-*"
+      - "tests/google-drive-*"
+      - "tests/google-identity-link.test.mjs"
+      - "tests/communications-access-runner.mjs"
+      - "scripts/audit-google-drive*.mjs"
+      - "docs/google-chat-oauth-reviewer-guide.md"
+      - "prisma/migrations/*google_chat*/**"
+      - "prisma/migrations/*google_drive*/**"
+  push:
+    branches:
+      - feature/google-chat-integration
+    paths:
+      - "src/lib/google-chat.ts"
+      - "src/lib/google-chat-scopes.ts"
+      - "src/lib/google-chat-provisioning.ts"
+      - "src/lib/google-drive*.ts"
+      - "src/lib/google-auth.ts"
+      - "src/app/api/class-chats/**"
+      - "src/app/api/teacher/google-chat/**"
+      - "src/app/api/teacher/subjects/route.ts"
+      - "src/app/api/teacher/subjects/[subjectId]/route.ts"
+      - "src/app/api/student/classes/route.ts"
+      - "src/app/api/auth/register/route.ts"
+      - "src/app/api/auth/class-invitation/join/route.ts"
+      - "src/app/api/integrations/google/**"
+      - "src/app/api/auth/google/**"
+      - "src/app/api/student/google-identity/**"
+      - "src/app/api/tenant-management/google-drive-audit/**"
+      - "src/components/GoogleChat*.tsx"
+      - "src/components/ClassChatsHub.tsx"
+      - "src/components/GoogleDriveAuditRunner.tsx"
+      - "src/components/student-portal/StudentGoogleIdentityLink.tsx"
+      - "tests/google-chat-*"
+      - "tests/google-drive-*"
+      - "tests/google-identity-link.test.mjs"
+      - "tests/communications-access-runner.mjs"
+      - "scripts/audit-google-drive*.mjs"
+      - "docs/google-chat-oauth-reviewer-guide.md"
+      - "prisma/migrations/*google_chat*/**"
+      - "prisma/migrations/*google_drive*/**"
+  workflow_dispatch:
 jobs:
   validate:
     runs-on: ubuntu-latest
@@ -43,16 +101,6 @@ jobs:
           cache: npm
       - name: Install dependencies and generate Prisma client
         run: npm ci
-      - name: Set up Python for ISO workbook tests
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-          cache: pip
-          cache-dependency-path: requirements.txt
-      - name: Install ISO workbook test dependencies
-        run: python -m pip install -r requirements.txt
-      - name: Run ISO workbook generator tests
-        run: python -m unittest discover -s tests -p "test_fcu_iso_export.py"
       - name: Validate Prisma schema
         run: npx prisma validate
       - name: Build the existing main-branch schema baseline
@@ -75,10 +123,6 @@ jobs:
             await client.end();
           }
           NODE
-      - name: Verify school announcements and native chat migration on isolated PostgreSQL schema
-        run: npm run test:school-announcements-migration
-      - name: Verify guarded tenant billing migration on isolated PostgreSQL schemas
-        run: npm run test:tenant-migration
       - name: Run Google Chat OAuth scope-contract tests
         run: npm run test:google-chat
       - name: Run Google Drive OAuth and Learning upload contract tests

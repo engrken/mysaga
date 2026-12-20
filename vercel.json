@@ -12,5 +12,12 @@
       "main": false,
       "qa-preview": false
     }
+  },
+  "schedules": {
+    "live-quiz-outbox-maintenance": {
+      "path": "/api/cron/live-quiz-outbox",
+      "schedule": "*/15 * * * *",
+      "requestMethod": "GET"
+    }
   }
 }

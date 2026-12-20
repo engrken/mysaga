@@ -15,7 +15,7 @@ Google AdSense Auto ads is enabled in code only for the public SAGA Learning Hub
 
 ## Privacy, consent and policy controls
 
-- The Privacy Notice is version 2.17 and the Terms of Service is version 2026-12-17.1. The login privacy summary also clarifies that the authenticated portal remains ad-free.
+- The Privacy Notice is version 2.22 and the Terms of Service is version 2026-12-20.1. The login privacy summary also clarifies that the authenticated portal remains ad-free.
 - Google and its advertising partners may use cookies or similar technologies to deliver, measure, limit, and personalize ads, including based on prior visits to this or other websites. Visitors can manage personalized advertising at [Google Ads Settings](https://adssettings.google.com/) or opt out of some third-party personalized advertising at [aboutads.info](https://www.aboutads.info/choices/).
 - For personalized advertising to visitors in the EEA, UK, and Switzerland, verify that the site has a Google-certified consent management platform (CMP) integrated with the IAB Europe Transparency and Consent Framework (TCF). The code release does not configure or verify an account-level CMP.
 - Do not place ads on navigation, login, registration, support, error, empty-state, or authenticated academic-workspace screens. Google Publisher Policies prohibit Google-served ads on screens without publisher content or screens used mainly for navigation or other behavioral purposes.

@@ -1,3 +1,348 @@
+## 2026-12-20 — Live Quiz explicit answer discard and terminal-session recovery (DRAFT PR #336)
+
+**Exact validated source/test head:** `66fd50cc3131700e58209cc1f36e11dc348f6ba1`  
+**Base:** `main` at `1e50b7aa1861353db73d9e3d546e3ef64a6c603d`  
+**PR:** [#336](https://github.com/engrken/mysaga/pull/336) — open, draft, unmerged, not deployed.
+
+### Explicit local answer discard
+- Added a two-step discard control that appears only when the joined student's exact session/participant queue contains unconfirmed answers.
+- The first action opens a warning; a second explicit confirmation permanently clears only the current browser's IndexedDB records selected by the `sessionParticipant` composite index. The control does not display or delete other participants' queues.
+- The warning explains the uncertainty: this deletes the local retry copies only. It cannot cancel a request already sent from this or another tab, undo a server receipt, or prove whether SAGA received the answer.
+- The implementation prevents duplicate discard actions and blocks answer submission/Leave while a discard transaction is running. It re-reads the exact queue after clearing and leaves the confirmation available if another tab or concurrent write leaves records behind.
+- Existing automatic retention behavior remains: sign-in/access/tenant concealment and transient failures preserve pending answers. The user must explicitly accept loss of local retry capability to discard them.
+
+### Recovery after a session has ended
+- The join route now recognizes `COMPLETED` and `CANCELLED` sessions for a recovery-only re-entry when the authenticated student already has a participant row in the same school and supplies the original join PIN.
+- This exception is limited to a previous participant: same-school students without a participant row and all cross-school accounts remain concealed. The recovery path does not require current enrollment or the activity's current publish/due/grade window, because it only restores access to the student's own local answer queue.
+- The server returns the terminal session and that participant's existing identity, but no current question. It does not upsert the participant, set them `CONNECTED`, update `lastSeenAt`, change the event sequence, or create a reconnect event/outbox notification.
+- The client can retry its participant-scoped queue. If access to submit is no longer allowed, the answer remains pending and the student can explicitly discard only the local copies from the two-step control.
+
+### Regression coverage
+- Added browser-client assertions for the pending-only control, second confirmation, exact session/participant clear, duplicate-submit guard, active-sync guard and disclosure that requests/receipts may already exist.
+- Added authenticated HTTP E2E coverage: after a completed session, the original participant is set to `LEFT` with a known stale `lastSeenAt`; re-entry returns that same participant with no question and leaves status/timestamp untouched. The test also confirms same-school nonparticipants and cross-school students receive a concealed `404`.
+- Updated the shared access-route wiring test to assert both join branches: ordinary join uses `participantAccess: "none"`, while terminal recovery requires `participantAccess: "existing"` and bypasses only the current-enrollment check.
+- All database checks run against disposable PostgreSQL in GitHub Actions only.
+
+### Exact-head validation — all six workflows passed
+| Workflow | Run ID | Result |
+|---|---:|---|
+| Live Quiz authenticated HTTP end-to-end | `50594497757` | PASS |
+| Live Quiz PostgreSQL integration | `50594497786` | PASS |
+| Database schema and migration validation | `50594497766` | PASS |
+| SAGA application regression — full tests, TypeScript, ESLint and Next.js production compile | `50594497770` | PASS |
+| Dependency security | `50594497754` | PASS |
+| Secret scan | `50594497764` | PASS |
+
+- The exact source/test head above completed all six workflows successfully. Documentation-only follow-up commits do not change the validated application code/test tree.
+- No Neon query, migration, branch, snapshot, seed or shared database change; no Upstash account or credential; no Vercel environment mutation or deployment; no feature activation, release version, merge, or external Google/Drive permission change.
+- `SAGA_LIVE_QUIZ_ENABLED=false` and `NEXT_PUBLIC_SAGA_LIVE_QUIZ_UI_ENABLED=false` remain unchanged. PR #336 stays draft and Live Quiz is not ready for actual classes.
+
+---
+
+## 2026-12-20 — Live Quiz student answer queue identity and crash recovery (DRAFT PR #336)
+
+**Exact validated code/test head:** `c9cb9f669157b9b9989361d32b9d0bf40cafbc9f`  
+**Base:** `main` at `1e50b7aa1861353db73d9e3d546e3ef64a6c603d`  
+**PR:** [#336](https://github.com/engrken/mysaga/pull/336) — open, draft, unmerged, not deployed.
+
+### Finding and implementation
+- Reviewed the student IndexedDB outbox and found that the client acknowledged/deleted a saved answer after every non-retryable HTTP response. This incorrectly treated sign-in expiry and access/context failures as proof that an answer was permanently invalid.
+- Added a dedicated answer-queue retention policy. Network failures and HTTP `401`, `403`, `404`, `408`, `423`, `429` and `5xx` now preserve the pending IndexedDB item. In particular, `404` is retained because the API deliberately conceals a cross-school session by returning `404`; an account switch must not destroy the original student's unsent answer.
+- Definitive terminal payload responses (`400`, `409`, `413`, `422`) continue to clear the corresponding item and report the rejection.
+- Authentication/access messages explain that SAGA has not confirmed receipt and direct the student to return with the account that joined the session or ask the teacher to verify enrollment.
+- Queue reads remain scoped by `sessionId` and `participantId`. The join endpoint reuses participant identity for the same signed-in student; a different student receives a different participant record and cannot retrieve/replay the original participant's queue through the client.
+- When a queued answer belongs to an earlier question, the client now surfaces a session-level recovery message rather than leaving an apparently idle current question while older answers remain unconfirmed. Existing Leave behavior continues to prevent normal departure until all scoped queued answers have receipts or definitive terminal rejections.
+
+### Regression coverage
+- Added policy tests for no-status/network, `401`, `403`, tenant-concealed `404`, `408`, `423`, `429`, and `5xx` retention; verifies terminal invalid/duplicate/payload status handling remains unchanged.
+- Added client integration assertions for retained-failure handling, auth/identity guidance and visibility of older unsynced answer records.
+- The existing signed-session HTTP E2E continues to validate answer authorization, participant identity stability on same-student rejoin, distinct participant identities for students and cross-school concealment. The tests use disposable PostgreSQL and do not read/write Neon.
+
+### Exact-head validation — all six workflows passed
+| Workflow | Run ID | Result |
+|---|---:|---|
+| Live Quiz authenticated HTTP end-to-end | `50593653479` | PASS |
+| Live Quiz PostgreSQL integration | `50593653498` | PASS |
+| Database schema and migration validation | `50593653449` | PASS |
+| SAGA application regression — full tests, TypeScript, ESLint and Next.js production compile | `50593653475` | PASS |
+| Dependency security | `50593653477` | PASS |
+| Secret scan | `50593653510` | PASS |
+
+- The complete six-workflow result is attached to the exact code/test commit above. No workflow failure was reported.
+- No Neon query, migration, branch, snapshot, seed or shared database change; no Upstash account or credential; no Vercel environment mutation or deployment; no feature activation, release version, merge or external Google/Drive permission change.
+- `SAGA_LIVE_QUIZ_ENABLED=false` and `NEXT_PUBLIC_SAGA_LIVE_QUIZ_UI_ENABLED=false` remain unchanged. PR #336 stays draft and Live Quiz is not ready for actual classes.
+
+---
+
+## 2026-12-20 — Live Quiz browser-resume recovery (DRAFT PR #336)
+
+**Exact validated code/test head:** `148d12ea1d67477258dd865e87a556c02f90146e`  
+**Base:** `main` at `1e50b7aa1861353db73d9e3d546e3ef64a6c603d`  
+**PR:** [#336](https://github.com/engrken/mysaga/pull/336) — open, draft, unmerged, not deployed.
+
+### Finding and implementation
+- Browser timers can be throttled while a tab is suspended, so the existing online event and interval fallback do not by themselves guarantee immediate state reconciliation when the teacher or student returns to the quiz.
+- Added a reusable browser-resume listener for `visibilitychange` and `pageshow`. It runs recovery only when the document is visible and unregisters both listeners when the client effect is cleaned up.
+- Host controls immediately request durable event replay when the tab resumes. The student panel immediately replays events and retries queued IndexedDB answers; a separate resume handler refreshes student presence with the authenticated heartbeat endpoint.
+- Added an in-flight heartbeat guard so visibility and back-forward-cache restoration cannot start overlapping heartbeat requests.
+- No provider message carries extra data; PostgreSQL remains authoritative and the existing JSON replay endpoint remains the recovery source.
+
+### Regression coverage
+- Added a Node `EventTarget` unit test for hidden-tab suppression, visible-tab recovery, back-forward-cache `pageshow` recovery and listener cleanup.
+- Added integration assertions that host replay, student replay/answer-outbox sync and student heartbeat all subscribe to the same resume helper, and that heartbeats are coalesced while one request is outstanding.
+- These tests verify client lifecycle hooks, not actual iOS/Android browser suspension, device accessibility, or live network behavior. Those real-device checks remain release gates.
+
+### Exact-head validation — all six workflows passed
+| Workflow | Run ID | Result |
+|---|---:|---|
+| Live Quiz authenticated HTTP end-to-end | `50592830693` | PASS |
+| Live Quiz PostgreSQL integration | `50592829879` | PASS |
+| Database schema and migration validation | `50592829878` | PASS |
+| SAGA application regression — full tests, TypeScript, ESLint and Next.js production compile | `50592829899` | PASS |
+| Dependency security | `50592829880` | PASS |
+| Secret scan | `50592829894` | PASS |
+
+- The application workflow completed the full regression tests, TypeScript check, ESLint and Next.js production compile successfully. The authenticated HTTP workflow and disposable PostgreSQL tests passed on the same head.
+- No Neon query, migration, branch, snapshot, seed or shared database change; no Upstash account or credential; no Vercel environment mutation or deployment; no feature activation or merge.
+- `SAGA_LIVE_QUIZ_ENABLED=false` and `NEXT_PUBLIC_SAGA_LIVE_QUIZ_UI_ENABLED=false` remain unchanged. PR #336 stays draft and Live Quiz is not ready for actual classes.
+
+---
+## 2026-12-20 — Provider-driven Live Quiz SSE reads (DRAFT PR #336)
+
+**Exact validated code/test head:** `d7ae699d6b5fd0239649d610e6a2e4ef6a4b7b24`  
+**Base:** `main` at `1e50b7aa1861353db73d9e3d546e3ef64a6c603d`  
+**PR:** [#336](https://github.com/engrken/mysaga/pull/336) — open, draft, unmerged, not deployed.
+
+### Finding and implementation
+- Reviewed the SSE bridge against its documented provider-first design and found that it still queried the session row every 1.5 seconds even when the Upstash subscriber was configured and idle.
+- Changed the provider-backed path to wait for an actual sequence wake-up. The bridge reads the current PostgreSQL session snapshot only after a provider hint; it does not issue recurring idle session-row reads.
+- A provider subscriber failure now closes the short-lived stream promptly. The browser's existing authenticated JSON replay loop remains the recovery path, preserving PostgreSQL as the durable event cursor and avoiding a silent server-side fallback to repeated database polling.
+- Kept the bounded PostgreSQL polling mode for unconfigured development/test streams. Provider wake-ups still carry only the session ID and event sequence; no answer or student payload is broadcast.
+
+### Regression coverage
+- Asserted that a provider-backed stream performs a durable session read on an actual hint but does not poll the session row on its idle interval.
+- Asserted that provider subscription failure closes the stream without starting recurring database reads.
+- Retained a no-provider test proving the bounded PostgreSQL polling fallback continues to discover a new session sequence.
+- These tests use the controlled in-process provider/stream harness; they do not replace live Upstash, multi-instance or Production cost validation.
+
+### Exact-head validation — all six workflows passed
+| Workflow | Run ID | Result |
+|---|---:|---|
+| Live Quiz authenticated HTTP end-to-end | `50592262984` | PASS |
+| Live Quiz PostgreSQL integration, migration and concurrency | `50592262997` | PASS |
+| Database schema and migration validation | `50592263006` | PASS |
+| SAGA application regression — full tests, TypeScript, ESLint and Next.js production compile | `50592263011` | PASS |
+| Dependency security | `50592262993` | PASS |
+| Secret scan | `50592262979` | PASS |
+
+- The provider test deliberately holds Pub/Sub idle for 100 ms with a 20 ms fallback poll interval, asserts zero PostgreSQL session reads before the actual hint, and verifies a single durable reread after the hint. It also checks prompt stream closure on provider failure and the no-provider PostgreSQL fallback.
+- The same validated head retains the 90-student HTTP join/answer/heartbeat regression, concurrent stale-reconnect event deduplication, and all existing disposable PostgreSQL concurrency/outbox/SSE tests.
+- This is application and controlled-provider regression evidence, not a live Upstash or Production load/cost certification.
+- No Neon query, migration, branch, snapshot, seed or shared database change; no Upstash account or credential; no Vercel environment mutation or deployment; no feature activation or merge.
+- `SAGA_LIVE_QUIZ_ENABLED=false` and `NEXT_PUBLIC_SAGA_LIVE_QUIZ_UI_ENABLED=false` remain unchanged. PR #336 stays draft and Live Quiz is not ready for actual classes.
+
+---
+## 2026-12-20 — Live Quiz heartbeat contention optimization (DRAFT PR #336)
+
+**Exact validated implementation head:** `13012d0425f17ed8be552da76c7dab8cf720a3d1`  
+**Base:** `main` at `1e50b7aa1861353db73d9e3d546e3ef64a6c603d`  
+**PR:** [#336](https://github.com/engrken/mysaga/pull/336) — open, draft, unmerged, not deployed.
+
+### Finding and implementation
+- Code review found the existing heartbeat route took `SELECT ... FOR UPDATE` on the shared `LmsLiveQuizSession` row for every student presence update, even when the participant was already `CONNECTED` and recently seen. That made routine 30-second heartbeats serialize behind one class-wide row lock.
+- Added a common-case path that first checks the signed-in student's active same-school session, current class enrollment and participant status. For a fresh `CONNECTED` participant, one conditional SQL update refreshes only that `LmsLiveQuizParticipant` row and rechecks the session remains active. It does not acquire the shared session-row lock.
+- The conditional participant update also rechecks participant ID, session ID, student ID, connected status, presence freshness, school ID and active session status. If a concurrent leave, stale transition or session end wins, the request falls through to the original locked transaction and revalidates before returning.
+- Stale/disconnected participants retain the serialized path. It refreshes presence and appends a single, monotonically sequenced `PARTICIPANT_RECONNECTED` event plus the optional transactional outbox wake-up.
+- Existing authorization remains: non-enrolled students and cross-school identities cannot refresh presence; demo accounts remain blocked. The response shape used by the browser remains compatible.
+
+### Authenticated HTTP regression added
+- Added explicit same-school non-enrolled and cross-school heartbeat denial checks.
+- Set an existing participant's presence timestamp stale, then sent two heartbeats concurrently. Both requests must restore/retain `CONNECTED`, while the session event sequence increments exactly once with one `PARTICIPANT_RECONNECTED` event; the session-row lock serializes the reconnect transition and prevents duplicate reconnect events.
+- Extended the 90-student scenario with 90 simultaneous heartbeats. The test opens a separate PostgreSQL transaction and holds an exclusive lock on the parent session row while all 90 already-connected students send heartbeat requests. All 90 must return `CONNECTED` and complete within 10 seconds before the lock is released; the test then confirms all 90 participant rows have fresh presence timestamps.
+- This is a lock-contention regression against disposable PostgreSQL and an isolated Next.js test server. It does not claim a Production throughput/latency measurement or prove Neon CU-hour savings.
+
+### Exact-head validation — all six triggered workflows passed
+| Workflow | Run ID | Result |
+|---|---:|---|
+| Live Quiz authenticated HTTP end-to-end (90 simultaneous joins, answers and lock-held heartbeats; concurrent stale-reconnect deduplication and tenancy checks) | `50591164581` | PASS |
+| Live Quiz PostgreSQL integration / contracts / outbox | `50591164620` | PASS |
+| SAGA application regression (tests, TypeScript, lint and Next.js production compile) | `50591164625` | PASS |
+| Database schema and migration validation | `50591164668` | PASS |
+| Dependency security | `50591164623` | PASS |
+| Secret scan | `50591164705` | PASS |
+
+### Release boundary and remaining gates
+- No merge, Vercel Preview/Production deployment, Neon branch/query/migration/snapshot/seed, Vercel environment mutation, provider credential setup, Google OAuth grant or feature activation occurred.
+- `SAGA_LIVE_QUIZ_ENABLED=false` and `NEXT_PUBLIC_SAGA_LIVE_QUIZ_UI_ENABLED=false` remain required. The 15-minute schedule is present only in the draft branch.
+- Remaining gates: real Upstash publish/subscribe and outage/recovery across independent Vercel instances; provider-backed 50–90 participant capacity/cost evidence; signed-account browser/device/accessibility QA; Vercel↔Neon region/latency measurement; migration checksum/recovery-point review; and school retention/privacy/operator approval.
+- PR #336 remains draft and Live Quiz is not ready for actual classes.
+
+---
+
+## 2026-12-20 — CI responsibility cleanup, 90-student regression and Pub/Sub protocol harness (DRAFT PR #336)
+
+**Exact validated code/test head:** `9445fdf20d58ff5577bbe801ac0530a76166d159`  
+**Base:** `main` at `1e50b7aa1861353db73d9e3d546e3ef64a6c603d`  
+**PR:** [#336](https://github.com/engrken/mysaga/pull/336) — open, draft, unmerged, not deployed.
+
+### CI trigger and responsibility corrections
+- Scoped Google Chat/Drive integration validation to its integration source, routes, tests and dedicated migration paths. Its unrelated school-announcement/tenant-billing migration checks were moved to a generic disposable-PostgreSQL database workflow.
+- Removed broad Prisma schema, all-migration and package-file triggers from the class-messenger workflow. Removed the self-workflow-only trigger so workflow-definition edits do not run the messenger test suite by themselves.
+- Added `.github/workflows/database-schema-validation.yml` for shared Prisma schema validation and guarded school-announcement/tenant-billing migration tests.
+- Reassigned ISO workbook Python validation to the general SAGA application regression workflow.
+- Added `tests/ci-workflow-trigger-policy.test.mjs` to assert the boundaries. On the final Live Quiz head, Google Chat/Drive and class-messenger checks were correctly skipped; Live Quiz, application, database and security checks remained active.
+
+### 90-student authenticated HTTP regression
+- Expanded the disposable PostgreSQL signed-session HTTP E2E fixture from 50 to 90 synthetic students.
+- Added 90 simultaneous authenticated PIN joins and checks for 90 distinct participant records and all 90 host leaderboard rows.
+- Added a simultaneous 90-student answer burst on the same active question, each with a unique idempotency key. The test asserts every response is accepted and that 90 durable answer rows exist.
+- Each request burst has a 60-second CI regression guard. The complete authenticated HTTP E2E passed in approximately 15 seconds on this run.
+- This is synthetic application/API concurrency coverage only. It does not measure Production Vercel capacity, Neon CU-hours or real Upstash provider fan-out/cost. Those provider-backed gates remain open.
+
+### In-process Upstash REST/SSE protocol harness
+- Added a fake REST/SSE broker to `tests/live-quiz-provider.test.mjs`, exercised through separate publisher, host and student transport instances.
+- Verified two subscribers on one school/session channel both receive sequence wake-up hints; other-school and other-session subscribers receive none.
+- Simulated duplicate and out-of-order sequence hints and confirmed they remain wake-up signals; PostgreSQL replay is still the authoritative cursor and event history.
+- Simulated a provider publish outage (publisher returns `false`) followed by recovery and successful delivery; verified aborted subscribers are removed from the broker.
+- Verified each provider request carries the server-only bearer credential. The suite passed all 8 provider tests with zero failures.
+- This is an in-process protocol simulation. It does not prove live Upstash service behavior, Vercel instance distribution, network outage recovery against the real service, or provider quotas/latency.
+
+### Exact-head validation — all six triggered workflows passed
+| Workflow | Run ID | Result |
+|---|---:|---|
+| Live Quiz authenticated HTTP end-to-end (including 90-student join/answer bursts) | `50589285742` | PASS |
+| Live Quiz PostgreSQL integration, contracts and provider protocol simulation | `50589285766` | PASS |
+| SAGA application regression (tests, TypeScript, lint and Next.js production compile) | `50589285749` | PASS |
+| Database schema and migration validation | `50589285751` | PASS |
+| Dependency security | `50589285773` | PASS |
+| Secret scan | `50589285746` | PASS |
+
+Google Chat/Drive integration validation and SAGA class-messenger validation were not scheduled for this Live Quiz PR because their path filters did not match. The generic application regression and database workflows retain the shared checks.
+
+### Release boundary and remaining gates
+- No merge, Vercel Preview/Production deployment, Neon branch/query/migration/snapshot/seed, Vercel environment mutation, provider credential setup, Google OAuth grant or feature activation occurred.
+- `SAGA_LIVE_QUIZ_ENABLED=false` and `NEXT_PUBLIC_SAGA_LIVE_QUIZ_UI_ENABLED=false` remain required. The 15-minute schedule is present only in the draft branch.
+- The in-process provider protocol harness is now covered by CI. Continue with separate real Upstash account-backed verification across independent Vercel instances; signed-account browser/device/accessibility QA; actual provider-backed 50–90 participant load/cost evidence; Vercel↔Neon region/latency measurement; migration checksum/recovery-point review; and school retention/privacy/operator approval.
+- PR #336 remains draft and is not ready for real classes.
+
+---
+
+## 2026-12-20 — Live Quiz classroom-readiness and privacy checkpoint (DRAFT PR #336)
+
+**Validated implementation head:** `d7590f38bf16d892e017eaa4fc1c45f923f3ecff`  
+**Base:** current `main` `1e50b7aa1861353db73d9e3d546e3ef64a6c603d`  
+**PR:** [#336](https://github.com/engrken/mysaga/pull/336) — open, draft, unmerged, not deployed.
+
+### Latest implementation and operational hardening
+- Changed the host (30-second) and student (15-second) JSON replay timers to true SSE fallbacks: start them only when EventSource is unavailable or reports an error, and clear them when the stream reconnects. This avoids redundant client replay polling during healthy SSE delivery.
+- Added keyboard image-marker placement at the image center and clamped arrow-key movement; expanded tests for the marker controls.
+- Added the school-scoped Live Quiz operations page for Tenant Managers and same-school school administrators, including queue health states, due-work detection (scheduled backoff is not falsely shown as overdue), recent dead-letter visibility, and a guarded, rate-limited, row-locked and audited requeue action.
+- Added a named 15-minute Vercel Schedule for bounded outbox retry/retention maintenance. It is present only in the draft's `vercel.json`; it does not run in Production until an approved deployment registers it. Cleanup is limited to published outbox rows older than seven days, at most 500 per run.
+- Updated the general Privacy Notice to v2.21 (effective 20 December 2026) and the first-visit summary. The notice now describes Live Quiz answer/presence/game-score data, named host vs. anonymized peer leaderboard visibility, the separation from academic grades, optional Upstash wake-up metadata, and the absence of age-based deletion for session/participant/answer/event history.
+- Updated the classroom runbook and technical README to describe conditional replay, school-operations controls, the schedule's deployment boundary, and the school retention/disposal decision required before a pilot.
+
+### Exact-head CI evidence
+
+All seven required workflows passed on the validated implementation head above:
+
+| Workflow | Run ID | Result |
+|---|---:|---|
+| Learning Workspace regression (Prisma validation, tests, type-check, lint and Next build) | `50585048666` | PASS |
+| Live Quiz PostgreSQL integration/concurrency | `50585048673` | PASS |
+| Live Quiz authenticated HTTP end-to-end | `50585048734` | PASS |
+| SAGA class messenger validation | `50585048683` | PASS |
+| Google Chat integration validation | `50585048650` | PASS |
+| Dependency security | `50585048647` | PASS |
+| Secret scan | `50585048654` | PASS |
+
+These are automated CI results against disposable test infrastructure. They do not establish live Upstash delivery, real Production capacity, or signed-in browser acceptance.
+
+### Production safeguards and remaining gates
+- Production remains on the existing deployed release. No merge, Vercel deployment, Production environment-variable change, Upstash account/credential setup, Neon branch creation, Production database migration or schedule execution was performed.
+- `SAGA_LIVE_QUIZ_ENABLED=false` and `NEXT_PUBLIC_SAGA_LIVE_QUIZ_UI_ENABLED=false` remain required until all release gates pass.
+- Before a real class: review the additive migration/checksum and verify a recoverable Neon restore point; provision a server-only Upstash credential and pass real multi-instance publish/subscribe plus outage/recovery tests; measure the current Vercel `iad1` ↔ Neon Singapore latency path; complete signed-in teacher/student desktop, tablet, mobile, keyboard and screen-reader tests; perform a real-provider 50–90 participant load/cost test; have the school document its retention/disposal period and privacy review; assign the classroom-window operator; then obtain owner approval for the controlled pilot.
+- The feature is **not yet ready for actual classes**. Keep the draft open and all Production gates disabled.
+
+---
+
+## 2026-12-20 — Live Quiz foundation restacked onto current main (DEVELOPMENT ONLY)
+
+**Source repository:** `engrken/mysaga`  
+**Current main base:** `1e50b7aa1861353db73d9e3d546e3ef64a6c603d`  
+**New development branch:** `feature/live-quiz-current-main-20261220`  
+**Legacy draft:** [PR #224](https://github.com/engrken/mysaga/pull/224), retained as historical source; do not merge.
+
+### Audit findings
+- PR #224's head was `7307ea3c6fefeab22a1c42ba49a7c66d12e36879`. Its last commit was 6 December 2026.
+- Compare against current main showed the branch is 170 commits ahead and 215 commits behind, with a December 6 common ancestor; the PR reports non-mergeable. It is not safe to merge wholesale.
+- Current main contains the informational Live Quiz teaser and independent false-by-default feature-flag helpers, but no Live Quiz session API, interactive client, or session database models.
+- The original engine adds session creation/restoration, teacher controls, PIN join, choice-answer receipts, idempotency, game-only scoring, event replay/SSE, IndexedDB answer retry, authorization policy, transactional outbox and optional Upstash wake-up transport.
+- Existing 50-reader PostgreSQL coverage tests the fallback stream factory and persistence isolation only. It does not verify real Upstash multi-instance delivery, authenticated HTTP end-to-end behavior, or production connection capacity.
+
+### Restack changes
+- Recreate the Live Quiz-specific APIs, client, libraries, tests and isolated PostgreSQL workflow on a branch from current `main`.
+- Add only Live Quiz relations, enums and models to the current Prisma schema; do not restore retired Google Chat student-connection schema or superseded communications code.
+- Rename the unexecuted foundation migration to `20261220120000_live_quiz_foundation` so it follows the current production migration history; update the integration workflow and migration test reference.
+- Add independent UI and server runtime defaults to `.env.example`; both remain false.
+- Integrate the teacher host launcher and student PIN player into the current Class Activities and Student LMS components.
+- Add dedicated Live Quiz unit/contract scripts to the normal test/build chain; the migration/persistence suite remains isolated to disposable PostgreSQL CI.
+- Update the Cycle 6 roadmap and Live Quiz development handoff to reflect the current state and remaining release gates.
+
+### Verification and safeguards
+- No Neon branch, query, snapshot, migration, seed, shared-database schema change, or production data operation.
+- No Upstash account or credential, Google OAuth grant, Vercel environment variable, Production schedule execution, feature activation, release version, merge, or deployment changed. The outbox Schedule is source-configured on the draft branch only; it has not been deployed or activated.
+- The proposed migration is not applied anywhere outside disposable PostgreSQL CI.
+- Initial restack CI was pending at this handoff. It was subsequently completed on exact head 6e42691bac6a76b9caaf16dea2ea6f81eae350c2; see the follow-up checkpoint below. All seven required workflows passed.
+
+### Next required milestone
+The authenticated HTTP E2E and expanded objective-question coverage are now implemented and green. Continue with real Upstash multi-instance/outage verification, Vercel region/latency review, signed-account browser/device QA, operator monitoring/recovery, retention/session hygiene, class-size load/cost evidence and the controlled rollout plan. Do not enable the Production runtime until those gates pass.
+
+
+## 2026-12-20 — Live Quiz operational hardening and exact-head validation (DRAFT PR #336)
+
+**Active PR:** https://github.com/engrken/mysaga/pull/336
+**Branch:** feature/live-quiz-current-main-20261220
+**Base:** 1e50b7aa1861353db73d9e3d546e3ef64a6c603d
+**Exact validated head:** 6e42691bac6a76b9caaf16dea2ea6f81eae350c2
+**Status:** Open, draft, unmerged, not deployed.
+
+### Implemented and verified
+- Completed the teacher-owned session lifecycle, one-time six-digit PIN, owner-only PIN rotation, tenant/enrollment-scoped student join and submission, secure event projection/replay, nine objective auto-graded item formats, server-timed/idempotent answer receipts, game-only scoring, host leaderboard pagination and anonymized student leaderboard.
+- Added route-level authenticated Next.js HTTP E2E using signed test sessions and a disposable PostgreSQL database. Coverage includes cross-school/non-enrolled denials, lifecycle controls, PIN rotation/invalidation, objective question serialization/scoring, answer retry/idempotency, leaderboard privacy/pagination, enrollment revocation and the assertion that the LMS gradebook/attempt tables remain untouched.
+- Expanded PostgreSQL integration coverage for concurrent join/answer operations, idempotency, 50 concurrent SSE readers, reconnect cursors, exclusive outbox claims, retry and dead-letter behavior.
+- Added a named Vercel Schedule in vercel.json for GET /api/cron/live-quiz-outbox every 15 minutes. It is bounded outbox retry/retention maintenance only; normal classroom events still attempt immediate provider wake-up and recover from durable PostgreSQL event replay. Added regression coverage for the exact path, GET method, cadence and no duplicate legacy cron entry.
+- Documented the Schedule operation, CRON_SECRET requirement, retry/dead-letter monitoring values and the rule that a real authenticated provider round-trip plus outage/recovery test must pass before runtime enablement.
+
+### Exact-head CI (all passed on 20 December 2026)
+- Live Quiz authenticated HTTP end-to-end: 50581787980 — success.
+- Live Quiz PostgreSQL integration: 50581787962 — success.
+- Learning Workspace regression (including TypeScript, lint and Next production build): 50581787930 — success.
+- SAGA class messenger validation: 50581787933 — success.
+- Google Chat integration validation: 50581787947 — success.
+- Dependency Security: 50581787923 — success.
+- Secret Scan: 50581787987 — success.
+
+### Production and platform audit (read-only)
+- Linked Vercel project: faculty-grade-portal, Hobby plan. Latest Production deployment remains on main commit 1e50b7aa1861353db73d9e3d546e3ef64a6c603d, READY; no deployment was created by this work.
+- Production SAGA_LIVE_QUIZ_ENABLED=false; the informational teaser NEXT_PUBLIC_SAGA_LIVE_QUIZ_TEASER=true. The runtime remains disabled. A Production CRON_SECRET entry exists; its secret value was not decrypted or changed. Provider and join-code credentials have not been live-verified.
+- The currently deployed Vercel Functions run in iad1 (Washington, D.C.). Neon Production main is in aws-ap-southeast-1 (Singapore). Measure real request latency and decide whether to move the project’s single Hobby Function region to sin1 before the Live Quiz pilot; do not change it without checking the impact on the rest of SAGA.
+- The 15-minute Vercel Schedule is only in the development branch; it will be provisioned only by a future approved Production deployment. No scheduled execution has been verified.
+- No Neon branch/migration/snapshot/seed/schema operation, Upstash credential setup, Vercel environment mutation, feature activation, release/version change, merge or Production deployment occurred. No Google OAuth grant or Google Drive ACL changed.
+
+### Remaining gates before actual classroom use
+1. Real Upstash Redis REST publish/subscribe across independent Vercel instances, including network interruption, replay, reconnect, outage recovery and usage verification.
+2. Resolve or explicitly accept the Vercel iad1 ↔ Neon Singapore latency path based on measurements; if changing region, keep one Hobby region and assess the full Portal impact.
+3. Signed-in non-demo teacher/student rendered browser tests on desktop, tablet and mobile; verify keyboard/focus/accessibility, screen-reader labels, orientation, background/resume and low-connectivity behavior.
+4. Controlled 50–90 participant load test through the actual provider path; measure join bursts, answer bursts, heartbeats, leaderboard refresh and reconnect impact on Neon CU-hours and Vercel Hobby invocation/CPU/provisioned-memory allowances.
+5. Owner/admin monitoring and actionable alert/replay procedure for unpublished or dead-lettered outbox rows; current scheduled endpoint reports counts but no admin console or requeue control exists.
+6. Define stale-session and answer/event retention policy; add safe cleanup without deleting academic records or audit evidence.
+7. Confirm Production join-code HMAC secret (minimum 32 bytes), CRON_SECRET and Upstash URL/token; take and verify a Neon recovery point, review the migration checksum, then request a separate controlled migration/release authorization. Keep UI/runtime off until the complete pilot/rollback/support runbook is signed off.
+
+**Readiness conclusion:** Core implementation and automated CI are green, but Live Quiz is NOT ready for actual classes. PR #336 remains draft and the Production runtime is still disabled.
+
+
+---
+
 ## 2026-12-18 — Separate School/Class Announcements, Native Portal Chat and Google Chat Space management (IMPLEMENTATION IN REVIEW; draft PR #334)
 
 **Base:** `main` at `91199f88059d219d6d6f74f1b54f03ab87df73f2`.  
