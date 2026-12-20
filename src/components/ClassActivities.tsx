@@ -468,7 +468,7 @@ export function TeacherActivities({
               const answerByQuestion = new Map(attempt.responses.map(response =>
                 [response.questionId, response.studentAnswerJson]
               ));
-              const questions = activity.quiz.questions.filter(question => {
+              const questions = attemptQuizQuestions(attempt, activity.quiz.questions).filter(question => {
                 if (question.questionType !== "SHORT_ANSWER" && question.questionType !== "ESSAY") return false;
                 const answer = answerByQuestion.get(question.id);
                 if (typeof answer === "string") return answer.trim().length > 0;
