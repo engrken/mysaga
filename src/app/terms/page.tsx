@@ -130,9 +130,11 @@ export default async function TermsOfServicePage({ searchParams }: { searchParam
           timing rules; the browser&apos;s queued timestamp does not make a late
           answer on time. A student&apos;s unconfirmed retry copy may remain in the
           same browser profile until it is confirmed or explicitly discarded.
-          The host may see named participants and the game leaderboard; student
-          views anonymize peer entries. Game points and rankings do not replace
-          regular LMS quiz attempts or automatically change academic grades.
+          This browser copy is not encrypted by the SAGA application; students
+          should use a trusted device/profile and sign out when using a shared
+          device. The host may see named participants and the game leaderboard;
+          student views anonymize peer entries. Game points and rankings do not
+          replace regular LMS quiz attempts or automatically change academic grades.
         </p>
         <p>
           Do not upload, submit, or share content unless you have the right to provide
