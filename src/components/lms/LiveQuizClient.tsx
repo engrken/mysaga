@@ -1163,10 +1163,10 @@ function LiveQuizStudentPanelEnabled({ disabled = false }: { disabled?: boolean 
           {selfRank === null ? "Your rank will appear after you join." : `Your rank: #${selfRank} · ${selfGamePoints} game point(s)`}
         </div>
       </div>}
-      {session.status === "IN_PROGRESS" && session.currentQuestion && <div className="border rounded p-3 d-grid gap-3">
+      {(session.status === "IN_PROGRESS" || session.status === "PAUSED") && session.currentQuestion && <div className="border rounded p-3 d-grid gap-3">
         <div className="d-flex flex-wrap align-items-center justify-content-between gap-2">
           <span className="small text-secondary">Question {session.currentQuestionIndex + 1} of {session.questionCount}</span>
-          <span className={`fw-semibold ${secondsLeft !== null && secondsLeft <= 5 ? "text-danger" : ""}`}>{secondsLeft === null ? "Timer syncing…" : `${secondsLeft}s left`}</span>
+          <span className={`fw-semibold ${secondsLeft !== null && secondsLeft <= 5 ? "text-danger" : ""}`}>{session.status === "PAUSED" ? "Paused" : secondsLeft === null ? "Timer syncing…" : `${secondsLeft}s left`}</span>
         </div>
         <div>
           <div className="small text-secondary mb-1">{session.currentQuestion.questionType.replace(/_/g, " ")} · {session.currentQuestion.points} game points</div>
