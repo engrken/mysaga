@@ -64,7 +64,7 @@ async function requestPage(path, user) {
   return { status: response.status, text: await response.text(), headers: response.headers };
 }
 
-async function runStudentBrowserSmoke({ student, subjectId, joinCode }) {
+async function runStudentBrowserSmoke({ student, teacher, subjectId, sessionId, joinCode }) {
   assert.equal(process.env.LIVE_QUIZ_BROWSER_E2E, "true",
     "Browser smoke tests must run only in the dedicated Chromium CI job.");
   const { chromium } = await import("playwright");
@@ -192,6 +192,34 @@ async function runStudentBrowserSmoke({ student, subjectId, joinCode }) {
         await page.getByRole("button", { name: "Confirm discard local copies" }).click();
         await queueAlert.waitFor({ state: "detached", timeout: 15_000 });
         await page.getByText(/SAGA's receipt status remains unknown/).waitFor({ state: "visible" });
+
+        // Advance from the first question to the fixture's IMAGE_MARKING item.
+        // The browser remains joined while the teacher uses the normal host API.
+        for (let index = 0; index < 4; index += 1) {
+          const advanced = await request(
+            "/api/lms/live-quiz/sessions/" + sessionId + "/control",
+            teacher,
+            { action: "advance" },
+            "POST"
+          );
+          assert.equal(advanced.status, 200, JSON.stringify(advanced.body));
+        }
+
+        const imageTarget = page.getByRole("button", { name: "Image marking target area" });
+        await imageTarget.waitFor({ state: "visible", timeout: 20_000 });
+        await imageTarget.focus();
+        await page.keyboard.press("Enter");
+        await page.getByText("1 marker(s) placed.", { exact: true })
+          .waitFor({ state: "visible", timeout: 5_000 });
+        await page.keyboard.press("Space");
+        await page.getByText("2 marker(s) placed.", { exact: true })
+          .waitFor({ state: "visible", timeout: 5_000 });
+        await page.keyboard.press("ArrowRight");
+        await page.getByText(/Last marker: 52\.0%, 50\.0%\./)
+          .waitFor({ state: "visible", timeout: 5_000 });
+        await page.getByRole("button", { name: "Submit answer" }).click();
+        await page.getByText("Answer received by SAGA", { exact: true })
+          .waitFor({ state: "visible", timeout: 15_000 });
       }
 
       await context.close();
@@ -1332,7 +1360,9 @@ test("Live Quiz authenticated HTTP lifecycle enforces tenancy, idempotency, priv
 
       await runStudentBrowserSmoke({
         student: studentTwo,
+        teacher,
         subjectId: fixture.subjectId,
+        sessionId: browserSessionId,
         joinCode: browserSession.body.joinCode
       });
 
