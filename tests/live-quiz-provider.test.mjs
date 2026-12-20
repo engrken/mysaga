@@ -7,6 +7,7 @@ import { createUpstashLiveQuizTransport } from "../src/lib/live-quiz/upstash-red
 import { isLiveQuizRuntimeEnabled } from "../src/lib/live-quiz/feature-flags.ts";
 import { createLiveQuizEventStreamResponse } from "../src/lib/live-quiz/event-stream.ts";
 import { subscribeLiveQuizResume } from "../src/lib/live-quiz/client-recovery.ts";
+import { addKeyboardLiveQuizImageMarker, LIVE_QUIZ_MAX_IMAGE_MARKERS, moveLastLiveQuizImageMarker } from "../src/lib/live-quiz/image-marking.ts";
 import {
   pendingLiveQuizAnswerFailureMessage,
   shouldRetainPendingLiveQuizAnswer
@@ -17,6 +18,32 @@ const env = { url: "https://test-live-quiz.upstash.io", token: "test-server-toke
 const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const source = relative => readFileSync(resolve(root, relative), "utf8");
 
+
+test("image marking uses one native keyboard activation and caps client markers at the server limit", () => {
+  const first = addKeyboardLiveQuizImageMarker([]);
+  assert.deepEqual(first, [{ x: 50, y: 50 }]);
+
+  const atLimit = Array.from({ length: LIVE_QUIZ_MAX_IMAGE_MARKERS }, (_, index) => ({
+    x: index % 101,
+    y: index % 101
+  }));
+  assert.equal(addKeyboardLiveQuizImageMarker(atLimit), atLimit,
+    "The helper must not append a 101st marker.");
+
+  const moved = moveLastLiveQuizImageMarker([{ x: 50, y: 50 }], "ArrowRight");
+  assert.deepEqual(moved, [{ x: 52, y: 50 }]);
+
+  const client = source("src/components/lms/LiveQuizClient.tsx");
+  const imageStart = client.indexOf('question.questionType === "IMAGE_MARKING"');
+  const imageEnd = client.indexOf('question.questionType === "RANGE_SLIDER"', imageStart);
+  assert.ok(imageStart >= 0 && imageEnd > imageStart);
+  const imageControl = client.slice(imageStart, imageEnd);
+  assert.match(imageControl, /disabled=\{!canAnswer \|\| disabled \|\| \(Array\.isArray\(selectedAnswer\) && selectedAnswer\.length >= LIVE_QUIZ_MAX_IMAGE_MARKERS\)\}/);
+  assert.match(imageControl, /event\.detail === 0[\s\S]*?addKeyboardLiveQuizImageMarker\(points\)/);
+  assert.match(imageControl, /moveLastLiveQuizImageMarker\(points, event\.key\)/);
+  assert.doesNotMatch(imageControl, /event\.key === "Enter"|event\.key === " "/,
+    "Enter/Space must use the native button click once, not a parallel keydown insertion.");
+});
 
 test("queued student answers survive auth expiry and temporary HTTP failures", () => {
   for (const status of [undefined, 401, 403, 404, 408, 423, 429, 500, 503]) {
