@@ -20,26 +20,6 @@ on:
       - "tests/live-quiz-outbox.test.mjs"
       - "package.json"
       - "package-lock.json"
-  push:
-    branches:
-      - feature/live-quiz-engine-20261220
-    paths:
-      - ".github/workflows/live-quiz-postgres-integration.yml"
-      - "prisma/schema.prisma"
-      - "prisma/migrations/20261220000100_live_quiz_foundation/migration.sql"
-      - "src/app/api/lms/live-quiz/**"
-      - "tests/live-quiz-access.test.mjs"
-      - "src/app/api/lms/quizzes/**"
-      - "src/app/api/cron/live-quiz-outbox/route.ts"
-      - "src/lib/live-quiz/**"
-      - "tests/live-quiz-foundation.test.mjs"
-      - "tests/live-quiz-session-api.test.cjs"
-      - "tests/live-quiz-postgres.integration.test.mjs"
-      - "tests/live-quiz-provider.test.mjs"
-      - "tests/live-quiz-outbox.test.mjs"
-      - "package.json"
-      - "package-lock.json"
-
 permissions:
   contents: read
 
