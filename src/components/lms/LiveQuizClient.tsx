@@ -162,6 +162,10 @@ function isRetryableStatus(status?: number) {
   return status === undefined || status === 423 || status === 429 || status >= 500;
 }
 
+function isHttpUrl(value: string): boolean {
+  return value.startsWith("https://") || value.startsWith("http://");
+}
+
 function questionFromPayload(value: unknown): LiveQuestion | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const row = value as Record<string, unknown>;
@@ -194,14 +198,14 @@ function questionFromPayload(value: unknown): LiveQuestion | null {
   const min = typeof config.min === "number" && Number.isFinite(config.min) ? config.min : undefined;
   const max = typeof config.max === "number" && Number.isFinite(config.max) ? config.max : undefined;
   const step = typeof config.step === "number" && Number.isFinite(config.step) && config.step > 0 ? config.step : undefined;
-  const imageUrl = typeof config.imageUrl === "string" && /^https?:\\/\\//i.test(config.imageUrl)
+  const imageUrl = typeof config.imageUrl === "string" && isHttpUrl(config.imageUrl)
     ? config.imageUrl
     : undefined;
   const rawMedia = config.media && typeof config.media === "object" && !Array.isArray(config.media)
     ? config.media as Record<string, unknown>
     : null;
   const media = rawMedia && ["IMAGE", "AUDIO", "VIDEO"].includes(String(rawMedia.kind)) &&
-    typeof rawMedia.url === "string" && /^https?:\\/\\//i.test(rawMedia.url)
+    typeof rawMedia.url === "string" && isHttpUrl(rawMedia.url)
     ? {
         kind: rawMedia.kind as "IMAGE" | "AUDIO" | "VIDEO",
         url: rawMedia.url,
