@@ -122,7 +122,7 @@ test("student insight UI is integrated without adding a second data request", ()
   const api = read("../src/app/api/student/lms/activities/route.ts");
   const component = read("../src/components/lms/LmsStudentQuizInsights.tsx");
 
-  assert.match(workspace, /<LmsStudentQuizInsights modules=\{visibleModules\}\s*\/>/);
+  assert.match(workspace, /<LmsStudentQuizInsights modules=\{visibleModules\} topicInsights=\{learningTopicInsights\} \/>/);
   assert.match(api, /where: \{ studentId: student\.id \}/);
   assert.match(api, /take: 20/);
   assert.match(api, /scorePercent: \(module\.subject\.isPublished \|\| activity\.practice\) \? attempt\.scorePercent : null/);
