@@ -84,3 +84,23 @@ export function createLiveQuizOutboxDispatcher(input: {
     }
   };
 }
+
+/**
+ * Coalesces overlapping in-process drain requests. PostgreSQL lease claims
+ * remain responsible for coordination across separate serverless instances.
+ */
+export function createCoalescedLiveQuizOutboxDrain<T>(
+  run: (limit: number) => Promise<T>
+) {
+  let inFlight: Promise<T> | null = null;
+  return (limit = 10): Promise<T> => {
+    if (inFlight) return inFlight;
+    const current = run(limit);
+    const shared = current.finally(() => {
+      if (inFlight === shared) inFlight = null;
+    });
+    inFlight = shared;
+    return shared;
+  };
+}
+
