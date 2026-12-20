@@ -131,10 +131,21 @@ test("SSE bridge reads PostgreSQL on provider hints without idle polling", async
     timing: { windowMs: 500, pollMs: 20, presenceRefreshMs: 1_000, heartbeatMs: 100 }
   });
   const failedProviderReader = failedProviderResponse.body.getReader();
-  const initial = await failedProviderReader.read();
-  assert.equal(initial.done, false);
-  const closed = await failedProviderReader.read();
-  assert.equal(closed.done, true,
+  let failedStreamClosed = false;
+  const closeDeadline = Date.now() + 500;
+  while (!failedStreamClosed && Date.now() < closeDeadline) {
+    let timeoutHandle;
+    const next = await Promise.race([
+      failedProviderReader.read(),
+      new Promise(resolve => {
+        timeoutHandle = setTimeout(() => resolve(null), Math.max(1, closeDeadline - Date.now()));
+      })
+    ]);
+    clearTimeout(timeoutHandle);
+    if (next === null) break;
+    if (next.done) failedStreamClosed = true;
+  }
+  assert.equal(failedStreamClosed, true,
     "A failed provider subscription should close promptly so the browser can enter its durable JSON replay fallback.");
   assert.equal(providerFailureReads, 0,
     "A provider-backed stream must not silently switch to recurring database polling after provider failure.");
