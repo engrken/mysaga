@@ -274,6 +274,10 @@ test("Live Quiz operations health escalates dead letters, expired claims and sta
     runtimeEnabled: true, providerConfigured: true, deadLetterCount: 0,
     expiredClaimCount: 0, oldestPendingAt: null, now
   }).state, "CONFIGURED_UNVERIFIED");
+  assert.match(getLiveQuizOperationsHealth({
+    runtimeEnabled: true, providerConfigured: true, deadLetterCount: 0,
+    expiredClaimCount: 0, oldestPendingAt: null, now
+  }).message, /have not been verified/);
   assert.equal(getLiveQuizOperationsHealth({
     runtimeEnabled: true, providerConfigured: true, deadLetterCount: 0,
     expiredClaimCount: 1, oldestPendingAt: null, now
