@@ -174,6 +174,7 @@ export default function SchoolAdminManagement({ managerName, managerEmail, manag
         <div className="d-flex flex-wrap gap-2">
           <Link className="btn btn-outline-primary btn-sm" href={`/manage/${encodeURIComponent(schoolId)}/teachers`}>Manage teachers</Link>
           <Link className="btn btn-outline-primary btn-sm" href={`/manage/${encodeURIComponent(schoolId)}/students`}>Manage students</Link>
+          <Link className="btn btn-primary btn-sm" href="/manage/live-quiz-operations">Live Quiz operations</Link>
         </div>
       </section>
       <div className="school-admin-grid">
