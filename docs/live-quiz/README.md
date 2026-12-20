@@ -34,7 +34,7 @@ Live Quiz session records and points are separate from academic attempts, assess
 
 - Reuses the existing LMS quiz question bank and snapshots question/settings data at session creation.
 - Lets a teacher restore active session controls after a page refresh; the one-time PIN is retained only in that browser tab's session storage and is never recoverable from the server.
-- Adds separate session, participant, answer receipt, and ordered event tables in a proposed migration.
+- Adds separate session, participant, answer receipt, and ordered event tables in the applied Production migration.
 - Generates six-digit join PINs using cryptographic randomness. Only a keyed HMAC digest is stored; the plaintext PIN is returned once to the authenticated host.
 - Verifies school tenancy, teacher ownership, and student enrollment.
 - Refreshes student presence with authenticated heartbeats; the host receives total joined and recently connected counts, with a 45-second freshness window.
@@ -60,7 +60,7 @@ Live Quiz session records and points are separate from academic attempts, assess
 | `POST /api/lms/live-quiz/sessions/:sessionId/leave` | Student marks the participant as left and updates lobby counts |
 | `GET /api/lms/live-quiz/sessions/:sessionId/leaderboard` | Host sees named game leaderboard; students see anonymized peers and their own rank |
 
-Every route above requires `SAGA_LIVE_QUIZ_ENABLED=true`. The flag defaults to false in the example environment and remains false in Production. The student/teacher client UI has a separate public gate, `NEXT_PUBLIC_SAGA_LIVE_QUIZ_UI_ENABLED`, which also defaults to false.
+Every route above requires `SAGA_LIVE_QUIZ_ENABLED=true`. The flag defaults to false in local/example environments and will be enabled for the next reviewed Production deployment. The student/teacher client UI has a separate public gate, `NEXT_PUBLIC_SAGA_LIVE_QUIZ_UI_ENABLED`, which also defaults to false.
 
 ## Session lifecycle and scoring rules
 
@@ -195,7 +195,7 @@ The active development branch is `feature/live-quiz-engine-20261220` in [draft P
 
 - Reuses the existing LMS quiz question bank and snapshots question/settings data at session creation.
 - Lets a teacher restore active session controls after a page refresh; the one-time PIN is retained only in that browser tab's session storage and is never recoverable from the server.
-- Adds separate session, participant, answer receipt, and ordered event tables in a proposed migration.
+- Adds separate session, participant, answer receipt, and ordered event tables in the applied Production migration.
 - Generates six-digit join PINs using cryptographic randomness. Only a keyed HMAC digest is stored; the plaintext PIN is returned once to the authenticated host.
 - Verifies school tenancy, teacher ownership, and student enrollment.
 - Refreshes student presence with authenticated heartbeats; the host receives total joined and recently connected counts, with a 45-second freshness window.
@@ -221,7 +221,7 @@ The active development branch is `feature/live-quiz-engine-20261220` in [draft P
 | `POST /api/lms/live-quiz/sessions/:sessionId/leave` | Student marks the participant as left and updates lobby counts |
 | `GET /api/lms/live-quiz/sessions/:sessionId/leaderboard` | Host sees named game leaderboard; students see anonymized peers and their own rank |
 
-Every route above requires `SAGA_LIVE_QUIZ_ENABLED=true`. The flag defaults to false in the example environment and remains false in Production. The student/teacher client UI has a separate public gate, `NEXT_PUBLIC_SAGA_LIVE_QUIZ_UI_ENABLED`, which also defaults to false.
+Every route above requires `SAGA_LIVE_QUIZ_ENABLED=true`. The flag defaults to false in local/example environments and will be enabled for the next reviewed Production deployment. The student/teacher client UI has a separate public gate, `NEXT_PUBLIC_SAGA_LIVE_QUIZ_UI_ENABLED`, which also defaults to false.
 
 ## Session lifecycle and scoring rules
 
