@@ -243,6 +243,8 @@ test("school operations route is school-admin-only, school-scoped and does not r
   assert.match(route, /outbox\."deadAt" IS NOT NULL/);
   assert.match(route, /outbox\."publishedAt" IS NULL/);
   assert.match(route, /LIVE_QUIZ_OUTBOX_REQUEUED/);
+  assert.doesNotMatch(route, /dispatchPendingLiveQuizOutbox\(/,
+    "A school-scoped requeue must not drain an unrelated school global outbox item.");
   assert.match(route, /!isLiveQuizRuntimeEnabled\(\) \|\| !isUpstashLiveQuizTransportConfigured\(\)/);
   assert.doesNotMatch(route, /joinCodeHash|answerJson|studentId|emailAddress/);
 });
