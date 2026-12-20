@@ -77,7 +77,7 @@ export async function GET(
     });
     if (!attempt) return error("Quiz result not found.", 404);
 
-    const scoreVisible = access.subject.isPublished || access.activity.practice;
+    const scoreVisible = attempt.status === "SUBMITTED" && (access.subject.isPublished || access.activity.practice);
     const summary = {
       attemptId: attempt.id,
       attemptNumber: attempt.attemptNumber,
