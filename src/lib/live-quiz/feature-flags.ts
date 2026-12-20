@@ -21,7 +21,8 @@ export function isLiveQuizRuntimeEnabled(
 
 /**
  * Keep the first real-user pilot small while polling is the fallback transport.
- * Invalid values use the default; the hard ceiling is 100.
+ * Invalid values use the default; the hard ceiling is 100. Production's initial
+ * approved pilot is overridden to five until usage and reconnect behavior are measured.
  */
 export function getLiveQuizMaxParticipants(
   value = process.env.SAGA_LIVE_QUIZ_MAX_PARTICIPANTS
