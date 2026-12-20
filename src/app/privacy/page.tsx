@@ -116,6 +116,14 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
             marks, and related timestamps.
           </li>
           <li>
+            <strong>Live Quiz session records (when enabled):</strong> session and
+            question snapshot details, school/class and participant associations,
+            selected responses, server receipt timestamps, correctness results,
+            game-only points and speed bonuses, participant presence timestamps,
+            and ordered session-event history. A teacher's one-time join PIN is
+            not stored in recoverable form; the application stores a keyed digest.
+          </li>
+          <li>
             <strong>Announcements and school administration:</strong> SAGA class
             announcement text, publication and expiry settings, pin status, and
             student read timestamps; school profile and contact settings; student
@@ -199,6 +207,7 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
           <li>create and verify teacher and student accounts, authenticate users, and manage access;</li>
           <li>match students to the correct school directory, class, and enrollment;</li>
           <li>record attendance, assessments, quiz attempts, lesson progress, submissions, scores, grade calculations, and teacher feedback;</li>
+          <li>when Live Quiz is enabled, host real-time class quiz sessions, verify class participation, receive answer receipts, display game-only leaderboards, and troubleshoot session delivery;</li>
           <li>create, publish, schedule, pin, expire, archive, and display class announcements, including student read status;</li>
           <li>show students the class content and academic results that their school or teacher makes available to them;</li>
           <li>administer school workspaces, student directories, invitations, platform invoices, and manually recorded payments;</li>
@@ -207,6 +216,14 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
           <li>maintain system security, investigate suspected misuse, troubleshoot errors, and keep appropriate audit records; and</li>
           <li>meet applicable legal, regulatory, school-record, and service-administration requirements.</li>
         </ul>
+        <p>
+          <strong>Live Quiz visibility and academic separation.</strong> When the
+          feature is enabled, the authorized host teacher can see enrolled participant
+          names and the named game leaderboard. Students can see their own score and
+          rank, while peer leaderboard entries use anonymized labels. Live Quiz points
+          and speed bonuses are game-only: they do not create regular LMS quiz attempts
+          or responses and do not automatically update academic grades.
+        </p>
         <p>
           The school is responsible for determining and documenting the lawful basis
           for its use of student and academic information under applicable law. A
@@ -391,8 +408,12 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
             profile images, school logos, and legacy activity files; Neon hosts the
             PostgreSQL database; and Cloudflare R2 stores private Learning materials,
             assignment submissions, and historical SAGA-native chat attachments.
-            These providers process technical information or stored records as needed
-            to operate their services for SAGA.
+            If the optional Live Quiz Pub/Sub transport is enabled, Upstash receives
+            short-lived session identifiers and event-sequence wake-up hints so an
+            application instance can retrieve authorized session state from SAGA.
+            Those hints do not contain student names, PINs, or answer content. These
+            providers process technical information or stored records as needed to
+            operate their services for SAGA.
           </li>
           <li>
             <strong>Google services:</strong> Google processes identity and
@@ -564,6 +585,14 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
           administration, grade verification, security, dispute handling, legitimate
           service administration, or legal compliance. Some temporary verification,
           invitation, session, and recovery items expire under their own workflows.
+        </p>
+        <p>
+          Live Quiz session, participant, answer, and event-history records currently
+          have no age-based automatic deletion rule. A participating school should
+          define and document its retention and disposal instructions before enabling
+          Live Quiz. The separate published-notification outbox is cleaned after
+          seven days; this does not delete session records, student responses, or
+          event history.
         </p>
         <p>
           When a school authorizes deletion, the operator will handle eligible
