@@ -4,7 +4,10 @@ import {
   createUpstashLiveQuizTransport,
   isUpstashLiveQuizTransportConfigured
 } from "@/lib/live-quiz/upstash-redis-transport";
-import { createLiveQuizOutboxDispatcher } from "@/lib/live-quiz/outbox-dispatcher";
+import {
+  createLiveQuizOutboxDispatcher,
+  createCoalescedLiveQuizOutboxDrain
+} from "@/lib/live-quiz/outbox-dispatcher";
 import {
   LIVE_QUIZ_OUTBOX_CLAIM_SQL,
   LIVE_QUIZ_OUTBOX_MARK_PUBLISHED_SQL,
@@ -32,7 +35,7 @@ export async function enqueueLiveQuizWakeup(
   });
 }
 
-export async function dispatchPendingLiveQuizOutbox(limit = 10) {
+async function runPendingLiveQuizOutbox(limit: number) {
   const transport = createUpstashLiveQuizTransport();
   if (!transport.configured) {
     return { configured: false, cleaned: 0, deadLetterCount: 0, claimed: 0, published: 0, retried: 0, lostClaims: 0 };
@@ -94,4 +97,9 @@ export async function dispatchPendingLiveQuizOutbox(limit = 10) {
   const result = await dispatcher.dispatchBatch(limit);
   const deadRows = await prisma.$queryRawUnsafe<Array<{ count: number }>>(LIVE_QUIZ_OUTBOX_DEAD_COUNT_SQL);
   return { configured: true, cleaned, deadLetterCount: deadRows[0]?.count ?? 0, ...result };
+
+const coalescedOutboxDrain = createCoalescedLiveQuizOutboxDrain(runPendingLiveQuizOutbox);
+
+export function dispatchPendingLiveQuizOutbox(limit = 10) {
+  return coalescedOutboxDrain(limit);
 }
