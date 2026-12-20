@@ -113,6 +113,8 @@ type LeaderboardResponse = {
   self: { rank: number; gamePoints: number; correctCount: number; answerCount: number } | null;
   selfRank: number | null;
   totalParticipants: number;
+  pageOffset: number;
+  pageSize: number;
   hasMore: boolean;
   updatedAt: string;
 };
@@ -325,6 +327,10 @@ function LiveQuizHostLauncherEnabled({ quizId, disabled = false }: { quizId: str
   const [connectedParticipantCount, setConnectedParticipantCount] = useState(0);
   const [acceptedAnswerCount, setAcceptedAnswerCount] = useState(0);
   const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
+  const [leaderboardOffset, setLeaderboardOffset] = useState(0);
+  const [leaderboardTotal, setLeaderboardTotal] = useState(0);
+  const [leaderboardHasMore, setLeaderboardHasMore] = useState(false);
+  const leaderboardOffsetRef = useRef(0);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [clockNow, setClockNow] = useState(0);
@@ -482,12 +488,23 @@ function LiveQuizHostLauncherEnabled({ quizId, disabled = false }: { quizId: str
     ? Math.max(0, Math.ceil((Date.parse(session.currentQuestionEndsAt) - (clockNow + serverOffsetMs)) / 1000))
     : null;
 
-  const refreshLeaderboard = useCallback(async (sessionId: string) => {
+  const refreshLeaderboard = useCallback(async (sessionId: string, offset = leaderboardOffsetRef.current) => {
     try {
+      const safeOffset = Math.max(0, Math.min(50_000, Math.trunc(offset)));
       const data = await requestJson<LeaderboardResponse>(
-        `/api/lms/live-quiz/sessions/${encodeURIComponent(sessionId)}/leaderboard`
+        `/api/lms/live-quiz/sessions/${encodeURIComponent(sessionId)}/leaderboard?offset=${safeOffset}`
       );
+      if (data.totalParticipants > 0 && safeOffset >= data.totalParticipants && safeOffset > 0) {
+        const lastOffset = Math.floor((data.totalParticipants - 1) / data.pageSize) * data.pageSize;
+        if (lastOffset !== safeOffset) {
+          leaderboardOffsetRef.current = lastOffset;
+          setLeaderboardOffset(lastOffset);
+          return;
+        }
+      }
       setLeaderboard(data.leaderboard);
+      setLeaderboardTotal(data.totalParticipants);
+      setLeaderboardHasMore(data.hasMore);
     } catch {
       // Leaderboard refresh is supplemental; do not interrupt host controls or session playback.
     }
@@ -495,14 +512,14 @@ function LiveQuizHostLauncherEnabled({ quizId, disabled = false }: { quizId: str
 
   useEffect(() => {
     if (!session?.id) return;
-    const refresh = () => void refreshLeaderboard(session.id);
+    const refresh = () => void refreshLeaderboard(session.id, leaderboardOffsetRef.current);
     refresh();
     const active = ["WAITING", "IN_PROGRESS", "PAUSED"].includes(session.status);
     const handle = active ? window.setInterval(refresh, 15_000) : null;
     return () => {
       if (handle !== null) window.clearInterval(handle);
     };
-  }, [refreshLeaderboard, session?.id, session?.status]);
+  }, [leaderboardOffset, refreshLeaderboard, session?.id, session?.status]);
 
   const createSession = async () => {
     setBusy(true);
@@ -648,7 +665,12 @@ function LiveQuizHostLauncherEnabled({ quizId, disabled = false }: { quizId: str
       {joinCode && <div className="rounded border p-3 text-center bg-body-tertiary">
         <div className="small text-secondary mb-1">Share this six-digit PIN with your class</div>
         <div className="display-5 fw-bold font-monospace" aria-label={`Join PIN ${joinCode}`}>{joinCode}</div>
-        <button type="button" className="btn btn-sm btn-outline-secondary mt-2" onClick={() => void copyPin()}>Copy PIN</button>
+        <div className="d-flex flex-wrap justify-content-center gap-2 mt-2">
+          <button type="button" className="btn btn-sm btn-outline-secondary" disabled={busy || disabled} onClick={() => void copyPin()}>Copy PIN</button>
+          <button type="button" className="btn btn-sm btn-outline-danger" disabled={busy || disabled} onClick={() => void rotatePin()}>
+            {busy ? "Updating…" : "Replace PIN"}
+          </button>
+        </div>
       </div>}
       <div className="d-flex flex-wrap gap-3 small">
         <span><strong>{connectedParticipantCount}</strong> connected · {participantCount} joined</span>
@@ -669,7 +691,25 @@ function LiveQuizHostLauncherEnabled({ quizId, disabled = false }: { quizId: str
             <span className="fw-semibold text-nowrap">{entry.gamePoints} pts</span>
           </li>)}
         </ol>
-        {participantCount > 100 && <small className="text-secondary d-block mt-2">Showing the top 100 of {participantCount} joined players. Additional leaderboard paging remains a release-readiness item.</small>}
+        {leaderboardTotal > 100 && <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-2">
+          <small className="text-secondary">
+            Showing {leaderboardOffset + 1}–{Math.min(leaderboardOffset + leaderboard.length, leaderboardTotal)} of {leaderboardTotal} joined players
+          </small>
+          <div className="btn-group btn-group-sm" role="group" aria-label="Leaderboard pages">
+            <button type="button" className="btn btn-outline-secondary" disabled={leaderboardOffset === 0}
+              onClick={() => {
+                const next = Math.max(0, leaderboardOffset - 100);
+                leaderboardOffsetRef.current = next;
+                setLeaderboardOffset(next);
+              }}>Previous</button>
+            <button type="button" className="btn btn-outline-secondary" disabled={!leaderboardHasMore}
+              onClick={() => {
+                const next = Math.min(50_000, leaderboardOffset + 100);
+                leaderboardOffsetRef.current = next;
+                setLeaderboardOffset(next);
+              }}>Next</button>
+          </div>
+        </div>}
       </div>}
       {session.currentQuestion && <div className="border rounded p-3">
         <div className="small text-secondary mb-2">Current question · {session.currentQuestion.questionType.replace(/_/g, " ")}</div>
