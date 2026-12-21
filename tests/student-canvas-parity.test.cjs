@@ -43,7 +43,8 @@ test("student study notes open from the lesson header instead of occupying lesso
   assert.match(notes, /Delete permanently/);
   assert.match(notes, /confirmDelete/);
   assert.match(notes, /if \(!open \|\| previewOnly \|\| loadedLessonIdRef\.current === lessonId\) return;/);
-  assert.match(notes, /if \(previewOnly \|\| saving \|\| loading \|\| !loaded\) return;/);
+  assert.match(notes, /if \(previewOnly \|\| saving \|\| deleting \|\| loading \|\| !loaded \|\| confirmDelete\) return;/);
+  assert.match(notes, /if \(previewOnly \|\| deleting \|\| saving \|\| loading \|\| !loaded \|\| !noteExists \|\| !confirmDelete\) return;/);
   assert.match(notes, /Changes in this editor are temporary/);
   assert.match(notes, /Preview only — no student notes are loaded or saved/);
   assert.match(notes, /!previewOnly && <button/);
