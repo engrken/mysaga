@@ -53,7 +53,9 @@ export function LessonStudentNotes({ lessonId }: { lessonId: string }) {
 
   useEffect(() => {
     if (!open) return;
-    closeRef.current?.focus();
+    // LmsPortalLayer creates its body portal in an effect; focus after that
+    // second commit so the close button exists outside the inert app root.
+    const focusFrame = window.requestAnimationFrame(() => closeRef.current?.focus());
 
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
@@ -80,6 +82,7 @@ export function LessonStudentNotes({ lessonId }: { lessonId: string }) {
 
     document.addEventListener("keydown", onKeyDown);
     return () => {
+      window.cancelAnimationFrame(focusFrame);
       document.removeEventListener("keydown", onKeyDown);
     };
   }, [closeDialog, open]);
