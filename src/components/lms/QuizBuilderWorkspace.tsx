@@ -14,6 +14,7 @@ import { QuizStudentTemplate } from "./QuizStudentTemplate";
 import FeedbackDialog from "@/components/FeedbackDialog";
 import { WorkspacePreviewNotice } from "./AddActivityModal";
 import styles from "./lms-workspace.module.css";
+import { LmsPortalLayer } from "./LmsPortalLayer";
 
 const asLines = (value: string) => value.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
 const textAreaValue = (values: string[]) => values.join("\n");
@@ -359,7 +360,8 @@ export function QuizBuilderWorkspace({
   }
 
   if (preview) {
-    return <div className={`${styles.workspace} ${styles.studioFullscreen}`}>
+    return <LmsPortalLayer lockScroll>
+      <div className={`${styles.workspace} ${styles.studioFullscreen}`}>
       <div className="d-flex justify-content-between align-items-center gap-2 mb-3">
         <div><p className="lms-eyebrow mb-1">STUDENT PREVIEW</p><h3 className="h5 mb-0">{title}</h3></div>
         <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => previewOnly ? onClose() : setPreview(false)}>
@@ -367,11 +369,13 @@ export function QuizBuilderWorkspace({
         </button>
       </div>
       <QuizStudentTemplate title={title} questions={questions} settings={settings} onExit={() => previewOnly ? onClose() : setPreview(false)} />
-    </div>;
+      </div>
+    </LmsPortalLayer>;
   }
 
   return (
-    <div className={`${styles.workspace} ${styles.studioFullscreen}`}>
+    <LmsPortalLayer lockScroll>
+      <div className={`${styles.workspace} ${styles.studioFullscreen}`}>
       <div className="lms-studio-shell">
         <div className="lms-studio-header">
           <div className={styles.quizHeaderMain}>
@@ -496,6 +500,7 @@ export function QuizBuilderWorkspace({
       <FeedbackDialog open={Boolean(dialog)} variant={dialog?.variant ?? "error"}
         title={dialog?.title ?? ""} message={dialog?.message ?? ""}
         onClose={() => setDialog(null)} />
-    </div>
+      </div>
+    </LmsPortalLayer>
   );
 }
