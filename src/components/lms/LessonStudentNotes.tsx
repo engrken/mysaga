@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityRichEditor } from "@/components/ActivityRichEditor";
 import { LmsPortalLayer } from "./LmsPortalLayer";
 import styles from "./lms-workspace.module.css";
@@ -17,6 +17,11 @@ export function LessonStudentNotes({ lessonId }: { lessonId: string }) {
   const closeRef = useRef<HTMLButtonElement | null>(null);
   const dialogRef = useRef<HTMLElement | null>(null);
   const loadedLessonIdRef = useRef<string | null>(null);
+
+  const closeDialog = useCallback(() => {
+    setOpen(false);
+    window.requestAnimationFrame(() => triggerRef.current?.focus());
+  }, []);
 
   useEffect(() => {
     if (!open || loadedLessonIdRef.current === lessonId) return;
@@ -53,7 +58,7 @@ export function LessonStudentNotes({ lessonId }: { lessonId: string }) {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.preventDefault();
-        setOpen(false);
+        closeDialog();
         return;
       }
       if (event.key !== "Tab") return;
@@ -76,9 +81,8 @@ export function LessonStudentNotes({ lessonId }: { lessonId: string }) {
     document.addEventListener("keydown", onKeyDown);
     return () => {
       document.removeEventListener("keydown", onKeyDown);
-      window.requestAnimationFrame(() => triggerRef.current?.focus());
     };
-  }, [open]);
+  }, [closeDialog, open]);
 
   async function save() {
     if (saving || loading || !loaded) return;
@@ -119,7 +123,7 @@ export function LessonStudentNotes({ lessonId }: { lessonId: string }) {
         <div
           className={styles.notesOverlay}
           onMouseDown={event => {
-            if (event.target === event.currentTarget) setOpen(false);
+            if (event.target === event.currentTarget) closeDialog();
           }}
         >
           <section
@@ -143,7 +147,7 @@ export function LessonStudentNotes({ lessonId }: { lessonId: string }) {
                 type="button"
                 className="btn btn-sm btn-outline-secondary"
                 aria-label="Close study notes"
-                onClick={() => setOpen(false)}
+                onClick={closeDialog}
               >
                 ×
               </button>
