@@ -435,9 +435,11 @@ test("private study notes use an accessible responsive dialog rather than an inl
   const viewer = read("src/components/lms/LessonStudentViewer.tsx");
   const css = read("src/components/lms/lms-workspace.module.css");
 
-  assert.ok(viewer.includes("<LessonStudentNotes key={lesson.id} lessonId={lesson.id} />"));
+  assert.ok(viewer.includes("<LessonStudentNotes key={lesson.id} lessonId={lesson.id} previewOnly={previewStudyNotes} />"));
   assert.ok(!viewer.includes("My private notes"));
   assert.ok(notes.includes('aria-haspopup="dialog"'));
+  assert.ok(notes.includes("Preview only"));
+  assert.ok(notes.includes("if (!open || previewOnly || loadedLessonIdRef.current === lessonId) return;"));
   assert.ok(notes.includes('role="dialog"'));
   assert.ok(notes.includes('aria-modal="true"'));
   assert.ok(notes.includes("event.key === \"Escape\""));
