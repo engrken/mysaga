@@ -49,7 +49,7 @@ export async function GET(_request: Request, context: { params: Promise<{ lesson
     where: { studentId_lessonId: { studentId: student.id, lessonId } },
     select: { content: true, updatedAt: true }
   });
-  return reply({ content: note?.content ?? "", updatedAt: note?.updatedAt ?? null });
+  return reply({ content: note?.content ?? "", updatedAt: note?.updatedAt ?? null, exists: Boolean(note) });
 }
 
 export async function PUT(request: Request, context: { params: Promise<{ lessonId: string }> }) {
@@ -68,4 +68,17 @@ export async function PUT(request: Request, context: { params: Promise<{ lessonI
     select: { updatedAt: true }
   });
   return reply({ ok: true, updatedAt: note.updatedAt });
+}
+
+
+export async function DELETE(_request: Request, context: { params: Promise<{ lessonId: string }> }) {
+  const student = await requireRole("STUDENT");
+  if (!student) return error("Unauthorized.", 401);
+  const { lessonId } = await context.params;
+  const lesson = await accessibleLesson(student, lessonId);
+  if (!lesson) return error("Lesson not found or unavailable.", 404);
+  await prisma.lmsLessonNote.deleteMany({
+    where: { studentId: student.id, lessonId }
+  });
+  return reply({ ok: true });
 }

@@ -15,6 +15,12 @@ test("student lesson notes use a student-owned lesson-scoped record and authenti
   assert.match(route, /prerequisite\?\.isCompleted/);
   assert.match(route, /sanitizeLessonHtml\(parsed\.data\.content\)/);
   assert.match(route, /studentId_lessonId/);
+  assert.match(route, /exists: Boolean\(note\)/);
+  const deleteHandler = route.slice(route.indexOf("export async function DELETE"));
+  assert.match(deleteHandler, /requireRole\("STUDENT"\)/);
+  assert.match(deleteHandler, /accessibleLesson\(student, lessonId\)/);
+  assert.match(deleteHandler, /prisma\.lmsLessonNote\.deleteMany/);
+  assert.match(deleteHandler, /where: \{ studentId: student\.id, lessonId \}/);
 });
 
 test("student study notes open from the lesson header instead of occupying lesson content flow", () => {
@@ -32,6 +38,10 @@ test("student study notes open from the lesson header instead of occupying lesso
   assert.match(notes, /aria-modal="true"/);
   assert.match(notes, /LmsPortalLayer lockScroll/);
   assert.match(notes, /method: "PUT"/);
+  assert.match(notes, /method: "DELETE"/);
+  assert.match(notes, /!previewOnly && noteExists && !confirmDelete/);
+  assert.match(notes, /Delete permanently/);
+  assert.match(notes, /confirmDelete/);
   assert.match(notes, /if \(!open \|\| previewOnly \|\| loadedLessonIdRef\.current === lessonId\) return;/);
   assert.match(notes, /if \(previewOnly \|\| saving \|\| loading \|\| !loaded\) return;/);
   assert.match(notes, /Changes in this editor are temporary/);

@@ -12,6 +12,9 @@ export function LessonStudentNotes({ lessonId, previewOnly = false }: { lessonId
   const [loaded, setLoaded] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [noteExists, setNoteExists] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [message, setMessage] = useState("");
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const closeRef = useRef<HTMLButtonElement | null>(null);
@@ -38,6 +41,8 @@ export function LessonStudentNotes({ lessonId, previewOnly = false }: { lessonId
       const nextContent = typeof data.content === "string" ? data.content : "";
       setContent(nextContent);
       setDirty(false);
+      setNoteExists(data.exists === true);
+      setConfirmDelete(false);
       setLoaded(true);
       loadedLessonIdRef.current = lessonId;
     }).catch(cause => {
@@ -88,7 +93,7 @@ export function LessonStudentNotes({ lessonId, previewOnly = false }: { lessonId
   }, [closeDialog, open]);
 
   async function save() {
-    if (previewOnly || saving || loading || !loaded) return;
+    if (previewOnly || saving || deleting || loading || !loaded || confirmDelete) return;
     setSaving(true);
     setMessage("");
     try {
@@ -99,11 +104,34 @@ export function LessonStudentNotes({ lessonId, previewOnly = false }: { lessonId
       const data = await response.json().catch(() => null);
       if (!response.ok || !data) throw new Error(data?.error || "Your notes could not be saved.");
       setDirty(false);
+      setNoteExists(true);
       setMessage("Your study notes have been saved privately.");
     } catch (cause) {
       setMessage(cause instanceof Error ? cause.message : "Your notes could not be saved.");
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function deleteNotes() {
+    if (previewOnly || deleting || saving || loading || !loaded || !noteExists || !confirmDelete) return;
+    setDeleting(true);
+    setMessage("");
+    try {
+      const response = await fetch("/api/student/lms/lessons/" + encodeURIComponent(lessonId) + "/notes", {
+        method: "DELETE", cache: "no-store"
+      });
+      const data = await response.json().catch(() => null);
+      if (!response.ok || !data?.ok) throw new Error(data?.error || "Your notes could not be deleted.");
+      setContent("");
+      setDirty(false);
+      setNoteExists(false);
+      setConfirmDelete(false);
+      setMessage("Your saved study note has been deleted. You can write a new note now.");
+    } catch (cause) {
+      setMessage(cause instanceof Error ? cause.message : "Your notes could not be deleted.");
+    } finally {
+      setDeleting(false);
     }
   }
 
@@ -178,10 +206,27 @@ export function LessonStudentNotes({ lessonId, previewOnly = false }: { lessonId
               <span className="small text-secondary me-auto">
                 {previewOnly ? "Preview only — no student notes are loaded or saved." : dirty ? "You have unsaved changes." : "Only you can see these notes."}
               </span>
-              <button type="button" className="btn btn-outline-secondary" onClick={closeDialog}>
+              {!previewOnly && noteExists && !confirmDelete && <button type="button" className="btn btn-outline-danger"
+                disabled={loading || saving || deleting}
+                onClick={() => setConfirmDelete(true)}>
+                Delete note
+              </button>}
+              {!previewOnly && confirmDelete && <div className="d-flex align-items-center flex-wrap gap-2" role="group" aria-label="Confirm note deletion">
+                <span className="small text-danger">This permanently deletes the saved note and clears any unsaved edits for this lesson.</span>
+                <button type="button" className="btn btn-outline-secondary" disabled={deleting}
+                  onClick={() => setConfirmDelete(false)}>
+                  Cancel
+                </button>
+                <button type="button" className="btn btn-danger" disabled={loading || saving || deleting}
+                  onClick={() => void deleteNotes()}>
+                  {deleting ? "Deleting…" : "Delete permanently"}
+                </button>
+              </div>}
+              <button type="button" className="btn btn-outline-secondary" onClick={closeDialog} disabled={deleting}>
                 Close
               </button>
-              {!previewOnly && <button type="button" className="btn btn-primary" disabled={loading || !loaded || saving || !dirty}
+              {!previewOnly && <button type="button" className="btn btn-primary"
+                disabled={loading || !loaded || saving || deleting || !dirty || confirmDelete}
                 onClick={() => void save()}>
                 {saving ? "Saving…" : "Save notes"}
               </button>}
