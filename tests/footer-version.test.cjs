@@ -82,12 +82,13 @@ test("public release page shows executive notes and build IDs without PR impleme
   assert.match(page, /Deployment build/);
   assert.ok(releases.every(entry => Object.hasOwn(entry, "deploymentBuildId")));
   assert.equal(releases[0].version, JSON.parse(read("package.json")).version);
-  assert.equal(releases[0].version, "0.60.0-beta.4");
+  assert.equal(releases[0].version, "0.60.0-beta.5");
   assert.equal(releases[0].date, "2026-12-21");
   assert.equal(releases[0].kind, "fix");
-  assert.equal(releases[0].footerSummary, "Made LMS editor studios cover the full viewport and moved private lesson notes into a dedicated student dialog.");
+  assert.equal(releases[0].footerSummary, "Restored My study notes in the Lesson Studio preview with isolated, non-saving demo behavior.");
   assert.ok(releases[0].changes.some(change => change.includes("full-screen Quiz, Lesson, Assignment and Resource Studio layering")));
-  assert.ok(releases[0].changes.some(change => change.includes("My study notes dialog in the lesson reader header")));
+  assert.ok(releases[0].changes.some(change => change.includes("temporary local edits and no student notes API requests or writes")));
+  assert.ok(releases[0].changes.some(change => change.includes("authenticated lesson-scoped API")));
   assert.equal(releases[0].deploymentBuildId, null, "The current deployment build is supplied by Vercel at runtime.");
 });
 
