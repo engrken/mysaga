@@ -166,7 +166,7 @@ export function LessonStudentNotes({ lessonId }: { lessonId: string }) {
               <span className="small text-secondary me-auto">
                 {dirty ? "You have unsaved changes." : "Only you can see these notes."}
               </span>
-              <button type="button" className="btn btn-outline-secondary" onClick={() => setOpen(false)}>
+              <button type="button" className="btn btn-outline-secondary" onClick={closeDialog}>
                 Close
               </button>
               <button type="button" className="btn btn-primary" disabled={loading || !loaded || saving || !dirty}
