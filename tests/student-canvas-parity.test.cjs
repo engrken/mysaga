@@ -17,13 +17,20 @@ test("student lesson notes use a student-owned lesson-scoped record and authenti
   assert.match(route, /studentId_lessonId/);
 });
 
-test("student lesson reader exposes a separate private notes Canvas", () => {
+test("student study notes open from the lesson header instead of occupying lesson content flow", () => {
   const viewer = read("src/components/lms/LessonStudentViewer.tsx");
   const notes = read("src/components/lms/LessonStudentNotes.tsx");
-  assert.match(viewer, /<LessonStudentNotes key=\{lesson\.id\} lessonId=\{lesson\.id\} \/>/);
+  const notesIndex = viewer.indexOf("<LessonStudentNotes key={lesson.id} lessonId={lesson.id} />");
+  const readingIndex = viewer.indexOf('className="lms-reader-content"');
+
+  assert.ok(notesIndex >= 0 && notesIndex < readingIndex, "Study notes must be available from the lesson header before the lesson body.");
+  assert.equal((viewer.match(/<LessonStudentNotes/g) ?? []).length, 1, "Notes must have one header entry point and no inline lesson section.");
+  assert.match(notes, /My study notes/);
   assert.match(notes, /ActivityRichEditor/);
   assert.match(notes, /Save notes/);
   assert.match(notes, /Only you can see these notes/);
+  assert.match(notes, /aria-modal="true"/);
+  assert.match(notes, /LmsPortalLayer lockScroll/);
   assert.match(notes, /method: "PUT"/);
 });
 
