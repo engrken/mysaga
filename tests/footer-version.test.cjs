@@ -86,9 +86,10 @@ test("public release page shows executive notes and build IDs without PR impleme
   assert.equal(releases[0].date, "2026-12-21");
   assert.equal(releases[0].kind, "fix");
   assert.equal(releases[0].footerSummary, "Restored My study notes in the Lesson Studio preview with isolated, non-saving demo behavior.");
-  assert.ok(releases[0].changes.some(change => change.includes("full-screen Quiz, Lesson, Assignment and Resource Studio layering")));
+  assert.ok(releases[1].changes.some(change => change.includes("full-screen Quiz, Lesson, Assignment and Resource Studio layering")));
   assert.ok(releases[0].changes.some(change => change.includes("temporary local edits and no student notes API requests or writes")));
   assert.ok(releases[0].changes.some(change => change.includes("authenticated lesson-scoped API")));
+  assert.ok(releases[1].changes.some(change => change.includes("My study notes dialog in the lesson reader header")));
   assert.equal(releases[0].deploymentBuildId, null, "The current deployment build is supplied by Vercel at runtime.");
 });
 
