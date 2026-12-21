@@ -70,13 +70,15 @@ export function LessonStudentViewer({
   modules: suppliedModules,
   initialCompletedLessonIds = [],
   onProgress,
-  onExit
+  onExit,
+  showStudyNotes = true
 }: {
   lesson: LessonDocument;
   modules?: LessonModule[];
   initialCompletedLessonIds?: string[];
   onProgress?: (lessonId: string, progress: { lastScrollPosition: number; completed: boolean; videoCompleted: boolean }) => Promise<void>;
   onExit?: () => void;
+  showStudyNotes?: boolean;
 }) {
   const [lesson, setLesson] = useState(initialLesson);
   const [completedLessonIds, setCompletedLessonIds] = useState<string[]>(initialCompletedLessonIds);
@@ -167,7 +169,8 @@ export function LessonStudentViewer({
               <p className="small text-secondary mb-1">Course › Module › {lesson.title}</p>
               <h1 className="h5 mb-0 text-truncate">{lesson.title}</h1>
             </div>
-            <div className="d-flex align-items-center gap-2">
+            <div className="d-flex align-items-center justify-content-end flex-wrap gap-2">
+              {showStudyNotes && <LessonStudentNotes key={lesson.id} lessonId={lesson.id} />}
               <button type="button" className="btn btn-sm btn-outline-secondary d-md-none" onClick={() => setTocOpen(value => !value)} aria-expanded={tocOpen}>Contents</button>
               <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => onExit ? onExit() : setFocusMode(false)}>Exit focus mode</button>
             </div>
@@ -220,7 +223,6 @@ export function LessonStudentViewer({
                 <div dangerouslySetInnerHTML={{ __html: lesson.body }} />
               </div>
             </section>
-            <LessonStudentNotes key={lesson.id} lessonId={lesson.id} />
             {lesson.attachments.length > 0 && <section className="lms-studio-card mt-3">
               <h2 className="h6 mb-3">Lesson files and links</h2>
               <div className="d-grid gap-2">

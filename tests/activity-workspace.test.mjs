@@ -96,7 +96,7 @@ test("Learning chooser and teacher workspace retain the requested labels and act
   const studioCss = read("../src/components/lms/lms-workspace.module.css");
   assert.match(studioCss, /\.studioFullscreen\s*\{/);
   assert.match(studioCss, /position: fixed/);
-  assert.match(studioCss, /z-index: 1090/);
+  assert.match(studioCss, /z-index: 1500/);
   assert.match(studioCss, /padding-bottom: 6rem/);
   assert.match(studioCss, /min-height: calc\(100vh - 140px\)/);
 });

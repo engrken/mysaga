@@ -18,6 +18,7 @@ import FeedbackDialog from "@/components/FeedbackDialog";
 import { LessonStudentViewer } from "./LessonStudentViewer";
 import { WorkspacePreviewNotice } from "./AddActivityModal";
 import styles from "./lms-workspace.module.css";
+import { LmsPortalLayer } from "./LmsPortalLayer";
 
 type EditorTab = "CONTENT" | "MEDIA" | "ATTACHMENTS" | "ACCESS";
 
@@ -577,18 +578,21 @@ export function LessonEditorWorkspace({
     { value: "ACCESS", label: "Access & settings" }
   ];
 
-  if (preview) return <div className={`${styles.workspace} ${styles.studioFullscreen}`}>
+  if (preview) return <LmsPortalLayer lockScroll>
+    <div className={`${styles.workspace} ${styles.studioFullscreen}`}>
     <div className="d-flex justify-content-between align-items-center gap-2 mb-3">
       <div><p className="lms-eyebrow mb-1">STUDENT VIEW PREVIEW</p><h3 className="h5 mb-0">{lesson.title}</h3></div>
       <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => previewOnly ? onClose() : setPreview(false)}>
         {previewOnly ? "Close preview" : "← Back to editor"}
       </button>
     </div>
-    <LessonStudentViewer lesson={{ ...lesson, estimatedReadMinutes: readMinutes }} onExit={() => setPreview(false)} />
-  </div>;
+    <LessonStudentViewer lesson={{ ...lesson, estimatedReadMinutes: readMinutes }} onExit={() => setPreview(false)} showStudyNotes={false} />
+    </div>
+  </LmsPortalLayer>;
 
   return (
-    <div className={`${styles.workspace} ${styles.studioFullscreen}`}>
+    <LmsPortalLayer lockScroll>
+      <div className={`${styles.workspace} ${styles.studioFullscreen}`}>
       <div className="lms-studio-shell">
         <div className="lms-studio-header">
           <div className="flex-grow-1">
@@ -677,6 +681,7 @@ export function LessonEditorWorkspace({
       <FeedbackDialog open={Boolean(dialog)} variant={dialog?.variant ?? "error"}
         title={dialog?.title ?? ""} message={dialog?.message ?? ""}
         onClose={() => setDialog(null)} />
-    </div>
+      </div>
+    </LmsPortalLayer>
   );
 }

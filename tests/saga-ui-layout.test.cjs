@@ -406,3 +406,42 @@ test("teacher overview shows five classes initially and scrolls to every remaini
   assert.match(css, /-webkit-overflow-scrolling:touch/);
   assert.match(css, /scrollbar-color:#b9c7d9 #edf2f8/);
 });
+
+test("LMS full-screen authoring studios portal above navigation and footer stacking contexts", () => {
+  const portalLayer = read("src/components/lms/LmsPortalLayer.tsx");
+  const quiz = read("src/components/lms/QuizBuilderWorkspace.tsx");
+  const lesson = read("src/components/lms/LessonEditorWorkspace.tsx");
+  const activity = read("src/components/lms/ActivityStudioWorkspace.tsx");
+  const css = read("src/components/lms/lms-workspace.module.css");
+
+  assert.ok(portalLayer.includes("createPortal(children, document.body)"));
+  assert.ok(portalLayer.includes('body.style.overflow = "hidden"'));
+  assert.ok(portalLayer.includes('root.style.overflow = "hidden"'));
+  assert.ok(portalLayer.includes("appContent.inert = true"));
+  assert.ok(portalLayer.includes("previousAppInert"));
+
+  for (const [name, source] of [["Quiz", quiz], ["Lesson", lesson], ["Activity", activity]]) {
+    assert.ok(source.includes('import { LmsPortalLayer } from "./LmsPortalLayer";'), name + " editor must use the shared portal layer.");
+    assert.ok(source.includes("<LmsPortalLayer lockScroll>"), name + " editor and preview must use the shared portal layer.");
+    assert.ok(source.includes("</LmsPortalLayer>"), name + " editor must close its portal layer.");
+  }
+
+  assert.match(css, /\.studioFullscreen\s*\{[^}]*position: fixed;[^}]*z-index: 1500;[^}]*width: 100%;/s);
+  assert.match(css, /@media \(max-width: 900px\)[\s\S]*?\.lms-studio-grid\) \{ grid-template-columns: minmax\(0, 1fr\); \}/s);
+});
+
+test("private study notes use an accessible responsive dialog rather than an inline lesson card", () => {
+  const notes = read("src/components/lms/LessonStudentNotes.tsx");
+  const viewer = read("src/components/lms/LessonStudentViewer.tsx");
+  const css = read("src/components/lms/lms-workspace.module.css");
+
+  assert.ok(viewer.includes("<LessonStudentNotes key={lesson.id} lessonId={lesson.id} />"));
+  assert.ok(!viewer.includes("My private notes"));
+  assert.ok(notes.includes('aria-haspopup="dialog"'));
+  assert.ok(notes.includes('role="dialog"'));
+  assert.ok(notes.includes('aria-modal="true"'));
+  assert.ok(notes.includes("event.key === \"Escape\""));
+  assert.ok(css.includes(".notesOverlay"));
+  assert.ok(css.includes(".notesDialog"));
+  assert.ok(css.includes("env(safe-area-inset-bottom, 0px)"));
+});
