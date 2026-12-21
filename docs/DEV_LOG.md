@@ -1,3 +1,14 @@
+## 2026-12-21 — Confirmed deletion for student private lesson notes
+
+**Base:** `main` at `580cd6071c13d8c6026a60c4d34447ea6f3c7e2b`.
+**Branch:** `fix/lms-student-note-delete-20261221`.
+
+- Added an explicit delete action for an existing student-owned note, followed by an in-dialog confirmation. A successful deletion removes only the record matching the authenticated student and current lesson; the student can immediately create and save a replacement note.
+- The DELETE endpoint repeats the existing student-role, published lesson, same-school enrollment and prerequisite access checks. It is idempotent and does not accept a client-supplied student ID.
+- Teacher Student View Preview remains local-only and exposes no student-note deletion request or saved-record action.
+- No Prisma schema/migration, Neon data operation, new Neon branch, R2 allocation or third-party dependency is required.
+- Release candidate: `0.60.0-beta.6`. Production release remains gated on exact-head CI and one manual Production deployment from `main`.
+
 ## 2026-12-18 — Separate School/Class Announcements, Native Portal Chat and Google Chat Space management (IMPLEMENTATION IN REVIEW; draft PR #334)
 
 **Base:** `main` at `91199f88059d219d6d6f74f1b54f03ab87df73f2`.  
