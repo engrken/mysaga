@@ -66,7 +66,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       const [lockedSubject, currentActivity] = await Promise.all([
         tx.subject.findFirst({
           where: { id: access.subject.id, schoolId: student.schoolId },
-          select: { gradeStatus: true }
+          select: { gradeStatus: true, isPublished: true }
         }),
         tx.lmsActivity.findFirst({
           where: { id: access.activity.id, type: "QUIZ", isPublished: true },
@@ -216,7 +216,18 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
           });
         }
       }
-      return { attempt: updated, manualQuestionCount: grade.manualQuestionCount };
+      const scoreVisible = updated.status === "SUBMITTED" &&
+        (lockedSubject.isPublished || currentActivity.practice);
+      return {
+        attempt: {
+          ...updated,
+          scoreRaw: scoreVisible ? updated.scoreRaw : null,
+          scoreMax: scoreVisible ? updated.scoreMax : null,
+          scorePercent: scoreVisible ? updated.scorePercent : null,
+          isPassed: scoreVisible ? updated.isPassed : null
+        },
+        manualQuestionCount: grade.manualQuestionCount
+      };
     });
 
     if (!("attempt" in submitted) || !submitted.attempt) {

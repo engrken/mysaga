@@ -913,6 +913,7 @@ model LmsQuiz {
   shuffleChoices        Boolean             @default(false)
   questionPoolSize      Int?
   feedbackMode          LmsQuizFeedbackMode @default(DEFAULT)
+  releaseAnswers        Boolean             @default(false)
   passThresholdPercent  Float               @default(80)
   partialCredit          Boolean             @default(true)
   maxAttempts           Int                 @default(1)

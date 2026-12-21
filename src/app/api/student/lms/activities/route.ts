@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { activityEnrollmentIdentity, activityHeaders, sanitizeLessonHtml } from "@/lib/class-activities";
 import { estimateReadMinutes } from "@/lib/lms-workspace";
 import { buildSubmittedAssessmentKeys, hasSubmittedAssessment, type SubmittedAssessmentRow } from "@/lib/student-lms-submission-status";
+import { buildLmsStudentTopicInsights, type LmsStudentTopicObservation } from "@/lib/lms-student-insights";
 
 export const dynamic = "force-dynamic";
 const reply = (body: unknown, status = 200) =>
@@ -78,7 +79,9 @@ export async function GET(request: Request) {
                 select: {
                   id: true, attemptNumber: true, startedAt: true, submittedAt: true,
                   scoreRaw: true, scoreMax: true, scorePercent: true, isPassed: true,
-                  status: true, isLate: true
+                  status: true, isLate: true,
+                  questionSnapshot: true,
+                  responses: { select: { questionId: true, pointsEarned: true } }
                 }
               }
             }
@@ -157,6 +160,49 @@ export async function GET(request: Request) {
       }
     }
   }
+  const topicObservations: LmsStudentTopicObservation[] = [];
+  for (const module of modules) {
+    for (const activity of module.activities) {
+      if (!activity.quiz) continue;
+      const scoreVisible = module.subject.isPublished || activity.practice;
+      if (!scoreVisible) continue;
+
+      for (const attempt of activity.quiz.attempts) {
+        if (attempt.status !== "SUBMITTED" || !attempt.submittedAt || attempt.scorePercent === null) continue;
+        const snapshot = Array.isArray(attempt.questionSnapshot) ? attempt.questionSnapshot : [];
+        const responsesByQuestion = new Map(attempt.responses.map(response => [response.questionId, response]));
+
+        for (const value of snapshot) {
+          if (!value || typeof value !== "object" || Array.isArray(value)) continue;
+          const question = value as Record<string, unknown>;
+          const questionId = typeof question.id === "string" ? question.id : "";
+          const pointsPossible = typeof question.points === "number" ? question.points : NaN;
+          const config = question.configJson && typeof question.configJson === "object" &&
+            !Array.isArray(question.configJson)
+            ? question.configJson as Record<string, unknown> : {};
+          const topic = typeof config.learningTopic === "string" ? config.learningTopic.trim() : "";
+          const objective = typeof config.learningObjective === "string" ? config.learningObjective.trim() : "";
+          const response = responsesByQuestion.get(questionId);
+          if (!questionId || !topic || !response || response.pointsEarned === null ||
+              !Number.isFinite(pointsPossible) || pointsPossible <= 0 ||
+              !Number.isFinite(response.pointsEarned)) continue;
+
+          topicObservations.push({
+            topic,
+            objective: objective || null,
+            pointsEarned: response.pointsEarned,
+            pointsPossible,
+            attemptId: attempt.id,
+            quizId: activity.quiz.id,
+            moduleTitle: module.title,
+            classCode: module.subject.code
+          });
+        }
+      }
+    }
+  }
+  const learningTopicInsights = buildLmsStudentTopicInsights(topicObservations);
+
   const classRows = [...bySubject.values()].map(row => row.subject);
   const mappedModules = modules.map(module => ({
     id: module.id,
@@ -178,7 +224,12 @@ export async function GET(request: Request) {
         id: activity.quiz.id,
         maxAttempts: activity.quiz.maxAttempts,
         attempts: activity.quiz.attempts.map(attempt => ({
-          ...attempt,
+          id: attempt.id,
+          attemptNumber: attempt.attemptNumber,
+          startedAt: attempt.startedAt,
+          submittedAt: attempt.submittedAt,
+          status: attempt.status,
+          isLate: attempt.isLate,
           isPassed: (module.subject.isPublished || activity.practice) ? attempt.isPassed : null,
           scoreRaw: (module.subject.isPublished || activity.practice) ? attempt.scoreRaw : null,
           scoreMax: (module.subject.isPublished || activity.practice) ? attempt.scoreMax : null,
@@ -226,5 +277,5 @@ export async function GET(request: Request) {
     }))
   }));
 
-  return reply({ classes: classRows, modules: mappedModules });
+  return reply({ classes: classRows, modules: mappedModules, learningTopicInsights });
 }

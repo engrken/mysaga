@@ -22,6 +22,7 @@ import { LiveQuizTeaser } from "@/components/lms/LiveQuizTeaser";
 import { LiveQuizHostLauncher } from "@/components/lms/LiveQuizClient";
 import { RubricGradingPanel } from "@/components/lms/RubricGradingPanel";
 import { RubricReadOnly } from "@/components/lms/RubricReadOnly";
+import { LmsQuizItemAnalysis } from "@/components/lms/LmsQuizItemAnalysis";
 import { createDefaultActivityRubric, type ActivityRubricConfig, type ActivityRubricEvaluation } from "@/lib/activity-rubric";
 import {
   DEFAULT_QUIZ_SETTINGS,
@@ -29,7 +30,8 @@ import {
   type LessonDocument,
   type LessonMediaConfig,
   type QuizQuestion,
-  type QuizSettings
+  type QuizSettings,
+  needsManualQuizGrading
 } from "@/lib/lms-workspace";
 import { activitiesExplorationOnly, activitiesPublishEnabled, activitiesReadOnly, activitiesStudentReadOnly } from "@/lib/activity-feature-flags.client";
 
@@ -73,6 +75,7 @@ type LmsPersistedAttempt = {
   startedAt: string;
   submittedAt: string | null;
   scoreRaw: number | null;
+  questionSnapshot?: unknown;
   status: string;
   student: { id: string; fullName: string; studentNumber: string | null };
   enrollment: { id: string; studentName: string; studentNumber: string | null } | null;
@@ -109,6 +112,7 @@ type LmsPersistedActivity = {
     shuffleChoices: boolean;
     questionPoolSize: number | null;
     feedbackMode: "DEFAULT" | "INSTANT" | "RETRY";
+    releaseAnswers: boolean;
     passThresholdPercent: number;
     partialCredit: boolean;
     maxAttempts: number;
@@ -269,6 +273,32 @@ function persistedQuizQuestion(question: LmsPersistedQuestion): QuizQuestion {
   } as QuizQuestion;
 }
 
+function attemptQuizQuestions(
+  attempt: LmsPersistedAttempt,
+  fallback: LmsPersistedQuestion[]
+): LmsPersistedQuestion[] {
+  if (!Array.isArray(attempt.questionSnapshot)) return fallback;
+  const questions: LmsPersistedQuestion[] = [];
+  for (const value of attempt.questionSnapshot) {
+    if (!value || typeof value !== "object" || Array.isArray(value)) continue;
+    const question = value as Record<string, unknown>;
+    if (typeof question.id !== "string" ||
+        typeof question.questionType !== "string" ||
+        typeof question.prompt !== "string" ||
+        typeof question.points !== "number" ||
+        !question.configJson || typeof question.configJson !== "object" ||
+        Array.isArray(question.configJson)) continue;
+    questions.push({
+      id: question.id,
+      questionType: question.questionType,
+      prompt: question.prompt,
+      points: question.points,
+      configJson: question.configJson as Record<string, unknown>
+    });
+  }
+  return questions.length ? questions : fallback;
+}
+
 function persistedQuizSettings(quiz: NonNullable<LmsPersistedActivity["quiz"]>): QuizSettings {
   return {
     timeLimitSeconds: quiz.timeLimitMinutes === null ? null : quiz.timeLimitMinutes * 60,
@@ -279,6 +309,7 @@ function persistedQuizSettings(quiz: NonNullable<LmsPersistedActivity["quiz"]>):
     randomizeQuestions: quiz.randomizeQuestions,
     shuffleChoices: quiz.shuffleChoices,
     feedbackMode: quiz.feedbackMode === "INSTANT" ? "INSTANT_REVEAL" : quiz.feedbackMode === "RETRY" ? "RETRY" : "AFTER_SUBMIT",
+    releaseAnswers: quiz.releaseAnswers,
     maxAttempts: quiz.maxAttempts,
     passPercent: quiz.passThresholdPercent,
     partialCredit: quiz.partialCredit,
@@ -349,6 +380,7 @@ export function TeacherActivities({
   const [lmsModuleTitleDraft, setLmsModuleTitleDraft] = useState("");
   const [editingLms, setEditingLms] = useState<LmsPersistedActivity | null>(null);
   const [lmsPreviewOnly, setLmsPreviewOnly] = useState(false);
+  const [lmsFocusQuestionId, setLmsFocusQuestionId] = useState<string | null>(null);
   const [manualGrading, setManualGrading] = useState<LmsManualGradingTarget | null>(null);
   const [lmsAttemptReview, setLmsAttemptReview] = useState<LmsAttemptReviewTarget | null>(null);
   const handledInitialLmsAttempt = useRef<string | null>(null);
@@ -439,8 +471,8 @@ export function TeacherActivities({
               const answerByQuestion = new Map(attempt.responses.map(response =>
                 [response.questionId, response.studentAnswerJson]
               ));
-              const questions = activity.quiz.questions.filter(question => {
-                if (question.questionType !== "SHORT_ANSWER" && question.questionType !== "ESSAY") return false;
+              const questions = attemptQuizQuestions(attempt, activity.quiz.questions).filter(question => {
+                if (!needsManualQuizGrading(persistedQuizQuestion(question))) return false;
                 const answer = answerByQuestion.get(question.id);
                 if (typeof answer === "string") return answer.trim().length > 0;
                 if (Array.isArray(answer)) return answer.length > 0;
@@ -457,7 +489,11 @@ export function TeacherActivities({
               }
             } else {
               setManualGrading(null);
-              setLmsAttemptReview({ activityTitle: activity.title, attempt, questions: activity.quiz.questions });
+              setLmsAttemptReview({
+      activityTitle: activity.title,
+      attempt,
+      questions: attemptQuizQuestions(attempt, activity.quiz.questions)
+    });
             }
             return;
           }
@@ -557,13 +593,14 @@ export function TeacherActivities({
     setFormOpen(true);
   }
 
-  function openLmsActivityWorkspace(activity: LmsPersistedActivity, moduleTitle: string, previewOnly = false) {
+  function openLmsActivityWorkspace(activity: LmsPersistedActivity, moduleTitle: string, previewOnly = false, focusQuestionId?: string) {
     setChoosing(false);
     setFormOpen(true);
     setEditing(null);
     setEditingLms(activity);
     setLmsActivityId(activity.id);
     setLmsPreviewOnly(previewOnly);
+    setLmsFocusQuestionId(focusQuestionId ?? null);
     setQuizStudioOpen(activity.type === "QUIZ");
     setLessonStudioOpen(activity.type === "LESSON");
     setAssignmentStudioOpen(false);
@@ -634,8 +671,8 @@ export function TeacherActivities({
     }
   }
 
-  function editLmsDraft(activity: LmsPersistedActivity, moduleTitle: string) {
-    openLmsActivityWorkspace(activity, moduleTitle);
+  function editLmsDraft(activity: LmsPersistedActivity, moduleTitle: string, focusQuestionId?: string) {
+    openLmsActivityWorkspace(activity, moduleTitle, false, focusQuestionId);
   }
 
   function previewLmsActivity(activity: LmsPersistedActivity, moduleTitle: string) {
@@ -681,8 +718,8 @@ export function TeacherActivities({
   function openManualGrading(activity: LmsPersistedActivity, attempt: LmsPersistedAttempt) {
     if (!activity.quiz) return;
     const answerByQuestion = new Map(attempt.responses.map(response => [response.questionId, response.studentAnswerJson]));
-    const questions = activity.quiz.questions.filter(question => {
-      if (question.questionType !== "SHORT_ANSWER" && question.questionType !== "ESSAY") return false;
+    const questions = attemptQuizQuestions(attempt, activity.quiz.questions).filter(question => {
+      if (!needsManualQuizGrading(persistedQuizQuestion(question))) return false;
       const answer = answerByQuestion.get(question.id);
       if (typeof answer === "string") return answer.trim().length > 0;
       if (Array.isArray(answer)) return answer.length > 0;
@@ -706,7 +743,11 @@ export function TeacherActivities({
       return;
     }
     setManualGrading(null);
-    setLmsAttemptReview({ activityTitle: activity.title, attempt, questions: activity.quiz.questions });
+    setLmsAttemptReview({
+      activityTitle: activity.title,
+      attempt,
+      questions: attemptQuizQuestions(attempt, activity.quiz.questions)
+    });
   }
 
   useEffect(() => {
@@ -1018,6 +1059,38 @@ export function TeacherActivities({
   }
 
 
+  async function setLmsQuizAnswerRelease(activity: LmsPersistedActivity, releaseAnswers: boolean) {
+    if (!activity.quiz || busy || featureReadOnly) return;
+    if (releaseAnswers && !window.confirm(
+      "Release correct answers and explanations to students whose quiz attempts are fully graded? Students will be able to reopen their result review."
+    )) return;
+    setBusy(true);
+    setFailure("");
+    setMessage("");
+    try {
+      const response = await fetch(
+        "/api/lms/quizzes/" + encodeURIComponent(activity.quiz.id) + "/answer-release",
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ releaseAnswers }),
+          cache: "no-store"
+        }
+      );
+      const data = await response.json().catch(() => null);
+      if (!response.ok || !data?.ok) {
+        throw new Error(data?.error || "The answer-release setting could not be updated.");
+      }
+      setRevision(current => current + 1);
+      setMessage(data.message || "Quiz answer-release setting updated.");
+    } catch (cause) {
+      setFailure(cause instanceof Error ? cause.message : "The answer-release setting could not be updated.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+
   async function moveLmsToDraft(activity: LmsPersistedActivity) {
     if (!activity.isPublished || busy) return;
     if (!window.confirm(`Move “${activity.title}” to Draft? Students will no longer see or open it. Existing attempts, lesson progress, and Record Scores entries will be preserved.`)) return;
@@ -1166,6 +1239,7 @@ export function TeacherActivities({
     setLegacyPreview(null);
     setFormOpen(false);
     setLmsPreviewOnly(false);
+    setLmsFocusQuestionId(null);
     setEditingLms(null);
     setLmsActivityId(null);
     setEditing(null);
@@ -1189,6 +1263,9 @@ export function TeacherActivities({
         initialSettings={editingLms?.quiz ? persistedQuizSettings(editingLms.quiz) :
           editing ? legacyQuizSettings(activities.find(item => item.id === editing)) : DEFAULT_QUIZ_SETTINGS}
         isEditing={Boolean(editingLms || editing)}
+        lockQuestionStructure={Boolean(editingLms?.studentAttemptCount)}
+        keepPublishedState={editingLms?.isPublished}
+        focusQuestionId={lmsFocusQuestionId ?? undefined}
         initialPreview={lmsPreviewOnly}
         previewOnly={lmsPreviewOnly}
         onClose={closeStudio}
@@ -1413,10 +1490,6 @@ export function TeacherActivities({
                 isPublished={activity.isPublished}
                 disabled={disabled || busy}
                 disabledReason={actionDisabledReason}
-                editDisabled={activity.type === "QUIZ" && Boolean(activity.quiz?.attempts.length)}
-                editDisabledReason={activity.type === "QUIZ" && Boolean(activity.quiz?.attempts.length)
-                  ? "This quiz already has student attempts. Create a new quiz to change its questions."
-                  : undefined}
                 publishDisabled={explorationOnly || !activitiesPublishEnabled}
                 previewDisabled={busy}
                 onPreview={() => previewLmsActivity(activity, module.title)}
@@ -1429,6 +1502,17 @@ export function TeacherActivities({
                 removeDisabledReason={removeDisabledReason}
                 onRemove={() => void removeLmsDraft(activity)}
               >
+                {activity.type === "QUIZ" && activity.quiz && <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-2">
+                  <span className="small text-secondary">
+                    Answer-key review: {activity.quiz.releaseAnswers ? "Released for fully graded attempts" : "Hidden"}
+                  </span>
+                  <button type="button"
+                    className={"btn btn-sm " + (activity.quiz.releaseAnswers ? "btn-outline-secondary" : "btn-outline-success")}
+                    disabled={featureReadOnly || busy}
+                    onClick={() => void setLmsQuizAnswerRelease(activity, !activity.quiz!.releaseAnswers)}>
+                    {activity.quiz.releaseAnswers ? "Hide answer keys" : "Release answer keys"}
+                  </button>
+                </div>}
                 {pending.length > 0 && <div className="d-grid gap-1 mt-2">
                   {pending.map(attempt => <div key={attempt.id} className="d-flex flex-wrap justify-content-between align-items-center gap-2 small">
                     <span>{attempt.student.fullName} · Attempt {attempt.attemptNumber} · Awaiting written-answer review</span>
@@ -1436,6 +1520,10 @@ export function TeacherActivities({
                       disabled={disabled} onClick={() => openManualGrading(activity, attempt)}>Grade written answers</button>
                   </div>)}
                 </div>}
+                {activity.type === "QUIZ" && activity.quiz && <LmsQuizItemAnalysis
+                  quizId={activity.quiz.id}
+                  onReviseItem={questionId => editLmsDraft(activity, module.title, questionId)}
+                />}
                 {completedAttempts.length > 0 && <div className="d-grid gap-1 mt-2">
                   {completedAttempts.map(attempt => <div key={attempt.id} className="d-flex flex-wrap justify-content-between align-items-center gap-2 small">
                     <span>{attempt.enrollment?.studentName || attempt.student.fullName} · Attempt {attempt.attemptNumber} · Submitted</span>

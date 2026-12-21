@@ -119,8 +119,9 @@ test("course modules can be renamed while retaining teacher, tenant, and grade-s
   assert.ok(lmsModuleApi.includes("tx.lmsModule.update"));
   assert.ok(lmsModuleApi.includes('entity: "lms-module"'));
   assert.ok(activityListItem.includes("editDisabled && editDisabledReason"));
-  assert.ok(workspace.includes("This quiz already has student attempts. Create a new quiz to change its questions."));
-  assert.ok(lmsApi.includes("This quiz already has student attempts. Its questions are locked"));
+  assert.ok(workspace.includes('activity.kind === "QUIZ" && (activity._count?.quizAttempts ?? 0) > 0'));
+  assert.ok(lmsApi.includes("questionStructureChanged"));
+  assert.ok(lmsApi.includes("You can revise question wording, choices, answer keys, and explanations"));
 });
 
 test("persisted LMS API scopes total-score validation and question rules to quizzes", () => {
@@ -258,7 +259,7 @@ test("legacy quiz edits save to the original Class Activities item and protect q
   assert.ok(workspace.includes("quizAttempts"));
   assert.ok(teacherApi.includes("tx.quizAttempt.count({ where: { activityId: activity.id } })"));
   assert.ok(lmsApi.includes("activity?.quiz?.attempts.length"));
-  assert.ok(workspace.includes('editDisabled={activity.type === "QUIZ" && Boolean(activity.quiz?.attempts.length)}'));
+  assert.ok(workspace.includes('editDisabled={activity.status === "CLOSED" || (activity.kind === "QUIZ" && (activity._count?.quizAttempts ?? 0) > 0)}'));
   assert.ok(workspace.includes('activity._count?.quizAttempts ?? 0'));
   assert.ok(workspace.includes("editDisabledReason"));
 });

@@ -3039,3 +3039,65 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Changed the initial participant ceiling from five to 25 per session (hard ceiling 100). This is a resource boundary while database-polled SSE is the fallback; it is not a cohort restriction. Upstash is not configured and polling/load behavior remains a known limitation.
 - The Neon Production migration is already applied. No new database migration or Neon branch is required. Vercel Production teaser/UI/runtime environment switches must be enabled together on the next successful Production deployment.
 - The Live Quiz implementation remains merged to `main`; the Production app deployment is still blocked by Vercel's HTTP 402 daily deployment allowance. Do not claim the updated feature is live until the active Production deployment SHA is verified.
+
+
+## 2026-12-20 — LMS short-answer grading controls (implementation branch)
+
+**Branch:** `feat/lms-short-answer-grading-mode-20261220`  
+**Base:** `main` at `e025a0fdda6435b15ce096b9ae60bfe11ad4f647`.
+
+### Scope
+- Add an explicit Quiz Studio grading choice for short-answer items: manual teacher review (default) or automatic exact-answer checking.
+- Automatic mode compares against teacher-supplied accepted answers after trimming and collapsing whitespace and ignoring letter case.
+- Automatic mode uses the existing server-side negative-marking rules and returns a normal objective-grade result; essays and short answers in manual mode remain pending teacher review.
+- Preserve backward compatibility: older question configurations without a grading mode default to manual review. Automatic mode fails validation unless at least one non-empty accepted answer exists.
+- No schema migration, Neon operation, dependency, environment, or Vercel change.
+
+### Verification
+- Added focused backend tests for default/explicit manual review, normalized automatic matches, incorrect-answer deduction, and invalid automatic configuration.
+- GitHub Actions and exact-head checks are pending PR creation; no local build is claimed.
+- Keep this work on its own branch and release separately from Live Quiz only after all checks pass and a deliberate Production release is approved.
+
+
+## 2026-12-20 — Regular LMS Quiz item analysis and safe item revision (IMPLEMENTATION IN REVIEW; draft PR #340)
+
+**Branch:** `feat/lms-short-answer-grading-mode-20261220`  
+**Base:** `main` at `e025a0fdda6435b15ce096b9ae60bfe11ad4f647`.
+
+### Delivered implementation scope
+- Add teacher-selectable automatic exact-answer grading or manual review for regular LMS Short Answer questions. Manual remains the legacy/default mode. Automatic mode uses case-insensitive, whitespace-normalized accepted-answer matching and existing negative-marking settings; the API schema explicitly persists the selected mode. Essay and manual-mode short answers remain in teacher review.
+- Add a teacher-only, class-owner-scoped item-analysis endpoint and a lazy-loaded panel inside the teacher LMS quiz activity card. It reports item facility (average normalized item points), fully-correct rate when applicable, answer-choice distribution, unanswered/pending-review counts, discrimination correlation against the normalized remaining quiz score, and cautious sample-size/revision guidance. Only aggregate results are returned; no student names or raw responses are exposed.
+- Analyze the last 500 submitted attempts and flag truncation. Group results by the actual question snapshot version (including order) so revisions do not combine old and new wording/keys.
+- Add a “Revise this item” entry point to Quiz Studio. When any student attempt exists, retain the same question IDs/count, question types, point values, total quiz score and Record Scores configuration. Teachers can revise wording, distractors, accepted answers, answer keys and explanations for future attempts. The server enforces these boundaries, rejects duplicate IDs, and updates existing question rows rather than deleting response-linked rows.
+- In-progress and completed attempts continue to use their saved question/settings snapshots. Teacher manual grading, submitted-attempt review and initial deep-link review use the attempt's saved question snapshot. Student answer saving/submit remains server-authoritative against that snapshot.
+- Align attempt-start and teacher-revision transactions on the same Subject-then-LmsQuiz lock order. No schema migration or database operation is required.
+
+### Verification and release restrictions
+- Added unit/source regression tests for version grouping, facility/discrimination metrics, answer distributions, manual grading exclusion, unanswered responses, attempt snapshot preservation, structural edit guards, duplicate question IDs, and short-answer grading mode.
+- Added the new helper to the ESLint target list and the item analysis/revision tests to `test:activities`.
+- GitHub Actions, TypeScript, lint and production build still require exact-head verification; no local build is claimed.
+- Draft PR only; not merged or deployed. This regular LMS release remains separate from Live Quiz.
+- No Neon operation, Prisma migration, dependency, Vercel environment change, Preview deployment, or Production deployment is included.
+
+## 2026-12-20 — Consolidated LMS release candidate preparation
+
+**Branch:** `release/lms-single-production-20261221` (draft candidate; not merged or deployed).
+
+- Based on the exact CI-validated PR #340 head. Keeps its teacher-selected short-answer AUTO/MANUAL behavior with MANUAL as the default, item-analysis, attempt snapshots and safe structure/gradebook revision constraints.
+- Integrated PR #341's student result-review APIs/components, teacher-controlled answer release, hidden-by-default `releaseAnswers` setting, and additive migration `prisma/migrations/20261220000200_lms_quiz_answer_review_release/migration.sql`.
+- Integrated PR #342/#343's student personal quiz overview and teacher-authored learning topic/objective tags. Topic insights use the current student's own visible fully graded question marks and immutable per-attempt question snapshots. Raw snapshots and student answers are not sent to the client.
+- Preserved the initial-attempt explanation redaction from PR #341. The student attempt runtime does not carry teacher-only `releaseAnswers`; result review checks it server-side.
+- Added review and topic regression tests to `test:activities` and included review/insights helpers and tests in ESLint targets.
+- PR #339 is excluded from the release candidate because its automatic grading whenever accepted answers exist conflicts with PR #340's explicit MANUAL choice; #340's AUTO/MANUAL control safely supersedes that behavior.
+- This release also catches Production up to the Live Quiz foundation already merged to `main`. Before release, verify whether the Live Quiz foundation migration has been applied in Production; then apply required migrations once, in order, with an approved snapshot and no seed job. The new answer-review migration remains unapplied.
+- No Production database operation, Vercel deployment, Preview deployment, environment change, new dependency, or paid resource use was performed during preparation.
+
+## 2026-12-20 — Consolidated LMS release candidate CI and deployment gate
+
+**Draft PR:** #344 (`release/lms-single-production-20261221`). **Validated head:** `1d577a5544939a2152a17dc700ce40c06202cd98`.
+
+- All four required exact-head workflows passed: Learning Workspace regression (including Prisma validation, LMS and Class Workspace tests, release tests, TypeScript, ESLint and Next.js production compile), Live Quiz PostgreSQL integration, Dependency security and Secret scan.
+- Most recent inspected Vercel Production deployment remains READY on `1e50b7aa1861353db73d9e3d546e3ef64a6c603d` (2026-12-19 11:25:45 Asia/Manila). Current `main` is `e025a0fdda6435b15ce096b9ae60bfe11ad4f647`, two commits ahead, and includes the Live Quiz foundation. The planned single deployment must ship post-merge `main`.
+- Read-only Neon migration-state inspection could not authenticate (HTTP 401). Production migration status is unknown; do not mark either Live Quiz or quiz answer-review migration applied/pending until an authorized read confirms `_prisma_migrations`.
+- Before deployment, authenticate Neon, verify/confirm recovery snapshot, inspect migration history and apply only missing migrations in chronological order. Check Vercel Hobby deployment allowance before merge; one Production deployment only, no Preview deployments or repeated quota retries.
+- No merge, migration, backup/snapshot operation, environment change, build or deployment was performed during release preparation.
