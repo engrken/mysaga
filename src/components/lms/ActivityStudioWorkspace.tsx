@@ -4,6 +4,7 @@ import { useState } from "react";
 import { ActivityRichEditor } from "@/components/ActivityRichEditor";
 import FeedbackDialog from "@/components/FeedbackDialog";
 import styles from "./lms-workspace.module.css";
+import { LmsPortalLayer } from "./LmsPortalLayer";
 import { LessonAttachmentUploader } from "./LessonEditorWorkspace";
 import { DocumentAttachmentViewer, safeExternalAttachmentUrl } from "./DocumentAttachmentViewer";
 import type { LessonAttachment } from "@/lib/lms-workspace";
@@ -167,7 +168,8 @@ export function ActivityStudioWorkspace({
 
   if (preview) {
     return (
-      <div className={`${styles.workspace} ${styles.studioFullscreen}`}>
+      <LmsPortalLayer lockScroll>
+        <div className={`${styles.workspace} ${styles.studioFullscreen}`}>
         <div className="lms-studio-shell">
           <div className="lms-studio-header">
             <div><p className="lms-eyebrow mb-1">STUDENT PREVIEW</p><h2 className="h5 mb-0">{draft.title || "Untitled"}</h2></div>
@@ -186,12 +188,14 @@ export function ActivityStudioWorkspace({
             {isAssignment && draft.due && <p className="small text-secondary mb-0">Deadline: {draft.due} (Manila time)</p>}
           </article>
         </div>
-      </div>
+        </div>
+      </LmsPortalLayer>
     );
   }
 
   return (
-    <div className={`${styles.workspace} ${styles.studioFullscreen}`}>
+    <LmsPortalLayer lockScroll>
+      <div className={`${styles.workspace} ${styles.studioFullscreen}`}>
       <div className="lms-studio-shell">
         <div className="lms-studio-header">
           <div className="flex-grow-1 min-width-0">
@@ -299,6 +303,7 @@ export function ActivityStudioWorkspace({
       </div>
       <FeedbackDialog open={Boolean(dialog)} variant={dialog?.variant ?? "error"}
         title={dialog?.title ?? ""} message={dialog?.message ?? ""} onClose={() => setDialog(null)} />
-    </div>
+      </div>
+    </LmsPortalLayer>
   );
 }
