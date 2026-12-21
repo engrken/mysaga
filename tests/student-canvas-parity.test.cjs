@@ -32,6 +32,10 @@ test("student study notes open from the lesson header instead of occupying lesso
   assert.match(notes, /aria-modal="true"/);
   assert.match(notes, /LmsPortalLayer lockScroll/);
   assert.match(notes, /method: "PUT"/);
+  assert.match(viewer, /showStudyNotes = true/);
+  assert.match(viewer, /showStudyNotes && <LessonStudentNotes/);
+  const lessonEditor = read("src/components/lms/LessonEditorWorkspace.tsx");
+  assert.match(lessonEditor, /showStudyNotes=\{false\}/, "Teacher-authored lesson previews must not call the student-only notes API.");
 });
 
 test("student assignment response uses the shared rich Canvas and server-side HTML sanitizer", () => {
