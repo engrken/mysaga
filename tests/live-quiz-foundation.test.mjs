@@ -22,12 +22,37 @@ import { calculateLiveQuizGameScore } from "../src/lib/live-quiz/scoring.ts";
 
 const read = path => readFileSync(new URL(path, import.meta.url), "utf8");
 
-test("Live Quiz is disabled by default and teaser/runtime switches are independent", () => {
-  assert.equal(isLiveQuizTeaserEnabled(undefined), false);
-  assert.equal(isLiveQuizRuntimeEnabled(undefined), false);
-  assert.equal(isLiveQuizTeaserEnabled("true"), true);
-  assert.equal(isLiveQuizRuntimeEnabled("false"), false);
-  assert.equal(isLiveQuizTeaserEnabled("TRUE"), false);
+test("Live Quiz defaults to disabled when switches are unset and teaser/runtime switches are independent", () => {
+  const previousTeaser = process.env.NEXT_PUBLIC_SAGA_LIVE_QUIZ_TEASER;
+  const previousRuntime = process.env.SAGA_LIVE_QUIZ_ENABLED;
+
+  try {
+    delete process.env.NEXT_PUBLIC_SAGA_LIVE_QUIZ_TEASER;
+    delete process.env.SAGA_LIVE_QUIZ_ENABLED;
+
+    assert.equal(isLiveQuizTeaserEnabled(), false);
+    assert.equal(isLiveQuizRuntimeEnabled(), false);
+
+    process.env.NEXT_PUBLIC_SAGA_LIVE_QUIZ_TEASER = "true";
+    process.env.SAGA_LIVE_QUIZ_ENABLED = "false";
+
+    assert.equal(isLiveQuizTeaserEnabled(), true);
+    assert.equal(isLiveQuizRuntimeEnabled(), false);
+    assert.equal(isLiveQuizTeaserEnabled("TRUE"), false);
+    assert.equal(isLiveQuizRuntimeEnabled("true"), true);
+  } finally {
+    if (previousTeaser === undefined) {
+      delete process.env.NEXT_PUBLIC_SAGA_LIVE_QUIZ_TEASER;
+    } else {
+      process.env.NEXT_PUBLIC_SAGA_LIVE_QUIZ_TEASER = previousTeaser;
+    }
+
+    if (previousRuntime === undefined) {
+      delete process.env.SAGA_LIVE_QUIZ_ENABLED;
+    } else {
+      process.env.SAGA_LIVE_QUIZ_ENABLED = previousRuntime;
+    }
+  }
 });
 
 test("per-session participant ceiling is bounded and has a safe default", () => {
