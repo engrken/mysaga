@@ -3101,3 +3101,23 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Read-only Neon migration-state inspection could not authenticate (HTTP 401). Production migration status is unknown; do not mark either Live Quiz or quiz answer-review migration applied/pending until an authorized read confirms `_prisma_migrations`.
 - Before deployment, authenticate Neon, verify/confirm recovery snapshot, inspect migration history and apply only missing migrations in chronological order. Check Vercel Hobby deployment allowance before merge; one Production deployment only, no Preview deployments or repeated quota retries.
 - No merge, migration, backup/snapshot operation, environment change, build or deployment was performed during release preparation.
+
+
+## 2026-12-21 — Responsive LMS editor and student study-notes development
+
+**Branch:** fix/responsive-lms-studios-and-study-notes-20261221 (development review; not merged or deployed).
+
+### Responsive LMS studios
+- Added LmsPortalLayer, which renders full-screen editors/previews directly under document.body so they are no longer trapped under the Portal main-area stacking context. The portal locks page scrolling, marks the app content inert while active, and restores the previous overflow/inert state on close.
+- Applied the shared portal to Quiz Builder, Lesson Editor, Assignment Studio and Resource Studio, including their student preview views. This addresses the observed desktop defect where the collapsed navigation rail covered the left edge and the global footer covered the lower editor controls.
+- Changed the shared editor overlay to a 100%-width viewport layer at a higher root z-index and added a single-column studio grid through 900px, including tablet portrait layouts.
+
+### Student Private Notes placement
+- Removed the inline LessonStudentNotes card from immediately below the lecture body.
+- Retained existing lesson-scoped student notes as **My study notes**, launched from the lesson reader header in a separate responsive dialog. It has explicit loading/save states, Escape/backdrop close, keyboard focus handling, mobile safe-area spacing and unsaved-draft retention while the reader remains mounted.
+- Preserved the student-only lesson access API, enrollment/school/prerequisite authorization, HTML sanitizer, and existing database records. No migration or Neon operation is involved.
+
+### Validation planned
+- Source regression assertions added to tests/saga-ui-layout.test.cjs and tests/student-canvas-parity.test.cjs; both are already part of the existing Production build test scripts.
+- Exact-head GitHub Actions, TypeScript, ESLint and Next.js production compilation are required before merge. No browser-driven visual certification has been claimed; interactive device checks remain part of the acceptance pass.
+- No Preview or Production deployment, environment change, new database branch or paid resource was created during this work.
