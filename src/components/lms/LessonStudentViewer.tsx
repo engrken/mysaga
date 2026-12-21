@@ -167,8 +167,8 @@ export function LessonStudentViewer({
               <p className="small text-secondary mb-1">Course › Module › {lesson.title}</p>
               <h1 className="h5 mb-0 text-truncate">{lesson.title}</h1>
             </div>
-            <div className="d-flex align-items-center gap-2">
-              <button type="button" className="btn btn-sm btn-outline-secondary d-md-none" onClick={() => setTocOpen(value => !value)} aria-expanded={tocOpen}>Contents</button>
+            <div className="d-flex align-items-center justify-content-end flex-wrap gap-2">
+                <button type="button" className="btn btn-sm btn-outline-secondary d-md-none" onClick={() => setTocOpen(value => !value)} aria-expanded={tocOpen}>Contents</button>
               <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => onExit ? onExit() : setFocusMode(false)}>Exit focus mode</button>
             </div>
           </div>
