@@ -20,7 +20,7 @@ test("student lesson notes use a student-owned lesson-scoped record and authenti
 test("student study notes open from the lesson header instead of occupying lesson content flow", () => {
   const viewer = read("src/components/lms/LessonStudentViewer.tsx");
   const notes = read("src/components/lms/LessonStudentNotes.tsx");
-  const notesIndex = viewer.indexOf("<LessonStudentNotes key={lesson.id} lessonId={lesson.id} />");
+  const notesIndex = viewer.indexOf("<LessonStudentNotes key={lesson.id} lessonId={lesson.id} previewOnly={previewStudyNotes} />");
   const readingIndex = viewer.indexOf('className="lms-reader-content"');
 
   assert.ok(notesIndex >= 0 && notesIndex < readingIndex, "Study notes must be available from the lesson header before the lesson body.");
@@ -32,10 +32,18 @@ test("student study notes open from the lesson header instead of occupying lesso
   assert.match(notes, /aria-modal="true"/);
   assert.match(notes, /LmsPortalLayer lockScroll/);
   assert.match(notes, /method: "PUT"/);
+  assert.match(notes, /if \(!open \|\| previewOnly \|\| loadedLessonIdRef\.current === lessonId\) return;/);
+  assert.match(notes, /if \(previewOnly \|\| saving \|\| loading \|\| !loaded\) return;/);
+  assert.match(notes, /Changes in this editor are temporary/);
+  assert.match(notes, /Preview only — no student notes are loaded or saved/);
+  assert.match(notes, /!previewOnly && <button/);
   assert.match(viewer, /showStudyNotes = true/);
   assert.match(viewer, /showStudyNotes && <LessonStudentNotes/);
+  assert.match(viewer, /previewStudyNotes = false/);
+  assert.match(viewer, /previewOnly=\{previewStudyNotes\}/);
   const lessonEditor = read("src/components/lms/LessonEditorWorkspace.tsx");
-  assert.match(lessonEditor, /showStudyNotes=\{false\}/, "Teacher-authored lesson previews must not call the student-only notes API.");
+  assert.match(lessonEditor, /showStudyNotes previewStudyNotes/,
+    "Teacher previews must show the notes dialog in local-only preview mode.");
 });
 
 test("student assignment response uses the shared rich Canvas and server-side HTML sanitizer", () => {
