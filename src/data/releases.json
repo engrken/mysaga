@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.60.0-beta.5",
+    "date": "2026-12-21",
+    "kind": "fix",
+    "footerSummary": "Restored My study notes in the Lesson Studio preview with isolated, non-saving demo behavior.",
+    "changes": [
+      "Made the My study notes button and responsive dialog available in the teacher’s Student View Preview, with temporary local edits and no student notes API requests or writes.",
+      "Preserved enrolled students’ private lesson notes loading, editing and saving through the existing authenticated lesson-scoped API."
+    ],
+    "deploymentBuildId": null
+  },
+  {
     "version": "0.60.0-beta.4",
     "date": "2026-12-21",
     "kind": "fix",
