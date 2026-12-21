@@ -586,7 +586,7 @@ export function LessonEditorWorkspace({
         {previewOnly ? "Close preview" : "← Back to editor"}
       </button>
     </div>
-    <LessonStudentViewer lesson={{ ...lesson, estimatedReadMinutes: readMinutes }} onExit={() => setPreview(false)} showStudyNotes={false} />
+    <LessonStudentViewer lesson={{ ...lesson, estimatedReadMinutes: readMinutes }} onExit={() => setPreview(false)} showStudyNotes previewStudyNotes />
     </div>
   </LmsPortalLayer>;
 

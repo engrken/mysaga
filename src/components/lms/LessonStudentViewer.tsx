@@ -71,7 +71,8 @@ export function LessonStudentViewer({
   initialCompletedLessonIds = [],
   onProgress,
   onExit,
-  showStudyNotes = true
+  showStudyNotes = true,
+  previewStudyNotes = false
 }: {
   lesson: LessonDocument;
   modules?: LessonModule[];
@@ -79,6 +80,7 @@ export function LessonStudentViewer({
   onProgress?: (lessonId: string, progress: { lastScrollPosition: number; completed: boolean; videoCompleted: boolean }) => Promise<void>;
   onExit?: () => void;
   showStudyNotes?: boolean;
+  previewStudyNotes?: boolean;
 }) {
   const [lesson, setLesson] = useState(initialLesson);
   const [completedLessonIds, setCompletedLessonIds] = useState<string[]>(initialCompletedLessonIds);
@@ -170,7 +172,7 @@ export function LessonStudentViewer({
               <h1 className="h5 mb-0 text-truncate">{lesson.title}</h1>
             </div>
             <div className="d-flex align-items-center justify-content-end flex-wrap gap-2">
-              {showStudyNotes && <LessonStudentNotes key={lesson.id} lessonId={lesson.id} />}
+              {showStudyNotes && <LessonStudentNotes key={lesson.id} lessonId={lesson.id} previewOnly={previewStudyNotes} />}
               <button type="button" className="btn btn-sm btn-outline-secondary d-md-none" onClick={() => setTocOpen(value => !value)} aria-expanded={tocOpen}>Contents</button>
               <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => onExit ? onExit() : setFocusMode(false)}>Exit focus mode</button>
             </div>
