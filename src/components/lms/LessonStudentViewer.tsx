@@ -168,7 +168,8 @@ export function LessonStudentViewer({
               <h1 className="h5 mb-0 text-truncate">{lesson.title}</h1>
             </div>
             <div className="d-flex align-items-center justify-content-end flex-wrap gap-2">
-                <button type="button" className="btn btn-sm btn-outline-secondary d-md-none" onClick={() => setTocOpen(value => !value)} aria-expanded={tocOpen}>Contents</button>
+              <LessonStudentNotes key={lesson.id} lessonId={lesson.id} />
+              <button type="button" className="btn btn-sm btn-outline-secondary d-md-none" onClick={() => setTocOpen(value => !value)} aria-expanded={tocOpen}>Contents</button>
               <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => onExit ? onExit() : setFocusMode(false)}>Exit focus mode</button>
             </div>
           </div>
@@ -220,7 +221,6 @@ export function LessonStudentViewer({
                 <div dangerouslySetInnerHTML={{ __html: lesson.body }} />
               </div>
             </section>
-            <LessonStudentNotes key={lesson.id} lessonId={lesson.id} />
             {lesson.attachments.length > 0 && <section className="lms-studio-card mt-3">
               <h2 className="h6 mb-3">Lesson files and links</h2>
               <div className="d-grid gap-2">
