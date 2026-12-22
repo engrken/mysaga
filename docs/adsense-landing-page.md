@@ -5,10 +5,10 @@
 - AdSense is **disabled by default**. The server returns a script URL only when `ADSENSE_PUBLISHER_ID` contains a valid 16-digit publisher ID, `SAGA_ADSENSE_CMP_READY=true`, and `SAGA_ADSENSE_EDITORIAL_REVIEW_READY=true`.
 - The CMP flag is a fail-closed release gate only. It does not provide consent or replace a Google-certified CMP. Do not enable it until the certified CMP, required regional TCF signalling, and real consent paths are integrated and tested.
 - The editorial-review flag must remain false until each indexed Learning Hub article displays a verified named human author, publication date, last substantive update/review date, and completed technical review. The current TODO bylines intentionally block ad loading.
-- The server-only loader is rendered only on the public Learning Hub listing and a valid published article, and only on `sagaportal.online` or `www.sagaportal.online`. It is not part of the root or broad Learning Hub layout, so invalid article slugs do not load ads.
+- The server-only loader is rendered only on a valid, substantive individual Learning Hub article, and only on `sagaportal.online` or `www.sagaportal.online`. The `/learn` hub/index is navigation and remains ad-free. The loader is not part of the root or broad Learning Hub layout, so invalid article slugs do not load ads.
 - `/ads.txt` is generated from the same server-side publisher ID. With no valid ID configured, it returns a comment rather than a stale or fabricated seller declaration.
 - Publisher verification metadata is emitted only when the same valid publisher ID is configured.
-- The product landing page, About/Contact/Privacy/Terms pages, Help & Guides outlines, login, registration, Quick Check, demo, dashboard, teacher/student workspaces, classes, chats, announcements, LMS, grades, attendance, profile, and submissions remain ad-free.
+- The product landing page, Learning Hub index, About/Contact/Privacy/Terms pages, Help & Guides outlines, login, registration, Quick Check, demo, dashboard, teacher/student workspaces, classes, chats, announcements, LMS, grades, attendance, profile, and submissions remain ad-free.
 - No ad slots or analytics trackers have been added. Do not create empty ad containers or add ads to navigation, account flows, errors, empty states, or academic records.
 
 ## Privacy, children, and consent

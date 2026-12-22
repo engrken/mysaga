@@ -138,7 +138,7 @@ export default function LandingPage() {
           </p>
         </div>
 
-        <div className="saga-showcase-art" aria-label="Preview of a SAGA class gradebook">
+        <div className="saga-showcase-art" aria-label="Illustrative sample gradebook preview; not live school or student data">
           <div className="saga-art-orbit orbit-a" />
           <div className="saga-art-orbit orbit-b" />
           <div className="saga-grade-card">
@@ -148,12 +148,12 @@ export default function LandingPage() {
                 <b>Class gradebook</b>
                 <small>Assessment overview</small>
               </div>
-              <span className="saga-live-pill">LIVE</span>
+              <span className="saga-live-pill">SAMPLE</span>
             </div>
             <div className="saga-course-label">
               <small>COURSE</small>
-              <b>ECE 18 • Wireless Systems</b>
-              <span>First Semester • 2026–2027</span>
+              <b>Sample course · Gradebook preview</b>
+              <span>Illustrative values · No real student data</span>
             </div>
             <div className="saga-grade-bars">
               <div>

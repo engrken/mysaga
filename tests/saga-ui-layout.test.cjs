@@ -34,9 +34,9 @@ test("marketing navigation and school-first hero preserve application destinatio
   assert.ok(!landing.includes('href="/demo"'));
 });
 
-test("the gradebook showcase displays the stated weights and live course preview", () => {
+test("the gradebook showcase is explicitly sample data and displays the stated illustrative weights", () => {
   const landing = read("src/components/LandingPage.tsx");
-  for (const item of ["ECE 18 • Wireless Systems", "First Semester • 2026–2027", "Major Exams", "Exercises", "Quizzes &amp; Assignments", "Attendance", "100% total"]) {
+  for (const item of ["Sample course · Gradebook preview", "Illustrative values · No real student data", "SAMPLE", "Major Exams", "Exercises", "Quizzes &amp; Assignments", "Attendance", "100% total"]) {
     assert.ok(landing.includes(item));
   }
   assert.ok(landing.includes('style={{ width: "50%" }}'));
@@ -214,7 +214,7 @@ test("AdSense is fail-closed, publisher-configured, CMP-gated, and limited to va
   assert.ok(loader.includes('requestHeaders.get("x-forwarded-host")'));
   assert.ok(loader.includes("isPublicAdSenseHost(hostname)"));
   assert.ok(loader.includes('<script async src={scriptSrc} crossOrigin="anonymous" />'));
-  assert.ok(listing.includes("<LearningHubAdSenseLoader />"));
+  assert.ok(!listing.includes("<LearningHubAdSenseLoader />"), "The Learning Hub index is a navigation page and remains ad-free.");
   assert.ok(article.includes("<LearningHubAdSenseLoader />"));
   assert.ok(adsTxt.includes("getAdSensePublisherId"));
   assert.ok(!rootLayout.includes("ca-pub-7416698538862641"));

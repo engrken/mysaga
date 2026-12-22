@@ -3147,3 +3147,5 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Pending owner/editor work: verify the privacy mailbox; provide the full legal publisher identity and any legally required postal address; add the actual human author/credentials and publication dates; integrate and test a certified CMP before enabling AdSense; then run the complete type-check, lint, test, and production build suite. No production deployment was made by this change.
 
 - Terms-version consistency: corrected the Terms page to show the existing `2026-12-17.1` account-acceptance version (with a separate document-updated date). The authentication code's terms-version checks were inspected but left unchanged to respect the protected-auth scope; a formal version bump requires a separately approved, coordinated auth release.
+
+- Follow-up policy refinement: the `/learn` hub/index is explicitly ad-free because it primarily navigates the article collection; only valid individual editorial articles can load the gated script. The landing-page gradebook illustration is visibly marked as sample data rather than a live class.
