@@ -58,7 +58,8 @@ test("public Learning Hub has no inactive ad reservations and every guide includ
   assert.ok(terms.includes("AdSense may be enabled only"));
   assert.ok(terms.includes("Google Ads Settings"));
   assert.ok(terms.includes("myadcenter.google.com"));
-  assert.ok(terms.includes("2026-12-22.1"));
+  assert.ok(terms.includes("2026-12-17.1"));
+  assert.ok(terms.includes("Document updated December 22, 2026"));
 });
 
 

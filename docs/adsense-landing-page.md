@@ -13,7 +13,7 @@
 
 ## Privacy, children, and consent
 
-- The Privacy Notice is version 2.21 (December 22, 2026). The Terms of Service is version 2026-12-22.1.
+- The Privacy Notice is version 2.21 (December 22, 2026). The Terms page was updated on December 22, 2026 and now identifies `2026-12-17.1`, the existing version recorded by account-acceptance code. A formal Terms version bump requires a separately approved, coordinated authentication change.
 - Disclosures link to [Google My Ad Center](https://myadcenter.google.com/), [Google Ads Settings](https://www.google.com/settings/ads), and [aboutads.info](https://www.aboutads.info/choices/).
 - SAGA does not use student education records, grades, attendance, submissions, or student workspace activity to create advertising audiences or select ads.
 - Before enabling advertising, confirm the publisher account, Google AdSense site status, certified CMP configuration, regional consent signals, privacy policy behavior, and the operator's contact details.
@@ -27,5 +27,6 @@
 3. Integrate and test a Google-certified CMP with the required IAB Europe TCF signals for the EEA, UK, and Switzerland. Only then may the operator set `SAGA_ADSENSE_CMP_READY=true`.
 4. Complete all ten Learning Hub author/date/review TODOs, and only then set `SAGA_ADSENSE_EDITORIAL_REVIEW_READY=true`. Complete the legal publisher identity TODO. Keep the incomplete platform-guide outlines noindex until they are authored and technically reviewed.
 5. Confirm the site is listed and eligible in AdSense; inspect the Policy Center and only request a new review when the account makes that action available.
+6. If a new legal Terms version is required, schedule a separate review of the Terms-version checks in the authentication and account-acceptance routes; do not change the display version alone.
 
 Code changes alone do not guarantee AdSense approval, ad serving, a Ready status, or clearance of a previous policy decision.
