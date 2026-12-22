@@ -3163,3 +3163,12 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Configured the supplied non-secret publisher ID in `.env.example`; the actual AdSense script remains disabled until the CMP and editorial readiness gates are confirmed and the app is released.
 - No auth, schema, grade calculation, attendance logic, school isolation, or billing changes.
 - No merge or production deployment made.
+
+## 2026-12-22 — Prisma transitive MySQL driver security remediation
+
+- Reproduced the dependency-audit failure: `npm audit --package-lock-only --ignore-scripts --omit=dev --audit-level=high` reported the high-severity `GHSA-f763-mv98-7rv9` SQL-injection advisory for `mysql2` versions through `3.24.6`.
+- Added a root npm override that pins Prisma's transitive `mysql2` dependency to `3.27.0`, newer than the published `3.25.0` fix floor. This avoids the breaking Prisma downgrade proposed by `npm audit fix --force` and preserves Prisma `7.10.1`.
+- Updated the lockfile to the published `mysql2@3.27.0` package metadata and its `sql-escaper@1.10.0` dependency; `lru.min@1.1.5` was already present. Removed the now-unreferenced `named-placeholders` package entry.
+- The SAGA database adapter and PostgreSQL application data path are unchanged; no Prisma schema, migration, or database configuration was modified.
+- Exact-head dependency audit and focused install/build validation are pending after this lockfile remediation.
+- No merge, Vercel deployment, production environment change, or database operation was made.
