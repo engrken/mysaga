@@ -91,6 +91,7 @@ export async function POST(request: Request, context: { params: Promise<{ classI
         const command = new PutObjectCommand({
           Bucket: getR2BucketName(),
           Key: prepared.data.key,
+          ContentLength: prepared.data.fileSize,
           ContentType: prepared.data.fileType,
           ContentDisposition: contentDisposition
         });
@@ -100,7 +101,7 @@ export async function POST(request: Request, context: { params: Promise<{ classI
         };
         const uploadUrl = await getSignedUrl(getR2Client(), command, {
           expiresIn: 10 * 60,
-          signableHeaders: new Set(["content-type", "content-disposition"])
+          signableHeaders: new Set(["content-type", "content-disposition", "content-length"])
         });
         return { kind: "data" as const, uploadUrl, uploadHeaders, safeName };
       });

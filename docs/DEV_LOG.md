@@ -3172,3 +3172,14 @@ The all-user rollout remains the release target: all regular authenticated teach
 - The SAGA database adapter and PostgreSQL application data path are unchanged; no Prisma schema, migration, or database configuration was modified.
 - Exact-head dependency audit and focused install/build validation are pending after this lockfile remediation.
 - No merge, Vercel deployment, production environment change, or database operation was made.
+
+
+## 2026-12-22 — Security remediation: Next.js and R2 upload limits
+
+- Prepared a dedicated `security/dec-2026-hardening` branch from the audited Production `main` commit.
+- Upgraded the application manifest from Next.js 16.4.6 to patched Next.js 16.5.3 and aligned `eslint-config-next` to the 16.5 release line.
+- Bound the client-declared byte count into the SigV4 signature for the five SAGA R2 presigned PUT handlers that did not already sign it: assignment submissions, teacher activity materials, LMS lesson attachments, quiz essay attachments, and Content Canvas images.
+- Confirmed Class Chat attachments already include `ContentLength` and sign `content-length`; that route was retained unchanged.
+- Added a regression test covering all six R2 presigned PUT handlers and connected it to the existing activity-attachment test group.
+- Lockfile regeneration, production dependency audit, full build/test validation, R2 browser/CORS integration verification, and review are pending. No production R2 request or bucket configuration was changed.
+- No schema or database change, merge, or production deployment was made.
