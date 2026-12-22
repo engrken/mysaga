@@ -20,7 +20,8 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
       })
     : null;
 
-  const platformPrivacyEmail = process.env.SAGA_PRIVACY_CONTACT_EMAIL?.trim() || "";
+  // TODO(owner): confirm privacy@sagaportal.online is active and monitored before requesting AdSense review.
+  const platformPrivacyEmail = process.env.SAGA_PRIVACY_CONTACT_EMAIL?.trim() || "privacy@sagaportal.online";
   const schoolName = school?.name || "the school that provides your SAGA Portal access";
   const schoolContact = school?.privacyContactEmail?.trim() || "";
   const platformContact = platformPrivacyEmail;
@@ -425,29 +426,7 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
             SAGA from authorized class metadata and aggregate counts.
           </li>
           <li>
-            <strong>Advertising:</strong> Google AdSense Auto ads code is loaded
-            only on public Learning Hub content routes (<code>/learn</code> and
-            individual <code>/learn/...</code> articles) on <code>sagaportal.online</code>
-            and <code>www.sagaportal.online</code>. Google and its advertising
-            partners may use cookies or similar technologies to deliver, measure,
-            limit, and personalize ads, including based on a visitor&apos;s prior
-            visits to this or other websites. Visitors can manage personalized
-            advertising in{" "}
-            <a href="https://adssettings.google.com/" target="_blank" rel="noreferrer">
-              Google Ads Settings
-            </a>{" "}
-            or opt out of some third-party personalized advertising at{" "}
-            <a href="https://www.aboutads.info/choices/" target="_blank" rel="noreferrer">
-              aboutads.info
-            </a>. The publisher-verification meta tag and ads.txt seller declaration
-            identify the publisher relationship; neither one alone serves ads. The
-            AdSense loader is not requested on the product landing page, legal or
-            support pages, login or registration pages, or authenticated application
-            hosts and workspaces. Personalized advertising for visitors in the EEA,
-            UK, and Switzerland is subject to Google&apos;s certified CMP and TCF
-            requirements; ad personalization depends on a valid compliant consent
-            signal.
-          </li>
+            <strong>Advertising and consent:</strong> The Google AdSense loader is eligible only for substantive public Learning Hub pages (<code>/learn</code> and valid <code>/learn/...</code> articles) on <code>sagaportal.online</code> and <code>www.sagaportal.online</code>. It remains disabled unless a valid server-side <code>ADSENSE_PUBLISHER_ID</code> is configured and the owner has set <code>SAGA_ADSENSE_CMP_READY=true</code> after integrating and testing a Google-certified consent management platform (CMP) with the required IAB Europe Transparency and Consent Framework (TCF) signals. The flag is a release gate and does not itself provide consent or replace a CMP. Until that integration is complete, no AdSense script is loaded. If enabled, Google and its advertising partners may use cookies or similar technologies to deliver, measure, limit, and personalize advertisements, including based on a visitor&apos;s prior visits to this or other websites. Visitors can manage Google advertising preferences in <a href="https://myadcenter.google.com/" target="_blank" rel="noreferrer">Google My Ad Center</a> and <a href="https://www.google.com/settings/ads" target="_blank" rel="noreferrer">Google Ads Settings</a>, or opt out of some third-party personalized advertising at <a href="https://www.aboutads.info/choices/" target="_blank" rel="noreferrer">aboutads.info</a>. The publisher-verification meta tag and <code>/ads.txt</code> identify the publisher relationship; neither serves ads. The product landing page, legal/support pages, account screens, Quick Check, demos, and authenticated portal and academic workspaces remain ad-free. SAGA does not use student education records, grades, attendance, submissions, or student workspace activity to create advertising audiences or select ads.
           <li>
             <strong>External file destinations:</strong> when a user follows a
             OneDrive, Dropbox, Box, MEGA, Google Drive, or other supported external

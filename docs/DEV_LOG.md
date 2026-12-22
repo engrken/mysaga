@@ -3132,3 +3132,16 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Source regression assertions added to tests/saga-ui-layout.test.cjs and tests/student-canvas-parity.test.cjs; both are already part of the existing Production build test scripts.
 - Exact-head GitHub Actions, TypeScript, ESLint and Next.js production compilation are required before merge. No browser-driven visual certification has been claimed; interactive device checks remain part of the acceptance pass.
 - No Preview or Production deployment, environment change, new database branch or paid resource was created during this work.
+
+
+## 2026-12-22 — public AdSense readiness and publisher-content remediation
+
+- Moved the AdSense publisher ID to the server-only `ADSENSE_PUBLISHER_ID` setting; root verification metadata and dynamic `/ads.txt` now use the same validated 16-digit value.
+- Added a fail-closed `SAGA_ADSENSE_CMP_READY` gate. AdSense remains disabled unless the publisher ID is valid and a real certified CMP/TCF integration has been completed and verified. The flag is not a CMP or consent signal.
+- Restricted the loader to the public Learning Hub index and valid article route, on the apex/www marketing hosts only. The root layout and authenticated portal screens remain ad-free.
+- Updated public robots rules for Googlebot and Mediapartners-Google while preserving exclusions for account, API, school, academic, and workflow routes.
+- Updated the Privacy Notice to v2.21 and Terms to 2026-12-22.1; added Google My Ad Center, Google Ads Settings, and aboutads.info controls, and clarified that student academic data is not used for ad targeting.
+- Expanded the public About and Contact pages and linked Learning Hub, platform guides, About, and Contact from the main navigation and global footer.
+- Added five platform-guide outlines with visible author/review TODOs. They are deliberately noindex and excluded from the sitemap until completed by a named human author and verified against the current product.
+- No authentication, database schema, grading/attendance calculations, school tenant isolation, billing, or academic workflows were changed.
+- Pending owner/editor work: verify the privacy mailbox; provide the full legal publisher identity and any legally required postal address; add the actual human author/credentials and publication dates; integrate and test a certified CMP before enabling AdSense; then run the complete type-check, lint, test, and production build suite. No production deployment was made by this change.

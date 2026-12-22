@@ -9,12 +9,15 @@ import "./motion.css";
 import type { Metadata, Viewport } from "next";
 import SiteFooter from "@/components/SiteFooter";
 import ThemeSync from "@/components/ThemeSync";
+import { getAdSensePublisherId } from "@/lib/adsense";
 
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover"
 };
+
+const adSensePublisherId = getAdSensePublisherId();
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://sagaportal.online"),
@@ -23,9 +26,9 @@ export const metadata: Metadata = {
   verification: {
     google: "ymDU-7edLsOV84bhi4Tiu48QybaO6OrIY_0C2_Mn0Yw"
   },
-  other: {
-    "google-adsense-account": "ca-pub-7416698538862641"
-  },
+  other: adSensePublisherId
+    ? { "google-adsense-account": "ca-pub-" + adSensePublisherId }
+    : {},
   icons: { icon: "/favicon.svg", shortcut: "/favicon.svg" }
 };
 

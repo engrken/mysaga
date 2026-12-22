@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { getLearningArticle, learningArticles } from "@/data/learning-hub";
+import LearningHubAdSenseLoader from "@/components/LearningHubAdSenseLoader";
 
 export function generateStaticParams() {
   return learningArticles.map(article => ({ slug: article.slug }));
@@ -28,7 +29,9 @@ export default async function LearningArticlePage({ params }: { params: Promise<
   const article = getLearningArticle(slug);
   if (!article) notFound();
   return (
-    <main className="learning-hub learning-article-page">
+    <>
+      <LearningHubAdSenseLoader />
+      <main className="learning-hub learning-article-page">
       <header className="learning-nav"><a href="/learn" className="learning-brand"><span>S</span><b>SAGA <small>LEARNING HUB</small></b></a><nav aria-label="Learning Hub navigation"><a href="/learn">All guides</a><a href="/about">About</a><a href="/contact">Contact</a><a href="/">SAGA Portal</a></nav></header>
       <div className="learning-container">
         <div className="learning-breadcrumb"><a href="/learn">Learning Hub</a><span>/</span><span>{article.category}</span></div>
@@ -50,6 +53,7 @@ export default async function LearningArticlePage({ params }: { params: Promise<
         </div>
       </div>
       <footer className="learning-footer"><a href="/learn">SAGA Learning Hub</a><span>Learn it. Build it. Share it.</span><span><a href="/about">About</a> · <a href="/contact">Contact</a> · <a href="/privacy">Privacy Notice</a> · <a href="/terms">Terms</a></span></footer>
-    </main>
+      </main>
+    </>
   );
 }

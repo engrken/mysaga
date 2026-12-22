@@ -79,9 +79,12 @@ export default function LandingPage() {
         <nav aria-label="Main navigation">
           <Link href="#features">Features</Link>
           <Link href="/learn">Learning Hub</Link>
+          <Link href="/guides">Help &amp; Guides</Link>
           <Link href={demo}>Try Demo</Link>
           <Link href="#how-it-works">How it works</Link>
           <Link href="#plans">Plans</Link>
+          <Link href="/about">About</Link>
+          <Link href="/contact">Contact</Link>
           <Link href={privacy}>Privacy</Link>
           <Link href="/terms">Terms</Link>
         </nav>
@@ -328,6 +331,10 @@ export default function LandingPage() {
         </a>
         <span>Independent school grade portal</span>
         <div>
+          <Link href="/learn">Learning Hub</Link>
+          <Link href="/guides">Help &amp; Guides</Link>
+          <Link href="/about">About</Link>
+          <Link href="/contact">Contact</Link>
           <Link href={privacy}>Privacy notice</Link>
           <Link href="/terms">Terms of Service</Link>
           <Link href={quickCheck}>Quick Check</Link>

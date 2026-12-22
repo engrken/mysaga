@@ -45,12 +45,16 @@ test("public Learning Hub has no inactive ad reservations and every guide includ
   assert.ok(article.includes("Further reading and technical references"));
   assert.ok(privacy.includes("Google AdSense Auto ads code is loaded"));
   assert.ok(privacy.includes("Google Ads Settings"));
+  assert.ok(privacy.includes("myadcenter.google.com"));
+  assert.ok(privacy.includes("www.google.com/settings/ads"));
   assert.ok(privacy.includes("aboutads.info"));
+  assert.ok(privacy.includes("SAGA_ADSENSE_CMP_READY"));
   assert.ok(privacy.includes("certified CMP and TCF"));
   assert.ok(privacy.includes("authenticated application"));
   assert.ok(terms.includes("Google AdSense Auto ads code is loaded"));
   assert.ok(terms.includes("Google Ads Settings"));
-  assert.ok(terms.includes("2026-12-19.2"));
+  assert.ok(terms.includes("myadcenter.google.com"));
+  assert.ok(terms.includes("2026-12-22.1"));
 });
 
 
@@ -61,11 +65,17 @@ test("public Learning Hub metadata, crawler routes, and sitemap are configured",
   const sitemap = read("src/app/sitemap.ts");
   const about = read("src/app/about/page.tsx");
   const contact = read("src/app/contact/page.tsx");
-  const adsTxt = read("public/ads.txt");
-  assert.ok(adsTxt.startsWith("google.com, pub-7416698538862641, DIRECT, f08c47fec0942fa0"));
+  const adsTxt = read("src/app/ads.txt/route.ts");
+  const adsense = read("src/lib/adsense.ts");
+  assert.ok(adsTxt.includes("google.com, pub-") && adsTxt.includes("DIRECT, f08c47fec0942fa0"));
+  assert.ok(adsense.includes("ADSENSE_PUBLISHER_ID"));
+  assert.ok(adsense.includes("SAGA_ADSENSE_CMP_READY"));
+  assert.ok(adsense.includes("PUBLISHER_ID_PATTERN"));
   assert.ok(listing.includes('canonical: "/learn"'));
   assert.ok(article.includes('canonical: "/learn/" + article.slug'));
   assert.ok(robots.includes("sitemap.xml"));
+  assert.ok(robots.includes('userAgent: "Googlebot"'));
+  assert.ok(robots.includes('userAgent: "Mediapartners-Google"'));
   assert.ok(robots.includes('host === "my.sagaportal.online"'));
   assert.ok(robots.includes('host === "mysaga.vercel.app"'));
   assert.ok(robots.includes('allow: ["/ads.txt"]'));
@@ -81,6 +91,14 @@ test("public Learning Hub metadata, crawler routes, and sitemap are configured",
   assert.ok(sitemap.includes("https://sagaportal.online"));
   assert.ok(about.includes("Independent educational resource"));
   assert.ok(contact.includes("SAGA_PRIVACY_CONTACT_EMAIL"));
+  assert.ok(contact.includes("privacy@sagaportal.online"));
+  const guideIndex = read("src/app/guides/page.tsx");
+  const guideArticle = read("src/app/guides/[slug]/page.tsx");
+  const guideData = read("src/lib/platform-guide-outlines.ts");
+  assert.ok(guideIndex.includes("index: false"));
+  assert.ok(guideArticle.includes("index: false"));
+  assert.ok(guideArticle.includes("TODO(author)"));
+  assert.ok(guideData.includes("verify the current"));
   assert.ok(listing.includes('href="/about"'));
   assert.ok(listing.includes('href="/contact"'));
 });
