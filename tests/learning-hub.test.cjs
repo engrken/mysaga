@@ -46,6 +46,7 @@ test("public Learning Hub has no inactive ad reservations and every guide includ
   assert.ok(article.includes("learningEditorialAttribution"));
   assert.ok(article.includes("TODO(author)"));
   assert.ok(article.includes("TODO(editor)"));
+  assert.doesNotMatch(listing, /LearningHubAdSenseLoader/);
   assert.ok(privacy.includes("The Google AdSense loader is eligible only"));
   assert.ok(privacy.includes("Google Ads Settings"));
   assert.ok(privacy.includes("myadcenter.google.com"));

@@ -214,7 +214,7 @@ test("AdSense is fail-closed, publisher-configured, CMP-gated, and limited to va
   assert.ok(loader.includes('requestHeaders.get("x-forwarded-host")'));
   assert.ok(loader.includes("isPublicAdSenseHost(hostname)"));
   assert.ok(loader.includes('<script async src={scriptSrc} crossOrigin="anonymous" />'));
-  assert.ok(listing.includes("<LearningHubAdSenseLoader />"));
+  assert.ok(!listing.includes("<LearningHubAdSenseLoader />"), "The Learning Hub index is a navigation page and remains ad-free.");
   assert.ok(article.includes("<LearningHubAdSenseLoader />"));
   assert.ok(adsTxt.includes("getAdSensePublisherId"));
   assert.ok(!rootLayout.includes("ca-pub-7416698538862641"));

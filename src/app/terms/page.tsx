@@ -304,8 +304,8 @@ export default async function TermsOfServicePage({ searchParams }: { searchParam
 
         <h2>9. Advertising</h2>
         <p>
-          AdSense may be enabled only on substantive public Learning Hub pages
-          (<code>/learn</code> and valid <code>/learn/...</code> articles) at
+          AdSense may be enabled only on valid, substantive individual Learning Hub
+          articles (<code>/learn/...</code>) at
           <code>sagaportal.online</code> and <code>www.sagaportal.online</code>,
           after a valid publisher ID is configured and a Google-certified consent
           management platform (CMP) with required IAB Europe Transparency and
@@ -320,8 +320,9 @@ export default async function TermsOfServicePage({ searchParams }: { searchParam
           <a href="https://myadcenter.google.com/" target="_blank" rel="noreferrer">Google My Ad Center</a>,
           <a href="https://www.google.com/settings/ads" target="_blank" rel="noreferrer">Google Ads Settings</a>,
           and <a href="https://www.aboutads.info/choices/" target="_blank" rel="noreferrer">aboutads.info</a>.
-          The product landing page, legal pages, login/registration, Quick Check,
-          demos, and authenticated portal and academic workspaces remain ad-free.
+          The Learning Hub index (<code>/learn</code>), platform Help &amp; Guides drafts,
+          product landing page, legal pages, login/registration, Quick Check, demos,
+          and authenticated portal and academic workspaces remain ad-free.
           Student education records and academic activity are not used for ad targeting.
           The publisher meta tag and <code>/ads.txt</code> identify the publisher;
           they do not serve advertisements.
