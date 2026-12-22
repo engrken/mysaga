@@ -1,4 +1,4 @@
-const PUBLISHER_ID_PATTERN = /^\\d{16}$/;
+const PUBLISHER_ID_PATTERN = new RegExp("^[0-9]{16}$");
 
 export const PUBLIC_ADSENSE_HOSTS = new Set([
   "sagaportal.online",

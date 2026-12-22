@@ -205,8 +205,8 @@ test("AdSense is fail-closed, publisher-configured, CMP-gated, and limited to va
   const loginPrivacy = read("src/components/LoginPrivacyNotice.tsx");
 
   assert.ok(config.includes('process.env.SAGA_ADSENSE_CMP_READY !== "true"'));
-  assert.ok(config.includes('process.env.ADSENSE_PUBLISHER_ID'));
-  assert.ok(config.includes('/^\\\\d{16}$/'));
+  assert.ok(config.includes("process.env.ADSENSE_PUBLISHER_ID"));
+  assert.ok(config.includes('new RegExp("^[0-9]{16}$")'));
   assert.ok(config.includes('"sagaportal.online"'));
   assert.ok(config.includes('"www.sagaportal.online"'));
   assert.ok(loader.includes('requestHeaders.get("host")'));
@@ -216,7 +216,7 @@ test("AdSense is fail-closed, publisher-configured, CMP-gated, and limited to va
   assert.ok(listing.includes("<LearningHubAdSenseLoader />"));
   assert.ok(article.includes("<LearningHubAdSenseLoader />"));
   assert.ok(adsTxt.includes("getAdSensePublisherId"));
-  assert.doesNotMatch(rootLayout, /ca-pub-\\d{16}/);
+  assert.ok(!rootLayout.includes("ca-pub-7416698538862641"));
   assert.doesNotMatch(learningLayout, /adsbygoogle|pagead2[.]googlesyndication[.]com/i);
   assert.doesNotMatch(rootLayout, /PublicLearningAdSense|pagead2[.]googlesyndication[.]com|adsbygoogle/i);
   assert.doesNotMatch(portal, /LoginAdPlacement|NEXT_PUBLIC_ADSENSE_LOGIN_SLOT|adsbygoogle/i);

@@ -5,8 +5,8 @@ export const dynamic = "force-dynamic";
 export async function GET() {
   const publisherId = getAdSensePublisherId();
   const body = publisherId
-    ? `google.com, pub-${publisherId}, DIRECT, f08c47fec0942fa0\\n`
-    : "# Google AdSense publisher ID is not configured.\\n";
+    ? ["google.com, pub-" + publisherId + ", DIRECT, f08c47fec0942fa0", ""].join("\n")
+    : ["# Google AdSense publisher ID is not configured.", ""].join("\n");
 
   return new Response(body, {
     status: 200,

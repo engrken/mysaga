@@ -89,7 +89,8 @@ test("public Learning Hub metadata, crawler routes, and sitemap are configured",
 
   assert.ok(sitemap.includes("learningArticles"));
   assert.ok(sitemap.includes("https://sagaportal.online"));
-  assert.ok(about.includes("Independent educational resource"));
+  assert.ok(about.includes("independently designed and developed"));
+  assert.ok(about.includes("not an official website"));
   assert.ok(contact.includes("SAGA_PRIVACY_CONTACT_EMAIL"));
   assert.ok(contact.includes("privacy@sagaportal.online"));
   const guideIndex = read("src/app/guides/page.tsx");
@@ -106,10 +107,11 @@ test("public Learning Hub metadata, crawler routes, and sitemap are configured",
 test("privacy notice accurately scopes AdSense and explains advertising cookies", () => {
   const privacy = read("src/app/privacy/page.tsx");
   const loginPrivacy = read("src/components/LoginPrivacyNotice.tsx");
-  assert.ok(privacy.includes("only on public Learning Hub content routes"));
+  assert.ok(privacy.includes("only for substantive public Learning Hub pages"));
   assert.ok(privacy.includes("Google Ads Settings"));
   assert.ok(privacy.includes("aboutads.info"));
-  assert.ok(privacy.includes("certified CMP and TCF requirements"));
+  assert.ok(privacy.includes("Google-certified consent management platform (CMP)"));
+  assert.ok(privacy.includes("Transparency and Consent Framework (TCF)"));
   assert.ok(privacy.includes("authenticated application"));
   assert.ok(loginPrivacy.includes("does not load AdSense or display ads"));
   assert.match(loginPrivacy, /public Learning\s+Hub article pages only/);

@@ -12,7 +12,7 @@ export default async function LearningHubAdSenseLoader() {
     requestHeaders.get("x-forwarded-host") ||
     ""
   ).split(",")[0].trim();
-  const hostname = rawHost.replace(/:\\d+$/, "").toLowerCase();
+  const hostname = rawHost.split(":")[0].toLowerCase();
 
   if (!isPublicAdSenseHost(hostname)) return null;
 
