@@ -44,8 +44,8 @@ test("public Learning Hub has no inactive ad reservations and every guide includ
   assert.equal((data.match(/heading: "Practice check"/g) || []).length, 10);
   assert.ok(article.includes("Further reading and technical references"));
   assert.ok(article.includes("learningEditorialAttribution"));
-  assert.ok(article.includes("TODO(author)"));
-  assert.ok(article.includes("TODO(editor)"));
+  assert.ok(data.includes("TODO(author)"));
+  assert.ok(data.includes("TODO(editor)"));
   assert.doesNotMatch(listing, /LearningHubAdSenseLoader/);
   assert.ok(privacy.includes("The Google AdSense loader is eligible only"));
   assert.ok(privacy.includes("Google Ads Settings"));
@@ -114,12 +114,12 @@ test("public Learning Hub metadata, crawler routes, and sitemap are configured",
 test("privacy notice accurately scopes AdSense and explains advertising cookies", () => {
   const privacy = read("src/app/privacy/page.tsx");
   const loginPrivacy = read("src/components/LoginPrivacyNotice.tsx");
-  assert.ok(privacy.includes("only for substantive public Learning Hub pages"));
+  assert.ok(privacy.includes("only on valid, substantive individual Learning Hub articles"));
   assert.ok(privacy.includes("Google Ads Settings"));
   assert.ok(privacy.includes("aboutads.info"));
   assert.ok(privacy.includes("Google-certified consent management platform (CMP)"));
   assert.ok(privacy.includes("Transparency and Consent Framework (TCF)"));
-  assert.ok(privacy.includes("authenticated application"));
+  assert.ok(privacy.includes("authenticated portal and academic workspaces remain ad-free"));
   assert.ok(loginPrivacy.includes("does not load AdSense or display ads"));
   assert.match(loginPrivacy, /public Learning\s+Hub article pages only/);
 });
