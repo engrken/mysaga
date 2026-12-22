@@ -106,7 +106,8 @@ test("Content Canvas accepts clipboard paste and drag-and-drop image uploads to 
   assert.match(upload, /MAX_CONTENT_IMAGE_SIZE = 5 \* 1024 \* 1024/);
   assert.match(upload, /contentImageObjectKey/);
   assert.match(upload, /getSignedUrl/);
-  assert.match(upload, /signableHeaders: new Set\(\["content-type", "content-disposition"\]\)/);
+  assert.match(upload, /ContentLength: prepared\.data\.fileSize/);
+  assert.match(upload, /signableHeaders: new Set\(\["content-type", "content-disposition", "content-length"\]\)/);
   assert.match(upload, /uploadHeaders/);
   assert.match(upload, /HeadObjectCommand/);
   assert.match(upload, /requireRole\("TEACHER"\)/);
