@@ -1,4 +1,5 @@
 import { learningArticles, learningTopics } from "@/data/learning-hub";
+import LearningHubAdSenseLoader from "@/components/LearningHubAdSenseLoader";
 
 export const metadata = {
   title: "SAGA Learning Hub | Practical Electronics & Engineering Guides",
@@ -16,7 +17,9 @@ export const metadata = {
 export default function LearningHubPage() {
   const featured = learningArticles.filter(article => article.featured);
   return (
-    <main className="learning-hub">
+    <>
+      <LearningHubAdSenseLoader />
+      <main className="learning-hub">
       <header className="learning-nav">
         <a href="/" className="learning-brand"><span>S</span><b>SAGA <small>LEARNING HUB</small></b></a>
         <nav aria-label="Learning Hub navigation"><a href="/">SAGA Portal</a><a href="/about">About</a><a href="/contact">Contact</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></nav>
@@ -49,6 +52,7 @@ export default function LearningHubPage() {
         <section className="learning-newsletter-note"><span className="learning-eyebrow">LEARN IT. BUILD IT. SHARE IT.</span><h2>One concept understood is better than ten formulas memorized.</h2><p>Use these guides as a starting point, then verify component limits, datasheets, laboratory instructions, and local safety requirements before building.</p><a href="/">Back to SAGA Portal <span>→</span></a></section>
       </div>
       <footer className="learning-footer"><a href="/">SAGA Portal</a><span>Independent student learning resources · Engineering notes for curious minds</span><span><a href="/about">About</a> · <a href="/contact">Contact</a> · <a href="/privacy">Privacy Notice</a> · <a href="/terms">Terms</a></span></footer>
-    </main>
+      </main>
+    </>
   );
 }

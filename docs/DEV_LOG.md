@@ -3145,5 +3145,3 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Added five platform-guide outlines with visible author/review TODOs. They are deliberately noindex and excluded from the sitemap until completed by a named human author and verified against the current product.
 - No authentication, database schema, grading/attendance calculations, school tenant isolation, billing, or academic workflows were changed.
 - Pending owner/editor work: verify the privacy mailbox; provide the full legal publisher identity and any legally required postal address; add the actual human author/credentials and publication dates; integrate and test a certified CMP before enabling AdSense; then run the complete type-check, lint, test, and production build suite. No production deployment was made by this change.
-
-- Follow-up policy refinement: the `/learn` hub/index is explicitly ad-free because it primarily navigates the article collection; only valid individual editorial articles can load the gated script. The landing-page gradebook illustration is now visibly marked as sample data rather than a live class.
