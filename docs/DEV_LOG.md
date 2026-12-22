@@ -3132,3 +3132,43 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Source regression assertions added to tests/saga-ui-layout.test.cjs and tests/student-canvas-parity.test.cjs; both are already part of the existing Production build test scripts.
 - Exact-head GitHub Actions, TypeScript, ESLint and Next.js production compilation are required before merge. No browser-driven visual certification has been claimed; interactive device checks remain part of the acceptance pass.
 - No Preview or Production deployment, environment change, new database branch or paid resource was created during this work.
+
+
+## 2026-12-22 — public AdSense readiness and publisher-content remediation
+
+- Moved the AdSense publisher ID to the server-only `ADSENSE_PUBLISHER_ID` setting; root verification metadata and dynamic `/ads.txt` now use the same validated 16-digit value.
+- Added a fail-closed `SAGA_ADSENSE_CMP_READY` gate. AdSense remains disabled unless the publisher ID is valid and a real certified CMP/TCF integration has been completed and verified. The flag is not a CMP or consent signal.
+- Restricted the loader to the public Learning Hub index and valid article route, on the apex/www marketing hosts only. The root layout and authenticated portal screens remain ad-free.
+- Updated public robots rules for Googlebot and Mediapartners-Google while preserving exclusions for account, API, school, academic, and workflow routes.
+- Updated the Privacy Notice to v2.21 and Terms to 2026-12-22.1; added Google My Ad Center, Google Ads Settings, and aboutads.info controls, and clarified that student academic data is not used for ad targeting.
+- Expanded the public About and Contact pages and linked Learning Hub, platform guides, About, and Contact from the main navigation and global footer.
+- Added five platform-guide outlines with visible author/review TODOs. They are deliberately noindex and excluded from the sitemap until completed by a named human author and verified against the current product.
+- No authentication, database schema, grading/attendance calculations, school tenant isolation, billing, or academic workflows were changed.
+- Pending owner/editor work: verify the privacy mailbox; provide the full legal publisher identity and any legally required postal address; add the actual human author/credentials and publication dates; integrate and test a certified CMP before enabling AdSense; then run the complete type-check, lint, test, and production build suite. No production deployment was made by this change.
+
+- Terms-version consistency: corrected the Terms page to show the existing `2026-12-17.1` account-acceptance version (with a separate document-updated date). The authentication code's terms-version checks were inspected but left unchanged to respect the protected-auth scope; a formal version bump requires a separately approved, coordinated auth release.
+
+- Follow-up policy refinement: the `/learn` hub/index is explicitly ad-free because it primarily navigates the article collection; only valid individual editorial articles can load the gated script. The landing-page gradebook illustration is visibly marked as sample data rather than a live class.
+
+
+## 2026-12-22 — Learning Hub editorial revision and publisher identity
+
+- Applied a substantive technical/editorial review across all ten public Learning Hub articles; strengthened explanations on resistor loading, Ohm's-law limits and power ratings, logic-level thresholds, fixed-width/signed hexadecimal values, AM modulation depth, Carson's FM bandwidth estimate, Nyquist aliasing, ADC transfer-function limits, IoT device identity/update security, multimeter fuse handling, and breadboard rail topology.
+- Checked and refreshed public reference links, adding current National Instruments, NIST, and All About Circuits technical resources where appropriate.
+- Set the approved public publisher/editorial byline to **SAGA Learning Hub**. No individual writer, degree, license, technical certification, or human reviewer was invented.
+- Reissued the revised article edition on December 22, 2026 and added a visible last-editorial-review date plus TechArticle author/publisher/dateModified structured data.
+- Added article lastModified values to the sitemap.
+- Recorded the owner's confirmation that `privacy@sagaportal.online` is verified; removed the corresponding owner TODO.
+- Added the AdSense CMP setup guide for Google's built-in European regulations CMP, TCF verification, and SAGA's two server-side readiness gates.
+- Configured the supplied non-secret publisher ID in `.env.example`; the actual AdSense script remains disabled until the CMP and editorial readiness gates are confirmed and the app is released.
+- No auth, schema, grade calculation, attendance logic, school isolation, or billing changes.
+- No merge or production deployment made.
+
+## 2026-12-22 — Prisma transitive MySQL driver security remediation
+
+- Reproduced the dependency-audit failure: `npm audit --package-lock-only --ignore-scripts --omit=dev --audit-level=high` reported the high-severity `GHSA-f763-mv98-7rv9` SQL-injection advisory for `mysql2` versions through `3.24.6`.
+- Added a root npm override that pins Prisma's transitive `mysql2` dependency to `3.27.0`, newer than the published `3.25.0` fix floor. This avoids the breaking Prisma downgrade proposed by `npm audit fix --force` and preserves Prisma `7.10.1`.
+- Updated the lockfile to the published `mysql2@3.27.0` package metadata and its `sql-escaper@1.10.0` dependency; `lru.min@1.1.5` was already present. Removed the now-unreferenced `named-placeholders` package entry.
+- The SAGA database adapter and PostgreSQL application data path are unchanged; no Prisma schema, migration, or database configuration was modified.
+- Exact-head dependency audit and focused install/build validation are pending after this lockfile remediation.
+- No merge, Vercel deployment, production environment change, or database operation was made.

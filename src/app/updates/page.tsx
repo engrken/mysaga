@@ -5,7 +5,8 @@ import releases from "@/data/releases.json";
 
 export const metadata: Metadata = {
   title: "What's New | SAGA Portal",
-  description: "High-level SAGA Portal feature updates, improvements, and fixes."
+  description: "High-level SAGA Portal feature updates, improvements, and fixes.",
+  alternates: { canonical: "/updates" }
 };
 
 const labelFor = (kind: string) => kind === "fix" ? "Fixes & maintenance" : kind === "major" ? "Major update" : "Features & improvements";

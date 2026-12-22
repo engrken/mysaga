@@ -1,5 +1,12 @@
 import Link from "next/link";
+import type { Metadata } from "next";
 import { prisma } from "@/lib/prisma";
+
+export const metadata: Metadata = {
+  title: "SAGA Portal Terms of Service",
+  description: "Review the terms governing SAGA Portal accounts, school workspaces, academic workflows, integrations, service limitations, and advertising.",
+  alternates: { canonical: "/terms" }
+};
 
 export default async function TermsOfServicePage({ searchParams }: { searchParams: Promise<{ schoolId?: string }> }) {
   const { schoolId } = await searchParams;
@@ -13,7 +20,7 @@ export default async function TermsOfServicePage({ searchParams }: { searchParam
           <p className="legal-eyebrow">SAGA PORTAL <span aria-hidden="true">·</span> SERVICE TERMS</p>
           <h1 className="legal-title">Terms of Service</h1>
           <p className="privacy-updated legal-meta">
-            Effective December 19, 2026 · Version 2026-12-19.2{school ? ` · ${school.name} workspace` : ""}
+            Document updated December 22, 2026 · Version 2026-12-17.1 (current account acceptance version){school ? ` · ${school.name} workspace` : ""}
           </p>
         </header>
 
@@ -297,27 +304,28 @@ export default async function TermsOfServicePage({ searchParams }: { searchParam
 
         <h2>9. Advertising</h2>
         <p>
-          Google AdSense Auto ads code is loaded only on public Learning Hub
-          editorial routes (<code>/learn</code> and individual <code>/learn/...</code>
-          articles) on <code>sagaportal.online</code> and
-          <code>www.sagaportal.online</code>. Google and its advertising partners
-          may use cookies or similar technologies to deliver, measure, limit, and
-          personalize advertisements, including based on a visitor&apos;s prior visits
-          to this or other websites. Visitors can manage personalized advertising
-          through{" "}
-          <a href="https://adssettings.google.com/" target="_blank" rel="noreferrer">
-            Google Ads Settings
-          </a>{" "}
-          or opt out of some third-party personalized advertising at{" "}
-          <a href="https://www.aboutads.info/choices/" target="_blank" rel="noreferrer">
-            aboutads.info
-          </a>. The AdSense loader is not requested on the product landing page,
-          legal or support pages, login or registration pages, or authenticated
-          portal hosts and academic-workspace screens. Personalized advertising
-          for visitors in the EEA, UK, and Switzerland is subject to Google&apos;s
-          certified CMP and TCF requirements. The publisher-verification meta tag
-          and ads.txt declaration identify the publisher but do not themselves
-          request advertisements.
+          AdSense may be enabled only on valid, substantive individual Learning Hub
+          articles (<code>/learn/...</code>) at
+          <code>sagaportal.online</code> and <code>www.sagaportal.online</code>,
+          after a valid publisher ID is configured and a Google-certified consent
+          management platform (CMP) with required IAB Europe Transparency and
+          Consent Framework (TCF) signalling has been integrated and tested. The
+          site fails closed: the AdSense loader remains disabled unless the
+          server-side <code>SAGA_ADSENSE_CMP_READY</code> and
+          <code>SAGA_ADSENSE_EDITORIAL_REVIEW_READY</code> release gates are enabled
+          by the operator after the CMP and human editorial review are complete.
+          Neither configuration flag is a consent mechanism. Google advertising partners may use cookies
+          or similar technologies to deliver, measure, limit, and personalize
+          ads when the feature is enabled. Visitors can manage preferences at
+          <a href="https://myadcenter.google.com/" target="_blank" rel="noreferrer">Google My Ad Center</a>,
+          <a href="https://www.google.com/settings/ads" target="_blank" rel="noreferrer">Google Ads Settings</a>,
+          and <a href="https://www.aboutads.info/choices/" target="_blank" rel="noreferrer">aboutads.info</a>.
+          The Learning Hub index (<code>/learn</code>), platform Help &amp; Guides drafts,
+          product landing page, legal pages, login/registration, Quick Check, demos,
+          and authenticated portal and academic workspaces remain ad-free.
+          Student education records and academic activity are not used for ad targeting.
+          The publisher meta tag and <code>/ads.txt</code> identify the publisher;
+          they do not serve advertisements.
         </p>
         <p>
           External file links connect your browser to the destination provider and

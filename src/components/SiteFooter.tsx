@@ -20,6 +20,10 @@ export default function SiteFooter() {
           <Link href="/privacy">Privacy Notice</Link>
           <Link href="/terms">Terms of Service</Link>
           <Link href="/updates">What&apos;s New</Link>
+          <Link href="/learn">Learning Hub</Link>
+          <Link href="/guides">Help &amp; Guides</Link>
+          <Link href="/about">About</Link>
+          <Link href="/contact">Contact</Link>
           <Link
             className="saga-site-footer-latest"
             href="/updates"

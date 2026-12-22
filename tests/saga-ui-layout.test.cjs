@@ -34,9 +34,9 @@ test("marketing navigation and school-first hero preserve application destinatio
   assert.ok(!landing.includes('href="/demo"'));
 });
 
-test("the gradebook showcase displays the stated weights and live course preview", () => {
+test("the gradebook showcase is explicitly sample data and displays the stated illustrative weights", () => {
   const landing = read("src/components/LandingPage.tsx");
-  for (const item of ["ECE 18 • Wireless Systems", "First Semester • 2026–2027", "Major Exams", "Exercises", "Quizzes &amp; Assignments", "Attendance", "100% total"]) {
+  for (const item of ["Sample course · Gradebook preview", "Illustrative values · No real student data", "SAMPLE", "Major Exams", "Exercises", "Quizzes &amp; Assignments", "Attendance", "100% total"]) {
     assert.ok(landing.includes(item));
   }
   assert.ok(landing.includes('style={{ width: "50%" }}'));
@@ -191,25 +191,35 @@ test("login form fields use consistent spacing and keep password recovery aligne
   assert.ok(css.includes(".auth-directory-status--matched"));
 });
 
-test("AdSense is server-gated to Learning Hub routes on the public apex host", () => {
+test("AdSense is fail-closed, publisher-configured, CMP-gated, and limited to valid public Learning Hub pages", () => {
   const rootLayout = read("src/app/layout.tsx");
   const learningLayout = read("src/app/learn/layout.tsx");
+  const listing = read("src/app/learn/page.tsx");
+  const article = read("src/app/learn/[slug]/page.tsx");
+  const loader = read("src/components/LearningHubAdSenseLoader.tsx");
+  const config = read("src/lib/adsense.ts");
+  const adsTxt = read("src/app/ads.txt/route.ts");
   const portal = read("src/components/Portal.tsx");
   const landing = read("src/components/LandingPage.tsx");
   const login = read("src/app/login/page.tsx");
   const loginPrivacy = read("src/components/LoginPrivacyNotice.tsx");
 
-  assert.ok(learningLayout.includes('new Set(["sagaportal.online", "www.sagaportal.online"])'));
-  assert.ok(learningLayout.includes('requestHeaders.get("host")'));
-  assert.ok(learningLayout.includes('requestHeaders.get("x-forwarded-host")'));
-  assert.ok(learningLayout.includes("PUBLIC_HOSTS.has(hostname)"));
-  assert.ok(learningLayout.includes('export const dynamic = "force-dynamic"'));
-  assert.ok(learningLayout.includes('<script async src={ADSENSE_SCRIPT_SRC} crossOrigin="anonymous" />'));
-  assert.ok(learningLayout.includes("ca-pub-7416698538862641"));
-  assert.ok(learningLayout.includes("pagead2.googlesyndication.com/pagead/js/adsbygoogle.js"));
-  assert.doesNotMatch(learningLayout, /my\.sagaportal\.online|mysaga\.vercel\.app/);
+  assert.ok(config.includes('process.env.SAGA_ADSENSE_CMP_READY !== "true"'));
+  assert.ok(config.includes('process.env.SAGA_ADSENSE_EDITORIAL_REVIEW_READY !== "true"'));
+  assert.ok(config.includes("process.env.ADSENSE_PUBLISHER_ID"));
+  assert.ok(config.includes('new RegExp("^[0-9]{16}$")'));
+  assert.ok(config.includes('"sagaportal.online"'));
+  assert.ok(config.includes('"www.sagaportal.online"'));
+  assert.ok(loader.includes('requestHeaders.get("host")'));
+  assert.ok(loader.includes('requestHeaders.get("x-forwarded-host")'));
+  assert.ok(loader.includes("isPublicAdSenseHost(hostname)"));
+  assert.ok(loader.includes('<script async src={scriptSrc} crossOrigin="anonymous" />'));
+  assert.ok(!listing.includes("<LearningHubAdSenseLoader />"), "The Learning Hub index is a navigation page and remains ad-free.");
+  assert.ok(article.includes("<LearningHubAdSenseLoader />"));
+  assert.ok(adsTxt.includes("getAdSensePublisherId"));
+  assert.ok(!rootLayout.includes("ca-pub-7416698538862641"));
+  assert.doesNotMatch(learningLayout, /adsbygoogle|pagead2[.]googlesyndication[.]com/i);
   assert.doesNotMatch(rootLayout, /PublicLearningAdSense|pagead2[.]googlesyndication[.]com|adsbygoogle/i);
-  assert.doesNotMatch(rootLayout, /headers\(\)/);
   assert.doesNotMatch(portal, /LoginAdPlacement|NEXT_PUBLIC_ADSENSE_LOGIN_SLOT|adsbygoogle/i);
   assert.doesNotMatch(landing, /LandingPageAdPlacement|NEXT_PUBLIC_ADSENSE_LANDING_SLOT|adsbygoogle/i);
   assert.doesNotMatch(login, /LoginSponsorPlacement|BahaySuite|SPONSORED PARTNER|adsbygoogle/i);

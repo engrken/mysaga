@@ -1,6 +1,13 @@
 import Link from "next/link";
+import type { Metadata } from "next";
 import { prisma } from "@/lib/prisma";
 import { SAGA_PRIVACY_NOTICE_EFFECTIVE_DATE, SAGA_PRIVACY_NOTICE_VERSION } from "@/lib/privacy-notice";
+
+export const metadata: Metadata = {
+  title: "SAGA Portal Privacy Notice | Data Protection",
+  description: "Read how SAGA Portal handles account, school, student, technical, integration, and advertising-related information, and how to make a privacy request.",
+  alternates: { canonical: "/privacy" }
+};
 
 type PrivacyPageProps = {
   searchParams: Promise<{ schoolId?: string }>;
@@ -20,7 +27,7 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
       })
     : null;
 
-  const platformPrivacyEmail = process.env.SAGA_PRIVACY_CONTACT_EMAIL?.trim() || "";
+  const platformPrivacyEmail = process.env.SAGA_PRIVACY_CONTACT_EMAIL?.trim() || "privacy@sagaportal.online";
   const schoolName = school?.name || "the school that provides your SAGA Portal access";
   const schoolContact = school?.privacyContactEmail?.trim() || "";
   const platformContact = platformPrivacyEmail;
@@ -425,28 +432,7 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
             SAGA from authorized class metadata and aggregate counts.
           </li>
           <li>
-            <strong>Advertising:</strong> Google AdSense Auto ads code is loaded
-            only on public Learning Hub content routes (<code>/learn</code> and
-            individual <code>/learn/...</code> articles) on <code>sagaportal.online</code>
-            and <code>www.sagaportal.online</code>. Google and its advertising
-            partners may use cookies or similar technologies to deliver, measure,
-            limit, and personalize ads, including based on a visitor&apos;s prior
-            visits to this or other websites. Visitors can manage personalized
-            advertising in{" "}
-            <a href="https://adssettings.google.com/" target="_blank" rel="noreferrer">
-              Google Ads Settings
-            </a>{" "}
-            or opt out of some third-party personalized advertising at{" "}
-            <a href="https://www.aboutads.info/choices/" target="_blank" rel="noreferrer">
-              aboutads.info
-            </a>. The publisher-verification meta tag and ads.txt seller declaration
-            identify the publisher relationship; neither one alone serves ads. The
-            AdSense loader is not requested on the product landing page, legal or
-            support pages, login or registration pages, or authenticated application
-            hosts and workspaces. Personalized advertising for visitors in the EEA,
-            UK, and Switzerland is subject to Google&apos;s certified CMP and TCF
-            requirements; ad personalization depends on a valid compliant consent
-            signal.
+            <strong>Advertising and consent:</strong> The Google AdSense loader is eligible only on valid, substantive individual Learning Hub articles (<code>/learn/...</code>) on <code>sagaportal.online</code> and <code>www.sagaportal.online</code>. It remains disabled unless a valid server-side <code>ADSENSE_PUBLISHER_ID</code> is configured and the owner has set <code>SAGA_ADSENSE_CMP_READY=true</code> after integrating and testing a Google-certified consent management platform (CMP) with the required IAB Europe Transparency and Consent Framework (TCF) signals, and the owner has set <code>SAGA_ADSENSE_EDITORIAL_REVIEW_READY=true</code> after confirming named human bylines, publication dates, technical review, and references for the Learning Hub articles. Both flags are release gates; neither itself provides consent or replaces a CMP. Until both checks are complete, no AdSense script is loaded. If enabled, Google and its advertising partners may use cookies or similar technologies to deliver, measure, limit, and personalize advertisements, including based on a visitor&apos;s prior visits to this or other websites. Visitors can manage Google advertising preferences in <a href="https://myadcenter.google.com/" target="_blank" rel="noreferrer">Google My Ad Center</a> and <a href="https://www.google.com/settings/ads" target="_blank" rel="noreferrer">Google Ads Settings</a>, or opt out of some third-party personalized advertising at <a href="https://www.aboutads.info/choices/" target="_blank" rel="noreferrer">aboutads.info</a>. The publisher-verification meta tag and <code>/ads.txt</code> identify the publisher relationship; neither serves ads. The Learning Hub index (<code>/learn</code>), platform Help &amp; Guides drafts, product landing page, legal/support pages, account screens, Quick Check, demos, and authenticated portal and academic workspaces remain ad-free. SAGA does not use student education records, grades, attendance, submissions, or student workspace activity to create advertising audiences or select ads.
           </li>
           <li>
             <strong>External file destinations:</strong> when a user follows a
