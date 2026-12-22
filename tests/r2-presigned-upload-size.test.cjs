@@ -16,14 +16,12 @@ const routes = [
 test("every private R2 presigned PUT signs the exact declared content length", () => {
   for (const [relativePath, expectedSize] of routes) {
     const source = fs.readFileSync(path.join(root, relativePath), "utf8");
-    assert.match(
-      source,
-      new RegExp("ContentLength\\s*:\\s*" + expectedSize.replace(/[.*+?^${}()|[\\]\\]/g, "\\$&")),
+    assert.ok(
+      source.includes("ContentLength: " + expectedSize + ","),
       relativePath + " must bind the approved byte length to PutObjectCommand",
     );
-    assert.match(
-      source,
-      /signableHeaders:\s*new Set\\(\\[[^\\]]*["']content-length["'][^\\]]*\\]\\)/,
+    assert.ok(
+      source.includes('signableHeaders: new Set(["content-type", "content-disposition", "content-length"])'),
       relativePath + " must include content-length in the SigV4 signed headers",
     );
   }
