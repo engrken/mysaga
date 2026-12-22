@@ -44,8 +44,16 @@ test("public Learning Hub has no inactive ad reservations and every guide includ
   assert.equal((data.match(/heading: "Practice check"/g) || []).length, 10);
   assert.ok(article.includes("Further reading and technical references"));
   assert.ok(article.includes("learningEditorialAttribution"));
-  assert.ok(data.includes("TODO(author)"));
-  assert.ok(data.includes("TODO(editor)"));
+  assert.ok(article.includes("datePublished"));
+  assert.ok(article.includes("dateModified"));
+  assert.ok(article.includes("TechArticle"));
+  assert.ok(article.includes("Publisher / editorial author:"));
+  assert.ok(data.includes('author: "SAGA Learning Hub"'));
+  assert.ok(data.includes('publisher: "SAGA Learning Hub"'));
+  assert.ok(data.includes('published: "December 22, 2026"'));
+  assert.ok(data.includes('updated: "December 22, 2026"'));
+  assert.ok(!data.includes("TODO(author)"));
+  assert.ok(!data.includes("TODO(editor)"));
   assert.doesNotMatch(listing, /LearningHubAdSenseLoader/);
   assert.ok(privacy.includes("The Google AdSense loader is eligible only"));
   assert.ok(privacy.includes("Google Ads Settings"));
@@ -78,6 +86,7 @@ test("public Learning Hub metadata, crawler routes, and sitemap are configured",
   assert.ok(adsense.includes("SAGA_ADSENSE_CMP_READY"));
   assert.ok(adsense.includes("SAGA_ADSENSE_EDITORIAL_REVIEW_READY"));
   assert.ok(adsense.includes("PUBLISHER_ID_PATTERN"));
+  assert.ok(read(".env.example").includes('ADSENSE_PUBLISHER_ID="7416698538862641"'));
   assert.ok(listing.includes('canonical: "/learn"'));
   assert.ok(article.includes('canonical: "/learn/" + article.slug'));
   assert.ok(robots.includes("sitemap.xml"));
@@ -95,11 +104,13 @@ test("public Learning Hub metadata, crawler routes, and sitemap are configured",
   ]) assert.ok(robots.includes('"' + route + '"'), "Missing private school route exclusion: " + route);
 
   assert.ok(sitemap.includes("learningArticles"));
+  assert.ok(sitemap.includes("lastModified"));
   assert.ok(sitemap.includes("https://sagaportal.online"));
   assert.ok(about.includes("independently designed and developed"));
   assert.ok(about.includes("not an official website"));
   assert.ok(contact.includes("SAGA_PRIVACY_CONTACT_EMAIL"));
   assert.ok(contact.includes("privacy@sagaportal.online"));
+  assert.ok(!contact.includes("TODO(owner)"));
   const guideIndex = read("src/app/guides/page.tsx");
   const guideArticle = read("src/app/guides/[slug]/page.tsx");
   const guideData = read("src/lib/platform-guide-outlines.ts");

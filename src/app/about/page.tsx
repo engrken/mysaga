@@ -32,7 +32,7 @@ export default function AboutPage() {
         </p>
         <p>
           Public engineering explainers are published separately in the
-          <Link href="/learn"> SAGA Learning Hub</Link>. They cover electronics,
+          <Link href="/learn"> SAGA Learning Hub</Link>, the public engineering publisher/editorial desk for this site. The articles cover electronics,
           digital systems, communications, embedded systems, and practical engineering
           study topics. Use those articles as study aids alongside current textbooks,
           datasheets, standards, laboratory instructions, and instructor guidance.
@@ -45,6 +45,15 @@ export default function AboutPage() {
           University or another institution unless that institution separately adopts
           or authorizes the service. References to schools or educational examples do
           not imply institutional endorsement.
+        </p>
+
+        <h2>Publisher and editorial identity</h2>
+        <p>
+          The public engineering articles are published under the name
+          <strong> SAGA Learning Hub</strong>. That is the publisher name and
+          editorial byline used on the Learning Hub. It identifies the public
+          educational-content publisher; it does not claim that a university,
+          government agency, or other institution endorses the material.
         </p>
 
         <h2>Editorial approach and corrections</h2>
@@ -61,12 +70,10 @@ export default function AboutPage() {
         <p>
           For service and privacy inquiries, use the published
           <Link href="/contact"> contact channel</Link> and review the
-          <Link href="/privacy"> Privacy Notice</Link>. The operator does not publish
-          an unverified office address, corporate registration, or professional
-          biography on this page.
+          <Link href="/privacy"> Privacy Notice</Link>. The publisher name shown on
+          educational articles is SAGA Learning Hub. For privacy and service requests,
+          use the verified contact address on the Contact page.
         </p>
-        {/* TODO(owner): Add the verified full publisher/legal name, mailing address where required,
-            and a factual operator biography/credentials before the next AdSense review. */}
       </article>
     </main>
   );

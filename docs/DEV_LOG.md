@@ -3149,3 +3149,17 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Terms-version consistency: corrected the Terms page to show the existing `2026-12-17.1` account-acceptance version (with a separate document-updated date). The authentication code's terms-version checks were inspected but left unchanged to respect the protected-auth scope; a formal version bump requires a separately approved, coordinated auth release.
 
 - Follow-up policy refinement: the `/learn` hub/index is explicitly ad-free because it primarily navigates the article collection; only valid individual editorial articles can load the gated script. The landing-page gradebook illustration is visibly marked as sample data rather than a live class.
+
+
+## 2026-12-22 — Learning Hub editorial revision and publisher identity
+
+- Applied a substantive technical/editorial review across all ten public Learning Hub articles; strengthened explanations on resistor loading, Ohm's-law limits and power ratings, logic-level thresholds, fixed-width/signed hexadecimal values, AM modulation depth, Carson's FM bandwidth estimate, Nyquist aliasing, ADC transfer-function limits, IoT device identity/update security, multimeter fuse handling, and breadboard rail topology.
+- Checked and refreshed public reference links, adding current National Instruments, NIST, and All About Circuits technical resources where appropriate.
+- Set the approved public publisher/editorial byline to **SAGA Learning Hub**. No individual writer, degree, license, technical certification, or human reviewer was invented.
+- Reissued the revised article edition on December 22, 2026 and added a visible last-editorial-review date plus TechArticle author/publisher/dateModified structured data.
+- Added article lastModified values to the sitemap.
+- Recorded the owner's confirmation that `privacy@sagaportal.online` is verified; removed the corresponding owner TODO.
+- Added the AdSense CMP setup guide for Google's built-in European regulations CMP, TCF verification, and SAGA's two server-side readiness gates.
+- Configured the supplied non-secret publisher ID in `.env.example`; the actual AdSense script remains disabled until the CMP and editorial readiness gates are confirmed and the app is released.
+- No auth, schema, grade calculation, attendance logic, school isolation, or billing changes.
+- No merge or production deployment made.

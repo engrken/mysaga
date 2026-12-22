@@ -27,7 +27,6 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
       })
     : null;
 
-  // TODO(owner): confirm privacy@sagaportal.online is active and monitored before requesting AdSense review.
   const platformPrivacyEmail = process.env.SAGA_PRIVACY_CONTACT_EMAIL?.trim() || "privacy@sagaportal.online";
   const schoolName = school?.name || "the school that provides your SAGA Portal access";
   const schoolContact = school?.privacyContactEmail?.trim() || "";

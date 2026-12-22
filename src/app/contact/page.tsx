@@ -8,7 +8,6 @@ export const metadata: Metadata = {
 };
 
 export default function ContactPage() {
-  // TODO(owner): verify that privacy@sagaportal.online is active and monitored before production review.
   const contactEmail = process.env.SAGA_PRIVACY_CONTACT_EMAIL?.trim() || "privacy@sagaportal.online";
 
   return (
@@ -16,11 +15,11 @@ export default function ContactPage() {
       <article className="privacy-document legal-document">
         <header className="legal-header">
           <Link href="/" className="legal-back">← Back to SAGA Portal</Link>
-          <p className="legal-eyebrow">SAGA PORTAL · CONTACT</p>
-          <h1 className="legal-title">Contact SAGA Portal</h1>
+          <p className="legal-eyebrow">SAGA LEARNING HUB · PUBLISHER CONTACT</p>
+          <h1 className="legal-title">Contact SAGA Learning Hub</h1>
           <p className="legal-lead">
             Use the contact channel below for platform privacy requests, service
-            questions, or feedback about the public Learning Hub.
+            questions, or feedback about the public Learning Hub. The publisher and editorial name is SAGA Learning Hub.
           </p>
         </header>
 

@@ -2,9 +2,9 @@
 
 ## Current code behavior
 
-- AdSense is **disabled by default**. The server returns a script URL only when `ADSENSE_PUBLISHER_ID` contains a valid 16-digit publisher ID, `SAGA_ADSENSE_CMP_READY=true`, and `SAGA_ADSENSE_EDITORIAL_REVIEW_READY=true`.
+- AdSense is **disabled by default**. The server returns a script URL only when `ADSENSE_PUBLISHER_ID` contains the verified 16-digit publisher ID `7416698538862641`, `SAGA_ADSENSE_CMP_READY=true`, and `SAGA_ADSENSE_EDITORIAL_REVIEW_READY=true`.
 - The CMP flag is a fail-closed release gate only. It does not provide consent or replace a Google-certified CMP. Do not enable it until the certified CMP, required regional TCF signalling, and real consent paths are integrated and tested.
-- The editorial-review flag must remain false until each indexed Learning Hub article displays a verified named human author, publication date, last substantive update/review date, and completed technical review. The current TODO bylines intentionally block ad loading.
+- The editorial-review flag must remain false until the ten indexed Learning Hub articles display the approved SAGA Learning Hub publisher/editorial byline, the revised-edition date, a last-review date, relevant technical references, and completed technical review. No individual author, degree, license, or professional credential is fabricated.
 - The server-only loader is rendered only on a valid, substantive individual Learning Hub article, and only on `sagaportal.online` or `www.sagaportal.online`. The `/learn` hub/index is navigation and remains ad-free. The loader is not part of the root or broad Learning Hub layout, so invalid article slugs do not load ads.
 - `/ads.txt` is generated from the same server-side publisher ID. With no valid ID configured, it returns a comment rather than a stale or fabricated seller declaration.
 - Publisher verification metadata is emitted only when the same valid publisher ID is configured.
@@ -22,11 +22,11 @@
 
 ## Owner checklist before AdSense review
 
-1. Verify that `privacy@sagaportal.online` is active and monitored, or configure `SAGA_PRIVACY_CONTACT_EMAIL` to another monitored address.
+1. Keep the confirmed publisher contact address `privacy@sagaportal.online` in `SAGA_PRIVACY_CONTACT_EMAIL`.
 2. Add the verified publisher ID as `ADSENSE_PUBLISHER_ID` in the production server environment. Do not add the `ca-pub-` prefix.
 3. Integrate and test a Google-certified CMP with the required IAB Europe TCF signals for the EEA, UK, and Switzerland. Only then may the operator set `SAGA_ADSENSE_CMP_READY=true`.
-4. Complete all ten Learning Hub author/date/review TODOs, and only then set `SAGA_ADSENSE_EDITORIAL_REVIEW_READY=true`. Complete the legal publisher identity TODO. Keep the incomplete platform-guide outlines noindex until they are authored and technically reviewed.
-5. Confirm the site is listed and eligible in AdSense; inspect the Policy Center and only request a new review when the account makes that action available.
+4. Review the ten revised Learning Hub articles and their SAGA Learning Hub bylines/date labels; only then may the operator set `SAGA_ADSENSE_EDITORIAL_REVIEW_READY=true`. Keep platform-guide outlines noindex until they are fully authored and technically reviewed.
+5. Confirm the site is listed and eligible in AdSense; inspect the Policy Center and only request a new review when the account makes that action available. The owner-provided AdSense site-preview link is account-protected and has not been independently inspected outside the account session.
 6. If a new legal Terms version is required, schedule a separate review of the Terms-version checks in the authentication and account-acceptance routes; do not change the display version alone.
 
 Code changes alone do not guarantee AdSense approval, ad serving, a Ready status, or clearance of a previous policy decision.
