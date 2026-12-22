@@ -65,6 +65,8 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add package-lock.json
           git commit -m "chore(deps): update security lockfile [skip ci]"
+          git fetch origin security/dec-2026-hardening
+          git rebase origin/security/dec-2026-hardening
           git push origin HEAD:security/dec-2026-hardening
 
       - name: Install exact locked dependencies
