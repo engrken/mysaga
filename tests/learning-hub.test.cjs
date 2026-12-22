@@ -43,6 +43,9 @@ test("public Learning Hub has no inactive ad reservations and every guide includ
   assert.equal((data.match(/readTime: "\d+ min read", references:/g) || []).length, 10);
   assert.equal((data.match(/heading: "Practice check"/g) || []).length, 10);
   assert.ok(article.includes("Further reading and technical references"));
+  assert.ok(article.includes("learningEditorialAttribution"));
+  assert.ok(article.includes("TODO(author)"));
+  assert.ok(article.includes("TODO(editor)"));
   assert.ok(privacy.includes("The Google AdSense loader is eligible only"));
   assert.ok(privacy.includes("Google Ads Settings"));
   assert.ok(privacy.includes("myadcenter.google.com"));
@@ -71,6 +74,7 @@ test("public Learning Hub metadata, crawler routes, and sitemap are configured",
   assert.ok(adsTxt.includes("google.com, pub-") && adsTxt.includes("DIRECT, f08c47fec0942fa0"));
   assert.ok(adsense.includes("ADSENSE_PUBLISHER_ID"));
   assert.ok(adsense.includes("SAGA_ADSENSE_CMP_READY"));
+  assert.ok(adsense.includes("SAGA_ADSENSE_EDITORIAL_REVIEW_READY"));
   assert.ok(adsense.includes("PUBLISHER_ID_PATTERN"));
   assert.ok(listing.includes('canonical: "/learn"'));
   assert.ok(article.includes('canonical: "/learn/" + article.slug'));

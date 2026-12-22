@@ -18,7 +18,11 @@ export function getAdSensePublisherId(): string | null {
  */
 export function getAdSenseScriptSrc(): string | null {
   const publisherId = getAdSensePublisherId();
-  if (!publisherId || process.env.SAGA_ADSENSE_CMP_READY !== "true") return null;
+  if (
+    !publisherId ||
+    process.env.SAGA_ADSENSE_CMP_READY !== "true" ||
+    process.env.SAGA_ADSENSE_EDITORIAL_REVIEW_READY !== "true"
+  ) return null;
 
   return "https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-" + publisherId;
 }

@@ -20,6 +20,12 @@ export type LearningArticle = {
   takeaway: string;
 };
 
+export const learningEditorialAttribution = {
+  author: "TODO(author): confirm a named human author and relevant credentials",
+  published: "TODO(editor): verify the original publication date",
+  updated: "TODO(editor): record the latest substantive technical review date"
+};
+
 export const learningTopics = [
   { name: "Electronics Fundamentals", description: "Build intuition for the components and measurements behind every circuit.", color: "blue" },
   { name: "Digital Electronics", description: "Make logic gates, number systems, and digital design feel practical.", color: "violet" },

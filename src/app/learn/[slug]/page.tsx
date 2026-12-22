@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { getLearningArticle, learningArticles } from "@/data/learning-hub";
 import LearningHubAdSenseLoader from "@/components/LearningHubAdSenseLoader";
+import { learningEditorialAttribution } from "@/data/learning-hub";
 
 export function generateStaticParams() {
   return learningArticles.map(article => ({ slug: article.slug }));
@@ -37,7 +38,7 @@ export default async function LearningArticlePage({ params }: { params: Promise<
         <div className="learning-breadcrumb"><a href="/learn">Learning Hub</a><span>/</span><span>{article.category}</span></div>
         <div className="learning-article-layout">
           <article className="learning-article-content">
-            <header className="learning-article-header"><span className="learning-category">{article.category}</span><h1>{article.title}</h1><p className="learning-article-deck">{article.excerpt}</p><div className="learning-meta">{article.readTime} <span>·</span> {article.level} <span>·</span> SAGA Learning Hub</div></header>
+            <header className="learning-article-header"><span className="learning-category">{article.category}</span><h1>{article.title}</h1><p className="learning-article-deck">{article.excerpt}</p><div className="learning-meta">{article.readTime} <span>·</span> {article.level} <span>·</span> SAGA Learning Hub</div><p className="learning-meta learning-article-attribution"><strong>Author:</strong> {learningEditorialAttribution.author}<br /><strong>Published:</strong> {learningEditorialAttribution.published}<br /><strong>Last updated:</strong> {learningEditorialAttribution.updated}</p></header>
             <p className="learning-article-intro">{article.intro}</p>
             {article.sections.map((section,index)=><section className="learning-content-section" key={section.heading}><h2>{section.heading}</h2>{section.paragraphs?.map((paragraph,i)=><p key={i}>{paragraph}</p>)}{section.bullets&&<ul>{section.bullets.map((bullet,i)=><li key={i}>{bullet}</li>)}</ul>}{section.steps&&<ol className="learning-steps">{section.steps.map((step,i)=><li key={step.title}><span>{String(i+1).padStart(2,"0")}</span><div><b>{step.title}</b><p>{step.detail}</p></div></li>)}</ol>}{section.note&&<p className="learning-note">{section.note}</p>}</section>)}
             <section className="learning-content-section learning-further-reading" aria-labelledby="learning-further-reading">

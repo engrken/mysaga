@@ -205,6 +205,7 @@ test("AdSense is fail-closed, publisher-configured, CMP-gated, and limited to va
   const loginPrivacy = read("src/components/LoginPrivacyNotice.tsx");
 
   assert.ok(config.includes('process.env.SAGA_ADSENSE_CMP_READY !== "true"'));
+  assert.ok(config.includes('process.env.SAGA_ADSENSE_EDITORIAL_REVIEW_READY !== "true"'));
   assert.ok(config.includes("process.env.ADSENSE_PUBLISHER_ID"));
   assert.ok(config.includes('new RegExp("^[0-9]{16}$")'));
   assert.ok(config.includes('"sagaportal.online"'));

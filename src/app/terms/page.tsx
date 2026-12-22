@@ -1,5 +1,12 @@
 import Link from "next/link";
+import type { Metadata } from "next";
 import { prisma } from "@/lib/prisma";
+
+export const metadata: Metadata = {
+  title: "SAGA Portal Terms of Service",
+  description: "Review the terms governing SAGA Portal accounts, school workspaces, academic workflows, integrations, service limitations, and advertising.",
+  alternates: { canonical: "/terms" }
+};
 
 export default async function TermsOfServicePage({ searchParams }: { searchParams: Promise<{ schoolId?: string }> }) {
   const { schoolId } = await searchParams;
@@ -304,9 +311,10 @@ export default async function TermsOfServicePage({ searchParams }: { searchParam
           management platform (CMP) with required IAB Europe Transparency and
           Consent Framework (TCF) signalling has been integrated and tested. The
           site fails closed: the AdSense loader remains disabled unless the
-          server-side <code>SAGA_ADSENSE_CMP_READY</code> release gate is enabled
-          by the operator after that work is complete. A configuration flag is
-          not a consent mechanism. Google advertising partners may use cookies
+          server-side <code>SAGA_ADSENSE_CMP_READY</code> and
+          <code>SAGA_ADSENSE_EDITORIAL_REVIEW_READY</code> release gates are enabled
+          by the operator after the CMP and human editorial review are complete.
+          Neither configuration flag is a consent mechanism. Google advertising partners may use cookies
           or similar technologies to deliver, measure, limit, and personalize
           ads when the feature is enabled. Visitors can manage preferences at
           <a href="https://myadcenter.google.com/" target="_blank" rel="noreferrer">Google My Ad Center</a>,
