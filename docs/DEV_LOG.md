@@ -3183,3 +3183,13 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Added a regression test covering all six R2 presigned PUT handlers and connected it to the existing activity-attachment test group.
 - Lockfile regeneration, production dependency audit, full build/test validation, R2 browser/CORS integration verification, and review are pending. No production R2 request or bucket configuration was changed.
 - No schema or database change, merge, or production deployment was made.
+
+
+## 2026-12-23 — School-scoped database relationship integrity (prepared; not released)
+
+- Added composite unique keys and foreign keys so tenant-bearing SAGA records cannot reference a teacher, student, subject, enrollment, session, or actor from another school.
+- Covered tenant invitations, class ownership, Google Chat/Drive connections and permissions, school/class announcements, Chat membership synchronization, Live Quiz hosts, and Live Quiz feedback.
+- Added a fail-closed migration preflight for all 19 scoped relationships. Read-only production review covered 22 relationships; every mismatch count was zero.
+- Added isolated PostgreSQL regression coverage in a throwaway schema and reused the existing Live Quiz PostgreSQL CI job. No new workflow or database branch was created.
+- Source/PR proposal only. No production migration, RLS policy, role/grant, credential, merge, or deployment was applied.
+- RLS and runtime-role privilege reduction remain deferred until request transaction context, pooled-connection behavior, global/system jobs, and privileged paths are designed and tested.

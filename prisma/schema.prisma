@@ -177,6 +177,7 @@ model User {
   liveQuizFeedback       LmsLiveQuizFeedback[]
 
   @@unique([schoolId, email])
+  @@unique([schoolId, id])
   @@unique([schoolId, studentNumber])
   @@unique([schoolId, facultyId])
   @@index([schoolId, role])
@@ -193,9 +194,10 @@ model TenantInvitation {
   createdById String
   createdAt   DateTime              @default(now())
   school      School                @relation(fields: [schoolId], references: [id], onDelete: Cascade)
-  createdBy   User                  @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  createdBy   User                  @relation(fields: [schoolId, createdById], references: [schoolId, id], onDelete: Restrict)
 
   @@index([schoolId, acceptedAt, expiresAt])
+  @@index([schoolId, createdById])
 }
 
 model TenantInvoice {
@@ -315,7 +317,7 @@ model Subject {
   createdAt    DateTime        @default(now())
   updatedAt    DateTime        @updatedAt
   school       School          @relation(fields: [schoolId], references: [id], onDelete: Restrict)
-  teacher      User            @relation("TeacherSubjects", fields: [teacherId], references: [id], onDelete: Cascade)
+  teacher      User            @relation("TeacherSubjects", fields: [schoolId, teacherId], references: [schoolId, id], onDelete: Cascade)
   enrollments  Enrollment[]
   categories   GradeCategory[]
   gradeBands   GradeBand[]
@@ -331,6 +333,7 @@ model Subject {
   googleDriveFilePermissions GoogleDriveFilePermission[]
 
   @@unique([schoolId, classId])
+  @@unique([schoolId, id])
   @@index([schoolId, teacherId, academicYear, term])
   @@index([schoolId, gradeStatus, submittedAt])
 }
@@ -368,6 +371,7 @@ model Enrollment {
   gradeEmailDeliveries GradeVerificationEmailDelivery[]
 
   @@unique([subjectId, studentNumber])
+  @@unique([subjectId, id])
   @@index([subjectId, studentName])
   @@index([studentUserId])
 }
@@ -1017,7 +1021,7 @@ model GoogleChatConnection {
   createdAt             DateTime @default(now())
   updatedAt             DateTime @updatedAt
   school                School   @relation(fields: [schoolId], references: [id], onDelete: Cascade)
-  teacher               User     @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+  teacher               User     @relation(fields: [schoolId, teacherId], references: [schoolId, id], onDelete: Cascade)
 
   @@unique([schoolId, teacherId])
   @@index([schoolId, googleEmail])
@@ -1036,7 +1040,7 @@ model GoogleDriveConnection {
   createdAt             DateTime @default(now())
   updatedAt             DateTime @updatedAt
   school                School   @relation(fields: [schoolId], references: [id], onDelete: Cascade)
-  teacher               User     @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+  teacher               User     @relation(fields: [schoolId, teacherId], references: [schoolId, id], onDelete: Cascade)
 
   @@unique([schoolId, teacherId])
   @@index([schoolId, googleEmail])
@@ -1055,7 +1059,7 @@ model GoogleDriveStudentConnection {
   createdAt             DateTime @default(now())
   updatedAt             DateTime @updatedAt
   school                School   @relation(fields: [schoolId], references: [id], onDelete: Cascade)
-  student               User     @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  student               User     @relation(fields: [schoolId, studentId], references: [schoolId, id], onDelete: Cascade)
 
   @@unique([schoolId, studentId])
   @@index([schoolId, googleEmail])
@@ -1073,10 +1077,11 @@ model GoogleIdentity {
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
   school          School   @relation(fields: [schoolId], references: [id], onDelete: Cascade)
-  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user            User     @relation(fields: [schoolId, userId], references: [schoolId, id], onDelete: Cascade)
 
   @@unique([schoolId, googleSubject])
   @@index([schoolId, googleEmail])
+  @@unique([schoolId, userId])
 }
 
 model GoogleDriveFilePermission {
@@ -1104,9 +1109,9 @@ model GoogleDriveFilePermission {
   createdAt       DateTime                     @default(now())
   updatedAt       DateTime                     @updatedAt
   school          School                       @relation(fields: [schoolId], references: [id], onDelete: Cascade)
-  owner           User                         @relation("GoogleDrivePermissionOwner", fields: [ownerUserId], references: [id], onDelete: Cascade)
-  recipient       User                         @relation("GoogleDrivePermissionRecipient", fields: [recipientUserId], references: [id], onDelete: Cascade)
-  subject         Subject                      @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  owner           User                         @relation("GoogleDrivePermissionOwner", fields: [schoolId, ownerUserId], references: [schoolId, id], onDelete: Cascade)
+  recipient       User                         @relation("GoogleDrivePermissionRecipient", fields: [schoolId, recipientUserId], references: [schoolId, id], onDelete: Cascade)
+  subject         Subject                      @relation(fields: [schoolId, subjectId], references: [schoolId, id], onDelete: Cascade)
   activity        ClassActivity?               @relation(fields: [activityId], references: [id], onDelete: SetNull)
   lmsActivity     LmsActivity?                  @relation(fields: [lmsActivityId], references: [id], onDelete: SetNull)
   submission      ActivitySubmission?          @relation(fields: [submissionId], references: [id], onDelete: SetNull)
@@ -1130,10 +1135,11 @@ model GoogleChatSpace {
   createdAt           DateTime @default(now())
   updatedAt           DateTime @updatedAt
   school              School   @relation(fields: [schoolId], references: [id], onDelete: Cascade)
-  subject             Subject  @relation(fields: [subjectId], references: [id], onDelete: Cascade)
-  teacher             User     @relation("GoogleChatSpaceTeacher", fields: [teacherId], references: [id], onDelete: Cascade)
+  subject             Subject  @relation(fields: [schoolId, subjectId], references: [schoolId, id], onDelete: Cascade)
+  teacher             User     @relation("GoogleChatSpaceTeacher", fields: [schoolId, teacherId], references: [schoolId, id], onDelete: Cascade)
 
   @@index([schoolId, teacherId])
+  @@unique([schoolId, subjectId])
 }
 
 model GoogleChatMembershipSync {
@@ -1150,11 +1156,13 @@ model GoogleChatMembershipSync {
   createdAt            DateTime            @default(now())
   updatedAt            DateTime            @updatedAt
   school               School              @relation(fields: [schoolId], references: [id], onDelete: Cascade)
-  subject              Subject             @relation(fields: [subjectId], references: [id], onDelete: Cascade)
-  enrollment           Enrollment          @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+  subject              Subject             @relation(fields: [schoolId, subjectId], references: [schoolId, id], onDelete: Cascade)
+  enrollment           Enrollment          @relation(fields: [subjectId, enrollmentId], references: [subjectId, id], onDelete: Cascade)
 
   @@index([schoolId, status, updatedAt])
   @@index([subjectId, status])
+  @@index([schoolId, subjectId])
+  @@unique([subjectId, enrollmentId])
 }
 
 
@@ -1172,11 +1180,13 @@ model Announcement {
   createdAt DateTime           @default(now())
   updatedAt DateTime           @updatedAt
   school    School             @relation(fields: [schoolId], references: [id], onDelete: Cascade)
-  subject   Subject            @relation(fields: [subjectId], references: [id], onDelete: Cascade)
-  author    User               @relation("AnnouncementAuthor", fields: [authorId], references: [id], onDelete: Restrict)
+  subject   Subject            @relation(fields: [schoolId, subjectId], references: [schoolId, id], onDelete: Cascade)
+  author    User               @relation("AnnouncementAuthor", fields: [schoolId, authorId], references: [schoolId, id], onDelete: Restrict)
   reads     AnnouncementRead[]
 
   @@index([schoolId, status, publishAt])
+  @@index([schoolId, subjectId])
+  @@index([schoolId, authorId])
   @@index([subjectId, status, isPinned, publishAt])
   @@index([authorId, createdAt])
 }
@@ -1195,9 +1205,10 @@ model SchoolAnnouncement {
   createdAt DateTime           @default(now())
   updatedAt DateTime           @updatedAt
   school    School             @relation(fields: [schoolId], references: [id], onDelete: Cascade)
-  author    User               @relation("SchoolAnnouncementAuthor", fields: [authorId], references: [id], onDelete: Restrict)
+  author    User               @relation("SchoolAnnouncementAuthor", fields: [schoolId, authorId], references: [schoolId, id], onDelete: Restrict)
 
   @@index([schoolId, status, isPinned, publishAt])
+  @@index([schoolId, authorId])
   @@index([authorId, createdAt])
 }
 
@@ -1265,14 +1276,16 @@ model LmsLiveQuizSession {
   updatedAt                DateTime                 @updatedAt
   quiz                     LmsQuiz                  @relation(fields: [quizId], references: [id], onDelete: Cascade)
   school                   School                   @relation(fields: [schoolId], references: [id], onDelete: Cascade)
-  hostTeacher              User                     @relation("LmsLiveQuizHost", fields: [hostTeacherId], references: [id], onDelete: Cascade)
+  hostTeacher              User                     @relation("LmsLiveQuizHost", fields: [schoolId, hostTeacherId], references: [schoolId, id], onDelete: Cascade)
   participants             LmsLiveQuizParticipant[]
   answers                  LmsLiveQuizAnswer[]
   events                   LmsLiveQuizEvent[]
   outboxEvents              LmsLiveQuizOutbox[]
   feedback                  LmsLiveQuizFeedback[]
 
+  @@unique([schoolId, id])
   @@index([schoolId, status, createdAt])
+  @@index([schoolId, hostTeacherId])
   @@index([quizId, status])
   @@index([hostTeacherId, status])
 }
@@ -1365,11 +1378,13 @@ model LmsLiveQuizFeedback {
   comment   String?            @db.VarChar(1500)
   createdAt DateTime           @default(now())
   updatedAt DateTime           @updatedAt
-  session   LmsLiveQuizSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  session   LmsLiveQuizSession @relation(fields: [schoolId, sessionId], references: [schoolId, id], onDelete: Cascade)
   school    School             @relation(fields: [schoolId], references: [id], onDelete: Cascade)
-  user      User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user      User               @relation(fields: [schoolId, userId], references: [schoolId, id], onDelete: Cascade)
 
   @@unique([sessionId, userId])
   @@index([schoolId, createdAt])
+  @@index([schoolId, sessionId])
+  @@index([schoolId, userId])
   @@index([sessionId, role])
 }
