@@ -15,7 +15,7 @@ Demo/sample accounts remain excluded from live communication surfaces so demonst
 
 ## 2. What each role can access
 
-- **Portal Chat:** the canonical internal SAGA class conversation. Teachers see only subjects they own in their school; students see only classes with a matching same-school enrollment. Message, read-receipt and private attachment actions resolve class access on the server.
+- **Portal Chat:** the canonical internal SAGA class conversation. Teachers see only subjects they own in their school; students see only classes with a matching same-school enrollment. Message, reply, reaction, pin and read-receipt actions resolve class access on the server. Portal Chat is group-only; private one-to-one conversations and attachments are not supported.
 - **School-wide Announcements:** a board scoped to the signed-in user's school. It is distinct from the existing Class Announcements workflow. Publishing and editing remain subject to the current teacher/author/school-manager permissions.
 - **Google Chat:** an optional external integration for teachers to connect their own Google account, create/link a Space for a class they own, sync enrolled students and open that Space. Students do not receive teacher management controls. Google Chat is not bridged to Portal Chat; messages remain separate and SAGA does not mirror, import or synchronize message content.
 
@@ -28,7 +28,7 @@ Removal of the cohort gate does **not** remove authorization:
 - Teachers can administer only classes they own.
 - Students can access class conversations and class announcements only when enrolled in that same-school class.
 - School announcements are always queried and written with the session's school identifier; teacher-only mutation rules continue to apply.
-- Chat attachments continue using the existing private R2 flow and authenticated class/attachment ownership checks. They are not public objects.
+- Portal Chat does not expose upload or attachment-retrieval routes. Historical private R2 chat objects, if any, are retained pending a separate review; this branch does not purge them.
 - Google Chat Space management requires the teacher's own linked Google authorization and the approved Space/membership scopes. Automated invitations are restricted to active, verified, same-school students actually enrolled in the class. The teacher's roster sync is bounded to that teacher-owned class.
 - Disabled and demo accounts are not invited to external Spaces. Google OAuth completion checks the account is still an active, non-demo teacher in the school encoded in the signed OAuth state.
 
@@ -47,11 +47,11 @@ Removal of the cohort gate does **not** remove authorization:
 - Teacher sees only classes owned by their account; student sees only matching enrolled classes.
 - A user from School A cannot read or modify School B announcements, messages, read receipts, class records, attachment metadata or attachment bytes.
 - An unrelated student or teacher cannot access another class by guessing a subject ID.
-- New message, read receipt and manual refresh behave correctly; failed attachment sends do not leave orphaned visible files.
-- Private attachment access requires the correct authenticated class participant and remains within the existing 5 MB policy.
+- New text/emoji messages, same-class replies, reactions, teacher-only pin/unpin, read receipts and manual refresh behave correctly.
+- No Portal Chat attachment picker, upload route, download route, or media preview is available.
 - School-wide announcements are distinct from class announcements; students can read published items, while non-published and edit/delete operations respect the existing author/school-manager rules.
 - Google Chat is optional. A teacher without a Google Chat connection can still use native Portal Chat. Space creation/linking and roster sync require valid approved scopes, and only the actual same-school class roster is processed.
-- Desktop, tablet and mobile views are checked, including keyboard focus, short viewport behavior and attachment controls.
+- Desktop, tablet and mobile views are checked, including keyboard focus, short viewport behavior and emoji picker, reply preview, reaction controls and teacher pin controls.
 - Feedback reports include feature, role, device/browser, approximate time and a description of the symptom. Do not request passwords, OAuth tokens, private message contents, student records or signed attachment URLs.
 
 ## 6. Rollback and incident response
@@ -66,7 +66,7 @@ Removal of the cohort gate does **not** remove authorization:
 ## 7. Infrastructure and release constraints
 
 - Keep the single manual Production deployment policy; do not create routine Vercel Preview deployments or Neon branches for this rollout.
-- Reuse existing private R2 storage and the current explicit-refresh chat behavior. Do not add polling, websockets, a new storage provider or new database indexes without separate measured justification.
+- Keep the current explicit-refresh chat behavior. Do not add polling, websockets, chat storage providers or background services without separate measured justification. Historical private R2 chat objects are outside this source-only change.
 - The only Production schema change in this feature is the reviewed Prisma migration included in PR #334. No seed or bulk tenant-data update is planned.
 - No SAGA_COMMUNICATIONS_UAT_*, user-ID allowlist, school-ID allowlist, or feature activation environment variable is required.
 
@@ -92,3 +92,13 @@ The rollout is complete when the reviewed migration and Production deployment ar
 3. Written feedback still goes through the designated school/operator support contact. The current reusable FeedbackDialog does not collect free-text feedback; add a dedicated intake form separately if centralized written feedback is required.
 
 The user-facing rollout announcement should state that all regular authenticated teachers and students can now test Portal Chat and the school-wide Announcement Board, while continuing to report issues through the designated support contact.
+
+
+## Portal Chat upgrade foundation — 2026-12-23 (development branch)
+
+- Portal Chat remains a shared class group conversation: the owning teacher and same-school enrolled students only. No one-to-one conversation model or route is introduced.
+- The composer is text-and-emoji only. Active attachment UI, upload, discard and retrieval routes are removed. Existing database attachment metadata and historical private R2 objects are retained for a separately authorized retention/cleanup review; no objects are deleted.
+- Replies reference only messages in the same school and class. Reactions are stored per message/member (one reaction per member per message, changeable or removable); pin/unpin is restricted to the owning teacher.
+- Message, reaction and pin actions check the signed-in member's class access. Tenant identifiers come from the verified class record, not request-supplied school IDs.
+- The additive migration preflights message-author and read-receipt tenant consistency before adding school-scoped composite foreign keys. A mismatch aborts the migration.
+- This branch has not been migrated against Neon, merged, deployed, or run through GitHub Actions. Exact-head schema, lint, type and regression validation remains pending approved consolidated validation.
