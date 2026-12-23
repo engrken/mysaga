@@ -1,12 +1,21 @@
 import { NextRequest, NextResponse } from "next/server";
 import { jwtVerify } from "jose";
+import { isCrossOriginMutation } from "@/lib/request-origin";
 
 /**
- * Defense in depth for guest users on real SAGA pages. Demo tokens are signed
- * by the same AUTH_SECRET but are NEVER allowed to mutate production APIs.
- * Route handlers still apply their own role and school ownership checks.
+ * API boundary controls:
+ * - reject cross-origin browser mutations (including same-site sibling origins)
+ * - preserve the existing read-only demo-token guard
+ * Route handlers still enforce authentication, role and school ownership.
  */
 export async function proxy(request: NextRequest) {
+  if (isCrossOriginMutation(request)) {
+    return NextResponse.json(
+      { error: "Cross-origin request rejected." },
+      { status: 403, headers: { "Cache-Control": "no-store" } }
+    );
+  }
+
   if (["GET", "HEAD", "OPTIONS"].includes(request.method)) return NextResponse.next();
   const path = request.nextUrl.pathname;
   if (path === "/api/auth/demo" || path === "/api/auth/logout") return NextResponse.next();
