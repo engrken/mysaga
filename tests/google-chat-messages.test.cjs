@@ -22,21 +22,15 @@ test("Portal Chat reads and writes SAGA-native messages, not Google Chat message
   assert.doesNotMatch(hub + api + messages, /googleChatRequest|chat\.googleapis\.com|google-messages/);
 });
 
-test("Portal Chat attachments stay private in R2 and allow small media previews", () => {
-  const upload = read("src/app/api/class-chats/[subjectId]/attachments/upload-url/route.ts");
-  const discard = read("src/app/api/class-chats/[subjectId]/attachments/discard/route.ts");
-  const download = read("src/app/api/class-chats/[subjectId]/messages/[messageId]/attachment/route.ts");
-  const files = read("src/lib/class-chat-files.ts");
-  const r2 = read("src/lib/r2.ts");
-  assert.match(upload, /getR2Client/);
-  assert.match(upload, /max\(5 \* 1024 \* 1024\)/);
-  assert.match(upload, /getSignedUrl/);
-  assert.match(discard, /DeleteObjectCommand/);
-  assert.match(download, /findClassChatAccess/);
-  assert.match(download, /expiresIn: 180/);
-  assert.match(download, /inlineSafe/);
-  for (const mime of ["image/png","image/jpeg","video/mp4","video/webm","audio/mpeg","audio/mp4","audio/wav","audio/ogg"]) assert.ok(files.includes(mime));
-  for (const env of ["R2_BUCKET_NAME","R2_ENDPOINT","R2_ACCESS_KEY_ID","R2_SECRET_ACCESS_KEY"]) assert.ok(r2.includes(env));
+test("native Portal Chat exposes no active attachment or media route", () => {
+  const hub = read("src/components/PortalChatHub.tsx");
+  const messages = read("src/app/api/class-chats/[subjectId]/messages/route.ts");
+  assert.equal(exists("src/app/api/class-chats/[subjectId]/attachments/upload-url/route.ts"), false);
+  assert.equal(exists("src/app/api/class-chats/[subjectId]/attachments/discard/route.ts"), false);
+  assert.equal(exists("src/app/api/class-chats/[subjectId]/messages/[messageId]/attachment/route.ts"), false);
+  assert.equal(exists("src/lib/class-chat-files.ts"), false);
+  assert.doesNotMatch(hub + messages, /type="file"|attachments\\/|attachmentHref|uploadAttachment|GetObjectCommand|PutObjectCommand/i);
+  assert.match(hub, /Text and emojis only/);
 });
 
 test("Portal Chat and Google Chat are split into distinct destinations with no message composer in Google Chat", () => {
@@ -106,6 +100,9 @@ test("legal and assistant guidance describe native SAGA Portal Chat and Google C
   assert.match(terms, /Messages\s+are stored as SAGA class records/);
   assert.ok(terms.includes("SAGA does not use Google Chat APIs\n          to read or send conversation messages"));
   assert.match(privacy, /Portal Chat records/);
+  assert.match(privacy, /does not provide private or\\s+one-to-one messaging/i);
+  assert.match(privacy, /file, image, video, audio, or other\\s+chat attachments are not supported/i);
+  assert.match(privacy, /Historical SAGA-native class-chat/);
   assert.match(privacy, /private Cloudflare R2/);
   assert.match(privacy, /SAGA does not request/);
   assert.ok(privacy.includes("SAGA does not copy that external conversation"));
