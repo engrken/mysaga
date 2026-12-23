@@ -166,11 +166,15 @@ test("school announcement login prompts and live notifications are per-student a
   assert.ok(portal.includes("!teacher && !user.isDemo && <StudentSchoolAnnouncementPrompts"));
   assert.ok(portal.includes("enabled={!onboardingOpen}"));
   assert.ok(promptUi.includes("if (!enabled) return;"));
+  assert.ok(promptUi.includes("readSessionDismissals(studentId)"));
+  assert.ok(promptUi.includes("rememberSessionDismissals(studentId, loginAnnouncements)"));
+  assert.ok(portal.includes("studentId={user.id}"));
+  assert.ok(portal.includes("sessionStorage.removeItem"));
   assert.ok(promptUi.includes("POLL_INTERVAL_MS = 60_000"));
   assert.ok(promptUi.includes("TOAST_DURATION_MS = 60_000"));
   assert.ok(promptUi.includes("Do Not Show This Announcement Again"));
   assert.ok(promptUi.includes('method: "POST"'));
-  assert.ok(promptCss.includes("animation: announcementToastFade 4s ease forwards;"));
+  assert.ok(promptCss.includes("animation: announcementToastFade 4s ease 56s forwards;"));
   assert.ok(promptCss.includes("animation: announcementTimer 60s linear forwards;"));
 
   assert.ok(board.includes('canManageAll && <div className="form-check mb-3"'));
