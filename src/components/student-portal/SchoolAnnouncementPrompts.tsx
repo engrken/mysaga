@@ -30,7 +30,7 @@ function dateLabel(value: string | null, fallback: string) {
     : "Date unavailable";
 }
 
-export default function SchoolAnnouncementPrompts({ schoolName }: { schoolName: string }) {
+export default function SchoolAnnouncementPrompts({ schoolName, enabled = true }: { schoolName: string; enabled?: boolean }) {
   const [loginAnnouncements, setLoginAnnouncements] = useState<Announcement[]>([]);
   const [loginIndex, setLoginIndex] = useState(0);
   const [loginDialogOpen, setLoginDialogOpen] = useState(false);
@@ -50,6 +50,7 @@ export default function SchoolAnnouncementPrompts({ schoolName }: { schoolName: 
     : detailAnnouncement;
 
   useEffect(() => {
+    if (!enabled) return;
     let active = true;
 
     async function loadInitialAnnouncements() {
@@ -105,7 +106,7 @@ export default function SchoolAnnouncementPrompts({ schoolName }: { schoolName: 
       active = false;
       window.clearInterval(interval);
     };
-  }, []);
+  }, [enabled]);
 
   useEffect(() => {
     if (!toast || loginDialogOpen || detailAnnouncement) {
