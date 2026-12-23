@@ -3405,19 +3405,9 @@ body:has(.portal-layout[data-bs-theme="dark"]) .saga-feedback-secondary:hover{ba
 .class-chat-message-time{margin:4px 5px 0;font-size:.57rem;color:var(--bs-secondary-color,#9aa4b2)}
 .class-chat-message-row.instructor .class-chat-message-time{text-align:right}
 .class-chat-message-row.optimistic{opacity:.7}
-.class-chat-attachment{display:flex;align-items:center;gap:9px;min-width:0;text-decoration:none;color:inherit}
-.class-chat-attachment-icon{display:grid;place-items:center;flex:none;width:33px;height:36px;border-radius:8px;background:#ffffff26}
-.class-chat-message-row.student .class-chat-attachment-icon{background:var(--bs-secondary-bg,#e9edf4)}
-.class-chat-attachment>span:nth-child(2){display:flex;flex-direction:column;min-width:0;gap:3px}
-.class-chat-attachment strong{max-width:260px;overflow-wrap:anywhere;font-size:.68rem}
-.class-chat-attachment small{font-size:.57rem;opacity:.78}
-.class-chat-attachment>svg{flex:none;opacity:.75}
 .class-chat-composer{flex:none;padding:12px 17px 9px;border-top:1px solid var(--bs-border-color,#e2e7ef);background:var(--bs-body-bg,#fff)}
 .class-chat-composer-row{display:flex;align-items:center;gap:9px;min-height:46px;padding:5px 6px;border:1px solid var(--bs-border-color,#dce2eb);border-radius:11px;background:var(--bs-body-bg,#fff)}
 .class-chat-composer-row:focus-within{border-color:#7ba1e8;box-shadow:0 0 0 3px #2457d612}
-.class-chat-file-input{display:none}
-.class-chat-attach-button{display:grid;place-items:center;flex:none;width:34px;height:34px;border:0;border-radius:8px;background:transparent;color:var(--bs-secondary-color,#8793a4)}
-.class-chat-attach-button:hover:not(:disabled){background:var(--bs-secondary-bg,#edf1f7);color:var(--bs-primary,#2457d6)}
 .class-chat-message-input{flex:1;min-width:0;border:0;outline:0;background:transparent;color:var(--bs-body-color,#26364f);font:inherit;font-size:.77rem}
 .class-chat-message-input::placeholder{color:var(--bs-secondary-color,#9aa4b2)}
 .class-chat-send-button{display:inline-flex;align-items:center;justify-content:center;gap:7px;flex:none;min-width:76px;height:34px;padding:0 11px;border:0;border-radius:8px;background:#2457d6;color:white;font-size:.67rem;font-weight:750}
