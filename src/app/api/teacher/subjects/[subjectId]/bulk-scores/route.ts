@@ -4,6 +4,7 @@ import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { Prisma } from "@/generated/prisma/client";
+import { readJsonBodyLimited, RequestBodyTooLargeError } from "@/lib/request-body";
 
 type Context = { params: Promise<{ subjectId: string }> };
 const batchSchema = z.object({
@@ -26,7 +27,17 @@ export async function POST(request: Request, context: Context) {
   });
   if (!subject) return NextResponse.json({ error: "Class not found." }, { status: 404 });
   if (subject.gradeStatus !== "DRAFT") return NextResponse.json({ error: "Recall this submitted grade record to Draft before changing scores." }, { status: 409 });
-  const parsed = batchSchema.safeParse(await request.json().catch(() => null));
+  let body: unknown;
+  try {
+    body = await readJsonBodyLimited(request, 2 * 1024 * 1024);
+  } catch (cause) {
+    const tooLarge = cause instanceof RequestBodyTooLargeError;
+    return NextResponse.json(
+      { error: tooLarge ? "The score batch exceeds the 2 MB request limit." : "The score batch is invalid or exceeds the 5,000-cell limit." },
+      { status: tooLarge ? 413 : 400 }
+    );
+  }
+  const parsed = batchSchema.safeParse(body);
   if (!parsed.success) return NextResponse.json({ error: "The score batch is invalid or exceeds the 5,000-cell limit." }, { status: 400 });
   const enrollmentIds = new Set(subject.enrollments.map(item => item.id));
   const assessmentById = new Map(subject.assessments.map(item => [item.id, item]));
