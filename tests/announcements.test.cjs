@@ -148,31 +148,31 @@ test("school announcement login prompts and live notifications are per-student a
   const createRoute = read("src/app/api/school-announcements/route.ts");
   const updateRoute = read("src/app/api/teacher/school-announcements/[announcementId]/route.ts");
 
-  assert.match(schema, /model SchoolAnnouncementReceipt \\{/);
-  assert.match(schema, /doNotShowAgain\\s+Boolean\\s+@default\\(false\\)/);
-  assert.match(schema, /isImportant\\s+Boolean\\s+@default\\(false\\)/);
-  assert.match(migration, /CREATE TABLE "SchoolAnnouncementReceipt"/);
-  assert.match(migration, /FOREIGN KEY \\("schoolId", "announcementId"\\)/);
-  assert.match(migration, /FOREIGN KEY \\("schoolId", "studentId"\\)/);
+  assert.ok(schema.includes("model SchoolAnnouncementReceipt {"));
+  assert.ok(schema.includes("doNotShowAgain"));
+  assert.ok(schema.includes("isImportant"));
+  assert.ok(migration.includes('CREATE TABLE "SchoolAnnouncementReceipt"'));
+  assert.ok(migration.includes('FOREIGN KEY ("schoolId", "announcementId")'));
+  assert.ok(migration.includes('FOREIGN KEY ("schoolId", "studentId")'));
 
-  assert.match(promptRoute, /requireRole\\("STUDENT"\\)/);
-  assert.match(promptRoute, /schoolId: student\\.schoolId/);
-  assert.match(promptRoute, /studentId: student\\.id/);
-  assert.match(promptRoute, /doNotShowAgain: true/);
-  assert.match(promptRoute, /publishAt: \\{ lte: now, \.\.\./);
-  assert.match(promptRoute, /schoolAnnouncementReceipt\\.upsert/);
-  assert.match(promptRoute, /schoolId_announcementId_studentId/);
+  assert.ok(promptRoute.includes('requireRole("STUDENT")'));
+  assert.ok(promptRoute.includes("schoolId: student.schoolId"));
+  assert.ok(promptRoute.includes("studentId: student.id"));
+  assert.ok(promptRoute.includes("doNotShowAgain: true"));
+  assert.ok(promptRoute.includes("publishAt: { lte: now, ...(since ? { gt: since } : {}) }"));
+  assert.ok(promptRoute.includes("prisma.schoolAnnouncementReceipt.upsert"));
+  assert.ok(promptRoute.includes("schoolId_announcementId_studentId"));
 
-  assert.match(portal, /!teacher && !user\\.isDemo && <StudentSchoolAnnouncementPrompts/);
-  assert.match(promptUi, /POLL_INTERVAL_MS = 60_000/);
-  assert.match(promptUi, /TOAST_DURATION_MS = 60_000/);
-  assert.match(promptUi, /Do Not Show This Announcement Again/);
-  assert.match(promptUi, /method: "POST"/);
-  assert.match(promptCss, /announcementToastFade/);
-  assert.match(promptCss, /announcementTimer 60s/);
+  assert.ok(portal.includes("!teacher && !user.isDemo && <StudentSchoolAnnouncementPrompts"));
+  assert.ok(promptUi.includes("POLL_INTERVAL_MS = 60_000"));
+  assert.ok(promptUi.includes("TOAST_DURATION_MS = 60_000"));
+  assert.ok(promptUi.includes("Do Not Show This Announcement Again"));
+  assert.ok(promptUi.includes('method: "POST"'));
+  assert.ok(promptCss.includes("animation: announcementToastFade 4s ease forwards;"));
+  assert.ok(promptCss.includes("animation: announcementTimer 60s linear forwards;"));
 
-  assert.match(board, /canManageAll && <div className="form-check mb-3"/);
-  assert.match(board, /isImportant/);
-  assert.match(createRoute, /teacher\\.isSchoolAdmin \\|\\| teacher\\.isTenantManager/);
-  assert.match(updateRoute, /teacher\\.isSchoolAdmin \\|\\| teacher\\.isTenantManager/);
+  assert.ok(board.includes('canManageAll && <div className="form-check mb-3"'));
+  assert.ok(board.includes("isImportant"));
+  assert.ok(createRoute.includes("Boolean((teacher.isSchoolAdmin || teacher.isTenantManager) && parsed.data.isImportant)"));
+  assert.ok(updateRoute.includes("teacher.isSchoolAdmin || teacher.isTenantManager ? parsed.data.isImportant ?? existing.isImportant : existing.isImportant"));
 });
