@@ -27,8 +27,8 @@ export function isLiveQuizRuntimeEnabled(
 export function getLiveQuizMaxParticipants(
   value = process.env.SAGA_LIVE_QUIZ_MAX_PARTICIPANTS
 ): number {
-  if (typeof value !== "string" || !/^\d+$/.test(value)) return 25;
+  if (typeof value !== "string" || !/^\d+$/.test(value)) return 50;
   const parsed = Number(value);
-  if (!Number.isSafeInteger(parsed) || parsed < 2) return 25;
+  if (!Number.isSafeInteger(parsed) || parsed < 2) return 50;
   return Math.min(parsed, 100);
 }
