@@ -1214,7 +1214,7 @@ model SchoolAnnouncement {
   receipts    SchoolAnnouncementReceipt[]
 
   @@unique([schoolId, id])
-  @@index([schoolId, status, isImportant, isPinned, publishAt])
+  @@index([schoolId, status, isPinned, publishAt])
   @@index([schoolId, authorId])
   @@index([authorId, createdAt])
 }
