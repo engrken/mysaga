@@ -8,6 +8,8 @@ on:
       - ".github/workflows/live-quiz-postgres-integration.yml"
       - "prisma/schema.prisma"
       - "prisma/migrations/20261220000100_live_quiz_foundation/migration.sql"
+      - "prisma/migrations/20261223000100_school_scoped_foreign_keys/migration.sql"
+      - "tests/tenant-composite-fks-postgres.test.mjs"
       - "src/app/api/lms/live-quiz/**"
       - "tests/live-quiz-access.test.mjs"
       - "src/app/api/lms/quizzes/**"
@@ -57,5 +59,7 @@ jobs:
         run: npm ci
       - name: Validate Prisma schema
         run: npx prisma validate
+      - name: Verify tenant composite foreign keys on isolated PostgreSQL schema
+        run: node --experimental-strip-types --test tests/tenant-composite-fks-postgres.test.mjs
       - name: Exercise Live Quiz contracts, migration, and persistence invariants
         run: npm run test:live-quiz && npm run test:live-quiz-api && npm run test:live-quiz-access && npm run test:live-quiz-postgres && npm run test:live-quiz-provider && npm run test:live-quiz-outbox
