@@ -6118,6 +6118,8 @@ body:has(.portal-layout[data-bs-theme="dark"]) .saga-feedback-secondary:hover{ba
 
 /* Native Portal Chat uses the existing private class-message endpoints and R2. */
 .portal-chat-messenger{min-width:0;max-width:100%;overflow:hidden}
+.portal-chat-gesture-surface{transform:translateX(var(--portal-chat-swipe-offset,0px));transition:transform .14s ease}
+.portal-chat-gesture-hint{display:none}
 .portal-chat-teacher-label{display:block;margin-top:5px;font-size:.59rem;color:var(--bs-secondary-color,#627187);overflow-wrap:anywhere}
 .portal-chat-emoji-toggle{flex:none;width:36px;height:36px;display:grid;place-items:center;border:0;border-radius:9px;background:var(--bs-secondary-bg,#edf1f7);color:var(--bs-emphasis-color,#34445c);font-size:1.35rem;cursor:pointer}
 .portal-chat-emoji-picker{display:flex;flex-wrap:wrap;gap:5px;padding:8px;margin:0 0 8px;border:1px solid var(--bs-border-color,#dce2eb);border-radius:11px;background:var(--bs-body-bg,#fff);box-shadow:0 8px 20px rgba(25,42,70,.08)}
@@ -6173,6 +6175,10 @@ body:has(.portal-layout[data-bs-theme="dark"]) .saga-feedback-secondary:hover{ba
   .school-announcement-management{margin-inline-start:0;width:100%}
   .student-class-workspace-header{flex-direction:column}
   .student-class-workspace-header>.btn{width:100%}
+}
+@media (pointer: coarse){
+  .portal-chat-gesture-hint{display:block;padding:0 2px 8px;text-align:center;font-size:.59rem;color:var(--bs-secondary-color,#8793a4)}
+  .portal-chat-gesture-surface{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:pan-y}
 }
 @media(max-width:760px){
   .portal-chat-messenger{height:calc(100dvh - 255px);min-height:min(480px,calc(100dvh - 255px));max-height:calc(100dvh - 255px)}
