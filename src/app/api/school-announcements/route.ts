@@ -11,6 +11,7 @@ const schema = z.object({
   body: z.string().trim().min(1).max(12000),
   status: z.enum(["DRAFT", "PUBLISHED", "ARCHIVED"]).default("PUBLISHED"),
   isPinned: z.boolean().default(false),
+  isImportant: z.boolean().default(false),
   publishAt: dateSchema,
   expiresAt: dateSchema
 });
@@ -65,6 +66,7 @@ export async function POST(request: Request) {
       body: parsed.data.body,
       status: parsed.data.status,
       isPinned: parsed.data.isPinned,
+      isImportant: Boolean((teacher.isSchoolAdmin || teacher.isTenantManager) && parsed.data.isImportant),
       publishAt: dates.publishAt,
       expiresAt: dates.expiresAt
     },
