@@ -1983,6 +1983,7 @@ export default function Portal({
   async function logout() {
     const response = await fetch("/api/auth/logout", { method: "POST" });
     if (!response.ok) throw new Error("Could not sign out.");
+    if (!teacher) window.sessionStorage.removeItem(`saga-school-announcement-session-dismissed:${user.id}`);
     router.replace("/login");
     router.refresh();
   }
@@ -3232,7 +3233,7 @@ export default function Portal({
       onOpenHelp={() => openHelp("quick")}
       onCustomize={() => { const targetPage = tab === "overview" || tab === "chats" || tab === "announcements" ? tab : "overview"; if (targetPage !== tab) navigatePage(targetPage); setStudentCustomizerRequestedRoute(targetPage); }}
     />
-    {!teacher && !user.isDemo && <StudentSchoolAnnouncementPrompts schoolName={user.school.name} enabled={!onboardingOpen}/>}
+    {!teacher && !user.isDemo && <StudentSchoolAnnouncementPrompts schoolName={user.school.name} studentId={user.id} enabled={!onboardingOpen}/>}
     <main className="main-area">
       <header className="portal-desktop-utility" aria-label="Portal utility bar">
         <div className="portal-desktop-utility-context">
