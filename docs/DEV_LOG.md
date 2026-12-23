@@ -3213,3 +3213,13 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Removed active Portal Chat file/media composer, upload, discard and retrieval code paths. Historical attachment metadata columns and private R2 objects are deliberately retained for separately approved retention/cleanup review; no object deletion was performed.
 - Updated privacy/terms/assistant guidance, the communications runbook, R2 telemetry/tests, and class-messenger regression coverage. Google Chat remains a separate external Space administration integration and is unchanged.
 - Source proposal only. Migration has not been applied to Neon. No workflow, Preview/Production deployment, merge, production config, paid service, or storage cleanup was triggered. Schema/type/lint/regression validation remains pending an approved consolidated run.
+
+
+## 2026-12-24 — Portal Chat mobile message gestures (development branch only)
+
+- Added touch-only long-press behavior on a message bubble to open that message's reaction picker (520 ms threshold).
+- Added right-swipe-to-reply behavior (68 px horizontal threshold with a vertical-movement guard), focusing the reply composer for quick response.
+- Vertical thread scrolling cancels a pending gesture; pointer cancellation, capture loss and component cleanup clear gesture state/timers.
+- Added touch-specific swipe feedback and a mobile-only gesture hint. Desktop Reply and React buttons remain available as explicit controls and accessible alternatives.
+- Added focused source regression assertions and extended the communications UAT runbook with touch/desktop interaction checks.
+- This remains development-branch source work only. No Actions run, pull request, merge, Neon migration, Vercel deployment or Production change was triggered.
