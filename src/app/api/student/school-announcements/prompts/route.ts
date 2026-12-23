@@ -28,7 +28,8 @@ export async function GET(request: Request) {
     where: {
       schoolId: student.schoolId,
       status: "PUBLISHED",
-      publishAt: { lte: now, ...(since ? { gt: since } : {}) },
+      publishAt: { lte: now },
+      ...(since ? { updatedAt: { gt: since } } : {}),
       OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
       receipts: {
         none: {
