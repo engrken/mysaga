@@ -58,7 +58,17 @@ export async function POST(
   const throttle = await checkAuthThrottle(request, "live-quiz-control:" + teacher.id, 60);
   if (!throttle.allowed) return error("Too many session-control requests. Try again shortly.", 429);
 
-  const parsed = inputSchema.safeParse(await request.json().catch(() => null));
+  let body: unknown;
+  try {
+    body = await readJsonBodyLimited(request, 8 * 1024);
+  } catch (cause) {
+    const tooLarge = cause instanceof RequestBodyTooLargeError;
+    return error(
+      tooLarge ? "The session action payload is too large." : "Choose a valid Live Quiz session action.",
+      tooLarge ? 413 : 400
+    );
+  }
+  const parsed = inputSchema.safeParse(body);
   if (!parsed.success) return error("Choose a valid Live Quiz session action.", 400);
 
   try {
