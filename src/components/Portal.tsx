@@ -38,6 +38,7 @@ const StudentActivities = dynamic(() => import("./ClassActivities").then(module 
 const ClassChatsHub = dynamic(() => import("./ClassChatsHub"));
 const GoogleChatHub = dynamic(() => import("./GoogleChatHub"));
 const SchoolAnnouncementsBoard = dynamic(() => import("./SchoolAnnouncementsBoard"));
+const StudentSchoolAnnouncementPrompts = dynamic(() => import("./student-portal/SchoolAnnouncementPrompts"));
 const TeacherClassAnnouncements = dynamic(() => import("./SagaAnnouncements").then(module => module.TeacherClassAnnouncements));
 const StudentAnnouncements = dynamic(() => import("./SagaAnnouncements").then(module => module.StudentAnnouncements));
 import { calculateCategoryPercent, calculateFinal, calculateGradeBreakdown, calculateCategoryHierarchySummaries, buildClassAnalyticsSummary, convertRawPercent, remainingChildAllocation, expectedChildAllocation, CLASS_REMARK_OPTIONS, normalizeRemark, gradeRemarkExportCode, findEquivalentBand, isNumericGradeSuppressedRemark } from "@/lib/grades";
@@ -3231,6 +3232,7 @@ export default function Portal({
       onOpenHelp={() => openHelp("quick")}
       onCustomize={() => { const targetPage = tab === "overview" || tab === "chats" || tab === "announcements" ? tab : "overview"; if (targetPage !== tab) navigatePage(targetPage); setStudentCustomizerRequestedRoute(targetPage); }}
     />
+    {!teacher && !user.isDemo && <StudentSchoolAnnouncementPrompts schoolName={user.school.name}/>}
     <main className="main-area">
       <header className="portal-desktop-utility" aria-label="Portal utility bar">
         <div className="portal-desktop-utility-context">
