@@ -29,7 +29,11 @@ export async function GET(request: Request) {
       schoolId: student.schoolId,
       status: "PUBLISHED",
       publishAt: { lte: now },
-      ...(since ? { updatedAt: { gt: since } } : {}),
+      ...(since ? {
+        AND: [{
+          OR: [{ updatedAt: { gte: since } }, { publishAt: { gte: since } }]
+        }]
+      } : {}),
       OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
       receipts: {
         none: {
