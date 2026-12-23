@@ -168,6 +168,8 @@ model User {
   authoredSchoolAnnouncements SchoolAnnouncement[] @relation("SchoolAnnouncementAuthor")
   classChatMessages       ClassChatMessage[] @relation("ClassChatMessageAuthor")
   classChatReadReceipts   ClassChatReadReceipt[]
+  classChatMessageReactions ClassChatMessageReaction[] @relation("ClassChatReactionUser")
+  classChatMessagePins     ClassChatMessagePin[] @relation("ClassChatPinActor")
   announcementReads       AnnouncementRead[] @relation("StudentAnnouncementReads")
   lmsQuizAttempts         LmsQuizAttempt[] @relation("LmsQuizStudent")
   lmsLessonProgress       LmsLessonProgress[] @relation("LmsLessonProgressStudent")
@@ -1226,33 +1228,79 @@ model AnnouncementRead {
 
 
 model ClassChatMessage {
-  id        String   @id @default(cuid())
-  subjectId String
-  authorId  String
-  text      String   @default("")
-  fileKey   String?  @unique
-  fileName  String?
-  fileSize  BigInt?
-  mimeType  String?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-  subject   Subject  @relation(fields: [subjectId], references: [id], onDelete: Cascade)
-  author    User     @relation("ClassChatMessageAuthor", fields: [authorId], references: [id], onDelete: Cascade)
+  id               String   @id @default(cuid())
+  schoolId         String
+  subjectId        String
+  authorId         String
+  text             String   @default("")
+  // Legacy attachment metadata is retained for historical records only.
+  // Current Portal Chat routes and UI cannot create or retrieve attachments.
+  fileKey           String?  @unique
+  fileName          String?
+  fileSize          BigInt?
+  mimeType          String?
+  replyToMessageId String?
+  editedAt         DateTime?
+  deletedAt        DateTime?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+  subject          Subject  @relation(fields: [schoolId, subjectId], references: [schoolId, id], onDelete: Cascade)
+  author           User     @relation("ClassChatMessageAuthor", fields: [schoolId, authorId], references: [schoolId, id], onDelete: Cascade)
+  replyToMessage   ClassChatMessage? @relation("ClassChatReplies", fields: [schoolId, subjectId, replyToMessageId], references: [schoolId, subjectId, id], onDelete: NoAction)
+  replies          ClassChatMessage[] @relation("ClassChatReplies")
+  reactions        ClassChatMessageReaction[]
+  pin              ClassChatMessagePin?
 
+  @@unique([schoolId, subjectId, id])
   @@index([subjectId, createdAt])
   @@index([authorId, createdAt])
+  @@index([schoolId, subjectId, createdAt])
+  @@index([subjectId, replyToMessageId])
 }
 
 model ClassChatReadReceipt {
   id         String   @id @default(cuid())
+  schoolId   String
   subjectId  String
   userId     String
   lastReadAt DateTime @default(now())
-  subject    Subject  @relation(fields: [subjectId], references: [id], onDelete: Cascade)
-  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  subject    Subject  @relation(fields: [schoolId, subjectId], references: [schoolId, id], onDelete: Cascade)
+  user       User     @relation(fields: [schoolId, userId], references: [schoolId, id], onDelete: Cascade)
 
   @@unique([subjectId, userId])
   @@index([userId, lastReadAt])
+  @@index([schoolId, subjectId, lastReadAt])
+}
+
+model ClassChatMessageReaction {
+  id        String   @id @default(cuid())
+  schoolId  String
+  subjectId String
+  messageId String
+  userId    String
+  emoji     String   @db.VarChar(16)
+  createdAt DateTime @default(now())
+  message   ClassChatMessage @relation(fields: [schoolId, subjectId, messageId], references: [schoolId, subjectId, id], onDelete: Cascade)
+  user      User @relation("ClassChatReactionUser", fields: [schoolId, userId], references: [schoolId, id], onDelete: Cascade)
+
+  @@unique([schoolId, subjectId, messageId, userId])
+  @@index([schoolId, subjectId, messageId])
+  @@index([schoolId, userId, createdAt])
+}
+
+model ClassChatMessagePin {
+  id         String   @id @default(cuid())
+  schoolId   String
+  subjectId  String
+  messageId  String
+  pinnedById String
+  createdAt  DateTime @default(now())
+  message    ClassChatMessage @relation(fields: [schoolId, subjectId, messageId], references: [schoolId, subjectId, id], onDelete: Cascade)
+  pinnedBy   User @relation("ClassChatPinActor", fields: [schoolId, pinnedById], references: [schoolId, id], onDelete: Cascade)
+
+  @@unique([schoolId, subjectId, messageId])
+  @@index([schoolId, subjectId, createdAt])
+  @@index([schoolId, pinnedById, createdAt])
 }
 
 model LmsLiveQuizSession {
