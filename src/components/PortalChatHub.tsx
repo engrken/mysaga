@@ -1,7 +1,6 @@
 "use client";
 
 import FeedbackDialog from "./FeedbackDialog";
-import Image from "next/image";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 
 type ClassItem = {
@@ -16,12 +15,12 @@ type ClassItem = {
   hasUnread: boolean;
   lastMessage: null | { text: string; authorId: string; authorName: string; authorRole: string; createdAt: string };
 };
+type Reaction = { emoji: string; count: number; reactedByMe: boolean };
+type ReplyPreview = { id: string; text: string; author: { id: string; fullName: string; role: "TEACHER" | "STUDENT" } };
 type Message = {
-  id: string;
-  text: string;
-  createdAt: string;
+  id: string; text: string; createdAt: string;
   author: { id: string; fullName: string; role: "TEACHER" | "STUDENT" };
-  attachment: null | { fileName: string; fileSize: number | null; mimeType: string | null };
+  replyToMessage: ReplyPreview | null; reactions: Reaction[]; isPinned: boolean;
 };
 type MessageResponse = {
   messages: Message[];
@@ -30,7 +29,6 @@ type MessageResponse = {
   nextCursor: string | null;
   error?: string;
 };
-type AttachmentMeta = { fileKey: string; fileName: string; fileSize: number; mimeType: string };
 type Props = { role: "TEACHER" | "STUDENT"; academicYear: string; term: string; periodReady: boolean; isDemo?: boolean };
 
 function timeLabel(value: string) {
@@ -45,10 +43,6 @@ function dateLabel(value: string) {
     ? new Intl.DateTimeFormat("en-PH", { month: "short", day: "numeric", timeZone: "Asia/Manila" }).format(date)
     : "";
 }
-function fileSize(value: number | null) {
-  if (!value) return "";
-  return value >= 1024 * 1024 ? (value / (1024 * 1024)).toFixed(1) + " MB" : Math.ceil(value / 1024) + " KB";
-}
 
 export default function PortalChatHub({ role, academicYear, term, periodReady, isDemo = false }: Props) {
   const [classes, setClasses] = useState<ClassItem[]>([]);
@@ -59,7 +53,9 @@ export default function PortalChatHub({ role, academicYear, term, periodReady, i
   const [hasMore, setHasMore] = useState(false);
   const [search, setSearch] = useState("");
   const [draft, setDraft] = useState("");
-  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [replyingTo, setReplyingTo] = useState<Message | null>(null);
+  const [emojiPickerOpen, setEmojiPickerOpen] = useState(false);
+  const [reactionPickerFor, setReactionPickerFor] = useState<string | null>(null);
   const [loadingClasses, setLoadingClasses] = useState(true);
   const [loadingMessages, setLoadingMessages] = useState(false);
   const [loadingOlder, setLoadingOlder] = useState(false);
@@ -68,10 +64,10 @@ export default function PortalChatHub({ role, academicYear, term, periodReady, i
   const [notice, setNotice] = useState("");
   const [mobileThreadOpen, setMobileThreadOpen] = useState(false);
   const threadRef = useRef<HTMLDivElement | null>(null);
+  const composerRef = useRef<HTMLTextAreaElement | null>(null);
   const conversationHeadingRef = useRef<HTMLHeadingElement | null>(null);
   const activeClassButtonRef = useRef<HTMLButtonElement | null>(null);
   const wasMobileThreadOpenRef = useRef(false);
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const periodKey = `${academicYear}:${term}`;
   const periodKeyRef = useRef(periodKey);
   const activeSubjectIdRef = useRef("");
@@ -205,62 +201,74 @@ export default function PortalChatHub({ role, academicYear, term, periodReady, i
     }
   }
 
-  async function uploadAttachment(file: File, subjectId: string): Promise<AttachmentMeta> {
-    const response = await fetch("/api/class-chats/" + encodeURIComponent(subjectId) + "/attachments/upload-url", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ fileName: file.name, fileType: file.type || "application/octet-stream", fileSize: file.size })
-    });
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.error || "Could not prepare the attachment upload.");
-    const upload = await fetch(data.uploadUrl, { method: "PUT", headers: data.uploadHeaders, body: file });
-    if (!upload.ok) throw new Error("The attachment upload did not complete. Please try again.");
-    return data.attachment as AttachmentMeta;
-  }
-
   async function send(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const text = draft.trim();
-    if (!activeClass || sending || (!text && !selectedFile) || isDemo) return;
+    if (!activeClass || sending || !text || isDemo) return;
     setSending(true); setError(""); setNotice("");
-    let attachment: AttachmentMeta | undefined;
     try {
-      if (selectedFile) attachment = await uploadAttachment(selectedFile, activeClass.subjectId);
       const response = await fetch("/api/class-chats/" + encodeURIComponent(activeClass.subjectId) + "/messages", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text, ...(attachment ? { attachment } : {}) })
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text, ...(replyingTo ? { replyToMessageId: replyingTo.id } : {}) })
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Could not send the message.");
       if (data.message) setMessages(current => [...current, data.message as Message]);
-      setDraft(""); setSelectedFile(null);
-      if (fileInputRef.current) fileInputRef.current.value = "";
-      setNotice("Message sent.");
-      requestAnimationFrame(() => {
-        if (threadRef.current) threadRef.current.scrollTop = threadRef.current.scrollHeight;
-      });
+      setDraft(""); setReplyingTo(null); setEmojiPickerOpen(false);
+      setNotice("Message sent to the class group.");
+      requestAnimationFrame(() => { if (threadRef.current) threadRef.current.scrollTop = threadRef.current.scrollHeight; });
       void loadClasses();
-    } catch (reason) {
-      if (attachment && activeClass) {
-        await fetch("/api/class-chats/" + encodeURIComponent(activeClass.subjectId) + "/attachments/discard", {
-          method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ fileKey: attachment.fileKey })
-        }).catch(() => undefined);
-      }
-      setError(reason instanceof Error ? reason.message : "Could not send the message.");
-    } finally { setSending(false); }
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "Could not send the message."); }
+    finally { setSending(false); }
   }
 
-  function attachmentHref(message: Message) {
-    return "/api/class-chats/" + encodeURIComponent(activeSubjectId) + "/messages/" + encodeURIComponent(message.id) + "/attachment";
+  function appendEmoji(emoji: string) {
+    setDraft(current => (current + emoji).slice(0, 4000));
+    setEmojiPickerOpen(false);
+    composerRef.current?.focus();
   }
 
-  if (isDemo) return <section className="section-block"><div className="section-heading"><div><span className="eyebrow">PRIVATE CLASS MESSAGING</span><h2>Portal Chat</h2></div></div><div className="alert alert-info">The demo does not access or store real class messages. Sign in to a school account to use Portal Chat.</div></section>;
+  function beginReply(message: Message) {
+    setReplyingTo(message);
+    setReactionPickerFor(null);
+    requestAnimationFrame(() => composerRef.current?.focus());
+  }
+
+  async function toggleReaction(message: Message, emoji: string) {
+    if (!activeSubjectId) return;
+    const existing = message.reactions.find(reaction => reaction.emoji === emoji);
+    const method = existing?.reactedByMe ? "DELETE" : "POST";
+    setError("");
+    try {
+      const response = await fetch("/api/class-chats/" + encodeURIComponent(activeSubjectId) + "/messages/" + encodeURIComponent(message.id) + "/reactions", {
+        method, headers: { "Content-Type": "application/json" },
+        ...(method === "POST" ? { body: JSON.stringify({ emoji }) } : {})
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Could not update the reaction.");
+      await loadMessages(activeSubjectId);
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "Could not update the reaction."); }
+  }
+
+  async function togglePin(message: Message) {
+    if (!activeSubjectId || role !== "TEACHER") return;
+    setError("");
+    try {
+      const response = await fetch("/api/class-chats/" + encodeURIComponent(activeSubjectId) + "/messages/" + encodeURIComponent(message.id) + "/pin", {
+        method: message.isPinned ? "DELETE" : "POST"
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Could not update the pinned message.");
+      await loadMessages(activeSubjectId);
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "Could not update the pinned message."); }
+  }
+
+  if (isDemo) return <section className="section-block"><div className="section-heading"><div><span className="eyebrow">CLASS GROUP CHAT</span><h2>Portal Chat</h2></div></div><div className="alert alert-info">The demo does not access or store real class messages. Sign in to a school account to use Portal Chat.</div></section>;
 
   return <section className={"class-chats-messenger portal-chat-messenger" + (mobileThreadOpen ? " mobile-thread-open" : "")} aria-label="Portal Chat">
     <aside className={"class-chat-sidebar" + (mobileThreadOpen ? " mobile-hidden" : "")} aria-label="Class conversations">
       <div className="class-chat-sidebar-top">
-        <div className="class-chat-sidebar-title"><div><span className="eyebrow">SAGA MESSAGING</span><h3>Portal Chat</h3></div><span className="class-chat-count" aria-label={classes.length + " classes"}>{classes.length}</span></div>
+        <div className="class-chat-sidebar-title"><div><span className="eyebrow">CLASS GROUP CHAT</span><h3>Portal Chat</h3></div><span className="class-chat-count" aria-label={classes.length + " classes"}>{classes.length}</span></div>
         <label className="class-chat-search"><span aria-hidden="true">⌕</span><input value={search} onChange={event => setSearch(event.target.value)} placeholder="Search classes…" aria-label="Search class conversations"/></label>
       </div>
       <div className="class-chat-list-label">YOUR CLASSES <span>{visibleClasses.length}</span></div>
@@ -274,43 +282,56 @@ export default function PortalChatHub({ role, academicYear, term, periodReady, i
           <small className="portal-chat-teacher-label">{role === "STUDENT" ? "Instructor: " + item.teacherName : item.rosterCount + " enrolled"}</small>
         </button>)}
       </nav>
-      <footer className="class-chat-sidebar-footer">Messages and attachments are stored privately by SAGA for this class.</footer>
+      <footer className="class-chat-sidebar-footer">Shared class conversation for the teacher and enrolled students. Text and emojis only.</footer>
     </aside>
     <main className={"class-chat-conversation" + (!mobileThreadOpen ? " mobile-hidden" : "")} aria-label="Portal Chat conversation">
       {activeClass ? <>
         <header className="class-chat-conversation-header">
           <button type="button" className="class-chat-mobile-back" onClick={() => setMobileThreadOpen(false)} aria-label="Back to conversations">‹</button>
-          <div className="class-chat-conversation-title"><span className="class-chat-subject-code">{activeClass.classId ? activeClass.classId + " · " : ""}{activeClass.code}</span><h3 ref={conversationHeadingRef} tabIndex={-1}>{activeClass.title}</h3><span className="class-chat-roster">{role === "STUDENT" ? "Instructor: " + activeClass.teacherName : activeClass.rosterCount + " enrolled students"}</span></div>
+          <div className="class-chat-conversation-title"><span className="class-chat-subject-code">{activeClass.classId ? activeClass.classId + " · " : ""}{activeClass.code}</span><h3 ref={conversationHeadingRef} tabIndex={-1}>{activeClass.title}</h3><span className="class-chat-roster">{role === "STUDENT" ? "Teacher: " + activeClass.teacherName : activeClass.rosterCount + " enrolled students"} · Group conversation</span></div>
           <div className="class-chat-header-actions"><button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => void refreshConversation(activeClass.subjectId)} disabled={loadingMessages}>Refresh</button></div>
         </header>
         <div className="class-chat-thread" ref={threadRef} aria-live="polite">
           {hasMore && <div className="text-center mb-3"><button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => void loadOlder()} disabled={loadingOlder}>{loadingOlder ? "Loading older…" : "Load older messages"}</button></div>}
           {loadingMessages ? <div className="class-chat-thread-loading" role="status">Loading messages…</div>
-            : messages.length === 0 ? <div className="class-chat-thread-empty"><div aria-hidden="true">✉</div><strong>No messages yet</strong><span>Start a conversation with your {role === "STUDENT" ? "teacher" : "students"}.</span></div>
+            : messages.length === 0 ? <div className="class-chat-thread-empty"><div aria-hidden="true">✉</div><strong>No messages yet</strong><span>Start a group conversation with your teacher and classmates.</span></div>
             : messages.map(message => {
               const mine = message.author.id === currentUserId;
               return <article key={message.id} className={"class-chat-message-row " + (mine ? "instructor" : "student") + (mine ? " portal-chat-mine" : "")}>
                 <div className="class-chat-message-stack">
-                  <div className="class-chat-message-meta"><strong>{mine ? "You" : message.author.fullName}</strong><span>{message.author.role === "TEACHER" ? "Faculty" : "Student"}</span></div>
+                  <div className="class-chat-message-meta"><strong>{mine ? "You" : message.author.fullName}</strong><span>{message.author.role === "TEACHER" ? "Faculty" : "Student"}</span>{message.isPinned && <span className="portal-chat-pinned-label">Pinned</span>}</div>
                   <div className="class-chat-message-bubble">
                     {message.text && <p>{message.text}</p>}
-                    {message.attachment && (message.attachment.mimeType?.startsWith("image/") ? <a className="portal-chat-media-link" href={attachmentHref(message)} target="_blank" rel="noopener noreferrer"><Image className="portal-chat-image-preview" src={attachmentHref(message) + "?inline=1"} alt={message.attachment.fileName} width={360} height={240} unoptimized loading="lazy" referrerPolicy="no-referrer"/><span>{message.attachment.fileName} · {fileSize(message.attachment.fileSize)}</span></a> : message.attachment.mimeType?.startsWith("video/") ? <video className="portal-chat-media-player" controls preload="metadata" src={attachmentHref(message) + "?inline=1"} aria-label={message.attachment.fileName}/> : message.attachment.mimeType?.startsWith("audio/") ? <audio className="portal-chat-media-player" controls preload="metadata" src={attachmentHref(message) + "?inline=1"} aria-label={message.attachment.fileName}/> : <a className="class-chat-attachment" href={attachmentHref(message)} target="_blank" rel="noopener noreferrer"><span className="class-chat-attachment-icon" aria-hidden="true">↧</span><span><strong>{message.attachment.fileName}</strong><small>{fileSize(message.attachment.fileSize)}</small></span></a>)}
+                    {message.replyToMessage && <div className="portal-chat-reply-quote"><strong>Replying to {message.replyToMessage.author.id === currentUserId ? "your message" : message.replyToMessage.author.fullName}</strong><p>{message.replyToMessage.text || "Original message"}</p></div>}
+                    {message.text && <p>{message.text}</p>}
                   </div>
+                  <div className="portal-chat-message-actions">
+                    <button type="button" onClick={() => beginReply(message)} aria-label={"Reply to " + (mine ? "your message" : message.author.fullName)}>Reply</button>
+                    {role === "TEACHER" && <button type="button" onClick={() => void togglePin(message)}>{message.isPinned ? "Unpin" : "Pin"}</button>}
+                    <button type="button" onClick={() => setReactionPickerFor(current => current === message.id ? null : message.id)} aria-expanded={reactionPickerFor === message.id}>React</button>
+                  </div>
+                  {message.reactions.length > 0 && <div className="portal-chat-reaction-list" aria-label="Message reactions">
+                    {message.reactions.map(reaction => <button type="button" key={reaction.emoji} className={reaction.reactedByMe ? "is-reacted" : ""} onClick={() => void toggleReaction(message, reaction.emoji)} aria-pressed={reaction.reactedByMe}>{reaction.emoji} <span>{reaction.count}</span></button>)}
+                  </div>}
+                  {reactionPickerFor === message.id && <div className="portal-chat-inline-reactions" role="group" aria-label="Choose a message reaction">
+                    {["❤️", "👍", "😂", "😮", "😢", "🎉", "🔥", "🙏"].map(emoji => <button type="button" key={emoji} onClick={() => { setReactionPickerFor(null); void toggleReaction(message, emoji); }} aria-label={"React with " + emoji}>{emoji}</button>)}
+                  </div>}
                   <time className="class-chat-message-time" dateTime={message.createdAt}>{dateLabel(message.createdAt)} · {timeLabel(message.createdAt)}</time>
                 </div>
               </article>;
             })}
         </div>
         <form className="class-chat-composer" onSubmit={send}>
-          {selectedFile && <div className="portal-chat-file-preview"><span>{selectedFile.name} · {fileSize(selectedFile.size)}</span><button type="button" className="btn btn-link btn-sm" onClick={() => { setSelectedFile(null); if (fileInputRef.current) fileInputRef.current.value = ""; }}>Remove</button></div>}
+          {replyingTo && <div className="portal-chat-replying-to"><div><strong>Replying to {replyingTo.author.id === currentUserId ? "your message" : replyingTo.author.fullName}</strong><span>{replyingTo.text || "Original message"}</span></div><button type="button" onClick={() => setReplyingTo(null)} aria-label="Cancel reply">×</button></div>}
+          {emojiPickerOpen && <div className="portal-chat-emoji-picker" id="portal-chat-emoji-panel" role="group" aria-label="Choose an emoji">
+            {["😀", "😂", "🥰", "😍", "👍", "❤️", "🎉", "😮", "😢", "🔥", "🙏", "👏"].map(emoji => <button type="button" className="portal-chat-emoji-button" key={emoji} onClick={() => appendEmoji(emoji)} aria-label={"Insert " + emoji}>{emoji}</button>)}
+          </div>}
           <div className="class-chat-composer-row">
-            <input ref={fileInputRef} className="portal-chat-file-input" type="file" accept=".pdf,.rtf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.gif,.jpg,.jpeg,.png,.webp,.mp4,.webm,.mp3,.m4a,.wav,.ogg,.csv,.txt" aria-label="Attach a file" onChange={event => setSelectedFile(event.target.files?.[0] ?? null)} />
-            <button type="button" className="portal-chat-attach-button" onClick={() => fileInputRef.current?.click()} aria-label="Attach a file" title="Attach a file">＋</button>
-            <textarea value={draft} onChange={event => setDraft(event.target.value)} placeholder="Write a message…" rows={1} maxLength={4000} aria-label="Message text"/>
-            <button type="submit" className="btn btn-primary" disabled={sending || (!draft.trim() && !selectedFile)}>{sending ? "Sending…" : "Send"}</button>
+            <button type="button" className="portal-chat-emoji-toggle" onClick={() => setEmojiPickerOpen(value => !value)} aria-label="Choose an emoji" aria-expanded={emojiPickerOpen} aria-controls="portal-chat-emoji-panel">☺</button>
+            <textarea ref={composerRef} value={draft} onChange={event => setDraft(event.target.value)} placeholder="Message your class group…" rows={1} maxLength={4000} aria-label="Message text"/>
+            <button type="submit" className="btn btn-primary" disabled={sending || !draft.trim()}>{sending ? "Sending…" : "Send"}</button>
           </div>
-          <div className="class-chat-composer-hint">Private SAGA class conversation · Attachments up to 5 MB</div>
-          
+          <div className="class-chat-composer-hint">Class group conversation · Text and emojis only</div>
           {notice && <p className="portal-chat-inline-notice" role="status">{notice}</p>}
         </form>
       </> : <div className="class-chat-empty-selection"><div className="class-chat-thread-icon">✉</div><strong>Select a class conversation</strong><span>Choose one of your classes to view and send messages.</span></div>}
