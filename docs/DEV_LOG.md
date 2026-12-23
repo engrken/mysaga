@@ -3223,3 +3223,13 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Added touch-specific swipe feedback and a mobile-only gesture hint. Desktop Reply and React buttons remain available as explicit controls and accessible alternatives.
 - Added focused source regression assertions and extended the communications UAT runbook with touch/desktop interaction checks.
 - This remains development-branch source work only. No Actions run, pull request, merge, Neon migration, Vercel deployment or Production change was triggered.
+
+ 
+## 2026-12-24 — Student school-wide announcement prompts and live notifications (development branch)
+
+- Mounted a student-only announcement prompt in the authenticated Portal shell. Active published school-wide notices are shown on sign-in, ordered Important first, with Previous/Next navigation.
+- Added a per-student/per-announcement receipt. Checking **Do Not Show This Announcement Again** suppresses that announcement for that student on future logins; it does not hide the notice from the school board or affect other students.
+- Added a low-frequency (60-second) session refresh for newly published school-wide announcements. New notices appear as clickable notifications; ignored notifications fade during the final four seconds and disappear after 60 seconds. Clicking opens the full announcement.
+- Added a school administrator/tenant manager-only Important flag to the school-wide board and notification ordering. Ordinary teachers cannot set or change it through the API.
+- Added tenant-scoped student prompt/receipt API, additive Prisma schema/migration, privacy disclosure, focused regression assertions, and UAT steps. Class Announcements and Portal Chat remain separate.
+- Source work only on `feature/portal-chat-upgrade-foundation-20261223`. The migration has not been applied. No Neon operation, GitHub Actions run, pull request, merge, preview or Production deployment was triggered. Build, lint, TypeScript and runtime UAT remain pending an explicitly approved validation pass.
