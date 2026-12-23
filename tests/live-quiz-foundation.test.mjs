@@ -56,10 +56,12 @@ test("Live Quiz defaults to disabled when switches are unset and teaser/runtime 
 });
 
 test("per-session participant ceiling is bounded and has a safe default", () => {
-  assert.equal(getLiveQuizMaxParticipants(""), 25);
-  assert.equal(getLiveQuizMaxParticipants("not-a-number"), 25);
-  assert.equal(getLiveQuizMaxParticipants("1"), 25);
+  assert.equal(getLiveQuizMaxParticipants(""), 50);
+  assert.equal(getLiveQuizMaxParticipants("not-a-number"), 50);
+  assert.equal(getLiveQuizMaxParticipants("1"), 50);
   assert.equal(getLiveQuizMaxParticipants("18"), 18);
+  assert.equal(getLiveQuizMaxParticipants("50"), 50);
+  assert.equal(getLiveQuizMaxParticipants("100"), 100);
   assert.equal(getLiveQuizMaxParticipants("101"), 100);
 });
 

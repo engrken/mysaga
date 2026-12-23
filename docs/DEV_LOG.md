@@ -3193,3 +3193,12 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Added isolated PostgreSQL regression coverage in a throwaway schema and reused the existing Live Quiz PostgreSQL CI job. No new workflow or database branch was created.
 - Source/PR proposal only. No production migration, RLS policy, role/grant, credential, merge, or deployment was applied.
 - RLS and runtime-role privilege reduction remain deferred until request transaction context, pooled-connection behavior, global/system jobs, and privileged paths are designed and tested.
+
+
+## 2026-12-23 — Live Quiz initial participant limit raised to 50
+
+- Changed the default returned by `getLiveQuizMaxParticipants` from 25 to 50 for unset, malformed, and below-minimum values. Valid explicit values remain configurable from 2 through the existing hard ceiling of 100.
+- Updated regression coverage for the 50-participant fallback, explicit 50 setting, and hard ceiling at 100; updated `.env.example` and the current Live Quiz operating guidance.
+- Preserved all teacher ownership, same-school enrollment, participant authorization, session PIN, answer-receipt, and academic-grade separation rules. No schema or migration change is needed.
+- This is not evidence of a sustained 50-client production load test. PostgreSQL-backed SSE polling remains the fallback; monitor database/function usage, latency, reconnects, and errors after the eventual release.
+- Source/PR work only: no Production environment variable, activation switch, Neon database/branch, Vercel deployment, paid service, or manual GitHub Actions run was changed or triggered.
