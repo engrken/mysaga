@@ -7,6 +7,7 @@ import { test } from "node:test";
 
 const migrationSql = readFileSync(fileURLToPath(new URL("../prisma/migrations/20261223000100_school_scoped_foreign_keys/migration.sql", import.meta.url)), "utf8");
 const expectedConstraints = ["TenantInvitation_schoolId_createdById_fkey","Subject_schoolId_teacherId_fkey","GoogleChatConnection_schoolId_teacherId_fkey","GoogleDriveConnection_schoolId_teacherId_fkey","GoogleDriveStudentConnection_schoolId_studentId_fkey","GoogleIdentity_schoolId_userId_fkey","GoogleDriveFilePermission_schoolId_ownerUserId_fkey","GoogleDriveFilePermission_schoolId_recipientUserId_fkey","GoogleDriveFilePermission_schoolId_subjectId_fkey","GoogleChatSpace_schoolId_subjectId_fkey","GoogleChatSpace_schoolId_teacherId_fkey","GoogleChatMembershipSync_schoolId_subjectId_fkey","GoogleChatMembershipSync_subjectId_enrollmentId_fkey","Announcement_schoolId_subjectId_fkey","Announcement_schoolId_authorId_fkey","SchoolAnnouncement_schoolId_authorId_fkey","LmsLiveQuizSession_schoolId_hostTeacherId_fkey","LmsLiveQuizFeedback_schoolId_sessionId_fkey","LmsLiveQuizFeedback_schoolId_userId_fkey"];
+const expectedUniqueIndexes = ["User_schoolId_id_key","Subject_schoolId_id_key","Enrollment_subjectId_id_key","LmsLiveQuizSession_schoolId_id_key","GoogleIdentity_schoolId_userId_key","GoogleChatSpace_schoolId_subjectId_key","GoogleChatMembershipSync_subjectId_enrollmentId_key"];
 
 function requireDisposableDatabase() {
   assert.equal(process.env.LIVE_QUIZ_POSTGRES_INTEGRATION, "true", "Run only in the dedicated disposable PostgreSQL CI job.");
@@ -54,6 +55,8 @@ test("SAGA tenant composite foreign keys reject cross-school links", { skip: pro
     await client.query(migrationSql);
     const found = await client.query("SELECT conname FROM pg_constraint WHERE connamespace = current_schema()::regnamespace AND contype = 'f' AND conname = ANY($1::text[])", [expectedConstraints]);
     assert.equal(found.rowCount, expectedConstraints.length, "Every composite tenant foreign key must be installed.");
+    const indexes = await client.query("SELECT indexname FROM pg_indexes WHERE schemaname = current_schema() AND indexname = ANY($1::text[])", [expectedUniqueIndexes]);
+    assert.equal(indexes.rowCount, expectedUniqueIndexes.length, "Every composite unique index must be installed.");
 
     await client.query('INSERT INTO "User" ("id","schoolId") VALUES ($1,$2),($3,$4)', ["teacher-a","school-a","teacher-b","school-b"]);
     await client.query('INSERT INTO "Subject" ("id","schoolId","teacherId") VALUES ($1,$2,$3),($4,$5,$6)', ["subject-a","school-a","teacher-a","subject-b","school-b","teacher-b"]);
