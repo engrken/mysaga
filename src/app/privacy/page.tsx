@@ -125,8 +125,11 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
           <li>
             <strong>Announcements and school administration:</strong> SAGA class
             announcement text, publication and expiry settings, pin status, and
-            student read timestamps; school profile and contact settings; student
-            directory requests and roster changes; school invitations; and, where
+            student read timestamps; school-wide announcement text, scheduling
+            and importance settings, and each student&apos;s preference to stop
+            showing a specific announcement prompt; school profile and contact
+            settings; student directory requests and roster changes; school
+            invitations; and, where
             platform billing is used, invoice and manually recorded payment details
             such as amount, currency, method, reference, date, and administrative
             notes.
