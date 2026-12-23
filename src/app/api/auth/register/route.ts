@@ -13,6 +13,7 @@ import { consumeEmailChallenge, emailVerificationFields, issueEmailChallenge } f
 import { syncGoogleChatEnrollment } from "@/lib/google-chat";
 import { hashClassJoinCode, normalizeClassJoinCode } from "@/lib/class-invite-code";
 import { classEnrollmentError, enrollVerifiedStudent } from "@/lib/class-enrollment";
+import { readJsonBodyLimited, RequestBodyTooLargeError } from "@/lib/request-body";
 
 const bodySchema = z.object({
   schoolId: z.string().min(1).optional(), schoolName: z.string().trim().min(2).max(160).optional(),
@@ -34,7 +35,17 @@ function schoolIdentity(name: string) {
 
 export async function POST(request: Request) {
   try {
-    const parsed = bodySchema.safeParse(await request.json().catch(() => null));
+    let body: unknown;
+    try {
+      body = await readJsonBodyLimited(request, 16 * 1024);
+    } catch (cause) {
+      const tooLarge = cause instanceof RequestBodyTooLargeError;
+      return NextResponse.json(
+        { error: tooLarge ? "Request body is too large." : "Check the required registration fields." },
+        { status: tooLarge ? 413 : 400 }
+      );
+    }
+    const parsed = bodySchema.safeParse(body);
     if (!parsed.success) {
       if (parsed.error.issues.some(issue => issue.path[0] === "acknowledgedTerms" || issue.path[0] === "termsVersion")) {
         return NextResponse.json({ error: "Accept the current Terms of Service before creating your account." }, { status: 400 });
