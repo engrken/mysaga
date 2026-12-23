@@ -17,7 +17,26 @@ type Announcement = {
 
 const POLL_INTERVAL_MS = 60_000;
 const TOAST_DURATION_MS = 60_000;
-const TOAST_FADE_MS = 4_000;
+
+function readSessionDismissals(studentId: string) {
+  try {
+    const value = JSON.parse(window.sessionStorage.getItem(`saga-school-announcement-session-dismissed:${studentId}`) || "[]");
+    return new Set<string>(Array.isArray(value) ? value.filter((id): id is string => typeof id === "string") : []);
+  } catch {
+    return new Set<string>();
+  }
+}
+
+function rememberSessionDismissals(studentId: string, announcements: Announcement[]) {
+  try {
+    const key = `saga-school-announcement-session-dismissed:${studentId}`;
+    const previous = readSessionDismissals(studentId);
+    announcements.forEach(item => previous.add(item.id));
+    window.sessionStorage.setItem(key, JSON.stringify([...previous]));
+  } catch {
+    // If session storage is unavailable, server-side "Do Not Show Again" remains effective.
+  }
+}
 
 function dateLabel(value: string | null, fallback: string) {
   const date = value ? new Date(value) : new Date(fallback);
@@ -30,7 +49,7 @@ function dateLabel(value: string | null, fallback: string) {
     : "Date unavailable";
 }
 
-export default function SchoolAnnouncementPrompts({ schoolName, enabled = true }: { schoolName: string; enabled?: boolean }) {
+export default function SchoolAnnouncementPrompts({ schoolName, studentId, enabled = true }: { schoolName: string; studentId: string; enabled?: boolean }) {
   const [loginAnnouncements, setLoginAnnouncements] = useState<Announcement[]>([]);
   const [loginIndex, setLoginIndex] = useState(0);
   const [loginDialogOpen, setLoginDialogOpen] = useState(false);
@@ -64,9 +83,11 @@ export default function SchoolAnnouncementPrompts({ schoolName, enabled = true }
 
         const items = Array.isArray(data.announcements) ? data.announcements as Announcement[] : [];
         items.forEach(item => seenAnnouncementIdsRef.current.add(item.id));
-        setLoginAnnouncements(items);
+        const alreadyDismissedThisSession = readSessionDismissals(studentId);
+        const promptsForThisSession = items.filter(item => !alreadyDismissedThisSession.has(item.id));
+        setLoginAnnouncements(promptsForThisSession);
         setLoginIndex(0);
-        setLoginDialogOpen(items.length > 0);
+        setLoginDialogOpen(promptsForThisSession.length > 0);
         lastCheckedAtRef.current = typeof data.serverNow === "string" ? data.serverNow : new Date().toISOString();
       } catch {
         // The announcements board remains available if the prompt endpoint is temporarily unavailable.
@@ -105,7 +126,7 @@ export default function SchoolAnnouncementPrompts({ schoolName, enabled = true }
       active = false;
       window.clearInterval(interval);
     };
-  }, [enabled]);
+  }, [enabled, studentId]);
 
   useEffect(() => {
     if (!toast || loginDialogOpen || detailAnnouncement) return;
@@ -119,6 +140,7 @@ export default function SchoolAnnouncementPrompts({ schoolName, enabled = true }
     if (!activeAnnouncement) return;
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
+        if (loginDialogOpen) rememberSessionDismissals(studentId, loginAnnouncements);
         setLoginDialogOpen(false);
         setDetailAnnouncement(null);
         setPreferenceError("");
@@ -126,7 +148,7 @@ export default function SchoolAnnouncementPrompts({ schoolName, enabled = true }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [activeAnnouncement?.id]);
+  }, [activeAnnouncement?.id, loginDialogOpen, loginAnnouncements, studentId]);
 
   async function setDoNotShowAgain(announcement: Announcement, checked: boolean) {
     setSavingPreferenceId(announcement.id);
@@ -154,6 +176,7 @@ export default function SchoolAnnouncementPrompts({ schoolName, enabled = true }
   }
 
   function closeDialog() {
+    if (loginDialogOpen) rememberSessionDismissals(studentId, loginAnnouncements);
     setLoginDialogOpen(false);
     setDetailAnnouncement(null);
     setPreferenceError("");
