@@ -6,7 +6,6 @@ export type PortalFileDeliveryEvent =
   | "activity-material-download"
   | "lms-lesson-attachment-download"
   | "lms-quiz-response-download"
-  | "class-chat-attachment-download"
   | "content-image-retrieval";
 
 export type PortalActorRole = "TEACHER" | "STUDENT" | "UNKNOWN";
@@ -19,7 +18,6 @@ const eventLabels: Record<PortalFileDeliveryEvent, string> = {
   "activity-material-download": "saga.activity_material_download",
   "lms-lesson-attachment-download": "saga.lms_lesson_attachment_download",
   "lms-quiz-response-download": "saga.lms_quiz_response_download",
-  "class-chat-attachment-download": "saga.class_chat_attachment_download",
   "content-image-retrieval": "saga.content_image_retrieval"
 };
 
@@ -38,16 +36,14 @@ export type PortalFileUploadUrlEvent =
   | "activity-attachment-upload-url"
   | "lms-lesson-upload-url"
   | "lms-quiz-response-upload-url"
-  | "lms-content-image-upload-url"
-  | "class-chat-attachment-upload-url";
+  | "lms-content-image-upload-url";
 
 const uploadUrlEventLabels: Record<PortalFileUploadUrlEvent, string> = {
   "submission-upload-url": "saga.submission_upload_url",
   "activity-attachment-upload-url": "saga.activity_attachment_upload_url",
   "lms-lesson-upload-url": "saga.lms_lesson_upload_url",
   "lms-quiz-response-upload-url": "saga.lms_quiz_response_upload_url",
-  "lms-content-image-upload-url": "saga.lms_content_image_upload_url",
-  "class-chat-attachment-upload-url": "saga.class_chat_attachment_upload_url"
+  "lms-content-image-upload-url": "saga.lms_content_image_upload_url"
 };
 
 function createPortalPerformanceTelemetry(logType: "file-delivery" | "file-upload-url", event: string) {
