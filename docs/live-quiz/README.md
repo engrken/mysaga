@@ -60,7 +60,7 @@ Live Quiz session records and points are separate from academic attempts, assess
 | `POST /api/lms/live-quiz/sessions/:sessionId/leave` | Student marks the participant as left and updates lobby counts |
 | `GET /api/lms/live-quiz/sessions/:sessionId/leaderboard` | Host sees named game leaderboard; students see anonymized peers and their own rank |
 
-Every route above requires `SAGA_LIVE_QUIZ_ENABLED=true`. The local/example default is false; the Production value is staged as true for the next reviewed Production deployment. The student/teacher client UI has a separate public gate, `NEXT_PUBLIC_SAGA_LIVE_QUIZ_UI_ENABLED`, also true in that Production deployment.
+Every route above requires `SAGA_LIVE_QUIZ_ENABLED=true`. The local/example default is false; the Production value is true in the READY 2026-12-23 deployment `dpl_3s9cmKH5bWggCxQs3kYDhxKH6E8Y` from `dbbc37da6a72e729eeb4e36f8a93031499dbf87a`. The student/teacher client UI has a separate public gate, `NEXT_PUBLIC_SAGA_LIVE_QUIZ_UI_ENABLED`, also true in that Production deployment.
 
 ## Session lifecycle and scoring rules
 
@@ -190,7 +190,7 @@ The non-negotiable boundaries remain server-side teacher ownership and role enfo
 
 ## Refreshed development branch — 20 December 2026
 
-The Live Quiz engine baseline was merged in PR #337. The all-user access correction is tracked in [PR #338](https://github.com/engrken/mysaga/pull/338), based on the merged `main` commit. The Neon Production migration is applied; no new migration or Neon branch is needed for this access policy update. Production teaser/UI/runtime switches are staged for the next deliberate Production deployment, which remains blocked by the Vercel daily deployment allowance.
+The Live Quiz engine baseline is merged to `main`, with the all-user access policy available to all eligible authenticated non-demo teachers and students. The Neon Production migration remains applied. The Production teaser/UI/runtime switches are enabled in READY deployment `dpl_3s9cmKH5bWggCxQs3kYDhxKH6E8Y` from commit `dbbc37da6a72e729eeb4e36f8a93031499dbf87a`; the current configured session cap is 50 and the hard ceiling remains 100.
 ## Implemented feature foundation
 
 - Reuses the existing LMS quiz question bank and snapshots question/settings data at session creation.
@@ -221,7 +221,7 @@ The Live Quiz engine baseline was merged in PR #337. The all-user access correct
 | `POST /api/lms/live-quiz/sessions/:sessionId/leave` | Student marks the participant as left and updates lobby counts |
 | `GET /api/lms/live-quiz/sessions/:sessionId/leaderboard` | Host sees named game leaderboard; students see anonymized peers and their own rank |
 
-Every route above requires `SAGA_LIVE_QUIZ_ENABLED=true`. The local/example default is false; the Production value is staged as true for the next reviewed Production deployment. The student/teacher client UI has a separate public gate, `NEXT_PUBLIC_SAGA_LIVE_QUIZ_UI_ENABLED`, also true in that Production deployment.
+Every route above requires `SAGA_LIVE_QUIZ_ENABLED=true`. The local/example default is false; the Production value is true in the READY 2026-12-23 deployment `dpl_3s9cmKH5bWggCxQs3kYDhxKH6E8Y` from `dbbc37da6a72e729eeb4e36f8a93031499dbf87a`. The student/teacher client UI has a separate public gate, `NEXT_PUBLIC_SAGA_LIVE_QUIZ_UI_ENABLED`, also true in that Production deployment.
 
 ## Session lifecycle and scoring rules
 
@@ -351,7 +351,7 @@ The non-negotiable boundaries remain server-side teacher ownership and role enfo
 
 ## Refreshed development branch — 20 December 2026
 
-The Live Quiz engine baseline was merged in PR #337. The all-user access correction is tracked in [PR #338](https://github.com/engrken/mysaga/pull/338), based on the merged `main` commit. The Neon Production migration is applied; no new migration or Neon branch is needed for this access policy update. Production teaser/UI/runtime switches are staged for the next deliberate Production deployment, which remains blocked by the Vercel daily deployment allowance.
+The Live Quiz engine baseline is merged to `main`, with the all-user access policy available to all eligible authenticated non-demo teachers and students. The Neon Production migration remains applied. The Production teaser/UI/runtime switches are enabled in READY deployment `dpl_3s9cmKH5bWggCxQs3kYDhxKH6E8Y` from commit `dbbc37da6a72e729eeb4e36f8a93031499dbf87a`; the current configured session cap is 50 and the hard ceiling remains 100.
 
 
 ## Production capacity update — 2026-12-23
