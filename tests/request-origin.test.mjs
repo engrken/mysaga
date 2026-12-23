@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { isCrossOriginMutation } from "../src/lib/request-origin.ts";
 
 const url = "https://my.sagaportal.online/api/teacher/scores";
@@ -32,4 +33,27 @@ test("allows non-browser service calls without browser metadata and ignores safe
   assert.equal(isCrossOriginMutation(new Request(url, {
     method: "GET", headers: { origin: "https://untrusted.sagaportal.online" },
   })), false);
+});
+
+test("Next.js API proxy applies the origin check and retains the demo guard", () => {
+  const proxy = readFileSync(new URL("../src/proxy.ts", import.meta.url), "utf8");
+  assert.match(proxy, /isCrossOriginMutation\(request\)/);
+  assert.match(proxy, /payload\.demo === true/);
+  assert.match(proxy, /matcher: \["\/api\/:path\*"\]/);
+});
+
+test("sensitive JSON routes use explicit streamed byte caps", () => {
+  const routes = [
+    ["../src/app/api/auth/login/route.ts", /readJsonBodyLimited\(request, 16 \* 1024\)/],
+    ["../src/app/api/auth/register/route.ts", /readJsonBodyLimited\(request, 16 \* 1024\)/],
+    ["../src/app/api/auth/forgot-password/route.ts", /readJsonBodyLimited\(request, 4 \* 1024\)/],
+    ["../src/app/api/auth/reset-password/route.ts", /readJsonBodyLimited\(request, 4 \* 1024\)/],
+    ["../src/app/api/lms/live-quiz/sessions/[sessionId]/answers/route.ts", /readJsonBodyLimited\(request, 16 \* 1024\)/],
+    ["../src/app/api/lms/quizzes/[id]/submit/route.ts", /readJsonBodyLimited\(request, 4 \* 1024\)/],
+    ["../src/app/api/teacher/subjects/[subjectId]/bulk-scores/route.ts", /readJsonBodyLimited\(request, 2 \* 1024 \* 1024\)/],
+  ];
+  for (const [path, pattern] of routes) {
+    const source = readFileSync(new URL(path, import.meta.url), "utf8");
+    assert.match(source, pattern, path);
+  }
 });
