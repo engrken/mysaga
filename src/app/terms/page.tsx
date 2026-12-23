@@ -247,10 +247,12 @@ export default async function TermsOfServicePage({ searchParams }: { searchParam
         <p>
           Profile images and school or department logos are stored in private
           application file storage. Older activity files uploaded through earlier
-          storage workflows and historical SAGA-native chat attachments may remain
-          accessible through their existing authenticated routes while the
-          associated records are retained. Their storage provider and access path
-          may differ from the current Learning upload flow.
+          storage workflows may remain accessible through their existing authenticated
+          routes while the associated records are retained. Historical SAGA-native
+          chat attachment objects, if any, may remain in private storage under the
+          applicable retention policy, but current Portal Chat has no upload or
+          attachment-retrieval route. A separate retention review is required before
+          any historical chat object is removed.
         </p>
 
         <h2>7. Virtual Assistant, COGNIX, and transactional email</h2>
