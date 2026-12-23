@@ -11,6 +11,7 @@ const schema = z.object({
   body: z.string().trim().min(1).max(12000),
   status: z.enum(["DRAFT", "PUBLISHED", "ARCHIVED"]),
   isPinned: z.boolean(),
+  isImportant: z.boolean().optional(),
   publishAt: dateSchema,
   expiresAt: dateSchema
 });
@@ -27,7 +28,7 @@ export async function PATCH(request: Request, context: Context) {
   if (!parsed.success) return NextResponse.json({ error: "Check the announcement title, message, status, and dates." }, { status: 400, headers });
   const existing = await prisma.schoolAnnouncement.findFirst({
     where: { id: announcementId, schoolId: teacher.schoolId },
-    select: { id: true, authorId: true, publishAt: true }
+    select: { id: true, authorId: true, publishAt: true, isImportant: true }
   });
   if (!existing || !canManage(teacher, existing.authorId)) return NextResponse.json({ error: "Announcement not found." }, { status: 404, headers });
   const publishAt = parsed.data.status === "DRAFT" ? null : parsed.data.publishAt ? new Date(parsed.data.publishAt) : existing.publishAt ?? new Date();
@@ -35,7 +36,7 @@ export async function PATCH(request: Request, context: Context) {
   if (expiresAt && publishAt && expiresAt <= publishAt) return NextResponse.json({ error: "The expiration date must be later than the publish date." }, { status: 400, headers });
   const announcement = await prisma.schoolAnnouncement.update({
     where: { id: announcementId },
-    data: { title: parsed.data.title, body: parsed.data.body, status: parsed.data.status, isPinned: parsed.data.isPinned, publishAt, expiresAt },
+    data: { title: parsed.data.title, body: parsed.data.body, status: parsed.data.status, isPinned: parsed.data.isPinned, isImportant: teacher.isSchoolAdmin || teacher.isTenantManager ? parsed.data.isImportant ?? existing.isImportant : existing.isImportant, publishAt, expiresAt },
     include: { author: { select: { id: true, fullName: true, role: true, isSchoolAdmin: true } } }
   });
   await prisma.auditEvent.create({
