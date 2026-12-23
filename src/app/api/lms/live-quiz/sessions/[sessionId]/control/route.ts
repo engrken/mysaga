@@ -8,6 +8,7 @@ import { isLiveQuizRuntimeEnabled } from "@/lib/live-quiz/feature-flags";
 import { canTeacherHostLiveQuizSession } from "@/lib/live-quiz/access-control";
 import { canTransitionLiveQuizSession } from "@/lib/live-quiz/session-state";
 import { enqueueLiveQuizWakeup, dispatchPendingLiveQuizOutbox } from "@/lib/live-quiz/outbox";
+import { readJsonBodyLimited, RequestBodyTooLargeError } from "@/lib/request-body";
 import {
   buildStudentQuestionPayload,
   validateQuizQuestion,
