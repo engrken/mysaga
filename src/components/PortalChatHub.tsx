@@ -1,7 +1,7 @@
 "use client";
 
 import FeedbackDialog from "./FeedbackDialog";
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent } from "react";
 
 type ClassItem = {
   subjectId: string;
@@ -30,6 +30,18 @@ type MessageResponse = {
   error?: string;
 };
 type Props = { role: "TEACHER" | "STUDENT"; academicYear: string; term: string; periodReady: boolean; isDemo?: boolean };
+type MessageGesture = {
+  messageId: string;
+  pointerId: number;
+  startX: number;
+  startY: number;
+  longPressTimer: number | null;
+  longPressTriggered: boolean;
+};
+
+const MESSAGE_LONG_PRESS_MS = 520;
+const MESSAGE_SWIPE_REPLY_PX = 68;
+const MESSAGE_SWIPE_VERTICAL_TOLERANCE_PX = 42;
 
 function timeLabel(value: string) {
   const date = new Date(value);
@@ -68,6 +80,7 @@ export default function PortalChatHub({ role, academicYear, term, periodReady, i
   const conversationHeadingRef = useRef<HTMLHeadingElement | null>(null);
   const activeClassButtonRef = useRef<HTMLButtonElement | null>(null);
   const wasMobileThreadOpenRef = useRef(false);
+  const messageGestureRef = useRef<MessageGesture | null>(null);
   const periodKey = `${academicYear}:${term}`;
   const periodKeyRef = useRef(periodKey);
   const activeSubjectIdRef = useRef("");
@@ -87,6 +100,13 @@ export default function PortalChatHub({ role, academicYear, term, periodReady, i
     }
     wasMobileThreadOpenRef.current = mobileThreadOpen;
   }, [mobileThreadOpen, activeSubjectId]);
+
+  useEffect(() => () => {
+    const gesture = messageGestureRef.current;
+    if (gesture?.longPressTimer !== null && gesture?.longPressTimer !== undefined) {
+      window.clearTimeout(gesture.longPressTimer);
+    }
+  }, []);
 
   const loadClasses = useCallback(async (signal?: AbortSignal) => {
     const query = new URLSearchParams({ academicYear, term });
@@ -234,6 +254,77 @@ export default function PortalChatHub({ role, academicYear, term, periodReady, i
     requestAnimationFrame(() => composerRef.current?.focus());
   }
 
+  function handleMessagePointerDown(event: ReactPointerEvent<HTMLDivElement>, message: Message) {
+    // Desktop users use the visible Reply and React buttons. Touch users get
+    // long-press reactions and swipe-to-reply gestures directly on the bubble.
+    if (event.pointerType !== "touch" || event.button !== 0) return;
+    const previous = messageGestureRef.current;
+    if (previous?.longPressTimer !== null && previous?.longPressTimer !== undefined) {
+      window.clearTimeout(previous.longPressTimer);
+    }
+    const gesture: MessageGesture = {
+      messageId: message.id,
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      longPressTimer: null,
+      longPressTriggered: false
+    };
+    messageGestureRef.current = gesture;
+    try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* enhancement only */ }
+    gesture.longPressTimer = window.setTimeout(() => {
+      if (messageGestureRef.current !== gesture) return;
+      gesture.longPressTriggered = true;
+      setReactionPickerFor(message.id);
+    }, MESSAGE_LONG_PRESS_MS);
+  }
+
+  function handleMessagePointerMove(event: ReactPointerEvent<HTMLDivElement>) {
+    const gesture = messageGestureRef.current;
+    if (!gesture || gesture.pointerId !== event.pointerId) return;
+    const deltaX = event.clientX - gesture.startX;
+    const deltaY = event.clientY - gesture.startY;
+
+    // Vertical movement is normal thread scrolling, not a chat gesture.
+    if (Math.abs(deltaY) > 12 && Math.abs(deltaY) > Math.abs(deltaX)) {
+      if (gesture.longPressTimer !== null) window.clearTimeout(gesture.longPressTimer);
+      messageGestureRef.current = null;
+      event.currentTarget.style.removeProperty("--portal-chat-swipe-offset");
+      return;
+    }
+    if (Math.abs(deltaX) > 12 && gesture.longPressTimer !== null) {
+      window.clearTimeout(gesture.longPressTimer);
+      gesture.longPressTimer = null;
+    }
+    if (deltaX > 0 && Math.abs(deltaY) <= MESSAGE_SWIPE_VERTICAL_TOLERANCE_PX) {
+      event.currentTarget.style.setProperty("--portal-chat-swipe-offset", Math.min(deltaX, 76) + "px");
+    }
+  }
+
+  function finishMessagePointerGesture(event: ReactPointerEvent<HTMLDivElement>, message: Message) {
+    const gesture = messageGestureRef.current;
+    if (!gesture || gesture.pointerId !== event.pointerId) return;
+    if (gesture.longPressTimer !== null) window.clearTimeout(gesture.longPressTimer);
+    const deltaX = event.clientX - gesture.startX;
+    const deltaY = Math.abs(event.clientY - gesture.startY);
+    const shouldReply = gesture.messageId === message.id
+      && !gesture.longPressTriggered
+      && deltaX >= MESSAGE_SWIPE_REPLY_PX
+      && deltaY <= MESSAGE_SWIPE_VERTICAL_TOLERANCE_PX;
+    messageGestureRef.current = null;
+    event.currentTarget.style.removeProperty("--portal-chat-swipe-offset");
+    if (shouldReply) beginReply(message);
+  }
+
+  function cancelMessagePointerGesture(event: ReactPointerEvent<HTMLDivElement>) {
+    const gesture = messageGestureRef.current;
+    if (gesture?.pointerId === event.pointerId) {
+      if (gesture.longPressTimer !== null) window.clearTimeout(gesture.longPressTimer);
+      messageGestureRef.current = null;
+    }
+    event.currentTarget.style.removeProperty("--portal-chat-swipe-offset");
+  }
+
   async function toggleReaction(message: Message, emoji: string) {
     if (!activeSubjectId) return;
     const existing = message.reactions.find(reaction => reaction.emoji === emoji);
@@ -292,6 +383,7 @@ export default function PortalChatHub({ role, academicYear, term, periodReady, i
           <div className="class-chat-header-actions"><button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => void refreshConversation(activeClass.subjectId)} disabled={loadingMessages}>Refresh</button></div>
         </header>
         <div className="class-chat-thread" ref={threadRef} aria-live="polite">
+          <div className="portal-chat-gesture-hint">Press and hold a message to react · Swipe right to reply</div>
           {hasMore && <div className="text-center mb-3"><button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => void loadOlder()} disabled={loadingOlder}>{loadingOlder ? "Loading older…" : "Load older messages"}</button></div>}
           {loadingMessages ? <div className="class-chat-thread-loading" role="status">Loading messages…</div>
             : messages.length === 0 ? <div className="class-chat-thread-empty"><div aria-hidden="true">✉</div><strong>No messages yet</strong><span>Start a group conversation with your teacher and classmates.</span></div>
@@ -300,7 +392,14 @@ export default function PortalChatHub({ role, academicYear, term, periodReady, i
               return <article key={message.id} className={"class-chat-message-row " + (mine ? "instructor" : "student") + (mine ? " portal-chat-mine" : "")}>
                 <div className="class-chat-message-stack">
                   <div className="class-chat-message-meta"><strong>{mine ? "You" : message.author.fullName}</strong><span>{message.author.role === "TEACHER" ? "Faculty" : "Student"}</span>{message.isPinned && <span className="portal-chat-pinned-label">Pinned</span>}</div>
-                  <div className="class-chat-message-bubble">
+                  <div
+                    className="class-chat-message-bubble portal-chat-gesture-surface"
+                    onPointerDown={event => handleMessagePointerDown(event, message)}
+                    onPointerMove={handleMessagePointerMove}
+                    onPointerUp={event => finishMessagePointerGesture(event, message)}
+                    onPointerCancel={cancelMessagePointerGesture}
+                    onLostPointerCapture={event => cancelMessagePointerGesture(event)}
+                  >
                     {message.replyToMessage && <div className="portal-chat-reply-quote"><strong>Replying to {message.replyToMessage.author.id === currentUserId ? "your message" : message.replyToMessage.author.fullName}</strong><p>{message.replyToMessage.text || "Original message"}</p></div>}
                     {message.text && <p>{message.text}</p>}
                   </div>
