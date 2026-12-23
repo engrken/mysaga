@@ -1,7 +1,7 @@
 # SAGA Live Quiz — All-user Production release
 
-**Status:** Neon Production migration applied · implementation merged to `main` · Production app deployment pending Vercel allowance  
-**Release version:** `0.60.0-beta.3` (unchanged; no release/footer bump yet)
+**Status:** Production deployment READY (2026-12-23) · Neon Production migration already applied · all-user Live Quiz enabled  
+**Release version:** `0.60.0-beta.6` (current package/footer version; this capacity-only change did not bump the app version)
 
 ## Purpose and integration
 
@@ -25,8 +25,8 @@ Live Quiz session records and points are separate from academic attempts, assess
 
 1. The additive Live Quiz migration is already applied atomically on Neon Production `main`; its SHA-256 checksum is `2e413b18ced50e64bafe7331e60182081efdea467258cc8e9f636ac2e2cf19af`, with 39 applied steps in `_prisma_migrations`. Do not rerun it or add a Vercel build-time migration hook.
 2. Preserve the existing 19 December Neon snapshot. A replacement manual snapshot was rejected because the project's snapshot limit is reached.
-3. Keep the server-only HMAC key; remove/ignore the obsolete teacher-ID allowlist variable. Set `SAGA_LIVE_QUIZ_MAX_PARTICIPANTS=50`.
-4. Once the Vercel deployment allowance permits, make one deliberate Production deployment from the reviewed `main` commit with the teaser, UI and runtime switches enabled together.
+3. Keep the server-only HMAC key; remove/ignore the obsolete teacher-ID allowlist variable. Set `SAGA_LIVE_QUIZ_MAX_PARTICIPANTS=50`; the Production value is verified at 50.
+4. Completed 2026-12-23: Vercel Production deployment `dpl_3s9cmKH5bWggCxQs3kYDhxKH6E8Y` is READY from `main` commit `dbbc37da6a72e729eeb4e36f8a93031499dbf87a`; aliases `my.sagaportal.online` and `sagaportal.online` resolve to this deployment with no alias error.
 5. Verify that teachers can host their own published classes, enrolled same-school students can join, and non-owners, non-enrolled students, cross-school accounts and demo users are denied.
 6. Monitor function/Neon usage, join/reconnect behavior and support reports. Keep the capacity ceiling until measured usage supports an increase. To disable Live Quiz, turn off the UI and server runtime switches in a subsequent deliberate Production deployment. Preserve completed session records.
 
@@ -60,7 +60,7 @@ Live Quiz session records and points are separate from academic attempts, assess
 | `POST /api/lms/live-quiz/sessions/:sessionId/leave` | Student marks the participant as left and updates lobby counts |
 | `GET /api/lms/live-quiz/sessions/:sessionId/leaderboard` | Host sees named game leaderboard; students see anonymized peers and their own rank |
 
-Every route above requires `SAGA_LIVE_QUIZ_ENABLED=true`. The local/example default is false; the Production value is staged as true for the next reviewed Production deployment. The student/teacher client UI has a separate public gate, `NEXT_PUBLIC_SAGA_LIVE_QUIZ_UI_ENABLED`, also staged true for that deployment.
+Every route above requires `SAGA_LIVE_QUIZ_ENABLED=true`. The local/example default is false; the Production value is staged as true for the next reviewed Production deployment. The student/teacher client UI has a separate public gate, `NEXT_PUBLIC_SAGA_LIVE_QUIZ_UI_ENABLED`, also true in that Production deployment.
 
 ## Session lifecycle and scoring rules
 
@@ -84,7 +84,7 @@ Every route above requires `SAGA_LIVE_QUIZ_ENABLED=true`. The local/example defa
 
 ## Current interactive UI slice
 
-The teacher launcher and student PIN player are integrated into the teacher Class Learning list and student Lessons and Quizzes workspace for all eligible authenticated non-demo teacher/student accounts. They are gated by the public `NEXT_PUBLIC_SAGA_LIVE_QUIZ_UI_ENABLED` flag (false in local/example environments; staged true in Production for the next build). The server-side `SAGA_LIVE_QUIZ_ENABLED` gate is independently required (also staged true in Production). The teacher can create a session, share the one-time PIN, and start, pause, resume, advance, complete, or cancel. The host panel shows a named game leaderboard and connected counts. Students can join with a PIN, answer supported choice questions, and view an anonymized class leaderboard with their own rank. The client stores selected answers in IndexedDB before sending them, retries with the same idempotency key, and uses a short-lived Server-Sent Events (SSE) connection for event-sequence and session-state notifications, then retrieves only the safe, role-authorized event fields through the authenticated JSON replay endpoint. The stream rotates after about 22 seconds and reconnects using `Last-Event-ID`; a 15-second JSON replay fallback remains active when streaming is unavailable. The stream carries no question, answer, or identity payload. This first transport still polls the durable database event sequence from the server; it is not a shared Pub/Sub service or a WebSocket. The initial all-user release retains the database-backed transport and a 50-participant per-session ceiling while operational usage is measured.
+The teacher launcher and student PIN player are integrated into the teacher Class Learning list and student Lessons and Quizzes workspace for all eligible authenticated non-demo teacher/student accounts. They are gated by the public `NEXT_PUBLIC_SAGA_LIVE_QUIZ_UI_ENABLED` flag (false in local/example environments; true in the current Production deployment). The server-side `SAGA_LIVE_QUIZ_ENABLED` gate is independently required (also true in the current Production deployment). The teacher can create a session, share the one-time PIN, and start, pause, resume, advance, complete, or cancel. The host panel shows a named game leaderboard and connected counts. Students can join with a PIN, answer supported choice questions, and view an anonymized class leaderboard with their own rank. The client stores selected answers in IndexedDB before sending them, retries with the same idempotency key, and uses a short-lived Server-Sent Events (SSE) connection for event-sequence and session-state notifications, then retrieves only the safe, role-authorized event fields through the authenticated JSON replay endpoint. The stream rotates after about 22 seconds and reconnects using `Last-Event-ID`; a 15-second JSON replay fallback remains active when streaming is unavailable. The stream carries no question, answer, or identity payload. This first transport still polls the durable database event sequence from the server; it is not a shared Pub/Sub service or a WebSocket. The initial all-user release retains the database-backed transport and a 50-participant per-session ceiling while operational usage is measured.
 
 
 ## Shared realtime provider evaluation — 2026-12-06
@@ -221,7 +221,7 @@ The Live Quiz engine baseline was merged in PR #337. The all-user access correct
 | `POST /api/lms/live-quiz/sessions/:sessionId/leave` | Student marks the participant as left and updates lobby counts |
 | `GET /api/lms/live-quiz/sessions/:sessionId/leaderboard` | Host sees named game leaderboard; students see anonymized peers and their own rank |
 
-Every route above requires `SAGA_LIVE_QUIZ_ENABLED=true`. The local/example default is false; the Production value is staged as true for the next reviewed Production deployment. The student/teacher client UI has a separate public gate, `NEXT_PUBLIC_SAGA_LIVE_QUIZ_UI_ENABLED`, also staged true for that deployment.
+Every route above requires `SAGA_LIVE_QUIZ_ENABLED=true`. The local/example default is false; the Production value is staged as true for the next reviewed Production deployment. The student/teacher client UI has a separate public gate, `NEXT_PUBLIC_SAGA_LIVE_QUIZ_UI_ENABLED`, also true in that Production deployment.
 
 ## Session lifecycle and scoring rules
 
@@ -245,7 +245,7 @@ Every route above requires `SAGA_LIVE_QUIZ_ENABLED=true`. The local/example defa
 
 ## Current interactive UI slice
 
-The teacher launcher and student PIN player are integrated into the teacher Class Learning list and student Lessons and Quizzes workspace for all eligible authenticated non-demo teacher/student accounts. They are gated by the public `NEXT_PUBLIC_SAGA_LIVE_QUIZ_UI_ENABLED` flag (false in local/example environments; staged true in Production for the next build). The server-side `SAGA_LIVE_QUIZ_ENABLED` gate is independently required (also staged true in Production). The teacher can create a session, share the one-time PIN, and start, pause, resume, advance, complete, or cancel. The host panel shows a named game leaderboard and connected counts. Students can join with a PIN, answer supported choice questions, and view an anonymized class leaderboard with their own rank. The client stores selected answers in IndexedDB before sending them, retries with the same idempotency key, and uses a short-lived Server-Sent Events (SSE) connection for event-sequence and session-state notifications, then retrieves only the safe, role-authorized event fields through the authenticated JSON replay endpoint. The stream rotates after about 22 seconds and reconnects using `Last-Event-ID`; a 15-second JSON replay fallback remains active when streaming is unavailable. The stream carries no question, answer, or identity payload. This first transport still polls the durable database event sequence from the server; it is not a shared Pub/Sub service or a WebSocket. The initial all-user release retains the database-backed transport and a 50-participant per-session ceiling while operational usage is measured.
+The teacher launcher and student PIN player are integrated into the teacher Class Learning list and student Lessons and Quizzes workspace for all eligible authenticated non-demo teacher/student accounts. They are gated by the public `NEXT_PUBLIC_SAGA_LIVE_QUIZ_UI_ENABLED` flag (false in local/example environments; true in the current Production deployment). The server-side `SAGA_LIVE_QUIZ_ENABLED` gate is independently required (also true in the current Production deployment). The teacher can create a session, share the one-time PIN, and start, pause, resume, advance, complete, or cancel. The host panel shows a named game leaderboard and connected counts. Students can join with a PIN, answer supported choice questions, and view an anonymized class leaderboard with their own rank. The client stores selected answers in IndexedDB before sending them, retries with the same idempotency key, and uses a short-lived Server-Sent Events (SSE) connection for event-sequence and session-state notifications, then retrieves only the safe, role-authorized event fields through the authenticated JSON replay endpoint. The stream rotates after about 22 seconds and reconnects using `Last-Event-ID`; a 15-second JSON replay fallback remains active when streaming is unavailable. The stream carries no question, answer, or identity payload. This first transport still polls the durable database event sequence from the server; it is not a shared Pub/Sub service or a WebSocket. The initial all-user release retains the database-backed transport and a 50-participant per-session ceiling while operational usage is measured.
 
 
 ## Shared realtime provider evaluation — 2026-12-06
@@ -352,3 +352,12 @@ The non-negotiable boundaries remain server-side teacher ownership and role enfo
 ## Refreshed development branch — 20 December 2026
 
 The Live Quiz engine baseline was merged in PR #337. The all-user access correction is tracked in [PR #338](https://github.com/engrken/mysaga/pull/338), based on the merged `main` commit. The Neon Production migration is applied; no new migration or Neon branch is needed for this access policy update. Production teaser/UI/runtime switches are staged for the next deliberate Production deployment, which remains blocked by the Vercel daily deployment allowance.
+
+
+## Production capacity update — 2026-12-23
+
+- PR #355 was merged to `main` as `dbbc37da6a72e729eeb4e36f8a93031499dbf87a`. The code fallback and the Production-only `SAGA_LIVE_QUIZ_MAX_PARTICIPANTS` setting are both 50.
+- Vercel Production deployment `dpl_3s9cmKH5bWggCxQs3kYDhxKH6E8Y` is READY. Both canonical aliases, `my.sagaportal.online` and `sagaportal.online`, resolve to this exact deployment; no alias error was reported.
+- The hard per-session ceiling remains 100. Teacher ownership, same-school enrollment, participant checks, PIN secrecy, answer idempotency and separation from academic grading are unchanged.
+- The first 10-minute post-deployment runtime scan found no error/fatal log entries. Authenticated teacher/student browser acceptance and a sustained 50-client classroom load test have not been performed; monitor the first real sessions before considering any higher capacity.
+- No Neon migration, database branch, paid provider, new deployment workflow, or Live Quiz activation-switch change was needed for this capacity adjustment.
