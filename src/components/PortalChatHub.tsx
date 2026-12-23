@@ -301,7 +301,6 @@ export default function PortalChatHub({ role, academicYear, term, periodReady, i
                 <div className="class-chat-message-stack">
                   <div className="class-chat-message-meta"><strong>{mine ? "You" : message.author.fullName}</strong><span>{message.author.role === "TEACHER" ? "Faculty" : "Student"}</span>{message.isPinned && <span className="portal-chat-pinned-label">Pinned</span>}</div>
                   <div className="class-chat-message-bubble">
-                    {message.text && <p>{message.text}</p>}
                     {message.replyToMessage && <div className="portal-chat-reply-quote"><strong>Replying to {message.replyToMessage.author.id === currentUserId ? "your message" : message.replyToMessage.author.fullName}</strong><p>{message.replyToMessage.text || "Original message"}</p></div>}
                     {message.text && <p>{message.text}</p>}
                   </div>
