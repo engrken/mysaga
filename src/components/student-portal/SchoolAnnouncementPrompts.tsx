@@ -12,6 +12,7 @@ type Announcement = {
   isImportant: boolean;
   publishAt: string | null;
   createdAt: string;
+  updatedAt: string;
   author: { id: string; fullName: string; isSchoolAdmin: boolean };
 };
 
@@ -59,7 +60,7 @@ export default function SchoolAnnouncementPrompts({ schoolName, studentId, enabl
   const [savingPreferenceId, setSavingPreferenceId] = useState<string | null>(null);
   const [preferenceError, setPreferenceError] = useState("");
   const lastCheckedAtRef = useRef("");
-  const seenAnnouncementIdsRef = useRef(new Set<string>());
+  const seenAnnouncementUpdatesRef = useRef(new Map<string, string>());
   const pollingRef = useRef(false);
 
   const toast = toastQueue[0] ?? null;
@@ -82,7 +83,7 @@ export default function SchoolAnnouncementPrompts({ schoolName, studentId, enabl
         if (!active) return;
 
         const items = Array.isArray(data.announcements) ? data.announcements as Announcement[] : [];
-        items.forEach(item => seenAnnouncementIdsRef.current.add(item.id));
+        items.forEach(item => seenAnnouncementUpdatesRef.current.set(item.id, item.updatedAt));
         const alreadyDismissedThisSession = readSessionDismissals(studentId);
         const promptsForThisSession = items.filter(item => !alreadyDismissedThisSession.has(item.id));
         setLoginAnnouncements(promptsForThisSession);
@@ -110,9 +111,15 @@ export default function SchoolAnnouncementPrompts({ schoolName, studentId, enabl
         lastCheckedAtRef.current = typeof data.serverNow === "string" ? data.serverNow : new Date().toISOString();
 
         const fresh = (Array.isArray(data.announcements) ? data.announcements as Announcement[] : [])
-          .filter(item => !seenAnnouncementIdsRef.current.has(item.id));
-        fresh.forEach(item => seenAnnouncementIdsRef.current.add(item.id));
-        if (fresh.length) setToastQueue(current => [...current, ...fresh]);
+          .filter(item => {
+            const previousUpdate = seenAnnouncementUpdatesRef.current.get(item.id);
+            return !previousUpdate || new Date(item.updatedAt).getTime() > new Date(previousUpdate).getTime();
+          });
+        fresh.forEach(item => seenAnnouncementUpdatesRef.current.set(item.id, item.updatedAt));
+        if (fresh.length) setToastQueue(current => [
+          ...current.filter(queued => !fresh.some(item => item.id === queued.id)),
+          ...fresh
+        ]);
       } catch {
         // A later poll retries; do not interrupt class work for a transient notification failure.
       } finally {
