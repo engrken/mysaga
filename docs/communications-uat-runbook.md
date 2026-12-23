@@ -102,3 +102,13 @@ The user-facing rollout announcement should state that all regular authenticated
 - Message, reaction and pin actions check the signed-in member's class access. Tenant identifiers come from the verified class record, not request-supplied school IDs.
 - The additive migration preflights message-author and read-receipt tenant consistency before adding school-scoped composite foreign keys. A mismatch aborts the migration.
 - This branch has not been migrated against Neon, merged, deployed, or run through GitHub Actions. Exact-head schema, lint, type and regression validation remains pending approved consolidated validation.
+
+
+### Mobile message gesture checks — Portal Chat upgrade
+
+- On a touch device, press and hold a message bubble to open the reaction picker for that message.
+- Swipe a message bubble to the right to start a reply; verify the composer displays the correct reply target and receives focus.
+- Scroll vertically through the thread and confirm ordinary scrolling does not trigger a reply or reaction.
+- Confirm a short tap does not trigger a gesture.
+- On desktop, confirm the explicit Reply and React controls continue to work; teacher-only Pin/Unpin remains visible and authorized only for the class teacher.
+- Verify long-press and swipe behavior with both teacher and student accounts, with reduced-motion/accessibility settings where available.
