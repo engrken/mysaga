@@ -1,7 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import { POSTURE_SQL, collectTenantPosture, summarizeTenantPosture } from "../scripts/tenant-db-posture-core.mjs";
 
 const script = readFileSync(new URL("../scripts/audit-tenant-database.mjs", import.meta.url), "utf8");
@@ -26,12 +25,8 @@ test("summary reports only direct tenant-key candidates and does not misclassify
       { table_name: "Score", has_school_id: false, has_organization_id: false, rls_enabled: false, rls_forced: false, policy_count: 0 },
       { table_name: "GlobalAdminAudit", has_school_id: false, has_organization_id: false, rls_enabled: false, rls_forced: false, policy_count: 0 }
     ],
-    policies: [],
-    memberships: [],
-    grants: [],
-    sequences: []
+    policies: [], memberships: [], grants: [], sequences: []
   });
-
   assert.equal(summary.publicTableCount, 3);
   assert.equal(summary.directTenantKeyTableCount, 1);
   assert.deepEqual(summary.directTenantKeyTablesMissingRls, ["User"]);
@@ -52,9 +47,7 @@ test("collector reads every catalog section after the read-only session check", 
     runtimeRole: [{ rolname: "runtime_test", is_superuser: false, bypasses_rls: false }],
     memberships: [],
     tables: [{ table_name: "User", has_school_id: true, has_organization_id: false, rls_enabled: false, rls_forced: false, policy_count: 0 }],
-    policies: [],
-    grants: [],
-    sequences: []
+    policies: [], grants: [], sequences: []
   };
   const transaction = {
     async $queryRawUnsafe(sql) {
@@ -64,7 +57,6 @@ test("collector reads every catalog section after the read-only session check", 
       return fixtures[entry[0]];
     }
   };
-
   const report = await collectTenantPosture(transaction);
   assert.deepEqual(calls, ["identity", "runtimeRole", "memberships", "tables", "policies", "grants", "sequences"]);
   assert.equal(report.summary.directTenantKeyTableCount, 1);
