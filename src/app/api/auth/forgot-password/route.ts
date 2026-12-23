@@ -5,10 +5,21 @@ import { emailDeliveryConfigured, sendPortalEmail } from "@/lib/mailer";
 import { prisma } from "@/lib/prisma";
 import { checkAuthThrottle } from "@/lib/rate-limit";
 import { portalAppUrl } from "@/lib/portal-links";
+import { readJsonBodyLimited, RequestBodyTooLargeError } from "@/lib/request-body";
 
 const schema = z.object({ schoolId: z.string().min(1), email: z.string().trim().email().max(200) });
 export async function POST(request: Request) {
-  const parsed = schema.safeParse(await request.json().catch(() => null));
+  let body: unknown;
+  try {
+    body = await readJsonBodyLimited(request, 4 * 1024);
+  } catch (cause) {
+    const tooLarge = cause instanceof RequestBodyTooLargeError;
+    return NextResponse.json(
+      { error: tooLarge ? "Request body is too large." : "Enter a valid email address." },
+      { status: tooLarge ? 413 : 400 }
+    );
+  }
+  const parsed = schema.safeParse(body);
   if (!parsed.success) return NextResponse.json({ error: "Enter a valid email address." }, { status: 400 });
   const email = parsed.data.email.toLowerCase();
   const schoolId = parsed.data.schoolId;

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { normalizeAssessmentRawPoints } from "@/lib/grades";
+import { readJsonBodyLimited, RequestBodyTooLargeError } from "@/lib/request-body";
 import { prisma } from "@/lib/prisma";
 import { activityHeaders } from "@/lib/class-activities";
 import { activitiesExplorationOnly, assertActivitiesActionAllowed, assertActivitiesWritable } from "@/lib/activity-feature-flags";
@@ -43,7 +44,17 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     return error("LMS grading is disabled while Activities are read-only or in exploration mode.", 423);
   }
 
-  const parsed = inputSchema.safeParse(await request.json().catch(() => null));
+  let body: unknown;
+  try {
+    body = await readJsonBodyLimited(request, 1024 * 1024);
+  } catch (cause) {
+    const tooLarge = cause instanceof RequestBodyTooLargeError;
+    return error(
+      tooLarge ? "The grading payload is too large." : "Enter a valid score for each written-answer question.",
+      tooLarge ? 413 : 400
+    );
+  }
+  const parsed = inputSchema.safeParse(body);
   if (!parsed.success) return error("Enter a valid score for each written-answer question.");
   const { id: quizId } = await context.params;
   const input = parsed.data;

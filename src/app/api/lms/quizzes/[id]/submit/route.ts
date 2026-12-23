@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { activitiesExplorationOnly, assertActivitiesWritable } from "@/lib/activity-feature-flags";
 import { aggregateLmsQuizGradebookPoints, gradeLmsQuiz, isQuizTimeLimitExpired, LmsQuizEngineError, resolveLmsQuizRuntimeSettings, type LmsQuestionRecord } from "@/lib/lms-quiz-engine";
 import { findPublishedStudentQuiz } from "@/lib/lms-quiz-access";
+import { readJsonBodyLimited, RequestBodyTooLargeError } from "@/lib/request-body";
 
 export const dynamic = "force-dynamic";
 const headers = { "Cache-Control": "private, no-store" };
@@ -34,7 +35,14 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     return error("Quiz submissions are disabled while Activities are in exploration mode.", 423);
   }
 
-  const parsed = submitSchema.safeParse(await request.json().catch(() => null));
+  let body: unknown;
+  try {
+    body = await readJsonBodyLimited(request, 4 * 1024);
+  } catch (cause) {
+    const tooLarge = cause instanceof RequestBodyTooLargeError;
+    return error(tooLarge ? "The quiz submission payload is too large." : "A valid attempt ID is required.", tooLarge ? 413 : 400);
+  }
+  const parsed = submitSchema.safeParse(body);
   if (!parsed.success) return error("A valid attempt ID is required.");
   const { id } = await context.params;
   const access = await findPublishedStudentQuiz(id, student);

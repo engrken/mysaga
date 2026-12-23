@@ -4,6 +4,7 @@ import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { checkAuthThrottle } from "@/lib/rate-limit";
+import { readJsonBodyLimited, RequestBodyTooLargeError } from "@/lib/request-body";
 
 const TERMS_VERSION = "2026-12-17.1";
 const schema = z.object({
@@ -15,7 +16,17 @@ const schema = z.object({
 });
 
 export async function POST(request: Request) {
-  const parsed = schema.safeParse(await request.json().catch(() => null));
+  let body: unknown;
+  try {
+    body = await readJsonBodyLimited(request, 4 * 1024);
+  } catch (cause) {
+    const tooLarge = cause instanceof RequestBodyTooLargeError;
+    return NextResponse.json(
+      { error: tooLarge ? "Request body is too large." : "Use a valid link, a password of at least 12 characters, and accept the required notices." },
+      { status: tooLarge ? 413 : 400 }
+    );
+  }
+  const parsed = schema.safeParse(body);
   if (!parsed.success) return NextResponse.json({ error: "Use a valid link, a password of at least 12 characters, and accept the required notices." }, { status: 400 });
   const throttle = await checkAuthThrottle(request, "password-reset-token:" + parsed.data.token, 5);
   if (!throttle.allowed) return NextResponse.json({ error: "Too many attempts. Request a new link." }, { status: 429 });

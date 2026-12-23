@@ -6,6 +6,7 @@ import { createSession, tenantManagerIdentity } from "@/lib/auth";
 import { consumeEmailChallenge, emailVerificationFields, issueEmailChallenge } from "@/lib/email-verification";
 import { checkAuthThrottle, clearAuthThrottle, getAuthThrottleState } from "@/lib/rate-limit";
 import { resolveLoginIdentifier } from "@/lib/account-identifiers";
+import { readJsonBodyLimited, RequestBodyTooLargeError } from "@/lib/request-body";
 
 const schema = z.object({
   schoolId: z.string().min(1),
@@ -16,7 +17,17 @@ const schema = z.object({
   ...emailVerificationFields
 });
 export async function POST(request: Request) {
-  const input = schema.safeParse(await request.json().catch(() => null));
+  let body: unknown;
+  try {
+    body = await readJsonBodyLimited(request, 16 * 1024);
+  } catch (cause) {
+    const tooLarge = cause instanceof RequestBodyTooLargeError;
+    return NextResponse.json(
+      { error: tooLarge ? "Request body is too large." : "Select a school and enter your sign-in details." },
+      { status: tooLarge ? 413 : 400 }
+    );
+  }
+  const input = schema.safeParse(body);
   if (!input.success) return NextResponse.json({ error: "Select a school and enter your sign-in details." }, { status: 400 });
   const identity = resolveLoginIdentifier(input.data.loginType, input.data.identifier ?? input.data.email ?? "");
   if (!identity) return NextResponse.json({
