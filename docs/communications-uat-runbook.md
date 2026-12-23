@@ -112,3 +112,15 @@ The user-facing rollout announcement should state that all regular authenticated
 - Confirm a short tap does not trigger a gesture.
 - On desktop, confirm the explicit Reply and React controls continue to work; teacher-only Pin/Unpin remains visible and authorized only for the class teacher.
 - Verify long-press and swipe behavior with both teacher and student accounts, with reduced-motion/accessibility settings where available.
+
+ 
+### School-wide announcement login prompts and notifications
+
+- Sign in as a student and confirm active, published school-wide announcements appear in a modal after the Portal loads. Verify Important notices appear before ordinary notices.
+- Move through multiple notices using Previous/Next. Close without checking the preference; confirm the notice may appear again on the next login.
+- Check **Do Not Show This Announcement Again**, close the modal, sign out and back in, and confirm only that student/announcement pair is suppressed. The notice must remain in the School Announcements board and other students must still receive it.
+- Publish a new school-wide notice while the student remains signed in. Confirm the notification is discovered by the periodic refresh, is clickable, opens the full announcement body, and fades out after 60 seconds when ignored.
+- Confirm future announcements continue to prompt even after one older notice was suppressed.
+- Verify only school administrators/tenant managers can set or change the Important flag. Confirm Important notices receive prominent treatment and priority ordering.
+- Repeat with a student in another school and attempt a receipt update using another school's announcement ID; confirm the request is denied/not found and no cross-school preference is created.
+- Confirm class announcements are unchanged and remain separate from school-wide announcements.
