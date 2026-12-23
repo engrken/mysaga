@@ -3183,3 +3183,12 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Added a regression test covering all six R2 presigned PUT handlers and connected it to the existing activity-attachment test group.
 - Lockfile regeneration, production dependency audit, full build/test validation, R2 browser/CORS integration verification, and review are pending. No production R2 request or bucket configuration was changed.
 - No schema or database change, merge, or production deployment was made.
+
+## 2026-12-23 — Read-only tenant database posture preflight
+
+- Added a guarded PostgreSQL catalog audit command that requires explicit read-only confirmation, begins with `SET TRANSACTION READ ONLY`, verifies the server's transaction-read-only state, then queries role flags, direct role memberships, table owners, effective table privileges, direct `schoolId` columns, RLS/forced-RLS flags, policy definitions, and sequence privileges.
+- Added focused regression tests for read-only query construction, fail-closed transaction checks, and direct-tenant-key classification without misclassifying relation-owned child tables.
+- Documented the SAGA database-isolation rollout: classify every table and raw-SQL/background path, introduce transaction-local school context, test two synthetic schools with the restricted runtime role, enable RLS table-by-table, and only then reduce runtime grants.
+- The tool uses only the configured runtime connection; it does not use migration credentials, run DDL/DML, change PostgreSQL roles/grants, enable RLS, or write production rows.
+- Current schema inventory identifies 19 direct `schoolId` model fields; this is not a complete tenant-table count because some school-owned models inherit scope through parent relations.
+- No production database operation, migration, role/grant change, secret/environment change, Preview deployment, merge, or Production deployment is included.
