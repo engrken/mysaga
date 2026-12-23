@@ -99,7 +99,6 @@ test("R2 upload-URL telemetry emits one allowlisted completion event for each ex
     ["lms-lesson-upload-url", "saga.lms_lesson_upload_url", "TEACHER"],
     ["lms-quiz-response-upload-url", "saga.lms_quiz_response_upload_url", "STUDENT"],
     ["lms-content-image-upload-url", "saga.lms_content_image_upload_url", "TEACHER"],
-    ["class-chat-attachment-upload-url", "saga.class_chat_attachment_upload_url", "TEACHER"]
   ];
   const originalInfo = console.info;
   const captured = [];
@@ -139,14 +138,13 @@ test("R2 upload-URL telemetry emits one allowlisted completion event for each ex
   }
 });
 
-test("all six existing R2 upload-URL routes use the wrapper and preserve Content Canvas deletion", () => {
+test("the five remaining R2 upload-URL routes use the wrapper and preserve Content Canvas deletion", () => {
   const routes = [
     ["../src/app/api/submissions/upload-url/route.ts", "submission-upload-url"],
     ["../src/app/api/teacher/activities/attachment-upload-url/route.ts", "activity-attachment-upload-url"],
     ["../src/app/api/lms/classes/[classId]/lesson-upload-url/route.ts", "lms-lesson-upload-url"],
     ["../src/app/api/lms/quizzes/[id]/response-upload-url/route.ts", "lms-quiz-response-upload-url"],
     ["../src/app/api/lms/classes/[classId]/content-images/route.ts", "lms-content-image-upload-url"],
-    ["../src/app/api/class-chats/[subjectId]/attachments/upload-url/route.ts", "class-chat-attachment-upload-url"]
   ];
 
   for (const [path, event] of routes) {
@@ -192,12 +190,11 @@ test("unexpected upload-handler exceptions are finalized without logging excepti
 });
 
 
-test("five private R2 read routes emit one allowlisted completion event with aggregated stage timings", async () => {
+test("four private R2 read routes emit one allowlisted completion event with aggregated stage timings", async () => {
   const events = [
     ["activity-material-download", "saga.activity_material_download", "TEACHER", 206],
     ["lms-lesson-attachment-download", "saga.lms_lesson_attachment_download", "STUDENT", 302],
     ["lms-quiz-response-download", "saga.lms_quiz_response_download", "TEACHER", 302],
-    ["class-chat-attachment-download", "saga.class_chat_attachment_download", "STUDENT", 302],
     ["content-image-retrieval", "saga.content_image_retrieval", "STUDENT", 200]
   ];
   const originalInfo = console.info;
@@ -260,12 +257,11 @@ test("file-delivery stage timings accumulate repeated lookup/provider work", () 
   assert.ok(payload.providerMs >= 19, "repeated provider durations should accumulate");
 });
 
-test("all five private R2 read routes use file-delivery telemetry and retain their access/response boundaries", () => {
+test("all four private R2 read routes use file-delivery telemetry and retain their access/response boundaries", () => {
   const routes = [
     ["../src/app/api/activities/materials/download/route.ts", "activity-material-download"],
     ["../src/app/api/lms/lesson-attachments/[id]/download/route.ts", "lms-lesson-attachment-download"],
     ["../src/app/api/lms/quiz-responses/download/route.ts", "lms-quiz-response-download"],
-    ["../src/app/api/class-chats/[subjectId]/messages/[messageId]/attachment/route.ts", "class-chat-attachment-download"],
     ["../src/app/api/content-images/[id]/route.ts", "content-image-retrieval"]
   ];
 
@@ -294,10 +290,6 @@ test("all five private R2 read routes use file-delivery telemetry and retain the
   assert.match(quiz, /expectedPrefix/);
   assert.match(quiz, /\.fileKey === fileKey/);
 
-  const chat = read("../src/app/api/class-chats/[subjectId]/messages/[messageId]/attachment/route.ts");
-  assert.match(chat, /checkAuthThrottle/);
-  assert.match(chat, /class-chat-messages/);
-  assert.match(chat, /messageId/);
 
   const contentImages = read("../src/app/api/content-images/[id]/route.ts");
   assert.match(contentImages, /HeadObjectCommand/);
