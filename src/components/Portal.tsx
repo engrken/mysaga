@@ -3232,7 +3232,7 @@ export default function Portal({
       onOpenHelp={() => openHelp("quick")}
       onCustomize={() => { const targetPage = tab === "overview" || tab === "chats" || tab === "announcements" ? tab : "overview"; if (targetPage !== tab) navigatePage(targetPage); setStudentCustomizerRequestedRoute(targetPage); }}
     />
-    {!teacher && !user.isDemo && <StudentSchoolAnnouncementPrompts schoolName={user.school.name}/>}
+    {!teacher && !user.isDemo && <StudentSchoolAnnouncementPrompts schoolName={user.school.name} enabled={!onboardingOpen}/>}
     <main className="main-area">
       <header className="portal-desktop-utility" aria-label="Portal utility bar">
         <div className="portal-desktop-utility-context">
