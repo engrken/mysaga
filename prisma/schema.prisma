@@ -96,6 +96,7 @@ model School {
   googleChatMemberships GoogleChatMembershipSync[]
   announcements         Announcement[]
   schoolAnnouncements   SchoolAnnouncement[]
+  schoolAnnouncementReceipts SchoolAnnouncementReceipt[]
   liveQuizSessions      LmsLiveQuizSession[]
   liveQuizFeedback      LmsLiveQuizFeedback[]
 }
@@ -166,6 +167,7 @@ model User {
   googleChatSpaces        GoogleChatSpace[] @relation("GoogleChatSpaceTeacher")
   authoredAnnouncements   Announcement[] @relation("AnnouncementAuthor")
   authoredSchoolAnnouncements SchoolAnnouncement[] @relation("SchoolAnnouncementAuthor")
+  schoolAnnouncementReceipts SchoolAnnouncementReceipt[]
   classChatMessages       ClassChatMessage[] @relation("ClassChatMessageAuthor")
   classChatReadReceipts   ClassChatReadReceipt[]
   classChatMessageReactions ClassChatMessageReaction[] @relation("ClassChatReactionUser")
@@ -1195,23 +1197,43 @@ model Announcement {
 
 
 model SchoolAnnouncement {
-  id        String             @id @default(cuid())
-  schoolId  String
-  authorId  String
-  title     String
-  body      String
-  status    AnnouncementStatus @default(DRAFT)
-  isPinned  Boolean            @default(false)
-  publishAt DateTime?
-  expiresAt DateTime?
-  createdAt DateTime           @default(now())
-  updatedAt DateTime           @updatedAt
-  school    School             @relation(fields: [schoolId], references: [id], onDelete: Cascade)
-  author    User               @relation("SchoolAnnouncementAuthor", fields: [schoolId, authorId], references: [schoolId, id], onDelete: Restrict)
+  id          String                      @id @default(cuid())
+  schoolId    String
+  authorId    String
+  title       String
+  body        String
+  status      AnnouncementStatus          @default(DRAFT)
+  isPinned    Boolean                     @default(false)
+  isImportant Boolean                     @default(false)
+  publishAt   DateTime?
+  expiresAt   DateTime?
+  createdAt   DateTime                    @default(now())
+  updatedAt   DateTime                    @updatedAt
+  school      School                      @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  author      User                        @relation("SchoolAnnouncementAuthor", fields: [schoolId, authorId], references: [schoolId, id], onDelete: Restrict)
+  receipts    SchoolAnnouncementReceipt[]
 
-  @@index([schoolId, status, isPinned, publishAt])
+  @@unique([schoolId, id])
+  @@index([schoolId, status, isImportant, isPinned, publishAt])
   @@index([schoolId, authorId])
   @@index([authorId, createdAt])
+}
+
+model SchoolAnnouncementReceipt {
+  id                 String           @id @default(cuid())
+  schoolId           String
+  announcementId     String
+  studentId          String
+  doNotShowAgain     Boolean          @default(false)
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
+  school             School           @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  announcement       SchoolAnnouncement @relation(fields: [schoolId, announcementId], references: [schoolId, id], onDelete: Cascade)
+  student            User             @relation(fields: [schoolId, studentId], references: [schoolId, id], onDelete: Cascade)
+
+  @@unique([schoolId, announcementId, studentId])
+  @@index([schoolId, studentId, doNotShowAgain])
+  @@index([schoolId, announcementId])
 }
 
 model AnnouncementRead {
