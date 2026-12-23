@@ -164,6 +164,8 @@ test("school announcement login prompts and live notifications are per-student a
   assert.ok(promptRoute.includes("schoolId_announcementId_studentId"));
 
   assert.ok(portal.includes("!teacher && !user.isDemo && <StudentSchoolAnnouncementPrompts"));
+  assert.ok(portal.includes("enabled={!onboardingOpen}"));
+  assert.ok(promptUi.includes("if (!enabled) return;"));
   assert.ok(promptUi.includes("POLL_INTERVAL_MS = 60_000"));
   assert.ok(promptUi.includes("TOAST_DURATION_MS = 60_000"));
   assert.ok(promptUi.includes("Do Not Show This Announcement Again"));
