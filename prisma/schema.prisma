@@ -1081,6 +1081,7 @@ model GoogleIdentity {
 
   @@unique([schoolId, googleSubject])
   @@index([schoolId, googleEmail])
+  @@unique([schoolId, userId])
 }
 
 model GoogleDriveFilePermission {
@@ -1138,6 +1139,7 @@ model GoogleChatSpace {
   teacher             User     @relation("GoogleChatSpaceTeacher", fields: [schoolId, teacherId], references: [schoolId, id], onDelete: Cascade)
 
   @@index([schoolId, teacherId])
+  @@unique([schoolId, subjectId])
 }
 
 model GoogleChatMembershipSync {
@@ -1160,6 +1162,7 @@ model GoogleChatMembershipSync {
   @@index([schoolId, status, updatedAt])
   @@index([subjectId, status])
   @@index([schoolId, subjectId])
+  @@unique([subjectId, enrollmentId])
 }
 
 
