@@ -168,14 +168,14 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
             saved as a persistent assistant history.
           </li>
           <li>
-            <strong>Portal Chat records:</strong> message text, sender and class
-            identifiers, message timestamps, read-receipt timestamps, and attachment
-            metadata for internal class conversations. Supported attachments up to
-            5 MB are stored in private Cloudflare R2 and retrieved through
-            authenticated class-access checks. Teachers may access conversations
-            for classes they teach; students may access only same-school classes
-            where they have a matching enrollment. The current interface does not
-            provide per-message editing or deletion.
+            <strong>Portal Chat records:</strong> group message text and emojis,
+            sender and class identifiers, message timestamps, reply relationships,
+            message reactions, pinned-message state, and read-receipt timestamps.
+            Portal Chat is limited to shared class group conversations between the
+            class teacher and enrolled students; it does not provide private or
+            one-to-one messaging, or file and media attachments. Teachers may access
+            conversations for classes they teach; students may access only same-school
+            classes where they have a matching enrollment.
           </li>
           <li>
             <strong>Optional Google Chat Space-management details:</strong> a teacher
@@ -210,7 +210,7 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
           <li>show students the class content and academic results that their school or teacher makes available to them;</li>
           <li>administer school workspaces, student directories, invitations, platform invoices, and manually recorded payments;</li>
           <li>send verification, invitation, account-recovery, and necessary service emails;</li>
-          <li>operate native SAGA Portal Chat for authorized class conversations, deliver private chat attachments, and manage optional Google Chat class Spaces and tracked memberships separately from message content;</li>
+          <li>operate native SAGA Portal Chat for authorized class group conversations, and manage optional Google Chat class Spaces and tracked memberships separately from message content;</li>
           <li>maintain system security, investigate suspected misuse, troubleshoot errors, and keep appropriate audit records; and</li>
           <li>meet applicable legal, regulatory, school-record, and service-administration requirements.</li>
         </ul>
@@ -240,16 +240,16 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
           and read-receipt information in its own database. Teachers may access
           conversations for classes they teach. Students may access only classes in
           their own school where they have a matching enrollment. SAGA checks these
-          permissions on each message and attachment request.
+          permissions on each message, reaction, pin, and read-receipt request.
         </p>
         <p>
-          Portal Chat supports text messages and supported file attachments up to
-          5 MB. Attachments are stored in private Cloudflare R2 and served through
-          authenticated SAGA routes; SAGA does not create public source-file links.
-          The current interface does not provide per-message editing or deletion.
-          Message and attachment records may be retained under participating-school
-          records policies and SAGA&apos;s applicable service data-lifecycle rules. No
-          fixed retention period is promised by this notice.
+          Portal Chat supports text-and-emoji messages in shared class groups only.
+          Private or one-to-one conversations and file, image, video, audio, or other
+          chat attachments are not supported. Replies are limited to messages in the
+          same class group. Authorized group members may react to messages, and the
+          class teacher controls pinned messages. Chat records may be retained under
+          participating-school records policies and SAGA&apos;s applicable service
+          data-lifecycle rules. No fixed retention period is promised by this notice.
         </p>
         <p>
           <strong>Optional Google Chat Space administration.</strong> A teacher may
@@ -332,8 +332,11 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
           Profile images and school or department logos are stored as private Vercel
           Blob objects. Older activity materials that were uploaded through an earlier
           Vercel Blob workflow may still be served through authenticated access routes
-          while referenced by existing records. Earlier SAGA-native class-chat
-          attachments may remain in private Cloudflare R2 storage as described above.
+          while referenced by existing records. Historical SAGA-native class-chat
+          attachment objects may remain in private Cloudflare R2 storage pending a
+          separately reviewed retention and cleanup decision. Current Portal Chat
+          upload and attachment-retrieval routes have been removed; this does not
+          automatically delete historical objects or alter their retention status.
         </p>
         <p>
           For new Google Drive uploads, SAGA grants an individual
@@ -371,14 +374,12 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
           external sharing permissions; students must make sure their teacher can
           access the link.</p>
         <p>
-          <strong>Portal Chat attachments and class records.</strong> Portal Chat
-          message text, author and class association, timestamps, and read-receipt
-          information are stored by SAGA as internal class-conversation records.
-          Supported attachments up to 5 MB are stored in private Cloudflare R2 and
-          can be retrieved only through authenticated SAGA class-chat routes. The
-          external Google Chat integration does not receive or synchronize these
-          SAGA messages or attachments. The current Portal Chat interface does not
-          offer individual message edit or delete controls.
+          <strong>Portal Chat group records.</strong> Portal Chat message text,
+          emojis, author and class association, replies, reactions, pinned-message
+          state, timestamps, and read-receipt information are stored by SAGA as
+          internal class-group records. The external Google Chat integration does
+          not receive or synchronize these SAGA conversations. Portal Chat does not
+          provide private one-to-one messaging or new chat attachments.
         </p>
 
         <h2>6. Who may receive or access information</h2>
