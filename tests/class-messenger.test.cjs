@@ -48,7 +48,7 @@ test("Portal Chat messages are text-only, paginated and support same-class repli
   assert.match(route, /PAGE_SIZE = 50/);
   assert.match(route, /reactions:/);
   assert.match(route, /isPinned: Boolean/);
-  assert.doesNotMatch(route, /fileKey|attachment|R2|upload-url|DeleteObjectCommand/i);
+  assert.doesNotMatch(route, /fileKey|R2|upload-url|DeleteObjectCommand|GetObjectCommand|PutObjectCommand/i);
 });
 
 test("group reactions and teacher pins resolve messages only through the authorized class", () => {
