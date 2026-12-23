@@ -75,6 +75,25 @@ test("Portal Chat UI supports emojis, replies, reactions and teacher pins withou
   assert.match(hub, /Text and emojis only/);
 });
 
+test("mobile message gestures open reactions on long press and reply on right swipe", () => {
+  const hub = read("src/components/PortalChatHub.tsx");
+  const css = read("src/app/globals.css");
+  assert.match(hub, /MESSAGE_LONG_PRESS_MS = 520/);
+  assert.match(hub, /MESSAGE_SWIPE_REPLY_PX = 68/);
+  assert.match(hub, /handleMessagePointerDown/);
+  assert.match(hub, /setReactionPickerFor\(message\.id\)/);
+  assert.match(hub, /finishMessagePointerGesture/);
+  assert.match(hub, /if \(shouldReply\) beginReply\(message\)/);
+  assert.match(hub, /Press and hold a message to react · Swipe right to reply/);
+  assert.match(hub, /onPointerCancel=\{cancelMessagePointerGesture\}/);
+  assert.match(css, /touch-action:pan-y/);
+  assert.match(css, /portal-chat-swipe-offset/);
+  assert.match(css, /@media \(pointer: coarse\)/);
+  // Keep the explicit controls as desktop and accessible alternatives.
+  assert.match(hub, /onClick=\{\(\) => beginReply\(message\)\}/);
+  assert.match(hub, /onClick=\{\(\) => setReactionPickerFor/);
+});
+
 test("Portal Chat has no active attachment routes or private-message routes", () => {
   for (const file of [
     "src/app/api/class-chats/[subjectId]/attachments/upload-url/route.ts",
