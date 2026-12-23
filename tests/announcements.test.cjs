@@ -136,3 +136,43 @@ test("student class workspace exposes only enrolled class announcements and nati
   assert.match(feed, /subject: \{ enrollments: \{ some:/);
 });
 
+
+test("school announcement login prompts and live notifications are per-student and tenant-scoped", () => {
+  const schema = read("prisma/schema.prisma");
+  const migration = read("prisma/migrations/20261224000100_school_announcement_student_prompts/migration.sql");
+  const promptRoute = read("src/app/api/student/school-announcements/prompts/route.ts");
+  const portal = read("src/components/Portal.tsx");
+  const promptUi = read("src/components/student-portal/SchoolAnnouncementPrompts.tsx");
+  const promptCss = read("src/components/student-portal/SchoolAnnouncementPrompts.module.css");
+  const board = read("src/components/SchoolAnnouncementsBoard.tsx");
+  const createRoute = read("src/app/api/school-announcements/route.ts");
+  const updateRoute = read("src/app/api/teacher/school-announcements/[announcementId]/route.ts");
+
+  assert.match(schema, /model SchoolAnnouncementReceipt \\{/);
+  assert.match(schema, /doNotShowAgain\\s+Boolean\\s+@default\\(false\\)/);
+  assert.match(schema, /isImportant\\s+Boolean\\s+@default\\(false\\)/);
+  assert.match(migration, /CREATE TABLE "SchoolAnnouncementReceipt"/);
+  assert.match(migration, /FOREIGN KEY \\("schoolId", "announcementId"\\)/);
+  assert.match(migration, /FOREIGN KEY \\("schoolId", "studentId"\\)/);
+
+  assert.match(promptRoute, /requireRole\\("STUDENT"\\)/);
+  assert.match(promptRoute, /schoolId: student\\.schoolId/);
+  assert.match(promptRoute, /studentId: student\\.id/);
+  assert.match(promptRoute, /doNotShowAgain: true/);
+  assert.match(promptRoute, /publishAt: \\{ lte: now, \.\.\./);
+  assert.match(promptRoute, /schoolAnnouncementReceipt\\.upsert/);
+  assert.match(promptRoute, /schoolId_announcementId_studentId/);
+
+  assert.match(portal, /!teacher && !user\\.isDemo && <StudentSchoolAnnouncementPrompts/);
+  assert.match(promptUi, /POLL_INTERVAL_MS = 60_000/);
+  assert.match(promptUi, /TOAST_DURATION_MS = 60_000/);
+  assert.match(promptUi, /Do Not Show This Announcement Again/);
+  assert.match(promptUi, /method: "POST"/);
+  assert.match(promptCss, /announcementToastFade/);
+  assert.match(promptCss, /announcementTimer 60s/);
+
+  assert.match(board, /canManageAll && <div className="form-check mb-3"/);
+  assert.match(board, /isImportant/);
+  assert.match(createRoute, /teacher\\.isSchoolAdmin \\|\\| teacher\\.isTenantManager/);
+  assert.match(updateRoute, /teacher\\.isSchoolAdmin \\|\\| teacher\\.isTenantManager/);
+});
