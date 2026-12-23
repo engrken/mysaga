@@ -24,6 +24,7 @@
   text-align: left;
   pointer-events: auto;
   cursor: pointer;
+  animation: announcementToastFade 4s ease 56s forwards;
 }
 .importantToast {
   border-left-color: #dc2626;
@@ -57,9 +58,6 @@
 }
 .importantToast .toastTimer {
   background: #dc2626;
-}
-.toastFading {
-  animation: announcementToastFade 4s ease forwards;
 }
 .backdrop {
   position: fixed;
@@ -235,5 +233,5 @@
   .primaryButton { width: 100%; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .toastFading, .toastTimer { animation: none; }
+  .toastButton, .toastTimer { animation: none; }
 }
