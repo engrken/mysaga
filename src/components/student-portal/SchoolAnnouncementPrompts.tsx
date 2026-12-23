@@ -36,7 +36,6 @@ export default function SchoolAnnouncementPrompts({ schoolName, enabled = true }
   const [loginDialogOpen, setLoginDialogOpen] = useState(false);
   const [detailAnnouncement, setDetailAnnouncement] = useState<Announcement | null>(null);
   const [toastQueue, setToastQueue] = useState<Announcement[]>([]);
-  const [toastFading, setToastFading] = useState(false);
   const [suppressedIds, setSuppressedIds] = useState<Set<string>>(() => new Set());
   const [savingPreferenceId, setSavingPreferenceId] = useState<string | null>(null);
   const [preferenceError, setPreferenceError] = useState("");
@@ -109,19 +108,11 @@ export default function SchoolAnnouncementPrompts({ schoolName, enabled = true }
   }, [enabled]);
 
   useEffect(() => {
-    if (!toast || loginDialogOpen || detailAnnouncement) {
-      setToastFading(false);
-      return;
-    }
-    setToastFading(false);
-    const fadeTimer = window.setTimeout(() => setToastFading(true), TOAST_DURATION_MS - TOAST_FADE_MS);
+    if (!toast || loginDialogOpen || detailAnnouncement) return;
     const removeTimer = window.setTimeout(() => {
       setToastQueue(current => current.filter(item => item.id !== toast.id));
     }, TOAST_DURATION_MS);
-    return () => {
-      window.clearTimeout(fadeTimer);
-      window.clearTimeout(removeTimer);
-    };
+    return () => window.clearTimeout(removeTimer);
   }, [toast?.id, loginDialogOpen, detailAnnouncement?.id]);
 
   useEffect(() => {
@@ -181,7 +172,7 @@ export default function SchoolAnnouncementPrompts({ schoolName, enabled = true }
         <div className={styles.toastHost}>
           <button
             type="button"
-            className={styles.toastButton + (toast.isImportant ? " " + styles.importantToast : "") + (toastFading ? " " + styles.toastFading : "")}
+            className={styles.toastButton + (toast.isImportant ? " " + styles.importantToast : "")}
             onClick={openToastAnnouncement}
             aria-label={`Open school announcement: ${toast.title}`}
             role={toast.isImportant ? "alert" : "status"}
