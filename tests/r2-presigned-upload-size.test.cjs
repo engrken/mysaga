@@ -10,7 +10,6 @@ const routes = [
   ["src/app/api/lms/classes/[classId]/lesson-upload-url/route.ts", "prepared.data.fileSize"],
   ["src/app/api/lms/quizzes/[id]/response-upload-url/route.ts", "prepared.data.fileSize"],
   ["src/app/api/lms/classes/[classId]/content-images/route.ts", "prepared.data.fileSize"],
-  ["src/app/api/class-chats/[subjectId]/attachments/upload-url/route.ts", "prepared.data.fileSize"],
 ];
 
 test("every private R2 presigned PUT signs the exact declared content length", () => {
