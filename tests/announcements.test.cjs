@@ -159,7 +159,7 @@ test("school announcement login prompts and live notifications are per-student a
   assert.ok(promptRoute.includes("schoolId: student.schoolId"));
   assert.ok(promptRoute.includes("studentId: student.id"));
   assert.ok(promptRoute.includes("doNotShowAgain: true"));
-  assert.ok(promptRoute.includes("...(since ? { updatedAt: { gt: since } } : {})"));
+  assert.ok(promptRoute.includes("OR: [{ updatedAt: { gte: since } }, { publishAt: { gte: since } }]"));
   assert.ok(promptRoute.includes("prisma.schoolAnnouncementReceipt.upsert"));
   assert.ok(promptRoute.includes("schoolId_announcementId_studentId"));
 
@@ -173,6 +173,7 @@ test("school announcement login prompts and live notifications are per-student a
   assert.ok(promptUi.includes("POLL_INTERVAL_MS = 60_000"));
   assert.ok(promptUi.includes("seenAnnouncementUpdatesRef"));
   assert.ok(promptUi.includes("item.updatedAt"));
+  assert.ok(promptRoute.includes("publishAt: { lte: now }"));
   assert.ok(promptUi.includes("TOAST_DURATION_MS = 60_000"));
   assert.ok(promptUi.includes("Do Not Show This Announcement Again"));
   assert.ok(promptUi.includes('method: "POST"'));
