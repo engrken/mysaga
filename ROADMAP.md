@@ -810,3 +810,12 @@ Track a small set of measurable signals rather than adding a large analytics sub
 - Updated the runtime fallback, regression tests, example environment, Live Quiz runbook, and current roadmap statements. Historical entries describing the previous 25-participant decision remain as historical records.
 - This is a capacity configuration change, not a load-certification claim. PostgreSQL-backed polling/SSE remains the fallback; monitor database and function usage, reconnect behavior, and errors at the 50-participant setting before considering any higher value.
 - The Production environment override and deployment were not changed by this source-only development update. Set `SAGA_LIVE_QUIZ_MAX_PARTICIPANTS=50` in the approved Production release if an explicit lower value is currently configured; do not change the Live Quiz activation switches as part of this capacity adjustment.
+
+
+## Production deployment update — Live Quiz capacity 50 (2026-12-23)
+
+- PR #355 was squash-merged to `main` as `dbbc37da6a72e729eeb4e36f8a93031499dbf87a` after all four exact-head GitHub checks passed.
+- The code default and Production-only `SAGA_LIVE_QUIZ_MAX_PARTICIPANTS` setting are both 50. The configurable hard ceiling remains 100.
+- Vercel Production deployment `dpl_3s9cmKH5bWggCxQs3kYDhxKH6E8Y` is READY from that exact commit. Canonical domains `my.sagaportal.online` and `sagaportal.online` resolve to it; no alias error was reported.
+- The first 10-minute post-deployment runtime error/fatal log scan returned no entries. This is not a substitute for authenticated teacher/student classroom acceptance or a sustained 50-participant load test.
+- No Neon migration, database branch, RLS/role/grant change, paid service, or Live Quiz activation-switch update was part of this release. Application version/footer remains `0.60.0-beta.6`; no version bump was made for this capacity-only adjustment.
