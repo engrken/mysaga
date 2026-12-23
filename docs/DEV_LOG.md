@@ -3202,3 +3202,14 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Preserved all teacher ownership, same-school enrollment, participant authorization, session PIN, answer-receipt, and academic-grade separation rules. No schema or migration change is needed.
 - This is not evidence of a sustained 50-client production load test. PostgreSQL-backed SSE polling remains the fallback; monitor database/function usage, latency, reconnects, and errors after the eventual release.
 - Source/PR work only: no Production environment variable, activation switch, Neon database/branch, Vercel deployment, paid service, or manual GitHub Actions run was changed or triggered.
+
+
+## 2026-12-23 — Portal Chat upgrade foundation (development branch only)
+
+- Created `feature/portal-chat-upgrade-foundation-20261223` from the reviewed `main` head `e02e96151c414846fea411a56ff3062d3da45fbc`.
+- Kept Portal Chat as one shared class-group conversation per existing subject. Teachers retain access only to their own school-scoped classes; students retain access only to same-school enrolled classes. No one-to-one message routes or conversation records are introduced.
+- Updated the text-and-emoji composer with an emoji picker, same-class reply creation/preview, message reactions, and teacher-only pin/unpin controls.
+- Added school-scoped message/read-receipt relationships and an additive migration with mismatch preflight checks; introduced reaction records, pin records, same-class reply references, and edit/deletion timestamp fields for later phases.
+- Removed active Portal Chat file/media composer, upload, discard and retrieval code paths. Historical attachment metadata columns and private R2 objects are deliberately retained for separately approved retention/cleanup review; no object deletion was performed.
+- Updated privacy/terms/assistant guidance, the communications runbook, R2 telemetry/tests, and class-messenger regression coverage. Google Chat remains a separate external Space administration integration and is unchanged.
+- Source proposal only. Migration has not been applied to Neon. No workflow, Preview/Production deployment, merge, production config, paid service, or storage cleanup was triggered. Schema/type/lint/regression validation remains pending an approved consolidated run.
