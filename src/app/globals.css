@@ -3510,7 +3510,7 @@ body:has(.portal-layout[data-bs-theme="dark"]) .saga-feedback-secondary:hover{ba
 .class-chat-service-label{font-size:.64rem;color:var(--bs-secondary-color,#8491a3)}
 .class-chat-message-group .class-chat-message-row:first-child{margin-top:0}
 .class-chat-search:focus-within,.class-chat-composer-row:focus-within{outline:2px solid transparent}
-.class-chat-space:focus-visible,.class-chat-load-older:focus-visible,.class-chat-attach-button:focus-visible,.class-chat-send-button:focus-visible,.class-chat-selected-file button:focus-visible,.class-chat-mobile-back:focus-visible,.class-chat-header-actions .btn:focus-visible{outline:2px solid var(--bs-primary,#2457d6);outline-offset:2px;box-shadow:0 0 0 3px #2457d61c}
+.class-chat-space:focus-visible,.class-chat-load-older:focus-visible,.class-chat-send-button:focus-visible,.class-chat-mobile-back:focus-visible,.class-chat-header-actions .btn:focus-visible,.portal-chat-emoji-toggle:focus-visible,.portal-chat-emoji-button:focus-visible,.portal-chat-message-actions button:focus-visible,.portal-chat-reaction-list button:focus-visible,.portal-chat-inline-reactions button:focus-visible{outline:2px solid var(--bs-primary,#2457d6);outline-offset:2px;box-shadow:0 0 0 3px #2457d61c}
 .class-chat-message-input:focus-visible{outline:2px solid var(--bs-primary,#2457d6);outline-offset:3px;border-radius:4px}
 @media(max-width:760px){
   .class-chat-load-older-wrap{padding:0 0 11px}
