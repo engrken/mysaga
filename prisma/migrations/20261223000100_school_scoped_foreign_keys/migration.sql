@@ -29,6 +29,9 @@ CREATE UNIQUE INDEX "User_schoolId_id_key" ON "User"("schoolId", "id");
 CREATE UNIQUE INDEX "Subject_schoolId_id_key" ON "Subject"("schoolId", "id");
 CREATE UNIQUE INDEX "Enrollment_subjectId_id_key" ON "Enrollment"("subjectId", "id");
 CREATE UNIQUE INDEX "LmsLiveQuizSession_schoolId_id_key" ON "LmsLiveQuizSession"("schoolId", "id");
+CREATE UNIQUE INDEX "GoogleIdentity_schoolId_userId_key" ON "GoogleIdentity"("schoolId", "userId");
+CREATE UNIQUE INDEX "GoogleChatSpace_schoolId_subjectId_key" ON "GoogleChatSpace"("schoolId", "subjectId");
+CREATE UNIQUE INDEX "GoogleChatMembershipSync_subjectId_enrollmentId_key" ON "GoogleChatMembershipSync"("subjectId", "enrollmentId");
 
 CREATE INDEX "TenantInvitation_schoolId_createdById_idx" ON "TenantInvitation"("schoolId", "createdById");
 CREATE INDEX "GoogleChatMembershipSync_schoolId_subjectId_idx" ON "GoogleChatMembershipSync"("schoolId", "subjectId");
