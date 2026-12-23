@@ -144,18 +144,17 @@ export default async function TermsOfServicePage({ searchParams }: { searchParam
           a class conversation has unread messages. Teachers may access conversations
           for classes they teach; students may access only same-school classes where
           they have a matching enrollment. SAGA&apos;s server checks these permissions
-          whenever a conversation or attachment is requested.
+          for every class-scoped message, reply, reaction, and pin action.
         </p>
         <p>
-          Portal Chat supports text messages and supported file attachments up to
-          5 MB per file. Attachments are stored in private Cloudflare R2 storage and
-          are delivered through authenticated SAGA routes; they are not public file
-          links. The current interface does not provide per-message editing or
-          deletion. Users should not send information they do not want retained in
-          the class conversation. Message and attachment records may be retained
-          under the participating school&apos;s records policy and SAGA&apos;s applicable
-          service data-lifecycle rules; this notice does not promise a fixed
-          retention period.
+          Portal Chat supports text-and-emoji messages in shared class groups only.
+          Private or one-to-one messaging and file or media attachments are not
+          supported. The class teacher may pin or unpin group messages, and authorized
+          group members may reply to and react to messages. Users should not send
+          information they do not want retained in the class conversation. Message
+          and interaction records may be retained under the participating school&apos;s
+          records policy and SAGA&apos;s applicable service data-lifecycle rules; this
+          notice does not promise a fixed retention period.
         </p>
         <p>
           <strong>Optional Google Chat integration.</strong> A teacher may separately
