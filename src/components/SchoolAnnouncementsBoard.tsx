@@ -11,15 +11,16 @@ type Announcement = {
   body: string;
   status: Status;
   isPinned: boolean;
+  isImportant: boolean;
   publishAt: string | null;
   expiresAt: string | null;
   createdAt: string;
   updatedAt: string;
   author: { id: string; fullName: string; role: "TEACHER" | "STUDENT"; isSchoolAdmin: boolean };
 };
-type FormState = { title: string; body: string; status: Status; isPinned: boolean; publishAt: string; expiresAt: string };
+type FormState = { title: string; body: string; status: Status; isPinned: boolean; isImportant: boolean; publishAt: string; expiresAt: string };
 
-const blank: FormState = { title: "", body: "", status: "PUBLISHED", isPinned: false, publishAt: "", expiresAt: "" };
+const blank: FormState = { title: "", body: "", status: "PUBLISHED", isPinned: false, isImportant: false, publishAt: "", expiresAt: "" };
 function toLocal(value: string | null) {
   if (!value) return "";
   const date = new Date(value);
@@ -80,6 +81,7 @@ export default function SchoolAnnouncementsBoard({ schoolName, canManage, manage
     const current = items.filter(item => item.status === "PUBLISHED" && item.publishAt && new Date(item.publishAt) <= new Date() &&
       (!item.expiresAt || new Date(item.expiresAt) > new Date()));
     return (canManage && filter === "ALL" ? items : current).slice().sort((a, b) =>
+      Number(b.isImportant) - Number(a.isImportant) ||
       Number(b.isPinned) - Number(a.isPinned) ||
       new Date(b.publishAt ?? b.updatedAt).getTime() - new Date(a.publishAt ?? a.updatedAt).getTime()
     );
@@ -106,7 +108,7 @@ export default function SchoolAnnouncementsBoard({ schoolName, canManage, manage
 
   function edit(item: Announcement) {
     setEditingId(item.id);
-    setForm({ title: item.title, body: item.body, status: item.status, isPinned: item.isPinned, publishAt: toLocal(item.publishAt), expiresAt: toLocal(item.expiresAt) });
+    setForm({ title: item.title, body: item.body, status: item.status, isPinned: item.isPinned, isImportant: item.isImportant, publishAt: toLocal(item.publishAt), expiresAt: toLocal(item.expiresAt) });
     setComposerOpen(true); setError(""); setNotice("");
   }
 
@@ -117,7 +119,7 @@ export default function SchoolAnnouncementsBoard({ schoolName, canManage, manage
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          title: item.title, body: item.body, status, isPinned: item.isPinned,
+          title: item.title, body: item.body, status, isPinned: item.isPinned, isImportant: item.isImportant,
           publishAt: status === "DRAFT" ? null : item.publishAt ?? new Date().toISOString(),
           expiresAt: item.expiresAt
         })
@@ -168,12 +170,13 @@ export default function SchoolAnnouncementsBoard({ schoolName, canManage, manage
         <div className="col-12 col-md-4"><label className="form-label" htmlFor="school-announcement-expiry">Expiration</label><input id="school-announcement-expiry" className="form-control" type="datetime-local" value={form.expiresAt} onChange={event => setForm(current => ({ ...current, expiresAt: event.target.value }))}/></div>
       </div>
       <div className="form-check my-3"><input className="form-check-input" id="school-announcement-pin" type="checkbox" checked={form.isPinned} onChange={event => setForm(current => ({ ...current, isPinned: event.target.checked }))}/><label className="form-check-label" htmlFor="school-announcement-pin">Pin at the top of the school board</label></div>
+      {canManageAll && <div className="form-check mb-3"><input className="form-check-input" id="school-announcement-important" type="checkbox" checked={form.isImportant} onChange={event => setForm(current => ({ ...current, isImportant: event.target.checked }))}/><label className="form-check-label" htmlFor="school-announcement-important">Mark as Important (school administrators only)</label><small className="text-body-secondary d-block">Important notices receive priority in student login popups and notifications.</small></div>}
       <button type="submit" className="btn btn-primary" disabled={saving}>{saving ? "Saving…" : editingId ? "Save changes" : form.status === "DRAFT" ? "Save draft" : "Publish announcement"}</button>
     </form>}
     {loading ? <div className="inline-empty" role="status">Loading school announcements…</div>
       : visible.length === 0 ? <div className="empty-state"><h3>No school announcements</h3><p>New official school-wide notices will appear here.</p></div>
       : <div className="school-announcement-grid">{visible.map(item => <article key={item.id} className={"surface school-announcement-card" + (item.isPinned ? " is-pinned" : "")}>
-        <div className="school-announcement-card-meta"><div className="d-flex flex-wrap gap-2 align-items-center">{item.isPinned && <span className="badge text-bg-warning">Pinned</span>}<span className={"badge " + (item.status === "PUBLISHED" ? "text-bg-success" : item.status === "DRAFT" ? "text-bg-secondary" : "text-bg-dark")}>{item.status}</span></div><time dateTime={item.publishAt ?? item.createdAt}>{dateLabel(item.publishAt ?? item.createdAt)}</time></div>
+        <div className="school-announcement-card-meta"><div className="d-flex flex-wrap gap-2 align-items-center">{item.isImportant && <span className="badge text-bg-danger">Important</span>}{item.isPinned && <span className="badge text-bg-warning">Pinned</span>}<span className={"badge " + (item.status === "PUBLISHED" ? "text-bg-success" : item.status === "DRAFT" ? "text-bg-secondary" : "text-bg-dark")}>{item.status}</span></div><time dateTime={item.publishAt ?? item.createdAt}>{dateLabel(item.publishAt ?? item.createdAt)}</time></div>
         <h3>{item.title}</h3>
         <AnnouncementBody body={item.body}/>
         <footer><span className="school-announcement-author">{item.author.fullName}</span><span className="badge text-bg-light">{item.author.isSchoolAdmin ? "School Admin" : item.author.role === "TEACHER" ? "Faculty" : "Student"}</span>
