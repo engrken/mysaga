@@ -506,8 +506,8 @@ export default async function PrivacyPage({ searchParams }: PrivacyPageProps) {
 
         <p>
           <strong>AI and machine learning restriction.</strong> SAGA Portal does not
-          use Portal Chat message content, Portal Chat attachments, or Google user
-          data received for sign-in and Google Chat Space administration to train,
+          use Portal Chat message content, historical Portal Chat attachment
+          objects, or Google user data received for sign-in and Google Chat Space administration to train,
           retrain, or improve machine-learning or AI models. SAGA does not access
           external Google Chat message content through the Google Chat API.
         </p>
