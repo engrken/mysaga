@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { SchoolPrincipalContextError, withSchoolContextTransaction, withSchoolPrincipalContextTransaction } from "@/lib/tenant-context";
 import { activityHeaders, sanitizeLessonHtml } from "@/lib/class-activities";
 import { CONTENT_IMAGE_MIME_TYPES, extractContentImageIds, normalizeContentImageUrls } from "@/lib/content-images";
 import { verifyContentImageDrafts } from "@/lib/content-image-storage";
@@ -295,16 +296,17 @@ async function verifyLessonAttachments(
 export async function GET(request: Request, context: { params: Promise<{ classId: string }> }) {
   const teacher = await requireRole("TEACHER");
   if (!teacher) return error("Unauthorized.", 401);
+  const operation = async (tx: Prisma.TransactionClient) => {
   const { classId } = await context.params;
   const attemptId = new URL(request.url).searchParams.get("attemptId")?.trim() || "";
   if (attemptId.length > 160) return error("Invalid quiz attempt.");
-  const subject = await prisma.subject.findFirst({
+  const subject = await tx.subject.findFirst({
     where: { id: classId, teacherId: teacher.id, schoolId: teacher.schoolId },
     select: { id: true, gradeStatus: true }
   });
   if (!subject) return error("Class not found.", 404);
 
-  const modules = await prisma.lmsModule.findMany({
+  const modules = await tx.lmsModule.findMany({
     where: { classId },
     orderBy: [{ orderIndex: "asc" }, { createdAt: "asc" }],
     include: {
@@ -362,8 +364,22 @@ export async function GET(request: Request, context: { params: Promise<{ classId
     }))
   }));
   return reply({ gradeStatus: subject.gradeStatus, modules: serializableModules });
-}
 
+  };
+  try {
+    return await (teacher.isDemo
+      ? withSchoolContextTransaction(teacher.schoolId, operation)
+      : withSchoolPrincipalContextTransaction({
+          id: teacher.id,
+          schoolId: teacher.schoolId,
+          role: "TEACHER",
+          isDemo: teacher.isDemo
+        }, operation));
+  } catch (cause) {
+    if (cause instanceof SchoolPrincipalContextError) return error("Class not found.", 404);
+    throw cause;
+  }
+}
 export async function POST(request: Request, context: { params: Promise<{ classId: string }> }) {
   const teacher = await requireRole("TEACHER");
   if (!teacher) return error("Unauthorized.", 401);
