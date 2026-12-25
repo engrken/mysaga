@@ -65,3 +65,34 @@ test("student section shortcuts switch to Overview before scrolling and honor re
   assert.match(portal, /setPendingStudentSection\("learning"\)/);
   assert.match(portal, /setPendingStudentSection\("grades"\)/);
 });
+
+
+test("student lesson progress and notes use one school-principal transaction for lesson, prerequisite and own writes", () => {
+  const helper = read("src/lib/student-lms-access.ts");
+  const progress = read("src/app/api/lms/lessons/[id]/progress/route.ts");
+  const notes = read("src/app/api/student/lms/lessons/[lessonId]/notes/route.ts");
+
+  assert.ok(helper.includes("withSchoolPrincipalContextTransaction"));
+  assert.ok(helper.includes('role: "STUDENT"'));
+  assert.ok(helper.includes("activityEnrollmentIdentity(student)"));
+  assert.ok(helper.includes("transaction.lmsLesson.findFirst"));
+  assert.ok(helper.includes("transaction.lmsLessonProgress.findUnique"));
+  assert.ok(helper.includes("requireAvailable"));
+  assert.ok(!helper.includes("prisma."));
+
+  assert.ok(progress.includes("withStudentLmsContextTransaction(student"));
+  assert.ok(progress.includes("findStudentLmsLessonAccessInTransaction(tx, student, id, { requireAvailable: true })"));
+  assert.ok(progress.includes("tx.lmsLessonProgress.findUnique"));
+  assert.ok(progress.includes("tx.lmsLessonProgress.upsert"));
+  assert.ok(progress.includes("completionTrigger === \"SCROLL_90\""));
+  assert.ok(progress.includes("position >= 0.9"));
+  assert.ok(!progress.includes("prisma."));
+
+  assert.ok(notes.includes("withStudentLmsContextTransaction(student"));
+  assert.ok(notes.includes("findStudentLmsLessonAccessInTransaction(tx, student, lessonId)"));
+  assert.ok(notes.includes("tx.lmsLessonNote.findUnique"));
+  assert.ok(notes.includes("tx.lmsLessonNote.upsert"));
+  assert.ok(notes.includes("tx.lmsLessonNote.deleteMany"));
+  assert.ok(notes.includes("sanitizeLessonHtml"));
+  assert.ok(!notes.includes("prisma."));
+});
