@@ -7,7 +7,7 @@ import { activityEnrollmentIdentity } from "@/lib/class-activities";
 import { getLiveQuizMaxParticipants, isLiveQuizRuntimeEnabled } from "@/lib/live-quiz/feature-flags";
 import { authorizeLiveQuizStudentSession } from "@/lib/live-quiz/access-control";
 import { digestLiveQuizJoinCode } from "@/lib/live-quiz/join-code";
-import { enqueueLiveQuizWakeup, dispatchPendingLiveQuizOutbox } from "@/lib/live-quiz/outbox";
+import { enqueueLiveQuizWakeup, dispatchPendingLiveQuizOutboxForSchool } from "@/lib/live-quiz/outbox";
 import {
   buildStudentQuestionPayload,
   validateQuizQuestion,
@@ -272,7 +272,7 @@ export async function POST(request: Request) {
     if ("failure" in joined) return error(joined.failure || "This Live Quiz session is at capacity.", joined.status ?? 409);
     const { wakeupSequence, ...session } = joined.session;
     if (typeof wakeupSequence === "number") {
-      await dispatchPendingLiveQuizOutbox().catch(() => undefined);
+      await dispatchPendingLiveQuizOutboxForSchool({ id: student.id, schoolId: student.schoolId, role: "STUDENT", isDemo: student.isDemo }).catch(() => undefined);
     }
     return reply({ ...joined, session });
   } catch (cause) {
