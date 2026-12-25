@@ -58,6 +58,128 @@ export function withLiveQuizOutboxWorkerContextTransaction<TResult>(
   );
 }
 
+export type PublicPasswordRecoveryScope = {
+  schoolId: string;
+  email: string;
+  userId: string;
+};
+
+/**
+ * Writable transaction for an already-resolved public password-recovery user.
+ * School/email selectors are bound before the User ID; token writes then run
+ * with the exact user capability as well.
+ */
+export function withPublicPasswordRecoveryUserContextTransaction<TResult>(
+  scope: PublicPasswordRecoveryScope,
+  operation: (transaction: Prisma.TransactionClient) => Promise<TResult>
+): Promise<TResult> {
+  const schoolId = typeof scope?.schoolId === "string" ? scope.schoolId.trim() : "";
+  const email = typeof scope?.email === "string" ? scope.email.trim().toLowerCase() : "";
+  const userId = typeof scope?.userId === "string" ? scope.userId.trim() : "";
+  if (!schoolId || schoolId.length > 255 || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) ||
+      !userId || userId.length > 255) {
+    throw new Error("A verified password recovery scope is required.");
+  }
+
+  const runTransaction = <T>(
+    callback: (transaction: Prisma.TransactionClient) => Promise<T>
+  ) => prisma.$transaction(callback, TENANT_TRANSACTION_OPTIONS);
+
+  return withTransactionLocalTenantContext<Prisma.TransactionClient, TResult>(
+    runTransaction,
+    schoolId,
+    TENANT_CONTEXT_SETTING_NAMES.publicPasswordRecoverySchoolId,
+    async schoolTx => withTransactionLocalTenantContext<Prisma.TransactionClient, TResult>(
+      async callback => callback(schoolTx),
+      email,
+      TENANT_CONTEXT_SETTING_NAMES.publicPasswordRecoveryEmail,
+      async emailTx => withTransactionLocalTenantContext<Prisma.TransactionClient, TResult>(
+        async callback => callback(emailTx),
+        userId,
+        TENANT_CONTEXT_SETTING_NAMES.publicPasswordRecoveryUserId,
+        operation
+      )
+    )
+  );
+}
+
+/**
+ * Locks one account in the requested school and issues a single-use reset token.
+ * The hashed email/school scope is installed before the row lock; token writes
+ * are then constrained by the exact returned user ID. Email delivery stays out.
+ */
+export async function issuePublicPasswordRecoveryToken(input: {
+  schoolId: string;
+  email: string;
+  tokenHash: string;
+  expiresAt: Date;
+}): Promise<{ userId: string } | null> {
+  const schoolId = typeof input?.schoolId === "string" ? input.schoolId.trim() : "";
+  const email = typeof input?.email === "string" ? input.email.trim().toLowerCase() : "";
+  const tokenHash = typeof input?.tokenHash === "string" ? input.tokenHash.trim().toLowerCase() : "";
+  if (!schoolId || schoolId.length > 255 ||
+      !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) ||
+      !/^[a-f0-9]{64}$/.test(tokenHash) ||
+      !(input.expiresAt instanceof Date) || !Number.isFinite(input.expiresAt.getTime()) ||
+      input.expiresAt <= new Date()) {
+    throw new Error("A valid password recovery request is required.");
+  }
+
+  const runTransaction = <T>(
+    callback: (transaction: Prisma.TransactionClient) => Promise<T>
+  ) => prisma.$transaction(callback, TENANT_TRANSACTION_OPTIONS);
+
+  return withTransactionLocalTenantContext<Prisma.TransactionClient, { userId: string } | null>(
+    runTransaction,
+    schoolId,
+    TENANT_CONTEXT_SETTING_NAMES.publicPasswordRecoverySchoolId,
+    async schoolTx => withTransactionLocalTenantContext<Prisma.TransactionClient, { userId: string } | null>(
+      async callback => callback(schoolTx),
+      email,
+      TENANT_CONTEXT_SETTING_NAMES.publicPasswordRecoveryEmail,
+      async emailTx => {
+        const users = await emailTx.$queryRawUnsafe<Array<{ id: string }>>(
+          'SELECT "id" FROM "User" WHERE "schoolId" = $1 AND "email" = $2 AND "disabledAt" IS NULL AND ("emailVerifiedAt" IS NOT NULL OR "emailIdentityChangedAt" IS NULL) FOR UPDATE',
+          schoolId,
+          email
+        );
+        const user = users[0];
+        if (!user) return null;
+        return withTransactionLocalTenantContext<Prisma.TransactionClient, { userId: string }>(
+          async callback => callback(emailTx),
+          user.id,
+          TENANT_CONTEXT_SETTING_NAMES.publicPasswordRecoveryUserId,
+          async userTx => {
+            await userTx.passwordResetToken.deleteMany({ where: { userId: user.id, usedAt: null } });
+            await userTx.passwordResetToken.create({
+              data: { userId: user.id, tokenHash, expiresAt: input.expiresAt }
+            });
+            return { userId: user.id };
+          }
+        );
+      }
+    )
+  );
+}
+
+/** Remove a just-issued token if its email could not be delivered. */
+export function removePublicPasswordRecoveryToken(input: {
+  schoolId: string;
+  email: string;
+  userId: string;
+  tokenHash: string;
+}): Promise<number> {
+  const tokenHash = typeof input?.tokenHash === "string" ? input.tokenHash.trim().toLowerCase() : "";
+  if (!/^[a-f0-9]{64}$/.test(tokenHash)) {
+    throw new Error("A valid password recovery token digest is required.");
+  }
+  return withPublicPasswordRecoveryUserContextTransaction(input, async tx => {
+    const result = await tx.passwordResetToken.deleteMany({
+      where: { userId: input.userId, tokenHash, usedAt: null }
+    });
+    return result.count;
+  });
+}
 export type PublicPasswordResetCandidate = {
   id: string;
   userId: string;
