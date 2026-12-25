@@ -122,3 +122,37 @@ Complete Phase 0 against current `main`: trace authentication/session provenance
 - Inventory cron, scheduled, queue/outbox, email, billing, Drive, Google Chat, Live Quiz, and cleanup jobs; classify each as school-bound, system-wide, or privileged.
 - Trace all tenant-manager and school-admin paths, including operations that intentionally span multiple schools.
 - Reconcile multi-parent relationships and scalar-only IDs against actual handler/service queries.
+
+
+## Phase 0 progress — access-path mapping (25 December 2026)
+
+**Status:** first representative source pass recorded; Phase 0 remains open.
+
+See the new [SAGA tenant-isolation access-path register](./tenant-isolation-access-path-register.md). It separates:
+- authenticated school-bound requests;
+- pre-session authentication and identity resolution;
+- Tenant Manager / cross-school control-plane operations;
+- school-admin operations that may also be performed by the verified Tenant Manager;
+- daily billing cron and the separately protected, currently unscheduled Live Quiz outbox worker;
+- route-triggered provider/email work and operator-only scripts;
+- known raw SQL/row-lock patterns, transaction boundaries and multi-parent ownership concerns.
+
+### Confirmed source-level design constraints
+
+- The current session's `schoolId` is revalidated against the User row in `getSession()`. The transaction API must consume this verified principal, not a raw route/body/header value.
+- Complete `getSession()` before opening a tenant transaction because it currently uses the shared Prisma client. Once inside the tenant callback, protected queries must use only the transaction client.
+- Resolve authorization and perform protected reads/writes within one transaction boundary; wrapping only the second query after an unscoped resolver leaves an authorization/use gap.
+- The first review identified a tenant-predicate-first improvement for `findPublishedStudentQuiz()`: the quiz and question data are loaded by ID before the helper verifies its related Subject school. The helper currently returns null on mismatch, but this query should be reworked before RLS.
+- Tenant Manager, billing cron and Live Quiz outbox processing are intentionally cross-school. They require explicit privileged/system capabilities, never an implicit bypass when school context is missing.
+- Provider calls to Google Drive/Chat, R2 and email are not atomic with Postgres; do not hold interactive database transactions open during network calls.
+- No historical object deletion or owner-managed Drive permission revocation is part of this cycle.
+
+### Next Phase 0 completion tasks
+
+1. Enumerate all tenant-sensitive model operations and Prisma imports across route handlers, server actions, shared services and scripts.
+2. Trace every ID-based API from input to authorized parent, child rows and final write; include Drive/R2 file and permission paths.
+3. Complete the raw-SQL and interactive-transaction register, including lock ordering and cross-model transaction boundaries.
+4. Finish Tenant Manager / school-admin capability classification and all cron, outbox, retry and post-commit paths.
+5. Produce a model-to-route coverage matrix with explicit exceptions and unresolved ownership paths.
+
+**Do not implement the transaction helper or RLS yet.** The first pass is useful design evidence but not exhaustive enough to safely retrofit all callsites. Phase 1 begins only after the Phase 0 completion tasks and unresolved blockers are documented.
