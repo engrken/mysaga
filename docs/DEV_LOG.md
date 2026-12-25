@@ -1,3 +1,9 @@
+## 2026-12-25 — Keep account-session validation manual-only
+
+- Converted `.github/workflows/account-session-auth-validation.yml` from automatic `pull_request` triggering to `workflow_dispatch` only. It is not dispatched as part of this work; future validation runs require explicit approval.
+- Exact results from the prior automatic run on commit `2f1e556`: Prisma validation, isolated school/session migration tests, auth/invitation/demo/Google regressions, tenant-context/forced-RLS integration and TypeScript passed; lint failed on nine errors in the legacy `Portal.tsx` plus warnings across that file and existing auth code. The portal file was removed from this tranche's lint target rather than broadening the security PR into unrelated portal cleanup.
+- Fixed the two AccountMenu warnings by using Next.js router navigation and `next/image`; explicitly marked the stripped sensitive auth fields as intentionally omitted. Current-head lint/type validation remains pending because the manual-only workflow has not been dispatched.
+
 ## 2026-12-25 — Bind Google identity-link OAuth state to account generation
 
 - Student Google identity-link initiation now includes the current `sessionVersion` in its signed state. The callback rejects states missing a safe generation, rejects a browser session whose current generation differs, and validates the exact principal before provider exchange.
