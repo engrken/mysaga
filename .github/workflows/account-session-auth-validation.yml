@@ -22,8 +22,7 @@ on:
       - "src/components/Portal.tsx"
       - "tests/account-session-revocation.test.mjs"
       - "tests/account-session-revocation-migration.integration.test.mjs"
-      - "scripts/ci/prepare-legacy-saga-baseline.mjs"
-      - "tests/legacy-student-directory-baseline.integration.test.mjs"
+      - "tests/school-tenant-isolation-migration.integration.test.mjs"
       - "tests/account-identity.test.cjs"
       - "tests/auth-hardening.test.cjs"
       - "tests/tenant-context-core.test.mjs"
@@ -63,7 +62,7 @@ jobs:
       AUTH_SECRET: ci-only-account-session-validation-secret-32-characters-minimum
       LIVE_QUIZ_POSTGRES_INTEGRATION: "true"
       ACCOUNT_SESSION_MIGRATION_TEST: "true"
-      LEGACY_SAGA_BASELINE_FIXTURE: "true"
+      SCHOOL_TENANT_MIGRATION_TEST: "true"
       NEXT_TELEMETRY_DISABLED: "1"
     steps:
       - name: Check out pull request merge ref
@@ -75,14 +74,10 @@ jobs:
           cache: npm
       - name: Install exact locked dependencies and generate Prisma client
         run: npm ci
-      - name: Prepare the documented legacy StudentDirectory baseline fixture
-        run: node scripts/ci/prepare-legacy-saga-baseline.mjs
-      - name: Validate Prisma schema and apply the full migration history to disposable PostgreSQL
-        run: npx prisma validate && npx prisma migrate deploy
-      - name: Verify legacy StudentDirectory school backfill and composite key
-        run: node --test tests/legacy-student-directory-baseline.integration.test.mjs
-      - name: Validate the additive account-session migration in an isolated schema
-        run: node --test tests/account-session-revocation-migration.integration.test.mjs
+      - name: Validate Prisma schema
+        run: npx prisma validate
+      - name: Test legacy school-tenant and account-session migrations in isolated rollback-only schemas
+        run: node --test tests/school-tenant-isolation-migration.integration.test.mjs tests/account-session-revocation-migration.integration.test.mjs
       - name: Run account, password, invitation, demo, and Google sign-in regressions
         run: npm run test:identity && npm run test:invites && npm run test:demo && npm run test:google-signin
       - name: Run transaction-scoped tenant context and forced-RLS integration
