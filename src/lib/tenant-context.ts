@@ -58,6 +58,117 @@ export function withLiveQuizOutboxWorkerContextTransaction<TResult>(
   );
 }
 
+export type PublicPasswordResetCandidate = {
+  id: string;
+  userId: string;
+  tokenHash: string;
+  expiresAt: Date;
+  user: {
+    id: string;
+    schoolId: string;
+    role: Role;
+    emailIdentityChangedAt: Date | null;
+    emailVerifiedAt: Date | null;
+    disabledAt: Date | null;
+    privacyNoticeAcceptedAt: Date | null;
+    termsAcceptedAt: Date | null;
+    termsOfServiceVersion: string | null;
+  };
+};
+
+/**
+ * Read-only password-reset bootstrap. First resolves one unexpired token by
+ * its SHA-256 digest, then binds the exact User ID before selecting only that
+ * account's recovery/activation state. No email or school-wide account scan.
+ */
+export async function findPublicPasswordResetCandidate(
+  tokenHash: string
+): Promise<PublicPasswordResetCandidate | null> {
+  const normalizedHash = typeof tokenHash === "string" ? tokenHash.trim().toLowerCase() : "";
+  if (!/^[a-f0-9]{64}$/.test(normalizedHash)) {
+    throw new Error("A valid password reset digest is required.");
+  }
+
+  return prisma.$transaction(async transaction => {
+    await transaction.$executeRawUnsafe("SET TRANSACTION READ ONLY");
+    return withTransactionLocalTenantContext<Prisma.TransactionClient, PublicPasswordResetCandidate | null>(
+      async callback => callback(transaction),
+      normalizedHash,
+      TENANT_CONTEXT_SETTING_NAMES.publicPasswordResetTokenHash,
+      async tokenScopedTx => {
+        const token = await tokenScopedTx.passwordResetToken.findFirst({
+          where: { tokenHash: normalizedHash, usedAt: null, expiresAt: { gt: new Date() } },
+          select: { id: true, userId: true, tokenHash: true, expiresAt: true }
+        });
+        if (!token) return null;
+
+        return withTransactionLocalTenantContext<Prisma.TransactionClient, PublicPasswordResetCandidate | null>(
+          async callback => callback(tokenScopedTx),
+          token.userId,
+          TENANT_CONTEXT_SETTING_NAMES.publicPasswordResetUserId,
+          async userScopedTx => {
+            const user = await userScopedTx.user.findUnique({
+              where: { id: token.userId },
+              select: {
+                id: true,
+                schoolId: true,
+                role: true,
+                emailIdentityChangedAt: true,
+                emailVerifiedAt: true,
+                disabledAt: true,
+                privacyNoticeAcceptedAt: true,
+                termsAcceptedAt: true,
+                termsOfServiceVersion: true
+              }
+            });
+            return user ? { ...token, user } : null;
+          }
+        );
+      }
+    );
+  }, TENANT_TRANSACTION_OPTIONS);
+}
+
+/**
+ * Writable password-reset transaction derived only from a candidate that the
+ * read-only helper just resolved. It binds token hash, user ID and school ID
+ * before any User or PasswordResetToken mutation.
+ */
+export function withPublicPasswordResetContextTransaction<TResult>(
+  candidate: PublicPasswordResetCandidate,
+  operation: (transaction: Prisma.TransactionClient) => Promise<TResult>
+): Promise<TResult> {
+  const tokenHash = candidate?.tokenHash?.trim().toLowerCase() ?? "";
+  const userId = candidate?.user?.id?.trim() ?? "";
+  const schoolId = candidate?.user?.schoolId?.trim() ?? "";
+  if (!/^[a-f0-9]{64}$/.test(tokenHash) ||
+      !userId || userId !== candidate.userId ||
+      !schoolId || !candidate.id) {
+    throw new Error("A verified password reset candidate is required.");
+  }
+
+  const runTransaction = <T>(
+    callback: (transaction: Prisma.TransactionClient) => Promise<T>
+  ) => prisma.$transaction(callback, TENANT_TRANSACTION_OPTIONS);
+
+  return withTransactionLocalTenantContext(
+    runTransaction,
+    tokenHash,
+    TENANT_CONTEXT_SETTING_NAMES.publicPasswordResetTokenHash,
+    async tokenScopedTx => withTransactionLocalTenantContext(
+      async callback => callback(tokenScopedTx),
+      userId,
+      TENANT_CONTEXT_SETTING_NAMES.publicPasswordResetUserId,
+      async userScopedTx => withTransactionLocalTenantContext(
+        async callback => callback(userScopedTx),
+        schoolId,
+        TENANT_CONTEXT_SETTING_NAMES.publicPasswordResetSchoolId,
+        operation
+      )
+    )
+  );
+}
+
 export type PublicTenantInvitation = {
   id: string;
   tokenHash: string;
