@@ -819,3 +819,38 @@ Track a small set of measurable signals rather than adding a large analytics sub
 - Vercel Production deployment `dpl_3s9cmKH5bWggCxQs3kYDhxKH6E8Y` is READY from that exact commit. Canonical domains `my.sagaportal.online` and `sagaportal.online` resolve to it; no alias error was reported.
 - The first 10-minute post-deployment runtime error/fatal log scan returned no entries. This is not a substitute for authenticated teacher/student classroom acceptance or a sustained 50-participant load test.
 - No Neon migration, database branch, RLS/role/grant change, paid service, or Live Quiz activation-switch update was part of this release. Application version/footer remains `0.60.0-beta.6`; no version bump was made for this capacity-only adjustment.
+
+
+## Next development cycle — SAGA school tenant-isolation foundation (2026-12-25)
+
+**Status:** repository-only foundation in progress; not yet ready for transaction-helper implementation  
+**Development branch:** `feature/saga-tenant-isolation-foundation-20261225`
+
+### Scope
+
+This cycle is SAGA-only. CLEAR is excluded. The objective is to prepare complete application-level school isolation before designing or enabling table-by-table RLS.
+
+1. Complete the model-to-route access map across all 58 Prisma models, including direct and inherited ownership, multi-parent relationships, ID-based handlers, nested writes and raw SQL.
+2. Classify normal school requests, pre-session authentication/public discovery, Tenant Manager control-plane operations, and system/background workers separately.
+3. Design a fail-closed, transaction-scoped `app.current_school_id` context using the verified server-side session principal and one interactive Prisma transaction client.
+4. Migrate protected service/route operations in domain-sized increments, preserving existing authorization and using only the transaction client inside protected callbacks.
+5. Validate two-school isolation using disposable PostgreSQL fixtures, including raw SQL, nested writes, multi-parent mismatch, rollback and pooled-connection reuse.
+6. Prepare RLS policy/rollout proposals only after the application access paths and system exceptions are covered.
+
+### Explicit separation from Production audit
+
+PR #356 — guarded read-only Production PostgreSQL posture audit — is a separate assessment workstream, not a development-cycle implementation task or prerequisite for source-only engineering. It remains deferred while SAGA Neon CU consumption is at 100%. Do not query Neon, create branches, run migrations, apply RLS or change database roles/grants as part of this development cycle.
+
+### Current foundation artifacts
+
+- `docs/tenant-database-ownership-inventory.md`
+- `docs/tenant-isolation-access-path-register.md`
+- `docs/tenant-isolation-model-route-coverage.md`
+- `docs/tenant-isolation-transaction-context-adr.md`
+- `docs/tenant-isolation-development-cycle.md`
+
+### Current status and gates
+
+The first source-index pass has searched all 58 model names for direct read references and has run targeted create/upsert, update and delete searches. Representative raw SQL, row locks, scheduled billing, Live Quiz outbox, Google provider effects, Tenant Manager control-plane and authentication flows have been classified. Phase 0 remains open: route-ID-to-authorized-parent tracing and exhaustive update/delete/nested/raw-SQL coverage must be completed; Tenant Manager and system-worker database authority remain unresolved design gates.
+
+No application code, schema, migration, environment, production database, Preview/Production deployment or workflow configuration was changed by this foundation work. All subsequent validation must remain off Neon until capacity is restored and separate authorization is provided.
