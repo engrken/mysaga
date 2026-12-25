@@ -1,9 +1,8 @@
 import { SignJWT, jwtVerify } from "jose";
 import { cookies } from "next/headers";
-import { prisma } from "@/lib/prisma";
 import { emailDeliveryConfigured } from "@/lib/mailer";
 import { DEMO_SCHOOL_SLUG, isDemoIdentity } from "@/lib/demo-access";
-import { withSchoolContextTransaction } from "@/lib/tenant-context";
+import { hasTenantManagerIdentityOwner, withSchoolContextTransaction } from "@/lib/tenant-context";
 
 const COOKIE = "fcu_portal_session";
 function key() {
@@ -168,7 +167,7 @@ export async function tenantManagerIdentity(user: { role: string; email: string;
   if (user.email.trim().toLowerCase() !== configured) return null;
 
   // Once a manager changes email, the configured identity belongs to that account.
-  const linked = await prisma.user.findUnique({ where: { tenantManagerEmail: configured }, select: { id: true } });
+  const linked = await hasTenantManagerIdentityOwner(configured);
   return linked ? null : configured;
 }
 
