@@ -47,18 +47,36 @@ export function withGoogleOAuthPrincipalTransaction<TResult>(
     // FOR SHARE linearizes OAuth credential persistence against account-wide
     // session revocation. A concurrent sessionVersion UPDATE must either finish
     // first (and make this check fail) or wait until this connection is stored.
-    const current = await transaction.$queryRaw<Array<{ id: string }>>`
-      SELECT "id"
-      FROM "User"
-      WHERE "id" = ${principal.id}
-        AND "schoolId" = ${principal.schoolId}
-        AND "role" = ${principal.role}::"Role"
-        AND "disabledAt" IS NULL
-        AND "emailVerifiedAt" IS NOT NULL
-        AND "sessionVersion" = ${principal.sessionVersion}
-      FOR SHARE
+    const current = await transaction.$queryRaw<Array<{
+      id: string;
+      schoolIsActive: boolean;
+      schoolSubscriptionStatus: string;
+      schoolSubscriptionExpiresAt: Date | null;
+    }>>`
+      SELECT
+        u."id",
+        school."isActive" AS "schoolIsActive",
+        school."subscriptionStatus" AS "schoolSubscriptionStatus",
+        school."subscriptionExpiresAt" AS "schoolSubscriptionExpiresAt"
+      FROM "User" AS u
+      INNER JOIN "School" AS school ON school."id" = u."schoolId"
+      WHERE u."id" = ${principal.id}
+        AND u."schoolId" = ${principal.schoolId}
+        AND u."role" = ${principal.role}::"Role"
+        AND u."disabledAt" IS NULL
+        AND u."emailVerifiedAt" IS NOT NULL
+        AND u."sessionVersion" = ${principal.sessionVersion}
+      FOR SHARE OF u
     `;
-    if (current.length !== 1) throw new GoogleOAuthSessionInvalidError();
+    const account = current[0];
+    if (
+      current.length !== 1 ||
+      !account.schoolIsActive ||
+      account.schoolSubscriptionStatus !== "ACTIVE" ||
+      (account.schoolSubscriptionExpiresAt && account.schoolSubscriptionExpiresAt <= new Date())
+    ) {
+      throw new GoogleOAuthSessionInvalidError();
+    }
     return operation(transaction);
   });
 }
