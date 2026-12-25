@@ -296,7 +296,7 @@ export async function discardR2UploadIntent(input: {
 
 export async function reconcileR2UploadIntents(options: { apply?: boolean; limit?: number } = {}) {
   const apply = options.apply === true;
-  const limit = Math.max(1, Math.min(10, Math.floor(options.limit ?? 10)));
+  const limit = Math.max(1, Math.min(5, Math.floor(options.limit ?? 5)));
   const now = new Date();
   const candidates = await prisma.r2UploadIntent.findMany({
     where: {

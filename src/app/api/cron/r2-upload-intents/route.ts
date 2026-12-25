@@ -10,7 +10,7 @@ const headers = { "Cache-Control": "private, no-store" };
 const inputSchema = z.object({
   apply: z.boolean().optional().default(false),
   confirmation: z.string().max(80).optional(),
-  limit: z.number().int().min(1).max(10).optional().default(10)
+  limit: z.number().int().min(1).max(5).optional().default(5)
 }).strict();
 
 export async function POST(request: Request) {

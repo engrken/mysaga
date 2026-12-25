@@ -37,10 +37,6 @@ export async function POST(request: Request, context: { params: Promise<{ subjec
       if (!mimeType) {
         return { kind: "response" as const, response: reply({ error: "This file type is not supported. Use PDF, Office documents, images, TXT, RTF, or CSV files." }, 400) };
       }
-      const throttle = await checkAuthThrottle(request, `r2-upload:${access.user.id}`, 10, 60_000, "identity");
-      if (!throttle.allowed) {
-        return { kind: "response" as const, response: reply({ error: "Too many attachment uploads. Please wait before trying again." }, 429) };
-      }
       return {
         data: {
           fileName: file.fileName,
