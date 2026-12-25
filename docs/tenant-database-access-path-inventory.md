@@ -110,3 +110,51 @@ A cron bearer secret proves that a trusted scheduler invoked the route; it does 
 ## Explicit boundary
 
 This phase is static source inventory only. No SAGA Neon endpoint, compute, branch, query, migration, Production data, RLS policy, role/grant, environment, merge, Preview, or Production deployment was accessed or changed. The existing read-only audit PR and transaction-context PR remain separate Draft work until reviewed.
+
+
+## 8. Second-pass transaction and relationship review (2026-12-25)
+
+This pass inspected the authentication/bootstrap helper, representative gradebook/submission/LMS transactions, the Live Quiz session routes and outbox SQL, tenant-manager operations, and key Prisma relation definitions. It is a focused risk review, not yet a line-by-line enumeration of every Prisma call in all 128 handlers.
+
+### Highest-priority transaction units
+
+| Unit | Source finding | Required migration invariant |
+|---|---|---|
+| Session bootstrap | `getSession()` validates the signed JWT, then loads User and School through root Prisma. Tenant-manager identity may perform another root query. | Use a narrowly privileged identity bootstrap, then revalidate user, school, password/email state, subscription, and manager identity with the transaction client before protected tenant data access. Keep manager access on a separately audited platform path. |
+| Grade writes | `src/app/api/teacher/scores/route.ts` preloads Enrollment and Assessment separately. The activity-backed branch uses a Subject row lock and transaction; the no-activity branch currently calls the save routine with the root Prisma client and is not transactional. | Bring both branches into a transaction-bearing tenant context. Confirm Enrollment and Assessment resolve to the same Subject and school. Preserve the existing Subject lock and audit write. |
+| Assignment submissions | `src/app/api/submissions/route.ts` preflights Activity/Enrollment and storage metadata, then locks Subject and revalidates Activity/Enrollment in a transaction; R2 deletion occurs after commit. | Set context first in the existing transaction; enforce Activity.Subject = Enrollment.Subject; retain the transaction rechecks. Keep network/object-storage operations outside retried database work. |
+| Legacy quiz activities | `src/app/api/student/activities/route.ts` has separate start and submit transactions with Subject locks and enrollment/attempt rechecks. | Set context in each existing transaction before tenant reads; retain lock order, attempt limits, publication/deadline checks, and score updates. |
+| LMS quiz attempts | `src/app/api/lms/quizzes/[id]/attempt/route.ts` locks Subject/Quiz or Attempt/Subject, then rechecks quiz/activity/module and writes attempt/response rows. | Set context inside each existing transaction. Prove Quiz → Activity → Module → Subject, User, and optional Enrollment all agree on the same school. Keep attachment object verification outside transaction where possible. |
+| Live Quiz | Join, leave, answers, control, live-session creation, and heartbeat use interactive transactions and raw SQL row locks. | Set context as the first SQL statement in each current transaction. Keep session/quiz/subject ownership aligned, preserve session lock order and answer idempotency. |
+| Tenant management | `/api/tenant-management/schools` intentionally performs cross-school aggregates and changes a selected School/Payment. | Retain this as an explicit platform-manager scope, separate from ordinary school RLS. Do not treat a missing school context as permission to enumerate all schools. |
+
+### Multi-parent relationship checks that RLS alone does not replace
+
+- `Score` references both `Enrollment` and `Assessment`; verify that both parents belong to the same Subject.
+- `ActivitySubmission` and `QuizAttempt` independently reference `ClassActivity` and `Enrollment`; verify both resolve to the same Subject.
+- `ClassActivity` has a Subject and an optional Assessment; the Assessment must belong to that same Subject.
+- `LmsActivity` has a Module and optional Assessment; the Assessment's Subject must equal the Module's class Subject.
+- `LmsQuizAttempt` references Quiz, User, and optional Enrollment. Validate the Quiz's full Subject chain, the student's school, and the enrollment's subject/student relationship.
+- `LmsQuizResponse.questionId` is a scalar without a declared relation in the Prisma model. Validate that it identifies a question in the same Quiz as its Attempt; also validate optional `sourceQuestionId` consistently.
+- `LmsLiveQuizSession` already binds host User to `schoolId` with a composite relation, but the Quiz's Subject chain still needs to match the session school.
+- `LmsLiveQuizParticipant` references Session and User separately; verify student school = session school.
+- `LmsLiveQuizAnswer` references Session and Participant separately; verify participant.sessionId = answer.sessionId.
+- `LmsLiveQuizEvent`, `LmsLiveQuizOutbox`, and `TenantInvoiceReminder` inherit tenant ownership through Session or Invoice. Policies/tests must follow the parent relationship, not assume a direct `schoolId` column exists.
+
+Where stable composite foreign keys are practical, prefer them in addition to application checks and RLS. For polymorphic or historical relations, use explicit in-transaction validation and document the allowed semantics before adding constraints.
+
+### System workers and control plane
+
+- The billing-reminder cron uses a scheduler secret but scans invoices across schools and writes reminders that inherit school ownership from Invoice. Split trusted school enumeration from per-school transactions; send email after commit and preserve reminder idempotency/retry semantics.
+- Live Quiz outbox claim/cleanup/dead-count operations currently use root raw SQL over a queue whose tenant is inherited through the Session. Keep queue claiming in a narrowly scoped worker capability; process any tenant-owned follow-up through the verified school's context. Preserve `FOR UPDATE SKIP LOCKED`, claim tokens, leases, retry backoff, and dead-letter behavior.
+- Health checks, Google Drive owner-authorized audits, public identity/registration, School registry operations, and platform tenant-manager actions need explicit minimum privileges. A cron token or operational credential is not a tenant identity.
+
+### Remaining work before enforcement
+
+1. Complete the route-wide Prisma and raw-SQL call-site scan, including inline Server Actions and integration callbacks; enumerate exact callsites, not merely route families.
+2. Decide and test the identity-bootstrap and separate platform-manager contracts.
+3. Adapt every existing multi-step transaction in place. The context helper must be the first database statement inside that transaction; do not nest interactive transactions or leave a root-Prisma escape in the callback.
+4. Add cross-parent consistency constraints or explicit checks for every direct/inherited model, including file and object-download ownership.
+5. Test missing context, same-tenant access, cross-tenant read/write denial, mismatched parent references, raw SQL, nested writes, rollback/pool reuse, and the permitted platform/worker paths under restricted runtime roles.
+
+**Deployment status:** no application route, Server Action, transaction, cron worker, or RLS policy has been migrated by this audit addendum. The helper PR remains foundation-only and is not production-ready for tenant isolation.
