@@ -11,7 +11,7 @@ function key() {
   return new TextEncoder().encode(secret);
 }
 
-export async function createSession(user: { id: string; role: string; schoolId: string; emailIdentityChangedAt?: Date | null; sessionVersion?: number }, managerVerified = false, demo = false) {
+export async function createSession(user: { id: string; role: string; schoolId: string; emailIdentityChangedAt?: Date | null; sessionVersion: number }, managerVerified = false, demo = false) {
   const token = await new SignJWT({
     role: user.role,
     schoolId: user.schoolId,
@@ -19,7 +19,7 @@ export async function createSession(user: { id: string; role: string; schoolId: 
     managerVerified: demo ? false : managerVerified,
     demo,
     emailIdentityChangedAt: user.emailIdentityChangedAt?.getTime() ?? null,
-    sessionVersion: user.sessionVersion ?? 0
+    sessionVersion: user.sessionVersion
   }).setProtectedHeader({ alg: "HS256" })
     .setSubject(user.id).setIssuedAt().setExpirationTime(demo ? "45m" : "7d").sign(key());
   (await cookies()).set(COOKIE, token, {
