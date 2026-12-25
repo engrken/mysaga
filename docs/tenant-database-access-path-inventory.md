@@ -171,7 +171,7 @@ The transaction-context foundation is now used by the following protected applic
 | `src/app/api/student/activities/route.ts` | Legacy quiz start and submit operations retain Subject locking, enrollment/attempt checks and score writes inside verified school transactions. |
 | `src/app/api/lms/quizzes/[id]/attempt/route.ts` and `src/lib/lms-quiz-access.ts` | Quiz access, attempt start/answer operations use tenant context and revalidate the quiz/activity/module/Subject/student/enrollment ownership chain. |
 | `src/lib/class-chat-access.ts` | Class-chat membership lookup now uses the supplied school-context transaction client after principal validation. |
-| Live Quiz: `join`, `leave`, `answers`, `heartbeat`, `control`, and `quizzes/[id]/live-sessions` | Existing session locks, ownership checks, participant/session relationships, event/answer idempotency and state writes stay within a verified teacher/student school transaction. |
+| Live Quiz: `join`, `leave`, `answers`, `heartbeat`, `control`, `quizzes/[id]/live-sessions`, `events`, `leaderboard`, and `feedback` | Existing session locks, ownership checks, participant/session relationships, event/answer idempotency, feedback writes and protected reads stay within verified teacher/student school transactions. SSE poll/count operations open short revalidated transactions; no database transaction is held open for the stream. |
 | `tests/tenant-context-core.test.mjs` | Source regression assertions cover Live Quiz routes using context, the correct principal role, explicit context-failure handling, and no root-Prisma escape in those transaction units. |
 
 ### Remaining SAGA blockers (not yet migrated)
@@ -209,4 +209,12 @@ The transaction-context foundation is now used by the following protected applic
 - Participant `(schoolId, sessionId)` now references `LmsLiveQuizSession(schoolId, id)`, and participant `(schoolId, studentId)` references `User(schoolId, id)`. The redundant school key makes the same-school rule enforceable by PostgreSQL, not just by the route.
 - `LmsLiveQuizAnswer(sessionId, participantId)` references `LmsLiveQuizParticipant(sessionId, id)`, so an answer cannot bind a participant from a different session even when both records exist.
 - New participants are created with the authenticated student's school ID. The disposable composite-FK test checks valid writes, legacy backfill, preflight rollback, cross-school participant rejection and cross-session answer rejection.
-- This migration is not applied to Production. The Quiz-to-Subject-to-School chain, RLS policies, runtime database-role grants and the rest of the API/query inventory remain separate enforcement work.
+- This migration is not applied to Production. The Quiz-to-Subject-to-School parent chain still has application-level verification but not a complete set of school composite keys. RLS policies, runtime database-role grants and the rest of the API/query inventory remain separate enforcement work.
+
+
+## 13. Live Quiz read and feedback endpoint context (2026-12-25; source/CI only)
+
+- `events` and `leaderboard` now load their session, subject/enrollment membership, participant data and event/leaderboard aggregates through a single verified school-principal transaction. No root Prisma reads remain in either route.
+- `feedback` POST validates the completed session, participant/enrollment membership and feedback upsert through one verified school-principal transaction. Feedback review GET checks the host session and loads anonymized feedback inside one such transaction.
+- SSE keeps its existing short stream lifetime and PostgreSQL fallback poll. Its initial session authorization runs in a school context; each later session/count poll independently opens a short principal-validated school transaction, so no interactive transaction remains open during streaming or provider subscription.
+- Source regression asserts all three routes use the verified context client and do not reference root Prisma. Production RLS, restricted DB roles, and the remaining quiz-to-subject parent-key chain are still open.
