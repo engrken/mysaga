@@ -138,19 +138,28 @@ export async function POST(request: Request) {
       return NextResponse.json({ challengeId: id }, { status: 202, headers: { "Cache-Control": "no-store" } });
     }
     const passwordHash = await bcrypt.hash(password, 12);
-    const user = await prisma.$transaction(async tx => {
-      if (!(await consumeEmailChallenge(tx, binding, challengeId, code))) return null;
+    const user = await withPublicRegistrationContextTransaction(registrationBindingHash, async tx => {
+      const challengeAccepted = await withPublicEmailChallengeContextInTransaction(tx, { id: challengeId, bindingHash: registrationBindingHash }, challengeTx => consumeEmailChallenge(challengeTx, binding, challengeId, code));
+      if (!challengeAccepted) return null;
       if (invitation) {
-        const claimed = await tx.tenantInvitation.updateMany({
-          where: {
-            id: invitation.id, tokenHash: invitation.tokenHash, acceptedAt: null,
-            expiresAt: { gt: new Date() }, schoolId: invitation.schoolId
-          },
-          data: { acceptedAt: new Date() }
+        const claimed = await withPublicTenantInvitationContextInTransaction(tx, invitation.tokenHash, async invitationTx => {
+          const now = new Date();
+          const current = await invitationTx.tenantInvitation.findUnique({
+            where: { tokenHash: invitation.tokenHash },
+            select: { id: true, invitedEmail: true, role: true, schoolId: true, expiresAt: true, acceptedAt: true }
+          });
+          if (!current || current.id !== invitation.id || current.acceptedAt || current.expiresAt <= now ||
+              current.schoolId !== invitation.schoolId || current.role !== invitation.role) throw new Error("INVITATION_EXPIRED");
+          if (current.invitedEmail.toLowerCase() !== normalizedEmail) throw new Error("INVITATION_EMAIL_MISMATCH");
+          return invitationTx.tenantInvitation.updateMany({
+            where: { id: current.id, tokenHash: invitation.tokenHash, acceptedAt: null, expiresAt: { gt: now }, schoolId: current.schoolId },
+            data: { acceptedAt: now }
+          });
         });
         if (claimed.count !== 1) throw new Error("INVITATION_EXPIRED");
       }
       let school: School | null = null;
+      let verifiedStudentProfile: { email: string; fullName: string; studentNumber: string; courseProgram: string | null; yearLevel: string | null; section: string | null } | null = null;
       if (role === "TEACHER") {
         if (teacherSchoolTarget?.kind === "existing") {
           // Existing-school registration must use the selected school ID.
@@ -186,42 +195,49 @@ export async function POST(request: Request) {
         const limits = SCHOOL_PLAN_LIMITS[school.plan];
         if (teacherCount >= limits.teachers) throw new Error(`PLAN_LIMIT_TEACHERS:${limits.teachers}`);
       } else {
-        const [currentProfile] = await tx.$queryRaw<{ email: string }[]>`
-          SELECT "email" FROM "StudentDirectory"
-          WHERE "schoolId" = ${schoolId!} AND "studentNumber" = ${normalizedStudentNumber!} FOR UPDATE
+        const [currentProfile] = await tx.$queryRaw<{
+          email: string; fullName: string; studentNumber: string;
+          courseProgram: string | null; yearLevel: string | null; section: string | null;
+        }[]>`
+          SELECT "email", "fullName", "studentNumber", "courseProgram", "yearLevel", "section"
+          FROM "StudentDirectory"
+          WHERE "schoolId" = ${schoolId!} AND "studentNumber" = ${normalizedStudentNumber!}
+          FOR UPDATE
         `;
         if (currentProfile?.email.toLowerCase() !== normalizedEmail) throw new Error("STUDENT_EMAIL_CHANGED");
+        verifiedStudentProfile = currentProfile ?? null;
         school = await tx.school.findFirst({ where: { id: schoolId!, isActive: true, users: { some: { role: "TEACHER" } } } });
         if (!school) throw new Error("SCHOOL_NOT_READY");
       }
       if (!school) throw new Error("SCHOOL_NOT_READY");
-      const created = await tx.user.create({ data: { schoolId: school.id, fullName: studentProfile?.fullName ?? fullName!, email: normalizedEmail, emailVerifiedAt: new Date(), passwordHash, role, isSchoolAdmin: invitation?.role === "SCHOOL_ADMIN", studentNumber: role === "STUDENT" ? studentProfile?.studentNumber : null, facultyId: role === "TEACHER" ? normalizedFacultyId : null, courseProgram: studentProfile?.courseProgram ?? null, yearLevel: studentProfile?.yearLevel ?? null, section: studentProfile?.section ?? "A", privacyNoticeAcceptedAt: new Date(), termsAcceptedAt: new Date(), termsOfServiceVersion: termsVersion }, select: { id: true, role: true, schoolId: true, fullName: true, studentNumber: true, emailVerifiedAt: true } });
+      const created = await tx.user.create({ data: { schoolId: school.id, fullName: verifiedStudentProfile?.fullName ?? fullName!, email: normalizedEmail, emailVerifiedAt: new Date(), passwordHash, role, isSchoolAdmin: invitation?.role === "SCHOOL_ADMIN", studentNumber: role === "STUDENT" ? verifiedStudentProfile?.studentNumber : null, facultyId: role === "TEACHER" ? normalizedFacultyId : null, courseProgram: verifiedStudentProfile?.courseProgram ?? null, yearLevel: verifiedStudentProfile?.yearLevel ?? null, section: verifiedStudentProfile?.section ?? "A", privacyNoticeAcceptedAt: new Date(), termsAcceptedAt: new Date(), termsOfServiceVersion: termsVersion }, select: { id: true, role: true, schoolId: true, fullName: true, studentNumber: true, emailVerifiedAt: true } });
       if (studentProfile) await tx.enrollment.updateMany({ where: { studentNumber: studentProfile.studentNumber, studentUserId: null, subject: { schoolId: school.id } }, data: { studentUserId: created.id } });
       return created;
     });
     if (!user) return NextResponse.json({ error: "The verification code is invalid, expired, or already used." }, { status: 400 });
     if (user.role === "STUDENT") {
-      const linked = await prisma.enrollment.findMany({ where: { studentUserId: user.id, subject: { schoolId: user.schoolId } }, select: { id: true } });
+      const linked = await withSchoolPrincipalContextTransaction({ id: user.id, schoolId: user.schoolId, role: "STUDENT" },
+        tx => tx.enrollment.findMany({ where: { studentUserId: user.id, subject: { schoolId: user.schoolId } }, select: { id: true } })
+      );
       for (const enrollment of linked) { try { await syncGoogleChatEnrollment(enrollment.id, user.schoolId); } catch { /* Optional integration; registration must still succeed. */ } }
     }
     let classEnrollment: { enrollmentId: string; created: boolean; linked: boolean; class: { code: string; title: string } } | null = null;
     let classInviteMessage: string | null = null;
     if (user.role === "STUDENT" && classInviteHash) {
       try {
-        const invitedSubject = await prisma.subject.findFirst({
-          where: {
-            schoolId: user.schoolId,
-            joinCodeHash: classInviteHash,
-            joinCodeExpiresAt: { gt: new Date() },
-            gradeStatus: "DRAFT"
-          },
-          select: { id: true, code: true, title: true }
+        const result = await withPublicClassInvitationUserContextTransaction({ invitationHash: classInviteHash, schoolId: user.schoolId, email: normalizedEmail, userId: user.id }, async tx => {
+          const invitedSubject = await tx.subject.findFirst({
+            where: { schoolId: user.schoolId, joinCodeHash: classInviteHash, joinCodeExpiresAt: { gt: new Date() }, gradeStatus: "DRAFT" },
+            select: { id: true, code: true, title: true }
+          });
+          if (!invitedSubject) return null;
+          const enrollment = await enrollVerifiedStudentInTransaction(tx, invitedSubject.id, user.schoolId, user, user.id, classInviteHash);
+          return { ...enrollment, class: { code: invitedSubject.code, title: invitedSubject.title } };
         });
-        if (!invitedSubject) {
+        if (!result) {
           classInviteMessage = "Your account was created, but this invitation has expired, was revoked, or is no longer accepting students. Ask your teacher for a new code, then join from Student Portal.";
         } else {
-          const result = await enrollVerifiedStudent(invitedSubject.id, user.schoolId, user, user.id, classInviteHash);
-          classEnrollment = { ...result, class: { code: invitedSubject.code, title: invitedSubject.title } };
+          classEnrollment = result;
           try { await syncGoogleChatEnrollment(result.enrollmentId, user.schoolId); } catch { /* Optional integration; account creation must still succeed. */ }
         }
       } catch (error) {
@@ -236,6 +252,7 @@ export async function POST(request: Request) {
     if (error instanceof Error && error.message === "FACULTY_ID_TAKEN") return NextResponse.json({ error: "This Faculty ID is already registered at your school. Please use a different ID." }, { status: 409 });
     if (error instanceof Error && error.message === "SCHOOL_NOT_FOUND") return NextResponse.json({ error: "School not found. Refresh the school list and try again." }, { status: 404 });
     if (error instanceof Error && error.message === "INVITATION_EXPIRED") return NextResponse.json({ error: "This invitation is no longer available. Ask your school administrator for a new one." }, { status: 410 });
+    if (error instanceof Error && error.message === "INVITATION_EMAIL_MISMATCH") return NextResponse.json({ error: "Use the email address that received this school invitation." }, { status: 403 });
     if (error instanceof Error && error.message === "SCHOOL_ALREADY_EXISTS") return NextResponse.json({ error: "This school already exists. Select it from the dropdown instead of creating a duplicate." }, { status: 409 });
     if (error instanceof Error && error.message === "STUDENT_EMAIL_CHANGED") return NextResponse.json({ error: "Your school roster email changed. Check it with your school and start registration again." }, { status: 409 });
     if (error instanceof Error && error.message === "SCHOOL_NOT_READY") return NextResponse.json({ error: "That school is not accepting student registration yet." }, { status: 400 });
