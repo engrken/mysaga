@@ -108,8 +108,8 @@ test("student Google identity-link state is invalidated by account session revoc
 
 test("account session validation workflow remains manual-only", () => {
   const workflow = read(".github/workflows/account-session-auth-validation.yml");
-  assert.match(workflow, /^on:\\s*\\n\\s+workflow_dispatch:/m);
-  assert.doesNotMatch(workflow, /^\\s+pull_request:/m);
+  assert.match(workflow, /^on:\s*\n\s+workflow_dispatch:/m);
+  assert.doesNotMatch(workflow, /^\s+pull_request:/m);
 });
 
 test("account menu clearly warns and confirms before signing out every device", () => {
