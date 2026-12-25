@@ -68,7 +68,7 @@ test("transaction-local school context enforces synthetic RLS and clears on comm
       "INSERT INTO pg_temp.tenant_context_probe (tenant_id, label) VALUES ('school-a', 'A row'), ('school-b', 'B row')"
     );
     await pool.query(
-      "GRANT SELECT, INSERT ON tenant_context_probe TO " + runtimeRole
+      "GRANT SELECT, INSERT, UPDATE ON tenant_context_probe TO " + runtimeRole
     );
     await pool.query("ALTER TABLE tenant_context_probe ENABLE ROW LEVEL SECURITY");
     await pool.query("ALTER TABLE tenant_context_probe FORCE ROW LEVEL SECURITY");
@@ -142,6 +142,42 @@ test("transaction-local school context enforces synthetic RLS and clears on comm
     });
     assert.deepEqual(publicLoginRows.map(row => row.tenant_id), ["school-b"],
       "Public login may resolve records only within its selected school.");
+
+    const otpOwnSchoolUpdate = await runTransaction(async transaction =>
+      withTransactionLocalTenantContext(
+        async callback => callback(transaction),
+        "school-b",
+        TENANT_CONTEXT_SETTING_NAMES.publicLoginSchool,
+        async contextualTransaction => {
+          await contextualTransaction.$executeRawUnsafe("SET LOCAL ROLE " + runtimeRole);
+          return contextualTransaction.$executeRawUnsafe(
+            "UPDATE pg_temp.tenant_context_probe SET label = $1 WHERE tenant_id = $2",
+            "OTP verified school-b row",
+            "school-b"
+          );
+        }
+      )
+    );
+    assert.equal(otpOwnSchoolUpdate, 1,
+      "Writable public-login completion may update only the selected school row.");
+
+    const otpCrossSchoolUpdate = await runTransaction(async transaction =>
+      withTransactionLocalTenantContext(
+        async callback => callback(transaction),
+        "school-b",
+        TENANT_CONTEXT_SETTING_NAMES.publicLoginSchool,
+        async contextualTransaction => {
+          await contextualTransaction.$executeRawUnsafe("SET LOCAL ROLE " + runtimeRole);
+          return contextualTransaction.$executeRawUnsafe(
+            "UPDATE pg_temp.tenant_context_probe SET label = $1 WHERE tenant_id = $2",
+            "must not update school-a",
+            "school-a"
+          );
+        }
+      )
+    );
+    assert.equal(otpCrossSchoolUpdate, 0,
+      "Writable public-login completion must not update a different school's row.");
 
     const managerRows = await runTransaction(async transaction => {
       await transaction.$executeRawUnsafe("SET TRANSACTION READ ONLY");
