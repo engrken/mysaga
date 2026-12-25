@@ -46,17 +46,30 @@ export default function AccountMenu({
   useEffect(() => {
     if (!open) return;
     const outside = (event: PointerEvent) => {
-      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
+      if (!rootRef.current?.contains(event.target as Node)) {
+        setOpen(false);
+        setRevokeOpen(false);
+        setRevokePassword("");
+        setRevokeError("");
+      }
     };
     const keys = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.preventDefault();
         setOpen(false);
+        setRevokeOpen(false);
+        setRevokePassword("");
+        setRevokeError("");
         triggerRef.current?.focus();
       }
     };
     const focusOutside = (event: FocusEvent) => {
-      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
+      if (!rootRef.current?.contains(event.target as Node)) {
+        setOpen(false);
+        setRevokeOpen(false);
+        setRevokePassword("");
+        setRevokeError("");
+      }
     };
     document.addEventListener("pointerdown", outside);
     document.addEventListener("keydown", keys);
@@ -70,6 +83,9 @@ export default function AccountMenu({
 
   function select(action: () => void) {
     setOpen(false);
+    setRevokeOpen(false);
+    setRevokePassword("");
+    setRevokeError("");
     action();
   }
 
@@ -122,7 +138,17 @@ export default function AccountMenu({
       aria-controls={menuId}
       aria-expanded={open}
       aria-haspopup="true"
-      onClick={() => { setOpen(current => !current); setLogoutError(""); }}
+      onClick={() => {
+        if (open) {
+          setOpen(false);
+          setRevokeOpen(false);
+          setRevokePassword("");
+          setRevokeError("");
+        } else {
+          setOpen(true);
+        }
+        setLogoutError("");
+      }}
     >
       <span className="account-menu-avatar" aria-hidden="true">
         {profileImagePath
