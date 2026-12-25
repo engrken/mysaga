@@ -27,15 +27,14 @@ export async function POST(request: Request, context: { params: Promise<{ subjec
     return reply({ error: "The attachment does not belong to this class conversation." }, 404);
   }
 
-  const linked = await withClassChatAccessTransaction(subjectId, async (tx, current) =>
-    tx.classChatMessage.findFirst({
+  const check = await withClassChatAccessTransaction(subjectId, async (tx, current) => ({
+    linked: Boolean(await tx.classChatMessage.findFirst({
       where: { subjectId: current.subject.id, authorId: current.user.id, fileKey },
       select: { id: true }
-    })
-  );
-  if (!linked && linked !== null) return reply({ error: "The attachment reference is invalid." }, 404);
-  if (linked === null) return reply({ error: "This class conversation is not available to your account." }, 404);
-  if (linked) return reply({ error: "This attachment is already part of a sent message." }, 409);
+    }))
+  }));
+  if (check === null) return reply({ error: "This class conversation is not available to your account." }, 404);
+  if (check.linked) return reply({ error: "This attachment is already part of a sent message." }, 409);
 
   try {
     await getR2Client().send(new DeleteObjectCommand({ Bucket: getR2BucketName(), Key: fileKey }));
