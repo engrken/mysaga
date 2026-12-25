@@ -11,7 +11,13 @@ export const TENANT_CONTEXT_SETTING_NAMES = Object.freeze({
   publicPasswordResetSchoolId: "app.current_public_password_reset_school_id",
   publicPasswordRecoverySchoolId: "app.current_public_password_recovery_school_id",
   publicPasswordRecoveryEmail: "app.current_public_password_recovery_email",
-  publicPasswordRecoveryUserId: "app.current_public_password_recovery_user_id"
+  publicPasswordRecoveryUserId: "app.current_public_password_recovery_user_id",
+  publicClassInvitationHash: "app.current_public_class_invitation_hash",
+  publicClassInvitationSchoolId: "app.current_public_class_invitation_school_id",
+  publicClassInvitationEmail: "app.current_public_class_invitation_email",
+  publicClassInvitationUserId: "app.current_public_class_invitation_user_id",
+  publicEmailChallengeId: "app.current_public_email_challenge_id",
+  publicEmailChallengeBindingHash: "app.current_public_email_challenge_binding_hash"
 } as const);
 
 export type TenantContextSettingName =
