@@ -49,3 +49,59 @@ export async function findClassChatAccess(subjectId: string) {
     throw error;
   }
 }
+
+
+/**
+ * Run class-chat database work in the same school-principal transaction that
+ * revalidates current account/school state and the exact teacher ownership or
+ * student enrollment for this subject. Provider I/O must remain outside this
+ * callback.
+ */
+export async function withClassChatAccessTransaction<TResult>(
+  subjectId: string,
+  operation: (
+    transaction: import("@/generated/prisma/client").Prisma.TransactionClient,
+    access: { user: NonNullable<Awaited<ReturnType<typeof getSession>>>; subject: { id: string; schoolId: string; teacherId: string } }
+  ) => Promise<TResult>
+): Promise<TResult | null> {
+  const user = await getSession();
+  if (!user || user.isDemo || (user.role !== "TEACHER" && user.role !== "STUDENT")) return null;
+
+  try {
+    return await withSchoolPrincipalContextTransaction({
+      id: user.id,
+      schoolId: user.schoolId,
+      role: user.role,
+      isDemo: user.isDemo
+    }, async tx => {
+      const subject = user.role === "TEACHER"
+        ? await tx.subject.findFirst({
+            where: { id: subjectId, schoolId: user.schoolId, teacherId: user.id },
+            select: { id: true, schoolId: true, teacherId: true }
+          })
+        : await tx.subject.findFirst({
+            where: {
+              id: subjectId,
+              schoolId: user.schoolId,
+              enrollments: {
+                some: {
+                  OR: [
+                    { studentUserId: user.id },
+                    ...(user.studentNumber?.trim() ? [{
+                      studentUserId: null,
+                      studentNumber: { equals: user.studentNumber.trim(), mode: "insensitive" as const }
+                    }] : [])
+                  ]
+                }
+              }
+            },
+            select: { id: true, schoolId: true, teacherId: true }
+          });
+      if (!subject) return null;
+      return operation(tx, { user, subject });
+    });
+  } catch (error) {
+    if (error instanceof SchoolPrincipalContextError) return null;
+    throw error;
+  }
+}
