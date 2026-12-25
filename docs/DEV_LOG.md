@@ -1,3 +1,9 @@
+## 2026-12-25 — Restore school lifecycle checks for Engineering HQ grants
+
+- The final token audit found the delegated Engineering HQ validation was checking session generation, password/email identity timestamps and disabled status but had lost the original school activation/subscription guard during claim-type narrowing.
+- Restored verified-email, active-school, ACTIVE-subscription and non-expired-subscription checks inside `withTeacherSessionTransaction`, so they apply to both initial bearer validation and every later subject/roster/preview/score operation.
+- Added regression assertions for each school lifecycle condition. No school data or external credentials were modified.
+
 ## 2026-12-25 — Keep account-session validation manual-only
 
 - Converted `.github/workflows/account-session-auth-validation.yml` from automatic `pull_request` triggering to `workflow_dispatch` only. It is not dispatched as part of this work; future validation runs require explicit approval.
