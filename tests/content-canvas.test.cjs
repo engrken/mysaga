@@ -186,3 +186,45 @@ test("Privacy Notice, Terms, and R2 documentation disclose private Content Canva
   assert.match(r2, /5 MB each/);
   assert.match(r2, /content-images\/(?:lms|activity)\/\{classId\}\/\{teacherId\}\/\{imageId\}/);
 });
+
+
+test("LMS lesson and Class Activity upload entry points revalidate teacher class ownership in school transactions", () => {
+  const paths = [
+    "src/app/api/lms/classes/[classId]/lesson-upload-url/route.ts",
+    "src/app/api/lms/classes/[classId]/drive-attachment/route.ts",
+    "src/app/api/lms/classes/[classId]/drive-upload-session/route.ts",
+    "src/app/api/teacher/activities/attachment-upload-url/route.ts",
+    "src/app/api/teacher/activities/drive-attachment/route.ts",
+    "src/app/api/teacher/activities/drive-upload-session/route.ts"
+  ];
+  const sources = paths.map(read);
+  for (let index = 0; index < sources.length; index++) {
+    const source = sources[index];
+    assert.ok(source.includes("withSchoolPrincipalContextTransaction"), paths[index]);
+    assert.ok(source.includes("role: \"TEACHER\""), paths[index]);
+    assert.ok(source.includes("schoolId: teacher.schoolId"), paths[index]);
+    assert.ok(source.includes("teacherId: teacher.id"), paths[index]);
+    assert.ok(source.includes("gradeStatus !== \"DRAFT\"") || source.includes("subject.gradeStatus !== \"DRAFT\""), paths[index]);
+    assert.ok(!source.includes("prisma."), paths[index]);
+  }
+
+  for (const index of [1, 2, 4, 5]) {
+    const source = sources[index];
+    assert.ok(source.includes("tx.googleDriveConnection.findUnique"), paths[index]);
+  }
+  for (const index of [0, 3]) {
+    assert.ok(sources[index].includes("getSignedUrl"), paths[index]);
+  }
+  assert.ok(sources[1].includes("getGoogleDriveFile"));
+  assert.ok(sources[2].includes("googleDriveAccessToken"));
+  assert.ok(sources[4].includes("getGoogleDriveFile"));
+  assert.ok(sources[5].includes("googleDriveAccessToken"));
+
+  // Provider calls follow the database authorization block; no Drive ACL or
+  // permission mutation is introduced by this tenant-context migration.
+  for (const index of [1, 2, 4, 5]) {
+    assert.ok(sources[index].indexOf("withSchoolPrincipalContextTransaction") < sources[index].indexOf("getGoogleDriveFile") ||
+      sources[index].indexOf("withSchoolPrincipalContextTransaction") < sources[index].indexOf("googleDriveAccessToken"));
+    assert.ok(!/permissions\.create|permissions\.update|permissions\.delete/.test(sources[index]));
+  }
+});
