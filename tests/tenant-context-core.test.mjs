@@ -552,35 +552,3 @@ test("public registration route scopes OTP and account operations", async () => 
 });
 
 
-test("public registration context is a separate exact HMAC binding", async () => {
-  const bindingHash = "a".repeat(64);
-  assert.equal(TENANT_CONTEXT_SETTING_NAMES.publicRegistrationBindingHash, "app.current_public_registration_binding_hash");
-  const fake = createFakeTransaction(bindingHash);
-  await withTransactionLocalTenantContext(async work => work(fake.transaction), bindingHash,
-    TENANT_CONTEXT_SETTING_NAMES.publicRegistrationBindingHash,
-    async transaction => assert.equal(transaction, fake.transaction));
-  assert.deepEqual(fake.calls, [
-    { sql: "SELECT set_config($1, $2, true) AS tenant_id", values: ["app.current_public_registration_binding_hash", bindingHash] },
-    { sql: "SELECT current_setting($1, true) AS tenant_id", values: ["app.current_public_registration_binding_hash"] }
-  ]);
-  const { readFileSync } = await import("node:fs");
-  const context = readFileSync(new URL("../src/lib/tenant-context.ts", import.meta.url), "utf8");
-  assert.ok(context.includes("withPublicRegistrationReadOnlyContextTransaction"));
-  assert.ok(context.includes("withPublicTenantInvitationContextInTransaction"));
-});
-
-test("public registration route scopes OTP and account operations", async () => {
-  const { readFileSync } = await import("node:fs");
-  const route = readFileSync(new URL("../src/app/api/auth/register/route.ts", import.meta.url), "utf8");
-  const issuer = readFileSync(new URL("../src/lib/public-registration-email-verification.ts", import.meta.url), "utf8");
-  assert.ok(route.includes("withPublicRegistrationReadOnlyContextTransaction"));
-  assert.ok(route.includes("withPublicRegistrationContextTransaction(registrationBindingHash"));
-  assert.ok(route.includes("withPublicEmailChallengeContextInTransaction"));
-  assert.ok(route.includes("withPublicTenantInvitationContextInTransaction"));
-  assert.ok(route.includes("withSchoolPrincipalContextTransaction"));
-  assert.ok(route.includes("enrollVerifiedStudentInTransaction"));
-  assert.ok(!route.includes("prisma."));
-  assert.ok(issuer.includes("withPublicRegistrationContextTransaction"));
-  assert.ok(issuer.includes("withPublicEmailChallengeContextInTransaction"));
-  assert.ok(!issuer.includes("prisma."));
-});
