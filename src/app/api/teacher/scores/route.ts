@@ -129,6 +129,6 @@ export async function PUT(request: Request) {
     throw error;
   }
 
-  if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status });
+  if ("error" in result) return NextResponse.json({ error: result.error }, { status: result.status });
   return NextResponse.json({ ok: true });
 }
