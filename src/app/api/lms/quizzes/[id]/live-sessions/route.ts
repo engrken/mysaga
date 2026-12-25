@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
+import { SchoolPrincipalContextError, withSchoolPrincipalContextTransaction } from "@/lib/tenant-context";
 import { checkAuthThrottle } from "@/lib/rate-limit";
-import { prisma } from "@/lib/prisma";
 import { isLiveQuizRuntimeEnabled } from "@/lib/live-quiz/feature-flags";
 import { canTeacherHostLiveQuizSession } from "@/lib/live-quiz/access-control";
 import { enqueueLiveQuizWakeup, dispatchPendingLiveQuizOutbox } from "@/lib/live-quiz/outbox";
@@ -64,7 +64,7 @@ async function createSessionWithUniqueCode(input: {
     const joinCodeHash = digestLiveQuizJoinCode(joinCode, input.secret);
 
     try {
-      const session = await prisma.$transaction(async tx => {
+      const session = await withSchoolPrincipalContextTransaction({ id: input.teacherId, schoolId: input.schoolId, role: "TEACHER" }, async tx => {
         // Serialize session creation for this teacher so concurrent requests
         // cannot bypass the active-session cap.
         await tx.$queryRawUnsafe<Array<{ id: string }>>(
@@ -171,7 +171,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   const joinCodeSecret = configuredSecret;
 
   try {
-    const quiz = await prisma.lmsQuiz.findUnique({
+    const quiz = await withSchoolPrincipalContextTransaction({ id: teacher.id, schoolId: teacher.schoolId, role: "TEACHER", isDemo: teacher.isDemo }, async tx => tx.lmsQuiz.findUnique({
       where: { id: quizId },
       include: {
         activity: {
@@ -194,6 +194,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       }
     });
 
+    }));
     if (!quiz) return error("Quiz not found.", 404);
     const activity = quiz.activity;
     const courseModule = activity.module;
@@ -289,6 +290,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       joinCode: created.joinCode
     }, 201);
   } catch (cause) {
+    if (cause instanceof SchoolPrincipalContextError) return error("Unauthorized.", 401);
     if (cause instanceof LmsQuizEngineError) return error(cause.message, 422);
     return error("Could not create a live quiz session. Please try again.", 500);
   }
@@ -307,31 +309,35 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
   if (!quizId || quizId.length > 128) return error("Choose a valid LMS quiz.", 400);
 
   try {
-    const quiz = await prisma.lmsQuiz.findFirst({
-      where: {
-        id: quizId,
-        activity: {
-          module: {
-            subject: {
-              schoolId: teacher.schoolId,
-              teacherId: teacher.id
+    const result = await withSchoolPrincipalContextTransaction({ id: teacher.id, schoolId: teacher.schoolId, role: "TEACHER", isDemo: teacher.isDemo }, async tx => {
+      const quiz = await tx.lmsQuiz.findFirst({
+        where: {
+          id: quizId,
+          activity: {
+            module: {
+              subject: {
+                schoolId: teacher.schoolId,
+                teacherId: teacher.id
+              }
             }
           }
-        }
-      },
-      select: { id: true }
+        },
+        select: { id: true }
+      });
+      if (!quiz) return { quizFound: false as const, session: null };
+      const session = await tx.lmsLiveQuizSession.findFirst({
+        where: {
+          quizId,
+          schoolId: teacher.schoolId,
+          hostTeacherId: teacher.id,
+          status: { in: ["WAITING", "IN_PROGRESS", "PAUSED", "COMPLETED", "CANCELLED"] }
+        },
+        orderBy: { createdAt: "desc" }
+      });
+      return { quizFound: true as const, session };
     });
-    if (!quiz) return error("Quiz not found.", 404);
-
-    const session = await prisma.lmsLiveQuizSession.findFirst({
-      where: {
-        quizId,
-        schoolId: teacher.schoolId,
-        hostTeacherId: teacher.id,
-        status: { in: ["WAITING", "IN_PROGRESS", "PAUSED", "COMPLETED", "CANCELLED"] }
-      },
-      orderBy: { createdAt: "desc" }
-    });
+    if (!result.quizFound) return error("Quiz not found.", 404);
+    const { session } = result;
     if (!session) return reply({ session: null });
 
     const questions = Array.isArray(session.questionSnapshot)
@@ -365,7 +371,8 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
         questionSeconds: Number.isInteger(settings.questionSeconds) ? settings.questionSeconds : 20
       }
     });
-  } catch {
+  } catch (cause) {
+    if (cause instanceof SchoolPrincipalContextError) return error("Unauthorized.", 401);
     return error("Could not restore the active Live Quiz session.", 503);
   }
 }
