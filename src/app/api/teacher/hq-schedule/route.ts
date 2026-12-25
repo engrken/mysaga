@@ -108,6 +108,8 @@ async function grant(token: string) {
     claims = (await jwtVerify(token, tokenKey(), { audience, issuer:"saga", algorithms:["HS256"] })).payload;
   } catch { return null; }
   if (typeof claims.sub !== "string" || !claims.sub || typeof claims.school !== "string" || typeof claims.term !== "string" || typeof claims.year !== "string") return null;
+  const userId = claims.sub as string;
+  const schoolId = claims.school as string;
   const sessionVersion = typeof claims.sessionVersion === "number" &&
     Number.isSafeInteger(claims.sessionVersion) && claims.sessionVersion >= 0
     ? claims.sessionVersion
@@ -122,15 +124,15 @@ async function grant(token: string) {
     : claims.identity === null ? null : undefined;
   if (sessionVersion === null || passwordChangedAt === undefined || emailIdentityChangedAt === undefined) return null;
   const teacher = await withTeacherSessionTransaction({
-    id: claims.sub,
-    schoolId: claims.school,
+    id: userId,
+    schoolId,
     sessionVersion,
     passwordChangedAt,
     emailIdentityChangedAt
   }, transaction => transaction.user.findFirst({
     where: {
-      id: claims.sub,
-      schoolId: claims.school,
+      id: userId,
+      schoolId,
       role: "TEACHER",
       disabledAt: null,
       emailVerifiedAt: { not: null },
@@ -149,7 +151,7 @@ async function grant(token: string) {
       (teacher.passwordChangedAt?.getTime() ?? null) !== passwordChangedAt ||
       (teacher.emailIdentityChangedAt?.getTime() ?? null) !== emailIdentityChangedAt) return null;
   return {
-    id: claims.sub,
+    id: userId,
     school: claims.school,
     term: claims.term,
     year: claims.year,
@@ -206,7 +208,11 @@ export async function POST(request: Request) {
     const boundedRequest = new Request(request.url, {
       method: "POST",
       headers: request.headers,
-      body: bytes
+      body: (() => {
+        const buffer = new ArrayBuffer(bytes.byteLength);
+        new Uint8Array(buffer).set(bytes);
+        return buffer;
+      })()
     });
     const form = await boundedRequest.formData();
     selection = JSON.parse(String(form.get("term")));
