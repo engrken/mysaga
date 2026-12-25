@@ -36,7 +36,10 @@ export async function getSession() {
   if (!token) return null;
   try {
     const { payload } = await jwtVerify(token, key());
-    if (!payload.sub || payload.emailVerified !== true) return null;
+    const userId = typeof payload.sub === "string" ? payload.sub : "";
+    const issuedAt = typeof payload.iat === "number" ? payload.iat : null;
+    const tokenEmailIdentityChangedAt = payload.emailIdentityChangedAt ?? null;
+    if (!userId || payload.emailVerified !== true) return null;
 
     // The signed cookie is the narrow bootstrap selector. Resolve the full
     // principal and school record only after installing the matching tenant
@@ -49,7 +52,7 @@ export async function getSession() {
     const user = await withSchoolContextTransaction(schoolId, async tx => {
       const candidate = await tx.user.findFirst({
         where: {
-          id: payload.sub,
+          id: userId,
           schoolId,
           role,
           disabledAt: null
@@ -109,14 +112,13 @@ export async function getSession() {
       }
 
       if (candidate.passwordChangedAt &&
-          (!payload.iat || candidate.passwordChangedAt.getTime() >= payload.iat * 1000)) return null;
+          (!issuedAt || candidate.passwordChangedAt.getTime() >= issuedAt * 1000)) return null;
       if (!candidate.emailVerifiedAt || !candidate.school.isActive ||
           candidate.school.subscriptionStatus !== "ACTIVE" ||
           (candidate.school.subscriptionExpiresAt && candidate.school.subscriptionExpiresAt <= new Date())) {
         return null;
       }
-      if ((payload.emailIdentityChangedAt ?? null) !==
-          (candidate.emailIdentityChangedAt?.getTime() ?? null)) return null;
+      if (tokenEmailIdentityChangedAt !== (candidate.emailIdentityChangedAt?.getTime() ?? null)) return null;
 
       return candidate;
     });
