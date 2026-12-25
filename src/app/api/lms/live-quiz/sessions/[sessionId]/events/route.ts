@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireRole } from "@/lib/auth";
 import { checkAuthThrottle } from "@/lib/rate-limit";
-import { prisma } from "@/lib/prisma";
+import { withSchoolPrincipalContextTransaction } from "@/lib/tenant-context";
 import { activityEnrollmentIdentity } from "@/lib/class-activities";
 import { isLiveQuizRuntimeEnabled } from "@/lib/live-quiz/feature-flags";
 import { authorizeLiveQuizStudentSession, canTeacherHostLiveQuizSession } from "@/lib/live-quiz/access-control";
@@ -163,6 +163,9 @@ export async function GET(
   if (teacher?.isDemo || student?.isDemo) return error("Demo accounts cannot access live quiz sessions.", 423);
 
   const actorId = teacher?.id ?? student!.id;
+  const principal = teacher
+    ? { id: teacher.id, schoolId: teacher.schoolId, role: "TEACHER" as const, isDemo: teacher.isDemo }
+    : { id: student!.id, schoolId: student!.schoolId, role: "STUDENT" as const, isDemo: student!.isDemo };
   const throttle = await checkAuthThrottle(
     request,
     "live-quiz-events:" + actorId,
@@ -173,7 +176,8 @@ export async function GET(
   if (!throttle.allowed) return error("Too many session sync requests. Try again shortly.", 429);
 
   try {
-    const session = await prisma.lmsLiveQuizSession.findFirst({
+    return await withSchoolPrincipalContextTransaction(principal, async tx => {
+    const session = await tx.lmsLiveQuizSession.findFirst({
       where: {
         id: sessionId,
         schoolId: teacher?.schoolId ?? student!.schoolId
@@ -206,13 +210,13 @@ export async function GET(
     } else {
       const subject = session.quiz.activity.module.subject;
       const [participant, enrollments] = await Promise.all([
-        prisma.lmsLiveQuizParticipant.findUnique({
+        tx.lmsLiveQuizParticipant.findUnique({
           where: {
             sessionId_studentId: { sessionId: session.id, studentId: student!.id }
           },
           select: { id: true, status: true }
         }),
-        prisma.enrollment.findMany({
+        tx.enrollment.findMany({
           where: {
             subjectId: subject.id,
             OR: activityEnrollmentIdentity(student!)
@@ -249,28 +253,33 @@ export async function GET(
           eventSequence: session.eventSequence
         },
         store: {
-          countParticipants: sessionId => prisma.lmsLiveQuizParticipant.count({
-            where: { sessionId, status: { not: "LEFT" } }
-          }),
-          countConnectedParticipants: (sessionId, presenceCutoff) => prisma.lmsLiveQuizParticipant.count({
-            where: {
-              sessionId,
-              status: "CONNECTED",
-              lastSeenAt: { gte: presenceCutoff }
-            }
-          }),
-          findSession: async (currentSessionId, schoolId) => {
-            const current = await prisma.lmsLiveQuizSession.findFirst({
-              where: { id: currentSessionId, schoolId },
-              select: {
-                id: true,
-                status: true,
-                currentQuestionIndex: true,
-                eventSequence: true
-              }
-            });
-            return current;
-          },
+          countParticipants: sessionId => withSchoolPrincipalContextTransaction(principal, scopedTx =>
+            scopedTx.lmsLiveQuizParticipant.count({
+              where: { sessionId, status: { not: "LEFT" } }
+            })
+          ),
+          countConnectedParticipants: (sessionId, presenceCutoff) =>
+            withSchoolPrincipalContextTransaction(principal, scopedTx =>
+              scopedTx.lmsLiveQuizParticipant.count({
+                where: {
+                  sessionId,
+                  status: "CONNECTED",
+                  lastSeenAt: { gte: presenceCutoff }
+                }
+              })
+            ),
+          findSession: (currentSessionId, schoolId) =>
+            withSchoolPrincipalContextTransaction(principal, scopedTx =>
+              scopedTx.lmsLiveQuizSession.findFirst({
+                where: { id: currentSessionId, schoolId },
+                select: {
+                  id: true,
+                  status: true,
+                  currentQuestionIndex: true,
+                  eventSequence: true
+                }
+              })
+            ),
           ...(realtime.configured ? {
             subscribe: (currentSessionId: string, schoolId: string, signal: AbortSignal, onHint: () => void) =>
               realtime.subscribe(schoolId, currentSessionId, signal, onHint)
@@ -284,7 +293,7 @@ export async function GET(
 
     const presenceCutoff = new Date(Date.now() - 45_000);
     const [events, participantCount, connectedParticipantCount] = await Promise.all([
-      prisma.lmsLiveQuizEvent.findMany({
+      tx.lmsLiveQuizEvent.findMany({
         where: {
           sessionId: session.id,
           sequence: { gt: after }
@@ -299,10 +308,10 @@ export async function GET(
           createdAt: true
         }
       }),
-      prisma.lmsLiveQuizParticipant.count({
+      tx.lmsLiveQuizParticipant.count({
         where: { sessionId: session.id, status: { not: "LEFT" } }
       }),
-      prisma.lmsLiveQuizParticipant.count({
+      tx.lmsLiveQuizParticipant.count({
         where: {
           sessionId: session.id,
           status: "CONNECTED",
@@ -328,6 +337,7 @@ export async function GET(
       nextAfterSequence: lastSequence,
       hasMore: lastSequence < session.eventSequence,
       serverNow: new Date().toISOString()
+    });
     });
   } catch {
     return error("Could not synchronize Live Quiz events. Retry without clearing your local answer queue.", 503);
