@@ -52,8 +52,8 @@ test("revocation is bounded, same-origin, password-confirmed and school-principa
 test("Engineering HQ delegated grants are tenant-scoped and revoked with the account session generation", () => {
   const route = read("src/app/api/teacher/hq-schedule/route.ts");
 
-  assert.match(route, /sessionVersion:identity\.sessionVersion/);
-  assert.match(route, /sessionVersion:teacher\.sessionVersion/);
+  assert.match(route, /sessionVersion:\s*identity\.sessionVersion/);
+  assert.match(route, /sessionVersion:\s*teacher\.sessionVersion/);
   assert.match(route, /disabledAt: null/);
   assert.match(route, /withSchoolPrincipalContextTransaction/);
   assert.match(route, /withGrantTransaction/);
