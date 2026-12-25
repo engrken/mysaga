@@ -844,11 +844,14 @@ export async function completeGoogleIdentityLinkOAuth(code: string, state: strin
     throw new GoogleIdentityLinkError("invalid-state", "This Google identity-link request expired. Please try again.");
   }
 
+  const stateUserId = statePayload.userId as string;
+  const stateSchoolId = statePayload.schoolId as string;
+  const stateSessionVersion = statePayload.sessionVersion as number;
   const principal = {
-    id: statePayload.userId,
-    schoolId: statePayload.schoolId,
+    id: stateUserId,
+    schoolId: stateSchoolId,
     role: "STUDENT" as const,
-    sessionVersion: statePayload.sessionVersion
+    sessionVersion: stateSessionVersion
   };
 
   // Bind this callback to both the signed state generation and the current
