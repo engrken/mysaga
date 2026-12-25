@@ -2,7 +2,7 @@ import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { SignJWT, jwtVerify } from "jose";
 import { prisma } from "@/lib/prisma";
 import { readGoogleOAuthReturnTarget, type GoogleOAuthReturnTarget } from "@/lib/google-oauth-return";
-import { withGoogleOAuthPrincipalTransaction } from "@/lib/google-oauth-principal";
+import { withGoogleOAuthPrincipalTransaction, type GoogleOAuthStatePayload } from "@/lib/google-oauth-principal";
 import { GOOGLE_CHAT_ADMIN_SCOPES, GOOGLE_CHAT_IDENTITY_SCOPES, GOOGLE_CHAT_SCOPE, hasGoogleChatScopes, hasApprovedGoogleChatScopes, hasOnlyGoogleChatScopes } from "@/lib/google-chat-scopes";
 import { DEMO_SCHOOL_ID } from "@/lib/demo-access";
 
@@ -78,7 +78,7 @@ async function verifyGoogleOAuthState(state: string) {
     throw new Error("Invalid Google authorization state.");
   }
   const returnTarget = readGoogleOAuthReturnTarget(payload, new URL(requiredEnv("GOOGLE_REDIRECT_URI")).origin);
-  return { payload, ...returnTarget };
+  return { payload: payload as GoogleOAuthStatePayload, ...returnTarget };
 }
 
 export async function getGoogleOAuthReturnTarget(state: string) {
@@ -96,8 +96,8 @@ export async function completeGoogleOAuth(code: string, state: string) {
     role: "TEACHER" as const,
     sessionVersion: payload.sessionVersion
   };
-  const user = await withGoogleOAuthPrincipalTransaction(principal, transaction =>
-    transaction.user.findFirst({
+  const user = await withGoogleOAuthPrincipalTransaction(principal, async transaction =>
+    await transaction.user.findFirst({
       where: {
         id: principal.id,
         schoolId: principal.schoolId,
