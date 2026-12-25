@@ -541,6 +541,7 @@ export type PublicLoginCandidate = {
   role: Role;
   email: string;
   passwordHash: string;
+  sessionVersion: number;
   disabledAt: Date | null;
   emailVerifiedAt: Date | null;
   emailIdentityChangedAt: Date | null;
@@ -583,6 +584,7 @@ export async function findPublicLoginCandidate(
           role: true,
           email: true,
           passwordHash: true,
+          sessionVersion: true,
           disabledAt: true,
           emailVerifiedAt: true,
           emailIdentityChangedAt: true,
