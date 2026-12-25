@@ -48,6 +48,21 @@ test("revocation is bounded, same-origin, password-confirmed and school-principa
   assert.doesNotMatch(route, /prisma\.user\.(update|updateMany)/);
 });
 
+
+test("Engineering HQ delegated grants are tenant-scoped and revoked with the account session generation", () => {
+  const route = read("src/app/api/teacher/hq-schedule/route.ts");
+
+  assert.match(route, /sessionVersion:identity\.sessionVersion/);
+  assert.match(route, /sessionVersion:teacher\.sessionVersion/);
+  assert.match(route, /disabledAt: null/);
+  assert.match(route, /withSchoolPrincipalContextTransaction/);
+  assert.match(route, /withGrantTransaction/);
+  assert.match(route, /readRequestBodyBytesLimited\(request, 175000\)/);
+  assert.match(route, /readRequestBodyBytesLimited\(request, 4096\)/);
+  assert.match(route, /contentType !== "application\/json"/);
+  assert.doesNotMatch(route, /prisma\./);
+});
+
 test("account menu clearly warns and confirms before signing out every device", () => {
   const menu = read("src/components/AccountMenu.tsx");
   assert.match(menu, /Sign out all devices/);
