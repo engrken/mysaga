@@ -5,7 +5,7 @@
 **Development branch:** `feature/saga-tenant-isolation-foundation-20261225`  
 **Database access:** none — source review only; Neon must remain untouched while CU usage is at 100%.
 
-This register complements [the 58-model ownership inventory](./tenant-database-ownership-inventory.md). It records representative application entry points and service paths that must be considered before introducing transaction-scoped school context. A route's existing school filter is evidence of application-level authorization, not proof that every nested relation or write is tenant-safe under RLS.
+This register complements [the 58-model ownership inventory](./tenant-database-ownership-inventory.md) and [model-to-route coverage index](./tenant-isolation-model-route-coverage.md). It records representative application entry points and service paths that must be considered before introducing transaction-scoped school context. A route's existing school filter is evidence of application-level authorization, not proof that every nested relation or write is tenant-safe under RLS.
 
 ## 1. Trust and context boundaries
 
