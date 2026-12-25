@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { Prisma } from "@/generated/prisma/client";
 import { sendPortalEmail } from "@/lib/mailer";
 import { prisma } from "@/lib/prisma";
+import { withPublicClassInvitationUserContextTransaction, withPublicEmailChallengeContextInTransaction, type PublicClassInvitationScope } from "@/lib/tenant-context";
 
 export const emailVerificationFields = {
   challengeId: z.string().regex(/^[a-f0-9]{48}$/).optional(),
@@ -19,6 +20,47 @@ function digest(values: string[]) {
   return createHmac("sha256", secret).update(JSON.stringify(values)).digest("hex");
 }
 
+export function emailChallengeBindingHash(binding: string[]) {
+  return digest(["binding", ...binding]);
+}
+
+/**
+ * Issues a class-invitation challenge under invitation/school/email/user and
+ * opaque challenge-id/binding-hash contexts. Delivery remains post-commit.
+ */
+export async function issueClassInvitationEmailChallenge(
+  binding: string[],
+  email: string,
+  scope: PublicClassInvitationScope
+) {
+  const code = verificationCode();
+  const id = opaqueChallengeId();
+  const now = new Date();
+  const bindingHash = emailChallengeBindingHash(binding);
+  const codeHash = digest(["code", id, code]);
+  await withPublicClassInvitationUserContextTransaction(scope, async tx =>
+    withPublicEmailChallengeContextInTransaction(tx, { id, bindingHash }, challengeTx =>
+      challengeTx.emailVerificationChallenge.create({
+        data: { id, bindingHash, codeHash, expiresAt: new Date(now.getTime() + 10 * 60 * 1000) }
+      })
+    )
+  );
+  try {
+    await sendPortalEmail({
+      to: email,
+      subject: "Your SAGA email verification code",
+      text: `Enter this verification code in SAGA: ${code}\\n\\nThe code expires in 10 minutes. If you did not request it, you can ignore this email.`
+    });
+  } catch (error) {
+    await withPublicClassInvitationUserContextTransaction(scope, async tx =>
+      withPublicEmailChallengeContextInTransaction(tx, { id, bindingHash }, challengeTx =>
+        challengeTx.emailVerificationChallenge.deleteMany({ where: { id, bindingHash } })
+      )
+    );
+    throw error;
+  }
+  return id;
+}
 function verificationCode() {
   return randomInt(0, 1_000_000).toString().padStart(6, "0");
 }
