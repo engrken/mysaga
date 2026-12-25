@@ -133,3 +133,17 @@ test("Content Canvas image delivery uses school context for lesson, activity, en
   assert.ok(route.includes("HeadObjectCommand"));
   assert.ok(route.includes("GetObjectCommand"));
 });
+
+
+test("teacher Content Canvas image upload and cleanup revalidate exact class ownership", () => {
+  const route = read("src/app/api/lms/classes/[classId]/content-images/route.ts");
+  assert.ok(route.includes("withSchoolPrincipalContextTransaction"));
+  assert.ok(route.includes("tx.subject.findFirst"));
+  assert.ok(route.includes("tx.lmsLessonAttachment.findFirst"));
+  assert.ok(route.includes("tx.classActivityAttachment.findFirst"));
+  assert.ok(route.includes("schoolId: access.teacher.schoolId"));
+  assert.ok(route.includes("teacherId: access.teacher.id"));
+  assert.ok(route.includes("getSignedUrl"));
+  assert.ok(route.includes("DeleteObjectCommand"));
+  assert.ok(!route.includes("prisma."));
+});
