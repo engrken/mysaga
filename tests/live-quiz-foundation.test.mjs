@@ -134,6 +134,9 @@ test("Prisma schema and migration define separate session, participant, answer, 
   }
   assert.match(schema, /joinCodeHash\s+String\s+@unique/);
   assert.match(schema, /@@unique\(\[participantId, questionKey\]\)/);
+  assert.match(schema, /schoolId\s+String[\s\S]*?session\s+LmsLiveQuizSession[\s\S]*?fields:\s*\[schoolId, sessionId\][\s\S]*?student\s+User[\s\S]*?fields:\s*\[schoolId, studentId\]/);
+  assert.match(schema, /LmsLiveQuizAnswer\s*\{[\s\S]*?fields:\s*\[sessionId, participantId\], references:\s*\[sessionId, id\]/);
+  assert.match(schema, /@@unique\(\[sessionId, id\], map: "LmsLiveQuizParticipant_sessionId_id_key"\)/);
   assert.match(migration, /"LmsLiveQuizAnswer_participantId_questionKey_key"/);
   assert.match(schema, /questionSnapshot\s+Json/);
   assert.match(schema, /eventSequence\s+Int/);
