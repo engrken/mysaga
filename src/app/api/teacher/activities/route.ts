@@ -14,7 +14,7 @@ import { verifyContentImageDrafts } from "@/lib/content-image-storage";
 import { validDriveLink, validExternalStorageLink } from "@/lib/drive-link";
 import { getGoogleDriveFile, googleDriveAccessToken } from "@/lib/google-drive";
 import { grantClassMaterialDriveAccess } from "@/lib/google-drive-permissions";
-import { reconcileGoogleDrivePermissionEntitlements } from "@/lib/google-drive-permission-lifecycle";
+import { preserveGoogleDrivePermissionEntitlements } from "@/lib/google-drive-permission-lifecycle";
 import { getR2BucketName, getR2Client } from "@/lib/r2";
 import { assertActivitiesActionAllowed, assertActivitiesPublishEnabled, assertActivitiesWritable } from "@/lib/activity-feature-flags";
 import { buildQuizStatistics } from "@/lib/activity-statistics";
@@ -840,15 +840,15 @@ export async function POST(request: Request) {
   // A saved edit returns an activity to Draft; retire its previous class-material grants.
   if (input.action === "draft" && input.activityId && response.status < 400) {
     try {
-      const cleanup = await reconcileGoogleDrivePermissionEntitlements({
+      const cleanup = await preserveGoogleDrivePermissionEntitlements({
         schoolId: teacher.schoolId,
         subjectId: input.subjectId,
         activityId: input.activityId,
         purpose: "CLASS_MATERIAL"
       });
-      if (cleanup.pending) console.error("Class activity Drive permission cleanup pending:", cleanup.pending);
+      if (cleanup.pending) console.error("Class activity Drive permission retained after entitlement retirement:", cleanup.pending);
     } catch (cause) {
-      console.error("Class activity Drive permission cleanup deferred:", cause);
+      console.error("Class activity Drive permission preservation update deferred; provider ACL left unchanged:", cause);
     }
   }
 
@@ -988,14 +988,14 @@ export async function DELETE(request: Request) {
 
   if (response.status < 400) {
     try {
-      const cleanup = await reconcileGoogleDrivePermissionEntitlements({
+      const cleanup = await preserveGoogleDrivePermissionEntitlements({
         schoolId: teacher.schoolId,
         entitlementKey: `class-activity:${activityId}`,
         purpose: "CLASS_MATERIAL"
       });
-      if (cleanup.pending) console.error("Deleted class activity Drive permission cleanup pending:", cleanup.pending);
+      if (cleanup.pending) console.error("Deleted class activity Drive permission retained after entitlement retirement:", cleanup.pending);
     } catch (cause) {
-      console.error("Deleted class activity Drive permission cleanup deferred:", cause);
+      console.error("Deleted class activity Drive permission preservation update deferred; provider ACL left unchanged:", cause);
     }
   }
 

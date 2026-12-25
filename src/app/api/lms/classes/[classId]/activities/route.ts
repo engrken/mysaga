@@ -10,7 +10,7 @@ import { assertActivitiesActionAllowed, assertActivitiesPublishEnabled, assertAc
 import { validDriveLink, validExternalStorageLink } from "@/lib/drive-link";
 import { getGoogleDriveFile, googleDriveAccessToken } from "@/lib/google-drive";
 import { grantClassMaterialDriveAccess } from "@/lib/google-drive-permissions";
-import { reconcileGoogleDrivePermissionEntitlements } from "@/lib/google-drive-permission-lifecycle";
+import { preserveGoogleDrivePermissionEntitlements } from "@/lib/google-drive-permission-lifecycle";
 import { validateActivityTotalPoints, validateLessonDraft } from "@/lib/lms-workspace";
 import { getR2BucketName, getR2Client } from "@/lib/r2";
 import {
@@ -785,16 +785,16 @@ export async function POST(request: Request, context: { params: Promise<{ classI
     }
 
     try {
-      const cleanup = await reconcileGoogleDrivePermissionEntitlements({
+      const cleanup = await preserveGoogleDrivePermissionEntitlements({
         schoolId: teacher.schoolId,
         subjectId: classId,
         lmsActivityId: result.activityId,
         purpose: "CLASS_MATERIAL",
         ...(result.isPublished ? { fileIdsToKeep: publishedDriveFileIds } : {})
       });
-      if (cleanup.pending) console.error("LMS lesson Drive permission cleanup pending:", cleanup.pending);
+      if (cleanup.pending) console.error("LMS lesson Drive permission retained after entitlement retirement:", cleanup.pending);
     } catch (cause) {
-      console.error("LMS lesson Drive permission cleanup deferred:", cause);
+      console.error("LMS lesson Drive permission preservation update deferred; provider ACL left unchanged:", cause);
     }
 
     if (lessonR2KeysToDelete.length || unusedContentImageKeys.length) {
@@ -973,14 +973,14 @@ export async function DELETE(request: Request, context: { params: Promise<{ clas
 
     if (!result.success) return error(result.failure, result.status);
     try {
-      const cleanup = await reconcileGoogleDrivePermissionEntitlements({
+      const cleanup = await preserveGoogleDrivePermissionEntitlements({
         schoolId: teacher.schoolId,
         entitlementKey: `lms-activity:${result.activityId}`,
         purpose: "CLASS_MATERIAL"
       });
-      if (cleanup.pending) console.error("Deleted LMS activity Drive permission cleanup pending:", cleanup.pending);
+      if (cleanup.pending) console.error("Deleted LMS activity Drive permission retained after entitlement retirement:", cleanup.pending);
     } catch (cause) {
-      console.error("Deleted LMS activity Drive permission cleanup deferred:", cause);
+      console.error("Deleted LMS activity Drive permission preservation update deferred; provider ACL left unchanged:", cause);
     }
     if (result.fileKeys.length) {
       const client = getR2Client();
