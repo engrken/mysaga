@@ -103,14 +103,19 @@ These fields are not declared as Prisma relations in the current schema and ther
 
 Review the corresponding handlers and service code before designing policies. Do not invent foreign-key targets for opaque IDs or infer a tenant from a caller-supplied identifier.
 
-## Required next foundation
+## Required next foundation — SAGA development cycle
 
-1. Re-run the guarded catalog posture audit only when an authorized restricted Production runtime credential and database capacity are available.
-2. Build a path inventory for Prisma queries, raw SQL, nested writes, background/cron work, and tenant/global-administrator entry points.
-3. Define a fail-closed transaction API that sets `app.current_school_id` transaction-locally on the same PostgreSQL connection as the protected queries.
-4. Adapt tenant data-access paths to receive the transaction client; handle global tenant administration, auth, health, and background work explicitly.
-5. Add disposable-PostgreSQL tests for at least two synthetic schools: missing context, cross-school read/write, multi-parent mismatch, nested writes, raw SQL, rollback, and pooled-connection reuse.
-6. Only then prepare additive, table-by-table RLS policies with matching `USING` and `WITH CHECK` expressions. Review owner bypass and `FORCE ROW LEVEL SECURITY` separately.
+1. Complete the application access-path inventory for Prisma queries, raw SQL, nested writes, ID-based routes, background/cron work, and tenant/global-administrator entry points.
+2. Define a fail-closed transaction API that sets `app.current_school_id` transaction-locally on the same PostgreSQL connection as protected queries, with explicit read-only transaction ordering.
+3. Adapt tenant data-access paths to receive the transaction client; handle authentication, public school discovery, Tenant Manager control-plane actions, health checks and system jobs through separately reviewed paths.
+4. Add disposable-PostgreSQL tests for at least two synthetic schools: missing context, cross-school read/write, multi-parent mismatch, nested writes, raw SQL, rollback, concurrent transactions and pooled-connection reuse.
+5. Only after application coverage and synthetic tests pass, prepare additive, table-by-table RLS policies with matching `USING` and `WITH CHECK` expressions. Review owner bypass and `FORCE ROW LEVEL SECURITY` separately.
+
+## Separate Production posture-audit workstream
+
+PR #356 is a separate guarded, read-only Production PostgreSQL catalog posture-audit proposal. It is not a development-cycle implementation task or a prerequisite for repository-only source engineering. No audit is to be run while SAGA's Neon CU limit is exhausted. Resume it only when database capacity is available and the owner separately authorizes the restricted-credential Production inspection.
+
+This inventory and the development-cycle access-path work are based on GitHub source only. No Neon endpoint, compute, database, branch or SQL query was used.
 
 ## Safety boundary
 
