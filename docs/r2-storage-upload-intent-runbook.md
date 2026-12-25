@@ -40,7 +40,7 @@ This migration cannot discover old unreferenced objects that have no database ro
 
 The route is `POST /api/cron/r2-upload-intents`. It is intentionally not added to `vercel.json` and has no automatic schedule.
 
-Use a dedicated `R2_UPLOAD_CLEANUP_SECRET`; do not reuse `CRON_SECRET`. The route requires the bearer value of that secret. A dry-run request is the default:
+Use a dedicated `R2_UPLOAD_CLEANUP_SECRET` of at least 32 characters; do not reuse `CRON_SECRET`. The route requires the bearer value of that secret. A dry-run request is the default:
 
 ```json
 { "apply": false, "limit": 5 }
