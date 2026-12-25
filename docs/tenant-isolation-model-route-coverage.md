@@ -15,7 +15,7 @@ Every path still needs review for: trusted principal source, owning school, pare
 
 | Prisma model | Representative source references |
 |---|---|
-| `School` | `src/app/api/schools/route.ts`<br>`src/app/api/auth/google/route.ts`<br>`src/app/api/auth/demo/route.ts`<br>`src/app/api/manage/[schoolId]/[roster]/page.tsx`<br>`src/app/api/auth/register/route.ts`<br>`src/app/api/profile/media/route.ts`<br>`src/app/api/tenant-management/schools/route.ts`<br>`src/app/[schoolId]/[page]/page.tsx`<br>`src/app/api/tenant-management/payments/export/route.ts`<br>`src/app/api/auth/login/route.ts` |
+| `School` | `src/app/api/schools/route.ts`<br>`src/app/api/auth/google/route.ts`<br>`src/app/api/auth/demo/route.ts`<br>`src/app/manage/[schoolId]/[roster]/page.tsx`<br>`src/app/api/auth/register/route.ts`<br>`src/app/api/profile/media/route.ts`<br>`src/app/api/tenant-management/schools/route.ts`<br>`src/app/[schoolId]/[page]/page.tsx`<br>`src/app/api/tenant-management/payments/export/route.ts`<br>`src/app/api/auth/login/route.ts` |
 | `TenantPayment` | `src/app/api/tenant-management/payments/export/route.ts`<br>`src/app/api/tenant-management/schools/route.ts`<br>`src/app/api/tenant-management/schools/[schoolId]/invoices/route.ts` |
 | `User` | `src/lib/auth.ts`<br>`src/app/api/auth/demo/route.ts`<br>`src/app/api/auth/login/route.ts`<br>`src/app/api/profile/media/route.ts`<br>`src/app/api/profile/email-change/route.ts`<br>`src/app/api/profile/security-otp/route.ts`<br>`src/lib/google-chat.ts`<br>`src/app/api/student/classes/route.ts`<br>`src/app/api/auth/class-invitation/join/route.ts`<br>`src/lib/google-drive.ts` |
 | `TenantInvitation` | `src/app/api/auth/invitation/route.ts`<br>`src/app/api/auth/register/route.ts`<br>`src/app/api/tenant-management/schools/[schoolId]/invitations/route.ts` |
@@ -77,7 +77,7 @@ Every path still needs review for: trusted principal source, owning school, pare
 ## Coverage summary and required reconciliation
 
 - 58 of 58 schema model names were queried against the GitHub source index.
-- 49 models had at least one direct `.find*` reference surfaced by the search; the remaining entries may be reached through nested reads/writes, unique-key methods, raw SQL, or limited indexing.
+- 47 models had at least one direct `.find*` reference surfaced by the search; the remaining entries may be reached through nested reads/writes, unique-key methods, raw SQL, or limited indexing.
 - Several large domains span many route handlers: LMS/Activities, gradebook, submissions/attachments, Google Drive, Google Chat, Portal Chat, announcements and Live Quiz.
 - Route references are starting points only. They are not an exhaustive inventory of every callsite under each model.
 - Before Phase 0 closes, supplement this index with searches for `.create`, `.createMany`, `.update`, `.updateMany`, `.upsert`, `.delete`, `.deleteMany`, nested writes, `$queryRaw`, `$executeRaw`, and all server actions. Then mark every direct and inherited model path as tenant-bound, control-plane, authentication/system, or explicitly privileged.
