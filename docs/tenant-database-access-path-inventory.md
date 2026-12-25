@@ -180,7 +180,7 @@ The transaction-context foundation is now used by the following protected applic
 - Login, registration, email/password recovery, OTP, Google identity linking and other pre-session identity operations still need explicit bootstrap/identity scope design. A browser-supplied school selector is not itself an authenticated tenant authority.
 - Not every API route or nested relation path has been migrated. The 128-handler inventory is not a statement that all handlers are now protected by transaction context.
 - School/tenant-manager operations are deliberately cross-school and need a separately audited platform-manager capability, not an ordinary school principal context.
-- Billing-reminder cron and Live Quiz outbox still perform cross-school system work. Outbox queue claim/cleanup/dead-count raw SQL must remain a narrowly scoped system-worker operation; the queue's school ownership is inherited through Live Quiz Session.
+- Tenant invoice reminder cron and Live Quiz outbox now use distinct fixed transaction-local worker markers after their CRON_SECRET checks (see §§10–11). Their markers remain source-level context plumbing until reviewed least-privilege RLS policies and worker-role grants are installed.
 - Google Drive/object storage ownership, all remaining callbacks, inline actions (including page-local actions), raw SQL outside migrated paths, and complete parent-integrity coverage still need line-by-line review.
 - The helper does not activate RLS. No application-wide proof exists yet that every protected database access uses the context client.
 
@@ -193,3 +193,11 @@ The transaction-context foundation is now used by the following protected applic
 - Global retention cleanup, cross-school claim, and dead-letter aggregation are reserved for `/api/cron/live-quiz-outbox` after its timing-safe `CRON_SECRET` check. The worker path installs the fixed transaction-local `app.current_live_quiz_outbox_worker=live-quiz-outbox-cron-v1` marker for each database step.
 - Queue semantics remain unchanged: bounded claim batches, `FOR UPDATE SKIP LOCKED`, lease expiry, claim-token fencing, retry backoff, terminal dead-letter handling, published-only retention cleanup and sequence-only provider wakeups. Provider network calls remain outside the database transaction.
 - This is a source-level authority split and a disposable-PostgreSQL SQL regression, not an installed RLS policy. Production grants, worker-role restrictions and full two-school RLS enforcement remain open. The worker marker must be included in a separately reviewed least-privilege RLS policy before enabling enforcement.
+
+
+## 11. Tenant invoice reminder worker context (2026-12-25; source/CI only)
+
+- `/api/cron/tenant-billing-reminders` authenticates its timing-safe `CRON_SECRET` before using the fixed `app.current_tenant_billing_reminder_worker=tenant-billing-reminder-cron-v1` transaction-local marker.
+- The cross-school invoice candidate read, reminder reservation insert and failed-email reservation cleanup each execute through the transaction client inside a separate short worker-context transaction. The unique `(invoiceId, daysFromDue)` key still handles concurrent duplicate runs.
+- `sendPortalEmail` remains outside database transactions. Failed delivery removes the reserved reminder under the worker context, preserving the existing retry behavior.
+- This separates the scheduled system capability from ordinary school principals without holding DB locks during email I/O. It is not a Production RLS policy or restricted database role; complete worker-role grants and forced-RLS tests remain required before enforcement.
