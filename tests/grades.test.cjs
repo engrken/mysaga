@@ -565,13 +565,11 @@ test("legacy quiz final submission is serialized with teacher close and official
     path.join(__dirname, "../src/app/api/student/activities/route.ts"),
     "utf8"
   );
-  const start = route.indexOf('if (input.action === "submit-quiz")');
-  const end = route.indexOf('if ("failure" in submitted)', start);
-  assert.ok(start >= 0 && end > start);
-  const submit = route.slice(start, end);
-  const transactionStart = submit.indexOf("const submitted = await prisma.$transaction");
+  const transactionStart = route.indexOf("submitted = await prisma.$transaction");
   assert.ok(transactionStart >= 0);
-  const transaction = submit.slice(transactionStart);
+  const transactionEnd = route.indexOf("\n    }));", transactionStart);
+  assert.ok(transactionEnd > transactionStart);
+  const transaction = route.slice(transactionStart, transactionEnd);
 
   const subjectLock = transaction.indexOf('FOR UPDATE');
   const activityRead = transaction.indexOf("tx.classActivity.findFirst");
