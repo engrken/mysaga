@@ -126,7 +126,7 @@ export async function POST(request: Request, context: Context) {
   // Verify the private object before opening the database transaction.
   if (attachment) {
     const expectedPrefix = `class-chat-messages/${subjectId}/${access.user.id}/`;
-    if (!attachment.fileKey.startsWith(expectedPrefix) || attachment.fileKey.includes("..") || attachment.fileKey.includes("\\\\") ||
+    if (!attachment.fileKey.startsWith(expectedPrefix) || attachment.fileKey.includes("..") || attachment.fileKey.includes("\\") ||
         resolveClassChatMimeType(attachment.fileName, attachment.mimeType) !== attachment.mimeType) {
       return reply({ error: "The selected attachment is not valid for this conversation." }, 400);
     }
