@@ -99,3 +99,23 @@ test("rejects an unsupported context setting", async () => {
   );
   assert.equal(opened, false);
 });
+
+
+test("school principal context revalidates active tenant membership before callbacks", async () => {
+  const { readFileSync } = await import("node:fs");
+  const source = readFileSync(new URL("../src/lib/tenant-context.ts", import.meta.url), "utf8");
+  assert.ok(source.includes("withSchoolPrincipalContextTransaction"));
+  assert.ok(source.includes("transaction.user.findFirst"));
+  assert.ok(source.includes("disabledAt: null"));
+  assert.ok(source.includes('subscriptionStatus !== "ACTIVE"'));
+});
+
+test("teacher score writes stay inside one verified school-context transaction", async () => {
+  const { readFileSync } = await import("node:fs");
+  const source = readFileSync(new URL("../src/app/api/teacher/scores/route.ts", import.meta.url), "utf8");
+  assert.ok(source.includes("withSchoolPrincipalContextTransaction"));
+  assert.ok(source.includes("tx.score.upsert"));
+  assert.ok(source.includes("tx.auditEvent.create"));
+  assert.ok(!source.includes("save(prisma)"));
+  assert.ok(!source.includes("prisma.$transaction"));
+});

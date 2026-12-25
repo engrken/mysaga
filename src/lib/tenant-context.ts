@@ -34,3 +34,58 @@ export function withSchoolContextTransaction<TResult>(
     operation
   );
 }
+
+
+export class SchoolPrincipalContextError extends Error {
+  constructor() {
+    super("The authenticated school membership is no longer valid.");
+    this.name = "SchoolPrincipalContextError";
+  }
+}
+
+export type SchoolTransactionPrincipal = {
+  id: string;
+  schoolId: string;
+  role: "TEACHER" | "STUDENT";
+  isDemo?: boolean;
+};
+
+/**
+ * Installs school context, then revalidates ordinary teacher/student membership
+ * with the same transaction client before protected work. Use only transaction
+ * client queries in the callback; root Prisma queries escape this boundary.
+ */
+export function withSchoolPrincipalContextTransaction<TResult>(
+  principal: SchoolTransactionPrincipal,
+  operation: (transaction: Prisma.TransactionClient) => Promise<TResult>
+): Promise<TResult> {
+  if (principal.isDemo) throw new SchoolPrincipalContextError();
+
+  return withSchoolContextTransaction(principal.schoolId, async transaction => {
+    const user = await transaction.user.findFirst({
+      where: {
+        id: principal.id,
+        schoolId: principal.schoolId,
+        role: principal.role,
+        disabledAt: null,
+        emailVerifiedAt: { not: null }
+      },
+      select: {
+        id: true,
+        school: {
+          select: {
+            isActive: true,
+            subscriptionStatus: true,
+            subscriptionExpiresAt: true
+          }
+        }
+      }
+    });
+    const now = new Date();
+    if (!user || !user.school.isActive || user.school.subscriptionStatus !== "ACTIVE" ||
+        (user.school.subscriptionExpiresAt && user.school.subscriptionExpiresAt <= now)) {
+      throw new SchoolPrincipalContextError();
+    }
+    return operation(transaction);
+  });
+}
