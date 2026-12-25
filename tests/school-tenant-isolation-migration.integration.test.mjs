@@ -114,15 +114,16 @@ test("legacy school-tenant migration backfills and scopes all three core tables"
     assert.deepEqual(primaryKey.rows[0]?.columns, ["schoolId", "studentNumber"]);
 
     const foreignKeys = await client.query(`
-      SELECT constraint_row.conrelid::regclass::text AS table_name
+      SELECT relation.relname AS table_name
       FROM pg_constraint constraint_row
+      JOIN pg_class relation ON relation.oid = constraint_row.conrelid
       WHERE constraint_row.contype = 'f'
         AND constraint_row.conname IN (
           'User_schoolId_fkey',
           'Subject_schoolId_fkey',
           'StudentDirectory_schoolId_fkey'
         )
-      ORDER BY table_name
+      ORDER BY relation.relname
     `);
     assert.deepEqual(foreignKeys.rows.map(row => row.table_name).sort(),
       ["StudentDirectory", "Subject", "User"]);
