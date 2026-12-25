@@ -3273,3 +3273,11 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Added source contracts and a disposable forced-RLS test proving a public login selector for one school cannot read another school's account rows and that the selector clears after the transaction on the reused connection.
 - This only scopes candidate lookup; registration, recovery, OTP challenge consumption, invitation/class-join and Google identity linking remain separate pre-session bootstrap work. No Production RLS policy or role/grant change is included.
 - No SAGA Neon operation, Production query/write, environment/secret change, merge, Preview or Production deployment was performed.
+
+## 2026-12-25 — Public login OTP completion and writable school scope (source/CI only)
+
+- Added `withPublicLoginSchoolContextTransaction()` for the narrowly bounded email-verification completion path. `/api/auth/login` now consumes the existing hashed email challenge and updates `emailVerifiedAt` through the supplied transaction client under the selected school marker.
+- The User update is constrained by candidate `id`, `schoolId`, `role`, email, password hash, unchanged email-identity timestamp and `disabledAt: null`. There is no root-Prisma user update or root interactive transaction in the login route.
+- Extended the synthetic forced-RLS fixture to prove that the writable public-login context can update a row only in its selected school; an attempt to update another school's row affects zero rows. Kept the read-only candidate lookup test separate from writable OTP completion.
+- `EmailVerificationChallenge` remains a separate global identity table keyed by random challenge ID and keyed binding/code hashes; its schema has no school ID. It still needs an explicit least-privilege policy design before Production RLS enforcement.
+- This change is source/CI only. No Production RLS, database role/grant, Neon, deployment, environment or secret change was performed.
