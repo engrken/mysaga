@@ -1,9 +1,8 @@
-import { DeleteObjectCommand } from "@aws-sdk/client-s3";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { findClassChatAccess } from "@/lib/class-chat-access";
 import { checkAuthThrottle } from "@/lib/rate-limit";
-import { getR2BucketName, getR2Client } from "@/lib/r2";
+import { discardR2UploadIntent } from "@/lib/r2-upload-intents";
 import { prisma } from "@/lib/prisma";
 
 export const runtime = "nodejs";
@@ -35,10 +34,15 @@ export async function POST(request: Request, context: { params: Promise<{ subjec
   if (linkedMessage) return reply({ error: "This attachment is already part of a sent message." }, 409);
 
   try {
-    await getR2Client().send(new DeleteObjectCommand({ Bucket: getR2BucketName(), Key: fileKey }));
-    return reply({ discarded: true });
-  } catch (cause) {
-    console.error("Unsent class chat attachment cleanup failed:", cause);
-    return reply({ error: "The temporary attachment could not be removed right now." }, 503);
+    const cleanup = await discardR2UploadIntent({
+      fileKey, actorId: access.user.id, schoolId: access.user.schoolId,
+      purpose: "CLASS_CHAT_ATTACHMENT", scopeId: subjectId
+    });
+    if (cleanup.status === "not-found") return reply({ error: "The attachment upload could not be found." }, 404);
+    if (cleanup.status === "not-pending") return reply({ error: "The attachment is no longer pending cleanup." }, 409);
+    return reply({ discarded: true, cleanupScheduled: true });
+  } catch {
+    console.error("Unsent class chat attachment cleanup could not be queued.");
+    return reply({ error: "The temporary attachment could not be queued for cleanup right now." }, 503);
   }
 }

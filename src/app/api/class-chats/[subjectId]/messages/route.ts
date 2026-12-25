@@ -1,4 +1,4 @@
-import { DeleteObjectCommand, HeadObjectCommand } from "@aws-sdk/client-s3";
+import { HeadObjectCommand } from "@aws-sdk/client-s3";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { findClassChatAccess } from "@/lib/class-chat-access";
@@ -6,6 +6,7 @@ import { checkAuthThrottle } from "@/lib/rate-limit";
 import { isAllowedClassChatMimeType, resolveClassChatMimeType } from "@/lib/class-chat-files";
 import { getR2BucketName, getR2Client } from "@/lib/r2";
 import { prisma } from "@/lib/prisma";
+import { commitR2UploadIntents, scheduleR2UploadIntentDeletion } from "@/lib/r2-upload-intents";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -36,22 +37,9 @@ type CreatedChatMessage = {
 
 async function removeUnreferencedChatUpload(fileKey: string) {
   try {
-    const existing = await prisma.classChatMessage.findUnique({
-      where: { fileKey },
-      select: { id: true }
-    });
-    // The unique key may already back a previously sent message. Never delete
-    // an object while a persisted conversation message still references it.
-    if (existing) return false;
-    await getR2Client().send(new DeleteObjectCommand({
-      Bucket: getR2BucketName(),
-      Key: fileKey
-    }));
-    return true;
+    return (await scheduleR2UploadIntentDeletion([fileKey])) > 0;
   } catch {
-    // Keep the object when reference state cannot be proven; cleanup can be
-    // retried by a later storage reconciliation rather than risking data loss.
-    console.error("Class-chat orphan upload cleanup could not be confirmed.");
+    // Leave the object untouched if durable cleanup cannot be queued.
     return false;
   }
 }
@@ -162,22 +150,33 @@ export async function POST(request: Request, context: Context) {
   const readBoundary = new Date();
   let created: CreatedChatMessage;
   try {
-    created = await prisma.classChatMessage.create({
-      data: {
-        subjectId,
-        authorId: access.user.id,
-        text,
-        ...(attachment ? {
-          fileKey: attachment.fileKey,
-          fileName: attachment.fileName,
-          fileSize: BigInt(attachment.fileSize),
-          mimeType: attachment.mimeType
-        } : {})
-      },
-      select: {
-        id: true, text: true, createdAt: true, fileName: true, fileSize: true, mimeType: true,
-        author: { select: { id: true, fullName: true, role: true } }
+    created = await prisma.$transaction(async tx => {
+      const message = await tx.classChatMessage.create({
+        data: {
+          subjectId,
+          authorId: access.user.id,
+          text,
+          ...(attachment ? {
+            fileKey: attachment.fileKey,
+            fileName: attachment.fileName,
+            fileSize: BigInt(attachment.fileSize),
+            mimeType: attachment.mimeType
+          } : {})
+        },
+        select: {
+          id: true, text: true, createdAt: true, fileName: true, fileSize: true, mimeType: true,
+          author: { select: { id: true, fullName: true, role: true } }
+        }
+      });
+      if (attachment) {
+        await commitR2UploadIntents(tx, {
+          schoolId: access.user.schoolId, actorId: access.user.id,
+          purpose: "CLASS_CHAT_ATTACHMENT", scopeId: subjectId
+        }, [{
+          fileKey: attachment.fileKey, fileSize: attachment.fileSize, mimeType: attachment.mimeType
+        }]);
       }
+      return message;
     });
   } catch {
     if (attachment) await removeUnreferencedChatUpload(attachment.fileKey);

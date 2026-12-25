@@ -1,4 +1,4 @@
-import { DeleteObjectCommand, HeadObjectCommand } from "@aws-sdk/client-s3";
+import { HeadObjectCommand } from "@aws-sdk/client-s3";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
@@ -9,6 +9,7 @@ import { LmsQuizEngineError, buildStudentQuestionPayload, makeAttemptChoiceOrder
   resolveLmsQuizRuntimeSettings, validateQuizQuestion, type LmsQuestionRecord, type LmsQuizRuntimeSettings } from "@/lib/lms-quiz-engine";
 import { findPublishedStudentQuiz } from "@/lib/lms-quiz-access";
 import { getR2BucketName, getR2Client } from "@/lib/r2";
+import { commitR2UploadIntents, scheduleR2UploadIntentDeletion } from "@/lib/r2-upload-intents";
 
 export const dynamic = "force-dynamic";
 const headers = { "Cache-Control": "private, no-store" };
@@ -302,6 +303,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
         }
         const grade = gradeLmsQuestion(question, input.answer, runtimeSettings.negativeMarkingFactor, runtimeSettings.partialCredit);
         const filePrefix = "quiz-responses/" + quiz.id + "/" + attempt.id + "/" + student.id + "/";
+        const verifiedQuizUploads: Array<{ fileKey: string; fileSize: number; mimeType: string }> = [];
         if (question.questionType === "ESSAY" && input.answer && typeof input.answer === "object" &&
             !Array.isArray(input.answer)) {
           const payload = input.answer as { attachments?: unknown };
@@ -328,6 +330,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
               if (stored.ContentLength !== file.fileSize || stored.ContentType !== file.mimeType) {
                 return { failure: "An attached file could not be verified. Upload it again before saving.", status: 422 as const };
               }
+              verifiedQuizUploads.push({ fileKey: file.fileKey, fileSize: file.fileSize, mimeType: file.mimeType });
             } catch {
               return { failure: "An attached file is missing from private storage. Upload it again before saving.", status: 422 as const };
             }
@@ -368,6 +371,10 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
             answeredAt: new Date()
           }
         });
+        await commitR2UploadIntents(tx, {
+          schoolId: student.schoolId, actorId: student.id,
+          purpose: "QUIZ_RESPONSE_ATTACHMENT", scopeId: attempt.id, contextId: question.id
+        }, verifiedQuizUploads);
         await tx.lmsQuizAttempt.update({
           where: { id: attempt.id },
           data: { lastQuestionIndex: Math.max(attempt.lastQuestionIndex, questionIndex) }
@@ -396,15 +403,9 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       const { cleanupKeys = [], ...response } = saved;
       if (cleanupKeys.length) {
         try {
-          const cleanupResults = await Promise.allSettled(cleanupKeys.map(Key =>
-            getR2Client().send(new DeleteObjectCommand({ Bucket: getR2BucketName(), Key }))
-          ));
-          const failedCleanupCount = cleanupResults.filter(result => result.status === "rejected").length;
-          if (failedCleanupCount) {
-            console.error("Superseded quiz response attachment cleanup remains pending:", failedCleanupCount);
-          }
+          await scheduleR2UploadIntentDeletion(cleanupKeys);
         } catch {
-          console.error("Superseded quiz response attachment cleanup is unavailable.");
+          console.error("Superseded quiz response attachment cleanup could not be queued.");
         }
       }
       return json(response);

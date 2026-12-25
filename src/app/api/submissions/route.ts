@@ -1,4 +1,4 @@
-import { DeleteObjectCommand, HeadObjectCommand } from "@aws-sdk/client-s3";
+import { HeadObjectCommand } from "@aws-sdk/client-s3";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
@@ -10,6 +10,7 @@ import { getGoogleDriveStudentFile, googleDriveStudentAccessToken } from "@/lib/
 import { grantStudentSubmissionFilesToTeacher } from "@/lib/google-drive-permissions";
 import { reconcileGoogleDrivePermissionEntitlements } from "@/lib/google-drive-permission-lifecycle";
 import { getR2BucketName, getR2Client } from "@/lib/r2";
+import { commitR2UploadIntents, scheduleR2UploadIntentDeletion } from "@/lib/r2-upload-intents";
 
 export const runtime = "nodejs";
 
@@ -59,22 +60,13 @@ const reply = (body: unknown, status = 200) =>
 const error = (message: string, status = 400) => reply({ error: message }, status);
 
 async function cleanupUnreferencedSubmissionUploads(fileKeys: Iterable<string>) {
-  for (const fileKey of new Set(fileKeys)) {
-    if (!fileKey.startsWith("assignments/") || fileKey.includes("..") || fileKey.includes("\\")) continue;
-    try {
-      const [legacyReference, attachmentReference] = await Promise.all([
-        prisma.activitySubmission.findFirst({ where: { fileKey }, select: { id: true } }),
-        prisma.activitySubmissionFile.findFirst({ where: { fileKey }, select: { id: true } })
-      ]);
-      if (legacyReference || attachmentReference) continue;
-      await getR2Client().send(new DeleteObjectCommand({
-        Bucket: getR2BucketName(),
-        Key: fileKey
-      }));
-    } catch {
-      // If database reference state cannot be proven, retain the object.
-      console.error("Unreferenced assignment upload cleanup could not be confirmed.");
-    }
+  const safeKeys = [...new Set(fileKeys)].filter(fileKey =>
+    fileKey.startsWith("assignments/") && !fileKey.includes("..") && !fileKey.includes("\\")
+  );
+  try {
+    await scheduleR2UploadIntentDeletion(safeKeys);
+  } catch {
+    console.error("Unreferenced assignment upload cleanup could not be queued.");
   }
 }
 
@@ -349,6 +341,14 @@ export async function POST(request: Request) {
         data: verifiedAttachments.map(file => ({ submissionId: row.id, ...file, fileSize: BigInt(file.fileSize) }))
       });
     }
+    await commitR2UploadIntents(tx, {
+      schoolId: student.schoolId, actorId: student.id,
+      purpose: "STUDENT_SUBMISSION", scopeId: currentActivity.id
+    }, verifiedAttachments.flatMap(file =>
+      file.storageProvider === "CLOUDFLARE_R2" && file.fileKey
+        ? [{ fileKey: file.fileKey, fileSize: file.fileSize, mimeType: file.mimeType }]
+        : []
+    ));
     return { submissionId: row.id, previousFileKeys, previousDriveFileIds };
     });
   } catch {
@@ -364,15 +364,11 @@ export async function POST(request: Request) {
   const retainedKeys = new Set(verifiedAttachments
     .filter(file => file.storageProvider === "CLOUDFLARE_R2" && file.fileKey)
     .map(file => file.fileKey as string));
-  for (const previousFileKey of new Set(saved.previousFileKeys)) {
-    if (retainedKeys.has(previousFileKey)) continue;
-    try {
-      await getR2Client().send(new DeleteObjectCommand({
-        Bucket: getR2BucketName(), Key: previousFileKey
-      }));
-    } catch (cause) {
-      console.error("A previous R2 submission file could not be removed:", cause);
-    }
+  const replacedKeys = [...new Set(saved.previousFileKeys)].filter(key => !retainedKeys.has(key));
+  try {
+    await scheduleR2UploadIntentDeletion(replacedKeys);
+  } catch {
+    console.error("Replaced R2 submission files could not be queued for cleanup.");
   }
   const driveFileIds = verifiedAttachments
     .filter(file => file.storageProvider === "GOOGLE_DRIVE" && file.driveFileId)
