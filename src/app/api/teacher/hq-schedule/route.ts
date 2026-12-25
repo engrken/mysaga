@@ -3,7 +3,7 @@ import { SignJWT, jwtVerify } from "jose";
 import { requireRole } from "@/lib/auth";
 import { Prisma } from "@/generated/prisma/client";
 import { withSchoolPrincipalContextTransaction, SchoolPrincipalContextError } from "@/lib/tenant-context";
-import { InvalidRequestBodyError, readRequestBodyBytesLimited, RequestBodyTooLargeError } from "@/lib/request-body";
+import { readRequestBodyBytesLimited, RequestBodyTooLargeError } from "@/lib/request-body";
 import { z } from "zod";
 import { scheduleWeekdays } from "@/lib/schedule-days";
 
@@ -171,8 +171,23 @@ export async function POST(request: Request) {
   if (!origin || (origin !== url.origin && origin !== "https://mysaga.vercel.app")) return page("<p>Open this page from SAGA and try again.</p>",403);
   const teacher=await requireRole("TEACHER");
   if(!teacher||teacher.isDemo)return page("<p>Sign in to SAGA as a teacher.</p>",401);
-  let selection, scores=false;
-  try { const form=await request.formData(); selection = JSON.parse(String(form.get("term"))); scores=form.get("scores")==="yes"; } catch { return page("<p>Choose a valid term.</p>",400); }
+  let selection: unknown;
+  let scores = false;
+  try {
+    const bytes = await readRequestBodyBytesLimited(request, 4096);
+    const boundedRequest = new Request(request.url, {
+      method: "POST",
+      headers: request.headers,
+      body: bytes
+    });
+    const form = await boundedRequest.formData();
+    selection = JSON.parse(String(form.get("term")));
+    scores = form.get("scores") === "yes";
+  } catch (error) {
+    return page(error instanceof RequestBodyTooLargeError
+      ? "<p>The request is too large. Please try again.</p>"
+      : "<p>Choose a valid term.</p>", error instanceof RequestBodyTooLargeError ? 413 : 400);
+  }
   if(!Array.isArray(selection)||selection.length!==2||!selection.every(value=>typeof value==="string"&&value.length<=80))return page("<p>Choose a valid term.</p>",400);
   const [year,term]=selection;
   const issuance = await withTeacherSessionTransaction(teacher, async transaction => {
@@ -225,6 +240,8 @@ async function scoreRequest(request: Request, token:string) {
   const g=await grant(token);
   if(!g)return json({error:"SAGA access expired. Reconnect from your teacher account."},401);
   if(!g.scores)return json({error:"Reconnect SAGA with score comparison and missing-score access enabled."},403);
+  const contentType = request.headers.get("content-type")?.split(";", 1)[0].trim().toLowerCase();
+  if (contentType !== "application/json") return json({error:"Send a JSON score request."},415);
   let body: unknown;
   try {
     const bytes = await readRequestBodyBytesLimited(request, 175000);
