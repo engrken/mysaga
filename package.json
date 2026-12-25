@@ -57,7 +57,8 @@
     "test:live-quiz-postgres": "node --experimental-strip-types --test tests/live-quiz-postgres.integration.test.mjs",
     "test:live-quiz-provider": "node --experimental-strip-types --test tests/live-quiz-provider.test.mjs",
     "test:live-quiz-outbox": "node --experimental-strip-types --test tests/live-quiz-outbox.test.mjs",
-    "test:live-quiz-access": "node --experimental-strip-types --test tests/live-quiz-access.test.mjs"
+    "test:live-quiz-access": "node --experimental-strip-types --test tests/live-quiz-access.test.mjs",
+    "test:account-session-postgres": "node tests/ci-account-session-postgres.test.mjs"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.1",

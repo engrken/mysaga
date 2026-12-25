@@ -1,0 +1,45 @@
+name: Account session migration validation
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: saga-account-session-migration-validation
+  cancel-in-progress: false
+
+jobs:
+  postgres-migration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: saga_ci
+          POSTGRES_PASSWORD: saga_ci
+          POSTGRES_DB: saga_security_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U saga_ci -d saga_security_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      CI: "true"
+      SAGA_SESSION_VERSION_TEST_ENABLED: "1"
+      POSTGRES_CONTAINER_ID: ${{ job.services.postgres.id }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "24"
+
+      - name: Validate session-version migration on isolated PostgreSQL
+        run: npm run test:account-session-postgres

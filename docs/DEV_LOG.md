@@ -3210,3 +3210,9 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Not applied: Prisma migration remains unmerged and has not been applied to any database.
 - Verification: source-reviewed only. Tests, lint, build, Actions and deployment were not run.
 - Account-wide revocation writes a same-transaction `AuditEvent` with the authenticated actor and user-session target; the session-version increment rolls back if the audit record cannot be written.
+
+### 2026-12-26 — Account session migration validation harness
+- Added a manually dispatched, isolated PostgreSQL 16 validation for the additive `User.sessionVersion` migration. It creates a minimal legacy `User` table with pre-existing rows, applies the exact migration file, and verifies backfill/default, NOT NULL and integer semantics, and an atomic-style version increment.
+- The harness refuses to run unless it receives the dedicated CI enable flag and the container ID of the isolated PostgreSQL service. It does not read or accept a Production database URL.
+- Registered the harness as a standalone package script; it is intentionally excluded from default test/build commands and the workflow is `workflow_dispatch` only with `contents: read`.
+- Not executed. The workflow is not dispatched, and the migration remains unapplied to all application databases.
