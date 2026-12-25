@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
+import { Prisma } from "@/generated/prisma/client";
+import { SchoolPrincipalContextError, withSchoolContextTransaction, withSchoolPrincipalContextTransaction } from "@/lib/tenant-context";
 import { prisma } from "@/lib/prisma";
 import { SAMPLE_GRADE_BANDS } from "@/lib/grades";
 import { SCHOOL_PLAN_LIMITS } from "@/lib/plans";
@@ -13,8 +15,34 @@ export async function GET(request: Request) {
   const params = new URL(request.url).searchParams;
   const academicYear = params.get("academicYear")?.trim();
   const term = params.get("term")?.trim();
-  const subjects = await prisma.subject.findMany({ where: { teacherId: teacher.id, schoolId: teacher.schoolId, ...(academicYear && /^\d{4}-\d{4}$/.test(academicYear) ? { academicYear } : {}), ...(term ? { term: term === "3rd Trimester" ? { in: ["3rd Trimester", "3rd Semester"] } : term } : {}) }, orderBy: [{ academicYear: "desc" }, { code: "asc" }], include: { _count: { select: { enrollments: true } } } });
-  return NextResponse.json({ subjects });
+
+  const operation = (tx: Prisma.TransactionClient) => tx.subject.findMany({
+    where: {
+      teacherId: teacher.id,
+      schoolId: teacher.schoolId,
+      ...(academicYear && /^\\d{4}-\\d{4}$/.test(academicYear) ? { academicYear } : {}),
+      ...(term ? { term: term === "3rd Trimester" ? { in: ["3rd Trimester", "3rd Semester"] } : term } : {})
+    },
+    orderBy: [{ academicYear: "desc" }, { code: "asc" }],
+    include: { _count: { select: { enrollments: true } } }
+  });
+
+  try {
+    const subjects = await (teacher.isDemo
+      ? withSchoolContextTransaction(teacher.schoolId, operation)
+      : withSchoolPrincipalContextTransaction({
+          id: teacher.id,
+          schoolId: teacher.schoolId,
+          role: "TEACHER",
+          isDemo: teacher.isDemo
+        }, operation));
+    return NextResponse.json({ subjects });
+  } catch (cause) {
+    if (cause instanceof SchoolPrincipalContextError) {
+      return NextResponse.json({ error: "Your teacher access is no longer active." }, { status: 403 });
+    }
+    throw cause;
+  }
 }
 export async function POST(request: Request) {
   const teacher = await requireRole("TEACHER");
