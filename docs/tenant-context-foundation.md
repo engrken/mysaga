@@ -17,6 +17,7 @@ This PR is **not foundation-only**. The partial migration includes:
 - LMS quiz access, attempts and responses, with same-school checks through the quiz/activity/module/Subject/student/enrollment chain.
 - Class-chat membership/access lookups using the transaction client.
 - Live Quiz student join/leave/answers/heartbeat and teacher control/session creation or recovery, preserving existing session locks, ownership checks, idempotency and state transitions.
+- Live Quiz participants carry their school identity and are constrained to the same-school session and User by composite foreign keys; each answer is constrained to a participant in that exact session.
 
 ## Principal validation and enforcement boundary
 
@@ -34,7 +35,7 @@ A GUC by itself does not filter Prisma or raw-SQL queries. This becomes an enfor
 
 The integration test uses only the existing GitHub Actions PostgreSQL 16 disposable service and refuses remote hosts. It creates a synthetic table with forced RLS and a restricted fixture role, then verifies two-school read isolation, same-school write success, cross-school write denial, missing-context denial, one-connection pool reuse and cleanup after commit/rollback.
 
-The focused source tests cover the migrated operation groups, but they do not prove every route, relation, callback, raw query or worker is tenant-safe.
+The focused source tests cover the migrated operation groups, and the disposable PostgreSQL suites now verify the Live Quiz participant/session/student and answer/session/participant composite constraints, including a fail-closed legacy-data preflight. They do not prove every route, relation, callback, raw query or worker is tenant-safe.
 
 ## Remaining work before enforcement
 
