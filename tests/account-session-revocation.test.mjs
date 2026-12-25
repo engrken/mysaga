@@ -65,6 +65,32 @@ test("Engineering HQ delegated grants are tenant-scoped and revoked with the acc
   assert.doesNotMatch(route, /prisma\./);
 });
 
+test("pending Google OAuth states are bound to the initiating account generation", () => {
+  const helper = read("src/lib/google-oauth-principal.ts");
+  assert.ok(helper.includes("withSchoolPrincipalContextTransaction"));
+  assert.ok(helper.includes("sessionVersion: principal.sessionVersion"));
+  assert.ok(helper.includes("FOR SHARE"));
+  assert.ok(helper.includes("transaction.$queryRaw"));
+
+  const cases = [
+    ["src/lib/google-drive.ts", "googleDriveConnection"],
+    ["src/lib/google-chat.ts", "googleChatConnection"],
+    ["src/lib/google-drive-student.ts", "googleDriveStudentConnection"],
+  ];
+  for (const [path, connection] of cases) {
+    const source = read(path);
+    assert.ok(source.includes("sessionVersion: user.sessionVersion") || source.includes("sessionVersion: student.sessionVersion"));
+    assert.ok(source.includes("typeof payload.sessionVersion !== \"number\""));
+    assert.ok(source.includes("withGoogleOAuthPrincipalTransaction(principal"));
+    assert.ok(source.includes("transaction." + connection + ".upsert"));
+    assert.ok(!source.includes("prisma." + connection + ".upsert"));
+  }
+
+  assert.ok(read("src/app/api/teacher/google-drive/connect/route.ts").includes("sessionVersion: teacher.sessionVersion"));
+  assert.ok(read("src/app/api/teacher/google-chat/connect/route.ts").includes("sessionVersion: teacher.sessionVersion"));
+  assert.ok(read("src/app/api/student/google-drive/connect/route.ts").includes("sessionVersion: student.sessionVersion"));
+});
+
 test("account menu clearly warns and confirms before signing out every device", () => {
   const menu = read("src/components/AccountMenu.tsx");
   assert.match(menu, /Sign out all devices/);
