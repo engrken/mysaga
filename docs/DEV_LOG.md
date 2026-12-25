@@ -2,7 +2,7 @@
 
 - A disposable PostgreSQL 16 replay of all 67 committed SAGA migrations failed at the existing `20261108000700_school_tenant_isolation` migration because it alters `StudentDirectory`, but the initial migration does not create that table and the committed earlier migration list contains no creation migration.
 - This failure occurs before the new `20261225000200_account_session_revocation` migration. It does not establish a Production database failure; the Production database is not an empty database and was not accessed.
-- The auth validation workflow was corrected to validate the Prisma schema and execute the new additive session-generation SQL in an isolated disposable schema, without pretending to validate the entire historical chain.
+- The auth validation workflow now provisions one synthetic legacy `StudentDirectory` row inside its disposable PostgreSQL service, matching the prerequisite the historical tenant migration expects, then applies the full migration history and verifies the `schoolId` backfill and composite primary key. It separately exercises the new account-session migration in a rollback-only temporary schema.
 - Treat clean-database migration baseline reconciliation as a separate release-readiness gap. Do not rewrite an already-applied historical migration or resolve Production migration records without a reviewed compatibility plan.
 
 ## 2026-12-25 — Account-wide SAGA session revocation (STACKED DRAFT PR)
