@@ -1,4 +1,4 @@
-import { DeleteObjectCommand, HeadObjectCommand } from "@aws-sdk/client-s3";
+import { HeadObjectCommand } from "@aws-sdk/client-s3";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
@@ -13,6 +13,7 @@ import { grantClassMaterialDriveAccess } from "@/lib/google-drive-permissions";
 import { reconcileGoogleDrivePermissionEntitlements } from "@/lib/google-drive-permission-lifecycle";
 import { validateActivityTotalPoints, validateLessonDraft } from "@/lib/lms-workspace";
 import { getR2BucketName, getR2Client } from "@/lib/r2";
+import { commitR2UploadIntents, scheduleR2UploadIntentDeletion } from "@/lib/r2-upload-intents";
 import {
   createLmsQuizRuntimeSettings,
   validateQuizQuestion,
@@ -715,6 +716,20 @@ export async function POST(request: Request, context: { params: Promise<{ classI
         if (contentImageRows.length) {
           await tx.lmsLessonAttachment.createMany({ data: contentImageRows });
         }
+        await commitR2UploadIntents(tx, {
+          schoolId: teacher.schoolId, actorId: teacher.id,
+          purpose: "LMS_LESSON_ATTACHMENT", scopeId: classId
+        }, verifiedAttachments.flatMap(file =>
+          file.storageProvider === "CLOUDFLARE_R2" && file.fileKey
+            ? [{ fileKey: file.fileKey, fileSize: Number(file.fileSize), mimeType: file.fileType }]
+            : []
+        ));
+        await commitR2UploadIntents(tx, {
+          schoolId: teacher.schoolId, actorId: teacher.id,
+          purpose: "CONTENT_IMAGE", scopeId: classId, contextId: "LMS_LESSON"
+        }, usedContentImages.map(file => ({
+          fileKey: file.fileKey, fileSize: Number(file.fileSize), mimeType: file.fileType
+        })));
       }
 
       await tx.auditEvent.create({
@@ -798,15 +813,11 @@ export async function POST(request: Request, context: { params: Promise<{ classI
     }
 
     if (lessonR2KeysToDelete.length || unusedContentImageKeys.length) {
-      const keysToDelete = [...new Set([...lessonR2KeysToDelete, ...unusedContentImageKeys])];
-      const cleanup = await Promise.allSettled(keysToDelete.map(Key =>
-        getR2Client().send(new DeleteObjectCommand({ Bucket: getR2BucketName(), Key }))
-      ));
-      cleanup.forEach((entry, index) => {
-        if (entry.status === "rejected") {
-          console.error("Replaced LMS lesson R2 attachment cleanup failed:", keysToDelete[index], entry.reason);
-        }
-      });
+      try {
+        await scheduleR2UploadIntentDeletion([...new Set([...lessonR2KeysToDelete, ...unusedContentImageKeys])]);
+      } catch {
+        console.error("Replaced LMS lesson R2 attachment cleanup could not be queued.");
+      }
     }
     return reply(result, input.publish ? 201 : 200);
   } catch (cause) {
@@ -983,16 +994,11 @@ export async function DELETE(request: Request, context: { params: Promise<{ clas
       console.error("Deleted LMS activity Drive permission cleanup deferred:", cause);
     }
     if (result.fileKeys.length) {
-      const client = getR2Client();
-      const bucket = getR2BucketName();
-      const cleanup = await Promise.allSettled(result.fileKeys.map(Key =>
-        client.send(new DeleteObjectCommand({ Bucket: bucket, Key }))
-      ));
-      cleanup.forEach((entry, index) => {
-        if (entry.status === "rejected") {
-          console.error("LMS draft R2 attachment cleanup failed:", result.fileKeys[index], entry.reason);
-        }
-      });
+      try {
+        await scheduleR2UploadIntentDeletion(result.fileKeys);
+      } catch {
+        console.error("LMS draft R2 attachment cleanup could not be queued.");
+      }
     }
     return reply({ ok: true, activityId: result.activityId });
   } catch (cause) {

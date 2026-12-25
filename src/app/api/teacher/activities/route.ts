@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { DeleteObjectCommand, HeadObjectCommand } from "@aws-sdk/client-s3";
+import { HeadObjectCommand } from "@aws-sdk/client-s3";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { Prisma } from "@/generated/prisma/client";
@@ -16,6 +16,7 @@ import { getGoogleDriveFile, googleDriveAccessToken } from "@/lib/google-drive";
 import { grantClassMaterialDriveAccess } from "@/lib/google-drive-permissions";
 import { reconcileGoogleDrivePermissionEntitlements } from "@/lib/google-drive-permission-lifecycle";
 import { getR2BucketName, getR2Client } from "@/lib/r2";
+import { commitR2UploadIntents, scheduleR2UploadIntentDeletion } from "@/lib/r2-upload-intents";
 import { assertActivitiesActionAllowed, assertActivitiesPublishEnabled, assertActivitiesWritable } from "@/lib/activity-feature-flags";
 import { buildQuizStatistics } from "@/lib/activity-statistics";
 import { validateActivityTotalPoints, validateLessonDraft } from "@/lib/lms-workspace";
@@ -585,6 +586,20 @@ export async function POST(request: Request) {
       if (contentImageRows.length) {
         await tx.classActivityAttachment.createMany({ data: contentImageRows });
       }
+      await commitR2UploadIntents(tx, {
+        schoolId: teacher.schoolId, actorId: teacher.id,
+        purpose: "TEACHER_ACTIVITY_ATTACHMENT", scopeId: input.subjectId
+      }, verifiedActivityAttachments.flatMap(file =>
+        file.storageProvider === "CLOUDFLARE_R2" && file.fileKey
+          ? [{ fileKey: file.fileKey, fileSize: Number(file.fileSize), mimeType: file.mimeType }]
+          : []
+      ));
+      await commitR2UploadIntents(tx, {
+        schoolId: teacher.schoolId, actorId: teacher.id,
+        purpose: "CONTENT_IMAGE", scopeId: input.subjectId, contextId: "CLASS_ACTIVITY"
+      }, usedInlineImages.map(file => ({
+        fileKey: file.fileKey, fileSize: Number(file.fileSize), mimeType: file.fileType
+      })));
       const retainedKeys = new Set(verifiedActivityAttachments
         .filter(file => file.storageProvider === "CLOUDFLARE_R2" && file.fileKey)
         .map(file => file.fileKey as string)
@@ -903,13 +918,12 @@ export async function POST(request: Request) {
     }
   }
 
-  // Delete replaced private objects only after the database transaction commits.
-  for (const oldKey of [...new Set([...previousR2KeysToDelete, ...unusedInlineImageKeys])]) {
-    try {
-      await getR2Client().send(new DeleteObjectCommand({ Bucket: getR2BucketName(), Key: oldKey }));
-    } catch (cause) {
-      console.error("Removed class activity R2 material could not be deleted:", cause);
-    }
+  // Queue replaced and unreferenced draft objects; the reconciler waits through
+  // the grace window and rechecks every reference before deleting anything.
+  try {
+    await scheduleR2UploadIntentDeletion([...new Set([...previousR2KeysToDelete, ...unusedInlineImageKeys])]);
+  } catch {
+    console.error("Removed class activity R2 material could not be queued for cleanup.");
   }
   return response;
 }
@@ -999,12 +1013,10 @@ export async function DELETE(request: Request) {
     }
   }
 
-  for (const fileKey of deletedR2Keys) {
-    try {
-      await getR2Client().send(new DeleteObjectCommand({ Bucket: getR2BucketName(), Key: fileKey }));
-    } catch (cause) {
-      console.error("Deleted class activity R2 material could not be removed:", cause);
-    }
+  try {
+    await scheduleR2UploadIntentDeletion(deletedR2Keys);
+  } catch {
+    console.error("Deleted class activity R2 material could not be queued for cleanup.");
   }
   return response;
 }
