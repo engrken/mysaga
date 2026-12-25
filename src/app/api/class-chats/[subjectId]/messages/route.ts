@@ -1,11 +1,10 @@
 import { DeleteObjectCommand, HeadObjectCommand } from "@aws-sdk/client-s3";
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { findClassChatAccess } from "@/lib/class-chat-access";
+import { findClassChatAccess, withClassChatAccessTransaction } from "@/lib/class-chat-access";
 import { checkAuthThrottle } from "@/lib/rate-limit";
 import { isAllowedClassChatMimeType, resolveClassChatMimeType } from "@/lib/class-chat-files";
 import { getR2BucketName, getR2Client } from "@/lib/r2";
-import { prisma } from "@/lib/prisma";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -16,7 +15,7 @@ const attachmentSchema = z.object({
   fileKey: z.string().trim().min(1).max(900),
   fileName: z.string().trim().min(1).max(180),
   fileSize: z.number().int().min(1).max(5 * 1024 * 1024),
-  mimeType: z.string().trim().min(1).max(255).regex(/^[a-z0-9][a-z0-9.+_\-]*\/[a-z0-9][a-z0-9.+_\-]*$/i).refine(isAllowedClassChatMimeType)
+  mimeType: z.string().trim().min(1).max(255).regex(/^[a-z0-9][a-z0-9.+_\\-]*\\/[a-z0-9][a-z0-9.+_\\-]*$/i).refine(isAllowedClassChatMimeType)
 });
 const inputSchema = z.object({
   text: z.string().trim().max(4000).default(""),
@@ -51,47 +50,64 @@ export async function GET(request: Request, context: Context) {
   if (!throttle.allowed) return reply({ error: "You are refreshing messages too frequently. Please try again shortly." }, 429);
 
   const beforeId = new URL(request.url).searchParams.get("before");
-  let cursor: { id: string } | undefined;
-  if (beforeId) {
-    if (beforeId.length > 64) return reply({ error: "The message history cursor is invalid." }, 400);
-    const cursorMessage = await prisma.classChatMessage.findFirst({
-      where: { id: beforeId, subjectId },
-      select: { id: true }
-    });
-    if (!cursorMessage) return reply({ error: "This message history position is no longer available. Refresh the conversation." }, 400);
-    cursor = { id: cursorMessage.id };
+  if (beforeId && beforeId.length > 64) {
+    return reply({ error: "The message history cursor is invalid." }, 400);
   }
 
-  // Only the latest page advances the read receipt. Older-history requests must not
-  // mark messages arriving while someone is browsing the history as read.
-  const readBoundary = new Date();
-  const rows = await prisma.classChatMessage.findMany({
-    where: { subjectId },
-    ...(cursor ? { cursor, skip: 1 } : {}),
-    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-    take: PAGE_SIZE + 1,
-    select: {
-      id: true, text: true, createdAt: true, fileName: true, fileSize: true, mimeType: true,
-      author: { select: { id: true, fullName: true, role: true } }
+  const result = await withClassChatAccessTransaction(subjectId, async (tx, current) => {
+    let cursor: { id: string } | undefined;
+    if (beforeId) {
+      const cursorMessage = await tx.classChatMessage.findFirst({
+        where: { id: beforeId, subjectId: current.subject.id },
+        select: { id: true }
+      });
+      if (!cursorMessage) return { kind: "cursor-missing" as const };
+      cursor = { id: cursorMessage.id };
     }
-  });
-  const hasMore = rows.length > PAGE_SIZE;
-  const pageRows = rows.slice(0, PAGE_SIZE);
 
-  if (!cursor) {
-    await prisma.classChatReadReceipt.upsert({
-      where: { subjectId_userId: { subjectId, userId: access.user.id } },
-      create: { subjectId, userId: access.user.id, lastReadAt: readBoundary },
-      update: { lastReadAt: readBoundary }
+    // Only the latest page advances the read receipt. Older-history requests must not
+    // mark messages arriving while someone is browsing the history as read.
+    const readBoundary = new Date();
+    const rows = await tx.classChatMessage.findMany({
+      where: { subjectId: current.subject.id },
+      ...(cursor ? { cursor, skip: 1 } : {}),
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      take: PAGE_SIZE + 1,
+      select: {
+        id: true, text: true, createdAt: true, fileName: true, fileSize: true, mimeType: true,
+        author: { select: { id: true, fullName: true, role: true } }
+      }
     });
-  }
+    const hasMore = rows.length > PAGE_SIZE;
+    const pageRows = rows.slice(0, PAGE_SIZE);
 
+    if (!cursor) {
+      await tx.classChatReadReceipt.upsert({
+        where: { subjectId_userId: { subjectId: current.subject.id, userId: current.user.id } },
+        create: { subjectId: current.subject.id, userId: current.user.id, lastReadAt: readBoundary },
+        update: { lastReadAt: readBoundary }
+      });
+    }
+
+    return {
+      kind: "page" as const,
+      messages: pageRows.reverse().map(serializeMessage),
+      currentUser: { id: current.user.id, role: current.user.role, fullName: current.user.fullName },
+      limit: PAGE_SIZE,
+      hasMore,
+      nextCursor: hasMore ? pageRows[pageRows.length - 1]?.id ?? null : null
+    };
+  });
+  if (!result) return reply({ error: "This class conversation is not available to your account." }, 404);
+  if (result.kind === "cursor-missing") {
+    return reply({ error: "This message history position is no longer available. Refresh the conversation." }, 400);
+  }
   return reply({
-    messages: pageRows.reverse().map(serializeMessage),
-    currentUser: { id: access.user.id, role: access.user.role, fullName: access.user.fullName },
-    limit: PAGE_SIZE,
-    hasMore,
-    nextCursor: hasMore ? pageRows[pageRows.length - 1]?.id ?? null : null
+    messages: result.messages,
+    currentUser: result.currentUser,
+    limit: result.limit,
+    hasMore: result.hasMore,
+    nextCursor: result.nextCursor
   });
 }
 
@@ -107,9 +123,10 @@ export async function POST(request: Request, context: Context) {
   const { text, attachment } = parsed.data;
   if (!text && !attachment) return reply({ error: "Write a message or attach a file before sending." }, 400);
 
+  // Verify the private object before opening the database transaction.
   if (attachment) {
     const expectedPrefix = `class-chat-messages/${subjectId}/${access.user.id}/`;
-    if (!attachment.fileKey.startsWith(expectedPrefix) || attachment.fileKey.includes("..") || attachment.fileKey.includes("\\") ||
+    if (!attachment.fileKey.startsWith(expectedPrefix) || attachment.fileKey.includes("..") || attachment.fileKey.includes("\\\\") ||
         resolveClassChatMimeType(attachment.fileName, attachment.mimeType) !== attachment.mimeType) {
       return reply({ error: "The selected attachment is not valid for this conversation." }, 400);
     }
@@ -131,27 +148,31 @@ export async function POST(request: Request, context: Context) {
   }
 
   const readBoundary = new Date();
-  const created = await prisma.classChatMessage.create({
-    data: {
-      subjectId,
-      authorId: access.user.id,
-      text,
-      ...(attachment ? {
-        fileKey: attachment.fileKey,
-        fileName: attachment.fileName,
-        fileSize: BigInt(attachment.fileSize),
-        mimeType: attachment.mimeType
-      } : {})
-    },
-    select: {
-      id: true, text: true, createdAt: true, fileName: true, fileSize: true, mimeType: true,
-      author: { select: { id: true, fullName: true, role: true } }
-    }
+  const created = await withClassChatAccessTransaction(subjectId, async (tx, current) => {
+    const message = await tx.classChatMessage.create({
+      data: {
+        subjectId: current.subject.id,
+        authorId: current.user.id,
+        text,
+        ...(attachment ? {
+          fileKey: attachment.fileKey,
+          fileName: attachment.fileName,
+          fileSize: BigInt(attachment.fileSize),
+          mimeType: attachment.mimeType
+        } : {})
+      },
+      select: {
+        id: true, text: true, createdAt: true, fileName: true, fileSize: true, mimeType: true,
+        author: { select: { id: true, fullName: true, role: true } }
+      }
+    });
+    await tx.classChatReadReceipt.upsert({
+      where: { subjectId_userId: { subjectId: current.subject.id, userId: current.user.id } },
+      create: { subjectId: current.subject.id, userId: current.user.id, lastReadAt: readBoundary },
+      update: { lastReadAt: readBoundary }
+    });
+    return message;
   });
-  await prisma.classChatReadReceipt.upsert({
-    where: { subjectId_userId: { subjectId, userId: access.user.id } },
-    create: { subjectId, userId: access.user.id, lastReadAt: readBoundary },
-    update: { lastReadAt: readBoundary }
-  });
+  if (!created) return reply({ error: "This class conversation is not available to your account." }, 404);
   return reply({ message: serializeMessage(created) }, 201);
 }
