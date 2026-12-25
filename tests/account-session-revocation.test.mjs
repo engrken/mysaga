@@ -72,6 +72,9 @@ test("account menu clearly warns and confirms before signing out every device", 
   assert.match(read("src/components/Portal.tsx"), /isDemo=\{user\.isDemo\}/);
   assert.match(menu, /currentPassword/);
   assert.match(menu, /including this one/);
+  assert.match(menu, /setRevokeOpen\(false\);\s*setRevokePassword\(""/);
+  assert.match(menu, /if \(event.key === "Escape"\)[\s\S]*?setRevokePassword\(""/);
+  assert.match(menu, /if \(!rootRef.current\?\.contains\(event.target as Node\)\) \{[\s\S]*?setRevokePassword\(""/);
   assert.match(menu, /\/api\/profile\/sessions\/revoke/);
   assert.match(menu, /window\.location\.assign\("\/login"\)/);
 });
