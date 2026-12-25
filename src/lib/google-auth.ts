@@ -1,11 +1,12 @@
 import { createHash, randomBytes } from "node:crypto";
 import { createRemoteJWKSet, SignJWT, jwtVerify } from "jose";
 import { cookies } from "next/headers";
-import { prisma } from "@/lib/prisma";
 import { createSession, getSession, tenantManagerIdentity } from "@/lib/auth";
 import { syncStudentClassMaterialDrivePermissions } from "@/lib/google-drive-permissions";
 import { syncGoogleChatEnrollment } from "@/lib/google-chat";
 import { syncGoogleChatMembershipsForStudent } from "@/lib/google-chat-provisioning";
+import { emailChallengeBindingHash } from "@/lib/email-verification";
+import { findPublicGoogleLoginCandidate, withPublicClassInvitationRegistrationContextTransaction, withPublicClassInvitationUserContextInTransaction, withSchoolPrincipalContextTransaction } from "@/lib/tenant-context";
 import { ClassEnrollmentError, enrollVerifiedStudentInTransaction } from "@/lib/class-enrollment";
 import bcrypt from "bcryptjs";
 
@@ -52,17 +53,20 @@ async function syncStudentClassMaterialDrivePermissionsIfDue(input: {
   // Claim one synchronization window atomically. This avoids a full Drive ACL
   // sweep on every student login and prevents parallel login callbacks from
   // duplicating provider calls. A failed attempt becomes retryable after 15 min.
-  const claimed = await prisma.googleIdentity.updateMany({
-    where: {
-      userId: input.studentId,
-      schoolId: input.schoolId,
-      OR: [
-        { lastDrivePermissionSyncAt: null },
-        { lastDrivePermissionSyncAt: { lt: cutoff } }
-      ]
-    },
-    data: { lastDrivePermissionSyncAt: now }
-  });
+  const claimed = await withSchoolPrincipalContextTransaction(
+    { id: input.studentId, schoolId: input.schoolId, role: "STUDENT" },
+    tx => tx.googleIdentity.updateMany({
+      where: {
+        userId: input.studentId,
+        schoolId: input.schoolId,
+        OR: [
+          { lastDrivePermissionSyncAt: null },
+          { lastDrivePermissionSyncAt: { lt: cutoff } }
+        ]
+      },
+      data: { lastDrivePermissionSyncAt: now }
+    })
+  );
   if (claimed.count !== 1) return;
   try {
     const result = await syncStudentClassMaterialDrivePermissions(input);
