@@ -4,7 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { decryptGoogleToken, encryptGoogleToken } from "@/lib/google-chat";
 import { googleDriveRequest } from "@/lib/google-drive";
 import { readGoogleOAuthReturnTarget, type GoogleOAuthReturnTarget } from "@/lib/google-oauth-return";
-import { withGoogleOAuthPrincipalTransaction } from "@/lib/google-oauth-principal";
+import { withGoogleOAuthPrincipalTransaction, type GoogleOAuthStatePayload } from "@/lib/google-oauth-principal";
 
 const DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.file";
 const IDENTITY_SCOPES = ["openid", "https://www.googleapis.com/auth/userinfo.email"];
@@ -74,7 +74,7 @@ async function verifyGoogleDriveStudentOAuthState(state: string) {
     payload.sessionVersion < 0
   ) throw new Error("Invalid student Google Drive authorization state.");
   return {
-    payload,
+    payload: payload as GoogleOAuthStatePayload,
     ...readGoogleOAuthReturnTarget(payload, new URL(requiredEnv("GOOGLE_REDIRECT_URI")).origin)
   };
 }
@@ -94,8 +94,8 @@ export async function completeGoogleDriveStudentOAuth(code: string, state: strin
     role: "STUDENT" as const,
     sessionVersion: payload.sessionVersion
   };
-  const student = await withGoogleOAuthPrincipalTransaction(principal, transaction =>
-    transaction.user.findFirst({
+  const student = await withGoogleOAuthPrincipalTransaction(principal, async transaction =>
+    await transaction.user.findFirst({
       where: {
         id: principal.id,
         schoolId: principal.schoolId,
