@@ -3202,3 +3202,10 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Preserved all teacher ownership, same-school enrollment, participant authorization, session PIN, answer-receipt, and academic-grade separation rules. No schema or migration change is needed.
 - This is not evidence of a sustained 50-client production load test. PostgreSQL-backed SSE polling remains the fallback; monitor database/function usage, latency, reconnects, and errors after the eventual release.
 - Source/PR work only: no Production environment variable, activation switch, Neon database/branch, Vercel deployment, paid service, or manual GitHub Actions run was changed or triggered.
+
+### 2026-12-25 — Account-wide session revocation
+- Added `User.sessionVersion` (default 1) and an additive Prisma migration. New sessions carry the version; `getSession()` rejects older versions, while pre-migration tokens are treated as version 1 until the first revocation.
+- Added same-origin, authenticated, demo-blocked and throttled `POST /api/profile/sessions/revoke-all`; the operation increments only the current user's version and clears the current browser cookie.
+- Added the shared AccountMenu "Sign out all devices" control; registered its regression test in `test:identity` and the affected source files in the targeted lint command.
+- Not applied: Prisma migration remains unmerged and has not been applied to any database.
+- Verification: source-reviewed only. Tests, lint, build, Actions and deployment were not run.
