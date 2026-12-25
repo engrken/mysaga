@@ -540,6 +540,8 @@ test("public registration route scopes OTP and account operations", async () => 
   const route = readFileSync(new URL("../src/app/api/auth/register/route.ts", import.meta.url), "utf8");
   const issuer = readFileSync(new URL("../src/lib/public-registration-email-verification.ts", import.meta.url), "utf8");
   assert.ok(route.includes("withPublicRegistrationReadOnlyContextTransaction"));
+  assert.ok(route.includes("const removedAtCommit = await tx.studentSchoolRemoval.findFirst"));
+  assert.ok(route.includes('message === "STUDENT_REMOVED"'));
   assert.ok(route.includes("withPublicRegistrationContextTransaction(registrationBindingHash"));
   assert.ok(route.includes("withPublicEmailChallengeContextInTransaction"));
   assert.ok(route.includes("withPublicTenantInvitationContextInTransaction"));
