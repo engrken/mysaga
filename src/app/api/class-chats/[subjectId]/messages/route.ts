@@ -25,6 +25,28 @@ const inputSchema = z.object({
 
 type Context = { params: Promise<{ subjectId: string }> };
 
+async function removeUnreferencedChatUpload(fileKey: string) {
+  try {
+    const existing = await prisma.classChatMessage.findUnique({
+      where: { fileKey },
+      select: { id: true }
+    });
+    // The unique key may already back a previously sent message. Never delete
+    // an object while a persisted conversation message still references it.
+    if (existing) return false;
+    await getR2Client().send(new DeleteObjectCommand({
+      Bucket: getR2BucketName(),
+      Key: fileKey
+    }));
+    return true;
+  } catch {
+    // Keep the object when reference state cannot be proven; cleanup can be
+    // retried by a later storage reconciliation rather than risking data loss.
+    console.error("Class-chat orphan upload cleanup could not be confirmed.");
+    return false;
+  }
+}
+
 function serializeMessage(message: {
   id: string; text: string; createdAt: Date; fileName: string | null;
   fileSize: bigint | null; mimeType: string | null; author: { id: string; fullName: string; role: string };
@@ -119,35 +141,40 @@ export async function POST(request: Request, context: Context) {
         Key: attachment.fileKey
       }));
       if (head.ContentLength !== attachment.fileSize || head.ContentType !== attachment.mimeType) {
-        await getR2Client().send(new DeleteObjectCommand({
-          Bucket: getR2BucketName(),
-          Key: attachment.fileKey
-        })).catch(() => undefined);
+        await removeUnreferencedChatUpload(attachment.fileKey);
         return reply({ error: "The uploaded attachment could not be verified. Please attach it again." }, 400);
       }
     } catch {
+      await removeUnreferencedChatUpload(attachment.fileKey);
       return reply({ error: "The uploaded attachment is unavailable. Please attach it again." }, 400);
     }
   }
 
   const readBoundary = new Date();
-  const created = await prisma.classChatMessage.create({
-    data: {
-      subjectId,
-      authorId: access.user.id,
-      text,
-      ...(attachment ? {
-        fileKey: attachment.fileKey,
-        fileName: attachment.fileName,
-        fileSize: BigInt(attachment.fileSize),
-        mimeType: attachment.mimeType
-      } : {})
-    },
-    select: {
-      id: true, text: true, createdAt: true, fileName: true, fileSize: true, mimeType: true,
-      author: { select: { id: true, fullName: true, role: true } }
-    }
-  });
+  let created: Awaited<ReturnType<typeof prisma.classChatMessage.create>>;
+  try {
+    created = await prisma.classChatMessage.create({
+      data: {
+        subjectId,
+        authorId: access.user.id,
+        text,
+        ...(attachment ? {
+          fileKey: attachment.fileKey,
+          fileName: attachment.fileName,
+          fileSize: BigInt(attachment.fileSize),
+          mimeType: attachment.mimeType
+        } : {})
+      },
+      select: {
+        id: true, text: true, createdAt: true, fileName: true, fileSize: true, mimeType: true,
+        author: { select: { id: true, fullName: true, role: true } }
+      }
+    });
+  } catch {
+    if (attachment) await removeUnreferencedChatUpload(attachment.fileKey);
+    console.error("Class-chat message persistence failed; unreferenced upload cleanup was attempted.");
+    return reply({ error: "Your message could not be saved. Please try again." }, 503);
+  }
   await prisma.classChatReadReceipt.upsert({
     where: { subjectId_userId: { subjectId, userId: access.user.id } },
     create: { subjectId, userId: access.user.id, lastReadAt: readBoundary },

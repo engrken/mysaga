@@ -3210,3 +3210,9 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Added regression assertions and `docs/r2-storage-upload-and-retention-review.md`.
 - Not complete: no universal stale-upload intent ledger/reconciler; no independent Cloudflare bucket lifecycle/versioning/retention/credential-scope inspection was available. Effective `R2_BUCKET_NAME` needs confirmation because it was not listed among the project-level Vercel variables inspected.
 - Verification: source-reviewed only. Tests, lint, build, Actions, deployment and R2/Neon mutations were not run.
+
+### 2026-12-26 — Class-chat upload failure cleanup
+- Added reference-aware cleanup for chat attachment objects when stored metadata verification fails or message persistence fails. The cleanup checks the unique `fileKey` reference first and retains the object if any saved message still owns it.
+- If the database cannot establish whether the object is referenced, the handler keeps the object rather than risking deletion of a valid attachment; a later reconciler can retry.
+- Added class-messenger regression assertions for the reference check and all failure paths.
+- Verification: source-reviewed only; no tests, lint, build, Actions, R2 operations, migration, or deployment were run.

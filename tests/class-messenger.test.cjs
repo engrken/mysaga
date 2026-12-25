@@ -78,6 +78,12 @@ test("Portal Chat message and attachment APIs retain same-class authorization, t
   assert.match(route, /DeleteObjectCommand/);
   assert.match(route, /head\.ContentType !== attachment\.mimeType/);
   assert.doesNotMatch(route, /head\.ContentType && head\.ContentType/);
+  assert.match(route, /async function removeUnreferencedChatUpload/);
+  assert.match(route, /classChatMessage\.findUnique\(\{\s*where: \{ fileKey \}/);
+  assert.match(route, /if \(existing\) return false/);
+  assert.match(route, /await removeUnreferencedChatUpload\(attachment\.fileKey\)/);
+  assert.match(route, /classChatMessage\.create\(\{[\s\S]*?\}\);\s*\} catch \{/);
+  assert.match(route, /message persistence failed; unreferenced upload cleanup was attempted/);
   assert.match(discard, /findClassChatAccess\(subjectId\)/);
   assert.match(download, /findClassChatAccess\(subjectId\)/);
   assert.match(download, /GetObjectCommand/);
