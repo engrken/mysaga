@@ -9,7 +9,7 @@ import { calculateCategoryPercent, calculateFinal, calculateGradeBreakdown, equi
 import { scheduleWeekdays, weekdayFromDate } from "@/lib/schedule-days";
 import { emailVerifiedGradeNotifications } from "@/lib/grade-verification-email";
 import { addStudentDisplayNames, sortRosterBySurname } from "@/lib/student-name-sort";
-import { reconcileGoogleDrivePermissionEntitlements } from "@/lib/google-drive-permission-lifecycle";
+import { preserveGoogleDrivePermissionEntitlements } from "@/lib/google-drive-permission-lifecycle";
 import { syncStudentClassMaterialDrivePermissions } from "@/lib/google-drive-permissions";
 
 type Context = { params: Promise<{ subjectId: string }> };
@@ -322,8 +322,7 @@ export async function PATCH(request: Request, context: Context) {
   if ("deleteSubject" in input) {
     if (input.deleteSubject !== true) return NextResponse.json({ error: "Confirm class deletion." }, { status: 400 });
     if (subject.gradeStatus !== "DRAFT") return NextResponse.json({ error: "Recall submitted grades before deleting this class." }, { status: 409 });
-    const driveCleanup = await reconcileGoogleDrivePermissionEntitlements({ schoolId: teacher.schoolId, subjectId });
-    if (driveCleanup.pending) return NextResponse.json({ error: "Reconnect the original Google Drive account(s) before deleting this class so SAGA can safely reconcile all tracked file permissions.", driveAccessCleanupPending: driveCleanup.pending }, { status: 502 });
+    const drivePreservation = await preserveGoogleDrivePermissionEntitlements({ schoolId: teacher.schoolId, subjectId });
     const chatCleanup = await removeGoogleChatSubjectMembers(subjectId, teacher.schoolId);
     if (!chatCleanup.ok) return NextResponse.json({ error: "Could not remove all students from the linked Google Chat Space. Reconnect Google Chat and retry." }, { status: 502 });
     const deleted = await prisma.$transaction(async tx => {
@@ -333,7 +332,7 @@ export async function PATCH(request: Request, context: Context) {
       return result.count > 0;
     });
     if (!deleted) return NextResponse.json({ error: "The class was submitted before it could be deleted. Refresh the record; recall it to Draft before deleting." }, { status: 409 });
-    return NextResponse.json({ ok: true, deleted: true });
+    return NextResponse.json({ ok: true, deleted: true, drivePermissionsPreserved: drivePreservation.preserved > 0 });
   }
   if ("submitGrades" in input) {
     if (subject.gradeStatus !== "DRAFT") return NextResponse.json({ error: "Only a Draft class record can be submitted. Recall the record to Draft before making further changes." }, { status: 409 });
@@ -540,14 +539,14 @@ export async function PATCH(request: Request, context: Context) {
       return true;
     });
     if (!updated) return NextResponse.json({ error: "The roster or grade-record status changed. Recall the class to Draft and refresh before editing students." }, { status: 409 });
-    let driveAccessCleanupPending = false;
+    let drivePermissionsPreserved = false;
     if (enrollment.studentUserId && enrollment.studentUserId !== (matchingStudent?.id ?? null)) {
       try {
-        const cleanup = await reconcileGoogleDrivePermissionEntitlements({ schoolId: teacher.schoolId, subjectId, recipientUserId: enrollment.studentUserId, purpose: "CLASS_MATERIAL" });
-        driveAccessCleanupPending = cleanup.pending > 0;
+        const preservation = await preserveGoogleDrivePermissionEntitlements({ schoolId: teacher.schoolId, subjectId, recipientUserId: enrollment.studentUserId, purpose: "CLASS_MATERIAL" });
+        drivePermissionsPreserved = preservation.preserved > 0;
       } catch (cause) {
-        console.error("Transferred student Drive permission cleanup deferred:", cause);
-        driveAccessCleanupPending = true;
+        console.error("Transferred student Drive permission preservation update deferred; provider ACL left unchanged:", cause);
+        drivePermissionsPreserved = true;
       }
     }
     if (matchingStudent?.googleIdentity) {
@@ -574,7 +573,7 @@ export async function PATCH(request: Request, context: Context) {
     }) : [];
     const enrollmentOrder = sortRosterBySurname(updatedRoster, directoryNames).map(item => item.id);
     const displayName = addStudentDisplayNames(updatedRoster.filter(item => item.id === enrollmentId), directoryNames)[0]?.displayName ?? studentName;
-    return NextResponse.json({ ok: true, studentUserId: matchingStudent?.id ?? null, displayName, enrollmentOrder, driveAccessCleanupPending });
+    return NextResponse.json({ ok: true, studentUserId: matchingStudent?.id ?? null, displayName, enrollmentOrder, drivePermissionsPreserved });
   }
   if ("deleteEnrollmentId" in input) {
     if (subject.gradeStatus !== "DRAFT") return NextResponse.json({ error: "Remove students from a class only while its grade record is in draft. Recall submitted or verified grades through the approved correction process first." }, { status: 409 });
@@ -634,19 +633,22 @@ export async function PATCH(request: Request, context: Context) {
       return NextResponse.json({ error: "The class was submitted before this roster change could finish. Refresh and recall the class to Draft before retrying." }, { status: 409 });
     }
 
-    // Drive reconciliation is intentionally after the class/enrollment commit.
-    // A rejected Draft-state check must never revoke a student's file access.
-    let driveAccessCleanupPending = false;
+    // The roster transaction ends SAGA's entitlement, not the original
+    // owner's Drive grant. Preserve the provider ACL and update only the ledger.
+    let drivePermissionsPreserved = false;
     if (deleted.studentUserId) {
       try {
-        const cleanup = await reconcileGoogleDrivePermissionEntitlements({ schoolId: teacher.schoolId, subjectId, recipientUserId: deleted.studentUserId, purpose: "CLASS_MATERIAL" });
-        driveAccessCleanupPending = cleanup.pending > 0;
+        const preservation = await preserveGoogleDrivePermissionEntitlements({
+          schoolId: teacher.schoolId, subjectId,
+          recipientUserId: deleted.studentUserId, purpose: "CLASS_MATERIAL"
+        });
+        drivePermissionsPreserved = preservation.preserved > 0;
       } catch (cause) {
-        console.error("Withdrawn student Drive permission cleanup deferred:", cause);
-        driveAccessCleanupPending = true;
+        console.error("Withdrawn student Drive permission preservation update deferred; provider ACL left unchanged:", cause);
+        drivePermissionsPreserved = true;
       }
     }
-    return NextResponse.json({ ok: true, driveAccessCleanupPending });
+    return NextResponse.json({ ok: true, drivePermissionsPreserved });
   }
   if ("copyGradingFromSubjectId" in input) {
     const parsed = copyGradingSchema.safeParse(input); if (!parsed.success) return NextResponse.json({ error: "Choose a class grading setup to copy." }, { status: 400 });

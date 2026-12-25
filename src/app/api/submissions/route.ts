@@ -8,7 +8,7 @@ import { activityEnrollmentIdentity, activityHeaders, isPublicationDue, isAssign
 import { validDriveLink, validExternalStorageLink } from "@/lib/drive-link";
 import { getGoogleDriveStudentFile, googleDriveStudentAccessToken } from "@/lib/google-drive-student";
 import { grantStudentSubmissionFilesToTeacher } from "@/lib/google-drive-permissions";
-import { reconcileGoogleDrivePermissionEntitlements } from "@/lib/google-drive-permission-lifecycle";
+import { preserveGoogleDrivePermissionEntitlements } from "@/lib/google-drive-permission-lifecycle";
 import { getR2BucketName, getR2Client } from "@/lib/r2";
 
 export const runtime = "nodejs";
@@ -359,30 +359,29 @@ export async function POST(request: Request) {
     }
   }
   const retainedDriveFileIds = new Set(driveFileIds);
-  const driveFileIdsToRevoke = [...new Set(saved.previousDriveFileIds.filter(fileId => !retainedDriveFileIds.has(fileId)))];
-  if (driveFileIdsToRevoke.length) {
+  const driveFileIdsToPreserve = [...new Set(saved.previousDriveFileIds.filter(fileId => !retainedDriveFileIds.has(fileId)))];
+  let drivePermissionsPreserved = false;
+  if (driveFileIdsToPreserve.length) {
     try {
-      const cleanup = await reconcileGoogleDrivePermissionEntitlements({
+      const preservation = await preserveGoogleDrivePermissionEntitlements({
         schoolId: student.schoolId,
         subjectId: activity.subjectId,
         submissionId: saved.submissionId,
         purpose: "STUDENT_SUBMISSION",
-        fileIds: driveFileIdsToRevoke
+        fileIds: driveFileIdsToPreserve
       });
-      if (cleanup.pending) {
-        fileAccessPending = true;
-        fileAccessMessage = fileAccessMessage ?? "Your submission is saved, but access cleanup for replaced Drive files is pending. Reconnect the original Google Drive account and retry.";
-      }
+      drivePermissionsPreserved = preservation.preserved > 0;
     } catch (cause) {
-      fileAccessPending = true;
-      fileAccessMessage = fileAccessMessage ?? "Your submission is saved, but access cleanup for replaced Drive files is pending. Reconnect the original Google Drive account and retry.";
-      console.error("Replaced student submission Drive permission cleanup deferred:", cause);
+      // Failure to update SAGA's ledger never triggers a provider ACL change.
+      drivePermissionsPreserved = true;
+      console.error("Replaced submission Drive permissions were left unchanged; ledger preservation update deferred:", cause);
     }
   }
   return reply({
     ok: true,
     submissionId: saved.submissionId,
     fileAccessPending,
-    fileAccessMessage
+    fileAccessMessage,
+    drivePermissionsPreserved
   }, 200);
 }

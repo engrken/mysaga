@@ -4,7 +4,7 @@ import { z } from "zod";
 import { requireSchoolAdmin } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { checkAuthThrottle, clearAuthThrottle } from "@/lib/rate-limit";
-import { reconcileGoogleDrivePermissionEntitlements } from "@/lib/google-drive-permission-lifecycle";
+import { preserveGoogleDrivePermissionEntitlements } from "@/lib/google-drive-permission-lifecycle";
 type Context = { params: Promise<{ schoolId: string }> };
 const reasonSchema=z.enum(["WRONG_SCHOOL","NOT_ENROLLED","DUPLICATE","INCORRECT_INFO","OTHER"]);
 const removeSchema=z.object({studentNumber:z.string().trim().min(1).max(40),fullName:z.string().trim().min(2).max(200),email:z.string().trim().email().max(200).nullable().optional(),accountId:z.string().min(1).max(100).nullable().optional(),updatedAt:z.iso.datetime().nullable().optional(),directoryUpdatedAt:z.iso.datetime().nullable().optional(),reason:reasonSchema,notes:z.string().trim().max(500).optional().default(""),currentPassword:z.string().min(1).max(100),confirmed:z.literal(true)});
@@ -49,17 +49,21 @@ export async function POST(request:Request,{params}:Context){
    await tx.auditEvent.create({data:{actorId:manager.id,action:"manually removed student from active school roster: "+parsed.data.reason,entity:"student-school-removal",entityId:removal.id}});
    return {archived:true,hadPortalAccount:Boolean(account)};
   });
-  let driveAccessCleanupPending = false;
+  let drivePermissionsPreserved = false;
   if (result.hadPortalAccount && parsed.data.accountId) {
    try {
-    const cleanup = await reconcileGoogleDrivePermissionEntitlements({schoolId,recipientUserId:parsed.data.accountId,purpose:"CLASS_MATERIAL"});
-    driveAccessCleanupPending = cleanup.pending > 0;
+    const preservation = await preserveGoogleDrivePermissionEntitlements({
+     schoolId, recipientUserId:parsed.data.accountId, purpose:"CLASS_MATERIAL"
+    });
+    drivePermissionsPreserved = preservation.preserved > 0;
    } catch (cause) {
-    console.error("Archived student Drive permission cleanup deferred:", cause);
-    driveAccessCleanupPending = true;
+    // The student portal account is disabled, but existing owner-managed
+    // Google Drive permissions are never changed by this roster operation.
+    console.error("Archived student Drive permission ledger preservation deferred; provider ACL left unchanged:", cause);
+    drivePermissionsPreserved = true;
    }
   }
-  return NextResponse.json({ok:true,...result,driveAccessCleanupPending},{headers:{"Cache-Control":"no-store"}});
+  return NextResponse.json({ok:true,...result,drivePermissionsPreserved},{headers:{"Cache-Control":"no-store"}});
  }catch(error){
   if(error instanceof Error&&error.message==="ALREADY_REMOVED")return NextResponse.json({error:"This student is already archived. Refresh the roster."},{status:409});
   if(error instanceof Error&&error.message==="STUDENT_NOT_FOUND")return NextResponse.json({error:"No matching student account, directory record, or class roster entry was found in this school."},{status:404});
