@@ -24,6 +24,18 @@ test("all six R2 upload issuers register an intent and share the per-account upl
   }
 });
 
+test("deterministic Content Canvas upload retries reuse only an identical pending intent", () => {
+  const helper = read("src/lib/r2-upload-intents.ts");
+  assert.match(helper, /existing\.status === "PENDING"/);
+  assert.match(helper, /existing\.actorId === input\.actorId/);
+  assert.match(helper, /existing\.schoolId === input\.schoolId/);
+  assert.match(helper, /existing\.contextId \?\? null/);
+  assert.match(helper, /existing\.expectedBytes === expectedBytes/);
+  assert.match(helper, /existing\.bucketName === location\.bucketName/);
+  assert.match(helper, /existing\.storageEndpoint === location\.endpoint/);
+  assert.match(helper, /status: "PENDING",[\s\S]*?updateMany/);
+});
+
 test("database save paths commit R2 intents in the same transaction as their references", () => {
   const assignment = read("src/app/api/submissions/route.ts");
   const teacher = read("src/app/api/teacher/activities/route.ts");

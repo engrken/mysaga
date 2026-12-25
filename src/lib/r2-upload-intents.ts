@@ -53,25 +53,81 @@ export async function createR2UploadIntent(input: R2UploadIdentity & {
   const issuedAt = new Date();
   const uploadExpiresAt = new Date(issuedAt.getTime() + input.expiresInSeconds * 1000);
   const cleanupAfter = new Date(uploadExpiresAt.getTime() + CLEANUP_GRACE_MS);
-  return prisma.r2UploadIntent.create({
-    data: {
-      schoolId: input.schoolId,
-      actorId: input.actorId,
-      purpose: input.purpose,
-      scopeId: input.scopeId,
-      contextId: input.contextId ?? null,
-      bucketName: location.bucketName,
-      storageEndpoint: location.endpoint,
-      fileKey: input.fileKey,
-      fileName: input.fileName.slice(0, 180),
-      expectedMimeType: input.mimeType,
-      expectedBytes: BigInt(input.fileSize),
-      status: "PENDING",
-      uploadExpiresAt,
-      cleanupAfter
-    },
-    select: { id: true, fileKey: true, cleanupAfter: true }
-  });
+  const fileName = input.fileName.slice(0, 180);
+  const expectedBytes = BigInt(input.fileSize);
+  const data = {
+    schoolId: input.schoolId,
+    actorId: input.actorId,
+    purpose: input.purpose,
+    scopeId: input.scopeId,
+    contextId: input.contextId ?? null,
+    bucketName: location.bucketName,
+    storageEndpoint: location.endpoint,
+    fileKey: input.fileKey,
+    fileName,
+    expectedMimeType: input.mimeType,
+    expectedBytes,
+    status: "PENDING",
+    uploadExpiresAt,
+    cleanupAfter
+  } as const;
+
+  try {
+    return await prisma.r2UploadIntent.create({
+      data,
+      select: { id: true, fileKey: true, cleanupAfter: true }
+    });
+  } catch (cause) {
+    // Content Canvas keys are deterministic for a client image ID. If a request
+    // is safely retried while the original intent is still pending, refresh its
+    // expiry only when every owner/context/object attribute is identical.
+    const existing = await prisma.r2UploadIntent.findUnique({
+      where: { fileKey: input.fileKey }
+    });
+    if (!existing) throw cause;
+
+    const matchesSameUpload = existing.status === "PENDING" &&
+      !existing.isLegacy &&
+      existing.schoolId === input.schoolId &&
+      existing.actorId === input.actorId &&
+      existing.purpose === input.purpose &&
+      existing.scopeId === input.scopeId &&
+      (existing.contextId ?? null) === (input.contextId ?? null) &&
+      existing.bucketName === location.bucketName &&
+      existing.storageEndpoint === location.endpoint &&
+      existing.fileName === fileName &&
+      existing.expectedMimeType === input.mimeType &&
+      existing.expectedBytes === expectedBytes;
+    if (!matchesSameUpload) {
+      throw new R2UploadIntentError("This upload reference is already in use or belongs to another upload.");
+    }
+
+    const refreshed = await prisma.r2UploadIntent.updateMany({
+      where: {
+        id: existing.id,
+        status: "PENDING",
+        isLegacy: false,
+        schoolId: input.schoolId,
+        actorId: input.actorId,
+        purpose: input.purpose,
+        scopeId: input.scopeId,
+        contextId: input.contextId ?? null,
+        bucketName: location.bucketName,
+        storageEndpoint: location.endpoint,
+        fileName,
+        expectedMimeType: input.mimeType,
+        expectedBytes
+      },
+      data: { uploadExpiresAt, cleanupAfter, lastError: null }
+    });
+    if (refreshed.count !== 1) {
+      throw new R2UploadIntentError("This upload is no longer pending. Request a new upload reference.");
+    }
+    return prisma.r2UploadIntent.findUniqueOrThrow({
+      where: { id: existing.id },
+      select: { id: true, fileKey: true, cleanupAfter: true }
+    });
+  }
 }
 
 /** Atomically bind verified upload objects to the database save transaction. */
