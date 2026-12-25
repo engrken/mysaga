@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
-import { prisma } from "@/lib/prisma";
 import { createSession, tenantManagerIdentity } from "@/lib/auth";
+import { findPublicLoginCandidate } from "@/lib/tenant-context";
 import { consumeEmailChallenge, emailVerificationFields, issueEmailChallenge } from "@/lib/email-verification";
 import { checkAuthThrottle, clearAuthThrottle, getAuthThrottleState } from "@/lib/rate-limit";
 import { resolveLoginIdentifier } from "@/lib/account-identifiers";
@@ -38,13 +38,7 @@ export async function POST(request: Request) {
     console.warn("SECURITY_EVENT SAGA_LOGIN_THROTTLED");
     return NextResponse.json({ error: "Too many sign-in attempts. Try again in 15 minutes." }, { status: 429 });
   }
-  const user = identity.type === "STUDENT_ID"
-    ? await prisma.user.findUnique({
-        where: { schoolId_studentNumber: { schoolId: input.data.schoolId, studentNumber: identity.value } }
-      })
-    : await prisma.user.findUnique({
-        where: { schoolId_email: { schoolId: input.data.schoolId, email: identity.value } }
-      });
+  const user = await findPublicLoginCandidate(input.data.schoolId, identity);
   // Student IDs may only authenticate student accounts. The same number in
   // another school must never resolve a user in this tenant.
   if (!user || (identity.type === "STUDENT_ID" && user.role !== "STUDENT") ||
@@ -62,8 +56,10 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Invalid sign-in credentials." }, { status: 401 });
   }
   if (user.disabledAt) return NextResponse.json({ error: "This student account has been removed from the active school roster. Contact your school administrator." }, { status: 403 });
-  const school = await prisma.school.findUnique({ where: { id: user.schoolId }, select: { isActive: true, subscriptionStatus: true, subscriptionExpiresAt: true } });
-  if (!school?.isActive || school.subscriptionStatus !== "ACTIVE" || (school.subscriptionExpiresAt && school.subscriptionExpiresAt <= new Date())) return NextResponse.json({ error: "This school workspace is inactive or its subscription has expired. Contact SAGA support." }, { status: 403 });
+  if (!user.school.isActive || user.school.subscriptionStatus !== "ACTIVE" ||
+      (user.school.subscriptionExpiresAt && user.school.subscriptionExpiresAt <= new Date())) {
+    return NextResponse.json({ error: "This school workspace is inactive or its subscription has expired. Contact SAGA support." }, { status: 403 });
+  }
   const failedLoginThrottle = await getAuthThrottleState(request, `login-fail:${user.schoolId}:${user.id}`, "identity");
   const { challengeId, code } = input.data;
   const manager = (await tenantManagerIdentity(user)) !== null;
