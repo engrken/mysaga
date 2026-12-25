@@ -74,6 +74,10 @@ test("pending Google OAuth states are bound to the initiating account generation
   assert.ok(helper.includes("withSchoolPrincipalContextTransaction"));
   assert.ok(helper.includes('AND "sessionVersion" = ${principal.sessionVersion}'));
   assert.ok(helper.includes("FOR SHARE"));
+  assert.ok(helper.includes('INNER JOIN "School"'));
+  assert.ok(helper.includes('school."isActive"'));
+  assert.ok(helper.includes('school."subscriptionStatus"'));
+  assert.ok(helper.includes('school."subscriptionExpiresAt"'));
   assert.ok(helper.includes("transaction.$queryRaw"));
 
   const cases = [
