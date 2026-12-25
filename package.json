@@ -58,7 +58,8 @@
     "test:live-quiz-provider": "node --experimental-strip-types --test tests/live-quiz-provider.test.mjs",
     "test:live-quiz-outbox": "node --experimental-strip-types --test tests/live-quiz-outbox.test.mjs",
     "test:live-quiz-access": "node --experimental-strip-types --test tests/live-quiz-access.test.mjs",
-    "test:r2-upload-intents": "node --test tests/r2-upload-intents.test.cjs"
+    "test:r2-upload-intents": "node --test tests/r2-upload-intents.test.cjs",
+    "test:r2-upload-intent-migration-postgres": "node tests/ci-r2-upload-intent-migration-postgres.test.mjs"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.1",

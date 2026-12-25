@@ -62,6 +62,12 @@ Actual deletion requires both:
 
 Do not enable that flag until the production bucket/endpoint identity, live reference inventory, migration, and dry-run output have been reviewed. No environment value has been changed in this implementation.
 
+## Disposable PostgreSQL migration rehearsal
+
+A manual-only GitHub Actions workflow named **R2 upload-intent migration validation** builds a minimal legacy PostgreSQL fixture containing each source table and representative records. It applies the exact migration SQL and checks the expected reference rows, metadata/classification, unpinned legacy destinations, and exclusion of a non-R2 quiz attachment. The script only accepts the workflow's PostgreSQL container ID and refuses to use a database URL.
+
+The workflow is `workflow_dispatch` only with `contents: read`; it is not part of default tests/builds and has not been dispatched. A successful rehearsal validates the backfill SQL against its fixture, not Production row counts, Prisma migration ordering, or the rest of the application schema. Production migration execution remains a separate release decision.
+
 ## Rollout order
 
 1. Validate the additive migration on a disposable PostgreSQL instance.

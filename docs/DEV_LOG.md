@@ -3234,3 +3234,8 @@ The all-user rollout remains the release target: all regular authenticated teach
 - No scheduled job was added. The cleanup flag remains disabled; no R2 objects were listed or deleted, no Cloudflare setting or credential was changed, and no database migration was applied.
 - Source consistency review only. Tests, lint, type-check, builds, GitHub Actions, deployment, and migration execution were not run.
 - Known remaining work: disposable-PostgreSQL migration validation; read-only Production row-count/backfill review; R2 bucket and effective Vercel bucket evidence; historical unreferenced object inventory; storage quota/accounting policy; ledger retention/archival policy.
+
+### 2026-12-26 — R2 upload-intent PostgreSQL migration rehearsal
+- Added a manual-only, isolated PostgreSQL 16 fixture test for the exact R2 upload-intent migration SQL. It exercises every legacy reference source, including class/LMS inline images and quiz-response JSON, and confirms that non-R2 quiz files are excluded.
+- The test is restricted to CI with an explicit enable flag and the ephemeral service-container ID; it does not accept a database URL. The workflow grants `contents: read` and is `workflow_dispatch` only.
+- The workflow was not dispatched. No test, migration, Production database, GitHub Actions run, or deployment was executed.
