@@ -3237,3 +3237,12 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Added disposable PostgreSQL coverage for migration preflight rollback, legacy schoolId backfill, same-school participant inserts, cross-school participant rejection, cross-session answer rejection, school-scoped outbox claims/updates and worker GUC cleanup after commit.
 - Exact SAGA PR #357 head `09db26dc0bf921ce40ac92ac1b0be26f36dcb1c4` passed all five GitHub Actions workflows: Live Quiz PostgreSQL integration, Learning Workspace regression, class messenger validation, dependency security and secret scan.
 - No Production migration, RLS policy, database role/grant change, SAGA Neon operation, merge, Preview or Production deployment was performed. These worker markers remain future RLS policy inputs, not enforcement on their own.
+
+## 2026-12-25 — Live Quiz outbox per-school dispatch boundary (source/CI only)
+
+- Split the former shared Live Quiz outbox dispatcher into `dispatchPendingLiveQuizOutboxForSchool` for authenticated teacher/student API requests and `dispatchPendingLiveQuizOutboxFromCron` for the CRON_SECRET-protected scheduled endpoint.
+- Per-school claim, acknowledgement and retry SQL now constrains the outbox row through its owning `LmsLiveQuizSession.schoolId`. Every database operation revalidates the supplied school principal within a fresh transaction-local school context.
+- The cross-school cleanup, batch claiming and dead-letter aggregation path now uses the fixed `app.current_live_quiz_outbox_worker=live-quiz-outbox-cron-v1` marker. All publisher network calls remain outside database transactions; `SKIP LOCKED`, lease expiry, claim-token fencing, retry backoff, dead-letter limits and published-only cleanup are preserved.
+- Added source contracts plus disposable PostgreSQL coverage for cross-school claim/update denial and transaction-local worker-marker cleanup on a reused connection. Existing tenant-context Postgres tests also confirm that worker markers do not survive commit.
+- Exact SAGA PR #357 head `54c208feba0282a18d9b7cac917249354313de39` has all five GitHub Actions workflows in progress at this checkpoint; no pass is claimed yet.
+- No SAGA Neon operation, Production migration, RLS policy, runtime database role/grant, secret/environment change, merge, Preview deployment or Production deployment was performed. The worker marker is preparatory context plumbing only until reviewed policies and restricted worker privileges exist.
