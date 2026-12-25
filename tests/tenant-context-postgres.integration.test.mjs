@@ -279,13 +279,55 @@ test("transaction-local school context enforces synthetic RLS and clears on comm
       assert.equal(confirmed, worker.marker);
     }
 
+    await pool.query(
+      "CREATE TEMP TABLE tenant_invitation_probe (token_hash text PRIMARY KEY, email text NOT NULL) ON COMMIT PRESERVE ROWS"
+    );
+    const invitationHashA = "a".repeat(64);
+    const invitationHashB = "b".repeat(64);
+    await pool.query(
+      "INSERT INTO pg_temp.tenant_invitation_probe (token_hash, email) VALUES ($1, $2), ($3, $4)",
+      [invitationHashA, "teacher-a@example.invalid", invitationHashB, "teacher-b@example.invalid"]
+    );
+    await pool.query("GRANT SELECT ON tenant_invitation_probe TO " + runtimeRole);
+    await pool.query("ALTER TABLE tenant_invitation_probe ENABLE ROW LEVEL SECURITY");
+    await pool.query("ALTER TABLE tenant_invitation_probe FORCE ROW LEVEL SECURITY");
+    await pool.query(
+      "CREATE POLICY tenant_invitation_probe_isolation ON tenant_invitation_probe " +
+      "USING (token_hash = NULLIF(current_setting('app.current_public_tenant_invitation_hash', true), ''))"
+    );
+
+    const invitationRows = await runTransaction(async transaction => {
+      await transaction.$executeRawUnsafe("SET TRANSACTION READ ONLY");
+      return withTransactionLocalTenantContext(
+        async callback => callback(transaction),
+        invitationHashA,
+        TENANT_CONTEXT_SETTING_NAMES.publicTenantInvitationHash,
+        async contextualTransaction => {
+          await contextualTransaction.$executeRawUnsafe("SET LOCAL ROLE " + runtimeRole);
+          return contextualTransaction.$queryRawUnsafe(
+            "SELECT token_hash, email FROM pg_temp.tenant_invitation_probe ORDER BY token_hash"
+          );
+        }
+      );
+    });
+    assert.deepEqual(invitationRows, [{ token_hash: invitationHashA, email: "teacher-a@example.invalid" }],
+      "Public invitation lookup must reveal only the exact token-hash row.");
+
+    const invitationRowsWithoutCapability = await runTransaction(async transaction => {
+      await transaction.$executeRawUnsafe("SET LOCAL ROLE " + runtimeRole);
+      return transaction.$queryRawUnsafe("SELECT token_hash, email FROM pg_temp.tenant_invitation_probe");
+    });
+    assert.deepEqual(invitationRowsWithoutCapability, [],
+      "Invitation records must remain invisible when the token capability is absent.");
+
     const workerContextAfterCommit = await runTransaction(async transaction => {
       const [row] = await transaction.$queryRawUnsafe(
-        "SELECT current_setting($1, true) AS outbox_worker, current_setting($2, true) AS billing_worker, current_setting($3, true) AS manager_identity, current_setting($4, true) AS public_login_school",
+        "SELECT current_setting($1, true) AS outbox_worker, current_setting($2, true) AS billing_worker, current_setting($3, true) AS manager_identity, current_setting($4, true) AS public_login_school, current_setting($5, true) AS invitation_hash",
         TENANT_CONTEXT_SETTING_NAMES.liveQuizOutboxWorker,
         TENANT_CONTEXT_SETTING_NAMES.tenantBillingReminderWorker,
         TENANT_CONTEXT_SETTING_NAMES.tenantManagerIdentity,
-        TENANT_CONTEXT_SETTING_NAMES.publicLoginSchool
+        TENANT_CONTEXT_SETTING_NAMES.publicLoginSchool,
+        TENANT_CONTEXT_SETTING_NAMES.publicTenantInvitationHash
       );
       return row;
     });
@@ -297,6 +339,8 @@ test("transaction-local school context enforces synthetic RLS and clears on comm
       "Tenant-manager identity bootstrap capability must not leak after commit.");
     assert.ok(workerContextAfterCommit.public_login_school === null || workerContextAfterCommit.public_login_school === "",
       "Public login school selector must not leak after commit.");
+    assert.ok(workerContextAfterCommit.invitation_hash === null || workerContextAfterCommit.invitation_hash === "",
+      "Public invitation token capability must not leak after commit.");
   } finally {
     await pool.end();
   }
