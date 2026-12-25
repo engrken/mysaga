@@ -63,6 +63,21 @@ test("all tenant billing read/write paths and reminder cron honor the maintenanc
   }
 });
 
+test("tenant billing reminder cron uses a transaction-local worker scope and sends email outside database transactions", () => {
+  const route = fs.readFileSync(path.join(__dirname, "../src/app/api/cron/tenant-billing-reminders/route.ts"), "utf8");
+  assert.match(route, /if \(!authorized\(request\)\)/);
+  assert.match(route, /withTenantBillingReminderWorkerContextTransaction\(tx => tx\.tenantInvoice\.findMany/);
+  assert.match(route, /withTenantBillingReminderWorkerContextTransaction\(tx =>[\s\S]*?tx\.tenantInvoiceReminder\.create/);
+  assert.match(route, /withTenantBillingReminderWorkerContextTransaction\(tx =>[\s\S]*?tx\.tenantInvoiceReminder\.deleteMany/);
+  assert.doesNotMatch(route, /prisma\.(?:tenantInvoice|tenantInvoiceReminder)/);
+  assert.match(route, /await sendPortalEmail\(/);
+  assert.match(route, /isTenantBillingMaintenanceEnabled\(\)/);
+  const helper = fs.readFileSync(path.join(__dirname, "../src/lib/tenant-context.ts"), "utf8");
+  assert.match(helper, /withTenantBillingReminderWorkerContextTransaction/);
+  assert.match(helper, /"tenant-billing-reminder-cron-v1"/);
+});
+
+
 test("money crosses browser/API boundary as a string, never JavaScript Number", () => {
   const component = fs.readFileSync(path.join(__dirname, "../src/components/TenantManagement.tsx"), "utf8");
   const schoolsRoute = fs.readFileSync(path.join(__dirname, "../src/app/api/tenant-management/schools/route.ts"), "utf8");
