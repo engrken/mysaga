@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireRole } from "@/lib/auth";
 import { checkAuthThrottle } from "@/lib/rate-limit";
-import { prisma } from "@/lib/prisma";
+import { withSchoolPrincipalContextTransaction } from "@/lib/tenant-context";
 import { activityEnrollmentIdentity } from "@/lib/class-activities";
 import { isLiveQuizRuntimeEnabled } from "@/lib/live-quiz/feature-flags";
 import { authorizeLiveQuizStudentSession, canTeacherHostLiveQuizSession } from "@/lib/live-quiz/access-control";
@@ -30,6 +30,9 @@ export async function GET(
   if (teacher?.isDemo || student?.isDemo) return error("Demo accounts cannot access Live Quiz leaderboards.", 423);
 
   const actorId = teacher?.id ?? student!.id;
+  const principal = teacher
+    ? { id: teacher.id, schoolId: teacher.schoolId, role: "TEACHER" as const, isDemo: teacher.isDemo }
+    : { id: student!.id, schoolId: student!.schoolId, role: "STUDENT" as const, isDemo: student!.isDemo };
   const throttle = await checkAuthThrottle(
     request,
     "live-quiz-leaderboard:" + actorId,
@@ -43,7 +46,8 @@ export async function GET(
   if (!sessionId || sessionId.length > 128) return error("Choose a valid Live Quiz session.", 400);
 
   try {
-    const session = await prisma.lmsLiveQuizSession.findFirst({
+    return await withSchoolPrincipalContextTransaction(principal, async tx => {
+    const session = await tx.lmsLiveQuizSession.findFirst({
       where: {
         id: sessionId,
         schoolId: teacher?.schoolId ?? student!.schoolId
@@ -76,13 +80,13 @@ export async function GET(
     } else {
       const subject = session.quiz.activity.module.subject;
       const [participant, enrollments] = await Promise.all([
-        prisma.lmsLiveQuizParticipant.findUnique({
+        tx.lmsLiveQuizParticipant.findUnique({
           where: {
             sessionId_studentId: { sessionId: session.id, studentId: student!.id }
           },
           select: { id: true, status: true }
         }),
-        prisma.enrollment.findMany({
+        tx.enrollment.findMany({
           where: {
             subjectId: subject.id,
             OR: activityEnrollmentIdentity(student!)
@@ -106,7 +110,7 @@ export async function GET(
     }
 
     const [participants, totalParticipants, ownParticipant] = await Promise.all([
-      prisma.lmsLiveQuizParticipant.findMany({
+      tx.lmsLiveQuizParticipant.findMany({
         where: { sessionId: session.id, status: { not: "LEFT" } },
         orderBy: [
           { gamePoints: "desc" },
@@ -127,11 +131,11 @@ export async function GET(
           student: { select: { fullName: true } }
         }
       }),
-      prisma.lmsLiveQuizParticipant.count({
+      tx.lmsLiveQuizParticipant.count({
         where: { sessionId: session.id, status: { not: "LEFT" } }
       }),
       student
-        ? prisma.lmsLiveQuizParticipant.findUnique({
+        ? tx.lmsLiveQuizParticipant.findUnique({
             where: {
               sessionId_studentId: { sessionId: session.id, studentId: student.id }
             },
@@ -163,7 +167,7 @@ export async function GET(
     let selfRank: number | null = null;
     let self = null;
     if (student && ownParticipant) {
-      const participantsAhead = await prisma.lmsLiveQuizParticipant.count({
+      const participantsAhead = await tx.lmsLiveQuizParticipant.count({
         where: {
           sessionId: session.id,
           status: { not: "LEFT" },
@@ -205,6 +209,7 @@ export async function GET(
       totalParticipants,
       hasMore: totalParticipants > participants.length,
       updatedAt: new Date().toISOString()
+    });
     });
   } catch {
     return error("Could not load the Live Quiz leaderboard. Retry the session sync.", 503);
