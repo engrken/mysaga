@@ -9,6 +9,7 @@ on:
       - "prisma/schema.prisma"
       - "prisma/migrations/20261220000100_live_quiz_foundation/migration.sql"
       - "prisma/migrations/20261223000100_school_scoped_foreign_keys/migration.sql"
+      - "prisma/migrations/20261225000100_live_quiz_participant_integrity/migration.sql"
       - "tests/tenant-composite-fks-postgres.test.mjs"
       - "src/lib/tenant-context-core.ts"
       - "src/lib/tenant-context.ts"
