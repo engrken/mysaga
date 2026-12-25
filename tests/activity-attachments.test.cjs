@@ -92,7 +92,7 @@ test("final assignment submission rechecks activity state, enrollment, and grade
   assert.match(studentApi, /activitySubmission\.findFirst\(\{ where: \{ fileKey \}/);
   assert.match(studentApi, /activitySubmissionFile\.findFirst\(\{ where: \{ fileKey \}/);
   assert.match(studentApi, /r2UploadCandidates\.add\(attachment\.fileKey\)/);
-  assert.match(studentApi, /R2 uploaded object verification failed:[\\s\\S]*?return await failBeforeSave/);
+  assert.match(studentApi, /R2 uploaded object verification failed:[\s\S]*?return await failBeforeSave/);
   assert.match(studentApi, /return await failBeforeSave\("One of the uploaded files could not be verified/);
   assert.match(studentApi, /const failBeforeSave = async/);
   assert.match(studentApi, /catch \{[\s\S]*?cleanupPendingR2Uploads\(\)[\s\S]*?submission persistence failed/);
