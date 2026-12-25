@@ -119,3 +119,22 @@ test("teacher score writes stay inside one verified school-context transaction",
   assert.ok(!source.includes("save(prisma)"));
   assert.ok(!source.includes("prisma.$transaction"));
 });
+
+
+test("class chat access resolves tenant membership inside the school context transaction", async () => {
+  const { readFileSync } = await import("node:fs");
+  const source = readFileSync(new URL("../src/lib/class-chat-access.ts", import.meta.url), "utf8");
+  assert.ok(source.includes("withSchoolPrincipalContextTransaction"));
+  assert.ok(source.includes("tx.subject.findFirst"));
+  assert.ok(!source.includes("prisma.subject"));
+});
+
+test("student LMS quiz lookup and enrollment checks share one school context transaction", async () => {
+  const { readFileSync } = await import("node:fs");
+  const source = readFileSync(new URL("../src/lib/lms-quiz-access.ts", import.meta.url), "utf8");
+  assert.ok(source.includes("withSchoolPrincipalContextTransaction"));
+  assert.ok(source.includes("tx.lmsQuiz.findUnique"));
+  assert.ok(source.includes("tx.enrollment.findMany"));
+  assert.ok(!source.includes("prisma.lmsQuiz"));
+  assert.ok(!source.includes("prisma.enrollment"));
+});
