@@ -1,3 +1,14 @@
+## 2026-12-25 — Account-wide SAGA session revocation (STACKED DRAFT PR)
+
+**Branch:** `security/saga-account-session-revocation-20261225`, stacked on tenant-context PR #357.
+
+- Added an additive `User.sessionVersion` counter and included it in teacher/student JWTs. Normal session reload rejects a JWT when its persisted account generation no longer matches.
+- Added a password-confirmed **Sign out all devices** account-menu action. The API uses the same-origin mutation guard, a 2 KiB streamed JSON cap, account-identity throttling, a school-principal transaction, a compare-and-increment generation update, and an audit event. It clears the current browser cookie after successful revocation.
+- Updated password registration, demo login, class invitation and both Google sign-in paths to issue tokens with the persisted generation; legacy tokens without a claim are treated as generation zero for the additive migration.
+- Existing password-change and account-disable invalidation remain in place. This action does not revoke Google OAuth/Drive/Chat grants, and already-authorized in-flight requests are not forcibly aborted.
+- Added source regression coverage and an operational note. PostgreSQL validation is limited to the existing disposable CI database; no Neon resource, secret/environment variable, workflow dispatch, deployment or merge was changed by this work.
+- **Validation pending:** exact-head GitHub Actions, type-check and production build must pass before this draft can be considered ready.
+
 ## 2026-12-21 — Confirmed deletion for student private lesson notes
 
 **Base:** `main` at `580cd6071c13d8c6026a60c4d34447ea6f3c7e2b`.
