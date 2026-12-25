@@ -176,3 +176,44 @@ A custom GUC such as `app.current_school_id` is trusted context only because the
 | `src/app/api/lms/live-quiz/join/route.ts` | Student identity comes from `requireRole("STUDENT")`; join transaction first locks Session by unique `joinCodeHash`, then resolves the Session with `schoolId = student.schoolId`, checks the session Subject school and enrollment, then upserts Participant and writes Session/Event state. | Join code is a resource selector, not tenant authority. Context must come from the authenticated student before lock/query; retain session-school and enrollment checks. |
 
 The source-index query for the literal `"use server"` did not surface a SAGA Server Action file. Treat this as a search result, not proof that all server-action or component server-side execution paths have been excluded; the complete file/tree review remains open.
+
+
+## 13. Privileged-route inventory — Tenant Manager and school-admin gates
+
+A targeted search for `requireTenantManager()`, `requireSchoolAdmin(schoolId)`, `tenantManagerIdentity()` and direct `isTenantManager` checks produced the following additional route map.
+
+### Tenant Manager-only routes
+
+| Route | Target scope / behavior | Context classification |
+|---|---|---|
+| `src/app/api/tenant-management/schools/route.ts` | Global school list, cross-school account/class/payment/enrollment aggregates; provisions new workspaces and updates selected school plan/status/payment. | Global platform control plane. Requires a separately authorized database capability. |
+| `src/app/api/tenant-management/schools/[schoolId]/invoices/route.ts` | Manager reads/creates/updates invoices for the route-selected school; invoice transactions also create payment/audit records. | Platform-authorized action targeted to one school; the target is not necessarily the manager's own `schoolId`. |
+| `src/app/api/tenant-management/schools/[schoolId]/administrators/route.ts` | Manager selects a teacher by `userId + schoolId`, refuses changes to a Tenant Manager identity, then uses an advisory transaction lock keyed by target school and changes school-admin status with a concurrent-admin count check. | Cross-school platform control plane with a per-target-school transaction. The manager's principal and target school must remain distinct. |
+| `src/app/api/tenant-management/payments/export/route.ts` | Global Tenant Manager payment export, optionally filtered to one selected school; school filter is checked for existence before selecting payments. | Cross-school platform reporting. A query parameter selects data but is not authorization. |
+
+### School-admin routes where Tenant Manager is also accepted
+
+| Route | Source authorization and data behavior | Context classification |
+|---|---|---|
+| `src/app/api/tenant-management/schools/[schoolId]/activity/route.ts` | `requireSchoolAdmin(schoolId)`; audit rows are selected through actor.schoolId and school entity reference. | Normally one-school admin context; Tenant Manager exception must be explicitly represented and scoped to requested school. |
+| `src/app/api/tenant-management/schools/[schoolId]/settings/route.ts` | `requireSchoolAdmin(schoolId)`; reads/updates selected School settings and writes an AuditEvent. | Mixed admin/manager operation. Keep school-admin route target bound to principal school unless the explicit manager capability is used. |
+| `src/app/api/tenant-management/schools/[schoolId]/invitations/route.ts` | `requireSchoolAdmin(schoolId)`; manages invitations for the selected school. | Mixed admin/manager path; invitation creator and invited account must remain same-school constrained. |
+| `src/app/api/tenant-management/schools/[schoolId]/student-directory-requests/route.ts` | `requireSchoolAdmin(schoolId)`; reviews requests belonging to the selected school. | Mixed admin/manager path; request row and reviewer school must agree unless a separately authorized manager path is in use. |
+| `src/app/api/tenant-management/schools/[schoolId]/student-removals/route.ts` | `requireSchoolAdmin(schoolId)`; reauthenticates manager/admin, locks and updates selected-school User/directory/removal rows, then runs Drive cleanup after commit. | Mixed path with sensitive account mutation. Tenant Manager cross-school action needs separate target-school capability and remains subject to original Drive-owner authorization; do not revoke owner-managed permissions. |
+| `src/app/api/tenant-management/schools/[schoolId]/[roster]/route.ts` | `requireSchoolAdmin(schoolId)`; roster queries are parameterized with target school ID; teacher roster also marks Tenant Manager account protected. | Mixed read path; school admins are own-school only, Tenant Manager may inspect selected school. |
+| `src/app/api/tenant-management/schools/[schoolId]/portal-account/route.ts` | `requireSchoolAdmin(schoolId)`; selected-school student account creation/activation and Enrollment linking inside one transaction. | Mixed path; parent School, directory row, student User and Enrollment link all need target school agreement. |
+| `src/app/api/tenant-management/schools/[schoolId]/student-directory/import/route.ts` | `requireSchoolAdmin(schoolId)`; import transaction performs school-bound directory/account/removal reads and writes. | Mixed path; target-school identity must be explicit and every imported row stay within that school. |
+
+### Routes granting a Tenant Manager capability while retaining the manager's own school data scope
+
+- `src/app/api/school-announcements/route.ts` queries school announcements with `schoolId: user.schoolId`. A manager can satisfy the teacher/admin role gate for marking Important, but the read/create data is still bound to the manager's own session school. This is not a global school-announcement browser.
+- `src/app/api/teacher/school-announcements/[announcementId]/route.ts` resolves an announcement by `announcementId + teacher.schoolId`. Its `canManage()` helper treats school admin, Tenant Manager or original author as a capability for editing. The row lookup remains own-school scoped.
+- `src/app/api/tenant-management/google-drive-audit/route.ts`, `readiness/route.ts` and `legacy-pilot/route.ts` accept Tenant Manager or the designated school admin for a configured FCU audit school. These are fixed-school operational audit/pilot paths, not unrestricted global database administration. Read-only DB transaction ordering and Drive-owner/provider constraints remain in force; the pilot's external provider effects must not run inside read-only DB transactions.
+
+### Auth/helper-level manager identity dependencies
+
+- `src/lib/auth.ts` resolves Tenant Manager identity during `getSession()` using configured identity plus database-backed `tenantManagerEmail` linkage.
+- `src/app/api/auth/login/route.ts`, `src/lib/google-auth.ts` and `src/app/api/profile/email-change/route.ts` use manager identity logic during account/session transitions.
+- `src/app/api/tenant-management/schools/[schoolId]/[roster]/route.ts` and `administrators/route.ts` use Tenant Manager identity to protect account-management operations.
+
+**Design gate:** The ordinary request wrapper must not attempt to encode these distinctions in a caller-settable custom GUC such as `app.is_tenant_manager`. The verified application capability and the database privilege mechanism are separate design questions. We still need a least-privilege, database-enforceable way to perform genuine cross-school manager operations without turning the ordinary runtime tenant role into a general RLS bypass.
