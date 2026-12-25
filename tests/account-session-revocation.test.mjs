@@ -54,6 +54,8 @@ test("Engineering HQ delegated grants are tenant-scoped and revoked with the acc
 
   assert.match(route, /sessionVersion:\s*identity\.sessionVersion/);
   assert.match(route, /sessionVersion:\s*teacher\.sessionVersion/);
+  assert.match(route, /teacher\.passwordChangedAt !== undefined/);
+  assert.match(route, /teacher\.emailIdentityChangedAt !== undefined/);
   assert.match(route, /disabledAt: null/);
   assert.match(route, /withSchoolPrincipalContextTransaction/);
   assert.match(route, /withGrantTransaction/);
