@@ -912,7 +912,7 @@ test("roster deletion restores Google Chat membership when the locked database d
 });
 
 
-test("roster deletion serializes Google Chat removal with the Draft check and defers Drive cleanup until commit", () => {
+test("roster deletion serializes Google Chat removal with the Draft check and preserves Drive permissions after commit", () => {
   const route = fs.readFileSync(
     path.join(__dirname, "../src/app/api/teacher/subjects/[subjectId]/route.ts"),
     "utf8"
@@ -929,7 +929,7 @@ test("roster deletion serializes Google Chat removal with the Draft check and de
   const enrollmentDelete = handler.indexOf("tx.enrollment.deleteMany", lock);
   const auditWrite = handler.indexOf("tx.auditEvent.create", enrollmentDelete);
   const transactionEnd = handler.indexOf("}, { timeout: 20000 });", enrollmentDelete);
-  const driveCleanup = handler.indexOf("reconcileGoogleDrivePermissionEntitlements", transactionEnd);
+  const drivePreservation = handler.indexOf("preserveGoogleDrivePermissionEntitlements", transactionEnd);
 
   assert.ok(transactionStart >= 0);
   assert.ok(lock > transactionStart);
@@ -937,7 +937,7 @@ test("roster deletion serializes Google Chat removal with the Draft check and de
   assert.ok(enrollmentRead > lock);
   assert.ok(chatRemoval > enrollmentRead && chatRemoval < enrollmentDelete);
   assert.ok(enrollmentDelete < auditWrite && auditWrite < transactionEnd);
-  assert.ok(driveCleanup > transactionEnd, "Drive access cleanup must not run when the Draft lock rejects deletion");
-  assert.match(handler.slice(transactionEnd), /if \(!deleted\.ok\)[\s\S]*?const cleanup = await reconcileGoogleDrivePermissionEntitlements/);
+  assert.ok(drivePreservation > transactionEnd, "Drive permission preservation must run only after the roster transaction commits");
+  assert.match(handler.slice(transactionEnd), /if \(!deleted\.ok\)[\s\S]*?const cleanup = await preserveGoogleDrivePermissionEntitlements/);
   assert.match(handler, /The class was submitted before this roster change could finish/);
 });

@@ -39,7 +39,7 @@
     "test:student-portal": "node --test tests/student-spatial-portal.test.cjs tests/student-dashboard-2.test.cjs",
     "test:feedback-dialog": "node --test tests/feedback-dialog.test.cjs",
     "test:google-chat": "node --test tests/google-chat-review.test.cjs tests/google-chat-messages.test.cjs",
-    "test:google-drive": "node --test tests/google-drive-review.test.cjs tests/google-drive-audit.test.cjs tests/google-drive-audit-runner.test.mjs tests/google-drive-legacy-pilot.test.mjs tests/google-identity-link.test.mjs",
+    "test:google-drive": "node --test tests/google-drive-review.test.cjs tests/google-drive-audit.test.cjs tests/google-drive-audit-runner.test.mjs tests/google-drive-legacy-pilot.test.mjs tests/google-identity-link.test.mjs tests/google-drive-permission-retention.test.mjs",
     "test:activity-attachments": "node --test tests/activity-attachments.test.cjs tests/r2-presigned-upload-size.test.cjs && node --experimental-strip-types --test tests/external-storage-links.test.mjs && node --experimental-strip-types --test tests/portal-file-delivery-observability.test.mjs",
     "test:google-signin": "node --test tests/google-sign-in.test.mjs",
     "test:grade-verification-email": "node --test tests/grade-verification-email.test.cjs",

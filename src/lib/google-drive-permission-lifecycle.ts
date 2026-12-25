@@ -1,11 +1,9 @@
 import type { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
-import { googleDriveAccessToken, googleDriveRequest } from "@/lib/google-drive";
-import { googleDriveStudentAccessToken } from "@/lib/google-drive-student";
 
 type PermissionPurpose = "CLASS_MATERIAL" | "STUDENT_SUBMISSION";
 
-type ReconcileInput = {
+type PreserveInput = {
   schoolId: string;
   subjectId?: string;
   recipientUserId?: string;
@@ -19,43 +17,25 @@ type ReconcileInput = {
   fileIdsToKeep?: string[];
 };
 
-type Summary = { attempted: number; revoked: number; preserved: number; pending: number };
+export type GoogleDrivePermissionPreservationSummary = {
+  attempted: number;
+  revoked: 0;
+  preserved: number;
+  pending: 0;
+};
 
-function isDriveNotFound(cause: unknown) {
-  return Boolean(cause && typeof cause === "object" && "status" in cause &&
-    (cause as { status?: unknown }).status === 404);
-}
-
-function normalizedEmail(value: string) {
-  return value.trim().toLowerCase();
-}
-
-async function markRevoked(id: string, note: string | null = null) {
-  const now = new Date();
-  await prisma.googleDriveFilePermission.update({
-    where: { id },
-    data: {
-      status: "REVOKED",
-      revokedAt: now,
-      lastVerifiedAt: now,
-      lastError: note
-    }
-  });
-}
-
-async function markFailed(id: string, cause: unknown) {
-  const message = cause instanceof Error ? cause.message : "Drive permission cleanup requires manual review.";
-  await prisma.googleDriveFilePermission.update({
-    where: { id },
-    data: {
-      status: "FAILED",
-      lastVerifiedAt: new Date(),
-      lastError: message.slice(0, 1000)
-    }
-  });
-}
-
-export async function reconcileGoogleDrivePermissionEntitlements(input: ReconcileInput): Promise<Summary> {
+/**
+ * Retire SAGA's database entitlement without changing the Google Drive ACL.
+ *
+ * This helper is intentionally non-destructive. Class withdrawal, student
+ * removal, content replacement, draft transitions, and class deletion do not
+ * authorize provider-permission changes. A Drive grant remains in place until
+ * the original file owner explicitly changes it in Drive or completes a
+ * separately authorized owner-facing revocation workflow.
+ */
+export async function preserveGoogleDrivePermissionEntitlements(
+  input: PreserveInput
+): Promise<GoogleDrivePermissionPreservationSummary> {
   const scopedBy = [
     input.subjectId,
     input.recipientUserId,
@@ -65,8 +45,9 @@ export async function reconcileGoogleDrivePermissionEntitlements(input: Reconcil
     input.entitlementKey,
     input.permissionRecordId
   ].filter(value => typeof value === "string" && value.length > 0);
+
   if (!input.schoolId || scopedBy.length === 0) {
-    throw new Error("Drive permission reconciliation requires a school and an exact entitlement scope.");
+    throw new Error("Drive permission preservation requires a school and an exact entitlement scope.");
   }
   if (input.fileIds && input.fileIds.length === 0) {
     return { attempted: 0, revoked: 0, preserved: 0, pending: 0 };
@@ -89,166 +70,28 @@ export async function reconcileGoogleDrivePermissionEntitlements(input: Reconcil
 
   const rows = await prisma.googleDriveFilePermission.findMany({
     where,
-    select: {
-      id: true,
-      schoolId: true,
-      fileId: true,
-      permissionId: true,
-      googleSubject: true,
-      googleEmail: true,
-      ownerUserId: true,
-      ownerGoogleSubject: true,
-      recipientUserId: true,
-      entitlementKey: true,
-      purpose: true,
-      managedBySaga: true
-    },
+    select: { id: true },
     orderBy: { createdAt: "asc" }
   });
 
-  const summary: Summary = { attempted: 0, revoked: 0, preserved: 0, pending: 0 };
+  const summary: GoogleDrivePermissionPreservationSummary = {
+    attempted: rows.length,
+    revoked: 0,
+    preserved: 0,
+    pending: 0
+  };
+
   for (const row of rows) {
-    summary.attempted += 1;
-    try {
-      // A single direct Drive permission may serve several class/submission
-      // entitlements. Retire only this entitlement until it is the last one.
-      const remainingEntitlements = await prisma.googleDriveFilePermission.count({
-        where: {
-          schoolId: row.schoolId,
-          fileId: row.fileId,
-          googleSubject: row.googleSubject,
-          id: { not: row.id },
-          status: { in: ["ACTIVE", "FAILED"] }
-        }
-      });
-      if (remainingEntitlements > 0) {
-        await markRevoked(row.id);
-        summary.preserved += 1;
-        continue;
+    const changed = await prisma.googleDriveFilePermission.updateMany({
+      where: { id: row.id, status: { in: ["ACTIVE", "FAILED"] } },
+      data: {
+        status: "PRESERVED",
+        revokedAt: null,
+        lastError: "SAGA entitlement ended; the existing Google Drive permission was intentionally left unchanged pending an explicit file-owner action."
       }
-
-      // Existing permissions not created by SAGA are never changed by cleanup.
-      if (!row.managedBySaga) {
-        await markRevoked(row.id, "SAGA entitlement ended; provider permission was left unchanged because SAGA did not create it.");
-        summary.preserved += 1;
-        continue;
-      }
-      if (!row.permissionId) {
-        throw new Error("The SAGA-managed Drive permission has no provider permission ID; manual review is required.");
-      }
-
-      let accessToken: string;
-      if (row.purpose === "CLASS_MATERIAL") {
-        const connection = await prisma.googleDriveConnection.findUnique({
-          where: { schoolId_teacherId: { schoolId: row.schoolId, teacherId: row.ownerUserId } },
-          select: {
-            id: true,
-            googleSubject: true,
-            encryptedAccessToken: true,
-            encryptedRefreshToken: true,
-            accessTokenExpiresAt: true
-          }
-        });
-        if (!connection || connection.googleSubject !== row.ownerGoogleSubject) {
-          throw new Error("Reconnect the original teacher Google Drive account before SAGA can safely remove this permission.");
-        }
-        accessToken = await googleDriveAccessToken(connection);
-      } else {
-        const connection = await prisma.googleDriveStudentConnection.findUnique({
-          where: { schoolId_studentId: { schoolId: row.schoolId, studentId: row.ownerUserId } },
-          select: {
-            id: true,
-            schoolId: true,
-            studentId: true,
-            googleSubject: true,
-            googleEmail: true,
-            encryptedAccessToken: true,
-            encryptedRefreshToken: true,
-            accessTokenExpiresAt: true
-          }
-        });
-        if (!connection || connection.googleSubject !== row.ownerGoogleSubject) {
-          throw new Error("Reconnect the original student Google Drive account before SAGA can safely remove this permission.");
-        }
-        accessToken = await googleDriveStudentAccessToken(connection);
-      }
-
-      const permissionPath = "files/" + encodeURIComponent(row.fileId) +
-        "/permissions/" + encodeURIComponent(row.permissionId) +
-        "?supportsAllDrives=true&fields=id,type,role,emailAddress,permissionDetails(inherited,inheritedFrom,permissionType,role)";
-      let providerPermission: { id?: string; type?: string; role?: string; emailAddress?: string; permissionDetails?: Array<{ inherited?: boolean; inheritedFrom?: string; permissionType?: string }> } | null = null;
-      try {
-        providerPermission = await googleDriveRequest<{ id?: string; type?: string; role?: string; emailAddress?: string; permissionDetails?: Array<{ inherited?: boolean; inheritedFrom?: string; permissionType?: string }> }>(accessToken, permissionPath);
-      } catch (cause) {
-        if (isDriveNotFound(cause)) {
-          await markRevoked(row.id);
-          summary.revoked += 1;
-          continue;
-        }
-        throw cause;
-      }
-
-      if (
-        providerPermission?.id !== row.permissionId ||
-        providerPermission.type !== "user" ||
-        providerPermission.role !== "reader" ||
-        providerPermission.permissionDetails?.some(detail => detail.inherited === true || Boolean(detail.inheritedFrom)) ||
-        normalizedEmail(providerPermission.emailAddress || "") !== normalizedEmail(row.googleEmail)
-      ) {
-        throw new Error("The Drive permission is no longer the exact direct SAGA-managed reader grant (or is inherited). It was not changed and requires manual review.");
-      }
-
-      try {
-        await googleDriveRequest(
-          accessToken,
-          "files/" + encodeURIComponent(row.fileId) + "/permissions/" +
-            encodeURIComponent(row.permissionId) + "?supportsAllDrives=true",
-          { method: "DELETE" }
-        );
-      } catch (cause) {
-        if (!isDriveNotFound(cause)) throw cause;
-      }
-      await markRevoked(row.id);
-      summary.revoked += 1;
-    } catch (cause) {
-      await markFailed(row.id, cause);
-      summary.pending += 1;
-    }
-  }
-  return summary;
-}
-
-/**
- * Retry only failed revocations that SAGA previously created. The helper still
- * verifies the original Drive owner subject, the recipient email, permission
- * type, and reader role before deleting anything.
- */
-export async function retryGoogleDrivePermissionRevocationsForOwner(input: {
-  schoolId: string;
-  ownerUserId: string;
-  purpose: PermissionPurpose;
-}) {
-  const rows = await prisma.googleDriveFilePermission.findMany({
-    where: {
-      schoolId: input.schoolId,
-      ownerUserId: input.ownerUserId,
-      purpose: input.purpose,
-      managedBySaga: true,
-      status: "FAILED",
-      permissionId: { not: null }
-    },
-    select: { id: true }
-  });
-  const total: Summary = { attempted: 0, revoked: 0, preserved: 0, pending: 0 };
-  for (const row of rows) {
-    const result = await reconcileGoogleDrivePermissionEntitlements({
-      schoolId: input.schoolId,
-      permissionRecordId: row.id
     });
-    total.attempted += result.attempted;
-    total.revoked += result.revoked;
-    total.preserved += result.preserved;
-    total.pending += result.pending;
+    summary.preserved += changed.count;
   }
-  return total;
+
+  return summary;
 }

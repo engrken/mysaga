@@ -551,6 +551,7 @@ enum GoogleDrivePermissionStatus {
   PENDING
   ACTIVE
   FAILED
+  PRESERVED
   REVOKED
 }
 
