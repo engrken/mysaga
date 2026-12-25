@@ -1,12 +1,10 @@
 name: Security remediation validation
 
 on:
-  push:
-    branches:
-      - security/dec-2026-hardening
+  workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: saga-security-remediation
@@ -52,22 +50,13 @@ jobs:
           node-version: "24"
           cache: npm
 
-      - name: Regenerate lockfile for the patched framework
-        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
-
-      - name: Commit regenerated lockfile to this branch
+      - name: Verify committed lockfile matches package.json without pushing changes
         run: |
-          if git diff --quiet -- package-lock.json; then
-            echo "Lockfile already matches package.json."
-            exit 0
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          if ! git diff --quiet -- package-lock.json; then
+            echo "::error::package-lock.json is inconsistent with package.json. Regenerate and review the lockfile in the source branch; this workflow will not commit or push changes."
+            exit 1
           fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add package-lock.json
-          git commit -m "chore(deps): update security lockfile [skip ci]"
-          git fetch origin security/dec-2026-hardening
-          git rebase origin/security/dec-2026-hardening
-          git push origin HEAD:security/dec-2026-hardening
 
       - name: Install exact locked dependencies
         run: npm ci --ignore-scripts --no-audit --no-fund
