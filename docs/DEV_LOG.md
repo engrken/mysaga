@@ -1,3 +1,10 @@
+## 2026-12-25 — Bind pending Google connection callbacks to SAGA session generation
+
+- Teacher Google Drive, teacher Google Chat and student Google Drive OAuth states now contain the initiating `sessionVersion`; state validation rejects missing, negative or unsafe values.
+- Each completion path checks the exact current principal and session generation before contacting Google, then rechecks it inside the final school-scoped transaction that reads/writes the connection record. The transaction takes `FOR SHARE` on the exact User row so a concurrent account revocation is serialized with credential persistence.
+- Token exchange and Google userinfo calls remain outside database transactions. If revocation happens while those network calls are in flight, SAGA refuses to store the provider tokens after the generation changes. Any Google grant already issued by Google remains a separate provider authorization and is not revoked by SAGA.
+- Added regression coverage for all three states, the final tenant-scoped writes and the session-generation row lock. Added all touched auth/OAuth files to the existing lint and automatic PR validation paths.
+
 ## 2026-12-25 — Fresh-database migration-history blocker found during auth validation
 
 - A disposable PostgreSQL 16 replay of all 67 committed SAGA migrations failed at the existing `20261108000700_school_tenant_isolation` migration because it alters `StudentDirectory`, but the initial migration does not create that table and the committed earlier migration list contains no creation migration.
