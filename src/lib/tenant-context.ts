@@ -58,6 +58,52 @@ export function withLiveQuizOutboxWorkerContextTransaction<TResult>(
   );
 }
 
+/** HMAC-bound, pre-session account registration capability. */
+function normalizePublicRegistrationBindingHash(bindingHash: string): string {
+  const normalized = typeof bindingHash === "string" ? bindingHash.trim().toLowerCase() : "";
+  if (!/^[a-f0-9]{64}$/.test(normalized)) {
+    throw new Error("A verified public registration scope is required.");
+  }
+  return normalized;
+}
+
+export function withPublicRegistrationContextInTransaction<TResult>(
+  transaction: Prisma.TransactionClient,
+  bindingHash: string,
+  operation: (transaction: Prisma.TransactionClient) => Promise<TResult>
+): Promise<TResult> {
+  const normalizedHash = normalizePublicRegistrationBindingHash(bindingHash);
+  return withTransactionLocalTenantContext<Prisma.TransactionClient, TResult>(
+    async callback => callback(transaction),
+    normalizedHash,
+    TENANT_CONTEXT_SETTING_NAMES.publicRegistrationBindingHash,
+    operation
+  );
+}
+
+export function withPublicRegistrationContextTransaction<TResult>(
+  bindingHash: string,
+  operation: (transaction: Prisma.TransactionClient) => Promise<TResult>
+): Promise<TResult> {
+  const normalizedHash = normalizePublicRegistrationBindingHash(bindingHash);
+  return prisma.$transaction(
+    transaction => withPublicRegistrationContextInTransaction(transaction, normalizedHash, operation),
+    TENANT_TRANSACTION_OPTIONS
+  );
+}
+
+export function withPublicRegistrationReadOnlyContextTransaction<TResult>(
+  bindingHash: string,
+  operation: (transaction: Prisma.TransactionClient) => Promise<TResult>
+): Promise<TResult> {
+  const normalizedHash = normalizePublicRegistrationBindingHash(bindingHash);
+  return prisma.$transaction(async transaction => {
+    // Read-only mode must be the first SQL statement in this bootstrap transaction.
+    await transaction.$executeRawUnsafe("SET TRANSACTION READ ONLY");
+    return withPublicRegistrationContextInTransaction(transaction, normalizedHash, operation);
+  }, TENANT_TRANSACTION_OPTIONS);
+}
+
 export type PublicClassInvitationCandidate = {
   id: string;
   code: string;
@@ -472,6 +518,23 @@ export type PublicTenantInvitation = {
  * by the caller; this helper accepts only the canonical SHA-256 digest and
  * exposes exactly that one invitation plus its minimal school projection.
  */
+export function withPublicTenantInvitationContextInTransaction<TResult>(
+  transaction: Prisma.TransactionClient,
+  tokenHash: string,
+  operation: (transaction: Prisma.TransactionClient) => Promise<TResult>
+): Promise<TResult> {
+  const normalizedHash = typeof tokenHash === "string" ? tokenHash.trim().toLowerCase() : "";
+  if (!/^[a-f0-9]{64}$/.test(normalizedHash)) {
+    throw new Error("A valid tenant invitation digest is required.");
+  }
+  return withTransactionLocalTenantContext<Prisma.TransactionClient, TResult>(
+    async callback => callback(transaction),
+    normalizedHash,
+    TENANT_CONTEXT_SETTING_NAMES.publicTenantInvitationHash,
+    operation
+  );
+}
+
 export async function findPublicTenantInvitation(
   tokenHash: string
 ): Promise<PublicTenantInvitation | null> {
@@ -482,20 +545,14 @@ export async function findPublicTenantInvitation(
 
   return prisma.$transaction(async transaction => {
     await transaction.$executeRawUnsafe("SET TRANSACTION READ ONLY");
-    return withTransactionLocalTenantContext<Prisma.TransactionClient, PublicTenantInvitation | null>(
-      async callback => callback(transaction),
+    return withPublicTenantInvitationContextInTransaction(
+      transaction,
       normalizedHash,
-      TENANT_CONTEXT_SETTING_NAMES.publicTenantInvitationHash,
-      async contextualTransaction => contextualTransaction.tenantInvitation.findUnique({
+      contextualTransaction => contextualTransaction.tenantInvitation.findUnique({
         where: { tokenHash: normalizedHash },
         select: {
-          id: true,
-          tokenHash: true,
-          invitedEmail: true,
-          role: true,
-          schoolId: true,
-          expiresAt: true,
-          acceptedAt: true,
+          id: true, tokenHash: true, invitedEmail: true, role: true,
+          schoolId: true, expiresAt: true, acceptedAt: true,
           school: { select: { id: true, name: true, isActive: true } }
         }
       })
