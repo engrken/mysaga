@@ -1,3 +1,10 @@
+## 2026-12-25 — Enforce school lifecycle on pending Google OAuth callbacks
+
+- The shared row-locked Google OAuth principal now joins the tenant's School row in the same scoped transaction and requires the school to be active, its subscription status to be `ACTIVE`, and its expiry to be null or in the future.
+- The lock remains scoped to the initiating User row (`FOR SHARE OF u`) so it serializes with session-generation updates without taking unnecessary locks on school metadata.
+- The same policy now covers teacher Drive, teacher Chat, student Drive and student Google identity-link callbacks before final SAGA credential/identity persistence.
+- Added regression assertions for the joined school lifecycle fields. No provider grant or tenant data was modified.
+
 ## 2026-12-25 — Restore school lifecycle checks for Engineering HQ grants
 
 - The final token audit found the delegated Engineering HQ validation was checking session generation, password/email identity timestamps and disabled status but had lost the original school activation/subscription guard during claim-type narrowing.
