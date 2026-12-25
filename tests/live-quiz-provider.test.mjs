@@ -152,6 +152,7 @@ test("Live Quiz event writers enqueue same-transaction sequence hints", () => {
     assert.match(route, /withSchoolPrincipalContextTransaction/);
   }
   assert.match(join, /dispatchPendingLiveQuizOutboxForSchool\(\{ id: student\.id, schoolId: student\.schoolId, role: "STUDENT"/);
+  assert.match(join, /create:\s*\{\s*schoolId: student\.schoolId,\s*sessionId: session\.id,\s*studentId: student\.id/);
   assert.match(answers, /dispatchPendingLiveQuizOutboxForSchool\(\{ id: student\.id, schoolId: student\.schoolId, role: "STUDENT"/);
   assert.match(leave, /dispatchPendingLiveQuizOutboxForSchool\(\{ id: student\.id, schoolId: student\.schoolId, role: "STUDENT"/);
   assert.match(heartbeat, /dispatchPendingLiveQuizOutboxForSchool\(\{ id: student\.id, schoolId: student\.schoolId, role: "STUDENT"/);
