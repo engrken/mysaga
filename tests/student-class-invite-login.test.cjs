@@ -67,11 +67,12 @@ test("login page exposes the join form and OTP step without replacing the regula
 test("Google-first class invitation validates the live invite, Student ID, directory and consent before OAuth", () => {
   const route = read("src/app/api/auth/google/class-invitation/route.ts");
   assert.ok(route.includes("normalizeClassJoinCode"));
-  assert.ok(route.includes("joinCodeHash: inviteHash"));
-  assert.ok(route.includes("joinCodeExpiresAt: { gt: now }"));
-  assert.ok(route.includes('gradeStatus: "DRAFT"'));
-  assert.ok(route.includes("studentSchoolRemoval.findFirst"));
-  assert.ok(route.includes("studentDirectory.findUnique"));
+  assert.ok(route.includes("findPublicClassInvitation(inviteHash)"));
+  assert.ok(route.includes("findPublicClassInvitationStudentNumberCandidate"));
+  assert.ok(!route.includes("prisma."));
+  const context = read("src/lib/tenant-context.ts");
+  assert.ok(context.includes("findPublicClassInvitationStudentNumberCandidate"));
+  assert.ok(context.includes("TENANT_CONTEXT_SETTING_NAMES.publicClassInvitationStudentNumber"));
   assert.ok(route.includes("privacyAcknowledged: z.literal(true)"));
   assert.ok(route.includes("termsAcknowledged: z.literal(true)"));
   assert.ok(route.includes("CURRENT_TERMS_VERSION"));
@@ -85,7 +86,10 @@ test("Google-first callback requires exact directory email and atomically enroll
   const enrollment = read("src/lib/class-enrollment.ts");
   assert.ok(auth.includes("statePayload.classInvitation"));
   assert.ok(auth.includes("directoryProfile.email.trim().toLowerCase() !== email"));
-  assert.ok(auth.includes("tx.googleIdentity.upsert"));
+  assert.ok(auth.includes("userTx.googleIdentity.upsert"));
+  assert.ok(auth.includes("withPublicClassInvitationRegistrationContextTransaction"));
+  assert.ok(auth.includes("withPublicClassInvitationUserContextInTransaction"));
+  assert.ok(!auth.includes("prisma."));
   assert.ok(auth.includes("enrollVerifiedStudentInTransaction"));
   assert.ok(auth.includes("passwordHash: generatedPasswordHash"));
   assert.ok(auth.includes("termsOfServiceVersion: invitation.termsVersion"));
