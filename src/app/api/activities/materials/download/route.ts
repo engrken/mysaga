@@ -42,6 +42,20 @@ type ActivityFileUser = {
   isDemo: boolean;
 };
 
+type ActivityMaterialRecord = {
+  fileKey: string;
+  fileName: string;
+  activity: {
+    publishAt: Date | null;
+    availableAt: Date | null;
+    subjectId: string;
+    subject: { teacherId: string };
+  };
+};
+type ActivityMaterialAccess =
+  | { kind: "not-found" }
+  | { kind: "ready"; attachment: ActivityMaterialRecord };
+
 function withActivityFileSchoolContext<TResult>(
   user: ActivityFileUser,
   operation: (transaction: Prisma.TransactionClient) => Promise<TResult>
@@ -75,7 +89,7 @@ export async function GET(request: Request) {
     const inline = params.get("inline") === "1";
     if (!attachmentId || attachmentId.length > 128) return json("File not found.", 404);
 
-    let access: Awaited<ReturnType<typeof withActivityFileSchoolContext>> | null = null;
+    let access: ActivityMaterialAccess | null = null;
     try {
       access = await telemetry.measureStage("lookup", () =>
         withActivityFileSchoolContext(currentUser, async tx => {
