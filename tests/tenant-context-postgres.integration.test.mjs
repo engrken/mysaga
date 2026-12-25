@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { PrismaClient } from "../src/generated/prisma/client.ts";
-import { PrismaPg } from "@prisma/adapter-pg";
+import { Pool } from "pg";
 import { withTransactionLocalTenantContext } from "../src/lib/tenant-context-core.ts";
 
 const settingName = "app.current_school_id";
@@ -15,41 +14,70 @@ test("transaction-local school context enforces synthetic RLS and clears on comm
   const databaseUrl = new URL(process.env.DATABASE_URL);
   assert.ok(["127.0.0.1", "localhost"].includes(databaseUrl.hostname),
     "Refusing to run tenant-context integration tests against a remote database.");
-  assert.equal(databaseUrl.pathname.replace(/^\//, ""), "saga_live_quiz_ci");
+  assert.equal(databaseUrl.pathname.replace(/^\\//, ""), "saga_live_quiz_ci");
 
-  const prisma = new PrismaClient({
-    adapter: new PrismaPg({ connectionString: databaseUrl.toString(), max: 1 })
-  });
+  // Use the already-declared pg dependency directly. Importing the generated
+  // Prisma client with Node's strip-types loader fails on its extensionless
+  // generated imports; the test only needs a transaction-shaped query client.
+  const pool = new Pool({ connectionString: databaseUrl.toString(), max: 1 });
+
+  const runTransaction = async work => {
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      const transaction = {
+        async $queryRawUnsafe(sql, ...values) {
+          const result = await client.query(sql, values);
+          return result.rows;
+        },
+        async $executeRawUnsafe(sql, ...values) {
+          const result = await client.query(sql, values);
+          return result.rowCount;
+        }
+      };
+      const result = await work(transaction);
+      await client.query("COMMIT");
+      return result;
+    } catch (error) {
+      try {
+        await client.query("ROLLBACK");
+      } catch {
+        // Preserve the original transaction failure.
+      }
+      throw error;
+    } finally {
+      client.release();
+    }
+  };
+
   const withSchool = (schoolId, operation) => withTransactionLocalTenantContext(
-    callback => prisma.$transaction(callback, { maxWait: 10_000, timeout: 15_000 }),
+    runTransaction,
     schoolId,
     settingName,
     operation
   );
 
   try {
-    await prisma.$transaction(async transaction => {
-      await transaction.$executeRawUnsafe(
-        "DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'saga_tenant_context_runtime_test') THEN CREATE ROLE saga_tenant_context_runtime_test NOLOGIN; END IF; END $$"
-      );
-      await transaction.$executeRawUnsafe(
-        "CREATE TEMP TABLE tenant_context_probe (tenant_id text NOT NULL, label text NOT NULL) ON COMMIT PRESERVE ROWS"
-      );
-      await transaction.$executeRawUnsafe(
-        "INSERT INTO pg_temp.tenant_context_probe (tenant_id, label) VALUES ('school-a', 'A row'), ('school-b', 'B row')"
-      );
-      await transaction.$executeRawUnsafe(
-        "GRANT SELECT, INSERT ON tenant_context_probe TO saga_tenant_context_runtime_test"
-      );
-      await transaction.$executeRawUnsafe("ALTER TABLE tenant_context_probe ENABLE ROW LEVEL SECURITY");
-      await transaction.$executeRawUnsafe("ALTER TABLE tenant_context_probe FORCE ROW LEVEL SECURITY");
-      await transaction.$executeRawUnsafe(
-        "CREATE POLICY tenant_context_probe_isolation ON tenant_context_probe USING (tenant_id = NULLIF(current_setting('app.current_school_id', true), '')) WITH CHECK (tenant_id = NULLIF(current_setting('app.current_school_id', true), ''))"
-      );
-    });
+    await pool.query(
+      "DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = $runtime$" + runtimeRole + "$runtime$) THEN CREATE ROLE " + runtimeRole + " NOLOGIN; END IF; END $$"
+    );
+    await pool.query(
+      "CREATE TEMP TABLE tenant_context_probe (tenant_id text NOT NULL, label text NOT NULL) ON COMMIT PRESERVE ROWS"
+    );
+    await pool.query(
+      "INSERT INTO pg_temp.tenant_context_probe (tenant_id, label) VALUES ('school-a', 'A row'), ('school-b', 'B row')"
+    );
+    await pool.query(
+      "GRANT SELECT, INSERT ON tenant_context_probe TO " + runtimeRole
+    );
+    await pool.query("ALTER TABLE tenant_context_probe ENABLE ROW LEVEL SECURITY");
+    await pool.query("ALTER TABLE tenant_context_probe FORCE ROW LEVEL SECURITY");
+    await pool.query(
+      "CREATE POLICY tenant_context_probe_isolation ON tenant_context_probe USING (tenant_id = NULLIF(current_setting('app.current_school_id', true), '')) WITH CHECK (tenant_id = NULLIF(current_setting('app.current_school_id', true), ''))"
+    );
 
     const readForSchool = async schoolId => withSchool(schoolId, async transaction => {
-      await transaction.$executeRawUnsafe("SET LOCAL ROLE saga_tenant_context_runtime_test");
+      await transaction.$executeRawUnsafe("SET LOCAL ROLE " + runtimeRole);
       const rows = await transaction.$queryRawUnsafe(
         "SELECT tenant_id, label FROM pg_temp.tenant_context_probe ORDER BY tenant_id"
       );
@@ -64,7 +92,7 @@ test("transaction-local school context enforces synthetic RLS and clears on comm
     assert.equal(schoolA.backendPid, schoolB.backendPid, "Pool max=1 must reuse the same PostgreSQL backend.");
 
     await withSchool("school-a", async transaction => {
-      await transaction.$executeRawUnsafe("SET LOCAL ROLE saga_tenant_context_runtime_test");
+      await transaction.$executeRawUnsafe("SET LOCAL ROLE " + runtimeRole);
       await transaction.$executeRawUnsafe(
         "INSERT INTO pg_temp.tenant_context_probe (tenant_id, label) VALUES ($1, $2)",
         "school-a",
@@ -73,7 +101,7 @@ test("transaction-local school context enforces synthetic RLS and clears on comm
     });
 
     await assert.rejects(withSchool("school-a", async transaction => {
-      await transaction.$executeRawUnsafe("SET LOCAL ROLE saga_tenant_context_runtime_test");
+      await transaction.$executeRawUnsafe("SET LOCAL ROLE " + runtimeRole);
       await transaction.$executeRawUnsafe(
         "INSERT INTO pg_temp.tenant_context_probe (tenant_id, label) VALUES ($1, $2)",
         "school-b",
@@ -82,12 +110,12 @@ test("transaction-local school context enforces synthetic RLS and clears on comm
     }));
 
     await assert.rejects(withSchool("school-b", async transaction => {
-      await transaction.$executeRawUnsafe("SET LOCAL ROLE saga_tenant_context_runtime_test");
+      await transaction.$executeRawUnsafe("SET LOCAL ROLE " + runtimeRole);
       throw new Error("intentional rollback");
     }), /intentional rollback/);
 
-    const unscoped = await prisma.$transaction(async transaction => {
-      await transaction.$executeRawUnsafe("SET LOCAL ROLE saga_tenant_context_runtime_test");
+    const unscoped = await runTransaction(async transaction => {
+      await transaction.$executeRawUnsafe("SET LOCAL ROLE " + runtimeRole);
       const rows = await transaction.$queryRawUnsafe(
         "SELECT tenant_id FROM pg_temp.tenant_context_probe ORDER BY tenant_id"
       );
@@ -101,6 +129,6 @@ test("transaction-local school context enforces synthetic RLS and clears on comm
     assert.ok(unscoped.tenantId === null || unscoped.tenantId === "",
       "Transaction-local context must not leak into the next pooled transaction.");
   } finally {
-    await prisma.$disconnect();
+    await pool.end();
   }
 });
