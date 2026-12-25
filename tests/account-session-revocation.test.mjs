@@ -57,6 +57,10 @@ test("Engineering HQ delegated grants are tenant-scoped and revoked with the acc
   assert.match(route, /teacher\.passwordChangedAt !== undefined/);
   assert.match(route, /teacher\.emailIdentityChangedAt !== undefined/);
   assert.match(route, /disabledAt: null/);
+  assert.match(route, /emailVerifiedAt: \{ not: null \}/);
+  assert.match(route, /current\.school\.isActive/);
+  assert.match(route, /current\.school\.subscriptionStatus !== "ACTIVE"/);
+  assert.match(route, /current\.school\.subscriptionExpiresAt/);
   assert.match(route, /withSchoolPrincipalContextTransaction/);
   assert.match(route, /withGrantTransaction/);
   assert.match(route, /readRequestBodyBytesLimited\(request, 175000\)/);
