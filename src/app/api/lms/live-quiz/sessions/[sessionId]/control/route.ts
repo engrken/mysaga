@@ -2,8 +2,8 @@ import { NextResponse } from "next/server";
 import type { Prisma } from "@/generated/prisma/client";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
+import { SchoolPrincipalContextError, withSchoolPrincipalContextTransaction } from "@/lib/tenant-context";
 import { checkAuthThrottle } from "@/lib/rate-limit";
-import { prisma } from "@/lib/prisma";
 import { isLiveQuizRuntimeEnabled } from "@/lib/live-quiz/feature-flags";
 import { canTeacherHostLiveQuizSession } from "@/lib/live-quiz/access-control";
 import { canTransitionLiveQuizSession } from "@/lib/live-quiz/session-state";
@@ -73,7 +73,7 @@ export async function POST(
   if (!parsed.success) return error("Choose a valid Live Quiz session action.", 400);
 
   try {
-    const result = await prisma.$transaction(async tx => {
+    const result = await withSchoolPrincipalContextTransaction({ id: teacher.id, schoolId: teacher.schoolId, role: "TEACHER", isDemo: teacher.isDemo }, async tx => {
       await tx.$queryRawUnsafe<Array<{ id: string }>>(
         'SELECT "id" FROM "LmsLiveQuizSession" WHERE "id" = $1 AND "schoolId" = $2 FOR UPDATE',
         sessionId,
@@ -332,7 +332,8 @@ export async function POST(
     if ("failure" in result && typeof result.failure === "string") return error(result.failure, result.status);
     await dispatchPendingLiveQuizOutbox().catch(() => undefined);
     return reply(result);
-  } catch {
+  } catch (cause) {
+    if (cause instanceof SchoolPrincipalContextError) return error("Unauthorized.", 401);
     return error("Could not apply this Live Quiz session action. Refresh the session and try again.", 500);
   }
 }
