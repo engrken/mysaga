@@ -5,7 +5,7 @@ import { checkAuthThrottle } from "@/lib/rate-limit";
 import { activityEnrollmentIdentity } from "@/lib/class-activities";
 import { isLiveQuizRuntimeEnabled } from "@/lib/live-quiz/feature-flags";
 import { authorizeLiveQuizStudentSession } from "@/lib/live-quiz/access-control";
-import { enqueueLiveQuizWakeup, dispatchPendingLiveQuizOutbox } from "@/lib/live-quiz/outbox";
+import { enqueueLiveQuizWakeup, dispatchPendingLiveQuizOutboxForSchool } from "@/lib/live-quiz/outbox";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -157,7 +157,7 @@ export async function POST(
 
     if ("failure" in result && typeof result.failure === "string") return error(result.failure, result.status);
     if ("wakeupSequence" in result && typeof result.wakeupSequence === "number") {
-      await dispatchPendingLiveQuizOutbox().catch(() => undefined);
+      await dispatchPendingLiveQuizOutboxForSchool({ id: student.id, schoolId: student.schoolId, role: "STUDENT", isDemo: student.isDemo }).catch(() => undefined);
     }
     return reply({ status: result.status, eventSequence: result.eventSequence, serverNow: result.serverNow });
   } catch (cause) {
