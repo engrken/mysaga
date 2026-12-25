@@ -7,6 +7,8 @@ import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { activitiesExplorationOnly, assertActivitiesWritable } from "@/lib/activity-feature-flags";
 import { activityEnrollmentIdentity, activityHeaders, isPublicationDue } from "@/lib/class-activities";
+import { checkAuthThrottle } from "@/lib/rate-limit";
+import { createR2UploadIntent } from "@/lib/r2-upload-intents";
 import { getR2BucketName, getR2Client, sanitizeR2FileName } from "@/lib/r2";
 import { withPortalFileUploadUrlTelemetry } from "@/lib/portal-performance";
 
@@ -28,6 +30,8 @@ export async function POST(request: Request) {
   return withPortalFileUploadUrlTelemetry("submission-upload-url", async telemetry => {
     const student = await telemetry.measureStage("session", () => requireRole("STUDENT"));
     if (!student) return error("Unauthorized.", 401);
+    const uploadThrottle = await checkAuthThrottle(request, "r2-upload:" + student.id, 10, 60_000, "identity");
+    if (!uploadThrottle.allowed) return error("Too many file uploads. Please wait before trying again.", 429);
     telemetry.setRole("STUDENT");
 
     const prepared = await telemetry.measureStage("lookup", async () => {
@@ -105,6 +109,11 @@ export async function POST(request: Request) {
         const uploadUrl = await getSignedUrl(getR2Client(), command, {
           expiresIn: 15 * 60,
           signableHeaders: new Set(["content-type", "content-disposition", "content-length"])
+        });
+        await createR2UploadIntent({
+          schoolId: student.schoolId, actorId: student.id, purpose: "STUDENT_SUBMISSION",
+          scopeId: prepared.data.activityId, fileKey, fileName: prepared.data.safeName,
+          mimeType: prepared.data.mimeType, fileSize: prepared.data.input.fileSize, expiresInSeconds: 15 * 60
         });
         return { uploadUrl, uploadHeaders, fileKey };
       });

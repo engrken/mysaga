@@ -12,6 +12,8 @@ import {
   type ContentImagePurpose,
   isContentImageMimeType
 } from "@/lib/content-images";
+import { checkAuthThrottle } from "@/lib/rate-limit";
+import { createR2UploadIntent, discardR2UploadIntent } from "@/lib/r2-upload-intents";
 import { getR2BucketName, getR2Client, sanitizeR2FileName } from "@/lib/r2";
 import { withPortalFileUploadUrlTelemetry } from "@/lib/portal-performance";
 
@@ -53,6 +55,8 @@ export async function POST(request: Request, context: { params: Promise<{ classI
     const { classId } = await context.params;
     const access = await telemetry.measureStage("session", () => authorizedClass(classId));
     if (!access.ok) return access.error;
+    const uploadThrottle = await checkAuthThrottle(request, "r2-upload:" + access.teacher.id, 10, 60_000, "identity");
+    if (!uploadThrottle.allowed) return error("Too many file uploads. Please wait before trying again.", 429);
     telemetry.setRole("TEACHER");
 
     const prepared = await telemetry.measureStage("lookup", async () => {
@@ -102,6 +106,12 @@ export async function POST(request: Request, context: { params: Promise<{ classI
         const uploadUrl = await getSignedUrl(getR2Client(), command, {
           expiresIn: 10 * 60,
           signableHeaders: new Set(["content-type", "content-disposition", "content-length"])
+        });
+        await createR2UploadIntent({
+          schoolId: access.teacher.schoolId, actorId: access.teacher.id, purpose: "CONTENT_IMAGE",
+          scopeId: classId, contextId: prepared.data.purpose, fileKey: prepared.data.key,
+          fileName: safeName, mimeType: prepared.data.fileType,
+          fileSize: prepared.data.fileSize, expiresInSeconds: 10 * 60
         });
         return { kind: "data" as const, uploadUrl, uploadHeaders, safeName };
       });

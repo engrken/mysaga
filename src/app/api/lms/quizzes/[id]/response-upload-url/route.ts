@@ -8,6 +8,8 @@ import { prisma } from "@/lib/prisma";
 import { activitiesExplorationOnly, assertActivitiesWritable } from "@/lib/activity-feature-flags";
 import { findPublishedStudentQuiz } from "@/lib/lms-quiz-access";
 import { isQuizTimeLimitExpired, resolveLmsQuizRuntimeSettings, type LmsQuestionRecord } from "@/lib/lms-quiz-engine";
+import { checkAuthThrottle } from "@/lib/rate-limit";
+import { createR2UploadIntent } from "@/lib/r2-upload-intents";
 import { getR2BucketName, getR2Client, sanitizeR2FileName } from "@/lib/r2";
 import { withPortalFileUploadUrlTelemetry } from "@/lib/portal-performance";
 
@@ -35,6 +37,8 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   return withPortalFileUploadUrlTelemetry("lms-quiz-response-upload-url", async telemetry => {
     const student = await telemetry.measureStage("session", () => requireRole("STUDENT"));
     if (!student || student.isDemo) return error("A regular student account is required.", 401);
+    const uploadThrottle = await checkAuthThrottle(request, "r2-upload:" + student.id, 10, 60_000, "identity");
+    if (!uploadThrottle.allowed) return error("Too many file uploads. Please wait before trying again.", 429);
     telemetry.setRole("STUDENT");
 
     const { id: quizId } = await context.params;
@@ -148,6 +152,12 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
         const uploadUrl = await getSignedUrl(getR2Client(), command, {
           expiresIn: 15 * 60,
           signableHeaders: new Set(["content-type", "content-disposition", "content-length"])
+        });
+        await createR2UploadIntent({
+          schoolId: student.schoolId, actorId: student.id, purpose: "QUIZ_RESPONSE_ATTACHMENT",
+          scopeId: prepared.data.attemptId, contextId: prepared.data.questionId,
+          fileKey, fileName: safeName, mimeType: prepared.data.mimeType,
+          fileSize: prepared.data.fileSize, expiresInSeconds: 15 * 60
         });
         return { uploadUrl, uploadHeaders, fileKey, safeName };
       });

@@ -6,6 +6,7 @@ import { z } from "zod";
 import { findClassChatAccess } from "@/lib/class-chat-access";
 import { checkAuthThrottle } from "@/lib/rate-limit";
 import { resolveClassChatMimeType } from "@/lib/class-chat-files";
+import { createR2UploadIntent } from "@/lib/r2-upload-intents";
 import { getR2BucketName, getR2Client, sanitizeR2FileName } from "@/lib/r2";
 import { withPortalFileUploadUrlTelemetry } from "@/lib/portal-performance";
 
@@ -25,6 +26,8 @@ export async function POST(request: Request, context: { params: Promise<{ subjec
     const access = await telemetry.measureStage("session", () => findClassChatAccess(subjectId));
     if (!access) return reply({ error: "This class conversation is not available to your account." }, 404);
     if (access.user.role === "TEACHER" || access.user.role === "STUDENT") telemetry.setRole(access.user.role);
+    const uploadThrottle = await checkAuthThrottle(request, "r2-upload:" + access.user.id, 10, 60_000, "identity");
+    if (!uploadThrottle.allowed) return reply({ error: "Too many file uploads. Please wait before trying again." }, 429);
 
     const prepared = await telemetry.measureStage("lookup", async () => {
       const parsed = schema.safeParse(await request.json().catch(() => null));
@@ -34,7 +37,7 @@ export async function POST(request: Request, context: { params: Promise<{ subjec
       if (!mimeType) {
         return { kind: "response" as const, response: reply({ error: "This file type is not supported. Use PDF, Office documents, images, TXT, RTF, or CSV files." }, 400) };
       }
-      const throttle = await checkAuthThrottle(request, `class-chat-upload:${access.user.id}`, 10, 60_000, "identity");
+      const throttle = await checkAuthThrottle(request, `r2-upload:${access.user.id}`, 10, 60_000, "identity");
       if (!throttle.allowed) {
         return { kind: "response" as const, response: reply({ error: "Too many attachment uploads. Please wait before trying again." }, 429) };
       }
@@ -63,6 +66,11 @@ export async function POST(request: Request, context: { params: Promise<{ subjec
         const uploadUrl = await getSignedUrl(getR2Client(), command, {
           expiresIn: 5 * 60,
           signableHeaders: new Set(["content-type", "content-disposition", "content-length"])
+        });
+        await createR2UploadIntent({
+          schoolId: access.user.schoolId, actorId: access.user.id, purpose: "CLASS_CHAT_ATTACHMENT",
+          scopeId: subjectId, fileKey, fileName: safeName, mimeType: prepared.data.mimeType,
+          fileSize: prepared.data.fileSize, expiresInSeconds: 5 * 60
         });
         return { fileKey, uploadUrl, safeName, contentDisposition };
       });
