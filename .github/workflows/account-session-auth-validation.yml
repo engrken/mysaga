@@ -20,6 +20,7 @@ on:
       - "src/components/AccountMenu.tsx"
       - "src/components/Portal.tsx"
       - "tests/account-session-revocation.test.mjs"
+      - "tests/account-session-revocation-migration.integration.test.mjs"
       - "tests/account-identity.test.cjs"
       - "tests/auth-hardening.test.cjs"
       - "tests/tenant-context-core.test.mjs"
@@ -58,6 +59,7 @@ jobs:
       MIGRATION_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/saga_live_quiz_ci
       AUTH_SECRET: ci-only-account-session-validation-secret-32-characters-minimum
       LIVE_QUIZ_POSTGRES_INTEGRATION: "true"
+      ACCOUNT_SESSION_MIGRATION_TEST: "true"
       NEXT_TELEMETRY_DISABLED: "1"
     steps:
       - name: Check out pull request merge ref
@@ -69,8 +71,8 @@ jobs:
           cache: npm
       - name: Install exact locked dependencies and generate Prisma client
         run: npm ci
-      - name: Validate Prisma schema and apply migrations to disposable PostgreSQL
-        run: npx prisma validate && npx prisma migrate deploy
+      - name: Validate Prisma schema and the new account-session migration in an isolated schema
+        run: npx prisma validate && node --test tests/account-session-revocation-migration.integration.test.mjs
       - name: Run account, password, invitation, demo, and Google sign-in regressions
         run: npm run test:identity && npm run test:invites && npm run test:demo && npm run test:google-signin
       - name: Run transaction-scoped tenant context and forced-RLS integration
