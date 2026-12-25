@@ -450,7 +450,7 @@ test("transaction-local school context enforces synthetic RLS and clears on comm
       "('old-token-a2', 'recovery-user-a', 'old-a2'), " +
       "('token-b', 'recovery-user-b', 'old-b')"
     );
-    await pool.query("GRANT SELECT ON password_recovery_user_probe TO " + runtimeRole);
+    await pool.query("GRANT SELECT, UPDATE ON password_recovery_user_probe TO " + runtimeRole);
     await pool.query("GRANT SELECT, INSERT, UPDATE, DELETE ON password_recovery_token_probe TO " + runtimeRole);
     await pool.query("ALTER TABLE password_recovery_user_probe ENABLE ROW LEVEL SECURITY");
     await pool.query("ALTER TABLE password_recovery_user_probe FORCE ROW LEVEL SECURITY");
