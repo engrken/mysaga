@@ -20,8 +20,10 @@ Presigned uploads bind `ContentLength` and `ContentType` into the signed PUT req
 
 - Teacher activity replacement tracks prior R2 object keys and unused inline-image keys, and deletes only after the database transaction commits.
 - Content Canvas exposes an explicit delete path for an unused pending image. It derives the storage key from the authenticated teacher, class, purpose and UUID, and refuses deletion if either supported attachment table already references that key.
+- Student assignment submission saves now collect only R2 keys that pass the authenticated assignment/student prefix check. If later attachment validation or the final save transaction fails, the route checks both the legacy submission key and normalized attachment table before attempting deletion. When the database cannot confirm reference state, it retains the object.
+- Class-chat message persistence and metadata failures also invoke a reference-aware cleanup check before deletion.
 - Assignment submission and quiz-response storage use owner/parent key prefixes and saved database relationships. The current quiz-answer hardening branch now reconciles the prior response's attachment references against every persisted response in the same attempt, then deletes only no-longer-referenced prior keys after the answer transaction commits.
-- Class Chat verifies an uploaded object before saving its message. The current hardening branch also requires exact stored Content-Type equality. There is not yet one generic, scheduled stale-upload scanner that accounts for every active form/upload intent across all prefixes.
+- Class Chat verifies an uploaded object before saving its message. The current hardening branch also requires exact stored Content-Type equality. These immediate cleanup checks are best-effort reference checks, not a durable upload-intent ledger that serializes every concurrent retry. There is not yet one generic, scheduled stale-upload scanner that accounts for every active form/upload intent across all prefixes.
 
 ## Quotas and lifecycle observations
 
