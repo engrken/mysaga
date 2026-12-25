@@ -794,6 +794,7 @@ test("Live Quiz PostgreSQL multi-device, tenant, idempotency, and concurrency in
         [[recentPublishedId, pendingId, deadClaim.rows[0].id]]
       );
       assert.equal(retained.rows[0].count, 3);
+    });
 
     await t.test("school-scoped outbox claim and acknowledgements cannot touch another school", async () => {
       const scopedSessionA = "session-outbox-school-scope-a";
@@ -866,7 +867,6 @@ test("Live Quiz PostgreSQL multi-device, tenant, idempotency, and concurrency in
         [scopedOutboxB]
       );
       assert.deepEqual(otherSchoolStillPending.rows[0], { publishedAt: null, claimedAt: null, attemptCount: 0 });
-    });
     });
 
   } finally {
