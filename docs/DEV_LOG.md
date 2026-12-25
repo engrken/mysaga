@@ -3222,3 +3222,15 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Candidate object keys are collected only after they pass the authenticated assignment/student key-prefix check. Cleanup checks both the legacy submission key and submission-attachment table references; it retains files whenever reference state cannot be verified.
 - Added assignment-attachment regression assertions. No cleanup job or age-based bulk delete was introduced.
 - Verification: source-reviewed only; tests, lint, build, Actions, R2 operations, database migration, and deployment were not run.
+
+### 2026-12-26 — Durable R2 upload-intent lifecycle
+- Audited all six SAGA presigned PUT issuers, corresponding attachment persistence paths, explicit discard routes, and object replacement/deletion paths before implementation.
+- Added the additive `R2UploadIntent` model/migration and a server-only lifecycle helper. New intents pin authenticated actor, school, purpose, class/attempt context, expected size/type, signed URL expiry, exact R2 endpoint/bucket, and cleanup state.
+- Backfilled current database-referenced R2 keys across assignment submission records, submission attachments, class activity materials/inline images, LMS lesson attachments/inline images, class chat, and quiz response JSON. Legacy records are explicitly unpinned and protected from automatic deletion.
+- Registered every new upload URL in the ledger and applied a unified 10-per-minute per-account upload throttle across all six upload issuers.
+- Bound assignment, teacher activity, LMS lesson, quiz answer, and chat message references to intent commits within their existing Prisma transactions. Class-chat persistence now atomically saves the message and commits its file intent.
+- Replaced direct route-level object deletion for assignment replacement/failure, teacher/LMS replacement and draft deletion, quiz response replacement, class chat discard/failure, and Content Canvas discard with a 24-hour delayed cleanup queue.
+- Added a bounded manual reconciliation endpoint. It checks table and JSONB references under a row lock before deletion, verifies the pinned endpoint/bucket, retries failed deletes, and sends legacy/mismatched destinations to manual review. It uses a dedicated cleanup secret and a separate disabled-by-default apply flag.
+- No scheduled job was added. The cleanup flag remains disabled; no R2 objects were listed or deleted, no Cloudflare setting or credential was changed, and no database migration was applied.
+- Source consistency review only. Tests, lint, type-check, builds, GitHub Actions, deployment, and migration execution were not run.
+- Known remaining work: disposable-PostgreSQL migration validation; read-only Production row-count/backfill review; R2 bucket and effective Vercel bucket evidence; historical unreferenced object inventory; storage quota/accounting policy; ledger retention/archival policy.

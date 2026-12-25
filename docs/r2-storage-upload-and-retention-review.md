@@ -47,3 +47,16 @@ Presigned uploads bind `ContentLength` and `ContentType` into the signed PUT req
 ## Operational rule
 
 Do not delete object candidates solely because they are old or because a matching row was not found in one table. Reconcile every supported database reference and active intent first. Do not automatically change owner-managed Google Drive permissions as part of R2 cleanup.
+
+## 2026-12-26 implementation status — durable upload-intent ledger
+
+This section supersedes the earlier "Recommended next implementation chunk" items concerning the ledger, commit binding, and reference-aware cleanup. Source implementation is on `security/r2-upload-cleanup`; it is not released.
+
+- Added `R2UploadIntent` with expected object metadata, authenticated actor/school/class context, presigned URL expiry, exact endpoint/bucket, lifecycle timestamps, retry state, and a legacy marker.
+- Added legacy backfill for current database references in assignment submissions, submission attachments, class activity attachments, LMS lesson attachments, class chat messages, and quiz response JSON. Legacy rows are deliberately unpinned and will not be auto-deleted.
+- All six signed-upload issuers record a new intent and use a shared 10-requests-per-minute per-account upload throttle.
+- Assignment, teacher activity, LMS lesson, quiz response, and class-chat message persistence commit the intent in the same database transaction as the corresponding attachment/message reference.
+- Replaced immediate route-level R2 deletes with a durable 24-hour cleanup queue. A manual `POST /api/cron/r2-upload-intents` endpoint supports bounded dry-run/apply batches; deletion is gated by both a dedicated `R2_UPLOAD_CLEANUP_SECRET`, `R2_UPLOAD_CLEANUP_ENABLED=true`, and an exact confirmation phrase.
+- The route is not scheduled in `vercel.json`; deletion remains disabled by default. The code does not change Cloudflare bucket settings or access keys.
+
+**Not closed:** bucket-wide settings and effective Production bucket identity still need Cloudflare/Vercel read-only evidence; historical unreferenced objects without database rows are outside the ledger backfill; universal school byte quotas and storage accounting are not implemented; ledger retention/archival is not yet defined. See `docs/r2-storage-upload-intent-runbook.md`.
