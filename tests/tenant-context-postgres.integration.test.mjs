@@ -649,9 +649,12 @@ test("transaction-local school context enforces synthetic RLS and clears on comm
         async callback => callback(transaction),
         classInviteHash,
         TENANT_CONTEXT_SETTING_NAMES.publicClassInvitationHash,
-        async inviteTx => inviteTx.$queryRawUnsafe(
-          "SELECT subject_id, school_id FROM pg_temp.class_invitation_probe"
-        )
+        async inviteTx => {
+          await inviteTx.$executeRawUnsafe("SET LOCAL ROLE " + runtimeRole);
+          return inviteTx.$queryRawUnsafe(
+            "SELECT subject_id, school_id FROM pg_temp.class_invitation_probe"
+          );
+        }
       );
     });
     assert.deepEqual(classInvitationCandidate, [{ subject_id: "subject-class-a", school_id: "school-a" }]);
