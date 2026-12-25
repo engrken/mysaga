@@ -287,9 +287,11 @@ test("post-session feedback is role-scoped, bounded, persisted once per user, an
   assert.ok(route.includes('session.status !== "COMPLETED"'));
   assert.ok(route.includes('participantAccess: "existing"'));
   assert.ok(!route.includes("isLiveQuizPilotTeacherAllowed"));
-  assert.ok(route.includes("prisma.lmsLiveQuizFeedback.upsert"));
+  assert.ok(route.includes("tx.lmsLiveQuizFeedback.upsert"));
   assert.ok(route.includes("export async function GET("));
-  assert.ok(route.includes("prisma.lmsLiveQuizFeedback.findMany"));
+  assert.ok(route.includes("tx.lmsLiveQuizFeedback.findMany"));
+  assert.ok((route.match(/withSchoolPrincipalContextTransaction\(principal, async tx =>/g) ?? []).length >= 2);
+  assert.ok(!route.includes("prisma."));
   assert.ok(route.includes('hostTeacherId: teacher.id'));
   assert.ok(route.includes('role: row.role === "STUDENT" ? "Student" : "Host"'));
   assert.ok(route.includes("responseCount"));
