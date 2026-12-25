@@ -325,6 +325,9 @@ test("teacher Activities GET reads recent work, quiz submissions, roster, bank a
 
   assert.ok(get.includes("withSchoolPrincipalContextTransaction"));
   assert.ok(get.includes("withSchoolContextTransaction"));
+  assert.equal((get.match(/requireRole\("TEACHER"\)/g) || []).length, 1,
+    "The teacher session must be resolved before opening the transaction, not inside it.");
+  assert.ok(get.indexOf("const teacher = await requireRole") < get.indexOf("withSchoolPrincipalContextTransaction"));
   assert.ok(get.includes("role: \"TEACHER\""));
   assert.ok(get.includes("teacherId: teacher.id"));
   assert.ok(get.includes("schoolId: teacher.schoolId"));
