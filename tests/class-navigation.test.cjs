@@ -157,3 +157,18 @@ test("Class Workspace renders exactly nine tabs with the required labels and sec
   assert.match(styles, /\.class-section-tabs button\{[^}]*white-space:nowrap/);
   assert.ok(styles.includes('.portal-layout[data-bs-theme="dark"] .class-section-tabs button.active{background:#263754;color:#9bb9ff}'));
 });
+
+
+test("teacher subject list is scoped to the active teacher and school transaction", () => {
+  const route = fs.readFileSync(path.join(__dirname, "../src/app/api/teacher/subjects/route.ts"), "utf8");
+  const start = route.indexOf("export async function GET(request: Request)");
+  const end = route.indexOf("export async function POST(request: Request)", start);
+  assert.ok(start >= 0 && end > start);
+  const get = route.slice(start, end);
+  assert.ok(get.includes("withSchoolPrincipalContextTransaction"));
+  assert.ok(get.includes("withSchoolContextTransaction"));
+  assert.ok(get.includes("teacherId: teacher.id"));
+  assert.ok(get.includes("schoolId: teacher.schoolId"));
+  assert.ok(get.includes("tx.subject.findMany"));
+  assert.ok(!get.includes("prisma."));
+});
