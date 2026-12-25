@@ -39,7 +39,7 @@ export async function GET(request: Request, context: { params: Promise<{ subject
     );
     if (!message?.fileKey || !message.fileName ||
         !message.fileKey.startsWith(`class-chat-messages/${subjectId}/`) ||
-        message.fileKey.includes("..") || message.fileKey.includes("\\\\")) {
+        message.fileKey.includes("..") || message.fileKey.includes("\\")) {
       return json("File not found.", 404);
     }
 
