@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { prisma } from "@/lib/prisma";
+
 import { checkAuthThrottle } from "@/lib/rate-limit";
-import { consumeEmailChallenge, emailVerificationFields, issueEmailChallenge, opaqueChallengeId } from "@/lib/email-verification";
+import { consumeEmailChallenge, emailChallengeBindingHash, emailVerificationFields, issueEmailChallenge, opaqueChallengeId } from "@/lib/email-verification";
+import { findPublicQuickCheckCandidate, withPublicEmailChallengeContextInTransaction, withPublicStudentIdentityContextTransaction } from "@/lib/tenant-context";
 import { emailDeliveryConfigured } from "@/lib/mailer";
 import { calculateCategoryPercent, calculateGradeBreakdown, equivalentFromBands } from "@/lib/grades";
 
@@ -26,15 +27,9 @@ export async function POST(request: Request) {
   const networkThrottle = await checkAuthThrottle(request, `quick-check:${phase}:network`, 25);
   if (!throttle.allowed || !networkThrottle.allowed) return NextResponse.json({ error: "Too many quick-check attempts. Try again in 15 minutes." }, { status: 429 });
 
-  const removed = await prisma.studentSchoolRemoval.findFirst({
-    where: { schoolId, studentNumber, restoredAt: null },
-    select: { id: true }
-  });
-  const profile = removed ? null : await prisma.studentDirectory.findUnique({ where: { schoolId_studentNumber: { schoolId, studentNumber } } });
-  const existingAccount = profile ? await prisma.user.findFirst({
-    where: { schoolId, role: "STUDENT", studentNumber: profile.studentNumber },
-    select: { email: true, emailVerifiedAt: true, emailIdentityChangedAt: true }
-  }) : null;
+  const candidate = await findPublicQuickCheckCandidate({ schoolId, studentNumber, email });
+  const profile = candidate.profile;
+  const existingAccount = candidate.existingAccount;
   const binding = ["quick-check", schoolId, studentNumber, email];
   if (existingAccount?.emailIdentityChangedAt) binding.push(existingAccount.emailIdentityChangedAt.toISOString());
   const allowedEmail = existingAccount
@@ -50,18 +45,57 @@ export async function POST(request: Request) {
     }
     return NextResponse.json({ challengeId: id }, { status: 202, headers: { "Cache-Control": "no-store" } });
   }
-  if (!profile || !matches || !(await consumeEmailChallenge(prisma, binding, challengeId, code))) {
+  if (!profile || !matches || candidate.removed) {
     return NextResponse.json({ error: "The verification code is invalid, expired, or already used." }, { status: 400 });
   }
 
-  const enrollments = await prisma.enrollment.findMany({
-    where: { studentNumber: profile.studentNumber, subject: { schoolId, isPublished: true } },
-    include: { subject: { include: {
-      teacher: { select: { fullName: true } }, gradeBands: true,
-      categories: { orderBy: { sortOrder: "asc" }, include: { assessments: { orderBy: { createdAt: "asc" }, include: { scores: { where: { enrollment: { studentNumber: profile.studentNumber } }, select: { enrollmentId: true, points: true, remark: true } } } } } }
-    } } },
-    orderBy: [{ subject: { academicYear: "desc" } }, { subject: { code: "asc" } }]
-  });
+  const originalBindingHash = emailChallengeBindingHash(binding);
+  const verified = await withPublicStudentIdentityContextTransaction({
+    schoolId,
+    studentNumber,
+    email,
+    purpose: "quick-check"
+  }, async tx => withPublicEmailChallengeContextInTransaction(
+    tx,
+    { id: challengeId, bindingHash: originalBindingHash },
+    async challengeTx => {
+      const removedAtVerification = await tx.studentSchoolRemoval.findFirst({
+        where: { schoolId, studentNumber, restoredAt: null },
+        select: { id: true }
+      });
+      if (removedAtVerification) return null;
+
+      const currentProfile = await tx.studentDirectory.findUnique({
+        where: { schoolId_studentNumber: { schoolId, studentNumber } }
+      });
+      if (!currentProfile) return null;
+      const currentAccount = await tx.user.findFirst({
+        where: { schoolId, role: "STUDENT", studentNumber: currentProfile.studentNumber },
+        select: { email: true, emailVerifiedAt: true, emailIdentityChangedAt: true }
+      });
+      const currentBinding = ["quick-check", schoolId, studentNumber, email];
+      if (currentAccount?.emailIdentityChangedAt) currentBinding.push(currentAccount.emailIdentityChangedAt.toISOString());
+      const currentAllowedEmail = currentAccount
+        ? (currentAccount.emailVerifiedAt ? currentAccount.email : null)
+        : currentProfile.email;
+      if (currentAllowedEmail?.toLowerCase() !== email) return null;
+      if (!(await consumeEmailChallenge(challengeTx, currentBinding, challengeId, code))) return null;
+
+      const enrollments = await tx.enrollment.findMany({
+        where: { studentNumber: currentProfile.studentNumber, subject: { schoolId, isPublished: true } },
+        include: { subject: { include: {
+          teacher: { select: { fullName: true } }, gradeBands: true,
+          categories: { orderBy: { sortOrder: "asc" }, include: { assessments: { orderBy: { createdAt: "asc" }, include: { scores: { where: { enrollment: { studentNumber: currentProfile.studentNumber } }, select: { enrollmentId: true, points: true, remark: true } } } } } }
+        } } },
+        orderBy: [{ subject: { academicYear: "desc" } }, { subject: { code: "asc" } }]
+      });
+      return { profile: currentProfile, existingAccount: currentAccount, enrollments };
+    }
+  ));
+  if (!verified) {
+    return NextResponse.json({ error: "The verification code is invalid, expired, or already used." }, { status: 400 });
+  }
+  const { profile: verifiedProfile, existingAccount: verifiedAccount, enrollments } = verified;
 
   const grades = enrollments.map(enrollment => {
     const { subject } = enrollment;
@@ -87,5 +121,5 @@ export async function POST(request: Request) {
       })
     };
   });
-  return NextResponse.json({ student: { fullName: profile.fullName }, accountExists: !!existingAccount, schoolId, grades }, { headers: { "Cache-Control": "no-store" } });
+  return NextResponse.json({ student: { fullName: verifiedProfile.fullName }, accountExists: !!verifiedAccount, schoolId, grades }, { headers: { "Cache-Control": "no-store" } });
 }
