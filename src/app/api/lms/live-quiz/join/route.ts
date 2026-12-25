@@ -161,6 +161,7 @@ export async function POST(request: Request) {
       const participant = isTerminal ? existing : await tx.lmsLiveQuizParticipant.upsert({
         where: { sessionId_studentId: { sessionId: session.id, studentId: student.id } },
         create: {
+          schoolId: student.schoolId,
           sessionId: session.id,
           studentId: student.id,
           status: "CONNECTED",
