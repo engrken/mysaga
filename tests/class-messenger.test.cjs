@@ -68,43 +68,43 @@ test("Portal Chat message and attachment APIs revalidate class access in each da
   const index = read("src/app/api/class-chats/route.ts");
   const access = read("src/lib/class-chat-access.ts");
 
-  assert.match(access, /withClassChatAccessTransaction/);
-  assert.match(access, /withSchoolPrincipalContextTransaction/);
-  assert.match(route, /findClassChatAccess\\(subjectId\\)/);
-  assert.match(route, /withClassChatAccessTransaction\\(subjectId/);
-  assert.match(route, /PAGE_SIZE = 50/);
-  assert.match(route, /classChatReadReceipt\\.upsert/);
-  assert.match(route, /checkAuthThrottle/);
-  assert.match(route, /HeadObjectCommand/);
-  assert.match(route, /DeleteObjectCommand/);
+  assert.ok(access.includes("withClassChatAccessTransaction"));
+  assert.ok(access.includes("withSchoolPrincipalContextTransaction"));
+  assert.ok(route.includes("findClassChatAccess(subjectId)"));
+  assert.ok(route.includes("withClassChatAccessTransaction(subjectId, async (tx, current)"));
+  assert.ok(route.includes("PAGE_SIZE = 50"));
+  assert.ok(route.includes("classChatReadReceipt.upsert"));
+  assert.ok(route.includes("checkAuthThrottle"));
+  assert.ok(route.includes("HeadObjectCommand"));
+  assert.ok(route.includes("DeleteObjectCommand"));
   assert.ok(route.indexOf("HeadObjectCommand") < route.indexOf("withClassChatAccessTransaction(subjectId, async (tx, current)"));
   assert.ok(!route.includes("prisma."));
 
-  assert.match(upload, /findClassChatAccess\\(subjectId\\)/);
-  assert.match(upload, /max\\(5 \\* 1024 \\* 1024\\)/);
-  assert.match(upload, /getSignedUrl/);
-  assert.match(upload, /ContentLength: prepared\\.data\\.fileSize/);
-  assert.match(upload, /signableHeaders: new Set\\(\\["content-type", "content-disposition", "content-length"\\]\\)/);
-  assert.match(upload, /expiresIn: 5 \\* 60/);
+  assert.ok(upload.includes("findClassChatAccess(subjectId)"));
+  assert.ok(upload.includes("max(5 * 1024 * 1024)"));
+  assert.ok(upload.includes("getSignedUrl"));
+  assert.ok(upload.includes("ContentLength: prepared.data.fileSize"));
+  assert.ok(upload.includes('signableHeaders: new Set(["content-type", "content-disposition", "content-length"])'));
+  assert.ok(upload.includes("expiresIn: 5 * 60"));
 
-  assert.match(discard, /withClassChatAccessTransaction\\(subjectId/);
-  assert.match(discard, /linked: Boolean/);
-  assert.match(discard, /DeleteObjectCommand/);
+  assert.ok(discard.includes("withClassChatAccessTransaction(subjectId"));
+  assert.ok(discard.includes("linked: Boolean"));
+  assert.ok(discard.includes("DeleteObjectCommand"));
   assert.ok(!discard.includes("prisma."));
 
-  assert.match(download, /withClassChatAccessTransaction\\(subjectId/);
-  assert.match(download, /GetObjectCommand/);
-  assert.match(download, /expiresIn: 180/);
-  assert.match(download, /inlineSafe/);
+  assert.ok(download.includes("withClassChatAccessTransaction(subjectId"));
+  assert.ok(download.includes("GetObjectCommand"));
+  assert.ok(download.includes("expiresIn: 180"));
+  assert.ok(download.includes("inlineSafe"));
   assert.ok(!download.includes("prisma."));
 
-  assert.match(index, /withSchoolPrincipalContextTransaction/);
-  assert.match(index, /tx\\.subject\\.findMany/);
-  assert.match(index, /tx\\.enrollment\\.findMany/);
-  assert.match(index, /tx\\.googleChatConnection\\.findUnique/);
-  assert.match(index, /tx\\.googleChatSpace\\.updateMany/);
-  assert.match(index, /googleChatAccessToken/);
-  assert.match(index, /googleChatRequest/);
+  assert.ok(index.includes("withSchoolPrincipalContextTransaction"));
+  assert.ok(index.includes("tx.subject.findMany"));
+  assert.ok(index.includes("tx.enrollment.findMany"));
+  assert.ok(index.includes("tx.googleChatConnection.findUnique"));
+  assert.ok(index.includes("tx.googleChatSpace.updateMany"));
+  assert.ok(index.includes("googleChatAccessToken"));
+  assert.ok(index.includes("googleChatRequest"));
   assert.ok(!index.includes("prisma."));
 });
 
