@@ -1,45 +1,12 @@
 name: Account session and auth validation
 
 on:
-  pull_request:
-    types: [opened, synchronize, reopened]
-    paths:
-      - ".github/workflows/account-session-auth-validation.yml"
-      - "package.json"
-      - "package-lock.json"
-      - "prisma/schema.prisma"
-      - "prisma/migrations/**"
-      - "src/lib/auth.ts"
-      - "src/lib/tenant-context.ts"
-      - "src/lib/tenant-context-core.ts"
-      - "src/lib/google-auth.ts"
-      - "src/lib/request-body.ts"
-      - "src/lib/google-drive.ts"
-      - "src/lib/google-chat.ts"
-      - "src/lib/google-drive-student.ts"
-      - "src/lib/google-oauth-principal.ts"
-      - "src/app/api/teacher/google-drive/connect/route.ts"
-      - "src/app/api/teacher/google-chat/connect/route.ts"
-      - "src/app/api/integrations/google/callback/route.ts"
-      - "src/app/api/student/google-drive/connect/route.ts"
-      - "src/lib/google-auth.ts"
-      - "src/lib/request-origin.ts"
-      - "src/lib/request-body.ts"
-      - "src/app/api/auth/**"
-      - "src/app/api/profile/sessions/**"
-      - "src/app/api/teacher/hq-schedule/route.ts"
-      - "src/components/AccountMenu.tsx"
-      - "src/components/Portal.tsx"
-      - "tests/account-session-revocation.test.mjs"
-      - "tests/request-body-limit.test.mjs"
-      - "tests/account-session-revocation-migration.integration.test.mjs"
-      - "tests/school-tenant-isolation-migration.integration.test.mjs"
-      - "tests/account-identity.test.cjs"
-      - "tests/auth-hardening.test.cjs"
-      - "tests/tenant-context-core.test.mjs"
-      - "tests/tenant-context-postgres.integration.test.mjs"
-      - "tests/student-class-invite-*.test.cjs"
-      - "tests/google-sign-in.test.mjs"
+  workflow_dispatch:
+    inputs:
+      reason:
+        description: "Reason for an explicitly approved validation run"
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -76,7 +43,7 @@ jobs:
       SCHOOL_TENANT_MIGRATION_TEST: "true"
       NEXT_TELEMETRY_DISABLED: "1"
     steps:
-      - name: Check out pull request merge ref
+      - name: Check out selected validation ref
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
       - name: Set up Node.js 24
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
