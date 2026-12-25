@@ -24,6 +24,10 @@ This PR is **not foundation-only**. The partial migration includes:
 - `withSchoolPrincipalContextInTransaction` installs context and performs the same principal check inside an existing transaction, avoiding nested interactive transactions.
 - Demo principals are rejected by these ordinary-principal helpers.
 
+- Live Quiz inline wake-up dispatch now reuses the verified school-principal transaction context for every queue claim, acknowledgement and retry. Its SQL explicitly constrains the outbox row through the owning session's school.
+- The cross-school cleanup/dispatch/dead-letter path is separate and is called only by the CRON_SECRET-protected outbox endpoint. Each worker DB operation carries the fixed transaction-local marker `app.current_live_quiz_outbox_worker=live-quiz-outbox-cron-v1`; provider publishing remains outside database transactions.
+- This worker marker is a future RLS policy input, not an authorization mechanism by itself. No Production RLS policy or database role has been installed.
+
 A GUC by itself does not filter Prisma or raw-SQL queries. This becomes an enforcement mechanism only when reviewed RLS policies exist and every protected query in the operation uses the supplied transaction client. Normal web-session reload now uses the signed cookie only to select a candidate `{userId, schoolId, role}`, then revalidates the user, school, account lifecycle, verification timestamps and subscription inside the school-context transaction. Login/registration/recovery/OTP/identity-linking remain pre-session identity paths needing their own narrow scope. The optional tenant-manager uniqueness lookup remains a separately documented cross-school platform exception.
 
 ## Isolated CI proof
