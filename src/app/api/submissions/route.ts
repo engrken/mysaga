@@ -182,7 +182,7 @@ export async function POST(request: Request) {
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : "";
       console.error("R2 uploaded object verification failed:", message);
-      return error("One of the uploaded files could not be verified. Please upload it again.", 422);
+      return await failBeforeSave("One of the uploaded files could not be verified. Please upload it again.", 422);
     }
     verifiedAttachments.push({
       storageProvider: "CLOUDFLARE_R2",
