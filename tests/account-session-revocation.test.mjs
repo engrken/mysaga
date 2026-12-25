@@ -91,6 +91,21 @@ test("pending Google OAuth states are bound to the initiating account generation
   assert.ok(read("src/app/api/student/google-drive/connect/route.ts").includes("sessionVersion: student.sessionVersion"));
 });
 
+test("student Google identity-link state is invalidated by account session revocation", () => {
+  const source = read("src/lib/google-auth.ts");
+  const start = source.indexOf("export async function createGoogleIdentityLinkOAuthUrl");
+  const end = source.indexOf("// Identity linking must not trigger Drive ACL grants;", start);
+  const flow = source.slice(start, end);
+
+  assert.match(flow, /sessionVersion: student\.sessionVersion/);
+  assert.match(flow, /typeof statePayload\.sessionVersion !== "number"/);
+  assert.match(flow, /sessionStudent\.sessionVersion !== principal\.sessionVersion/);
+  assert.match(flow, /withGoogleOAuthPrincipalTransaction\(principal, async transaction/);
+  assert.match(flow, /transaction\.googleIdentity\.upsert/);
+  assert.match(flow, /transaction\.auditEvent\.create/);
+  assert.doesNotMatch(flow, /prisma\.\$transaction|prisma\.user\.findFirst/);
+});
+
 test("account menu clearly warns and confirms before signing out every device", () => {
   const menu = read("src/components/AccountMenu.tsx");
   assert.match(menu, /Sign out all devices/);
