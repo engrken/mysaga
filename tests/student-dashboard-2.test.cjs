@@ -113,3 +113,23 @@ test("student lesson attachment delivery authorizes and checks prerequisites in 
   assert.ok(!route.includes("prisma."));
   assert.ok(route.includes('attachment.fileKey.includes("\\\\"') || route.includes('attachment.fileKey.includes("\\\\\\\\")'));
 });
+
+
+test("Content Canvas image delivery uses school context for lesson, activity, enrollment and draft-preview checks", () => {
+  const route = read("src/app/api/content-images/[id]/route.ts");
+  assert.ok(route.includes("withSchoolPrincipalContextTransaction"));
+  assert.ok(route.includes("withSchoolContextTransaction"));
+  assert.ok(route.includes("tx.lmsLessonAttachment.findFirst"));
+  assert.ok(route.includes("tx.lmsLessonProgress.findUnique"));
+  assert.ok(route.includes("tx.classActivityAttachment.findFirst"));
+  assert.ok(route.includes("tx.enrollment.findFirst"));
+  assert.ok(route.includes("tx.subject.findFirst"));
+  assert.ok(route.includes("activityEnrollmentIdentity(user)"));
+  assert.ok(route.includes("isPublicationDue"));
+  assert.ok(route.includes("gradeStatus: \"DRAFT\""));
+  assert.ok(route.includes("loadImage(lessonResult.image.fileKey!"));
+  assert.ok(route.includes("loadImage(activityResult.image.fileKey!"));
+  assert.ok(!route.includes("prisma."));
+  assert.ok(route.includes("HeadObjectCommand"));
+  assert.ok(route.includes("GetObjectCommand"));
+});
