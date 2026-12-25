@@ -319,6 +319,53 @@ export async function findPublicClassInvitationRegistrationCandidate(
   }, TENANT_TRANSACTION_OPTIONS);
 }
 
+/** Narrow Student-ID candidate lookup used before starting Google-first class invitation OAuth. */
+export async function findPublicClassInvitationStudentNumberCandidate(
+  schoolId: string,
+  studentNumber: string
+): Promise<PublicClassInvitationRegistrationCandidate> {
+  const normalizedSchoolId = typeof schoolId === "string" ? schoolId.trim() : "";
+  const normalizedStudentNumber = typeof studentNumber === "string" ? studentNumber.trim().toUpperCase() : "";
+  if (!normalizedSchoolId || normalizedSchoolId.length > 255 ||
+      !normalizedStudentNumber || normalizedStudentNumber.length > 40) {
+    throw new Error("A valid school-scoped Student ID is required.");
+  }
+
+  return prisma.$transaction(async transaction => {
+    await transaction.$executeRawUnsafe("SET TRANSACTION READ ONLY");
+    return withTransactionLocalTenantContext<Prisma.TransactionClient, PublicClassInvitationRegistrationCandidate>(
+      async callback => callback(transaction),
+      normalizedSchoolId,
+      TENANT_CONTEXT_SETTING_NAMES.publicClassInvitationSchoolId,
+      async schoolTx => withTransactionLocalTenantContext<Prisma.TransactionClient, PublicClassInvitationRegistrationCandidate>(
+        async callback => callback(schoolTx),
+        normalizedStudentNumber,
+        TENANT_CONTEXT_SETTING_NAMES.publicClassInvitationStudentNumber,
+        async scopedTx => {
+          const [removed, directoryProfile, existingAccount] = await Promise.all([
+            scopedTx.studentSchoolRemoval.findFirst({
+              where: { schoolId: normalizedSchoolId, studentNumber: normalizedStudentNumber, restoredAt: null },
+              select: { id: true }
+            }),
+            scopedTx.studentDirectory.findUnique({
+              where: { schoolId_studentNumber: { schoolId: normalizedSchoolId, studentNumber: normalizedStudentNumber } },
+              select: { email: true }
+            }),
+            scopedTx.user.findFirst({
+              where: {
+                schoolId: normalizedSchoolId,
+                studentNumber: { equals: normalizedStudentNumber, mode: "insensitive" }
+              },
+              select: { role: true, disabledAt: true, email: true, emailVerifiedAt: true }
+            })
+          ]);
+          return { removed: Boolean(removed), directoryProfile, existingAccount };
+        }
+      )
+    );
+  }, TENANT_TRANSACTION_OPTIONS);
+}
+
 /** Read-only exact Google subject/email lookup after signed OAuth state and token verification. */
 export type PublicGoogleLoginCandidate = {
   id: string;
