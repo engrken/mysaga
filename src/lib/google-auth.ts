@@ -947,7 +947,7 @@ export async function completeGoogleIdentityLinkOAuth(code: string, state: strin
   })();
   const email = identityData.email;
 
- and hold the same User row lock while
+  // Repeat the authority/generation check and hold the same User row lock while
   // persisting the identity and its audit record. Account revocation and this
   // connection write therefore have a deterministic transaction order.
   let linkedSchoolSlug: string;
@@ -1043,7 +1043,7 @@ export async function completeGoogleIdentityLinkOAuth(code: string, state: strin
   // membership invites are separate and are safe to retry for already-enrolled
   // classes that have a teacher-linked Space.
   try {
-    await syncGoogleChatMembershipsForStudent({ studentId: student.id, schoolId: student.schoolId });
+    await syncGoogleChatMembershipsForStudent({ studentId: principal.id, schoolId: principal.schoolId });
   } catch (cause) {
     console.warn("Student Google Chat membership synchronization deferred after identity linking:", cause);
   }
