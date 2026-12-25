@@ -17,6 +17,7 @@ on:
       - "src/lib/request-body.ts"
       - "src/app/api/auth/**"
       - "src/app/api/profile/sessions/**"
+      - "src/app/api/teacher/hq-schedule/route.ts"
       - "src/components/AccountMenu.tsx"
       - "src/components/Portal.tsx"
       - "tests/account-session-revocation.test.mjs"
