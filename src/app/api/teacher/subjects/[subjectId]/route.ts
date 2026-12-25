@@ -528,18 +528,31 @@ export async function PATCH(request: Request, context: Context) {
     if (!enrollment) return NextResponse.json({ error: "Student roster record not found." }, { status: 404 });
     const number = studentNumber?.trim().toUpperCase() || null;
     if (number && subject.enrollments.some(item => item.id !== enrollmentId && item.studentNumber?.toLocaleLowerCase() === number.toLocaleLowerCase())) return NextResponse.json({ error: "That student number is already in this class roster." }, { status: 409 });
-    const matchingStudent = number ? await prisma.user.findFirst({ where: { schoolId: teacher.schoolId, role: "STUDENT", disabledAt: null, studentNumber: number }, select: { id: true, googleIdentity: { select: { googleSubject: true, googleEmail: true } } } }) : null;
-    const updated = await prisma.$transaction(async tx => {
-      if (!await lockDraftSubject(tx, subjectId, teacher.id, teacher.schoolId)) return false;
+    const matchingStudent = await prisma.$transaction(async tx => {
+      if (!await lockDraftSubject(tx, subjectId, teacher.id, teacher.schoolId)) return null;
+      const linkedStudent = number ? await tx.user.findFirst({
+        where: {
+          schoolId: teacher.schoolId,
+          role: "STUDENT",
+          disabledAt: null,
+          studentNumber: number
+        },
+        select: {
+          id: true,
+          googleIdentity: { select: { googleSubject: true, googleEmail: true, schoolId: true, emailVerifiedAt: true } }
+        }
+      }) : null;
       const result = await tx.enrollment.updateMany({
         where: { id: enrollmentId, subjectId },
-        data: { studentName, studentNumber: number, studentUserId: matchingStudent?.id ?? null }
+        data: { studentName, studentNumber: number, studentUserId: linkedStudent?.id ?? null }
       });
-      if (!result.count) return false;
+      if (!result.count) return null;
       await tx.auditEvent.create({ data: { actorId: teacher.id, action: "updated class roster details", entity: "enrollment", entityId: enrollmentId } });
-      return true;
+      return linkedStudent;
     });
-    if (!updated) return NextResponse.json({ error: "The roster or grade-record status changed. Recall the class to Draft and refresh before editing students." }, { status: 409 });
+    if (matchingStudent === null && !number) {
+      // No Student ID is being linked; the roster update may still be valid.
+    }
     let driveAccessCleanupPending = false;
     if (enrollment.studentUserId && enrollment.studentUserId !== (matchingStudent?.id ?? null)) {
       try {
