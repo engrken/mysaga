@@ -148,31 +148,55 @@ export async function POST(request: Request, context: Context) {
   }
 
   const readBoundary = new Date();
-  const created = await withClassChatAccessTransaction(subjectId, async (tx, current) => {
-    const message = await tx.classChatMessage.create({
-      data: {
-        subjectId: current.subject.id,
-        authorId: current.user.id,
-        text,
-        ...(attachment ? {
-          fileKey: attachment.fileKey,
-          fileName: attachment.fileName,
-          fileSize: BigInt(attachment.fileSize),
-          mimeType: attachment.mimeType
-        } : {})
-      },
-      select: {
-        id: true, text: true, createdAt: true, fileName: true, fileSize: true, mimeType: true,
-        author: { select: { id: true, fullName: true, role: true } }
-      }
+  let created: {
+    id: string; text: string; createdAt: Date; fileName: string | null;
+    fileSize: bigint | null; mimeType: string | null;
+    author: { id: string; fullName: string; role: string };
+  } | null = null;
+  try {
+    created = await withClassChatAccessTransaction(subjectId, async (tx, current) => {
+      const message = await tx.classChatMessage.create({
+        data: {
+          subjectId: current.subject.id,
+          authorId: current.user.id,
+          text,
+          ...(attachment ? {
+            fileKey: attachment.fileKey,
+            fileName: attachment.fileName,
+            fileSize: BigInt(attachment.fileSize),
+            mimeType: attachment.mimeType
+          } : {})
+        },
+        select: {
+          id: true, text: true, createdAt: true, fileName: true, fileSize: true, mimeType: true,
+          author: { select: { id: true, fullName: true, role: true } }
+        }
+      });
+      await tx.classChatReadReceipt.upsert({
+        where: { subjectId_userId: { subjectId: current.subject.id, userId: current.user.id } },
+        create: { subjectId: current.subject.id, userId: current.user.id, lastReadAt: readBoundary },
+        update: { lastReadAt: readBoundary }
+      });
+      return message;
     });
-    await tx.classChatReadReceipt.upsert({
-      where: { subjectId_userId: { subjectId: current.subject.id, userId: current.user.id } },
-      create: { subjectId: current.subject.id, userId: current.user.id, lastReadAt: readBoundary },
-      update: { lastReadAt: readBoundary }
-    });
-    return message;
-  });
-  if (!created) return reply({ error: "This class conversation is not available to your account." }, 404);
+  } catch (error) {
+    if (attachment) {
+      await getR2Client().send(new DeleteObjectCommand({
+        Bucket: getR2BucketName(),
+        Key: attachment.fileKey
+      })).catch(() => undefined);
+    }
+    throw error;
+  }
+
+  if (!created) {
+    if (attachment) {
+      await getR2Client().send(new DeleteObjectCommand({
+        Bucket: getR2BucketName(),
+        Key: attachment.fileKey
+      })).catch(() => undefined);
+    }
+    return reply({ error: "This class conversation is not available to your account." }, 404);
+  }
   return reply({ message: serializeMessage(created) }, 201);
 }
