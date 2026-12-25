@@ -314,3 +314,33 @@ test("teacher Edit buttons retain a visible primary color outside the themed wor
   assert.ok(activityListItem.includes("styles.activityButtonPrimary"));
   assert.match(activityListItem, /onClick=\{onEdit\}>Edit<\/button>/);
 });
+
+
+test("teacher Activities GET reads recent work, quiz submissions, roster, bank and scores inside the verified school transaction", () => {
+  const source = read("../src/app/api/teacher/activities/route.ts");
+  const start = source.indexOf("export async function GET(request: Request)");
+  const end = source.indexOf("export async function POST(request: Request)", start);
+  assert.ok(start >= 0 && end > start);
+  const get = source.slice(start, end);
+
+  assert.ok(get.includes("withSchoolPrincipalContextTransaction"));
+  assert.ok(get.includes("withSchoolContextTransaction"));
+  assert.ok(get.includes("role: \"TEACHER\""));
+  assert.ok(get.includes("teacherId: teacher.id"));
+  assert.ok(get.includes("schoolId: teacher.schoolId"));
+  for (const query of [
+    "tx.activitySubmission.findMany",
+    "tx.subject.findFirst",
+    "tx.classActivity.findFirst",
+    "tx.quizAttempt.findMany",
+    "tx.enrollment.findMany",
+    "tx.classActivity.findMany",
+    "tx.bankQuestion.findMany",
+    "tx.bankQuestion.groupBy",
+    "tx.score.groupBy"
+  ]) assert.ok(get.includes(query), query);
+
+  assert.ok(!get.includes("prisma."));
+  assert.ok(source.slice(end).includes("prisma."),
+    "Write endpoints remain separate for their own tenant-context migration.");
+});
