@@ -19,9 +19,9 @@ test("registration binds the class code hash to email verification and rechecks 
  assert.match(route,/const classInviteHash = normalizedClassInviteCode \? hashClassJoinCode\(normalizedClassInviteCode\) : ""/);
  assert.match(route,/invitation\?\.tokenHash \|\| "", classInviteHash/);
  assert.match(route,/schoolId: user\.schoolId/); assert.match(route,/joinCodeExpiresAt: \{ gt: new Date\(\) \}/);
- assert.match(route,/gradeStatus: "DRAFT"/); assert.match(route,/enrollVerifiedStudent\(invitedSubject\.id, user\.schoolId, user, user\.id, classInviteHash\)/);
+ assert.match(route,/gradeStatus: "DRAFT"/); assert.match(route,/withPublicClassInvitationUserContextTransaction/); assert.match(route,/enrollVerifiedStudentInTransaction\(tx, invitedSubject\.id, user\.schoolId, user, user\.id, classInviteHash\)/);
  assert.match(route,/classEnrollmentError\(error\)\.error/); assert.match(route,/classInviteMessage/);
- assert.match(route,/studentDirectory\.findUnique/); assert.match(route,/studentProfile\.email\.toLowerCase\(\) !== normalizedEmail/);
+ assert.match(route,/tx\.studentDirectory\.findUnique/); assert.match(route,/profile\.email\.toLowerCase\(\) !== normalizedEmail/);
 });
 test("student registration preserves invitation state and never treats the invitation as directory approval", () => {
  const page=read("src/app/register/page.tsx");
