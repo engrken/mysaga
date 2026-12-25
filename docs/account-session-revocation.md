@@ -14,7 +14,8 @@
 - The counter is account-scoped, not school-wide: no other user's sessions or tenant records are changed.
 - The API requires the active authenticated principal and current password. Demo accounts cannot invoke it.
 - The database write uses `withSchoolPrincipalContextTransaction` and the supplied transaction client; it does not use a root Prisma update.
-- The operation does not revoke Google OAuth grants or Drive/Chat provider permissions. Those are separate account-level authorizations with separate ownership and revocation procedures.
+- The operation does not revoke Google OAuth grants or Drive/Chat provider permissions. Those are separate provider-level authorizations with separate ownership controls.
+- The SAGA-issued Engineering HQ schedule/score-integration token is bound to the same `sessionVersion`; revoking account sessions invalidates that delegated SAGA token too. Its user, subject, roster, preview and score-write paths revalidate the teacher through transaction-scoped school context. Both the initial form body and bearer score JSON are byte-limited before parsing.
 - Requests already authorized and in flight when the counter is incremented are not forcibly aborted; later session reloads are rejected.
 - The migration is additive and defaults existing users to generation zero. No existing password hashes, user rows, provider grants, or school data are rewritten.
 
