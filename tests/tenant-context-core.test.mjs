@@ -171,3 +171,15 @@ test("student legacy activity reads and writes use the same school context", asy
   assert.ok(!source.includes("prisma.enrollment"));
   assert.ok(!source.includes("prisma.classActivity"));
 });
+
+test("student activity access and quiz attempts fail closed on invalid principal revalidation", async () => {
+  const { readFileSync } = await import("node:fs");
+  const source = readFileSync(new URL("../src/app/api/student/activities/route.ts", import.meta.url), "utf8");
+  assert.ok(source.includes("withStudentSchoolContext"));
+  assert.ok(source.includes("withSchoolPrincipalContextInTransaction"));
+  assert.ok(source.includes("tx.classActivity.findMany"));
+  assert.ok(source.includes("tx.enrollment.findMany"));
+  assert.ok(source.includes("if (!access.ok) return error(\"Unauthorized.\", 401)"));
+  assert.ok(!source.includes("prisma.enrollment"));
+  assert.ok(!source.includes("prisma.classActivity"));
+});
