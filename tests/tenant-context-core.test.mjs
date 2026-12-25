@@ -1,0 +1,101 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  TENANT_CONTEXT_SETTING_NAMES,
+  withTransactionLocalTenantContext
+} from "../src/lib/tenant-context-core.ts";
+
+function createFakeTransaction(configuredValue = "school-a") {
+  const calls = [];
+  let currentValue = null;
+  const transaction = {
+    async $queryRawUnsafe(sql, ...values) {
+      calls.push({ sql, values });
+      if (sql.includes("set_config")) {
+        currentValue = configuredValue;
+        return [{ tenant_id: configuredValue }];
+      }
+      return [{ tenant_id: currentValue }];
+    }
+  };
+  return { transaction, calls };
+}
+
+test("rejects empty tenant identifiers before opening a transaction", async () => {
+  let opened = false;
+  await assert.rejects(
+    withTransactionLocalTenantContext(
+      async work => {
+        opened = true;
+        return work(createFakeTransaction().transaction);
+      },
+      "   ",
+      TENANT_CONTEXT_SETTING_NAMES.school,
+      async () => "unreachable"
+    ),
+    /non-empty tenant identifier/
+  );
+  assert.equal(opened, false);
+});
+
+test("binds tenant context and runs the operation on the same transaction client", async () => {
+  const fake = createFakeTransaction("school-a");
+  let receivedTransaction;
+  const result = await withTransactionLocalTenantContext(
+    async work => work(fake.transaction),
+    " school-a ",
+    TENANT_CONTEXT_SETTING_NAMES.school,
+    async transaction => {
+      receivedTransaction = transaction;
+      return "completed";
+    }
+  );
+
+  assert.equal(result, "completed");
+  assert.equal(receivedTransaction, fake.transaction);
+  assert.deepEqual(fake.calls, [
+    {
+      sql: "SELECT set_config($1, $2, true) AS tenant_id",
+      values: ["app.current_school_id", "school-a"]
+    },
+    {
+      sql: "SELECT current_setting($1, true) AS tenant_id",
+      values: ["app.current_school_id"]
+    }
+  ]);
+  assert.equal(fake.calls.some(call => call.sql.includes("school-a")), false);
+});
+
+test("fails closed when PostgreSQL does not confirm the requested tenant", async () => {
+  const fake = createFakeTransaction("school-b");
+  let operationCalled = false;
+  await assert.rejects(
+    withTransactionLocalTenantContext(
+      async work => work(fake.transaction),
+      "school-a",
+      TENANT_CONTEXT_SETTING_NAMES.school,
+      async () => {
+        operationCalled = true;
+      }
+    ),
+    /did not confirm/
+  );
+  assert.equal(operationCalled, false);
+});
+
+test("rejects an unsupported context setting", async () => {
+  let opened = false;
+  await assert.rejects(
+    withTransactionLocalTenantContext(
+      async work => {
+        opened = true;
+        return work(createFakeTransaction().transaction);
+      },
+      "school-a",
+      "app.untrusted_setting",
+      async () => "unreachable"
+    ),
+    /Unsupported transaction-local/
+  );
+  assert.equal(opened, false);
+});

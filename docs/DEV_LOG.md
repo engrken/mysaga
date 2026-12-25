@@ -3202,3 +3202,11 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Preserved all teacher ownership, same-school enrollment, participant authorization, session PIN, answer-receipt, and academic-grade separation rules. No schema or migration change is needed.
 - This is not evidence of a sustained 50-client production load test. PostgreSQL-backed SSE polling remains the fallback; monitor database/function usage, latency, reconnects, and errors after the eventual release.
 - Source/PR work only: no Production environment variable, activation switch, Neon database/branch, Vercel deployment, paid service, or manual GitHub Actions run was changed or triggered.
+
+## 2026-12-25 — Transaction-scoped school context foundation (source/CI only)
+
+- Added a fail-closed `withSchoolContextTransaction` building block that sets and verifies `app.current_school_id` with parameterized PostgreSQL `set_config(..., true)` inside the same interactive Prisma transaction as the caller's work.
+- Added pure tests for blank identifiers, setting allowlisting, parameter binding, same-transaction callback use, and failed context verification.
+- Added disposable PostgreSQL 16 CI coverage using a temporary synthetic table, forced RLS, a restricted `NOLOGIN` fixture role, two synthetic schools, cross-school write denial, missing-context denial, one-connection pool reuse, and commit/rollback context cleanup.
+- The helper is deliberately not wired into existing application routes. It does not filter queries or provide isolation until reviewed RLS policies are installed and every protected operation uses the supplied transaction client.
+- No migration, SAGA Neon call/resource, database role/grant change, Production data access, environment change, Preview deployment, or Production deployment occurred.
