@@ -3218,3 +3218,12 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Kept Subject/session locks, ownership checks, enrollment validation, answer idempotency, audit writes and object-storage side effects at their existing boundaries. Added source regression assertions for the Live Quiz transaction paths.
 - Updated the tenant access-path inventory with the actual migrated route set and the remaining bootstrap, manager, background-worker, Drive/object-storage and full route-scan blockers.
 - This is partial application coverage, not active database isolation. No RLS policy, DB migration, SAGA Neon endpoint/compute/branch/query, DB role/grant change, merge, Preview or Production deployment was performed.
+
+
+## 2026-12-25 — Tenant-scoped SAGA web-session reload (source/CI only)
+
+- Changed `getSession()` to use the verified signed cookie only as a narrow user/school/role selector, then set and verify `app.current_school_id` before reloading the User and related School record through the same Prisma transaction client.
+- Revalidated account disabled state, signed role/school binding, password-change timestamp, email-verification state, email-identity-change timestamp, school active/subscription state, and demo-school identity inside that transaction. Preserved the existing demo session rules and 45-minute demo token behavior.
+- Kept the optional tenant-manager uniqueness check explicit as a separate cross-school platform identity lookup; login/registration/recovery/OTP/identity-linking remain separate pre-session identity-scope work.
+- Added focused source assertions for the transaction-scoped session reload and the manager platform exception. Exact-head TypeScript/build/security/Live Quiz checks are pending after this source change.
+- No SAGA Neon operation, RLS policy, schema/role/grant change, environment/secret change, merge, Preview or Production deployment was performed.
