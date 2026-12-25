@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
+import { SchoolPrincipalContextError, withSchoolPrincipalContextTransaction } from "@/lib/tenant-context";
 import { checkAuthThrottle } from "@/lib/rate-limit";
-import { prisma } from "@/lib/prisma";
 import { activityEnrollmentIdentity } from "@/lib/class-activities";
 import { getLiveQuizMaxParticipants, isLiveQuizRuntimeEnabled } from "@/lib/live-quiz/feature-flags";
 import { authorizeLiveQuizStudentSession } from "@/lib/live-quiz/access-control";
@@ -60,7 +60,7 @@ export async function POST(request: Request) {
   }
 
   try {
-    const joined = await prisma.$transaction(async tx => {
+    const joined = await withSchoolPrincipalContextTransaction({ id: student.id, schoolId: student.schoolId, role: "STUDENT", isDemo: student.isDemo }, async tx => {
       // Lock the session row so participant presence and replay sequence updates
       // remain ordered when a student reconnects from multiple browser tabs.
       await tx.$queryRawUnsafe<Array<{ id: string }>>(
@@ -276,6 +276,7 @@ export async function POST(request: Request) {
     }
     return reply({ ...joined, session });
   } catch (cause) {
+    if (cause instanceof SchoolPrincipalContextError) return error("Unauthorized.", 401);
     if (cause instanceof LmsQuizEngineError) return error(cause.message, cause.statusCode);
     return error("Could not join this Live Quiz session. Check your connection and try again.", 500);
   }
