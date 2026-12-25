@@ -96,3 +96,20 @@ test("student lesson progress and notes use one school-principal transaction for
   assert.ok(notes.includes("sanitizeLessonHtml"));
   assert.ok(!notes.includes("prisma."));
 });
+
+
+test("student lesson attachment delivery authorizes and checks prerequisites in a school transaction before R2 access", () => {
+  const route = read("src/app/api/lms/lesson-attachments/[id]/download/route.ts");
+  assert.ok(route.includes("withSchoolPrincipalContextTransaction"));
+  assert.ok(route.includes("withSchoolContextTransaction(user.schoolId"));
+  assert.ok(route.includes("tx.lmsLessonAttachment.findFirst"));
+  assert.ok(route.includes("tx.lmsLessonProgress.findUnique"));
+  assert.ok(route.includes("activityEnrollmentIdentity(user)"));
+  assert.ok(route.includes("schoolId: user.schoolId"));
+  assert.ok(route.includes("teacherId: user.id"));
+  assert.ok(route.includes("storageProvider: \"CLOUDFLARE_R2\""));
+  assert.ok(route.includes("Complete the prerequisite lesson before viewing or downloading this file."));
+  assert.ok(route.indexOf("withSchoolPrincipalContextTransaction") < route.indexOf("getR2Client().send"));
+  assert.ok(!route.includes("prisma."));
+  assert.ok(route.includes('attachment.fileKey.includes("\\\\"') || route.includes('attachment.fileKey.includes("\\\\\\\\")'));
+});
