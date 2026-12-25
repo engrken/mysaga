@@ -321,6 +321,110 @@ test("transaction-local school context enforces synthetic RLS and clears on comm
       "Invitation records must remain invisible when the token capability is absent.");
 
     await pool.query(
+      "CREATE TEMP TABLE public_student_registration_name_probe (school_id text NOT NULL, student_number text NOT NULL, email text NOT NULL, full_name text NOT NULL, private_payload text NOT NULL) ON COMMIT PRESERVE ROWS"
+    );
+    await pool.query(
+      "INSERT INTO pg_temp.public_student_registration_name_probe (school_id, student_number, email, full_name, private_payload) VALUES " +
+      "('school-a', 'ECE-001', 'student@example.invalid', 'School A Student', 'private-a'), " +
+      "('school-b', 'ECE-001', 'student@example.invalid', 'School B Student', 'private-b'), " +
+      "('school-b', 'ECE-002', 'student@example.invalid', 'Different Student', 'private-c'), " +
+      "('school-b', 'ECE-001', 'other@example.invalid', 'Different Email', 'private-d')"
+    );
+    await pool.query(
+      "GRANT SELECT (school_id, student_number, email, full_name) ON public_student_registration_name_probe TO " + runtimeRole
+    );
+    await pool.query("ALTER TABLE public_student_registration_name_probe ENABLE ROW LEVEL SECURITY");
+    await pool.query("ALTER TABLE public_student_registration_name_probe FORCE ROW LEVEL SECURITY");
+    await pool.query(
+      "CREATE POLICY public_student_registration_name_probe_isolation ON public_student_registration_name_probe " +
+      "USING (current_setting('app.current_public_student_identity_purpose', true) = 'registration-name' " +
+      "AND school_id = NULLIF(current_setting('app.current_public_student_identity_school_id', true), '') " +
+      "AND student_number = NULLIF(current_setting('app.current_public_student_identity_student_number', true), '') " +
+      "AND lower(email) = NULLIF(current_setting('app.current_public_student_identity_email', true), ''))"
+    );
+
+    const registrationNameRows = await runTransaction(async transaction => {
+      await transaction.$executeRawUnsafe("SET TRANSACTION READ ONLY");
+      return withTransactionLocalTenantContext(
+        async callback => callback(transaction),
+        "registration-name",
+        TENANT_CONTEXT_SETTING_NAMES.publicStudentIdentityPurpose,
+        async purposeTransaction => withTransactionLocalTenantContext(
+          async callback => callback(purposeTransaction),
+          "school-b",
+          TENANT_CONTEXT_SETTING_NAMES.publicStudentIdentitySchoolId,
+          async schoolTransaction => withTransactionLocalTenantContext(
+            async callback => callback(schoolTransaction),
+            "ECE-001",
+            TENANT_CONTEXT_SETTING_NAMES.publicStudentIdentityStudentNumber,
+            async studentTransaction => withTransactionLocalTenantContext(
+              async callback => callback(studentTransaction),
+              "student@example.invalid",
+              TENANT_CONTEXT_SETTING_NAMES.publicStudentIdentityEmail,
+              async scopedTransaction => {
+                await scopedTransaction.$executeRawUnsafe("SET LOCAL ROLE " + runtimeRole);
+                return scopedTransaction.$queryRawUnsafe(
+                  "SELECT full_name, email FROM pg_temp.public_student_registration_name_probe " +
+                  "WHERE school_id = $1 AND student_number = $2",
+                  "school-b",
+                  "ECE-001"
+                );
+              }
+            )
+          )
+        )
+      );
+    });
+    assert.deepEqual(registrationNameRows, [{
+      full_name: "School B Student",
+      email: "student@example.invalid"
+    }], "The registration-name capability must reveal only the exact school/student/email match.");
+
+    await assert.rejects(runTransaction(async transaction => {
+      await transaction.$executeRawUnsafe("SET TRANSACTION READ ONLY");
+      return withTransactionLocalTenantContext(
+        async callback => callback(transaction),
+        "registration-name",
+        TENANT_CONTEXT_SETTING_NAMES.publicStudentIdentityPurpose,
+        async purposeTransaction => withTransactionLocalTenantContext(
+          async callback => callback(purposeTransaction),
+          "school-b",
+          TENANT_CONTEXT_SETTING_NAMES.publicStudentIdentitySchoolId,
+          async schoolTransaction => withTransactionLocalTenantContext(
+            async callback => callback(schoolTransaction),
+            "ECE-001",
+            TENANT_CONTEXT_SETTING_NAMES.publicStudentIdentityStudentNumber,
+            async studentTransaction => withTransactionLocalTenantContext(
+              async callback => callback(studentTransaction),
+              "student@example.invalid",
+              TENANT_CONTEXT_SETTING_NAMES.publicStudentIdentityEmail,
+              async scopedTransaction => {
+                await scopedTransaction.$executeRawUnsafe("SET LOCAL ROLE " + runtimeRole);
+                return scopedTransaction.$queryRawUnsafe(
+                  "SELECT private_payload FROM pg_temp.public_student_registration_name_probe " +
+                  "WHERE school_id = $1 AND student_number = $2",
+                  "school-b",
+                  "ECE-001"
+                );
+              }
+            )
+          )
+        )
+      );
+    }), /permission denied/i,
+    "The registration-name capability must not read private StudentDirectory columns.");
+
+    const registrationNameWithoutScope = await runTransaction(async transaction => {
+      await transaction.$executeRawUnsafe("SET TRANSACTION READ ONLY");
+      await transaction.$executeRawUnsafe("SET LOCAL ROLE " + runtimeRole);
+      return transaction.$queryRawUnsafe(
+        "SELECT full_name, email FROM pg_temp.public_student_registration_name_probe"
+      );
+    });
+    assert.deepEqual(registrationNameWithoutScope, [],
+      "No registration-name rows may be visible without purpose, school, Student ID and email selectors.");
+
+    await pool.query(
       "CREATE TEMP TABLE password_reset_token_probe (token_hash text PRIMARY KEY, user_id text NOT NULL, used boolean NOT NULL DEFAULT false) ON COMMIT PRESERVE ROWS"
     );
     await pool.query(
