@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Pool } from "pg";
-import { withTransactionLocalTenantContext } from "../src/lib/tenant-context-core.ts";
+import { TENANT_CONTEXT_SETTING_NAMES, withTransactionLocalTenantContext } from "../src/lib/tenant-context-core.ts";
 
 const settingName = "app.current_school_id";
 const runtimeRole = "saga_tenant_context_runtime_test";
@@ -128,6 +128,45 @@ test("transaction-local school context enforces synthetic RLS and clears on comm
     assert.deepEqual(unscoped.rows, [], "Missing context must expose no rows under the synthetic RLS policy.");
     assert.ok(unscoped.tenantId === null || unscoped.tenantId === "",
       "Transaction-local context must not leak into the next pooled transaction.");
+
+    const workerMarkers = [
+      {
+        settingName: TENANT_CONTEXT_SETTING_NAMES.liveQuizOutboxWorker,
+        marker: "live-quiz-outbox-cron-v1"
+      },
+      {
+        settingName: TENANT_CONTEXT_SETTING_NAMES.tenantBillingReminderWorker,
+        marker: "tenant-billing-reminder-cron-v1"
+      }
+    ];
+    for (const worker of workerMarkers) {
+      const confirmed = await withTransactionLocalTenantContext(
+        runTransaction,
+        worker.marker,
+        worker.settingName,
+        async transaction => {
+          const [row] = await transaction.$queryRawUnsafe(
+            "SELECT current_setting($1, true) AS worker_marker",
+            worker.settingName
+          );
+          return row.worker_marker;
+        }
+      );
+      assert.equal(confirmed, worker.marker);
+    }
+
+    const workerContextAfterCommit = await runTransaction(async transaction => {
+      const [row] = await transaction.$queryRawUnsafe(
+        "SELECT current_setting($1, true) AS outbox_worker, current_setting($2, true) AS billing_worker",
+        TENANT_CONTEXT_SETTING_NAMES.liveQuizOutboxWorker,
+        TENANT_CONTEXT_SETTING_NAMES.tenantBillingReminderWorker
+      );
+      return row;
+    });
+    assert.ok(workerContextAfterCommit.outbox_worker === null || workerContextAfterCommit.outbox_worker === "",
+      "Live Quiz worker capability must not leak after commit.");
+    assert.ok(workerContextAfterCommit.billing_worker === null || workerContextAfterCommit.billing_worker === "",
+      "Billing reminder worker capability must not leak after commit.");
   } finally {
     await pool.end();
   }
