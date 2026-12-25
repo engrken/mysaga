@@ -3281,3 +3281,11 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Extended the synthetic forced-RLS fixture to prove that the writable public-login context can update a row only in its selected school; an attempt to update another school's row affects zero rows. Kept the read-only candidate lookup test separate from writable OTP completion.
 - `EmailVerificationChallenge` remains a separate global identity table keyed by random challenge ID and keyed binding/code hashes; its schema has no school ID. It still needs an explicit least-privilege policy design before Production RLS enforcement.
 - This change is source/CI only. No Production RLS, database role/grant, Neon, deployment, environment or secret change was performed.
+
+## 2026-12-25 — Public tenant invitation token bootstrap (source/CI only)
+
+- Added `findPublicTenantInvitation()` using `app.current_public_tenant_invitation_hash`. The helper accepts only a lowercase 64-character SHA-256 token digest, starts a read-only transaction, and selects a single invitation by its unique digest plus the minimal school projection.
+- Public invitation preview and teacher-registration preflight now call this helper instead of root Prisma invitation lookups. The raw invitation token is digested server-side and is not passed into SQL.
+- Added source contracts and a disposable forced-RLS fixture proving one token digest exposes only its exact invitation row and no row is visible without the capability. Verified transaction-local marker cleanup on the reused PostgreSQL connection.
+- The final account-creation transaction still atomically rechecks/claims the invitation while creating a User and possibly a School; it is not yet covered by a dedicated pre-session registration context. It remains an explicit blocker before RLS enforcement, along with the global EmailVerificationChallenge table, class-invitation join and recovery flows.
+- No Production RLS policy, database role/grant, Neon operation, migration, environment change or deployment was performed.
