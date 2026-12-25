@@ -95,3 +95,30 @@ PR #356 remains the separate Production posture-audit proposal. It provides guar
 ## Current next action
 
 Complete Phase 0 against current `main`: trace authentication/session provenance, enumerate route and service access paths, classify background/privileged paths, and reconcile every unresolved relationship before implementing tenant context.
+
+
+## Phase 0 source findings — first pass (25 December 2026)
+
+### Identity and database entry points inspected
+
+- `src/lib/auth.ts`: `getSession()` verifies the signed `fcu_portal_session` JWT, then reloads the user from Prisma and rejects the session if the subject, role, or JWT `schoolId` no longer matches the database row. It also checks disabled status, school activation/subscription, email verification, password-change time, and email-identity-change time. The returned `sessionUser.schoolId` is therefore the best current application-level tenant identity candidate because it is database-revalidated; the raw cookie claim alone is not sufficient.
+- `src/lib/prisma.ts`: exports one shared Prisma client backed by `PrismaPg`. Transaction context must be transaction-local on the same interactive transaction connection; do not mutate a global/session-level connection setting.
+- `src/proxy.ts`: centralizes cross-origin mutation rejection and demo-token write denial, while route handlers remain responsible for authentication, role, and school ownership. It is not a substitute for tenant context or row-level authorization.
+- `src/app/api/auth/login/route.ts`: login accepts a school selector for account lookup, but the authenticated session is created from the resolved database user. The submitted selector is not a trusted post-login tenant identity.
+- `src/app/api/tenant-management/schools/route.ts`: tenant-manager operations intentionally enumerate and aggregate across schools. This is a privileged control-plane path, not an ordinary school-scoped request. It must be explicitly separated from tenant transaction wrappers and audited for least privilege; do not silently force it into one-school context.
+
+### Initial architecture implications
+
+1. The transaction wrapper should accept a server-derived authenticated principal (or a narrowly typed immutable `schoolId` produced by a trusted auth helper), not a request body, query parameter, URL slug, arbitrary header, or unverified JWT claim.
+2. `getSession()` currently performs database reads through the shared global Prisma client. It must complete before opening a school-scoped transaction; the transaction callback must then use only the transaction client.
+3. The tenant-manager/global school enumeration flow needs an explicit privileged control-plane design. Its access should remain server-authorized and auditable, and must not gain access merely because a tenant context is absent.
+4. Do not apply context automatically inside `getSession()`: it is used by both tenant-bound and cross-tenant control-plane paths, and its current database lookup occurs before any transaction wrapper.
+5. This first pass is not yet a complete route/job inventory. It does not establish that every access path is correctly school-scoped.
+
+### Phase 0 remaining
+
+- Enumerate all route handlers and service modules that import `prisma` and access school-owned models.
+- Map each model in the ownership inventory to read/write callsites and identify raw SQL, nested writes, relation filters, and transactions that span multiple tenant-owned models.
+- Inventory cron, scheduled, queue/outbox, email, billing, Drive, Google Chat, Live Quiz, and cleanup jobs; classify each as school-bound, system-wide, or privileged.
+- Trace all tenant-manager and school-admin paths, including operations that intentionally span multiple schools.
+- Reconcile multi-parent relationships and scalar-only IDs against actual handler/service queries.
