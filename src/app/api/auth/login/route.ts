@@ -3,7 +3,8 @@ import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { createSession, tenantManagerIdentity } from "@/lib/auth";
 import { findPublicLoginCandidate, withPublicLoginSchoolContextTransaction } from "@/lib/tenant-context";
-import { consumeEmailChallenge, emailVerificationFields, issueEmailChallenge } from "@/lib/email-verification";
+import { consumeEmailChallenge, emailChallengeBindingHash, emailVerificationFields, issueEmailChallenge } from "@/lib/email-verification";
+import { withPublicEmailChallengeContextInTransaction } from "@/lib/tenant-context";
 import { checkAuthThrottle, clearAuthThrottle, getAuthThrottleState } from "@/lib/rate-limit";
 import { resolveLoginIdentifier } from "@/lib/account-identifiers";
 import { readJsonBodyLimited, RequestBodyTooLargeError } from "@/lib/request-body";
@@ -85,22 +86,29 @@ export async function POST(request: Request) {
         return NextResponse.json({ error: "Email verification is temporarily unavailable." }, { status: 503 });
       }
     }
-    const verified = await withPublicLoginSchoolContextTransaction(user.schoolId, async tx => {
-      if (!(await consumeEmailChallenge(tx, binding, challengeId, code))) return false;
-      const updated = await tx.user.updateMany({
-        where: {
-          id: user.id,
-          schoolId: user.schoolId,
-          role: user.role,
-          email: user.email,
-          passwordHash: user.passwordHash,
-          emailIdentityChangedAt: user.emailIdentityChangedAt,
-          disabledAt: null
-        },
-        data: { emailVerifiedAt: new Date() }
-      });
-      return updated.count === 1;
-    });
+    const challengeBindingHash = emailChallengeBindingHash(binding);
+    const verified = await withPublicLoginSchoolContextTransaction(user.schoolId, async tx =>
+      withPublicEmailChallengeContextInTransaction(
+        tx,
+        { id: challengeId, bindingHash: challengeBindingHash },
+        async challengeTx => {
+          if (!(await consumeEmailChallenge(challengeTx, binding, challengeId, code))) return false;
+          const updated = await tx.user.updateMany({
+            where: {
+              id: user.id,
+              schoolId: user.schoolId,
+              role: user.role,
+              email: user.email,
+              passwordHash: user.passwordHash,
+              emailIdentityChangedAt: user.emailIdentityChangedAt,
+              disabledAt: null
+            },
+            data: { emailVerifiedAt: new Date() }
+          });
+          return updated.count === 1;
+        }
+      )
+    );
     if (!verified) return NextResponse.json({ error: "The verification code is invalid, expired, or already used." }, { status: 400 });
   }
   await clearAuthThrottle(throttle.key);
