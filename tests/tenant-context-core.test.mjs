@@ -272,3 +272,35 @@ test("Live Quiz host control and session create/recovery use verified school tra
   assert.ok(sessions.includes('role: "TEACHER"'));
   assert.ok(!sessions.includes("prisma."));
 });
+
+test("Live Quiz outbox worker marker is fixed and transaction-local", async () => {
+  assert.equal(
+    TENANT_CONTEXT_SETTING_NAMES.liveQuizOutboxWorker,
+    "app.current_live_quiz_outbox_worker"
+  );
+  const fake = createFakeTransaction("live-quiz-outbox-cron-v1");
+  let received;
+  await withTransactionLocalTenantContext(
+    async work => work(fake.transaction),
+    "live-quiz-outbox-cron-v1",
+    TENANT_CONTEXT_SETTING_NAMES.liveQuizOutboxWorker,
+    async transaction => { received = transaction; }
+  );
+  assert.equal(received, fake.transaction);
+  assert.deepEqual(fake.calls, [
+    {
+      sql: "SELECT set_config($1, $2, true) AS tenant_id",
+      values: ["app.current_live_quiz_outbox_worker", "live-quiz-outbox-cron-v1"]
+    },
+    {
+      sql: "SELECT current_setting($1, true) AS tenant_id",
+      values: ["app.current_live_quiz_outbox_worker"]
+    }
+  ]);
+
+  const { readFileSync } = await import("node:fs");
+  const context = readFileSync(new URL("../src/lib/tenant-context.ts", import.meta.url), "utf8");
+  assert.match(context, /withLiveQuizOutboxWorkerContextTransaction/);
+  assert.match(context, /"live-quiz-outbox-cron-v1"/);
+  assert.match(context, /TENANT_CONTEXT_SETTING_NAMES\.liveQuizOutboxWorker/);
+});
