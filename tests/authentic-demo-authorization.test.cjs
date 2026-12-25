@@ -23,9 +23,14 @@ test("demo sessions are short-lived, school-bound, never tenant manager, and onl
   const auth = read("src/lib/auth.ts");
   const proxy = read("src/proxy.ts");
   assert.match(auth, /demo \? "45m" : "7d"/);
-  assert.match(auth, /isDemoIdentity\(user\)/);
-  assert.match(auth, /payload\.role !== user\.role/);
-  assert.match(auth, /payload\.schoolId !== user\.schoolId/);
+  const sessionStart = auth.indexOf("export async function getSession()");
+  const sessionEnd = auth.indexOf("export async function requireRole", sessionStart);
+  const session = auth.slice(sessionStart, sessionEnd);
+  assert.match(session, /withSchoolContextTransaction/);
+  assert.match(session, /schoolId,/);
+  assert.match(session, /role,/);
+  assert.match(session, /isDemoIdentity\\(candidate\\)/);
+  assert.match(session, /candidate\\.school\\.slug !== DEMO_SCHOOL_SLUG/);
   assert.match(auth, /!isDemo && payload\.managerVerified === true/);
   assert.match(proxy, /jwtVerify\(token/);
   assert.match(proxy, /payload\.demo === true/);
