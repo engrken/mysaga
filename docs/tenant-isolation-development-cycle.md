@@ -182,3 +182,16 @@ Still required before helper implementation:
 - Confirm public school metadata, authentication, health checks and operational audit paths are separately classified.
 
 No application source code has been changed yet. The transaction helper remains intentionally unimplemented until these gates are resolved; this avoids introducing an apparently reusable wrapper that cannot safely serve authentication, privileged control-plane and system-worker workloads.
+
+
+### Tenant Manager / school-admin privilege inventory expanded
+
+The access-path register now includes a targeted route-by-route map for `requireTenantManager()`, `requireSchoolAdmin(schoolId)`, `tenantManagerIdentity()` and direct `isTenantManager` checks. It distinguishes true cross-school platform routes (global school dashboard, selected-school invoices, selected-school admin management, optional global payment export) from mixed school-admin routes where a Tenant Manager is accepted as an exception, and from announcement / fixed-school Drive audit routes that grant an elevated capability while retaining a school filter.
+
+This confirms that "Tenant Manager" is not one uniform DB scope. The helper/authorization design must preserve:
+- **ordinary school admin:** target school equals the verified principal's school;
+- **Tenant Manager cross-school action:** explicit platform capability plus an independently validated target school;
+- **Tenant Manager in own-school product workflows:** retain the normal own-school query boundary;
+- **fixed-school operational audit:** use a specific configured school boundary and separate provider-owner protections.
+
+A custom GUC like `app.is_tenant_manager=true` supplied by a request is not an acceptable privileged database design. The database-side least-privilege mechanism for actual cross-school routes remains an unresolved blocker.
