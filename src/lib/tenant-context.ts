@@ -58,6 +58,57 @@ export function withLiveQuizOutboxWorkerContextTransaction<TResult>(
   );
 }
 
+export type PublicTenantInvitation = {
+  id: string;
+  tokenHash: string;
+  invitedEmail: string;
+  role: "TEACHER" | "SCHOOL_ADMIN";
+  schoolId: string;
+  expiresAt: Date;
+  acceptedAt: Date | null;
+  school: {
+    id: string;
+    name: string;
+    isActive: boolean;
+  };
+};
+
+/**
+ * Read-only public invitation bootstrap. The raw invitation token is digested
+ * by the caller; this helper accepts only the canonical SHA-256 digest and
+ * exposes exactly that one invitation plus its minimal school projection.
+ */
+export async function findPublicTenantInvitation(
+  tokenHash: string
+): Promise<PublicTenantInvitation | null> {
+  const normalizedHash = typeof tokenHash === "string" ? tokenHash.trim().toLowerCase() : "";
+  if (!/^[a-f0-9]{64}$/.test(normalizedHash)) {
+    throw new Error("A valid tenant invitation digest is required.");
+  }
+
+  return prisma.$transaction(async transaction => {
+    await transaction.$executeRawUnsafe("SET TRANSACTION READ ONLY");
+    return withTransactionLocalTenantContext<Prisma.TransactionClient, PublicTenantInvitation | null>(
+      async callback => callback(transaction),
+      normalizedHash,
+      TENANT_CONTEXT_SETTING_NAMES.publicTenantInvitationHash,
+      async contextualTransaction => contextualTransaction.tenantInvitation.findUnique({
+        where: { tokenHash: normalizedHash },
+        select: {
+          id: true,
+          tokenHash: true,
+          invitedEmail: true,
+          role: true,
+          schoolId: true,
+          expiresAt: true,
+          acceptedAt: true,
+          school: { select: { id: true, name: true, isActive: true } }
+        }
+      })
+    );
+  }, TENANT_TRANSACTION_OPTIONS);
+}
+
 /**
  * Opens a writable transaction for a public login candidate already resolved
  * by findPublicLoginCandidate(). The browser school selector is still only a
