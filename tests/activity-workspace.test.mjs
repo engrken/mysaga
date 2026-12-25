@@ -347,3 +347,26 @@ test("teacher Activities GET reads recent work, quiz submissions, roster, bank a
   assert.ok(source.slice(end).includes("prisma."),
     "Write endpoints remain separate for their own tenant-context migration.");
 });
+
+
+test("teacher LMS class Learning GET loads the subject and complete module graph in one school transaction", () => {
+  const source = read("../src/app/api/lms/classes/[classId]/activities/route.ts");
+  const start = source.indexOf("export async function GET(request: Request, context:");
+  const end = source.indexOf("export async function POST(request: Request, context:", start);
+  assert.ok(start >= 0 && end > start);
+  const get = source.slice(start, end);
+
+  assert.ok(get.includes("requireRole(\"TEACHER\")"));
+  assert.ok(get.includes("withSchoolPrincipalContextTransaction"));
+  assert.ok(get.includes("withSchoolContextTransaction"));
+  assert.ok(get.includes("tx.subject.findFirst"));
+  assert.ok(get.includes("schoolId: teacher.schoolId"));
+  assert.ok(get.includes("teacherId: teacher.id"));
+  assert.ok(get.includes("tx.lmsModule.findMany"));
+  assert.ok(get.includes("activities:"));
+  assert.ok(get.includes("quiz:"));
+  assert.ok(get.includes("lesson:"));
+  assert.ok(get.includes("assessment:"));
+  assert.ok(get.includes("tx."));
+  assert.ok(!get.includes("prisma."));
+});
