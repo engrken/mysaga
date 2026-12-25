@@ -3202,3 +3202,26 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Preserved all teacher ownership, same-school enrollment, participant authorization, session PIN, answer-receipt, and academic-grade separation rules. No schema or migration change is needed.
 - This is not evidence of a sustained 50-client production load test. PostgreSQL-backed SSE polling remains the fallback; monitor database/function usage, latency, reconnects, and errors after the eventual release.
 - Source/PR work only: no Production environment variable, activation switch, Neon database/branch, Vercel deployment, paid service, or manual GitHub Actions run was changed or triggered.
+
+
+## 2026-12-25 — SAGA tenant-isolation development foundation (repository-only)
+
+**Branch:** `feature/saga-tenant-isolation-foundation-20261225`  
+**Scope:** SAGA Portal only; CLEAR excluded  
+**Status:** Phase 0 source mapping in progress; no application implementation or Production audit
+
+- Separated the next SAGA development cycle from PR #356's guarded read-only Production database posture audit. PR #356 remains an independent assessment workstream and is deferred while SAGA Neon CU usage is at 100%.
+- Added the 58-model school ownership inventory and a source-index model-to-route coverage register. All 58 Prisma model names were searched for direct read references; targeted `.create`, `.upsert`, `.update` and `.delete` searches were also performed. Search results are representative and not a complete CRUD call graph.
+- Added an access-path register covering session identity provenance, normal school-bound requests, pre-session authentication, Tenant Manager/cross-school control-plane paths, daily billing reminders, protected Live Quiz outbox dispatch, Drive/Chat provider side effects, read-only operational audit endpoints, raw SQL and row-lock patterns.
+- Confirmed `getSession()` verifies the signed session and re-reads the User record, requiring the JWT role and school ID to match the current database row. The database-revalidated session `schoolId` is the candidate ordinary-request context source; request-supplied school IDs and raw JWT claims are not trusted principals.
+- Identified a tenant-predicate-first improvement for the LMS student quiz resolver, which currently loads the quiz/questions before checking the related Subject school. Also recorded authorization/use boundaries that must be inside the same tenant transaction.
+- Recorded that the Tenant Manager dashboard, daily billing reminder cron and global Live Quiz outbox worker are intentionally cross-school and require explicit platform/system authorization; absence of school context must never imply privileged access.
+- Added a transaction-context ADR proposing transaction-local `app.current_school_id`, transaction-client-only protected queries, read-only initialization ordering, multi-parent ownership rules, synthetic two-school tests and the limits of custom PostgreSQL GUCs as an authentication mechanism.
+- Preserved the existing policy that historical R2 objects and metadata are not deleted and owner-managed Google Drive permissions are not revoked as incidental tenant hardening.
+
+### Verification and boundaries
+
+- All work in this entry is GitHub source/documentation only. No SAGA Neon endpoint, compute, branch, SQL query, migration, seed, DDL/DML, role/grant/RLS change or Production data was accessed or changed.
+- No application code or Prisma schema was changed. No TypeScript, lint, automated test, PostgreSQL fixture, build or GitHub Actions workflow was run as part of this source-only pass.
+- No Preview/Production deployment, Vercel change, paid service, merge or pull request was created.
+- Phase 0 remains open until route-ID-to-parent tracing, update/delete/nested/raw-SQL coverage, and explicit Tenant Manager/system-worker database authority are resolved. Transaction-context helper implementation and RLS remain gated.
