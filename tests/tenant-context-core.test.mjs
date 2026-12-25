@@ -554,3 +554,45 @@ test("public registration route scopes OTP and account operations", async () => 
 });
 
 
+
+
+test("public Google login binding is exact, keyed and transaction-local", async () => {
+  const bindingHash = "b".repeat(64);
+  assert.equal(
+    TENANT_CONTEXT_SETTING_NAMES.publicGoogleLoginBindingHash,
+    "app.current_public_google_login_binding_hash"
+  );
+  const fake = createFakeTransaction(bindingHash);
+  await withTransactionLocalTenantContext(
+    async work => work(fake.transaction),
+    bindingHash,
+    TENANT_CONTEXT_SETTING_NAMES.publicGoogleLoginBindingHash,
+    async transaction => assert.equal(transaction, fake.transaction)
+  );
+  assert.deepEqual(fake.calls, [
+    {
+      sql: "SELECT set_config($1, $2, true) AS tenant_id",
+      values: ["app.current_public_google_login_binding_hash", bindingHash]
+    },
+    {
+      sql: "SELECT current_setting($1, true) AS tenant_id",
+      values: ["app.current_public_google_login_binding_hash"]
+    }
+  ]);
+
+  const { readFileSync } = await import("node:fs");
+  const core = readFileSync(new URL("../src/lib/tenant-context-core.ts", import.meta.url), "utf8");
+  const context = readFileSync(new URL("../src/lib/tenant-context.ts", import.meta.url), "utf8");
+  const auth = readFileSync(new URL("../src/lib/google-auth.ts", import.meta.url), "utf8");
+  const inviteRoute = readFileSync(new URL("../src/app/api/auth/google/class-invitation/route.ts", import.meta.url), "utf8");
+  assert.ok(core.includes("app.current_public_class_invitation_student_number"));
+  assert.ok(context.includes("findPublicGoogleLoginCandidate"));
+  assert.ok(context.includes("findPublicClassInvitationStudentNumberCandidate"));
+  assert.ok(context.includes("withPublicClassInvitationRegistrationContextTransaction"));
+  assert.ok(context.includes("withPublicClassInvitationUserContextInTransaction"));
+  assert.ok(context.includes("SET TRANSACTION READ ONLY"));
+  assert.ok(auth.includes("withPublicClassInvitationRegistrationContextTransaction"));
+  assert.ok(auth.includes("withSchoolPrincipalContextTransaction"));
+  assert.ok(!auth.includes("prisma."));
+  assert.ok(!inviteRoute.includes("prisma."));
+});
