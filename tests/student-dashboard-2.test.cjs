@@ -147,3 +147,22 @@ test("teacher Content Canvas image upload and cleanup revalidate exact class own
   assert.ok(route.includes("DeleteObjectCommand"));
   assert.ok(!route.includes("prisma."));
 });
+
+
+test("student published LMS workspace reads use one current school-principal transaction", () => {
+  const route = read("src/app/api/student/lms/activities/route.ts");
+  assert.ok(route.includes("withSchoolPrincipalContextTransaction"));
+  assert.ok(route.includes("withSchoolContextTransaction"));
+  assert.ok(route.includes('role: "STUDENT"'));
+  assert.ok(route.includes("studentId: student.id"));
+  assert.ok(route.includes("activityEnrollmentIdentity(student)"));
+  for (const query of [
+    "tx.enrollment.findMany",
+    "tx.lmsModule.findMany",
+    "tx.activitySubmission.findMany",
+    "tx.quizAttempt.findMany"
+  ]) assert.ok(route.includes(query), query);
+  assert.ok(route.includes("buildLmsStudentTopicInsights"));
+  assert.ok(route.includes("includeSubmissionStatus"));
+  assert.ok(!route.includes("prisma."));
+});
