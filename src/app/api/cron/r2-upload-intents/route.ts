@@ -14,7 +14,7 @@ const inputSchema = z.object({
 }).strict();
 
 export async function POST(request: Request) {
-  if (!isAuthorizedLiveQuizOutboxRequest(request)) {
+  if (!isAuthorizedLiveQuizOutboxRequest(request, process.env.R2_UPLOAD_CLEANUP_SECRET ?? "")) {
     return NextResponse.json({ error: "Unauthorized." }, { status: 401, headers });
   }
 
