@@ -36,18 +36,21 @@ export function withGoogleOAuthPrincipalTransaction<TResult>(
     role: principal.role,
     isDemo: false
   }, async transaction => {
-    const current = await transaction.user.findFirst({
-      where: {
-        id: principal.id,
-        schoolId: principal.schoolId,
-        role: principal.role,
-        disabledAt: null,
-        emailVerifiedAt: { not: null },
-        sessionVersion: principal.sessionVersion
-      },
-      select: { id: true }
-    });
-    if (!current) throw new GoogleOAuthSessionInvalidError();
+    // FOR SHARE linearizes OAuth credential persistence against account-wide
+    // session revocation. A concurrent sessionVersion UPDATE must either finish
+    // first (and make this check fail) or wait until this connection is stored.
+    const current = await transaction.$queryRaw<Array<{ id: string }>>`
+      SELECT "id"
+      FROM "User"
+      WHERE "id" = ${principal.id}
+        AND "schoolId" = ${principal.schoolId}
+        AND "role" = ${principal.role}::"Role"
+        AND "disabledAt" IS NULL
+        AND "emailVerifiedAt" IS NOT NULL
+        AND "sessionVersion" = ${principal.sessionVersion}
+      FOR SHARE
+    `;
+    if (current.length !== 1) throw new GoogleOAuthSessionInvalidError();
     return operation(transaction);
   });
 }
