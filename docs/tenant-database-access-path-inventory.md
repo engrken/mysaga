@@ -176,7 +176,8 @@ The transaction-context foundation is now used by the following protected applic
 
 ### Remaining SAGA blockers (not yet migrated)
 
-- The normal web/session bootstrap in `src/lib/auth.ts::getSession()` still reads User and School through root Prisma before a tenant transaction exists. Manager identity also has a cross-school lookup. A narrowly privileged bootstrap and same-transaction revalidation contract is still required before RLS can be enabled.
+- `src/lib/auth.ts::getSession()` now uses the signed cookie only as a narrow `{userId, schoolId, role}` selector, then reloads the ordinary/demo user and school lifecycle inside `withSchoolContextTransaction`; disabled state, role/school binding, password-change time, email verification/identity-change timestamp, demo identity and subscription state are checked before returning a session. The optional tenant-manager uniqueness lookup remains a separate cross-school platform identity query when the signed token carries `managerVerified`; keep it out of ordinary school RLS and design its least-privilege control-plane access separately.
+- Login, registration, email/password recovery, OTP, Google identity linking and other pre-session identity operations still need explicit bootstrap/identity scope design. A browser-supplied school selector is not itself an authenticated tenant authority.
 - Not every API route or nested relation path has been migrated. The 128-handler inventory is not a statement that all handlers are now protected by transaction context.
 - School/tenant-manager operations are deliberately cross-school and need a separately audited platform-manager capability, not an ordinary school principal context.
 - Billing-reminder cron and Live Quiz outbox still perform cross-school system work. Outbox queue claim/cleanup/dead-count raw SQL must remain a narrowly scoped system-worker operation; the queue's school ownership is inherited through Live Quiz Session.
