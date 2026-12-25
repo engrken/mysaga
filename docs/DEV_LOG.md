@@ -3211,3 +3211,4 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Updated route responses to report `drivePermissionsPreserved`; replaced-submission responses distinguish retained Drive permissions from pending new-file access provisioning.
 - Added focused static regression coverage and updated the Google Drive runbook.
 - No Google Drive API calls, ACL changes, database migrations, tests, builds, workflows, or deployments were performed. The migration is additive and remains unapplied.
+- Updated the school-administrator removal confirmation, success message and support guide to explain that existing Google Drive permissions remain in place and only the original file owner can change them.
