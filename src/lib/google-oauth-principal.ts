@@ -1,6 +1,14 @@
 import "server-only";
 import type { Prisma } from "@/generated/prisma/client";
+import type { JWTPayload } from "jose";
 import { withSchoolPrincipalContextTransaction } from "@/lib/tenant-context";
+
+export type GoogleOAuthStatePayload = JWTPayload & {
+  purpose: string;
+  uid: string;
+  sid: string;
+  sessionVersion: number;
+};
 
 export type GoogleOAuthPrincipal = {
   id: string;
