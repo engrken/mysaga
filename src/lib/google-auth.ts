@@ -576,132 +576,155 @@ export async function completeGoogleSignInOAuth(code: string, state: string) {
   }
 
   const email = identity.email.trim().toLowerCase();
-  const existingGoogleIdentity = await prisma.googleIdentity.findUnique({
-    where: {
-      schoolId_googleSubject: {
-        schoolId: statePayload.schoolId,
-        googleSubject: identity.sub
-      }
-    },
-    select: { userId: true }
-  });
-  const user = await prisma.user.findFirst({
-    where: existingGoogleIdentity
-      ? { id: existingGoogleIdentity.userId, schoolId: statePayload.schoolId }
-      : {
-          schoolId: statePayload.schoolId,
-          email: { equals: email, mode: "insensitive" }
-        },
-    select: {
-      id: true,
-      role: true,
-      schoolId: true,
-      email: true,
-      emailVerifiedAt: true,
-      emailIdentityChangedAt: true,
-      disabledAt: true,
-      tenantManagerEmail: true,
-      school: {
-        select: {
-          slug: true,
-          isActive: true,
-          subscriptionStatus: true,
-          subscriptionExpiresAt: true
-        }
-      }
-    }
-  });
+  const bindingHash = emailChallengeBindingHash([
+    "google-login",
+    statePayload.schoolId,
+    identity.sub,
+    email
+  ]);
+  const candidateUser = await findPublicGoogleLoginCandidate(
+    statePayload.schoolId,
+    identity.sub,
+    email,
+    bindingHash
+  );
 
-  if (!user || !["TEACHER", "STUDENT"].includes(user.role)) {
+  if (!candidateUser || !["TEACHER", "STUDENT"].includes(candidateUser.role)) {
     throw new GoogleSignInError(
       "account-not-found",
       "This Google email is not registered for the selected school. Use the email linked to your SAGA account or contact your school administrator."
     );
   }
-  if (user.disabledAt) throw new GoogleSignInError("account-disabled", "This student account has been removed from the active school roster. Contact your school administrator.");
-  if (!user.school.isActive || user.school.subscriptionStatus !== "ACTIVE" ||
-      (user.school.subscriptionExpiresAt && user.school.subscriptionExpiresAt <= new Date())) {
+  if (candidateUser.disabledAt) {
+    throw new GoogleSignInError(
+      "account-disabled",
+      "This account is no longer active. Contact your school administrator."
+    );
+  }
+  if (!candidateUser.school.isActive || candidateUser.school.subscriptionStatus !== "ACTIVE" ||
+      (candidateUser.school.subscriptionExpiresAt && candidateUser.school.subscriptionExpiresAt <= new Date())) {
     throw new GoogleSignInError("school-inactive", "This school workspace is inactive or its subscription has expired.");
   }
 
   // Preserve SAGA's existing OTP verification policy. Google login does not
   // silently verify a newly registered or still-pending SAGA account.
-  if (!user.emailVerifiedAt) {
+  if (!candidateUser.emailVerifiedAt) {
     throw new GoogleSignInError(
       "email-not-verified",
       "Verify your SAGA account using its email code before signing in with Google."
     );
   }
 
-  // Link verified Google identities by Google's stable subject, scoped to the
-  // school tenant. Email is only the first-link check; it is not the durable key.
+  // Revalidate the candidate, reject conflicting links and update the stable
+  // Google subject inside one ordinary school-principal transaction.
+  let user;
   try {
-    await prisma.$transaction(async tx => {
-      const bySubject = await tx.googleIdentity.findUnique({
-        where: {
-          schoolId_googleSubject: {
-            schoolId: user.schoolId,
-            googleSubject: identity.sub!
+    user = await withSchoolPrincipalContextTransaction(
+      {
+        id: candidateUser.id,
+        schoolId: candidateUser.schoolId,
+        role: candidateUser.role as "TEACHER" | "STUDENT"
+      },
+      async tx => {
+        const current = await tx.user.findFirst({
+          where: {
+            id: candidateUser.id,
+            schoolId: candidateUser.schoolId,
+            role: { in: ["TEACHER", "STUDENT"] },
+            disabledAt: null,
+            emailVerifiedAt: { not: null }
+          },
+          select: {
+            id: true,
+            role: true,
+            schoolId: true,
+            email: true,
+            emailVerifiedAt: true,
+            emailIdentityChangedAt: true,
+            disabledAt: true,
+            tenantManagerEmail: true,
+            school: {
+              select: {
+                slug: true,
+                isActive: true,
+                subscriptionStatus: true,
+                subscriptionExpiresAt: true
+              }
+            }
           }
-        },
-        select: { userId: true }
-      });
-      if (bySubject && bySubject.userId !== user.id) {
-        throw new GoogleSignInError(
-          "identity-conflict",
-          "This Google account is already linked to a different SAGA account at this school. Contact your school administrator."
-        );
-      }
-      const byUser = await tx.googleIdentity.findUnique({
-        where: { userId: user.id },
-        select: { schoolId: true, googleSubject: true }
-      });
-      if (byUser && byUser.schoolId !== user.schoolId) {
-        throw new GoogleSignInError(
-          "identity-conflict",
-          "This Google identity is linked to a different school account. Contact your school administrator."
-        );
-      }
-      if (byUser && byUser.googleSubject !== identity.sub) {
-        throw new GoogleSignInError(
-          "identity-already-linked",
-          "This SAGA account is already linked to another Google account. Use the linked Google account or contact your school administrator."
-        );
-      }
-      await tx.googleIdentity.upsert({
-        where: { userId: user.id },
-        create: {
-          schoolId: user.schoolId,
-          userId: user.id,
-          googleSubject: identity.sub!,
-          googleEmail: email,
-          emailVerifiedAt: new Date(),
-          lastSeenAt: new Date()
-        },
-        update: {
-          googleEmail: email,
-          emailVerifiedAt: new Date(),
-          lastSeenAt: new Date()
+        });
+        if (!current || current.disabledAt) {
+          throw new GoogleSignInError("account-disabled", "This account is no longer active. Contact your school administrator.");
         }
-      });
-    });
+        if (!current.school.isActive || current.school.subscriptionStatus !== "ACTIVE" ||
+            (current.school.subscriptionExpiresAt && current.school.subscriptionExpiresAt <= new Date())) {
+          throw new GoogleSignInError("school-inactive", "This school workspace is inactive or its subscription has expired.");
+        }
+        if (!current.emailVerifiedAt) {
+          throw new GoogleSignInError("email-not-verified", "Verify your SAGA account using its email code before signing in with Google.");
+        }
+
+        const bySubject = await tx.googleIdentity.findUnique({
+          where: {
+            schoolId_googleSubject: {
+              schoolId: current.schoolId,
+              googleSubject: identity.sub!
+            }
+          },
+          select: { userId: true }
+        });
+        if (bySubject && bySubject.userId !== current.id) {
+          throw new GoogleSignInError(
+            "identity-conflict",
+            "This Google account is already linked to a different SAGA account at this school. Contact your school administrator."
+          );
+        }
+
+        const byUser = await tx.googleIdentity.findUnique({
+          where: { userId: current.id },
+          select: { schoolId: true, googleSubject: true }
+        });
+        if (byUser && (byUser.schoolId !== current.schoolId || byUser.googleSubject !== identity.sub)) {
+          throw new GoogleSignInError(
+            "identity-already-linked",
+            "This SAGA account is already linked to another Google account. Use the linked Google account or contact your school administrator."
+          );
+        }
+        if (!bySubject && !byUser && current.email.trim().toLowerCase() !== email) {
+          throw new GoogleSignInError(
+            "identity-conflict",
+            "This Google email does not match the verified SAGA account."
+          );
+        }
+
+        await tx.googleIdentity.upsert({
+          where: { userId: current.id },
+          create: {
+            schoolId: current.schoolId,
+            userId: current.id,
+            googleSubject: identity.sub!,
+            googleEmail: email,
+            emailVerifiedAt: new Date(),
+            lastSeenAt: new Date()
+          },
+          update: {
+            googleEmail: email,
+            emailVerifiedAt: new Date(),
+            lastSeenAt: new Date()
+          }
+        });
+        return current;
+      }
+    );
   } catch (cause) {
     if (cause instanceof GoogleSignInError) throw cause;
-    const linked = await prisma.googleIdentity.findUnique({
-      where: {
-        schoolId_googleSubject: {
-          schoolId: user.schoolId,
-          googleSubject: identity.sub
-        }
-      },
-      select: { userId: true }
-    }).catch(() => null);
-    if (linked?.userId !== user.id) {
+    if (cause && typeof cause === "object" && "code" in cause && cause.code === "P2002") {
       throw new GoogleSignInError(
         "identity-conflict",
         "This Google account could not be linked safely. Contact your school administrator."
       );
     }
+    throw cause;
   }
 
   if (user.role === "STUDENT") {
