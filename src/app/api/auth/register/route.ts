@@ -4,6 +4,7 @@ import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { createSession } from "@/lib/auth";
+import { findPublicTenantInvitation } from "@/lib/tenant-context";
 import { checkAuthThrottle } from "@/lib/rate-limit";
 import { SCHOOL_PLAN_LIMITS } from "@/lib/plans";
 import { resolveTeacherSchoolTarget } from "@/lib/teacher-school-registration";
@@ -64,13 +65,9 @@ export async function POST(request: Request) {
     const normalizedEmail = email.toLowerCase();
     const normalizedFacultyId = role === "TEACHER" ? normalizeFacultyId(facultyId || "") : null;
     if (role === "TEACHER" && !normalizedFacultyId) return NextResponse.json({ error: "Enter a valid Faculty ID (3–40 letters, numbers or . _ / -)." }, { status: 400 });
-    const invitation = invitationToken ? await prisma.tenantInvitation.findUnique({
-      where: { tokenHash: tenantInvitationDigest(invitationToken) },
-      select: {
-        id: true, tokenHash: true, invitedEmail: true, role: true, schoolId: true,
-        expiresAt: true, acceptedAt: true, school: { select: { isActive: true } }
-      }
-    }) : null;
+    const invitation = invitationToken
+      ? await findPublicTenantInvitation(tenantInvitationDigest(invitationToken))
+      : null;
     if (invitationToken && (!invitation || invitation.acceptedAt || invitation.expiresAt <= new Date() || !invitation.school.isActive)) {
       return NextResponse.json({ error: "This invitation link is invalid or expired. Ask your school administrator for a new one." }, { status: 410 });
     }
