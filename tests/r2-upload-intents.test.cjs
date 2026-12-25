@@ -78,6 +78,8 @@ test("the reconciler serializes deletion with commits and checks every supported
   assert.match(helper, /FOR UPDATE/, "intent row must be locked before deletion");
   assert.match(helper, /commitR2UploadIntents/, "commit helper must serialize through the same ledger row");
   assert.match(helper, /CLEANUP_GRACE_MS = 24 \* 60 \* 60 \* 1000/);
+  assert.match(helper, /uploadExpiresAt \\+ INTERVAL/);
+  assert.match(helper, /GREATEST\\(/);
   assert.match(helper, /"ActivitySubmissionFile"/);
   assert.match(helper, /"ClassActivityAttachment"/);
   assert.match(helper, /"LmsLessonAttachment"/);

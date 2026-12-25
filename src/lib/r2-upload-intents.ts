@@ -146,16 +146,21 @@ export async function commitR2UploadIntents(
 export async function scheduleR2UploadIntentDeletion(fileKeys: Iterable<string>) {
   const keys = [...new Set([...fileKeys].filter(key => typeof key === "string" && key.length > 0))];
   if (!keys.length) return 0;
-  const cleanupAfter = new Date(Date.now() + CLEANUP_GRACE_MS);
-  let scheduled = 0;
-  for (const fileKey of keys) {
-    const result = await prisma.r2UploadIntent.updateMany({
-      where: { fileKey, status: { in: ["PENDING", "COMMITTED", "DELETE_PENDING"] } },
-      data: { status: "DELETE_PENDING", cleanupAfter, lastError: null }
-    });
-    scheduled += result.count;
-  }
-  return scheduled;
+  const now = new Date();
+  const minimumCleanupAfter = new Date(now.getTime() + CLEANUP_GRACE_MS);
+  return prisma.$executeRaw(Prisma.sql`
+    UPDATE "R2UploadIntent"
+    SET
+      "status" = 'DELETE_PENDING',
+      "cleanupAfter" = GREATEST(
+        COALESCE("cleanupAfter", ${minimumCleanupAfter}),
+        COALESCE("uploadExpiresAt" + INTERVAL '24 hours', ${minimumCleanupAfter})
+      ),
+      "lastError" = NULL,
+      "updatedAt" = ${now}
+    WHERE "fileKey" IN (${Prisma.join(keys)})
+      AND "status" IN ('PENDING', 'COMMITTED', 'DELETE_PENDING')
+  `);
 }
 
 async function isR2ObjectReferenced(tx: Prisma.TransactionClient, fileKey: string) {
