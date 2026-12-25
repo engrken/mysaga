@@ -110,10 +110,10 @@ export async function GET(request: Request) {
       orderBy: { publishAt: "asc" }, select: { publishAt: true }
     }) : Promise.resolve(null)
     ]);
-    return { enrollments, enrollmentByClass, rows, nextScheduled };
+    return { enrollmentByClass, rows, nextScheduled };
   });
   if (!access.ok) return error("Unauthorized.", 401);
-  const { enrollments, enrollmentByClass, rows, nextScheduled } = access.value;
+  const { enrollmentByClass, rows, nextScheduled } = access.value;
   if (classId && !enrollmentByClass.has(classId)) return error("Class not found.", 404);
   if (activityId && !rows.length) return error("Activity not found.", 404);
   const activities = rows.map(({ submissions, quizAttempts, questions, lessonPages, attachments, ...row }) => {
