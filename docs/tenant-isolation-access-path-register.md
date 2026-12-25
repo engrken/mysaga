@@ -91,3 +91,46 @@ This is a representative, evidence-backed first pass, not proof that every Prism
 ## 8. Safety boundary
 
 No Neon resource, database endpoint, Production query, migration, DDL/DML, role/grant/RLS change, environment edit, deployment or workflow dispatch was used for this register. It is based on GitHub source inspection only.
+
+
+## 9. Expanded lock, raw-SQL and transaction findings
+
+A second source-index pass plus targeted file reads identified these additional patterns:
+
+| Location | Observed transaction / SQL behavior | Tenant-context treatment |
+|---|---|---|
+| `src/app/api/auth/forgot-password/route.ts` | Pre-session interactive transaction locks User by `schoolId + email`, then rotates unused reset tokens. | Authentication-system transaction. The request school selector is only a lookup key until the database row is resolved; do not trust it as an authenticated school principal. |
+| `src/app/api/auth/register/route.ts` | Pre-session registration transactions verify school/account conditions and lock StudentDirectory by `schoolId + studentNumber`. | Account-provisioning path. Bind context only after invitation/verification proof and school-account matching are validated. |
+| `src/app/api/submissions/route.ts` | Authenticated student upload flow preflights activity and enrollment, then transactionally locks Subject by `id + schoolId`, rechecks current Activity availability and Enrollment, and creates/updates submission state. | Good same-transaction revalidation pattern. Transaction context must be set before the lock; provider upload verification remains outside the DB transaction. |
+| `src/app/api/teacher/scores/route.ts` | Teacher-scoped preflight loads Enrollment and Assessment through Subject filters using `teacherId + schoolId`; the subsequent transaction locks Subject by ID only, then rechecks ClassActivity/submission state. | Current preflight binds the intended subject to the teacher, but transaction/RLS design should make the lock itself school-aware and set context before the first SQL statement. |
+| `src/app/api/lms/classes/[classId]/modules/route.ts` | Locks Subject using `id + teacherId + schoolId` before module writes. | Good scoped lock pattern; preserve parent-first ordering and use the tx client throughout. |
+| `src/app/api/tenant-management/schools/[schoolId]/student-removals/route.ts` | School-admin/manager-authorized transaction locks User, StudentDirectory and StudentSchoolRemoval rows with school-qualified SQL; updates account state and removal/restoration metadata. Drive reconciliation occurs after the transaction. | Mixed admin/manager control plane. Bind the requesting admin's school for normal admins; use explicit manager capability for a different target school. Keep Drive owner-authorized reconciliation outside the transaction. |
+| `src/app/api/tenant-management/schools/[schoolId]/portal-account/route.ts` | School-admin/manager-authorized transaction verifies School, removal status and StudentDirectory, creates/updates User and reset-token state, then executes an Enrollment → User linking UPDATE joined through Subject with `s.schoolId = route schoolId`. | Mixed admin/manager write flow with several models; every relation write must remain in the same school and transaction. |
+| `src/app/api/tenant-management/schools/[schoolId]/student-directory/import/route.ts` | Transactional raw SQL compares and locks school-specific StudentDirectory/User/removal rows before importing. | Mixed admin/manager control plane; parameterized school filter and full transaction-client propagation required. |
+| `src/app/api/tenant-management/schools/[schoolId]/[roster]/route.ts` | Reads roster/filter options through CTEs joining User, StudentDirectory, StudentSchoolRemoval, Subject and Enrollment; uses bound school ID in each tenant-owned source. | Read-only on this route, but raw SQL still needs a same-school context for school-admin requests and an explicit manager path for cross-school access. |
+| `src/app/api/teacher/subjects/[subjectId]/route.ts` | Subject lock uses `id + teacherId + schoolId`; many class/grade writes occur in interactive transactions using the tx client. | Representative school-bound gradebook transaction. Inventory every PATCH branch and its nested operations before converting. |
+| `src/app/api/lms/quizzes/[id]/attempt/route.ts`, `submit/route.ts`, `manual-grade/route.ts` | Raw locks cover Subject, Quiz and Attempt. Subject locks include `schoolId`; quiz/attempt locks rely on already resolved quiz/student/attempt IDs and related checks. | Put context before the first lock; test all lock paths against two schools and cross-linked parent records. |
+| `src/app/api/lms/live-quiz/join/route.ts` and session mutation routes | Lock join/session rows, mutate participant/event/answer state and advance sequence values. Most session routes resolve `schoolId` and use session ownership checks. | Tenant-scoped session transactions; test join-code resolution and reconnects so the session's school is the source of truth, not a client-supplied school ID. |
+| `src/app/api/tenant-management/google-drive-audit/readiness/route.ts`, `legacy-pilot/route.ts` | School-fixed operational endpoints use explicitly read-only DB transactions for readiness/snapshot work; separate pilot flow can initiate provider-side permission work. | Fixed-school operational exception, not a generic ordinary tenant route. Keep the provider-side pilot separate from DB read transactions and maintain Drive owner authorization. |
+| `src/lib/google-drive-audit-core.mjs` / `scripts/audit-google-drive-access.mjs` | Operator audit starts `SET TRANSACTION READ ONLY` as first SQL statement and accepts an explicit school ID. | Operator-only read-only tools; not part of this development-cycle runtime API or the separate PR #356 Production posture audit. Never run them against Neon in this cycle. |
+
+### Raw SQL inventory additions
+
+The reviewed source index also surfaced `FOR UPDATE` in password recovery, class submission, teacher scoring, Live Quiz join, quiz attempt/submit/manual grading, module editing, attendance/bulk-score paths, Google OAuth identity, and outbox claiming. Tagged SQL with bound parameters is used in the inspected examples; the global outbox uses fixed SQL and positional parameters. The two existing Google Drive audit runners use a read-only transaction guard.
+
+The source index is not a substitute for a full raw-SQL callsite search. Continue tracing every `$queryRaw`, `$queryRawUnsafe`, `$executeRaw` and `$executeRawUnsafe` use, including Prisma calls made through `tx` and helper parameters.
+
+## 10. Mutation-path pass
+
+The model-to-route reference has been complemented by a `.create` / `.upsert` source search. Important write families surfaced include:
+
+- Tenant/account setup: School/User/TenantInvitation creation in registration and Tenant Manager workspace provisioning; StudentDirectory and StudentDirectoryRequest import/request paths; StudentSchoolRemoval upsert plus User disable/restore.
+- Class/gradebook: Subject and Enrollment creation; GradeCategory, GradeBand, Assessment, Score and GradeChangeHistory mutations in teacher subject/score/attendance flows; GradeVerificationEmailDelivery tracking.
+- Activities/submissions: ClassActivity, attachment, BankQuestion, ActivitySubmission, ActivityRubricEvaluation and ActivitySubmissionFile writes; submission replacement and file-entitlement cleanup occur across DB and provider stages.
+- LMS: module/activity/lesson/attachment/quiz/question creation under class activity management; LessonProgress and LessonNote upserts; LmsQuizAttempt and LmsQuizResponse writes in attempt/submit routes.
+- Integrations: Google Chat/Drive connections, student Drive connection, GoogleIdentity, GoogleDriveFilePermission and GoogleChatMembershipSync are primarily upsert/update paths; GoogleChatSpace is created during provisioning.
+- Communication: Announcement and SchoolAnnouncement creation, AnnouncementRead and ClassChatReadReceipt upserts, and ClassChatMessage creation.
+- Live Quiz: Session, Answer, Event and Outbox creation, Participant upsert, and Feedback creation; dispatcher mutates outbox state through cross-school raw SQL.
+- System/auth: AuthThrottle upsert and token/challenge creation/deletion happen outside the ordinary portal data paths and need explicit system/auth classification.
+
+This is still a source-search summary. Nested create/update/delete methods, `createMany`, bulk updates and deletes need their own complete route-by-route pass.
