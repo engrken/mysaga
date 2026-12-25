@@ -137,6 +137,31 @@ test("public password reset reads by exact token and writes only to its bound us
   assert.ok(!route.includes("prisma."));
 });
 
+test("forgot-password issue and mail-failure cleanup use school, email and user context", async () => {
+  const { readFileSync } = await import("node:fs");
+  const context = readFileSync(new URL("../src/lib/tenant-context.ts", import.meta.url), "utf8");
+  const route = readFileSync(new URL("../src/app/api/auth/forgot-password/route.ts", import.meta.url), "utf8");
+  assert.equal(TENANT_CONTEXT_SETTING_NAMES.publicPasswordRecoverySchoolId, "app.current_public_password_recovery_school_id");
+  assert.equal(TENANT_CONTEXT_SETTING_NAMES.publicPasswordRecoveryEmail, "app.current_public_password_recovery_email");
+  assert.equal(TENANT_CONTEXT_SETTING_NAMES.publicPasswordRecoveryUserId, "app.current_public_password_recovery_user_id");
+  assert.ok(context.includes("withPublicPasswordRecoveryUserContextTransaction"));
+  assert.ok(context.includes("issuePublicPasswordRecoveryToken"));
+  assert.ok(context.includes("removePublicPasswordRecoveryToken"));
+  const issueStart = context.indexOf("export async function issuePublicPasswordRecoveryToken");
+  const removeStart = context.indexOf("export function removePublicPasswordRecoveryToken", issueStart);
+  assert.ok(issueStart >= 0 && removeStart > issueStart);
+  const issue = context.slice(issueStart, removeStart);
+  assert.ok(issue.includes("TENANT_CONTEXT_SETTING_NAMES.publicPasswordRecoverySchoolId"));
+  assert.ok(issue.includes("TENANT_CONTEXT_SETTING_NAMES.publicPasswordRecoveryEmail"));
+  assert.ok(issue.includes("FOR UPDATE"));
+  assert.ok(issue.includes("TENANT_CONTEXT_SETTING_NAMES.publicPasswordRecoveryUserId"));
+  assert.ok(issue.includes("passwordResetToken.deleteMany"));
+  assert.ok(issue.includes("passwordResetToken.create"));
+  assert.ok(route.includes("issuePublicPasswordRecoveryToken({"));
+  assert.ok(route.includes("removePublicPasswordRecoveryToken({"));
+  assert.ok(!route.includes("prisma."));
+});
+
 test("password reset candidate and completion are bound to the exact token, user and school", async () => {
   const { readFileSync } = await import("node:fs");
   const context = readFileSync(new URL("../src/lib/tenant-context.ts", import.meta.url), "utf8");
