@@ -68,7 +68,7 @@ test("Engineering HQ delegated grants are tenant-scoped and revoked with the acc
 test("pending Google OAuth states are bound to the initiating account generation", () => {
   const helper = read("src/lib/google-oauth-principal.ts");
   assert.ok(helper.includes("withSchoolPrincipalContextTransaction"));
-  assert.ok(helper.includes("sessionVersion: principal.sessionVersion"));
+  assert.ok(helper.includes('AND "sessionVersion" = ${principal.sessionVersion}'));
   assert.ok(helper.includes("FOR SHARE"));
   assert.ok(helper.includes("transaction.$queryRaw"));
 
