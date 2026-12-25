@@ -58,6 +58,96 @@ export function withLiveQuizOutboxWorkerContextTransaction<TResult>(
   );
 }
 
+export type PublicLoginIdentity = {
+  type: "EMAIL" | "STUDENT_ID";
+  value: string;
+};
+
+export type PublicLoginCandidate = {
+  id: string;
+  schoolId: string;
+  role: string;
+  email: string;
+  passwordHash: string;
+  disabledAt: Date | null;
+  emailVerifiedAt: Date | null;
+  emailIdentityChangedAt: Date | null;
+  tenantManagerEmail: string | null;
+  school: {
+    isActive: boolean;
+    subscriptionStatus: string;
+    subscriptionExpiresAt: Date | null;
+  };
+};
+
+/**
+ * Narrow pre-session login lookup. The client-supplied school is only a
+ * selector; this helper returns one exact composite-key candidate and the
+ * minimum school lifecycle fields needed to complete sign-in checks.
+ * It must never enumerate users or schools.
+ */
+export async function findPublicLoginCandidate(
+  schoolId: string,
+  identity: PublicLoginIdentity
+): Promise<PublicLoginCandidate | null> {
+  const normalizedSchoolId = typeof schoolId === "string" ? schoolId.trim() : "";
+  const value = typeof identity?.value === "string" ? identity.value.trim() : "";
+  if (!normalizedSchoolId || normalizedSchoolId.length > 255 ||
+      !value || value.length > 200 ||
+      (identity.type !== "EMAIL" && identity.type !== "STUDENT_ID")) {
+    throw new Error("A valid school-scoped login identity is required.");
+  }
+
+  return prisma.$transaction(async transaction => {
+    await transaction.$executeRawUnsafe("SET TRANSACTION READ ONLY");
+    return withTransactionLocalTenantContext<Prisma.TransactionClient, PublicLoginCandidate | null>(
+      async callback => callback(transaction),
+      normalizedSchoolId,
+      TENANT_CONTEXT_SETTING_NAMES.publicLoginSchool,
+      async contextualTransaction => {
+        const select = {
+          id: true,
+          schoolId: true,
+          role: true,
+          email: true,
+          passwordHash: true,
+          disabledAt: true,
+          emailVerifiedAt: true,
+          emailIdentityChangedAt: true,
+          tenantManagerEmail: true,
+          school: {
+            select: {
+              isActive: true,
+              subscriptionStatus: true,
+              subscriptionExpiresAt: true
+            }
+          }
+        } as const;
+        if (identity.type === "STUDENT_ID") {
+          return contextualTransaction.user.findUnique({
+            where: {
+              schoolId_studentNumber: {
+                schoolId: normalizedSchoolId,
+                studentNumber: value
+              }
+            },
+            select
+          });
+        }
+        return contextualTransaction.user.findUnique({
+          where: {
+            schoolId_email: {
+              schoolId: normalizedSchoolId,
+              email: value
+            }
+          },
+          select
+        });
+      }
+    );
+  }, TENANT_TRANSACTION_OPTIONS);
+}
+
 /**
  * Narrow read-only cross-school identity lookup used only by the configured
  * tenant-manager bootstrap path. It exposes a boolean, not the matching User.
