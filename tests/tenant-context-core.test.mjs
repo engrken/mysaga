@@ -138,3 +138,14 @@ test("student LMS quiz lookup and enrollment checks share one school context tra
   assert.ok(!source.includes("prisma.lmsQuiz"));
   assert.ok(!source.includes("prisma.enrollment"));
 });
+
+
+test("LMS quiz attempt reads, starts and answers use verified school transactions", async () => {
+  const { readFileSync } = await import("node:fs");
+  const source = readFileSync(new URL("../src/app/api/lms/quizzes/[id]/attempt/route.ts", import.meta.url), "utf8");
+  assert.ok(source.includes("withSchoolPrincipalContextTransaction"));
+  assert.ok(source.includes("tx.$queryRawUnsafe"));
+  assert.ok(source.includes("tx.lmsQuizAttempt.create"));
+  assert.ok(source.includes("tx.lmsQuizResponse.upsert"));
+  assert.ok(!source.includes("prisma."));
+});

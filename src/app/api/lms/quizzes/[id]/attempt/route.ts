@@ -2,7 +2,7 @@ import { HeadObjectCommand } from "@aws-sdk/client-s3";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
+import { withSchoolPrincipalContextTransaction } from "@/lib/tenant-context";
 import { activitiesExplorationOnly, assertActivitiesWritable } from "@/lib/activity-feature-flags";
 import { LmsQuizEngineError, buildStudentQuestionPayload, makeAttemptChoiceOrders, makeAttemptQuestionOrder,
   assertQuizAttemptAvailable, canAnswerQuestionAtIndex, createLmsQuizRuntimeSettings, gradeLmsQuestion, isQuizTimeLimitExpired,
@@ -96,14 +96,18 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
   if (!access) return error("Quiz not found or not available to this student.", 404);
 
   try {
-    const [attempt, attemptsUsed] = await Promise.all([
-      prisma.lmsQuizAttempt.findFirst({
+    const [attempt, attemptsUsed] = await withSchoolPrincipalContextTransaction({
+      id: student.id,
+      schoolId: student.schoolId,
+      role: "STUDENT" as const
+    }, async tx => Promise.all([
+      tx.lmsQuizAttempt.findFirst({
         where: { quizId: access.quiz.id, studentId: student.id, enrollmentId: access.enrollment.id, status: "IN_PROGRESS" },
         include: { responses: { select: { questionId: true, studentAnswerJson: true } } },
         orderBy: { attemptNumber: "desc" }
       }),
-      prisma.lmsQuizAttempt.count({ where: { quizId: access.quiz.id, studentId: student.id } })
-    ]);
+      tx.lmsQuizAttempt.count({ where: { quizId: access.quiz.id, studentId: student.id } })
+    ]));
     return json({
       attempt: attempt
         ? studentAttemptPayload(attempt, access.quiz, access.quiz.questions)
@@ -137,7 +141,11 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     if (quiz.questions.length === 0) return error("This quiz does not have any questions yet.", 409);
     quiz.questions.forEach(validateQuizQuestion);
     if (parsed.data.action === "start") {
-      const started = await prisma.$transaction(async tx => {
+      const started = await withSchoolPrincipalContextTransaction({
+      id: student.id,
+      schoolId: student.schoolId,
+      role: "STUDENT" as const
+    }, async tx => {
         // Lock the class before the quiz so teacher revisions and attempt starts
         // use one consistent lock order and cannot deadlock each other.
         await tx.$queryRawUnsafe<Array<{ id: string }>>(
@@ -225,7 +233,11 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
 
     if (parsed.data.action === "save-answer") {
       const input = parsed.data;
-      const saved = await prisma.$transaction(async tx => {
+      const saved = await withSchoolPrincipalContextTransaction({
+      id: student.id,
+      schoolId: student.schoolId,
+      role: "STUDENT" as const
+    }, async tx => {
         await tx.$queryRawUnsafe<Array<{ id: string }>>(
           'SELECT "id" FROM "LmsQuizAttempt" WHERE "id" = $1 AND "quizId" = $2 AND "studentId" = $3 FOR UPDATE',
           input.attemptId, quiz.id, student.id
