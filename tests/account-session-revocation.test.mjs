@@ -12,7 +12,8 @@ test("JWTs carry and enforce the current account session generation", () => {
   const migration = read("prisma/migrations/20261225000200_account_session_revocation/migration.sql");
 
   assert.match(schema, /sessionVersion\s+Int\s+@default\(0\)/);
-  assert.match(auth, /sessionVersion: user\.sessionVersion \?\? 0/);
+  assert.match(auth, /sessionVersion: user\\.sessionVersion/);
+  assert.match(auth, /sessionVersion: number/);
   assert.match(auth, /candidate\.sessionVersion !== tokenSessionVersion/);
   assert.match(migration, /ADD COLUMN "sessionVersion" INTEGER NOT NULL DEFAULT 0/);
 });
