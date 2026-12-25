@@ -58,6 +58,166 @@ export function withLiveQuizOutboxWorkerContextTransaction<TResult>(
   );
 }
 
+export type PublicClassInvitationCandidate = {
+  id: string;
+  code: string;
+  title: string;
+  schoolId: string;
+  joinCodeHash: string | null;
+  joinCodeExpiresAt: Date | null;
+  gradeStatus: string;
+  school: {
+    id: string;
+    name: string;
+    isActive: boolean;
+    subscriptionStatus: string;
+    subscriptionExpiresAt: Date | null;
+  };
+};
+
+export type PublicClassInvitationStudent = {
+  id: string;
+  schoolId: string;
+  role: Role;
+  fullName: string;
+  studentNumber: string | null;
+  email: string;
+  passwordHash: string;
+  emailVerifiedAt: Date | null;
+  emailIdentityChangedAt: Date | null;
+};
+
+export type PublicClassInvitationScope = {
+  invitationHash: string;
+  schoolId: string;
+  email: string;
+  userId: string;
+};
+
+/** Read-only exact invitation-hash lookup; no school list or class enumeration. */
+export async function findPublicClassInvitation(
+  invitationHash: string
+): Promise<PublicClassInvitationCandidate | null> {
+  const normalizedHash = typeof invitationHash === "string" ? invitationHash.trim().toLowerCase() : "";
+  if (!/^[a-f0-9]{64}$/.test(normalizedHash)) {
+    throw new Error("A valid class invitation digest is required.");
+  }
+  return prisma.$transaction(async transaction => {
+    await transaction.$executeRawUnsafe("SET TRANSACTION READ ONLY");
+    return withTransactionLocalTenantContext<Prisma.TransactionClient, PublicClassInvitationCandidate | null>(
+      async callback => callback(transaction),
+      normalizedHash,
+      TENANT_CONTEXT_SETTING_NAMES.publicClassInvitationHash,
+      async invitationTx => invitationTx.subject.findFirst({
+        where: {
+          joinCodeHash: normalizedHash,
+          joinCodeExpiresAt: { gt: new Date() },
+          gradeStatus: "DRAFT"
+        },
+        select: {
+          id: true, code: true, title: true, schoolId: true,
+          joinCodeHash: true, joinCodeExpiresAt: true, gradeStatus: true,
+          school: {
+            select: {
+              id: true, name: true, isActive: true,
+              subscriptionStatus: true, subscriptionExpiresAt: true
+            }
+          }
+        }
+      })
+    );
+  }, TENANT_TRANSACTION_OPTIONS);
+}
+
+/** Read-only exact school/email user lookup for a public class invitation. */
+export async function findPublicClassInvitationStudent(
+  schoolId: string,
+  email: string
+): Promise<PublicClassInvitationStudent | null> {
+  const normalizedSchoolId = typeof schoolId === "string" ? schoolId.trim() : "";
+  const normalizedEmail = typeof email === "string" ? email.trim().toLowerCase() : "";
+  if (!normalizedSchoolId || normalizedSchoolId.length > 255 ||
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+    throw new Error("A valid school-scoped student identity is required.");
+  }
+  return prisma.$transaction(async transaction => {
+    await transaction.$executeRawUnsafe("SET TRANSACTION READ ONLY");
+    return withTransactionLocalTenantContext<Prisma.TransactionClient, PublicClassInvitationStudent | null>(
+      async callback => callback(transaction),
+      normalizedSchoolId,
+      TENANT_CONTEXT_SETTING_NAMES.publicClassInvitationSchoolId,
+      async schoolTx => withTransactionLocalTenantContext<Prisma.TransactionClient, PublicClassInvitationStudent | null>(
+        async callback => callback(schoolTx),
+        normalizedEmail,
+        TENANT_CONTEXT_SETTING_NAMES.publicClassInvitationEmail,
+        async emailTx => emailTx.user.findUnique({
+          where: { schoolId_email: { schoolId: normalizedSchoolId, email: normalizedEmail } },
+          select: {
+            id: true, schoolId: true, role: true, fullName: true,
+            studentNumber: true, email: true, passwordHash: true,
+            emailVerifiedAt: true, emailIdentityChangedAt: true
+          }
+        })
+      )
+    );
+  }, TENANT_TRANSACTION_OPTIONS);
+}
+
+/** Same transaction, successively bound to the invitation, school, email and exact user. */
+export function withPublicClassInvitationUserContextTransaction<TResult>(
+  scope: PublicClassInvitationScope,
+  operation: (transaction: Prisma.TransactionClient) => Promise<TResult>
+): Promise<TResult> {
+  const invitationHash = typeof scope?.invitationHash === "string" ? scope.invitationHash.trim().toLowerCase() : "";
+  const schoolId = typeof scope?.schoolId === "string" ? scope.schoolId.trim() : "";
+  const email = typeof scope?.email === "string" ? scope.email.trim().toLowerCase() : "";
+  const userId = typeof scope?.userId === "string" ? scope.userId.trim() : "";
+  if (!/^[a-f0-9]{64}$/.test(invitationHash) || !schoolId || schoolId.length > 255 ||
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !userId || userId.length > 255) {
+    throw new Error("A verified class invitation user scope is required.");
+  }
+  const runTransaction = <T>(
+    callback: (transaction: Prisma.TransactionClient) => Promise<T>
+  ) => prisma.$transaction(callback, TENANT_TRANSACTION_OPTIONS);
+  return withTransactionLocalTenantContext<Prisma.TransactionClient, TResult>(
+    runTransaction, invitationHash, TENANT_CONTEXT_SETTING_NAMES.publicClassInvitationHash,
+    async invitationTx => withTransactionLocalTenantContext<Prisma.TransactionClient, TResult>(
+      async callback => callback(invitationTx),
+      schoolId, TENANT_CONTEXT_SETTING_NAMES.publicClassInvitationSchoolId,
+      async schoolTx => withTransactionLocalTenantContext<Prisma.TransactionClient, TResult>(
+        async callback => callback(schoolTx),
+        email, TENANT_CONTEXT_SETTING_NAMES.publicClassInvitationEmail,
+        async emailTx => withTransactionLocalTenantContext<Prisma.TransactionClient, TResult>(
+          async callback => callback(emailTx),
+          userId, TENANT_CONTEXT_SETTING_NAMES.publicClassInvitationUserId,
+          operation
+        )
+      )
+    )
+  );
+}
+
+/** Adds the exact opaque EmailVerificationChallenge row to an existing scope. */
+export function withPublicEmailChallengeContextInTransaction<TResult>(
+  transaction: Prisma.TransactionClient,
+  input: { id: string; bindingHash: string },
+  operation: (transaction: Prisma.TransactionClient) => Promise<TResult>
+): Promise<TResult> {
+  const id = typeof input?.id === "string" ? input.id.trim().toLowerCase() : "";
+  const bindingHash = typeof input?.bindingHash === "string" ? input.bindingHash.trim().toLowerCase() : "";
+  if (!/^[a-f0-9]{48}$/.test(id) || !/^[a-f0-9]{64}$/.test(bindingHash)) {
+    throw new Error("A verified email challenge scope is required.");
+  }
+  return withTransactionLocalTenantContext<Prisma.TransactionClient, TResult>(
+    async callback => callback(transaction),
+    id, TENANT_CONTEXT_SETTING_NAMES.publicEmailChallengeId,
+    async challengeIdTx => withTransactionLocalTenantContext<Prisma.TransactionClient, TResult>(
+      async callback => callback(challengeIdTx),
+      bindingHash, TENANT_CONTEXT_SETTING_NAMES.publicEmailChallengeBindingHash,
+      operation
+    )
+  );
+}
 export type PublicPasswordRecoveryScope = {
   schoolId: string;
   email: string;
