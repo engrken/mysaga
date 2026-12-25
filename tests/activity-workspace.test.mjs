@@ -370,3 +370,20 @@ test("teacher LMS class Learning GET loads the subject and complete module graph
   assert.ok(get.includes("tx."));
   assert.ok(!get.includes("prisma."));
 });
+
+
+test("course module rename uses the teacher school transaction while preserving the Draft row lock", () => {
+  const source = read("../src/app/api/lms/classes/[classId]/modules/route.ts");
+  assert.ok(source.includes("withSchoolPrincipalContextTransaction"));
+  assert.ok(source.includes("SchoolPrincipalContextError"));
+  assert.ok(source.includes("role: \"TEACHER\""));
+  assert.ok(source.includes("schoolId: teacher.schoolId"));
+  assert.ok(source.includes("FOR UPDATE"));
+  assert.ok(source.includes("teacherId: ${teacher.id}"));
+  assert.ok(source.includes("schoolId: ${teacher.schoolId}"));
+  assert.ok(source.includes("gradeStatus !== \"DRAFT\""));
+  assert.ok(source.includes("tx.lmsModule.findFirst"));
+  assert.ok(source.includes("tx.lmsModule.update"));
+  assert.ok(source.includes("tx.auditEvent.create"));
+  assert.ok(!source.includes("prisma."));
+});
