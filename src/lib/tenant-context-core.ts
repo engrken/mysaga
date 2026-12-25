@@ -20,7 +20,11 @@ export const TENANT_CONTEXT_SETTING_NAMES = Object.freeze({
   publicEmailChallengeBindingHash: "app.current_public_email_challenge_binding_hash",
   publicRegistrationBindingHash: "app.current_public_registration_binding_hash",
   publicGoogleLoginBindingHash: "app.current_public_google_login_binding_hash",
-  publicClassInvitationStudentNumber: "app.current_public_class_invitation_student_number"
+  publicClassInvitationStudentNumber: "app.current_public_class_invitation_student_number",
+  publicStudentIdentityPurpose: "app.current_public_student_identity_purpose",
+  publicStudentIdentitySchoolId: "app.current_public_student_identity_school_id",
+  publicStudentIdentityStudentNumber: "app.current_public_student_identity_student_number",
+  publicStudentIdentityEmail: "app.current_public_student_identity_email"
 } as const);
 
 export type TenantContextSettingName =
