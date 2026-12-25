@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { createSession, tenantManagerIdentity } from "@/lib/auth";
-import { findPublicLoginCandidate } from "@/lib/tenant-context";
+import { findPublicLoginCandidate, withPublicLoginSchoolContextTransaction } from "@/lib/tenant-context";
 import { consumeEmailChallenge, emailVerificationFields, issueEmailChallenge } from "@/lib/email-verification";
 import { checkAuthThrottle, clearAuthThrottle, getAuthThrottleState } from "@/lib/rate-limit";
 import { resolveLoginIdentifier } from "@/lib/account-identifiers";
@@ -85,10 +85,18 @@ export async function POST(request: Request) {
         return NextResponse.json({ error: "Email verification is temporarily unavailable." }, { status: 503 });
       }
     }
-    const verified = await prisma.$transaction(async tx => {
+    const verified = await withPublicLoginSchoolContextTransaction(user.schoolId, async tx => {
       if (!(await consumeEmailChallenge(tx, binding, challengeId, code))) return false;
       const updated = await tx.user.updateMany({
-        where: { id: user.id, email: user.email, passwordHash: user.passwordHash, emailIdentityChangedAt: user.emailIdentityChangedAt },
+        where: {
+          id: user.id,
+          schoolId: user.schoolId,
+          role: user.role,
+          email: user.email,
+          passwordHash: user.passwordHash,
+          emailIdentityChangedAt: user.emailIdentityChangedAt,
+          disabledAt: null
+        },
         data: { emailVerifiedAt: new Date() }
       });
       return updated.count === 1;
