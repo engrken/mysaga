@@ -346,6 +346,24 @@ test("event replay serializes a public allowlist and strips private payload fiel
 });
 
 
+test("Live Quiz events, leaderboard, and feedback endpoints use verified school transactions", () => {
+  const events = read("src/app/api/lms/live-quiz/sessions/[sessionId]/events/route.ts");
+  const leaderboard = read("src/app/api/lms/live-quiz/sessions/[sessionId]/leaderboard/route.ts");
+  const feedback = read("src/app/api/lms/live-quiz/sessions/[sessionId]/feedback/route.ts");
+
+  for (const [name, route] of [["events", events], ["leaderboard", leaderboard], ["feedback", feedback]]) {
+    assert.match(route, /withSchoolPrincipalContextTransaction\(principal, async tx =>/ , name);
+    assert.doesNotMatch(route, /\bprisma\./, name + " must not use root Prisma");
+  }
+  assert.match(events, /scopedTx\.lmsLiveQuizParticipant\.count/);
+  assert.match(events, /scopedTx\.lmsLiveQuizSession\.findFirst/);
+  assert.match(events, /tx\.lmsLiveQuizEvent\.findMany/);
+  assert.match(leaderboard, /tx\.lmsLiveQuizParticipant\.findMany/);
+  assert.match(leaderboard, /tx\.lmsLiveQuizParticipant\.count/);
+  assert.match(feedback, /tx\.lmsLiveQuizFeedback\.upsert/);
+  assert.match(feedback, /tx\.lmsLiveQuizFeedback\.findMany/);
+});
+
 test("Live Quiz event transport uses bounded SSE notifications with durable replay fallback", () => {
   const route = read("src/app/api/lms/live-quiz/sessions/[sessionId]/events/route.ts");
   const stream = read("src/lib/live-quiz/event-stream.ts");
