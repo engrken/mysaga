@@ -114,6 +114,13 @@ test("public login candidate lookup is read-only and school-selector scoped", as
   assert.ok(context.includes("SET TRANSACTION READ ONLY"));
   assert.ok(context.includes("TENANT_CONTEXT_SETTING_NAMES.publicLoginSchool"));
   assert.ok(context.includes("withPublicLoginSchoolContextTransaction"));
+  const publicLoginHelperStart = context.indexOf("export function withPublicLoginSchoolContextTransaction");
+  const publicLoginHelperEnd = context.indexOf("export async function findPublicLoginCandidate", publicLoginHelperStart);
+  assert.ok(publicLoginHelperStart >= 0 && publicLoginHelperEnd > publicLoginHelperStart);
+  const publicLoginWriteHelper = context.slice(publicLoginHelperStart, publicLoginHelperEnd);
+  assert.ok(publicLoginWriteHelper.includes("prisma.$transaction"));
+  assert.ok(publicLoginWriteHelper.includes("TENANT_CONTEXT_SETTING_NAMES.publicLoginSchool"));
+  assert.ok(!publicLoginWriteHelper.includes("SET TRANSACTION READ ONLY"));
   assert.ok(context.includes("TENANT_CONTEXT_SETTING_NAMES.publicLoginSchool"));
   assert.ok(context.includes("schoolId_studentNumber"));
   assert.ok(context.includes("schoolId_email"));
