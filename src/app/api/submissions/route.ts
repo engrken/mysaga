@@ -3,6 +3,8 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import type { Prisma } from "@/generated/prisma/client";
+import { SchoolPrincipalContextError, withSchoolPrincipalContextInTransaction, withSchoolPrincipalContextTransaction } from "@/lib/tenant-context";
 import { activitiesExplorationOnly, assertActivitiesWritable } from "@/lib/activity-feature-flags";
 import { activityEnrollmentIdentity, activityHeaders, isPublicationDue, isAssignmentAcceptingSubmissions, sanitizeLessonHtml } from "@/lib/class-activities";
 import { validDriveLink, validExternalStorageLink } from "@/lib/drive-link";
@@ -58,9 +60,30 @@ const reply = (body: unknown, status = 200) =>
   NextResponse.json(body, { status, headers: activityHeaders });
 const error = (message: string, status = 400) => reply({ error: message }, status);
 
+async function withStudentSchoolContext<TResult>(
+  student: { id: string; schoolId: string },
+  operation: (transaction: Prisma.TransactionClient) => Promise<TResult>
+): Promise<{ ok: true; value: TResult } | { ok: false }> {
+  try {
+    return {
+      ok: true,
+      value: await withSchoolPrincipalContextTransaction({
+        id: student.id,
+        schoolId: student.schoolId,
+        role: "STUDENT"
+      }, operation)
+    };
+  } catch (cause) {
+    if (cause instanceof SchoolPrincipalContextError) return { ok: false };
+    throw cause;
+  }
+}
+
+
 export async function POST(request: Request) {
   const student = await requireRole("STUDENT");
   if (!student) return error("Unauthorized.", 401);
+  if (student.isDemo) return error("Demo student accounts cannot submit assignments.", 423);
   if (activitiesExplorationOnly || !assertActivitiesWritable("student")) {
     return error("Student assignment submissions are disabled during Activities exploration mode.", 423);
   }
@@ -81,11 +104,15 @@ export async function POST(request: Request) {
     mimeType: string;
   }> = [];
   const driveFiles = attachments.filter(file => file.storageProvider === "GOOGLE_DRIVE");
-  const studentDriveConnection = driveFiles.length
-    ? await prisma.googleDriveStudentConnection.findUnique({
-        where: { schoolId_studentId: { schoolId: student.schoolId, studentId: student.id } }
-      })
-    : null;
+  const driveConnectionAccess = driveFiles.length
+    ? await withStudentSchoolContext(student, tx =>
+        tx.googleDriveStudentConnection.findUnique({
+          where: { schoolId_studentId: { schoolId: student.schoolId, studentId: student.id } }
+        })
+      )
+    : { ok: true as const, value: null };
+  if (!driveConnectionAccess.ok) return error("Unauthorized.", 401);
+  const studentDriveConnection = driveConnectionAccess.value;
 
   for (const attachment of attachments) {
     if (attachment.storageProvider === "EXTERNAL_LINK") {
@@ -169,35 +196,47 @@ export async function POST(request: Request) {
   }
 
   const now = new Date();
-  const activity = await prisma.classActivity.findFirst({
-    where: {
-      id: input.assignmentId,
-      kind: "ASSIGNMENT",
-      status: "OPEN",
-      AND: [{ OR: [{ publishAt: null }, { publishAt: { lte: now } }] }],
-      subject: {
-        schoolId: student.schoolId,
-        enrollments: { some: { OR: activityEnrollmentIdentity(student) } }
+  const preflight = await withStudentSchoolContext(student, async tx => {
+    const activity = await tx.classActivity.findFirst({
+      where: {
+        id: input.assignmentId,
+        kind: "ASSIGNMENT",
+        status: "OPEN",
+        AND: [{ OR: [{ publishAt: null }, { publishAt: { lte: now } }] }],
+        subject: {
+          schoolId: student.schoolId,
+          enrollments: { some: { OR: activityEnrollmentIdentity(student) } }
+        }
+      },
+      select: {
+        id: true, subjectId: true, assessmentId: true, publishAt: true, dueAt: true, availableAt: true, practice: true
       }
-    },
-    select: {
-      id: true, subjectId: true, assessmentId: true, publishAt: true, dueAt: true, availableAt: true, practice: true
+    });
+    if (!activity || !isPublicationDue(activity.publishAt, now) ||
+        (activity.availableAt && activity.availableAt > now)) {
+      return { activity: null, enrollment: null };
     }
+    const enrollmentRows = await tx.enrollment.findMany({
+      where: { subjectId: activity.subjectId, OR: activityEnrollmentIdentity(student) },
+      orderBy: { id: "asc" },
+      select: { id: true, studentUserId: true }
+    });
+    const enrollment = enrollmentRows.find(row => row.studentUserId === student.id) ?? enrollmentRows[0] ?? null;
+    return { activity, enrollment };
   });
-  if (!activity || !isPublicationDue(activity.publishAt, now)) return error("Assignment not found or not yet published.", 404);
+  if (!preflight.ok) return error("Unauthorized.", 401);
+  const { activity, enrollment } = preflight.value;
+  if (!activity) return error("Assignment not found or not yet published.", 404);
   if (activity.availableAt && activity.availableAt > now) {
     return error("This assignment is not open for submissions yet.", 409);
   }
-
-  const enrollmentRows = await prisma.enrollment.findMany({
-    where: { subjectId: activity.subjectId, OR: activityEnrollmentIdentity(student) },
-    orderBy: { id: "asc" },
-    select: { id: true, studentUserId: true }
-  });
-  const enrollment = enrollmentRows.find(row => row.studentUserId === student.id) ?? enrollmentRows[0];
   if (!enrollment) return error("Class enrollment not found.", 404);
 
-  const saved = await prisma.$transaction(async tx => {
+  let saved;
+  try {
+    saved = await prisma.$transaction(async tx => withSchoolPrincipalContextInTransaction(tx, {
+      id: student.id, schoolId: student.schoolId, role: "STUDENT"
+    }, async tx => {
     // Serialize the final submission write against teacher close/unpublish/finalize actions.
     // Teacher activity mutations use the same Subject row lock before changing activity state.
     const locked = await tx.$queryRaw<Array<{ gradeStatus: string }>>`
@@ -315,7 +354,11 @@ export async function POST(request: Request) {
       });
     }
     return { submissionId: row.id, previousFileKeys, previousDriveFileIds };
-  });
+    }));
+  } catch (cause) {
+    if (cause instanceof SchoolPrincipalContextError) return error("Unauthorized.", 401);
+    throw cause;
+  }
 
   if (!saved) return error("This assignment is closed or unavailable, the class record is locked, your enrollment changed, or this work was recorded offline by the teacher.", 409);
   const retainedKeys = new Set(verifiedAttachments

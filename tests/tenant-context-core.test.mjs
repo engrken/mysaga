@@ -183,3 +183,22 @@ test("student activity access and quiz attempts fail closed on invalid principal
   assert.ok(!source.includes("prisma.enrollment"));
   assert.ok(!source.includes("prisma.classActivity"));
 });
+
+
+test("assignment submission preflight and final write use school context while object I/O stays outside", async () => {
+  const { readFileSync } = await import("node:fs");
+  const source = readFileSync(new URL("../src/app/api/submissions/route.ts", import.meta.url), "utf8");
+  assert.ok(source.includes("tx.googleDriveStudentConnection.findUnique"));
+  assert.ok(source.includes("tx.classActivity.findFirst"));
+  assert.ok(source.includes("tx.enrollment.findMany"));
+  assert.ok(source.includes("withSchoolPrincipalContextInTransaction(tx"));
+  assert.ok(source.includes("tx.activitySubmission.upsert"));
+  assert.ok(source.includes("tx.activitySubmissionFile.createMany"));
+  assert.ok(!source.includes("prisma.googleDriveStudentConnection"));
+  assert.ok(!source.includes("prisma.classActivity"));
+  assert.ok(!source.includes("prisma.enrollment"));
+  assert.ok(source.indexOf("getR2Client().send(new HeadObjectCommand") <
+    source.indexOf("withSchoolPrincipalContextInTransaction(tx"));
+  assert.ok(source.indexOf("await getR2Client().send(new DeleteObjectCommand") >
+    source.indexOf("if (!saved)"));
+});
