@@ -304,3 +304,33 @@ test("Live Quiz outbox worker marker is fixed and transaction-local", async () =
   assert.match(context, /"live-quiz-outbox-cron-v1"/);
   assert.match(context, /TENANT_CONTEXT_SETTING_NAMES\.liveQuizOutboxWorker/);
 });
+
+test("tenant billing reminder worker marker is fixed and transaction-local", async () => {
+  assert.equal(
+    TENANT_CONTEXT_SETTING_NAMES.tenantBillingReminderWorker,
+    "app.current_tenant_billing_reminder_worker"
+  );
+  const fake = createFakeTransaction("tenant-billing-reminder-cron-v1");
+  await withTransactionLocalTenantContext(
+    async work => work(fake.transaction),
+    "tenant-billing-reminder-cron-v1",
+    TENANT_CONTEXT_SETTING_NAMES.tenantBillingReminderWorker,
+    async transaction => assert.equal(transaction, fake.transaction)
+  );
+  assert.deepEqual(fake.calls, [
+    {
+      sql: "SELECT set_config($1, $2, true) AS tenant_id",
+      values: ["app.current_tenant_billing_reminder_worker", "tenant-billing-reminder-cron-v1"]
+    },
+    {
+      sql: "SELECT current_setting($1, true) AS tenant_id",
+      values: ["app.current_tenant_billing_reminder_worker"]
+    }
+  ]);
+
+  const { readFileSync } = await import("node:fs");
+  const context = readFileSync(new URL("../src/lib/tenant-context.ts", import.meta.url), "utf8");
+  assert.match(context, /withTenantBillingReminderWorkerContextTransaction/);
+  assert.match(context, /"tenant-billing-reminder-cron-v1"/);
+  assert.match(context, /TENANT_CONTEXT_SETTING_NAMES\.tenantBillingReminderWorker/);
+});
