@@ -349,3 +349,34 @@ test("supported PDF and Word attachments retain their in-SAGA preview paths", ()
   assert.match(viewer, /expanded && isDocx && internalPreviewUrl && <>/);
   assert.match(viewer, /renderDocxPreview\(await response\.arrayBuffer\(\)\)/);
 });
+
+
+test("activity material and submission file downloads authorize the full ownership chain in school transactions", () => {
+  const material = read("src/app/api/activities/materials/download/route.ts");
+  const submission = read("src/app/api/submissions/download/route.ts");
+
+  for (const [name, source] of [["activity material", material], ["submission", submission]]) {
+    assert.ok(source.includes("withSchoolPrincipalContextTransaction"), name);
+    assert.ok(source.includes("withSchoolContextTransaction"), name);
+    assert.ok(source.includes("SchoolPrincipalContextError"), name);
+    assert.ok(!source.includes("prisma."), name);
+    assert.ok(source.indexOf("withSchoolPrincipalContextTransaction") < source.indexOf("getSignedUrl"), name);
+    assert.ok(source.includes("getR2BucketName()"), name);
+    assert.ok(source.includes("expiresIn: 180"), name);
+  }
+
+  assert.ok(material.includes("tx.classActivityAttachment.findFirst"));
+  assert.ok(material.includes("tx.enrollment.findFirst"));
+  assert.ok(material.includes("activityEnrollmentIdentity(user)"));
+  assert.ok(material.includes("isPublicationDue"));
+  assert.ok(material.includes("activity.availableAt"));
+  assert.ok(material.includes("withActivityFileSchoolContext"));
+
+  assert.ok(submission.includes("tx.activitySubmissionFile.findFirst"));
+  assert.ok(submission.includes("tx.activitySubmission.findFirst"));
+  assert.ok(submission.includes("canDownloadSubmissionFile"));
+  assert.ok(submission.includes("submission.activity.subject.schoolId"));
+  assert.ok(submission.includes("submission.activity.subject.teacherId"));
+  assert.ok(submission.includes("submission.enrollment"));
+  assert.ok(submission.includes("withSubmissionSchoolContext"));
+});
