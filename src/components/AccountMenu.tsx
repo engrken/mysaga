@@ -32,6 +32,7 @@ export default function AccountMenu({
 }: Props) {
   const [open, setOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
+  const [revokingSessions, setRevokingSessions] = useState(false);
   const [logoutError, setLogoutError] = useState("");
   const menuId = useId();
   const rootRef = useRef<HTMLDivElement>(null);
@@ -68,7 +69,7 @@ export default function AccountMenu({
   }
 
   async function signOut() {
-    if (signingOut) return;
+    if (signingOut || revokingSessions) return;
     setLogoutError("");
     setSigningOut(true);
     try {
@@ -76,6 +77,24 @@ export default function AccountMenu({
     } catch {
       setLogoutError("Couldn't sign out. Please try again.");
       setSigningOut(false);
+    }
+  }
+
+  async function signOutEverywhere() {
+    if (signingOut || revokingSessions) return;
+    setLogoutError("");
+    setRevokingSessions(true);
+    try {
+      const response = await fetch("/api/profile/sessions/revoke-all", {
+        method: "POST",
+        credentials: "same-origin"
+      });
+      const result = await response.json().catch(() => null) as { error?: string } | null;
+      if (!response.ok) throw new Error(result?.error || "Session revocation failed.");
+      await onLogout();
+    } catch {
+      setLogoutError("Couldn't revoke all active sessions. Please try again.");
+      setRevokingSessions(false);
     }
   }
 
@@ -122,7 +141,10 @@ export default function AccountMenu({
       </div>
       <div className="account-menu-footer">
         <FeedbackDialog open={Boolean(logoutError)} variant="error" title="Sign out could not be completed" message={logoutError} onClose={() => setLogoutError("")} />
-        <button type="button" className="account-menu-item account-menu-logout" onClick={() => void signOut()} disabled={signingOut}>
+        <button type="button" className="account-menu-item account-menu-logout" onClick={() => void signOutEverywhere()} disabled={signingOut || revokingSessions}>
+          <span className="account-menu-item-icon" aria-hidden="true">⏻</span><span>{revokingSessions ? "Signing out everywhere…" : "Sign out all devices"}</span>
+        </button>
+        <button type="button" className="account-menu-item account-menu-logout" onClick={() => void signOut()} disabled={signingOut || revokingSessions}>
           <span className="account-menu-item-icon" aria-hidden="true">↪</span><span>{signingOut ? "Signing out…" : "Log out"}</span>
         </button>
       </div>

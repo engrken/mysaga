@@ -124,6 +124,7 @@ model User {
   email                   String
   passwordHash            String
   passwordChangedAt       DateTime?
+  sessionVersion          Int                  @default(1)
   emailVerifiedAt          DateTime?
   emailIdentityChangedAt   DateTime?
   disabledAt              DateTime?

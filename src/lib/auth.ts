@@ -12,9 +12,15 @@ function key() {
 }
 
 export async function createSession(user: { id: string; role: string; schoolId: string; emailIdentityChangedAt?: Date | null }, managerVerified = false, demo = false) {
+  const account = await prisma.user.findFirst({
+    where: { id: user.id, schoolId: user.schoolId, disabledAt: null },
+    select: { sessionVersion: true }
+  });
+  if (!account) throw new Error("The account is no longer available for sign-in.");
   const token = await new SignJWT({
     role: user.role,
     schoolId: user.schoolId,
+    sessionVersion: account.sessionVersion,
     emailVerified: true,
     managerVerified: demo ? false : managerVerified,
     demo,
@@ -37,8 +43,11 @@ export async function getSession() {
   try {
     const { payload } = await jwtVerify(token, key());
     if (!payload.sub || payload.emailVerified !== true) return null;
-    const user = await prisma.user.findUnique({ where: { id: payload.sub }, select: { id: true, role: true, schoolId: true, disabledAt: true, fullName: true, positionTitle: true, notedByName: true, notedByPosition: true, email: true, studentNumber: true, facultyId: true, defaultGradeSheetComponents: true, courseProgram: true, yearLevel: true, profileImagePath: true, passwordChangedAt: true, emailVerifiedAt: true, emailIdentityChangedAt: true, tenantManagerEmail: true, isSchoolAdmin: true, school: { select: { id: true, slug: true, name: true, shortName: true, portalTitle: true, logoText: true, logoPath: true, departmentLogoPath: true, primaryColor: true, address: true, departmentName: true, isoHeaderConfig: true, privacyController: true, privacyContactEmail: true, privacyPolicyUrl: true, billingEmail: true, isActive: true, subscriptionStatus: true, subscriptionExpiresAt: true } } } });
+    const user = await prisma.user.findUnique({ where: { id: payload.sub }, select: { id: true, role: true, schoolId: true, disabledAt: true, sessionVersion: true, fullName: true, positionTitle: true, notedByName: true, notedByPosition: true, email: true, studentNumber: true, facultyId: true, defaultGradeSheetComponents: true, courseProgram: true, yearLevel: true, profileImagePath: true, passwordChangedAt: true, emailVerifiedAt: true, emailIdentityChangedAt: true, tenantManagerEmail: true, isSchoolAdmin: true, school: { select: { id: true, slug: true, name: true, shortName: true, portalTitle: true, logoText: true, logoPath: true, departmentLogoPath: true, primaryColor: true, address: true, departmentName: true, isoHeaderConfig: true, privacyController: true, privacyContactEmail: true, privacyPolicyUrl: true, billingEmail: true, isActive: true, subscriptionStatus: true, subscriptionExpiresAt: true } } } });
     if (!user || user.disabledAt || payload.role !== user.role || payload.schoolId !== user.schoolId) return null;
+    // Tokens minted before sessionVersion was introduced are treated as version 1.
+    const tokenSessionVersion = typeof payload.sessionVersion === "number" ? payload.sessionVersion : 1;
+    if (tokenSessionVersion !== user.sessionVersion) return null;
     const isDemo = payload.demo === true;
     if (isDemo && (user.school.slug !== DEMO_SCHOOL_SLUG || !isDemoIdentity(user))) return null;
     // Demo identities cannot be used with normal authenticated sessions.
@@ -46,7 +55,7 @@ export async function getSession() {
     if (user.passwordChangedAt && (!payload.iat || user.passwordChangedAt.getTime() >= payload.iat * 1000)) return null;
     if (!user?.emailVerifiedAt || !user.school.isActive || user.school.subscriptionStatus !== "ACTIVE" || (user.school.subscriptionExpiresAt && user.school.subscriptionExpiresAt <= new Date())) return null;
     if ((payload.emailIdentityChangedAt ?? null) !== (user.emailIdentityChangedAt?.getTime() ?? null)) return null;
-    const { passwordChangedAt: _passwordChangedAt, emailIdentityChangedAt: _emailIdentityChangedAt, tenantManagerEmail: _tenantManagerEmail, disabledAt: _disabledAt, ...sessionUser } = user;
+    const { sessionVersion: _sessionVersion, passwordChangedAt: _passwordChangedAt, emailIdentityChangedAt: _emailIdentityChangedAt, tenantManagerEmail: _tenantManagerEmail, disabledAt: _disabledAt, ...sessionUser } = user;
     const isTenantManager = !isDemo && payload.managerVerified === true && (await tenantManagerIdentity(user)) !== null;
     return {
       ...sessionUser,
