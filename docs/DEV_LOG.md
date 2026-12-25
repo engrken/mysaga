@@ -1,3 +1,10 @@
+## 2026-12-25 — Fresh-database migration-history blocker found during auth validation
+
+- A disposable PostgreSQL 16 replay of all 67 committed SAGA migrations failed at the existing `20261108000700_school_tenant_isolation` migration because it alters `StudentDirectory`, but the initial migration does not create that table and the committed earlier migration list contains no creation migration.
+- This failure occurs before the new `20261225000200_account_session_revocation` migration. It does not establish a Production database failure; the Production database is not an empty database and was not accessed.
+- The auth validation workflow was corrected to validate the Prisma schema and execute the new additive session-generation SQL in an isolated disposable schema, without pretending to validate the entire historical chain.
+- Treat clean-database migration baseline reconciliation as a separate release-readiness gap. Do not rewrite an already-applied historical migration or resolve Production migration records without a reviewed compatibility plan.
+
 ## 2026-12-25 — Account-wide SAGA session revocation (STACKED DRAFT PR)
 
 **Branch:** `security/saga-account-session-revocation-20261225`, stacked on tenant-context PR #357.
