@@ -36,6 +36,14 @@ test("saved quiz responses verify object ownership and actual object metadata be
   assert.match(route, /stored\.ContentLength !== file\.fileSize/);
   assert.match(route, /stored\.ContentType !== file\.mimeType/);
   assert.match(route, /totalBytes > 10 \* 1024 \* 1024/);
+  assert.match(route, /extractQuizResponseFileKeys/);
+  assert.match(route, /previousResponse = await tx\.lmsQuizResponse\.findUnique/);
+  assert.match(route, /persistedResponses = await tx\.lmsQuizResponse\.findMany/);
+  assert.match(route, /retainedFileKeys/);
+  assert.match(route, /cleanupKeys = \[\.\.\.new Set\(previousFileKeys\)\]/);
+  assert.match(route, /Promise\.allSettled\(cleanupKeys\.map/);
+  assert.match(route, /DeleteObjectCommand/);
+  assert.match(route, /cleanupKeys = \[\.\.\.new Set\(previousFileKeys\)\][\s\S]*?filter\(key => !retainedFileKeys\.has\(key\)\)/);
 });
 
 test("quiz response downloads are private and require the file to exist in the authorized response JSON", () => {

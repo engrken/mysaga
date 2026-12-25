@@ -118,7 +118,7 @@ export async function POST(request: Request, context: Context) {
         Bucket: getR2BucketName(),
         Key: attachment.fileKey
       }));
-      if (head.ContentLength !== attachment.fileSize || (head.ContentType && head.ContentType !== attachment.mimeType)) {
+      if (head.ContentLength !== attachment.fileSize || head.ContentType !== attachment.mimeType) {
         await getR2Client().send(new DeleteObjectCommand({
           Bucket: getR2BucketName(),
           Key: attachment.fileKey

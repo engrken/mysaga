@@ -76,6 +76,8 @@ test("Portal Chat message and attachment APIs retain same-class authorization, t
   assert.match(upload, /signableHeaders: new Set\(\["content-type", "content-disposition", "content-length"\]\)/);
   assert.match(upload, /expiresIn: 5 \* 60/);
   assert.match(route, /DeleteObjectCommand/);
+  assert.match(route, /head\.ContentType !== attachment\.mimeType/);
+  assert.doesNotMatch(route, /head\.ContentType && head\.ContentType/);
   assert.match(discard, /findClassChatAccess\(subjectId\)/);
   assert.match(download, /findClassChatAccess\(subjectId\)/);
   assert.match(download, /GetObjectCommand/);

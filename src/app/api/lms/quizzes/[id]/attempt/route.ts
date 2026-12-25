@@ -1,4 +1,4 @@
-import { HeadObjectCommand } from "@aws-sdk/client-s3";
+import { DeleteObjectCommand, HeadObjectCommand } from "@aws-sdk/client-s3";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
@@ -48,6 +48,17 @@ function parseChoiceOrders(value: unknown): Record<string, string[]> {
 
 function jsonValue(value: unknown) {
   return JSON.parse(JSON.stringify(value));
+}
+
+function extractQuizResponseFileKeys(value: unknown): string[] {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return [];
+  const attachments = (value as { attachments?: unknown }).attachments;
+  if (!Array.isArray(attachments)) return [];
+  return attachments.flatMap(item => {
+    if (!item || typeof item !== "object" || Array.isArray(item)) return [];
+    const fileKey = (item as { fileKey?: unknown }).fileKey;
+    return typeof fileKey === "string" ? [fileKey] : [];
+  });
 }
 
 function studentAttemptPayload(
@@ -290,12 +301,12 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
           return { failure: "This quiz requires sequential answering and does not allow backtracking.", status: 409 as const };
         }
         const grade = gradeLmsQuestion(question, input.answer, runtimeSettings.negativeMarkingFactor, runtimeSettings.partialCredit);
+        const filePrefix = "quiz-responses/" + quiz.id + "/" + attempt.id + "/" + student.id + "/";
         if (question.questionType === "ESSAY" && input.answer && typeof input.answer === "object" &&
             !Array.isArray(input.answer)) {
           const payload = input.answer as { attachments?: unknown };
           const attachments = Array.isArray(payload.attachments) ? payload.attachments : [];
           if (attachments.length > 5) return { failure: "An essay response can include up to five files.", status: 422 as const };
-          const filePrefix = "quiz-responses/" + quiz.id + "/" + attempt.id + "/" + student.id + "/";
           let totalBytes = 0;
           for (const attachment of attachments) {
             if (!attachment || typeof attachment !== "object" || Array.isArray(attachment)) {
@@ -326,6 +337,14 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
             return { failure: "The combined size of essay attachments cannot exceed 10 MB.", status: 422 as const };
           }
         }
+        const responseKey = { attemptId_questionId: { attemptId: attempt.id, questionId: question.id } };
+        const previousResponse = await tx.lmsQuizResponse.findUnique({
+          where: responseKey,
+          select: { studentAnswerJson: true }
+        });
+        const previousFileKeys = extractQuizResponseFileKeys(previousResponse?.studentAnswerJson)
+          .filter(key => key.startsWith(filePrefix) && !key.includes("..") && !key.includes("\\"));
+
         const sourceQuestion = await tx.lmsQuizQuestion.findFirst({
           where: { id: question.id, quizId: quiz.id },
           select: { id: true }
@@ -333,7 +352,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
         const config = validateQuizQuestion(question) as { explanation?: string };
         const reveal = runtimeSettings.feedbackMode === "INSTANT";
         await tx.lmsQuizResponse.upsert({
-          where: { attemptId_questionId: { attemptId: attempt.id, questionId: question.id } },
+          where: responseKey,
           create: {
             attemptId: attempt.id,
             questionId: question.id,
@@ -353,8 +372,18 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
           where: { id: attempt.id },
           data: { lastQuestionIndex: Math.max(attempt.lastQuestionIndex, questionIndex) }
         });
+        const persistedResponses = await tx.lmsQuizResponse.findMany({
+          where: { attemptId: attempt.id },
+          select: { studentAnswerJson: true }
+        });
+        const retainedFileKeys = new Set(persistedResponses.flatMap(response =>
+          extractQuizResponseFileKeys(response.studentAnswerJson)
+        ));
+        const cleanupKeys = [...new Set(previousFileKeys)]
+          .filter(key => !retainedFileKeys.has(key));
         return {
           ok: true,
+          cleanupKeys,
           instantFeedback: reveal ? {
             correct: grade.isCorrect,
             pointsEarned: grade.pointsEarned,
@@ -364,7 +393,21 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
         };
       });
       if ("failure" in saved && saved.failure) return error(saved.failure, saved.status ?? 409);
-      return json(saved);
+      const { cleanupKeys = [], ...response } = saved;
+      if (cleanupKeys.length) {
+        try {
+          const cleanupResults = await Promise.allSettled(cleanupKeys.map(Key =>
+            getR2Client().send(new DeleteObjectCommand({ Bucket: getR2BucketName(), Key }))
+          ));
+          const failedCleanupCount = cleanupResults.filter(result => result.status === "rejected").length;
+          if (failedCleanupCount) {
+            console.error("Superseded quiz response attachment cleanup remains pending:", failedCleanupCount);
+          }
+        } catch {
+          console.error("Superseded quiz response attachment cleanup is unavailable.");
+        }
+      }
+      return json(response);
     }
 
     return error("Unsupported quiz attempt action.");
