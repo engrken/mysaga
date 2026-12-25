@@ -58,6 +58,32 @@ export function withLiveQuizOutboxWorkerContextTransaction<TResult>(
   );
 }
 
+/**
+ * Opens a writable transaction for a public login candidate already resolved
+ * by findPublicLoginCandidate(). The browser school selector is still only a
+ * lookup scope, not a verified principal. Use for the tightly bounded OTP
+ * completion update and keep all User writes constrained to the candidate ID
+ * and school from the prior read-only candidate result.
+ */
+export function withPublicLoginSchoolContextTransaction<TResult>(
+  schoolId: string,
+  operation: (transaction: Prisma.TransactionClient) => Promise<TResult>
+): Promise<TResult> {
+  const normalizedSchoolId = typeof schoolId === "string" ? schoolId.trim() : "";
+  if (!normalizedSchoolId || normalizedSchoolId.length > 255) {
+    throw new Error("A valid school-scoped login identity is required.");
+  }
+  const runTransaction = <T>(
+    callback: (transaction: Prisma.TransactionClient) => Promise<T>
+  ) => prisma.$transaction(callback, TENANT_TRANSACTION_OPTIONS);
+  return withTransactionLocalTenantContext(
+    runTransaction,
+    normalizedSchoolId,
+    TENANT_CONTEXT_SETTING_NAMES.publicLoginSchool,
+    operation
+  );
+}
+
 export type PublicLoginIdentity = {
   type: "EMAIL" | "STUDENT_ID";
   value: string;
