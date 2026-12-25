@@ -432,9 +432,143 @@ test("transaction-local school context enforces synthetic RLS and clears on comm
     assert.deepEqual(resetWriteFixture, { ownUserUpdate: 1, otherUserUpdate: 0, claim: 1, siblings: 1 },
       "A reset capability may update only its user/school and invalidate sibling reset tokens for that user.");
 
+    await pool.query(
+      "CREATE TEMP TABLE password_recovery_user_probe (user_id text PRIMARY KEY, school_id text NOT NULL, email text NOT NULL, disabled boolean NOT NULL DEFAULT false, verified boolean NOT NULL DEFAULT true) ON COMMIT PRESERVE ROWS"
+    );
+    await pool.query(
+      "CREATE TEMP TABLE password_recovery_token_probe (id text PRIMARY KEY, user_id text NOT NULL, token_hash text NOT NULL UNIQUE) ON COMMIT PRESERVE ROWS"
+    );
+    await pool.query(
+      "INSERT INTO pg_temp.password_recovery_user_probe (user_id, school_id, email) VALUES " +
+      "('recovery-user-a', 'school-a', 'a@example.invalid'), " +
+      "('recovery-user-b', 'school-b', 'a@example.invalid'), " +
+      "('recovery-user-c', 'school-a', 'c@example.invalid')"
+    );
+    await pool.query(
+      "INSERT INTO pg_temp.password_recovery_token_probe (id, user_id, token_hash) VALUES " +
+      "('old-token-a', 'recovery-user-a', 'old-a'), " +
+      "('old-token-a2', 'recovery-user-a', 'old-a2'), " +
+      "('token-b', 'recovery-user-b', 'old-b')"
+    );
+    await pool.query("GRANT SELECT ON password_recovery_user_probe TO " + runtimeRole);
+    await pool.query("GRANT SELECT, INSERT, UPDATE, DELETE ON password_recovery_token_probe TO " + runtimeRole);
+    await pool.query("ALTER TABLE password_recovery_user_probe ENABLE ROW LEVEL SECURITY");
+    await pool.query("ALTER TABLE password_recovery_user_probe FORCE ROW LEVEL SECURITY");
+    await pool.query("ALTER TABLE password_recovery_token_probe ENABLE ROW LEVEL SECURITY");
+    await pool.query("ALTER TABLE password_recovery_token_probe FORCE ROW LEVEL SECURITY");
+    await pool.query(
+      "CREATE POLICY password_recovery_user_probe_isolation ON password_recovery_user_probe " +
+      "USING (school_id = NULLIF(current_setting('app.current_public_password_recovery_school_id', true), '') " +
+      "AND email = NULLIF(current_setting('app.current_public_password_recovery_email', true), '') " +
+      "AND disabled = false AND (verified = true OR verified IS NULL)) " +
+      "WITH CHECK (school_id = NULLIF(current_setting('app.current_public_password_recovery_school_id', true), ''))"
+    );
+    await pool.query(
+      "CREATE POLICY password_recovery_token_probe_isolation ON password_recovery_token_probe " +
+      "USING (user_id = NULLIF(current_setting('app.current_public_password_recovery_user_id', true), '')) " +
+      "WITH CHECK (user_id = NULLIF(current_setting('app.current_public_password_recovery_user_id', true), ''))"
+    );
+
+    const recoveryCandidate = await runTransaction(async transaction =>
+      withTransactionLocalTenantContext(
+        async callback => callback(transaction),
+        "school-a",
+        TENANT_CONTEXT_SETTING_NAMES.publicPasswordRecoverySchoolId,
+        async schoolScopedTx => withTransactionLocalTenantContext(
+          async callback => callback(schoolScopedTx),
+          "a@example.invalid",
+          TENANT_CONTEXT_SETTING_NAMES.publicPasswordRecoveryEmail,
+          async emailScopedTx => {
+            await emailScopedTx.$executeRawUnsafe("SET LOCAL ROLE " + runtimeRole);
+            const matches = await emailScopedTx.$queryRawUnsafe(
+              "SELECT user_id, school_id FROM pg_temp.password_recovery_user_probe ORDER BY user_id"
+            );
+            return matches;
+          }
+        )
+      )
+    );
+    assert.deepEqual(recoveryCandidate, [{ user_id: "recovery-user-a", school_id: "school-a" }],
+      "Recovery lookup must bind both school and normalized email; same email in another school is not visible.");
+
+    const recoveryWrite = await runTransaction(async transaction =>
+      withTransactionLocalTenantContext(
+        async callback => callback(transaction),
+        "school-a",
+        TENANT_CONTEXT_SETTING_NAMES.publicPasswordRecoverySchoolId,
+        async schoolScopedTx => withTransactionLocalTenantContext(
+          async callback => callback(schoolScopedTx),
+          "a@example.invalid",
+          TENANT_CONTEXT_SETTING_NAMES.publicPasswordRecoveryEmail,
+          async emailScopedTx => {
+            await emailScopedTx.$executeRawUnsafe("SET LOCAL ROLE " + runtimeRole);
+            const [user] = await emailScopedTx.$queryRawUnsafe(
+              "SELECT user_id FROM pg_temp.password_recovery_user_probe FOR UPDATE"
+            );
+            assert.equal(user.user_id, "recovery-user-a");
+            return withTransactionLocalTenantContext(
+              async callback => callback(emailScopedTx),
+              user.user_id,
+              TENANT_CONTEXT_SETTING_NAMES.publicPasswordRecoveryUserId,
+              async userScopedTx => {
+                await userScopedTx.$executeRawUnsafe(
+                  "DELETE FROM pg_temp.password_recovery_token_probe WHERE user_id = $1",
+                  user.user_id
+                );
+                await userScopedTx.$executeRawUnsafe(
+                  "INSERT INTO pg_temp.password_recovery_token_probe (id, user_id, token_hash) VALUES ($1, $2, $3)",
+                  "new-token-a",
+                  user.user_id,
+                  "new-a"
+                );
+                const visible = await userScopedTx.$queryRawUnsafe(
+                  "SELECT user_id, token_hash FROM pg_temp.password_recovery_token_probe"
+                );
+                return visible;
+              }
+            );
+          }
+        )
+      )
+    );
+    assert.deepEqual(recoveryWrite, [{ user_id: "recovery-user-a", token_hash: "new-a" }],
+      "Recovery token replacement must affect only the selected account.");
+
+    const recoveryCleanup = await runTransaction(async transaction =>
+      withTransactionLocalTenantContext(
+        async callback => callback(transaction),
+        "school-a",
+        TENANT_CONTEXT_SETTING_NAMES.publicPasswordRecoverySchoolId,
+        async schoolScopedTx => withTransactionLocalTenantContext(
+          async callback => callback(schoolScopedTx),
+          "a@example.invalid",
+          TENANT_CONTEXT_SETTING_NAMES.publicPasswordRecoveryEmail,
+          async emailScopedTx => withTransactionLocalTenantContext(
+            async callback => callback(emailScopedTx),
+            "recovery-user-a",
+            TENANT_CONTEXT_SETTING_NAMES.publicPasswordRecoveryUserId,
+            async userScopedTx => {
+              await userScopedTx.$executeRawUnsafe("SET LOCAL ROLE " + runtimeRole);
+              return userScopedTx.$executeRawUnsafe(
+                "DELETE FROM pg_temp.password_recovery_token_probe WHERE user_id = $1 AND token_hash = $2",
+                "recovery-user-a",
+                "new-a"
+              );
+            }
+          )
+        )
+      )
+    );
+    assert.equal(recoveryCleanup, 1);
+    const userBTokens = await pool.query(
+      "SELECT user_id, token_hash FROM pg_temp.password_recovery_token_probe"
+    );
+    assert.deepEqual(userBTokens.rows, [{ user_id: "recovery-user-b", token_hash: "old-b" }],
+      "Recovery cleanup must never affect another school's user tokens.");
+
     const workerContextAfterCommit = await runTransaction(async transaction => {
       const [row] = await transaction.$queryRawUnsafe(
-        "SELECT current_setting($1, true) AS outbox_worker, current_setting($2, true) AS billing_worker, current_setting($3, true) AS manager_identity, current_setting($4, true) AS public_login_school, current_setting($5, true) AS invitation_hash, current_setting($6, true) AS password_reset_hash, current_setting($7, true) AS password_reset_user, current_setting($8, true) AS password_reset_school",
+        "SELECT current_setting($1, true) AS outbox_worker, current_setting($2, true) AS billing_worker, current_setting($3, true) AS manager_identity, current_setting($4, true) AS public_login_school, current_setting($5, true) AS invitation_hash, current_setting($6, true) AS password_reset_hash, current_setting($7, true) AS password_reset_user, current_setting($8, true) AS password_reset_school, current_setting($9, true) AS recovery_school, current_setting($10, true) AS recovery_email, current_setting($11, true) AS recovery_user",
         TENANT_CONTEXT_SETTING_NAMES.liveQuizOutboxWorker,
         TENANT_CONTEXT_SETTING_NAMES.tenantBillingReminderWorker,
         TENANT_CONTEXT_SETTING_NAMES.tenantManagerIdentity,
@@ -442,7 +576,10 @@ test("transaction-local school context enforces synthetic RLS and clears on comm
         TENANT_CONTEXT_SETTING_NAMES.publicTenantInvitationHash,
         TENANT_CONTEXT_SETTING_NAMES.publicPasswordResetTokenHash,
         TENANT_CONTEXT_SETTING_NAMES.publicPasswordResetUserId,
-        TENANT_CONTEXT_SETTING_NAMES.publicPasswordResetSchoolId
+        TENANT_CONTEXT_SETTING_NAMES.publicPasswordResetSchoolId,
+        TENANT_CONTEXT_SETTING_NAMES.publicPasswordRecoverySchoolId,
+        TENANT_CONTEXT_SETTING_NAMES.publicPasswordRecoveryEmail,
+        TENANT_CONTEXT_SETTING_NAMES.publicPasswordRecoveryUserId
       );
       return row;
     });
@@ -462,6 +599,12 @@ test("transaction-local school context enforces synthetic RLS and clears on comm
       "Public password reset user capability must not leak after commit.");
     assert.ok(workerContextAfterCommit.password_reset_school === null || workerContextAfterCommit.password_reset_school === "",
       "Public password reset school capability must not leak after commit.");
+    assert.ok(workerContextAfterCommit.recovery_school === null || workerContextAfterCommit.recovery_school === "",
+      "Public password recovery school selector must not leak after commit.");
+    assert.ok(workerContextAfterCommit.recovery_email === null || workerContextAfterCommit.recovery_email === "",
+      "Public password recovery email selector must not leak after commit.");
+    assert.ok(workerContextAfterCommit.recovery_user === null || workerContextAfterCommit.recovery_user === "",
+      "Public password recovery user capability must not leak after commit.");
   } finally {
     await pool.end();
   }
