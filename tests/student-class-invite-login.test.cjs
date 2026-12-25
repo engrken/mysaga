@@ -5,13 +5,16 @@ const test = require("node:test");
 
 const read = relative => fs.readFileSync(path.join(__dirname, "..", relative), "utf8");
 
-test("login invitation join requires a live draft invitation and validates the school-scoped student account", () => {
+test("login invitation join resolves only a live draft invitation and a student in that school", () => {
   const route = read("src/app/api/auth/class-invitation/join/route.ts");
+  const context = read("src/lib/tenant-context.ts");
   assert.match(route, /normalizeClassJoinCode/);
   assert.match(route, /hashClassJoinCode/);
-  assert.match(route, /joinCodeExpiresAt: \{ gt: new Date\(\) \}/);
-  assert.match(route, /gradeStatus: "DRAFT"/);
-  assert.match(route, /schoolId_email: \{ schoolId: subject\.schoolId, email: normalizedEmail \}/);
+  assert.match(route, /findPublicClassInvitation\(invitationHash\)/);
+  assert.match(route, /findPublicClassInvitationStudent\(subject\.schoolId, normalizedEmail\)/);
+  assert.match(context, /joinCodeExpiresAt: \{ gt: new Date\(\) \}/);
+  assert.match(context, /gradeStatus: "DRAFT"/);
+  assert.match(context, /schoolId_email: \{ schoolId: normalizedSchoolId, email: normalizedEmail \}/);
   assert.match(route, /currentUser\.role !== "STUDENT"/);
   assert.match(route, /currentUser\.schoolId !== subject\.schoolId/);
   const enrollment = read("src/lib/class-enrollment.ts");
@@ -20,15 +23,19 @@ test("login invitation join requires a live draft invitation and validates the s
   assert.match(enrollment, /subject\.joinCodeExpiresAt <= new Date\(\)/);
 });
 
-test("existing student accounts must complete an invitation-bound email OTP before enrollment and session creation", () => {
+test("existing student accounts complete invitation-bound OTP and enrollment in one scoped transaction", () => {
   const route = read("src/app/api/auth/class-invitation/join/route.ts");
-  assert.match(route, /issueEmailChallenge\(binding, normalizedEmail\)/);
-  assert.match(route, /consumeEmailChallenge\(tx, binding/);
+  const issuer = read("src/lib/class-invitation-email-verification.ts");
+  assert.match(route, /issueClassInvitationEmailChallenge\(binding, normalizedEmail, scope\)/);
+  assert.match(route, /consumeEmailChallenge\(challengeTx, binding/);
   assert.match(route, /"class-invitation-login"/);
-  assert.match(route, /enrollVerifiedStudent\(stillActive\.id, verified\.schoolId, verified, verified\.id, invitationHash\)/);
-  assert.match(route, /createSession\(verified, false\)/);
-  assert.match(route, /enrollVerifiedStudent\(stillActive\.id, verified\.schoolId, verified, verified\.id, invitationHash\)/);
+  assert.match(route, /withPublicClassInvitationUserContextTransaction\(scope/);
+  assert.match(route, /enrollVerifiedStudentInTransaction\(/);
+  assert.match(route, /createSession\(joined\.verified, false\)/);
   assert.match(route, /syncGoogleChatEnrollment/);
+  assert.match(issuer, /emailChallengeBindingHash/);
+  assert.match(issuer, /emailChallengeCodeHash/);
+  assert.match(issuer, /withPublicEmailChallengeContextInTransaction/);
 });
 
 test("students without a portal account continue to registration with their invitation, email, and school prefilled", () => {
