@@ -75,8 +75,10 @@ test("transaction-local school context enforces synthetic RLS and clears on comm
     await pool.query(
       "CREATE POLICY tenant_context_probe_isolation ON tenant_context_probe " +
       "USING (tenant_id = NULLIF(current_setting('app.current_school_id', true), '') " +
+      "OR tenant_id = NULLIF(current_setting('app.current_public_login_school_id', true), '') " +
       "OR current_setting('app.current_live_quiz_outbox_worker', true) = 'live-quiz-outbox-cron-v1') " +
       "WITH CHECK (tenant_id = NULLIF(current_setting('app.current_school_id', true), '') " +
+      "OR tenant_id = NULLIF(current_setting('app.current_public_login_school_id', true), '') " +
       "OR current_setting('app.current_live_quiz_outbox_worker', true) = 'live-quiz-outbox-cron-v1')"
     );
 
@@ -123,6 +125,23 @@ test("transaction-local school context enforces synthetic RLS and clears on comm
       "USING (current_setting('app.current_tenant_manager_identity', true) = 'tenant-manager-identity-bootstrap-v1' " +
       "AND email = 'manager@example.invalid')"
     );
+
+    const publicLoginRows = await runTransaction(async transaction => {
+      await transaction.$executeRawUnsafe("SET TRANSACTION READ ONLY");
+      return withTransactionLocalTenantContext(
+        async callback => callback(transaction),
+        "school-b",
+        TENANT_CONTEXT_SETTING_NAMES.publicLoginSchool,
+        async contextualTransaction => {
+          await contextualTransaction.$executeRawUnsafe("SET LOCAL ROLE " + runtimeRole);
+          return contextualTransaction.$queryRawUnsafe(
+            "SELECT tenant_id, label FROM pg_temp.tenant_context_probe ORDER BY tenant_id"
+          );
+        }
+      );
+    });
+    assert.deepEqual(publicLoginRows.map(row => row.tenant_id), ["school-b"],
+      "Public login may resolve records only within its selected school.");
 
     const managerRows = await runTransaction(async transaction => {
       await transaction.$executeRawUnsafe("SET TRANSACTION READ ONLY");
@@ -226,10 +245,11 @@ test("transaction-local school context enforces synthetic RLS and clears on comm
 
     const workerContextAfterCommit = await runTransaction(async transaction => {
       const [row] = await transaction.$queryRawUnsafe(
-        "SELECT current_setting($1, true) AS outbox_worker, current_setting($2, true) AS billing_worker, current_setting($3, true) AS manager_identity",
+        "SELECT current_setting($1, true) AS outbox_worker, current_setting($2, true) AS billing_worker, current_setting($3, true) AS manager_identity, current_setting($4, true) AS public_login_school",
         TENANT_CONTEXT_SETTING_NAMES.liveQuizOutboxWorker,
         TENANT_CONTEXT_SETTING_NAMES.tenantBillingReminderWorker,
-        TENANT_CONTEXT_SETTING_NAMES.tenantManagerIdentity
+        TENANT_CONTEXT_SETTING_NAMES.tenantManagerIdentity,
+        TENANT_CONTEXT_SETTING_NAMES.publicLoginSchool
       );
       return row;
     });
@@ -239,6 +259,8 @@ test("transaction-local school context enforces synthetic RLS and clears on comm
       "Billing reminder worker capability must not leak after commit.");
     assert.ok(workerContextAfterCommit.manager_identity === null || workerContextAfterCommit.manager_identity === "",
       "Tenant-manager identity bootstrap capability must not leak after commit.");
+    assert.ok(workerContextAfterCommit.public_login_school === null || workerContextAfterCommit.public_login_school === "",
+      "Public login school selector must not leak after commit.");
   } finally {
     await pool.end();
   }
