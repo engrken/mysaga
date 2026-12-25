@@ -201,3 +201,12 @@ The transaction-context foundation is now used by the following protected applic
 - The cross-school invoice candidate read, reminder reservation insert and failed-email reservation cleanup each execute through the transaction client inside a separate short worker-context transaction. The unique `(invoiceId, daysFromDue)` key still handles concurrent duplicate runs.
 - `sendPortalEmail` remains outside database transactions. Failed delivery removes the reserved reminder under the worker context, preserving the existing retry behavior.
 - This separates the scheduled system capability from ordinary school principals without holding DB locks during email I/O. It is not a Production RLS policy or restricted database role; complete worker-role grants and forced-RLS tests remain required before enforcement.
+
+
+## 12. Live Quiz participant and answer composite relationships (2026-12-25; source/CI only)
+
+- `LmsLiveQuizParticipant.schoolId` is backfilled from its owning `LmsLiveQuizSession.schoolId`. A preflight aborts the migration if an existing participant's User belongs to a different school. The migration leaves legacy data unchanged if this check fails.
+- Participant `(schoolId, sessionId)` now references `LmsLiveQuizSession(schoolId, id)`, and participant `(schoolId, studentId)` references `User(schoolId, id)`. The redundant school key makes the same-school rule enforceable by PostgreSQL, not just by the route.
+- `LmsLiveQuizAnswer(sessionId, participantId)` references `LmsLiveQuizParticipant(sessionId, id)`, so an answer cannot bind a participant from a different session even when both records exist.
+- New participants are created with the authenticated student's school ID. The disposable composite-FK test checks valid writes, legacy backfill, preflight rollback, cross-school participant rejection and cross-session answer rejection.
+- This migration is not applied to Production. The Quiz-to-Subject-to-School chain, RLS policies, runtime database-role grants and the rest of the API/query inventory remain separate enforcement work.
