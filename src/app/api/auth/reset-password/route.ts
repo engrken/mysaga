@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
-import { prisma } from "@/lib/prisma";
+import { findPublicPasswordResetCandidate, withPublicPasswordResetContextTransaction } from "@/lib/tenant-context";
 import { checkAuthThrottle } from "@/lib/rate-limit";
 import { readJsonBodyLimited, RequestBodyTooLargeError } from "@/lib/request-body";
 
@@ -31,18 +31,7 @@ export async function POST(request: Request) {
   const throttle = await checkAuthThrottle(request, "password-reset-token:" + parsed.data.token, 5);
   if (!throttle.allowed) return NextResponse.json({ error: "Too many attempts. Request a new link." }, { status: 429 });
   const tokenHash = createHash("sha256").update(parsed.data.token).digest("hex");
-  const reset = await prisma.passwordResetToken.findFirst({
-    where: { tokenHash, usedAt: null, expiresAt: { gt: new Date() } },
-    select: {
-      id: true, userId: true,
-      user: {
-        select: {
-          role: true, emailIdentityChangedAt: true, emailVerifiedAt: true, disabledAt: true,
-          privacyNoticeAcceptedAt: true, termsAcceptedAt: true, termsOfServiceVersion: true
-        }
-      }
-    }
-  });
+  const reset = await findPublicPasswordResetCandidate(tokenHash);
   const invalid = () => NextResponse.json({ error: "This link is invalid or expired. Request a new link or ask your school administrator to resend activation." }, { status: 400 });
   if (!reset || reset.user.disabledAt) return invalid();
 
@@ -61,11 +50,13 @@ export async function POST(request: Request) {
 
   const passwordHash = await bcrypt.hash(parsed.data.password, 12);
   try {
-    await prisma.$transaction(async tx => {
+    await withPublicPasswordResetContextTransaction(reset, async tx => {
       const now = new Date();
       const updated = await tx.user.updateMany({
         where: {
           id: reset.userId,
+          schoolId: reset.user.schoolId,
+          role: reset.user.role,
           disabledAt: null,
           emailIdentityChangedAt: reset.user.emailIdentityChangedAt,
           ...(activation ? {
@@ -90,7 +81,13 @@ export async function POST(request: Request) {
       });
       if (updated.count !== 1) throw new Error("RESET_EXPIRED");
       const claimed = await tx.passwordResetToken.updateMany({
-        where: { id: reset.id, usedAt: null, expiresAt: { gt: now } },
+        where: {
+          id: reset.id,
+          userId: reset.userId,
+          tokenHash: reset.tokenHash,
+          usedAt: null,
+          expiresAt: { gt: now }
+        },
         data: { usedAt: now }
       });
       if (claimed.count !== 1) throw new Error("RESET_EXPIRED");
