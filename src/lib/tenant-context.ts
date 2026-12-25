@@ -58,6 +58,36 @@ export function withLiveQuizOutboxWorkerContextTransaction<TResult>(
   );
 }
 
+/**
+ * Narrow read-only cross-school identity lookup used only by the configured
+ * tenant-manager bootstrap path. It exposes a boolean, not the matching User.
+ * The caller must already have validated the signed tenant-manager claim.
+ */
+export async function hasTenantManagerIdentityOwner(email: string): Promise<boolean> {
+  const normalizedEmail = typeof email === "string" ? email.trim().toLowerCase() : "";
+  if (!normalizedEmail || normalizedEmail.length > 200) {
+    throw new Error("A valid configured tenant-manager email is required.");
+  }
+
+  return prisma.$transaction(async transaction => {
+    // This platform identity exception cannot be used to enumerate schools or
+    // Users. Make the first database statement explicitly read-only.
+    await transaction.$executeRawUnsafe("SET TRANSACTION READ ONLY");
+    return withTransactionLocalTenantContext<Prisma.TransactionClient, boolean>(
+      async callback => callback(transaction),
+      "tenant-manager-identity-bootstrap-v1",
+      TENANT_CONTEXT_SETTING_NAMES.tenantManagerIdentity,
+      async contextualTransaction => {
+        const owner = await contextualTransaction.user.findUnique({
+          where: { tenantManagerEmail: normalizedEmail },
+          select: { id: true }
+        });
+        return owner !== null;
+      }
+    );
+  }, TENANT_TRANSACTION_OPTIONS);
+}
+
 export function withSchoolContextTransaction<TResult>(
   schoolId: string,
   operation: (transaction: Prisma.TransactionClient) => Promise<TResult>
