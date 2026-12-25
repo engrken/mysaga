@@ -172,3 +172,21 @@ test("teacher subject list is scoped to the active teacher and school transactio
   assert.ok(get.includes("tx.subject.findMany"));
   assert.ok(!get.includes("prisma."));
 });
+
+
+test("teacher class creation and visibility updates use one school transaction", () => {
+  const route = fs.readFileSync(path.join(__dirname, "../src/app/api/teacher/subjects/route.ts"), "utf8");
+  assert.ok(route.includes("function withTeacherSchoolTransaction"));
+  assert.ok(route.includes("withSchoolPrincipalContextTransaction"));
+  assert.ok(route.includes("withSchoolContextTransaction"));
+  assert.ok(route.includes("tx.subject.findFirst"));
+  assert.ok(route.includes("tx.school.findUnique"));
+  assert.ok(route.includes("tx.subject.count"));
+  assert.ok(route.includes("tx.subject.create"));
+  assert.ok(route.includes("tx.auditEvent.create"));
+  assert.ok(route.includes("tx.subject.findMany"));
+  assert.ok(route.includes("tx.subject.updateMany"));
+  assert.ok(route.includes("tx.auditEvent.createMany"));
+  assert.ok(!route.includes("prisma."));
+  assert.ok(route.indexOf("provisionGoogleChatSpaceForSubject") > route.indexOf("withTeacherSchoolTransaction(teacher"));
+});
