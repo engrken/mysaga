@@ -24,6 +24,15 @@ const inputSchema = z.object({
 });
 
 type Context = { params: Promise<{ subjectId: string }> };
+type CreatedChatMessage = {
+  id: string;
+  text: string;
+  createdAt: Date;
+  fileName: string | null;
+  fileSize: bigint | null;
+  mimeType: string | null;
+  author: { id: string; fullName: string; role: string };
+};
 
 async function removeUnreferencedChatUpload(fileKey: string) {
   try {
@@ -151,7 +160,7 @@ export async function POST(request: Request, context: Context) {
   }
 
   const readBoundary = new Date();
-  let created: Awaited<ReturnType<typeof prisma.classChatMessage.create>>;
+  let created: CreatedChatMessage;
   try {
     created = await prisma.classChatMessage.create({
       data: {
