@@ -37,7 +37,13 @@ function meetings(raw: string, weekday: number): string[] {
   } catch { /* Legacy schedules are stored as free text. */ }
   return scheduleWeekdays(raw).includes(weekday) ? [raw] : [];
 }
-type TeacherPrincipal = { id: string; schoolId: string; sessionVersion: number };
+type TeacherPrincipal = {
+  id: string;
+  schoolId: string;
+  sessionVersion: number;
+  passwordChangedAt?: number | null;
+  emailIdentityChangedAt?: number | null;
+};
 
 async function withTeacherSessionTransaction<TResult>(
   teacher: TeacherPrincipal,
@@ -58,9 +64,17 @@ async function withTeacherSessionTransaction<TResult>(
           disabledAt: null,
           sessionVersion: teacher.sessionVersion
         },
-        select: { id: true }
+        select: {
+          id: true,
+          passwordChangedAt: true,
+          emailIdentityChangedAt: true
+        }
       });
       if (!current) return null;
+      if (teacher.passwordChangedAt !== undefined &&
+          (current.passwordChangedAt?.getTime() ?? null) !== teacher.passwordChangedAt) return null;
+      if (teacher.emailIdentityChangedAt !== undefined &&
+          (current.emailIdentityChangedAt?.getTime() ?? null) !== teacher.emailIdentityChangedAt) return null;
       return operation(transaction);
     });
   } catch (error) {
@@ -76,12 +90,16 @@ type Grant = {
   year: string;
   scores: boolean;
   sessionVersion: number;
+  passwordChangedAt: number | null;
+  emailIdentityChangedAt: number | null;
 };
 const withGrantTransaction = <T>(grant: Grant, operation: (transaction: Prisma.TransactionClient) => Promise<T>) =>
   withTeacherSessionTransaction({
     id: grant.id,
     schoolId: grant.school,
-    sessionVersion: grant.sessionVersion
+    sessionVersion: grant.sessionVersion,
+    passwordChangedAt: grant.passwordChangedAt,
+    emailIdentityChangedAt: grant.emailIdentityChangedAt
   }, operation);
 
 async function grant(token: string) {
@@ -94,10 +112,20 @@ async function grant(token: string) {
     Number.isSafeInteger(claims.sessionVersion) && claims.sessionVersion >= 0
     ? claims.sessionVersion
     : 0;
+  const passwordChangedAt = typeof claims.password === "number" &&
+    Number.isSafeInteger(claims.password) && claims.password >= 0
+    ? claims.password
+    : claims.password === null ? null : Number.NaN;
+  const emailIdentityChangedAt = typeof claims.identity === "number" &&
+    Number.isSafeInteger(claims.identity) && claims.identity >= 0
+    ? claims.identity
+    : claims.identity === null ? null : Number.NaN;
   const teacher = await withTeacherSessionTransaction({
     id: claims.sub,
     schoolId: claims.school,
-    sessionVersion
+    sessionVersion,
+    passwordChangedAt,
+    emailIdentityChangedAt
   }, transaction => transaction.user.findFirst({
     where: {
       id: claims.sub,
@@ -128,7 +156,9 @@ async function grant(token: string) {
     term: claims.term,
     year: claims.year,
     scores: claims.scores === true,
-    sessionVersion: teacher.sessionVersion
+    sessionVersion: teacher.sessionVersion,
+    passwordChangedAt,
+    emailIdentityChangedAt
   };
 }
 const scope = (g: Grant) => ({schoolId:g.school,teacherId:g.id,academicYear:g.year,term:g.term});
