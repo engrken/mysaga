@@ -926,89 +926,109 @@ export async function completeGoogleIdentityLinkOAuth(code: string, state: strin
   }
 
   const email = identity.email.trim().toLowerCase();
-  const student = await prisma.user.findFirst({
-    where: {
-      id: statePayload.userId,
-      schoolId: statePayload.schoolId,
-      role: "STUDENT",
-      disabledAt: null,
-      emailVerifiedAt: { not: null }
-    },
-    select: {
-      id: true,
-      schoolId: true,
-      email: true,
-      school: { select: { slug: true, isActive: true, subscriptionStatus: true, subscriptionExpiresAt: true } }
-    }
-  });
-  if (
-    !student ||
-    !student.school.isActive ||
-    student.school.subscriptionStatus !== "ACTIVE" ||
-    (student.school.subscriptionExpiresAt && student.school.subscriptionExpiresAt <= new Date())
-  ) {
-    throw new GoogleIdentityLinkError("account-unavailable", "This verified student account is no longer available.");
-  }
-  if (
-    student.email.trim().toLowerCase() !== email ||
-    sessionStudent.email.trim().toLowerCase() !== email
-  ) {
-    throw new GoogleIdentityLinkError(
-      "email-mismatch",
-      "Choose the Google account with the exact same verified email address as your SAGA student account."
-    );
-  }
-
+  const email = identity.email.trim().toLowerCase();
+  let student: {
+    id: string;
+    schoolId: string;
+    email: string;
+    school: { slug: string };
+  };
   try {
-    await prisma.$transaction(async tx => {
-      const bySubject = await tx.googleIdentity.findUnique({
-        where: { schoolId_googleSubject: { schoolId: student.schoolId, googleSubject: identity.sub! } },
-        select: { userId: true }
-      });
-      if (bySubject && bySubject.userId !== student.id) {
-        throw new GoogleIdentityLinkError(
-          "identity-conflict",
-          "This Google account is already linked to a different SAGA account at this school."
-        );
-      }
-
-      const byUser = await tx.googleIdentity.findUnique({
-        where: { userId: student.id },
-        select: { schoolId: true, googleSubject: true }
-      });
-      if (byUser && (byUser.schoolId !== student.schoolId || byUser.googleSubject !== identity.sub)) {
-        throw new GoogleIdentityLinkError(
-          "identity-already-linked",
-          "This SAGA account is already linked to a different Google account. Contact your school administrator."
-        );
-      }
-
-      await tx.googleIdentity.upsert({
-        where: { userId: student.id },
-        create: {
-          schoolId: student.schoolId,
-          userId: student.id,
-          googleSubject: identity.sub!,
-          googleEmail: email,
-          emailVerifiedAt: new Date(),
-          lastSeenAt: new Date()
-        },
-        update: {
-          googleEmail: email,
-          emailVerifiedAt: new Date(),
-          lastSeenAt: new Date()
+    student = await withSchoolPrincipalContextTransaction(
+      { id: statePayload.userId, schoolId: statePayload.schoolId, role: "STUDENT" },
+      async tx => {
+        const current = await tx.user.findFirst({
+          where: {
+            id: statePayload.userId as string,
+            schoolId: statePayload.schoolId as string,
+            role: "STUDENT",
+            disabledAt: null,
+            emailVerifiedAt: { not: null }
+          },
+          select: {
+            id: true,
+            schoolId: true,
+            email: true,
+            school: {
+              select: {
+                slug: true,
+                isActive: true,
+                subscriptionStatus: true,
+                subscriptionExpiresAt: true
+              }
+            }
+          }
+        });
+        if (!current || !current.school.isActive || current.school.subscriptionStatus !== "ACTIVE" ||
+            (current.school.subscriptionExpiresAt && current.school.subscriptionExpiresAt <= new Date())) {
+          throw new GoogleIdentityLinkError("account-unavailable", "This verified student account is no longer available.");
         }
-      });
-
-      await tx.auditEvent.create({
-        data: {
-          actorId: student.id,
-          action: "linked verified Google sign-in identity",
-          entity: "user",
-          entityId: student.id
+        if (
+          current.email.trim().toLowerCase() !== email ||
+          sessionStudent.email.trim().toLowerCase() !== email
+        ) {
+          throw new GoogleIdentityLinkError(
+            "email-mismatch",
+            "Choose the Google account with the exact same verified email address as your SAGA student account."
+          );
         }
-      });
-    });
+
+        const bySubject = await tx.googleIdentity.findUnique({
+          where: { schoolId_googleSubject: { schoolId: current.schoolId, googleSubject: identity.sub! } },
+          select: { userId: true }
+        });
+        if (bySubject && bySubject.userId !== current.id) {
+          throw new GoogleIdentityLinkError(
+            "identity-conflict",
+            "This Google account is already linked to a different SAGA account at this school."
+          );
+        }
+
+        const byUser = await tx.googleIdentity.findUnique({
+          where: { userId: current.id },
+          select: { schoolId: true, googleSubject: true }
+        });
+        if (byUser && (byUser.schoolId !== current.schoolId || byUser.googleSubject !== identity.sub)) {
+          throw new GoogleIdentityLinkError(
+            "identity-already-linked",
+            "This SAGA account is already linked to a different Google account. Contact your school administrator."
+          );
+        }
+
+        await tx.googleIdentity.upsert({
+          where: { userId: current.id },
+          create: {
+            schoolId: current.schoolId,
+            userId: current.id,
+            googleSubject: identity.sub!,
+            googleEmail: email,
+            emailVerifiedAt: new Date(),
+            lastSeenAt: new Date()
+          },
+          update: {
+            googleEmail: email,
+            emailVerifiedAt: new Date(),
+            lastSeenAt: new Date()
+          }
+        });
+
+        await tx.auditEvent.create({
+          data: {
+            actorId: current.id,
+            action: "linked verified Google sign-in identity",
+            entity: "user",
+            entityId: current.id
+          }
+        });
+
+        return {
+          id: current.id,
+          schoolId: current.schoolId,
+          email: current.email,
+          school: { slug: current.school.slug }
+        };
+      }
+    );
   } catch (cause) {
     if (cause instanceof GoogleIdentityLinkError) throw cause;
     if (cause && typeof cause === "object" && "code" in cause && cause.code === "P2002") {
