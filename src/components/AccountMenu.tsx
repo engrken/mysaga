@@ -1,5 +1,7 @@
 "use client";
 import FeedbackDialog from "./FeedbackDialog";
+import Image from "next/image";
+import { useRouter } from "next/navigation";
 
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 
@@ -31,6 +33,7 @@ export default function AccountMenu({
   fullName, email, role, profileImagePath, theme, onThemeChange, isDemo = false,
   onEditProfile, onLogout, onHelp, onTenantDashboard, compact = false
 }: Props) {
+  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [logoutError, setLogoutError] = useState("");
@@ -121,7 +124,7 @@ export default function AccountMenu({
         return;
       }
       // The server has invalidated every JWT and cleared this browser's cookie.
-      window.location.assign("/login");
+      router.replace("/login");
     } catch {
       setRevokeError("Unable to contact SAGA. Please try again.");
       setRevokeBusy(false);
@@ -152,7 +155,7 @@ export default function AccountMenu({
     >
       <span className="account-menu-avatar" aria-hidden="true">
         {profileImagePath
-          ? <img src={`/api/media?pathname=${encodeURIComponent(profileImagePath)}`} alt=""/>
+          ? <Image src={`/api/media?pathname=${encodeURIComponent(profileImagePath)}`} alt="" width={40} height={40} unoptimized/>
           : initials(fullName)}
       </span>
       <span className="account-menu-trigger-copy"><b>{fullName}</b><small>{role}</small></span>
