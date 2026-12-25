@@ -528,8 +528,10 @@ export async function PATCH(request: Request, context: Context) {
     if (!enrollment) return NextResponse.json({ error: "Student roster record not found." }, { status: 404 });
     const number = studentNumber?.trim().toUpperCase() || null;
     if (number && subject.enrollments.some(item => item.id !== enrollmentId && item.studentNumber?.toLocaleLowerCase() === number.toLocaleLowerCase())) return NextResponse.json({ error: "That student number is already in this class roster." }, { status: 409 });
-    const matchingStudent = await prisma.$transaction(async tx => {
-      if (!await lockDraftSubject(tx, subjectId, teacher.id, teacher.schoolId)) return null;
+    const enrollmentUpdate = await prisma.$transaction(async tx => {
+      if (!await lockDraftSubject(tx, subjectId, teacher.id, teacher.schoolId)) {
+        return { ok: false as const, matchingStudent: null };
+      }
       const linkedStudent = number ? await tx.user.findFirst({
         where: {
           schoolId: teacher.schoolId,
@@ -539,20 +541,19 @@ export async function PATCH(request: Request, context: Context) {
         },
         select: {
           id: true,
-          googleIdentity: { select: { googleSubject: true, googleEmail: true, schoolId: true, emailVerifiedAt: true } }
+          googleIdentity: { select: { schoolId: true, googleSubject: true, googleEmail: true, emailVerifiedAt: true } }
         }
       }) : null;
       const result = await tx.enrollment.updateMany({
         where: { id: enrollmentId, subjectId },
         data: { studentName, studentNumber: number, studentUserId: linkedStudent?.id ?? null }
       });
-      if (!result.count) return null;
+      if (!result.count) return { ok: false as const, matchingStudent: null };
       await tx.auditEvent.create({ data: { actorId: teacher.id, action: "updated class roster details", entity: "enrollment", entityId: enrollmentId } });
-      return linkedStudent;
+      return { ok: true as const, matchingStudent: linkedStudent };
     });
-    if (matchingStudent === null && !number) {
-      // No Student ID is being linked; the roster update may still be valid.
-    }
+    if (!enrollmentUpdate.ok) return NextResponse.json({ error: "The roster or grade-record status changed. Recall the class to Draft and refresh before editing students." }, { status: 409 });
+    const matchingStudent = enrollmentUpdate.matchingStudent;
     let driveAccessCleanupPending = false;
     if (enrollment.studentUserId && enrollment.studentUserId !== (matchingStudent?.id ?? null)) {
       try {
@@ -563,7 +564,7 @@ export async function PATCH(request: Request, context: Context) {
         driveAccessCleanupPending = true;
       }
     }
-    if (matchingStudent?.googleIdentity) {
+    if (matchingStudent?.googleIdentity?.schoolId === teacher.schoolId && matchingStudent.googleIdentity.emailVerifiedAt) {
       try {
         await syncStudentClassMaterialDrivePermissions({
           studentId: matchingStudent.id,
