@@ -808,7 +808,7 @@ test("Live Quiz PostgreSQL multi-device, tenant, idempotency, and concurrency in
       const scopedOutboxA = id("outbox-school-a");
       const scopedOutboxB = id("outbox-school-b");
       await pool.query(
-        'INSERT INTO "LmsLiveQuizOutbox" ("id", "sessionId", "sequence") VALUES ($1, $2, 1), ($3, $4, 1)',
+        'INSERT INTO "LmsLiveQuizOutbox" ("id", "sessionId", "sequence", "availableAt") VALUES ($1, $2, 1, NOW() - INTERVAL \'1 hour\'), ($3, $4, 1, NOW() - INTERVAL \'1 hour\')',
         [scopedOutboxA, scopedSessionA, scopedOutboxB, scopedSessionB]
       );
 
