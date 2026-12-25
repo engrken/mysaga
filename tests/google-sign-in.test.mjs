@@ -82,3 +82,25 @@ test("first verified Google sign-in links a stable tenant-scoped subject to the 
   assert.match(auth, /identity-conflict/);
   assert.match(auth, /syncStudentClassMaterialDrivePermissions/);
 });
+
+
+test("Google login and Google-first invitation use bounded read-only bootstrap and exact principal writes", () => {
+  const auth = read("../src/lib/google-auth.ts");
+  const inviteRoute = read("../src/app/api/auth/google/class-invitation/route.ts");
+  const context = read("../src/lib/tenant-context.ts");
+  const core = read("../src/lib/tenant-context-core.ts");
+  assert.doesNotMatch(auth, /\\bprisma\\./);
+  assert.ok(auth.includes("emailChallengeBindingHash"));
+  assert.ok(auth.includes("findPublicGoogleLoginCandidate"));
+  assert.ok(auth.includes("withSchoolPrincipalContextTransaction"));
+  assert.ok(auth.includes("withPublicClassInvitationRegistrationContextTransaction"));
+  assert.ok(auth.includes("withPublicClassInvitationUserContextInTransaction"));
+  assert.doesNotMatch(inviteRoute, /\\bprisma\\./);
+  assert.ok(inviteRoute.includes("findPublicClassInvitation(inviteHash)"));
+  assert.ok(inviteRoute.includes("findPublicClassInvitationStudentNumberCandidate"));
+  assert.ok(context.includes("SET TRANSACTION READ ONLY"));
+  assert.ok(context.includes("TENANT_CONTEXT_SETTING_NAMES.publicGoogleLoginBindingHash"));
+  assert.ok(context.includes("TENANT_CONTEXT_SETTING_NAMES.publicClassInvitationStudentNumber"));
+  assert.ok(core.includes("app.current_public_google_login_binding_hash"));
+  assert.ok(core.includes("app.current_public_class_invitation_student_number"));
+});
