@@ -110,3 +110,11 @@ test("email delivery failure cleans up only the exact scoped challenge", async (
   });
   assert.equal(records.size, 0);
 });
+
+
+test("generic email verification issuer does not use root Prisma or globally sweep expired challenges", () => {
+  const source = fs.readFileSync(path.join(__dirname, "../src/lib/email-verification.ts"), "utf8");
+  assert.match(source, /withPublicEmailChallengeContextTransaction/);
+  assert.doesNotMatch(source, /\bprisma\./);
+  assert.doesNotMatch(source, /emailVerificationChallenge\.deleteMany\(\{ where: \{ expiresAt/);
+});
