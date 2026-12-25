@@ -4,7 +4,7 @@ import { withPublicEmailChallengeContextInTransaction, withPublicRegistrationCon
 
 export async function issuePublicRegistrationEmailChallenge(binding: string[], email: string): Promise<string> {
   const normalizedEmail = typeof email === "string" ? email.trim().toLowerCase() : "";
-  if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(normalizedEmail)) throw new Error("A valid registration email is required.");
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) throw new Error("A valid registration email is required.");
   const bindingHash = emailChallengeBindingHash(binding);
   const code = generateEmailVerificationCode();
   const id = opaqueChallengeId();
