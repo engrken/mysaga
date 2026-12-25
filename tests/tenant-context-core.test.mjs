@@ -295,6 +295,7 @@ test("public class invitation preview, OTP and enrollment use exact invitation a
   const context = readFileSync(new URL("../src/lib/tenant-context.ts", import.meta.url), "utf8");
   const route = readFileSync(new URL("../src/app/api/auth/class-invitation/join/route.ts", import.meta.url), "utf8");
   const emailVerification = readFileSync(new URL("../src/lib/email-verification.ts", import.meta.url), "utf8");
+  const classInvitationEmail = readFileSync(new URL("../src/lib/class-invitation-email-verification.ts", import.meta.url), "utf8");
   const enrollment = readFileSync(new URL("../src/lib/class-enrollment.ts", import.meta.url), "utf8");
   for (const [name, setting] of [
     ["publicClassInvitationHash", "app.current_public_class_invitation_hash"],
@@ -307,8 +308,8 @@ test("public class invitation preview, OTP and enrollment use exact invitation a
 
   assert.ok(context.includes("findPublicClassInvitation("));
   assert.ok(context.includes("findPublicClassInvitationStudent("));
-  assert.ok(context.includes("withPublicClassInvitationUserContextTransaction("));
-  assert.ok(context.includes("withPublicEmailChallengeContextInTransaction("));
+  assert.ok(context.includes("withPublicClassInvitationUserContextTransaction<TResult>"));
+  assert.ok(context.includes("withPublicEmailChallengeContextInTransaction<TResult>"));
   assert.ok(route.includes("findPublicClassInvitation(invitationHash)"));
   assert.ok(route.includes("findPublicClassInvitationStudent(subject.schoolId, normalizedEmail)"));
   assert.ok(route.includes("withPublicClassInvitationUserContextTransaction(scope"));
@@ -317,10 +318,11 @@ test("public class invitation preview, OTP and enrollment use exact invitation a
   assert.ok(route.includes("currentSubject"));
   assert.ok(!route.includes("prisma."));
   assert.ok(!route.includes("findActiveInvitation"));
-  assert.ok(emailVerification.includes("issueClassInvitationEmailChallenge"));
   assert.ok(emailVerification.includes("emailChallengeBindingHash"));
-  assert.ok(emailVerification.includes("withPublicClassInvitationUserContextTransaction"));
-  assert.ok(emailVerification.includes("withPublicEmailChallengeContextInTransaction"));
+  assert.ok(emailVerification.includes("emailChallengeCodeHash"));
+  assert.ok(classInvitationEmail.includes("issueClassInvitationEmailChallenge"));
+  assert.ok(classInvitationEmail.includes("withPublicClassInvitationUserContextTransaction"));
+  assert.ok(classInvitationEmail.includes("withPublicEmailChallengeContextInTransaction"));
   assert.ok(enrollment.includes("export async function enrollVerifiedStudentInTransaction"));
   const joinEnd = route.indexOf("await syncGoogleChatEnrollment");
   const transactionStart = route.indexOf("withPublicClassInvitationUserContextTransaction(scope");
