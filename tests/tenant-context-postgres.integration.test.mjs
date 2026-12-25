@@ -73,7 +73,11 @@ test("transaction-local school context enforces synthetic RLS and clears on comm
     await pool.query("ALTER TABLE tenant_context_probe ENABLE ROW LEVEL SECURITY");
     await pool.query("ALTER TABLE tenant_context_probe FORCE ROW LEVEL SECURITY");
     await pool.query(
-      "CREATE POLICY tenant_context_probe_isolation ON tenant_context_probe USING (tenant_id = NULLIF(current_setting('app.current_school_id', true), '')) WITH CHECK (tenant_id = NULLIF(current_setting('app.current_school_id', true), ''))"
+      "CREATE POLICY tenant_context_probe_isolation ON tenant_context_probe " +
+      "USING (tenant_id = NULLIF(current_setting('app.current_school_id', true), '') " +
+      "OR current_setting('app.current_live_quiz_outbox_worker', true) = 'live-quiz-outbox-cron-v1') " +
+      "WITH CHECK (tenant_id = NULLIF(current_setting('app.current_school_id', true), '') " +
+      "OR current_setting('app.current_live_quiz_outbox_worker', true) = 'live-quiz-outbox-cron-v1')"
     );
 
     const readForSchool = async schoolId => withSchool(schoolId, async transaction => {
@@ -84,6 +88,23 @@ test("transaction-local school context enforces synthetic RLS and clears on comm
       const [backend] = await transaction.$queryRawUnsafe("SELECT pg_backend_pid() AS backend_pid");
       return { rows, backendPid: Number(backend.backend_pid) };
     });
+
+    const workerRows = await withTransactionLocalTenantContext(
+      runTransaction,
+      "live-quiz-outbox-cron-v1",
+      TENANT_CONTEXT_SETTING_NAMES.liveQuizOutboxWorker,
+      async transaction => {
+        await transaction.$executeRawUnsafe("SET LOCAL ROLE " + runtimeRole);
+        return transaction.$queryRawUnsafe(
+          "SELECT tenant_id, label FROM pg_temp.tenant_context_probe ORDER BY tenant_id"
+        );
+      }
+    );
+    assert.deepEqual(
+      workerRows.map(row => row.tenant_id),
+      ["school-a", "school-b"],
+      "The dedicated worker marker must expose the cross-school queue fixture."
+    );
 
     const schoolA = await readForSchool("school-a");
     const schoolB = await readForSchool("school-b");
