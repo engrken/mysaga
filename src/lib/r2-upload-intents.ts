@@ -279,14 +279,15 @@ async function executeClaimedR2Delete(intent: Extract<ClaimedIntent, { kind: "de
 /** Queue explicit discards only after the full presigned PUT expiry + grace window. */
 export async function discardR2UploadIntent(input: {
   fileKey: string; actorId: string; schoolId: string;
-  purpose: R2UploadPurpose; scopeId: string;
+  purpose: R2UploadPurpose; scopeId: string; contextId?: string | null;
 }) {
   const intent = await prisma.r2UploadIntent.findUnique({
     where: { fileKey },
-    select: { id: true, actorId: true, schoolId: true, purpose: true, scopeId: true }
+    select: { id: true, actorId: true, schoolId: true, purpose: true, scopeId: true, contextId: true }
   });
   if (!intent || intent.actorId !== input.actorId || intent.schoolId !== input.schoolId ||
-      intent.purpose !== input.purpose || intent.scopeId !== input.scopeId) {
+      intent.purpose !== input.purpose || intent.scopeId !== input.scopeId ||
+      (intent.contextId ?? null) !== (input.contextId ?? null)) {
     return { status: "not-found" as const };
   }
   const scheduled = await scheduleR2UploadIntentDeletion([fileKey]);

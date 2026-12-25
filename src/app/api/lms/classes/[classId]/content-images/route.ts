@@ -1,4 +1,4 @@
-import { DeleteObjectCommand, HeadObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
+import { HeadObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { NextResponse } from "next/server";
 import { z } from "zod";
@@ -148,11 +148,16 @@ export async function DELETE(request: Request, context: { params: Promise<{ clas
       prisma.classActivityAttachment.findFirst({ where: { fileKey: key }, select: { id: true } })
     ]);
     if (lessonImage || activityImage) return error("This image is already attached to saved learning content.", 409);
-    await getR2Client().send(new DeleteObjectCommand({ Bucket: getR2BucketName(), Key: key }));
-    return reply({ deleted: true });
-  } catch (cause) {
-    console.error("Unused Content Canvas image cleanup failed:", cause);
-    return error("The unused image could not be removed from private storage.", 503);
+    const cleanup = await discardR2UploadIntent({
+      fileKey: key, actorId: access.teacher.id, schoolId: access.teacher.schoolId,
+      purpose: "CONTENT_IMAGE", scopeId: classId, contextId: parsed.data.purpose
+    });
+    if (cleanup.status === "not-found") return error("The pending image upload could not be found.", 404);
+    if (cleanup.status === "not-pending") return error("This image is no longer pending cleanup.", 409);
+    return reply({ deleted: true, cleanupScheduled: true });
+  } catch {
+    console.error("Unused Content Canvas image cleanup could not be queued.");
+    return error("The unused image could not be queued for cleanup.", 503);
   }
 }
 
