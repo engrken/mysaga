@@ -372,7 +372,7 @@ test("outbox scheduler delegates bearer-secret authorization to the Node server 
   assert.match(route, /isAuthorizedLiveQuizOutboxRequest\(request\)/);
   assert.match(route, /return NextResponse\.json\(\{ error: "Unauthorized\." \}, \{ status: 401/);
   assert.match(route, /export const maxDuration = 10/);
-  assert.match(route, /dispatchPendingLiveQuizOutbox\(25\)/);
+  assert.match(route, /dispatchPendingLiveQuizOutboxFromCron\(25\)/);
   assert.match(auth, /process\.env\.CRON_SECRET/);
   assert.match(auth, /request\.headers\.get\("authorization"\)/);
   assert.match(auth, /Buffer\.byteLength/);
