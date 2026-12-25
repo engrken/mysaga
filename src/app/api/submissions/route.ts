@@ -212,9 +212,11 @@ export async function POST(request: Request) {
         id: true, subjectId: true, assessmentId: true, publishAt: true, dueAt: true, availableAt: true, practice: true
       }
     });
-    if (!activity || !isPublicationDue(activity.publishAt, now) ||
-        (activity.availableAt && activity.availableAt > now)) {
-      return { activity: null, enrollment: null };
+    if (!activity || !isPublicationDue(activity.publishAt, now)) {
+      return { activity: null, enrollment: null, notAvailable: false };
+    }
+    if (activity.availableAt && activity.availableAt > now) {
+      return { activity, enrollment: null, notAvailable: true };
     }
     const enrollmentRows = await tx.enrollment.findMany({
       where: { subjectId: activity.subjectId, OR: activityEnrollmentIdentity(student) },
@@ -222,14 +224,12 @@ export async function POST(request: Request) {
       select: { id: true, studentUserId: true }
     });
     const enrollment = enrollmentRows.find(row => row.studentUserId === student.id) ?? enrollmentRows[0] ?? null;
-    return { activity, enrollment };
+    return { activity, enrollment, notAvailable: false };
   });
   if (!preflight.ok) return error("Unauthorized.", 401);
-  const { activity, enrollment } = preflight.value;
+  const { activity, enrollment, notAvailable } = preflight.value;
   if (!activity) return error("Assignment not found or not yet published.", 404);
-  if (activity.availableAt && activity.availableAt > now) {
-    return error("This assignment is not open for submissions yet.", 409);
-  }
+  if (notAvailable) return error("This assignment is not open for submissions yet.", 409);
   if (!enrollment) return error("Class enrollment not found.", 404);
 
   let saved;
