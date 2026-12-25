@@ -12,7 +12,7 @@ export async function GET(request: Request) {
     const url = new URL(request.url);
     const returnTarget = createGoogleOAuthReturnTarget(request.url, url.searchParams.get("returnTo"));
     return NextResponse.redirect(await createGoogleOAuthUrl(
-      { id: teacher.id, schoolId: teacher.schoolId },
+      { id: teacher.id, schoolId: teacher.schoolId, sessionVersion: teacher.sessionVersion },
       returnTarget
     ));
   } catch {
