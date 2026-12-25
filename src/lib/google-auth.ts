@@ -201,7 +201,7 @@ async function completeGoogleClassInvitationOAuth(
   const generatedPasswordHash = await bcrypt.hash(randomBytes(32).toString("base64url"), 12);
 
   let completed: {
-    user: { id: string; role: "STUDENT"; schoolId: string; emailIdentityChangedAt: Date | null };
+    user: { id: string; role: "STUDENT"; schoolId: string; emailIdentityChangedAt: Date | null; sessionVersion: number };
     schoolSlug: string;
     enrollmentId: string;
   };
@@ -400,7 +400,8 @@ async function completeGoogleClassInvitationOAuth(
           fullName: true,
           email: true,
           emailVerifiedAt: true,
-          emailIdentityChangedAt: true
+          emailIdentityChangedAt: true,
+          sessionVersion: true
         }
       });
       await tx.googleIdentity.upsert({
@@ -464,7 +465,8 @@ async function completeGoogleClassInvitationOAuth(
     id: completed.user.id,
     role: completed.user.role,
     schoolId: completed.user.schoolId,
-    emailIdentityChangedAt: completed.user.emailIdentityChangedAt
+    emailIdentityChangedAt: completed.user.emailIdentityChangedAt,
+    sessionVersion: completed.user.sessionVersion
   }, false, false);
 
   const profileValue = profileDisplayValue(identity);
@@ -587,6 +589,7 @@ export async function completeGoogleSignInOAuth(code: string, state: string) {
       email: true,
       emailVerifiedAt: true,
       emailIdentityChangedAt: true,
+      sessionVersion: true,
       disabledAt: true,
       tenantManagerEmail: true,
       school: {
@@ -714,7 +717,8 @@ export async function completeGoogleSignInOAuth(code: string, state: string) {
     id: user.id,
     role: user.role,
     schoolId: user.schoolId,
-    emailIdentityChangedAt: user.emailIdentityChangedAt
+    emailIdentityChangedAt: user.emailIdentityChangedAt,
+    sessionVersion: user.sessionVersion
   }, managerVerified, false);
 
   // userinfo.profile: show the Google name/picture once after sign-in.
