@@ -113,7 +113,14 @@ test("tenant-manager global uniqueness remains a separate platform-scope excepti
   const end = source.indexOf("export async function requireTenantManager", start);
   assert.ok(start >= 0 && end > start);
   const manager = source.slice(start, end);
-  assert.ok(manager.includes("prisma.user.findUnique"));
+  assert.ok(manager.includes("hasTenantManagerIdentityOwner(configured)"));
+  assert.ok(!manager.includes("prisma."));
+  const context = readFileSync(new URL("../src/lib/tenant-context.ts", import.meta.url), "utf8");
+  assert.ok(context.includes("hasTenantManagerIdentityOwner"));
+  assert.ok(context.includes("SET TRANSACTION READ ONLY"));
+  assert.ok(context.includes("TENANT_CONTEXT_SETTING_NAMES.tenantManagerIdentity"));
+  assert.ok(context.includes("where: { tenantManagerEmail: normalizedEmail }"));
+  assert.ok(context.includes("select: { id: true }"));
   const sessionStart = source.indexOf("export async function getSession()");
   const sessionEnd = source.indexOf("export async function requireRole", sessionStart);
   const session = source.slice(sessionStart, sessionEnd);
