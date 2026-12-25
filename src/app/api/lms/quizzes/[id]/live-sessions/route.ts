@@ -5,7 +5,7 @@ import { SchoolPrincipalContextError, withSchoolPrincipalContextTransaction } fr
 import { checkAuthThrottle } from "@/lib/rate-limit";
 import { isLiveQuizRuntimeEnabled } from "@/lib/live-quiz/feature-flags";
 import { canTeacherHostLiveQuizSession } from "@/lib/live-quiz/access-control";
-import { enqueueLiveQuizWakeup, dispatchPendingLiveQuizOutbox } from "@/lib/live-quiz/outbox";
+import { enqueueLiveQuizWakeup, dispatchPendingLiveQuizOutboxForSchool } from "@/lib/live-quiz/outbox";
 import { isLiveQuizSupportedQuestionType } from "@/lib/live-quiz/contracts";
 import { digestLiveQuizJoinCode, generateLiveQuizJoinCode } from "@/lib/live-quiz/join-code";
 import {
@@ -274,7 +274,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
         : "Could not reserve a live quiz session. Please try again.";
       return error(failure, 409);
     }
-    await dispatchPendingLiveQuizOutbox().catch(() => undefined);
+    await dispatchPendingLiveQuizOutboxForSchool({ id: teacher.id, schoolId: teacher.schoolId, role: "TEACHER", isDemo: teacher.isDemo }).catch(() => undefined);
     return reply({
       session: {
         id: created.session.id,
