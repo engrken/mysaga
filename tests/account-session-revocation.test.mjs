@@ -110,7 +110,8 @@ test("account menu clearly warns and confirms before signing out every device", 
   const menu = read("src/components/AccountMenu.tsx");
   assert.match(menu, /Sign out all devices/);
   assert.match(menu, /!isDemo && <>/);
-  assert.match(read("src/components/Portal.tsx"), /isDemo=\{user\.isDemo\}/);
+  const portal = read("src/components/Portal.tsx");
+  assert.equal((portal.match(/<AccountMenu\\b[^>]*isDemo=\\{user\\.isDemo\\}/g) || []).length, 2);
   assert.match(menu, /currentPassword/);
   assert.match(menu, /including this one/);
   assert.match(menu, /setRevokeOpen\(false\);\s*setRevokePassword\(""/);
