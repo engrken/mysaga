@@ -3210,3 +3210,11 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Added disposable PostgreSQL 16 CI coverage using a temporary synthetic table, forced RLS, a restricted `NOLOGIN` fixture role, two synthetic schools, cross-school write denial, missing-context denial, one-connection pool reuse, and commit/rollback context cleanup.
 - The helper is deliberately not wired into existing application routes. It does not filter queries or provide isolation until reviewed RLS policies are installed and every protected operation uses the supplied transaction client.
 - No migration, SAGA Neon call/resource, database role/grant change, Production data access, environment change, Preview deployment, or Production deployment occurred.
+
+
+## 2026-12-25 — Tenant-context application migration tranche (source/CI only)
+
+- Migrated teacher score writes (including the formerly non-transactional score branch), student assignment submissions, legacy quiz start/submit, LMS quiz attempts/access, class-chat access and core Live Quiz join/leave/answers/heartbeat/control/session create/recovery paths to verified school-context transactions.
+- Kept Subject/session locks, ownership checks, enrollment validation, answer idempotency, audit writes and object-storage side effects at their existing boundaries. Added source regression assertions for the Live Quiz transaction paths.
+- Updated the tenant access-path inventory with the actual migrated route set and the remaining bootstrap, manager, background-worker, Drive/object-storage and full route-scan blockers.
+- This is partial application coverage, not active database isolation. No RLS policy, DB migration, SAGA Neon endpoint/compute/branch/query, DB role/grant change, merge, Preview or Production deployment was performed.
