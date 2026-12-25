@@ -7,6 +7,7 @@ const ts = require("typescript");
 function setup({ failingAddress } = {}) {
   const records = new Map();
   const deliveries = new Map();
+  const scopes = [];
   const table = {
     async create({ data }) { records.set(data.id, { attempts: 0, usedAt: null, ...data }); },
     async deleteMany({ where }) { return { count: where.id && records.delete(where.id) ? 1 : 0 }; },
@@ -23,6 +24,7 @@ function setup({ failingAddress } = {}) {
   const db = { emailVerificationChallenge: table };
   const mocks = {
     "@/lib/prisma": { prisma: db },
+    "@/lib/tenant-context": { withPublicEmailChallengeContextTransaction: async (scope, operation) => { scopes.push(scope); return operation(db); } },
     "@/lib/mailer": { sendPortalEmail: async ({ to, text }) => {
       if (to === failingAddress) throw new Error("SMTP delivery failed");
       deliveries.set(to, text.match(/\b\d{6}\b/)[0]);
@@ -33,7 +35,7 @@ function setup({ failingAddress } = {}) {
   const exports = {};
   const scopedRequire = name => mocks[name] || require(name);
   new Function("require", "exports", "process", compiled)(scopedRequire, exports, { env: { AUTH_SECRET: "synthetic-signing-secret-for-unit-tests" } });
-  return { db, records, code: (email = [...deliveries.keys()][0]) => deliveries.get(email), ...exports };
+  return { db, records, scopes, code: (email = [...deliveries.keys()][0]) => deliveries.get(email), ...exports };
 }
 
 test("verification is bound to its school, account and purpose and can be consumed once", async () => {
@@ -80,5 +82,31 @@ test("an email change challenge is removed when one address cannot receive the c
   const { issueEmailChangeChallenge, records, code } = setup({ failingAddress: next });
   await assert.rejects(issueEmailChangeChallenge(["profile-email-change", current, next], current, next));
   assert.match(code(current), /^\d{6}$/);
+  assert.equal(records.size, 0);
+});
+
+
+test("generic email challenge writes use only the exact id and keyed binding scope", async () => {
+  const { issueEmailChallenge, emailChallengeBindingHash, scopes, records } = setup();
+  const binding = ["sign-in", "student-1", "school-1", "student@example.test"];
+  const id = await issueEmailChallenge(binding, binding[3]);
+  assert.equal(scopes.length, 1);
+  assert.deepEqual(scopes[0], {
+    id,
+    bindingHash: emailChallengeBindingHash(binding),
+  });
+  assert.equal(records.size, 1);
+});
+
+test("email delivery failure cleans up only the exact scoped challenge", async () => {
+  const { issueEmailChallenge, emailChallengeBindingHash, scopes, records } = setup({ failingAddress: "failed@example.test" });
+  const binding = ["sign-in", "student-1", "school-1", "failed@example.test"];
+  await assert.rejects(issueEmailChallenge(binding, binding[3]));
+  assert.equal(scopes.length, 2);
+  assert.deepEqual(scopes[0], scopes[1]);
+  assert.deepEqual(scopes[0], {
+    id: scopes[0].id,
+    bindingHash: emailChallengeBindingHash(binding),
+  });
   assert.equal(records.size, 0);
 });
