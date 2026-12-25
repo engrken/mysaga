@@ -24,7 +24,7 @@ This PR is **not foundation-only**. The partial migration includes:
 - `withSchoolPrincipalContextInTransaction` installs context and performs the same principal check inside an existing transaction, avoiding nested interactive transactions.
 - Demo principals are rejected by these ordinary-principal helpers.
 
-A GUC by itself does not filter Prisma or raw-SQL queries. This becomes an enforcement mechanism only when reviewed RLS policies exist and every protected query in the operation uses the supplied transaction client. Authentication/bootstrap and platform-manager lookups that occur before the transaction still need a deliberately narrow identity/control-plane capability.
+A GUC by itself does not filter Prisma or raw-SQL queries. This becomes an enforcement mechanism only when reviewed RLS policies exist and every protected query in the operation uses the supplied transaction client. Normal web-session reload now uses the signed cookie only to select a candidate `{userId, schoolId, role}`, then revalidates the user, school, account lifecycle, verification timestamps and subscription inside the school-context transaction. Login/registration/recovery/OTP/identity-linking remain pre-session identity paths needing their own narrow scope. The optional tenant-manager uniqueness lookup remains a separately documented cross-school platform exception.
 
 ## Isolated CI proof
 
@@ -35,7 +35,7 @@ The focused source tests cover the migrated operation groups, but they do not pr
 ## Remaining work before enforcement
 
 - Complete the line-by-line review of all 128 API handlers, inline/page-local Server Actions, nested relation writes, raw SQL and external callbacks. The route inventory is not complete query-level proof.
-- The normal web session bootstrap still reads User and School through root Prisma before tenant context exists. Establish a narrowly privileged identity bootstrap followed by same-transaction principal revalidation.
+- The optional tenant-manager uniqueness lookup remains a cross-school platform exception; define a least-privilege capability and test its account-link conflict behavior. Login/registration/recovery/OTP/identity-linking still need narrowly scoped pre-session identity paths.
 - Keep tenant-manager/platform operations separate from ordinary school principals; do not allow a missing school context to become cross-school authority.
 - The billing-reminder cron and Live Quiz outbox still perform cross-school system work. Use explicit least-privilege worker capabilities, bounded batches, idempotency and retry handling, and per-school context for tenant-owned follow-up work.
 - Finish Google Drive/object-storage ownership review and validate all inherited or multiple-parent relationships, including Grade/Enrollment/Assessment, quiz/attempt/response, Live Quiz participant/session/answer/event/outbox and file ownership.
