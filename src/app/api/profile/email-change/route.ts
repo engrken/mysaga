@@ -2,9 +2,9 @@ import { after, NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { clearSession, getSession, tenantManagerIdentity } from "@/lib/auth";
-import { consumeEmailChallenge, issueEmailChangeChallenge } from "@/lib/email-verification";
+import { consumeEmailChallenge, emailChallengeBindingHash, issueEmailChangeChallenge } from "@/lib/email-verification";
 import { emailDeliveryConfigured, sendPortalEmail } from "@/lib/mailer";
-import { prisma } from "@/lib/prisma";
+import { withPublicEmailChallengeContextInTransaction, withSchoolPrincipalContextTransaction } from "@/lib/tenant-context";
 import { checkAuthThrottle } from "@/lib/rate-limit";
 
 const details = z.object({
@@ -31,20 +31,25 @@ export async function POST(request: Request) {
   const throttle = await checkAuthThrottle(request, `profile-email-change:${input.action}:${user.id}`, input.action === "send" ? 3 : 8, undefined, "identity");
   if (!throttle.allowed) return NextResponse.json({ error: "Too many email change attempts. Try again in 15 minutes." }, { status: 429 });
 
-  const account = await prisma.user.findUnique({
-    where: { id: user.id, schoolId: user.schoolId, email: user.email, emailVerifiedAt: { not: null } },
-    select: { email: true, emailIdentityChangedAt: true, passwordHash: true, role: true, tenantManagerEmail: true }
+  const principal = { id: user.id, schoolId: user.schoolId, role: user.role };
+  const newEmail = input.newEmail.toLowerCase();
+  const { account, duplicate } = await withSchoolPrincipalContextTransaction(principal, async tx => {
+    const currentAccount = await tx.user.findFirst({
+      where: { id: user.id, schoolId: user.schoolId, email: user.email, emailVerifiedAt: { not: null } },
+      select: { email: true, emailIdentityChangedAt: true, passwordHash: true, role: true, tenantManagerEmail: true }
+    });
+    if (!currentAccount) return { account: null, duplicate: null };
+    const existing = await tx.user.findFirst({
+      where: { schoolId: user.schoolId, email: { equals: newEmail, mode: "insensitive" } },
+      select: { id: true }
+    });
+    return { account: currentAccount, duplicate: existing };
   });
   if (!account || !(await bcrypt.compare(input.currentPassword, account.passwordHash))) {
     return NextResponse.json({ error: "Your current password is incorrect or your session changed." }, { status: 401 });
   }
 
-  const newEmail = input.newEmail.toLowerCase();
   if (newEmail === account.email.toLowerCase()) return NextResponse.json({ error: "That is already your sign-in email." }, { status: 409 });
-  const duplicate = await prisma.user.findFirst({
-    where: { schoolId: user.schoolId, email: { equals: newEmail, mode: "insensitive" } },
-    select: { id: true }
-  });
   if (duplicate) return NextResponse.json({ error: "An account in this school already uses that email." }, { status: 409 });
 
   const managerIdentity = await tenantManagerIdentity(account);
@@ -68,31 +73,39 @@ export async function POST(request: Request) {
   }
 
   try {
-    const changed = await prisma.$transaction(async tx => {
-      if (!(await consumeEmailChallenge(tx, binding, input.challengeId, input.currentCode + input.newCode))) return false;
-      const now = new Date();
-      const updated = await tx.user.updateMany({
-        where: {
-          id: user.id,
-          schoolId: user.schoolId,
-          email: account.email,
-          emailIdentityChangedAt: account.emailIdentityChangedAt,
-          passwordHash: account.passwordHash,
-          tenantManagerEmail: account.tenantManagerEmail
-        },
-        data: {
-          email: newEmail,
-          emailVerifiedAt: now,
-          emailIdentityChangedAt: now,
-          ...(managerIdentity ? { tenantManagerEmail: managerIdentity } : {})
+    const challengeBindingHash = emailChallengeBindingHash(binding);
+    const changed = await withSchoolPrincipalContextTransaction(principal, tx =>
+      withPublicEmailChallengeContextInTransaction(
+        tx,
+        { id: input.challengeId, bindingHash: challengeBindingHash },
+        async challengeTx => {
+          if (!(await consumeEmailChallenge(challengeTx, binding, input.challengeId, input.currentCode + input.newCode))) return false;
+          const now = new Date();
+          const updated = await tx.user.updateMany({
+            where: {
+              id: user.id,
+              schoolId: user.schoolId,
+              email: account.email,
+              emailIdentityChangedAt: account.emailIdentityChangedAt,
+              passwordHash: account.passwordHash,
+              tenantManagerEmail: account.tenantManagerEmail,
+              disabledAt: null
+            },
+            data: {
+              email: newEmail,
+              emailVerifiedAt: now,
+              emailIdentityChangedAt: now,
+              ...(managerIdentity ? { tenantManagerEmail: managerIdentity } : {})
+            }
+          });
+          if (updated.count !== 1) return false;
+          await tx.passwordResetToken.deleteMany({ where: { userId: user.id } });
+          await tx.emailChangeToken.deleteMany({ where: { userId: user.id } });
+          await tx.auditEvent.create({ data: { actorId: user.id, action: "changed account sign-in email", entity: "user", entityId: user.id } });
+          return true;
         }
-      });
-      if (updated.count !== 1) return false;
-      await tx.passwordResetToken.deleteMany({ where: { userId: user.id } });
-      await tx.emailChangeToken.deleteMany({ where: { userId: user.id } });
-      await tx.auditEvent.create({ data: { actorId: user.id, action: "changed account sign-in email", entity: "user", entityId: user.id } });
-      return true;
-    });
+      )
+    );
     if (!changed) return NextResponse.json({ error: "The codes are invalid, expired, or already used. Request new codes if needed." }, { status: 400 });
   } catch (error) {
     if (error && typeof error === "object" && "code" in error && error.code === "P2002") {
