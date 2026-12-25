@@ -343,3 +343,20 @@ The transaction-context foundation is now used by the following protected applic
 - Added a source regression in the existing Activity Workspace suite asserting principal resolution before the transaction, demo read-context preservation, current subject ownership, same-client module graph reads and no root Prisma access in GET.
 - Future RLS must constrain Subject by current teacher and School, LmsModule by exact Subject, LmsActivity and related Quiz/Lesson/Assessment by exact module/subject ancestry, and attempt/progress rows by the appropriate current teacher/student identity. A broad school-only classId read must not expose another teacher's module graph within the same school.
 - The source regression, TypeScript, lint, production build and restricted-role PostgreSQL suite have not been run on this exact head. No SAGA Neon, Production policy/grant/data, migration, deployment or GitHub Actions workflow was changed.
+
+## 29. Teacher class-list read API (2026-12-25; development branch; validation pending)
+
+- Migrated GET `/api/teacher/subjects` from the root Prisma client to a school transaction. Non-demo teachers use `withSchoolPrincipalContextTransaction`; the validated demo-teacher read path remains separately scoped with `withSchoolContextTransaction`.
+- The class-list query now runs through `tx.subject.findMany` with the existing teacher ID + school ID filters, academic-year/term selection, ordering and enrollment count. POST class creation and PATCH grade visibility remain separate write paths and were not altered.
+- Added a source regression to the existing class-navigation suite asserting the principal transaction, exact school/teacher scope, demo path and absence of root Prisma in GET.
+- Future RLS must constrain Subject by both current School and teacher ID; enrollment counts must not leak membership from another class or another school. Demo reads remain a separate constrained capability.
+- The source test, TypeScript, lint, production build and restricted-role PostgreSQL suite have not run on this exact head. No Production policy/grant/data, migration, deployment, or GitHub Actions workflow was touched.
+
+## 30. Student published LMS workspace read API (2026-12-25; development branch; validation pending)
+
+- Migrated GET `/api/student/lms/activities` to one school transaction per request. Ordinary students use `withSchoolPrincipalContextTransaction`; the existing validated demo-student read path uses `withSchoolContextTransaction`.
+- Enrollment identity resolution, published module/activity graph, the current student's quiz attempts, lesson progress, prerequisite progress, and optional assignment/legacy quiz submission-status lookups now all use the same transaction client. The query remains constrained by the current Student ID, Student Number fallback where permitted, and school ID.
+- Preserved the class and academic-year/term filters, enrollment deduplication preference for the current user ID, module ordering, publication/availability filters, attempt limits, lesson attachments/progress shape, submission-status key construction, topic-insight calculations, HTML sanitization, and response contract.
+- Added source regression coverage to the Student Dashboard suite for the principal/school transaction, student identity binding, core query set, optional submission-status branch and no root Prisma access.
+- Future RLS must constrain Enrollment by the exact Student principal plus School; LmsModule/LmsActivity/LmsLesson by published class ancestry and enrollment; QuizAttempt/LmsLessonProgress/prerequisite progress to the current Student ID; and ActivitySubmission status to the enrolled student's own submission rows. A school-wide read is not a substitute for student ownership.
+- The source regression, TypeScript, lint, production build and restricted-role two-school tests have not run on this exact head. No student records were read or changed during this development pass; no SAGA Neon, Production policy/grant/data, migration, deployment or GitHub Actions workflow was touched.
