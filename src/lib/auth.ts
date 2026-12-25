@@ -136,6 +136,11 @@ export async function getSession() {
       tenantManagerEmail: _tenantManagerEmail,
       ...sessionUser
     } = user;
+    // These sensitive fields are deliberately excluded from the returned
+    // session object after their values have been checked above.
+    void _passwordChangedAt;
+    void _emailIdentityChangedAt;
+    void _tenantManagerEmail;
 
     // A verified tenant-manager session requires a separate platform-scope
     // uniqueness check because the configured manager identity can be linked
