@@ -151,15 +151,15 @@ export function withPublicPasswordResetContextTransaction<TResult>(
     callback: (transaction: Prisma.TransactionClient) => Promise<T>
   ) => prisma.$transaction(callback, TENANT_TRANSACTION_OPTIONS);
 
-  return withTransactionLocalTenantContext(
+  return withTransactionLocalTenantContext<Prisma.TransactionClient, TResult>(
     runTransaction,
     tokenHash,
     TENANT_CONTEXT_SETTING_NAMES.publicPasswordResetTokenHash,
-    async tokenScopedTx => withTransactionLocalTenantContext(
+    async tokenScopedTx => withTransactionLocalTenantContext<Prisma.TransactionClient, TResult>(
       async callback => callback(tokenScopedTx),
       userId,
       TENANT_CONTEXT_SETTING_NAMES.publicPasswordResetUserId,
-      async userScopedTx => withTransactionLocalTenantContext(
+      async userScopedTx => withTransactionLocalTenantContext<Prisma.TransactionClient, TResult>(
         async callback => callback(userScopedTx),
         schoolId,
         TENANT_CONTEXT_SETTING_NAMES.publicPasswordResetSchoolId,
