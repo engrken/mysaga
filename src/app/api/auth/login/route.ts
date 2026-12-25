@@ -9,7 +9,7 @@ import { resolveLoginIdentifier } from "@/lib/account-identifiers";
 import { readJsonBodyLimited, RequestBodyTooLargeError } from "@/lib/request-body";
 
 const schema = z.object({
-  schoolId: z.string().min(1),
+  schoolId: z.string().trim().min(1).max(255),
   loginType: z.enum(["EMAIL", "STUDENT_ID"]).default("EMAIL"),
   identifier: z.string().trim().min(1).max(200).optional(),
   email: z.string().trim().max(200).optional(), // legacy email sign-in payload
