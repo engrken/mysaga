@@ -2,18 +2,18 @@ import { NextResponse } from "next/server";
 import { tenantInvitationDigest } from "@/lib/tenant-invitations";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
-import { prisma } from "@/lib/prisma";
 import { createSession } from "@/lib/auth";
-import { findPublicTenantInvitation } from "@/lib/tenant-context";
+import { findPublicTenantInvitation, withPublicClassInvitationUserContextTransaction, withPublicEmailChallengeContextInTransaction, withPublicRegistrationContextTransaction, withPublicRegistrationReadOnlyContextTransaction, withPublicTenantInvitationContextInTransaction, withSchoolPrincipalContextTransaction } from "@/lib/tenant-context";
 import { checkAuthThrottle } from "@/lib/rate-limit";
 import { SCHOOL_PLAN_LIMITS } from "@/lib/plans";
 import { resolveTeacherSchoolTarget } from "@/lib/teacher-school-registration";
 import { normalizeFacultyId } from "@/lib/account-identifiers";
 import type { School } from "@/generated/prisma/client";
-import { consumeEmailChallenge, emailVerificationFields, issueEmailChallenge } from "@/lib/email-verification";
+import { consumeEmailChallenge, emailChallengeBindingHash, emailVerificationFields } from "@/lib/email-verification";
+import { issuePublicRegistrationEmailChallenge } from "@/lib/public-registration-email-verification";
 import { syncGoogleChatEnrollment } from "@/lib/google-chat";
 import { hashClassJoinCode, normalizeClassJoinCode } from "@/lib/class-invite-code";
-import { classEnrollmentError, enrollVerifiedStudent } from "@/lib/class-enrollment";
+import { classEnrollmentError, enrollVerifiedStudentInTransaction } from "@/lib/class-enrollment";
 import { readJsonBodyLimited, RequestBodyTooLargeError } from "@/lib/request-body";
 
 const bodySchema = z.object({
@@ -77,6 +77,15 @@ export async function POST(request: Request) {
     const teacherSchoolTarget = role === "TEACHER" && invitation
       ? { kind: "existing" as const, schoolId: invitation.schoolId }
       : role === "TEACHER" ? resolveTeacherSchoolTarget(schoolId, schoolName) : null;
+    const normalizedStudentNumber = studentNumber?.trim().toUpperCase();
+    const binding = [
+      "register", role,
+      teacherSchoolTarget?.kind === "existing" ? teacherSchoolTarget.schoolId : role === "STUDENT" ? schoolId || "" : "",
+      teacherSchoolTarget?.kind === "new" ? teacherSchoolTarget.schoolName.toLowerCase() : "",
+      normalizedStudentNumber || "", normalizedEmail, normalizedFacultyId || "",
+      invitation?.id || "", invitation?.tokenHash || "", classInviteHash
+    ];
+    const registrationBindingHash = emailChallengeBindingHash(binding);
     if (Boolean(challengeId) !== Boolean(code)) return NextResponse.json({ error: "Request a code and enter all six digits." }, { status: 400 });
     const phase = challengeId ? "verify" : "send";
     const throttle = await checkAuthThrottle(request, `register:${phase}:${role}:${normalizedEmail}`, challengeId ? 8 : 4, undefined, "identity");
@@ -89,61 +98,43 @@ export async function POST(request: Request) {
     }
     if (role === "TEACHER" && !fullName) return NextResponse.json({ error: "Enter your full name." }, { status: 400 });
     if (role === "TEACHER") {
-      if (!teacherSchoolTarget) {
-        return NextResponse.json({ error: "Select an existing school or choose Not listed and enter the new school name." }, { status: 400 });
-      }
-      if (teacherSchoolTarget.kind === "existing") {
-        const selectedSchool = await prisma.school.findUnique({
-          where: { id: teacherSchoolTarget.schoolId },
-          select: { isActive: true }
-        });
-        if (!selectedSchool) return NextResponse.json({ error: "School not found. Refresh the list and select a school." }, { status: 404 });
-        if (!selectedSchool.isActive) return NextResponse.json({ error: "This school workspace is inactive. Contact SAGA support." }, { status: 403 });
-        const existingFaculty = await prisma.user.findFirst({
-          where: { schoolId: teacherSchoolTarget.schoolId, facultyId: normalizedFacultyId },
-          select: { id: true }
-        });
-        if (existingFaculty) return NextResponse.json({ error: "This Faculty ID is already registered at your school." }, { status: 409 });
-      } else {
-        const alreadyListed = await prisma.school.findFirst({
-          where: { name: { equals: teacherSchoolTarget.schoolName, mode: "insensitive" } },
-          select: { isActive: true }
-        });
-        if (alreadyListed) return NextResponse.json({
-          error: alreadyListed.isActive
-            ? "This school already exists. Please select it from the school dropdown instead of creating another workspace."
-            : "This school workspace is inactive. Contact SAGA support to restore access."
-        }, { status: alreadyListed.isActive ? 409 : 403 });
-      }
+      if (!teacherSchoolTarget) return NextResponse.json({ error: "Select an existing school or choose Not listed and enter the new school name." }, { status: 400 });
+      const preflightError = await withPublicRegistrationReadOnlyContextTransaction(registrationBindingHash, async tx => {
+        if (teacherSchoolTarget.kind === "existing") {
+          const selectedSchool = await tx.school.findUnique({ where: { id: teacherSchoolTarget.schoolId }, select: { isActive: true } });
+          if (!selectedSchool) return "SCHOOL_NOT_FOUND" as const;
+          if (!selectedSchool.isActive) return "SCHOOL_INACTIVE" as const;
+          const existingFaculty = await tx.user.findFirst({ where: { schoolId: teacherSchoolTarget.schoolId, facultyId: normalizedFacultyId }, select: { id: true } });
+          return existingFaculty ? "FACULTY_ID_TAKEN" as const : null;
+        }
+        const alreadyListed = await tx.school.findFirst({ where: { name: { equals: teacherSchoolTarget.schoolName, mode: "insensitive" } }, select: { isActive: true } });
+        if (!alreadyListed) return null;
+        return alreadyListed.isActive ? "SCHOOL_ALREADY_EXISTS" as const : "SCHOOL_INACTIVE" as const;
+      });
+      if (preflightError === "SCHOOL_NOT_FOUND") return NextResponse.json({ error: "School not found. Refresh the list and select a school." }, { status: 404 });
+      if (preflightError === "SCHOOL_INACTIVE") return NextResponse.json({ error: "This school workspace is inactive. Contact SAGA support." }, { status: 403 });
+      if (preflightError === "FACULTY_ID_TAKEN") return NextResponse.json({ error: "This Faculty ID is already registered at your school." }, { status: 409 });
+      if (preflightError === "SCHOOL_ALREADY_EXISTS") return NextResponse.json({ error: "This school already exists. Please select it from the school dropdown instead of creating another workspace." }, { status: 409 });
     }
     if (role === "STUDENT" && (!schoolId || !studentNumber)) return NextResponse.json({ error: "Choose your school and enter your student ID." }, { status: 400 });
 
-    const normalizedStudentNumber = studentNumber?.trim().toUpperCase();
-    if (role === "STUDENT" && schoolId && normalizedStudentNumber) {
-      const removed = await prisma.studentSchoolRemoval.findFirst({
-        where: { schoolId, studentNumber: normalizedStudentNumber, restoredAt: null },
-        select: { id: true }
-      });
-      if (removed) return NextResponse.json({ error: "This student record was removed from the school's active roster. Contact the school administrator to restore it." }, { status: 409 });
-    }
-    const studentProfile = role === "STUDENT" ? await prisma.studentDirectory.findUnique({ where: { schoolId_studentNumber: { schoolId: schoolId!, studentNumber: normalizedStudentNumber! } } }) : null;
+    const studentPreflight = role === "STUDENT"
+      ? await withPublicRegistrationReadOnlyContextTransaction(registrationBindingHash, async tx => {
+          const removed = await tx.studentSchoolRemoval.findFirst({ where: { schoolId: schoolId!, studentNumber: normalizedStudentNumber!, restoredAt: null }, select: { id: true } });
+          const studentProfile = await tx.studentDirectory.findUnique({ where: { schoolId_studentNumber: { schoolId: schoolId!, studentNumber: normalizedStudentNumber! } } });
+          const school = await tx.school.findFirst({ where: { id: schoolId!, isActive: true, users: { some: { role: "TEACHER" } } }, select: { id: true } });
+          return { removed: Boolean(removed), studentProfile, schoolReady: Boolean(school) };
+        })
+      : null;
     if (role === "STUDENT") {
-      const school = await prisma.school.findFirst({ where: { id: schoolId!, isActive: true, users: { some: { role: "TEACHER" } } }, select: { id: true } });
-      if (!school) return NextResponse.json({ error: "That school is not accepting student registration yet." }, { status: 400 });
-      if (!studentProfile || studentProfile.schoolId !== schoolId || studentProfile.email.toLowerCase() !== normalizedEmail) {
+      if (studentPreflight?.removed) return NextResponse.json({ error: "This student record was removed from the active school roster. Contact the school administrator to restore it." }, { status: 409 });
+      if (!studentPreflight?.schoolReady) return NextResponse.json({ error: "That school is not accepting student registration yet." }, { status: 400 });
+      const profile = studentPreflight.studentProfile;
+      if (!profile || profile.schoolId !== schoolId || profile.email.toLowerCase() !== normalizedEmail) {
         return NextResponse.json({ error: "Use the student number and email address listed in your class registration information, or contact your teacher." }, { status: 403 });
       }
-    }
-
-    const binding = [
-      "register", role,
-      teacherSchoolTarget?.kind === "existing" ? teacherSchoolTarget.schoolId : role === "STUDENT" ? schoolId || "" : "",
-      teacherSchoolTarget?.kind === "new" ? teacherSchoolTarget.schoolName.toLowerCase() : "",
-      normalizedStudentNumber || "", normalizedEmail, normalizedFacultyId || "",
-      invitation?.id || "", invitation?.tokenHash || "", classInviteHash
-    ];
-    if (!challengeId || !code) {
-      const id = await issueEmailChallenge(binding, normalizedEmail);
+    }    if (!challengeId || !code) {
+      const id = await issuePublicRegistrationEmailChallenge(binding, normalizedEmail);
       return NextResponse.json({ challengeId: id }, { status: 202, headers: { "Cache-Control": "no-store" } });
     }
     const passwordHash = await bcrypt.hash(password, 12);
