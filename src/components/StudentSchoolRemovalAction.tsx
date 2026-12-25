@@ -15,7 +15,7 @@ export default function StudentSchoolRemovalAction({endpoint,entry,onChanged}:{e
         : {studentNumber:entry.studentNumber,fullName:entry.fullName,email:entry.email,accountId:entry.accountId,updatedAt:entry.updatedAt,directoryUpdatedAt:entry.directoryUpdatedAt??null,reason,notes:notes.trim(),currentPassword:password,confirmed:true};
       const response=await fetch(endpoint,{method:archived?"PATCH":"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
       const result=await response.json(); if(!response.ok)throw new Error(result.error||(archived?"Could not restore this student.":"Could not remove this student."));
-      setSuccess(archived?"Student restored. The student must verify their email with an OTP before signing in.":"Student moved to Archived. Existing class and grade records were preserved.");
+      setSuccess(archived?"Student restored. The student must verify their email with an OTP before signing in.":"Student moved to Archived. Existing class and grade records were preserved. Any existing Google Drive permissions were left unchanged.");
       setPassword("");setConfirmed(false);setOpen(false);onChanged();
     } catch(reason){setError(reason instanceof Error?reason.message:"The student record could not be updated.");}
     finally{setBusy(false);}
@@ -25,7 +25,7 @@ export default function StudentSchoolRemovalAction({endpoint,entry,onChanged}:{e
     {success&&<span className="small text-success">{success}</span>}{error&&!open&&<span className="small text-danger">{error}</span>}
     {open&&<form onSubmit={submit} className="border rounded p-3 mt-1 roster-action-form roster-removal-form">
       <h3 className="h6 fw-semibold">{archived?"Restore student to school":"Remove student from school"}</h3>
-      <p className="small text-secondary mb-2">{archived?"Restoring returns the student to the active roster. A linked portal account will require fresh email OTP verification.":"This removes the student from the active school roster and disables their portal account. It does not permanently delete the account or academic history."}</p>
+      <p className="small text-secondary mb-2">{archived?"Restoring returns the student to the active roster. A linked portal account will require fresh email OTP verification.":"This removes the student from the active school roster and disables their portal account. It does not permanently delete the account or academic history. Any existing Google Drive file permissions are left unchanged; the original file owner must change those permissions separately."}</p>
       {!archived&&<>
         <label className="form-label small" htmlFor={prefix+"-reason"}>Reason for removal</label>
         <select id={prefix+"-reason"} className="form-select form-select-sm mb-2" value={reason} onChange={e=>setReason(e.target.value as (typeof reasons)[number][0])} disabled={busy}>{reasons.map(([v,l])=><option key={v} value={v}>{l}</option>)}</select>

@@ -101,6 +101,12 @@ test("school-level student removal is reversible, audited, and preserves academi
   assert.match(action, /Remove from School/);
   assert.match(action, /Restore student/);
   assert.match(action, /Existing class records, scores, submissions, and grade history will remain intact/);
+  assert.match(action, /Any existing Google Drive file permissions are left unchanged/);
+  assert.match(action, /original file owner must change those permissions separately/);
+  assert.match(read("src/data/support-guides.ts"), /Any existing Google Drive file permissions are left unchanged/);
+
+  assert.match(action, /Any existing Google Drive permissions were left unchanged/);
+
   assert.match(removal, /export async function POST/);
   assert.match(removal, /export async function PATCH/);
   assert.match(removal, /studentSchoolRemoval\.upsert/);
