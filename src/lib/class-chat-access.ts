@@ -1,4 +1,5 @@
 import { getSession } from "@/lib/auth";
+import type { Prisma } from "@/generated/prisma/client";
 import {
   SchoolPrincipalContextError,
   withSchoolPrincipalContextTransaction
@@ -60,7 +61,7 @@ export async function findClassChatAccess(subjectId: string) {
 export async function withClassChatAccessTransaction<TResult>(
   subjectId: string,
   operation: (
-    transaction: import("@/generated/prisma/client").Prisma.TransactionClient,
+    transaction: Prisma.TransactionClient,
     access: { user: NonNullable<Awaited<ReturnType<typeof getSession>>>; subject: { id: string; schoolId: string; teacherId: string } }
   ) => Promise<TResult>
 ): Promise<TResult | null> {
