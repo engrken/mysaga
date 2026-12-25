@@ -7,7 +7,7 @@ import { checkAuthThrottle } from "@/lib/rate-limit";
 import { isLiveQuizRuntimeEnabled } from "@/lib/live-quiz/feature-flags";
 import { canTeacherHostLiveQuizSession } from "@/lib/live-quiz/access-control";
 import { canTransitionLiveQuizSession } from "@/lib/live-quiz/session-state";
-import { enqueueLiveQuizWakeup, dispatchPendingLiveQuizOutbox } from "@/lib/live-quiz/outbox";
+import { enqueueLiveQuizWakeup, dispatchPendingLiveQuizOutboxForSchool } from "@/lib/live-quiz/outbox";
 import { readJsonBodyLimited, RequestBodyTooLargeError } from "@/lib/request-body";
 import {
   buildStudentQuestionPayload,
@@ -330,7 +330,7 @@ export async function POST(
     });
 
     if ("failure" in result && typeof result.failure === "string") return error(result.failure, result.status);
-    await dispatchPendingLiveQuizOutbox().catch(() => undefined);
+    await dispatchPendingLiveQuizOutboxForSchool({ id: teacher.id, schoolId: teacher.schoolId, role: "TEACHER", isDemo: teacher.isDemo }).catch(() => undefined);
     return reply(result);
   } catch (cause) {
     if (cause instanceof SchoolPrincipalContextError) return error("Unauthorized.", 401);
