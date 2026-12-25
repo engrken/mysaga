@@ -553,6 +553,152 @@ export function withPublicEmailChallengeContextTransaction<TResult>(
   );
 }
 
+
+export type PublicStudentIdentityPurpose = "directory-request" | "quick-check";
+export type PublicStudentIdentityScope = {
+  schoolId: string;
+  studentNumber: string;
+  email: string;
+  purpose: PublicStudentIdentityPurpose;
+};
+
+function normalizePublicStudentIdentityScope(scope: PublicStudentIdentityScope) {
+  const schoolId = typeof scope?.schoolId === "string" ? scope.schoolId.trim() : "";
+  const studentNumber = typeof scope?.studentNumber === "string" ? scope.studentNumber.trim().toUpperCase() : "";
+  const email = typeof scope?.email === "string" ? scope.email.trim().toLowerCase() : "";
+  const purpose = scope?.purpose;
+  if (!schoolId || schoolId.length > 255 || !studentNumber || studentNumber.length > 40 ||
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
+      (purpose !== "directory-request" && purpose !== "quick-check")) {
+    throw new Error("A verified public student identity scope is required.");
+  }
+  return { schoolId, studentNumber, email, purpose };
+}
+
+/** Installs purpose + exact school, Student ID and email selectors on an existing transaction. */
+export function withPublicStudentIdentityContextInTransaction<TResult>(
+  transaction: Prisma.TransactionClient,
+  scope: PublicStudentIdentityScope,
+  operation: (transaction: Prisma.TransactionClient) => Promise<TResult>
+): Promise<TResult> {
+  const normalized = normalizePublicStudentIdentityScope(scope);
+  return withTransactionLocalTenantContext<Prisma.TransactionClient, TResult>(
+    async callback => callback(transaction),
+    normalized.purpose,
+    TENANT_CONTEXT_SETTING_NAMES.publicStudentIdentityPurpose,
+    async purposeTx => withTransactionLocalTenantContext<Prisma.TransactionClient, TResult>(
+      async callback => callback(purposeTx),
+      normalized.schoolId,
+      TENANT_CONTEXT_SETTING_NAMES.publicStudentIdentitySchoolId,
+      async schoolTx => withTransactionLocalTenantContext<Prisma.TransactionClient, TResult>(
+        async callback => callback(schoolTx),
+        normalized.studentNumber,
+        TENANT_CONTEXT_SETTING_NAMES.publicStudentIdentityStudentNumber,
+        async studentTx => withTransactionLocalTenantContext<Prisma.TransactionClient, TResult>(
+          async callback => callback(studentTx),
+          normalized.email,
+          TENANT_CONTEXT_SETTING_NAMES.publicStudentIdentityEmail,
+          operation
+        )
+      )
+    )
+  );
+}
+
+/** Writable public student-identity transaction used only for exact requests or quick-check reads. */
+export function withPublicStudentIdentityContextTransaction<TResult>(
+  scope: PublicStudentIdentityScope,
+  operation: (transaction: Prisma.TransactionClient) => Promise<TResult>
+): Promise<TResult> {
+  return prisma.$transaction(
+    transaction => withPublicStudentIdentityContextInTransaction(transaction, scope, operation),
+    TENANT_TRANSACTION_OPTIONS
+  );
+}
+
+/** Read-only exact student identity candidate lookup; SET TRANSACTION is the first SQL statement. */
+export function withPublicStudentIdentityReadOnlyContextTransaction<TResult>(
+  scope: PublicStudentIdentityScope,
+  operation: (transaction: Prisma.TransactionClient) => Promise<TResult>
+): Promise<TResult> {
+  return prisma.$transaction(async transaction => {
+    await transaction.$executeRawUnsafe("SET TRANSACTION READ ONLY");
+    return withPublicStudentIdentityContextInTransaction(transaction, scope, operation);
+  }, TENANT_TRANSACTION_OPTIONS);
+}
+
+export type PublicStudentDirectoryRequestCandidate = {
+  schoolReady: boolean;
+  directoryConflict: boolean;
+  accountConflict: boolean;
+  pendingRequest: boolean;
+};
+
+export async function findPublicStudentDirectoryRequestCandidate(
+  scope: Omit<PublicStudentIdentityScope, "purpose">
+): Promise<PublicStudentDirectoryRequestCandidate> {
+  const normalized = normalizePublicStudentIdentityScope({ ...scope, purpose: "directory-request" });
+  return withPublicStudentIdentityReadOnlyContextTransaction(normalized, async tx => {
+    const [school, directoryConflict, accountConflict, pendingRequest] = await Promise.all([
+      tx.school.findFirst({
+        where: { id: normalized.schoolId, isActive: true, users: { some: { role: "TEACHER" } } },
+        select: { id: true }
+      }),
+      tx.studentDirectory.findFirst({
+        where: { schoolId: normalized.schoolId, OR: [
+          { studentNumber: { equals: normalized.studentNumber, mode: "insensitive" } },
+          { email: { equals: normalized.email, mode: "insensitive" } }
+        ] },
+        select: { studentNumber: true }
+      }),
+      tx.user.findFirst({
+        where: { schoolId: normalized.schoolId, role: "STUDENT", OR: [
+          { studentNumber: { equals: normalized.studentNumber, mode: "insensitive" } },
+          { email: { equals: normalized.email, mode: "insensitive" } }
+        ] },
+        select: { id: true }
+      }),
+      tx.studentDirectoryRequest.findFirst({
+        where: { schoolId: normalized.schoolId, studentNumber: { equals: normalized.studentNumber, mode: "insensitive" }, status: "PENDING" },
+        select: { id: true }
+      })
+    ]);
+    return {
+      schoolReady: Boolean(school),
+      directoryConflict: Boolean(directoryConflict),
+      accountConflict: Boolean(accountConflict),
+      pendingRequest: Boolean(pendingRequest)
+    };
+  });
+}
+
+export type PublicQuickCheckCandidate = {
+  removed: boolean;
+  profile: { schoolId: string; studentNumber: string; fullName: string; email: string } | null;
+  existingAccount: { email: string; emailVerifiedAt: Date | null; emailIdentityChangedAt: Date | null } | null;
+};
+
+export async function findPublicQuickCheckCandidate(
+  scope: Omit<PublicStudentIdentityScope, "purpose">
+): Promise<PublicQuickCheckCandidate> {
+  const normalized = normalizePublicStudentIdentityScope({ ...scope, purpose: "quick-check" });
+  return withPublicStudentIdentityReadOnlyContextTransaction(normalized, async tx => {
+    const removed = await tx.studentSchoolRemoval.findFirst({
+      where: { schoolId: normalized.schoolId, studentNumber: normalized.studentNumber, restoredAt: null },
+      select: { id: true }
+    });
+    const profile = removed ? null : await tx.studentDirectory.findUnique({
+      where: { schoolId_studentNumber: { schoolId: normalized.schoolId, studentNumber: normalized.studentNumber } },
+      select: { schoolId: true, studentNumber: true, fullName: true, email: true }
+    });
+    const existingAccount = profile ? await tx.user.findFirst({
+      where: { schoolId: normalized.schoolId, role: "STUDENT", studentNumber: profile.studentNumber },
+      select: { email: true, emailVerifiedAt: true, emailIdentityChangedAt: true }
+    }) : null;
+    return { removed: Boolean(removed), profile, existingAccount };
+  });
+}
+
 export type PublicPasswordRecoveryScope = {
   schoolId: string;
   email: string;
