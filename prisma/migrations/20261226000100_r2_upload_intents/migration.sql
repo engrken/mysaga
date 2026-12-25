@@ -148,7 +148,7 @@ CROSS JOIN LATERAL jsonb_array_elements(
   CASE WHEN jsonb_typeof(response."studentAnswerJson"->'attachments') = 'array'
     THEN response."studentAnswerJson"->'attachments'
     ELSE '[]'::jsonb END
-) AS att
+) AS attachment(att)
 WHERE jsonb_typeof(att) = 'object'
   AND coalesce(att->>'fileKey','') <> ''
   AND att->>'fileKey' LIKE 'quiz-responses/%'

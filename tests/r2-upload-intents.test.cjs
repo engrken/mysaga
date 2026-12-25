@@ -100,6 +100,7 @@ test("legacy references are backfilled without guessing a deletion destination",
   assert.match(migration, /'COMMITTED', true/);
   assert.match(migration, /ON CONFLICT \("fileKey"\) DO NOTHING/);
   assert.match(migration, /"LmsQuizResponse"/);
+  assert.match(migration, /AS attachment\\(att\\)/);
   assert.match(migration, /"ClassChatMessage"/);
 });
 
