@@ -157,7 +157,7 @@ Where stable composite foreign keys are practical, prefer them in addition to ap
 4. Add cross-parent consistency constraints or explicit checks for every direct/inherited model, including file and object-download ownership.
 5. Test missing context, same-tenant access, cross-tenant read/write denial, mismatched parent references, raw SQL, nested writes, rollback/pool reuse, and the permitted platform/worker paths under restricted runtime roles.
 
-**Deployment status:** no application route, Server Action, transaction, cron worker, or RLS policy has been migrated by this audit addendum. The helper PR remains foundation-only and is not production-ready for tenant isolation.
+**Status of this second-pass review:** this section records the risk inventory before the later partial Phase-2 application migrations documented in §9. The score, submission, activity, LMS, class-chat and Live Quiz transaction changes in §9 supersede the earlier no-callsite baseline only for the listed operations. Coverage remains partial; the inventory does not claim every route, action or query is migrated.
 
 
 ## 9. Phase-2 implementation status (2026-12-25; source/CI only)
