@@ -564,7 +564,7 @@ export async function PATCH(request: Request, context: Context) {
         driveAccessCleanupPending = true;
       }
     }
-    if (matchingStudent?.googleIdentity?.schoolId === teacher.schoolId && matchingStudent.googleIdentity.emailVerifiedAt) {
+    if (matchingStudent?.googleIdentity && matchingStudent.googleIdentity.schoolId === teacher.schoolId && matchingStudent.googleIdentity.emailVerifiedAt) {
       try {
         await syncStudentClassMaterialDrivePermissions({
           studentId: matchingStudent.id,
