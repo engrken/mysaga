@@ -14,7 +14,7 @@ test("transaction-local school context enforces synthetic RLS and clears on comm
   const databaseUrl = new URL(process.env.DATABASE_URL);
   assert.ok(["127.0.0.1", "localhost"].includes(databaseUrl.hostname),
     "Refusing to run tenant-context integration tests against a remote database.");
-  assert.equal(databaseUrl.pathname.replace(/^\\//, ""), "saga_live_quiz_ci");
+  assert.equal(databaseUrl.pathname.slice(1), "saga_live_quiz_ci");
 
   // Use the already-declared pg dependency directly. Importing the generated
   // Prisma client with Node's strip-types loader fails on its extensionless
