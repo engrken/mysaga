@@ -290,6 +290,43 @@ test("school principal context revalidates active tenant membership before callb
   assert.ok(source.includes('subscriptionStatus !== "ACTIVE"'));
 });
 
+test("public class invitation preview, OTP and enrollment use exact invitation and student capabilities", async () => {
+  const { readFileSync } = await import("node:fs");
+  const context = readFileSync(new URL("../src/lib/tenant-context.ts", import.meta.url), "utf8");
+  const route = readFileSync(new URL("../src/app/api/auth/class-invitation/join/route.ts", import.meta.url), "utf8");
+  const emailVerification = readFileSync(new URL("../src/lib/email-verification.ts", import.meta.url), "utf8");
+  const enrollment = readFileSync(new URL("../src/lib/class-enrollment.ts", import.meta.url), "utf8");
+  for (const [name, setting] of [
+    ["publicClassInvitationHash", "app.current_public_class_invitation_hash"],
+    ["publicClassInvitationSchoolId", "app.current_public_class_invitation_school_id"],
+    ["publicClassInvitationEmail", "app.current_public_class_invitation_email"],
+    ["publicClassInvitationUserId", "app.current_public_class_invitation_user_id"],
+    ["publicEmailChallengeId", "app.current_public_email_challenge_id"],
+    ["publicEmailChallengeBindingHash", "app.current_public_email_challenge_binding_hash"]
+  ]) assert.equal(TENANT_CONTEXT_SETTING_NAMES[name], setting);
+
+  assert.ok(context.includes("findPublicClassInvitation("));
+  assert.ok(context.includes("findPublicClassInvitationStudent("));
+  assert.ok(context.includes("withPublicClassInvitationUserContextTransaction("));
+  assert.ok(context.includes("withPublicEmailChallengeContextInTransaction("));
+  assert.ok(route.includes("findPublicClassInvitation(invitationHash)"));
+  assert.ok(route.includes("findPublicClassInvitationStudent(subject.schoolId, normalizedEmail)"));
+  assert.ok(route.includes("withPublicClassInvitationUserContextTransaction(scope"));
+  assert.ok(route.includes("withPublicEmailChallengeContextInTransaction("));
+  assert.ok(route.includes("enrollVerifiedStudentInTransaction("));
+  assert.ok(route.includes("currentSubject"));
+  assert.ok(!route.includes("prisma."));
+  assert.ok(!route.includes("findActiveInvitation"));
+  assert.ok(emailVerification.includes("issueClassInvitationEmailChallenge"));
+  assert.ok(emailVerification.includes("emailChallengeBindingHash"));
+  assert.ok(emailVerification.includes("withPublicClassInvitationUserContextTransaction"));
+  assert.ok(emailVerification.includes("withPublicEmailChallengeContextInTransaction"));
+  assert.ok(enrollment.includes("export async function enrollVerifiedStudentInTransaction"));
+  const joinEnd = route.indexOf("await syncGoogleChatEnrollment");
+  const transactionStart = route.indexOf("withPublicClassInvitationUserContextTransaction(scope");
+  assert.ok(joinEnd > transactionStart, "Google Chat synchronization must remain outside the roster transaction.");
+});
+
 test("teacher score writes stay inside one verified school-context transaction", async () => {
   const { readFileSync } = await import("node:fs");
   const source = readFileSync(new URL("../src/app/api/teacher/scores/route.ts", import.meta.url), "utf8");
