@@ -320,14 +320,129 @@ test("transaction-local school context enforces synthetic RLS and clears on comm
     assert.deepEqual(invitationRowsWithoutCapability, [],
       "Invitation records must remain invisible when the token capability is absent.");
 
+    await pool.query(
+      "CREATE TEMP TABLE password_reset_token_probe (token_hash text PRIMARY KEY, user_id text NOT NULL, used boolean NOT NULL DEFAULT false) ON COMMIT PRESERVE ROWS"
+    );
+    await pool.query(
+      "CREATE TEMP TABLE password_reset_user_probe (user_id text PRIMARY KEY, school_id text NOT NULL, label text NOT NULL) ON COMMIT PRESERVE ROWS"
+    );
+    const resetHashA = "c".repeat(64);
+    const resetHashAOther = "d".repeat(64);
+    const resetHashB = "e".repeat(64);
+    await pool.query(
+      "INSERT INTO pg_temp.password_reset_token_probe (token_hash, user_id) VALUES ($1, $2), ($3, $2), ($4, $5)",
+      [resetHashA, "reset-user-a", resetHashAOther, resetHashB, "reset-user-b"]
+    );
+    await pool.query(
+      "INSERT INTO pg_temp.password_reset_user_probe (user_id, school_id, label) VALUES ($1, $2, $3), ($4, $5, $6)",
+      ["reset-user-a", "school-a", "A", "reset-user-b", "school-b", "B"]
+    );
+    await pool.query("GRANT SELECT, UPDATE, DELETE ON password_reset_token_probe TO " + runtimeRole);
+    await pool.query("GRANT SELECT, UPDATE ON password_reset_user_probe TO " + runtimeRole);
+    await pool.query("ALTER TABLE password_reset_token_probe ENABLE ROW LEVEL SECURITY");
+    await pool.query("ALTER TABLE password_reset_token_probe FORCE ROW LEVEL SECURITY");
+    await pool.query("ALTER TABLE password_reset_user_probe ENABLE ROW LEVEL SECURITY");
+    await pool.query("ALTER TABLE password_reset_user_probe FORCE ROW LEVEL SECURITY");
+    await pool.query(
+      "CREATE POLICY password_reset_token_probe_isolation ON password_reset_token_probe " +
+      "USING (token_hash = NULLIF(current_setting('app.current_public_password_reset_token_hash', true), '') " +
+      "OR (user_id = NULLIF(current_setting('app.current_public_password_reset_user_id', true), '') " +
+      "AND NULLIF(current_setting('app.current_public_password_reset_token_hash', true), '') IS NOT NULL)) " +
+      "WITH CHECK (user_id = NULLIF(current_setting('app.current_public_password_reset_user_id', true), '') " +
+      "AND NULLIF(current_setting('app.current_public_password_reset_token_hash', true), '') IS NOT NULL)"
+    );
+    await pool.query(
+      "CREATE POLICY password_reset_user_probe_isolation ON password_reset_user_probe " +
+      "USING (user_id = NULLIF(current_setting('app.current_public_password_reset_user_id', true), '') " +
+      "AND NULLIF(current_setting('app.current_public_password_reset_token_hash', true), '') IS NOT NULL " +
+      "AND (NULLIF(current_setting('app.current_public_password_reset_school_id', true), '') IS NULL " +
+      "OR school_id = NULLIF(current_setting('app.current_public_password_reset_school_id', true), ''))) " +
+      "WITH CHECK (user_id = NULLIF(current_setting('app.current_public_password_reset_user_id', true), '') " +
+      "AND NULLIF(current_setting('app.current_public_password_reset_token_hash', true), '') IS NOT NULL " +
+      "AND school_id = NULLIF(current_setting('app.current_public_password_reset_school_id', true), ''))"
+    );
+
+    const resetCandidateFixture = await runTransaction(async transaction => {
+      await transaction.$executeRawUnsafe("SET TRANSACTION READ ONLY");
+      return withTransactionLocalTenantContext(
+        async callback => callback(transaction),
+        resetHashA,
+        TENANT_CONTEXT_SETTING_NAMES.publicPasswordResetTokenHash,
+        async tokenScopedTx => {
+          await tokenScopedTx.$executeRawUnsafe("SET LOCAL ROLE " + runtimeRole);
+          const tokenRows = await tokenScopedTx.$queryRawUnsafe(
+            "SELECT token_hash, user_id FROM pg_temp.password_reset_token_probe"
+          );
+          assert.deepEqual(tokenRows, [{ token_hash: resetHashA, user_id: "reset-user-a" }]);
+          return withTransactionLocalTenantContext(
+            async callback => callback(tokenScopedTx),
+            "reset-user-a",
+            TENANT_CONTEXT_SETTING_NAMES.publicPasswordResetUserId,
+            async userScopedTx => userScopedTx.$queryRawUnsafe(
+              "SELECT user_id, school_id FROM pg_temp.password_reset_user_probe"
+            )
+          );
+        }
+      );
+    });
+    assert.deepEqual(resetCandidateFixture, [{ user_id: "reset-user-a", school_id: "school-a" }],
+      "A reset token may resolve only its associated user before the school is bound.");
+
+    const resetWriteFixture = await runTransaction(async transaction =>
+      withTransactionLocalTenantContext(
+        async callback => callback(transaction),
+        resetHashA,
+        TENANT_CONTEXT_SETTING_NAMES.publicPasswordResetTokenHash,
+        async tokenScopedTx => withTransactionLocalTenantContext(
+          async callback => callback(tokenScopedTx),
+          "reset-user-a",
+          TENANT_CONTEXT_SETTING_NAMES.publicPasswordResetUserId,
+          async userScopedTx => withTransactionLocalTenantContext(
+            async callback => callback(userScopedTx),
+            "school-a",
+            TENANT_CONTEXT_SETTING_NAMES.publicPasswordResetSchoolId,
+            async resetScopedTx => {
+              await resetScopedTx.$executeRawUnsafe("SET LOCAL ROLE " + runtimeRole);
+              const ownUserUpdate = await resetScopedTx.$executeRawUnsafe(
+                "UPDATE pg_temp.password_reset_user_probe SET label = $1 WHERE user_id = $2",
+                "reset-completed",
+                "reset-user-a"
+              );
+              const otherUserUpdate = await resetScopedTx.$executeRawUnsafe(
+                "UPDATE pg_temp.password_reset_user_probe SET label = $1 WHERE user_id = $2",
+                "must-not-update",
+                "reset-user-b"
+              );
+              const claim = await resetScopedTx.$executeRawUnsafe(
+                "UPDATE pg_temp.password_reset_token_probe SET used = true WHERE token_hash = $1 AND user_id = $2 AND used = false",
+                resetHashA,
+                "reset-user-a"
+              );
+              const siblings = await resetScopedTx.$executeRawUnsafe(
+                "DELETE FROM pg_temp.password_reset_token_probe WHERE user_id = $1 AND token_hash <> $2",
+                "reset-user-a",
+                resetHashA
+              );
+              return { ownUserUpdate, otherUserUpdate, claim, siblings };
+            }
+          )
+        )
+      )
+    );
+    assert.deepEqual(resetWriteFixture, { ownUserUpdate: 1, otherUserUpdate: 0, claim: 1, siblings: 1 },
+      "A reset capability may update only its user/school and invalidate sibling reset tokens for that user.");
+
     const workerContextAfterCommit = await runTransaction(async transaction => {
       const [row] = await transaction.$queryRawUnsafe(
-        "SELECT current_setting($1, true) AS outbox_worker, current_setting($2, true) AS billing_worker, current_setting($3, true) AS manager_identity, current_setting($4, true) AS public_login_school, current_setting($5, true) AS invitation_hash",
+        "SELECT current_setting($1, true) AS outbox_worker, current_setting($2, true) AS billing_worker, current_setting($3, true) AS manager_identity, current_setting($4, true) AS public_login_school, current_setting($5, true) AS invitation_hash, current_setting($6, true) AS password_reset_hash, current_setting($7, true) AS password_reset_user, current_setting($8, true) AS password_reset_school",
         TENANT_CONTEXT_SETTING_NAMES.liveQuizOutboxWorker,
         TENANT_CONTEXT_SETTING_NAMES.tenantBillingReminderWorker,
         TENANT_CONTEXT_SETTING_NAMES.tenantManagerIdentity,
         TENANT_CONTEXT_SETTING_NAMES.publicLoginSchool,
-        TENANT_CONTEXT_SETTING_NAMES.publicTenantInvitationHash
+        TENANT_CONTEXT_SETTING_NAMES.publicTenantInvitationHash,
+        TENANT_CONTEXT_SETTING_NAMES.publicPasswordResetTokenHash,
+        TENANT_CONTEXT_SETTING_NAMES.publicPasswordResetUserId,
+        TENANT_CONTEXT_SETTING_NAMES.publicPasswordResetSchoolId
       );
       return row;
     });
@@ -341,6 +456,12 @@ test("transaction-local school context enforces synthetic RLS and clears on comm
       "Public login school selector must not leak after commit.");
     assert.ok(workerContextAfterCommit.invitation_hash === null || workerContextAfterCommit.invitation_hash === "",
       "Public invitation token capability must not leak after commit.");
+    assert.ok(workerContextAfterCommit.password_reset_hash === null || workerContextAfterCommit.password_reset_hash === "",
+      "Public password reset token capability must not leak after commit.");
+    assert.ok(workerContextAfterCommit.password_reset_user === null || workerContextAfterCommit.password_reset_user === "",
+      "Public password reset user capability must not leak after commit.");
+    assert.ok(workerContextAfterCommit.password_reset_school === null || workerContextAfterCommit.password_reset_school === "",
+      "Public password reset school capability must not leak after commit.");
   } finally {
     await pool.end();
   }
