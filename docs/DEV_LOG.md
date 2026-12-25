@@ -3227,3 +3227,13 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Kept the optional tenant-manager uniqueness check explicit as a separate cross-school platform identity lookup; login/registration/recovery/OTP/identity-linking remain separate pre-session identity-scope work.
 - Added focused source assertions for the transaction-scoped session reload and the manager platform exception. Exact-head TypeScript/build/security/Live Quiz checks are pending after this source change.
 - No SAGA Neon operation, RLS policy, schema/role/grant change, environment/secret change, merge, Preview or Production deployment was performed.
+
+
+## 2026-12-25 — Live Quiz workers and participant relationship integrity (source/CI only)
+
+- Split Live Quiz outbox dispatch into a school-principal path for student/teacher API requests and a CRON_SECRET-only cross-school worker path. Scoped claim, publish acknowledgement and retry SQL all predicate through the owning session school; cleanup/dead-letter aggregation remain cron-only. Provider publishing stays outside database transactions.
+- Added a fixed transaction-local worker marker for the Live Quiz outbox cron and a separate marker for the tenant invoice reminder cron. Billing reminder reads, reservation writes and failed-delivery cleanup now use short worker-context transactions; email remains outside the database transaction.
+- Added a fail-closed Live Quiz integrity migration. Existing participants are checked against both their session school and User school before the schoolId backfill. Participant-to-session and participant-to-student relationships now use composite foreign keys, and each answer's sessionId/participantId pair must identify a participant in that same session.
+- Added disposable PostgreSQL coverage for migration preflight rollback, legacy schoolId backfill, same-school participant inserts, cross-school participant rejection, cross-session answer rejection, school-scoped outbox claims/updates and worker GUC cleanup after commit.
+- Exact SAGA PR #357 head `09db26dc0bf921ce40ac92ac1b0be26f36dcb1c4` passed all five GitHub Actions workflows: Live Quiz PostgreSQL integration, Learning Workspace regression, class messenger validation, dependency security and secret scan.
+- No Production migration, RLS policy, database role/grant change, SAGA Neon operation, merge, Preview or Production deployment was performed. These worker markers remain future RLS policy inputs, not enforcement on their own.
