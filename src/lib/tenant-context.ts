@@ -19,6 +19,25 @@ const TENANT_TRANSACTION_OPTIONS = {
  * This is not an isolation boundary until reviewed RLS policies are installed.
  * It is intentionally not wired into existing application flows yet.
  */
+/** Installs the fixed CRON_SECRET-only tenant billing reminder worker marker.
+ * The route must authenticate its scheduler request before invoking this helper.
+ * This marker is for future RLS policy evaluation, not a substitute for cron auth.
+ */
+export function withTenantBillingReminderWorkerContextTransaction<TResult>(
+  operation: (transaction: Prisma.TransactionClient) => Promise<TResult>
+): Promise<TResult> {
+  const runTransaction = <T>(
+    callback: (transaction: Prisma.TransactionClient) => Promise<T>
+  ) => prisma.$transaction(callback, TENANT_TRANSACTION_OPTIONS);
+
+  return withTransactionLocalTenantContext(
+    runTransaction,
+    "tenant-billing-reminder-cron-v1",
+    TENANT_CONTEXT_SETTING_NAMES.tenantBillingReminderWorker,
+    operation
+  );
+}
+
 /** Installs the fixed cron-only Live Quiz outbox worker marker in one transaction.
  * The cron route must authenticate its request before calling this helper.
  * This marker is a capability label for future RLS policies, not a substitute
