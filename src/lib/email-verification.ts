@@ -2,7 +2,7 @@ import { createHmac, randomBytes, randomInt } from "node:crypto";
 import { z } from "zod";
 import type { Prisma } from "@/generated/prisma/client";
 import { sendPortalEmail } from "@/lib/mailer";
-import { prisma } from "@/lib/prisma";
+import { withPublicEmailChallengeContextTransaction } from "@/lib/tenant-context";
 
 export const emailVerificationFields = {
   challengeId: z.string().regex(/^[a-f0-9]{48}$/).optional(),
@@ -67,19 +67,26 @@ export function issueEmailChangeChallenge(binding: string[], currentEmail: strin
 async function issueChallenge(binding: string[], code: string, deliver: () => Promise<void>) {
   const id = opaqueChallengeId();
   const now = new Date();
-  await prisma.emailVerificationChallenge.deleteMany({ where: { expiresAt: { lte: now } } });
-  await prisma.emailVerificationChallenge.create({
-    data: {
-      id,
-      bindingHash: digest(["binding", ...binding]),
-      codeHash: digest(["code", id, code]),
-      expiresAt: new Date(now.getTime() + 10 * 60 * 1000)
-    }
-  });
+  const bindingHash = digest(["binding", ...binding]);
+  const codeHash = digest(["code", id, code]);
+  const expiresAt = new Date(now.getTime() + 10 * 60 * 1000);
+
+  // Create only the one challenge identified by its opaque ID and keyed
+  // binding. Public issuance must never sweep expired rows belonging to
+  // unrelated users or purposes.
+  await withPublicEmailChallengeContextTransaction(
+    { id, bindingHash },
+    tx => tx.emailVerificationChallenge.create({
+      data: { id, bindingHash, codeHash, expiresAt }
+    })
+  );
   try {
     await deliver();
   } catch (error) {
-    await prisma.emailVerificationChallenge.deleteMany({ where: { id } });
+    await withPublicEmailChallengeContextTransaction(
+      { id, bindingHash },
+      tx => tx.emailVerificationChallenge.deleteMany({ where: { id, bindingHash } })
+    );
     throw error;
   }
   return id;
