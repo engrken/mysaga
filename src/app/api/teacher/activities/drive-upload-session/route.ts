@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
+import { SchoolPrincipalContextError, withSchoolPrincipalContextTransaction } from "@/lib/tenant-context";
 import { assertActivitiesWritable } from "@/lib/activity-feature-flags";
 import { activityHeaders } from "@/lib/class-activities";
 import { googleDriveAccessToken } from "@/lib/google-drive";
@@ -26,16 +26,33 @@ export async function POST(request: Request) {
   if (!assertActivitiesWritable("teacher")) return error("Class Activities is in read-only mode.", 423);
   const parsed = inputSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return error("Google Drive uploads must be larger than 3 MB and no larger than 5 TB per file.");
-  const subject = await prisma.subject.findFirst({
-    where: { id: parsed.data.subjectId, teacherId: teacher.id, schoolId: teacher.schoolId },
-    select: { id: true, gradeStatus: true }
-  });
-  if (!subject) return error("Class not found.", 404);
-  if (subject.gradeStatus !== "DRAFT") return error("Recall the class record to Draft before uploading class materials.", 409);
-  const connection = await prisma.googleDriveConnection.findUnique({
-    where: { schoolId_teacherId: { schoolId: teacher.schoolId, teacherId: teacher.id } }
-  });
-  if (!connection) return error("Connect Google Drive before uploading files larger than 3 MB.", 409);
+  let access;
+  try {
+    access = await withSchoolPrincipalContextTransaction({
+      id: teacher.id,
+      schoolId: teacher.schoolId,
+      role: "TEACHER",
+      isDemo: teacher.isDemo
+    }, async tx => {
+      const subject = await tx.subject.findFirst({
+        where: { id: parsed.data.subjectId, teacherId: teacher.id, schoolId: teacher.schoolId },
+        select: { id: true, gradeStatus: true }
+      });
+      if (!subject) return { kind: "class-missing" as const };
+      if (subject.gradeStatus !== "DRAFT") return { kind: "draft-required" as const };
+      const connection = await tx.googleDriveConnection.findUnique({
+        where: { schoolId_teacherId: { schoolId: teacher.schoolId, teacherId: teacher.id } }
+      });
+      return connection ? { kind: "ready" as const, subject, connection } : { kind: "drive-missing" as const };
+    });
+  } catch (cause) {
+    if (cause instanceof SchoolPrincipalContextError) return error("Class not found.", 404);
+    throw cause;
+  }
+  if (access.kind === "class-missing") return error("Class not found.", 404);
+  if (access.kind === "draft-required") return error("Recall the class record to Draft before uploading class materials.", 409);
+  if (access.kind === "drive-missing") return error("Connect Google Drive before uploading files larger than 3 MB.", 409);
+  const { subject, connection } = access;
 
   try {
     const token = await googleDriveAccessToken(connection);
