@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { prisma } from "@/lib/prisma";
+import { findPublicStudentRegistrationNameCandidate } from "@/lib/tenant-context";
 import { checkAuthThrottle } from "@/lib/rate-limit";
 
 const lookupSchema = z.object({
@@ -26,11 +26,12 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Too many name lookups. Wait a while and try again." }, { status: 429 });
   }
 
-  const profile = await prisma.studentDirectory.findUnique({
-    where: { schoolId_studentNumber: { schoolId, studentNumber } },
-    select: { fullName: true, email: true }
+  const profile = await findPublicStudentRegistrationNameCandidate({
+    schoolId,
+    studentNumber,
+    email
   });
-  if (!profile || profile.email.trim().toLocaleLowerCase("en") !== email || !profile.fullName.trim()) {
+  if (!profile) {
     return NextResponse.json({ error: "No matching school record was found." }, {
       status: 404,
       headers: { "Cache-Control": "private, no-store" }
