@@ -3349,3 +3349,10 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Added regression assertions for exact challenge ID/binding scope, public student purpose GUCs, no root-Prisma use in public handlers, final roster revalidation, and published-grade reads in the same transaction.
 - This is source/context and test work only. Exact development-head tests, TypeScript, lint, build and disposable restricted-role PostgreSQL checks have not been run. It is not Production RLS enforcement. No production policy, grants, DB, secrets, deployment or feature flag changed.
 - Development branch: `security/public-registration-context-20261225`. No PR opened and no workflow dispatched.
+## 2026-12-25 — Tenant Manager cross-school identity exception review (source review; no code change)
+
+- Reviewed `tenantManagerIdentity` and `hasTenantManagerIdentityOwner`. The configured platform identity is resolved from the designated environment email, while the fallback ownership check is a read-only transaction whose first SQL statement is `SET TRANSACTION READ ONLY`.
+- The cross-school helper installs the fixed purpose selector `app.current_tenant_manager_identity` with `tenant-manager-identity-bootstrap-v1`, performs one exact `tenantManagerEmail` lookup and returns only a boolean. It does not return the owner ID, email, school ID, or enumerate schools/users.
+- Accounts with an already-bound `tenantManagerEmail` are recognized from their exact school-scoped User record; unclaimed configured-email ownership is denied once another tenant account owns the platform identity.
+- This is an intentional platform identity exception, not ordinary school access. Future RLS must permit only this exact read-only boolean check on the claimed ownership attribute, not broader User or school reads. The current context marker alone is not authorization until matching policies and restricted DB roles exist.
+- No source change was needed in this review. No database policy, grant, Production resource or deployment was changed.
