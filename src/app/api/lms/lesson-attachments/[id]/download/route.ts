@@ -124,7 +124,7 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
     }
 
     const attachment = access.attachment;
-    if (!attachment.fileKey || attachment.fileKey.includes("..") || attachment.fileKey.includes("\\\\")) {
+    if (!attachment.fileKey || attachment.fileKey.includes("..") || attachment.fileKey.includes("\\")) {
       return reply("File not found.", 404);
     }
     if (user.role === "TEACHER" && attachment.lesson.activity.module.subject.teacherId !== user.id) {
