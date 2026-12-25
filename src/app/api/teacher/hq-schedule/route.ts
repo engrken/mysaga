@@ -62,15 +62,28 @@ async function withTeacherSessionTransaction<TResult>(
           schoolId: teacher.schoolId,
           role: "TEACHER",
           disabledAt: null,
+          emailVerifiedAt: { not: null },
           sessionVersion: teacher.sessionVersion
         },
         select: {
           id: true,
           passwordChangedAt: true,
-          emailIdentityChangedAt: true
+          emailIdentityChangedAt: true,
+          school: {
+            select: {
+              isActive: true,
+              subscriptionStatus: true,
+              subscriptionExpiresAt: true
+            }
+          }
         }
       });
-      if (!current) return null;
+      if (
+        !current ||
+        !current.school.isActive ||
+        current.school.subscriptionStatus !== "ACTIVE" ||
+        (current.school.subscriptionExpiresAt && current.school.subscriptionExpiresAt <= new Date())
+      ) return null;
       if (teacher.passwordChangedAt !== undefined &&
           (current.passwordChangedAt?.getTime() ?? null) !== teacher.passwordChangedAt) return null;
       if (teacher.emailIdentityChangedAt !== undefined &&
