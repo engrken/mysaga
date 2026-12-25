@@ -252,3 +252,11 @@ The transaction-context foundation is now used by the following protected applic
 - The caller validates that the configured identity comes from the designated tenant-manager environment setting and that the principal is a TEACHER. If an account already owns the configured platform identity, another school teacher whose email merely matches the configured address is not promoted to tenant manager.
 - This is a narrow platform identity exception, not cross-school data access: no user ID, name, school ID, account details or list is exposed. Future RLS must explicitly allow only this purpose-bound boolean claim check and keep it read-only; a matching GUC alone is not enforcement.
 - No source change was required for this review; Production policies and grants remain unchanged.
+
+## 19. Public student-registration name lookup (2026-12-25; development branch; validation pending)
+
+- Replaced the root-Prisma `StudentDirectory.findUnique` in `/api/auth/student-registration-name` with `findPublicStudentRegistrationNameCandidate`.
+- The helper adds the dedicated `registration-name` purpose to the existing public student identity context and opens a read-only transaction. Its selectors bind the exact school ID, normalized Student ID and normalized registered email. The lookup selects only `fullName` and `email`, compares the email inside the transaction and returns only the name.
+- The route's response shape, 404 behavior, private/no-store cache headers and request/network throttling are unchanged. Global `AuthThrottle` rows remain a platform authentication-control-plane concern handled by `lib/rate-limit.ts`; they are not student-directory or school-owned records and require their own least-privilege RLS/grant classification.
+- Added source regression coverage and extended the disposable PostgreSQL RLS fixture. The synthetic restricted role sees only the exact school + Student ID + email match, cannot read private columns, and sees no row without all four purpose/identity selectors.
+- This is context plumbing and a synthetic policy test, not a Production policy. The exact-head tests, TypeScript, lint, production build and full restricted-role suite remain pending. No SAGA Neon resource, Production data, policy/grant, deployment or GitHub Actions workflow was accessed or changed.
