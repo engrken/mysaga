@@ -58,6 +58,26 @@ const reply = (body: unknown, status = 200) =>
   NextResponse.json(body, { status, headers: activityHeaders });
 const error = (message: string, status = 400) => reply({ error: message }, status);
 
+async function cleanupUnreferencedSubmissionUploads(fileKeys: Iterable<string>) {
+  for (const fileKey of new Set(fileKeys)) {
+    if (!fileKey.startsWith("assignments/") || fileKey.includes("..") || fileKey.includes("\\")) continue;
+    try {
+      const [legacyReference, attachmentReference] = await Promise.all([
+        prisma.activitySubmission.findFirst({ where: { fileKey }, select: { id: true } }),
+        prisma.activitySubmissionFile.findFirst({ where: { fileKey }, select: { id: true } })
+      ]);
+      if (legacyReference || attachmentReference) continue;
+      await getR2Client().send(new DeleteObjectCommand({
+        Bucket: getR2BucketName(),
+        Key: fileKey
+      }));
+    } catch {
+      // If database reference state cannot be proven, retain the object.
+      console.error("Unreferenced assignment upload cleanup could not be confirmed.");
+    }
+  }
+}
+
 export async function POST(request: Request) {
   const student = await requireRole("STUDENT");
   if (!student) return error("Unauthorized.", 401);
@@ -80,6 +100,12 @@ export async function POST(request: Request) {
     fileSize: number;
     mimeType: string;
   }> = [];
+  const r2UploadCandidates = new Set<string>();
+  const cleanupPendingR2Uploads = () => cleanupUnreferencedSubmissionUploads(r2UploadCandidates);
+  const failBeforeSave = async (message: string, status = 400) => {
+    await cleanupPendingR2Uploads();
+    return error(message, status);
+  };
   const driveFiles = attachments.filter(file => file.storageProvider === "GOOGLE_DRIVE");
   const studentDriveConnection = driveFiles.length
     ? await prisma.googleDriveStudentConnection.findUnique({
@@ -90,7 +116,7 @@ export async function POST(request: Request) {
   for (const attachment of attachments) {
     if (attachment.storageProvider === "EXTERNAL_LINK") {
       if (!validExternalStorageLink(attachment.fileUrl)) {
-        return error("Use an HTTPS download or share link from a supported file-storage provider.");
+        return await failBeforeSave("Use an HTTPS download or share link from a supported file-storage provider.");
       }
       verifiedAttachments.push({
         storageProvider: "EXTERNAL_LINK",
@@ -106,7 +132,7 @@ export async function POST(request: Request) {
 
     if (attachment.storageProvider === "GOOGLE_DRIVE") {
       if (!studentDriveConnection || !validDriveLink(attachment.fileUrl)) {
-        return error("Connect your Google Drive account and upload the large file again.");
+        return await failBeforeSave("Connect your Google Drive account and upload the large file again.");
       }
       let verifiedDriveFile: Awaited<ReturnType<typeof getGoogleDriveStudentFile>> | null = null;
       try {
@@ -121,14 +147,14 @@ export async function POST(request: Request) {
           file.mimeType !== attachment.mimeType ||
           Number(file.size) !== attachment.fileSize
         ) {
-          return error("One of the Google Drive files could not be verified as your upload for this assignment.", 403);
+          return await failBeforeSave("One of the Google Drive files could not be verified as your upload for this assignment.", 403);
         }
         verifiedDriveFile = file;
       } catch (cause) {
         console.error("Student Drive submission file verification failed:", cause);
-        return error("One of the Google Drive files could not be verified or shared. Reconnect Drive and upload it again.", 422);
+        return await failBeforeSave("One of the Google Drive files could not be verified or shared. Reconnect Drive and upload it again.", 422);
       }
-      if (!verifiedDriveFile) return error("One of the Google Drive files could not be verified. Upload it again.", 422);
+      if (!verifiedDriveFile) return await failBeforeSave("One of the Google Drive files could not be verified. Upload it again.", 422);
       verifiedAttachments.push({
         storageProvider: "GOOGLE_DRIVE",
         fileKey: null,
@@ -143,14 +169,15 @@ export async function POST(request: Request) {
 
     if (attachment.fileKey.includes("..") || attachment.fileKey.includes("\\") ||
         !attachment.fileKey.startsWith("assignments/" + input.assignmentId + "/" + student.id + "-")) {
-      return error("One of the uploaded files does not belong to your assignment submission.", 403);
+      return await failBeforeSave("One of the uploaded files does not belong to your assignment submission.", 403);
     }
+    r2UploadCandidates.add(attachment.fileKey);
     try {
       const object = await getR2Client().send(new HeadObjectCommand({
         Bucket: getR2BucketName(), Key: attachment.fileKey
       }));
       if (object.ContentLength !== attachment.fileSize || object.ContentType !== attachment.mimeType) {
-        return error("One of the uploaded files could not be verified. Please upload it again.", 422);
+        return await failBeforeSave("One of the uploaded files could not be verified. Please upload it again.", 422);
       }
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : "";
@@ -184,9 +211,11 @@ export async function POST(request: Request) {
       id: true, subjectId: true, assessmentId: true, publishAt: true, dueAt: true, availableAt: true, practice: true
     }
   });
-  if (!activity || !isPublicationDue(activity.publishAt, now)) return error("Assignment not found or not yet published.", 404);
+  if (!activity || !isPublicationDue(activity.publishAt, now)) {
+    return await failBeforeSave("Assignment not found or not yet published.", 404);
+  }
   if (activity.availableAt && activity.availableAt > now) {
-    return error("This assignment is not open for submissions yet.", 409);
+    return await failBeforeSave("This assignment is not open for submissions yet.", 409);
   }
 
   const enrollmentRows = await prisma.enrollment.findMany({
@@ -195,9 +224,15 @@ export async function POST(request: Request) {
     select: { id: true, studentUserId: true }
   });
   const enrollment = enrollmentRows.find(row => row.studentUserId === student.id) ?? enrollmentRows[0];
-  if (!enrollment) return error("Class enrollment not found.", 404);
+  if (!enrollment) return await failBeforeSave("Class enrollment not found.", 404);
 
-  const saved = await prisma.$transaction(async tx => {
+  let saved: {
+    submissionId: string;
+    previousFileKeys: string[];
+    previousDriveFileIds: string[];
+  } | null;
+  try {
+    saved = await prisma.$transaction(async tx => {
     // Serialize the final submission write against teacher close/unpublish/finalize actions.
     // Teacher activity mutations use the same Subject row lock before changing activity state.
     const locked = await tx.$queryRaw<Array<{ gradeStatus: string }>>`
@@ -315,9 +350,17 @@ export async function POST(request: Request) {
       });
     }
     return { submissionId: row.id, previousFileKeys, previousDriveFileIds };
-  });
+    });
+  } catch {
+    await cleanupPendingR2Uploads();
+    console.error("Student assignment submission persistence failed; unreferenced R2 cleanup was attempted.");
+    return error("Your submission could not be saved. Please try again.", 503);
+  }
 
-  if (!saved) return error("This assignment is closed or unavailable, the class record is locked, your enrollment changed, or this work was recorded offline by the teacher.", 409);
+  if (!saved) {
+    await cleanupPendingR2Uploads();
+    return error("This assignment is closed or unavailable, the class record is locked, your enrollment changed, or this work was recorded offline by the teacher.", 409);
+  }
   const retainedKeys = new Set(verifiedAttachments
     .filter(file => file.storageProvider === "CLOUDFLARE_R2" && file.fileKey)
     .map(file => file.fileKey as string));

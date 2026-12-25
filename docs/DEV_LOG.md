@@ -3216,3 +3216,9 @@ The all-user rollout remains the release target: all regular authenticated teach
 - If the database cannot establish whether the object is referenced, the handler keeps the object rather than risking deletion of a valid attachment; a later reconciler can retry.
 - Added class-messenger regression assertions for the reference check and all failure paths.
 - Verification: source-reviewed only; no tests, lint, build, Actions, R2 operations, migration, or deployment were run.
+
+### 2026-12-26 — Assignment submission orphan cleanup
+- Added reference-aware cleanup for verified R2 assignment uploads when a later attachment preflight, assignment availability/enrollment check, or final save transaction rejects the submission.
+- Candidate object keys are collected only after they pass the authenticated assignment/student key-prefix check. Cleanup checks both the legacy submission key and submission-attachment table references; it retains files whenever reference state cannot be verified.
+- Added assignment-attachment regression assertions. No cleanup job or age-based bulk delete was introduced.
+- Verification: source-reviewed only; tests, lint, build, Actions, R2 operations, database migration, and deployment were not run.

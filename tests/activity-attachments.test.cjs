@@ -88,6 +88,14 @@ test("final assignment submission rechecks activity state, enrollment, and grade
   assert.match(transaction, /tx\.classActivity\.findFirst/);
   assert.match(transaction, /isAssignmentAcceptingSubmissions\(currentActivity, transactionNow\)/);
   assert.match(transaction, /status: true, publishAt: true, availableAt: true/);
+  assert.match(studentApi, /async function cleanupUnreferencedSubmissionUploads/);
+  assert.match(studentApi, /activitySubmission\.findFirst\(\{ where: \{ fileKey \}/);
+  assert.match(studentApi, /activitySubmissionFile\.findFirst\(\{ where: \{ fileKey \}/);
+  assert.match(studentApi, /r2UploadCandidates\.add\(attachment\.fileKey\)/);
+  assert.match(studentApi, /const failBeforeSave = async/);
+  assert.match(studentApi, /catch \{[\s\S]*?cleanupPendingR2Uploads\(\)[\s\S]*?submission persistence failed/);
+  assert.match(studentApi, /if \(!saved\) \{\s*await cleanupPendingR2Uploads\(\)/);
+  assert.match(studentApi, /if \(legacyReference \|\| attachmentReference\) continue/);
   assert.match(transaction, /tx\.enrollment\.findFirst/);
   assert.match(transaction, /OR: activityEnrollmentIdentity\(student\)/);
   assert.match(transaction, /locked\[0\]\.gradeStatus !== "DRAFT"/);
