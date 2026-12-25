@@ -106,12 +106,18 @@ test("student Google identity-link state is invalidated by account session revoc
   assert.doesNotMatch(flow, /prisma\.\$transaction|prisma\.user\.findFirst/);
 });
 
+test("account session validation workflow remains manual-only", () => {
+  const workflow = read(".github/workflows/account-session-auth-validation.yml");
+  assert.match(workflow, /^on:\\s*\\n\\s+workflow_dispatch:/m);
+  assert.doesNotMatch(workflow, /^\\s+pull_request:/m);
+});
+
 test("account menu clearly warns and confirms before signing out every device", () => {
   const menu = read("src/components/AccountMenu.tsx");
   assert.match(menu, /Sign out all devices/);
   assert.match(menu, /!isDemo && <>/);
   const portal = read("src/components/Portal.tsx");
-  assert.equal((portal.match(/<AccountMenu\\b[^>]*isDemo=\\{user\\.isDemo\\}/g) || []).length, 2);
+  assert.equal((portal.match(/<AccountMenu\b[^>]*isDemo=\{user\.isDemo\}/g) || []).length, 2);
   assert.match(menu, /currentPassword/);
   assert.match(menu, /including this one/);
   assert.match(menu, /setRevokeOpen\(false\);\s*setRevokePassword\(""/);
