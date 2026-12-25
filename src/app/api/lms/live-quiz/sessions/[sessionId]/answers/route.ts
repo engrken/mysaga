@@ -9,7 +9,7 @@ import { authorizeLiveQuizStudentSession } from "@/lib/live-quiz/access-control"
 import { classifyLiveQuizAnswerReceipt, resolveLiveQuizAnswerTimeline } from "@/lib/live-quiz/session-state";
 import { calculateLiveQuizGameScore } from "@/lib/live-quiz/scoring";
 import { readJsonBodyLimited, RequestBodyTooLargeError } from "@/lib/request-body";
-import { enqueueLiveQuizWakeup, dispatchPendingLiveQuizOutbox } from "@/lib/live-quiz/outbox";
+import { enqueueLiveQuizWakeup, dispatchPendingLiveQuizOutboxForSchool } from "@/lib/live-quiz/outbox";
 import {
   gradeLmsQuestion,
   LmsQuizEngineError,
@@ -358,7 +358,7 @@ export async function POST(
     });
 
     if ("failure" in result && typeof result.failure === "string") return error(result.failure, result.status);
-    await dispatchPendingLiveQuizOutbox().catch(() => undefined);
+    await dispatchPendingLiveQuizOutboxForSchool({ id: student.id, schoolId: student.schoolId, role: "STUDENT", isDemo: student.isDemo }).catch(() => undefined);
     return reply({ receipt: result.receipt });
   } catch (cause) {
     if (cause instanceof SchoolPrincipalContextError) return error("Unauthorized.", 401);
