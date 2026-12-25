@@ -65,7 +65,7 @@ test("SAGA tenant composite foreign keys reject cross-school links", { skip: pro
     await client.query('INSERT INTO "Subject" ("id","schoolId","teacherId") VALUES ($1,$2,$3),($4,$5,$6)', ["subject-a","school-a","teacher-a","subject-b","school-b","teacher-b"]);
     await client.query('INSERT INTO "Enrollment" ("id","subjectId") VALUES ($1,$2),($3,$4)', ["enrollment-a","subject-a","enrollment-b","subject-b"]);
     await client.query('INSERT INTO "LmsLiveQuizSession" ("id","schoolId","hostTeacherId") VALUES ($1,$2,$3),($4,$5,$6)', ["session-a","school-a","teacher-a","session-b","school-b","teacher-b"]);
-    await client.query('INSERT INTO "LmsLiveQuizParticipant" ("id","sessionId","studentId") VALUES ($1,$2,$3)', ["participant-preflight-mismatch","session-a","student-b"]);
+    await client.query('INSERT INTO "LmsLiveQuizParticipant" ("id","sessionId","studentId") VALUES ($1,$2,$3),($4,$5,$6)', ["participant-a","session-a","student-a","participant-preflight-mismatch","session-a","student-b"]);
     let preflightError = null;
     try {
       await client.query(liveQuizParticipantMigrationSql);
@@ -78,7 +78,9 @@ test("SAGA tenant composite foreign keys reject cross-school links", { skip: pro
     assert.equal(noPartialBackfill.rowCount, 0, "Failed preflight must roll back the schema change.");
     await client.query('DELETE FROM "LmsLiveQuizParticipant" WHERE "id" = $1', ["participant-preflight-mismatch"]);
     await client.query(liveQuizParticipantMigrationSql);
-    await client.query('INSERT INTO "LmsLiveQuizParticipant" ("id","schoolId","sessionId","studentId") VALUES ($1,$2,$3,$4),($5,$6,$7,$8)', ["participant-a","school-a","session-a","student-a","participant-b","school-b","session-b","student-b"]);
+    const backfilled = await client.query('SELECT "schoolId" FROM "LmsLiveQuizParticipant" WHERE "id" = $1', ["participant-a"]);
+    assert.equal(backfilled.rows[0].schoolId, "school-a", "Legacy participant school must be backfilled from its session.");
+    await client.query('INSERT INTO "LmsLiveQuizParticipant" ("id","schoolId","sessionId","studentId") VALUES ($1,$2,$3,$4)', ["participant-b","school-b","session-b","student-b"]);
     await client.query('INSERT INTO "LmsLiveQuizAnswer" ("id","sessionId","participantId") VALUES ($1,$2,$3)', ["answer-a","session-a","participant-a"]);
     await expectForeignKeyViolation(client, "Live Quiz participant student", 'INSERT INTO "LmsLiveQuizParticipant" ("id","schoolId","sessionId","studentId") VALUES ($1,$2,$3,$4)', ["participant-cross-student","school-a","session-a","student-b"]);
     await expectForeignKeyViolation(client, "Live Quiz participant session school", 'INSERT INTO "LmsLiveQuizParticipant" ("id","schoolId","sessionId","studentId") VALUES ($1,$2,$3,$4)', ["participant-cross-session","school-a","session-b","student-b"]);
