@@ -106,6 +106,26 @@ test("web session bootstrap resolves the signed school principal inside transact
   assert.ok(!session.includes("prisma.school."));
 });
 
+test("public invitation preview and registration preflight use a token-hash-only read capability", async () => {
+  const { readFileSync } = await import("node:fs");
+  const context = readFileSync(new URL("../src/lib/tenant-context.ts", import.meta.url), "utf8");
+  const preview = readFileSync(new URL("../src/app/api/auth/invitation/route.ts", import.meta.url), "utf8");
+  const registration = readFileSync(new URL("../src/app/api/auth/register/route.ts", import.meta.url), "utf8");
+  assert.ok(TENANT_CONTEXT_SETTING_NAMES.publicTenantInvitationHash === "app.current_public_tenant_invitation_hash");
+  const start = context.indexOf("export async function findPublicTenantInvitation");
+  const end = context.indexOf("export function withPublicLoginSchoolContextTransaction", start);
+  assert.ok(start >= 0 && end > start);
+  const helper = context.slice(start, end);
+  assert.ok(helper.includes("SET TRANSACTION READ ONLY"));
+  assert.ok(helper.includes("TENANT_CONTEXT_SETTING_NAMES.publicTenantInvitationHash"));
+  assert.ok(helper.includes("where: { tokenHash: normalizedHash }"));
+  assert.ok(helper.includes("school: { select: { id: true, name: true, isActive: true } }"));
+  assert.ok(preview.includes("findPublicTenantInvitation(tenantInvitationDigest(parsed.data.token))"));
+  assert.ok(!preview.includes("prisma."));
+  assert.ok(registration.includes("findPublicTenantInvitation(tenantInvitationDigest(invitationToken))"));
+  assert.ok(!registration.includes("prisma.tenantInvitation.findUnique"));
+});
+
 test("public login candidate lookup is read-only and school-selector scoped", async () => {
   const { readFileSync } = await import("node:fs");
   const context = readFileSync(new URL("../src/lib/tenant-context.ts", import.meta.url), "utf8");
