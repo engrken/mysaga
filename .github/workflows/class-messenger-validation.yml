@@ -5,6 +5,8 @@ on:
     branches:
       - main
     paths:
+      - ".github/workflows/class-messenger-validation.yml"
+      - "tests/live-quiz-session-api.test.cjs"
       - "src/app/api/class-chats/**"
       - "src/lib/google-chat.ts"
       - "src/app/api/integrations/google/callback/route.ts"
