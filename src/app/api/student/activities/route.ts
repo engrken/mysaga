@@ -55,6 +55,7 @@ export async function GET(request: Request) {
   const academicYear = searchParams.get("academicYear")?.trim();
   const term = searchParams.get("term")?.trim();
   if (academicYear && !/^\d{4}-\d{4}$/.test(academicYear)) return error("Choose a valid academic year.");
+  const now = new Date();
   const access = await withStudentSchoolContext(student, async tx => {
     const enrollments = await tx.enrollment.findMany({
     where: { OR: activityEnrollmentIdentity(student), subject: { schoolId: student.schoolId,
@@ -71,7 +72,6 @@ export async function GET(request: Request) {
   }
   const enrollmentIds = [...enrollmentByClass.values()].map(row => row.id);
   const subjectIds = classId ? [classId] : [...enrollmentByClass.keys()];
-  const now = new Date();
   const [rows, nextScheduled] = await Promise.all([
     tx.classActivity.findMany({
       where: {

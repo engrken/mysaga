@@ -676,7 +676,22 @@ test("Live Quiz PostgreSQL multi-device, tenant, idempotency, and concurrency in
         pool.query(LIVE_QUIZ_OUTBOX_CLAIM_SQL, [1, "claim-worker-a", leaseExpiredBefore]),
         pool.query(LIVE_QUIZ_OUTBOX_CLAIM_SQL, [1, "claim-worker-b", leaseExpiredBefore])
       ]);
-      const claimed = [...workerA.rows, ...workerB.rows];
+      // SKIP LOCKED may let one simultaneous worker return zero rows if the
+      // other transaction claims/commits first. Preserve exclusivity, then let
+      // a subsequent batch prove the remaining tenant row is still claimable.
+      const claimed = [
+        ...workerA.rows.map(row => ({ ...row, claimToken: "claim-worker-a" })),
+        ...workerB.rows.map(row => ({ ...row, claimToken: "claim-worker-b" })),
+      ];
+      assert.ok(claimed.length >= 1 && claimed.length <= 2);
+      assert.equal(new Set(claimed.map(row => row.id)).size, claimed.length);
+      if (claimed.length < 2) {
+        const retry = await pool.query(
+          LIVE_QUIZ_OUTBOX_CLAIM_SQL,
+          [2 - claimed.length, "claim-worker-retry", leaseExpiredBefore]
+        );
+        claimed.push(...retry.rows.map(row => ({ ...row, claimToken: "claim-worker-retry" })));
+      }
       assert.equal(claimed.length, 2);
       assert.equal(new Set(claimed.map(row => row.id)).size, 2);
       assert.deepEqual(new Set(claimed.map(row => row.schoolId)), new Set([schoolA, schoolB]));
@@ -684,8 +699,8 @@ test("Live Quiz PostgreSQL multi-device, tenant, idempotency, and concurrency in
 
       const failedItem = claimed[0];
       const successfulItem = claimed[1];
-      const failedClaimToken = workerA.rows[0]?.id === failedItem.id ? "claim-worker-a" : "claim-worker-b";
-      const successfulClaimToken = workerA.rows[0]?.id === successfulItem.id ? "claim-worker-a" : "claim-worker-b";
+      const failedClaimToken = failedItem.claimToken;
+      const successfulClaimToken = successfulItem.claimToken;
       const scheduled = await pool.query(LIVE_QUIZ_OUTBOX_SCHEDULE_RETRY_SQL, [
         failedItem.id, failedClaimToken, new Date(Date.now() + 60_000), "PROVIDER_UNAVAILABLE", null
       ]);
