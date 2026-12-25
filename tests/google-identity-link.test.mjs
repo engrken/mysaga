@@ -88,3 +88,17 @@ test("unlinked regular students receive a session-dismissible Google identity re
   assert.match(portal, /!teacher && !user\.isDemo && <StudentGoogleIdentityNotice/);
   assert.doesNotMatch(notice, /drive\.file|drive\.readonly|chat\.messages/);
 });
+
+
+test("Google identity linking and status reads use the current school principal without root Prisma", () => {
+  const auth = read("../src/lib/google-auth.ts");
+  const statusRoute = read("../src/app/api/student/google-identity/route.ts");
+  const start = auth.indexOf("export async function completeGoogleIdentityLinkOAuth");
+  const linkFlow = auth.slice(start);
+  assert.doesNotMatch(auth, /\bprisma\./);
+  assert.ok(linkFlow.includes("withSchoolPrincipalContextTransaction"));
+  assert.ok(linkFlow.includes("tx.googleIdentity.upsert"));
+  assert.ok(linkFlow.includes("tx.auditEvent.create"));
+  assert.doesNotMatch(statusRoute, /\bprisma\./);
+  assert.ok(statusRoute.includes("withSchoolPrincipalContextTransaction"));
+});
