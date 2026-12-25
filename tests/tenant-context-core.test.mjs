@@ -106,6 +106,34 @@ test("web session bootstrap resolves the signed school principal inside transact
   assert.ok(!session.includes("prisma.school."));
 });
 
+test("password reset candidate and completion are bound to the exact token, user and school", async () => {
+  const { readFileSync } = await import("node:fs");
+  const context = readFileSync(new URL("../src/lib/tenant-context.ts", import.meta.url), "utf8");
+  const route = readFileSync(new URL("../src/app/api/auth/reset-password/route.ts", import.meta.url), "utf8");
+  assert.ok(TENANT_CONTEXT_SETTING_NAMES.publicPasswordResetTokenHash === "app.current_public_password_reset_token_hash");
+  assert.ok(TENANT_CONTEXT_SETTING_NAMES.publicPasswordResetUserId === "app.current_public_password_reset_user_id");
+  assert.ok(TENANT_CONTEXT_SETTING_NAMES.publicPasswordResetSchoolId === "app.current_public_password_reset_school_id");
+  const readStart = context.indexOf("export async function findPublicPasswordResetCandidate");
+  const writeStart = context.indexOf("export function withPublicPasswordResetContextTransaction", readStart);
+  assert.ok(readStart >= 0 && writeStart > readStart);
+  const readHelper = context.slice(readStart, writeStart);
+  assert.ok(readHelper.includes("SET TRANSACTION READ ONLY"));
+  assert.ok(readHelper.includes("passwordResetToken.findFirst"));
+  assert.ok(readHelper.includes("TENANT_CONTEXT_SETTING_NAMES.publicPasswordResetTokenHash"));
+  assert.ok(readHelper.includes("TENANT_CONTEXT_SETTING_NAMES.publicPasswordResetUserId"));
+  const writeEnd = context.indexOf("export type PublicTenantInvitation", writeStart);
+  const writeHelper = context.slice(writeStart, writeEnd);
+  assert.ok(writeHelper.includes("TENANT_CONTEXT_SETTING_NAMES.publicPasswordResetTokenHash"));
+  assert.ok(writeHelper.includes("TENANT_CONTEXT_SETTING_NAMES.publicPasswordResetUserId"));
+  assert.ok(writeHelper.includes("TENANT_CONTEXT_SETTING_NAMES.publicPasswordResetSchoolId"));
+  assert.ok(route.includes("findPublicPasswordResetCandidate(tokenHash)"));
+  assert.ok(route.includes("withPublicPasswordResetContextTransaction(reset"));
+  assert.ok(route.includes("tokenHash: reset.tokenHash"));
+  assert.ok(route.includes("schoolId: reset.user.schoolId"));
+  assert.ok(route.includes("passwordResetToken.deleteMany"));
+  assert.ok(!route.includes("prisma."));
+});
+
 test("public invitation preview and registration preflight use a token-hash-only read capability", async () => {
   const { readFileSync } = await import("node:fs");
   const context = readFileSync(new URL("../src/lib/tenant-context.ts", import.meta.url), "utf8");
