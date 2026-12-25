@@ -100,7 +100,7 @@ test("legacy school-tenant migration backfills and scopes all three core tables"
     }
 
     const primaryKey = await client.query(`
-      SELECT array_agg(attribute.attname ORDER BY key_column.ordinality) AS columns
+      SELECT array_agg(attribute.attname::text ORDER BY key_column.ordinality) AS columns
       FROM pg_constraint constraint_row
       JOIN LATERAL unnest(constraint_row.conkey) WITH ORDINALITY AS key_column(attnum, ordinality)
         ON true
