@@ -82,3 +82,25 @@ Every path still needs review for: trusted principal source, owning school, pare
 - Route references are starting points only. They are not an exhaustive inventory of every callsite under each model.
 - Before Phase 0 closes, supplement this index with searches for `.create`, `.createMany`, `.update`, `.updateMany`, `.upsert`, `.delete`, `.deleteMany`, nested writes, `$queryRaw`, `$executeRaw`, and all server actions. Then mark every direct and inherited model path as tenant-bound, control-plane, authentication/system, or explicitly privileged.
 - The access-path register contains the first-pass trust boundaries, selected route/query analyses, raw SQL patterns, cron/outbox and provider side-effect classifications.
+
+
+## Mutation-path search reference (`.create` / `.upsert`)
+
+A second source-index pass searched direct `.create` and `.upsert` method references. These are representative mutation paths that must be included in the route/model review:
+
+| Domain / model family | Mutation references surfaced |
+|---|---|
+| School and identity provisioning | `src/app/api/auth/register/route.ts`; `src/app/api/tenant-management/schools/route.ts`; `src/app/api/tenant-management/schools/[schoolId]/portal-account/route.ts`; `src/lib/google-auth.ts` |
+| Invitations and directory | `src/app/api/tenant-management/schools/[schoolId]/invitations/route.ts`; `src/app/api/auth/student-directory-request/route.ts`; `src/app/api/tenant-management/schools/[schoolId]/student-directory/import/route.ts`; `src/app/api/tenant-management/schools/[schoolId]/student-removals/route.ts` |
+| Subject, enrollment and gradebook | `src/app/api/teacher/subjects/route.ts`; `src/lib/class-enrollment.ts`; `src/app/api/auth/class-invitation/join/route.ts`; `src/app/api/teacher/subjects/[subjectId]/route.ts`; `src/app/api/teacher/scores/route.ts`; `src/app/api/teacher/subjects/[subjectId]/attendance/route.ts`; `src/app/api/teacher/activities/route.ts` |
+| Activity and submission | `src/app/api/teacher/activities/route.ts`; `src/app/api/submissions/route.ts`; `src/app/api/submissions/drive-attachment/route.ts`; `src/app/api/teacher/activities/drive-upload-session/route.ts`; `src/app/api/submissions/drive-upload-session/route.ts` |
+| LMS lessons, quizzes and progress | `src/app/api/lms/classes/[classId]/activities/route.ts`; `src/app/api/lms/lessons/[id]/progress/route.ts`; `src/app/api/student/lms/lessons/[lessonId]/notes/route.ts`; `src/app/api/lms/quizzes/[id]/attempt/route.ts`; `src/app/api/lms/quizzes/[id]/submit/route.ts` |
+| Google Drive and Chat | `src/lib/google-drive.ts`; `src/lib/google-drive-student.ts`; `src/lib/google-drive-permissions.ts`; `src/lib/google-chat.ts`; `src/lib/google-chat-provisioning.ts` |
+| Announcements and Portal Chat | `src/app/api/teacher/subjects/[subjectId]/announcements/route.ts`; `src/app/api/school-announcements/route.ts`; `src/app/api/student/announcements/[announcementId]/read/route.ts`; `src/app/api/class-chats/[subjectId]/messages/route.ts` |
+| Live Quiz | `src/app/api/lms/quizzes/[id]/live-sessions/route.ts`; `src/app/api/lms/live-quiz/join/route.ts`; `src/app/api/lms/live-quiz/sessions/[sessionId]/answers/route.ts`; `src/app/api/lms/live-quiz/sessions/[sessionId]/feedback/route.ts`; `src/lib/live-quiz/outbox.ts` |
+| Authentication and system state | `src/lib/rate-limit.ts`; `src/lib/email-verification.ts`; `src/app/api/auth/forgot-password/route.ts`; `src/app/api/auth/reset-password/route.ts`; `src/app/api/profile/security-otp/route.ts` |
+| Scheduled billing | `src/app/api/cron/tenant-billing-reminders/route.ts` |
+
+The write search also surfaced key alternate methods: `Score.upsert`, `ActivitySubmission.upsert`, `LmsLessonProgress.upsert`, `LmsLessonNote.upsert`, `LmsQuizResponse.upsert`, Google connection/identity/Drive-permission/Chat-membership upserts, announcement/read-receipt upserts, StudentSchoolRemoval upsert, and Live Quiz Participant upsert.
+
+**Limit:** this pass did not enumerate every update, updateMany, delete, deleteMany, createMany, nested write or raw SQL update. No-match results must not be interpreted as no writes.
