@@ -8,6 +8,7 @@ export type AccountTheme = "light" | "dark";
 type Props = {
   fullName: string;
   compact?: boolean;
+  isDemo?: boolean;
   email: string;
   role: "Teacher" | "Student" | "Tenant manager";
   profileImagePath?: string | null;
@@ -27,7 +28,7 @@ const initials = (name: string) => name.trim().split(/\s+/).slice(0, 2).map(part
  * and with keyboards without relying on Bootstrap's JS dropdown runtime.
  */
 export default function AccountMenu({
-  fullName, email, role, profileImagePath, theme, onThemeChange,
+  fullName, email, role, profileImagePath, theme, onThemeChange, isDemo = false,
   onEditProfile, onLogout, onHelp, onTenantDashboard, compact = false
 }: Props) {
   const [open, setOpen] = useState(false);
@@ -138,6 +139,7 @@ export default function AccountMenu({
         <button type="button" className="account-menu-item" onClick={() => select(onEditProfile)}>
           <span className="account-menu-item-icon" aria-hidden="true">◉</span><span><b>Edit profile</b><small>Name, photo, email &amp; password</small></span>
         </button>
+        {!isDemo && <>
         <button type="button" className="account-menu-item" onClick={() => {
           setRevokeOpen(current => !current);
           setRevokePassword("");
@@ -171,6 +173,7 @@ export default function AccountMenu({
             </button>
           </div>
         </form>}
+        </>}
         {onTenantDashboard && <button type="button" className="account-menu-item" onClick={() => select(onTenantDashboard)}>
           <span className="account-menu-item-icon" aria-hidden="true">⚙</span><span><b>Tenant operations</b><small>Manage school workspaces</small></span>
         </button>}
