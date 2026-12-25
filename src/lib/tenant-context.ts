@@ -1,5 +1,5 @@
 import "server-only";
-import type { Prisma } from "@/generated/prisma/client";
+import type { Prisma, Role } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import {
   TENANT_CONTEXT_SETTING_NAMES,
@@ -92,7 +92,7 @@ export type PublicLoginIdentity = {
 export type PublicLoginCandidate = {
   id: string;
   schoolId: string;
-  role: string;
+  role: Role;
   email: string;
   passwordHash: string;
   disabledAt: Date | null;
