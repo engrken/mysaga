@@ -26,7 +26,7 @@ export async function readRequestBodyBytesLimited(
   }
   const declaredLength = request.headers.get("content-length");
   if (declaredLength !== null) {
-    if (!/^\\d+$/.test(declaredLength)) throw new InvalidRequestBodyError();
+    if (!/^\d+$/.test(declaredLength)) throw new InvalidRequestBodyError();
     const declaredBytes = Number(declaredLength);
     if (!Number.isSafeInteger(declaredBytes)) throw new InvalidRequestBodyError();
     if (declaredBytes > maxBytes) throw new RequestBodyTooLargeError();
