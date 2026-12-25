@@ -80,10 +80,10 @@ test("the reconciler serializes deletion with commits and checks every supported
   assert.match(helper, /CLEANUP_GRACE_MS = 24 \* 60 \* 60 \* 1000/);
   assert.ok(helper.includes('"uploadExpiresAt" + INTERVAL'));
   assert.ok(helper.includes("GREATEST("));
-  assert.match(helper, /"ActivitySubmissionFile"/);
-  assert.match(helper, /"ClassActivityAttachment"/);
-  assert.match(helper, /"LmsLessonAttachment"/);
-  assert.match(helper, /"ClassChatMessage"/);
+  assert.match(helper, /activitySubmissionFile\.findFirst/);
+  assert.match(helper, /classActivityAttachment\.findFirst/);
+  assert.match(helper, /lmsLessonAttachment\.findFirst/);
+  assert.match(helper, /classChatMessage\.findFirst/);
   assert.match(helper, /"LmsQuizResponse"/);
   assert.match(helper, /"ActivitySubmission"/);
   assert.match(helper, /MANUAL_REVIEW/);
