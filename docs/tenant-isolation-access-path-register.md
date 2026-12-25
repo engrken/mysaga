@@ -134,3 +134,31 @@ The model-to-route reference has been complemented by a `.create` / `.upsert` so
 - System/auth: AuthThrottle upsert and token/challenge creation/deletion happen outside the ordinary portal data paths and need explicit system/auth classification.
 
 This is still a source-search summary. Nested create/update/delete methods, `createMany`, bulk updates and deletes need their own complete route-by-route pass.
+
+
+## 11. Update/delete and read-only compatibility findings
+
+Targeted update/delete searches surfaced these additional mutation paths:
+
+- User/account updates: profile, media, password, email-change, login/session state, Google identity, student class-invitation linking, Tenant Manager administrator management and student removal/restoration.
+- Tenant finance: invoice status/payment updates are in the school-specific invoice route; reminder create/delete is in the daily cross-school cron.
+- Student roster: StudentDirectory roster reads/updates and StudentSchoolRemoval upsert/update are in the school admin roster and student-removal routes.
+- Gradebook: Subject, Assessment and ClassActivity updates are concentrated in teacher subject, activity, attendance and score routes; Enrollment is created/updated/deleted in class enrollment and teacher subject flows.
+- Activities/submissions: ActivitySubmission upsert and Score cleanup/update occur in submission and teacher activity/score flows; ActivitySubmissionFile and associated R2/Drive objects have separate provider lifecycle.
+- LMS: LmsQuizAttempt and LmsQuizResponse updates occur in quiz attempt/submit/manual-grade routes; progress/notes use their own endpoints.
+- Integrations: GoogleDriveFilePermission lifecycle updates are in `src/lib/google-drive-permission-lifecycle.ts`; Google Chat connection updates are in `src/lib/google-chat.ts`; Google Chat Space deletion/unlink paths are in `src/lib/google-chat.ts` and the teacher Space route.
+- Invitation deletion is in `src/app/api/tenant-management/schools/[schoolId]/invitations/route.ts`; class activity, enrollment, score and attachment cleanup paths must retain their parent-school checks.
+
+### Read-only transaction ordering constraint
+
+The existing Google Drive operational readiness/audit routes and the Drive audit core use `SET TRANSACTION READ ONLY` as the **first** SQL statement in their interactive transaction. PostgreSQL requires transaction characteristics to be set before a query executes. A tenant wrapper that begins with `SELECT set_config(...)` and only then attempts `SET TRANSACTION READ ONLY` would break these read-only paths.
+
+Therefore, the eventual transaction API must accept an explicit transaction mode:
+- writable: establish transaction-local school context before protected queries;
+- read-only: execute `SET TRANSACTION READ ONLY` first, then set `app.current_school_id` transaction-locally, then execute protected reads.
+
+The context setter itself should be a parameterized fixed query on the interactive transaction client (for example `SELECT set_config('app.current_school_id', $1, true)`). It must never use session-level state.
+
+### Security meaning of the PostgreSQL setting
+
+A custom GUC such as `app.current_school_id` is trusted context only because the server code supplies it from a verified principal. PostgreSQL custom settings are not an authentication mechanism: any code able to issue SQL under the runtime role may be able to set a custom GUC itself. RLS using that setting can defend against omitted application filters and accidental cross-tenant queries, but does not by itself protect against arbitrary SQL execution or a compromised runtime credential. That threat boundary must be stated in the RLS design; least-privilege runtime credentials, parameterized SQL, injection prevention, and tightly controlled privileged paths remain mandatory.
