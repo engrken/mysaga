@@ -1,3 +1,10 @@
+## 2026-12-25 — Bind Google identity-link OAuth state to account generation
+
+- Student Google identity-link initiation now includes the current `sessionVersion` in its signed state. The callback rejects states missing a safe generation, rejects a browser session whose current generation differs, and validates the exact principal before provider exchange.
+- After Google verifies the identity and matching email, the final identity upsert and audit event execute under `withGoogleOAuthPrincipalTransaction`, which takes a `FOR SHARE` row lock on the exact User generation. A concurrent sign-out therefore cannot race an identity write from an old state.
+- The final identity transaction returns the school slug needed for redirect; it no longer uses root Prisma for the identity lookup/upsert/audit flow.
+- Added regression coverage asserting state generation, session comparison, row-locked transaction and transaction-bound audit write.
+
 ## 2026-12-25 — Bind pending Google connection callbacks to SAGA session generation
 
 - Teacher Google Drive, teacher Google Chat and student Google Drive OAuth states now contain the initiating `sessionVersion`; state validation rejects missing, negative or unsafe values.
