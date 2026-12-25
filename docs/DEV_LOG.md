@@ -3256,3 +3256,11 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Exact PR #357 head `c261ab7c97ca66a94dc08e199fdff5df0fcd02e6` passed all five GitHub Actions workflows: Live Quiz PostgreSQL integration, Learning Workspace regression, class messenger validation, dependency security and secret scan.
 - The Quiz-to-Subject-to-School composite database relationship chain remains open for a separate scope-safe design; current route checks are not a replacement for that DB-level constraint.
 - Source/CI only. No Production migration, RLS policy, database role/grant change, SAGA Neon operation, merge, Preview or Production deployment was performed.
+
+## 2026-12-25 — Tenant-manager identity bootstrap scope (source/CI only)
+
+- Replaced the root-Prisma global uniqueness fallback in `tenantManagerIdentity()` with `hasTenantManagerIdentityOwner()`, a narrow read-only transaction that sets and verifies `app.current_tenant_manager_identity=tenant-manager-identity-bootstrap-v1` before querying the globally unique `tenantManagerEmail` field.
+- The helper only returns a boolean and selects only the matching User ID internally. It does not return a cross-school User record, enumerate schools or provide a general manager query surface. Ordinary signed-in teacher/student reads remain on `app.current_school_id`.
+- Added source regression coverage and a disposable forced-RLS fixture proving the fixed marker reveals only the configured manager identity row; no marker reveals none; `SET TRANSACTION READ ONLY` is used; and the marker clears before the next pooled transaction.
+- This remains a preparatory application scope. The configured manager identity is not yet backed by a Production RLS policy or a separately restricted database role. Login, registration, recovery, OTP and other pre-session identity lookups remain open inventory items.
+- No SAGA Neon operation, Production database query/write, RLS policy, role/grant change, environment/secret change, merge or deployment was performed.
