@@ -3202,3 +3202,11 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Preserved all teacher ownership, same-school enrollment, participant authorization, session PIN, answer-receipt, and academic-grade separation rules. No schema or migration change is needed.
 - This is not evidence of a sustained 50-client production load test. PostgreSQL-backed SSE polling remains the fallback; monitor database/function usage, latency, reconnects, and errors after the eventual release.
 - Source/PR work only: no Production environment variable, activation switch, Neon database/branch, Vercel deployment, paid service, or manual GitHub Actions run was changed or triggered.
+
+### 2026-12-25 — R2 upload verification and orphan cleanup hardening
+- Audited all six Cloudflare R2 direct-upload routes and their post-upload verification paths. Existing application caps are 3 MiB for assignments, teacher activity materials and lesson attachments; quiz responses are 3 MiB/file, five files and 10 MiB combined; class-chat attachments are 5 MiB; content images are 5 MiB.
+- Tightened class-chat object verification to require an exact stored Content-Type match.
+- Added safe post-commit cleanup for quiz essay attachment keys replaced by a new answer; keys still referenced by any response in the attempt are retained.
+- Added regression assertions and `docs/r2-storage-upload-and-retention-review.md`.
+- Not complete: no universal stale-upload intent ledger/reconciler; no independent Cloudflare bucket lifecycle/versioning/retention/credential-scope inspection was available. Effective `R2_BUCKET_NAME` needs confirmation because it was not listed among the project-level Vercel variables inspected.
+- Verification: source-reviewed only. Tests, lint, build, Actions, deployment and R2/Neon mutations were not run.
