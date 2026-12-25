@@ -192,8 +192,6 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
         },
         questions: { orderBy: [{ orderIndex: "asc" }, { id: "asc" }] }
       }
-    });
-
     }));
     if (!quiz) return error("Quiz not found.", 404);
     const activity = quiz.activity;
