@@ -196,6 +196,15 @@ export async function POST(request: Request) {
         const limits = SCHOOL_PLAN_LIMITS[school.plan];
         if (teacherCount >= limits.teachers) throw new Error(`PLAN_LIMIT_TEACHERS:${limits.teachers}`);
       } else {
+        const removedAtCommit = await tx.studentSchoolRemoval.findFirst({
+          where: {
+            schoolId: schoolId!,
+            studentNumber: normalizedStudentNumber!,
+            restoredAt: null
+          },
+          select: { id: true }
+        });
+        if (removedAtCommit) throw new Error("STUDENT_REMOVED");
         const [currentProfile] = await tx.$queryRaw<{
           email: string; fullName: string; studentNumber: string;
           courseProgram: string; yearLevel: string; section: string | null;
@@ -256,6 +265,7 @@ export async function POST(request: Request) {
     if (error instanceof Error && error.message === "INVITATION_EMAIL_MISMATCH") return NextResponse.json({ error: "Use the email address that received this school invitation." }, { status: 403 });
     if (error instanceof Error && error.message === "SCHOOL_ALREADY_EXISTS") return NextResponse.json({ error: "This school already exists. Select it from the dropdown instead of creating a duplicate." }, { status: 409 });
     if (error instanceof Error && error.message === "STUDENT_EMAIL_CHANGED") return NextResponse.json({ error: "Your school roster email changed. Check it with your school and start registration again." }, { status: 409 });
+    if (error instanceof Error && error.message === "STUDENT_REMOVED") return NextResponse.json({ error: "This student record was removed from the active school roster. Contact the school administrator to restore it." }, { status: 409 });
     if (error instanceof Error && error.message === "SCHOOL_NOT_READY") return NextResponse.json({ error: "That school is not accepting student registration yet." }, { status: 400 });
     if (error && typeof error === "object" && "code" in error && error.code === "P2002") return NextResponse.json({ error: "An account already uses that email or student number." }, { status: 409 });
     return NextResponse.json({ error: "Could not create the account." }, { status: 500 });
