@@ -21,3 +21,7 @@
 ## Validation
 
 Run `npm run test:identity`, `npm run type-check`, and the production build on the exact PR head. PostgreSQL migration validation must use the existing disposable GitHub Actions database only. Do not use a SAGA Neon branch or Production database for rehearsal.
+
+## Automated validation
+
+The stacked implementation is validated by `.github/workflows/account-session-auth-validation.yml` on pull requests that touch the authentication/session surface. The workflow uses a disposable GitHub Actions PostgreSQL 16 service, applies the full migration history to that ephemeral database, runs identity/invitation/demo/Google sign-in tests and the synthetic tenant-context/RLS integration, then runs TypeScript and the repository's declared lint targets. It has only `contents: read` permissions and does not access Neon or any Production credentials.
