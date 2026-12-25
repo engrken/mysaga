@@ -51,6 +51,8 @@ test("revocation is bounded, same-origin, password-confirmed and school-principa
 test("account menu clearly warns and confirms before signing out every device", () => {
   const menu = read("src/components/AccountMenu.tsx");
   assert.match(menu, /Sign out all devices/);
+  assert.match(menu, /!isDemo && <>/);
+  assert.match(read("src/components/Portal.tsx"), /isDemo=\{user\.isDemo\}/);
   assert.match(menu, /currentPassword/);
   assert.match(menu, /including this one/);
   assert.match(menu, /\/api\/profile\/sessions\/revoke/);
