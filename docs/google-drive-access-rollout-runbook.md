@@ -7,7 +7,7 @@
 
 ## Current permission-retention policy — 26 December 2026
 
-Ending a SAGA class, roster, activity, submission, or LMS entitlement does **not** authorize SAGA to change the Google Drive file's ACL. The original file owner retains control of existing provider permissions. Routine lifecycle operations now retire only the matching SAGA ledger entitlement as `PRESERVED`; they do not call the Drive permissions DELETE endpoint.
+Ending a SAGA class, roster, activity, submission, or LMS entitlement does **not** authorize SAGA to change the Google Drive file's ACL. The original file owner retains control of existing provider permissions. Routine lifecycle operations now retire only the matching SAGA ledger entitlement as `PRESERVED`; they do not call the Drive permissions DELETE endpoint. `PRESERVED` records that SAGA did not change the ACL; it is not a new provider-side verification and does not prevent the file owner from independently changing access in Drive.
 
 This applies even when a permission was originally created by SAGA. A provider ACL may be removed only after an explicit action by the original file owner through a separately authorized, per-file workflow. Reconnecting OAuth is credential maintenance, not permission-revocation consent. Student removal, roster withdrawal/transfer, class deletion, draft transitions, lesson/activity replacement/deletion, and submission replacement must leave provider ACLs unchanged.
 
@@ -125,7 +125,7 @@ Capture sanitized outcomes, actor/account roles, expected versus actual access, 
 
 
 
-**Implementation status:** routine lifecycle operations now set the permission ledger status to `PRESERVED` without calling the Google Drive API. There is no automatic provider-ACL deletion path. A separately authenticated owner-facing permission-change workflow remains future work; until it exists and is explicitly used, the provider grant remains intact.
+**Implementation status:** routine lifecycle operations now set the permission ledger status to `PRESERVED` without calling the Google Drive API. There is no automatic provider-ACL deletion path. A separately authenticated owner-facing permission-change workflow remains future work; until it exists and is explicitly used, SAGA leaves the provider ACL untouched. The `PRESERVED` state records SAGA's non-intervention; it does not prove that an owner has not independently changed the ACL.
 
 ## 7. Future legacy permission remediation
 

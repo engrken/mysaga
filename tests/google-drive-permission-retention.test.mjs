@@ -42,26 +42,16 @@ test("routine lifecycle callers use provider-permission preservation, not revoca
     assert.doesNotMatch(route, /reconcileGoogleDrivePermissionEntitlements/);
     assert.doesNotMatch(route, /permissions\/.*method:\s*["']DELETE["']/);
   }
+  assert.match(read("../src/app/api/submissions/route.ts"), /drivePermissionsPreserved/);
+  assert.match(read("../src/app/api/teacher/subjects/[subjectId]/route.ts"), /drivePermissionsPreserved/);
+  assert.match(read("../src/app/api/tenant-management/schools/[schoolId]/student-removals/route.ts"), /drivePermissionsPreserved/);
 });
 
-test("all routine Drive lifecycle callers preserve provider ACLs rather than revoking them", () => {
-  const routes = [
-    "../src/app/api/submissions/route.ts",
-    "../src/app/api/teacher/activities/route.ts",
-    "../src/app/api/teacher/subjects/[subjectId]/route.ts",
-    "../src/app/api/lms/classes/[classId]/activities/route.ts",
-    "../src/app/api/tenant-management/schools/[schoolId]/student-removals/route.ts"
-  ];
-  for (const path of routes) {
-    const route = read(path);
-    assert.match(route, /preserveGoogleDrivePermissionEntitlements/);
-    assert.doesNotMatch(route, /reconcileGoogleDrivePermissionEntitlements/);
-    assert.doesNotMatch(route, /permissions\/.*method:\s*["']DELETE["']/);
-  }
-  const submission = read("../src/app/api/submissions/route.ts");
-  assert.match(submission, /drivePermissionsPreserved/);
-  const roster = read("../src/app/api/teacher/subjects/[subjectId]/route.ts");
-  assert.match(roster, /drivePermissionsPreserved/);
-  const studentRemoval = read("../src/app/api/tenant-management/schools/[schoolId]/student-removals/route.ts");
-  assert.match(studentRemoval, /drivePermissionsPreserved/);
+test("republishing reuses a still-existing previously SAGA-managed provider permission", () => {
+  const grants = read("../src/lib/google-drive-permissions.ts");
+  assert.match(grants, /const existing = page\.permissions\?\.find/);
+  assert.match(grants, /previouslyManagedPermissions = await prisma\.googleDriveFilePermission\.findMany/);
+  assert.match(grants, /managedBySaga: true,[\s\S]*?permissionId: \{ not: null \}/);
+  assert.match(grants, /previouslyManagedPermissions\.some\(record => record\.permissionId === permission\.permissionId\)/);
+  assert.match(grants, /status: "ACTIVE",[\s\S]*?managedBySaga,[\s\S]*?grantedAt/);
 });
