@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { prisma } from "@/lib/prisma";
 import { emailDeliveryConfigured } from "@/lib/mailer";
 import { DEMO_SCHOOL_SLUG, isDemoIdentity } from "@/lib/demo-access";
+import { withSchoolContextTransaction } from "@/lib/tenant-context";
 
 const COOKIE = "fcu_portal_session";
 function key() {
