@@ -78,8 +78,8 @@ test("student submissions accept private R2, managed Drive, and external HTTPS l
 test("final assignment submission rechecks activity state, enrollment, and grade state under the teacher's class lock", () => {
   const studentApi = read("src/app/api/submissions/route.ts");
   const teacherApi = read("src/app/api/teacher/activities/route.ts");
-  const transactionStart = studentApi.indexOf("const saved = await prisma.$transaction");
-  const transactionEnd = studentApi.indexOf("\n\n  if (!saved)", transactionStart);
+  const transactionStart = studentApi.indexOf("saved = await prisma.$transaction");
+  const transactionEnd = studentApi.indexOf("\n    }));", transactionStart);
   assert.ok(transactionStart >= 0 && transactionEnd > transactionStart);
   const transaction = studentApi.slice(transactionStart, transactionEnd);
   const teacherMutation = teacherApi.slice(teacherApi.indexOf("export async function POST"));
