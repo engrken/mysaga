@@ -29,8 +29,8 @@ test("demo sessions are short-lived, school-bound, never tenant manager, and onl
   assert.match(session, /withSchoolContextTransaction/);
   assert.match(session, /schoolId,/);
   assert.match(session, /role,/);
-  assert.match(session, /isDemoIdentity\\(candidate\\)/);
-  assert.match(session, /candidate\\.school\\.slug !== DEMO_SCHOOL_SLUG/);
+  assert.ok(session.includes("isDemoIdentity(candidate)"));
+  assert.ok(session.includes("candidate.school.slug !== DEMO_SCHOOL_SLUG"));
   assert.match(auth, /!isDemo && payload\.managerVerified === true/);
   assert.match(proxy, /jwtVerify\(token/);
   assert.match(proxy, /payload\.demo === true/);
