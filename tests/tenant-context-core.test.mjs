@@ -202,3 +202,36 @@ test("assignment submission preflight and final write use school context while o
   assert.ok(source.indexOf("await getR2Client().send(new DeleteObjectCommand") >
     source.indexOf("if (!saved)"));
 });
+
+
+test("Live Quiz student join, leave, answers and heartbeat use verified school transactions", async () => {
+  const { readFileSync } = await import("node:fs");
+  const paths = [
+    "../src/app/api/lms/live-quiz/join/route.ts",
+    "../src/app/api/lms/live-quiz/sessions/[sessionId]/leave/route.ts",
+    "../src/app/api/lms/live-quiz/sessions/[sessionId]/answers/route.ts",
+    "../src/app/api/lms/live-quiz/sessions/[sessionId]/heartbeat/route.ts"
+  ];
+  for (const path of paths) {
+    const source = readFileSync(new URL(path, import.meta.url), "utf8");
+    assert.ok(source.includes("withSchoolPrincipalContextTransaction"));
+    assert.ok(source.includes('role: "STUDENT"'));
+    assert.ok(source.includes("SchoolPrincipalContextError"));
+    assert.ok(!source.includes("prisma."));
+  }
+});
+
+test("Live Quiz host control and session create/recovery use verified school transactions", async () => {
+  const { readFileSync } = await import("node:fs");
+  const control = readFileSync(new URL("../src/app/api/lms/live-quiz/sessions/[sessionId]/control/route.ts", import.meta.url), "utf8");
+  const sessions = readFileSync(new URL("../src/app/api/lms/quizzes/[id]/live-sessions/route.ts", import.meta.url), "utf8");
+  assert.ok(control.includes("withSchoolPrincipalContextTransaction"));
+  assert.ok(control.includes('role: "TEACHER"'));
+  assert.ok(!control.includes("prisma."));
+  assert.ok(sessions.includes("withSchoolPrincipalContextTransaction"));
+  assert.ok(sessions.includes("tx.lmsQuiz.findUnique"));
+  assert.ok(sessions.includes("tx.lmsQuiz.findFirst"));
+  assert.ok(sessions.includes("tx.lmsLiveQuizSession.findFirst"));
+  assert.ok(sessions.includes('role: "TEACHER"'));
+  assert.ok(!sessions.includes("prisma."));
+});
