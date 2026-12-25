@@ -133,7 +133,8 @@ export async function POST(request: Request) {
       if (!profile || profile.schoolId !== schoolId || profile.email.toLowerCase() !== normalizedEmail) {
         return NextResponse.json({ error: "Use the student number and email address listed in your class registration information, or contact your teacher." }, { status: 403 });
       }
-    }    if (!challengeId || !code) {
+    }
+    if (!challengeId || !code) {
       const id = await issuePublicRegistrationEmailChallenge(binding, normalizedEmail);
       return NextResponse.json({ challengeId: id }, { status: 202, headers: { "Cache-Control": "no-store" } });
     }
@@ -197,7 +198,7 @@ export async function POST(request: Request) {
       } else {
         const [currentProfile] = await tx.$queryRaw<{
           email: string; fullName: string; studentNumber: string;
-          courseProgram: string | null; yearLevel: string | null; section: string | null;
+          courseProgram: string; yearLevel: string; section: string | null;
         }[]>`
           SELECT "email", "fullName", "studentNumber", "courseProgram", "yearLevel", "section"
           FROM "StudentDirectory"
