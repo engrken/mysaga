@@ -3264,3 +3264,12 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Added source regression coverage and a disposable forced-RLS fixture proving the fixed marker reveals only the configured manager identity row; no marker reveals none; `SET TRANSACTION READ ONLY` is used; and the marker clears before the next pooled transaction.
 - This remains a preparatory application scope. The configured manager identity is not yet backed by a Production RLS policy or a separately restricted database role. Login, registration, recovery, OTP and other pre-session identity lookups remain open inventory items.
 - No SAGA Neon operation, Production database query/write, RLS policy, role/grant change, environment/secret change, merge or deployment was performed.
+
+## 2026-12-25 — Public login identity bootstrap scope (source/CI only)
+
+- Replaced root-Prisma account and school lookups in `/api/auth/login` with `findPublicLoginCandidate()`, a read-only transaction that sets and verifies `app.current_public_login_school_id` using the selected school ID.
+- The helper resolves exactly one existing composite unique key (`schoolId_email` or `schoolId_studentNumber`) and returns only the account fields needed for password/OTP checks plus active/subscription state. Login throttling, password comparison, risk-based OTP, manager verification and session issuance remain in the existing route flow.
+- Tightened the public `schoolId` selector validation to trim and bound it. The selected school remains a lookup selector, not an authenticated tenant principal.
+- Added source contracts and a disposable forced-RLS test proving a public login selector for one school cannot read another school's account rows and that the selector clears after the transaction on the reused connection.
+- This only scopes candidate lookup; registration, recovery, OTP challenge consumption, invitation/class-join and Google identity linking remain separate pre-session bootstrap work. No Production RLS policy or role/grant change is included.
+- No SAGA Neon operation, Production query/write, environment/secret change, merge, Preview or Production deployment was performed.
