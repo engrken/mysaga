@@ -148,8 +148,18 @@ test("Live Quiz event writers enqueue same-transaction sequence hints", () => {
 
   for (const route of [creation, join, control, answers, leave, heartbeat]) {
     assert.match(route, /enqueueLiveQuizWakeup\(tx,/);
-    assert.match(route, /dispatchPendingLiveQuizOutbox/);
+    assert.match(route, /dispatchPendingLiveQuizOutboxForSchool/);
+    assert.match(route, /withSchoolPrincipalContextTransaction/);
   }
+  assert.match(join, /dispatchPendingLiveQuizOutboxForSchool\(\{ id: student\.id, schoolId: student\.schoolId, role: "STUDENT"/);
+  assert.match(answers, /dispatchPendingLiveQuizOutboxForSchool\(\{ id: student\.id, schoolId: student\.schoolId, role: "STUDENT"/);
+  assert.match(leave, /dispatchPendingLiveQuizOutboxForSchool\(\{ id: student\.id, schoolId: student\.schoolId, role: "STUDENT"/);
+  assert.match(heartbeat, /dispatchPendingLiveQuizOutboxForSchool\(\{ id: student\.id, schoolId: student\.schoolId, role: "STUDENT"/);
+  assert.match(control, /dispatchPendingLiveQuizOutboxForSchool\(\{ id: teacher\.id, schoolId: teacher\.schoolId, role: "TEACHER"/);
+  assert.match(creation, /dispatchPendingLiveQuizOutboxForSchool\(\{ id: teacher\.id, schoolId: teacher\.schoolId, role: "TEACHER"/);
+  const cron = source("src/app/api/cron/live-quiz-outbox/route.ts");
+  assert.match(cron, /isAuthorizedLiveQuizOutboxRequest\(request\)/);
+  assert.match(cron, /dispatchPendingLiveQuizOutboxFromCron\(25\)/);
   assert.match(creation, /enqueueLiveQuizWakeup\(tx, created\.id, 1\)/);
   assert.match(join, /enqueueLiveQuizWakeup\(tx, session\.id, sequence\)/);
   assert.match(control, /if \(sequence > session\.eventSequence\)\s*\{\s*await enqueueLiveQuizWakeup\(tx, session\.id, sequence\)/);
