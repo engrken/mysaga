@@ -541,6 +541,18 @@ export function withPublicEmailChallengeContextInTransaction<TResult>(
     )
   );
 }
+
+/** Opens a short transaction for exactly one email challenge ID and binding. */
+export function withPublicEmailChallengeContextTransaction<TResult>(
+  input: { id: string; bindingHash: string },
+  operation: (transaction: Prisma.TransactionClient) => Promise<TResult>
+): Promise<TResult> {
+  return prisma.$transaction(
+    transaction => withPublicEmailChallengeContextInTransaction(transaction, input, operation),
+    TENANT_TRANSACTION_OPTIONS
+  );
+}
+
 export type PublicPasswordRecoveryScope = {
   schoolId: string;
   email: string;
