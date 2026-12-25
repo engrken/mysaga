@@ -56,10 +56,7 @@ test("SAGA tenant composite foreign keys reject cross-school links", { skip: pro
     ];
     await client.query(ddl.join(";\n") + ";");
     await client.query(migrationSql);
-    const found = await client.query("SELECT conname FROM pg_constraint WHERE connamespace = current_schema()::regnamespace AND contype = 'f' AND conname = ANY($1::text[])", [expectedConstraints]);
-    assert.equal(found.rowCount, expectedConstraints.length, "Every composite tenant foreign key must be installed.");
-    const indexes = await client.query("SELECT indexname FROM pg_indexes WHERE schemaname = current_schema() AND indexname = ANY($1::text[])", [expectedUniqueIndexes]);
-    assert.equal(indexes.rowCount, expectedUniqueIndexes.length, "Every composite unique index must be installed.");
+
 
     await client.query('INSERT INTO "User" ("id","schoolId") VALUES ($1,$2),($3,$4),($5,$6),($7,$8)', ["teacher-a","school-a","teacher-b","school-b","student-a","school-a","student-b","school-b"]);
     await client.query('INSERT INTO "Subject" ("id","schoolId","teacherId") VALUES ($1,$2,$3),($4,$5,$6)', ["subject-a","school-a","teacher-a","subject-b","school-b","teacher-b"]);
@@ -78,6 +75,10 @@ test("SAGA tenant composite foreign keys reject cross-school links", { skip: pro
     assert.equal(noPartialBackfill.rowCount, 0, "Failed preflight must roll back the schema change.");
     await client.query('DELETE FROM "LmsLiveQuizParticipant" WHERE "id" = $1', ["participant-preflight-mismatch"]);
     await client.query(liveQuizParticipantMigrationSql);
+    const found = await client.query("SELECT conname FROM pg_constraint WHERE connamespace = current_schema()::regnamespace AND contype = 'f' AND conname = ANY($1::text[])", [expectedConstraints]);
+    assert.equal(found.rowCount, expectedConstraints.length, "Every composite tenant foreign key must be installed.");
+    const indexes = await client.query("SELECT indexname FROM pg_indexes WHERE schemaname = current_schema() AND indexname = ANY($1::text[])", [expectedUniqueIndexes]);
+    assert.equal(indexes.rowCount, expectedUniqueIndexes.length, "Every composite unique index must be installed.");
     const backfilled = await client.query('SELECT "schoolId" FROM "LmsLiveQuizParticipant" WHERE "id" = $1', ["participant-a"]);
     assert.equal(backfilled.rows[0].schoolId, "school-a", "Legacy participant school must be backfilled from its session.");
     await client.query('INSERT INTO "LmsLiveQuizParticipant" ("id","schoolId","sessionId","studentId") VALUES ($1,$2,$3,$4)', ["participant-b","school-b","session-b","student-b"]);
