@@ -161,3 +161,24 @@ See the new [SAGA tenant-isolation access-path register](./tenant-isolation-acce
 ### Model-to-route coverage index
 
 A separate [58-model-to-route index](./tenant-isolation-model-route-coverage.md) now records the direct query references surfaced for every Prisma model name. The source-index pass surfaced direct `.find*` references for 47 models; 11 did not return a direct match and may still be accessed through nested reads/writes, unique-key methods, raw SQL or transaction-client calls. This is a search coverage measure, not proof of complete CRUD callsite coverage. The remaining completion work is to search write operations and nested mutations and reconcile each route/service/script to its owning school.
+
+
+## Foundation artifacts created in this cycle
+
+- [Tenant database ownership inventory](./tenant-database-ownership-inventory.md) — all 58 Prisma models, direct school key, inherited ownership and root/auth/system classifications.
+- [Tenant-isolation access-path register](./tenant-isolation-access-path-register.md) — representative routes/services, authentication boundaries, cross-school paths, cron/outbox, raw SQL, lock and external-provider findings.
+- [Model-to-route coverage index](./tenant-isolation-model-route-coverage.md) — source-index reference for all 58 model names plus representative create/upsert search results.
+- [Transaction-context ADR](./tenant-isolation-transaction-context-adr.md) — proposed ordinary request transaction contract, read-only ordering, relation ownership rules, privileged/system design gates and synthetic test requirements.
+
+## Phase 0 status after this source pass
+
+**Substantial foundation prepared; Phase 0 is not closed.** We searched all 58 Prisma model names for direct read references, then ran targeted create/upsert, update and delete searches and reviewed representative route source. Raw SQL / `FOR UPDATE` searches found additional auth, submission, gradebook, LMS, roster, portal-account, Drive audit and Live Quiz lock paths.
+
+Still required before helper implementation:
+- Finish the full route-ID → authorized parent → child read/write chain for each large domain, particularly attachments/Drive, activities/submissions, quiz result/manual-grade/download and Live Quiz.
+- Complete `updateMany`, `deleteMany`, `createMany`, nested writes and all raw-SQL callsite searches; code search results are not an exhaustive static analyzer.
+- Confirm every multi-parent relation and lock order against the actual handler transactions.
+- Resolve database-layer authorization for cross-school Tenant Manager dashboards and narrow system roles for billing cron / Live Quiz outbox. These are hard blockers to an RLS-ready design.
+- Confirm public school metadata, authentication, health checks and operational audit paths are separately classified.
+
+No application source code has been changed yet. The transaction helper remains intentionally unimplemented until these gates are resolved; this avoids introducing an apparently reusable wrapper that cannot safely serve authentication, privileged control-plane and system-worker workloads.
