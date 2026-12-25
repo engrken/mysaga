@@ -83,6 +83,7 @@ export type PublicClassInvitationStudent = {
   studentNumber: string | null;
   email: string;
   passwordHash: string;
+  disabledAt: Date | null;
   emailVerifiedAt: Date | null;
   emailIdentityChangedAt: Date | null;
 };
@@ -155,7 +156,7 @@ export async function findPublicClassInvitationStudent(
           select: {
             id: true, schoolId: true, role: true, fullName: true,
             studentNumber: true, email: true, passwordHash: true,
-            emailVerifiedAt: true, emailIdentityChangedAt: true
+            disabledAt: true, emailVerifiedAt: true, emailIdentityChangedAt: true
           }
         })
       )
