@@ -210,8 +210,6 @@ export async function GET(request: Request) {
   if (!teacher) return error("Unauthorized.");
 
   const operation = async (tx: Prisma.TransactionClient) => {
-  const teacher = await requireRole("TEACHER");
-  if (!teacher) return error("Unauthorized.", 401);
   const subjectScope = { teacherId: teacher.id, schoolId: teacher.schoolId };
   const { searchParams } = new URL(request.url);
   const subjectId = searchParams.get("subjectId");
