@@ -117,5 +117,5 @@ test("account menu clearly warns and confirms before signing out every device", 
   assert.match(menu, /if \(event.key === "Escape"\)[\s\S]*?setRevokePassword\(""/);
   assert.match(menu, /if \(!rootRef.current\?\.contains\(event.target as Node\)\) \{[\s\S]*?setRevokePassword\(""/);
   assert.match(menu, /\/api\/profile\/sessions\/revoke/);
-  assert.match(menu, /window\.location\.assign\("\/login"\)/);
+  assert.match(menu, /router\.replace\("\/login"\)/);
 });
