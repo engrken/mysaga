@@ -71,6 +71,7 @@ export function withGoogleOAuthPrincipalTransaction<TResult>(
     const account = current[0];
     if (
       current.length !== 1 ||
+      !account ||
       !account.schoolIsActive ||
       account.schoolSubscriptionStatus !== "ACTIVE" ||
       (account.schoolSubscriptionExpiresAt && account.schoolSubscriptionExpiresAt <= new Date())
