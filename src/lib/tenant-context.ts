@@ -76,7 +76,7 @@ export function withPublicPasswordRecoveryUserContextTransaction<TResult>(
   const schoolId = typeof scope?.schoolId === "string" ? scope.schoolId.trim() : "";
   const email = typeof scope?.email === "string" ? scope.email.trim().toLowerCase() : "";
   const userId = typeof scope?.userId === "string" ? scope.userId.trim() : "";
-  if (!schoolId || schoolId.length > 255 || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) ||
+  if (!schoolId || schoolId.length > 255 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
       !userId || userId.length > 255) {
     throw new Error("A verified password recovery scope is required.");
   }
@@ -118,7 +118,7 @@ export async function issuePublicPasswordRecoveryToken(input: {
   const email = typeof input?.email === "string" ? input.email.trim().toLowerCase() : "";
   const tokenHash = typeof input?.tokenHash === "string" ? input.tokenHash.trim().toLowerCase() : "";
   if (!schoolId || schoolId.length > 255 ||
-      !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) ||
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
       !/^[a-f0-9]{64}$/.test(tokenHash) ||
       !(input.expiresAt instanceof Date) || !Number.isFinite(input.expiresAt.getTime()) ||
       input.expiresAt <= new Date()) {
