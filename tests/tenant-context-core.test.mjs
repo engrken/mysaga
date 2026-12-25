@@ -113,9 +113,17 @@ test("public login candidate lookup is read-only and school-selector scoped", as
   assert.ok(context.includes("findPublicLoginCandidate"));
   assert.ok(context.includes("SET TRANSACTION READ ONLY"));
   assert.ok(context.includes("TENANT_CONTEXT_SETTING_NAMES.publicLoginSchool"));
+  assert.ok(context.includes("withPublicLoginSchoolContextTransaction"));
+  assert.ok(context.includes("TENANT_CONTEXT_SETTING_NAMES.publicLoginSchool"));
   assert.ok(context.includes("schoolId_studentNumber"));
   assert.ok(context.includes("schoolId_email"));
   assert.ok(route.includes("findPublicLoginCandidate(input.data.schoolId, identity)"));
+  assert.ok(route.includes("withPublicLoginSchoolContextTransaction(user.schoolId"));
+  assert.ok(route.includes("tx.user.updateMany"));
+  assert.ok(route.includes("schoolId: user.schoolId"));
+  assert.ok(!route.includes("prisma.$transaction"));
+  assert.ok(!route.includes("prisma.user.findUnique"));
+  assert.ok(!route.includes("prisma.school.findUnique"));
   assert.ok(route.includes("user.school.isActive"));
   assert.ok(route.includes("user.school.subscriptionStatus"));
   assert.ok(!route.includes("prisma.user.findUnique"));
