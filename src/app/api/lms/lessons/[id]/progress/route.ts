@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
-import { activityHeaders, activityEnrollmentIdentity } from "@/lib/class-activities";
+import { withStudentLmsContextTransaction, findStudentLmsLessonAccessInTransaction } from "@/lib/student-lms-access";
+import { activityHeaders } from "@/lib/class-activities";
 import { activitiesExplorationOnly, assertActivitiesWritable } from "@/lib/activity-feature-flags";
 
 export const dynamic = "force-dynamic";
@@ -26,65 +26,50 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   const { id } = await context.params;
   if (!id || id.length > 128) return error("Lesson not found.", 404);
 
-  const lesson = await prisma.lmsLesson.findFirst({
-    where: {
-      id,
-      activity: {
-        isPublished: true,
-        type: "LESSON",
-        OR: [{ availableAt: null }, { availableAt: { lte: new Date() } }],
-        module: {
-        isPublished: true,
-        subject: { schoolId: student.schoolId, enrollments: { some: { OR: activityEnrollmentIdentity(student) } } }
-      } }
-    },
-    select: {
-      id: true,
-      isLocked: true,
-      isPreview: true,
-      prerequisiteId: true,
-      completionTrigger: true,
-      activity: { select: { module: { select: { subject: { select: { id: true } } } } } }
+  const result = await withStudentLmsContextTransaction(student, async tx => {
+    const access = await findStudentLmsLessonAccessInTransaction(tx, student, id, { requireAvailable: true });
+    if (!access) return { kind: "not-found" as const };
+    if (access.lesson.isLocked && !access.lesson.isPreview && !access.prerequisiteCompleted) {
+      return {
+        kind: "locked" as const,
+        missingPrerequisite: !access.lesson.prerequisiteId
+      };
     }
-  });
-  if (!lesson) return error("Lesson not found or not available to this student.", 404);
 
-  if (lesson.isLocked && !lesson.isPreview) {
-    if (!lesson.prerequisiteId) return error("This lesson is locked.", 403);
-    const prerequisite = await prisma.lmsLessonProgress.findUnique({
-      where: { studentId_lessonId: { studentId: student.id, lessonId: lesson.prerequisiteId } },
-      select: { isCompleted: true }
+    const existing = await tx.lmsLessonProgress.findUnique({
+      where: { studentId_lessonId: { studentId: student.id, lessonId: access.lesson.id } },
+      select: { lastScrollPosition: true, isCompleted: true }
     });
-    if (!prerequisite?.isCompleted) return error("Complete the prerequisite lesson first.", 403);
+    const position = Math.max(existing?.lastScrollPosition ?? 0, parsed.data.lastScrollPosition);
+    const completionAllowed = access.lesson.completionTrigger === "MANUAL"
+      ? parsed.data.completed
+      : access.lesson.completionTrigger === "SCROLL_90"
+        ? position >= 0.9
+        : parsed.data.videoCompleted;
+
+    const saved = await tx.lmsLessonProgress.upsert({
+      where: { studentId_lessonId: { studentId: student.id, lessonId: access.lesson.id } },
+      create: {
+        studentId: student.id,
+        lessonId: access.lesson.id,
+        lastScrollPosition: position,
+        isCompleted: completionAllowed,
+        completedAt: completionAllowed ? new Date() : null
+      },
+      update: {
+        lastScrollPosition: position,
+        ...(completionAllowed && !existing?.isCompleted
+          ? { isCompleted: true, completedAt: new Date() }
+          : {})
+      },
+      select: { lessonId: true, isCompleted: true, completedAt: true, lastScrollPosition: true }
+    });
+    return { kind: "saved" as const, progress: saved };
+  });
+
+  if (!result || result.kind === "not-found") return error("Lesson not found or not available to this student.", 404);
+  if (result.kind === "locked") {
+    return error(result.missingPrerequisite ? "This lesson is locked." : "Complete the prerequisite lesson first.", 403);
   }
-
-  const existing = await prisma.lmsLessonProgress.findUnique({
-    where: { studentId_lessonId: { studentId: student.id, lessonId: lesson.id } },
-    select: { lastScrollPosition: true, isCompleted: true }
-  });
-  const position = Math.max(existing?.lastScrollPosition ?? 0, parsed.data.lastScrollPosition);
-  const completionAllowed = lesson.completionTrigger === "MANUAL"
-    ? parsed.data.completed
-    : lesson.completionTrigger === "SCROLL_90"
-      ? position >= 0.9
-      : parsed.data.videoCompleted;
-
-  const saved = await prisma.lmsLessonProgress.upsert({
-    where: { studentId_lessonId: { studentId: student.id, lessonId: lesson.id } },
-    create: {
-      studentId: student.id,
-      lessonId: lesson.id,
-      lastScrollPosition: position,
-      isCompleted: completionAllowed,
-      completedAt: completionAllowed ? new Date() : null
-    },
-    update: {
-      lastScrollPosition: position,
-      ...(completionAllowed && !existing?.isCompleted
-        ? { isCompleted: true, completedAt: new Date() }
-        : {})
-    },
-    select: { lessonId: true, isCompleted: true, completedAt: true, lastScrollPosition: true }
-  });
-  return reply({ progress: saved });
+  return reply({ progress: result.progress });
 }
