@@ -596,3 +596,21 @@ test("public Google login binding is exact, keyed and transaction-local", async 
   assert.ok(!auth.includes("prisma."));
   assert.ok(!inviteRoute.includes("prisma."));
 });
+
+
+test("email challenge context binds one opaque ID and one keyed binding in a single transaction", async () => {
+  const { readFileSync } = await import("node:fs");
+  const context = readFileSync(new URL("../src/lib/tenant-context.ts", import.meta.url), "utf8");
+  const start = context.indexOf("export function withPublicEmailChallengeContextInTransaction");
+  const end = context.indexOf("export function withPublicEmailChallengeContextTransaction", start);
+  assert.ok(start >= 0 && end > start);
+  const scoped = context.slice(start, end);
+  assert.ok(scoped.includes("TENANT_CONTEXT_SETTING_NAMES.publicEmailChallengeId"));
+  assert.ok(scoped.includes("TENANT_CONTEXT_SETTING_NAMES.publicEmailChallengeBindingHash"));
+  assert.ok(scoped.includes("withTransactionLocalTenantContext"));
+  const wrapperStart = end;
+  const wrapperEnd = context.indexOf("export type PublicPasswordRecoveryScope", wrapperStart);
+  const wrapper = context.slice(wrapperStart, wrapperEnd);
+  assert.ok(wrapper.includes("prisma.$transaction"));
+  assert.ok(wrapper.includes("withPublicEmailChallengeContextInTransaction"));
+});
