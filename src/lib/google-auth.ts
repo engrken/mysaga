@@ -926,7 +926,6 @@ export async function completeGoogleIdentityLinkOAuth(code: string, state: strin
   }
 
   const email = identity.email.trim().toLowerCase();
-  const email = identity.email.trim().toLowerCase();
   let student: {
     id: string;
     schoolId: string;
