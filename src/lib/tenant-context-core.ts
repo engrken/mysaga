@@ -5,7 +5,10 @@ export const TENANT_CONTEXT_SETTING_NAMES = Object.freeze({
   tenantBillingReminderWorker: "app.current_tenant_billing_reminder_worker",
   tenantManagerIdentity: "app.current_tenant_manager_identity",
   publicLoginSchool: "app.current_public_login_school_id",
-  publicTenantInvitationHash: "app.current_public_tenant_invitation_hash"
+  publicTenantInvitationHash: "app.current_public_tenant_invitation_hash",
+  publicPasswordResetTokenHash: "app.current_public_password_reset_token_hash",
+  publicPasswordResetUserId: "app.current_public_password_reset_user_id",
+  publicPasswordResetSchoolId: "app.current_public_password_reset_school_id"
 } as const);
 
 export type TenantContextSettingName =
