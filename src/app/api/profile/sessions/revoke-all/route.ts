@@ -26,9 +26,22 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Too many session-revocation requests. Try again later." }, { status: 429, headers });
   }
 
-  const updated = await prisma.user.updateMany({
-    where: { id: user.id, schoolId: user.schoolId, disabledAt: null },
-    data: { sessionVersion: { increment: 1 } }
+  const updated = await prisma.$transaction(async tx => {
+    const result = await tx.user.updateMany({
+      where: { id: user.id, schoolId: user.schoolId, disabledAt: null },
+      data: { sessionVersion: { increment: 1 } }
+    });
+    if (result.count !== 1) return result;
+
+    await tx.auditEvent.create({
+      data: {
+        actorId: user.id,
+        action: "revoked all active account sessions",
+        entity: "user-session",
+        entityId: user.id
+      }
+    });
+    return result;
   });
   if (updated.count !== 1) {
     return NextResponse.json({ error: "The account is no longer available." }, { status: 401, headers });

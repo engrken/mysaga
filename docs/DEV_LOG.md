@@ -3209,3 +3209,4 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Added the shared AccountMenu "Sign out all devices" control; registered its regression test in `test:identity` and the affected source files in the targeted lint command.
 - Not applied: Prisma migration remains unmerged and has not been applied to any database.
 - Verification: source-reviewed only. Tests, lint, build, Actions and deployment were not run.
+- Account-wide revocation writes a same-transaction `AuditEvent` with the authenticated actor and user-session target; the session-version increment rolls back if the audit record cannot be written.

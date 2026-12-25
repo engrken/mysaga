@@ -25,6 +25,10 @@ test("account-wide session revocation is authenticated, same-origin, throttled a
   assert.match(route, /checkAuthThrottle/);
   assert.match(route, /where: \{ id: user\.id, schoolId: user\.schoolId, disabledAt: null \}/);
   assert.match(route, /sessionVersion: \{ increment: 1 \}/);
+  assert.match(route, /prisma\.\$transaction\(async tx/);
+  assert.match(route, /tx\.auditEvent\.create/);
+  assert.match(route, /action: "revoked all active account sessions"/);
+  assert.match(route, /entity: "user-session"/);
   assert.match(route, /await clearSession\(\)/);
 });
 
