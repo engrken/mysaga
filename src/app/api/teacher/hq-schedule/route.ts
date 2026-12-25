@@ -107,19 +107,20 @@ async function grant(token: string) {
   try {
     claims = (await jwtVerify(token, tokenKey(), { audience, issuer:"saga", algorithms:["HS256"] })).payload;
   } catch { return null; }
-  if (!claims.sub || typeof claims.school !== "string" || typeof claims.term !== "string" || typeof claims.year !== "string") return null;
+  if (typeof claims.sub !== "string" || !claims.sub || typeof claims.school !== "string" || typeof claims.term !== "string" || typeof claims.year !== "string") return null;
   const sessionVersion = typeof claims.sessionVersion === "number" &&
     Number.isSafeInteger(claims.sessionVersion) && claims.sessionVersion >= 0
     ? claims.sessionVersion
-    : 0;
+    : null;
   const passwordChangedAt = typeof claims.password === "number" &&
     Number.isSafeInteger(claims.password) && claims.password >= 0
     ? claims.password
-    : claims.password === null ? null : Number.NaN;
+    : claims.password === null ? null : undefined;
   const emailIdentityChangedAt = typeof claims.identity === "number" &&
     Number.isSafeInteger(claims.identity) && claims.identity >= 0
     ? claims.identity
-    : claims.identity === null ? null : Number.NaN;
+    : claims.identity === null ? null : undefined;
+  if (sessionVersion === null || passwordChangedAt === undefined || emailIdentityChangedAt === undefined) return null;
   const teacher = await withTeacherSessionTransaction({
     id: claims.sub,
     schoolId: claims.school,
@@ -141,15 +142,12 @@ async function grant(token: string) {
       sessionVersion: true,
       emailVerifiedAt: true,
       passwordChangedAt: true,
-      emailIdentityChangedAt: true,
-      school: { select: { isActive: true, subscriptionStatus: true, subscriptionExpiresAt: true } }
+      emailIdentityChangedAt: true
     }
   }));
   if (!teacher || teacher.role !== "TEACHER" || teacher.schoolId !== claims.school || !teacher.emailVerifiedAt ||
-      !teacher.school.isActive || teacher.school.subscriptionStatus !== "ACTIVE" ||
-      (teacher.school.subscriptionExpiresAt && teacher.school.subscriptionExpiresAt <= new Date()) ||
-      (teacher.passwordChangedAt?.getTime() ?? null) !== claims.password ||
-      (teacher.emailIdentityChangedAt?.getTime() ?? null) !== claims.identity) return null;
+      (teacher.passwordChangedAt?.getTime() ?? null) !== passwordChangedAt ||
+      (teacher.emailIdentityChangedAt?.getTime() ?? null) !== emailIdentityChangedAt) return null;
   return {
     id: claims.sub,
     school: claims.school,
