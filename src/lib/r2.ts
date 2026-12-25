@@ -12,19 +12,27 @@ export function getR2BucketName(): string {
   return requiredValue("R2_BUCKET_NAME");
 }
 
-export function getR2Client(): S3Client {
-  if (client) return client;
-  const endpoint = requiredValue("R2_ENDPOINT");
-  const accessKeyId = requiredValue("R2_ACCESS_KEY_ID");
-  const secretAccessKey = requiredValue("R2_SECRET_ACCESS_KEY");
-  const endpointUrl = new URL(endpoint);
+export function getR2Endpoint(): string {
+  const endpointUrl = new URL(requiredValue("R2_ENDPOINT"));
   if (endpointUrl.protocol !== "https:" || endpointUrl.username || endpointUrl.password ||
       endpointUrl.search || endpointUrl.hash) {
     throw new Error("R2_ENDPOINT must be a valid HTTPS Cloudflare R2 S3 endpoint.");
   }
+  return endpointUrl.toString().replace(/\/$/, "");
+}
+
+export function getR2StorageLocation() {
+  return { endpoint: getR2Endpoint(), bucketName: getR2BucketName() };
+}
+
+export function getR2Client(): S3Client {
+  if (client) return client;
+  const endpoint = getR2Endpoint();
+  const accessKeyId = requiredValue("R2_ACCESS_KEY_ID");
+  const secretAccessKey = requiredValue("R2_SECRET_ACCESS_KEY");
   client = new S3Client({
     region: "auto",
-    endpoint: endpointUrl.toString().replace(/\/$/, ""),
+    endpoint,
     credentials: { accessKeyId, secretAccessKey },
     maxAttempts: 2
   });

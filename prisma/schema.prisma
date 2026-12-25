@@ -1388,3 +1388,36 @@ model LmsLiveQuizFeedback {
   @@index([schoolId, userId])
   @@index([sessionId, role])
 }
+
+/// Server-side record of a private R2 presigned upload and its full lifecycle.
+/// Legacy rows are backfilled without guessing their original storage destination.
+model R2UploadIntent {
+  id               String    @id @default(cuid())
+  schoolId         String?   @db.VarChar(128)
+  actorId          String?   @db.VarChar(128)
+  purpose          String    @db.VarChar(48)
+  scopeId          String?   @db.VarChar(128)
+  contextId        String?   @db.VarChar(128)
+  bucketName       String?   @db.VarChar(255)
+  storageEndpoint  String?   @db.VarChar(512)
+  fileKey          String    @unique @db.VarChar(1024)
+  fileName         String    @db.VarChar(180)
+  expectedMimeType String    @db.VarChar(255)
+  expectedBytes    BigInt
+  status           String    @default("PENDING") @db.VarChar(24)
+  isLegacy         Boolean   @default(false)
+  uploadExpiresAt  DateTime? @db.Timestamptz(3)
+  cleanupAfter     DateTime? @db.Timestamptz(3)
+  committedAt      DateTime? @db.Timestamptz(3)
+  deletingAt       DateTime? @db.Timestamptz(3)
+  deletedAt        DateTime? @db.Timestamptz(3)
+  lastCheckedAt    DateTime? @db.Timestamptz(3)
+  deleteAttempts   Int       @default(0)
+  lastError        String?   @db.VarChar(500)
+  createdAt        DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime  @default(now()) @updatedAt @db.Timestamptz(3)
+
+  @@index([status, cleanupAfter, createdAt], map: "R2UploadIntent_cleanup_idx")
+  @@index([schoolId, actorId, status], map: "R2UploadIntent_tenant_actor_idx")
+  @@index([scopeId, purpose], map: "R2UploadIntent_scope_purpose_idx")
+}
