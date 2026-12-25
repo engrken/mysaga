@@ -23,7 +23,7 @@ export async function POST(request: Request, context: { params: Promise<{ subjec
   if (!parsed.success) return reply({ error: "The attachment reference is invalid." }, 400);
   const { fileKey } = parsed.data;
   const expectedPrefix = `class-chat-messages/${subjectId}/${access.user.id}/`;
-  if (!fileKey.startsWith(expectedPrefix) || fileKey.includes("..") || fileKey.includes("\\\\")) {
+  if (!fileKey.startsWith(expectedPrefix) || fileKey.includes("..") || fileKey.includes("\\")) {
     return reply({ error: "The attachment does not belong to this class conversation." }, 404);
   }
 
