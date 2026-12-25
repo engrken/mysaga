@@ -614,3 +614,56 @@ test("email challenge context binds one opaque ID and one keyed binding in a sin
   assert.ok(wrapper.includes("prisma.$transaction"));
   assert.ok(wrapper.includes("withPublicEmailChallengeContextInTransaction"));
 });
+
+
+test("public student identity scopes are purpose-bound and distinguish school, Student ID and email", async () => {
+  for (const [setting, value] of [
+    ["publicStudentIdentityPurpose", "directory-request"],
+    ["publicStudentIdentitySchoolId", "school-1"],
+    ["publicStudentIdentityStudentNumber", "ECE-001"],
+    ["publicStudentIdentityEmail", "student@example.test"]
+  ]) {
+    assert.equal(TENANT_CONTEXT_SETTING_NAMES[setting], {
+      publicStudentIdentityPurpose: "app.current_public_student_identity_purpose",
+      publicStudentIdentitySchoolId: "app.current_public_student_identity_school_id",
+      publicStudentIdentityStudentNumber: "app.current_public_student_identity_student_number",
+      publicStudentIdentityEmail: "app.current_public_student_identity_email"
+    }[setting]);
+    const fake = createFakeTransaction(value);
+    await withTransactionLocalTenantContext(
+      async work => work(fake.transaction),
+      value,
+      TENANT_CONTEXT_SETTING_NAMES[setting],
+      async transaction => assert.equal(transaction, fake.transaction)
+    );
+    assert.equal(fake.calls.length, 2);
+    assert.equal(fake.calls[0].values[1], value);
+  }
+
+  const { readFileSync } = await import("node:fs");
+  const core = readFileSync(new URL("../src/lib/tenant-context-core.ts", import.meta.url), "utf8");
+  const context = readFileSync(new URL("../src/lib/tenant-context.ts", import.meta.url), "utf8");
+  assert.ok(core.includes("app.current_public_student_identity_purpose"));
+  assert.ok(core.includes("app.current_public_student_identity_school_id"));
+  assert.ok(core.includes("app.current_public_student_identity_student_number"));
+  assert.ok(core.includes("app.current_public_student_identity_email"));
+  assert.ok(context.includes('purpose !== "directory-request" && purpose !== "quick-check"'));
+  assert.ok(context.includes("findPublicStudentDirectoryRequestCandidate"));
+  assert.ok(context.includes("findPublicQuickCheckCandidate"));
+  assert.ok(context.includes("withPublicStudentIdentityReadOnlyContextTransaction"));
+});
+
+test("public Quick Check uses exact Student ID/email context for both verification and published-grade reads", async () => {
+  const { readFileSync } = await import("node:fs");
+  const route = readFileSync(new URL("../src/app/api/quick-check/route.ts", import.meta.url), "utf8");
+  const context = readFileSync(new URL("../src/lib/tenant-context.ts", import.meta.url), "utf8");
+  assert.ok(route.includes("findPublicQuickCheckCandidate"));
+  assert.ok(route.includes('purpose: "quick-check"'));
+  assert.ok(route.includes("withPublicStudentIdentityContextTransaction"));
+  assert.ok(route.includes("withPublicEmailChallengeContextInTransaction"));
+  assert.ok(route.includes("consumeEmailChallenge(challengeTx, currentBinding, challengeId, code)"));
+  assert.ok(route.includes("tx.enrollment.findMany"));
+  assert.ok(route.includes("removedAtVerification"));
+  assert.doesNotMatch(route, /\bprisma\./);
+  assert.ok(context.includes("SET TRANSACTION READ ONLY"));
+});
