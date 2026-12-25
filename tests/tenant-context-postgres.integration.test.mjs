@@ -106,6 +106,50 @@ test("transaction-local school context enforces synthetic RLS and clears on comm
       "The dedicated worker marker must expose the cross-school queue fixture."
     );
 
+    await pool.query(
+      "CREATE TEMP TABLE tenant_manager_identity_probe (email text PRIMARY KEY, user_id text NOT NULL) ON COMMIT PRESERVE ROWS"
+    );
+    await pool.query(
+      "INSERT INTO pg_temp.tenant_manager_identity_probe (email, user_id) VALUES " +
+      "('manager@example.invalid', 'manager-user-a'), ('other@example.invalid', 'manager-user-b')"
+    );
+    await pool.query(
+      "GRANT SELECT ON tenant_manager_identity_probe TO " + runtimeRole
+    );
+    await pool.query("ALTER TABLE tenant_manager_identity_probe ENABLE ROW LEVEL SECURITY");
+    await pool.query("ALTER TABLE tenant_manager_identity_probe FORCE ROW LEVEL SECURITY");
+    await pool.query(
+      "CREATE POLICY tenant_manager_identity_probe_isolation ON tenant_manager_identity_probe " +
+      "USING (current_setting('app.current_tenant_manager_identity', true) = 'tenant-manager-identity-bootstrap-v1' " +
+      "AND email = 'manager@example.invalid')"
+    );
+
+    const managerRows = await runTransaction(async transaction => {
+      await transaction.$executeRawUnsafe("SET TRANSACTION READ ONLY");
+      return withTransactionLocalTenantContext(
+        async callback => callback(transaction),
+        "tenant-manager-identity-bootstrap-v1",
+        TENANT_CONTEXT_SETTING_NAMES.tenantManagerIdentity,
+        async contextualTransaction => {
+          await contextualTransaction.$executeRawUnsafe("SET LOCAL ROLE " + runtimeRole);
+          return contextualTransaction.$queryRawUnsafe(
+            "SELECT email, user_id FROM pg_temp.tenant_manager_identity_probe WHERE email = $1",
+            "manager@example.invalid"
+          );
+        }
+      );
+    });
+    assert.deepEqual(managerRows, [{ email: "manager@example.invalid", user_id: "manager-user-a" }]);
+
+    const managerRowsWithoutCapability = await runTransaction(async transaction => {
+      await transaction.$executeRawUnsafe("SET LOCAL ROLE " + runtimeRole);
+      return transaction.$queryRawUnsafe(
+        "SELECT email, user_id FROM pg_temp.tenant_manager_identity_probe"
+      );
+    });
+    assert.deepEqual(managerRowsWithoutCapability, [],
+      "A platform identity lookup must return no cross-school row without its dedicated marker.");
+
     const schoolA = await readForSchool("school-a");
     const schoolB = await readForSchool("school-b");
     assert.deepEqual(schoolA.rows.map(row => row.tenant_id), ["school-a"]);
@@ -158,6 +202,10 @@ test("transaction-local school context enforces synthetic RLS and clears on comm
       {
         settingName: TENANT_CONTEXT_SETTING_NAMES.tenantBillingReminderWorker,
         marker: "tenant-billing-reminder-cron-v1"
+      },
+      {
+        settingName: TENANT_CONTEXT_SETTING_NAMES.tenantManagerIdentity,
+        marker: "tenant-manager-identity-bootstrap-v1"
       }
     ];
     for (const worker of workerMarkers) {
@@ -178,9 +226,10 @@ test("transaction-local school context enforces synthetic RLS and clears on comm
 
     const workerContextAfterCommit = await runTransaction(async transaction => {
       const [row] = await transaction.$queryRawUnsafe(
-        "SELECT current_setting($1, true) AS outbox_worker, current_setting($2, true) AS billing_worker",
+        "SELECT current_setting($1, true) AS outbox_worker, current_setting($2, true) AS billing_worker, current_setting($3, true) AS manager_identity",
         TENANT_CONTEXT_SETTING_NAMES.liveQuizOutboxWorker,
-        TENANT_CONTEXT_SETTING_NAMES.tenantBillingReminderWorker
+        TENANT_CONTEXT_SETTING_NAMES.tenantBillingReminderWorker,
+        TENANT_CONTEXT_SETTING_NAMES.tenantManagerIdentity
       );
       return row;
     });
@@ -188,6 +237,8 @@ test("transaction-local school context enforces synthetic RLS and clears on comm
       "Live Quiz worker capability must not leak after commit.");
     assert.ok(workerContextAfterCommit.billing_worker === null || workerContextAfterCommit.billing_worker === "",
       "Billing reminder worker capability must not leak after commit.");
+    assert.ok(workerContextAfterCommit.manager_identity === null || workerContextAfterCommit.manager_identity === "",
+      "Tenant-manager identity bootstrap capability must not leak after commit.");
   } finally {
     await pool.end();
   }
