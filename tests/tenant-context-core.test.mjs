@@ -106,6 +106,23 @@ test("web session bootstrap resolves the signed school principal inside transact
   assert.ok(!session.includes("prisma.school."));
 });
 
+test("public login candidate lookup is read-only and school-selector scoped", async () => {
+  const { readFileSync } = await import("node:fs");
+  const context = readFileSync(new URL("../src/lib/tenant-context.ts", import.meta.url), "utf8");
+  const route = readFileSync(new URL("../src/app/api/auth/login/route.ts", import.meta.url), "utf8");
+  assert.ok(context.includes("findPublicLoginCandidate"));
+  assert.ok(context.includes("SET TRANSACTION READ ONLY"));
+  assert.ok(context.includes("TENANT_CONTEXT_SETTING_NAMES.publicLoginSchool"));
+  assert.ok(context.includes("schoolId_studentNumber"));
+  assert.ok(context.includes("schoolId_email"));
+  assert.ok(route.includes("findPublicLoginCandidate(input.data.schoolId, identity)"));
+  assert.ok(route.includes("user.school.isActive"));
+  assert.ok(route.includes("user.school.subscriptionStatus"));
+  assert.ok(!route.includes("prisma.user.findUnique"));
+  assert.ok(!route.includes("prisma.school.findUnique"));
+  assert.ok(route.includes("bcrypt.compare(input.data.password, user.passwordHash)"));
+});
+
 test("tenant-manager global uniqueness remains a separate platform-scope exception", async () => {
   const { readFileSync } = await import("node:fs");
   const source = readFileSync(new URL("../src/lib/auth.ts", import.meta.url), "utf8");
