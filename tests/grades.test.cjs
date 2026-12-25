@@ -567,7 +567,7 @@ test("legacy quiz final submission is serialized with teacher close and official
   );
   const transactionStart = route.indexOf("submitted = await prisma.$transaction");
   assert.ok(transactionStart >= 0);
-  const transactionEnd = route.indexOf("\n    }));", transactionStart);
+  const transactionEnd = route.indexOf("}));", transactionStart);
   assert.ok(transactionEnd > transactionStart);
   const transaction = route.slice(transactionStart, transactionEnd);
 

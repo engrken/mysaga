@@ -79,7 +79,7 @@ test("final assignment submission rechecks activity state, enrollment, and grade
   const studentApi = read("src/app/api/submissions/route.ts");
   const teacherApi = read("src/app/api/teacher/activities/route.ts");
   const transactionStart = studentApi.indexOf("saved = await prisma.$transaction");
-  const transactionEnd = studentApi.indexOf("\n    }));", transactionStart);
+  const transactionEnd = studentApi.indexOf("}));", transactionStart);
   assert.ok(transactionStart >= 0 && transactionEnd > transactionStart);
   const transaction = studentApi.slice(transactionStart, transactionEnd);
   const teacherMutation = teacherApi.slice(teacherApi.indexOf("export async function POST"));
