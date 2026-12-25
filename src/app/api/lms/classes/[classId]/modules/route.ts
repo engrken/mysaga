@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
+import { SchoolPrincipalContextError, withSchoolPrincipalContextTransaction } from "@/lib/tenant-context";
 import { assertActivitiesActionAllowed, assertActivitiesWritable } from "@/lib/activity-feature-flags";
 
 export const runtime = "nodejs";
@@ -28,7 +28,12 @@ export async function PATCH(request: Request, context: { params: Promise<{ class
 
   const { classId } = await context.params;
   try {
-    const result = await prisma.$transaction(async tx => {
+    const result = await withSchoolPrincipalContextTransaction({
+      id: teacher.id,
+      schoolId: teacher.schoolId,
+      role: "TEACHER",
+      isDemo: teacher.isDemo
+    }, async tx => {
       const locked = await tx.$queryRaw<Array<{ gradeStatus: string }>>`
         SELECT "gradeStatus" FROM "Subject"
         WHERE id = ${classId} AND "teacherId" = ${teacher.id} AND "schoolId" = ${teacher.schoolId}
@@ -69,6 +74,9 @@ export async function PATCH(request: Request, context: { params: Promise<{ class
     }
     return NextResponse.json({ ok: true, module: result.module });
   } catch (cause) {
+    if (cause instanceof SchoolPrincipalContextError) {
+      return NextResponse.json({ error: "Your teacher access is no longer active." }, { status: 403 });
+    }
     const message = cause instanceof Error ? cause.message : "";
     console.error("LMS module update failed:", message);
     return NextResponse.json({ error: "The course module could not be updated. Try again." }, { status: 500 });
