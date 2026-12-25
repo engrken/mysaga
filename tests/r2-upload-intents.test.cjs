@@ -44,6 +44,12 @@ test("database save paths commit R2 intents in the same transaction as their ref
   assert.match(quiz, /verifiedQuizUploads/, "quiz attachments must be checked against actual object metadata before intent commit");
 });
 
+test("quiz finalization preserves previously committed answer attachments", () => {
+  const submit = read("src/app/api/lms/quizzes/[id]/submit/route.ts");
+  assert.match(submit, /if \(existing\) \{[\s\S]*?tx\.lmsQuizResponse\.update\([\s\S]*?data: \{ isCorrect: result\.isCorrect, pointsEarned: result\.pointsEarned \}/);
+  assert.doesNotMatch(submit, /studentAnswerJson: jsonValue\(answers/);
+});
+
 test("all route-level object deletion paths now queue reference-aware cleanup", () => {
   const deletionPaths = [
     "src/app/api/submissions/route.ts",
