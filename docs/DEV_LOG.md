@@ -3246,3 +3246,13 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Added source contracts plus disposable PostgreSQL coverage for cross-school claim/update denial and transaction-local worker-marker cleanup on a reused connection. Existing tenant-context Postgres tests also confirm that worker markers do not survive commit.
 - Exact SAGA PR #357 head `54c208feba0282a18d9b7cac917249354313de39` has all five GitHub Actions workflows in progress at this checkpoint; no pass is claimed yet.
 - No SAGA Neon operation, Production migration, RLS policy, runtime database role/grant, secret/environment change, merge, Preview deployment or Production deployment was performed. The worker marker is preparatory context plumbing only until reviewed policies and restricted worker privileges exist.
+
+
+## 2026-12-25 — Live Quiz read, leaderboard, and feedback context completion (source/CI only)
+
+- Migrated Live Quiz event replay, SSE authorization, leaderboard reads, and both feedback submission/review paths to verified school-principal transactions. Removed root Prisma access from all three route files.
+- Preserved bounded SSE streaming and PostgreSQL replay fallback. Each later SSE session/presence poll now opens a short principal-revalidated transaction instead of holding an interactive transaction open across the stream.
+- Added source regression coverage requiring the transaction client and forbidding root Prisma access in the events, leaderboard, and feedback endpoints. Updated the existing feedback contract and ensured the class-messenger workflow runs when this shared API test or its own workflow configuration changes.
+- Exact PR #357 head `c261ab7c97ca66a94dc08e199fdff5df0fcd02e6` passed all five GitHub Actions workflows: Live Quiz PostgreSQL integration, Learning Workspace regression, class messenger validation, dependency security and secret scan.
+- The Quiz-to-Subject-to-School composite database relationship chain remains open for a separate scope-safe design; current route checks are not a replacement for that DB-level constraint.
+- Source/CI only. No Production migration, RLS policy, database role/grant change, SAGA Neon operation, merge, Preview or Production deployment was performed.
