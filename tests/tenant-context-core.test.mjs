@@ -83,6 +83,43 @@ test("fails closed when PostgreSQL does not confirm the requested tenant", async
   assert.equal(operationCalled, false);
 });
 
+test("web session bootstrap resolves the signed school principal inside transaction-local school context", async () => {
+  const { readFileSync } = await import("node:fs");
+  const source = readFileSync(new URL("../src/lib/auth.ts", import.meta.url), "utf8");
+  const sessionStart = source.indexOf("export async function getSession()");
+  const sessionEnd = source.indexOf("export async function requireRole", sessionStart);
+  assert.ok(sessionStart >= 0 && sessionEnd > sessionStart);
+  const session = source.slice(sessionStart, sessionEnd);
+
+  assert.ok(session.includes("withSchoolContextTransaction(schoolId, async tx =>"));
+  assert.ok(session.includes("tx.user.findFirst"));
+  assert.ok(session.includes("schoolId,"));
+  assert.ok(session.includes("role,"));
+  assert.ok(session.includes("disabledAt: null"));
+  assert.ok(session.includes("candidate.school.isActive"));
+  assert.ok(session.includes('candidate.school.subscriptionStatus !== "ACTIVE"'));
+  assert.ok(session.includes("candidate.passwordChangedAt"));
+  assert.ok(session.includes("candidate.emailVerifiedAt"));
+  assert.ok(session.includes("candidate.emailIdentityChangedAt"));
+  assert.ok(session.includes("isDemoIdentity(candidate)"));
+  assert.ok(!session.includes("prisma.user."));
+  assert.ok(!session.includes("prisma.school."));
+});
+
+test("tenant-manager global uniqueness remains a separate platform-scope exception", async () => {
+  const { readFileSync } = await import("node:fs");
+  const source = readFileSync(new URL("../src/lib/auth.ts", import.meta.url), "utf8");
+  const start = source.indexOf("export async function tenantManagerIdentity");
+  const end = source.indexOf("export async function requireTenantManager", start);
+  assert.ok(start >= 0 && end > start);
+  const manager = source.slice(start, end);
+  assert.ok(manager.includes("prisma.user.findUnique"));
+  const sessionStart = source.indexOf("export async function getSession()");
+  const sessionEnd = source.indexOf("export async function requireRole", sessionStart);
+  const session = source.slice(sessionStart, sessionEnd);
+  assert.ok(session.includes("separate platform-scope"));
+});
+
 test("rejects an unsupported context setting", async () => {
   let opened = false;
   await assert.rejects(
