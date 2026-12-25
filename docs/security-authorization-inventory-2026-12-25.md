@@ -43,7 +43,7 @@ A route that calls only `requireRole("TEACHER")` is not thereby authorized to mu
 | Class Chats | 5 | `findClassChatAccess` for the subject on every route; teacher ownership or student enrollment, non-demo restriction, and message/attachment parent linkage. |
 | Submissions | 5 | Student owns submission, teacher owns class/activity for review, and file key derives from saved parent record rather than client-supplied key. |
 | Profile | 6 | Current session owns the account being read/updated; password/OTP changes, media ownership and session invalidation must be checked. |
-| Other scoped resource routes | 8 | Activities, content images, portal chat, badges, announcements, media, quick-check, schools/calendar, Cognix, Google integration and health each need their own public-vs-authenticated contract. |
+| Other scoped resource routes | 14 | Activities, content images, portal chat, badges, announcements, media, quick-check, schools/calendar, Cognix, Google integration and health each need their own public-vs-authenticated contract. |
 | Cron | 2 | Strong bearer secret with constant-time compare; bounded work per invocation and no user-controlled tenant override. |
 
 The family counts above are based on top-level route directories (e.g. `auth`, `teacher`, `lms`, `student`, `tenant-management`). The remaining singleton directories are enumerated at the end and do not all represent the same authorization mode.
