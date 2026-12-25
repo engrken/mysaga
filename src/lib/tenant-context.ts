@@ -554,7 +554,7 @@ export function withPublicEmailChallengeContextTransaction<TResult>(
 }
 
 
-export type PublicStudentIdentityPurpose = "directory-request" | "quick-check";
+export type PublicStudentIdentityPurpose = "directory-request" | "quick-check" | "registration-name";
 export type PublicStudentIdentityScope = {
   schoolId: string;
   studentNumber: string;
@@ -569,7 +569,7 @@ function normalizePublicStudentIdentityScope(scope: PublicStudentIdentityScope) 
   const purpose = scope?.purpose;
   if (!schoolId || schoolId.length > 255 || !studentNumber || studentNumber.length > 40 ||
       !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
-      (purpose !== "directory-request" && purpose !== "quick-check")) {
+      (purpose !== "directory-request" && purpose !== "quick-check" && purpose !== "registration-name")) {
     throw new Error("A verified public student identity scope is required.");
   }
   return { schoolId, studentNumber, email, purpose };
@@ -625,6 +625,30 @@ export function withPublicStudentIdentityReadOnlyContextTransaction<TResult>(
     await transaction.$executeRawUnsafe("SET TRANSACTION READ ONLY");
     return withPublicStudentIdentityContextInTransaction(transaction, scope, operation);
   }, TENANT_TRANSACTION_OPTIONS);
+}
+
+/** Read-only exact student-name disclosure used only by the registration form. */
+export async function findPublicStudentRegistrationNameCandidate(scope: {
+  schoolId: string;
+  studentNumber: string;
+  email: string;
+}): Promise<{ fullName: string } | null> {
+  const normalized = normalizePublicStudentIdentityScope({ ...scope, purpose: "registration-name" });
+  return withPublicStudentIdentityReadOnlyContextTransaction(normalized, async tx => {
+    const profile = await tx.studentDirectory.findUnique({
+      where: {
+        schoolId_studentNumber: {
+          schoolId: normalized.schoolId,
+          studentNumber: normalized.studentNumber
+        }
+      },
+      select: { fullName: true, email: true }
+    });
+    if (!profile || profile.email.trim().toLowerCase() !== normalized.email || !profile.fullName.trim()) {
+      return null;
+    }
+    return { fullName: profile.fullName };
+  });
 }
 
 export type PublicStudentDirectoryRequestCandidate = {
