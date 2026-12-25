@@ -185,3 +185,11 @@ The transaction-context foundation is now used by the following protected applic
 - The helper does not activate RLS. No application-wide proof exists yet that every protected database access uses the context client.
 
 **Current implementation status:** meaningful route-level migration and focused regression coverage are present, but this remains a partial source/CI tranche. Do not enable RLS, merge for Production, or deploy until bootstrap, platform/worker exceptions, remaining routes and two-school tests have all passed the full release gate.
+
+
+## 10. Live Quiz outbox worker context split (2026-12-25; source/CI only)
+
+- Ordinary student/teacher Live Quiz requests now call the school-scoped dispatcher with the authenticated `{id, schoolId, role}` principal. Claim, mark-published and retry statements join/check the owning `LmsLiveQuizSession.schoolId`; a tenant request cannot claim or acknowledge another school's outbox row. Each database step opens a fresh school-principal transaction and revalidates the principal.
+- Global retention cleanup, cross-school claim, and dead-letter aggregation are reserved for `/api/cron/live-quiz-outbox` after its timing-safe `CRON_SECRET` check. The worker path installs the fixed transaction-local `app.current_live_quiz_outbox_worker=live-quiz-outbox-cron-v1` marker for each database step.
+- Queue semantics remain unchanged: bounded claim batches, `FOR UPDATE SKIP LOCKED`, lease expiry, claim-token fencing, retry backoff, terminal dead-letter handling, published-only retention cleanup and sequence-only provider wakeups. Provider network calls remain outside the database transaction.
+- This is a source-level authority split and a disposable-PostgreSQL SQL regression, not an installed RLS policy. Production grants, worker-role restrictions and full two-school RLS enforcement remain open. The worker marker must be included in a separately reviewed least-privilege RLS policy before enabling enforcement.
