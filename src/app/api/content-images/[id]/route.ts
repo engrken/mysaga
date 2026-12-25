@@ -152,7 +152,7 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
                 }
               }
             });
-            if (!lessonImage?.fileKey || lessonImage.fileKey.includes("..") || lessonImage.fileKey.includes("\\\\")) {
+            if (!lessonImage?.fileKey || lessonImage.fileKey.includes("..") || lessonImage.fileKey.includes("\\")) {
               return { kind: "not-found" as const };
             }
             if (user.role === "TEACHER" && lessonImage.lesson.activity.module.subject.teacherId !== user.id) {
@@ -214,7 +214,7 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
                 }
               }
             });
-            if (!activityImage?.fileKey || activityImage.fileKey.includes("..") || activityImage.fileKey.includes("\\\\")) {
+            if (!activityImage?.fileKey || activityImage.fileKey.includes("..") || activityImage.fileKey.includes("\\")) {
               return { kind: "not-found" as const };
             }
             if (user.role === "TEACHER" && activityImage.activity.subject.teacherId !== user.id) {
