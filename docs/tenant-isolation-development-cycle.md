@@ -156,3 +156,8 @@ See the new [SAGA tenant-isolation access-path register](./tenant-isolation-acce
 5. Produce a model-to-route coverage matrix with explicit exceptions and unresolved ownership paths.
 
 **Do not implement the transaction helper or RLS yet.** The first pass is useful design evidence but not exhaustive enough to safely retrofit all callsites. Phase 1 begins only after the Phase 0 completion tasks and unresolved blockers are documented.
+
+
+### Model-to-route coverage index
+
+A separate [58-model-to-route index](./tenant-isolation-model-route-coverage.md) now records the direct query references surfaced for every Prisma model name. The source-index pass surfaced direct `.find*` references for 47 models; 11 did not return a direct match and may still be accessed through nested reads/writes, unique-key methods, raw SQL or transaction-client calls. This is a search coverage measure, not proof of complete CRUD callsite coverage. The remaining completion work is to search write operations and nested mutations and reconcile each route/service/script to its owning school.
