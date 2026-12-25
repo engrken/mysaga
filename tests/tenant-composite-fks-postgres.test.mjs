@@ -50,13 +50,12 @@ test("SAGA tenant composite foreign keys reject cross-school links", { skip: pro
       'CREATE TABLE "GoogleChatMembershipSync" ("schoolId" TEXT NOT NULL, "subjectId" TEXT NOT NULL, "enrollmentId" TEXT NOT NULL, CONSTRAINT "GoogleChatMembershipSync_subjectId_fkey" FOREIGN KEY ("subjectId") REFERENCES "Subject"("id") ON UPDATE CASCADE ON DELETE CASCADE, CONSTRAINT "GoogleChatMembershipSync_enrollmentId_fkey" FOREIGN KEY ("enrollmentId") REFERENCES "Enrollment"("id") ON UPDATE CASCADE ON DELETE CASCADE)',
       'CREATE TABLE "Announcement" ("schoolId" TEXT NOT NULL, "subjectId" TEXT NOT NULL, "authorId" TEXT NOT NULL, CONSTRAINT "Announcement_subjectId_fkey" FOREIGN KEY ("subjectId") REFERENCES "Subject"("id") ON UPDATE CASCADE ON DELETE CASCADE, CONSTRAINT "Announcement_authorId_fkey" FOREIGN KEY ("authorId") REFERENCES "User"("id") ON UPDATE CASCADE ON DELETE RESTRICT)',
       'CREATE TABLE "SchoolAnnouncement" ("schoolId" TEXT NOT NULL, "authorId" TEXT NOT NULL, CONSTRAINT "SchoolAnnouncement_authorId_fkey" FOREIGN KEY ("authorId") REFERENCES "User"("id") ON UPDATE CASCADE ON DELETE RESTRICT)',
-      'CREATE TABLE "LmsLiveQuizFeedback" ("schoolId" TEXT NOT NULL, "sessionId" TEXT NOT NULL, "userId" TEXT NOT NULL, CONSTRAINT "LmsLiveQuizFeedback_sessionId_fkey" FOREIGN KEY ("sessionId") REFERENCES "LmsLiveQuizSession"("id") ON UPDATE CASCADE ON DELETE CASCADE, CONSTRAINT "LmsLiveQuizFeedback_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON UPDATE CASCADE ON DELETE CASCADE)'
+      'CREATE TABLE "LmsLiveQuizFeedback" ("schoolId" TEXT NOT NULL, "sessionId" TEXT NOT NULL, "userId" TEXT NOT NULL, CONSTRAINT "LmsLiveQuizFeedback_sessionId_fkey" FOREIGN KEY ("sessionId") REFERENCES "LmsLiveQuizSession"("id") ON UPDATE CASCADE ON DELETE CASCADE, CONSTRAINT "LmsLiveQuizFeedback_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON UPDATE CASCADE ON DELETE CASCADE)',
       'CREATE TABLE "LmsLiveQuizParticipant" ("id" TEXT PRIMARY KEY, "sessionId" TEXT NOT NULL, "studentId" TEXT NOT NULL, CONSTRAINT "LmsLiveQuizParticipant_sessionId_fkey" FOREIGN KEY ("sessionId") REFERENCES "LmsLiveQuizSession"("id") ON UPDATE CASCADE ON DELETE CASCADE, CONSTRAINT "LmsLiveQuizParticipant_studentId_fkey" FOREIGN KEY ("studentId") REFERENCES "User"("id") ON UPDATE CASCADE ON DELETE CASCADE)',
       'CREATE TABLE "LmsLiveQuizAnswer" ("id" TEXT PRIMARY KEY, "sessionId" TEXT NOT NULL, "participantId" TEXT NOT NULL, CONSTRAINT "LmsLiveQuizAnswer_sessionId_fkey" FOREIGN KEY ("sessionId") REFERENCES "LmsLiveQuizSession"("id") ON UPDATE CASCADE ON DELETE CASCADE, CONSTRAINT "LmsLiveQuizAnswer_participantId_fkey" FOREIGN KEY ("participantId") REFERENCES "LmsLiveQuizParticipant"("id") ON UPDATE CASCADE ON DELETE CASCADE)'
     ];
     await client.query(ddl.join(";\n") + ";");
     await client.query(migrationSql);
-    await client.query(liveQuizParticipantMigrationSql);
     const found = await client.query("SELECT conname FROM pg_constraint WHERE connamespace = current_schema()::regnamespace AND contype = 'f' AND conname = ANY($1::text[])", [expectedConstraints]);
     assert.equal(found.rowCount, expectedConstraints.length, "Every composite tenant foreign key must be installed.");
     const indexes = await client.query("SELECT indexname FROM pg_indexes WHERE schemaname = current_schema() AND indexname = ANY($1::text[])", [expectedUniqueIndexes]);
@@ -66,6 +65,19 @@ test("SAGA tenant composite foreign keys reject cross-school links", { skip: pro
     await client.query('INSERT INTO "Subject" ("id","schoolId","teacherId") VALUES ($1,$2,$3),($4,$5,$6)', ["subject-a","school-a","teacher-a","subject-b","school-b","teacher-b"]);
     await client.query('INSERT INTO "Enrollment" ("id","subjectId") VALUES ($1,$2),($3,$4)', ["enrollment-a","subject-a","enrollment-b","subject-b"]);
     await client.query('INSERT INTO "LmsLiveQuizSession" ("id","schoolId","hostTeacherId") VALUES ($1,$2,$3),($4,$5,$6)', ["session-a","school-a","teacher-a","session-b","school-b","teacher-b"]);
+    await client.query('INSERT INTO "LmsLiveQuizParticipant" ("id","sessionId","studentId") VALUES ($1,$2,$3)', ["participant-preflight-mismatch","session-a","student-b"]);
+    let preflightError = null;
+    try {
+      await client.query(liveQuizParticipantMigrationSql);
+    } catch (error) {
+      preflightError = error;
+      await client.query("ROLLBACK");
+    }
+    assert.match(preflightError?.message ?? "", /participant student belongs to a different school than the session/);
+    const noPartialBackfill = await client.query("SELECT column_name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'LmsLiveQuizParticipant' AND column_name = 'schoolId'");
+    assert.equal(noPartialBackfill.rowCount, 0, "Failed preflight must roll back the schema change.");
+    await client.query('DELETE FROM "LmsLiveQuizParticipant" WHERE "id" = $1', ["participant-preflight-mismatch"]);
+    await client.query(liveQuizParticipantMigrationSql);
     await client.query('INSERT INTO "LmsLiveQuizParticipant" ("id","schoolId","sessionId","studentId") VALUES ($1,$2,$3,$4),($5,$6,$7,$8)', ["participant-a","school-a","session-a","student-a","participant-b","school-b","session-b","student-b"]);
     await client.query('INSERT INTO "LmsLiveQuizAnswer" ("id","sessionId","participantId") VALUES ($1,$2,$3)', ["answer-a","session-a","participant-a"]);
     await expectForeignKeyViolation(client, "Live Quiz participant student", 'INSERT INTO "LmsLiveQuizParticipant" ("id","schoolId","sessionId","studentId") VALUES ($1,$2,$3,$4)', ["participant-cross-student","school-a","session-a","student-b"]);
