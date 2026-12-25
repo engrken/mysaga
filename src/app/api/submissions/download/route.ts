@@ -2,7 +2,7 @@ import { GetObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
+import { SchoolPrincipalContextError, withSchoolContextTransaction, withSchoolPrincipalContextTransaction } from "@/lib/tenant-context";
 import { activityHeaders } from "@/lib/class-activities";
 import { getR2BucketName, getR2Client, sanitizeR2FileName } from "@/lib/r2";
 import { canDownloadSubmissionFile } from "@/lib/submission-download-access";
@@ -16,6 +16,32 @@ const json = (message: string, status: number) =>
 function safeDisposition(fileName: string) {
   const safeName = sanitizeR2FileName(fileName);
   return 'attachment; filename="' + safeName + '"';
+}
+
+type SubmissionDownloadUser = {
+  id: string;
+  role: "TEACHER" | "STUDENT";
+  schoolId: string;
+  studentNumber: string | null;
+  isDemo: boolean;
+};
+
+type SubmissionFileAccess =
+  | { kind: "not-found" }
+  | { kind: "ready"; fileKey: string; fileName: string };
+
+function withSubmissionSchoolContext<TResult>(
+  user: SubmissionDownloadUser,
+  operation: (transaction: import("@/generated/prisma/client").Prisma.TransactionClient) => Promise<TResult>
+): Promise<TResult> {
+  return user.isDemo
+    ? withSchoolContextTransaction(user.schoolId, operation)
+    : withSchoolPrincipalContextTransaction({
+        id: user.id,
+        schoolId: user.schoolId,
+        role: user.role,
+        isDemo: user.isDemo
+      }, operation);
 }
 
 export async function GET(request: Request) {
@@ -33,6 +59,13 @@ export async function GET(request: Request) {
       return respond("Sign in to access this file.", 401);
     }
     telemetry.setRole(user.role);
+    const currentUser: SubmissionDownloadUser = {
+      id: user.id,
+      role: user.role,
+      schoolId: user.schoolId,
+      studentNumber: user.studentNumber,
+      isDemo: user.isDemo
+    };
 
     const params = new URL(request.url).searchParams;
     const attachmentId = params.get("attachmentId")?.trim();
@@ -61,86 +94,86 @@ export async function GET(request: Request) {
         ] } }
       : {};
 
-    let fileKey: string | null | undefined;
-    let fileName: string | null | undefined;
     const lookupStartedAt = telemetry.startStage();
-
-    if (attachmentId) {
-      const attachment = await prisma.activitySubmissionFile.findFirst({
-        where: {
-          id: attachmentId,
-          storageProvider: "CLOUDFLARE_R2",
-          fileKey: { not: null },
-          submission: {
-            activity: whereActivity,
-            ...whereEnrollment
-          }
-        },
-        select: {
-          fileKey: true,
-          fileName: true,
-          submission: {
-            select: {
-              enrollment: { select: { studentUserId: true, studentNumber: true } },
-              activity: { select: { subject: { select: { schoolId: true, teacherId: true } } } }
+    const access = await withSubmissionSchoolContext(currentUser, async tx: import("@/generated/prisma/client").Prisma.TransactionClient => {
+      if (attachmentId) {
+        const attachment = await tx.activitySubmissionFile.findFirst({
+          where: {
+            id: attachmentId,
+            storageProvider: "CLOUDFLARE_R2",
+            fileKey: { not: null },
+            submission: {
+              activity: whereActivity,
+              ...whereEnrollment
+            }
+          },
+          select: {
+            fileKey: true,
+            fileName: true,
+            submission: {
+              select: {
+                enrollment: { select: { studentUserId: true, studentNumber: true } },
+                activity: { select: { subject: { select: { schoolId: true, teacherId: true } } } }
+              }
             }
           }
+        });
+        if (!attachment?.fileKey || !canDownloadSubmissionFile({
+          id: user.id, role: user.role, schoolId: user.schoolId, studentNumber: user.studentNumber
+        }, {
+          schoolId: attachment.submission.activity.subject.schoolId,
+          teacherId: attachment.submission.activity.subject.teacherId,
+          enrollment: attachment.submission.enrollment
+        })) return { kind: "not-found" as const };
+        if (attachment.fileKey.includes("..") || attachment.fileKey.includes("\\")) {
+          return { kind: "not-found" as const };
         }
-      });
-      telemetry.recordStage("lookup", lookupStartedAt);
-      if (!attachment?.fileKey || !canDownloadSubmissionFile({
-        id: user.id, role: user.role, schoolId: user.schoolId, studentNumber: user.studentNumber
-      }, {
-        schoolId: attachment.submission.activity.subject.schoolId,
-        teacherId: attachment.submission.activity.subject.teacherId,
-        enrollment: attachment.submission.enrollment
-      })) {
-        return respond("File not found.", 404);
+        return { kind: "ready" as const, fileKey: attachment.fileKey, fileName: attachment.fileName };
       }
-      fileKey = attachment.fileKey;
-      fileName = attachment.fileName;
-    } else if (submissionId) {
-      const submission = await prisma.activitySubmission.findFirst({
-        where: {
-          id: submissionId,
-          storageProvider: "CLOUDFLARE_R2",
-          fileKey: { not: null },
-          activity: whereActivity,
-          ...whereEnrollment
-        },
-        select: {
-          fileKey: true,
-          fileName: true,
-          enrollment: { select: { studentUserId: true, studentNumber: true } },
-          activity: { select: { subject: { select: { schoolId: true, teacherId: true } } } }
-        }
-      });
-      telemetry.recordStage("lookup", lookupStartedAt);
-      if (!submission?.fileKey || !canDownloadSubmissionFile({
-        id: user.id, role: user.role, schoolId: user.schoolId, studentNumber: user.studentNumber
-      }, {
-        schoolId: submission.activity.subject.schoolId,
-        teacherId: submission.activity.subject.teacherId,
-        enrollment: submission.enrollment
-      })) {
-        return respond("File not found.", 404);
-      }
-      fileKey = submission.fileKey;
-      fileName = submission.fileName;
-    } else {
-      telemetry.recordStage("lookup", lookupStartedAt);
-    }
 
-    if (!fileKey || !fileName || fileKey.includes("..") || fileKey.includes("\\")) {
-      return respond("File not found.", 404);
-    }
+      if (submissionId) {
+        const submission = await tx.activitySubmission.findFirst({
+          where: {
+            id: submissionId,
+            storageProvider: "CLOUDFLARE_R2",
+            fileKey: { not: null },
+            activity: whereActivity,
+            ...whereEnrollment
+          },
+          select: {
+            fileKey: true,
+            fileName: true,
+            enrollment: { select: { studentUserId: true, studentNumber: true } },
+            activity: { select: { subject: { select: { schoolId: true, teacherId: true } } } }
+          }
+        });
+        if (!submission?.fileKey || !canDownloadSubmissionFile({
+          id: user.id, role: user.role, schoolId: user.schoolId, studentNumber: user.studentNumber
+        }, {
+          schoolId: submission.activity.subject.schoolId,
+          teacherId: submission.activity.subject.teacherId,
+          enrollment: submission.enrollment
+        })) return { kind: "not-found" as const };
+        if (submission.fileKey.includes("..") || submission.fileKey.includes("\\")) {
+          return { kind: "not-found" as const };
+        }
+        return { kind: "ready" as const, fileKey: submission.fileKey, fileName: submission.fileName };
+      }
+      return { kind: "not-found" as const };
+    }).catch(error => {
+      if (error instanceof SchoolPrincipalContextError) return { kind: "not-found" as const };
+      throw error;
+    });
+    telemetry.recordStage("lookup", lookupStartedAt);
+
+    if (access.kind !== "ready") return respond("File not found.", 404);
 
     const providerStartedAt = telemetry.startStage();
     const command = new GetObjectCommand({
       Bucket: getR2BucketName(),
-      Key: fileKey,
+      Key: access.fileKey,
       ResponseContentType: "application/octet-stream",
-      ResponseContentDisposition: safeDisposition(fileName),
+      ResponseContentDisposition: safeDisposition(access.fileName),
       ResponseCacheControl: "private, no-store"
     });
     const signedUrl = await getSignedUrl(getR2Client(), command, { expiresIn: 180 });
