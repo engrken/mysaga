@@ -179,6 +179,7 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const student = await requireRole("STUDENT");
   if (!student) return error("Unauthorized.", 401);
+  if (student.isDemo) return error("Demo student accounts cannot create or submit quiz attempts.", 423);
   if (activitiesExplorationOnly || !assertActivitiesWritable("student")) return error("Student activity submissions are disabled during Activities exploration mode.", 423);
   const parsed = submissionSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return error("Check your submission and try again.");
@@ -198,7 +199,6 @@ export async function POST(request: Request) {
   });
   const enrollment = enrollmentRows.find(row => row.studentUserId === student.id) ?? enrollmentRows[0] ?? null;
     return { target, enrollment };
-  });
   });
   if (!access.ok) return error("Unauthorized.", 401);
   const { target, enrollment } = access.value;
