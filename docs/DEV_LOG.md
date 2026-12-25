@@ -3289,3 +3289,11 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Added source contracts and a disposable forced-RLS fixture proving one token digest exposes only its exact invitation row and no row is visible without the capability. Verified transaction-local marker cleanup on the reused PostgreSQL connection.
 - The final account-creation transaction still atomically rechecks/claims the invitation while creating a User and possibly a School; it is not yet covered by a dedicated pre-session registration context. It remains an explicit blocker before RLS enforcement, along with the global EmailVerificationChallenge table, class-invitation join and recovery flows.
 - No Production RLS policy, database role/grant, Neon operation, migration, environment change or deployment was performed.
+
+## 2026-12-25 — Password reset token/user/school scope (source/CI only)
+
+- Replaced the root-Prisma reset-token lookup with `findPublicPasswordResetCandidate()`: a read-only exact-token-hash query that then binds the associated User ID before reading only account activation/consent state and school ID.
+- Replaced the root interactive reset transaction with `withPublicPasswordResetContextTransaction()`, which verifies transaction-local token hash, user ID and school ID before updating the User, consuming the exact unexpired reset token and deleting sibling reset links for that same user.
+- The User update remains constrained to the candidate ID/school/role, active-account state and unchanged email-identity timestamp. Student activation still requires the current Terms of Service and Privacy Notice acknowledgements. The matching token must still be unused and unexpired at the write boundary.
+- Added source contracts and a disposable forced-RLS fixture covering exact token resolution, user binding, school-restricted update, one-time token claim, sibling-token invalidation and transaction-local setting cleanup.
+- Forgot-password request/issue remains separate and still needs a school-scoped identity/query/write transaction. No Production RLS policy, role/grant, Neon, environment or deployment change was performed.
