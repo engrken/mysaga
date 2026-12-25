@@ -79,6 +79,7 @@ export type PublicClassInvitationStudent = {
   id: string;
   schoolId: string;
   role: Role;
+  sessionVersion: number;
   fullName: string;
   studentNumber: string | null;
   email: string;
@@ -154,7 +155,7 @@ export async function findPublicClassInvitationStudent(
         async emailTx => emailTx.user.findUnique({
           where: { schoolId_email: { schoolId: normalizedSchoolId, email: normalizedEmail } },
           select: {
-            id: true, schoolId: true, role: true, fullName: true,
+            id: true, schoolId: true, role: true, sessionVersion: true, fullName: true,
             studentNumber: true, email: true, passwordHash: true,
             disabledAt: true, emailVerifiedAt: true, emailIdentityChangedAt: true
           }
