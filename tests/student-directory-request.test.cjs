@@ -39,10 +39,13 @@ test("public request endpoint verifies email and stores a pending request, not a
   const route = fs.readFileSync("src/app/api/auth/student-directory-request/route.ts", "utf8");
   assert.match(route, /consumeEmailChallenge/);
   assert.match(route, /issueEmailChallenge/);
+  assert.match(route, /findPublicStudentDirectoryRequestCandidate/);
+  assert.match(route, /withPublicStudentIdentityContextTransaction/);
+  assert.match(route, /withPublicEmailChallengeContextInTransaction/);
   assert.match(route, /studentDirectoryRequest\.create/);
+  assert.doesNotMatch(route, /\\bprisma\\./);
   assert.doesNotMatch(route, /tx\.studentDirectory\.create/);
   assert.doesNotMatch(route, /tx\.user\.create/);
-  assert.match(route, /role: "STUDENT"/);
 });
 
 test("tenant review endpoint is school-scoped and approval creates a directory entry transactionally", () => {
