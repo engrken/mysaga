@@ -122,3 +122,27 @@ test("scheduled class-material Drive permissions wait until availableAt", () => 
   assert.match(publishGrant, /status: "OPEN",[\s\S]*?AND: \[[\s\S]*?availableAt: null[\s\S]*?availableAt: \{ lte: accessNow \}/);
   assert.match(studentSync, /availableAt: \{ lte: now \}/);
 });
+
+
+test("teacher roster student linking reads Google identity inside the locked enrollment transaction", () => {
+  const route = read("../src/app/api/teacher/subjects/[subjectId]/route.ts");
+  const lookup = route.indexOf("const linkedStudent = number ? await tx.user.findFirst");
+  const update = route.indexOf("const result = await tx.enrollment.updateMany", lookup);
+  assert.ok(lookup >= 0);
+  assert.ok(update > lookup);
+  assert.ok(route.indexOf("lockDraftSubject(tx, subjectId, teacher.id, teacher.schoolId)", lookup) < lookup);
+  assert.doesNotMatch(route, /const matchingStudent = number \? await prisma\.user\.findFirst/);
+  assert.ok(route.includes("matchingStudent.googleIdentity.schoolId === teacher.schoolId"));
+  assert.ok(route.includes("matchingStudent.googleIdentity.emailVerifiedAt"));
+});
+
+test("Google identity and Drive cooldown database operations are principal-scoped", () => {
+  const auth = read("../src/lib/google-auth.ts");
+  const statusRoute = read("../src/app/api/student/google-identity/route.ts");
+  const context = read("../src/lib/tenant-context.ts");
+  assert.doesNotMatch(auth, /\bprisma\./);
+  assert.doesNotMatch(statusRoute, /\bprisma\./);
+  assert.ok(auth.includes("withSchoolPrincipalContextTransaction"));
+  assert.ok(auth.includes("findPublicGoogleLoginCandidate"));
+  assert.ok(context.includes("publicGoogleLoginBindingHash"));
+});
