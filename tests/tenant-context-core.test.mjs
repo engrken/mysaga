@@ -149,3 +149,25 @@ test("LMS quiz attempt reads, starts and answers use verified school transaction
   assert.ok(source.includes("tx.lmsQuizResponse.upsert"));
   assert.ok(!source.includes("prisma."));
 });
+
+
+test("existing school transactions can install principal context without opening a nested transaction", async () => {
+  const { readFileSync } = await import("node:fs");
+  const source = readFileSync(new URL("../src/lib/tenant-context.ts", import.meta.url), "utf8");
+  assert.ok(source.includes("withSchoolPrincipalContextInTransaction"));
+  assert.ok(source.includes("async callback => callback(transaction)"));
+  assert.ok(source.includes("runWithValidatedSchoolPrincipal(contextualTransaction"));
+});
+
+test("student legacy activity reads and writes use the same school context", async () => {
+  const { readFileSync } = await import("node:fs");
+  const source = readFileSync(new URL("../src/app/api/student/activities/route.ts", import.meta.url), "utf8");
+  assert.ok(source.includes("withSchoolPrincipalContextTransaction"));
+  assert.ok(source.includes("withSchoolPrincipalContextInTransaction"));
+  assert.ok(source.includes("tx.enrollment.findMany"));
+  assert.ok(source.includes("tx.classActivity.findMany"));
+  assert.ok(source.includes("tx.quizAttempt.create"));
+  assert.ok(source.includes("tx.score.upsert"));
+  assert.ok(!source.includes("prisma.enrollment"));
+  assert.ok(!source.includes("prisma.classActivity"));
+});

@@ -55,37 +55,61 @@ export type SchoolTransactionPrincipal = {
  * with the same transaction client before protected work. Use only transaction
  * client queries in the callback; root Prisma queries escape this boundary.
  */
+async function runWithValidatedSchoolPrincipal<TResult>(
+  transaction: Prisma.TransactionClient,
+  principal: SchoolTransactionPrincipal,
+  operation: (transaction: Prisma.TransactionClient) => Promise<TResult>
+): Promise<TResult> {
+  const user = await transaction.user.findFirst({
+    where: {
+      id: principal.id,
+      schoolId: principal.schoolId,
+      role: principal.role,
+      disabledAt: null,
+      emailVerifiedAt: { not: null }
+    },
+    select: {
+      id: true,
+      school: {
+        select: {
+          isActive: true,
+          subscriptionStatus: true,
+          subscriptionExpiresAt: true
+        }
+      }
+    }
+  });
+  const now = new Date();
+  if (!user || !user.school.isActive || user.school.subscriptionStatus !== "ACTIVE" ||
+      (user.school.subscriptionExpiresAt && user.school.subscriptionExpiresAt <= now)) {
+    throw new SchoolPrincipalContextError();
+  }
+  return operation(transaction);
+}
+
+/** Installs context on an already-open transaction without nesting a transaction. */
+export function withSchoolPrincipalContextInTransaction<TResult>(
+  transaction: Prisma.TransactionClient,
+  principal: SchoolTransactionPrincipal,
+  operation: (transaction: Prisma.TransactionClient) => Promise<TResult>
+): Promise<TResult> {
+  if (principal.isDemo) throw new SchoolPrincipalContextError();
+  return withTransactionLocalTenantContext<Prisma.TransactionClient, TResult>(
+    async callback => callback(transaction),
+    principal.schoolId,
+    TENANT_CONTEXT_SETTING_NAMES.school,
+    contextualTransaction => runWithValidatedSchoolPrincipal(contextualTransaction, principal, operation)
+  );
+}
+
+/** Opens a transaction and revalidates ordinary teacher/student membership inside it. */
 export function withSchoolPrincipalContextTransaction<TResult>(
   principal: SchoolTransactionPrincipal,
   operation: (transaction: Prisma.TransactionClient) => Promise<TResult>
 ): Promise<TResult> {
   if (principal.isDemo) throw new SchoolPrincipalContextError();
-
-  return withSchoolContextTransaction(principal.schoolId, async transaction => {
-    const user = await transaction.user.findFirst({
-      where: {
-        id: principal.id,
-        schoolId: principal.schoolId,
-        role: principal.role,
-        disabledAt: null,
-        emailVerifiedAt: { not: null }
-      },
-      select: {
-        id: true,
-        school: {
-          select: {
-            isActive: true,
-            subscriptionStatus: true,
-            subscriptionExpiresAt: true
-          }
-        }
-      }
-    });
-    const now = new Date();
-    if (!user || !user.school.isActive || user.school.subscriptionStatus !== "ACTIVE" ||
-        (user.school.subscriptionExpiresAt && user.school.subscriptionExpiresAt <= now)) {
-      throw new SchoolPrincipalContextError();
-    }
-    return operation(transaction);
-  });
+  return withSchoolContextTransaction(
+    principal.schoolId,
+    transaction => runWithValidatedSchoolPrincipal(transaction, principal, operation)
+  );
 }
