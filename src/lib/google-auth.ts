@@ -893,7 +893,7 @@ export async function completeGoogleIdentityLinkOAuth(code: string, state: strin
     throw new GoogleIdentityLinkError("account-unavailable", "This verified student account is no longer available.");
   }
 
-  const email = identityEmailForLink(await (async () => {
+  const identityData = await (async () => {
     const clientId = requiredGoogleEnv("GOOGLE_CLIENT_ID");
     const tokenResponse = await fetch("https://oauth2.googleapis.com/token", {
       method: "POST",
@@ -944,9 +944,10 @@ export async function completeGoogleIdentityLinkOAuth(code: string, state: strin
       );
     }
     return { email: identity.email.trim().toLowerCase(), googleSubject: identity.sub };
-  })());
+  })();
+  const email = identityData.email;
 
-  // Repeat the authority/generation check and hold the same User row lock while
+ and hold the same User row lock while
   // persisting the identity and its audit record. Account revocation and this
   // connection write therefore have a deterministic transaction order.
   let linkedSchoolSlug: string;
@@ -981,7 +982,7 @@ export async function completeGoogleIdentityLinkOAuth(code: string, state: strin
       }
 
       const bySubject = await transaction.googleIdentity.findUnique({
-        where: { schoolId_googleSubject: { schoolId: student.schoolId, googleSubject: identitySubjectForLink(email) } },
+        where: { schoolId_googleSubject: { schoolId: student.schoolId, googleSubject: identityData.googleSubject } },
         select: { userId: true }
       });
       if (bySubject && bySubject.userId !== student.id) {
@@ -995,7 +996,7 @@ export async function completeGoogleIdentityLinkOAuth(code: string, state: strin
         where: { userId: student.id },
         select: { schoolId: true, googleSubject: true }
       });
-      if (byUser && (byUser.schoolId !== student.schoolId || byUser.googleSubject !== identitySubjectForLink(email))) {
+      if (byUser && (byUser.schoolId !== student.schoolId || byUser.googleSubject !== identityData.googleSubject)) {
         throw new GoogleIdentityLinkError(
           "identity-already-linked",
           "This SAGA account is already linked to a different Google account. Contact your school administrator."
@@ -1007,7 +1008,7 @@ export async function completeGoogleIdentityLinkOAuth(code: string, state: strin
         create: {
           schoolId: student.schoolId,
           userId: student.id,
-          googleSubject: identitySubjectForLink(email),
+          googleSubject: identityData.googleSubject,
           googleEmail: email,
           emailVerifiedAt: new Date(),
           lastSeenAt: new Date()
@@ -1048,6 +1049,6 @@ export async function completeGoogleIdentityLinkOAuth(code: string, state: strin
   }
 
   return {
-    redirectTo: `/${encodeURIComponent(student.school.slug)}/profile?googleIdentityLink=success`
+    redirectTo: `/${encodeURIComponent(linkedSchoolSlug)}/profile?googleIdentityLink=success`
   };
 }
