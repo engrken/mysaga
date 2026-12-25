@@ -1,10 +1,9 @@
 import { DeleteObjectCommand } from "@aws-sdk/client-s3";
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { findClassChatAccess } from "@/lib/class-chat-access";
+import { findClassChatAccess, withClassChatAccessTransaction } from "@/lib/class-chat-access";
 import { checkAuthThrottle } from "@/lib/rate-limit";
 import { getR2BucketName, getR2Client } from "@/lib/r2";
-import { prisma } from "@/lib/prisma";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -24,15 +23,19 @@ export async function POST(request: Request, context: { params: Promise<{ subjec
   if (!parsed.success) return reply({ error: "The attachment reference is invalid." }, 400);
   const { fileKey } = parsed.data;
   const expectedPrefix = `class-chat-messages/${subjectId}/${access.user.id}/`;
-  if (!fileKey.startsWith(expectedPrefix) || fileKey.includes("..") || fileKey.includes("\\")) {
+  if (!fileKey.startsWith(expectedPrefix) || fileKey.includes("..") || fileKey.includes("\\\\")) {
     return reply({ error: "The attachment does not belong to this class conversation." }, 404);
   }
 
-  const linkedMessage = await prisma.classChatMessage.findFirst({
-    where: { subjectId, fileKey },
-    select: { id: true }
-  });
-  if (linkedMessage) return reply({ error: "This attachment is already part of a sent message." }, 409);
+  const linked = await withClassChatAccessTransaction(subjectId, async (tx, current) =>
+    tx.classChatMessage.findFirst({
+      where: { subjectId: current.subject.id, authorId: current.user.id, fileKey },
+      select: { id: true }
+    })
+  );
+  if (!linked && linked !== null) return reply({ error: "The attachment reference is invalid." }, 404);
+  if (linked === null) return reply({ error: "This class conversation is not available to your account." }, 404);
+  if (linked) return reply({ error: "This attachment is already part of a sent message." }, 409);
 
   try {
     await getR2Client().send(new DeleteObjectCommand({ Bucket: getR2BucketName(), Key: fileKey }));
