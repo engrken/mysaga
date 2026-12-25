@@ -158,3 +158,29 @@ Where stable composite foreign keys are practical, prefer them in addition to ap
 5. Test missing context, same-tenant access, cross-tenant read/write denial, mismatched parent references, raw SQL, nested writes, rollback/pool reuse, and the permitted platform/worker paths under restricted runtime roles.
 
 **Deployment status:** no application route, Server Action, transaction, cron worker, or RLS policy has been migrated by this audit addendum. The helper PR remains foundation-only and is not production-ready for tenant isolation.
+
+
+## 9. Phase-2 implementation status (2026-12-25; source/CI only)
+
+The transaction-context foundation is now used by the following protected application units on this PR branch. Each context-bearing transaction first installs and verifies `app.current_school_id`, then revalidates the signed-in principal's user ID, role, school membership and school lifecycle on the supplied transaction client.
+
+| Implemented unit | Transaction boundary retained |
+|---|---|
+| `src/app/api/teacher/scores/route.ts` | Enrollment and Assessment are resolved together; Subject is locked; both activity and non-activity score writes, Score upsert and AuditEvent now run in the same verified school transaction. |
+| `src/app/api/submissions/route.ts` | Student submission flow keeps its existing Subject lock and in-transaction Activity/Enrollment rechecks; object-storage checks and cleanup remain outside the DB transaction. |
+| `src/app/api/student/activities/route.ts` | Legacy quiz start and submit operations retain Subject locking, enrollment/attempt checks and score writes inside verified school transactions. |
+| `src/app/api/lms/quizzes/[id]/attempt/route.ts` and `src/lib/lms-quiz-access.ts` | Quiz access, attempt start/answer operations use tenant context and revalidate the quiz/activity/module/Subject/student/enrollment ownership chain. |
+| `src/lib/class-chat-access.ts` | Class-chat membership lookup now uses the supplied school-context transaction client after principal validation. |
+| Live Quiz: `join`, `leave`, `answers`, `heartbeat`, `control`, and `quizzes/[id]/live-sessions` | Existing session locks, ownership checks, participant/session relationships, event/answer idempotency and state writes stay within a verified teacher/student school transaction. |
+| `tests/tenant-context-core.test.mjs` | Source regression assertions cover Live Quiz routes using context, the correct principal role, explicit context-failure handling, and no root-Prisma escape in those transaction units. |
+
+### Remaining SAGA blockers (not yet migrated)
+
+- The normal web/session bootstrap in `src/lib/auth.ts::getSession()` still reads User and School through root Prisma before a tenant transaction exists. Manager identity also has a cross-school lookup. A narrowly privileged bootstrap and same-transaction revalidation contract is still required before RLS can be enabled.
+- Not every API route or nested relation path has been migrated. The 128-handler inventory is not a statement that all handlers are now protected by transaction context.
+- School/tenant-manager operations are deliberately cross-school and need a separately audited platform-manager capability, not an ordinary school principal context.
+- Billing-reminder cron and Live Quiz outbox still perform cross-school system work. Outbox queue claim/cleanup/dead-count raw SQL must remain a narrowly scoped system-worker operation; the queue's school ownership is inherited through Live Quiz Session.
+- Google Drive/object storage ownership, all remaining callbacks, inline actions (including page-local actions), raw SQL outside migrated paths, and complete parent-integrity coverage still need line-by-line review.
+- The helper does not activate RLS. No application-wide proof exists yet that every protected database access uses the context client.
+
+**Current implementation status:** meaningful route-level migration and focused regression coverage are present, but this remains a partial source/CI tranche. Do not enable RLS, merge for Production, or deploy until bootstrap, platform/worker exceptions, remaining routes and two-school tests have all passed the full release gate.
