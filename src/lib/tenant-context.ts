@@ -19,6 +19,26 @@ const TENANT_TRANSACTION_OPTIONS = {
  * This is not an isolation boundary until reviewed RLS policies are installed.
  * It is intentionally not wired into existing application flows yet.
  */
+/** Installs the fixed cron-only Live Quiz outbox worker marker in one transaction.
+ * The cron route must authenticate its request before calling this helper.
+ * This marker is a capability label for future RLS policies, not a substitute
+ * for the cron secret or a Production RLS rollout.
+ */
+export function withLiveQuizOutboxWorkerContextTransaction<TResult>(
+  operation: (transaction: Prisma.TransactionClient) => Promise<TResult>
+): Promise<TResult> {
+  const runTransaction = <T>(
+    callback: (transaction: Prisma.TransactionClient) => Promise<T>
+  ) => prisma.$transaction(callback, TENANT_TRANSACTION_OPTIONS);
+
+  return withTransactionLocalTenantContext(
+    runTransaction,
+    "live-quiz-outbox-cron-v1",
+    TENANT_CONTEXT_SETTING_NAMES.liveQuizOutboxWorker,
+    operation
+  );
+}
+
 export function withSchoolContextTransaction<TResult>(
   schoolId: string,
   operation: (transaction: Prisma.TransactionClient) => Promise<TResult>
