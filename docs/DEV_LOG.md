@@ -3202,3 +3202,12 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Preserved all teacher ownership, same-school enrollment, participant authorization, session PIN, answer-receipt, and academic-grade separation rules. No schema or migration change is needed.
 - This is not evidence of a sustained 50-client production load test. PostgreSQL-backed SSE polling remains the fallback; monitor database/function usage, latency, reconnects, and errors after the eventual release.
 - Source/PR work only: no Production environment variable, activation switch, Neon database/branch, Vercel deployment, paid service, or manual GitHub Actions run was changed or triggered.
+
+### 2026-12-26 — Preserve Google Drive ACLs on routine SAGA lifecycle changes
+- Authorization review found routine entitlement reconciliation was deleting SAGA-managed direct Google Drive reader grants after class deletion, roster withdrawal/transfer, student removal, activity/LMS replacement or deletion, and submission replacement. The same revocation retry was invoked automatically when an owner reconnected OAuth.
+- Replaced provider cleanup with a non-destructive ledger transition to `PRESERVED`. Existing Google Drive ACLs remain unchanged regardless of whether the grant was originally created by SAGA.
+- Added the additive `GoogleDrivePermissionStatus.PRESERVED` enum value and migration. `REVOKED` remains distinct from a permission whose SAGA relationship ended but whose provider grant was retained.
+- Removed OAuth-callback revocation retries. Reconnecting Drive credentials does not authorize a permission change.
+- Updated route responses to report `drivePermissionsPreserved`; replaced-submission responses distinguish retained Drive permissions from pending new-file access provisioning.
+- Added focused static regression coverage and updated the Google Drive runbook.
+- No Google Drive API calls, ACL changes, database migrations, tests, builds, workflows, or deployments were performed. The migration is additive and remains unapplied.

@@ -5,6 +5,12 @@
 **Production baseline:** `0.58.0-beta.1`, main commit `4b8611a337ebd9ce8d3e588fa637a1cd6d2e56b4`  
 **State:** Restricted-access foundation, administrator-only detail audit, identity-readiness gate and bounded two-student grant-only pilot controls are deployed. The 15 December 2026 FCU browser audit found six legacy PDF files with direct public reader grants and inherited permission entries; it did not identify inherited-public or domain-wide grants. Two teacher-shared folder links are external references with unreadable metadata and remain owner-review items. The students' identity self-link path is now available, but the one-file/two-student grant-only pilot has not been executed. No permission changes have been made. Any legacy ACL removal requires verified recipient access and separate per-file approval.
 
+## Current permission-retention policy — 26 December 2026
+
+Ending a SAGA class, roster, activity, submission, or LMS entitlement does **not** authorize SAGA to change the Google Drive file's ACL. The original file owner retains control of existing provider permissions. Routine lifecycle operations now retire only the matching SAGA ledger entitlement as `PRESERVED`; they do not call the Drive permissions DELETE endpoint.
+
+This applies even when a permission was originally created by SAGA. A provider ACL may be removed only after an explicit action by the original file owner through a separately authorized, per-file workflow. Reconnecting OAuth is credential maintenance, not permission-revocation consent. Student removal, roster withdrawal/transfer, class deletion, draft transitions, lesson/activity replacement/deletion, and submission replacement must leave provider ACLs unchanged.
+
 ## 1. Safety boundary
 
 The first audit is an operator-run, bounded inventory. It is **not** a migration, pilot, or permission-cleanup command.
@@ -108,14 +114,18 @@ Verify and record each case:
 1. **Draft state:** class/LMS material remains a draft; neither enrolled nor unrelated student can open a protected file through SAGA.
 2. **Published entitlement:** only the two enrolled identities receive the direct `user` / `reader` access required by the class. Confirm the unrelated account is denied.
 3. **Multiple entitlements:** removing one of two valid SAGA entitlements does not remove provider access still required by the other.
-4. **Withdrawal/transfer:** after the last applicable entitlement ends, only the exact SAGA-managed direct reader grant is eligible for cleanup.
+4. **Withdrawal/transfer:** after an entitlement ends, SAGA marks its ledger row PRESERVED and leaves the provider ACL unchanged; a separate explicit file-owner action is required for any permission change.
 5. **Owner mismatch:** a different Google Drive account reconnecting cannot revoke grants made by the original owner account.
 6. **External or modified grant:** a manually-created grant, changed role, inherited grant or shared-drive grant is preserved and raised for manual review.
-7. **File replacement:** replacing an LMS attachment or student submission reconciles access for the old and new file without disturbing unrelated recipients.
-8. **Retry behavior:** in a non-production fixture, confirm a recoverable cleanup failure remains pending and retries only after the original owner reconnects.
+7. **File replacement:** replacing an LMS attachment or student submission preserves the old Drive ACL and records the ended SAGA entitlement; new-file grants remain governed by existing publish/owner controls.
+8. **OAuth reconnect:** reconnecting the original owner refreshes credentials only. It does not retry, approve, or perform a Drive permission revocation.
 9. **No public sharing:** newly managed uploads do not create `type=anyone` permissions.
 
 Capture sanitized outcomes, actor/account roles, expected versus actual access, and correlation IDs. Do not record tokens or private file contents in test evidence.
+
+
+
+**Implementation status:** routine lifecycle operations now set the permission ledger status to `PRESERVED` without calling the Google Drive API. There is no automatic provider-ACL deletion path. A separately authenticated owner-facing permission-change workflow remains future work; until it exists and is explicitly used, the provider grant remains intact.
 
 ## 7. Future legacy permission remediation
 

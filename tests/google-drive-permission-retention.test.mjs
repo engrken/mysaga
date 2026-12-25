@@ -43,3 +43,25 @@ test("routine lifecycle callers use provider-permission preservation, not revoca
     assert.doesNotMatch(route, /permissions\/.*method:\s*["']DELETE["']/);
   }
 });
+
+test("all routine Drive lifecycle callers preserve provider ACLs rather than revoking them", () => {
+  const routes = [
+    "../src/app/api/submissions/route.ts",
+    "../src/app/api/teacher/activities/route.ts",
+    "../src/app/api/teacher/subjects/[subjectId]/route.ts",
+    "../src/app/api/lms/classes/[classId]/activities/route.ts",
+    "../src/app/api/tenant-management/schools/[schoolId]/student-removals/route.ts"
+  ];
+  for (const path of routes) {
+    const route = read(path);
+    assert.match(route, /preserveGoogleDrivePermissionEntitlements/);
+    assert.doesNotMatch(route, /reconcileGoogleDrivePermissionEntitlements/);
+    assert.doesNotMatch(route, /permissions\/.*method:\s*["']DELETE["']/);
+  }
+  const submission = read("../src/app/api/submissions/route.ts");
+  assert.match(submission, /drivePermissionsPreserved/);
+  const roster = read("../src/app/api/teacher/subjects/[subjectId]/route.ts");
+  assert.match(roster, /drivePermissionsPreserved/);
+  const studentRemoval = read("../src/app/api/tenant-management/schools/[schoolId]/student-removals/route.ts");
+  assert.match(studentRemoval, /drivePermissionsPreserved/);
+});

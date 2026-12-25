@@ -938,6 +938,6 @@ test("roster deletion serializes Google Chat removal with the Draft check and pr
   assert.ok(chatRemoval > enrollmentRead && chatRemoval < enrollmentDelete);
   assert.ok(enrollmentDelete < auditWrite && auditWrite < transactionEnd);
   assert.ok(drivePreservation > transactionEnd, "Drive permission preservation must run only after the roster transaction commits");
-  assert.match(handler.slice(transactionEnd), /if \(!deleted\.ok\)[\s\S]*?const cleanup = await preserveGoogleDrivePermissionEntitlements/);
+  assert.match(handler.slice(transactionEnd), /if \(!deleted\.ok\)[\s\S]*?const preservation = await preserveGoogleDrivePermissionEntitlements/);
   assert.match(handler, /The class was submitted before this roster change could finish/);
 });
