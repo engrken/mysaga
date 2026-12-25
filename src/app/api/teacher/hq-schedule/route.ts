@@ -110,6 +110,8 @@ async function grant(token: string) {
   if (typeof claims.sub !== "string" || !claims.sub || typeof claims.school !== "string" || typeof claims.term !== "string" || typeof claims.year !== "string") return null;
   const userId = claims.sub as string;
   const schoolId = claims.school as string;
+  const termName = claims.term as string;
+  const academicYear = claims.year as string;
   const sessionVersion = typeof claims.sessionVersion === "number" &&
     Number.isSafeInteger(claims.sessionVersion) && claims.sessionVersion >= 0
     ? claims.sessionVersion
@@ -147,14 +149,14 @@ async function grant(token: string) {
       emailIdentityChangedAt: true
     }
   }));
-  if (!teacher || teacher.role !== "TEACHER" || teacher.schoolId !== claims.school || !teacher.emailVerifiedAt ||
+  if (!teacher || teacher.role !== "TEACHER" || teacher.schoolId !== schoolId || !teacher.emailVerifiedAt ||
       (teacher.passwordChangedAt?.getTime() ?? null) !== passwordChangedAt ||
       (teacher.emailIdentityChangedAt?.getTime() ?? null) !== emailIdentityChangedAt) return null;
   return {
     id: userId,
-    school: claims.school,
-    term: claims.term,
-    year: claims.year,
+    school: schoolId,
+    term: termName,
+    year: academicYear,
     scores: claims.scores === true,
     sessionVersion: teacher.sessionVersion,
     passwordChangedAt,
