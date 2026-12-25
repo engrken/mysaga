@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { dispatchPendingLiveQuizOutbox } from "@/lib/live-quiz/outbox";
+import { dispatchPendingLiveQuizOutboxFromCron } from "@/lib/live-quiz/outbox";
 import { isAuthorizedLiveQuizOutboxRequest } from "@/lib/live-quiz/outbox-cron-auth";
 
 export const runtime = "nodejs";
@@ -12,7 +12,7 @@ export async function GET(request: Request) {
   }
 
   try {
-    const result = await dispatchPendingLiveQuizOutbox(25);
+    const result = await dispatchPendingLiveQuizOutboxFromCron(25);
     return NextResponse.json(result, {
       status: 200,
       headers: { "Cache-Control": "no-store" }
