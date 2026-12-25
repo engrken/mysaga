@@ -160,7 +160,7 @@ export async function POST(request: Request) {
         if (claimed.count !== 1) throw new Error("INVITATION_EXPIRED");
       }
       let school: School | null = null;
-      let verifiedStudentProfile: { email: string; fullName: string; studentNumber: string; courseProgram: string | null; yearLevel: string | null; section: string | null } | null = null;
+      let verifiedStudentProfile: { email: string; fullName: string; studentNumber: string; courseProgram: string; yearLevel: string; section: string | null } | null = null;
       if (role === "TEACHER") {
         if (teacherSchoolTarget?.kind === "existing") {
           // Existing-school registration must use the selected school ID.
