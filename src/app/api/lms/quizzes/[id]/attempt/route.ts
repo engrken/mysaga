@@ -2,7 +2,7 @@ import { HeadObjectCommand } from "@aws-sdk/client-s3";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
-import { withSchoolPrincipalContextTransaction } from "@/lib/tenant-context";
+import { SchoolPrincipalContextError, withSchoolPrincipalContextTransaction } from "@/lib/tenant-context";
 import { activitiesExplorationOnly, assertActivitiesWritable } from "@/lib/activity-feature-flags";
 import { LmsQuizEngineError, buildStudentQuestionPayload, makeAttemptChoiceOrders, makeAttemptQuestionOrder,
   assertQuizAttemptAvailable, canAnswerQuestionAtIndex, createLmsQuizRuntimeSettings, gradeLmsQuestion, isQuizTimeLimitExpired,
@@ -117,6 +117,7 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
       canStart: !!attempt || attemptsUsed < access.quiz.maxAttempts
     });
   } catch (cause) {
+    if (cause instanceof SchoolPrincipalContextError) return error("Unauthorized.", 401);
     if (cause instanceof LmsQuizEngineError) return error(cause.message, cause.statusCode);
     return error("Could not load this quiz attempt.", 500);
   }
