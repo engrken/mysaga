@@ -388,6 +388,14 @@ test("outbox uses transactional enqueue, bounded retries, dead-letter protection
   assert.match(outbox, /tx: Prisma\.TransactionClient/);
   assert.match(outbox, /isUpstashLiveQuizTransportConfigured\(\)/);
   assert.match(outbox, /tx\.lmsLiveQuizOutbox\.create/);
+  assert.match(outbox, /dispatchPendingLiveQuizOutboxForSchool/);
+  assert.match(outbox, /withSchoolPrincipalContextTransaction/);
+  assert.match(outbox, /dispatchPendingLiveQuizOutboxFromCron/);
+  assert.match(outbox, /withLiveQuizOutboxWorkerContextTransaction/);
+  assert.doesNotMatch(outbox, /prisma\.\$(?:query|execute)RawUnsafe/);
+  assert.match(sql, /LIVE_QUIZ_OUTBOX_CLAIM_FOR_SCHOOL_SQL/);
+  assert.match(sql, /LIVE_QUIZ_OUTBOX_MARK_PUBLISHED_FOR_SCHOOL_SQL/);
+  assert.match(sql, /LIVE_QUIZ_OUTBOX_SCHEDULE_RETRY_FOR_SCHOOL_SQL/);
   assert.match(sql, /FOR UPDATE SKIP LOCKED/);
   assert.match(sql, /outbox\."deadAt" IS NULL/);
   assert.match(sql, /"deadAt" = \$5/);
