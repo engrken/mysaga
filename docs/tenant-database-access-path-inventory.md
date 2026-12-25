@@ -218,3 +218,12 @@ The transaction-context foundation is now used by the following protected applic
 - `feedback` POST validates the completed session, participant/enrollment membership and feedback upsert through one verified school-principal transaction. Feedback review GET checks the host session and loads anonymized feedback inside one such transaction.
 - SSE keeps its existing short stream lifetime and PostgreSQL fallback poll. Its initial session authorization runs in a school context; each later session/count poll independently opens a short principal-validated school transaction, so no interactive transaction remains open during streaming or provider subscription.
 - Source regression asserts all three routes use the verified context client and do not reference root Prisma. Production RLS, restricted DB roles, and the remaining quiz-to-subject parent-key chain are still open.
+
+
+## 14. Public registration scope follow-up (2026-12-25; development branch; CI pending)
+
+- Added an HMAC-bound public-registration context distinct from ordinary school principals. Read-only teacher/student preflight queries use a transaction whose first SQL statement is `SET TRANSACTION READ ONLY`.
+- Registration OTP issue, exact challenge consumption, invitation claim, account/school creation and student-directory linkage use the exact registration binding; invitation claim re-reads and checks the token-bound invitation in its own context.
+- Student profile values are loaded from the locked StudentDirectory row inside the final transaction. Post-registration enrollment discovery uses a revalidated student principal, and class-invite enrollment uses the exact invitation/school/email/user capability.
+- The new context is a transaction-local marker, not enforcement by itself. No Production RLS policy or runtime grant changed. The generic email-challenge table remains a separate identity-control-plane model; other issuers and consumers need separately reviewed capabilities before RLS enforcement.
+- This branch has not yet been built or tested. It must not be merged or deployed until targeted tests, full TypeScript check, production build and disposable two-school restricted-role tests pass on the exact head.
