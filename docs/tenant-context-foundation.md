@@ -1,25 +1,46 @@
-# SAGA — transaction-scoped school context foundation
+# SAGA — transaction-scoped school context and partial LMS adoption
 
-**Status:** source-level foundation with disposable-PostgreSQL CI coverage. No existing application route has been migrated and no Production database configuration has changed.
+**Status:** partial source/CI migration tranche. Selected gradebook, submission, student-activity, LMS quiz, class-chat and Live Quiz operations on this branch now use transaction-scoped school context. This is not complete tenant isolation, does not enable RLS, and has not changed Production database configuration.
 
-## Implemented building block
+## Core primitive
 
-- `withSchoolContextTransaction(schoolId, operation)` starts one interactive Prisma transaction.
-- It sets `app.current_school_id` with PostgreSQL `set_config(..., true)`, using bound parameters and a fixed allowlist of setting names.
-- It reads the setting back before calling application code.
-- The callback receives the transaction client. All tenant queries in that operation must use this supplied client, not the root `prisma` singleton.
-- The context is transaction-local, so PostgreSQL clears it automatically after commit or rollback when the pooled connection is reused.
+- `withSchoolContextTransaction(schoolId, operation)` opens one Prisma interactive transaction and sets `app.current_school_id` using PostgreSQL `set_config(..., true)`.
+- The setting name is allowlisted, the school ID is a bound parameter, and the returned/current setting is verified before the callback runs.
+- All protected queries in the callback must use the supplied transaction client. A root `prisma` query escapes the transaction-local context.
+- The setting is scoped to one transaction and is cleared on commit or rollback, including when a pooled connection is reused.
 
-## CI proof
+## Application migrations included in this branch
 
-The integration test runs only in the existing GitHub Actions PostgreSQL 16 service and refuses remote database hosts. It creates a temporary synthetic table, forces RLS on that table, and uses a disposable `NOLOGIN` test role with only SELECT/INSERT on the fixture. It verifies two-school read isolation, same-school insert success, cross-school insert denial, missing-context denial, one-connection pool reuse, and context cleanup after commit/rollback.
+This PR is **not foundation-only**. The partial migration includes:
+- Teacher score writes, including the previously separate non-activity branch, with Subject locking and audit writes in the same verified school transaction.
+- Student assignment submission and legacy activity/quiz start-and-submit flows, retaining in-transaction enrollment and activity rechecks and keeping object-storage work outside the database transaction.
+- LMS quiz access, attempts and responses, with same-school checks through the quiz/activity/module/Subject/student/enrollment chain.
+- Class-chat membership/access lookups using the transaction client.
+- Live Quiz student join/leave/answers/heartbeat and teacher control/session creation or recovery, preserving existing session locks, ownership checks, idempotency and state transitions.
 
-## Security boundary
+## Principal validation and enforcement boundary
 
-This helper is **not yet a data-isolation boundary**. SAGA Production still has no RLS policies from this work, and no application call sites have been switched. A transaction-local setting by itself does not filter Prisma queries or raw SQL. The helper becomes an enforcement mechanism only when reviewed RLS policies are installed and the entire operation uses the supplied transaction client.
+- `withSchoolPrincipalContextTransaction` opens the transaction, installs school context, and revalidates the ordinary teacher/student account, school membership, role, email-verification state, account status and school subscription/lifecycle using the same transaction client.
+- `withSchoolPrincipalContextInTransaction` installs context and performs the same principal check inside an existing transaction, avoiding nested interactive transactions.
+- Demo principals are rejected by these ordinary-principal helpers.
 
-The school ID must be resolved from the authenticated server-side principal and verified membership. Do not pass an untrusted client-supplied school ID directly. Do not route global administrator, authentication, identity recovery, scheduled jobs, system health, or data-migration workflows through this tenant callback until each path has an explicit ownership classification.
+A GUC by itself does not filter Prisma or raw-SQL queries. This becomes an enforcement mechanism only when reviewed RLS policies exist and every protected query in the operation uses the supplied transaction client. Authentication/bootstrap and platform-manager lookups that occur before the transaction still need a deliberately narrow identity/control-plane capability.
+
+## Isolated CI proof
+
+The integration test uses only the existing GitHub Actions PostgreSQL 16 disposable service and refuses remote hosts. It creates a synthetic table with forced RLS and a restricted fixture role, then verifies two-school read isolation, same-school write success, cross-school write denial, missing-context denial, one-connection pool reuse and cleanup after commit/rollback.
+
+The focused source tests cover the migrated operation groups, but they do not prove every route, relation, callback, raw query or worker is tenant-safe.
+
+## Remaining work before enforcement
+
+- Complete the line-by-line review of all 128 API handlers, inline/page-local Server Actions, nested relation writes, raw SQL and external callbacks. The route inventory is not complete query-level proof.
+- The normal web session bootstrap still reads User and School through root Prisma before tenant context exists. Establish a narrowly privileged identity bootstrap followed by same-transaction principal revalidation.
+- Keep tenant-manager/platform operations separate from ordinary school principals; do not allow a missing school context to become cross-school authority.
+- The billing-reminder cron and Live Quiz outbox still perform cross-school system work. Use explicit least-privilege worker capabilities, bounded batches, idempotency and retry handling, and per-school context for tenant-owned follow-up work.
+- Finish Google Drive/object-storage ownership review and validate all inherited or multiple-parent relationships, including Grade/Enrollment/Assessment, quiz/attempt/response, Live Quiz participant/session/answer/event/outbox and file ownership.
+- Expand synthetic two-school tests to the remaining protected reads/writes, raw SQL, nested writes, parent mismatches, bootstrap, tenant-manager and worker exceptions under the restricted runtime role.
 
 ## Deliberately excluded
 
-No Neon endpoint, compute, branch, or SQL resource was accessed. No schema migration, database role/grant change, RLS migration, Production data access, environment change, Preview, or Production deployment was performed. SAGA's Neon CU usage remains untouched.
+No RLS policy, Production migration or row write, role/grant/ownership change, SAGA Neon operation, environment or secret change, Preview deployment or Production deployment was performed. SAGA's Neon CU usage was not accessed by this tranche. Keep the PR unmerged and do not enable RLS until the remaining application and worker access paths are reviewed and validated.
