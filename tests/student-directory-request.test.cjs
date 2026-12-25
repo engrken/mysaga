@@ -43,7 +43,7 @@ test("public request endpoint verifies email and stores a pending request, not a
   assert.match(route, /withPublicStudentIdentityContextTransaction/);
   assert.match(route, /withPublicEmailChallengeContextInTransaction/);
   assert.match(route, /studentDirectoryRequest\.create/);
-  assert.doesNotMatch(route, /\\bprisma\\./);
+  assert.doesNotMatch(route, /\bprisma\./);
   assert.doesNotMatch(route, /tx\.studentDirectory\.create/);
   assert.doesNotMatch(route, /tx\.user\.create/);
 });
