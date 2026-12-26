@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
+import { SchoolPrincipalContextError, withSchoolPrincipalContextTransaction } from "@/lib/tenant-context";
 import { assertActivitiesWritable } from "@/lib/activity-feature-flags";
 import { activityHeaders } from "@/lib/class-activities";
 import { googleDriveAccessToken } from "@/lib/google-drive";
@@ -34,22 +34,37 @@ export async function POST(request: Request, context: { params: Promise<{ classI
   }
 
   const { classId } = await context.params;
-  const subject = await prisma.subject.findFirst({
-    where: { id: classId, teacherId: teacher.id, schoolId: teacher.schoolId },
-    select: { id: true, gradeStatus: true }
+  const prepared = await withSchoolPrincipalContextTransaction({
+    id: teacher.id,
+    schoolId: teacher.schoolId,
+    role: "TEACHER"
+  }, async tx => {
+    const subject = await tx.subject.findFirst({
+      where: { id: classId, teacherId: teacher.id, schoolId: teacher.schoolId },
+      select: { id: true, gradeStatus: true }
+    });
+    if (!subject) return { kind: "class-not-found" as const };
+    if (subject.gradeStatus !== "DRAFT") return { kind: "grade-locked" as const };
+    const connection = await tx.googleDriveConnection.findUnique({
+      where: { schoolId_teacherId: { schoolId: teacher.schoolId, teacherId: teacher.id } }
+    });
+    if (!connection) return { kind: "drive-not-connected" as const };
+    return { kind: "ready" as const, connection };
+  }).catch(cause => {
+    if (cause instanceof SchoolPrincipalContextError) return { kind: "unauthorized" as const };
+    throw cause;
   });
-  if (!subject) return error("Class not found.", 404);
-  if (subject.gradeStatus !== "DRAFT") {
+  if (prepared.kind === "unauthorized") return error("Unauthorized.", 401);
+  if (prepared.kind === "class-not-found") return error("Class not found.", 404);
+  if (prepared.kind === "grade-locked") {
     return error("Recall the class record to Draft before uploading lesson files.", 409);
   }
-
-  const connection = await prisma.googleDriveConnection.findUnique({
-    where: { schoolId_teacherId: { schoolId: teacher.schoolId, teacherId: teacher.id } }
-  });
-  if (!connection) return error("Connect Google Drive before uploading files larger than 3 MB.", 409);
+  if (prepared.kind === "drive-not-connected") {
+    return error("Connect Google Drive before uploading files larger than 3 MB.", 409);
+  }
 
   try {
-    const token = await googleDriveAccessToken(connection);
+    const token = await googleDriveAccessToken(prepared.connection);
     const fileName = parsed.data.fileName.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim();
     const metadata = {
       name: fileName,
