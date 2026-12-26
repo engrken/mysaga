@@ -222,7 +222,7 @@ The transaction-context foundation is now used by the following protected applic
 
 ## 2026-12-26 — Teacher Subject management transaction coverage (source/CI only)
 
-- Teacher Subject list reads now use the authenticated, session-generation row-locked school principal transaction.
+- Teacher Subject list reads now use the authenticated, row-locked school principal transaction.
 - Subject creation now performs duplicate Class ID checks, school plan/quota reads, Subject + nested GradeBand creation and the AuditEvent write through one transaction client.
 - Bulk grade visibility updates first verify all selected Subject IDs belong to the teacher/school, then commit the Subject updates and matching audit events in the same principal transaction.
 - Optional Google Chat provisioning remains after the database transaction commits, so provider I/O is not performed while holding database locks.

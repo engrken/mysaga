@@ -30,14 +30,12 @@ const visibilitySchema = z.object({
 function principalForTeacher(teacher: {
   id: string;
   schoolId: string;
-  sessionVersion?: number;
   isDemo?: boolean;
 }) {
   return {
     id: teacher.id,
     schoolId: teacher.schoolId,
     role: "TEACHER" as const,
-    sessionVersion: teacher.sessionVersion,
     isDemo: Boolean(teacher.isDemo)
   };
 }

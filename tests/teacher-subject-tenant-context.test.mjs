@@ -4,11 +4,10 @@ import test from "node:test";
 
 const route = readFileSync(new URL("../src/app/api/teacher/subjects/route.ts", import.meta.url), "utf8");
 
-test("teacher subject list reads through the session-generation principal context", () => {
+test("teacher subject list reads through the verified teacher principal context", () => {
   assert.ok(route.includes("withSchoolPrincipalContextTransaction(principalForTeacher(teacher)"));
   assert.ok(route.includes("transaction.subject.findMany"));
   assert.ok(!route.includes("prisma."));
-  assert.ok(route.includes("sessionVersion: teacher.sessionVersion"));
 });
 
 test("subject creation keeps class identity, quota, nested grade bands and audit in one transaction", () => {

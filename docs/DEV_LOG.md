@@ -3329,7 +3329,7 @@ The all-user rollout remains the release target: all regular authenticated teach
 
 ## 2026-12-26 — Tenant-scope teacher Subject collection operations (source/CI only)
 
-- Migrated teacher Subject list, create and bulk visibility endpoints to the session-generation row-locked school principal context.
+- Migrated teacher Subject list, create and bulk visibility endpoints to the row-locked school principal context.
 - Class-ID conflict checks, school plan and annual class quota reads, nested Subject/GradeBand creation and audit writes now share the context-bearing transaction.
 - Bulk grade visibility verifies every selected Subject belongs to the authenticated teacher/school before applying updates and audit events in the same transaction.
 - Google Chat provisioning remains a post-commit optional provider operation. No Production database, RLS, grants, environment, secrets or deployment were changed.
