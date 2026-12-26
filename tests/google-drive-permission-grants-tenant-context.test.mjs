@@ -48,7 +48,7 @@ test("student-triggered class-material sync validates the signed Google identity
   assert.match(fn, /identity\.googleEmail\)\s*!== normalizedEmail\(input\.googleEmail/);
   assert.match(fn, /tx\.subject\.findMany/);
   assert.match(fn, /studentUserId: input\.studentId/);
-  assert.match(fn, /studentId: input\.schoolId/ === false ? /$^/ : /role: "STUDENT"/);
+  assert.match(fn, /schoolId: input\.schoolId/);
   assert.match(fn, /schoolId: true,\s*teacherId: true,\s*googleSubject: true/);
   assert.match(fn, /googleDriveAccessToken\(connection\)/);
   assert.doesNotMatch(fn, /\bprisma\./);
