@@ -3325,3 +3325,24 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Added the audit regression test to the tenant test suite and restored the `audit:tenant-db:readonly` npm script. No package dependency was added.
 - This audit has **not** been run against Production or Neon. Database capacity/quota and a designated restricted runtime credential must be confirmed before any future read-only inspection. No migration, RLS policy, role/grant, environment, Neon branch, Production data, or deployment change was made.
 - The merged transaction-local context remains only a foundation for selected paths. Public registration, full endpoint/action/raw-SQL/worker inventory, remaining composite ownership chains, Drive/storage ownership, restricted-role negative tests, Production RLS design, and runtime grant reduction remain outstanding.
+
+
+## 2026-12-26 — Scope Teacher Overview data reads to tenant context
+
+**Branch:** `security/saga-teacher-overview-tenant-context-20261226`  
+**Status:** source migration and regression contracts committed; execution/build validation pending.
+
+- Migrated `src/app/api/teacher/overview/route.ts` database reads into `loadOverviewRecords(tx, input)`, executed once within a transaction-local school context.
+- The transaction now includes Subject/enrollment/assessment graph reads, upcoming attendance and assessment feeds, attendance Score grouping, today's attendance, attendance-session mark summaries, and same-school Student Directory name resolution.
+- Ordinary teacher sessions use `withSchoolPrincipalContextTransaction` so User/school/session membership is revalidated in the transaction. The read-only public demo retains its verified school-scoped read through `withSchoolContextTransaction`; no mutations were added.
+- Removed all root-Prisma calls from the handler. Attendance-risk calculations, roster display-name mapping, schedule projection and response assembly run after the database transaction closes.
+- Preserved requested date-range validation, school+teacher query predicates, existing attendance/assessment limits, risk thresholds and response shape.
+- Added `tests/teacher-overview-tenant-context.test.mjs` with four static contracts for tx-client use, school/teacher filters, demo read-only behavior and calculation-after-transaction ordering.
+- No schema or migration change. The neighboring teacher submission-monitoring route remains in PR #376 and was not changed.
+
+### Validation and operating boundaries
+
+- New branch based on current `main` commit `1de27d7a9b5b79ced4dc7fd0e05da10af85c6b72`.
+- Local checkout remains unavailable because this runtime cannot resolve `github.com`; no Node tests, TypeScript, lint or build result is claimed.
+- No GitHub Actions workflow dispatch/rerun; no PR opened.
+- No Neon/Production database operation, migration, RLS policy, database role/grant, environment/secret, provider permission, Vercel change, merge or deployment.
