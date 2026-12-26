@@ -93,7 +93,9 @@ export async function GET(request: Request) {
   if (academicYear && !/^\d{4}-\d{4}$/.test(academicYear)) return error("Choose a valid academic year.");
   if (term.length > 80 || classId.length > 160) return error("Invalid submission filter.");
   if (!(validStatuses as readonly string[]).includes(status)) return error("Choose a valid submission status.");
-  if (rawCursor &  const principal = { id: student.id, schoolId: student.schoolId, role: "STUDENT" as const };
+  if (rawCursor && !cursor) return error("The submission page cursor is invalid.");
+
+  const principal = { id: student.id, schoolId: student.schoolId, role: "STUDENT" as const };
   try {
     return await withSchoolPrincipalContextTransaction(principal, async tx => {
   // Identity alternatives preserve compatibility with roster-linked accounts
@@ -277,7 +279,5 @@ export async function GET(request: Request) {
   } catch (cause) {
     if (cause instanceof SchoolPrincipalContextError) return error("Unauthorized.", 401);
     throw cause;
-  }st.submittedAt}|${last.id}|${last.source}` : null,
-    classes
-  });
+  }
 }
