@@ -147,7 +147,7 @@ test("students can download R2 class materials only when enrolled", () => {
   assert.match(download, /withSchoolPrincipalContextTransaction/);
   assert.match(download, /tx\.classActivityAttachment\.findFirst/);
   assert.doesNotMatch(download, /\bprisma\./);
-  assert.match(download, /prisma\.enrollment\.findFirst/);
+  assert.match(download, /tx\.enrollment\.findFirst/);
   assert.match(download, /getSignedUrl/);
   assert.match(classPage, /active\.attachments\?\.map/);
 });
@@ -229,7 +229,7 @@ test("Assignment and Resource attachments are returned to teachers and enrolled 
   assert.match(studentApi, /attachments: filterStudentActivityAttachments\(attachments, row\.availableAt, now\)\s*\.filter\(file => !file\.fileKey\?\.startsWith\("content-images\/activity\/"\)\)\.map/);
   assert.match(studentApi, /api\/activities\/materials\/download\?attachmentId=/);
   assert.match(download, /user\.role === "STUDENT"/);
-  assert.match(download, /prisma\.enrollment\.findFirst/);
+  assert.match(download, /tx\.enrollment\.findFirst/);
   assert.match(download, /user\.role === "TEACHER"/);
   assert.match(download, /teacherId: user\.id/);
   assert.match(download, /searchParams/);
