@@ -45,8 +45,12 @@ function route(assessments, options = {}) {
   const imports = {
     "next/server": { NextResponse: { json: (body, init) => ({ body, status: init?.status ?? 200 }) } },
     "zod": require("zod"),
-    "@/lib/auth": { requireRole: async () => ({ id: "teacher", schoolId: "school" }) },
-    "@/lib/prisma": { prisma }
+    "@/lib/auth": { requireRole: async () => ({ id: "teacher", schoolId: "school", isDemo: false }) },
+    "@/lib/prisma": { prisma },
+    "@/lib/tenant-context": {
+      SchoolPrincipalContextError: class SchoolPrincipalContextError extends Error {},
+      withSchoolPrincipalContextTransaction: async (_principal, operation) => operation(prisma)
+    }
   };
   const source = fs.readFileSync(path.join(__dirname, "../src/app/api/teacher/subjects/[subjectId]/route.ts"), "utf8");
   const js = ts.transpileModule(source, {

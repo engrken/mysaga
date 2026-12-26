@@ -102,7 +102,7 @@ test("grade correction supersedes unsent notices from the previous verification 
   assert.ok(start >= 0 && end > start);
   const correction = route.slice(start, end);
 
-  const transactionStart = correction.indexOf("const saved = await prisma.$transaction");
+  const transactionStart = correction.indexOf("const saved = await withSchoolPrincipalContextTransaction(principal");
   const transactionEnd = correction.indexOf("if (!saved.ok)", transactionStart);
   assert.ok(transactionStart >= 0 && transactionEnd > transactionStart);
   const transaction = correction.slice(transactionStart, transactionEnd);

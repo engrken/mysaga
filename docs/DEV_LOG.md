@@ -3348,3 +3348,10 @@ The all-user rollout remains the release target: all regular authenticated teach
 - The action now locks the authenticated teacher-owned Subject, validates Draft status, checks same-school Class ID conflicts, then updates details and writes its audit event through one transaction client.
 - Added a source regression assertion for the transaction boundary and kept all other PATCH actions explicitly out of scope.
 - No Production database/RLS/grants, migration, Neon resource, Drive permissions, provider grants, secrets/environment or deployment were changed.
+
+## 2026-12-26 — Tenant-scope teacher Subject PATCH operations (source/CI only)
+
+- Removed root Prisma queries from the per-Subject PATCH handler. The owned mutation projection, matching-student and directory-name lookups, grading-copy source read and all mutation transactions now use school-principal context.
+- Converted the array-form visibility update into a transaction callback and kept all update/audit writes together.
+- Preserved provider work (Google Chat, Drive and email) outside the database transactions. Added a source regression contract for the full PATCH route.
+- No Production DB/RLS/grants, migration, Neon, Drive permission, provider grant, secret/environment or deployment was changed.

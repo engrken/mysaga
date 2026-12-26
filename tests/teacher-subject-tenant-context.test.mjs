@@ -59,7 +59,7 @@ test("teacher Subject detail GET reads the owned Subject and Student Directory t
 test("teacher Subject identity and schedule updates use one principal-scoped transaction", () => {
   const patchStart = subjectDetailRoute.indexOf("export async function PATCH");
   const updateStart = subjectDetailRoute.indexOf('if ("updateSubject" in input)', patchStart);
-  const updateEnd = subjectDetailRoute.indexOf("const subject = await ownedSubjectForMutation", updateStart);
+  const updateEnd = subjectDetailRoute.indexOf("const subject = await withSchoolPrincipalContextTransaction(principal", updateStart);
   assert.ok(patchStart >= 0 && updateStart > patchStart && updateEnd > updateStart);
   const update = subjectDetailRoute.slice(updateStart, updateEnd);
   assert.ok(update.includes("withSchoolPrincipalContextTransaction"));
@@ -68,4 +68,21 @@ test("teacher Subject identity and schedule updates use one principal-scoped tra
   assert.ok(update.includes("tx.subject.update"));
   assert.ok(update.includes("tx.auditEvent.create"));
   assert.ok(!update.includes("prisma."));
+});
+
+const subjectPatchRoute = readFileSync(new URL("../src/app/api/teacher/subjects/[subjectId]/route.ts", import.meta.url), "utf8");
+
+test("teacher Subject PATCH database paths all use principal transactions", () => {
+  const start = subjectPatchRoute.indexOf("export async function PATCH(request: Request, context: Context)");
+  const end = subjectPatchRoute.indexOf("\nexport async function POST", start);
+  assert.ok(start >= 0 && end > start);
+  const patch = subjectPatchRoute.slice(start, end);
+  assert.doesNotMatch(patch, /\bprisma\./);
+  assert.ok(patch.includes("withSchoolPrincipalContextTransaction(principal"));
+  assert.ok(patch.includes("ownedSubjectForMutation(tx, subjectId"));
+  assert.ok(patch.includes("ownedSubject(tx, parsed.data.copyGradingFromSubjectId"));
+  assert.ok(patch.includes("tx.user.findFirst"));
+  assert.ok(patch.includes("tx.studentDirectory.findMany"));
+  assert.ok(patch.includes("lockDraftSubject(tx, subjectId, teacher.id, teacher.schoolId)"));
+  assert.ok(patch.includes("lockSubjectAndReadGradeStatus(tx, subjectId, teacher.id, teacher.schoolId)"));
 });

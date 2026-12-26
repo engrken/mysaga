@@ -80,3 +80,11 @@ The disposable PostgreSQL 16 integration suite adds a synthetic challenge table 
 - The Subject row is locked and checked for ownership/status before the same transaction performs the duplicate Class ID lookup, update and audit write. The previous root-Prisma preflight/read and separate root transaction have been removed from this operation branch.
 - This is one PATCH action only. Grade-sheet components, visibility, grade correction, recall/delete/submit/verify, roster changes, grading-copy, category/assessment and score operations still need separate review and migration. The remaining Activities/LMS/Drive and worker paths are not covered by this change.
 - No Production RLS, database grants, schema/data changes, Neon operation, provider permission change, secret/environment change or deployment was performed.
+
+## 2026-12-26 — Teacher Subject PATCH transaction coverage (source/CI only)
+
+- Moved the per-Subject PATCH mutation projection, grading-copy source lookup, matching-student lookup and Student Directory roster-name lookup to school-principal transactions.
+- Converted grade-component, visibility, grade correction, recall, delete, grade submission, Registrar verification, roster update/removal, grading-copy/template, remark, category/assessment deletion and grade-band/category/assessment changes to the verified principal transaction helper.
+- Each existing mutation continues to lock the target Subject and perform its related updates/audit writes through the supplied transaction client. Google Chat, Google Drive and email provider operations remain outside database transactions.
+- Added a source regression contract that rejects root Prisma access anywhere in this PATCH handler.
+- This remains application-level tenant context; it does not install Production RLS/restricted grants or prove every related table/worker path. No Production database/schema/permission change, Neon operation, secret/environment change or deployment was performed.
