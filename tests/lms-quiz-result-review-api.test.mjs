@@ -89,3 +89,35 @@ test("manual review and immediate submission do not leak provisional or unreleas
   assert.match(submit, /scorePercent: scoreVisible \? updated\.scorePercent : null/);
   assert.match(manual, /status: "SUBMITTED"/);
 });
+
+
+test("teacher answer release setting uses the verified school-principal transaction", () => {
+  const route = read("../src/app/api/lms/quizzes/[id]/answer-release/route.ts");
+  assert.match(route, /withSchoolPrincipalContextTransaction\(principal, async tx/);
+  assert.match(route, /tx\.lmsQuiz\.findUnique/);
+  assert.match(route, /tx\.subject\.findFirst/);
+  assert.match(route, /teacherId: teacher\.id/);
+  assert.match(route, /schoolId: teacher\.schoolId/);
+  assert.match(route, /tx\.lmsQuiz\.update/);
+  assert.match(route, /SchoolPrincipalContextError/);
+  assert.doesNotMatch(route, /\bprisma\./);
+});
+
+test("teacher manual grading validates school context before locking an owned quiz attempt", () => {
+  const route = read("../src/app/api/lms/quizzes/[id]/manual-grade/route.ts");
+  assert.match(route, /withSchoolPrincipalContextTransaction\(principal, async tx/);
+  assert.match(route, /INNER JOIN "LmsQuiz" AS quiz/);
+  assert.match(route, /INNER JOIN "LmsActivity" AS activity/);
+  assert.match(route, /INNER JOIN "LmsModule" AS courseModule/);
+  assert.match(route, /INNER JOIN "Subject" AS subject/);
+  assert.match(route, /subject\."teacherId" = \$\{teacher\.id\}/);
+  assert.match(route, /subject\."schoolId" = \$\{teacher\.schoolId\}/);
+  assert.match(route, /FOR UPDATE OF attempt/);
+  assert.ok(route.indexOf("withSchoolPrincipalContextTransaction") < route.indexOf("FOR UPDATE OF attempt"));
+  assert.match(route, /tx\.lmsQuizResponse\.update/);
+  assert.match(route, /tx\.lmsQuizAttempt\.update/);
+  assert.match(route, /tx\.score\.upsert/);
+  assert.match(route, /tx\.auditEvent\.create/);
+  assert.match(route, /SchoolPrincipalContextError/);
+  assert.doesNotMatch(route, /\bprisma\./);
+});
