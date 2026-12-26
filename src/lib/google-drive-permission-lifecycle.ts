@@ -143,6 +143,8 @@ export async function reconcileGoogleDrivePermissionEntitlements(input: Reconcil
           where: { schoolId_teacherId: { schoolId: row.schoolId, teacherId: row.ownerUserId } },
           select: {
             id: true,
+            schoolId: true,
+            teacherId: true,
             googleSubject: true,
             encryptedAccessToken: true,
             encryptedRefreshToken: true,
