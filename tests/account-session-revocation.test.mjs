@@ -138,29 +138,29 @@ test("account menu clearly warns and confirms before signing out every device", 
 
 test("tenant-scoped protected operations carry the authenticated account session generation", () => {
   const cases = [
-    ["src/app/api/lms/live-quiz/join/route.ts", /sessionVersion:\\s*student\\.sessionVersion/],
-    ["src/app/api/lms/live-quiz/sessions/[sessionId]/answers/route.ts", /sessionVersion:\\s*student\\.sessionVersion/],
-    ["src/app/api/lms/live-quiz/sessions/[sessionId]/control/route.ts", /sessionVersion:\\s*teacher\\.sessionVersion/],
-    ["src/app/api/lms/live-quiz/sessions/[sessionId]/events/route.ts", /sessionVersion:\\s*(?:teacher|student)!?\\.sessionVersion/],
-    ["src/app/api/lms/live-quiz/sessions/[sessionId]/feedback/route.ts", /sessionVersion:\\s*(?:actor|teacher)\\.sessionVersion/],
-    ["src/app/api/lms/live-quiz/sessions/[sessionId]/heartbeat/route.ts", /sessionVersion:\\s*student\\.sessionVersion/],
-    ["src/app/api/lms/live-quiz/sessions/[sessionId]/leaderboard/route.ts", /sessionVersion:\\s*(?:teacher|student)!?\\.sessionVersion/],
-    ["src/app/api/lms/live-quiz/sessions/[sessionId]/leave/route.ts", /sessionVersion:\\s*student\\.sessionVersion/],
-    ["src/app/api/lms/quizzes/[id]/attempt/route.ts", /sessionVersion:\\s*student\\.sessionVersion/],
-    ["src/app/api/lms/quizzes/[id]/live-sessions/route.ts", /sessionVersion:\\s*(?:teacher|input)\\.sessionVersion/],
-    ["src/app/api/student/activities/route.ts", /sessionVersion:\\s*student\\.sessionVersion/],
-    ["src/app/api/submissions/route.ts", /sessionVersion:\\s*student\\.sessionVersion/],
-    ["src/app/api/teacher/scores/route.ts", /sessionVersion:\\s*teacher\\.sessionVersion/],
-    ["src/lib/class-chat-access.ts", /sessionVersion:\\s*user\\.sessionVersion/],
-    ["src/lib/lms-quiz-access.ts", /sessionVersion:\\s*student\\.sessionVersion/],
-    ["src/app/api/profile/sessions/revoke/route.ts", /sessionVersion:\\s*user\\.sessionVersion/],
-    ["src/app/api/teacher/hq-schedule/route.ts", /sessionVersion:\\s*teacher\\.sessionVersion/],
-    ["src/lib/google-oauth-principal.ts", /sessionVersion:\\s*principal\\.sessionVersion/],
+    ["src/app/api/lms/live-quiz/join/route.ts", /sessionVersion:\s*student\.sessionVersion/],
+    ["src/app/api/lms/live-quiz/sessions/[sessionId]/answers/route.ts", /sessionVersion:\s*student\.sessionVersion/],
+    ["src/app/api/lms/live-quiz/sessions/[sessionId]/control/route.ts", /sessionVersion:\s*teacher\.sessionVersion/],
+    ["src/app/api/lms/live-quiz/sessions/[sessionId]/events/route.ts", /sessionVersion:\s*(?:teacher|student)!?\.sessionVersion/],
+    ["src/app/api/lms/live-quiz/sessions/[sessionId]/feedback/route.ts", /sessionVersion:\s*(?:actor|teacher)\.sessionVersion/],
+    ["src/app/api/lms/live-quiz/sessions/[sessionId]/heartbeat/route.ts", /sessionVersion:\s*student\.sessionVersion/],
+    ["src/app/api/lms/live-quiz/sessions/[sessionId]/leaderboard/route.ts", /sessionVersion:\s*(?:teacher|student)!?\.sessionVersion/],
+    ["src/app/api/lms/live-quiz/sessions/[sessionId]/leave/route.ts", /sessionVersion:\s*student\.sessionVersion/],
+    ["src/app/api/lms/quizzes/[id]/attempt/route.ts", /sessionVersion:\s*student\.sessionVersion/],
+    ["src/app/api/lms/quizzes/[id]/live-sessions/route.ts", /sessionVersion:\s*(?:teacher|input)\.sessionVersion/],
+    ["src/app/api/student/activities/route.ts", /sessionVersion:\s*student\.sessionVersion/],
+    ["src/app/api/submissions/route.ts", /sessionVersion:\s*student\.sessionVersion/],
+    ["src/app/api/teacher/scores/route.ts", /sessionVersion:\s*teacher\.sessionVersion/],
+    ["src/lib/class-chat-access.ts", /sessionVersion:\s*user\.sessionVersion/],
+    ["src/lib/lms-quiz-access.ts", /sessionVersion:\s*student\.sessionVersion/],
+    ["src/app/api/profile/sessions/revoke/route.ts", /sessionVersion:\s*user\.sessionVersion/],
+    ["src/app/api/teacher/hq-schedule/route.ts", /sessionVersion:\s*teacher\.sessionVersion/],
+    ["src/lib/google-oauth-principal.ts", /sessionVersion:\s*principal\.sessionVersion/],
   ];
   for (const [file, pattern] of cases) {
     assert.match(read(file), pattern, file + " must derive principal generation from the authenticated server session");
   }
   const context = read("src/lib/tenant-context.ts");
-  assert.match(context, /"sessionVersion" = \\?\\$\\{principal\\.sessionVersion\\}/);
+  assert.ok(context.includes('"sessionVersion" = ${principal.sessionVersion}'));
   assert.match(context, /FOR SHARE/);
 });
