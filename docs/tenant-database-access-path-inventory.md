@@ -218,3 +218,15 @@ The transaction-context foundation is now used by the following protected applic
 - `feedback` POST validates the completed session, participant/enrollment membership and feedback upsert through one verified school-principal transaction. Feedback review GET checks the host session and loads anonymized feedback inside one such transaction.
 - SSE keeps its existing short stream lifetime and PostgreSQL fallback poll. Its initial session authorization runs in a school context; each later session/count poll independently opens a short principal-validated school transaction, so no interactive transaction remains open during streaming or provider subscription.
 - Source regression asserts all three routes use the verified context client and do not reference root Prisma. Production RLS, restricted DB roles, and the remaining quiz-to-subject parent-key chain are still open.
+
+
+## 2026-12-26 — LMS quiz review write tenant-context tranche
+
+Two previously uncovered teacher-owned LMS write handlers now use the verified principal transaction:
+
+| Handler | Transaction coverage |
+|---|---|
+| `src/app/api/lms/quizzes/[id]/manual-grade/route.ts` | Tenant-scoped attempt lock through Quiz → Activity → Module → Subject; teacher/school predicate; written response updates, attempt completion, conditional gradebook Score upsert and AuditEvent are atomic. |
+| `src/app/api/lms/quizzes/[id]/answer-release/route.ts` | Quiz lookup, teacher-owned Subject verification and `releaseAnswers` update execute in one verified principal transaction. |
+
+Student submission/result paths are kept separate in their existing tenant-context PRs. The source changes add no schema/migration/RLS changes; the focused tests have been added but not executed locally or in CI.
