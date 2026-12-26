@@ -321,6 +321,101 @@ test("transaction-local school context enforces synthetic RLS and clears on comm
       "Invitation records must remain invisible when the token capability is absent.");
 
     await pool.query(
+      "CREATE TEMP TABLE email_challenge_context_probe (challenge_id text PRIMARY KEY, binding_hash text NOT NULL, code_hash text NOT NULL, attempts integer NOT NULL DEFAULT 0) ON COMMIT PRESERVE ROWS"
+    );
+    const challengeIdA = "a".repeat(48);
+    const challengeIdB = "b".repeat(48);
+    const challengeBindingA = "c".repeat(64);
+    const challengeBindingB = "d".repeat(64);
+    await pool.query(
+      "INSERT INTO pg_temp.email_challenge_context_probe (challenge_id, binding_hash, code_hash) VALUES ($1, $2, $3), ($4, $5, $6)",
+      [challengeIdA, challengeBindingA, "e".repeat(64), challengeIdB, challengeBindingB, "f".repeat(64)]
+    );
+    await pool.query("GRANT SELECT, INSERT, UPDATE, DELETE ON email_challenge_context_probe TO " + runtimeRole);
+    await pool.query("ALTER TABLE email_challenge_context_probe ENABLE ROW LEVEL SECURITY");
+    await pool.query("ALTER TABLE email_challenge_context_probe FORCE ROW LEVEL SECURITY");
+    await pool.query(
+      "CREATE POLICY email_challenge_context_probe_isolation ON email_challenge_context_probe " +
+      "USING (challenge_id = NULLIF(current_setting('app.current_public_email_challenge_id', true), '') " +
+      "AND binding_hash = NULLIF(current_setting('app.current_public_email_challenge_binding_hash', true), '')) " +
+      "WITH CHECK (challenge_id = NULLIF(current_setting('app.current_public_email_challenge_id', true), '') " +
+      "AND binding_hash = NULLIF(current_setting('app.current_public_email_challenge_binding_hash', true), ''))"
+    );
+
+    const withEmailChallenge = (transaction, challengeId, bindingHash, operation) =>
+      withTransactionLocalTenantContext(
+        async callback => callback(transaction),
+        challengeId,
+        TENANT_CONTEXT_SETTING_NAMES.publicEmailChallengeId,
+        async challengeScopedTx => withTransactionLocalTenantContext(
+          async callback => callback(challengeScopedTx),
+          bindingHash,
+          TENANT_CONTEXT_SETTING_NAMES.publicEmailChallengeBindingHash,
+          operation
+        )
+      );
+
+    const ownChallengeRows = await runTransaction(async transaction =>
+      withEmailChallenge(transaction, challengeIdA, challengeBindingA, async challengeTx => {
+        await challengeTx.$executeRawUnsafe("SET LOCAL ROLE " + runtimeRole);
+        return challengeTx.$queryRawUnsafe(
+          "SELECT challenge_id, binding_hash FROM pg_temp.email_challenge_context_probe ORDER BY challenge_id"
+        );
+      })
+    );
+    assert.deepEqual(ownChallengeRows, [{ challenge_id: challengeIdA, binding_hash: challengeBindingA }],
+      "The email challenge capability must reveal only the exact opaque ID and binding hash.");
+
+    const mismatchedChallengeRows = await runTransaction(async transaction =>
+      withEmailChallenge(transaction, challengeIdA, challengeBindingB, async challengeTx => {
+        await challengeTx.$executeRawUnsafe("SET LOCAL ROLE " + runtimeRole);
+        return challengeTx.$queryRawUnsafe(
+          "SELECT challenge_id, binding_hash FROM pg_temp.email_challenge_context_probe"
+        );
+      })
+    );
+    assert.deepEqual(mismatchedChallengeRows, [],
+      "A correct challenge ID with a different binding hash must reveal no challenge row.");
+
+    const scopedChallengeMutation = await runTransaction(async transaction =>
+      withEmailChallenge(transaction, challengeIdA, challengeBindingA, async challengeTx => {
+        await challengeTx.$executeRawUnsafe("SET LOCAL ROLE " + runtimeRole);
+        const own = await challengeTx.$executeRawUnsafe(
+          "UPDATE pg_temp.email_challenge_context_probe SET attempts = attempts + 1 WHERE challenge_id = $1",
+          challengeIdA
+        );
+        const foreign = await challengeTx.$executeRawUnsafe(
+          "UPDATE pg_temp.email_challenge_context_probe SET attempts = attempts + 1 WHERE challenge_id = $1",
+          challengeIdB
+        );
+        return { own, foreign };
+      })
+    );
+    assert.deepEqual(scopedChallengeMutation, { own: 1, foreign: 0 },
+      "The challenge capability may mutate only the exact challenge row.");
+
+    const unscopedChallengeRows = await runTransaction(async transaction => {
+      await transaction.$executeRawUnsafe("SET LOCAL ROLE " + runtimeRole);
+      const rows = await transaction.$queryRawUnsafe(
+        "SELECT challenge_id FROM pg_temp.email_challenge_context_probe ORDER BY challenge_id"
+      );
+      const [challengeSetting] = await transaction.$queryRawUnsafe(
+        "SELECT current_setting($1, true) AS challenge_id",
+        TENANT_CONTEXT_SETTING_NAMES.publicEmailChallengeId
+      );
+      const [bindingSetting] = await transaction.$queryRawUnsafe(
+        "SELECT current_setting($1, true) AS binding_hash",
+        TENANT_CONTEXT_SETTING_NAMES.publicEmailChallengeBindingHash
+      );
+      return { rows, challengeId: challengeSetting.challenge_id, bindingHash: bindingSetting.binding_hash };
+    });
+    assert.deepEqual(unscopedChallengeRows.rows, [],
+      "No challenge row may be visible without the paired opaque ID and binding hash.");
+    assert.ok(unscopedChallengeRows.challengeId === null || unscopedChallengeRows.challengeId === "");
+    assert.ok(unscopedChallengeRows.bindingHash === null || unscopedChallengeRows.bindingHash === "",
+      "Both transaction-local challenge settings must clear before pooled connection reuse.");
+
+    await pool.query(
       "CREATE TEMP TABLE password_reset_token_probe (token_hash text PRIMARY KEY, user_id text NOT NULL, used boolean NOT NULL DEFAULT false) ON COMMIT PRESERVE ROWS"
     );
     await pool.query(
