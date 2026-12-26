@@ -528,5 +528,5 @@ test("school principal authorization locks the user and school rows through the 
   assert.ok(validation.includes('FROM "School"') && validation.includes('FOR SHARE'));
   assert.ok(validation.indexOf('FROM "User"') < validation.indexOf('FROM "School"'),
     "Principal lock order must remain User then School.");
-  assert.match(validation, /return operation\\(transaction\\)/);
+  assert.ok(validation.includes("return operation(transaction)"));
 });
