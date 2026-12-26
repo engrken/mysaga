@@ -897,6 +897,7 @@ test("school principal row locks serialize account and school revocation", {
       "UPDATE public.saga_principal_user_probe SET session_version = session_version + 1 WHERE user_id = $1",
       ["teacher-a"]
     );
+    await lockPool.query("UPDATE public.saga_principal_user_probe SET session_version = 0 WHERE user_id = 'teacher-a'");
     await assertRevocationWaitsForPrincipal(
       "UPDATE public.saga_principal_school_probe SET is_active = false WHERE school_id = $1",
       ["school-a"]
