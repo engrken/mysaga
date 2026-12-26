@@ -174,7 +174,13 @@ async function verifyPermissionOwnerScope(
           lesson: {
             activityId: input.lmsActivityId,
             activity: {
-              module: { subjectId: input.subjectId, subject: { schoolId: input.schoolId, teacherId: input.ownerUserId } }
+              type: "LESSON",
+              isPublished: true,
+              module: {
+                classId: input.subjectId,
+                isPublished: true,
+                subject: { schoolId: input.schoolId, teacherId: input.ownerUserId }
+              }
             }
           }
         },
