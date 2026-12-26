@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import type { Prisma } from "@/generated/prisma/client";
 import { requireRole } from "@/lib/auth";
 import { SchoolPrincipalContextError, withSchoolPrincipalContextTransaction } from "@/lib/tenant-context";
 
@@ -19,7 +20,7 @@ function canManage(user: { id: string; isSchoolAdmin: boolean; isTenantManager: 
   return user.isSchoolAdmin || user.isTenantManager || user.id === authorId;
 }
 
-async function findManagerScope(tx: Parameters<Parameters<typeof withSchoolPrincipalContextTransaction>[1]>[0], teacher: {
+async function findManagerScope(tx: Prisma.TransactionClient, teacher: {
   id: string; schoolId: string; isSchoolAdmin: boolean; isTenantManager: boolean;
 }) {
   const account = await tx.user.findFirst({
