@@ -3325,3 +3325,12 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Added the audit regression test to the tenant test suite and restored the `audit:tenant-db:readonly` npm script. No package dependency was added.
 - This audit has **not** been run against Production or Neon. Database capacity/quota and a designated restricted runtime credential must be confirmed before any future read-only inspection. No migration, RLS policy, role/grant, environment, Neon branch, Production data, or deployment change was made.
 - The merged transaction-local context remains only a foundation for selected paths. Public registration, full endpoint/action/raw-SQL/worker inventory, remaining composite ownership chains, Drive/storage ownership, restricted-role negative tests, Production RLS design, and runtime grant reduction remain outstanding.
+
+## 2026-12-26 — LMS class-material and lesson-attachment downloads (source/CI only)
+
+- Moved class Activity material attachment ownership, publication/availability and student enrollment checks into one verified teacher/student school-principal transaction.
+- Moved LMS lesson attachment ownership, publication, enrollment and prerequisite lesson-progress checks into one verified teacher/student transaction. The locked-lesson and completed-prerequisite requirements remain unchanged.
+- Preserved PDF/DOCX inline preview, private range requests, content disposition, no-store/security response headers and short-lived R2 download signing.
+- R2 reads and presigned URL generation remain after the authorization transaction; no provider work runs while the database transaction is open.
+- Expanded existing attachment and file-delivery observability regression contracts to require transaction-client lookups and no root Prisma access.
+- Source/CI only: no Production database, RLS policy, grant, migration, Neon resource, R2 object, secret/environment, merge or deployment change was performed.
