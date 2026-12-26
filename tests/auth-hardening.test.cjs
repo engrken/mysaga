@@ -21,7 +21,7 @@ test("risk-based OTP does not replace the existing manager or unverified-user OT
   const route = read("src/app/api/auth/login/route.ts");
   assert.match(route, /!user\.emailVerifiedAt \|\| manager \|\| failedLoginThrottle\.attempts >= 10/);
   assert.match(route, /issueEmailChallenge\(binding, user\.email\)/);
-  assert.match(route, /consumeEmailChallenge\(tx, binding, challengeId, code\)/);
+  assert.match(route, /challengeTx => consumeEmailChallenge\(challengeTx, binding, challengeId, code\)/);
   assert.match(route, /sign-in-email:\$\{user\.id\}/);
 });
 

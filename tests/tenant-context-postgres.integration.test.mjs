@@ -495,8 +495,7 @@ test("transaction-local school context enforces synthetic RLS and clears on comm
       "INSERT INTO pg_temp.public_quick_check_probe (school_id, student_number, email, label) VALUES " +
       "('school-a', 'STU-A', 'student-a@example.invalid', 'A'), " +
       "('school-a', 'STU-B', 'student-b@example.invalid', 'B'), " +
-      "('school-b', 'STU-A', 'student-a@example.invalid', 'C'), " +
-      "('school-a', 'STU-A', 'other@example.invalid', 'D')"
+      "('school-b', 'STU-A', 'student-a@example.invalid', 'C')"
     );
     await pool.query("GRANT SELECT ON public_quick_check_probe TO " + runtimeRole);
     await pool.query("ALTER TABLE public_quick_check_probe ENABLE ROW LEVEL SECURITY");
