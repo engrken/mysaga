@@ -38,10 +38,90 @@ type OverviewQueryInput = {
 
 async function loadOverviewRecords(tx: Prisma.TransactionClient, input: OverviewQueryInput) {
   const { subjectScope, from, rangeEnd, today } = input;
+  const [subjects, upcomingAttendance, upcomingAssessments, attendanceCounts, todaysAttendance, attendanceSessions] = await Promise.all([
+    tx.subject.findMany({
+      where: subjectScope,
+      select: {
+        id: true, code: true, title: true, classId: true, academicYear: true, term: true, gradeStatus: true, schedule: true,
+        enrollments: { select: { id: true, studentUserId: true, studentNumber: true, studentName: true } },
+        assessments: {
+          where: { dueDate: { gte: from, lt: rangeEnd } },
+          select: { id: true, title: true, dueDate: true, category: { select: { name: true } } }
+        }
+      }
+    }),
+    tx.assessment.findMany({
+      where: { subject: subjectScope, title: { startsWith: "Attendance ·" }, dueDate: { gte: today } },
+      orderBy: { dueDate: "asc" }, take: 48,
+      select: { id: true, title: true, dueDate: true, attendanceType: true, scheduleOverrideReason: true, _count: { select: { scores: { where: { remark: { in: [...ATTENDANCE_MARKS] } } } } }, subject: { select: { id: true, code: true, title: true, _count: { select: { enrollments: true } } } } }
+    }),
+    tx.assessment.findMany({
+      where: { subject: subjectScope, NOT: { title: { startsWith: "Attendance ·" } }, dueDate: { gte: today } },
+      orderBy: { dueDate: "asc" }, take: 8,
+      select: { id: true, title: true, dueDate: true, attendanceType: true, scheduleOverrideReason: true, _count: { select: { scores: { where: { remark: { in: [...ATTENDANCE_MARKS] } } } } }, subject: { select: { id: true, code: true, title: true, _count: { select: { enrollments: true } } } } }
+    }),
+    tx.score.groupBy({
+      by: ["remark"],
+      where: { assessment: { subject: subjectScope, title: { startsWith: "Attendance ·" }, dueDate: { gte: from, lt: rangeEnd } } },
+      _count: { _all: true }
+    }),
+    // The selected analytics range may not include today.
+    tx.assessment.findMany({
+      where: { subject: subjectScope, title: { startsWith: "Attendance ·" }, dueDate: { gte: today, lt: nextDay(today) } },
+      select: {
+        subjectId: true,
+        _count: { select: { scores: { where: { remark: { in: [...ATTENDANCE_MARKS] } } } } },
+        subject: { select: { _count: { select: { enrollments: true } } } }
+      }
+    }),
+    tx.assessment.findMany({
+      where: {
+        subject: subjectScope,
+        title: { startsWith: "Attendance ·", mode: "insensitive" },
+        OR: [{ dueDate: null }, { dueDate: { lt: nextDay(today) } }]
+      },
+      select: {
+        id: true, subjectId: true, title: true, dueDate: true,
+        scores: {
+          where: { OR: [{ remark: { in: [...ATTENDANCE_MARKS, "DID_NOT_SUBMIT"] } }, { points: { gt: 0 } }] },
+          select: { enrollmentId: true, remark: true, points: true }
+        }
+      }
+    })
+  ]);
+
+  const rosterRows = subjects.flatMap(subject => subject.enrollments);
+  const rosterNumbers = [...new Set(rosterRows.flatMap(enrollment =>
+    enrollment.studentNumber?.trim() ? [enrollment.studentNumber.trim()] : []
+  ))];
+  const directoryNames = rosterNumbers.length ? await tx.studentDirectory.findMany({
+    where: { schoolId: input.schoolId, studentNumber: { in: rosterNumbers, mode: "insensitive" } },
+    select: { studentNumber: true, firstName: true, middleName: true, lastName: true }
+  }) : [];
+
+  return { subjects, upcomingAttendance, upcomingAssessments, attendanceCounts, todaysAttendance, attendanceSessions, directoryNames };
+}
+
+export async function GET(request: Request) {
+  const teacher = await requireRole("TEACHER");
+  if (!teacher) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+  const params = new URL(request.url).searchParams;
+  const from = parseDate(params.get("from"));
+  const to = parseDate(params.get("to"));
+  if (!from || !to || from > to) return NextResponse.json({ error: "Choose a valid date range." }, { status: 400 });
+  const rangeEnd = nextDay(to);
+  const manilaDate = todayManila();
+  const today = new Date(`${manilaDate}T00:00:00.000Z`);
+  const academicYear = params.get("academicYear")?.trim();
+  const term = params.get("term")?.trim();
+  if (academicYear && !/^\d{4}-\d{4}$/.test(academicYear)) return NextResponse.json({ error: "Choose a valid academic year." }, { status: 400 });
+  const subjectScope = { teacherId: teacher.id, schoolId: teacher.schoolId, ...(academicYear ? { academicYear } : {}), ...(term ? { term: term === "3rd Trimester" ? { in: ["3rd Trimester", "3rd Semester"] } : term } : {}) };
+
   const principal = { id: teacher.id, schoolId: teacher.schoolId, role: "TEACHER" as const, isDemo: teacher.isDemo };
+  const input = { schoolId: teacher.schoolId, subjectScope, from, rangeEnd, today };
   let loaded: Awaited<ReturnType<typeof loadOverviewRecords>>;
   try {
-    const input = { schoolId: teacher.schoolId, subjectScope, from, rangeEnd, today };
     loaded = teacher.isDemo
       ? await withSchoolContextTransaction(teacher.schoolId, tx => loadOverviewRecords(tx, input))
       : await withSchoolPrincipalContextTransaction(principal, tx => loadOverviewRecords(tx, input));
