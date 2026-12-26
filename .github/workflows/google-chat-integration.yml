@@ -38,6 +38,9 @@ on:
       - "prisma/migrations/*school_announcements_native_chat*"
       - "prisma/migrations/*google_drive*"
 
+permissions:
+  contents: read
+
 jobs:
   validate:
     runs-on: ubuntu-latest
