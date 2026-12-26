@@ -62,7 +62,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       });
       return { saved };
     });
-    if ("failure" in result) return error(result.failure, result.status);
+    if (typeof result.failure === "string") return error(result.failure, result.status);
     return reply({ progress: result.saved });
   } catch (cause) {
     if (cause instanceof SchoolPrincipalContextError) return error("Unauthorized.", 401);
