@@ -3325,3 +3325,12 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Added the audit regression test to the tenant test suite and restored the `audit:tenant-db:readonly` npm script. No package dependency was added.
 - This audit has **not** been run against Production or Neon. Database capacity/quota and a designated restricted runtime credential must be confirmed before any future read-only inspection. No migration, RLS policy, role/grant, environment, Neon branch, Production data, or deployment change was made.
 - The merged transaction-local context remains only a foundation for selected paths. Public registration, full endpoint/action/raw-SQL/worker inventory, remaining composite ownership chains, Drive/storage ownership, restricted-role negative tests, Production RLS design, and runtime grant reduction remain outstanding.
+
+## 2026-12-26 — Private Content Canvas image retrieval tenant scope (source/CI only)
+
+- Moved saved LMS lesson image lookup, saved activity image lookup, prerequisite lesson-progress verification and student enrollment checks into one verified teacher/student school-principal transaction.
+- Moved unsaved teacher-preview class ownership and Draft-grade-state lookup into that same principal transaction. Object keys remain derived server-side from class, teacher, image ID and purpose; client-supplied object keys are never used.
+- Kept R2 HeadObject/GetObject reads outside the database transaction and preserved private/no-store, nosniff, same-origin, restrictive CSP and inline image response headers.
+- Preserved the old/no-purpose fallback between lesson and activity attachments, explicit purpose handling, the 5 MB and image MIME checks, locked-lesson/prerequisite behavior and existing sanitized file-delivery telemetry.
+- Added regression contracts for transaction-client reads, no root Prisma access, and post-commit provider retrieval.
+- Source/CI only: no Production database, schema/RLS/grant, Neon resource, R2 object, secret/environment, merge or deployment change was performed.
