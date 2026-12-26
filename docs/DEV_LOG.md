@@ -3325,3 +3325,11 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Added the audit regression test to the tenant test suite and restored the `audit:tenant-db:readonly` npm script. No package dependency was added.
 - This audit has **not** been run against Production or Neon. Database capacity/quota and a designated restricted runtime credential must be confirmed before any future read-only inspection. No migration, RLS policy, role/grant, environment, Neon branch, Production data, or deployment change was made.
 - The merged transaction-local context remains only a foundation for selected paths. Public registration, full endpoint/action/raw-SQL/worker inventory, remaining composite ownership chains, Drive/storage ownership, restricted-role negative tests, Production RLS design, and runtime grant reduction remain outstanding.
+
+## 2026-12-26 — Tenant-scope teacher Activities GET (source/CI only)
+
+- Moved recent-submission, Subject, activity, quiz-attempt, roster, question-bank/topic and score aggregate reads in the teacher Activities GET endpoint to one authenticated school-principal transaction.
+- Removed root Prisma reads from that GET handler; all reads use its transaction client. The shared helper locks and validates the teacher and school principal before returning data.
+- Added source-contract tests and wired them into Learning Workspace regression validation.
+- POST, upload verification, Google Drive/R2 provider work, grading/publishing mutations and cleanup remain explicitly out of scope for this tranche.
+- No Production database/RLS/grants, migration, Neon resource, provider permissions, secrets/environment or deployment were changed.
