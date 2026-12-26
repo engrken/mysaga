@@ -53,26 +53,26 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
           role: "STUDENT",
           isDemo: student.isDemo
         }, async tx => {
-        const access = await findPublishedStudentQuizInTransaction(tx, quizId, student);
-        if (!access) return { kind: "response" as const, response: error("Quiz not found or not available to this student.", 404) };
-  
-        const attempt = await tx.lmsQuizAttempt.findFirst({
-          where: {
-            id: input.attemptId,
-            quizId: access.quiz.id,
-            studentId: student.id,
-            enrollmentId: access.enrollment.id,
-            status: "IN_PROGRESS"
-          },
-          include: {
-            responses: {
-              where: { questionId: input.questionId },
-              select: { studentAnswerJson: true }
+          const access = await findPublishedStudentQuizInTransaction(tx, quizId, student);
+          if (!access) return { kind: "response" as const, response: error("Quiz not found or not available to this student.", 404) };
+
+          const attempt = await tx.lmsQuizAttempt.findFirst({
+            where: {
+              id: input.attemptId,
+              quizId: access.quiz.id,
+              studentId: student.id,
+              enrollmentId: access.enrollment.id,
+              status: "IN_PROGRESS"
+            },
+            include: {
+              responses: {
+                where: { questionId: input.questionId },
+                select: { studentAnswerJson: true }
+              }
             }
-          }
         });
         if (!attempt) return { kind: "response" as const, response: error("This quiz attempt is no longer active.", 409) };
-  
+
         const questions = snapshotQuestions(attempt.questionSnapshot);
         const question = questions.find(item => item.id === input.questionId);
         if (!question || question.questionType !== "ESSAY") {
@@ -98,7 +98,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
         if (!access.activity.practice && access.subject.gradeStatus !== "DRAFT") {
           return { kind: "response" as const, response: error("The class grade record is closed. Ask the teacher to recall grades before uploading.", 409) };
         }
-  
+
         const currentResponse = attempt.responses[0]?.studentAnswerJson;
         const currentAttachments = currentResponse && typeof currentResponse === "object" && !Array.isArray(currentResponse)
           ? (currentResponse as { attachments?: unknown }).attachments
@@ -116,7 +116,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
             return { kind: "response" as const, response: error("The combined size of essay attachments cannot exceed 10 MB.", 409) };
           }
         }
-  
+
         return {
           kind: "data" as const,
           data: {
