@@ -151,6 +151,37 @@ async function verifyPermissionOwnerScope(
     if (!recipientEnrollment) {
       throw new Error("The Drive recipient is no longer an active same-school student with the linked Google identity.");
     }
+    if (input.activityId) {
+      const attachment = await tx.classActivityAttachment.findFirst({
+        where: {
+          activityId: input.activityId,
+          driveFileId: input.fileId,
+          storageProvider: "GOOGLE_DRIVE",
+          activity: {
+            subjectId: input.subjectId,
+            subject: { schoolId: input.schoolId, teacherId: input.ownerUserId }
+          }
+        },
+        select: { id: true }
+      });
+      if (!attachment) throw new Error("The Drive file is no longer attached to this class activity.");
+    }
+    if (input.lmsActivityId) {
+      const attachment = await tx.lmsLessonAttachment.findFirst({
+        where: {
+          driveFileId: input.fileId,
+          storageProvider: "GOOGLE_DRIVE",
+          lesson: {
+            activityId: input.lmsActivityId,
+            activity: {
+              module: { subjectId: input.subjectId, subject: { schoolId: input.schoolId, teacherId: input.ownerUserId } }
+            }
+          }
+        },
+        select: { id: true }
+      });
+      if (!attachment) throw new Error("The Drive file is no longer attached to this published LMS lesson.");
+    }
     return;
   }
 
@@ -172,6 +203,15 @@ async function verifyPermissionOwnerScope(
       select: { id: true }
     });
     if (!submission) throw new Error("The student submission no longer belongs to this class account.");
+    const fileAttachment = await tx.activitySubmissionFile.findFirst({
+      where: {
+        submissionId: input.submissionId,
+        driveFileId: input.fileId,
+        storageProvider: "GOOGLE_DRIVE"
+      },
+      select: { id: true }
+    });
+    if (!fileAttachment) throw new Error("The Drive file is no longer attached to this exact submission.");
     const [recipient, recipientConnection] = await Promise.all([
       tx.user.findFirst({
         where: {
