@@ -903,7 +903,7 @@ test("roster deletion restores Google Chat membership when the locked database d
 
   assert.match(handler, /let chatRemovalEnrollmentId: string \| null = null/);
   assert.match(handler, /const restoreGoogleChatMembership = async \(\) =>/);
-  assert.match(handler, /syncGoogleChatEnrollment\(chatRemovalEnrollmentId, teacher.schoolId\)/);
+  assert.match(handler, /syncGoogleChatEnrollment\(chatRemovalEnrollmentId, teacher.schoolId, teacher.id\)/);
   assert.match(handler, /catch \(cause\) \{\s*await restoreGoogleChatMembership\(\);\s*throw cause;/);
   assert.match(handler, /if \(!deleted\.ok\) \{\s*await restoreGoogleChatMembership\(\);/);
   assert.match(handler, /if \(!restored\.synced && restored\.reason !== "not-configured"\)/);
