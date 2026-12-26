@@ -117,13 +117,11 @@ export async function GET(request: Request) {
   const activityFilter = { subject: subjectFilter, ...activityStatusFilter(status) };
   const take = limit + 1;
 
-  let loaded;
-  try {
-    loaded = await withSchoolPrincipalContextTransaction({
-      id: teacher.id,
-      schoolId: teacher.schoolId,
-      role: "TEACHER"
-    }, async tx => {
+  const loaded = await withSchoolPrincipalContextTransaction({
+    id: teacher.id,
+    schoolId: teacher.schoolId,
+    role: "TEACHER"
+  }, async tx => {
     const [classes, activitySubmissions, legacyQuizAttempts, lmsQuizAttempts] = await Promise.all([
       tx.subject.findMany({
         where: { teacherId: teacher.id, schoolId: teacher.schoolId },
@@ -131,42 +129,28 @@ export async function GET(request: Request) {
         select: { id: true, code: true, title: true, academicYear: true, term: true }
       }),
       tx.activitySubmission.findMany({
-        where: {
-          offline: false,
-          activity: activityFilter,
-          ...submissionStatusFilter(status),
-          ...cursorWhere(cursor, "ACTIVITY_SUBMISSION")
-        },
+        where: { offline: false, activity: activityFilter, ...submissionStatusFilter(status), ...cursorWhere(cursor, "ACTIVITY_SUBMISSION") },
         orderBy: [{ submittedAt: "desc" }, { id: "desc" }],
         take,
         select: {
           id: true, submittedAt: true, gradedAt: true, submissionCount: true, points: true,
-          activity: {
-            select: {
-              id: true, title: true, kind: true, status: true, maxScore: true,
-              subject: { select: { id: true, code: true, title: true, academicYear: true, term: true } }
-            }
-          },
+          activity: { select: {
+            id: true, title: true, kind: true, status: true, maxScore: true,
+            subject: { select: { id: true, code: true, title: true, academicYear: true, term: true } }
+          } },
           enrollment: { select: { studentName: true, studentNumber: true } }
         }
       }),
       tx.quizAttempt.findMany({
-        where: {
-          submittedAt: { not: null },
-          activity: { ...activityFilter, kind: "QUIZ" },
-          ...legacyQuizStatusFilter(status),
-          ...cursorWhere(cursor, "LEGACY_QUIZ_ATTEMPT")
-        },
+        where: { submittedAt: { not: null }, activity: { ...activityFilter, kind: "QUIZ" }, ...legacyQuizStatusFilter(status), ...cursorWhere(cursor, "LEGACY_QUIZ_ATTEMPT") },
         orderBy: [{ submittedAt: "desc" }, { id: "desc" }],
         take,
         select: {
           id: true, attemptNumber: true, submittedAt: true, gradedAt: true, points: true,
-          activity: {
-            select: {
-              id: true, title: true, status: true, maxScore: true,
-              subject: { select: { id: true, code: true, title: true, academicYear: true, term: true } }
-            }
-          },
+          activity: { select: {
+            id: true, title: true, status: true, maxScore: true,
+            subject: { select: { id: true, code: true, title: true, academicYear: true, term: true } }
+          } },
           enrollment: { select: { studentName: true, studentNumber: true } }
         }
       }),
@@ -184,35 +168,23 @@ export async function GET(request: Request) {
         orderBy: [{ submittedAt: "desc" }, { id: "desc" }],
         take,
         select: {
-          id: true, attemptNumber: true, submittedAt: true, scoreRaw: true, scoreMax: true,
-          status: true, isLate: true,
+          id: true, attemptNumber: true, submittedAt: true, scoreRaw: true, scoreMax: true, status: true, isLate: true,
           student: { select: { fullName: true, studentNumber: true } },
           enrollment: { select: { studentName: true, studentNumber: true } },
-          quiz: {
-            select: {
-              activity: {
-                select: {
-                  id: true, title: true, type: true,
-                  module: {
-                    select: {
-                      subject: { select: { id: true, code: true, title: true, academicYear: true, term: true } }
-                    }
-                  }
-                }
-              }
-            }
-          }
+          quiz: { select: { activity: { select: {
+            id: true, title: true, type: true,
+            module: { select: { subject: { select: { id: true, code: true, title: true, academicYear: true, term: true } } }
+          } } } }
         }
       })
     ]);
-      return { classes, activitySubmissions, legacyQuizAttempts, lmsQuizAttempts };
-    });
-  } catch (cause) {
-    if (cause instanceof SchoolPrincipalContextError) return error("Unauthorized.", 401);
+    return { classes, activitySubmissions, legacyQuizAttempts, lmsQuizAttempts };
+  }).then(data => ({ kind: "data" as const, data })).catch(cause => {
+    if (cause instanceof SchoolPrincipalContextError) return { kind: "unauthorized" as const };
     throw cause;
-  }
-  const { classes, activitySubmissions, legacyQuizAttempts, lmsQuizAttempts } = loaded;
-
+  });
+  if (loaded.kind === "unauthorized") return error("Unauthorized.", 401);
+  const { classes, activitySubmissions, legacyQuizAttempts, lmsQuizAttempts } = loaded.data;
   if (classId && !classes.some(item => item.id === classId)) return error("Class not found.", 404);
 
   const rows: FeedRow[] = [
