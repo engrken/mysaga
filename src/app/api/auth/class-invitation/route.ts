@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { prisma } from "@/lib/prisma";
 import { checkAuthThrottle } from "@/lib/rate-limit";
 import { hashClassJoinCode, normalizeClassJoinCode } from "@/lib/class-invite-code";
+import { findPublicClassInvitation } from "@/lib/tenant-context";
 
 const previewSchema = z.object({ code: z.string().trim().min(12).max(32) });
 function responseError(message: string, status: number) {
@@ -19,10 +19,7 @@ export async function POST(request: Request) {
     checkAuthThrottle(request, "class-invitation-preview:" + digest, 8, 60 * 60_000, "identity")
   ]);
   if (!networkThrottle.allowed || !codeThrottle.allowed) return responseError("Too many invitation checks. Wait a while and try again.", 429);
-  const subject = await prisma.subject.findFirst({
-    where: { joinCodeHash: digest, joinCodeExpiresAt: { gt: new Date() }, gradeStatus: "DRAFT" },
-    select: { code: true, title: true, joinCodeExpiresAt: true, school: { select: { id: true, name: true, isActive: true } } }
-  });
+  const subject = await findPublicClassInvitation(digest);
   if (!subject || !subject.school.isActive) return responseError("This invitation is invalid, expired, or no longer accepting students. Ask your teacher for a new code.", 404);
   return NextResponse.json({
     class: { code: subject.code, title: subject.title },

@@ -41,6 +41,8 @@ jobs:
         run: npx prisma validate
       - name: Run LMS and learning-workspace regression tests
         run: npm run test:activities
+      - name: Run invitation and tenant-scoped roster regression tests
+        run: node --test tests/public-invitation-roster-tenant-context.test.mjs
       - name: Run Class Workspace navigation regression tests
         run: npm run test
       - name: Run private R2 upload and orphan-cleanup safety tests

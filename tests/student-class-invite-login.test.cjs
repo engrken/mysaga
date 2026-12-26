@@ -67,11 +67,17 @@ test("login page exposes the join form and OTP step without replacing the regula
 test("Google-first class invitation validates the live invite, Student ID, directory and consent before OAuth", () => {
   const route = read("src/app/api/auth/google/class-invitation/route.ts");
   assert.ok(route.includes("normalizeClassJoinCode"));
-  assert.ok(route.includes("joinCodeHash: inviteHash"));
-  assert.ok(route.includes("joinCodeExpiresAt: { gt: now }"));
-  assert.ok(route.includes('gradeStatus: "DRAFT"'));
-  assert.ok(route.includes("studentSchoolRemoval.findFirst"));
-  assert.ok(route.includes("studentDirectory.findUnique"));
+  assert.ok(route.includes("findPublicGoogleClassInvitationPreflight(inviteHash, studentNumber)"));
+  assert.ok(!route.includes("prisma."));
+  const helper = read("src/lib/tenant-context.ts");
+  const start = helper.indexOf("export async function findPublicGoogleClassInvitationPreflight(");
+  const end = helper.indexOf("/** Same transaction, successively bound to the invitation", start);
+  const scope = helper.slice(start, end);
+  assert.ok(scope.includes("joinCodeHash: normalizedHash"));
+  assert.ok(scope.includes("joinCodeExpiresAt: { gt: new Date() }"));
+  assert.ok(scope.includes('gradeStatus: "DRAFT"'));
+  assert.ok(scope.includes("studentTx.studentSchoolRemoval.findFirst"));
+  assert.ok(scope.includes("studentTx.studentDirectory.findUnique"));
   assert.ok(route.includes("privacyAcknowledged: z.literal(true)"));
   assert.ok(route.includes("termsAcknowledged: z.literal(true)"));
   assert.ok(route.includes("CURRENT_TERMS_VERSION"));

@@ -237,6 +237,99 @@ export async function findPublicClassInvitationStudent(
   }, TENANT_TRANSACTION_OPTIONS);
 }
 
+export type PublicGoogleClassInvitationPreflightResult = {
+  subject: {
+    id: string;
+    schoolId: string;
+    school: {
+      isActive: boolean;
+      subscriptionStatus: string;
+      subscriptionExpiresAt: Date | null;
+    };
+  };
+  removed: { id: string } | null;
+  directoryProfile: { email: string } | null;
+  existingAccount: {
+    role: Role;
+    disabledAt: Date | null;
+    email: string;
+    emailVerifiedAt: Date | null;
+  } | null;
+} | null;
+
+/**
+ * Read-only Google class-invitation preflight. The caller supplies only the
+ * one-use invitation digest and Student ID. The school is resolved from the
+ * invitation row; removal, StudentDirectory and candidate User checks then
+ * run under that exact school + Student ID in the same read-only transaction.
+ *
+ * This is a narrow pre-session bootstrap capability, not school enumeration.
+ * The OAuth callback still binds the verified Google email and exact User ID
+ * using withPublicGoogleClassInvitationContextTransaction.
+ */
+export async function findPublicGoogleClassInvitationPreflight(
+  invitationHash: string,
+  studentNumber: string
+): Promise<PublicGoogleClassInvitationPreflightResult> {
+  const normalizedHash = typeof invitationHash === "string" ? invitationHash.trim().toLowerCase() : "";
+  const normalizedStudentNumber = typeof studentNumber === "string" ? studentNumber.trim().toUpperCase() : "";
+  if (!/^[a-f0-9]{64}$/.test(normalizedHash) || !normalizedStudentNumber || normalizedStudentNumber.length > 40) {
+    throw new Error("A valid Google class-invitation preflight scope is required.");
+  }
+
+  const runReadOnlyTransaction = <T>(
+    callback: (transaction: Prisma.TransactionClient) => Promise<T>
+  ) => prisma.$transaction(async transaction => {
+    await transaction.$executeRawUnsafe("SET TRANSACTION READ ONLY");
+    return callback(transaction);
+  }, TENANT_TRANSACTION_OPTIONS);
+
+  return withTransactionLocalTenantContext<Prisma.TransactionClient, PublicGoogleClassInvitationPreflightResult>(
+    runReadOnlyTransaction,
+    normalizedHash,
+    TENANT_CONTEXT_SETTING_NAMES.publicClassInvitationHash,
+    async invitationTx => {
+      const subject = await invitationTx.subject.findFirst({
+        where: { joinCodeHash: normalizedHash, joinCodeExpiresAt: { gt: new Date() }, gradeStatus: "DRAFT" },
+        select: {
+          id: true,
+          schoolId: true,
+          school: { select: { isActive: true, subscriptionStatus: true, subscriptionExpiresAt: true } }
+        }
+      });
+      if (!subject) return null;
+
+      return withTransactionLocalTenantContext<Prisma.TransactionClient, PublicGoogleClassInvitationPreflightResult>(
+        async callback => callback(invitationTx),
+        subject.schoolId,
+        TENANT_CONTEXT_SETTING_NAMES.publicClassInvitationSchoolId,
+        async schoolTx => withTransactionLocalTenantContext<Prisma.TransactionClient, PublicGoogleClassInvitationPreflightResult>(
+          async callback => callback(schoolTx),
+          normalizedStudentNumber,
+          TENANT_CONTEXT_SETTING_NAMES.publicClassInvitationStudentNumber,
+          async studentTx => {
+            const [removed, directoryProfile, existingAccount] = await Promise.all([
+              studentTx.studentSchoolRemoval.findFirst({
+                where: { schoolId: subject.schoolId, studentNumber: normalizedStudentNumber, restoredAt: null },
+                select: { id: true }
+              }),
+              studentTx.studentDirectory.findUnique({
+                where: { schoolId_studentNumber: { schoolId: subject.schoolId, studentNumber: normalizedStudentNumber } },
+                select: { email: true }
+              }),
+              studentTx.user.findFirst({
+                where: { schoolId: subject.schoolId, studentNumber: { equals: normalizedStudentNumber, mode: "insensitive" } },
+                select: { role: true, disabledAt: true, email: true, emailVerifiedAt: true }
+              })
+            ]);
+            return { subject, removed, directoryProfile, existingAccount };
+          }
+        )
+      );
+    }
+  );
+}
+
 /** Same transaction, successively bound to the invitation, school, email and exact user. */
 export function withPublicClassInvitationUserContextTransaction<TResult>(
   scope: PublicClassInvitationScope,
