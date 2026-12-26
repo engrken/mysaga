@@ -475,7 +475,7 @@ test("transaction-local school context enforces synthetic RLS and clears on comm
       "AND school_id = NULLIF(current_setting('app.current_public_class_invitation_school_id', true), '') " +
       "AND email = NULLIF(current_setting('app.current_public_class_invitation_email', true), '') " +
       "AND student_number = NULLIF(current_setting('app.current_public_class_invitation_student_number', true), '') " +
-      "AND (user_id IS NULL OR user_id = NULLIF(current_setting('app.current_public_class_invitation_user_id', true), ''))) " +
+      "AND (NULLIF(current_setting('app.current_public_class_invitation_user_id', true), '') IS NULL OR user_id = NULLIF(current_setting('app.current_public_class_invitation_user_id', true), ''))) " +
       "WITH CHECK (invitation_hash = NULLIF(current_setting('app.current_public_class_invitation_hash', true), '') " +
       "AND school_id = NULLIF(current_setting('app.current_public_class_invitation_school_id', true), '') " +
       "AND email = NULLIF(current_setting('app.current_public_class_invitation_email', true), '') " +
