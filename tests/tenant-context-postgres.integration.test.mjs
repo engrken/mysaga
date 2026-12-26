@@ -552,6 +552,24 @@ test("transaction-local school context enforces synthetic RLS and clears on comm
     assert.deepEqual(userScopedRows, [{ row_id: "user-a", user_id: "user-a" }],
       "After resolution, only the exact server-bound User ID remains visible.");
 
+    const mismatchedUserRows = await runTransaction(async transaction =>
+      withGoogleInvitationSelectors(transaction, invitationSelectors, async scopedTx =>
+        withTransactionLocalTenantContext(
+          async callback => callback(scopedTx),
+          "other-user",
+          TENANT_CONTEXT_SETTING_NAMES.publicClassInvitationUserId,
+          async userTx => {
+            await userTx.$executeRawUnsafe("SET LOCAL ROLE " + runtimeRole);
+            return userTx.$queryRawUnsafe(
+              "SELECT row_id FROM pg_temp.google_class_invitation_context_probe WHERE user_id IS NOT NULL"
+            );
+          }
+        )
+      )
+    );
+    assert.deepEqual(mismatchedUserRows, [],
+      "A wrong server-bound User ID must not read another account's Google identity rows.");
+
     const insertedGoogleInvitationUser = await runTransaction(async transaction =>
       withGoogleInvitationSelectors(transaction, invitationSelectors, async scopedTx =>
         withTransactionLocalTenantContext(
