@@ -1,0 +1,197 @@
+# SAGA API authorization inventory
+
+**Snapshot:** `main` at `e906b6820340b1041be9d4e3d9624174484a4458`  
+**Inventory date:** 2026-12-26  
+**Scope:** source-tree inventory of Next.js Route Handlers; this is not a claim that every branch has had live adversarial integration coverage.
+
+## Size and route families
+
+The repository contains **128** API Route Handler files under `src/app/api`. There are no dedicated `actions.ts` / `action.ts` Server Action modules under the application tree; an exact-string source search did not surface `"use server"` directives beneath `src/app`. Recheck after adding any future Server Actions.
+
+| Route family | Handler files |
+|---|---:|
+| `/api/activities/` | 2 |
+| `/api/auth/` | 15 |
+| `/api/calendar/` | 1 |
+| `/api/class-chats/` | 5 |
+| `/api/cognix/` | 2 |
+| `/api/content-images/` | 1 |
+| `/api/cron/` | 2 |
+| `/api/health/` | 1 |
+| `/api/integrations/` | 1 |
+| `/api/lms/` | 25 |
+| `/api/media/` | 1 |
+| `/api/portal/` | 1 |
+| `/api/portal-chat/` | 1 |
+| `/api/profile/` | 6 |
+| `/api/quick-check/` | 1 |
+| `/api/school-announcements/` | 1 |
+| `/api/schools/` | 1 |
+| `/api/student/` | 12 |
+| `/api/submissions/` | 5 |
+| `/api/teacher/` | 29 |
+| `/api/tenant-management/` | 15 |
+| **Total** | **128** |
+
+## Required authorization model by family
+
+The route path is not itself authority. Each handler must derive the principal from a server-verified session/token and apply object-level authorization before reading or mutating tenant data.
+
+| Family | Principal / scope to enforce | Required negative cases |
+|---|---|---|
+| `auth` | Public authentication endpoints only; preserve email enumeration resistance, origin/body/rate limits, one-time token consumption, and role-specific issuance. OAuth callbacks must bind state to the initiating identity/session generation and revalidate before credential persistence. | malformed/oversize request; expired/replayed OTP; disabled identity; stale session generation; cross-account OAuth state |
+| `teacher` | Active teacher principal; exact `schoolId` and teacher ownership for subject/class; tab/feature gates where applicable. | teacher from another school; non-owner teacher; inactive school/subscription; demo account where denied |
+| `student` | Active student principal; exact school, enrollment, subject/activity publication, attempt/submission ownership, and academic-state gates. | unenrolled student; student A→B; other school; unpublished/expired activity; demo account |
+| `lms` | Role-aware authorization plus school, class owner/enrollment, quiz attempt owner, publication and grade-state validation. Preserve score/grade separation for Live Quiz game points. | cross-school class; unrelated enrollment; stale attempt; answer replay; host not owner; locked grade state |
+| `class-chats`, `portal-chat`, `school-announcements` | Same-school class participants/teacher ownership; message and attachment scope must match the same subject and authorized owner. | different class/school; unrelated student; fabricated or already-linked file key; unauthorized edit/delete |
+| `submissions`, `activities`, `content-images`, `media` | Authenticate, enforce school/class/attempt ownership, type/size/count limits, object-key namespace, and provider HeadObject verification before persistence/download. | mismatched size/type; foreign key prefix; object absent; unlinked or expired upload; unauthorized download |
+| `tenant-management` | Tenant-manager or explicitly permitted school administrator; verify the target school on the server for every operation. Separate FCU-only audits from ordinary school-tenant scope. | teacher/student token; another school; inactive/archived school; unauthorized roster or Drive-audit action |
+| `cron` | Server-only shared secret with constant-time comparison and strict method/path behavior; jobs must remain idempotent and tenant-scoped. | absent/wrong secret; public request; duplicate job event; unbounded fan-out |
+| `integrations` | Signed OAuth state, exact provider redirect origin, initiating user/school and current session generation. Provider credentials stay server-only; provider grants are separate from SAGA session revocation. | forged/expired state; account switch during callback; revoked generation; wrong school/user |
+| `profile` | Self-service only; exact authenticated User id and school. Password/email change and media writes require reauthentication, origin/body/rate limits. | editing another account; old password; cross-school identity; stale OTP |
+| `health`, `quick-check`, `calendar`, `schools`, `cognix`, `portal` | Explicitly classify public metadata, protected metadata, health diagnostics, assistant access, and school discovery separately. Return only the minimum data appropriate for that endpoint; health must not disclose secrets or tenant records. | unauthenticated sensitive response; enumeration; cross-school information leakage |
+
+## Source inventory (all 128 handlers)
+
+- `src/app/api/activities/files/route.ts`
+- `src/app/api/activities/materials/download/route.ts`
+- `src/app/api/auth/class-invitation/join/route.ts`
+- `src/app/api/auth/class-invitation/route.ts`
+- `src/app/api/auth/confirm-email-change/route.ts`
+- `src/app/api/auth/demo/route.ts`
+- `src/app/api/auth/forgot-password/route.ts`
+- `src/app/api/auth/google/callback/route.ts`
+- `src/app/api/auth/google/class-invitation/route.ts`
+- `src/app/api/auth/google/route.ts`
+- `src/app/api/auth/invitation/route.ts`
+- `src/app/api/auth/login/route.ts`
+- `src/app/api/auth/logout/route.ts`
+- `src/app/api/auth/register/route.ts`
+- `src/app/api/auth/reset-password/route.ts`
+- `src/app/api/auth/student-directory-request/route.ts`
+- `src/app/api/auth/student-registration-name/route.ts`
+- `src/app/api/calendar/holidays/route.ts`
+- `src/app/api/class-chats/[subjectId]/attachments/discard/route.ts`
+- `src/app/api/class-chats/[subjectId]/attachments/upload-url/route.ts`
+- `src/app/api/class-chats/[subjectId]/messages/[messageId]/attachment/route.ts`
+- `src/app/api/class-chats/[subjectId]/messages/route.ts`
+- `src/app/api/class-chats/route.ts`
+- `src/app/api/cognix/academic-assistant/route.ts`
+- `src/app/api/cognix/teacher-summary/route.ts`
+- `src/app/api/content-images/[id]/route.ts`
+- `src/app/api/cron/live-quiz-outbox/route.ts`
+- `src/app/api/cron/tenant-billing-reminders/route.ts`
+- `src/app/api/health/route.ts`
+- `src/app/api/integrations/google/callback/route.ts`
+- `src/app/api/lms/classes/[classId]/activities/route.ts`
+- `src/app/api/lms/classes/[classId]/content-images/route.ts`
+- `src/app/api/lms/classes/[classId]/drive-attachment/route.ts`
+- `src/app/api/lms/classes/[classId]/drive-upload-session/route.ts`
+- `src/app/api/lms/classes/[classId]/lesson-upload-url/route.ts`
+- `src/app/api/lms/classes/[classId]/modules/route.ts`
+- `src/app/api/lms/lesson-attachments/[id]/download/route.ts`
+- `src/app/api/lms/lessons/[id]/progress/route.ts`
+- `src/app/api/lms/live-quiz/join/route.ts`
+- `src/app/api/lms/live-quiz/sessions/[sessionId]/answers/route.ts`
+- `src/app/api/lms/live-quiz/sessions/[sessionId]/control/route.ts`
+- `src/app/api/lms/live-quiz/sessions/[sessionId]/events/route.ts`
+- `src/app/api/lms/live-quiz/sessions/[sessionId]/feedback/route.ts`
+- `src/app/api/lms/live-quiz/sessions/[sessionId]/heartbeat/route.ts`
+- `src/app/api/lms/live-quiz/sessions/[sessionId]/leaderboard/route.ts`
+- `src/app/api/lms/live-quiz/sessions/[sessionId]/leave/route.ts`
+- `src/app/api/lms/quiz-responses/download/route.ts`
+- `src/app/api/lms/quizzes/[id]/answer-release/route.ts`
+- `src/app/api/lms/quizzes/[id]/attempt/route.ts`
+- `src/app/api/lms/quizzes/[id]/item-analysis/route.ts`
+- `src/app/api/lms/quizzes/[id]/live-sessions/route.ts`
+- `src/app/api/lms/quizzes/[id]/manual-grade/route.ts`
+- `src/app/api/lms/quizzes/[id]/response-upload-url/route.ts`
+- `src/app/api/lms/quizzes/[id]/results/[attemptId]/route.ts`
+- `src/app/api/lms/quizzes/[id]/submit/route.ts`
+- `src/app/api/media/route.ts`
+- `src/app/api/portal-chat/route.ts`
+- `src/app/api/portal/activity-badges/route.ts`
+- `src/app/api/profile/email-change/route.ts`
+- `src/app/api/profile/email-status/route.ts`
+- `src/app/api/profile/media/route.ts`
+- `src/app/api/profile/password/route.ts`
+- `src/app/api/profile/route.ts`
+- `src/app/api/profile/security-otp/route.ts`
+- `src/app/api/quick-check/route.ts`
+- `src/app/api/school-announcements/route.ts`
+- `src/app/api/schools/route.ts`
+- `src/app/api/student/activities/route.ts`
+- `src/app/api/student/announcements/[announcementId]/read/route.ts`
+- `src/app/api/student/announcements/route.ts`
+- `src/app/api/student/classes/route.ts`
+- `src/app/api/student/google-drive/connect/route.ts`
+- `src/app/api/student/google-drive/connection/route.ts`
+- `src/app/api/student/google-identity/connect/route.ts`
+- `src/app/api/student/google-identity/route.ts`
+- `src/app/api/student/grades/route.ts`
+- `src/app/api/student/lms/activities/route.ts`
+- `src/app/api/student/lms/lessons/[lessonId]/notes/route.ts`
+- `src/app/api/student/submission-monitoring/route.ts`
+- `src/app/api/submissions/download/route.ts`
+- `src/app/api/submissions/drive-attachment/route.ts`
+- `src/app/api/submissions/drive-upload-session/route.ts`
+- `src/app/api/submissions/route.ts`
+- `src/app/api/submissions/upload-url/route.ts`
+- `src/app/api/teacher/activities/attachment-upload-url/route.ts`
+- `src/app/api/teacher/activities/drive-attachment/route.ts`
+- `src/app/api/teacher/activities/drive-upload-session/route.ts`
+- `src/app/api/teacher/activities/route.ts`
+- `src/app/api/teacher/announcements/[announcementId]/route.ts`
+- `src/app/api/teacher/google-chat/connect/route.ts`
+- `src/app/api/teacher/google-chat/connection/route.ts`
+- `src/app/api/teacher/google-chat/spaces/route.ts`
+- `src/app/api/teacher/google-chat/subjects/[subjectId]/space/route.ts`
+- `src/app/api/teacher/google-chat/subjects/[subjectId]/sync/route.ts`
+- `src/app/api/teacher/google-drive/connect/route.ts`
+- `src/app/api/teacher/google-drive/connection/route.ts`
+- `src/app/api/teacher/hq-schedule/route.ts`
+- `src/app/api/teacher/overview/route.ts`
+- `src/app/api/teacher/school-announcements/[announcementId]/route.ts`
+- `src/app/api/teacher/scores/route.ts`
+- `src/app/api/teacher/student-search/route.ts`
+- `src/app/api/teacher/subjects/[subjectId]/announcements/route.ts`
+- `src/app/api/teacher/subjects/[subjectId]/assistant/route.ts`
+- `src/app/api/teacher/subjects/[subjectId]/attendance/route.ts`
+- `src/app/api/teacher/subjects/[subjectId]/bulk-scores/route.ts`
+- `src/app/api/teacher/subjects/[subjectId]/email-verified/route.ts`
+- `src/app/api/teacher/subjects/[subjectId]/grade-history/route.ts`
+- `src/app/api/teacher/subjects/[subjectId]/invite/route.ts`
+- `src/app/api/teacher/subjects/[subjectId]/iso-export/route.ts`
+- `src/app/api/teacher/subjects/[subjectId]/roster-candidates/route.ts`
+- `src/app/api/teacher/subjects/[subjectId]/route.ts`
+- `src/app/api/teacher/subjects/route.ts`
+- `src/app/api/teacher/submission-monitoring/route.ts`
+- `src/app/api/tenant-management/google-drive-audit/legacy-pilot/route.ts`
+- `src/app/api/tenant-management/google-drive-audit/readiness/route.ts`
+- `src/app/api/tenant-management/google-drive-audit/route.ts`
+- `src/app/api/tenant-management/payments/export/route.ts`
+- `src/app/api/tenant-management/schools/[schoolId]/[roster]/route.ts`
+- `src/app/api/tenant-management/schools/[schoolId]/activity/route.ts`
+- `src/app/api/tenant-management/schools/[schoolId]/administrators/route.ts`
+- `src/app/api/tenant-management/schools/[schoolId]/invitations/route.ts`
+- `src/app/api/tenant-management/schools/[schoolId]/invoices/route.ts`
+- `src/app/api/tenant-management/schools/[schoolId]/portal-account/route.ts`
+- `src/app/api/tenant-management/schools/[schoolId]/settings/route.ts`
+- `src/app/api/tenant-management/schools/[schoolId]/student-directory-requests/route.ts`
+- `src/app/api/tenant-management/schools/[schoolId]/student-directory/import/route.ts`
+- `src/app/api/tenant-management/schools/[schoolId]/student-removals/route.ts`
+- `src/app/api/tenant-management/schools/route.ts`
+
+## Existing controls verified in source
+
+- The six current private R2 presigned-PUT handlers validate per-file limits, bind `ContentLength`, and SigV4-sign the `content-length` header; `tests/r2-presigned-upload-size.test.cjs` asserts the route set.
+- File-finalization/download handlers verify ownership/class enrollment and use HeadObject or a short-lived signed read path where applicable.
+- SAGA's transaction-scoped school-context / forced-RLS foundation is proposed under PR #357. The read-only posture audit in PR #356 is a separate proposal, not a parent commit of PR #357. The tenant-context coverage deliberately does not imply that every handler already uses RLS.
+- Account-wide session generation/revocation is proposed in PR #365, stacked on the tenant-context foundation in PR #357. It also protects in-flight Google credential persistence by rechecking the session generation; Google provider grants themselves must be separately revoked at Google.
+- The upload orphan audit/cleanup proposal is under PR #360. It is manual and dry-run-first; no automatic job or bucket lifecycle deletion is enabled.
+
+## Completion gates for a route-by-route security pass
+
+For every handler, record: HTTP methods; authentication helper; principal type; tenant source; object/parent ownership predicate; global-admin exception if any; rate/body/file bounds; mutation transaction; audit event; raw SQL and provider calls; corresponding positive and negative tests. Then exercise synthetic tenants A/B using the restricted runtime role with no tenant context, correct context, mismatched context, nested relation writes, raw SQL, rollback, pool reuse and global jobs.
+
+Do not enable broad RLS policies, reduce Production grants, run a Production aggregate audit, or treat a static path list as proof of effective authorization until the route map and the tenant-context migration are reconciled. This source inventory is an implementation checkpoint, not a security certification.
