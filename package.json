@@ -21,7 +21,7 @@
     "db:migrate": "prisma migrate deploy",
     "test:simulation": "node --test tests/grade-simulation.test.cjs",
     "test:scorebook-layout": "node --test tests/scorebook-layout.test.cjs tests/fcu-grade-format.test.cjs tests/export-filename.test.cjs",
-    "test:tenant": "node --test tests/tenant-operations.test.cjs tests/tenant-invitations.test.cjs tests/tenant-roster-manual-actions.test.cjs tests/tenant-billing-money.test.cjs && node --experimental-strip-types --test tests/student-directory-csv.test.mjs tests/tenant-student-directory-import.test.cjs",
+    "test:tenant": "node --test tests/tenant-operations.test.cjs tests/tenant-invitations.test.cjs tests/tenant-roster-manual-actions.test.cjs tests/tenant-billing-money.test.cjs && node --experimental-strip-types --test tests/student-directory-csv.test.mjs tests/tenant-student-directory-import.test.cjs && node --experimental-strip-types --test tests/tenant-database-audit.test.mjs",
     "test:teacher-signup": "node --test tests/teacher-school-registration.test.cjs",
     "test:identity": "node --test tests/account-identity.test.cjs tests/auth-hardening.test.cjs && node --experimental-strip-types --test tests/request-body-limit.test.mjs tests/request-origin.test.mjs",
     "version:fix": "node scripts/bump-release.mjs fix",
@@ -57,7 +57,8 @@
     "test:live-quiz-postgres": "node --experimental-strip-types --test tests/live-quiz-postgres.integration.test.mjs",
     "test:live-quiz-provider": "node --experimental-strip-types --test tests/live-quiz-provider.test.mjs",
     "test:live-quiz-outbox": "node --experimental-strip-types --test tests/live-quiz-outbox.test.mjs",
-    "test:live-quiz-access": "node --experimental-strip-types --test tests/live-quiz-access.test.mjs"
+    "test:live-quiz-access": "node --experimental-strip-types --test tests/live-quiz-access.test.mjs",
+    "audit:tenant-db:readonly": "node --experimental-strip-types scripts/audit-tenant-database.mjs --confirm-read-only"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.1",
