@@ -218,3 +218,14 @@ The transaction-context foundation is now used by the following protected applic
 - `feedback` POST validates the completed session, participant/enrollment membership and feedback upsert through one verified school-principal transaction. Feedback review GET checks the host session and loads anonymized feedback inside one such transaction.
 - SSE keeps its existing short stream lifetime and PostgreSQL fallback poll. Its initial session authorization runs in a school context; each later session/count poll independently opens a short principal-validated school transaction, so no interactive transaction remains open during streaming or provider subscription.
 - Source regression asserts all three routes use the verified context client and do not reference root Prisma. Production RLS, restricted DB roles, and the remaining quiz-to-subject parent-key chain are still open.
+
+
+## 2026-12-26 — Teacher class assistant access-path migration
+
+`src/app/api/teacher/subjects/[subjectId]/assistant/route.ts` is now migrated on `security/saga-teacher-class-assistant-tenant-context-20261226`:
+- authenticated teacher + school Subject resolution and all class-level database reads execute through the verified principal transaction client;
+- assessment counts, upcoming assessment metadata, attendance-session count and recent activity metadata are read in that same transaction;
+- no root Prisma model calls remain in the route;
+- Cognix system-help requests remain post-transaction and transmit only fixed help-topic data; individual student-record questions remain explicitly refused.
+
+Two source contracts were added. Test/type/lint/build execution remains pending, and this one route does not imply that the wider Cognix or assistant-related operational routes are tenant-context complete.
