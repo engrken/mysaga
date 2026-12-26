@@ -78,3 +78,8 @@ The next route group now has a source-level migration on `security/saga-announce
 - Four source assertions were added to the existing announcement test file. Execution and full validation are still pending.
 
 This closes only these four announcement API handlers. It does not close the 128-route inventory, Tenant Manager/platform database authority, Drive/object ownership, identity/bootstrap, worker, raw-SQL, composite-relationship or Production RLS gates. No RLS policy or restricted role was enabled.
+
+
+### Announcement regression follow-up (2026-12-26)
+
+The existing school-announcement regression contract was updated after the route migration. It now requires the admin flag to be re-read through the verified transaction client, checks author/admin/Tenant Manager capability evaluation against that current scope, and forbids root-Prisma calls in the school-announcement management route. The branch remains source/CI pending; no workflow, Neon or Production database operation was used.
