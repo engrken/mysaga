@@ -144,6 +144,7 @@ test("Google-first class invitation uses a dedicated four-selector pre-session s
   assert.ok(context.includes("withPublicGoogleClassInvitationContextTransaction"));
   assert.ok(context.includes("TENANT_CONTEXT_SETTING_NAMES.publicClassInvitationStudentNumber"));
   assert.ok(context.includes("withPublicClassInvitationUserContextInTransaction"));
+  assert.ok(context.includes("export async function withPublicClassInvitationUserContextInTransaction"));
   assert.ok(context.includes("current_setting("));
   assert.ok(context.includes("activeScope.studentNumber"));
   assert.ok(google.includes("withPublicGoogleClassInvitationContextTransaction({"));
