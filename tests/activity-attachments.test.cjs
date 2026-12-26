@@ -148,6 +148,8 @@ test("students can download R2 class materials only when enrolled", () => {
   assert.match(download, /tx\.classActivityAttachment\.findFirst/);
   assert.doesNotMatch(download, /\bprisma\./);
   assert.match(download, /tx\.enrollment\.findFirst/);
+  assert.match(download, /return \{ kind: "file" as const, fileKey: attachment\.fileKey, fileName: attachment\.fileName \}/);
+  assert.match(download, /Key: loaded\.fileKey/);
   assert.match(download, /getSignedUrl/);
   assert.match(classPage, /active\.attachments\?\.map/);
 });
@@ -200,6 +202,8 @@ test("LMS lesson attachments support private inline PDF and DOCX previews for au
   assert.match(route, /withSchoolPrincipalContextTransaction/);
   assert.match(route, /tx\.lmsLessonAttachment\.findFirst/);
   assert.match(route, /tx\.lmsLessonProgress\.findUnique/);
+  assert.match(route, /return \{ kind: "file" as const, fileKey: attachment\.fileKey, fileName: attachment\.fileName \}/);
+  assert.match(route, /Key: loaded\.fileKey/);
   assert.doesNotMatch(route, /\bprisma\./);
   assert.match(route, /teacherId: user\.id/);
   assert.match(route, /isPublished: true/);
