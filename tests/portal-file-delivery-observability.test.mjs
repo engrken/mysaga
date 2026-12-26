@@ -283,11 +283,19 @@ test("all five private R2 read routes use file-delivery telemetry and retain the
   assert.match(materials, /availableAt/);
   assert.match(materials, /Accept-Ranges/);
   assert.match(materials, /request\.headers\.get\("range"\)/);
+  assert.match(materials, /withSchoolPrincipalContextTransaction/);
+  assert.match(materials, /tx\.classActivityAttachment\.findFirst/);
+  assert.match(materials, /tx\.enrollment\.findFirst/);
+  assert.doesNotMatch(materials, /\bprisma\./);
 
   const lesson = read("../src/app/api/lms/lesson-attachments/[id]/download/route.ts");
   assert.match(lesson, /activityEnrollmentIdentity/);
   assert.match(lesson, /prerequisiteId/);
   assert.match(lesson, /isPreview/);
+  assert.match(lesson, /withSchoolPrincipalContextTransaction/);
+  assert.match(lesson, /tx\.lmsLessonAttachment\.findFirst/);
+  assert.match(lesson, /tx\.lmsLessonProgress\.findUnique/);
+  assert.doesNotMatch(lesson, /\bprisma\./);
   assert.match(lesson, /Accept-Ranges/);
 
   const quiz = read("../src/app/api/lms/quiz-responses/download/route.ts");
