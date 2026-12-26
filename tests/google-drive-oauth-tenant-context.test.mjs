@@ -12,7 +12,7 @@ test("teacher Google Drive OAuth and refresh use the signed teacher principal", 
   assert.match(service, /verifyGoogleDriveOAuthState\(state\)/);
   assert.match(service, /payload\.uid as string/);
   assert.match(service, /payload\.sid as string/);
-  assert.match(service, /teacherPrincipal|role: "TEACHER"/);
+  assert.match(service, /role: "TEACHER"/);
   assert.match(service, /tx\.user\.findFirst/);
   assert.match(service, /tx\.googleDriveConnection\.findUnique/);
   assert.match(service, /tx\.googleDriveConnection\.upsert/);
@@ -46,7 +46,7 @@ test("student Google Drive OAuth and refresh use the verified student principal"
   assert.ok(exchange >= 0 && identity > exchange && persist > identity);
 });
 
-test("student Drive connection and Google identity status endpoints are principal-scoped", () => {
+test("student Drive connection and Google identity status endpoints are principal-scoped and fail closed", () => {
   const connection = read("src/app/api/student/google-drive/connection/route.ts");
   const identity = read("src/app/api/student/google-identity/route.ts");
   for (const route of [connection, identity]) {
@@ -54,22 +54,26 @@ test("student Drive connection and Google identity status endpoints are principa
     assert.match(route, /withSchoolPrincipalContextTransaction/);
     assert.match(route, /role: "STUDENT"/);
     assert.match(route, /student\.schoolId/);
+    assert.match(route, /SchoolPrincipalContextError/);
   }
   assert.match(connection, /tx\.googleDriveStudentConnection\.findUnique/);
   assert.match(connection, /tx\.googleDriveStudentConnection\.deleteMany/);
+  assert.match(connection, /schoolId_studentId: \{ schoolId: student\.schoolId, studentId: student\.id \}/);
   assert.match(identity, /tx\.googleIdentity\.findUnique/);
   assert.match(identity, /maskEmail/);
 });
 
-test("Drive token consumers provide exact school and owner keys to principal-bound refresh", () => {
+test("Drive token consumers select exact school and owner keys for refresh authorization", () => {
   const permissions = read("src/lib/google-drive-permissions.ts");
   const lifecycle = read("src/lib/google-drive-permission-lifecycle.ts");
+  const legacyPilot = read("src/app/api/tenant-management/google-drive-audit/legacy-pilot/route.ts");
   assert.match(permissions, /id: true,\s*schoolId: true,\s*teacherId: true,\s*googleSubject: true/);
   assert.match(lifecycle, /id: true,\s*schoolId: true,\s*teacherId: true,\s*googleSubject: true/);
   assert.match(lifecycle, /schoolId: true,\s*studentId: true,\s*googleSubject: true/);
+  assert.match(legacyPilot, /id: true,\s*schoolId: true,\s*teacherId: true,\s*googleSubject: true/);
 });
 
-test("Drive OAuth tenant scoping does not change permission-management or owner-managed file permissions", () => {
+test("OAuth-only scoping does not change Drive permission grants or owner-managed permissions", () => {
   const permissions = read("src/lib/google-drive-permissions.ts");
   const lifecycle = read("src/lib/google-drive-permission-lifecycle.ts");
   assert.match(permissions, /Never rewrite or downgrade a permission created outside SAGA/);
