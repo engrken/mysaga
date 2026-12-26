@@ -1,8 +1,48 @@
+import type { Prisma } from "@/generated/prisma/client";
 import { getSession } from "@/lib/auth";
 import {
   SchoolPrincipalContextError,
   withSchoolPrincipalContextTransaction
 } from "@/lib/tenant-context";
+
+export type ClassChatActor = {
+  id: string;
+  schoolId: string;
+  role: "TEACHER" | "STUDENT";
+  studentNumber?: string | null;
+};
+
+export async function findClassChatSubjectInTransaction(
+  tx: Prisma.TransactionClient,
+  user: ClassChatActor,
+  subjectId: string
+) {
+  if (user.role === "TEACHER") {
+    return tx.subject.findFirst({
+      where: { id: subjectId, schoolId: user.schoolId, teacherId: user.id },
+      select: { id: true, schoolId: true, teacherId: true }
+    });
+  }
+
+  return tx.subject.findFirst({
+    where: {
+      id: subjectId,
+      schoolId: user.schoolId,
+      enrollments: {
+        some: {
+          OR: [
+            { studentUserId: user.id },
+            ...(user.studentNumber?.trim() ? [{
+              studentUserId: null,
+              studentNumber: { equals: user.studentNumber.trim(), mode: "insensitive" as const }
+            }] : [])
+          ]
+        }
+      }
+    },
+    select: { id: true, schoolId: true, teacherId: true }
+  });
+}
 
 /**
  * Resolve a class-chat subject only when the current, non-demo account may
@@ -19,29 +59,7 @@ export async function findClassChatAccess(subjectId: string) {
       schoolId: user.schoolId,
       role: user.role,
       isDemo: user.isDemo
-    }, async tx => user.role === "TEACHER"
-      ? tx.subject.findFirst({
-          where: { id: subjectId, schoolId: user.schoolId, teacherId: user.id },
-          select: { id: true, schoolId: true, teacherId: true }
-        })
-      : tx.subject.findFirst({
-          where: {
-            id: subjectId,
-            schoolId: user.schoolId,
-            enrollments: {
-              some: {
-                OR: [
-                  { studentUserId: user.id },
-                  ...(user.studentNumber?.trim() ? [{
-                    studentUserId: null,
-                    studentNumber: { equals: user.studentNumber.trim(), mode: "insensitive" as const }
-                  }] : [])
-                ]
-              }
-            }
-          },
-          select: { id: true, schoolId: true, teacherId: true }
-        }));
+    }, tx => findClassChatSubjectInTransaction(tx, user, subjectId));
 
     return subject ? { user, subject } : null;
   } catch (error) {
