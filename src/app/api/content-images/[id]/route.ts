@@ -238,11 +238,19 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
         return reply("Complete the prerequisite lesson before viewing this image.", 403);
       }
 
+      if (lookup.result.kind !== "file") {
+        return reply("Image not found.", 404);
+      }
+      const fileKey = lookup.result.fileKey;
+      const fileName = lookup.result.fileName;
+      if (typeof fileKey !== "string" || !fileKey || typeof fileName !== "string" || !fileName) {
+        return reply("The image is temporarily unavailable.", 503);
+      }
       const image = await telemetry.measureStage("provider", () =>
-        loadImage(lookup.result.fileKey, lookup.result.expectedType)
+        loadImage(fileKey, lookup.result.expectedType)
       );
       return image
-        ? imageResponse(image.bytes, image.contentType, lookup.result.fileName)
+        ? imageResponse(image.bytes, image.contentType, fileName)
         : reply("The image is temporarily unavailable.", 503);
     } catch {
       return reply("The image is temporarily unavailable. Please try again.", 503);
