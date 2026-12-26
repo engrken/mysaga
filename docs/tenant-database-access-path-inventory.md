@@ -218,3 +218,10 @@ The transaction-context foundation is now used by the following protected applic
 - `feedback` POST validates the completed session, participant/enrollment membership and feedback upsert through one verified school-principal transaction. Feedback review GET checks the host session and loads anonymized feedback inside one such transaction.
 - SSE keeps its existing short stream lifetime and PostgreSQL fallback poll. Its initial session authorization runs in a school context; each later session/count poll independently opens a short principal-validated school transaction, so no interactive transaction remains open during streaming or provider subscription.
 - Source regression asserts all three routes use the verified context client and do not reference root Prisma. Production RLS, restricted DB roles, and the remaining quiz-to-subject parent-key chain are still open.
+
+
+## 2026-12-26 — ISO grading-sheet export route migration
+
+`src/app/api/teacher/subjects/[subjectId]/iso-export/route.ts` now uses the verified teacher-principal context for its Subject graph and same-school Student Directory reads. The principal transaction includes assessments, grade categories/bands, enrollments and Scores; it does not remain open while the route calculates workbook rows, signs the HMAC request or calls the internal Python exporter.
+
+The ISO payload continues to omit student numbers. Three source-level contracts were added for scope, transaction/provider ordering and directory privacy. Local/CI execution remains pending; no RLS or Production database policy was enabled.
