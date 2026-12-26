@@ -102,7 +102,7 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
         });
         if (!progress?.isCompleted) return { kind: "prerequisite" as const };
       }
-      return { kind: "file" as const, attachment };
+      return { kind: "file" as const, fileKey: attachment.fileKey, fileName: attachment.fileName };
     })
   ).catch(cause => {
     if (cause instanceof SchoolPrincipalContextError) return { kind: "unauthorized" as const };
@@ -116,12 +116,12 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
 
   try {
     if (inline) {
-      const contentType = previewContentType(attachment.fileName);
+      const contentType = previewContentType(loaded.fileName);
       if (!contentType) return reply("Inline preview is supported for PDF and DOCX files only.", 415);
       const requestedRange = contentType === "application/pdf" ? request.headers.get("range") ?? undefined : undefined;
       const object = await telemetry.measureStage("provider", () => getR2Client().send(new GetObjectCommand({
         Bucket: getR2BucketName(),
-        Key: attachment.fileKey!,
+        Key: loaded.fileKey,
         ...(requestedRange ? { Range: requestedRange } : {})
       })));
       if (!object.Body) return reply("The document is temporarily unavailable.", 503);
@@ -148,7 +148,7 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
       Bucket: getR2BucketName(),
       Key: attachment.fileKey,
       ResponseContentType: "application/octet-stream",
-      ResponseContentDisposition: 'attachment; filename="' + sanitizeR2FileName(attachment.fileName) + '"',
+      ResponseContentDisposition: 'attachment; filename="' + sanitizeR2FileName(loaded.fileName) + '"',
       ResponseCacheControl: "private, no-store"
     });
     const signedUrl = await telemetry.measureStage("provider", () => getSignedUrl(getR2Client(), command, { expiresIn: 180 }));
