@@ -3325,3 +3325,12 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Added the audit regression test to the tenant test suite and restored the `audit:tenant-db:readonly` npm script. No package dependency was added.
 - This audit has **not** been run against Production or Neon. Database capacity/quota and a designated restricted runtime credential must be confirmed before any future read-only inspection. No migration, RLS policy, role/grant, environment, Neon branch, Production data, or deployment change was made.
 - The merged transaction-local context remains only a foundation for selected paths. Public registration, full endpoint/action/raw-SQL/worker inventory, remaining composite ownership chains, Drive/storage ownership, restricted-role negative tests, Production RLS design, and runtime grant reduction remain outstanding.
+
+## 2026-12-26 — LMS quiz results and response-file tenant scope (source/CI only)
+
+- Added a transaction-aware published-quiz/enrollment lookup so quiz publication, school, module and enrollment validation can share one principal transaction with dependent attempt reads.
+- Moved student quiz-result review attempt/response reads into the same verified student transaction as published-quiz and enrollment validation. Preserved past-due review availability, answer-release policy, status handling, question snapshots and score masking.
+- Moved essay-response upload-URL preflight into one verified student transaction covering published quiz access, enrolled attempt state, essay-question validation, time limit, grade-record status and existing attachment count/size. R2 presigning remains post-commit.
+- Moved quiz-response download attempt and response-attachment metadata lookup into a verified student/teacher principal transaction. Existing student/teacher ownership, exact object-key prefix, response JSON membership check and private response headers remain; R2 signing remains post-commit.
+- Extended LMS quiz regression contracts to require transaction-client reads, absence of root Prisma access, demo-principal rejection and provider-after-commit ordering.
+- No Production database, RLS policy, grant, migration, Neon resource, R2 object, secret/environment, merge or deployment change was performed.
