@@ -13,6 +13,7 @@
 
 This PR is **not foundation-only**. The partial migration includes:
 - Teacher score writes, including the previously separate non-activity branch, with Subject locking and audit writes in the same verified school transaction.
+- Teacher submission-monitoring feeds and LMS quiz item-analysis, plus student/teacher activity-badge aggregation, use verified principal transactions for their full dependent query batches.
 - Student assignment submission and legacy activity/quiz start-and-submit flows, retaining in-transaction enrollment and activity rechecks and keeping object-storage work outside the database transaction.
 - LMS quiz access, attempts and responses, with same-school checks through the quiz/activity/module/Subject/student/enrollment chain.
 - Class-chat membership/access lookups using the transaction client.

@@ -1,4 +1,5 @@
 import test from "node:test";
+import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { buildLmsQuizItemAnalysis } from "../src/lib/lms-quiz-item-analysis.ts";
 
@@ -120,4 +121,18 @@ test("unanswered questions count as zero rather than inflating item facility", (
   assert.equal(result.items[0]?.attempts, 2);
   assert.equal(result.items[0]?.unanswered, 2);
   assert.equal(result.items[0]?.facilityIndex, 0);
+});
+
+
+test("teacher LMS item analysis verifies quiz ownership and reads attempts in one principal transaction", () => {
+  const route = readFileSync(new URL("../src/app/api/lms/quizzes/[id]/item-analysis/route.ts", import.meta.url), "utf8");
+  assert.match(route, /withSchoolPrincipalContextTransaction/);
+  assert.match(route, /tx\.lmsQuiz\.findUnique/);
+  assert.match(route, /tx\.subject\.findFirst/);
+  assert.match(route, /teacherId: teacher\.id/);
+  assert.match(route, /schoolId: teacher\.schoolId/);
+  assert.match(route, /tx\.lmsQuizAttempt\.findMany/);
+  assert.match(route, /tx\.lmsQuizAttempt\.count/);
+  assert.match(route, /take: 501/);
+  assert.doesNotMatch(route, /\bprisma\./);
 });

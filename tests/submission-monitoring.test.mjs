@@ -28,3 +28,21 @@ testCase("mobile navigation accepts every portal page, including Submission Moni
   assert.match(navigation, /type PortalPage = [^;]*"submissions"/);
   assert.ok(portal.includes('activePage={tab}'));
 });
+
+
+testCase("teacher submission feed reads classes and all submission sources in one principal transaction", () => {
+  const route = readFileSync(new URL("../src/app/api/teacher/submission-monitoring/route.ts", import.meta.url), "utf8");
+  assert.match(route, /withSchoolPrincipalContextTransaction/);
+  assert.match(route, /tx\.subject\.findMany/);
+  assert.match(route, /tx\.activitySubmission\.findMany/);
+  assert.match(route, /tx\.quizAttempt\.findMany/);
+  assert.match(route, /tx\.lmsQuizAttempt\.findMany/);
+  assert.match(route, /teacherId: teacher\.id/);
+  assert.match(route, /schoolId: teacher\.schoolId/);
+  assert.match(route, /cursorWhere\(cursor, "ACTIVITY_SUBMISSION"\)/);
+  assert.match(route, /cursorWhere\(cursor, "LEGACY_QUIZ_ATTEMPT"\)/);
+  assert.match(route, /cursorWhere\(cursor, "LMS_QUIZ_ATTEMPT"\)/);
+  assert.match(route, /deriveSubmissionStatus/);
+  assert.match(route, /nextCursor:/);
+  assert.doesNotMatch(route, /\bprisma\./);
+});

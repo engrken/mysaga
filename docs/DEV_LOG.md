@@ -3325,3 +3325,12 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Added the audit regression test to the tenant test suite and restored the `audit:tenant-db:readonly` npm script. No package dependency was added.
 - This audit has **not** been run against Production or Neon. Database capacity/quota and a designated restricted runtime credential must be confirmed before any future read-only inspection. No migration, RLS policy, role/grant, environment, Neon branch, Production data, or deployment change was made.
 - The merged transaction-local context remains only a foundation for selected paths. Public registration, full endpoint/action/raw-SQL/worker inventory, remaining composite ownership chains, Drive/storage ownership, restricted-role negative tests, Production RLS design, and runtime grant reduction remain outstanding.
+
+## 2026-12-26 — Teacher review and activity badge read scope (source/CI only)
+
+- Moved teacher submission-monitoring class, assignment, legacy quiz and LMS quiz attempt reads into one verified teacher school-principal transaction. Kept teacher/school ownership, filters, status mapping, merged ordering and cursor pagination unchanged.
+- Moved teacher LMS quiz item-analysis quiz/subject ownership checks, submitted attempt/response reads and total-attempt count into one verified teacher transaction. The 500-attempt analysis cap and truncation metadata remain unchanged.
+- Moved student activity badge enrollment, lesson/progress and pending assignment reads into one verified student transaction; moved teacher pending assignment/legacy quiz/LMS quiz review counts into one verified teacher transaction. Demo users continue to receive their existing zero-count response.
+- Kept the existing badge performance log redacted and split enrollment/badge query timings; no identity, school, class, count, grade or request details are added to logs.
+- Added focused source regression contracts for all three routes, requiring transaction-client operations and no root Prisma model access.
+- Source/CI only: no Production database, RLS policy, grant, migration, Neon resource, secret/environment, merge or deployment change was performed.
