@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireRole } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
+import { SchoolPrincipalContextError, withSchoolPrincipalContextTransaction } from "@/lib/tenant-context";
 import { buildLmsQuizItemAnalysis } from "@/lib/lms-quiz-item-analysis";
 
 export const dynamic = "force-dynamic";
@@ -15,58 +15,67 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
   if (!id || id.length > 128) return json({ error: "Invalid quiz." }, 400);
 
   try {
-    const quiz = await prisma.lmsQuiz.findUnique({
-      where: { id },
-      select: {
-        id: true,
-        activity: {
-          select: {
-            module: { select: { classId: true } }
-          }
-        },
-        questions: {
-          orderBy: [{ orderIndex: "asc" }, { id: "asc" }],
-          select: { id: true, questionType: true, prompt: true, points: true, orderIndex: true, configJson: true }
-        }
-      }
-    });
-    if (!quiz) return json({ error: "Quiz not found." }, 404);
-
-    const ownedSubject = await prisma.subject.findFirst({
-      where: {
-        id: quiz.activity.module.classId,
-        teacherId: teacher.id,
-        schoolId: teacher.schoolId
-      },
-      select: { id: true }
-    });
-    if (!ownedSubject) return json({ error: "Quiz not found." }, 404);
-
-    const submittedFilter = { quizId: quiz.id, submittedAt: { not: null } } as const;
-    const [attempts, totalSubmittedAttempts] = await Promise.all([
-      prisma.lmsQuizAttempt.findMany({
-        where: submittedFilter,
-        orderBy: [{ submittedAt: "desc" }, { id: "desc" }],
-        take: 501,
+    const loaded = await withSchoolPrincipalContextTransaction({
+      id: teacher.id,
+      schoolId: teacher.schoolId,
+      role: "TEACHER"
+    }, async tx => {
+      const quiz = await tx.lmsQuiz.findUnique({
+        where: { id },
         select: {
           id: true,
-          scoreRaw: true,
-          scoreMax: true,
-          status: true,
-          questionSnapshot: true,
-          responses: {
+          activity: {
             select: {
-              questionId: true,
-              studentAnswerJson: true,
-              pointsEarned: true,
-              isCorrect: true
+              module: { select: { classId: true } }
             }
+          },
+          questions: {
+            orderBy: [{ orderIndex: "asc" }, { id: "asc" }],
+            select: { id: true, questionType: true, prompt: true, points: true, orderIndex: true, configJson: true }
           }
         }
-      }),
-      prisma.lmsQuizAttempt.count({ where: submittedFilter })
-    ]);
-
+      });
+      if (!quiz) return { kind: "not-found" as const };
+  
+      const ownedSubject = await tx.subject.findFirst({
+        where: {
+          id: quiz.activity.module.classId,
+          teacherId: teacher.id,
+          schoolId: teacher.schoolId
+        },
+        select: { id: true }
+      });
+      if (!ownedSubject) return { kind: "not-found" as const };
+  
+      const submittedFilter = { quizId: quiz.id, submittedAt: { not: null } } as const;
+      const [attempts, totalSubmittedAttempts] = await Promise.all([
+        tx.lmsQuizAttempt.findMany({
+          where: submittedFilter,
+          orderBy: [{ submittedAt: "desc" }, { id: "desc" }],
+          take: 501,
+          select: {
+            id: true,
+            scoreRaw: true,
+            scoreMax: true,
+            status: true,
+            questionSnapshot: true,
+            responses: {
+              select: {
+                questionId: true,
+                studentAnswerJson: true,
+                pointsEarned: true,
+                isCorrect: true
+              }
+            }
+          }
+        }),
+        tx.lmsQuizAttempt.count({ where: submittedFilter })
+      ]);
+      return { kind: "data" as const, data: { quiz, attempts, totalSubmittedAttempts } };
+  
+    });
+    if (loaded.kind === "not-found") return json({ error: "Quiz not found." }, 404);
+    const { quiz, attempts, totalSubmittedAttempts } = loaded.data;
     const truncated = totalSubmittedAttempts > 500;
     const analysis = buildLmsQuizItemAnalysis(
       attempts.slice(0, 500),
@@ -80,6 +89,7 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
       scope: "submitted attempts for this quiz"
     });
   } catch (cause) {
+    if (cause instanceof SchoolPrincipalContextError) return json({ error: "Unauthorized." }, 401);
     console.error("LMS quiz item analysis failed:", cause);
     return json({ error: "Quiz item analysis could not be loaded. Try again." }, 500);
   }
