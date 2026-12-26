@@ -367,7 +367,13 @@ export async function grantClassMaterialDriveAccess(input: {
     const student = row.student;
     if (!student) continue;
     const identity = student.googleIdentity;
-    if (!identity) {
+    if (
+      !identity ||
+      identity.schoolId !== input.schoolId ||
+      !identity.emailVerifiedAt ||
+      !identity.googleSubject ||
+      !identity.googleEmail
+    ) {
       pendingStudentIds.add(student.id);
       continue;
     }
