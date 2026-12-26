@@ -14,6 +14,7 @@ test("teacher overview loads class, assessment, attendance and roster data throu
   assert.match(route, /tx\.score\.groupBy/);
   assert.match(route, /tx\.studentDirectory\.findMany/);
   assert.match(route, /where: \{ schoolId: input\.schoolId, studentNumber:/);
+  assert.match(route, /const rosterRows = subjects\\.flatMap\\(subject => subject\\.enrollments\\)/);
   assert.doesNotMatch(route, /\bprisma\./);
 });
 
