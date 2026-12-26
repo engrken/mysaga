@@ -47,7 +47,8 @@ export async function GET(request: Request) {
     const resolved = await withSchoolPrincipalContextTransaction({
       id: user.id,
       schoolId: user.schoolId,
-      role: user.role
+      role: user.role,
+      isDemo: user.isDemo
     }, async tx => {
       const now = new Date();
       const whereActivity = {
