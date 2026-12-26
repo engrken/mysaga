@@ -308,28 +308,53 @@ export async function grantClassMaterialDriveAccess(input: {
   const files = input.files.filter(file => file.fileId);
   if (!files.length) return { granted: 0, pending: 0, failed: 0 };
 
-  // Resolve the active class roster once for the whole published activity.
-  // A single lesson/activity may contain many Drive attachments; do not repeat
-  // the same roster query once per file (Neon query/compute budget).
-  const enrollments = await prisma.enrollment.findMany({
-    where: {
-      subjectId: input.subjectId,
-      studentUserId: { not: null },
-      subject: {
-        schoolId: input.schoolId,
-        teacherId: input.teacherId,
-        teacher: { is: { schoolId: input.schoolId, role: "TEACHER", disabledAt: null } }
+  // Resolve the active class roster and confirm the Drive owner in one
+  // teacher-principal transaction. Provider permission calls happen later.
+  const enrollments = await withSchoolPrincipalContextTransaction({
+    id: input.teacherId,
+    schoolId: input.schoolId,
+    role: "TEACHER"
+  }, async tx => {
+    const [subject, connection] = await Promise.all([
+      tx.subject.findFirst({
+        where: { id: input.subjectId, schoolId: input.schoolId, teacherId: input.teacherId },
+        select: { id: true }
+      }),
+      tx.googleDriveConnection.findUnique({
+        where: { schoolId_teacherId: { schoolId: input.schoolId, teacherId: input.teacherId } },
+        select: { googleSubject: true }
+      })
+    ]);
+    if (!subject || !connection || connection.googleSubject !== input.ownerGoogleSubject) {
+      throw new Error("The class owner Google Drive connection or class ownership could not be verified.");
+    }
+    return tx.enrollment.findMany({
+      where: {
+        subjectId: input.subjectId,
+        studentUserId: { not: null },
+        subject: {
+          schoolId: input.schoolId,
+          teacherId: input.teacherId,
+          teacher: { is: { schoolId: input.schoolId, role: "TEACHER", disabledAt: null } }
+        },
+        student: {
+          is: {
+            schoolId: input.schoolId,
+            role: "STUDENT",
+            emailVerifiedAt: { not: null },
+            disabledAt: null
+          }
+        }
       },
-      student: { is: { schoolId: input.schoolId, role: "STUDENT", disabledAt: null } }
-    },
-    select: {
-      student: {
-        select: {
-          id: true,
-          googleIdentity: { select: { googleSubject: true, googleEmail: true } }
+      select: {
+        student: {
+          select: {
+            id: true,
+            googleIdentity: { select: { schoolId: true, googleSubject: true, googleEmail: true, emailVerifiedAt: true } }
+          }
         }
       }
-    }
+    });
   });
 
   const identities = new Map<string, {
@@ -390,28 +415,47 @@ export async function syncStudentClassMaterialDrivePermissions(input: {
   googleSubject: string;
   googleEmail: string;
 }) {
-  // Fetch the student's active, same-school classes and published materials in one
-  // relational query. Avoid one subject lookup per class during Google sign-in.
-  let granted = 0;
-  let pending = 0;
-  let failed = 0;
-  const now = new Date();
-  const subjects = await prisma.subject.findMany({
-    where: {
-      schoolId: input.schoolId,
-      enrollments: {
-        some: {
-          studentUserId: input.studentId,
-          student: {
-            is: { schoolId: input.schoolId, role: "STUDENT", disabledAt: null }
+  // The signed Google identity must still belong to this exact active student.
+  // Resolve the student and all eligible classes/materials in one principal transaction.
+  const subjects = await withSchoolPrincipalContextTransaction({
+    id: input.studentId,
+    schoolId: input.schoolId,
+    role: "STUDENT"
+  }, async tx => {
+    const identity = await tx.googleIdentity.findUnique({
+      where: { userId: input.studentId },
+      select: { schoolId: true, googleSubject: true, googleEmail: true, emailVerifiedAt: true }
+    });
+    if (
+      !identity ||
+      identity.schoolId !== input.schoolId ||
+      identity.googleSubject !== input.googleSubject ||
+      normalizedEmail(identity.googleEmail) !== normalizedEmail(input.googleEmail) ||
+      !identity.emailVerifiedAt
+    ) return [];
+
+    return tx.subject.findMany({
+      where: {
+        schoolId: input.schoolId,
+        enrollments: {
+          some: {
+            studentUserId: input.studentId,
+            student: {
+              is: {
+                id: input.studentId,
+                schoolId: input.schoolId,
+                role: "STUDENT",
+                emailVerifiedAt: { not: null },
+                disabledAt: null
+              }
+            }
           }
+        },
+        teacher: {
+          is: { schoolId: input.schoolId, role: "TEACHER", disabledAt: null }
         }
       },
-      teacher: {
-        is: { schoolId: input.schoolId, role: "TEACHER", disabledAt: null }
-      }
-    },
-    select: {
+      select: {
         id: true,
         teacherId: true,
         teacher: {
@@ -471,6 +515,7 @@ export async function syncStudentClassMaterialDrivePermissions(input: {
         }
       }
     });
+  });
   for (const subject of subjects) {
     const classFiles = subject.activities.flatMap(activity =>
       activity.attachments.map(file => ({
@@ -542,23 +587,58 @@ export async function grantStudentSubmissionFilesToTeacher(input: {
   fileIds: string[];
   ownerGoogleSubject: string;
 }) {
-  const subject = await prisma.subject.findFirst({
-    where: { id: input.subjectId, schoolId: input.schoolId },
-    select: {
-      teacherId: true,
-      teacher: {
-        select: {
-          googleIdentity: { select: { googleSubject: true, googleEmail: true } },
-          googleDriveConnections: {
-            where: { schoolId: input.schoolId },
-            select: { googleSubject: true, googleEmail: true },
-            take: 1
+  const prepared = await withSchoolPrincipalContextTransaction({
+    id: input.studentId,
+    schoolId: input.schoolId,
+    role: "STUDENT"
+  }, async tx => {
+    const [studentConnection, submission] = await Promise.all([
+      tx.googleDriveStudentConnection.findUnique({
+        where: { schoolId_studentId: { schoolId: input.schoolId, studentId: input.studentId } },
+        select: { googleSubject: true }
+      }),
+      tx.activitySubmission.findFirst({
+        where: {
+          id: input.submissionId,
+          activityId: input.activityId,
+          activity: {
+            subjectId: input.subjectId,
+            subject: { schoolId: input.schoolId }
+          },
+          enrollment: {
+            subjectId: input.subjectId,
+            studentUserId: input.studentId
+          }
+        },
+        select: { id: true }
+      })
+    ]);
+    if (!studentConnection || studentConnection.googleSubject !== input.ownerGoogleSubject || !submission) {
+      throw new Error("The student Drive owner or submitted assignment could not be verified.");
+    }
+    const subject = await tx.subject.findFirst({
+      where: {
+        id: input.subjectId,
+        schoolId: input.schoolId,
+        enrollments: { some: { subjectId: input.subjectId, studentUserId: input.studentId } }
+      },
+      select: {
+        teacherId: true,
+        teacher: {
+          select: {
+            googleIdentity: { select: { googleSubject: true, googleEmail: true } },
+            googleDriveConnections: {
+              where: { schoolId: input.schoolId },
+              select: { googleSubject: true, googleEmail: true },
+              take: 1
+            }
           }
         }
       }
-    }
+    });
+    if (!subject) throw new Error("The assignment class could not be verified.");
+    return subject;
   });
-  if (!subject) throw new Error("The assignment class could not be verified.");
   const accounts = new Map<string, { googleSubject: string; googleEmail: string }>();
   const add = (identity: { googleSubject: string; googleEmail: string } | null | undefined) => {
     if (identity?.googleSubject && identity.googleEmail) {
@@ -568,8 +648,8 @@ export async function grantStudentSubmissionFilesToTeacher(input: {
       });
     }
   };
-  add(subject.teacher.googleIdentity);
-  add(subject.teacher.googleDriveConnections[0]);
+  add(prepared.teacher.googleIdentity);
+  add(prepared.teacher.googleDriveConnections[0]);
   if (!accounts.size) {
     throw new Error("Your teacher has not linked a Google account for private submission access yet. Keep your submission open and ask your teacher to sign in with Google or connect Drive.");
   }
@@ -581,7 +661,7 @@ export async function grantStudentSubmissionFilesToTeacher(input: {
         fileId,
         ownerUserId: input.studentId,
         ownerGoogleSubject: input.ownerGoogleSubject,
-        recipientUserId: subject.teacherId,
+        recipientUserId: prepared.teacherId,
         recipientGoogleSubject: account.googleSubject,
         recipientGoogleEmail: account.googleEmail,
         subjectId: input.subjectId,
