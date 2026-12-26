@@ -65,7 +65,7 @@ export async function POST(_request: Request, context: Context) {
   let synced = 0;
   let failed = 0;
   for (let i = 0; i < enrollments.length; i += 5) {
-    const batch = await Promise.all(enrollments.slice(i, i + 5).map(enrollment => syncGoogleChatEnrollment(enrollment.id, teacher.schoolId)));
+    const batch = await Promise.all(enrollments.slice(i, i + 5).map(enrollment => syncGoogleChatEnrollment(enrollment.id, teacher.schoolId, teacher.id)));
     let spaceDeleted = false;
     for (const result of batch) {
       if (result.synced) synced++;
