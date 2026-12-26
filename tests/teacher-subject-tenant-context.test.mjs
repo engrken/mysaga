@@ -38,7 +38,7 @@ const subjectDetailRoute = readFileSync(new URL("../src/app/api/teacher/subjects
 
 test("teacher Subject detail GET reads the owned Subject and Student Directory through one verified principal transaction", () => {
   const getStart = subjectDetailRoute.indexOf("export async function GET");
-  const getEnd = subjectDetailRoute.indexOf("\\nconst categoryValuesSchema", getStart);
+  const getEnd = subjectDetailRoute.indexOf("\nconst categoryValuesSchema", getStart);
   assert.ok(getStart >= 0 && getEnd > getStart);
   const get = subjectDetailRoute.slice(getStart, getEnd);
   const helperStart = subjectDetailRoute.indexOf("async function ownedSubjectForRead");
