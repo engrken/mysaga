@@ -904,6 +904,7 @@ export type PublicLoginCandidate = {
   role: Role;
   email: string;
   passwordHash: string;
+  sessionVersion: number;
   disabledAt: Date | null;
   emailVerifiedAt: Date | null;
   emailIdentityChangedAt: Date | null;
