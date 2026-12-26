@@ -7,7 +7,11 @@ const read = path => fs.readFileSync(new URL(path, import.meta.url), "utf8");
 test("student result review checks student, enrollment, submitted state, and teacher release policy", () => {
   const route = read("../src/app/api/lms/quizzes/[id]/results/[attemptId]/route.ts");
   assert.match(route, /requireRole\("STUDENT"\)/);
-  assert.match(route, /findPublishedStudentQuiz\(quizId, student, \{ allowPastDue: true \}\)/);
+  assert.match(route, /withSchoolPrincipalContextTransaction/);
+  assert.match(route, /tx\.lmsQuizAttempt\.findFirst/);
+  assert.match(route, /isDemo: student\.isDemo/);
+  assert.doesNotMatch(route, /\bprisma\./);
+  assert.match(route, /findPublishedStudentQuizInTransaction\(tx, quizId, student, \{ allowPastDue: true \}\)/);
   assert.match(route, /studentId: student\.id/);
   assert.match(route, /enrollmentId: access\.enrollment\.id/);
   assert.match(route, /submittedAt: \{ not: null \}/);
@@ -88,4 +92,15 @@ test("manual review and immediate submission do not leak provisional or unreleas
   assert.match(submit, /scoreRaw: scoreVisible \? updated\.scoreRaw : null/);
   assert.match(submit, /scorePercent: scoreVisible \? updated\.scorePercent : null/);
   assert.match(manual, /status: "SUBMITTED"/);
+});
+
+
+test("published quiz access exposes an in-transaction helper for dependent attempt reads", () => {
+  const access = read("../src/lib/lms-quiz-access.ts");
+  assert.match(access, /export async function findPublishedStudentQuizInTransaction/);
+  assert.match(access, /tx\.lmsQuiz\.findUnique/);
+  assert.match(access, /tx\.enrollment\.findMany/);
+  assert.match(access, /findPublishedStudentQuizInTransaction\(tx, quizId, student, options\)/);
+  assert.match(access, /withSchoolPrincipalContextTransaction/);
+  assert.doesNotMatch(access, /\bprisma\./);
 });
