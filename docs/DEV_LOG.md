@@ -3345,3 +3345,11 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Focused test execution, TypeScript, lint and build have not yet been run for this branch. No GitHub Actions workflow was dispatched or rerun.
 - No Neon connection/query/branch/compute, Production database access, migration, RLS policy, role/grant, environment/secret, Google provider permission, Drive permission, R2 object, Vercel change, merge or deployment was performed.
 - Existing announcement models, visibility behavior, author/admin/Tenant Manager rights, and separate school-wide/class announcement boards are preserved.
+
+
+### Follow-up regression correction — school-wide announcement admin authorization
+
+- Updated `tests/school-announcements.test.cjs` to match the tenant-context implementation: it now asserts that the current `isSchoolAdmin` bit is re-read through `tx.user.findFirst`, and that the edit/delete authorization checks use this transaction-derived manager/admin scope.
+- The test also asserts the management route contains no root-Prisma calls. This replaces an obsolete assertion that expected authorization to use the earlier session object's admin bit directly.
+- GitHub source verification confirms the updated assertion and implementation are committed on `security/saga-announcement-routes-tenant-context-20261226`.
+- Focused tests and build remain unexecuted because the GitHub checkout could not be obtained in this runtime; no hosted workflow was dispatched.
