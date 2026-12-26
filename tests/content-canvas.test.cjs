@@ -121,6 +121,8 @@ test("Content Canvas accepts clipboard paste and drag-and-drop image uploads to 
   assert.match(imageRoute, /tx\.classActivityAttachment\.findFirst/);
   assert.match(imageRoute, /tx\.enrollment\.findFirst/);
   assert.match(imageRoute, /tx\.subject\.findFirst/);
+  assert.match(imageRoute, /fileKey: lessonImage\.fileKey!/);
+  assert.match(imageRoute, /fileKey: activityImage\.fileKey!/);
   assert.doesNotMatch(imageRoute, /\bprisma\./);
   assert.match(imageRoute, /kind: "locked"/);
   assert.match(imageRoute, /kind: "prerequisite"/);
