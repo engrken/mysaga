@@ -65,3 +65,13 @@ The generic pre-session `EmailVerificationChallenge` table remains a global iden
 The disposable PostgreSQL 16 integration suite adds a synthetic challenge table with forced RLS and the restricted fixture role. It verifies visibility and mutation with the exact ID/hash pair, denial when the ID is paired with another challenge's hash, denial without either setting, and cleanup of both transaction-local values on pooled connection reuse. The existing `live-quiz-postgres-integration.yml` already runs this tenant-context integration test on its local PostgreSQL service.
 
 **Remaining identity boundaries:** this does not complete the entire account-registration/tenant-creation transaction, Google-first invitation callback, Google identity-link bootstrap, public recovery mechanisms not yet moved to their own exact capability, or restricted Production-role grant design. These must remain separately reviewed before RLS is enabled. This tranche changes no schema, Production database policy, database grant or tenant data.
+
+## 2026-12-26 — Teacher attendance, bulk-score, search and Drive lookups (source/CI only)
+
+- Moved attendance GET Subject/roster and Student Directory reads into one school-principal transaction.
+- Moved attendance day creation and attendance mark batch validation/upsert into principal transactions that lock the teacher-owned Subject before reading mutation state.
+- Moved bulk score import ownership/state checks, per-cell validation, parameterized chunked upserts and audit writes into a principal transaction. The 500-cell SQL batching strategy and 2 MB request limit remain unchanged.
+- Moved teacher student search enrollment and Student Directory lookups into one principal transaction.
+- Moved teacher Activities and LMS lesson Drive attachment Subject/connection reads into short principal transactions; Google Drive file inspection remains after commit and outside the database transaction.
+- Added focused source regression contracts for these handlers.
+- No Production RLS/grants, schema/data changes, Neon operation, Drive permission/provider grant changes, environment/secrets or deployment were performed.
