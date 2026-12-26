@@ -94,7 +94,7 @@ export async function GET(request: Request) {
         });
         if (!enrollment) return { kind: "not-found" as const };
       }
-      return { kind: "file" as const, attachment };
+      return { kind: "file" as const, fileKey: loaded.fileKey, fileName: attachment.fileName };
     }).catch(cause => {
       if (cause instanceof SchoolPrincipalContextError) return { kind: "unauthorized" as const };
       throw cause;
@@ -106,7 +106,7 @@ export async function GET(request: Request) {
 
   try {
     if (inline) {
-      const contentType = previewContentType(attachment.fileName);
+      const contentType = previewContentType(loaded.fileName);
       if (!contentType) return json("Inline preview is supported for PDF and DOCX files only.", 415);
       const requestedRange = contentType === "application/pdf" ? request.headers.get("range") ?? undefined : undefined;
       const object = await telemetry.measureStage("provider", () => getR2Client().send(new GetObjectCommand({
@@ -119,7 +119,7 @@ export async function GET(request: Request) {
       const responseBody = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
       const headers = new Headers({
         "Content-Type": contentType,
-        "Content-Disposition": inlineDisposition(attachment.fileName),
+        "Content-Disposition": inlineDisposition(loaded.fileName),
         "Cache-Control": "private, no-store",
         "X-Content-Type-Options": "nosniff",
         "Referrer-Policy": "no-referrer",
@@ -136,9 +136,9 @@ export async function GET(request: Request) {
     }
     const command = new GetObjectCommand({
       Bucket: getR2BucketName(),
-      Key: attachment.fileKey,
+      Key: loaded.fileKey,
       ResponseContentType: "application/octet-stream",
-      ResponseContentDisposition: safeDisposition(attachment.fileName),
+      ResponseContentDisposition: safeDisposition(loaded.fileName),
       ResponseCacheControl: "private, no-store"
     });
     const signedUrl = await telemetry.measureStage("provider", () => getSignedUrl(getR2Client(), command, { expiresIn: 180 }));
