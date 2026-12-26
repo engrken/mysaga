@@ -124,6 +124,33 @@ async function verifyPermissionOwnerScope(
     if (!subject || !connection || connection.googleSubject !== input.ownerGoogleSubject) {
       throw new Error("The class owner Google Drive connection changed. Reconnect Drive and retry.");
     }
+    const recipientEnrollment = await tx.enrollment.findFirst({
+      where: {
+        subjectId: input.subjectId,
+        studentUserId: input.recipientUserId,
+        subject: { schoolId: input.schoolId, teacherId: input.ownerUserId },
+        student: {
+          is: {
+            id: input.recipientUserId,
+            schoolId: input.schoolId,
+            role: "STUDENT",
+            emailVerifiedAt: { not: null },
+            disabledAt: null,
+            googleIdentity: {
+              is: {
+                schoolId: input.schoolId,
+                googleSubject: input.recipientGoogleSubject,
+                emailVerifiedAt: { not: null }
+              }
+            }
+          }
+        }
+      },
+      select: { id: true }
+    });
+    if (!recipientEnrollment) {
+      throw new Error("The Drive recipient is no longer an active same-school student with the linked Google identity.");
+    }
     return;
   }
 
@@ -145,6 +172,37 @@ async function verifyPermissionOwnerScope(
       select: { id: true }
     });
     if (!submission) throw new Error("The student submission no longer belongs to this class account.");
+    const [recipient, recipientConnection] = await Promise.all([
+      tx.user.findFirst({
+        where: {
+          id: input.recipientUserId,
+          schoolId: input.schoolId,
+          role: "TEACHER",
+          emailVerifiedAt: { not: null },
+          disabledAt: null
+        },
+        select: {
+          googleIdentity: { select: { schoolId: true, googleSubject: true, emailVerifiedAt: true } }
+        }
+      }),
+      tx.googleDriveConnection.findUnique({
+        where: {
+          schoolId_teacherId: {
+            schoolId: input.schoolId,
+            teacherId: input.recipientUserId
+          }
+        },
+        select: { googleSubject: true }
+      })
+    ]);
+    const teacherIdentityMatches =
+      recipient?.googleIdentity?.schoolId === input.schoolId &&
+      recipient.googleIdentity.googleSubject === input.recipientGoogleSubject &&
+      Boolean(recipient.googleIdentity.emailVerifiedAt);
+    const teacherConnectionMatches = recipientConnection?.googleSubject === input.recipientGoogleSubject;
+    if (!teacherIdentityMatches && !teacherConnectionMatches) {
+      throw new Error("The submission recipient is no longer a verified Google account owned by this class teacher.");
+    }
   } else {
     const enrollment = await tx.enrollment.findFirst({
       where: { subjectId: input.subjectId, studentUserId: input.ownerUserId, subject: { schoolId: input.schoolId } },
