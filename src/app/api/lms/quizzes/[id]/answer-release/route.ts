@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
+import { SchoolPrincipalContextError, withSchoolPrincipalContextTransaction } from "@/lib/tenant-context";
 import { assertActivitiesWritable } from "@/lib/activity-feature-flags";
 
 export const dynamic = "force-dynamic";
@@ -26,8 +26,9 @@ export async function PATCH(
   const { id } = await context.params;
   if (!id || id.length > 128) return json({ error: "Invalid quiz." }, 400);
 
+  const principal = { id: teacher.id, schoolId: teacher.schoolId, role: "TEACHER" as const, isDemo: teacher.isDemo };
   try {
-    const result = await prisma.$transaction(async tx => {
+    const result = await withSchoolPrincipalContextTransaction(principal, async tx => {
       const quiz = await tx.lmsQuiz.findUnique({
         where: { id },
         select: {
@@ -72,6 +73,7 @@ export async function PATCH(
         : "Answer-key review is now hidden from student result pages."
     });
   } catch (cause) {
+    if (cause instanceof SchoolPrincipalContextError) return json({ error: "Your school access is no longer active. Sign in again." }, 401);
     console.error("LMS quiz answer release update failed:", cause);
     return json({ error: "The answer-release setting could not be updated. Try again." }, 500);
   }
