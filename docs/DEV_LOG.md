@@ -3354,3 +3354,10 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Kept the directory lookup inside the tenant transaction but moved only the in-memory `rosterRows` flattening and display-name projection after it.
 - Re-fetched the final route from GitHub and confirmed the GET export is present, all six record-query groups use the tx client, the route has no root-Prisma calls, and attendance calculations happen after the loaded records return.
 - Added a regression assertion for the post-transaction roster projection. No new workflow or local test execution was performed.
+
+
+### Teacher Overview regression-check follow-up
+
+- Replaced the over-escaped roster projection regex with an explicit source-order assertion: the in-memory `rosterRows` derivation must occur after the loaded tenant transaction result is destructured.
+- Re-fetched the route and test file from the development branch. The final source contains the restored `GET` export, six tx-backed data query groups, school+teacher scoping, the read-only demo branch, and the post-transaction roster/attendance-risk projection.
+- No source behavior changed in this follow-up; no test runner or workflow was executed.
