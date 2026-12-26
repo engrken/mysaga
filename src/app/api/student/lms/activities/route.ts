@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireRole } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
+import { SchoolPrincipalContextError, withSchoolPrincipalContextTransaction } from "@/lib/tenant-context";
 import { activityEnrollmentIdentity, activityHeaders, sanitizeLessonHtml } from "@/lib/class-activities";
 import { estimateReadMinutes } from "@/lib/lms-workspace";
 import { buildSubmittedAssessmentKeys, hasSubmittedAssessment, type SubmittedAssessmentRow } from "@/lib/student-lms-submission-status";
@@ -14,14 +14,15 @@ const error = (message: string, status = 400) => reply({ error: message }, statu
 export async function GET(request: Request) {
   const student = await requireRole("STUDENT");
   if (!student) return error("Unauthorized.", 401);
-
+  try {
+    return await withSchoolPrincipalContextTransaction({ id: student.id, schoolId: student.schoolId, role: "STUDENT" }, async tx => {
   const { searchParams } = new URL(request.url);
   const subjectId = searchParams.get("subjectId")?.trim() || null;
   const academicYear = searchParams.get("academicYear")?.trim() || null;
   const term = searchParams.get("term")?.trim() || null;
   const includeSubmissionStatus = searchParams.get("includeSubmissionStatus") === "1";
   if (academicYear && !/^\d{4}-\d{4}$/.test(academicYear)) return error("Choose a valid academic year.");
-  const enrollments = await prisma.enrollment.findMany({
+  const enrollments = await tx.enrollment.findMany({
     where: {
       OR: activityEnrollmentIdentity(student),
       subject: {
@@ -53,7 +54,7 @@ export async function GET(request: Request) {
   const subjectIds = [...bySubject.keys()];
   if (!subjectIds.length) return reply({ classes: [], modules: [] });
 
-  const modules = await prisma.lmsModule.findMany({
+  const modules = await tx.lmsModule.findMany({
     where: { classId: { in: subjectIds }, isPublished: true },
     orderBy: [{ classId: "asc" }, { orderIndex: "asc" }, { createdAt: "asc" }],
     include: {
@@ -128,7 +129,7 @@ export async function GET(request: Request) {
       };
 
       const [assignmentSubmissions, legacyQuizAttempts] = await Promise.all([
-        prisma.activitySubmission.findMany({
+        tx.activitySubmission.findMany({
           where: {
             enrollmentId: { in: enrollmentIds },
             offline: false,
@@ -139,7 +140,7 @@ export async function GET(request: Request) {
             activity: { select: { assessmentId: true, subjectId: true } }
           }
         }),
-        prisma.quizAttempt.findMany({
+        tx.quizAttempt.findMany({
           where: {
             enrollmentId: { in: enrollmentIds },
             submittedAt: { not: null },
@@ -278,4 +279,9 @@ export async function GET(request: Request) {
   }));
 
   return reply({ classes: classRows, modules: mappedModules, learningTopicInsights });
+    });
+  } catch (cause) {
+    if (cause instanceof SchoolPrincipalContextError) return error("Unauthorized.", 401);
+    throw cause;
+  }
 }

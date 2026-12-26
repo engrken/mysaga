@@ -2,9 +2,9 @@ import { normalizeClassJoinCode, hashClassJoinCode } from "@/lib/class-invite-co
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
+import { SchoolPrincipalContextError, withSchoolPrincipalContextTransaction } from "@/lib/tenant-context";
 import { checkAuthThrottle } from "@/lib/rate-limit";
-import { enrollVerifiedStudent, classEnrollmentError } from "@/lib/class-enrollment";
+import { enrollVerifiedStudentInTransaction, classEnrollmentError } from "@/lib/class-enrollment";
 import { syncGoogleChatEnrollment } from "@/lib/google-chat";
 
 const joinSchema = z.object({ code: z.string().trim().min(12).max(32) });
@@ -15,18 +15,30 @@ export async function GET(request: Request) {
   const params = new URL(request.url).searchParams;
   const academicYear = params.get("academicYear")?.trim();
   const term = params.get("term")?.trim();
-  const records = await prisma.enrollment.findMany({
-    where: { subject: { schoolId: student.schoolId, ...(academicYear && /^\d{4}-\d{4}$/.test(academicYear) ? { academicYear } : {}), ...(term ? { term: term === "3rd Trimester" ? { in: ["3rd Trimester", "3rd Semester"] } : term } : {}) }, OR: [
-      { studentUserId: student.id },
-      ...(student.studentNumber ? [{ studentUserId: null, studentNumber: { equals: student.studentNumber.trim(), mode: "insensitive" as const } }] : [])
-    ] },
-    orderBy: { subject: { academicYear: "desc" } }, take: 100,
-    select: {
-      id: true, subject: { select: { code: true, title: true, term: true, academicYear: true, isPublished: true } }
-    }
-  });
-  return NextResponse.json({ classes: records.map(row => ({ id: row.id, ...row.subject })) },
-    { headers: { "Cache-Control": "private, no-store" } });
+  try {
+    const records = await withSchoolPrincipalContextTransaction({ id: student.id, schoolId: student.schoolId, role: "STUDENT" }, tx =>
+      tx.enrollment.findMany({
+        where: {
+          subject: {
+            schoolId: student.schoolId,
+            ...(academicYear && /^\d{4}-\d{4}$/.test(academicYear) ? { academicYear } : {}),
+            ...(term ? { term: term === "3rd Trimester" ? { in: ["3rd Trimester", "3rd Semester"] } : term } : {})
+          },
+          OR: [
+            { studentUserId: student.id },
+            ...(student.studentNumber ? [{ studentUserId: null, studentNumber: { equals: student.studentNumber.trim(), mode: "insensitive" as const } }] : [])
+          ]
+        },
+        orderBy: { subject: { academicYear: "desc" } },
+        take: 100,
+        select: { id: true, subject: { select: { code: true, title: true, term: true, academicYear: true, isPublished: true } } }
+      })
+    );
+    return NextResponse.json({ classes: records.map(row => ({ id: row.id, ...row.subject })) }, { headers: { "Cache-Control": "private, no-store" } });
+  } catch (cause) {
+    if (cause instanceof SchoolPrincipalContextError) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    throw cause;
+  }
 }
 
 export async function POST(request: Request) {
@@ -39,23 +51,26 @@ export async function POST(request: Request) {
   const code = normalizeClassJoinCode(parsed.data.code);
   if (!code) return NextResponse.json({ error: "Enter a valid 12-character invitation code." }, { status: 400 });
   const hash = hashClassJoinCode(code);
-  const subject = await prisma.subject.findFirst({
-    where: { schoolId: student.schoolId, joinCodeHash: hash, joinCodeExpiresAt: { gt: new Date() }, gradeStatus: "DRAFT" },
-    select: { id: true, code: true, title: true }
-  });
-  if (!subject) return NextResponse.json({ error: "Invalid or expired invitation code for your school." }, { status: 404 });
-  const verified = await prisma.user.findFirst({
-    where: { id: student.id, role: "STUDENT", schoolId: student.schoolId, emailVerifiedAt: { not: null } },
-    select: { id: true, schoolId: true, role: true, fullName: true, studentNumber: true, emailVerifiedAt: true }
-  });
-  if (!verified) return NextResponse.json({ error: "Verify your account before joining a class." }, { status: 403 });
+  const principal = { id: student.id, schoolId: student.schoolId, role: "STUDENT" as const };
   try {
-    const result = await enrollVerifiedStudent(subject.id, student.schoolId, verified, student.id, hash);
-    try { await syncGoogleChatEnrollment(result.enrollmentId, student.schoolId); } catch { /* Google Chat is optional; SAGA enrollment must still succeed. */ }
-    return NextResponse.json({ ...result, class: { code: subject.code, title: subject.title } },
-      { status: result.created ? 201 : 200, headers: { "Cache-Control": "no-store" } });
-  } catch (error) {
-    const failure = classEnrollmentError(error);
+    const access = await withSchoolPrincipalContextTransaction(principal, async tx => {
+      const [subject, verified] = await Promise.all([
+        tx.subject.findFirst({ where: { schoolId: student.schoolId, joinCodeHash: hash, joinCodeExpiresAt: { gt: new Date() }, gradeStatus: "DRAFT" }, select: { id: true, code: true, title: true } }),
+        tx.user.findFirst({ where: { id: student.id, role: "STUDENT", schoolId: student.schoolId, emailVerifiedAt: { not: null } }, select: { id: true, schoolId: true, role: true, fullName: true, studentNumber: true, emailVerifiedAt: true } })
+      ]);
+      return { subject, verified };
+    });
+    if (!access.subject) return NextResponse.json({ error: "Invalid or expired invitation code for your school." }, { status: 404 });
+    if (!access.verified) return NextResponse.json({ error: "Verify your account before joining a class." }, { status: 403 });
+    const result = await withSchoolPrincipalContextTransaction(principal, tx =>
+      enrollVerifiedStudentInTransaction(tx, access.subject!.id, student.schoolId, access.verified!, student.id, hash)
+    );
+    try { await syncGoogleChatEnrollment(result.enrollmentId, student.schoolId); }
+    catch { /* Google Chat is optional; SAGA enrollment must still succeed. */ }
+    return NextResponse.json({ ...result, class: { code: access.subject.code, title: access.subject.title } }, { status: result.created ? 201 : 200, headers: { "Cache-Control": "no-store" } });
+  } catch (cause) {
+    if (cause instanceof SchoolPrincipalContextError) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    const failure = classEnrollmentError(cause);
     return NextResponse.json({ error: failure.error }, { status: failure.status });
   }
 }

@@ -65,3 +65,12 @@ The generic pre-session `EmailVerificationChallenge` table remains a global iden
 The disposable PostgreSQL 16 integration suite adds a synthetic challenge table with forced RLS and the restricted fixture role. It verifies visibility and mutation with the exact ID/hash pair, denial when the ID is paired with another challenge's hash, denial without either setting, and cleanup of both transaction-local values on pooled connection reuse. The existing `live-quiz-postgres-integration.yml` already runs this tenant-context integration test on its local PostgreSQL service.
 
 **Remaining identity boundaries:** this does not complete the entire account-registration/tenant-creation transaction, Google-first invitation callback, Google identity-link bootstrap, public recovery mechanisms not yet moved to their own exact capability, or restricted Production-role grant design. These must remain separately reviewed before RLS is enabled. This tranche changes no schema, Production database policy, database grant or tenant data.
+
+## 2026-12-26 — Student class, grade, announcement and LMS access (source/CI only)
+
+- Moved student class listing and class-join preflight/account verification into school-principal transactions. The verified enrollment helper now runs on a transaction client with the authenticated student principal; optional Google Chat sync remains post-commit.
+- Moved student grades, class announcements, announcement-read receipts and student LMS module/activity/submission/quiz reads into principal transactions.
+- Moved LMS lesson progress validation, prerequisite lookup and upsert into one principal transaction; a lesson row lock serializes concurrent progress updates so an older scroll position cannot overwrite a newer one.
+- Preserved public-demo read-only announcement behavior and its existing lesson-progress write restriction.
+- Added focused source regression contracts and Learning Workspace validation.
+- No Production RLS/grants, schema/data changes, Neon operation, provider permission changes, environment/secrets or deployment were performed.
