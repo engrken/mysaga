@@ -3333,3 +3333,10 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Lesson progress writes lock the lesson row before reading prerequisite/existing progress and persisting the new state to preserve monotonic progress under concurrency.
 - Added dedicated source-contract tests and wired them into Learning Workspace regression.
 - No Production DB/RLS/grants, migration, Neon, Drive permissions, provider grants, secrets/environment or deployment changed.
+
+## 2026-12-26 — Student submission-history read path (source/CI only)
+
+- Moved `/api/student/submission-monitoring` enrollment, published class-activity, assignment-submission, legacy quiz-attempt and LMS quiz-attempt reads into one verified student school-principal transaction. All database reads now use the supplied transaction client; no root Prisma access remains in this handler.
+- Preserved roster-linked identity compatibility, same-school enrollment scope, published/closed activity rules, academic-period and class filters, status derivation, merge ordering, cursor pagination and private no-store responses.
+- Expanded the student submission regression contract to require the scoped transaction, all five transaction-client read paths, principal-context error handling and absence of root Prisma calls.
+- This change is source/CI only. No Production database, RLS policy, grant, migration, Neon resource, Drive permission, provider grant, secret/environment, merge or deployment change was performed.
