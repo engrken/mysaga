@@ -70,6 +70,7 @@ export async function POST(request: Request) {
     id: user.id,
     schoolId: user.schoolId,
     role: user.role,
+    sessionVersion: user.sessionVersion,
     isDemo: false
   } as const;
 

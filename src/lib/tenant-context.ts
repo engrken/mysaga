@@ -680,6 +680,7 @@ export type SchoolTransactionPrincipal = {
   id: string;
   schoolId: string;
   role: "TEACHER" | "STUDENT";
+  sessionVersion?: number;
   isDemo?: boolean;
 };
 

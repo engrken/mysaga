@@ -54,6 +54,7 @@ async function withTeacherSessionTransaction<TResult>(
       id: teacher.id,
       schoolId: teacher.schoolId,
       role: "TEACHER",
+      sessionVersion: teacher.sessionVersion,
       isDemo: false
     }, async transaction => {
       const current = await transaction.user.findFirst({

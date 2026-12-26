@@ -99,7 +99,8 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
     const [attempt, attemptsUsed] = await withSchoolPrincipalContextTransaction({
       id: student.id,
       schoolId: student.schoolId,
-      role: "STUDENT" as const
+      role: "STUDENT" as const,
+      sessionVersion: student.sessionVersion
     }, async tx => Promise.all([
       tx.lmsQuizAttempt.findFirst({
         where: { quizId: access.quiz.id, studentId: student.id, enrollmentId: access.enrollment.id, status: "IN_PROGRESS" },
@@ -145,7 +146,8 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       const started = await withSchoolPrincipalContextTransaction({
       id: student.id,
       schoolId: student.schoolId,
-      role: "STUDENT" as const
+      role: "STUDENT" as const,
+      sessionVersion: student.sessionVersion
     }, async tx => {
         // Lock the class before the quiz so teacher revisions and attempt starts
         // use one consistent lock order and cannot deadlock each other.
@@ -237,7 +239,8 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       const saved = await withSchoolPrincipalContextTransaction({
       id: student.id,
       schoolId: student.schoolId,
-      role: "STUDENT" as const
+      role: "STUDENT" as const,
+      sessionVersion: student.sessionVersion
     }, async tx => {
         await tx.$queryRawUnsafe<Array<{ id: string }>>(
           'SELECT "id" FROM "LmsQuizAttempt" WHERE "id" = $1 AND "quizId" = $2 AND "studentId" = $3 FOR UPDATE',

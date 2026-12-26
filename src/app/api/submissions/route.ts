@@ -61,7 +61,7 @@ const reply = (body: unknown, status = 200) =>
 const error = (message: string, status = 400) => reply({ error: message }, status);
 
 async function withStudentSchoolContext<TResult>(
-  student: { id: string; schoolId: string },
+  student: { id: string; schoolId: string; sessionVersion: number },
   operation: (transaction: Prisma.TransactionClient) => Promise<TResult>
 ): Promise<{ ok: true; value: TResult } | { ok: false }> {
   try {
@@ -70,7 +70,8 @@ async function withStudentSchoolContext<TResult>(
       value: await withSchoolPrincipalContextTransaction({
         id: student.id,
         schoolId: student.schoolId,
-        role: "STUDENT"
+        role: "STUDENT",
+        sessionVersion: student.sessionVersion
       }, operation)
     };
   } catch (cause) {
@@ -235,7 +236,7 @@ export async function POST(request: Request) {
   let saved;
   try {
     saved = await prisma.$transaction(async tx => withSchoolPrincipalContextInTransaction(tx, {
-      id: student.id, schoolId: student.schoolId, role: "STUDENT"
+      id: student.id, schoolId: student.schoolId, role: "STUDENT", sessionVersion: student.sessionVersion
     }, async tx => {
     // Serialize the final submission write against teacher close/unpublish/finalize actions.
     // Teacher activity mutations use the same Subject row lock before changing activity state.

@@ -42,6 +42,7 @@ export function withGoogleOAuthPrincipalTransaction<TResult>(
     id: principal.id,
     schoolId: principal.schoolId,
     role: principal.role,
+    sessionVersion: principal.sessionVersion,
     isDemo: false
   }, async transaction => {
     // FOR SHARE linearizes OAuth credential persistence against account-wide
