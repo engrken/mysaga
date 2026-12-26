@@ -7,8 +7,7 @@ import {
   activityRubricSchema, createActivityRubricEvaluation, stableActivityRubricString, validateActivityRubric
 } from "@/lib/activity-rubric";
 import { requireRole } from "@/lib/auth";
-import { SchoolPrincipalContextError, withSchoolPrincipalContextTransaction } from "@/lib/tenant-context";
-import { prisma } from "@/lib/prisma";
+import { SchoolPrincipalContextError, withSchoolPrincipalContextTransaction, type SchoolTransactionPrincipal } from "@/lib/tenant-context";
 import { activityTopicSchema, activityHeaders, questionSchema, quizSnapshotSchema, lessonPagesSchema, sanitizeLessonHtml, gradeQuizAnswers, QuizAnswer } from "@/lib/class-activities";
 import { CONTENT_IMAGE_MIME_TYPES, extractContentImageIds, normalizeContentImageUrls } from "@/lib/content-images";
 import { verifyContentImageDrafts } from "@/lib/content-image-storage";
@@ -131,7 +130,8 @@ async function verifyClassActivityAttachments(
   subjectId: string,
   teacherId: string,
   schoolId: string,
-  attachments: z.infer<typeof classActivityAttachmentSchema>[]
+  attachments: z.infer<typeof classActivityAttachmentSchema>[],
+  principal: SchoolTransactionPrincipal
 ) {
   const verified: Array<{
     storageProvider: "CLOUDFLARE_R2" | "GOOGLE_DRIVE" | "EXTERNAL_LINK";
@@ -144,9 +144,11 @@ async function verifyClassActivityAttachments(
   }> = [];
   const driveFiles = attachments.filter(file => file.storageProvider === "GOOGLE_DRIVE" && file.driveFileId);
   const driveConnection = driveFiles.length
-    ? await prisma.googleDriveConnection.findUnique({
-        where: { schoolId_teacherId: { schoolId, teacherId } }
-      })
+    ? await withSchoolPrincipalContextTransaction(principal, tx =>
+        tx.googleDriveConnection.findUnique({
+          where: { schoolId_teacherId: { schoolId, teacherId } }
+        })
+      )
     : null;
 
   for (const attachment of attachments) {
@@ -328,6 +330,13 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const teacher = await requireRole("TEACHER");
   if (!teacher) return error("Unauthorized.", 401);
+  const principal: SchoolTransactionPrincipal = {
+    id: teacher.id,
+    schoolId: teacher.schoolId,
+    role: "TEACHER",
+    isDemo: teacher.isDemo
+  };
+  try {
   if (!assertActivitiesWritable("teacher")) return error("Class Activities is in read-only beta mode.", 423);
   const parsed = inputSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return error("Check the activity settings and try again.");
@@ -339,29 +348,38 @@ export async function POST(request: Request) {
     return error("Exploration mode only allows saving drafts and managing the question bank. Publishing, submissions, grading, and changes to opened activities are disabled.", 423);
   }
   if (input.action === "tag-question") {
-    const updated = await prisma.bankQuestion.updateMany({
-      where: { id: input.questionId, teacherId: teacher.id }, data: { topic: input.topic || null }
-    });
+    const updated = await withSchoolPrincipalContextTransaction(principal, tx =>
+      tx.bankQuestion.updateMany({
+        where: { id: input.questionId, teacherId: teacher.id },
+        data: { topic: input.topic || null }
+      })
+    );
     return updated.count ? reply({ ok: true }) : error("Question not found.", 404);
   }
   if (input.action === "bank") {
-    const question = await prisma.bankQuestion.create({ data: { teacherId: teacher.id, topic: input.topic || null, ...input.question },
-      select: { id: true, prompt: true, options: true, answer: true } });
+    const question = await withSchoolPrincipalContextTransaction(principal, tx =>
+      tx.bankQuestion.create({
+        data: { teacherId: teacher.id, topic: input.topic || null, ...input.question },
+        select: { id: true, prompt: true, options: true, answer: true }
+      })
+    );
     return reply({ question }, 201);
   }
 
   let verifiedActivityAttachments: Awaited<ReturnType<typeof verifyClassActivityAttachments>> = [];
   let verifiedInlineImages: Awaited<ReturnType<typeof verifyContentImageDrafts>> = [];
   if (input.action === "draft") {
-    const subject = await prisma.subject.findFirst({
-      where: { id: input.subjectId, teacherId: teacher.id, schoolId: teacher.schoolId },
-      select: { id: true, gradeStatus: true }
-    });
+    const subject = await withSchoolPrincipalContextTransaction(principal, tx =>
+      tx.subject.findFirst({
+        where: { id: input.subjectId, teacherId: teacher.id, schoolId: teacher.schoolId },
+        select: { id: true, gradeStatus: true }
+      })
+    );
     if (!subject) return error("Class not found.", 404);
     if (subject.gradeStatus !== "DRAFT") return error("Recall the class record to draft before making this change.", 409);
     try {
       verifiedActivityAttachments = await verifyClassActivityAttachments(
-        input.subjectId, teacher.id, teacher.schoolId, input.attachments
+        input.subjectId, teacher.id, teacher.schoolId, input.attachments, principal
       );
       verifiedInlineImages = await verifyContentImageDrafts(
         input.subjectId, teacher.id, "CLASS_ACTIVITY", input.inlineImages
@@ -373,7 +391,7 @@ export async function POST(request: Request) {
 
   let previousR2KeysToDelete: string[] = [];
   let unusedInlineImageKeys: string[] = [];
-  const response = await prisma.$transaction(async tx => {
+  const response = await withSchoolPrincipalContextTransaction(principal, async tx => {
     const locked = await tx.$queryRaw<Array<{ gradeStatus: string }>>`
       SELECT "gradeStatus" FROM "Subject"
       WHERE id = ${input.subjectId} AND "teacherId" = ${teacher.id} AND "schoolId" = ${teacher.schoolId}
@@ -874,25 +892,28 @@ export async function POST(request: Request) {
   if (publishAccessActivityId && response.status < 400) {
     try {
       const accessNow = new Date();
-      const published = await prisma.classActivity.findFirst({
-        where: {
-          id: publishAccessActivityId,
-          subjectId: input.subjectId,
-          status: "OPEN",
-          AND: [
-            { OR: [{ publishAt: null }, { publishAt: { lte: accessNow } }] },
-            { OR: [{ availableAt: null }, { availableAt: { lte: accessNow } }] }
-          ]
-        },
-        select: {
-          attachments: {
-            where: { storageProvider: "GOOGLE_DRIVE", driveFileId: { not: null } },
-            select: { driveFileId: true }
+      const { published, driveConnection } = await withSchoolPrincipalContextTransaction(principal, async tx => {
+        const published = await tx.classActivity.findFirst({
+          where: {
+            id: publishAccessActivityId,
+            subjectId: input.subjectId,
+            status: "OPEN",
+            AND: [
+              { OR: [{ publishAt: null }, { publishAt: { lte: accessNow } }] },
+              { OR: [{ availableAt: null }, { availableAt: { lte: accessNow } }] }
+            ]
+          },
+          select: {
+            attachments: {
+              where: { storageProvider: "GOOGLE_DRIVE", driveFileId: { not: null } },
+              select: { driveFileId: true }
+            }
           }
-        }
-      });
-      const driveConnection = await prisma.googleDriveConnection.findUnique({
-        where: { schoolId_teacherId: { schoolId: teacher.schoolId, teacherId: teacher.id } }
+        });
+        const driveConnection = await tx.googleDriveConnection.findUnique({
+          where: { schoolId_teacherId: { schoolId: teacher.schoolId, teacherId: teacher.id } }
+        });
+        return { published, driveConnection };
       });
       if (published?.attachments.length && driveConnection) {
         const accessToken = await googleDriveAccessToken(driveConnection);
@@ -925,12 +946,23 @@ export async function POST(request: Request) {
     }
   }
   return response;
+  } catch (cause) {
+    if (cause instanceof SchoolPrincipalContextError) return error("Unauthorized.", 401);
+    throw cause;
+  }
 }
 
 
 export async function DELETE(request: Request) {
   const teacher = await requireRole("TEACHER");
   if (!teacher) return error("Unauthorized.", 401);
+  const principal: SchoolTransactionPrincipal = {
+    id: teacher.id,
+    schoolId: teacher.schoolId,
+    role: "TEACHER",
+    isDemo: teacher.isDemo
+  };
+  try {
   if (teacher.isDemo) return error("Demo teacher accounts are read-only.", 423);
   if (!assertActivitiesWritable("teacher")) return error("Class Activities is in read-only beta mode.", 423);
   if (!assertActivitiesActionAllowed("draft")) return error("Draft management is disabled in the current Activities mode.", 423);
@@ -940,7 +972,7 @@ export async function DELETE(request: Request) {
 
   const { subjectId, activityId } = parsed.data;
   let deletedR2Keys: string[] = [];
-  const response = await prisma.$transaction(async tx => {
+  const response = await withSchoolPrincipalContextTransaction(principal, async tx => {
     const locked = await tx.$queryRaw<Array<{ gradeStatus: string }>>`
       SELECT "gradeStatus" FROM "Subject"
       WHERE id = ${subjectId} AND "teacherId" = ${teacher.id} AND "schoolId" = ${teacher.schoolId}
@@ -1020,4 +1052,8 @@ export async function DELETE(request: Request) {
     }
   }
   return response;
+  } catch (cause) {
+    if (cause instanceof SchoolPrincipalContextError) return error("Unauthorized.", 401);
+    throw cause;
+  }
 }

@@ -73,3 +73,11 @@ The disposable PostgreSQL 16 integration suite adds a synthetic challenge table 
 - This tranche does not change the teacher Activities POST handler, upload verification, Google Drive or R2 provider checks, activity publication/grading mutations, or cleanup operations. Those remain separate review scopes.
 - Added source regression contracts for the GET transaction boundary and continued teacher/school predicates; the Learning Workspace workflow runs the focused test.
 - No Production RLS, grants, schema/data changes, Neon operation, provider permission change, secret/environment change or deployment was performed.
+
+## 2026-12-26 — Teacher Activities mutation and provider boundaries (source/CI only)
+
+- Moved teacher question-bank tagging/creation, class draft preflight, the main activity action transaction, post-publication attachment/Drive connection reads, and draft deletion into verified teacher-principal transactions.
+- The class-material Drive connection lookup used during attachment verification is now performed in a short principal transaction; Google Drive token/file verification remains after commit and outside that database transaction.
+- Google Drive grant/reconciliation and R2 object deletion remain post-commit provider operations. No public Drive permissions or owner-managed grants are changed by this tranche.
+- Added regression tests rejecting root Prisma calls in POST/DELETE and checking the post-commit provider boundary.
+- No Production RLS/grants, schema/data changes, Neon operation, provider permission changes, environment/secrets or deployment were performed.

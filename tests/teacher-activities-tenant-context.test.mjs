@@ -32,10 +32,37 @@ test("teacher Activities GET keeps parent and child reads teacher/school scoped"
   assert.match(get, /where: \{ teacherId: teacher\.id/);
 });
 
-test("teacher Activities POST and provider verification remain outside the read-only GET tranche", () => {
-  const start = source.indexOf("export async function POST(request: Request)");
-  assert.ok(start >= 0);
-  const post = source.slice(start);
-  assert.match(post, /verifyClassActivityAttachments/);
-  assert.match(post, /prisma\.\$transaction/);
+test("teacher Activities POST and DELETE database operations use principal transactions", () => {
+  const postStart = source.indexOf("export async function POST(request: Request)");
+  const deleteStart = source.indexOf("export async function DELETE(request: Request)", postStart);
+  assert.ok(postStart >= 0 && deleteStart > postStart);
+  const post = source.slice(postStart, deleteStart);
+  const deleteRoute = source.slice(deleteStart);
+  assert.doesNotMatch(post, /\bprisma\./);
+  assert.doesNotMatch(deleteRoute, /\bprisma\./);
+  assert.ok(post.includes("withSchoolPrincipalContextTransaction(principal"));
+  assert.ok(deleteRoute.includes("withSchoolPrincipalContextTransaction(principal"));
+  assert.ok(post.includes("verifyClassActivityAttachments"));
+  assert.ok(post.includes("tx.bankQuestion.updateMany"));
+  assert.ok(post.includes("tx.bankQuestion.create"));
+  assert.ok(post.includes("tx.classActivity.findFirst"));
+  assert.ok(post.includes("tx.googleDriveConnection.findUnique"));
+  assert.ok(deleteRoute.includes("tx.classActivity.findFirst"));
+  assert.ok(deleteRoute.includes("tx.classActivity.delete"));
+});
+
+test("teacher Activities provider calls stay outside the principal database transaction", () => {
+  const postStart = source.indexOf("export async function POST(request: Request)");
+  const deleteStart = source.indexOf("export async function DELETE(request: Request)", postStart);
+  const post = source.slice(postStart, deleteStart);
+  const transactionEnd = post.indexOf("\n  });\n\n  // A saved edit returns");
+  assert.ok(transactionEnd > 0);
+  assert.ok(post.indexOf("reconcileGoogleDrivePermissionEntitlements") > transactionEnd);
+  assert.ok(post.indexOf("grantClassMaterialDriveAccess") > transactionEnd);
+  assert.ok(post.indexOf("DeleteObjectCommand") > transactionEnd);
+  const verifierStart = source.indexOf("async function verifyClassActivityAttachments");
+  const verifierEnd = source.indexOf("\nexport async function GET", verifierStart);
+  const verifier = source.slice(verifierStart, verifierEnd);
+  assert.ok(verifier.includes("withSchoolPrincipalContextTransaction(principal"));
+  assert.ok(verifier.includes("getGoogleDriveFile"));
 });

@@ -3333,3 +3333,10 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Added source-contract tests and wired them into Learning Workspace regression validation.
 - POST, upload verification, Google Drive/R2 provider work, grading/publishing mutations and cleanup remain explicitly out of scope for this tranche.
 - No Production database/RLS/grants, migration, Neon resource, provider permissions, secrets/environment or deployment were changed.
+
+## 2026-12-26 — Tenant-scope teacher Activities POST and DELETE (source/CI only)
+
+- Moved question-bank writes, Subject preflight, activity mutations and deletion into school-principal context transactions. The POST action transaction locks the teacher-owned Subject before activity-related reads/writes; DELETE does the same before reading/removing the draft.
+- Scoped the attachment verifier's Drive-connection lookup and post-publication activity/connection reads; Google Drive and R2 provider calls still occur after database commits.
+- Added source-contract tests for POST/DELETE transaction coverage and provider side-effect boundaries.
+- No Production DB/RLS/grants, migration, Neon, Drive permissions, provider grant, secret/environment or deployment was changed.
