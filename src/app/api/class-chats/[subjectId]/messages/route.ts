@@ -109,7 +109,10 @@ export async function GET(request: Request, context: Context) {
     throw cause;
   });
 
-  if (loaded.kind === "unauthorized" || loaded.result.kind === "unavailable") {
+  if (loaded.kind === "unauthorized") {
+    return reply({ error: "This class conversation is not available to your account." }, 404);
+  }
+  if (loaded.result.kind === "unavailable") {
     return reply({ error: "This class conversation is not available to your account." }, 404);
   }
   if (loaded.result.kind === "cursor-invalid") {
@@ -195,7 +198,10 @@ export async function POST(request: Request, context: Context) {
     if (cause instanceof SchoolPrincipalContextError) return { kind: "unauthorized" as const };
     throw cause;
   });
-  if (created.kind === "unauthorized" || created.result.kind === "unavailable") {
+  if (created.kind === "unauthorized") {
+    return reply({ error: "This class conversation is not available to your account." }, 404);
+  }
+  if (created.result.kind === "unavailable") {
     return reply({ error: "This class conversation is not available to your account." }, 404);
   }
   return reply({ message: serializeMessage(created.result.message) }, 201);
