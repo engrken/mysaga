@@ -158,8 +158,8 @@ export async function POST(request: Request, context: Context) {
           }, { status: 409 });
         }
 
-        await prisma.$transaction(async transaction => {
-          const removed = await transaction.googleChatSpace.deleteMany({
+        await withSchoolPrincipalContextTransaction(principal, async tx => {
+          const removed = await tx.googleChatSpace.deleteMany({
             where: {
               schoolId: teacher.schoolId,
               subjectId,
@@ -168,16 +168,18 @@ export async function POST(request: Request, context: Context) {
             }
           });
           if (removed.count > 0) {
-            await transaction.googleChatMembershipSync.updateMany({
-              where: { schoolId: teacher.schoolId, subjectId },
+            await tx.googleChatMembershipSync.updateMany({
+              where: { schoolId: teacher.schoolId, subjectId, subject: { schoolId: teacher.schoolId, teacherId: teacher.id } },
               data: { googleMembershipName: null, status: "PENDING", lastError: null }
             });
           }
         });
-        const remainingLink = await prisma.googleChatSpace.findUnique({
-          where: { subjectId },
-          select: { spaceName: true }
-        });
+        const remainingLink = await withSchoolPrincipalContextTransaction(principal, tx =>
+          tx.googleChatSpace.findFirst({
+            where: { subjectId, schoolId: teacher.schoolId, teacherId: teacher.id },
+            select: { spaceName: true }
+          })
+        );
         if (remainingLink) {
           return NextResponse.json(
             { error: "The class Space link changed while you were replacing it. Refresh the page and try again." },
@@ -229,7 +231,12 @@ export async function POST(request: Request, context: Context) {
       if ((existingMemberships.members || []).length > 1) {
         return NextResponse.json({ error: "Only link an empty Space (with you as its sole member). Create a new Space if this one already has other participants, so SAGA can enforce the class roster." }, { status: 409 });
       }
-      const alreadyLinked = await prisma.googleChatSpace.findUnique({ where: { spaceName: space.name }, select: { id: true } });
+      const alreadyLinked = await withSchoolPrincipalContextTransaction(principal, tx =>
+        tx.googleChatSpace.findFirst({
+          where: { schoolId: teacher.schoolId, spaceName: space.name },
+          select: { id: true }
+        })
+      );
       if (alreadyLinked) return NextResponse.json({ error: "This Google Chat Space is already linked to another SAGA class." }, { status: 409 });
     }
     const externalUserAllowed = space.externalUserAllowed === true ||
@@ -238,13 +245,35 @@ export async function POST(request: Request, context: Context) {
       return NextResponse.json({ error: "Choose a Space that allows external users, so students using Gmail or another Workspace can be invited when school policies permit." }, { status: 400 });
     }
     actionStage = "save-saga-link";
-    const saved = await prisma.googleChatSpace.create({
-      data: {
-        schoolId: teacher.schoolId, subjectId, teacherId: teacher.id,
-        spaceName: space.name, displayName: space.displayName || parsed.data.displayName || defaultName, spaceUri: space.spaceUri || null, externalUserAllowed
-      },
-      select: { spaceName: true, displayName: true, spaceUri: true, externalUserAllowed: true, createdAt: true }
+    const saveResult = await withSchoolPrincipalContextTransaction(principal, async tx => {
+      const currentSubject = await tx.subject.findFirst({
+        where: { id: subjectId, schoolId: teacher.schoolId, teacherId: teacher.id },
+        select: { id: true, googleChatSpace: { select: { spaceName: true } } }
+      });
+      if (!currentSubject) return { kind: "class-not-found" as const };
+      if (currentSubject.googleChatSpace) return { kind: "already-linked" as const };
+      const existingSpace = await tx.googleChatSpace.findFirst({
+        where: { schoolId: teacher.schoolId, spaceName: space.name },
+        select: { id: true }
+      });
+      if (existingSpace) return { kind: "already-linked" as const };
+      const saved = await tx.googleChatSpace.create({
+        data: {
+          schoolId: teacher.schoolId, subjectId, teacherId: teacher.id,
+          spaceName: space.name, displayName: space.displayName || parsed.data.displayName || defaultName, spaceUri: space.spaceUri || null, externalUserAllowed
+        },
+        select: { spaceName: true, displayName: true, spaceUri: true, externalUserAllowed: true, createdAt: true }
+      });
+      return { kind: "saved" as const, saved };
+    }).catch(cause => {
+      if (cause instanceof SchoolPrincipalContextError) return { kind: "unauthorized" as const };
+      if (cause && typeof cause === "object" && "code" in cause && cause.code === "P2002") return { kind: "already-linked" as const };
+      throw cause;
     });
+    if (saveResult.kind === "unauthorized") return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
+    if (saveResult.kind === "class-not-found") return NextResponse.json({ error: "Class not found." }, { status: 404 });
+    if (saveResult.kind === "already-linked") return NextResponse.json({ error: "This Google Chat Space is already linked to a SAGA class." }, { status: 409 });
+    const saved = saveResult.saved;
     let rosterSync = null;
     try {
       rosterSync = await syncGoogleChatSubjectRoster(subjectId, teacher.schoolId, teacher.id);
