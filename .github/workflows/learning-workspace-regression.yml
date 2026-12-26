@@ -45,6 +45,8 @@ jobs:
         run: npm run test
       - name: Run private R2 upload and orphan-cleanup safety tests
         run: npm run test:activity-attachments
+      - name: Run Google Chat tenant-context regression tests
+        run: node --test tests/google-chat-tenant-context.test.mjs
       - name: Run release manifest and version tests
         run: npm run test:release
       - name: Type-check the application

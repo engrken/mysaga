@@ -35,6 +35,7 @@ on:
       - "docs/google-chat-oauth-reviewer-guide.md"
       - "tests/demo-experience.test.cjs"
       - "tests/google-chat-review.test.cjs"
+      - "tests/google-chat-tenant-context.test.mjs"
       - "tests/google-chat-messages.test.cjs"
       - "src/app/globals.css"
       - "src/app/privacy/page.tsx"
@@ -114,6 +115,8 @@ jobs:
         run: npm run test:demo
       - name: Validate Google Chat integration regression
         run: npm run test:google-chat
+      - name: Validate Google Chat tenant-context boundaries
+        run: node --test tests/google-chat-tenant-context.test.mjs
       - name: Type-check the application
         run: npm run type-check
       - name: Lint affected messenger files

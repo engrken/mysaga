@@ -82,7 +82,7 @@ test("Google Chat invitations use only same-school verified linked Google identi
   const library = read("src/lib/google-chat.ts");
   const provisioning = read("src/lib/google-chat-provisioning.ts");
   const identityLink = read("src/lib/google-auth.ts");
-  assert.match(library, /googleIdentity: \{ select: \{ schoolId: true, googleSubject: true, googleEmail: true, emailVerifiedAt: true \} \}/);
+  assert.match(library, /googleIdentity:\s*\{\s*select:\s*\{\s*schoolId:\s*true,\s*googleSubject:\s*true,\s*googleEmail:\s*true,\s*emailVerifiedAt:\s*true\s*\}\s*\}/);
   assert.match(library, /missing-google-identity/);
   assert.match(library, /identity\.schoolId !== schoolId/);
   assert.match(library, /identity\.googleEmail\.trim\(\)\.toLowerCase\(\)/);

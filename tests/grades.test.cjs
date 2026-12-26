@@ -903,7 +903,7 @@ test("roster deletion restores Google Chat membership when the locked database d
 
   assert.match(handler, /let chatRemovalEnrollmentId: string \| null = null/);
   assert.match(handler, /const restoreGoogleChatMembership = async \(\) =>/);
-  assert.match(handler, /syncGoogleChatEnrollment\(chatRemovalEnrollmentId, teacher.schoolId\)/);
+  assert.match(handler, /syncGoogleChatEnrollment\(chatRemovalEnrollmentId, teacher.schoolId, teacher.id\)/);
   assert.match(handler, /catch \(cause\) \{\s*await restoreGoogleChatMembership\(\);\s*throw cause;/);
   assert.match(handler, /if \(!deleted\.ok\) \{\s*await restoreGoogleChatMembership\(\);/);
   assert.match(handler, /if \(!restored\.synced && restored\.reason !== "not-configured"\)/);
@@ -923,7 +923,7 @@ test("roster deletion serializes Google Chat removal with the Draft check and de
   const transactionStart = handler.indexOf("deleted = await prisma.$transaction");
   const lock = handler.indexOf("lockDraftSubject(tx, subjectId, teacher.id, teacher.schoolId)", transactionStart);
   const enrollmentRead = handler.indexOf("tx.enrollment.findFirst", lock);
-  const chatRemoval = handler.indexOf("removeGoogleChatEnrollment(currentEnrollment.id, teacher.schoolId)", lock);
+  const chatRemoval = handler.indexOf("removeGoogleChatEnrollment(currentEnrollment.id, teacher.schoolId, teacher.id)", lock);
   const enrollmentDelete = handler.indexOf("tx.enrollment.deleteMany", lock);
   const auditWrite = handler.indexOf("tx.auditEvent.create", enrollmentDelete);
   const transactionEnd = handler.indexOf("}, { timeout: 20000 });", enrollmentDelete);
