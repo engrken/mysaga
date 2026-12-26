@@ -111,7 +111,7 @@ export function withPublicGoogleClassInvitationContextTransaction<TResult>(
   const email = typeof scope?.email === "string" ? scope.email.trim().toLowerCase() : "";
   const studentNumber = typeof scope?.studentNumber === "string" ? scope.studentNumber.trim().toUpperCase() : "";
   if (!/^[a-f0-9]{64}$/.test(invitationHash) || !schoolId || schoolId.length > 255 ||
-      !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) ||
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
       !studentNumber || studentNumber.length > 40) {
     throw new Error("A verified Google class-invitation identity scope is required.");
   }

@@ -136,6 +136,25 @@ test("account menu clearly warns and confirms before signing out every device", 
 });
 
 
+test("Google-first class invitation uses a dedicated four-selector pre-session scope and exact generated User ID", () => {
+  const context = read("src/lib/tenant-context.ts");
+  const core = read("src/lib/tenant-context-core.ts");
+  const google = read("src/lib/google-auth.ts");
+  assert.match(core, /publicClassInvitationStudentNumber: "app\\.current_public_class_invitation_student_number"/);
+  assert.match(context, /withPublicGoogleClassInvitationContextTransaction/);
+  assert.match(context, /TENANT_CONTEXT_SETTING_NAMES\\.publicClassInvitationStudentNumber/);
+  assert.match(context, /withPublicClassInvitationUserContextInTransaction/);
+  assert.match(google, /withPublicGoogleClassInvitationContextTransaction\\(\\{/);
+  assert.match(google, /invitationHash: invitation\\.inviteHash,[\\s\\S]*schoolId,[\\s\\S]*email,[\\s\\S]*studentNumber/);
+  assert.match(google, /const candidateUserId = matchingUsers\\[0\\]\\?\\.id \\?\\? randomUUID\\(\\)/);
+  assert.match(google, /withPublicClassInvitationUserContextInTransaction\\(tx, candidateUserId/);
+  assert.match(google, /FROM "User"[\\s\\S]*FOR UPDATE/);
+  assert.match(google, /FROM "School"[\\s\\S]*FOR SHARE/);
+  assert.match(google, /FROM "Subject"[\\s\\S]*FOR SHARE/);
+  assert.match(google, /FROM "StudentDirectory"[\\s\\S]*FOR UPDATE/);
+  assert.match(google, /sessionVersion: completed\\.user\\.sessionVersion/);
+});
+
 test("tenant-scoped protected operations carry the authenticated account session generation", () => {
   const cases = [
     ["src/app/api/lms/live-quiz/join/route.ts", /sessionVersion:\s*student\.sessionVersion/],

@@ -252,7 +252,7 @@ async function completeGoogleClassInvitationOAuth(
 
         let user: LockedUser | null = null;
         if (matchingUsers[0]) {
-          const lockedUsers = await userTx.$queryRaw<LockedUser>`
+          const lockedUsers = await userTx.$queryRaw<LockedUser[]>`
             SELECT "id", "role", "schoolId", "studentNumber", "fullName", "email",
                    "emailVerifiedAt", "emailIdentityChangedAt", "disabledAt"
             FROM "User"
