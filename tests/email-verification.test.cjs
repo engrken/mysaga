@@ -46,15 +46,6 @@ function setup({ failingAddress } = {}) {
   return { db, records, scopes, code: (email = [...deliveries.keys()][0]) => deliveries.get(email), ...exports };
 }
 
-test("new challenge creation is bound to one opaque ID and one keyed binding", async () => {
-  const { issueEmailChallenge, emailChallengeBindingHash, scopes } = setup();
-  const binding = ["register", "STUDENT", "school-1", "student-1", "student@example.test"];
-  const id = await issueEmailChallenge(binding, binding[binding.length - 1]);
-  assert.equal(scopes.length, 1);
-  assert.deepEqual(scopes[0], { id, bindingHash: emailChallengeBindingHash(binding) });
-  const source = fs.readFileSync(path.join(__dirname, "../src/lib/email-verification.ts"), "utf8");
-  assert.doesNotMatch(source, /prisma\.emailVerificationChallenge\.deleteMany\(\{\s*where:\s*\{\s*expiresAt/);
-});
 
 test("new challenge creation is bound to one opaque ID and one keyed binding", async () => {
   const { issueEmailChallenge, emailChallengeBindingHash, scopes } = setup();
