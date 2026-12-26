@@ -108,7 +108,7 @@ test("activity badge route emits only redacted request timing metrics", () => {
   assert.notEqual(logEnd, -1, "badge performance log payload must be complete");
   const logBlock = route.slice(logStart, logEnd);
   assert.doesNotMatch(logBlock, /schoolId|studentId|teacherId|studentNumber|email|subjectId|academicYear|term|unreadLessons|pendingAssignments|pendingReviews|error\.message/i);
-  assert.match(route, /catch \(error\) \{\s*outcome = "exception";\s*statusCode = 500;\s*throw error;/);
+  assert.match(route, /catch \(error\) \{\s*if \(error instanceof SchoolPrincipalContextError\) \{\s*return respond\(\{ error: "Unauthorized\." \}, 401\);\s*\}\s*outcome = "exception";\s*statusCode = 500;\s*throw error;/);
   assert.match(route, /Cache-Control.*private, no-store/);
 });
 
