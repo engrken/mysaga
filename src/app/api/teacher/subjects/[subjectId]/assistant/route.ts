@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { checkAuthThrottle } from "@/lib/rate-limit";
-import { prisma } from "@/lib/prisma";
+import { SchoolPrincipalContextError, withSchoolPrincipalContextTransaction } from "@/lib/tenant-context";
 import { todayManila } from "@/lib/tenant-operations";
 import {
   classifyAssistantMessage,
@@ -160,39 +160,70 @@ export async function POST(request: Request, context: RouteContext) {
   }
 
   const intent = classifyAssistantMessage(parsed.data.message);
-  const subject = await prisma.subject.findFirst({
-    where: {
-      id: subjectId,
-      teacherId: teacher.id,
-      schoolId: teacher.schoolId,
-    },
-    select: {
-      id: true,
-      code: true,
-      classId: true,
-      title: true,
-      term: true,
-      academicYear: true,
-      courseYear: true,
-      schedule: true,
-      isPublished: true,
-      gradeStatus: true,
-      _count: {
-        select: {
-          enrollments: true,
-          activities: true,
-        },
-      },
-    },
-  });
+  const windowStart = new Date(todayManila() + "T00:00:00+08:00");
+  const windowEnd = new Date(windowStart);
+  windowEnd.setUTCDate(windowEnd.getUTCDate() + 7);
+  const dateWindow = `${formatDate(windowStart)} – ${formatDate(new Date(windowEnd.getTime() - 86_400_000))}`;
+  const principal = { id: teacher.id, schoolId: teacher.schoolId, role: "TEACHER" as const, isDemo: teacher.isDemo };
 
-  if (!subject) {
+  let workspace;
+  try {
+    workspace = await withSchoolPrincipalContextTransaction(principal, async tx => {
+      const subject = await tx.subject.findFirst({
+        where: { id: subjectId, teacherId: teacher.id, schoolId: teacher.schoolId },
+        select: {
+          id: true, code: true, classId: true, title: true, term: true, academicYear: true,
+          courseYear: true, schedule: true, isPublished: true, gradeStatus: true,
+          _count: { select: { enrollments: true, activities: true } }
+        }
+      });
+      if (!subject) return null;
+
+      let assessmentCount: number | undefined;
+      let attendanceCount: number | undefined;
+      let upcoming: Array<{ title: string; dueDate: Date | null }> | undefined;
+      let activities: Array<{ title: string; kind: string; status: string; dueAt: Date | null }> | undefined;
+
+      if (intent.kind === "workspace") {
+        if (intent.intent === "assessment-count" || intent.intent === "class-overview") {
+          assessmentCount = await tx.assessment.count({
+            where: { subjectId: subject.id, NOT: { title: { startsWith: "Attendance ·", mode: "insensitive" } } }
+          });
+        } else if (intent.intent === "upcoming-assessments") {
+          upcoming = await tx.assessment.findMany({
+            where: {
+              subjectId: subject.id, dueDate: { gte: windowStart, lt: windowEnd },
+              NOT: { title: { startsWith: "Attendance ·", mode: "insensitive" } }
+            },
+            orderBy: { dueDate: "asc" }, take: 10, select: { title: true, dueDate: true }
+          });
+        } else if (intent.intent === "attendance-sessions") {
+          attendanceCount = await tx.assessment.count({
+            where: { subjectId: subject.id, title: { startsWith: "Attendance ·", mode: "insensitive" } }
+          });
+        } else if (intent.intent === "activity-overview") {
+          activities = await tx.classActivity.findMany({
+            where: { subjectId: subject.id }, orderBy: { createdAt: "desc" }, take: 8,
+            select: { title: true, kind: true, status: true, dueAt: true }
+          });
+        }
+      }
+      return { subject, assessmentCount, attendanceCount, upcoming, activities };
+    });
+  } catch (cause) {
+    if (cause instanceof SchoolPrincipalContextError) {
+      return NextResponse.json({ error: "unauthorized", message: "Your school access is no longer active. Sign in again." }, { status: 401, headers });
+    }
+    throw cause;
+  }
+
+  if (!workspace) {
     return NextResponse.json(
       { error: "class_not_found", message: "This class is not available in your current teacher and school workspace." },
       { status: 404, headers },
     );
   }
-
+  const { subject } = workspace;
   if (intent.kind === "individual-record") {
     return NextResponse.json({
       apiVersion: "1",
@@ -225,51 +256,26 @@ export async function POST(request: Request, context: RouteContext) {
     }, { headers });
   }
 
-  const windowStart = new Date(todayManila() + "T00:00:00+08:00");
-  const windowEnd = new Date(windowStart);
-  windowEnd.setUTCDate(windowEnd.getUTCDate() + 7);
-  const dateWindow = `${formatDate(windowStart)} – ${formatDate(new Date(windowEnd.getTime() - 86_400_000))}`;
 
   let answer = "";
   if (intent.intent === "enrollment-count") {
     const count = subject._count.enrollments;
     answer = `There ${count === 1 ? "is" : "are"} ${count} ${count === 1 ? "student" : "students"} enrolled in ${subject.code} · ${subject.title}. This is a class-level count; no student names or identifiers were loaded.`;
   } else if (intent.intent === "assessment-count") {
-    const count = await prisma.assessment.count({
-      where: {
-        subjectId: subject.id,
-        NOT: { title: { startsWith: "Attendance ·", mode: "insensitive" } },
-      },
-    });
+    const count = workspace.assessmentCount ?? 0;
     answer = `This class has ${count} ${count === 1 ? "assessment item" : "assessment items"} configured, excluding attendance sessions.`;
   } else if (intent.intent === "upcoming-assessments") {
-    const upcoming = await prisma.assessment.findMany({
-      where: {
-        subjectId: subject.id,
-        dueDate: { gte: windowStart, lt: windowEnd },
-        NOT: { title: { startsWith: "Attendance ·", mode: "insensitive" } },
-      },
-      orderBy: { dueDate: "asc" },
-      take: 10,
-      select: { title: true, dueDate: true },
-    });
+    const upcoming = workspace.upcoming ?? [];
     answer = upcoming.length
       ? `Assessments with due dates in the next seven days (${dateWindow}):\n\n${upcoming.map(item => `• ${item.title} — ${item.dueDate ? formatDate(item.dueDate) : "No due date"}`).join("\n")}\n\nThis list includes assessment schedule details only, not student scores or submissions.`
       : `I found no non-attendance assessment items with due dates in the next seven days (${dateWindow}) for this class.`;
   } else if (intent.intent === "grade-workflow") {
     answer = `The grade-sheet status for ${subject.code} · ${subject.title} is: ${gradeStatusLabel(subject.gradeStatus)}. ${subject.gradeStatus === "DRAFT" ? "The sheet is still in draft and can be reviewed in Final grades & submit." : subject.gradeStatus === "SUBMITTED" ? "The sheet has been submitted and is awaiting the school's verification step." : "The sheet is verified and marked final."}`;
   } else if (intent.intent === "attendance-sessions") {
-    const count = await prisma.assessment.count({
-      where: { subjectId: subject.id, title: { startsWith: "Attendance ·", mode: "insensitive" } },
-    });
+    const count = workspace.attendanceCount ?? 0;
     answer = `This class has ${count} recorded attendance ${count === 1 ? "session" : "sessions"} set up. I did not load or inspect individual attendance marks.`;
   } else if (intent.intent === "activity-overview") {
-    const activities = await prisma.classActivity.findMany({
-      where: { subjectId: subject.id },
-      orderBy: { createdAt: "desc" },
-      take: 8,
-      select: { title: true, kind: true, status: true, dueAt: true },
-    });
+    const activities = workspace.activities ?? [];
     answer = activities.length
       ? `This class has ${subject._count.activities} activities. The latest ${activities.length} are:\n\n${activities.map(item => `• ${item.title} — ${item.kind.toLowerCase()}, ${item.status.toLowerCase().replace("_", " ")}${item.dueAt ? `, due ${formatDate(item.dueAt)}` : ""}`).join("\n")}\n\nNo student submissions or marks were loaded.`
       : "There are no class activities in this workspace yet.";
@@ -278,12 +284,7 @@ export async function POST(request: Request, context: RouteContext) {
       ? "This class's grade records are currently marked Visible to students. Review the grade-visibility control in the class summary before making any change."
       : "This class's grade records are currently marked Hidden from students. Review the grade-visibility control in the class summary before making any change.";
   } else {
-    const assessmentCount = await prisma.assessment.count({
-      where: {
-        subjectId: subject.id,
-        NOT: { title: { startsWith: "Attendance ·", mode: "insensitive" } },
-      },
-    });
+    const assessmentCount = workspace.assessmentCount ?? 0;
     answer = [
       `Class overview: ${subject.code} · ${subject.title}`,
       `Class ID: ${subject.classId || "Not set"}`,
