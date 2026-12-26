@@ -98,12 +98,27 @@ export async function completeGoogleOAuth(code: string, state: string) {
   const stateData = await verifyGoogleOAuthState(state);
   const { payload } = stateData;
   if (payload.sid === DEMO_SCHOOL_ID) throw new Error("Demo accounts cannot connect Google Chat.");
-  const user = await prisma.user.findFirst({
-    where: { id: payload.uid as string, schoolId: payload.sid as string, role: "TEACHER", emailVerifiedAt: { not: null }, disabledAt: null },
-    select: { id: true, schoolId: true }
-  });
+
+  const user = await withSchoolPrincipalContextTransaction(
+    googleChatTeacherPrincipal({
+      teacherId: payload.uid as string,
+      schoolId: payload.sid as string
+    }),
+    tx => tx.user.findFirst({
+      where: {
+        id: payload.uid as string,
+        schoolId: payload.sid as string,
+        role: "TEACHER",
+        emailVerifiedAt: { not: null },
+        disabledAt: null
+      },
+      select: { id: true, schoolId: true }
+    })
+  );
   if (!user) throw new Error("The teacher account is no longer available.");
 
+  // Exchange the signed-state authorization code with Google outside any
+  // database transaction; the signed state remains bound to this teacher.
   const tokenResponse = await fetch("https://oauth2.googleapis.com/token", {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
@@ -117,12 +132,15 @@ export async function completeGoogleOAuth(code: string, state: string) {
     cache: "no-store"
   });
   const tokens = await tokenResponse.json().catch(() => null) as null | {
-    access_token?: string; refresh_token?: string; expires_in?: number; scope?: string; error?: string
+    access_token?: string;
+    refresh_token?: string;
+    expires_in?: number;
+    scope?: string;
+    error?: string;
   };
   if (!tokenResponse.ok || !tokens?.access_token) {
     throw new Error("Google authorization did not return the required offline access. Reconnect and approve the requested access.");
   }
-
   if (!hasGoogleChatScopes(tokens.scope, GOOGLE_SCOPES)) {
     throw new Error("Google authorization did not include all approved Google Chat Space-management permissions and the required identity scopes. Reconnect and approve the displayed permissions.");
   }
@@ -131,51 +149,68 @@ export async function completeGoogleOAuth(code: string, state: string) {
   }
 
   const identityResponse = await fetch("https://openidconnect.googleapis.com/v1/userinfo", {
-    headers: { Authorization: `Bearer ${tokens.access_token}` }, cache: "no-store"
+    headers: { Authorization: "Bearer " + tokens.access_token },
+    cache: "no-store"
   });
   const identity = await identityResponse.json().catch(() => null) as null | {
-    sub?: string; email?: string; email_verified?: boolean
+    sub?: string;
+    email?: string;
+    email_verified?: boolean;
   };
   if (!identityResponse.ok || !identity?.sub || !identity.email || identity.email_verified !== true) {
     throw new Error("Google did not return a verified email address for this account.");
   }
 
-  const existingConnection = await prisma.googleChatConnection.findUnique({
-    where: { schoolId_teacherId: { schoolId: user.schoolId, teacherId: user.id } },
-    select: { encryptedRefreshToken: true, googleSubject: true, scopes: true }
-  });
-  if (!tokens.refresh_token && !existingConnection) {
-    throw new Error("Google did not grant offline access. Reconnect and approve the requested access.");
-  }
-  if (existingConnection && !tokens.refresh_token && !hasApprovedGoogleChatScopes(existingConnection.scopes)) {
-    throw new Error("Google did not issue a replacement refresh token with the reduced Space-only permissions. Remove SAGA's existing Google grant in Google Account Security Settings, then reconnect. This may require reconnecting Google Drive afterward.");
-  }
+  const saved = await withSchoolPrincipalContextTransaction(
+    googleChatTeacherPrincipal({ schoolId: user.schoolId, teacherId: user.id }),
+    async tx => {
+      const existingConnection = await tx.googleChatConnection.findUnique({
+        where: { schoolId_teacherId: { schoolId: user.schoolId, teacherId: user.id } },
+        select: { encryptedRefreshToken: true, googleSubject: true, scopes: true }
+      });
+      if (!tokens.refresh_token && !existingConnection) {
+        throw new Error("Google did not grant offline access. Reconnect and approve the requested access.");
+      }
+      if (existingConnection && !tokens.refresh_token && !hasApprovedGoogleChatScopes(existingConnection.scopes)) {
+        throw new Error("Google did not issue a replacement refresh token with the reduced Space-only permissions. Remove SAGA's existing Google grant in Google Account Security Settings, then reconnect. This may require reconnecting Google Drive afterward.");
+      }
+      if (existingConnection && existingConnection.googleSubject !== identity.sub) {
+        const linkedSpaces = await tx.googleChatSpace.count({
+          where: { schoolId: user.schoolId, teacherId: user.id }
+        });
+        if (linkedSpaces > 0) {
+          throw new Error("This teacher already has class Spaces linked to a different Google account. Reconnect with the original account or unlink those Spaces first.");
+        }
+      }
 
-  if (existingConnection && existingConnection.googleSubject !== identity.sub) {
-    const linkedSpaces = await prisma.googleChatSpace.count({ where: { schoolId: user.schoolId, teacherId: user.id } });
-    if (linkedSpaces > 0) {
-      throw new Error("This teacher already has class Spaces linked to a different Google account. Reconnect with the original account or unlink those Spaces first.");
+      return tx.googleChatConnection.upsert({
+        where: { schoolId_teacherId: { schoolId: user.schoolId, teacherId: user.id } },
+        create: {
+          schoolId: user.schoolId,
+          teacherId: user.id,
+          googleSubject: identity.sub!,
+          googleEmail: identity.email!.toLowerCase(),
+          encryptedAccessToken: encryptGoogleToken(tokens.access_token!),
+          encryptedRefreshToken: tokens.refresh_token
+            ? encryptGoogleToken(tokens.refresh_token)
+            : existingConnection!.encryptedRefreshToken,
+          accessTokenExpiresAt: new Date(Date.now() + Math.max(60, tokens.expires_in ?? 3600) * 1000),
+          scopes: tokens.scope!
+        },
+        update: {
+          googleSubject: identity.sub!,
+          googleEmail: identity.email!.toLowerCase(),
+          encryptedAccessToken: encryptGoogleToken(tokens.access_token!),
+          encryptedRefreshToken: tokens.refresh_token
+            ? encryptGoogleToken(tokens.refresh_token)
+            : existingConnection!.encryptedRefreshToken,
+          accessTokenExpiresAt: new Date(Date.now() + Math.max(60, tokens.expires_in ?? 3600) * 1000),
+          scopes: tokens.scope!
+        }
+      });
     }
-  }
+  );
 
-  await prisma.googleChatConnection.upsert({
-    where: { schoolId_teacherId: { schoolId: user.schoolId, teacherId: user.id } },
-    create: {
-      schoolId: user.schoolId, teacherId: user.id, googleSubject: identity.sub,
-      googleEmail: identity.email.toLowerCase(),
-      encryptedAccessToken: encryptGoogleToken(tokens.access_token),
-      encryptedRefreshToken: tokens.refresh_token ? encryptGoogleToken(tokens.refresh_token) : existingConnection!.encryptedRefreshToken,
-      accessTokenExpiresAt: new Date(Date.now() + Math.max(60, tokens.expires_in ?? 3600) * 1000),
-      scopes: tokens.scope!
-    },
-    update: {
-      googleSubject: identity.sub, googleEmail: identity.email.toLowerCase(),
-      encryptedAccessToken: encryptGoogleToken(tokens.access_token),
-      encryptedRefreshToken: tokens.refresh_token ? encryptGoogleToken(tokens.refresh_token) : existingConnection!.encryptedRefreshToken,
-      accessTokenExpiresAt: new Date(Date.now() + Math.max(60, tokens.expires_in ?? 3600) * 1000),
-      scopes: tokens.scope!
-    }
-  });
   return {
     email: identity.email.toLowerCase(),
     user,
