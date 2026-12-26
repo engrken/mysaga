@@ -454,6 +454,166 @@ test("transaction-local school context enforces synthetic RLS and clears on comm
       "Both transaction-local challenge settings must clear before pooled connection reuse.");
 
     await pool.query(
+      "CREATE TEMP TABLE google_class_invitation_context_probe (row_id text PRIMARY KEY, invitation_hash text NOT NULL, school_id text NOT NULL, email text NOT NULL, student_number text NOT NULL, user_id text NULL, payload text NOT NULL) ON COMMIT PRESERVE ROWS"
+    );
+    const inviteA = "a1".repeat(32);
+    const inviteB = "b2".repeat(32);
+    await pool.query(
+      "INSERT INTO pg_temp.google_class_invitation_context_probe (row_id, invitation_hash, school_id, email, student_number, user_id, payload) VALUES ($1,$2,$3,$4,$5,$6,$7), ($8,$9,$10,$11,$12,$13,$14), ($15,$16,$17,$18,$19,$20,$21)",
+      [
+        "directory-a", inviteA, "school-a", "student-a@example.invalid", "A-001", null, "approved directory row",
+        "user-a", inviteA, "school-a", "student-a@example.invalid", "A-001", "user-a", "matching student account",
+        "user-b", inviteB, "school-b", "student-b@example.invalid", "B-002", "user-b", "other school account"
+      ]
+    );
+    await pool.query("GRANT SELECT, INSERT, UPDATE, DELETE ON google_class_invitation_context_probe TO " + runtimeRole);
+    await pool.query("ALTER TABLE google_class_invitation_context_probe ENABLE ROW LEVEL SECURITY");
+    await pool.query("ALTER TABLE google_class_invitation_context_probe FORCE ROW LEVEL SECURITY");
+    await pool.query(
+      "CREATE POLICY google_class_invitation_context_probe_isolation ON google_class_invitation_context_probe " +
+      "USING (invitation_hash = NULLIF(current_setting('app.current_public_class_invitation_hash', true), '') " +
+      "AND school_id = NULLIF(current_setting('app.current_public_class_invitation_school_id', true), '') " +
+      "AND email = NULLIF(current_setting('app.current_public_class_invitation_email', true), '') " +
+      "AND student_number = NULLIF(current_setting('app.current_public_class_invitation_student_number', true), '') " +
+      "AND (user_id IS NULL OR user_id = NULLIF(current_setting('app.current_public_class_invitation_user_id', true), ''))) " +
+      "WITH CHECK (invitation_hash = NULLIF(current_setting('app.current_public_class_invitation_hash', true), '') " +
+      "AND school_id = NULLIF(current_setting('app.current_public_class_invitation_school_id', true), '') " +
+      "AND email = NULLIF(current_setting('app.current_public_class_invitation_email', true), '') " +
+      "AND student_number = NULLIF(current_setting('app.current_public_class_invitation_student_number', true), '') " +
+      "AND user_id = NULLIF(current_setting('app.current_public_class_invitation_user_id', true), ''))"
+    );
+
+    const withGoogleInvitationSelectors = (transaction, input, operation) =>
+      withTransactionLocalTenantContext(
+        async callback => callback(transaction),
+        input.invitationHash,
+        TENANT_CONTEXT_SETTING_NAMES.publicClassInvitationHash,
+        async invitationTx => withTransactionLocalTenantContext(
+          async callback => callback(invitationTx),
+          input.schoolId,
+          TENANT_CONTEXT_SETTING_NAMES.publicClassInvitationSchoolId,
+          async schoolTx => withTransactionLocalTenantContext(
+            async callback => callback(schoolTx),
+            input.email,
+            TENANT_CONTEXT_SETTING_NAMES.publicClassInvitationEmail,
+            async emailTx => withTransactionLocalTenantContext(
+              async callback => callback(emailTx),
+              input.studentNumber,
+              TENANT_CONTEXT_SETTING_NAMES.publicClassInvitationStudentNumber,
+              operation
+            )
+          )
+        )
+      );
+
+    const invitationSelectors = {
+      invitationHash: inviteA,
+      schoolId: "school-a",
+      email: "student-a@example.invalid",
+      studentNumber: "A-001"
+    };
+    const directoryAndCandidateRows = await runTransaction(async transaction =>
+      withGoogleInvitationSelectors(transaction, invitationSelectors, async scopedTx => {
+        await scopedTx.$executeRawUnsafe("SET LOCAL ROLE " + runtimeRole);
+        return scopedTx.$queryRawUnsafe(
+          "SELECT row_id, user_id FROM pg_temp.google_class_invitation_context_probe ORDER BY row_id"
+        );
+      })
+    );
+    assert.deepEqual(directoryAndCandidateRows, [
+      { row_id: "directory-a", user_id: null },
+      { row_id: "user-a", user_id: "user-a" }
+    ], "The four selectors must reveal only the exact directory row and matching same-school account.");
+
+    const wrongStudentNumberRows = await runTransaction(async transaction =>
+      withGoogleInvitationSelectors(transaction, { ...invitationSelectors, studentNumber: "A-002" }, async scopedTx => {
+        await scopedTx.$executeRawUnsafe("SET LOCAL ROLE " + runtimeRole);
+        return scopedTx.$queryRawUnsafe("SELECT row_id FROM pg_temp.google_class_invitation_context_probe");
+      })
+    );
+    assert.deepEqual(wrongStudentNumberRows, [],
+      "A different Student Number must not access the invitation or candidate account.");
+
+    const userScopedRows = await runTransaction(async transaction =>
+      withGoogleInvitationSelectors(transaction, invitationSelectors, async scopedTx =>
+        withTransactionLocalTenantContext(
+          async callback => callback(scopedTx),
+          "user-a",
+          TENANT_CONTEXT_SETTING_NAMES.publicClassInvitationUserId,
+          async userTx => {
+            await userTx.$executeRawUnsafe("SET LOCAL ROLE " + runtimeRole);
+            return userTx.$queryRawUnsafe(
+              "SELECT row_id, user_id FROM pg_temp.google_class_invitation_context_probe WHERE user_id IS NOT NULL"
+            );
+          }
+        )
+      )
+    );
+    assert.deepEqual(userScopedRows, [{ row_id: "user-a", user_id: "user-a" }],
+      "After resolution, only the exact server-bound User ID remains visible.");
+
+    const insertedGoogleInvitationUser = await runTransaction(async transaction =>
+      withGoogleInvitationSelectors(transaction, invitationSelectors, async scopedTx =>
+        withTransactionLocalTenantContext(
+          async callback => callback(scopedTx),
+          "user-a",
+          TENANT_CONTEXT_SETTING_NAMES.publicClassInvitationUserId,
+          async userTx => {
+            await userTx.$executeRawUnsafe("SET LOCAL ROLE " + runtimeRole);
+            return userTx.$executeRawUnsafe(
+              "INSERT INTO pg_temp.google_class_invitation_context_probe (row_id, invitation_hash, school_id, email, student_number, user_id, payload) VALUES ($1,$2,$3,$4,$5,$6,$7)",
+              "linked-a", inviteA, "school-a", "student-a@example.invalid", "A-001", "user-a", "Google identity link"
+            );
+          }
+        )
+      )
+    );
+    assert.equal(insertedGoogleInvitationUser, 1,
+      "Writes require the additional exact server-bound User ID capability.");
+
+    const wrongUserInsert = await runTransaction(async transaction =>
+      withGoogleInvitationSelectors(transaction, invitationSelectors, async scopedTx =>
+        withTransactionLocalTenantContext(
+          async callback => callback(scopedTx),
+          "other-user",
+          TENANT_CONTEXT_SETTING_NAMES.publicClassInvitationUserId,
+          async userTx => {
+            await userTx.$executeRawUnsafe("SET LOCAL ROLE " + runtimeRole);
+            await assert.rejects(userTx.$executeRawUnsafe(
+              "INSERT INTO pg_temp.google_class_invitation_context_probe (row_id, invitation_hash, school_id, email, student_number, user_id, payload) VALUES ($1,$2,$3,$4,$5,$6,$7)",
+              "forbidden-a", inviteA, "school-a", "student-a@example.invalid", "A-001", "user-a", "must fail"
+            ), /row-level security/i);
+            return "rejected";
+          }
+        )
+      )
+    );
+    assert.equal(wrongUserInsert, "rejected",
+      "A different User ID context cannot write the server-generated user's row.");
+
+    const unscopedGoogleInvitationRows = await runTransaction(async transaction => {
+      await transaction.$executeRawUnsafe("SET LOCAL ROLE " + runtimeRole);
+      const rows = await transaction.$queryRawUnsafe(
+        "SELECT row_id FROM pg_temp.google_class_invitation_context_probe"
+      );
+      const settings = await transaction.$queryRawUnsafe(
+        "SELECT current_setting($1, true) AS invitation_hash, current_setting($2, true) AS school_id, current_setting($3, true) AS email, current_setting($4, true) AS student_number, current_setting($5, true) AS user_id",
+        TENANT_CONTEXT_SETTING_NAMES.publicClassInvitationHash,
+        TENANT_CONTEXT_SETTING_NAMES.publicClassInvitationSchoolId,
+        TENANT_CONTEXT_SETTING_NAMES.publicClassInvitationEmail,
+        TENANT_CONTEXT_SETTING_NAMES.publicClassInvitationStudentNumber,
+        TENANT_CONTEXT_SETTING_NAMES.publicClassInvitationUserId
+      );
+      return { rows, settings: settings[0] };
+    });
+    assert.deepEqual(unscopedGoogleInvitationRows.rows, [],
+      "Google-first invitation rows must be invisible without all pre-session selectors.");
+    for (const value of Object.values(unscopedGoogleInvitationRows.settings)) {
+      assert.ok(value === null || value === "",
+        "Invitation, school, email, Student Number and User ID settings must clear after transaction commit.");
+    }
+
+    await pool.query(
       "CREATE TEMP TABLE password_reset_token_probe (token_hash text PRIMARY KEY, user_id text NOT NULL, used boolean NOT NULL DEFAULT false) ON COMMIT PRESERVE ROWS"
     );
     await pool.query(
