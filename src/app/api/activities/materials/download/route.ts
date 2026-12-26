@@ -94,7 +94,7 @@ export async function GET(request: Request) {
         });
         if (!enrollment) return { kind: "not-found" as const };
       }
-      return { kind: "file" as const, fileKey: loaded.fileKey, fileName: attachment.fileName };
+      return { kind: "file" as const, fileKey: attachment.fileKey, fileName: attachment.fileName };
     }).catch(cause => {
       if (cause instanceof SchoolPrincipalContextError) return { kind: "unauthorized" as const };
       throw cause;
@@ -102,7 +102,6 @@ export async function GET(request: Request) {
   );
   if (loaded.kind === "unauthorized") return json("Sign in to access this class material.", 401);
   if (loaded.kind === "not-found") return json("File not found.", 404);
-  const attachment = loaded.attachment;
 
   try {
     if (inline) {
@@ -111,7 +110,7 @@ export async function GET(request: Request) {
       const requestedRange = contentType === "application/pdf" ? request.headers.get("range") ?? undefined : undefined;
       const object = await telemetry.measureStage("provider", () => getR2Client().send(new GetObjectCommand({
         Bucket: getR2BucketName(),
-        Key: attachment.fileKey!,
+        Key: loaded.fileKey,
         ...(requestedRange ? { Range: requestedRange } : {})
       })));
       if (!object.Body) return json("The document is temporarily unavailable.", 503);
