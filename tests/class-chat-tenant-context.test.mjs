@@ -41,7 +41,7 @@ test("Class Chat pending attachment discard checks message linkage in a principa
   assert.match(route, /tx\.classChatMessage\.findFirst/);
   assert.match(route, /kind: "linked"/);
   assert.doesNotMatch(route, /\bprisma\./);
-  assert.ok(route.indexOf("DeleteObjectCommand") > route.indexOf("withSchoolPrincipalContextTransaction"));
+  assert.ok(route.indexOf("new DeleteObjectCommand") > route.indexOf("withSchoolPrincipalContextTransaction"));
 });
 
 test("Class Chat attachment download verifies class membership and message metadata before R2 signing", () => {
