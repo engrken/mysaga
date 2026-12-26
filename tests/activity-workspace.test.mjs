@@ -190,7 +190,7 @@ test("assessed-student deletion counts use real gradebook marks and exclude PEND
     assert.ok(source.includes('remark: { not: "EXCUSED" }'));
     assert.ok(!source.includes("remark: { not: null }"));
   }
-  assert.ok(teacherApi.includes("prisma.score.groupBy"));
+  assert.ok(teacherApi.includes("tx.score.groupBy"));
   assert.ok(teacherApi.includes("tx.score.count"));
   assert.ok(lmsApi.includes("tx.score.count"));
 });

@@ -65,3 +65,11 @@ The generic pre-session `EmailVerificationChallenge` table remains a global iden
 The disposable PostgreSQL 16 integration suite adds a synthetic challenge table with forced RLS and the restricted fixture role. It verifies visibility and mutation with the exact ID/hash pair, denial when the ID is paired with another challenge's hash, denial without either setting, and cleanup of both transaction-local values on pooled connection reuse. The existing `live-quiz-postgres-integration.yml` already runs this tenant-context integration test on its local PostgreSQL service.
 
 **Remaining identity boundaries:** this does not complete the entire account-registration/tenant-creation transaction, Google-first invitation callback, Google identity-link bootstrap, public recovery mechanisms not yet moved to their own exact capability, or restricted Production-role grant design. These must remain separately reviewed before RLS is enabled. This tranche changes no schema, Production database policy, database grant or tenant data.
+
+## 2026-12-26 — Teacher Activities read API (source/CI only)
+
+- Moved all database reads in the teacher Activities GET endpoint into a single `withSchoolPrincipalContextTransaction` callback, including recent submissions, Subject ownership, quiz statistics, activity/submission pagination, class roster, question bank/topic and assessment score aggregates.
+- All GET database access now uses the supplied transaction client. Principal validation is performed by the shared helper and invalid/stale school membership fails closed as Unauthorized.
+- This tranche does not change the teacher Activities POST handler, upload verification, Google Drive or R2 provider checks, activity publication/grading mutations, or cleanup operations. Those remain separate review scopes.
+- Added source regression contracts for the GET transaction boundary and continued teacher/school predicates; the Learning Workspace workflow runs the focused test.
+- No Production RLS, grants, schema/data changes, Neon operation, provider permission change, secret/environment change or deployment was performed.

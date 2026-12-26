@@ -7,6 +7,7 @@ import {
   activityRubricSchema, createActivityRubricEvaluation, stableActivityRubricString, validateActivityRubric
 } from "@/lib/activity-rubric";
 import { requireRole } from "@/lib/auth";
+import { SchoolPrincipalContextError, withSchoolPrincipalContextTransaction } from "@/lib/tenant-context";
 import { prisma } from "@/lib/prisma";
 import { activityTopicSchema, activityHeaders, questionSchema, quizSnapshotSchema, lessonPagesSchema, sanitizeLessonHtml, gradeQuizAnswers, QuizAnswer } from "@/lib/class-activities";
 import { CONTENT_IMAGE_MIME_TYPES, extractContentImageIds, normalizeContentImageUrls } from "@/lib/content-images";
@@ -207,109 +208,121 @@ async function verifyClassActivityAttachments(
 export async function GET(request: Request) {
   const teacher = await requireRole("TEACHER");
   if (!teacher) return error("Unauthorized.", 401);
-  const subjectScope = { teacherId: teacher.id, schoolId: teacher.schoolId };
-  const { searchParams } = new URL(request.url);
-  const subjectId = searchParams.get("subjectId");
-  const activityId = searchParams.get("activityId");
-  if (searchParams.get("view") === "recent") {
-    const rows = await prisma.activitySubmission.findMany({
-      where: { activity: { subject: subjectScope } },
-      orderBy: [{ updatedAt: "desc" }, { id: "desc" }], take: 10,
-      select: { id: true, updatedAt: true, gradedAt: true, enrollment: { select: { studentName: true } },
-        activity: { select: { id: true, title: true, subject: { select: { id: true, code: true, title: true } } } } }
-    });
-    return reply({ submissions: rows });
-  }
-  if (!subjectId) return error("Choose a class.");
-  const subject = await prisma.subject.findFirst({ where: { id: subjectId, ...subjectScope }, select: { id: true } });
-  if (!subject) return error("Class not found.", 404);
-  if (searchParams.get("view") === "stats") {
-    if (!activityId) return error("Choose a quiz.", 400);
-    const activity = await prisma.classActivity.findFirst({
-      where: { id: activityId, subjectId, kind: "QUIZ", subject: subjectScope },
-      select: { title: true, questions: true, maxScore: true, gradingMethod: true }
-    });
-    if (!activity) return error("Quiz not found.", 404);
-    const attempts = await prisma.quizAttempt.findMany({
-      where: { activityId, submittedAt: { not: null } },
-      orderBy: [{ enrollmentId: "asc" }, { attemptNumber: "asc" }],
-      select: { enrollmentId: true, answers: true, points: true, manualGrades: true, gradedAt: true }
-    });
-    return reply(buildQuizStatistics(activity.title, quizSnapshotSchema.parse(activity.questions),
-      attempts, activity.gradingMethod, activity.maxScore));
-  }
-  if (activityId) {
-    const activity = await prisma.classActivity.findFirst({
-      where: { id: activityId, subjectId }, select: { id: true }
-    });
-    if (!activity) return error("Activity not found.", 404);
-    const cursor = searchParams.get("cursor");
-    const submissionId = searchParams.get("submissionId");
-    if (cursor && !await prisma.activitySubmission.findFirst({ where: { id: cursor, activityId }, select: { id: true } })) {
-      return error("Invalid submission page.");
+  try {
+    return await withSchoolPrincipalContextTransaction({
+      id: teacher.id,
+      schoolId: teacher.schoolId,
+      role: "TEACHER",
+      isDemo: teacher.isDemo
+    }, async tx => {
+    const subjectScope = { teacherId: teacher.id, schoolId: teacher.schoolId };
+    const { searchParams } = new URL(request.url);
+    const subjectId = searchParams.get("subjectId");
+    const activityId = searchParams.get("activityId");
+    if (searchParams.get("view") === "recent") {
+      const rows = await tx.activitySubmission.findMany({
+        where: { activity: { subject: subjectScope } },
+        orderBy: [{ updatedAt: "desc" }, { id: "desc" }], take: 10,
+        select: { id: true, updatedAt: true, gradedAt: true, enrollment: { select: { studentName: true } },
+          activity: { select: { id: true, title: true, subject: { select: { id: true, code: true, title: true } } } } }
+      });
+      return reply({ submissions: rows });
     }
-    const rows = await prisma.activitySubmission.findMany({
-      where: { activityId, ...(submissionId ? { id: submissionId } : {}) },
-      orderBy: { id: "asc" }, take: submissionId ? 1 : 31,
-      ...(!submissionId && cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
-      select: { id: true, text: true, driveUrl: true, files: true, storageProvider: true, fileUrl: true,
-        fileName: true, fileSize: true, mimeType: true, points: true, feedback: true,
-        offline: true, submittedAt: true, gradedAt: true,
-        rubricEvaluations: { orderBy: { gradedAt: "desc" }, take: 1,
-          select: { rubricSnapshot: true, criteria: true, totalPoints: true, maximumPoints: true, feedback: true, gradedAt: true } },
-        attachments: { select: { id: true, storageProvider: true, fileUrl: true,
-          fileName: true, fileSize: true, mimeType: true, createdAt: true } },
-        enrollment: { select: { id: true, studentName: true, studentNumber: true } } }
-    });
-    const [roster, quizAttempts] = await Promise.all([
-      prisma.enrollment.findMany({ where: { subjectId }, orderBy: { studentName: "asc" },
-        select: { id: true, studentName: true, studentNumber: true } }),
-      prisma.quizAttempt.findMany({ where: { activityId, submittedAt: { not: null } }, orderBy: [{ enrollmentId: "asc" }, { attemptNumber: "desc" }],
-        select: { id: true, enrollmentId: true, attemptNumber: true, answers: true, points: true, manualGrades: true, feedback: true,
-          startedAt: true, submittedAt: true, gradedAt: true, enrollment: { select: { studentName: true, studentNumber: true } } } })
+    if (!subjectId) return error("Choose a class.");
+    const subject = await tx.subject.findFirst({ where: { id: subjectId, ...subjectScope }, select: { id: true } });
+    if (!subject) return error("Class not found.", 404);
+    if (searchParams.get("view") === "stats") {
+      if (!activityId) return error("Choose a quiz.", 400);
+      const activity = await tx.classActivity.findFirst({
+        where: { id: activityId, subjectId, kind: "QUIZ", subject: subjectScope },
+        select: { title: true, questions: true, maxScore: true, gradingMethod: true }
+      });
+      if (!activity) return error("Quiz not found.", 404);
+      const attempts = await tx.quizAttempt.findMany({
+        where: { activityId, submittedAt: { not: null } },
+        orderBy: [{ enrollmentId: "asc" }, { attemptNumber: "asc" }],
+        select: { enrollmentId: true, answers: true, points: true, manualGrades: true, gradedAt: true }
+      });
+      return reply(buildQuizStatistics(activity.title, quizSnapshotSchema.parse(activity.questions),
+        attempts, activity.gradingMethod, activity.maxScore));
+    }
+    if (activityId) {
+      const activity = await tx.classActivity.findFirst({
+        where: { id: activityId, subjectId }, select: { id: true }
+      });
+      if (!activity) return error("Activity not found.", 404);
+      const cursor = searchParams.get("cursor");
+      const submissionId = searchParams.get("submissionId");
+      if (cursor && !await tx.activitySubmission.findFirst({ where: { id: cursor, activityId }, select: { id: true } })) {
+        return error("Invalid submission page.");
+      }
+      const rows = await tx.activitySubmission.findMany({
+        where: { activityId, ...(submissionId ? { id: submissionId } : {}) },
+        orderBy: { id: "asc" }, take: submissionId ? 1 : 31,
+        ...(!submissionId && cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+        select: { id: true, text: true, driveUrl: true, files: true, storageProvider: true, fileUrl: true,
+          fileName: true, fileSize: true, mimeType: true, points: true, feedback: true,
+          offline: true, submittedAt: true, gradedAt: true,
+          rubricEvaluations: { orderBy: { gradedAt: "desc" }, take: 1,
+            select: { rubricSnapshot: true, criteria: true, totalPoints: true, maximumPoints: true, feedback: true, gradedAt: true } },
+          attachments: { select: { id: true, storageProvider: true, fileUrl: true,
+            fileName: true, fileSize: true, mimeType: true, createdAt: true } },
+          enrollment: { select: { id: true, studentName: true, studentNumber: true } } }
+      });
+      const [roster, quizAttempts] = await Promise.all([
+        tx.enrollment.findMany({ where: { subjectId }, orderBy: { studentName: "asc" },
+          select: { id: true, studentName: true, studentNumber: true } }),
+        tx.quizAttempt.findMany({ where: { activityId, submittedAt: { not: null } }, orderBy: [{ enrollmentId: "asc" }, { attemptNumber: "desc" }],
+          select: { id: true, enrollmentId: true, attemptNumber: true, answers: true, points: true, manualGrades: true, feedback: true,
+            startedAt: true, submittedAt: true, gradedAt: true, enrollment: { select: { studentName: true, studentNumber: true } } } })
+      ]);
+      return reply({ submissions: rows.slice(0, 30).map(row => ({
+        ...row,
+        // Sanitize again at the teacher delivery boundary so legacy submissions are safe to render as Canvas HTML.
+        text: row.text ? sanitizeLessonHtml(row.text) : null,
+        rubricEvaluation: row.gradedAt ? row.rubricEvaluations[0] ?? null : null,
+        rubricEvaluations: undefined,
+        fileUrl: row.storageProvider === "CLOUDFLARE_R2" ? null : row.fileUrl,
+        attachments: row.attachments.map(file => ({ ...file,
+          fileUrl: file.storageProvider === "CLOUDFLARE_R2" ? null : file.fileUrl,
+          fileSize: Number(file.fileSize)
+        }))
+      })), nextCursor: !submissionId && rows.length > 30 ? rows[29].id : null, roster, quizAttempts });
+    }
+    const topic = searchParams.get("topic");
+    if (topic && topic.length > 100) return error("Invalid topic.");
+    const [activities, bank, topics] = await Promise.all([
+      tx.classActivity.findMany({ where: { subjectId }, orderBy: { createdAt: "desc" }, take: 50, select: activityFields }),
+      tx.bankQuestion.findMany({ where: { teacherId: teacher.id, ...(topic === "" ? { topic: null } : topic ? { topic: { equals: topic, mode: "insensitive" } } : {}) }, orderBy: { createdAt: "desc" }, take: 200,
+        select: { id: true, prompt: true, topic: true, type: true, answerText: true, points: true } }),
+      tx.bankQuestion.groupBy({ by: ["topic"], where: { teacherId: teacher.id, topic: { not: null } }, orderBy: { topic: "asc" } })
     ]);
-    return reply({ submissions: rows.slice(0, 30).map(row => ({
-      ...row,
-      // Sanitize again at the teacher delivery boundary so legacy submissions are safe to render as Canvas HTML.
-      text: row.text ? sanitizeLessonHtml(row.text) : null,
-      rubricEvaluation: row.gradedAt ? row.rubricEvaluations[0] ?? null : null,
-      rubricEvaluations: undefined,
-      fileUrl: row.storageProvider === "CLOUDFLARE_R2" ? null : row.fileUrl,
-      attachments: row.attachments.map(file => ({ ...file,
-        fileUrl: file.storageProvider === "CLOUDFLARE_R2" ? null : file.fileUrl,
-        fileSize: Number(file.fileSize)
-      }))
-    })), nextCursor: !submissionId && rows.length > 30 ? rows[29].id : null, roster, quizAttempts });
+    const assessmentIds = activities.flatMap(activity => activity.assessmentId ? [activity.assessmentId] : []);
+    const scoredRows = assessmentIds.length ? await tx.score.groupBy({
+      by: ["assessmentId"],
+      where: {
+        assessmentId: { in: assessmentIds },
+        OR: [
+    { points: { not: null }, remark: null },
+    { points: { not: null }, remark: { not: "EXCUSED" } },
+    { remark: { in: ["PRESENT", "LATE", "ABSENT", "DID_NOT_SUBMIT"] } }
+  ]
+      },
+      _count: { _all: true }
+    }) : [];
+    const scoreCountByAssessment = new Map(scoredRows.map(row => [row.assessmentId, row._count._all]));
+    return reply({ activities: activities.map(activity => ({
+      ...activity,
+      assessedScoreCount: activity.assessmentId ? scoreCountByAssessment.get(activity.assessmentId) ?? 0 : 0,
+      instructions: sanitizeLessonHtml(activity.instructions),
+      attachments: activity.attachments.filter(file => !file.fileKey?.startsWith("content-images/activity/")).map(serializeClassActivityAttachment)
+    })), bank,
+      topics: [...new Map(topics.map(({topic}) => [topic!.toLowerCase(), topic])).values()] });
+    });
+  } catch (cause) {
+    if (cause instanceof SchoolPrincipalContextError) return error("Unauthorized.", 401);
+    throw cause;
   }
-  const topic = searchParams.get("topic");
-  if (topic && topic.length > 100) return error("Invalid topic.");
-  const [activities, bank, topics] = await Promise.all([
-    prisma.classActivity.findMany({ where: { subjectId }, orderBy: { createdAt: "desc" }, take: 50, select: activityFields }),
-    prisma.bankQuestion.findMany({ where: { teacherId: teacher.id, ...(topic === "" ? { topic: null } : topic ? { topic: { equals: topic, mode: "insensitive" } } : {}) }, orderBy: { createdAt: "desc" }, take: 200,
-      select: { id: true, prompt: true, topic: true, type: true, answerText: true, points: true } }),
-    prisma.bankQuestion.groupBy({ by: ["topic"], where: { teacherId: teacher.id, topic: { not: null } }, orderBy: { topic: "asc" } })
-  ]);
-  const assessmentIds = activities.flatMap(activity => activity.assessmentId ? [activity.assessmentId] : []);
-  const scoredRows = assessmentIds.length ? await prisma.score.groupBy({
-    by: ["assessmentId"],
-    where: {
-      assessmentId: { in: assessmentIds },
-      OR: [
-  { points: { not: null }, remark: null },
-  { points: { not: null }, remark: { not: "EXCUSED" } },
-  { remark: { in: ["PRESENT", "LATE", "ABSENT", "DID_NOT_SUBMIT"] } }
-]
-    },
-    _count: { _all: true }
-  }) : [];
-  const scoreCountByAssessment = new Map(scoredRows.map(row => [row.assessmentId, row._count._all]));
-  return reply({ activities: activities.map(activity => ({
-    ...activity,
-    assessedScoreCount: activity.assessmentId ? scoreCountByAssessment.get(activity.assessmentId) ?? 0 : 0,
-    instructions: sanitizeLessonHtml(activity.instructions),
-    attachments: activity.attachments.filter(file => !file.fileKey?.startsWith("content-images/activity/")).map(serializeClassActivityAttachment)
-  })), bank,
-    topics: [...new Map(topics.map(({topic}) => [topic!.toLowerCase(), topic])).values()] });
 }
 
 export async function POST(request: Request) {
