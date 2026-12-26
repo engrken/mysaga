@@ -409,6 +409,8 @@ export async function POST(request: Request) {
                       where: { schoolId: SCHOOL_ID },
                       select: {
                         id: true,
+                        schoolId: true,
+                        teacherId: true,
                         googleSubject: true,
                         googleEmail: true,
                         encryptedAccessToken: true,
