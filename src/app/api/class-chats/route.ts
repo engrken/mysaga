@@ -40,10 +40,10 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "Select an academic year and term." }, { status: 400, headers: cacheHeaders });
   }
   const periodFilter = academicPeriodPrismaFilter(academicYear, term);
-  const principal = { id: user.id, schoolId: user.schoolId, role: user.role, isDemo: user.isDemo };
 
   try {
     if (user.role === "TEACHER") {
+      const principal = { id: user.id, schoolId: user.schoolId, role: "TEACHER" as const, isDemo: user.isDemo };
       const subjectSelect = {
         id: true,
         classId: true,
@@ -145,6 +145,7 @@ export async function GET(request: Request) {
     }
 
     if (user.role === "STUDENT") {
+      const principal = { id: user.id, schoolId: user.schoolId, role: "STUDENT" as const, isDemo: user.isDemo };
       const records = await withSchoolPrincipalContextTransaction(principal, tx =>
         tx.enrollment.findMany({
           where: {
