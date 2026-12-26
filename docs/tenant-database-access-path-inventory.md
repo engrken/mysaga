@@ -218,3 +218,12 @@ The transaction-context foundation is now used by the following protected applic
 - `feedback` POST validates the completed session, participant/enrollment membership and feedback upsert through one verified school-principal transaction. Feedback review GET checks the host session and loads anonymized feedback inside one such transaction.
 - SSE keeps its existing short stream lifetime and PostgreSQL fallback poll. Its initial session authorization runs in a school context; each later session/count poll independently opens a short principal-validated school transaction, so no interactive transaction remains open during streaming or provider subscription.
 - Source regression asserts all three routes use the verified context client and do not reference root Prisma. Production RLS, restricted DB roles, and the remaining quiz-to-subject parent-key chain are still open.
+
+
+## 2026-12-26 — Invitation and signed-in roster transaction coverage (source/CI only)
+
+- Public class invitation preview now resolves the exact SHA-256 invitation digest through the read-only invitation capability rather than a root-Prisma Subject query.
+- Google-first class-invitation preflight now uses a read-only invitation-hash/school/Student-ID capability. Subject, School lifecycle, removal status, StudentDirectory and candidate User are read in one transaction using the invitation digest plus server-resolved school and normalized Student ID. Google email verification and final callback continue to use separate signed-state/verified-email selectors.
+- Student class listing and invitation join now use the authenticated, session-generation row-locked school principal transaction. Subject/User/Enrollment checks and the enrollment/audit write share one transaction; optional Google Chat sync remains after commit.
+- Teacher roster-candidate search and verified-student enrollment now use the authenticated, session-generation row-locked teacher principal transaction. Resource ownership is checked inside the same transaction as the roster query or enrollment write.
+- These paths only extend source-level transaction context; they do not install Production RLS or restricted runtime grants. Remaining coverage includes Subject management, other class/LMS/Drive routes, page-local actions, workers, platform exceptions, and full raw-SQL/nested-write review.

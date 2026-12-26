@@ -3325,3 +3325,11 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Added the audit regression test to the tenant test suite and restored the `audit:tenant-db:readonly` npm script. No package dependency was added.
 - This audit has **not** been run against Production or Neon. Database capacity/quota and a designated restricted runtime credential must be confirmed before any future read-only inspection. No migration, RLS policy, role/grant, environment, Neon branch, Production data, or deployment change was made.
 - The merged transaction-local context remains only a foundation for selected paths. Public registration, full endpoint/action/raw-SQL/worker inventory, remaining composite ownership chains, Drive/storage ownership, restricted-role negative tests, Production RLS design, and runtime grant reduction remain outstanding.
+
+
+## 2026-12-26 — Invitation preflight and signed-in class roster context (source/CI only)
+
+- Migrated public invitation preview and Google-first invitation preflight from root Prisma to exact read-only transaction scopes.
+- Migrated student class-list reads and invitation joins to the row-locked school principal context. Enrollment checks, writes and audit events now share the same transaction; optional Google Chat sync remains after commit.
+- Migrated teacher roster-candidate lookup and verified-student enrollment to the row-locked teacher principal context, binding the owning Subject and candidate student in the same transaction.
+- Added source regression contracts and wired them into Learning Workspace automatic validation. These are source/CI tenant-context migrations, not Production RLS enforcement. No Neon, Production data, grants, RLS policy, environment, secret or deployment was changed.
