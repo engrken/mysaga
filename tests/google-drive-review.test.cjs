@@ -104,7 +104,9 @@ test("published class and LMS material batches resolve the roster once for all D
   const lmsApi = read("../src/app/api/lms/classes/[classId]/activities/route.ts");
   assert.ok(permissions.includes("files: Array<{"));
   assert.ok(permissions.includes("for (const file of files)"));
-  assert.ok(permissions.includes("prisma.enrollment.findMany("));
+  assert.ok(permissions.includes("withSchoolPrincipalContextTransaction("));
+  assert.ok(permissions.includes("tx.enrollment.findMany("));
+  assert.ok(!permissions.includes("prisma."));
   assert.ok(teacherApi.includes("files: published.attachments.flatMap("));
   assert.ok(lmsApi.includes("files: driveFiles.flatMap("));
   assert.equal(teacherApi.split("grantClassMaterialDriveAccess(").length - 1, 1);
