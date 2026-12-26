@@ -3325,3 +3325,25 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Added the audit regression test to the tenant test suite and restored the `audit:tenant-db:readonly` npm script. No package dependency was added.
 - This audit has **not** been run against Production or Neon. Database capacity/quota and a designated restricted runtime credential must be confirmed before any future read-only inspection. No migration, RLS policy, role/grant, environment, Neon branch, Production data, or deployment change was made.
 - The merged transaction-local context remains only a foundation for selected paths. Public registration, full endpoint/action/raw-SQL/worker inventory, remaining composite ownership chains, Drive/storage ownership, restricted-role negative tests, Production RLS design, and runtime grant reduction remain outstanding.
+
+
+## 2026-12-26 — Complete tenant-scoped grade-verification email outbox path
+
+**Branch:** `security/saga-grade-email-tenant-context-20261226`  
+**Status:** source migration and regression contracts committed; execution/build validation pending.
+
+- Reworked `src/lib/grade-verification-email.ts` so all database access uses verified teacher-principal transactions: Subject/Enrollment verification, durable outbox backfill, delivery reads, same-school StudentDirectory/User recipient lookup, claim updates, completion status updates, pending count and AuditEvent.
+- Kept the SMTP call outside interactive database transactions. The helper claims bounded batches of five, sends outside Postgres, and records SENT/SKIPPED/FAILED results in a second short principal transaction.
+- Preserved retry rules for PENDING/FAILED/SKIPPED and stale SENDING claims, 10-minute stale threshold, SENT deduplication, verified account email preference, Student Directory fallback only when no account exists, and the content-minimal verification email (no grades or scores).
+- Made authenticated demo status explicit in the helper principal input. `withSchoolPrincipalContextTransaction` rejects demo principals; both manual-recipient and automatic post-verification callsites pass `teacher.isDemo`.
+- Replaced root-Prisma preflight and enrollment validation in `src/app/api/teacher/subjects/[subjectId]/email-verified/route.ts` with helper-level verified Subject/Enrollment validation. The route no longer calls root Prisma.
+- Retained strict recipient selection validation, added a 32 KB request cap, and mapped invalid class/verification/selection states to their intended 404/409/400 responses.
+- Reconciled `tests/grade-verification-email.test.cjs` with the new helper ownership boundary and added regression assertions for principal-scoped reads/claims/status/audit, provider calls outside transactions, demo denial, and current-enrollment selection validation.
+- No schema or migration change; no changes to SMTP configuration or provider credentials.
+
+### Validation and operating boundaries
+
+- New branch based on current `main` commit `1de27d7a9b5b79ced4dc7fd0e05da10af85c6b72`.
+- Local checkout remains unavailable because this runtime cannot resolve `github.com`; no Node test, TypeScript, lint or build result is claimed.
+- No GitHub Actions workflow dispatched/rerun; no PR opened.
+- No Neon/Production database operation, migration, RLS policy, DB role/grant, environment/secret, email provider credential, Vercel change, merge or deployment.
