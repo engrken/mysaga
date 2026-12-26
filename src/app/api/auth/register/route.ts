@@ -278,6 +278,9 @@ export async function POST(request: Request) {
               studentNumber: string;
               fullName: string;
               email: string;
+              courseProgram: string;
+              yearLevel: string;
+              section: string | null;
             } | null = null;
 
             if (role === "TEACHER") {
@@ -347,7 +350,15 @@ export async function POST(request: Request) {
 
               studentProfile = await accountTx.studentDirectory.findUnique({
                 where: { schoolId_studentNumber: { schoolId: schoolId!, studentNumber: normalizedStudentNumber! } },
-                select: { schoolId: true, studentNumber: true, fullName: true, email: true }
+                select: {
+                  schoolId: true,
+                  studentNumber: true,
+                  fullName: true,
+                  email: true,
+                  courseProgram: true,
+                  yearLevel: true,
+                  section: true
+                }
               });
               if (!studentProfile || studentProfile.email.toLowerCase() !== normalizedEmail) {
                 throw new Error("STUDENT_EMAIL_CHANGED");

@@ -84,6 +84,7 @@ export type PublicClassInvitationStudent = {
   studentNumber: string | null;
   email: string;
   passwordHash: string;
+  sessionVersion: number;
   disabledAt: Date | null;
   emailVerifiedAt: Date | null;
   emailIdentityChangedAt: Date | null;
@@ -119,19 +120,19 @@ export function withPublicGoogleClassInvitationContextTransaction<TResult>(
     callback: (transaction: Prisma.TransactionClient) => Promise<T>
   ) => prisma.$transaction(callback, TENANT_TRANSACTION_OPTIONS);
 
-  return withTransactionLocalTenantContext(
+  return withTransactionLocalTenantContext<Prisma.TransactionClient, TResult>(
     runTransaction,
     invitationHash,
     TENANT_CONTEXT_SETTING_NAMES.publicClassInvitationHash,
-    async invitationTx => withTransactionLocalTenantContext(
+    async invitationTx => withTransactionLocalTenantContext<Prisma.TransactionClient, TResult>(
       async callback => callback(invitationTx),
       schoolId,
       TENANT_CONTEXT_SETTING_NAMES.publicClassInvitationSchoolId,
-      async schoolTx => withTransactionLocalTenantContext(
+      async schoolTx => withTransactionLocalTenantContext<Prisma.TransactionClient, TResult>(
         async callback => callback(schoolTx),
         email,
         TENANT_CONTEXT_SETTING_NAMES.publicClassInvitationEmail,
-        async emailTx => withTransactionLocalTenantContext(
+        async emailTx => withTransactionLocalTenantContext<Prisma.TransactionClient, TResult>(
           async callback => callback(emailTx),
           studentNumber,
           TENANT_CONTEXT_SETTING_NAMES.publicClassInvitationStudentNumber,
@@ -633,15 +634,15 @@ export function withPublicQuickCheckStudentContextTransaction<TResult>(
     return callback(transaction);
   }, TENANT_TRANSACTION_OPTIONS);
 
-  return withTransactionLocalTenantContext(
+  return withTransactionLocalTenantContext<Prisma.TransactionClient, TResult>(
     runReadOnlyTransaction,
     schoolId,
     TENANT_CONTEXT_SETTING_NAMES.publicQuickCheckSchoolId,
-    async schoolTx => withTransactionLocalTenantContext(
+    async schoolTx => withTransactionLocalTenantContext<Prisma.TransactionClient, TResult>(
       async callback => callback(schoolTx),
       studentNumber,
       TENANT_CONTEXT_SETTING_NAMES.publicQuickCheckStudentNumber,
-      async studentTx => withTransactionLocalTenantContext(
+      async studentTx => withTransactionLocalTenantContext<Prisma.TransactionClient, TResult>(
         async callback => callback(studentTx),
         email,
         TENANT_CONTEXT_SETTING_NAMES.publicQuickCheckEmail,
@@ -688,15 +689,15 @@ export function withPublicStudentDirectoryRequestReadContextTransaction<TResult>
     return callback(transaction);
   }, TENANT_TRANSACTION_OPTIONS);
 
-  return withTransactionLocalTenantContext(
+  return withTransactionLocalTenantContext<Prisma.TransactionClient, TResult>(
     runReadOnlyTransaction,
     normalized.schoolId,
     TENANT_CONTEXT_SETTING_NAMES.publicStudentDirectoryRequestSchoolId,
-    async schoolTx => withTransactionLocalTenantContext(
+    async schoolTx => withTransactionLocalTenantContext<Prisma.TransactionClient, TResult>(
       async callback => callback(schoolTx),
       normalized.studentNumber,
       TENANT_CONTEXT_SETTING_NAMES.publicStudentDirectoryRequestStudentNumber,
-      async studentTx => withTransactionLocalTenantContext(
+      async studentTx => withTransactionLocalTenantContext<Prisma.TransactionClient, TResult>(
         async callback => callback(studentTx),
         normalized.email,
         TENANT_CONTEXT_SETTING_NAMES.publicStudentDirectoryRequestEmail,
@@ -717,17 +718,18 @@ export function withPublicStudentDirectoryRequestContextInTransaction<TResult>(
   operation: (transaction: Prisma.TransactionClient) => Promise<TResult>
 ): Promise<TResult> {
   const normalized = normalizePublicStudentDirectoryRequestScope(scope);
-  return withTransactionLocalTenantContext(
+  return withTransactionLocalTenantContext<Prisma.TransactionClient, TResult>(
     async callback => callback(transaction),
     normalized.schoolId,
     TENANT_CONTEXT_SETTING_NAMES.publicStudentDirectoryRequestSchoolId,
-    async schoolTx => withTransactionLocalTenantContext(
+    async schoolTx => withTransactionLocalTenantContext<Prisma.TransactionClient, TResult>(
       async callback => callback(schoolTx),
       normalized.studentNumber,
       TENANT_CONTEXT_SETTING_NAMES.publicStudentDirectoryRequestStudentNumber,
-      async studentTx => withTransactionLocalTenantContext(
+      async studentTx => withTransactionLocalTenantContext<Prisma.TransactionClient, TResult>(
         async callback => callback(studentTx),
         normalized.email,
+        TENANT_CONTEXT_SETTING_NAMES.publicStudentDirectoryRequestEmail,
         operation
       )
     )
@@ -792,31 +794,31 @@ function withPublicAccountRegistrationScope<TResult>(
   scope: NormalizedPublicAccountRegistrationScope,
   operation: (transaction: Prisma.TransactionClient) => Promise<TResult>
 ): Promise<TResult> {
-  return withTransactionLocalTenantContext(
+  return withTransactionLocalTenantContext<Prisma.TransactionClient, TResult>(
     async callback => callback(transaction),
     scope.schoolId,
     TENANT_CONTEXT_SETTING_NAMES.publicAccountRegistrationSchoolId,
-    async schoolTx => withTransactionLocalTenantContext(
+    async schoolTx => withTransactionLocalTenantContext<Prisma.TransactionClient, TResult>(
       async callback => callback(schoolTx),
       scope.role,
       TENANT_CONTEXT_SETTING_NAMES.publicAccountRegistrationRole,
-      async roleTx => withTransactionLocalTenantContext(
+      async roleTx => withTransactionLocalTenantContext<Prisma.TransactionClient, TResult>(
         async callback => callback(roleTx),
         scope.email,
         TENANT_CONTEXT_SETTING_NAMES.publicAccountRegistrationEmail,
-        async emailTx => withTransactionLocalTenantContext(
+        async emailTx => withTransactionLocalTenantContext<Prisma.TransactionClient, TResult>(
           async callback => callback(emailTx),
           scope.studentNumber,
           TENANT_CONTEXT_SETTING_NAMES.publicAccountRegistrationStudentNumber,
-          async studentTx => withTransactionLocalTenantContext(
+          async studentTx => withTransactionLocalTenantContext<Prisma.TransactionClient, TResult>(
             async callback => callback(studentTx),
             scope.facultyId,
             TENANT_CONTEXT_SETTING_NAMES.publicAccountRegistrationFacultyId,
-            async facultyTx => withTransactionLocalTenantContext(
+            async facultyTx => withTransactionLocalTenantContext<Prisma.TransactionClient, TResult>(
               async callback => callback(facultyTx),
               scope.schoolName,
               TENANT_CONTEXT_SETTING_NAMES.publicAccountRegistrationSchoolName,
-              async nameTx => withTransactionLocalTenantContext(
+              async nameTx => withTransactionLocalTenantContext<Prisma.TransactionClient, TResult>(
                 async callback => callback(nameTx),
                 scope.schoolSlug,
                 TENANT_CONTEXT_SETTING_NAMES.publicAccountRegistrationSchoolSlug,
