@@ -50,3 +50,18 @@ The focused source tests cover the migrated operation groups, and the disposable
 ## Deliberately excluded
 
 No RLS policy, Production migration or row write, role/grant/ownership change, SAGA Neon operation, environment or secret change, Preview deployment or Production deployment was performed. SAGA's Neon CU usage was not accessed by this tranche. Keep the PR unmerged and do not enable RLS until the remaining application and worker access paths are reviewed and validated.
+
+
+## 14. Generic email-verification challenge scope (2026-12-26; source/CI only)
+
+The generic pre-session `EmailVerificationChallenge` table remains a global identity table because it has no `schoolId`. Its ordinary issue and consume paths have now been narrowed to the existing opaque challenge capability rather than being allowed to access the table through an unscoped root Prisma client:
+
+- Challenge issuance computes the server-side HMAC binding hash and code hash, then creates the exact row inside a transaction carrying both `app.current_public_email_challenge_id` and `app.current_public_email_challenge_binding_hash`.
+- Failed mail delivery removes only that same `id + bindingHash` row under the same two-key context. Email delivery remains outside the database transaction.
+- Login verification, account registration, student-directory requests, profile email changes, public quick-check, and class-invitation email join consume through the same exact two-key context. Where user/directory mutations already have an enclosing transaction, challenge consumption remains inside that transaction.
+- Profile email change additionally revalidates and locks the signed-in User and School using the normal `withSchoolPrincipalContextTransaction`, including the expected session generation, through the email update, token invalidation and audit write.
+- Request-time issuance no longer deletes all expired challenge rows globally. Expired-row pruning must be a separate bounded worker with its own narrowly scoped cleanup capability; do not reintroduce an all-expired-row delete into a public identity endpoint.
+
+The disposable PostgreSQL 16 integration suite adds a synthetic challenge table with forced RLS and the restricted fixture role. It verifies visibility and mutation with the exact ID/hash pair, denial when the ID is paired with another challenge's hash, denial without either setting, and cleanup of both transaction-local values on pooled connection reuse. The existing `live-quiz-postgres-integration.yml` already runs this tenant-context integration test on its local PostgreSQL service.
+
+**Remaining identity boundaries:** this does not complete the entire account-registration/tenant-creation transaction, Google-first invitation callback, Google identity-link bootstrap, public recovery mechanisms not yet moved to their own exact capability, or restricted Production-role grant design. These must remain separately reviewed before RLS is enabled. This tranche changes no schema, Production database policy, database grant or tenant data.
