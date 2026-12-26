@@ -156,7 +156,7 @@ export async function GET(request: Request) {
             },
             OR: [
               { studentUserId: user.id },
-              ...(user.studentNumber ? [{
+              ...(user.studentNumber?.trim() ? [{
                 studentUserId: null,
                 studentNumber: { equals: user.studentNumber.trim(), mode: "insensitive" as const }
               }] : [])
