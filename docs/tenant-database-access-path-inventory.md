@@ -234,3 +234,6 @@ The teacher submission-monitoring feed remains separate in PR #376; this migrati
 
 
 Teacher Overview transaction boundary detail: the tx helper returns Subject, attendance/assessment aggregates, session mark summaries and school-filtered directory names. The route then derives `rosterRows`, display names, attendance-risk summaries and JSON response in memory after the transaction is closed. The final GET handler was re-fetched from GitHub and source-checked for the restored export, six tx-backed query groups and absence of root Prisma.
+
+
+Teacher Overview regression coverage was tightened to assert that roster projection begins after the tenant transaction result is returned, while all Subject/Assessment/Score/StudentDirectory database reads remain inside `loadOverviewRecords(tx, input)`. This is a static source assertion only; execution remains pending.
