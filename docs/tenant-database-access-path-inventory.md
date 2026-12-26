@@ -218,3 +218,17 @@ The transaction-context foundation is now used by the following protected applic
 - `feedback` POST validates the completed session, participant/enrollment membership and feedback upsert through one verified school-principal transaction. Feedback review GET checks the host session and loads anonymized feedback inside one such transaction.
 - SSE keeps its existing short stream lifetime and PostgreSQL fallback poll. Its initial session authorization runs in a school context; each later session/count poll independently opens a short principal-validated school transaction, so no interactive transaction remains open during streaming or provider subscription.
 - Source regression asserts all three routes use the verified context client and do not reference root Prisma. Production RLS, restricted DB roles, and the remaining quiz-to-subject parent-key chain are still open.
+
+
+## 2026-12-26 — Student LMS lesson-note route migration
+
+`src/app/api/student/lms/lessons/[lessonId]/notes/route.ts` is now tenant-context scoped on `security/saga-student-lesson-notes-tenant-context-20261226`:
+
+- Published Activity/Module and Subject school are checked inside the transaction.
+- Enrollment membership uses the authenticated student's ID and same-school legacy student-number fallback.
+- Locked lessons require the prerequisite's completion row for this exact student.
+- Note GET/UPSERT/DELETE is executed in the same transaction as the lesson access decision.
+- Demo GET remains school-scoped and read-only; demo PUT/DELETE return 423.
+- The route has no root Prisma calls. Four static regression contracts cover the boundary; validation execution remains pending.
+
+The adjacent lesson-progress route remains in PR #373 and was not changed by this tranche.
