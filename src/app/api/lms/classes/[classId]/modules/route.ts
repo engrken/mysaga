@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
+import { SchoolPrincipalContextError, withSchoolPrincipalContextTransaction } from "@/lib/tenant-context";
 import { assertActivitiesActionAllowed, assertActivitiesWritable } from "@/lib/activity-feature-flags";
 
 export const runtime = "nodejs";
@@ -27,8 +27,9 @@ export async function PATCH(request: Request, context: { params: Promise<{ class
   if (!parsed.success) return NextResponse.json({ error: "Enter a valid course module title." }, { status: 400 });
 
   const { classId } = await context.params;
+  const principal = { id: teacher.id, schoolId: teacher.schoolId, role: "TEACHER" as const, isDemo: teacher.isDemo };
   try {
-    const result = await prisma.$transaction(async tx => {
+    const result = await withSchoolPrincipalContextTransaction(principal, async tx => {
       const locked = await tx.$queryRaw<Array<{ gradeStatus: string }>>`
         SELECT "gradeStatus" FROM "Subject"
         WHERE id = ${classId} AND "teacherId" = ${teacher.id} AND "schoolId" = ${teacher.schoolId}
@@ -48,11 +49,17 @@ export async function PATCH(request: Request, context: { params: Promise<{ class
         return { module: { id: courseModule.id, title: courseModule.title } };
       }
 
-      const updated = await tx.lmsModule.update({
-        where: { id: courseModule.id },
-        data: { title: parsed.data.title },
+      const updated = await tx.lmsModule.updateMany({
+        where: { id: courseModule.id, classId },
+        data: { title: parsed.data.title }
+      });
+      if (updated.count !== 1) return { failure: "Course module not found in this class.", status: 404 as const };
+      const module = await tx.lmsModule.findFirst({
+        where: { id: courseModule.id, classId },
         select: { id: true, title: true }
       });
+      if (!module) return { failure: "Course module not found in this class.", status: 404 as const };
+
       await tx.auditEvent.create({
         data: {
           actorId: teacher.id,
@@ -61,7 +68,7 @@ export async function PATCH(request: Request, context: { params: Promise<{ class
           action: "renamed course module"
         }
       });
-      return { module: updated };
+      return { module };
     });
 
     if ("failure" in result) {
@@ -69,6 +76,9 @@ export async function PATCH(request: Request, context: { params: Promise<{ class
     }
     return NextResponse.json({ ok: true, module: result.module });
   } catch (cause) {
+    if (cause instanceof SchoolPrincipalContextError) {
+      return NextResponse.json({ error: "Your school access is no longer active. Sign in again." }, { status: 401 });
+    }
     const message = cause instanceof Error ? cause.message : "";
     console.error("LMS module update failed:", message);
     return NextResponse.json({ error: "The course module could not be updated. Try again." }, { status: 500 });
