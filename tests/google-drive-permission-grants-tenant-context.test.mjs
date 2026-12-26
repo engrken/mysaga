@@ -105,11 +105,15 @@ test("permission-record revalidation covers the recipient as well as the file ow
   assert.match(scope, /teacherId: input\.ownerUserId/);
   assert.match(scope, /tx\.googleDriveConnection\.findUnique/);
   assert.match(scope, /tx\.enrollment\.findFirst/);
+  assert.match(scope, /tx\.classActivityAttachment\.findFirst/);
+  assert.match(scope, /tx\.lmsLessonAttachment\.findFirst/);
+  assert.match(scope, /module:\s*\{\s*classId: input\.subjectId,[\s\S]*?isPublished: true/);
   assert.match(scope, /studentUserId: input\.recipientUserId/);
   assert.match(scope, /googleSubject: input\.recipientGoogleSubject/);
   assert.match(scope, /emailVerifiedAt: \{ not: null \}/);
   assert.match(scope, /tx\.googleDriveStudentConnection\.findUnique/);
   assert.match(scope, /tx\.activitySubmission\.findFirst/);
+  assert.match(scope, /tx\.activitySubmissionFile\.findFirst/);
   assert.match(scope, /tx\.user\.findFirst/);
   assert.match(scope, /role: "TEACHER"/);
   assert.match(scope, /teacherConnectionMatches/);
