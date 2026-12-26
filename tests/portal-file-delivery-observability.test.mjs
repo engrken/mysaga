@@ -161,6 +161,11 @@ test("all six existing R2 upload-URL routes use the wrapper and preserve Content
     assert.doesNotMatch(uploadHandler, /console\.(?:log|info|warn|error)\s*\(/);
   }
 
+  const lessonUpload = read("../src/app/api/lms/classes/[classId]/lesson-upload-url/route.ts");
+  assert.match(lessonUpload, /withSchoolPrincipalContextTransaction/);
+  assert.match(lessonUpload, /tx\.subject\.findFirst/);
+  assert.doesNotMatch(lessonUpload, /\bprisma\./);
+  assert.ok(lessonUpload.indexOf("getSignedUrl(") > lessonUpload.indexOf("withSchoolPrincipalContextTransaction"), "R2 signing must remain post-commit");
   const contentCanvas = read("../src/app/api/lms/classes/[classId]/content-images/route.ts");
   const deleteHandler = contentCanvas.slice(contentCanvas.indexOf("export async function DELETE"));
   assert.doesNotMatch(deleteHandler, /withPortalFileUploadUrlTelemetry/);

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
+import { SchoolPrincipalContextError, withSchoolPrincipalContextTransaction } from "@/lib/tenant-context";
 import { activityHeaders } from "@/lib/class-activities";
 import { assertActivitiesWritable } from "@/lib/activity-feature-flags";
 import { getGoogleDriveFile, type GoogleDriveFile } from "@/lib/google-drive";
@@ -23,20 +23,33 @@ export async function POST(request: Request, context: { params: Promise<{ classI
   const parsed = inputSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return error("Google Drive did not return a valid file identifier.");
   const { classId } = await context.params;
-  const subject = await prisma.subject.findFirst({
-    where: { id: classId, teacherId: teacher.id, schoolId: teacher.schoolId },
-    select: { id: true, gradeStatus: true }
+  const prepared = await withSchoolPrincipalContextTransaction({
+    id: teacher.id,
+    schoolId: teacher.schoolId,
+    role: "TEACHER"
+  }, async tx => {
+    const subject = await tx.subject.findFirst({
+      where: { id: classId, teacherId: teacher.id, schoolId: teacher.schoolId },
+      select: { id: true, gradeStatus: true }
+    });
+    if (!subject) return { kind: "class-not-found" as const };
+    if (subject.gradeStatus !== "DRAFT") return { kind: "grade-locked" as const };
+    const connection = await tx.googleDriveConnection.findUnique({
+      where: { schoolId_teacherId: { schoolId: teacher.schoolId, teacherId: teacher.id } }
+    });
+    if (!connection) return { kind: "drive-not-connected" as const };
+    return { kind: "ready" as const, connection };
+  }).catch(cause => {
+    if (cause instanceof SchoolPrincipalContextError) return { kind: "unauthorized" as const };
+    throw cause;
   });
-  if (!subject) return error("Class not found.", 404);
-  if (subject.gradeStatus !== "DRAFT") return error("Recall the class record to Draft before attaching lesson files.", 409);
-
-  const connection = await prisma.googleDriveConnection.findUnique({
-    where: { schoolId_teacherId: { schoolId: teacher.schoolId, teacherId: teacher.id } }
-  });
-  if (!connection) return error("Connect Google Drive before attaching this file.", 409);
+  if (prepared.kind === "unauthorized") return error("Unauthorized.", 401);
+  if (prepared.kind === "class-not-found") return error("Class not found.", 404);
+  if (prepared.kind === "grade-locked") return error("Recall the class record to Draft before attaching lesson files.", 409);
+  if (prepared.kind === "drive-not-connected") return error("Connect Google Drive before attaching this file.", 409);
 
   try {
-    const file: GoogleDriveFile = await getGoogleDriveFile(connection, parsed.data.fileId);
+    const file: GoogleDriveFile = await getGoogleDriveFile(prepared.connection, parsed.data.fileId);
     const properties = file.appProperties ?? {};
     if (
       properties.sagaSchoolId !== teacher.schoolId ||

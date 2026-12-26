@@ -349,3 +349,45 @@ test("supported PDF and Word attachments retain their in-SAGA preview paths", ()
   assert.match(viewer, /expanded && isDocx && internalPreviewUrl && <>/);
   assert.match(viewer, /renderDocxPreview\(await response\.arrayBuffer\(\)\)/);
 });
+
+
+test("LMS class Google Drive and R2 upload preflights use a verified teacher transaction", () => {
+  const driveAttachment = read("src/app/api/lms/classes/[classId]/drive-attachment/route.ts");
+  const driveSession = read("src/app/api/lms/classes/[classId]/drive-upload-session/route.ts");
+  const r2Upload = read("src/app/api/lms/classes/[classId]/lesson-upload-url/route.ts");
+
+  for (const route of [driveAttachment, driveSession, r2Upload]) {
+    assert.match(route, /withSchoolPrincipalContextTransaction/);
+    assert.match(route, /tx\.subject\.findFirst/);
+    assert.match(route, /teacherId: teacher\.id/);
+    assert.match(route, /schoolId: teacher\.schoolId/);
+    assert.match(route, /gradeStatus/);
+    assert.doesNotMatch(route, /\bprisma\./);
+  }
+
+  for (const route of [driveAttachment, driveSession]) {
+    assert.match(route, /tx\.googleDriveConnection\.findUnique/);
+    assert.match(route, /SchoolPrincipalContextError/);
+    assert.match(route, /teacher\.isDemo/);
+  }
+
+  assert.ok(
+    driveAttachment.indexOf("getGoogleDriveFile(prepared.connection") >
+      driveAttachment.indexOf("withSchoolPrincipalContextTransaction"),
+    "Google Drive file verification must occur after the authorization transaction"
+  );
+  assert.ok(
+    driveSession.indexOf("googleDriveAccessToken(prepared.connection)") >
+      driveSession.indexOf("withSchoolPrincipalContextTransaction"),
+    "Google Drive token retrieval must occur after the authorization transaction"
+  );
+  assert.ok(
+    driveSession.indexOf('"https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable') >
+      driveSession.indexOf("withSchoolPrincipalContextTransaction"),
+    "Google Drive upload session creation must occur after the authorization transaction"
+  );
+  assert.ok(
+    r2Upload.indexOf("getSignedUrl(") > r2Upload.indexOf("withSchoolPrincipalContextTransaction"),
+    "R2 upload URL signing must occur after the authorization transaction"
+  );
+});

@@ -3325,3 +3325,13 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Added the audit regression test to the tenant test suite and restored the `audit:tenant-db:readonly` npm script. No package dependency was added.
 - This audit has **not** been run against Production or Neon. Database capacity/quota and a designated restricted runtime credential must be confirmed before any future read-only inspection. No migration, RLS policy, role/grant, environment, Neon branch, Production data, or deployment change was made.
 - The merged transaction-local context remains only a foundation for selected paths. Public registration, full endpoint/action/raw-SQL/worker inventory, remaining composite ownership chains, Drive/storage ownership, restricted-role negative tests, Production RLS design, and runtime grant reduction remain outstanding.
+
+## 2026-12-26 — LMS class Drive attachments and lesson upload URLs (source/CI only)
+
+- Moved class ownership, teacher ownership and Draft-grade-state checks for Google Drive lesson attachment verification and resumable-upload session setup into verified teacher school-principal transactions.
+- Moved the student's/teacher's configured Google Drive connection lookup into the same transaction as the owning class and grade-state checks.
+- Kept Google Drive file metadata verification, OAuth token retrieval, and Google resumable-upload session creation after commit; the existing Drive appProperties ownership checks, file-size bounds, upload MIME checks and explicit demo-account guards remain.
+- Moved the R2 lesson upload-URL class ownership and Draft-grade-state preflight into a verified teacher principal transaction; signed URL creation remains post-commit.
+- Preserved the read-only Activities feature gate, existing 3 MB R2 / larger Drive upload split, content headers, and redacted upload telemetry.
+- Added regression contracts for all three routes to require transaction-client ownership/connection reads, absence of root Prisma calls, and provider-after-commit ordering.
+- Source/CI only: no Production database, RLS policy, grant, migration, Neon resource, Drive permission, Google provider grant, R2 object, secret/environment, merge or deployment change was performed.
