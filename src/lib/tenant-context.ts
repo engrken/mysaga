@@ -153,6 +153,24 @@ export function withPublicClassInvitationUserContextInTransaction<TResult>(
   if (!normalizedUserId || normalizedUserId.length > 255) {
     throw new Error("An exact class-invitation User ID is required.");
   }
+  // This helper is only valid inside the four-selector Google invitation
+  // transaction. Do not let a caller manufacture a User-ID-only bootstrap.
+  const scopeRows = await transaction.$queryRaw<Array<{
+    invitationHash: string | null;
+    schoolId: string | null;
+    email: string | null;
+    studentNumber: string | null;
+  }>>`
+    SELECT
+      NULLIF(current_setting(${TENANT_CONTEXT_SETTING_NAMES.publicClassInvitationHash}, true), '') AS "invitationHash",
+      NULLIF(current_setting(${TENANT_CONTEXT_SETTING_NAMES.publicClassInvitationSchoolId}, true), '') AS "schoolId",
+      NULLIF(current_setting(${TENANT_CONTEXT_SETTING_NAMES.publicClassInvitationEmail}, true), '') AS "email",
+      NULLIF(current_setting(${TENANT_CONTEXT_SETTING_NAMES.publicClassInvitationStudentNumber}, true), '') AS "studentNumber"
+  `;
+  const activeScope = scopeRows[0];
+  if (!activeScope?.invitationHash || !activeScope.schoolId || !activeScope.email || !activeScope.studentNumber) {
+    throw new Error("The exact invitation, school, verified email and Student Number scope must be installed first.");
+  }
   return withTransactionLocalTenantContext<Prisma.TransactionClient, TResult>(
     async callback => callback(transaction),
     normalizedUserId,

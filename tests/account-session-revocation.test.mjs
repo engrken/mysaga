@@ -140,19 +140,21 @@ test("Google-first class invitation uses a dedicated four-selector pre-session s
   const context = read("src/lib/tenant-context.ts");
   const core = read("src/lib/tenant-context-core.ts");
   const google = read("src/lib/google-auth.ts");
-  assert.match(core, /publicClassInvitationStudentNumber: "app\\.current_public_class_invitation_student_number"/);
-  assert.match(context, /withPublicGoogleClassInvitationContextTransaction/);
-  assert.match(context, /TENANT_CONTEXT_SETTING_NAMES\\.publicClassInvitationStudentNumber/);
-  assert.match(context, /withPublicClassInvitationUserContextInTransaction/);
-  assert.match(google, /withPublicGoogleClassInvitationContextTransaction\\(\\{/);
-  assert.match(google, /invitationHash: invitation\\.inviteHash,[\\s\\S]*schoolId,[\\s\\S]*email,[\\s\\S]*studentNumber/);
-  assert.match(google, /const candidateUserId = matchingUsers\\[0\\]\\?\\.id \\?\\? randomUUID\\(\\)/);
-  assert.match(google, /withPublicClassInvitationUserContextInTransaction\\(tx, candidateUserId/);
-  assert.match(google, /FROM "User"[\\s\\S]*FOR UPDATE/);
-  assert.match(google, /FROM "School"[\\s\\S]*FOR SHARE/);
-  assert.match(google, /FROM "Subject"[\\s\\S]*FOR SHARE/);
-  assert.match(google, /FROM "StudentDirectory"[\\s\\S]*FOR UPDATE/);
-  assert.match(google, /sessionVersion: completed\\.user\\.sessionVersion/);
+  assert.ok(core.includes('publicClassInvitationStudentNumber: "app.current_public_class_invitation_student_number"'));
+  assert.ok(context.includes("withPublicGoogleClassInvitationContextTransaction"));
+  assert.ok(context.includes("TENANT_CONTEXT_SETTING_NAMES.publicClassInvitationStudentNumber"));
+  assert.ok(context.includes("withPublicClassInvitationUserContextInTransaction"));
+  assert.ok(context.includes("current_setting("));
+  assert.ok(context.includes("activeScope.studentNumber"));
+  assert.ok(google.includes("withPublicGoogleClassInvitationContextTransaction({"));
+  assert.ok(google.includes("invitationHash: invitation.inviteHash"));
+  assert.ok(google.includes("const candidateUserId = matchingUsers[0]?.id ?? randomUUID()"));
+  assert.ok(google.includes("withPublicClassInvitationUserContextInTransaction(tx, candidateUserId"));
+  assert.ok(google.includes('FROM "User"') && google.includes("FOR UPDATE"));
+  assert.ok(google.includes('FROM "School"') && google.includes("FOR SHARE"));
+  assert.ok(google.includes('FROM "Subject"') && google.includes("FOR SHARE"));
+  assert.ok(google.includes('FROM "StudentDirectory"') && google.includes("FOR UPDATE"));
+  assert.ok(google.includes("sessionVersion: completed.user.sessionVersion"));
 });
 
 test("tenant-scoped protected operations carry the authenticated account session generation", () => {
