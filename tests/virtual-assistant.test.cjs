@@ -97,3 +97,30 @@ test("former lesson-generation endpoint is retired without a model call", () => 
   assert.doesNotMatch(routeSource, /fetch\s*\(/);
   assert.doesNotMatch(routeSource, /prisma\./);
 });
+
+
+test("teacher class assistant reads class aggregates and activity metadata in one verified principal transaction", () => {
+  const routePath = path.join(__dirname, "../src/app/api/teacher/subjects/[subjectId]/assistant/route.ts");
+  const routeSource = fs.readFileSync(routePath, "utf8");
+  assert.match(routeSource, /withSchoolPrincipalContextTransaction\(principal, async tx/);
+  assert.match(routeSource, /tx\.subject\.findFirst/);
+  assert.match(routeSource, /tx\.assessment\.count/);
+  assert.match(routeSource, /tx\.assessment\.findMany/);
+  assert.match(routeSource, /tx\.classActivity\.findMany/);
+  assert.match(routeSource, /teacherId: teacher\.id/);
+  assert.match(routeSource, /schoolId: teacher\.schoolId/);
+  assert.doesNotMatch(routeSource, /\bprisma\./);
+});
+
+test("class assistant closes the tenant transaction before any external Cognix system-help request", () => {
+  const routePath = path.join(__dirname, "../src/app/api/teacher/subjects/[subjectId]/assistant/route.ts");
+  const routeSource = fs.readFileSync(routePath, "utf8");
+  const principalTransaction = routeSource.indexOf("withSchoolPrincipalContextTransaction(principal");
+  const contextEnd = routeSource.indexOf("if (!workspace)", principalTransaction);
+  const cognixCall = routeSource.indexOf("systemHelp(intent.topic", contextEnd);
+  assert.ok(principalTransaction >= 0);
+  assert.ok(contextEnd > principalTransaction);
+  assert.ok(cognixCall > contextEnd);
+  assert.match(routeSource, /input: \{\s*topic\s*\}/);
+  assert.doesNotMatch(routeSource, /input:\s*\{[^}]*message/);
+});
