@@ -80,3 +80,22 @@ test("R2 submission download checks student/teacher membership in the principal 
   assert.ok(signingStart > providerStart);
   assert.match(route, /ResponseCacheControl: "private, no-store"/);
 });
+
+test("private Vercel Blob activity-file downloads authorize teacher/student ownership in a principal transaction", () => {
+  const route = read("src/app/api/activities/files/route.ts");
+  assert.match(route, /withSchoolPrincipalContextTransaction/);
+  assert.match(route, /isDemo: user\.isDemo/);
+  assert.match(route, /tx\.classActivity\.findFirst/);
+  assert.match(route, /teacherId: user\.id/);
+  assert.match(route, /schoolId: user\.schoolId/);
+  assert.match(route, /tx\.activitySubmission\.findMany/);
+  assert.match(route, /tx\.activitySubmission\.findFirst/);
+  assert.match(route, /activityEnrollmentIdentity\(user\)/);
+  assert.doesNotMatch(route, /\bprisma\./);
+  assert.match(route, /SchoolPrincipalContextError/);
+
+  const lookupComplete = route.indexOf('telemetry.recordStage("lookup", lookupStartedAt)');
+  const providerStart = route.indexOf('get(file.pathname, { access: "private" })');
+  assert.ok(lookupComplete > 0 && providerStart > lookupComplete);
+  assert.match(route, /Cache-Control.*private, no-store/);
+});
