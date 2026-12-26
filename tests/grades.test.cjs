@@ -531,7 +531,7 @@ test("official grade submission waits for all non-practice assignment and quiz w
   const end = route.indexOf('if ("verifyGrades" in input)', start);
   assert.ok(start >= 0 && end > start);
   const submit = route.slice(start, end);
-  const transactionStart = submit.indexOf("submitted = await prisma.$transaction");
+  const transactionStart = submit.indexOf("submitted = await withSchoolPrincipalContextTransaction(principal");
   const transactionEnd = submit.indexOf("if (!submitted.ok)", transactionStart);
   assert.ok(transactionStart >= 0 && transactionEnd > transactionStart);
   const transaction = submit.slice(transactionStart, transactionEnd);
@@ -920,7 +920,7 @@ test("roster deletion serializes Google Chat removal with the Draft check and de
   assert.ok(start >= 0 && end > start);
   const handler = route.slice(start, end);
 
-  const transactionStart = handler.indexOf("deleted = await prisma.$transaction");
+  const transactionStart = handler.indexOf("deleted = await withSchoolPrincipalContextTransaction(principal");
   const lock = handler.indexOf("lockDraftSubject(tx, subjectId, teacher.id, teacher.schoolId)", transactionStart);
   const enrollmentRead = handler.indexOf("tx.enrollment.findFirst", lock);
   const chatRemoval = handler.indexOf("removeGoogleChatEnrollment(currentEnrollment.id, teacher.schoolId)", lock);
