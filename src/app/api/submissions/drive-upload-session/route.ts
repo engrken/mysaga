@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
+import { SchoolPrincipalContextError, withSchoolPrincipalContextTransaction } from "@/lib/tenant-context";
 import { activitiesExplorationOnly, assertActivitiesWritable } from "@/lib/activity-feature-flags";
 import { activityEnrollmentIdentity, activityHeaders, isPublicationDue } from "@/lib/class-activities";
 import { googleDriveStudentAccessToken } from "@/lib/google-drive-student";
@@ -30,8 +30,11 @@ export async function POST(request: Request) {
   const parsed = inputSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return error("Google Drive accepts files larger than 3 MB, up to its 5 TB per-file limit.");
   const input = parsed.data;
+  let prepared;
+  try {
+    prepared = await withSchoolPrincipalContextTransaction({ id: student.id, schoolId: student.schoolId, role: "STUDENT" }, async tx => {
   const now = new Date();
-  const activity = await prisma.classActivity.findFirst({
+  const activity = await tx.classActivity.findFirst({
     where: {
       id: input.assignmentId,
       kind: "ASSIGNMENT",
@@ -54,14 +57,14 @@ export async function POST(request: Request) {
   if (!activity.practice && activity.subject.gradeStatus !== "DRAFT") {
     return error("The class record is locked for grading.", 409);
   }
-  const enrollments = await prisma.enrollment.findMany({
+  const enrollments = await tx.enrollment.findMany({
     where: { subjectId: activity.subjectId, OR: activityEnrollmentIdentity(student) },
     orderBy: { id: "asc" },
     select: { id: true, studentUserId: true }
   });
   const enrollment = enrollments.find(row => row.studentUserId === student.id) ?? enrollments[0];
   if (!enrollment) return error("Class enrollment not found.", 404);
-  const existingSubmission = await prisma.activitySubmission.findUnique({
+  const existingSubmission = await tx.activitySubmission.findUnique({
     where: { activityId_enrollmentId: { activityId: activity.id, enrollmentId: enrollment.id } },
     select: { offline: true }
   });
@@ -69,13 +72,21 @@ export async function POST(request: Request) {
     return error("This assignment is recorded as offline work by the teacher.", 409);
   }
 
-  const connection = await prisma.googleDriveStudentConnection.findUnique({
+  const connection = await tx.googleDriveStudentConnection.findUnique({
     where: { schoolId_studentId: { schoolId: student.schoolId, studentId: student.id } }
   });
+      if (!connection) return { kind: "response" as const, response: error("Connect your Google Drive account before uploading files larger than 3 MB.", 409) };
+      return { kind: "data" as const, data: { activityId: activity.id, connection } };
+    });
+  } catch (cause) {
+    if (cause instanceof SchoolPrincipalContextError) return error("A verified student account is required.", 401);
+    throw cause;
+  }
+  if (prepared.kind === "response") return prepared.response;
   if (!connection) return error("Connect your Google Drive account before uploading files larger than 3 MB.", 409);
 
   try {
-    const token = await googleDriveStudentAccessToken(connection);
+    const token = await googleDriveStudentAccessToken(prepared.data.connection);
     const fileName = input.fileName.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim();
     const metadata = {
       name: fileName,
@@ -84,7 +95,7 @@ export async function POST(request: Request) {
       appProperties: {
         sagaSchoolId: student.schoolId,
         sagaStudentId: student.id,
-        sagaAssignmentId: activity.id,
+        sagaAssignmentId: prepared.data.activityId,
         sagaPurpose: "student-assignment-submission"
       }
     };
