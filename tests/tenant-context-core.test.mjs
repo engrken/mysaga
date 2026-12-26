@@ -286,9 +286,15 @@ test("school principal context revalidates active tenant membership before callb
   const { readFileSync } = await import("node:fs");
   const source = readFileSync(new URL("../src/lib/tenant-context.ts", import.meta.url), "utf8");
   assert.ok(source.includes("withSchoolPrincipalContextTransaction"));
-  assert.ok(source.includes("transaction.user.findFirst"));
-  assert.ok(source.includes("disabledAt: null"));
-  assert.ok(source.includes('subscriptionStatus !== "ACTIVE"'));
+  const start = source.indexOf("async function runWithValidatedSchoolPrincipal");
+  const end = source.indexOf("export function withSchoolPrincipalContextInTransaction", start);
+  assert.ok(start >= 0 && end > start);
+  const validation = source.slice(start, end);
+  assert.ok(validation.includes('FROM "User"') && validation.includes("FOR SHARE"));
+  assert.ok(validation.includes('"disabledAt" IS NULL'));
+  assert.ok(validation.includes('"emailVerifiedAt" IS NOT NULL'));
+  assert.ok(validation.includes('FROM "School"') && validation.includes("FOR SHARE"));
+  assert.ok(validation.includes('school.subscriptionStatus !== "ACTIVE"'));
 });
 
 test("public class invitation preview, OTP and enrollment use exact invitation and student capabilities", async () => {
