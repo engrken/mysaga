@@ -3325,3 +3325,14 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Added the audit regression test to the tenant test suite and restored the `audit:tenant-db:readonly` npm script. No package dependency was added.
 - This audit has **not** been run against Production or Neon. Database capacity/quota and a designated restricted runtime credential must be confirmed before any future read-only inspection. No migration, RLS policy, role/grant, environment, Neon branch, Production data, or deployment change was made.
 - The merged transaction-local context remains only a foundation for selected paths. Public registration, full endpoint/action/raw-SQL/worker inventory, remaining composite ownership chains, Drive/storage ownership, restricted-role negative tests, Production RLS design, and runtime grant reduction remain outstanding.
+
+## 2026-12-26 — Google Drive OAuth, token refresh and student connection status tenant scope (source/CI only)
+
+- Moved teacher Google Drive signed-state callback user revalidation, existing connection checks and connection upsert into verified teacher-principal transactions. Google authorization-code exchange and userinfo retrieval remain outside database transactions.
+- Moved student Google Drive signed-state callback user revalidation, existing student connection checks and connection upsert into verified student-principal transactions. Google authorization-code exchange and userinfo retrieval remain outside database transactions.
+- Moved teacher and student access-token refresh persistence into principal transactions with exact connection ID, school ID and owner ID predicates; refresh HTTP calls remain external and token writes must affect exactly one row.
+- Moved student Google Drive connection GET/DELETE and Google identity status reads into verified student principal transactions. Invalid/stale principals fail closed; connection deletion is limited to the student's own row.
+- Added exact school/owner fields to the selected token records used by Google Drive permission reconciliation and the legacy-pilot audit, so refresh writes can revalidate their owner.
+- Added Google Drive OAuth tenant-context regression tests to Learning Workspace and Google Chat/Drive integration validation.
+- Permission grant/revocation engine behavior was not changed. Existing owner-managed permissions remain untouched; only SAGA-managed entitlement lifecycle code retains its pre-existing management checks. No new provider permission was granted or revoked.
+- Source/CI only: no Production database, RLS/grant, Neon resource, Drive permission, Google OAuth scope, provider credential, merge or deployment change was performed.
