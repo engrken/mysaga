@@ -133,6 +133,7 @@ export async function GET(request: Request) {
   }
   const { subjects, upcomingAttendance, upcomingAssessments, attendanceCounts, todaysAttendance, attendanceSessions, directoryNames } = loaded;
 
+  const rosterRows = subjects.flatMap(subject => subject.enrollments);
   const displayNamesByEnrollmentId = new Map(
     addStudentDisplayNames(rosterRows, directoryNames).map(enrollment => [enrollment.id, enrollment.displayName])
   );
