@@ -218,3 +218,19 @@ The transaction-context foundation is now used by the following protected applic
 - `feedback` POST validates the completed session, participant/enrollment membership and feedback upsert through one verified school-principal transaction. Feedback review GET checks the host session and loads anonymized feedback inside one such transaction.
 - SSE keeps its existing short stream lifetime and PostgreSQL fallback poll. Its initial session authorization runs in a school context; each later session/count poll independently opens a short principal-validated school transaction, so no interactive transaction remains open during streaming or provider subscription.
 - Source regression asserts all three routes use the verified context client and do not reference root Prisma. Production RLS, restricted DB roles, and the remaining quiz-to-subject parent-key chain are still open.
+
+
+## 2026-12-26 — Announcement route tenant-context tranche
+
+The following four teacher/school announcement handlers now have a source migration on `security/saga-announcement-routes-tenant-context-20261226`:
+
+| Handler | Scope now covered by one verified principal transaction |
+|---|---|
+| `src/app/api/teacher/subjects/[subjectId]/announcements/route.ts` | Teacher-owned Subject lookup, class announcement list/count, and create |
+| `src/app/api/teacher/announcements/[announcementId]/route.ts` | Teacher + school + Subject + author-constrained update/delete |
+| `src/app/api/school-announcements/route.ts` | Same-school visibility, current school-admin lookup, create and audit |
+| `src/app/api/teacher/school-announcements/[announcementId]/route.ts` | Same-school target and current author/admin/manager capability, update/delete and audit |
+
+AuditEvent writes for school-wide create/update/delete are now in the same database transaction as the corresponding record mutation. The student announcement feed/read handlers are covered separately by PR #373; this tranche does not overlap those route files.
+
+**Validation pending:** focused test execution, TypeScript, lint, build and exact-head GitHub checks. This source index does not claim all remaining routes or raw SQL are tenant-context migrated.
