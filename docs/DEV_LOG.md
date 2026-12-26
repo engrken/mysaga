@@ -3466,3 +3466,11 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Added the audit regression test to the tenant test suite and restored the `audit:tenant-db:readonly` npm script. No package dependency was added.
 - This audit has **not** been run against Production or Neon. Database capacity/quota and a designated restricted runtime credential must be confirmed before any future read-only inspection. No migration, RLS policy, role/grant, environment, Neon branch, Production data, or deployment change was made.
 - The merged transaction-local context remains only a foundation for selected paths. Public registration, full endpoint/action/raw-SQL/worker inventory, remaining composite ownership chains, Drive/storage ownership, restricted-role negative tests, Production RLS design, and runtime grant reduction remain outstanding.
+
+
+## 2026-12-26 — Tenant-scope password change and security OTP operations (source/CI only)
+
+- Migrated profile password verification and password-change OTP issuance to the session-generation row-locked school principal context.
+- Password change now updates the password and increments `sessionVersion`, claims the exact one-time OTP, invalidates outstanding reset tokens and sibling OTPs, and writes the audit event in the same transaction. This aligns password-change invalidation with the account-session generation used by Sign out all devices.
+- OTP email delivery and password-change notification remain outside database transactions. Failed-delivery cleanup is bounded to the exact OTP row ID created by the request; no global expired-OTP cleanup was introduced.
+- Added source regression assertions to the existing account-session security test file. No Production RLS, database role/grant, Neon resource, secret or deployment was changed. Exact-head validation remains pending.

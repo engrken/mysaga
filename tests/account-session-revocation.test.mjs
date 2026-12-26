@@ -243,3 +243,23 @@ test("student registration scopes its Enrollment link to the exact newly created
   assert.ok(helper.includes("publicAccountRegistrationUserId"));
   assert.ok(core.includes("app.current_public_account_registration_user_id"));
 });
+
+
+test("profile password changes use the locked tenant principal and revoke all prior session generations", () => {
+  const route = read("src/app/api/profile/password/route.ts");
+  assert.match(route, /withSchoolPrincipalContextTransaction\(principal/);
+  assert.match(route, /sessionVersion:\\s*user\\.sessionVersion/);
+  assert.match(route, /sessionVersion:\\s*\\{ increment: 1 \\}/);
+  assert.match(route, /transaction\\.securityOtp\\.updateMany/);
+  assert.match(route, /transaction\\.passwordResetToken\\.deleteMany/);
+  assert.match(route, /transaction\\.auditEvent\\.create/);
+  assert.doesNotMatch(route, /prisma\\./);
+});
+
+test("password-change OTP creation and failure cleanup are tenant scoped and exact-row bounded", () => {
+  const route = read("src/app/api/profile/security-otp/route.ts");
+  assert.match(route, /withSchoolPrincipalContextTransaction\\(principal/);
+  assert.match(route, /withSchoolContextTransaction\\(user\\.schoolId/);
+  assert.match(route, /where:\\s*\\{\\s*id: otp\\.id, userId: user\\.id, purpose, target, usedAt: null/);
+  assert.doesNotMatch(route, /prisma\\./);
+});

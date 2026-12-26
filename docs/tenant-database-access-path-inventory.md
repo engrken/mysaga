@@ -231,3 +231,11 @@ The public registration route now uses read-only registration identity scope for
 ## 2026-12-26 public account-registration scope detail
 
 The registration path carries seven initial selectors (School, role, email, Student ID, Faculty ID, proposed school name and chosen slug) across read-only prechecks and the final writable transaction. The final teacher invitation claim additionally has the exact token-hash capability. After User creation, student Enrollment linking nests an eighth selector for the new User ID. The intended policy boundaries are school-scoped prechecks, role/identity-limited duplicate reads, School insert by exact proposed ID/name/slug, User insert by exact school/role/email/identifier tuple, and Enrollment update by school/Student ID/new User ID. This remains source plus synthetic forced-RLS test coverage only, not Production enforcement.
+
+
+## 2026-12-26 profile password and security OTP transaction coverage (source/CI only)
+
+- `/api/profile/security-otp` now reloads the account and creates its password-change OTP through the session-generation row-locked school principal transaction. The email send remains after commit; delivery-failure cleanup deletes only the exact OTP ID created by that request.
+- `/api/profile/password` now reads and claims the exact OTP, performs the password update and session-generation increment, invalidates outstanding reset tokens and sibling OTPs, and writes the audit event in one locked principal transaction.
+- The email notification remains outside the database transaction. Demo principals are rejected, stale session generations fail closed, and no request-time global OTP cleanup was added.
+- Added source regression assertions for transaction-client use, session generation advancement and exact OTP cleanup. This is preparatory transaction-context coverage; no Production RLS policy or restricted runtime grant is installed.
