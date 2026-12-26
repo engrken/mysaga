@@ -65,3 +65,13 @@ The generic pre-session `EmailVerificationChallenge` table remains a global iden
 The disposable PostgreSQL 16 integration suite adds a synthetic challenge table with forced RLS and the restricted fixture role. It verifies visibility and mutation with the exact ID/hash pair, denial when the ID is paired with another challenge's hash, denial without either setting, and cleanup of both transaction-local values on pooled connection reuse. The existing `live-quiz-postgres-integration.yml` already runs this tenant-context integration test on its local PostgreSQL service.
 
 **Remaining identity boundaries:** this does not complete the entire account-registration/tenant-creation transaction, Google-first invitation callback, Google identity-link bootstrap, public recovery mechanisms not yet moved to their own exact capability, or restricted Production-role grant design. These must remain separately reviewed before RLS is enabled. This tranche changes no schema, Production database policy, database grant or tenant data.
+
+
+## 2026-12-26 — Teacher Subject auxiliary routes (source-only branch)
+
+On `security/saga-subject-aux-routes-tenant-context-20261226`:
+- The teacher grade-history endpoint resolves the selected Enrollment through its teacher-owned Subject and loads the history/actor projection inside one verified school-principal transaction.
+- Class invitation-code GET/POST/DELETE now use the same principal transaction for Subject lookup and code metadata changes. Rotation retains the teacher throttle, 7-day code lifetime and Draft-only issuance.
+- Rotation repeats the `DRAFT` check in `updateMany` so the class cannot be submitted between preflight and invitation-code persistence.
+- Audit writes for rotate/revoke remain in the same transaction as the Subject update.
+- Three source regression tests have been added; execution and exact-head CI are pending. This does not enable RLS or alter Production database posture.
