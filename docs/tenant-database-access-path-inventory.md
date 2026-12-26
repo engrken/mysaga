@@ -234,3 +234,6 @@ The following four teacher/school announcement handlers now have a source migrat
 AuditEvent writes for school-wide create/update/delete are now in the same database transaction as the corresponding record mutation. The student announcement feed/read handlers are covered separately by PR #373; this tranche does not overlap those route files.
 
 **Validation pending:** focused test execution, TypeScript, lint, build and exact-head GitHub checks. This source index does not claim all remaining routes or raw SQL are tenant-context migrated.
+
+
+The existing `tests/school-announcements.test.cjs` authorization assertion was reconciled with the tenant-context migration: school-admin status is now read in the same verified principal transaction, and the regression test asserts that behavior plus the absence of root-Prisma access in the school-wide announcement management route. Focused execution remains pending.
