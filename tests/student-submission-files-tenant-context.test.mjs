@@ -8,6 +8,8 @@ const read = relative => fs.readFileSync(path.join(root, relative), "utf8");
 
 test("R2 assignment upload authorization uses a verified student transaction and signs only after commit", () => {
   const route = read("src/app/api/submissions/upload-url/route.ts");
+  assert.match(route, /student\.isDemo/);
+  assert.match(route, /isDemo: student\.isDemo/);
   assert.match(route, /withSchoolPrincipalContextTransaction/);
   assert.match(route, /tx\.classActivity\.findFirst/);
   assert.match(route, /tx\.enrollment\.findFirst/);
@@ -63,6 +65,7 @@ test("Google Drive attachment ownership is revalidated in-tenant before Google A
 
 test("R2 submission download checks student/teacher membership in the principal transaction and signs after commit", () => {
   const route = read("src/app/api/submissions/download/route.ts");
+  assert.match(route, /isDemo: user\.isDemo/);
   assert.match(route, /withSchoolPrincipalContextTransaction/);
   assert.match(route, /tx\.activitySubmissionFile\.findFirst/);
   assert.match(route, /tx\.activitySubmission\.findFirst/);
