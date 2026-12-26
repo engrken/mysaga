@@ -3315,3 +3315,13 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Google Chat enrollment synchronization, rate-limit clearing and session issuance remain after commit. Students without a SAGA account still receive the existing prefilled registration fallback; the final public registration transaction is not yet scoped.
 - Added source regression and disposable forced-RLS tests for same-invitation access, same-school exact-email student lookup, separate-school/email denial, exact challenge ID/binding hash, account verification and the exact enrollment row. All five GitHub Actions workflows passed on head `a60108c913a0ee922a000e39e64b536e187536d6` before this documentation-only update.
 - No Production RLS policy, database role/grant change, Neon operation, environment/secret change, merge or deployment was performed. The generic EmailVerificationChallenge policy, final registration/invitation claim, Google-first class-invitation callback and remaining identity/bootstrap paths are still open.
+
+
+## 2026-12-26 — Tenant database posture audit tooling refreshed (source/CI only)
+
+- Rebased the read-only catalog posture utility and the static Prisma ownership inventory onto the latest `main` after tenant-context foundation PR #357 and guarded R2 cleanup PR #360 were merged.
+- Corrected the schema inventory from 19 to **20 direct `schoolId` models** and from 36 to **35 relation-inherited models** (58 models total); `LmsLiveQuizParticipant` now has its own `schoolId` and composite same-school session/student relationships.
+- The audit CLI now requires `DATABASE_URL` only and has no fallback to `MAIN_POSTGRES_PRISMA_URL` or migration credentials. It still requires explicit read-only confirmation, runs `SET TRANSACTION READ ONLY` first, verifies PostgreSQL read-only mode, and queries only fixed catalog SELECT statements.
+- Added the audit regression test to the tenant test suite and restored the `audit:tenant-db:readonly` npm script. No package dependency was added.
+- This audit has **not** been run against Production or Neon. Database capacity/quota and a designated restricted runtime credential must be confirmed before any future read-only inspection. No migration, RLS policy, role/grant, environment, Neon branch, Production data, or deployment change was made.
+- The merged transaction-local context remains only a foundation for selected paths. Public registration, full endpoint/action/raw-SQL/worker inventory, remaining composite ownership chains, Drive/storage ownership, restricted-role negative tests, Production RLS design, and runtime grant reduction remain outstanding.
