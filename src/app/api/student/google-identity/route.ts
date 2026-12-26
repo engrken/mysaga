@@ -17,7 +17,7 @@ export async function GET() {
     return NextResponse.json({ error: "A regular signed-in student account is required." }, { status: 403 });
   }
 
-  const identity = await withSchoolPrincipalContextTransaction({
+  const linkedIdentity = await withSchoolPrincipalContextTransaction({
     id: student.id,
     schoolId: student.schoolId,
     role: "STUDENT",
@@ -25,10 +25,14 @@ export async function GET() {
   }, tx => tx.googleIdentity.findUnique({
     where: { userId: student.id },
     select: { schoolId: true, googleEmail: true, emailVerifiedAt: true }
-  })).catch(cause => {
-    if (cause instanceof SchoolPrincipalContextError) return null;
+  })).then(identity => ({ kind: "data" as const, identity })).catch(cause => {
+    if (cause instanceof SchoolPrincipalContextError) return { kind: "unauthorized" as const };
     throw cause;
   });
+  if (linkedIdentity.kind === "unauthorized") {
+    return NextResponse.json({ error: "A regular signed-in student account is required." }, { status: 403 });
+  }
+  const identity = linkedIdentity.identity;
   const linked = Boolean(
     identity &&
     identity.schoolId === student.schoolId &&
