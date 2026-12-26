@@ -17,7 +17,7 @@ Escalate Critical/High incidents immediately to the platform owner and the insti
 ## 2. Immediate containment
 
 1. Stop further risky mutations. Use the narrowest affected feature gate/route capability in a controlled Production configuration change; do not disable unrelated academic workflows.
-2. For an affected SAGA account, block/deactivate the account through the authorized school/platform workflow. Once PR #359 is reviewed, merged and deployed, use the password-confirmed account-wide session revocation action and verify that the persisted session generation rejects existing tokens. Before that release is available, do not assume all-device revocation is active.
+2. For an affected SAGA account, block/deactivate the account through the authorized school/platform workflow. Once PR #365 is reviewed, merged and deployed, use the password-confirmed account-wide session revocation action and verify that the persisted session generation rejects existing tokens. Before that release is available, do not assume all-device revocation is active.
 3. For an exposed Google OAuth credential/grant, separately revoke the provider grant in Google Workspace/Google Account administration and rotate only the affected SAGA server credential. SAGA session revocation does not revoke a Google-issued grant.
 4. If R2 exposure is suspected, disable the affected upload/download path or restrict bucket public access only after verifying the authenticated replacement download path. Do not guess bucket names, remove owner-managed permissions, or bulk-delete objects.
 5. Preserve the active Production deployment identity and affected request/error logs. Roll back only after identifying a known-good READY deployment and assessing whether a schema change would make the rollback incompatible.
@@ -53,5 +53,5 @@ Maintain a private incident timeline with decision owner, UTC/PHT timestamps, ex
 
 - SAGA's R2 Vercel environment inventory did not include `R2_BUCKET_NAME`; storage operations must not proceed until the owner confirms the exact value.
 - Cloudflare bucket limits, lifecycle policy, public access, versioning/retention and scoped-key permissions were not accessible through the connected tools.
-- PR #356/#357/#359 and PR #360 remain separate source proposals until reviewed and released. Do not use their proposed controls as Production capabilities before their deployment is verified.
+- PR #356/#357/#365 and PR #360 remain separate source proposals until reviewed and released. Do not use their proposed controls as Production capabilities before their deployment is verified.
 - No Production database restore, Cloudflare object operation, credential rotation, deployment rollback or incident simulation was performed while preparing this runbook.
