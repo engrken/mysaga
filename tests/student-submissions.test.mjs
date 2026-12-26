@@ -73,8 +73,8 @@ test("student Action Center uses assessment-linked submission status from the LM
   assert.match(route, /searchParams\.get\("includeSubmissionStatus"\) === "1"/);
   assert.match(route, /if \(includeSubmissionStatus\)/);
   const optionalLookup = route.slice(route.indexOf("if (includeSubmissionStatus)"), route.indexOf("const classRows"));
-  assert.match(optionalLookup, /prisma\.activitySubmission\.findMany/);
-  assert.match(optionalLookup, /prisma\.quizAttempt\.findMany/);
+  assert.match(optionalLookup, /tx\.activitySubmission\.findMany/);
+  assert.match(optionalLookup, /tx\.quizAttempt\.findMany/);
   assert.match(optionalLookup, /Promise\.all/);
   assert.match(route, /candidateAssessmentIds/);
   assert.match(route, /enrollmentId: \{ in: enrollmentIds \}/);
