@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { SignJWT, jwtVerify } from "jose";
-import { SchoolPrincipalContextError, withSchoolPrincipalContextTransaction } from "@/lib/tenant-context";
+import { withSchoolPrincipalContextTransaction } from "@/lib/tenant-context";
 import { DEMO_SCHOOL_ID } from "@/lib/demo-access";
 import { decryptGoogleToken, encryptGoogleToken } from "@/lib/google-chat";
 import { readGoogleOAuthReturnTarget, type GoogleOAuthReturnTarget } from "@/lib/google-oauth-return";
