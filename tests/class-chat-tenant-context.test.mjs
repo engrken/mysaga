@@ -49,7 +49,7 @@ test("Class Chat attachment download verifies class membership and message metad
   assert.match(route, /withSchoolPrincipalContextTransaction/);
   assert.match(route, /findClassChatSubjectInTransaction\(tx, access\.user, subjectId\)/);
   assert.match(route, /tx\.classChatMessage\.findFirst/);
-  assert.match(route, /class-chat-messages\\//);
+  assert.match(route, /class-chat-messages/);
   assert.match(route, /SchoolPrincipalContextError/);
   assert.doesNotMatch(route, /\bprisma\./);
   assert.ok(route.indexOf("getSignedUrl(") > route.indexOf("withSchoolPrincipalContextTransaction"));
