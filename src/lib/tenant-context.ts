@@ -88,6 +88,79 @@ export type PublicClassInvitationStudent = {
   emailIdentityChangedAt: Date | null;
 };
 
+export type PublicGoogleClassInvitationScope = {
+  invitationHash: string;
+  schoolId: string;
+  email: string;
+  studentNumber: string;
+};
+
+/**
+ * Pre-session Google class-invitation capability. The signed OAuth state
+ * supplies the opaque invite hash and student number; Google's verified ID
+ * token supplies the email. All four selectors are bound in one transaction
+ * before the callback can inspect the school, Subject, StudentDirectory or
+ * candidate User.
+ */
+export function withPublicGoogleClassInvitationContextTransaction<TResult>(
+  scope: PublicGoogleClassInvitationScope,
+  operation: (transaction: Prisma.TransactionClient) => Promise<TResult>
+): Promise<TResult> {
+  const invitationHash = typeof scope?.invitationHash === "string" ? scope.invitationHash.trim().toLowerCase() : "";
+  const schoolId = typeof scope?.schoolId === "string" ? scope.schoolId.trim() : "";
+  const email = typeof scope?.email === "string" ? scope.email.trim().toLowerCase() : "";
+  const studentNumber = typeof scope?.studentNumber === "string" ? scope.studentNumber.trim().toUpperCase() : "";
+  if (!/^[a-f0-9]{64}$/.test(invitationHash) || !schoolId || schoolId.length > 255 ||
+      !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) ||
+      !studentNumber || studentNumber.length > 40) {
+    throw new Error("A verified Google class-invitation identity scope is required.");
+  }
+
+  const runTransaction = <T>(
+    callback: (transaction: Prisma.TransactionClient) => Promise<T>
+  ) => prisma.$transaction(callback, TENANT_TRANSACTION_OPTIONS);
+
+  return withTransactionLocalTenantContext(
+    runTransaction,
+    invitationHash,
+    TENANT_CONTEXT_SETTING_NAMES.publicClassInvitationHash,
+    async invitationTx => withTransactionLocalTenantContext(
+      async callback => callback(invitationTx),
+      schoolId,
+      TENANT_CONTEXT_SETTING_NAMES.publicClassInvitationSchoolId,
+      async schoolTx => withTransactionLocalTenantContext(
+        async callback => callback(schoolTx),
+        email,
+        TENANT_CONTEXT_SETTING_NAMES.publicClassInvitationEmail,
+        async emailTx => withTransactionLocalTenantContext(
+          async callback => callback(emailTx),
+          studentNumber,
+          TENANT_CONTEXT_SETTING_NAMES.publicClassInvitationStudentNumber,
+          operation
+        )
+      )
+    )
+  );
+}
+
+/** Adds the exact server-generated or already-resolved User ID to an active Google invitation transaction. */
+export function withPublicClassInvitationUserContextInTransaction<TResult>(
+  transaction: Prisma.TransactionClient,
+  userId: string,
+  operation: (transaction: Prisma.TransactionClient) => Promise<TResult>
+): Promise<TResult> {
+  const normalizedUserId = typeof userId === "string" ? userId.trim() : "";
+  if (!normalizedUserId || normalizedUserId.length > 255) {
+    throw new Error("An exact class-invitation User ID is required.");
+  }
+  return withTransactionLocalTenantContext<Prisma.TransactionClient, TResult>(
+    async callback => callback(transaction),
+    normalizedUserId,
+    TENANT_CONTEXT_SETTING_NAMES.publicClassInvitationUserId,
+    operation
+  );
+}
+
 export type PublicClassInvitationScope = {
   invitationHash: string;
   schoolId: string;
