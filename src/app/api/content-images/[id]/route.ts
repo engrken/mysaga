@@ -137,7 +137,7 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
               }
               return {
                 kind: "file" as const,
-                fileKey: lessonImage.fileKey,
+                fileKey: lessonImage.fileKey!,
                 fileName: lessonImage.fileName,
                 expectedType: lessonImage.fileType
               };
@@ -195,7 +195,7 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
               }
               return {
                 kind: "file" as const,
-                fileKey: activityImage.fileKey,
+                fileKey: activityImage.fileKey!,
                 fileName: activityImage.fileName,
                 expectedType: activityImage.mimeType
               };
