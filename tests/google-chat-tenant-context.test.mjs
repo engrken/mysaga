@@ -46,7 +46,7 @@ test("Google Chat Space reconciliation and enrollment invitation sync use teache
   const prepared = service.indexOf("const prepared = await withSchoolPrincipalContextTransaction", syncStart);
   const invite = service.indexOf("googleChatRequest<{ name?: string; state?: string }>", prepared);
   const save = service.indexOf("const save =", prepared);
-  assert.ok(prepared > syncStart && invite > prepared && save > invite);
+  assert.ok(prepared > syncStart && save > prepared && invite > save);
   assert.match(service, /updateMany\(\{\s*where: \{\s*id: prepared\.syncId,\s*schoolId,\s*subjectId: prepared\.subjectId,\s*enrollmentId/);
 });
 
