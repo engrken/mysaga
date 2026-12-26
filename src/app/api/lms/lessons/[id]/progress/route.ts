@@ -39,7 +39,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       });
       if (!lesson) return { failure: "Lesson not found or not available to this student.", status: 404 as const };
       // Serialize progress updates so concurrent requests cannot reduce the saved position.
-      await tx.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "LmsLesson" WHERE "id" = \${lesson.id} FOR UPDATE`;
+      await tx.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "LmsLesson" WHERE "id" = ${lesson.id} FOR UPDATE`;
       if (lesson.isLocked && !lesson.isPreview) {
         if (!lesson.prerequisiteId) return { failure: "This lesson is locked.", status: 403 as const };
         const prerequisite = await tx.lmsLessonProgress.findUnique({
