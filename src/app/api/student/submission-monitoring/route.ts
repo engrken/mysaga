@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireRole } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
+import { SchoolPrincipalContextError, withSchoolPrincipalContextTransaction } from "@/lib/tenant-context";
 import { activityHeaders, activityEnrollmentIdentity } from "@/lib/class-activities";
 import { deriveSubmissionStatus, type SubmissionStatus } from "@/lib/submission-monitoring";
 
@@ -95,9 +95,12 @@ export async function GET(request: Request) {
   if (!(validStatuses as readonly string[]).includes(status)) return error("Choose a valid submission status.");
   if (rawCursor && !cursor) return error("The submission page cursor is invalid.");
 
+  const principal = { id: student.id, schoolId: student.schoolId, role: "STUDENT" as const };
+  try {
+    return await withSchoolPrincipalContextTransaction(principal, async tx => {
   // Identity alternatives preserve compatibility with roster-linked accounts
   // and existing classes that were linked before studentUserId was populated.
-  const enrollments = await prisma.enrollment.findMany({
+  const enrollments = await tx.enrollment.findMany({
     where: {
       OR: activityEnrollmentIdentity(student),
       subject: { schoolId: student.schoolId }
@@ -135,7 +138,7 @@ export async function GET(request: Request) {
   const allowedActivityStatuses: ("OPEN" | "CLOSED")[] = status === "CLOSED"
     ? ["CLOSED"]
     : status === "ALL" ? ["OPEN", "CLOSED"] : ["OPEN"];
-  const publishedClassActivities = subjectIds.length ? await prisma.classActivity.findMany({
+  const publishedClassActivities = subjectIds.length ? await tx.classActivity.findMany({
     where: {
       subjectId: { in: subjectIds },
       status: { in: allowedActivityStatuses },
@@ -146,7 +149,7 @@ export async function GET(request: Request) {
   const publishedClassActivityIds = publishedClassActivities.map(activity => activity.id);
 
   const [activitySubmissions, legacyQuizAttempts, lmsQuizAttempts] = await Promise.all([
-    publishedClassActivityIds.length ? prisma.activitySubmission.findMany({
+    publishedClassActivityIds.length ? tx.activitySubmission.findMany({
       where: {
         enrollmentId: { in: enrollmentIds },
         activityId: { in: publishedClassActivityIds },
@@ -166,7 +169,7 @@ export async function GET(request: Request) {
         }
       }
     }) : Promise.resolve([]),
-    publishedClassActivityIds.length ? prisma.quizAttempt.findMany({
+    publishedClassActivityIds.length ? tx.quizAttempt.findMany({
       where: {
         enrollmentId: { in: enrollmentIds },
         activityId: { in: publishedClassActivityIds },
@@ -186,7 +189,7 @@ export async function GET(request: Request) {
         }
       }
     }) : Promise.resolve([]),
-    status === "CLOSED" || !subjectIds.length ? Promise.resolve([]) : prisma.lmsQuizAttempt.findMany({
+    status === "CLOSED" || !subjectIds.length ? Promise.resolve([]) : tx.lmsQuizAttempt.findMany({
       where: {
         studentId: student.id,
         submittedAt: { not: null },
@@ -272,4 +275,9 @@ export async function GET(request: Request) {
     nextCursor: hasMore && last ? `${last.submittedAt}|${last.id}|${last.source}` : null,
     classes
   });
+    });
+  } catch (cause) {
+    if (cause instanceof SchoolPrincipalContextError) return error("Unauthorized.", 401);
+    throw cause;
+  }
 }

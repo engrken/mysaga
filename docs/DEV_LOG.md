@@ -3325,3 +3325,18 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Added the audit regression test to the tenant test suite and restored the `audit:tenant-db:readonly` npm script. No package dependency was added.
 - This audit has **not** been run against Production or Neon. Database capacity/quota and a designated restricted runtime credential must be confirmed before any future read-only inspection. No migration, RLS policy, role/grant, environment, Neon branch, Production data, or deployment change was made.
 - The merged transaction-local context remains only a foundation for selected paths. Public registration, full endpoint/action/raw-SQL/worker inventory, remaining composite ownership chains, Drive/storage ownership, restricted-role negative tests, Production RLS design, and runtime grant reduction remain outstanding.
+
+## 2026-12-26 — Tenant-scope student class, grade, announcement and LMS access (source/CI only)
+
+- Converted student class listing/join preflight, grades, announcements, announcement-read receipts, LMS lesson progress and student LMS activity reads to verified school-principal transactions.
+- Class enrollment uses the existing in-transaction enrollment service; optional Google Chat synchronization remains after commit.
+- Lesson progress writes lock the lesson row before reading prerequisite/existing progress and persisting the new state to preserve monotonic progress under concurrency.
+- Added dedicated source-contract tests and wired them into Learning Workspace regression.
+- No Production DB/RLS/grants, migration, Neon, Drive permissions, provider grants, secrets/environment or deployment changed.
+
+## 2026-12-26 — Student submission-history read path (source/CI only)
+
+- Moved `/api/student/submission-monitoring` enrollment, published class-activity, assignment-submission, legacy quiz-attempt and LMS quiz-attempt reads into one verified student school-principal transaction. All database reads now use the supplied transaction client; no root Prisma access remains in this handler.
+- Preserved roster-linked identity compatibility, same-school enrollment scope, published/closed activity rules, academic-period and class filters, status derivation, merge ordering, cursor pagination and private no-store responses.
+- Expanded the student submission regression contract to require the scoped transaction, all five transaction-client read paths, principal-context error handling and absence of root Prisma calls.
+- This change is source/CI only. No Production database, RLS policy, grant, migration, Neon resource, Drive permission, provider grant, secret/environment, merge or deployment change was performed.

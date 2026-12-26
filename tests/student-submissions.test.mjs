@@ -12,9 +12,14 @@ test("student submissions endpoint is authenticated and limited to the student's
   assert.match(route, /requireRole\("STUDENT"\)/);
   assert.match(route, /activityEnrollmentIdentity\(student\)/);
   assert.match(route, /subject: \{ schoolId: student\.schoolId \}/);
-  assert.match(route, /prisma\.activitySubmission\.findMany/);
-  assert.match(route, /prisma\.quizAttempt\.findMany/);
-  assert.match(route, /prisma\.lmsQuizAttempt\.findMany/);
+  assert.match(route, /withSchoolPrincipalContextTransaction\(principal, async tx =>/);
+  assert.match(route, /tx\.enrollment\.findMany/);
+  assert.match(route, /tx\.classActivity\.findMany/);
+  assert.match(route, /tx\.activitySubmission\.findMany/);
+  assert.match(route, /tx\.quizAttempt\.findMany/);
+  assert.match(route, /tx\.lmsQuizAttempt\.findMany/);
+  assert.match(route, /SchoolPrincipalContextError/);
+  assert.doesNotMatch(route, /\bprisma\./);
   assert.match(route, /studentId: student\.id/);
   assert.match(route, /deriveSubmissionStatus/);
   assert.match(route, /offline: false/);
@@ -73,8 +78,8 @@ test("student Action Center uses assessment-linked submission status from the LM
   assert.match(route, /searchParams\.get\("includeSubmissionStatus"\) === "1"/);
   assert.match(route, /if \(includeSubmissionStatus\)/);
   const optionalLookup = route.slice(route.indexOf("if (includeSubmissionStatus)"), route.indexOf("const classRows"));
-  assert.match(optionalLookup, /prisma\.activitySubmission\.findMany/);
-  assert.match(optionalLookup, /prisma\.quizAttempt\.findMany/);
+  assert.match(optionalLookup, /tx\.activitySubmission\.findMany/);
+  assert.match(optionalLookup, /tx\.quizAttempt\.findMany/);
   assert.match(optionalLookup, /Promise\.all/);
   assert.match(route, /candidateAssessmentIds/);
   assert.match(route, /enrollmentId: \{ in: enrollmentIds \}/);

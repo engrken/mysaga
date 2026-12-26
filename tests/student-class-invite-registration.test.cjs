@@ -37,7 +37,9 @@ test("teachers can share a prefilled student registration link without replacing
 
 test("student portal invitation enrollment revalidates the hashed code inside the enrollment transaction", () => {
  const route=read("src/app/api/student/classes/route.ts");
- assert.match(route,/enrollVerifiedStudent\(subject\.id, student\.schoolId, verified, student\.id, hash\)/);
+ assert.match(route,/enrollVerifiedStudentInTransaction\(tx, access\.subject!\.id, student\.schoolId, access\.verified!, student\.id, hash\)/);
+ assert.match(route,/withSchoolPrincipalContextTransaction\(principal, tx =>\s*enrollVerifiedStudentInTransaction\(tx/);
+ assert.ok(route.indexOf("enrollVerifiedStudentInTransaction") < route.indexOf("syncGoogleChatEnrollment"));
  const enrollment=read("src/lib/class-enrollment.ts");
  assert.match(enrollment,/requiredJoinCodeHash\?: string/);
  assert.match(enrollment,/subject\.joinCodeHash !== requiredJoinCodeHash/);
