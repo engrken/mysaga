@@ -3325,3 +3325,15 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Added the audit regression test to the tenant test suite and restored the `audit:tenant-db:readonly` npm script. No package dependency was added.
 - This audit has **not** been run against Production or Neon. Database capacity/quota and a designated restricted runtime credential must be confirmed before any future read-only inspection. No migration, RLS policy, role/grant, environment, Neon branch, Production data, or deployment change was made.
 - The merged transaction-local context remains only a foundation for selected paths. Public registration, full endpoint/action/raw-SQL/worker inventory, remaining composite ownership chains, Drive/storage ownership, restricted-role negative tests, Production RLS design, and runtime grant reduction remain outstanding.
+
+## 2026-12-26 — Google Chat OAuth, Space provisioning and roster sync tenant scope (source/CI only)
+
+- Moved Google Chat OAuth state-bound teacher lookup, existing connection/linked-Space checks, and connection upsert into verified teacher school-principal transactions. Token exchange and Google userinfo calls remain outside transactions.
+- Moved Google Chat access-token refresh persistence into a verified teacher transaction with an exact connection ID, school ID and teacher ID predicate; refresh token exchange remains outside the transaction.
+- Moved confirmed-deleted Space association cleanup and membership reset into a verified teacher transaction. A Google 404/410 is required before clearing the SAGA link; authorization/transient provider failures do not clear it.
+- Moved Google Chat enrollment invitation preflight and membership-sync state persistence into teacher-principal transactions. Revalidate the exact class owner, same-school verified active student, same-school verified Google identity, teacher connection and membership scope before any provider invitation.
+- Moved member removal preflight and result-state updates, class roster count/pending queries, best-effort Space provisioning persistence, and student membership retry queries into verified teacher or student principal transactions as appropriate.
+- Moved teacher Space status/link/relink and manual roster-sync endpoint database lookups, deletion/reset, pending selection and counts into principal transactions. Google OAuth, Google Chat Space/member API calls and external Space creation remain outside database transactions. Space creation/link persistence rechecks the teacher-owned class and existing link.
+- Updated all sync/removal callsites to pass the owning teacher ID explicitly. The service no longer treats enrollment ID or school ID alone as authority.
+- Added a focused Google Chat tenant-context regression suite to Learning Workspace and Class Messenger validation. Google Chat scopes, provider permissions, user memberships, Space settings, secrets and credentials were not changed.
+- Source/CI only: no Production database, RLS/grant, Neon resource, migration, provider grant, merge or deployment change was performed.
