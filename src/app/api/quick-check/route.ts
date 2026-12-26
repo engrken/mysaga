@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { checkAuthThrottle } from "@/lib/rate-limit";
-import { consumeEmailChallenge, emailVerificationFields, issueEmailChallenge, opaqueChallengeId } from "@/lib/email-verification";
+import { consumeEmailChallenge, emailChallengeBindingHash, emailVerificationFields, issueEmailChallenge, opaqueChallengeId } from "@/lib/email-verification";
+import { withPublicEmailChallengeContextInTransaction } from "@/lib/tenant-context";
 import { emailDeliveryConfigured } from "@/lib/mailer";
 import { calculateCategoryPercent, calculateGradeBreakdown, equivalentFromBands } from "@/lib/grades";
 
@@ -50,7 +51,14 @@ export async function POST(request: Request) {
     }
     return NextResponse.json({ challengeId: id }, { status: 202, headers: { "Cache-Control": "no-store" } });
   }
-  if (!profile || !matches || !(await consumeEmailChallenge(prisma, binding, challengeId, code))) {
+  const challengeAccepted = profile && matches
+    ? await prisma.$transaction(tx => withPublicEmailChallengeContextInTransaction(
+        tx,
+        { id: challengeId, bindingHash: emailChallengeBindingHash(binding) },
+        challengeTx => consumeEmailChallenge(challengeTx, binding, challengeId, code)
+      ))
+    : false;
+  if (!challengeAccepted) {
     return NextResponse.json({ error: "The verification code is invalid, expired, or already used." }, { status: 400 });
   }
 

@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { checkAuthThrottle } from "@/lib/rate-limit";
-import { consumeEmailChallenge, emailVerificationFields, issueEmailChallenge } from "@/lib/email-verification";
+import { consumeEmailChallenge, emailChallengeBindingHash, emailVerificationFields, issueEmailChallenge } from "@/lib/email-verification";
+import { withPublicEmailChallengeContextInTransaction } from "@/lib/tenant-context";
 import { parseStudentNameParts } from "@/lib/student-name-sort";
 import { normalizeStudentDirectoryRequest, studentDirectoryRequestBinding } from "@/lib/student-directory-request";
 
@@ -83,7 +84,12 @@ export async function POST(request: Request) {
 
   try {
     const result = await prisma.$transaction(async tx => {
-      if (!(await consumeEmailChallenge(tx, binding, parsed.data.challengeId!, parsed.data.code!))) return { kind: "INVALID_CODE" as const };
+      const challengeAccepted = await withPublicEmailChallengeContextInTransaction(
+        tx,
+        { id: parsed.data.challengeId!, bindingHash: emailChallengeBindingHash(binding) },
+        challengeTx => consumeEmailChallenge(challengeTx, binding, parsed.data.challengeId!, parsed.data.code!)
+      );
+      if (!challengeAccepted) return { kind: "INVALID_CODE" as const };
       const [directoryConflict, accountConflict, pendingRequest] = await Promise.all([
         tx.studentDirectory.findFirst({
           where: { schoolId: input.schoolId, OR: [

@@ -10,7 +10,8 @@ import { SCHOOL_PLAN_LIMITS } from "@/lib/plans";
 import { resolveTeacherSchoolTarget } from "@/lib/teacher-school-registration";
 import { normalizeFacultyId } from "@/lib/account-identifiers";
 import type { School } from "@/generated/prisma/client";
-import { consumeEmailChallenge, emailVerificationFields, issueEmailChallenge } from "@/lib/email-verification";
+import { consumeEmailChallenge, emailChallengeBindingHash, emailVerificationFields, issueEmailChallenge } from "@/lib/email-verification";
+import { withPublicEmailChallengeContextInTransaction } from "@/lib/tenant-context";
 import { syncGoogleChatEnrollment } from "@/lib/google-chat";
 import { hashClassJoinCode, normalizeClassJoinCode } from "@/lib/class-invite-code";
 import { classEnrollmentError, enrollVerifiedStudent } from "@/lib/class-enrollment";
@@ -148,7 +149,12 @@ export async function POST(request: Request) {
     }
     const passwordHash = await bcrypt.hash(password, 12);
     const user = await prisma.$transaction(async tx => {
-      if (!(await consumeEmailChallenge(tx, binding, challengeId, code))) return null;
+      const challengeAccepted = await withPublicEmailChallengeContextInTransaction(
+        tx,
+        { id: challengeId, bindingHash: emailChallengeBindingHash(binding) },
+        challengeTx => consumeEmailChallenge(challengeTx, binding, challengeId, code)
+      );
+      if (!challengeAccepted) return null;
       if (invitation) {
         const claimed = await tx.tenantInvitation.updateMany({
           where: {

@@ -20,9 +20,19 @@ function setup({ failingAddress } = {}) {
       return { count: 1 };
     }
   };
-  const db = { emailVerificationChallenge: table };
+  const scopes = [];
+  const db = {
+    emailVerificationChallenge: table,
+    async $transaction(work) { return work(this); }
+  };
   const mocks = {
     "@/lib/prisma": { prisma: db },
+    "@/lib/tenant-context": {
+      withPublicEmailChallengeContextInTransaction: async (transaction, scope, operation) => {
+        scopes.push(scope);
+        return operation(transaction);
+      }
+    },
     "@/lib/mailer": { sendPortalEmail: async ({ to, text }) => {
       if (to === failingAddress) throw new Error("SMTP delivery failed");
       deliveries.set(to, text.match(/\b\d{6}\b/)[0]);
@@ -33,7 +43,7 @@ function setup({ failingAddress } = {}) {
   const exports = {};
   const scopedRequire = name => mocks[name] || require(name);
   new Function("require", "exports", "process", compiled)(scopedRequire, exports, { env: { AUTH_SECRET: "synthetic-signing-secret-for-unit-tests" } });
-  return { db, records, code: (email = [...deliveries.keys()][0]) => deliveries.get(email), ...exports };
+  return { db, records, scopes, code: (email = [...deliveries.keys()][0]) => deliveries.get(email), ...exports };
 }
 
 test("verification is bound to its school, account and purpose and can be consumed once", async () => {
