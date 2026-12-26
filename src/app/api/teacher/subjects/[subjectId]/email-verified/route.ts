@@ -1,41 +1,65 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
-import { emailVerifiedGradeNotifications, getVerifiedGradeEmailRecipients } from "@/lib/grade-verification-email";
-import { prisma } from "@/lib/prisma";
+import {
+  emailVerifiedGradeNotifications,
+  getVerifiedGradeEmailRecipients,
+  GradeVerificationEmailError
+} from "@/lib/grade-verification-email";
+import { SchoolPrincipalContextError } from "@/lib/tenant-context";
 
 type Context = { params: Promise<{ subjectId: string }> };
+
+function failureResponse(cause: unknown) {
+  if (cause instanceof GradeVerificationEmailError) {
+    return NextResponse.json({ error: cause.message }, { status: cause.statusCode });
+  }
+  if (cause instanceof SchoolPrincipalContextError) {
+    return NextResponse.json({ error: "Your school access is no longer active. Sign in again." }, { status: 401 });
+  }
+  return NextResponse.json({ error: "Could not process grade-verification email notices. Please try again." }, { status: 500 });
+}
 
 export async function GET(_request: Request, context: Context) {
   const teacher = await requireRole("TEACHER");
   if (!teacher) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (teacher.isDemo) return NextResponse.json({ error: "Grade-verification email is unavailable in the read-only demo." }, { status: 403 });
+
   const { subjectId } = await context.params;
-  const subject = await prismaSubjectExists(subjectId, teacher.id, teacher.schoolId);
-  if (!subject) return NextResponse.json({ error: "Class not found." }, { status: 404 });
-  if (subject.gradeStatus !== "VERIFIED") {
-    return NextResponse.json({ error: "Student notices are available only after the teacher finalizes the class." }, { status: 409 });
-  }
   try {
     const result = await getVerifiedGradeEmailRecipients({
-      subjectId, teacherId: teacher.id, schoolId: teacher.schoolId
+      subjectId,
+      teacherId: teacher.id,
+      schoolId: teacher.schoolId,
+      isDemo: teacher.isDemo
     });
     return NextResponse.json(result, { headers: { "Cache-Control": "no-store" } });
-  } catch {
-    return NextResponse.json({ error: "Could not load student email recipients. Please try again." }, { status: 500 });
+  } catch (cause) {
+    return failureResponse(cause);
   }
 }
 
 export async function POST(request: Request, context: Context) {
   const teacher = await requireRole("TEACHER");
   if (!teacher) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (teacher.isDemo) return NextResponse.json({ error: "The public demo is read-only." }, { status: 403 });
+
   const { subjectId } = await context.params;
-  const subject = await prismaSubjectExists(subjectId, teacher.id, teacher.schoolId);
-  if (!subject) return NextResponse.json({ error: "Class not found." }, { status: 404 });
-  if (subject.gradeStatus !== "VERIFIED") {
-    return NextResponse.json({ error: "Email is available only after the teacher finalizes the class." }, { status: 409 });
+  const contentLength = Number(request.headers.get("content-length") || 0);
+  if (Number.isFinite(contentLength) && contentLength > 32 * 1024) {
+    return NextResponse.json({ error: "The recipient selection is too large." }, { status: 413 });
   }
 
-  const rawBody = await request.text();
+  let rawBody: string;
+  try {
+    rawBody = await request.text();
+  } catch {
+    return NextResponse.json({ error: "Invalid recipient selection." }, { status: 400 });
+  }
+  if (rawBody.length > 32 * 1024) {
+    return NextResponse.json({ error: "The recipient selection is too large." }, { status: 413 });
+  }
+
   let enrollmentIds: string[] | undefined;
   if (rawBody.trim()) {
     let body: unknown;
@@ -43,37 +67,34 @@ export async function POST(request: Request, context: Context) {
     catch { return NextResponse.json({ error: "Invalid recipient selection." }, { status: 400 }); }
     const parsed = z.object({
       enrollmentIds: z.array(z.string().trim().min(1)).min(1).max(500)
-    }).safeParse(body);
+    }).strict().safeParse(body);
     if (!parsed.success) return NextResponse.json({ error: "Select at least one student from this class." }, { status: 400 });
     enrollmentIds = parsed.data.enrollmentIds;
     if (new Set(enrollmentIds).size !== enrollmentIds.length) {
       return NextResponse.json({ error: "The recipient selection contains duplicate students." }, { status: 400 });
     }
-    const enrolled = await prisma.enrollment.findMany({
-      where: { subjectId, id: { in: enrollmentIds } },
-      select: { id: true }
-    });
-    if (enrolled.length !== enrollmentIds.length) {
-      return NextResponse.json({ error: "One or more selected students are not enrolled in this class." }, { status: 400 });
-    }
   }
 
   try {
     const result = await emailVerifiedGradeNotifications({
-      subjectId, teacherId: teacher.id, schoolId: teacher.schoolId, actorId: teacher.id, enrollmentIds
+      subjectId,
+      teacherId: teacher.id,
+      schoolId: teacher.schoolId,
+      actorId: teacher.id,
+      enrollmentIds,
+      isDemo: teacher.isDemo
     });
     if (!result.configured) {
       return NextResponse.json({ error: "Email delivery is not configured yet. Contact the portal administrator." }, { status: 503 });
     }
-    return NextResponse.json({ sent: result.sent, skipped: result.skipped, failed: result.failed, pending: result.pending, failures: result.failures });
-  } catch {
-    return NextResponse.json({ error: "Could not send grade-verification notifications. Please try again." }, { status: 500 });
+    return NextResponse.json({
+      sent: result.sent,
+      skipped: result.skipped,
+      failed: result.failed,
+      pending: result.pending,
+      failures: result.failures
+    }, { headers: { "Cache-Control": "no-store" } });
+  } catch (cause) {
+    return failureResponse(cause);
   }
-}
-
-async function prismaSubjectExists(subjectId: string, teacherId: string, schoolId: string) {
-  return prisma.subject.findFirst({
-    where: { id: subjectId, teacherId, schoolId },
-    select: { id: true, gradeStatus: true }
-  });
 }
