@@ -3325,3 +3325,24 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Added the audit regression test to the tenant test suite and restored the `audit:tenant-db:readonly` npm script. No package dependency was added.
 - This audit has **not** been run against Production or Neon. Database capacity/quota and a designated restricted runtime credential must be confirmed before any future read-only inspection. No migration, RLS policy, role/grant, environment, Neon branch, Production data, or deployment change was made.
 - The merged transaction-local context remains only a foundation for selected paths. Public registration, full endpoint/action/raw-SQL/worker inventory, remaining composite ownership chains, Drive/storage ownership, restricted-role negative tests, Production RLS design, and runtime grant reduction remain outstanding.
+
+
+## 2026-12-26 — Scope private student LMS lesson notes to tenant context
+
+**Branch:** `security/saga-student-lesson-notes-tenant-context-20261226`  
+**Status:** source migration and regression contracts committed; execution/build validation pending.
+
+- Migrated `src/app/api/student/lms/lessons/[lessonId]/notes/route.ts` GET/PUT/DELETE to a single transaction boundary per operation.
+- Lesson access now resolves published Activity and Module, the Subject school, same-school Enrollment identity, and locked-lesson prerequisite progress through the transaction client.
+- Note read, upsert and delete execute in the same transaction as the lesson authorization decision; no root-Prisma calls remain in this handler.
+- Preserved the 50,000-character content limit, `sanitizeLessonHtml`, private no-store response headers, lesson lock/preview behavior and prerequisite completion requirement.
+- Preserved demo behavior: signed demo sessions may read their own demo lesson-note view through a school-scoped read transaction; PUT and DELETE explicitly return 423 for demo accounts. Ordinary students use the full revalidated student-principal transaction.
+- Added `tests/student-lesson-notes-tenant-context.test.mjs` with four static contracts for lesson/enrollment/prerequisite access, GET/PUT/DELETE transaction boundaries, demo read-only handling and note sanitization.
+- No schema or migration change. This route was not part of the open student LMS PR #373 file list at the time of this tranche.
+
+### Validation and operating boundaries
+
+- New branch based on current `main` commit `1de27d7a9b5b79ced4dc7fd0e05da10af85c6b72`.
+- Local checkout remains unavailable because this runtime cannot resolve `github.com`; no Node tests, TypeScript, lint or build result is claimed.
+- No GitHub Actions workflow dispatched/rerun; no PR opened.
+- No Neon/Production database operation, migration, RLS policy, database role/grant, environment/secret, provider permission, Vercel change, merge or deployment.
