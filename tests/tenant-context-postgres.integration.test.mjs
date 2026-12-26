@@ -885,7 +885,7 @@ test("school principal row locks serialize account and school revocation", {
 
     await assertRevocationWaitsForPrincipal(
       "UPDATE public.saga_principal_user_probe SET disabled_at = NOW() WHERE user_id = $1",
-      []
+      ["teacher-a"]
     );
     await lockPool.query("UPDATE public.saga_principal_user_probe SET disabled_at = NULL WHERE user_id = 'teacher-a'");
     await assertRevocationWaitsForPrincipal(

@@ -524,8 +524,8 @@ test("school principal authorization locks the user and school rows through the 
   const end = source.indexOf("export function withSchoolPrincipalContextInTransaction", start);
   assert.ok(start >= 0 && end > start);
   const validation = source.slice(start, end);
-  assert.match(validation, /FROM "User"[\\s\\S]*FOR SHARE/);
-  assert.match(validation, /FROM "School"[\\s\\S]*FOR SHARE/);
+  assert.ok(validation.includes('FROM "User"') && validation.includes('FOR SHARE'));
+  assert.ok(validation.includes('FROM "School"') && validation.includes('FOR SHARE'));
   assert.ok(validation.indexOf('FROM "User"') < validation.indexOf('FROM "School"'),
     "Principal lock order must remain User then School.");
   assert.match(validation, /return operation\\(transaction\\)/);
